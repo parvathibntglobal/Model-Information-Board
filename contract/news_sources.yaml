@@ -157,6 +157,10 @@ story:
 #                             at least this many reports EACH way (working and
 #                             problems) in the window, at most _max listed, each
 #                             with one report per side from the evidence feed
+#   brief_max_words           a story's paragraph: its sources' own briefs,
+#                             sentence by sentence, repeats dropped, each part
+#                             credited, up to this many words (anooj asked for
+#                             a paragraph, 2026-11-30). Never reworded.
 #   two_sides_max_pages       feed pages read per side looking for a report the
 #                             public page can show whole (a checked paraphrase
 #                             and a showable source); none found = no pair
@@ -193,6 +197,7 @@ stories:
   split_min_side: 3
   split_max: 4
   two_sides_max_pages: 3
+  brief_max_words: 140
   coverage_kinds: {lab: vendor, selected: press, writer: newsletter, release: release}
   kind_labels: {vendor: "AI labs & vendors", press: "News sites", newsletter: "Writers & newsletters",
                 release: "Release notes", other: "Other"}

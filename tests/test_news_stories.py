@@ -166,6 +166,55 @@ def test_a_date_or_an_amount_is_not_a_rare_name():
         assert not ns._NOT_A_NAME.fullmatch(w), w
 
 
+# ── the story's paragraph ────────────────────────────────────────────────────
+
+def _h(src, summary):
+    return {"source_label": src, "url": f"https://{src}.example/a", "summary": summary}
+
+
+def test_the_paragraph_is_the_sources_own_sentences_repeats_dropped_each_credited():
+    stop = ns.rules()["stop_words"]
+    story = [
+        _h("verge", "Anthropic launched Claude Ship today. It reviews and approves pull requests."),
+        _h("tc", "Anthropic launched Claude Ship on Monday. Three agents review, fix and approve."),
+    ]
+    out = ns.brief(story, max_words=200, stop=stop)
+    assert [p["source"] for p in out] == ["verge", "tc"]
+    # tc's first sentence repeats verge's and is dropped; its second is kept whole.
+    assert out[1]["text"] == "Three agents review, fix and approve."
+    joined = " ".join(p["text"] for p in out)
+    for sentence in ("Anthropic launched Claude Ship today.",
+                     "It reviews and approves pull requests."):
+        assert sentence in joined  # never reworded
+
+
+def test_the_paragraph_stops_at_its_word_limit_on_a_whole_sentence():
+    stop = ns.rules()["stop_words"]
+    story = [_h("a", "One two three four five six alpha. Seven eight nine ten eleven beta.")]
+    out = ns.brief(story, max_words=8, stop=stop)
+    assert out == [{"source": "a", "url": "https://a.example/a",
+                    "text": "One two three four five six alpha."}]
+
+
+def test_a_sentence_about_another_event_is_left_out():
+    """Measured 2026-11-30: a feed brief carried an FCC sentence into a story
+    about state attorneys general."""
+    stop = ns.rules()["stop_words"]
+    story = [
+        _h("tc", "State AGs challenged the plan to auction users' chats."),
+        _h("verge", "The FCC authorized satellites for another company. Attorneys general "
+                    "want to stop the chats sale."),
+    ]
+    out = ns.brief(story, max_words=200, stop=stop, anchor={"chats", "auction", "ags"})
+    joined = " ".join(p["text"] for p in out)
+    assert "FCC" not in joined and "stop the chats sale" in joined
+
+
+def test_a_source_with_no_brief_adds_nothing():
+    stop = ns.rules()["stop_words"]
+    assert ns.brief([_h("a", None), _h("b", "")], max_words=100, stop=stop) == []
+
+
 # ── what a shown post may carry ──────────────────────────────────────────────
 
 TERMS = {"held": ("bluesky",), "embed_only": ("reddit", "x")}

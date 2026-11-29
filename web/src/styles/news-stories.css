@@ -48,7 +48,53 @@
 .nx-chip{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border:1px solid var(--border);border-radius:var(--r-pill);
   background:var(--surface);font:inherit;font-size:var(--fs-xs);color:var(--text-2);cursor:pointer;text-decoration:none}
 .nx-chip:hover{color:var(--text);border-color:var(--border-strong)}
-.nx-embed{flex-basis:100%;max-width:560px;overflow:hidden;margin:6px 0}
+/* An X or Reddit embed draws itself at up to ~550px; give it the room, never
+   clip it (2026-11-30: a 320px column cut the X post in half). */
+.nx-embed{flex-basis:100%;width:100%;max-width:560px;min-width:0;margin:8px 0}
+.nx-embed iframe,.nx-embed blockquote{max-width:100% !important}
+
+/* Two equal halves: most discussed | latest (anooj, 2026-11-30). */
+.nx-halves{display:grid;grid-template-columns:1fr 1fr;gap:var(--s6);padding-top:var(--s4);align-items:start}
+.nx-half{min-width:0}
+.nx-band{margin-top:var(--s6)}
+
+/* Pictures: the feed's or the article's link-preview picture, never drawn. */
+.nx-pic{overflow:hidden;border-radius:var(--r-sm);background:var(--surface-2)}
+.nx-pic img{display:block;width:100%;height:100%;object-fit:cover}
+.nx-pic.is-lead{aspect-ratio:16/9;margin-bottom:var(--s2)}
+.nx-cluster-body{display:flex;gap:var(--s3);align-items:flex-start}
+.nx-cluster-body>div:last-child{flex:1;min-width:0}
+.nx-cluster-body .nx-pic{flex:none;width:120px;aspect-ratio:4/3;order:2}
+
+/* The story told from its sources, each part credited. */
+.nx-brief{margin:6px 0 0;font-family:var(--nx-serif);font-size:16px;line-height:1.55;color:var(--text-2)}
+.nx-cluster.is-lead .nx-brief{font-size:17px}
+.nx-cite{font-family:var(--font-sans);font-size:var(--fs-xs);font-weight:600;color:var(--text-3);text-decoration:none;
+  border:1px solid var(--border);border-radius:var(--r-pill);padding:0 6px;white-space:nowrap}
+.nx-cite:hover{color:var(--text);border-color:var(--border-strong)}
+
+/* Latest: a lead with its picture, then a feed with thumbnails. */
+.nx-latest-top{padding:var(--s3) 0;border-bottom:1px solid var(--border-soft)}
+.nx-head.is-big{font-size:24px}
+.nx-head.is-small{font-size:17px;font-weight:700}
+.nx-feed{list-style:none;margin:0;padding:0}
+.nx-feed li{display:flex;gap:var(--s3);align-items:flex-start;padding:var(--s3) 0;border-bottom:1px solid var(--border-soft)}
+.nx-feed li>div{flex:1;min-width:0}
+.nx-feed li .nx-pic{flex:none;width:112px;aspect-ratio:4/3}
+.nx-feed-sum{margin:4px 0 0;font-size:var(--fs-sm);line-height:1.5;color:var(--text-2);
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.nx-in-story{font-size:var(--fs-xs);font-weight:400;color:var(--accent);margin-left:6px}
+
+/* Split opinions as a band of columns; earlier headlines in columns. */
+.nx-split-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--s4)}
+.nx-earlier{columns:3 300px;column-gap:var(--s5)}
+.nx-earlier .nx-day{break-inside:avoid}
+.nx-earlier li{display:grid;grid-template-columns:42px 1fr;gap:8px;padding:5px 0;border-bottom:1px dotted var(--border-soft);font-size:var(--fs-sm);line-height:1.35}
+.nx-earlier a{text-decoration:none}
+.nx-earlier a:hover{text-decoration:underline}
+.nx-earlier .nx-src{display:block;margin:2px 0 0}
+.nx-community-section{margin-top:var(--s5)}
+.nx-posts>li>div{min-width:0}
 
 /* Coverage strip: one tick per source, coloured by kind. */
 .nx-cov{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-weight:400}
@@ -122,6 +168,8 @@
 .nx-posts li{display:grid;grid-template-columns:52px 1fr;gap:8px;padding:6px 0;font-size:var(--fs-sm)}
 
 @media (max-width: 900px){
+  .nx-halves{grid-template-columns:1fr}
+  .nx-cluster-body .nx-pic,.nx-feed li .nx-pic{width:88px}
   .nx-body{grid-template-columns:1fr}
   .nx-aside{position:static;max-height:none}
   .nx-two{grid-template-columns:1fr}

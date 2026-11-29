@@ -70,7 +70,7 @@ class StoryNotFound(LookupError):
 
 _INT_KEYS = ("default_days", "max_days", "group_window_hours", "min_shared",
              "rare_title_max", "max_models", "split_min_side", "split_max",
-             "two_sides_max_pages")
+             "two_sides_max_pages", "brief_max_words")
 _COMMUNITY_INT_KEYS = ("before_hours", "after_days", "post_rare_per_10k", "post_rare_min",
                        "very_rare_title_max", "very_rare_post_per_10k",
                        "max_shown", "max_posts_read")
@@ -318,7 +318,7 @@ PLATFORM_CREDIT = {"hackernews": "Hacker News", "github": "GitHub", "devto": "DE
 
 _HEADLINES_SQL = """
 SELECT id, source_key, title, url, coalesce(published_at, first_seen_at), published_at IS NULL,
-       summary, slug, author, categories
+       summary, slug, author, categories, image_url
 FROM news_item
 WHERE coalesce(published_at, first_seen_at) >= %s
 ORDER BY coalesce(published_at, first_seen_at), id
@@ -386,6 +386,57 @@ def _iso(t: datetime | None) -> str | None:
     return t.isoformat() if t else None
 
 
+_SENTENCE = re.compile(r"(?<=[.!?])[\"'’”)]?\s+(?=[A-Z0-9\"'‘“(])")
+
+
+def brief(story: list[dict], *, max_words: int, stop: frozenset[str],
+          anchor: set[str] | None = None) -> list[dict]:
+    """The story told from its sources, BY CODE (2026-11-30; anooj asked for a
+    paragraph, not one or two sentences). Each headline's own brief - the
+    source's words, already cut to whole sentences by collect/news/harvest.py -
+    is split into sentences, lead first; a sentence that mostly repeats one
+    already kept (half or more of its content words) is dropped; the rest are
+    kept in order until `max_words`, and each run of sentences is credited to
+    its source: [{"source", "url", "text"}].
+
+    ON THE STORY'S SUBJECT. After the lead's first sentence, a sentence is kept
+    only when it shares a word with `anchor` (the story's rare title words):
+    measured 2026-11-30, a feed brief carried a sentence about another event
+    (an FCC ruling in a story about state attorneys general), and a paragraph
+    built from several sources puts such a sentence in plain sight.
+
+    NOTHING IS REWORDED. Every sentence is a source's own, shown with its credit
+    and link, and no source shows more here than its brief on /news/<id>. A
+    model writing the paragraph is the editor agent's proposal
+    (docs/proposals/news-editor-agent.md), not this."""
+    kept: list[set[str]] = []
+    out: list[dict] = []
+    words_used = 0
+    for it in story:
+        text = (it.get("summary") or "").strip()
+        if not text:
+            continue
+        for sentence in _SENTENCE.split(text):
+            sentence = sentence.strip()
+            cw = content_words(sentence, stop)
+            if not sentence or not cw:
+                continue
+            if any(len(cw & k) >= 0.5 * len(cw) for k in kept):
+                continue
+            if kept and anchor is not None and not (cw & anchor):
+                continue
+            n = len(sentence.split())
+            if words_used and words_used + n > max_words:
+                return out
+            kept.append(cw)
+            words_used += n
+            if out and out[-1]["url"] == it["url"]:
+                out[-1]["text"] += " " + sentence
+            else:
+                out.append({"source": it["source_label"], "url": it["url"], "text": sentence})
+    return out
+
+
 def _side(conn, cid: str, polarity: str, cfg: dict, max_pages: int) -> dict | None:
     """The newest report on `cid` of one side that the evidence feed can show
     whole: a current paraphrase (written and checked by judge/feed/) and a
@@ -451,6 +502,9 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
 
     names, labels = news.model_names(conn, min_chars=contract["story"]["min_name_chars"])
     pattern = news.name_pattern(names)
+    # A source's one-picture-for-everything is not a story's picture
+    # (judge/news.py `_generic_pictures`): withheld, as the News list does.
+    generic = news._generic_pictures(conn, contract)
 
     items = []
     for row in conn.execute(_HEADLINES_SQL, (since,)).fetchall():
@@ -461,6 +515,7 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
         items.append({
             "id": row[0], "source_key": row[1], "title": row[2], "url": row[3],
             "at": row[4], "undated": row[5], "slug": row[7], "summary": row[6],
+            "image_url": None if (row[1], row[10]) in generic else row[10],
             "sponsored": news.sponsored_labels(contract, row[8], row[9]),
             "source_label": src.get("label", row[1]),
             "kind": kinds.get(src.get("group")),
@@ -538,6 +593,13 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
             "excerpt": lead["summary"],
             "lead_url": lead["url"],
             "lead_source": lead["source_label"],
+            # The paragraph the page shows: every source's own brief, repeats
+            # dropped, each part credited (`brief`).
+            "brief": brief(s, max_words=r["brief_max_words"], stop=stop,
+                           anchor=set().union(*(it["_rare"] for it in s))),
+            # The first picture any of its headlines carries, lead first.
+            "image": next(({"url": it["image_url"], "source": it["source_label"]}
+                           for it in s if it["image_url"]), None),
             "first_at": _iso(lead["at"]),
             "last_at": _iso(max(it["at"] for it in s)),
             "lead_undated": lead["undated"],
@@ -545,7 +607,8 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
                 "id": it["id"], "slug": it["slug"], "title": it["title"], "url": it["url"],
                 "source_key": it["source_key"], "source_label": it["source_label"],
                 "kind": it["kind"], "at": _iso(it["at"]), "undated": it["undated"],
-                "sponsored": it["sponsored"],
+                "sponsored": it["sponsored"], "summary": it["summary"],
+                "image_url": it["image_url"],
             } for it in s],
             "sources": len(by_source),
             "coverage": dict(coverage),

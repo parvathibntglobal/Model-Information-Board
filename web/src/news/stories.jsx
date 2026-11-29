@@ -154,20 +154,55 @@ function Lines({ story }) {
   )
 }
 
-/** One story cluster in the river. */
+/** The story told from its sources: each source's own brief, the repeats
+ *  dropped, each part credited to the outlet it came from (judge/news_stories.py
+ *  `brief`). Code-joined, never written by a model. */
+export function Brief({ story, className = 'nx-brief' }) {
+  const parts = story.brief?.length ? story.brief : (story.excerpt ? [{ source: story.lead_source, url: story.lead_url, text: story.excerpt }] : [])
+  if (!parts.length) return null
+  return (
+    <p className={className}>
+      {parts.map((p, i) => (
+        <span key={i}>
+          {p.text}{' '}
+          <a className="nx-cite" href={p.url} target="_blank" rel="noopener noreferrer">{p.source}</a>
+          {i < parts.length - 1 ? ' ' : ''}
+        </span>
+      ))}
+    </p>
+  )
+}
+
+/** A story's picture: the feed's own or the article's link-preview picture
+ *  (judge/news.py's rules), never drawn here - no picture, no frame. */
+export function Pic({ url, lead = false }) {
+  const [broken, setBroken] = useState(false)
+  if (!url || broken) return null
+  return (
+    <div className={`nx-pic${lead ? ' is-lead' : ''}`}>
+      <img src={url} alt="" loading={lead ? 'eager' : 'lazy'} referrerPolicy="no-referrer" onError={() => setBroken(true)} />
+    </div>
+  )
+}
+
+/** One story cluster. */
 export function Cluster({ story, kinds, lead = false }) {
   const first = story.headlines[0]
   return (
     <article className={`nx-cluster${lead ? ' is-lead' : ''}`}>
-      <p className="nx-byline">
-        <a href={first.url} target="_blank" rel="noopener noreferrer">{first.source_label}</a>
-        <span className="nx-dim"> · {story.lead_undated ? `first seen ${shortDate(story.first_at)}` : `${shortDate(story.first_at)}, ${clock(story.first_at)}`}</span>
-        <Coverage story={story} kinds={kinds} />
-      </p>
-      <h3 className="nx-head">
-        <Link to={storyPath(story.key)}>{story.title}</Link>
-        {story.excerpt && <span className="nx-excerpt"> — {story.excerpt}</span>}
-      </h3>
+      {lead && <Pic url={story.image?.url} lead />}
+      <div className="nx-cluster-body">
+        {!lead && <Pic url={story.image?.url} />}
+        <div>
+          <p className="nx-byline">
+            <a href={first.url} target="_blank" rel="noopener noreferrer">{first.source_label}</a>
+            <span className="nx-dim"> · {story.lead_undated ? `first seen ${shortDate(story.first_at)}` : `${shortDate(story.first_at)}, ${clock(story.first_at)}`}</span>
+            <Coverage story={story} kinds={kinds} />
+          </p>
+          <h3 className="nx-head"><Link to={storyPath(story.key)}>{story.title}</Link></h3>
+          <Brief story={story} />
+        </div>
+      </div>
       <Lines story={story} />
     </article>
   )

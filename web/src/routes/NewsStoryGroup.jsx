@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { newsStoryGroup } from '../api'
 import { modelPagePath, reportsPath } from '../catalog/format'
 import { Badge } from '../components/ui'
-import { Coverage, EmbedToggle, KIND_ORDER, Report, Sides, clock, shortDate } from '../news/stories'
+import { Brief, Coverage, EmbedToggle, KIND_ORDER, Pic, Report, Sides, clock, shortDate } from '../news/stories'
 import { useHead } from '../seo/head'
 import { newsStoryGroupHead } from '../seo/pages'
 import '../styles/news-stories.css'
@@ -61,11 +61,8 @@ export default function NewsStoryGroup() {
         <div className="shell nx-body">
           <main className="nx-main">
             <h1 className="nx-story-title">{story.title}</h1>
-            {story.excerpt && (
-              <p className="nx-story-excerpt">
-                {story.excerpt} <a href={story.lead_url} target="_blank" rel="noopener noreferrer" className="nx-src">{story.lead_source} ↗</a>
-              </p>
-            )}
+            <Pic url={story.image?.url} lead />
+            <Brief story={story} className="nx-story-excerpt" />
             <div className="nx-story-cov"><Coverage story={story} kinds={data.kinds} wide /></div>
 
             <h2 className="nx-rule"><span>Full coverage</span><em>{story.headlines.length} {story.headlines.length === 1 ? 'headline' : 'headlines'}</em></h2>
@@ -85,6 +82,38 @@ export default function NewsStoryGroup() {
               </div>
             ))}
             {story.grouped_on.length > 0 && <p className="nx-dim nx-small">Grouped on: {story.grouped_on.join(', ')}</p>}
+
+            {/* IN THE MAIN COLUMN (2026-11-30): an X or Reddit embed needs
+                ~550px; the 320px side column clipped it. */}
+            <section className="nx-community-section">
+              <h2 className="nx-rule"><span>In the communities</span></h2>
+              {story.community.shown?.length > 0 ? (
+                <ul className="nx-posts">
+                  {story.community.shown.map((p, i) => (
+                    <li key={`${p.post_id || p.status_id || p.url}-${i}`}>
+                      <time className="nx-time" dateTime={p.at}>{shortDate(p.at)}</time>
+                      <div>
+                        {p.kind === 'embed'
+                          ? <EmbedToggle ptr={p} label={`${p.platform === 'x' ? 'X' : 'Reddit'} post`} />
+                          : <a href={p.url} target="_blank" rel="noopener noreferrer">{p.title} <span className="nx-src">{p.platform} ↗</span></a>}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="nx-dim">
+                  {story.headlines.length < 2
+                    ? 'Community posts are matched only for stories two or more headlines carried.'
+                    : 'No community post matched in the days around it.'}
+                </p>
+              )}
+              {(story.community.not_shown > 0 || story.community.loose > 0) && (
+                <p className="nx-dim nx-small">
+                  {story.community.not_shown > 0 && `${story.community.not_shown} more counted, not shown (a source we don't show publicly, people's own lives, or past the first few). `}
+                  {story.community.loose > 0 && `${story.community.loose} more posts share some of its words.`}
+                </p>
+              )}
+            </section>
           </main>
 
           <aside className="nx-aside">
@@ -104,34 +133,6 @@ export default function NewsStoryGroup() {
                   <Report r={story.two_sides.working} side="working" />
                   <Report r={story.two_sides.problems} side="problems" />
                 </>
-              )}
-            </section>
-
-            <section>
-              <h2 className="nx-rule"><span>In the communities</span></h2>
-              {story.community.shown?.length > 0 ? (
-                <ul className="nx-posts">
-                  {story.community.shown.map((p, i) => (
-                    <li key={`${p.post_id || p.status_id || p.url}-${i}`}>
-                      <time className="nx-time" dateTime={p.at}>{shortDate(p.at)}</time>
-                      {p.kind === 'embed'
-                        ? <EmbedToggle ptr={p} label={`${p.platform === 'x' ? 'X' : 'Reddit'} post`} />
-                        : <a href={p.url} target="_blank" rel="noopener noreferrer">{p.title} <span className="nx-src">{p.platform} ↗</span></a>}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="nx-dim">
-                  {story.headlines.length < 2
-                    ? 'Community posts are matched only for stories two or more headlines carried.'
-                    : 'No community post matched in the days around it.'}
-                </p>
-              )}
-              {(story.community.not_shown > 0 || story.community.loose > 0) && (
-                <p className="nx-dim nx-small">
-                  {story.community.not_shown > 0 && `${story.community.not_shown} more counted, not shown (a source we don't show publicly, people's own lives, or past the first few). `}
-                  {story.community.loose > 0 && `${story.community.loose} more posts share some of its words.`}
-                </p>
               )}
             </section>
           </aside>
