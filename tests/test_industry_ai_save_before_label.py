@@ -62,6 +62,30 @@ def wired(monkeypatch, conn, test_dsn, tmp_path):
     return script
 
 
+def test_no_transaction_is_held_while_labelling(wired, conn, monkeypatch):
+    """2026-11-27 to 29: labelling the whole collection took ~24 minutes inside the
+    read transaction `load_items` opened, past the shared database's 15-minute
+    `idle_in_transaction_session_timeout`, so every run lost its connection at
+    `write_labels`. While `evaluate` runs, no session of the run may sit idle in a
+    transaction."""
+    import collect.industry_ai.pipeline as pipeline
+
+    real, seen = pipeline.evaluate, []
+
+    def watched(*a, **k):
+        seen.append(conn.execute(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+            "AND state = 'idle in transaction' AND pid <> pg_backend_pid()").fetchone()[0])
+        conn.rollback()
+        return real(*a, **k)
+
+    monkeypatch.setattr(pipeline, "evaluate", watched)
+    assert wired.main(["--domains", "marketing", "--platforms", "reddit"]) == 0
+    assert seen == [0], "a session sat idle in a transaction while labelling ran"
+    conn.rollback()
+    assert {s for _, s in _rows(conn)} != {"pending"}, "the labels were written"
+
+
 def _rows(conn):
     return conn.execute(
         "SELECT id, drop_stage FROM iai_item ORDER BY id").fetchall()

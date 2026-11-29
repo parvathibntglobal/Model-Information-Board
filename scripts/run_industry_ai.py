@@ -490,7 +490,13 @@ def main(argv: list[str] | None = None) -> int:
         print_counts(counts, cfg)
         return 0
 
-    with psycopg.connect(dsn, connect_timeout=20) as conn:
+    # TCP KEEPALIVES (2026-11-29): the connection sits unused for the whole labelling,
+    # ~24 minutes on 27-28 Nov. Outside a transaction the database keeps it, but a
+    # network hop between the runner and the database may drop a connection that
+    # sends nothing; a keepalive every minute keeps it in use. Belt and braces: the
+    # failure measured on 27-28 Nov was the idle-in-transaction limit (see below).
+    with psycopg.connect(dsn, connect_timeout=20, keepalives=1, keepalives_idle=60,
+                         keepalives_interval=15, keepalives_count=4) as conn:
         iai_store.start_run(
             conn,
             run_id,
@@ -513,6 +519,13 @@ def main(argv: list[str] | None = None) -> int:
             saved = new
             store_s = time.perf_counter() - t_store
             items = iai_store.load_items(conn)
+            # NOTHING IS HELD ACROSS THE LABELLING (2026-11-29): `load_items` opened a
+            # read transaction, and labelling the whole collection takes many minutes.
+            # The shared database ends a session idle in a transaction after 15 minutes
+            # (`idle_in_transaction_session_timeout`, set 2026-11-26), so from 27 Nov,
+            # when labelling passed that (~24 min for 37,784 rows; 868.7 s on 26 Nov),
+            # every run lost its connection at `write_labels` and saved no label.
+            conn.commit()
             # `items` leaves out rows whose text retention cleared: they keep their
             # labels and are not re-judged, so they are not "stored in all".
             say(f"\n6 Store: {new} new item(s), saved in {store_s:.1f}s; {len(items)} stored "
