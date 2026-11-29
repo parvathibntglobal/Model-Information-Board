@@ -239,6 +239,11 @@ class TestTheEvidencePipelineNeverReadsIt:
             # models a story names, and whether each has a model page. A page,
             # not the evidence pipeline: nothing there extracts, counts or weights.
             "judge/news.py",
+            # The public News page's grouped stories (2026-11-29) read it the
+            # same way: whether each model a story names has a model page. A
+            # page, not the evidence pipeline: nothing there extracts, counts
+            # or weights.
+            "judge/news_stories.py",
             # The Benchmarks page's scraper (2026-11-03) gives the catalogue's
             # image, video and speech models rows, matched by id and name. The
             # benchmarks module, not the evidence pipeline: nothing there
