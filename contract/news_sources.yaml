@@ -29,7 +29,14 @@ proposed_by: anooj
 # `summary_min_words`, or one that only repeats the title, gives way to the
 # article content the feed itself carries. A source that gives neither has no
 # summary; nothing is invented (collect/news/harvest.py `feed_summary`).
-summary_max_words: 50
+# 120 since 2026-11-30 (was 50; anooj asked for a paragraph per story on the
+# public News page). Measured that day over the 216 headlines of the last 7
+# days: 56 briefs sat at or near the 50-word cut, so their feeds carried more;
+# 123 were shorter because the feed gives less; 37 had none (headline_only
+# sources, or no text in the feed). Sources under `as_given` and
+# `headline_only` are untouched by this number. A stored brief is re-cut when
+# its story is seen again in the feed (harvest.py `_INSERT`).
+summary_max_words: 120
 summary_min_words: 8
 
 # THE PICTURE is the feed's own, when it gives one (Media RSS, an image

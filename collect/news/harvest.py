@@ -411,9 +411,21 @@ VALUES (%(id)s, %(slug)s, %(source_key)s, %(url)s, %(title)s, %(published_at)s, 
         %(categories)s, %(image_url)s, %(image_source)s, %(llm_keywords)s, %(daily_count)s,
         %(raw_ref)s, %(now)s,
         %(now)s, %(pipeline_version)s)
-ON CONFLICT (id) DO NOTHING
-RETURNING id
+ON CONFLICT (id) DO UPDATE SET
+  summary = EXCLUDED.summary, summary_source = EXCLUDED.summary_source,
+  feed_summary = EXCLUDED.feed_summary, feed_summary_source = EXCLUDED.feed_summary_source,
+  raw_ref = EXCLUDED.raw_ref, updated_at = EXCLUDED.updated_at
+WHERE EXCLUDED.summary IS NOT NULL
+  AND length(EXCLUDED.summary) > length(coalesce(news_item.summary, ''))
+RETURNING (xmax = 0) AS inserted
 """
+# A BRIEF GROWS, NEVER SHRINKS (2026-11-30, anooj asked for a paragraph per
+# story; summary_max_words went from 50 to 120). A story seen again in its feed
+# takes the new, longer cut of the SAME publisher text - nothing else of the row
+# changes, and a shorter or missing brief never replaces a stored one (a
+# headline-only source stores none, so it never matches). raw_ref follows the
+# brief, so the stored brief always traces to the page it was cut from. Without
+# this a stored brief could never be re-cut: the insert did nothing on a repeat.
 
 # A daily entry grows with its day and never shrinks: a later read that sees
 # fewer of the day's items (the API lists the newest 30) leaves it as it was.
@@ -502,7 +514,9 @@ def write_items(conn, source: Source, items: list[dict[str, Any]], raw_ref: str,
             "pipeline_version": version,
         }
         got = conn.execute(_UPSERT_DAILY if daily else _INSERT, row).fetchone()
-        if got is not None and (not daily or got[0]):
+        # Both statements return `inserted`: a grown daily entry or a re-cut
+        # brief is an update, not an addition.
+        if got is not None and got[0]:
             added += 1
     return added
 
