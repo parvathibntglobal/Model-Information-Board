@@ -1,124 +1,174 @@
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ago, full } from './parts'
+import { loadEmbeds } from '../board/embeds'
+import { embedMarkup } from '../evidence/parts'
 
 /**
- * THE PUBLIC NEWS PAGE'S PARTS (2026-11-29, feat/data-representation): one
- * story's coverage, engineer reports and community counts, as the API sends
- * them (judge/news_stories.py). Every figure on screen is a count from the
- * payload, beside what it counts (rules 3 and 7). Nothing here is computed but
- * a bar's width, which is the count it stands beside.
+ * THE NEWS PAGE'S PIECES (2026-11-29 redraft, after anooj rejected the first
+ * build as the house template with new data in it). Arranged the way the
+ * reference sites arrange news: a story is a CLUSTER - its lead headline and
+ * the source's own excerpt, then lines nested under it: the other outlets
+ * that carried it, the community posts that discuss it, what engineers on the
+ * board report, and two sides when the board has both. Every figure is a
+ * count from judge/news_stories.py, beside what it counts (rules 3 and 7).
  */
 
 export const KIND_ORDER = ['vendor', 'press', 'newsletter', 'release', 'other']
-
 export const storyPath = (key) => `/ai-news/${encodeURIComponent(key)}`
 
-/** Sources by kind as one stacked bar, each segment labelled with its count. */
-export function CoverageBar({ story, kinds, compact = false }) {
-  const parts = KIND_ORDER.map((k) => [k, story.coverage?.[k] || 0]).filter(([, n]) => n > 0)
-  const total = parts.reduce((s, [, n]) => s + n, 0)
-  if (!total) return null
+const PLATFORM = { reddit: 'Reddit', x: 'X' }
+
+export function clock(iso) {
+  return iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''
+}
+export function dayLabel(iso, now = new Date()) {
+  if (!iso) return 'Undated'
+  const d = new Date(iso)
+  const a = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
+  const b = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+  const diff = Math.round((b - a) / 86400000)
+  if (diff === 0) return 'Today'
+  if (diff === 1) return 'Yesterday'
+  return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+}
+export const shortDate = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '')
+
+/** "A, B and C" from a list of nodes. */
+function joined(nodes) {
+  return nodes.reduce((acc, n, i) => {
+    if (i === 0) return [n]
+    return [...acc, i === nodes.length - 1 ? ' and ' : ', ', n]
+  }, [])
+}
+
+/** The coverage strip: one segment per source, coloured by kind, with the
+ *  count spelled out beside it (Ground News' bar, our kinds). */
+export function Coverage({ story, kinds, wide = false }) {
+  const parts = KIND_ORDER.flatMap((k) => Array.from({ length: story.coverage?.[k] || 0 }, () => k))
+  if (!parts.length) return null
+  const words = KIND_ORDER.filter((k) => story.coverage?.[k]).map((k) => `${story.coverage[k]} ${(kinds?.[k] || k).toLowerCase()}`)
   return (
-    <div className={`nsg-coverage${compact ? ' is-compact' : ''}`}>
-      <div className="nsg-bar" role="img"
-           aria-label={`${total} ${total === 1 ? 'source' : 'sources'}: ${parts.map(([k, n]) => `${n} ${kinds?.[k] || k}`).join(', ')}`}>
-        {parts.map(([k, n]) => (
-          <span key={k} className={`nsg-seg nsg-k-${k}`} style={{ flexGrow: n }} title={`${kinds?.[k] || k}: ${n}`} />
-        ))}
-      </div>
-      <ul className="nsg-legend">
-        {parts.map(([k, n]) => (
-          <li key={k}><span className={`nsg-dot nsg-k-${k}`} aria-hidden="true" />{kinds?.[k] || k} <b>{n}</b></li>
-        ))}
-      </ul>
-    </div>
+    <span className={`nx-cov${wide ? ' is-wide' : ''}`} title={words.join(', ')}>
+      <span className="nx-cov-strip" aria-hidden="true">
+        {parts.map((k, i) => <i key={i} className={`nx-k-${k}`} />)}
+      </span>
+      <span className="nx-cov-n">{story.sources} {story.sources === 1 ? 'source' : 'sources'}</span>
+    </span>
   )
 }
 
-/** Working / problems / neutral reports as a bar with its three counts. */
-export function ReportsBar({ positive = 0, negative = 0, neutral = 0, label }) {
+/** Working / problems / neutral as a thin bar and three counts. */
+export function Sides({ positive = 0, negative = 0, neutral = 0 }) {
   const total = positive + negative + neutral
   return (
-    <div className="nsg-reports">
-      {label && <span className="nsg-reports-label">{label}</span>}
+    <span className="nx-sides">
       {total > 0 && (
-        <div className="nsg-bar nsg-bar-thin" role="img"
-             aria-label={`${positive} working, ${negative} problems, ${neutral} neutral`}>
-          {positive > 0 && <span className="nsg-seg nsg-pos" style={{ flexGrow: positive }} />}
-          {negative > 0 && <span className="nsg-seg nsg-neg" style={{ flexGrow: negative }} />}
-          {neutral > 0 && <span className="nsg-seg nsg-neu" style={{ flexGrow: neutral }} />}
-        </div>
+        <span className="nx-sides-bar" aria-hidden="true">
+          <i className="nx-pos" style={{ flexGrow: positive }} />
+          <i className="nx-neg" style={{ flexGrow: negative }} />
+          <i className="nx-neu" style={{ flexGrow: neutral }} />
+        </span>
       )}
-      <span className="nsg-reports-counts">
-        <span className="nsg-pos-t">{positive} working</span> · <span className="nsg-neg-t">{negative} problems</span> · {neutral} neutral
+      <span className="nx-sides-n"><b className="nx-pos-t">{positive}</b> working · <b className="nx-neg-t">{negative}</b> problems · {neutral} neutral</span>
+    </span>
+  )
+}
+
+/** A Reddit or X post: the platform's own embed, loaded only when asked. */
+export function EmbedToggle({ ptr, label }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+  const markup = open ? embedMarkup(ptr) : ''
+  useEffect(() => { if (ref.current && markup) loadEmbeds(ref.current) }, [markup])
+  return (
+    <>
+      <button type="button" className="nx-chip" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {label || PLATFORM[ptr.platform] || ptr.platform} {open ? '▾' : '▸'}
+      </button>
+      {open && (markup
+        // eslint-disable-next-line react/no-danger -- built by embedMarkup from validated ids, every value escaped
+        ? <div ref={ref} className="nx-embed" dangerouslySetInnerHTML={{ __html: markup }} />
+        : <span className="nx-dim">This post can&apos;t be embedded.</span>)}
+    </>
+  )
+}
+
+/** One report from the evidence feed: our checked paraphrase and its source. */
+export function Report({ r, side }) {
+  const src = r.source || {}
+  return (
+    <div className={`nx-report is-${side}`}>
+      <span className="nx-report-side">{side === 'working' ? 'Working' : 'Problems'}</span>
+      <p className="nx-report-text">{r.paraphrase}</p>
+      <span className="nx-report-src">
+        {src.kind === 'link'
+          ? <a href={src.url} target="_blank" rel="noopener noreferrer">{src.platform} ↗</a>
+          : src.kind === 'embed' ? <EmbedToggle ptr={src} label={`${PLATFORM[src.platform] || src.platform} post`} /> : null}
+        {r.posted_at && <span className="nx-dim"> · {shortDate(r.posted_at)}</span>}
       </span>
     </div>
   )
 }
 
-/** What engineers on the board reported about the models a story names - or
- *  why there is nothing to say (rule 4: "names no model we track" is not
- *  "no reports"). */
-export function EngineersLine({ story }) {
-  const e = story.engineers || {}
-  if (e.state === 'no_tracked_model') {
-    return <p className="nsg-line nsg-dim">Engineer reports: this story names no model we track.</p>
-  }
-  const total = (e.positive || 0) + (e.negative || 0) + (e.neutral || 0)
-  if (total === 0) {
-    return (
-      <p className="nsg-line nsg-blind">
-        <b>Blindspot:</b> no engineer has reported on {story.models.map((m) => m.name).join(', ')} on this board since this story broke ({ago(e.since)}).
-      </p>
-    )
-  }
-  return <ReportsBar {...e} label={`Engineer reports since it broke (${ago(e.since)})`} />
-}
-
-/** How many AI Watch / AI in Industries posts discuss the story, in the
- *  payload's three tiers, each said as what it is. */
-export function CommunityLine({ story }) {
+/** The lines nested under a cluster's lead, Techmeme-style. */
+function Lines({ story }) {
+  const others = story.headlines.slice(1)
+  const seen = new Set([story.headlines[0].source_key])
+  const outlets = others.filter((h) => !seen.has(h.source_key) && seen.add(h.source_key))
   const c = story.community || {}
-  const single = (story.headlines?.length || 0) < 2
-  const bits = []
-  if (c.about) bits.push(<span key="a"><b>{c.about}</b> community {c.about === 1 ? 'post discusses' : 'posts discuss'} it</span>)
-  if (c.loose) bits.push(<span key="l">{c.loose} more share some of its words</span>)
-  if (c.naming_model) bits.push(<span key="n">{c.naming_model} named {story.models.find((m) => m.id === c.naming_model_id)?.name || 'its model'} that week</span>)
-  if (!bits.length) {
-    return (
-      <p className="nsg-line nsg-dim">
-        {single
-          ? 'Community posts: matched only for stories two or more headlines carried.'
-          : 'Community posts: none matched in the days around it.'}
-      </p>
-    )
-  }
-  return <p className="nsg-line">{bits.reduce((acc, b, i) => (i ? [...acc, ' · ', b] : [b]), [])}</p>
-}
-
-/** One story as a card on the News page. */
-export function StoryCard({ story, kinds, lead = false }) {
-  const first = story.headlines[0]
+  const shown = c.shown || []
+  const e = story.engineers || {}
   return (
-    <article className={`nsg-card${lead ? ' is-lead' : ''}`}>
-      <p className="nsg-meta">
-        <span>{story.sources} {story.sources === 1 ? 'source' : 'sources'}</span>
-        <span aria-hidden="true">·</span>
-        <time dateTime={story.first_at} title={full(story.first_at)}>
-          {story.lead_undated ? `first seen ${ago(story.first_at)}` : `first reported ${ago(story.first_at)}`}
-        </time>
-        <span aria-hidden="true">·</span>
-        <span>by {first.source_label}</span>
-      </p>
-      <h3 className="nsg-title"><Link to={storyPath(story.key)}>{story.title}</Link></h3>
-      <CoverageBar story={story} kinds={kinds} compact={!lead} />
-      {story.models.length > 0 && (
-        <p className="nsg-models">
-          Names: {story.models.map((m) => m.name).join(', ')}
+    <div className="nx-lines">
+      {outlets.length > 0 && (
+        <p><span className="nx-tag">More</span>{joined(outlets.map((h) => (
+          <a key={h.id} href={h.url} target="_blank" rel="noopener noreferrer">{h.source_label}</a>
+        )))}</p>
+      )}
+      {(shown.length > 0 || c.loose > 0) && (
+        <p className="nx-community">
+          <span className="nx-tag">Community</span>
+          {shown.map((p, i) => (p.kind === 'embed'
+            ? <EmbedToggle key={`${p.post_id || p.status_id}-${i}`} ptr={p} />
+            : <a key={p.url} className="nx-chip is-link" href={p.url} target="_blank" rel="noopener noreferrer" title={p.title}>{p.platform} ↗</a>))}
+          {c.not_shown > 0 && <span className="nx-dim">+{c.not_shown} counted, not shown</span>}
+          {c.loose > 0 && <span className="nx-dim">· {c.loose} more posts share some of its words</span>}
         </p>
       )}
-      <EngineersLine story={story} />
-      <CommunityLine story={story} />
+      {e.state === 'counted' && story.models.length > 0 && (
+        <p>
+          <span className="nx-tag">Engineers</span>
+          <span className="nx-dim">{story.models.map((m) => m.name).join(', ')} since {shortDate(e.since)}:</span>{' '}
+          {(e.positive + e.negative + e.neutral) > 0
+            ? <Sides {...e} />
+            : <span className="nx-dim">no reports on this board yet</span>}
+        </p>
+      )}
+      {story.two_sides && (
+        <div className="nx-two">
+          <Report r={story.two_sides.working} side="working" />
+          <Report r={story.two_sides.problems} side="problems" />
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** One story cluster in the river. */
+export function Cluster({ story, kinds, lead = false }) {
+  const first = story.headlines[0]
+  return (
+    <article className={`nx-cluster${lead ? ' is-lead' : ''}`}>
+      <p className="nx-byline">
+        <a href={first.url} target="_blank" rel="noopener noreferrer">{first.source_label}</a>
+        <span className="nx-dim"> · {story.lead_undated ? `first seen ${shortDate(story.first_at)}` : `${shortDate(story.first_at)}, ${clock(story.first_at)}`}</span>
+        <Coverage story={story} kinds={kinds} />
+      </p>
+      <h3 className="nx-head">
+        <Link to={storyPath(story.key)}>{story.title}</Link>
+        {story.excerpt && <span className="nx-excerpt"> — {story.excerpt}</span>}
+      </h3>
+      <Lines story={story} />
     </article>
   )
 }

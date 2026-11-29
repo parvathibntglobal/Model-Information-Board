@@ -31,8 +31,9 @@ const BLOGS = [
 ]
 
 const INSIGHTS = [
+  { t: 'AI news', to: '/ai-news' },
   { t: 'AI benchmarks', to: '/ai-benchmarks' },
-  { t: 'AI updates', to: '/ai-news-headlines' },
+  { t: 'AI model updates', to: '/ai-news-headlines' },
 ]
 
 const COMMUNITY = [

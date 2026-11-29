@@ -14,8 +14,11 @@ per event, and under it every source that carried it. Beside each story:
   community   AI Watch and AI in Industries posts (`iai_item`, kept) that discuss
               the same event, matched by code - shown only as the public pages
               may show them (contract/publication.yaml `assistants_page`)
-  blindspot   a story naming a model we track with NO engineer report since it
-              broke - covered by the press, not yet by the people who use it
+  two sides   for a story naming a model: one report of it working and one of
+              problems, the evidence feed's checked paraphrases with sources
+  split       beside the stories: models engineers reported on from both sides
+              in the window, with one report from each side (2026-11-29 redraft;
+              the Blindspots tab was dropped - anooj: shown in too many places)
 
 NOTHING HERE IS WRITTEN OR DECIDED BY A MODEL (rule 2). The grouping and the
 community match are word overlap, measured before it shipped
@@ -66,8 +69,8 @@ class StoryNotFound(LookupError):
 # ── the contract ─────────────────────────────────────────────────────────────
 
 _INT_KEYS = ("default_days", "max_days", "group_window_hours", "min_shared",
-             "rare_title_max", "max_models", "engineers_only_min_reports",
-             "engineers_only_max")
+             "rare_title_max", "max_models", "split_min_side", "split_max",
+             "two_sides_max_pages")
 _COMMUNITY_INT_KEYS = ("before_hours", "after_days", "post_rare_per_10k", "post_rare_min",
                        "very_rare_title_max", "very_rare_post_per_10k",
                        "max_shown", "max_posts_read")
@@ -383,10 +386,47 @@ def _iso(t: datetime | None) -> str | None:
     return t.isoformat() if t else None
 
 
+def _side(conn, cid: str, polarity: str, cfg: dict, max_pages: int) -> dict | None:
+    """The newest report on `cid` of one side that the evidence feed can show
+    whole: a current paraphrase (written and checked by judge/feed/) and a
+    source the public page may show - an embed by id or an https link. None
+    when there is none in the first `max_pages` pages: one side missing is
+    said on the page, never filled (rule 6)."""
+    from judge.feed import items as feed_items
+
+    for page in range(1, max_pages + 1):
+        try:
+            got = feed_items.feed(conn, cid, polarity=polarity, page=page,
+                                  per_page=cfg["page"]["per_page"],
+                                  prompt_version=cfg["paraphrase"]["prompt_version"])
+        except (feed_items.UnknownModel, feed_items.NotSeated, ValueError):
+            return None
+        for it in got["items"]:
+            if it["paraphrase"] and it["source"].get("kind") in ("embed", "link"):
+                return {"paraphrase": it["paraphrase"], "posted_at": it["posted_at"],
+                        "source": it["source"], "id": it["id"]}
+        if page >= got["page"]["pages"]:
+            return None
+    return None
+
+
+def two_sides(conn, cid: str, max_pages: int) -> dict | None:
+    """One report of it working and one of problems, for the same model, from
+    the evidence feed: our checked paraphrase of each, with its source. The
+    extractor's polarity, never the paraphraser's (the feed's own rule). None
+    unless BOTH sides exist - a "debate" with one side is not one."""
+    from judge.config import evidence_feed_settings
+
+    cfg = evidence_feed_settings()
+    pro = _side(conn, cid, "positive", cfg, max_pages)
+    con = _side(conn, cid, "negative", cfg, max_pages) if pro else None
+    return {"working": pro, "problems": con} if pro and con else None
+
+
 # ── the view ─────────────────────────────────────────────────────────────────
 
 def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
-                 with_posts: bool = False) -> dict[str, Any]:
+                 ) -> dict[str, Any]:
     """Every story in the window, most widely covered first, and the models
     engineers reported on that no headline named. `with_posts` adds each
     story's shown community posts (the story page asks for one story)."""
@@ -420,7 +460,7 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
         src = sources.get(row[1], {})
         items.append({
             "id": row[0], "source_key": row[1], "title": row[2], "url": row[3],
-            "at": row[4], "undated": row[5], "slug": row[7],
+            "at": row[4], "undated": row[5], "slug": row[7], "summary": row[6],
             "sponsored": news.sponsored_labels(contract, row[8], row[9]),
             "source_label": src.get("label", row[1]),
             "kind": kinds.get(src.get("group")),
@@ -493,6 +533,11 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
         story = {
             "key": lead["slug"] or lead["id"],
             "title": lead["title"],
+            # The lead's own brief: the source's words, cut to whole sentences by
+            # collect/news/harvest.py - never ours (judge/news.py's rule).
+            "excerpt": lead["summary"],
+            "lead_url": lead["url"],
+            "lead_source": lead["source_label"],
             "first_at": _iso(lead["at"]),
             "last_at": _iso(max(it["at"] for it in s)),
             "lead_undated": lead["undated"],
@@ -521,11 +566,12 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
                 "not_shown": len(about) - len(shown),
                 "from": _iso(lead["at"] - timedelta(hours=c["before_hours"])),
                 "to": _iso(min(now, lead["at"] + timedelta(days=c["after_days"]))),
+                "shown": shown,
             },
-            "blindspot": bool(models) and sum(eng_total.values()) == 0,
+            # Filled below for the stories the page leads with (it costs a feed
+            # read per model).
+            "two_sides": None,
         }
-        if with_posts:
-            story["community"]["shown"] = shown
         out_stories.append(story)
 
     # Most widely covered first, then newest (rule 3: an order by a count the
@@ -534,21 +580,39 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
     out_stories.sort(key=lambda st: st["first_at"] or "", reverse=True)
     out_stories.sort(key=lambda st: st["sources"], reverse=True)
 
-    # Engineers talking, no headline naming the model.
-    window_reports = _reports_in_window(conn, since)
-    named_set = set(named)
-    quiet = []
-    for cid, sides in window_reports.items():
-        total = sum(sides.values())
-        if cid in named_set or total < r["engineers_only_min_reports"]:
+    # TWO SIDES under a story: for the multi-source stories naming a model, one
+    # report of it working and one of problems for the first model that has
+    # both (the evidence feed's checked paraphrases).
+    for st in out_stories:
+        if st["sources"] < 2:
             continue
-        quiet.append({"id": cid, "name": labels.get(cid, cid), "reports": sides, "total": total})
-    quiet.sort(key=lambda m: (-m["total"], m["name"]))
-    catalog_ids = {cid for (cid,) in conn.execute(
+        for m in st["models"]:
+            sides = two_sides(conn, m["id"], r["two_sides_max_pages"])
+            if sides:
+                st["two_sides"] = {"model": m["id"], "name": m["name"], **sides}
+                break
+
+    # SPLIT OPINIONS: models engineers reported on from both sides this window
+    # - at least `split_min_side` reports each way - with one report from each
+    # side. Ordered by how many reports took a side, said on the page (rule 3).
+    window_reports = _reports_in_window(conn, since)
+    split = []
+    candidates = sorted(
+        ((cid, s) for cid, s in window_reports.items()
+         if s["positive"] >= r["split_min_side"] and s["negative"] >= r["split_min_side"]),
+        key=lambda x: (-(x[1]["positive"] + x[1]["negative"]), x[0]))
+    for cid, sides in candidates:
+        if len(split) >= r["split_max"]:
+            break
+        pair = two_sides(conn, cid, r["two_sides_max_pages"])
+        if pair:
+            split.append({"id": cid, "name": labels.get(cid, cid), "reports": sides, **pair})
+    split_ids = [m["id"] for m in split]
+    split_pages = {cid for (cid,) in conn.execute(
         "SELECT canonical_id FROM model_catalog WHERE canonical_id = ANY(%s)",
-        ([m["id"] for m in quiet],)).fetchall()} if quiet else set()
-    for m in quiet:
-        m["has_page"] = m["id"] in catalog_ids
+        (split_ids,)).fetchall()} if split_ids else set()
+    for m in split:
+        m["has_page"] = m["id"] in split_pages
 
     return {
         "generated_at": now.isoformat(),
@@ -557,8 +621,9 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
         "since": since.isoformat(),
         "kinds": r["kind_labels"],
         "stories": out_stories,
-        "engineers_only": quiet[: r["engineers_only_max"]],
-        "engineers_only_min_reports": r["engineers_only_min_reports"],
+        "split": split,
+        "split_min_side": r["split_min_side"],
+        "split_candidates": len(candidates),
         # Rule 7: what every count on the page is counted over.
         "population": {
             "headlines": len(items),
@@ -568,9 +633,6 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
             "sources_in_window": len({it["source_key"] for it in items}),
             "community_posts_read": len(posts),
             "community_capped_at": c["max_posts_read"] if posts_capped else None,
-            "stories_naming_a_model": sum(1 for st in out_stories if st["models"]),
-            "blindspots": sum(1 for st in out_stories if st["blindspot"]),
-            "engineers_only_models": len(quiet),
         },
     }
 
@@ -579,7 +641,7 @@ def full_view(conn, *, now: datetime | None = None) -> dict[str, Any]:
     """Every story in the widest window the contract allows, WITH the posts a
     story page shows. Built once and kept (judge/app.py), so a story link keeps
     working for `max_days` and opening one never regroups the headlines."""
-    return stories_view(conn, days=rules()["max_days"], now=now, with_posts=True)
+    return stories_view(conn, days=rules()["max_days"], now=now)
 
 
 def find_story(view: dict[str, Any], key: str) -> dict[str, Any]:

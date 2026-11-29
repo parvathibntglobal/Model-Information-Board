@@ -153,9 +153,13 @@ story:
 #   rare_title_max            a word in more stored headlines than this is too
 #                             common to group on (25 of ~4,400 headlines)
 #   max_models                models listed per story
-#   engineers_only_*          "engineers talking, no headline": models with at
-#                             least min reports in the window that no headline
-#                             names, at most max listed
+#   split_min_side / _max     "split opinions" beside the stories: models with
+#                             at least this many reports EACH way (working and
+#                             problems) in the window, at most _max listed, each
+#                             with one report per side from the evidence feed
+#   two_sides_max_pages       feed pages read per side looking for a report the
+#                             public page can show whole (a checked paraphrase
+#                             and a showable source); none found = no pair
 #   coverage_kinds            each source `group` above -> the kind the page
 #                             counts it as. A group missing here counts as
 #                             "other", visibly, never dropped (rule 6)
@@ -186,8 +190,9 @@ stories:
   min_shared: 2
   rare_title_max: 25
   max_models: 6
-  engineers_only_min_reports: 5
-  engineers_only_max: 12
+  split_min_side: 3
+  split_max: 4
+  two_sides_max_pages: 3
   coverage_kinds: {lab: vendor, selected: press, writer: newsletter, release: release}
   kind_labels: {vendor: "AI labs & vendors", press: "News sites", newsletter: "Writers & newsletters",
                 release: "Release notes", other: "Other"}

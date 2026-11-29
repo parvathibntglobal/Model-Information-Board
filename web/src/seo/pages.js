@@ -465,8 +465,8 @@ export function newsStoryGroupHead(story, key) {
 
 export function aiUpdates() {
   return {
-    title: fullTitle('AI Updates: AI News, Model Launches & Price Changes'),
-    description: 'General AI news from labs, news sites and writers, and what changed in AI models: launches, price cuts and rises, retirements and benchmark results.',
+    title: fullTitle('AI Model Updates: Launches, Price Changes & Retirements'),
+    description: 'What changed in AI models: launches, price cuts and rises, retirements and benchmark results, each approved by a person before it is listed.',
     canonical: '/ai-news-headlines',
     breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'AI updates', path: '/ai-news-headlines' }],
   }

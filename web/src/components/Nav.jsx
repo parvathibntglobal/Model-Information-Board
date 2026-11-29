@@ -22,11 +22,7 @@ const LINKS = [
   // NEWS, A HOVER MENU (2026-11-29, anooj, feat/data-representation): the
   // public News page - headlines grouped by event with who covered each one
   // (routes/NewsHub.jsx). Its own menu beside Blogs and Insights.
-  { to: '/ai-news', label: 'News', items: [
-    { to: '/ai-news', label: 'Top stories', desc: 'Grouped by event, with who covered each one' },
-    { to: '/ai-news?tab=blindspots', label: 'Blindspots', desc: 'In the news, not yet in engineer reports - and the reverse' },
-    { to: '/ai-news?tab=all', label: 'All headlines', desc: 'Every headline from the sources we read' },
-  ] },
+  { to: '/ai-news', label: 'News' },
   // HOVER MENUS. The label still opens its own page on click; hovering lists
   // what is inside it, the way the demo's sections are split.
   { to: '/tools', label: 'Tools', items: [
@@ -43,7 +39,8 @@ const LINKS = [
     { to: '/ai-benchmarks', label: 'AI benchmarks', desc: 'Scores and leaderboard ranks, model by model' },
     // 2026-10-30: the updates a person approved on /updates (Parvathi).
     // 2026-11-24 (Parvathi): two tabs now - General AI news, AI model updates.
-    { to: '/ai-news-headlines', label: 'AI updates', desc: 'General AI news, and launches, price moves and retirements' },
+    // 2026-11-29: general AI news moved to the News menu (/ai-news).
+    { to: '/ai-news-headlines', label: 'AI model updates', desc: 'Launches, price moves and retirements' },
   ] },
   // MODELS, A MEGA MENU (2026-10-14): explore on the left, the seven model
   // types on the right. Every model OpenRouter lists lives at /ai-models; the
