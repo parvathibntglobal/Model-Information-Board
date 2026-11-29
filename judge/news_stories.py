@@ -213,7 +213,8 @@ def signature(story: list[dict], stop: frozenset[str], df_titles: Counter,
 
 def match_posts(story: list[dict], posts: list[dict], *, sig_words: set[str],
                 sig_pairs: set[str], df_titles: Counter, df_posts: Counter,
-                df_post_pairs: Counter, n_posts: int, r: dict) -> tuple[list[dict], list[dict]]:
+                df_post_pairs: Counter, n_posts: int, r: dict,
+                names_model=None) -> tuple[list[dict], list[dict], list[dict]]:
     """(strong, loose, naming): posts from `before_hours` before the lead to
     `after_days` after it, in three tiers that say different things. Word
     tiers only for a story two or more headlines carried (see the code).
@@ -240,6 +241,15 @@ def match_posts(story: list[dict], posts: list[dict], *, sig_words: set[str],
     in_window = [p for p in posts if p["at"] is not None and lo <= p["at"] <= hi]
     title_models = lead.get("title_models", set())
     one_model = title_models if len(title_models) == 1 else set()
+    the_model = next(iter(one_model), None)
+
+    def names_it(p: dict) -> bool:
+        # `names_model` checks one model's names on demand (judge/app.py's
+        # view); a caller without it (the tests) passes posts with `models`.
+        if names_model is not None:
+            return names_model(p, the_model)
+        return the_model in p.get("models", set())
+
     strong: list[dict] = []
     loose: list[dict] = []
     naming: list[dict] = []
@@ -249,7 +259,7 @@ def match_posts(story: list[dict], posts: list[dict], *, sig_words: set[str],
         # (a quantum-computing headline matched posts about AI agents; a
         # release note matched job ads on its date). Only "naming its model".
         if one_model:
-            naming = [p for p in in_window if one_model & p["models"]]
+            naming = [p for p in in_window if names_it(p)]
         return strong, loose, naming
     # RARE IN POSTS, scaled to how many were read: `post_rare_per_10k` is the
     # 40 of 13,411 posts it was measured at.
@@ -268,7 +278,7 @@ def match_posts(story: list[dict], posts: list[dict], *, sig_words: set[str],
         elif (shared_p or (very and len(shared) >= 2)
               or (very and len(sig_words) == 1)):
             loose.append(p)
-        elif one_model and one_model & p["models"]:
+        elif one_model and names_it(p):
             naming.append(p)
     return strong, loose, naming
 
@@ -540,8 +550,29 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
             "id": row[0], "platform": row[1], "external_id": row[2], "url": row[3],
             "title": row[4], "at": row[6], "domains": list(row[7] or []),
             "flags": list(row[8] or []), "_words": set(order), "_pairs": pairs(order, stop),
-            "models": set(news.mentioned_models(text[:4000], names, r["max_models"], pattern)),
+            # NOT SCANNED FOR EVERY MODEL NAME HERE (2026-11-30): running the
+            # whole name pattern over every post made a cold 30-day view take
+            # ~150 s. A post is checked for ONE model, when a story needs it
+            # (`names_model` below).
+            "_lower": text[:4000].lower(),
         })
+    by_model: dict[str, list[str]] = {}
+    for name, cid in names.items():
+        by_model.setdefault(cid, []).append(name)
+    model_patterns: dict[str, re.Pattern | None] = {}
+
+    def names_model(p: dict, cid: str) -> bool:
+        """Does this post name model `cid`, by the same whole-name rule as
+        judge/news.py `mentioned_models`? A cheap substring test first; the
+        whole-name pattern for that one model only when it passes."""
+        if cid not in model_patterns:
+            own = by_model.get(cid, [])
+            model_patterns[cid] = news.name_pattern({n: cid for n in own}) if own else None
+        pat = model_patterns[cid]
+        if pat is None or not any(n in p["_lower"] for n in by_model[cid]):
+            return False
+        return bool(pat.search(p["_lower"]))
+
     df_posts = Counter(w for p in posts for w in p["_words"])
     df_post_pairs = Counter(x for p in posts for x in p["_pairs"])
     posts_capped = len(posts) >= c["max_posts_read"]
@@ -569,7 +600,8 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
         sig_w, sig_p = signature(s, stop, df_titles, df_title_pairs, r)
         about, loose, naming = match_posts(s, near(lead["at"]), sig_words=sig_w, sig_pairs=sig_p,
                                     df_titles=df_titles, df_posts=df_posts,
-                                    df_post_pairs=df_post_pairs, n_posts=len(posts), r=r)
+                                    df_post_pairs=df_post_pairs, n_posts=len(posts), r=r,
+                                    names_model=names_model)
         shown, hidden = [], 0
         for p in about:
             if (set(p["domains"]) & set(c["exclude_domains"])

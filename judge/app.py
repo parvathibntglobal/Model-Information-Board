@@ -4202,14 +4202,21 @@ def news_story_group_page(key: str) -> dict:
     from judge import news_stories
     from judge.industry_ai import cache
 
-    def build() -> dict:
+    def build_full() -> dict:
         with _conn() as conn:
             return news_stories.full_view(conn)
 
-    # ONE KEPT GROUPING FOR EVERY STORY PAGE: grouping 30 days took ~40 s against
-    # the shared database (2026-11-29), so it is built once and each story is
-    # looked up in it, never regrouped per page.
-    view = cache.cached(("news-stories-full",), build)
+    # THE WARM 7-DAY GROUPING FIRST (2026-11-30): the News page keeps it warm,
+    # and nearly every story link comes from it. Only a story not in it waits
+    # for the 30-day grouping, which took 153 s cold while the machine was busy.
+    # One story can group a little differently in the two windows (a headline
+    # older than 7 days joins it in the 30-day one); the page says how many
+    # headlines it shows, either way.
+    try:
+        return news_stories.find_story(news_stories_page(), key)
+    except news_stories.StoryNotFound:
+        pass
+    view = cache.cached(("news-stories-full",), build_full)
     try:
         return news_stories.find_story(view, key)
     except news_stories.StoryNotFound as exc:
