@@ -1,0 +1,204 @@
+"""The public News page's grouping and community match (judge/news_stories.py).
+
+Pure functions only - no database. What these pin are the failures measured on
+2026-11-29 (docs/measurements/news-story-grouping-2026-11-29.md): a name
+grouping unrelated interviews, chains through a common word, single headlines
+matching noise, and Reddit / X text leaving the module outside an embed.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from judge import news_stories as ns
+
+T0 = datetime(2026, 11, 23, 20, 0, tzinfo=UTC)
+
+
+def _rules(**over):
+    r = ns.rules()
+    return r | over
+
+
+def _item(title, *, src="verge_ai", hours=0.0, models=()):
+    return {"title": title, "source_key": src, "at": T0 + timedelta(hours=hours),
+            "models": set(models), "title_models": set(models)}
+
+
+def _df(*titles):
+    r = ns.rules()
+    return Counter(w for t in titles for w in ns.content_words(t, r["stop_words"]))
+
+
+# ── the contract ─────────────────────────────────────────────────────────────
+
+def test_the_contract_block_loads_and_every_key_is_required():
+    r = ns.rules()
+    assert r["group_window_hours"] > 0 and "ai" in r["stop_words"]
+    raw = ns.news._contract()
+    broken = dict(raw["stories"])
+    del broken["min_shared"]
+    with pytest.raises(ValueError, match="min_shared"):
+        ns.rules(raw | {"stories": broken})
+    com = dict(raw["stories"]["community"])
+    del com["max_shown"]
+    with pytest.raises(ValueError, match="max_shown"):
+        ns.rules(raw | {"stories": raw["stories"] | {"community": com}})
+
+
+def test_every_source_group_has_a_coverage_kind():
+    """A group with no kind counts as "other" on the page (rule 6) - fine, but a
+    group added without one should be a decision, not an accident."""
+    raw = ns.news._contract()
+    groups = {s["group"] for s in raw["sources"]}
+    assert groups <= set(raw["stories"]["coverage_kinds"])
+
+
+# ── words ────────────────────────────────────────────────────────────────────
+
+def test_a_non_breaking_hyphen_is_the_same_word():
+    assert ns.words("GPT‑6.2 Astra") == ns.words("GPT-6.2 Astra") == ["gpt-6.2", "astra"]
+
+
+def test_a_two_word_name_is_one_run():
+    order = ns.words("Sam Altman says he wants more RAM")
+    assert ns.runs(order, {"sam", "altman"}) == 1
+    assert ns.runs(order, {"sam", "ram"}) == 2
+
+
+# ── grouping ─────────────────────────────────────────────────────────────────
+
+def test_one_launch_covered_by_four_outlets_is_one_story():
+    titles = ["Claude AI can review pull requests and ship fixes on its own now",
+              "Anthropic's Claude Ship lets Claude approve routine pull requests",
+              "Anthropic launches Claude Ship, letting AI agents review, fix, and approve code",
+              "Anthropic Launches Claude Ship for GitHub Pull Request Review and Fixes"]
+    items = [_item(t, src=f"s{i}", hours=i) for i, t in enumerate(titles)]
+    stories = ns.group(items, df_titles=_df(*titles), r=_rules())
+    assert len(stories) == 1 and len(stories[0]) == 4
+
+
+def test_a_shared_name_alone_does_not_group_two_interviews():
+    """Measured: "Sam Altman" grouped five unrelated interviews."""
+    a = "Sam Altman on Nvidia without Jensen Huang: the industry will be fine"
+    b = "Sam Altman says he wants everyone to have a lot of RAM"
+    stories = ns.group([_item(a, src="techcrunch_ai"), _item(b, hours=2)],
+                       df_titles=_df(a, b), r=_rules())
+    assert len(stories) == 2
+
+
+def test_a_headline_joins_the_lead_never_a_chain_through_another_member():
+    """A~B and B~C must not make A~C: C shares words with B only."""
+    lead = "Tidal will ban AI-generated music tracks"
+    b = "Tidal ban on AI-generated tracks hits music labels and streaming royalties"
+    c = "Streaming royalties and music labels: a guide to the new rules"
+    items = [_item(lead, src="a"), _item(b, src="b", hours=1), _item(c, src="c", hours=2)]
+    stories = ns.group(items, df_titles=_df(lead, b, c), r=_rules())
+    assert [len(s) for s in stories] == [2, 1]
+
+
+def test_a_headline_older_than_the_window_starts_its_own_story():
+    a = "OpenAI and Cisco introduce Shirudo runtime"
+    b = "OpenAI and Cisco release Shirudo runtime for agents"
+    hours = ns.rules()["group_window_hours"] + 1
+    stories = ns.group([_item(a, src="a"), _item(b, src="b", hours=hours)],
+                       df_titles=_df(a, b), r=_rules())
+    assert len(stories) == 2
+
+
+# ── the community match ──────────────────────────────────────────────────────
+
+def _post(text, *, hours=1.0, platform="x", models=()):
+    r = ns.rules()
+    order = ns.words(text)
+    return {"at": T0 + timedelta(hours=hours), "platform": platform, "_words": set(order),
+            "_pairs": ns.pairs(order, r["stop_words"]), "models": set(models)}
+
+
+def _match(story, posts, **kw):
+    r = ns.rules()
+    stop = r["stop_words"]
+    titles = [it["title"] for it in story]
+    df_titles = _df(*titles)
+    ns.group(story, df_titles=df_titles, r=r)  # fills _order / _rare
+    df_pairs = Counter(p for t in titles for p in ns.pairs(ns.words(t), stop))
+    sig_w, sig_p = ns.signature(story, stop, df_titles, df_pairs, r)
+    df_posts = Counter(w for p in posts for w in p["_words"])
+    df_post_pairs = Counter(x for p in posts for x in p["_pairs"])
+    return ns.match_posts(story, posts, sig_words=sig_w, sig_pairs=sig_p, df_titles=df_titles,
+                          df_posts=df_posts, df_post_pairs=df_post_pairs,
+                          n_posts=max(len(posts), 10000), r=r | kw)
+
+
+def test_a_post_using_two_of_the_storys_shared_phrases_is_shown():
+    story = [_item("Anthropic launches Claude Ship to review pull requests", src="a"),
+             _item("Claude Ship reviews pull requests and approves fixes", src="b", hours=1)]
+    on = _post("Tried Claude Ship today: it reviews pull requests in our repo")
+    off = _post("Our team reviews code by hand")
+    strong, loose, naming = _match(story, [on, off])
+    assert strong == [on] and not loose and not naming
+
+
+def test_a_single_headline_gets_no_word_match_only_its_model():
+    """Measured: every word rule tried matched noise for a one-headline story."""
+    story = [_item("Google's AI agents cut quantum computing costs", src="a", models={"g/m1"})]
+    words_only = _post("quantum computing costs are falling, AI agents everywhere")
+    names_it = _post("trying g model one", models={"g/m1"})
+    strong, loose, naming = _match(story, [words_only, names_it])
+    assert strong == [] and loose == [] and naming == [names_it]
+
+
+def test_a_post_outside_the_window_is_never_matched():
+    story = [_item("Anthropic launches Claude Ship to review pull requests", src="a"),
+             _item("Claude Ship reviews pull requests and approves fixes", src="b", hours=1)]
+    late = _post("Claude Ship reviews pull requests", hours=24 * 30)
+    strong, loose, naming = _match(story, [late])
+    assert strong == loose == naming == []
+
+
+def test_a_date_or_an_amount_is_not_a_rare_name():
+    for w in ("2026-11-23", "20m", "$20m", "b12638", "0.40.20"):
+        assert ns._NOT_A_NAME.fullmatch(w), w
+    for w in ("shirudo", "glm-5.4", "tidal"):
+        assert not ns._NOT_A_NAME.fullmatch(w), w
+
+
+# ── what a shown post may carry ──────────────────────────────────────────────
+
+TERMS = {"held": ("bluesky",), "embed_only": ("reddit", "x")}
+
+
+def _p(platform, ext, *, title="A title", url="https://example.com/a"):
+    return {"platform": platform, "external_id": ext, "title": title, "url": url}
+
+
+def test_reddit_and_x_are_ids_only_never_text_or_url():
+    # Made-up ids: no real post is named in this repository.
+    r = ns.pointer(_p("reddit", "t3_abc123", url="https://www.reddit.com/r/x/comments/abc123/slug/"),
+                   TERMS, may_show=lambda s: True)
+    x = ns.pointer(_p("x", "1000000000000000001", url="https://x.com/someone/status/1"),
+                   TERMS, may_show=lambda s: True)
+    assert r == {"kind": "embed", "platform": "reddit", "post_id": "abc123"}
+    assert x == {"kind": "embed", "platform": "x", "status_id": "1000000000000000001"}
+
+
+def test_a_reddit_comment_has_no_post_id_so_it_is_counted_not_shown():
+    assert ns.pointer(_p("reddit", "t1_abc"), TERMS, may_show=lambda s: True) is None
+
+
+def test_a_held_or_withheld_source_shows_nothing():
+    assert ns.pointer(_p("bluesky", "at://x"), TERMS, may_show=lambda s: True) is None
+    assert ns.pointer(_p("arxiv", "1"), TERMS, may_show=lambda s: False) is None
+
+
+def test_another_source_shows_its_title_with_credit_and_an_https_link_or_nothing():
+    hn = ns.pointer(_p("hackernews", "1", url="https://news.ycombinator.com/item?id=1"),
+                    TERMS, may_show=lambda s: True)
+    assert hn == {"kind": "link", "platform": "Hacker News", "title": "A title",
+                  "url": "https://news.ycombinator.com/item?id=1"}
+    assert ns.pointer(_p("hackernews", "1", url="http://insecure"), TERMS,
+                      may_show=lambda s: True) is None
+    assert ns.pointer(_p("devto", "1", title=""), TERMS, may_show=lambda s: True) is None

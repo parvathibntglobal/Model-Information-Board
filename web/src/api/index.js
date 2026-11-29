@@ -762,6 +762,12 @@ export const aiWatchPosts = (opts = {}) => {
 }
 // One story's page: what its source gave, the models it names, related stories.
 export const newsStory = (id) => request(`/news/${encodeURIComponent(id)}`)
+// THE PUBLIC NEWS PAGE (/ai-news, 2026-11-29): headlines grouped by event, with
+// coverage by kind of source, engineer report counts and community post counts
+// (judge/news_stories.py). Public.
+export const newsStories = (days) => request(`/news-stories${days ? `?days=${days}` : ''}`)
+// One grouped story, with the community posts a public page may show.
+export const newsStoryGroup = (key) => request(`/news-stories/${encodeURIComponent(key)}`)
 /** One model's pulse for its page (judge/watch.py, GET /watch): new since the last look, weekly trend. */
 export const watchModels = (ids, since) => request(
   `/watch?ids=${encodeURIComponent(ids.join(','))}${since ? `&since=${encodeURIComponent(since)}` : ''}`)

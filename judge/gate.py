@@ -180,6 +180,13 @@ PUBLIC_READ_PATHS = frozenset({
     # an anonymous caller the last read's error text is removed
     # (judge/app.py: news_page). /news/<id> is in PUBLIC_READ_PREFIXES.
     "/news",
+    # 2026-11-29 (PROPOSED, anooj, feat/data-representation): the public News
+    # page's stories (judge/news_stories.py) - headlines grouped by event, counts
+    # of sources by kind, board report COUNTS for the models named, and a COUNT
+    # of matched AI Watch / AI in Industries posts. No post on this list.
+    # /news-stories/<key> (PUBLIC_READ_PREFIXES) adds the posts under the
+    # assistants page's rule: Reddit / X as embed ids, others title + link.
+    "/news-stories",
 })
 #: /glossary-terms/<slug> (2026-10-20): one glossary paragraph - reviewed copy
 #: from glossary.yaml, no quote, link or handle from any source.
@@ -189,7 +196,8 @@ PUBLIC_READ_PATHS = frozenset({
 #: from any withheld source (judge/assistants.py `_treatment`).
 #: /news/<id> (2026-11-24, Parvathi): one story - what its source gave, the models
 #: it names with the site's own counts, related stories (judge/news.py story_view).
-PUBLIC_READ_PREFIXES = ("/model-catalog/", "/glossary-terms/", "/assistants/", "/news/")
+PUBLIC_READ_PREFIXES = ("/model-catalog/", "/glossary-terms/", "/assistants/", "/news/",
+                        "/news-stories/")
 
 #: THE ONE PUBLIC WRITE (2026-10-20, Parvathi): a reader posting to the
 #: Discussions page. POST only, rate-limited per address (rate_limit_discussion),

@@ -246,9 +246,13 @@ def test_the_public_list_names_only_reads_that_were_checked():
         # links, sources and links out; an anonymous caller gets no fetch error
         # text (test_an_anonymous_news_read_carries_no_fetch_error_text).
         "/news",
+        # 2026-11-29 (PROPOSED): the public News page's stories - counts only on
+        # the list; the story (/news-stories/<key>) adds posts under the
+        # assistants page's rule (tests/test_news_stories.py checks the shapes).
+        "/news-stories",
     } == gate.PUBLIC_READ_PATHS
     assert gate.PUBLIC_READ_PREFIXES == ("/model-catalog/", "/glossary-terms/", "/assistants/",
-                                         "/news/")
+                                         "/news/", "/news-stories/")
 
 
 def test_an_anonymous_news_read_carries_no_fetch_error_text(monkeypatch):

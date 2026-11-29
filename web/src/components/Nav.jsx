@@ -19,6 +19,14 @@ const LINKS = [
     { to: '/blogs/guides', label: 'Guides' },
     { to: '/glossary', label: 'AI glossary' },
   ] },
+  // NEWS, A HOVER MENU (2026-11-29, anooj, feat/data-representation): the
+  // public News page - headlines grouped by event with who covered each one
+  // (routes/NewsHub.jsx). Its own menu beside Blogs and Insights.
+  { to: '/ai-news', label: 'News', items: [
+    { to: '/ai-news', label: 'Top stories', desc: 'Grouped by event, with who covered each one' },
+    { to: '/ai-news?tab=blindspots', label: 'Blindspots', desc: 'In the news, not yet in engineer reports - and the reverse' },
+    { to: '/ai-news?tab=all', label: 'All headlines', desc: 'Every headline from the sources we read' },
+  ] },
   // HOVER MENUS. The label still opens its own page on click; hovering lists
   // what is inside it, the way the demo's sections are split.
   { to: '/tools', label: 'Tools', items: [

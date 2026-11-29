@@ -73,8 +73,10 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
  * The platform's script turns the blockquote into the post and shows its title,
  * author and community itself. The blog's `embedBlock` (web/src/board/views.js)
  * still rebuilds those from its reviewed drafts, which is a different payload.
+ * Exported for the News page's community posts (routes/NewsStoryGroup.jsx),
+ * which receive the same id-only shape from judge/news_stories.py `pointer`.
  */
-function embedMarkup(s) {
+export function embedMarkup(s) {
   if (s.platform === 'reddit') {
     const post = String(s.post_id || '')
     const comment = s.comment_id == null ? '' : String(s.comment_id)

@@ -164,6 +164,8 @@ async def _lifespan(_app: FastAPI):
     _warm_industry_ai()
     # The slowest Admin sections, likewise (judge/admin_cache.py).
     _warm_admin()
+    # The public News page's stories, likewise (~40 s to group, 2026-11-29).
+    _warm_news_stories()
     yield
 
 
@@ -4145,6 +4147,73 @@ def news_page(days: int | None = None, request: Request = None) -> dict:
         # None, not {}: withheld is not "none found" (rule 6; #661 review).
         out["population"]["sponsor_like_unlisted"] = None
     return out
+
+
+@app.get("/news-stories")
+def news_stories_page(days: int | None = None) -> dict:
+    """The public News page (/ai-news, 2026-11-29): headlines grouped by event,
+    each with how many sources carried it by kind, the board's engineer reports
+    on the models it names, and how many AI Watch / AI in Industries posts
+    discuss it - COUNTS, no post shown on this list. Grouped and matched by code
+    (judge/news_stories.py); kept a few minutes (judge/industry_ai/cache.py)."""
+    from judge import news_stories
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        with _conn() as conn:
+            return news_stories.stories_view(conn, days=days)
+
+    try:
+        return cache.cached(("news-stories", days), build)
+    except news_stories.StoriesRequestError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _warm_news_stories() -> None:
+    """Group the News page's default window, then the full window the story
+    pages read, in the background at startup, so the first visitor does not
+    wait ~40 s. One after the other. A failure only logs."""
+
+    def run() -> None:
+        from judge import news_stories
+        from judge.industry_ai import cache
+
+        try:
+            news_stories_page()
+
+            def full() -> dict:
+                with _conn() as conn:
+                    return news_stories.full_view(conn)
+
+            cache.cached(("news-stories-full",), full)
+        except Exception:  # noqa: BLE001 - warming is a courtesy; the page works it out on demand
+            log.exception("news stories: warming the cache failed")
+
+    threading.Thread(target=run, name="news-stories-warm", daemon=True).start()
+
+
+@app.get("/news-stories/{key}")
+def news_story_group_page(key: str) -> dict:
+    """One story of the public News page: its headlines, coverage, engineer
+    reports, and the community posts a public page may show - a Reddit or X
+    post only as its official embed by id, any other source by its title with
+    credit and an https link, a held source not at all (contract/publication.yaml
+    `assistants_page`, applied in judge/news_stories.py `pointer`)."""
+    from judge import news_stories
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        with _conn() as conn:
+            return news_stories.full_view(conn)
+
+    # ONE KEPT GROUPING FOR EVERY STORY PAGE: grouping 30 days took ~40 s against
+    # the shared database (2026-11-29), so it is built once and each story is
+    # looked up in it, never regrouped per page.
+    view = cache.cached(("news-stories-full",), build)
+    try:
+        return news_stories.find_story(view, key)
+    except news_stories.StoryNotFound as exc:
+        raise HTTPException(status_code=404, detail="no such story") from exc
 
 
 @app.get("/industry-ai")

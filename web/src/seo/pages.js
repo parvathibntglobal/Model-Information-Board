@@ -436,6 +436,33 @@ export function discussionsIndex() {
  * General AI news first, so the title and description name both. Not on
  * contract/indexing.yaml's `always` list, so noindex until that is decided.
  */
+/**
+ * `/ai-news` (2026-11-29, anooj, feat/data-representation): the public News
+ * page - headlines grouped by event with who covered each one. Not on
+ * contract/indexing.yaml's `always` list, so noindex until that is decided.
+ */
+export function newsHub() {
+  return {
+    title: fullTitle('AI News: Stories, Who Covered Them and What Engineers Report'),
+    description: 'AI news grouped by event: how many labs, news sites and writers carried each story, what engineers report about the models it names, and the blindspots.',
+    canonical: '/ai-news',
+    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'News', path: '/ai-news' }],
+  }
+}
+
+/** One grouped story (`/ai-news/<key>`); the headline once loaded. */
+export function newsStoryGroupHead(story, key) {
+  const path = `/ai-news/${encodeURIComponent(key || '')}`
+  return {
+    title: fullTitle(story ? `${story.title} | AI news` : 'AI news'),
+    description: story
+      ? `${story.sources} ${story.sources === 1 ? 'source' : 'sources'} carried this story. Who covered it, and what engineers report about the models it names.`
+      : 'An AI news story, who covered it, and what engineers report.',
+    canonical: path,
+    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'News', path: '/ai-news' }, { name: story ? story.title : 'Story', path }],
+  }
+}
+
 export function aiUpdates() {
   return {
     title: fullTitle('AI Updates: AI News, Model Launches & Price Changes'),
