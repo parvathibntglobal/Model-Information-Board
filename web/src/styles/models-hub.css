@@ -78,12 +78,22 @@
 .mh-feat span{display:inline-block;margin:0 4px 2px 0;padding:0 6px;border:1px solid var(--border);border-radius:var(--r-pill);font-size:var(--fs-xs);color:var(--text-2)}
 .mh-showmore{margin-top:var(--s3)}
 
-/* Tools. */
-.mh-tools{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s3)}
-.mh-tools a{display:grid;gap:4px;padding:var(--s3);border:1px solid var(--border);border-radius:var(--r-card);text-decoration:none;background:var(--surface)}
-.mh-tools a:hover{border-color:var(--border-strong)}
-.mh-tools b{font-family:var(--nx-serif);font-size:17px}
-.mh-tools span{font-size:var(--fs-xs);color:var(--text-3)}
+/* Tools, in place: three working panels (models/HubTools.jsx). */
+.mh-toolgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s5)}
+.mh-tool{display:grid;gap:var(--s2);align-content:start;padding-top:var(--s2);border-top:1px solid var(--border)}
+.mh-tool-h{font-family:var(--nx-serif);font-size:20px;margin:0}
+.mh-field{display:grid;gap:3px;font-size:var(--fs-xs);color:var(--text-3)}
+.mh-field select,.mh-field input{font:inherit;font-size:var(--fs-sm);color:var(--text);padding:6px 8px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface);min-width:0;width:100%}
+.mh-fields3{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s2)}
+.mh-fields2{display:grid;grid-template-columns:2fr 1fr;gap:var(--s2)}
+.mh-tool-out{margin:0;font-size:var(--fs-sm);color:var(--text-2)}
+.mh-tool-out b{font-family:var(--nx-serif);font-size:22px;color:var(--text);margin-right:4px}
+.mh-tool-out.is-fits b{color:var(--pass)}
+.mh-tool-out.is-tight b{color:var(--warn)}
+.mh-tool-out.is-wont b{color:var(--fail)}
+.mh-tool-note{margin:0;font-size:var(--fs-xs);color:var(--text-3);line-height:1.5}
+.mh-tool-list{margin:0;padding-left:18px;display:grid;gap:4px;font-size:var(--fs-sm)}
+.mh-tool-list a{font-weight:600;text-decoration:none}
 
 /* Compare tray. */
 .mh-tray{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:var(--s3);
@@ -91,7 +101,7 @@
 .mh-tray span{font-size:var(--fs-sm)}
 
 @media (max-width: 900px){
-  .mh-panels,.mh-two,.mh-tools,.mh-feed-grid{grid-template-columns:1fr}
+  .mh-panels,.mh-two,.mh-toolgrid,.mh-feed-grid{grid-template-columns:1fr}
   .mh-types{margin-left:0}
   .mh-changes{flex-direction:column}
 }

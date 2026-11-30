@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { approvedUpdates, assistantsPage, benchmarkAxes, fmtPrice, fmtTokens, modelCatalog, modelPath, modelsHubJobs } from '../api'
 import { modelPagePath } from '../catalog/format'
 import { comparePath } from '../compare/path'
-import EvidencePreview from '../models/EvidencePreview'
+import HubTools from '../models/HubTools'
 import { Sides } from '../news/stories'
 import { useHead } from '../seo/head'
 import { modelsHub } from '../seo/pages'
@@ -282,6 +282,14 @@ export default function ModelsHub() {
             </div>
           )}
 
+          {/* THE TOOLS, IN PLACE (step 3, 2026-11-30): working panels, high on the
+              page the way Artificial Analysis puts its recommender, each a link on
+              to the full tool. */}
+          <section className="shell mh-band" aria-labelledby="mh-tools-h">
+            <h2 id="mh-tools-h" className="nx-rule"><span>Tools</span><em>the full tools are one link away in each</em></h2>
+            <HubTools catalog={catalog} jobs={jobs} />
+          </section>
+
           <section className="shell mh-band" aria-labelledby="mh-scatter-h">
             <h2 id="mh-scatter-h" className="nx-rule"><span>Price against a benchmark</span><em>cheaper-and-better to the top left</em></h2>
             {errors.axes ? <p className="nx-quiet">The benchmark values couldn&apos;t be loaded.</p>
@@ -289,11 +297,8 @@ export default function ModelsHub() {
                 : <Scatter axes={axes} catalog={catalog} minValues={rules.scatter_min_values} />}
           </section>
 
-          <section className="shell mh-band" aria-labelledby="mh-feed-h">
-            <h2 id="mh-feed-h" className="nx-rule"><span>Evidence feed</span><em>the reports behind the counts, newest first</em></h2>
-            {!rules ? <div className="nx-loading">Loading…</div>
-              : <EvidencePreview models={catalog.models} limit={rules.feed_items} chipsMax={rules.feed_models_max} />}
-          </section>
+          {/* THE EVIDENCE FEED LIVES ON EACH MODEL'S PAGE (anooj, 2026-11-30, after
+              step 2): one place per piece of data, so not here too. */}
 
           <div className="shell mh-two">
             <section aria-labelledby="mh-jobs-h">
@@ -393,15 +398,6 @@ export default function ModelsHub() {
             {shown < table.length && <button type="button" className="btn btn-ghost mh-showmore" onClick={() => setShown((s) => s + PAGE * 2)}>Show more ({table.length - shown} left)</button>}
           </section>
 
-          <section className="shell mh-band" aria-labelledby="mh-tools-h">
-            <h2 id="mh-tools-h" className="nx-rule"><span>Tools</span></h2>
-            <div className="mh-tools">
-              <Link to="/best-ai-model"><b>Pick a model for a task</b><span>From what engineers report, by job</span></Link>
-              <Link to="/token-counter"><b>Estimate a bill</b><span>Tokens in and out, at each model&apos;s listed price</span></Link>
-              <Link to="/local-llm-vram-calculator"><b>Can I run it locally?</b><span>Memory needed for an open-weights model</span></Link>
-              <Link to="/ai-model-pricing"><b>Price and specs table</b><span>Every listed model, filterable</span></Link>
-            </div>
-          </section>
         </>
       )}
 

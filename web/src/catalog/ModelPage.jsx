@@ -4,6 +4,7 @@ import { evidenceFeed, localModels, modelCatalog, modelCatalogEntry, modelsHubJo
 import EvidencePreview from '../models/EvidencePreview'
 import ModelBenchmarks, { useModelBenchmarks } from '../models/ModelBenchmarks'
 import { Sides } from '../news/stories'
+import { fmtGiB } from '../vram/estimate'
 import '../styles/news-stories.css'
 import '../styles/models-hub.css'
 import '../styles/model-page.css'
@@ -482,7 +483,7 @@ export default function ModelPage({ id }) {
             <h2 className="nx-rule"><span>Run it locally</span><em>file sizes measured from {local.gguf_repo}</em></h2>
             <ul className="mpx-quants">
               {Object.entries(local.quants || {}).map(([q, v]) => (
-                <li key={q}><span>{q}</span><b>{(v.bytes / 1e9).toFixed(1)} GB</b></li>
+                <li key={q}><span>{q}</span><b>{fmtGiB(v.bytes)}</b></li>
               ))}
             </ul>
             <p className="mp2-note">
