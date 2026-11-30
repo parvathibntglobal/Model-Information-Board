@@ -31,6 +31,7 @@
 .mh-changes li.is-launch .mh-kind{color:var(--pass)}
 .mh-more{font-size:var(--fs-sm);white-space:nowrap}
 .mh-band{margin-top:var(--s6)}
+.mh-anchor{scroll-margin-top:var(--s4)}
 
 /* The scatter. */
 .mh-scatter-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3);margin-bottom:var(--s2)}

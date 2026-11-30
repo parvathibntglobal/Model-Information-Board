@@ -41,6 +41,8 @@ server {
     location = /ai-model-finder  { return 301 /best-ai-model$is_args$args; }
     location = /model-finder     { return 301 /ai-model-pricing$is_args$args; }
     location = /keywords         { return 301 /seo-keywords$is_args$args; }
+    # 2026-11-30: the Tools page folded into the Models hub's tools section.
+    location = /tools            { return 301 /ai-models$is_args$args#tools; }
 
     # ONE ADDRESS PER PAGE: `/reviews/` moves to `/reviews`. With the trailing
     # slash, `try_files $uri` matched the `reviews/` DIRECTORY (it exists because

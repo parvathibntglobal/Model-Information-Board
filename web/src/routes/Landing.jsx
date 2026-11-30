@@ -38,7 +38,7 @@ const GIVES = [
 const CLOSING = [
   { line: 'Find the best AI model for the job.', to: '/best-ai-model', cta: 'Pick a model' },
   { line: 'Browse every AI model, by provider and type.', to: '/ai-models', cta: 'Browse models' },
-  { line: 'Price your prompt on every model.', to: '/tools', cta: 'Try the tools' },
+  { line: 'Price your prompt on every model.', to: '/ai-models#tools', cta: 'Try the tools' },
   { line: 'Go deeper with evidence-based AI blogs.', to: '/blogs', cta: 'Read the blogs' },
 ]
 const CLOSING_MS = 2800
@@ -164,7 +164,7 @@ export default function Landing() {
             <span className="eyebrow">Free AI model tools</span>
             <h2>Pick, price and filter AI models</h2>
           </div>
-          <Link to="/tools" className="go-badge go-models" aria-label="Open all tools">Tools <span aria-hidden="true">→</span></Link>
+          <Link to="/ai-models#tools" className="go-badge go-models" aria-label="Open all tools">Tools <span aria-hidden="true">→</span></Link>
         </div>
         <ToolsShowcase />
       </section>

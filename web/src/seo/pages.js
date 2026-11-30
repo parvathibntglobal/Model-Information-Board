@@ -165,7 +165,7 @@ export function comparePage(ids, names) {
   const list = (names && names.length ? names : ids).map(squash).filter(Boolean)
   if (list.length < 2) {
     return { title: fullTitle('AI Model Comparison'), description: 'Put two or three AI models side by side on what engineers report about each.', canonical: '/compare',
-      app: { name: 'AI model comparison' }, breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'AI model comparison', path: '/compare' }] }
+      app: { name: 'AI model comparison' }, breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'AI model comparison', path: '/compare' }] }
   }
   return {
     title: fullTitle(list.join(' vs ')),
@@ -187,7 +187,7 @@ export function tokenCounter() {
     title: fullTitle('LLM Cost Calculator & Token Counter'),
     description: 'Count the tokens in a prompt or an answer in your browser, then see what that text costs to send or generate on each AI model at its list price.',
     canonical: '/token-counter',
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'LLM cost calculator', path: '/token-counter' }],
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'LLM cost calculator', path: '/token-counter' }],
     app: { name: 'LLM cost calculator & token counter' },
   }
 }
@@ -202,7 +202,7 @@ export function localVram() {
     title: fullTitle('Can I Run It? Local LLM VRAM Calculator'),
     description: 'Pick your GPU or Mac and see which open models fit in its memory at 4-bit or 8-bit, from the measured size of each model file. Free, no sign-in.',
     canonical: '/local-llm-vram-calculator',
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'Can I run it?', path: '/local-llm-vram-calculator' }],
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Can I run it?', path: '/local-llm-vram-calculator' }],
     app: { name: 'Can I run it? Local LLM VRAM calculator' },
   }
 }
@@ -233,7 +233,7 @@ export function modelFinder() {
     title: fullTitle('AI Model Pricing & Specs Table'),
     description: "Every AI model's price per token, context window and features in one table: filter by tool calling, vision, structured output and prompt caching.",
     canonical: '/ai-model-pricing',
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'AI model pricing & specs table', path: '/ai-model-pricing' }],
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'AI model pricing & specs table', path: '/ai-model-pricing' }],
     app: { name: 'AI model pricing & specs table' },
   }
 }
@@ -249,7 +249,7 @@ export function modelPicker() {
     title: fullTitle('Best AI model picker: the best model for the job, or a cheaper alternative'),
     description: 'Find the best AI model for your job, or a cheaper alternative to the one you use, from what engineers reported working - beside what each model costs.',
     canonical: '/best-ai-model',
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'Best AI model picker', path: '/best-ai-model' }],
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Best AI model picker', path: '/best-ai-model' }],
     app: { name: 'Best AI model picker' },
   }
 }
@@ -264,7 +264,7 @@ export function pickerJob(job, items = []) {
     title: fullTitle(`Best AI model for ${name}: what engineers report working`),
     description: `The AI models engineers reported working for ${name}, counted from their public posts, beside what each one costs.`,
     canonical: `/best-ai-model/${job.id}`,
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'Best AI model picker', path: '/best-ai-model' },
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Best AI model picker', path: '/best-ai-model' },
       { name: job.label, path: `/best-ai-model/${job.id}` }],
     list: { name: `AI models reported working for ${name}`, items },
   }
@@ -280,7 +280,7 @@ export function pickerAlternatives(model, items = []) {
     title: fullTitle(`${model.label} alternatives: what engineers report working`),
     description: clip(`AI models engineers reported working on the same jobs and capabilities as ${model.label}, counted from their public posts, beside what each one costs.`),
     canonical: `/alternatives/${model.slug}`,
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'Best AI model picker', path: '/best-ai-model' },
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Best AI model picker', path: '/best-ai-model' },
       { name: `${model.label} alternatives`, path: `/alternatives/${model.slug}` }],
     list: { name: `Alternatives to ${model.label}`, items },
   }
@@ -296,7 +296,7 @@ export function pickerProviderAlternatives(provider, items = []) {
     title: fullTitle(`${provider.label} alternatives: AI models engineers report working`),
     description: clip(`The AI models from other providers that engineers reported working on the same jobs and capabilities as ${provider.label}'s models, counted from their public posts.`),
     canonical: `/alternatives/${provider.id}`,
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'Best AI model picker', path: '/best-ai-model' },
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Best AI model picker', path: '/best-ai-model' },
       { name: `${provider.label} alternatives`, path: `/alternatives/${provider.id}` }],
     list: { name: `Alternatives to ${provider.label}`, items },
   }
@@ -341,14 +341,6 @@ export function methodologyPage() {
     description: 'How AI model reports are found, checked against the post they came from, and counted by person and post, with the fixed rule behind every verdict.',
     canonical: '/methodology',
     breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'Methodology', path: '/methodology' }],
-  }
-}
-
-export function toolsIndex() {
-  return {
-    title: fullTitle('Free AI Model Tools: picker, specs, cost calculator'),
-    description: 'Find which AI models engineers reported working for your job, what each model advertises, and what your prompt would cost on each one.',
-    canonical: '/tools',
   }
 }
 

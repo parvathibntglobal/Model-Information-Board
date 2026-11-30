@@ -121,7 +121,7 @@ export default function VramCalculator() {
     <div className="shell section-tight stack stack-4">
       <div className="stack stack-1">
         <nav className="tc-trail label" aria-label="Breadcrumb">
-          <Link to="/tools">Tools</Link> <span aria-hidden="true">/</span> Can I run it?
+          <Link to="/ai-models">Models</Link> <span aria-hidden="true">/</span> Can I run it?
         </nav>
         <h1 style={{ fontSize: 'var(--fs-display)' }}>Can I run it? Local LLM VRAM calculator</h1>
         <p className="tc-lead">

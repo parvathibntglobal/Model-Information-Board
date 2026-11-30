@@ -94,7 +94,7 @@ export default function ModelFinder() {
     <div className="shell section-tight stack stack-4">
       <div className="stack stack-1">
         <nav className="tc-trail label" aria-label="Breadcrumb">
-          <Link to="/tools">Tools</Link> <span aria-hidden="true">/</span> AI model pricing &amp; specs table
+          <Link to="/ai-models">Models</Link> <span aria-hidden="true">/</span> AI model pricing &amp; specs table
         </nav>
         <h1 style={{ fontSize: 'var(--fs-display)' }}>AI model pricing &amp; specs table</h1>
         <p className="tc-lead">

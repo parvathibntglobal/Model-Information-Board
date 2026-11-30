@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { approvedUpdates, assistantsPage, benchmarkAxes, fmtPrice, fmtTokens, modelCatalog, modelPath, modelsHubJobs } from '../api'
 import { modelPagePath } from '../catalog/format'
 import { comparePath } from '../compare/path'
@@ -176,6 +176,13 @@ function Scatter({ axes, catalog, minValues }) {
 export default function ModelsHub() {
   useHead(modelsHub())
   const { catalog, jobs, axes, updates, assistants, errors } = useAll()
+  // A LINK TO A SECTION LANDS ON IT (2026-11-30): /tools forwards to #tools, and
+  // the section exists only once the catalogue has loaded, so scroll then.
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (!catalog || !hash) return
+    document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView({ block: 'start' })
+  }, [catalog, hash])
   const [params, setParams] = useSearchParams()
   const type = params.get('type') || 'text'
   const [jobKey, setJobKey] = useState(null)
@@ -285,7 +292,7 @@ export default function ModelsHub() {
           {/* THE TOOLS, IN PLACE (step 3, 2026-11-30): working panels, high on the
               page the way Artificial Analysis puts its recommender, each a link on
               to the full tool. */}
-          <section className="shell mh-band" aria-labelledby="mh-tools-h">
+          <section id="tools" className="shell mh-band mh-anchor" aria-labelledby="mh-tools-h">
             <h2 id="mh-tools-h" className="nx-rule"><span>Tools</span><em>the full tools are one link away in each</em></h2>
             <HubTools catalog={catalog} jobs={jobs} />
           </section>

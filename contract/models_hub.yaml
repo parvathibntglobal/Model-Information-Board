@@ -24,10 +24,10 @@
 #   scatter_min_values   a benchmark is offered in the scatter only when at
 #                        least this many models have a value: a frontier over
 #                        three points says nothing
-#   feed_models_max      models offered in the hub's evidence feed: the most
-#                        reported of those the feed shows (seated)
-#   feed_items           reports shown for the chosen model; the full feed is
-#                        one click away
+#   feed_items           reports shown in a MODEL PAGE's evidence feed preview
+#                        (models/EvidencePreview.jsx); the full feed is one
+#                        click away. (feed_models_max went 2026-11-30 with the
+#                        hub's own feed section: rule 9, nothing read it.)
 # ============================================================================
 
 version: 1
@@ -42,5 +42,4 @@ models_per_job: 5
 job_min_voices: 10
 changelog_max: 8
 scatter_min_values: 8
-feed_models_max: 8
 feed_items: 8

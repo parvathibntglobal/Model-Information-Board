@@ -138,7 +138,8 @@ class TestTheThreshold:
 class TestTheLists:
     def test_structural_pages_always_and_never_pages_never(self, conn):
         paths = _paths(conn)
-        assert {"/", "/blogs", "/tools", "/ai-models", "/ai-models/latest", "/compare", "/reviews",
+        # /tools left 2026-11-30: it forwards to the Models hub's tools section.
+        assert {"/", "/blogs", "/ai-models", "/ai-models/latest", "/compare", "/reviews",
                 "/reviews/jobs", "/token-counter", "/best-ai-model",
                 "/ai-model-pricing"} <= set(paths)
         assert not {"/login", "/admin", "/board", "/models", "/seo-keywords"} & set(paths)

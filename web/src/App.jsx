@@ -60,7 +60,6 @@ const Login = page(() => import('./routes/Login'))
 const Board = page(() => import('./routes/Board'))
 const Blogs = page(() => import('./routes/Blogs'))
 const Glossary = page(() => import('./routes/Glossary'))
-const Tools = page(() => import('./routes/Tools'))
 const Methodology = page(() => import('./routes/Methodology'))
 const ModelPicker = page(() => import('./routes/ModelPicker'))
 const Reports = page(() => import('./routes/Reports'))
@@ -167,7 +166,9 @@ export default function App() {
           <Route path="/board/*" element={<Require session={session}><Board /></Require>} />
           <Route path="/blogs/*" element={<Blogs />} />
           <Route path="/glossary/*" element={<Glossary />} />
-          <Route path="/tools"       element={<Tools />} />
+          {/* 2026-11-30: the Tools page folded into the Models hub; the address
+              forwards to the hub's tools section, never a 404. */}
+          <Route path="/tools"       element={<MovedTo path="/ai-models#tools" />} />
           <Route path="/methodology" element={<Methodology />} />
           <Route path="/best-ai-model" element={<ModelPicker />} />
           <Route path="/best-ai-model/:job" element={<ModelPicker />} />

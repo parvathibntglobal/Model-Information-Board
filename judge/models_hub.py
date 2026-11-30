@@ -22,7 +22,7 @@ def rules() -> dict[str, int]:
 
     raw = _read("models_hub.yaml") or {}
     keys = ("panel_max", "panel_min_voices", "jobs_max", "models_per_job", "job_min_voices",
-            "changelog_max", "scatter_min_values", "feed_models_max", "feed_items")
+            "changelog_max", "scatter_min_values", "feed_items")
     try:
         out = {k: int(raw[k]) for k in keys}
     except (KeyError, TypeError, ValueError) as exc:

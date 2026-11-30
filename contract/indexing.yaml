@@ -71,7 +71,9 @@ pages:
 always:
   - /
   - /blogs
-  - /tools
+  # /tools left this list 2026-11-30 (PROPOSED, anooj, feat/data-representation):
+  # the Tools menu folded into Models, and /tools now forwards to the Models hub's
+  # tools section (/ai-models#tools). A page that forwards is not indexed.
   - /best-ai-model
   - /ai-model-pricing
   - /token-counter
