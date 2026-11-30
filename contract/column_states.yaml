@@ -2739,6 +2739,62 @@ columns:
       reviewed: true
       state: read
       why: 'judge/news_edition.py: which check rules the edition passed, shown in Admin. Migration 20261130T1200.'
+  news_report:
+    # 2026-11-30 (PROPOSED, feat/data-representation): Our reports, the News
+    # page's third column. Written by judge/news_reports.py store()/decide();
+    # read by its published(), find() and for_review().
+    id:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: the report key, read back by for_review() and decide(). Migration 20261130T1500.'
+    slug:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: the report''s address on /ai-news/reports/, read by find(). Migration 20261130T1500.'
+    report_date:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: orders reports, newest first, and caps reports per day. Migration 20261130T1500.'
+    created_at:
+      reviewed: true
+      state: defaulted
+      why: 'DEFAULT now(), never named by the INSERT. Read by judge/news_reports.py to order two reports of one day. Migration 20261130T1500.'
+    writer:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: who proposed it, shown in Admin. Migration 20261130T1500.'
+    status:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: only approved reports reach the public read. Migration 20261130T1500.'
+    report:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: what the reporter wrote, as ingested, shown in Admin. Migration 20261130T1500.'
+    checks:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: every part with its check result, shown in Admin. Migration 20261130T1500.'
+    public:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: the report in the form the page renders, served once approved. Migration 20261130T1500.'
+    decided_by:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: who approved or rejected it, shown in Admin. Migration 20261130T1500.'
+    decided_at:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: when it was approved, shown on the report. Migration 20261130T1500.'
+    decision_note:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: the reviewer''s reason, shown in Admin. Migration 20261130T1500.'
+    pipeline_version:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: which check rules the report passed, shown in Admin. Migration 20261130T1500.'
   news_fetch:
     detail:
       reviewed: true

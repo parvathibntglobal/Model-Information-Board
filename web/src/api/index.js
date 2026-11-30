@@ -780,6 +780,14 @@ export const newsEdition = () => request('/news-edition')
 export const adminNewsEditions = () => request('/admin/news-edition')
 export const approveNewsEdition = (id, struck, by) =>
   request(`/admin/news-edition/${encodeURIComponent(id)}/approve`, { method: 'POST', body: { struck, by } })
+// OUR REPORTS (2026-11-30, PROPOSED; judge/news_reports.py): approved reports
+// only. Public.
+export const newsReports = () => request('/news-reports')
+export const newsReport = (slug) => request(`/news-reports/${encodeURIComponent(slug)}`)
+// Admin -> Our reports: every report with each part's check result.
+export const adminNewsReports = () => request('/admin/news-reports')
+export const decideNewsReport = (id, decision, by, note) =>
+  request(`/admin/news-reports/${encodeURIComponent(id)}/decide`, { method: 'POST', body: { decision, by, note } })
 /** One model's pulse for its page (judge/watch.py, GET /watch): new since the last look, weekly trend. */
 export const watchModels = (ids, since) => request(
   `/watch?ids=${encodeURIComponent(ids.join(','))}${since ? `&since=${encodeURIComponent(since)}` : ''}`)

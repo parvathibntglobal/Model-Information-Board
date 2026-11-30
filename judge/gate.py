@@ -197,6 +197,11 @@ PUBLIC_READ_PATHS = frozenset({
     # their public forms: checked paragraphs, order, merges, posts as embed ids
     # or links, pairs of opposite views. Drafts (/admin/news-edition) need a token.
     "/news-edition",
+    # 2026-11-30 (PROPOSED): Our reports (judge/news_reports.py published) -
+    # approved reports only: checked paragraphs with their sources, quotes from
+    # a publisher's brief or our own blog, posts as embed ids or links. Drafts
+    # and refusals (/admin/news-reports) need a token.
+    "/news-reports",
 })
 #: /glossary-terms/<slug> (2026-10-20): one glossary paragraph - reviewed copy
 #: from glossary.yaml, no quote, link or handle from any source.
@@ -206,8 +211,9 @@ PUBLIC_READ_PATHS = frozenset({
 #: from any withheld source (judge/assistants.py `_treatment`).
 #: /news/<id> (2026-11-24, Parvathi): one story - what its source gave, the models
 #: it names with the site's own counts, related stories (judge/news.py story_view).
+#: /news-reports/<slug> (2026-11-30, PROPOSED): one approved report, as above.
 PUBLIC_READ_PREFIXES = ("/model-catalog/", "/glossary-terms/", "/assistants/", "/news/",
-                        "/news-stories/")
+                        "/news-stories/", "/news-reports/")
 
 #: THE ONE PUBLIC WRITE (2026-10-20, Parvathi): a reader posting to the
 #: Discussions page. POST only, rate-limited per address (rate_limit_discussion),

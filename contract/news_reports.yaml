@@ -1,0 +1,71 @@
+# ============================================================================
+# OUR REPORTS - the News page's third column (2026-11-30, anooj; PROPOSED with
+# feat/data-representation, for Parvathi's review; CLAUDE.md rule 2).
+#
+# Journalistic reports written from everything the board holds: the news
+# headlines and their publishers' briefs, the evidence feed's checked
+# paraphrases and this board's report counts, AI Watch and Industry AI posts
+# (shown only as the platforms allow: Reddit and X as embeds by id, never
+# quoted), approved AI updates and our own published blogs.
+#
+# Claude Code writes them by hand from an exported pack (judge/news_reports.py
+# export_pack); code checks every part (`check`); a person approves each report
+# in Admin -> Our reports. A report with ANY failing part is stored as refused,
+# never corrected (rule 12), and can never be approved.
+#
+#   window_days            the pack covers material from this long before it
+#                          is made
+#   per_day_max            reports stored per day (anooj: 3-5 a day)
+#   words_min / words_max  the body's length, paragraphs and quotes together
+#                          (anooj, 2026-11-30: "about 300-500 words")
+#   headline_max_chars     the headline's length limit
+#   standfirst_max_chars   the one-sentence summary under the headline
+#   max_copied_words       the longest run of consecutive words any written
+#                          part may share with a source's own words (outside a
+#                          quote block). Our own words (feed paraphrases,
+#                          counts, approved updates) are not a source's
+#   quote_max_words        a quote block's length; quotes come only from a
+#                          publisher's brief or our own published blogs - an
+#                          engineer's words reach a page only inside their
+#                          platform's embed or as our paraphrase
+#   max_quotes             quote blocks per report
+#   max_embeds             embedded posts per report
+#   posts_read             AI Watch / Industry AI posts the pack reads, newest
+#                          first
+#   feed_models            models whose evidence feed the pack reads: those the
+#                          stories name, then the most reported in the window,
+#                          up to this many
+#   feed_per_model         feed reports read per model, newest first
+# ============================================================================
+reports:
+  window_days: 2
+  per_day_max: 5
+  words_min: 280
+  words_max: 650
+  headline_max_chars: 110
+  standfirst_max_chars: 260
+  max_copied_words: 6
+  quote_max_words: 45
+  max_quotes: 3
+  max_embeds: 3
+  posts_read: 400
+  feed_models: 14
+  feed_per_model: 12
+
+# ============================================================================
+# PICTURES. A report built on a news story that carries its publisher's
+# picture uses that picture, loaded from the publisher with credit, as the News
+# page already does (CLAUDE.md, the link-preview exception). Otherwise a
+# realistic picture is GENERATED (phase 2, not built yet): labelled with
+# `label` wherever it shows, never a real person, logo or event shown as if
+# photographed. Each generation is a spend_ledger row (stage `report_picture`)
+# under `daily_budget_usd`, outside the extraction budget.
+#
+#   model             CANDIDATE, for the team to confirm before phase 2 runs
+#   enabled           false until phase 2 is reviewed
+# ============================================================================
+picture:
+  enabled: false
+  model: bytedance-seed/seedream-5-0-pro
+  daily_budget_usd: 0.5
+  label: AI-generated illustration

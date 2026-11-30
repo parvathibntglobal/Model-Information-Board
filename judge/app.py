@@ -4292,6 +4292,84 @@ def admin_news_edition_approve(edition_id: str, body: _ApproveEdition) -> dict:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@contextmanager
+def _reports_conn():
+    """Our reports' database: NEWS_REPORTS_DATABASE_URL when set (a local
+    preview database while news_report is unmigrated on the shared one),
+    otherwise the board's own."""
+    url = os.environ.get("NEWS_REPORTS_DATABASE_URL")
+    if not url:
+        with _conn() as conn:
+            yield conn
+        return
+    import psycopg
+
+    with psycopg.connect(url) as conn:
+        yield conn
+
+
+@app.get("/news-reports")
+def news_reports_page() -> dict:
+    """Our reports (2026-11-30, PROPOSED): approved reports only, newest first,
+    in their public form - each paragraph with its sources, quotes from a
+    publisher or our own blog, posts as their platform allows (Reddit and X as
+    embed ids). `reports: []` with `reason` when the table is not there yet, so
+    the column says so rather than looking empty. See judge/news_reports.py."""
+    import psycopg
+
+    from judge import news_reports
+
+    try:
+        with _reports_conn() as conn:
+            return news_reports.published(conn)
+    except psycopg.errors.UndefinedTable:
+        return {"reports": [], "reason": "not migrated"}
+
+
+@app.get("/news-reports/{slug}")
+def news_report_page(slug: str) -> dict:
+    """One approved report by its address. 404 when there is none."""
+    from judge import news_reports
+
+    with _reports_conn() as conn:
+        got = news_reports.find(conn, slug)
+    if got is None:
+        raise HTTPException(status_code=404, detail="no approved report at this address")
+    return {"report": got, "picture_label": news_reports.rules()["picture"]["label"]}
+
+
+@app.get("/admin/news-reports")
+def admin_news_reports() -> dict:
+    """Admin -> Our reports: the newest reports of every status, each part with
+    its check result. Signed in."""
+    from judge import news_reports
+
+    with _reports_conn() as conn:
+        return news_reports.for_review(conn)
+
+
+class _DecideReport(BaseModel):
+    decision: str
+    by: str
+    note: str | None = None
+
+
+@app.post("/admin/news-reports/{report_id}/decide")
+def admin_news_report_decide(report_id: str, body: _DecideReport) -> dict:
+    """Approve or reject a proposed report (judge/news_reports.py decide).
+    Signed in; who decided is required."""
+    from judge import news_reports
+
+    try:
+        with _reports_conn() as conn:
+            got = news_reports.decide(conn, report_id, decision=body.decision, by=body.by,
+                                      note=body.note)
+            conn.commit()
+            return got
+    except news_reports.ReportError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.get("/news-stories/{key}")
 def news_story_group_page(key: str) -> dict:
     """One story of the public News page: its headlines, coverage, engineer

@@ -89,6 +89,7 @@ const Updates = page(() => import('./routes/Updates'))
 const AiUpdates = page(() => import('./routes/AiUpdates'))
 const NewsHub = page(() => import('./routes/NewsHub'))
 const NewsStoryGroup = page(() => import('./routes/NewsStoryGroup'))
+const NewsReport = page(() => import('./routes/NewsReport'))
 const ModelsHub = page(() => import('./routes/ModelsHub'))
 const KitePulse = page(() => import('./kitepulse/site-preview/KitePulseSite'))
 
@@ -234,6 +235,7 @@ export default function App() {
           {/* 2026-11-29: the public News page, headlines grouped by event. */}
           <Route path="/ai-news" element={<NewsHub />} />
           <Route path="/ai-news/:key" element={<NewsStoryGroup />} />
+          <Route path="/ai-news/reports/:slug" element={<NewsReport />} />
           <Route path="/keywords" element={<MovedTo path="/seo-keywords" />} />
           <Route path="/admin/blog-logs"  element={<Require session={session}><BlogLogs /></Require>} />
           <Route path="/admin/content" element={<Require session={session}><ContentWorkspace /></Require>} />

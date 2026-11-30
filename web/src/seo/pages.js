@@ -469,6 +469,16 @@ export function newsStoryGroupHead(story, key) {
   }
 }
 
+export function newsReportHead(report, slug) {
+  const path = `/ai-news/reports/${encodeURIComponent(slug || '')}`
+  return {
+    title: fullTitle(report ? report.headline : 'AI news report'),
+    description: report ? report.standfirst : 'A report from what engineers and publishers say about AI models.',
+    canonical: path,
+    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'News', path: '/ai-news' }, { name: report ? report.headline : 'Report', path }],
+  }
+}
+
 export function aiUpdates() {
   return {
     title: fullTitle('AI Model Updates: Launches, Price Changes & Retirements'),

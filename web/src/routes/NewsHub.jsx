@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { newsEdition, newsStories } from '../api'
+import { newsEdition, newsReports, newsStories } from '../api'
 import { modelPagePath } from '../catalog/format'
 import { applyEdition, editionDate } from '../news/edition'
+import { ReportCard } from '../news/reports'
 import { Cluster, Debate, EditorParagraph, Pic, Report, Sides, clock, dayLabel, shortDate } from '../news/stories'
 import { useHead } from '../seo/head'
 import { newsHub } from '../seo/pages'
@@ -30,6 +31,10 @@ import '../styles/news-stories.css'
  * and a Two views band. Every such change is labelled where it shows, and the
  * page says which edition it is (rule 2: an LLM may propose, never decide).
  * Each order is said in words where it applies (rule 3).
+ *
+ * THREE COLUMNS since 2026-11-30 (anooj): Our reports | Most discussed |
+ * Latest. Our reports are journalistic reports written from everything the
+ * board holds (judge/news_reports.py), newest first, each approved by a person.
  */
 
 const WINDOWS = [[1, 'Today'], [7, '7 days'], [30, '30 days']]
@@ -50,10 +55,14 @@ export default function NewsHub() {
   // The edition is a layer, never a dependency: if it fails or there is none,
   // the code-built page is shown as before and says so in the footer.
   const [edition, setEdition] = useState(undefined)
+  // Our reports: undefined while loading, null when the read failed - said in
+  // the column, never shown as "no reports" (rule 4).
+  const [reports, setReports] = useState(undefined)
 
   useEffect(() => {
     let live = true
     newsEdition().then((d) => { if (live) setEdition(d?.edition || null) }).catch(() => { if (live) setEdition(null) })
+    newsReports().then((d) => { if (live) setReports(d) }).catch(() => { if (live) setReports(null) })
     return () => { live = false }
   }, [])
 
@@ -114,7 +123,21 @@ export default function NewsHub() {
 
       {data && (
         <>
-          <div className="shell nx-halves">
+          <div className="shell nx-halves is-three">
+            <section aria-labelledby="nx-ours" className="nx-half">
+              <h2 id="nx-ours" className="nx-rule"><span>Our reports</span><em>written from this board&apos;s data, approved by a person</em></h2>
+              {reports === undefined && <p className="nx-quiet">Loading our reports…</p>}
+              {reports === null && <p className="nx-quiet">Our reports couldn&apos;t be loaded just now.</p>}
+              {reports && reports.reports.length === 0 && (
+                <p className="nx-quiet">
+                  {reports.reason === 'not migrated'
+                    ? 'Our reports are not switched on here yet.'
+                    : 'No report has been approved yet.'}
+                </p>
+              )}
+              {reports?.reports.map((r, i) => <ReportCard key={r.id} r={r} label={reports.picture_label} lead={i === 0} />)}
+            </section>
+
             <section aria-labelledby="nx-discussed" className="nx-half">
               <h2 id="nx-discussed" className="nx-rule"><span>Most discussed</span><em>{edited.ordered ? "in our editor's order, approved by a person" : 'by how many sources carried it'}</em></h2>
               {discussed.length === 0

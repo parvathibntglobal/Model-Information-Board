@@ -23,6 +23,7 @@ import BlogsPanel from '../components/BlogsPanel'
 import QuizPanel from '../components/QuizPanel'
 import FeedSummaryPanel from '../components/FeedSummaryPanel'
 import NewsEditionPanel from '../components/NewsEditionPanel'
+import NewsReportsPanel from '../components/NewsReportsPanel'
 import DiscussionsPanel from '../components/DiscussionsPanel'
 import KitePulsePanel from '../kitepulse/admin/KitePulsePanel'
 import OutreachPanel from '../kitepulse/admin/OutreachPanel'
@@ -364,6 +365,12 @@ const SECTIONS = [
     title: 'News edition',
     blurb: 'The editor’s daily edition of the public News page, checked by code and approved here item by item (proposed)',
     render: () => <NewsEditionPanel />,
+  },
+  {
+    id: 'news-reports',
+    title: 'Our reports',
+    blurb: 'Reports for the News page’s first column, written from the board’s data, checked by code and approved here one by one (proposed)',
+    render: () => <NewsReportsPanel />,
   },
   {
     // A PAGE, NOT A PANEL (2026-11-17): eleven platforms with six tabs each

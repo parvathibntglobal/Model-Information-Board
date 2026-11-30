@@ -169,6 +169,36 @@ These are the rules a helpful refactor will otherwise quietly violate.
    key; an API caller would need `spend_ledger` rows (stage `edition`) before
    it runs. Daily. Argument: `docs/proposals/news-editor-agent.md`.
 
+   **Our reports, PROPOSED 2026-11-30 (anooj; for Parvathi's review with the
+   feat/data-representation PR, not in force until it merges):** a reporter
+   writes 3-5 journalistic reports a day for the News page's first column,
+   from everything the board holds - publishers' headlines and briefs, the
+   evidence feed's paraphrases and this board's counts, AI Watch / Industry AI
+   posts, approved AI updates and our published blogs (`judge/news_reports.py`
+   `export_pack`). Code checks every part at ingest (`check`): each paragraph
+   cites its sources and carries only numbers those sources carry (the feed's
+   `number_problem`, a dated record's date included); no written part copies
+   more than `max_copied_words` from a source's own words; no URL or handle,
+   and a domain-like name only when a cited source spells it so; a quote is an
+   exact substring of a publisher's brief or our own blog (rule 1) - an
+   engineer's words appear only as their platform's embed or our paraphrase,
+   and Reddit and X only as embeds by id; lengths and counts are within
+   `contract/news_reports.yaml`. A report with any failing part is stored as
+   refused, never corrected, and can never be approved. A person approves or
+   rejects each report in Admin -> Our reports; only approved reports are
+   public, and each says under it how it was made. **Not checked:**
+   faithfulness beyond numbers and copying, and fairness - the approver's job.
+   It decides nothing the board computes. **Today it is Claude Code, run by
+   hand** (`scripts/news_reports.py export` / `ingest`), so it spends nothing.
+   **Its pictures are phase 2 and OFF** (`picture.enabled: false`): a report
+   built on a story with a publisher picture shows that picture, loaded from
+   the publisher with credit (the News page's link-preview exception); a
+   generated picture will call an image model on the board's OpenRouter key,
+   each call a `spend_ledger` row (stage `report_picture`) under
+   `picture.daily_budget_usd`, labelled `picture.label` wherever it shows,
+   never a real person, logo or event shown as if photographed. The model is a
+   candidate until the team confirms it.
+
    The governing rule for anything added later:
    **an LLM may propose, it may never decide.**
 

@@ -2402,6 +2402,32 @@ CREATE TABLE IF NOT EXISTS news_edition (
 
 CREATE INDEX IF NOT EXISTS news_edition_date_idx ON news_edition (edition_date DESC, created_at DESC);
 
+-- Our reports (2026-11-30, PROPOSED with feat/data-representation;
+-- migrations/20261130T1500_news_report.sql). The reporter proposes a report,
+-- code checks every part at ingest, a person approves or rejects it; only
+-- approved reports reach /ai-news. Writer and reader: judge/news_reports.py.
+CREATE TABLE IF NOT EXISTS news_report (
+  id               text PRIMARY KEY,
+  slug             text NOT NULL,
+  report_date      date NOT NULL,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  writer           text NOT NULL,
+  status           text NOT NULL,
+  report           jsonb NOT NULL,
+  checks           jsonb NOT NULL,
+  public           jsonb,
+  decided_by       text,
+  decided_at       timestamptz,
+  decision_note    text,
+  pipeline_version text NOT NULL,
+  CONSTRAINT news_report_status_ck CHECK (status IN ('proposed', 'approved', 'rejected', 'refused')),
+  CONSTRAINT news_report_decided_ck CHECK ((status IN ('approved', 'rejected')) = (decided_at IS NOT NULL)),
+  CONSTRAINT news_report_public_ck CHECK ((status = 'refused') = (public IS NULL))
+);
+
+CREATE INDEX IF NOT EXISTS news_report_date_idx ON news_report (report_date DESC, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS news_report_approved_slug_uq ON news_report (slug) WHERE status = 'approved';
+
 -- THE UPDATES PAGE'S DECISIONS (2026-10-29, PROPOSED,
 -- 20261029T1200_update_review.sql). An update is rebuilt from the registry on
 -- every read and never stored; what a person decides about it is, by its key.

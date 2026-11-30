@@ -56,6 +56,36 @@
 /* Two equal halves: most discussed | latest (anooj, 2026-11-30). */
 .nx-halves{display:grid;grid-template-columns:1fr 1fr;gap:var(--s6);padding-top:var(--s4);align-items:start}
 .nx-half{min-width:0}
+/* Three equal columns: our reports | most discussed | latest (anooj, 2026-11-30). */
+.nx-halves.is-three{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s5)}
+/* At a third of the page a story's full brief runs a screen tall: cut it at
+   eight lines here; the whole brief is on the story's own page. */
+.nx-halves.is-three .nx-cluster .nx-brief{display:-webkit-box;-webkit-line-clamp:8;-webkit-box-orient:vertical;overflow:hidden}
+
+/* Our reports (judge/news_reports.py). */
+.rp-card{padding:var(--s3) 0;border-bottom:1px solid var(--border-soft);display:flex;flex-direction:column;gap:var(--s2)}
+.rp-card:not(.is-lead){flex-direction:row;align-items:flex-start}
+.rp-card:not(.is-lead) .rp-pic{width:112px;flex:none;margin:0}
+.rp-card:not(.is-lead) .rp-pic figcaption{display:none}
+.rp-card-body{min-width:0;flex:1}
+.rp-desk{color:var(--accent);font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:var(--fs-xs)}
+.rp-pic{margin:0;overflow:hidden;border-radius:var(--r-sm);background:var(--surface-2)}
+.rp-pic img{display:block;width:100%;height:100%;object-fit:cover}
+.rp-pic.is-lead img{aspect-ratio:16/9}
+.rp-pic:not(.is-lead) img{aspect-ratio:4/3}
+.rp-pic figcaption{padding:4px 0;font-size:var(--fs-xs);color:var(--text-3);background:var(--bg)}
+.rp-ai-label{font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.rp-article{max-width:760px;padding-top:var(--s5)}
+.rp-body{margin-top:var(--s4)}
+.rp-p{font-family:var(--nx-serif);font-size:18px;line-height:1.65;color:var(--text);margin:0 0 var(--s3)}
+.rp-p .nx-cite{margin-left:2px}
+.rp-quote{margin:0 0 var(--s3);padding:2px 0 2px var(--s3);border-left:3px solid var(--text)}
+.rp-quote p{margin:0 0 4px;font-family:var(--nx-serif);font-size:20px;line-height:1.5;font-style:italic;color:var(--text)}
+.rp-quote footer{font-size:var(--fs-xs)}
+.rp-embed{margin:0 0 var(--s3);max-width:560px}
+.rp-linkcard{margin:0 0 var(--s3);padding:var(--s2) var(--s3);border:1px solid var(--border);border-radius:var(--r-sm);font-size:var(--fs-sm)}
+.rp-about{margin-top:var(--s6)}
+.rp-sources{display:flex;flex-wrap:wrap;gap:6px}
 .nx-band{margin-top:var(--s6)}
 
 /* Pictures: the feed's or the article's link-preview picture, never drawn. */
@@ -179,8 +209,13 @@
 .nx-coverage-list a:hover{text-decoration:underline}
 .nx-posts li{display:grid;grid-template-columns:52px 1fr;gap:8px;padding:6px 0;font-size:var(--fs-sm)}
 
+@media (max-width: 1100px){
+  .nx-halves.is-three{grid-template-columns:1fr 1fr}
+  .nx-halves.is-three > .nx-half:first-child{grid-column:1 / -1}
+}
+
 @media (max-width: 900px){
-  .nx-halves{grid-template-columns:1fr}
+  .nx-halves,.nx-halves.is-three{grid-template-columns:1fr}
   .nx-debates{grid-template-columns:1fr}
   .nx-cluster-body .nx-pic,.nx-feed li .nx-pic{width:88px}
   .nx-body{grid-template-columns:1fr}

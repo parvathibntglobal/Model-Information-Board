@@ -559,6 +559,13 @@ fields:
       rows count different units against different denominators - E2 counts 19,834 documents,
       E3 counts 6,629 threads - and `items_in`/`items_out`, which would have made it a funnel,
       are null on every stage. Both endpoints still emit the field and no page asks for it'
+  picture_label:
+    reviewed: true
+    routes:
+    - /news-reports
+    - /news-reports/{slug}
+    state: consumed
+    why: 'The label every generated report picture carries (contract/news_reports.yaml picture.label), 2026-11-30, PROPOSED. Read by web/src/news/reports.jsx.'
   plan:
     reviewed: false
     routes:
@@ -671,11 +678,23 @@ fields:
     - /ask/recommend
     - /quiz-bank
     state: consumed
+  report:
+    reviewed: true
+    routes:
+    - /news-reports/{slug}
+    state: consumed
+    why: 'One approved report in its public form, 2026-11-30, PROPOSED. Read by web/src/routes/NewsReport.jsx.'
   report_counts_are_a_floor:
     reviewed: false
     routes:
     - /board
     state: no_consumer
+  reports:
+    reviewed: true
+    routes:
+    - /news-reports
+    state: consumed
+    why: 'Approved reports, newest first, for the News page''s third column, 2026-11-30, PROPOSED. Read by web/src/routes/NewsHub.jsx.'
   requirement:
     reviewed: false
     routes:
