@@ -70,11 +70,11 @@ def test_the_real_contract_loads_with_the_umbrellas_and_their_rotation(cfg):
     # The 20 persona umbrellas (anooj, 2026-11-20); Parvathi's first five are among them.
     assert {"finance", "healthcare", "hospitality", "engineering", "governance"} <= set(cfg.domains)
     assert len(cfg.domains) == 20
-    # 2026-11-25 (anooj): every domain on except the six whose keywords still name an
-    # AI term by themselves (test below); those follow once their keywords are fixed.
-    assert set(cfg.domains) - set(cfg.active_domains) == {
-        "governance", "engineering", "hospitality", "film", "automotive", "sales_support",
-    }
+    # 2026-11-25 (anooj): every domain on except the six whose keywords still named an
+    # AI term by themselves (test below). 2026-11-30 (#695): four of them came back
+    # once those keywords were dropped. Governance (`ai_policy`) and engineering
+    # (`software_ai`) each have a whole group about AI itself, which needs a decision.
+    assert set(cfg.domains) - set(cfg.active_domains) == {"governance", "engineering"}
     # Two groups of ten, each domain in one, alternating by UTC day.
     a, b = cfg.group_domains("a"), cfg.group_domains("b")
     assert len(a) == len(b) == 10 and not set(a) & set(b) and set(a) | set(b) == set(cfg.domains)

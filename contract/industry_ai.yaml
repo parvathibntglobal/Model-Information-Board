@@ -51,7 +51,9 @@ version: 1
 #        drop; and a flag pattern may carry `unless` patterns that keep it off.
 # iai-9: 479 more AI terms (289 -> 768) from public glossaries, each checked by hand
 #        (2026-11-27; docs/measurements/ai-terms-2026-11-27.md).
-pipeline_version: iai-9
+# iai-10: hospitality, film, automotive and sales & customer support switched on, each
+#        without its keywords that are AI terms by themselves (2026-11-30, #695).
+pipeline_version: iai-10
 # WHAT EACH RULES VERSION CHANGED, one line each (#668, agreed by anooj 2026-11-25),
 # read by the AI in industries Info view so "Rules version iai-4" means something
 # on the page. Add a line whenever `pipeline_version` is bumped.
@@ -65,6 +67,7 @@ versions:
   iai-7: "2026-11-26: words inside links and @handles no longer count; seven new flags (GitHub to-do list, AI far from the industry word, market chatter, short X reply, heavy poster, for sale, long post on a weak AI word); \"put away\" in everyday English no longer files a post under Supply chain; a use case must name AI in the same sentence; software senses of supply chain left out; the same text from another account, or cross-posted by anyone, counted once"
   iai-8: "2026-11-27: a new flag on Reddit posts about an AI tool's account rather than its use (usage limits, billing and refunds, bans, error messages, outages), unless the post also says what someone did with the tool"
   iai-9: "2026-11-27: 479 more AI terms (289 to 768): AI techniques, tools, libraries, model families, benchmarks and datasets from public glossaries, each checked by hand; words with an everyday meaning (Cursor, transformer, inference) left out"
+  iai-10: "2026-11-30: four more industries searched - Hospitality, Travel & Food; Film; Automotive; Sales & Customer Support - each without the keywords that are AI terms by themselves (hotel chatbot, voice cloning and the like), so general AI talk is not filed under them"
 
 run:
   # false refuses a harvest (scripts/run_industry_ai.py exits before any
@@ -2164,10 +2167,12 @@ domains:
   hospitality:
     name: Hospitality, Travel & Food
     kind: industry
-    # OFF until its 2 keyword(s) that are AI terms by themselves move to
-    # ambiguous_terms with a context (#645 review rule; anooj 2026-11-25:
-    # the rotation ships with the other 14 on, these six follow).
-    active: false
+    # ON since 2026-11-30 (anooj; #695). It was off (2026-11-25) because some of
+    # its keywords were AI terms by themselves (the #645 rule): one phrase would pass
+    # the AI test and this domain's test, filing general AI talk here. Dropped:
+    # hotel chatbot, concierge chatbot. The AI side still catches those words, and this domain's own
+    # words carry the filing.
+    active: true
     definition: AI used in hotels, restaurants, travel, tourism, events and guest services.
     domain_terms:
     - hospitality
@@ -2193,7 +2198,6 @@ domains:
     - catering
     - revenue management
     - guest messaging
-    - hotel chatbot
     - review responses
     - hotel reservations
     - booking management
@@ -2207,7 +2211,6 @@ domains:
     - travel itineraries
     - group bookings
     - event planning
-    - concierge chatbot
     - travel recommendations
     - virtual receptionist
     - hotel marketing
@@ -3093,10 +3096,12 @@ domains:
   film:
     name: Film Industry
     kind: industry
-    # OFF until its 2 keyword(s) that are AI terms by themselves move to
-    # ambiguous_terms with a context (#645 review rule; anooj 2026-11-25:
-    # the rotation ships with the other 14 on, these six follow).
-    active: false
+    # ON since 2026-11-30 (anooj; #695). It was off (2026-11-25) because some of
+    # its keywords were AI terms by themselves (the #645 rule): one phrase would pass
+    # the AI test and this domain's test, filing general AI talk here. Dropped:
+    # text-to-video, voice cloning. The AI side still catches those words, and this domain's own
+    # words carry the filing.
+    active: true
     definition: AI used in film production - pre-production and storyboarding, visual effects and virtual sets, voice and dubbing, distribution and audience reach.
     domain_terms: []
     ambiguous_terms: {}
@@ -3188,7 +3193,6 @@ domains:
         - digital doubles
         - set extensions
         - motion capture
-        - text-to-video
         - Gaussian splatting
         - green screen
         - background replacement
@@ -3244,7 +3248,6 @@ domains:
         definition: Voice, dubbing, lip sync, subtitles and localization.
         domain_terms:
         - video dubbing
-        - voice cloning
         - lip sync
         - subtitle generation
         - dubbed movies
@@ -3351,10 +3354,12 @@ domains:
   automotive:
     name: Automotive
     kind: industry
-    # OFF until its 1 keyword(s) that are AI terms by themselves move to
-    # ambiguous_terms with a context (#645 review rule; anooj 2026-11-25:
-    # the rotation ships with the other 14 on, these six follow).
-    active: false
+    # ON since 2026-11-30 (anooj; #695). It was off (2026-11-25) because some of
+    # its keywords were AI terms by themselves (the #645 rule): one phrase would pass
+    # the AI test and this domain's test, filing general AI talk here. Dropped:
+    # dealership chatbot. The AI side still catches those words, and this domain's own
+    # words carry the filing.
+    active: true
     definition: AI used in the automotive trade - diagnostics, repair, dealerships, fleets, telematics and driver-assistance work.
     domain_terms:
     - car diagnostics
@@ -3363,7 +3368,6 @@ domains:
     - damage assessment
     - repair manuals
     - parts lookup
-    - dealership chatbot
     - self-driving
     - warranty claims
     - car buying
@@ -3957,10 +3961,12 @@ domains:
   sales_support:
     name: Sales & Customer Support
     kind: function
-    # OFF until its 1 keyword(s) that are AI terms by themselves move to
-    # ambiguous_terms with a context (#645 review rule; anooj 2026-11-25:
-    # the rotation ships with the other 14 on, these six follow).
-    active: false
+    # ON since 2026-11-30 (anooj; #695). It was off (2026-11-25) because some of
+    # its keywords were AI terms by themselves (the #645 rule): one phrase would pass
+    # the AI test and this domain's test, filing general AI talk here. Dropped:
+    # support chatbot; and sentiment analysis, an AI term since #690. The AI side still catches those words, and this domain's own
+    # words carry the filing.
+    active: true
     definition: AI used in sales and customer support - prospecting, calls, CRM, proposals, tickets, chatbots and retention.
     domain_terms:
     - cold emails
@@ -3980,12 +3986,10 @@ domains:
     - support tickets
     - ticket triage
     - ticket routing
-    - support chatbot
     - knowledge base
     - canned responses
     - customer onboarding
     - customer retention
-    - sentiment analysis
     - call QA
     - LinkedIn outreach
     - help center
