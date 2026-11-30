@@ -52,7 +52,7 @@ def every_term(clean: str, terms: Terms, cfg) -> list[str]:
         window = int(cfg.run["context_window_words"])
         for term, context in terms.ambiguous_terms.items():
             pat = term_pattern(term)
-            if re.search(r"\s", term.strip()):
+            if re.search(r"[\s\-_]", term.strip()):
                 for m in pat.finditer(joined):
                     i, j = joined[:m.start()].count(" "), joined[:m.end() - 1].count(" ")
                     span = " ".join(words[max(0, i - window): j + window + 1])

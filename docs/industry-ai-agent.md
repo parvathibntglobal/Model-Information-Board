@@ -290,8 +290,9 @@ items too.
   back from its first word and on from its last. Until then the check compared one
   word at a time, so the six phrases in the contract ("image generation", "image
   upscaling", "AI transformation", "AI adoption", "AI strategy", "AI implementation")
-  never matched (found 2026-11-26). A one-word term, hyphenated or not, is compared
-  as before.
+  never matched (found 2026-11-26). A hyphenated or underscored term takes the same
+  route, so its spaced form still matches (#700 review); a plain one-word term is
+  compared as before.
 - **Software senses of Supply chain (iai-7):** its `exclude_phrases` remove a software
   supply chain ("npm supply chain", "supply chain attack") and a "root-cause
   analysis" with a software word (outage, incident, logs, observability, SRE…) in the

@@ -465,9 +465,11 @@ _TOKEN = re.compile(r"\S+")
 
 
 def _is_phrase(term: str) -> bool:
-    """An ambiguous term of more than one word ("AI adoption"). A one-word term,
-    hyphenated or not ("e-commerce"), keeps the one-word comparison."""
-    return bool(re.search(r"\s", term.strip()))
+    """An ambiguous term of more than one word ("AI adoption"), or joined by a hyphen
+    or underscore ("self-learning"): `term_pattern` lets those match a space too, and a
+    spaced form is two words, which the one-word comparison can never find (#700
+    review, point 1). A plain one-word term keeps the one-word comparison."""
+    return bool(re.search(r"[\s\-_]", term.strip()))
 
 
 def domain_match(text: str, domain: Domain, cfg: Config) -> dict | None:

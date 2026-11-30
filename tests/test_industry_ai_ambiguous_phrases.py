@@ -8,14 +8,16 @@ Pins:
     the term and its first context word finds it (no dead entries, rule 12);
   * a phrase needs a context word, and the window counts back from its first word and
     on from its last;
-  * a hyphenated phrase matches, as every term does (rules.term_pattern);
-  * a one-word ambiguous term is compared exactly as before.
+  * a hyphenated phrase matches, as every term does (rules.term_pattern), and a
+    hyphenated ambiguous term keeps its spaced form (#700 review);
+  * a plain one-word ambiguous term is compared exactly as before.
 
 Every case runs on the real contract.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 
 import pytest
@@ -41,9 +43,12 @@ def test_every_ambiguous_term_in_the_contract_can_match(cfg):
     for where, terms in every_ambiguous(cfg):
         for term, context in terms.ambiguous_terms.items():
             only = replace(terms, domain_terms=(), ambiguous_terms={term: context})
-            text = f"Our {context[0]} uses ChatGPT for {term} every week."
-            if term not in _found(text, only, cfg):
-                dead.append(f"{where}: {term}")
+            # As written, and spaced: a hyphen or underscore matches a space too, so
+            # the spaced form must work wherever the term is (#700 review, point 1).
+            for form in {term, re.sub(r"[\-_]+", " ", term)}:
+                text = f"Our {context[0]} uses ChatGPT for {form} every week."
+                if term not in _found(text, only, cfg):
+                    dead.append(f"{where}: {form}")
     assert dead == [], f"ambiguous terms that cannot match: {dead}"
 
 
@@ -86,6 +91,17 @@ def test_a_later_occurrence_with_context_counts(cfg, leaders):
     text = ("AI strategy talk is everywhere. " + "filler " * 30
             + "Our CEO finally wrote an AI strategy.")
     assert _found(text, leaders, cfg) == ["AI strategy"]
+
+
+def test_a_hyphenated_ambiguous_term_keeps_its_spaced_form(cfg):
+    # #700 review, point 1: none in the contract today, but moving a hyphenated term
+    # from `domain_terms` to `ambiguous_terms` must not lose "self learning".
+    base = cfg.domains["finance"].terms
+    only = replace(base, domain_terms=(),
+                   ambiguous_terms={"self-learning": ("course", "study", "student")})
+    for form in ("self-learning", "self learning", "self_learning"):
+        assert _found(f"A {form} course with ChatGPT.", only, cfg) == ["self-learning"], form
+    assert _found("A self learning agent with ChatGPT.", only, cfg) == []
 
 
 def test_a_one_word_ambiguous_term_is_unchanged(cfg):
