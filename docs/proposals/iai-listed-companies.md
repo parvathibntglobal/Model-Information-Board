@@ -1,7 +1,8 @@
 # Large listed companies outside tech: who is using AI, and for what
 
-**Status:** design proposal (anooj, 2026-11-30), for Parvathi's review. It is step 3 of
-the category map (#695). No code and no contract change until we agree on the design.
+**Status:** design agreed (anooj, 2026-11-30; Parvathi's review on #698 the same day). It
+is step 3 of the category map (#695). The code and the contract change come in the steps
+below, each in its own PR.
 
 **Decided (anooj, 2026-11-30):** the company list comes from **every global stock index
 whose constituents are openly published**, non-IT companies only.
@@ -40,7 +41,12 @@ published openly: the constituent lists on Wikipedia, read through its official 
 ### Non-IT only
 
 - **Each list's own sector column decides it.** For example, GICS "Information
-  Technology" and "Communication Services" are left out on the S&P 500.
+  Technology" is left out on the S&P 500.
+- **"Communication Services" is not left out as a sector** (Parvathi, #698 review). On the
+  S&P 500 it holds Disney, Comcast, Verizon, AT&T and Netflix beside Alphabet and Meta,
+  and media and telecoms are exactly the big companies outside tech the team means. So
+  the internet platforms in it are left out **by name**, and the names are listed in the
+  file's header so the reviewer sees each one.
 - **Where a list has no sector column,** the company is listed with sector *unknown*. It
   is not dropped and not guessed (rule 6). A person classifies it in the PR that adds the
   list.
@@ -117,6 +123,12 @@ A view on AI in industries (and AI Watch, for posts the observer found):
 - **Filters:** index, country, industry and content type.
 - **Counts only (rule 3):** posts and authors per company, never a score. A company with
   no posts is shown as "no posts yet", distinct from one we don't track (rule 4).
+- **Market chatter is counted apart** (Parvathi, #698 review). A cashtag is a company
+  signal, and also the market-chatter signal: `$TGT` beside "AI" on X is mostly stock
+  talk. The tag is still set, but each company's count shows posts flagged
+  `market_chatter` apart from the rest, and the list shows the rest first. Otherwise the
+  view would mostly show stock commentary. This is the page's side of the yield measure
+  in section 3, which makes the same split for queries.
 
 ## 5. Rules check
 
@@ -124,7 +136,8 @@ A view on AI in industries (and AI Watch, for posts the observer found):
 - **Rule 4 and rule 6:** an index left out is named; a sector we don't know stays
   unknown; a company with no posts is "no posts yet".
 - **Rule 7:** every count says over what population and when.
-- **Rule 8:** a tag and a view, no filter.
+- **Rule 8:** a tag and a view, no filter. Market-chatter posts stay tagged and visible,
+  counted in their own column.
 - **Rule 9:** `company:<id>` is read by the page's company view and its filter. The
   company list is read by the tagger and the query builder.
 - **Rule 10:** names that are words need context, decided by a written rule.
@@ -142,9 +155,8 @@ A view on AI in industries (and AI Watch, for posts the observer found):
 4. **The rest of the indices.**
 5. **Company queries,** on their weekly rotation, measured for a week before widening.
 
-## Questions for you
+## Answered (Parvathi, #698 review, 2026-11-30)
 
-1. Is a `company:<id>` flag in `flags` fine (like `person:`), or would you rather have a
-   column of its own?
-2. Do you agree with weekly rotation for company queries, about 27 X requests a day?
-3. Any index to add to or remove from the starting set in step 1?
+1. **A `company:<id>` flag in `flags`,** like `person:<key>`. No migration.
+2. **Weekly rotation for company queries:** agreed, about 27 X requests a day.
+3. **The four starting indices stay:** S&P 500, FTSE 100, DAX 40 and Nifty 50.
