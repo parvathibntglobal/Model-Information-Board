@@ -47,11 +47,14 @@
 .mh-dot.is-front{fill:var(--accent);opacity:1}
 .mh-dot.is-hover{fill:var(--info);opacity:1}
 .mh-label{font-size:11px;fill:var(--text-2);paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
-/* The top scorers: a numbered badge on the chart, the same number in the list. */
-.mh-badge{cursor:pointer}
-.mh-badge circle{fill:var(--text);stroke:var(--bg);stroke-width:1.5}
-.mh-badge text{font-size:10px;font-weight:700;font-family:var(--font-mono);fill:var(--bg);pointer-events:none}
-.mh-badge.is-hover circle{fill:var(--info)}
+/* One board's leaders: ringed on the chart, named first, listed beside it. No
+   number of ours: a position shown is the board's own (2026-11-30). */
+.mh-dot.is-top{fill:var(--bg);stroke:var(--text);stroke-width:2.5}
+.mh-label.is-top{font-weight:700;fill:var(--text)}
+.mh-boards{display:inline-flex;flex-wrap:wrap;gap:4px}
+.mh-board{padding:2px 10px;border:1px solid var(--border);border-radius:var(--r-pill);background:var(--bg);font:inherit;font-size:var(--fs-xs);color:var(--text-2);cursor:pointer}
+.mh-board.is-on{background:var(--text);border-color:var(--text);color:var(--bg)}
+.mh-board.is-on .nx-dim{color:inherit}
 .mh-scatter-foot{font-size:var(--fs-sm);color:var(--text-2);min-height:1.6em;margin:6px 0 0}
 /* The chart and, beside it, the highest scorers in order (2026-11-30). */
 .mh-scatter-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:var(--s4);align-items:start}
@@ -62,12 +65,13 @@
 .mh-top ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .mh-top li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;column-gap:8px;align-items:center;padding:4px 6px;border-radius:var(--r-sm);font-size:var(--fs-sm)}
 .mh-top li.is-hover{background:var(--surface-2)}
-.mh-rank-badge{grid-row:1 / span 2;display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--text);color:var(--bg);font-family:var(--font-mono);font-size:10px;font-weight:700}
-.mh-rank-badge.is-off{background:none;color:var(--text-2);border:1px dashed var(--text-3)}
+.mh-ring{grid-row:1 / span 2;width:12px;height:12px;border-radius:50%;border:2px solid var(--text);background:var(--text-3)}
+.mh-ring.is-off{background:none;border-style:dashed;border-color:var(--text-3)}
 .mh-top-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text);font-weight:600}
 .mh-top-val{font-family:var(--font-mono);font-size:var(--fs-xs)}
 .mh-top-val a{color:var(--text);font-weight:700}
 .mh-top-price{grid-column:2 / span 2;font-size:var(--fs-xs);color:var(--text-3)}
+.mh-top-more{display:block;margin-top:var(--s2);font-size:var(--fs-sm);color:var(--accent)}
 
 /* Jobs and assistants, side by side. */
 .mh-two{display:grid;grid-template-columns:3fr 2fr;gap:var(--s6);margin-top:var(--s6);align-items:start}

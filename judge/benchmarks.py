@@ -841,6 +841,15 @@ def chart_axes() -> dict[str, Any] | None:
     for m in kept.built["models"]:
         seen: set[str] = set()
         for s in m["series"]:
+            # THE BOARD'S OWN POSITION (2026-11-30): the `rank` value the same
+            # board printed for the same benchmark in the same series - its
+            # printed place and "out of", never a position we work out. One
+            # benchmark can be on two boards (6 of 21 on 2026-11-30), so a
+            # rank of ours across them would compare two harnesses.
+            printed = {
+                (r["benchmark"], r["source_label"]): r
+                for r in s["values"] if r.get("metric") == "rank"
+            }
             for v in s["values"]:
                 if not v.get("chart") or v["key"] in seen or v.get("percent") is None:
                     continue
@@ -848,11 +857,14 @@ def chart_axes() -> dict[str, Any] | None:
                 ax = axes.setdefault(v["key"], {
                     "key": v["key"], "label": v["label"], "section": v["section_label"],
                     "better": v["better"], "order": v["order"], "values": []})
+                rank = printed.get((v.get("benchmark"), v["source_label"]))
                 ax["values"].append({
                     "id": m["id"], "label": m["label"], "display": v["display"],
                     "percent": v["percent"], "source_label": v["source_label"],
                     "url": v["url"], "source_date": v["source_date"],
-                    "collected_at": v["collected_at"]})
+                    "collected_at": v["collected_at"],
+                    "board_rank": rank["display"] if rank else None,
+                    "board_out_of": rank["rank_out_of"] if rank else None})
     listed = sorted(axes.values(), key=lambda a: (-len(a["values"]), a["order"]))
     return {"axes": listed, "updated_at": kept.built.get("updated_at"),
             "withheld_for_review": kept.built.get("withheld_for_review")}

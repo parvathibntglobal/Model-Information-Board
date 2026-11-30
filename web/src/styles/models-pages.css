@@ -41,8 +41,9 @@
 .mx-axis{font-size:11px;fill:var(--text-2)}
 .mx-dot{fill:var(--accent);fill-opacity:.55;stroke:var(--bg);stroke-width:1;cursor:pointer}
 .mx-dot.is-hover{fill-opacity:1}
-.mx-bars{list-style:none;margin:0;padding:0;display:grid;gap:5px}
-.mx-bars li{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr) auto;align-items:center;gap:8px;font-size:var(--fs-sm)}
+/* ONE GRID FOR ALL ROWS (2026-11-30): with a grid per row, a shorter value label ("95" beside "95.4") left that row a longer track, so a bar read longer than its figure. Rows are display:contents, so every track has one width. */
+.mx-bars{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr) auto;align-items:center;gap:5px 8px;font-size:var(--fs-sm)}
+.mx-bars li{display:contents}
 .mx-bar-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
 .mx-bar-track{position:relative;height:14px;background:var(--surface-2);border-radius:var(--r-sm);overflow:hidden}
 .mx-bar{position:absolute;left:0;top:0;bottom:0;border-radius:var(--r-sm)}
@@ -92,6 +93,15 @@ a.mx-bar-name:hover{text-decoration:underline}
   .ev-split{grid-template-columns:1fr}
   .ev-side{position:static;max-height:none}
 }
+/* Benchmarks: the view switch, a board's leaderboard, the every-benchmark table. */
+.mx-views{flex-basis:100%;display:flex;gap:6px;margin-top:6px}
+a.mx-chip{text-decoration:none}
+.mx-bars.bb-board{grid-template-columns:44px minmax(0,190px) minmax(0,1fr) auto}
+.bb-place{font-size:var(--fs-xs);color:var(--text-3);text-align:right}
+.bb-two{flex-basis:100%;font-size:var(--fs-xs)}
+.bb-link{border:0;background:none;padding:0;font:inherit;font-weight:600;color:var(--text);cursor:pointer;text-align:left}
+.bb-link:hover{text-decoration:underline}
+.bb-link.bb-link-dim{font-weight:400;color:var(--text-2)}
 /* Method notes at a page's foot: plain paragraphs in columns, no icon cards. */
 .mx-notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--s3) var(--s4);padding-top:var(--s4);border-top:1px solid var(--border)}
 .mx-notes p{margin:0;font-size:var(--fs-sm);color:var(--text-2);line-height:1.55}
