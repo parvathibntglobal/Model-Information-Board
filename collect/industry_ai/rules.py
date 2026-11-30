@@ -331,16 +331,33 @@ def ai_terms_found(text: str, cfg: Config) -> list[str]:
     terms, asking every one of every post took 2.7x as long (24.3 s against 9.1 s for
     2,000 stored posts). A term can only match where its first word stands as a word,
     so the others cannot match and are skipped. Same answer, same order - pinned
-    against the full loop by tests/test_industry_ai_ai_terms.py."""
+    against the full loop by tests/test_industry_ai_ai_terms.py. The words are folded
+    as the regex folds case (`_fold`, #699 review), or "İnsurance" would skip a term
+    the regex matches."""
     clean = remove(text, cfg.global_exclude)
     by_first, always = _ai_terms_by_first_word(cfg.all_ai_terms)
-    present = {w.lower() for w in _ALNUM.findall(clean)}
+    present = _words_of(clean)
     asked = set(always).union(*(by_first[w] for w in present if w in by_first))
     return [t for t in cfg.all_ai_terms if t in asked and has_term(clean, t)]
 
 
 #: A run of letters or digits: the unit `term_pattern`'s words begin with.
 _ALNUM = re.compile(r"[^\W_]+")
+
+#: THE CHARACTERS `re.IGNORECASE` MATCHES TO AN ASCII LETTER WHERE `str.lower()` DOES NOT
+#: GIVE THAT LETTER (#699 review, 2026-11-30): "İ" lowers to "i" plus a combining dot,
+#: "ı" and "ſ" stay as they are. Without this, a post's "İnsurance" would never ask the
+#: term "insurance", which the regex matches. The Kelvin sign lowers to "k" already and
+#: is listed so the map is the whole set. tests/test_industry_ai_relabel_speed.py finds
+#: the set by asking the regex about every code point, so a missing one fails there.
+_RE_FOLD = str.maketrans({"İ": "i", "ı": "i", "ſ": "s", "K": "k"})
+
+
+def _fold(word: str) -> str:
+    """A word as the first-word index keys it: case folded as `term_pattern`'s
+    `re.IGNORECASE` folds it, for every first word in the contract (all ASCII, pinned
+    by the same test)."""
+    return word.translate(_RE_FOLD).lower()
 
 
 def _index_by_first_word(terms: tuple[str, ...]) -> tuple[dict[str, frozenset], tuple]:
@@ -353,7 +370,7 @@ def _index_by_first_word(terms: tuple[str, ...]) -> tuple[dict[str, frozenset], 
         first = re.split(r"[\s\-_]+", t.strip())[0]
         m = _ALNUM.search(first)
         if m:
-            by.setdefault(m.group(0).lower(), set()).add(t)
+            by.setdefault(_fold(m.group(0)), set()).add(t)
         else:
             always.append(t)
     return {k: frozenset(v) for k, v in by.items()}, tuple(always)
@@ -379,9 +396,9 @@ def _terms_by_first_word(terms: tuple[str, ...]) -> tuple[dict[str, frozenset], 
 
 
 def _words_of(text: str) -> frozenset[str]:
-    """Every letters-and-digits run in `text`, lower case: the words a term's first
-    word is looked up in (`_index_by_first_word`)."""
-    return frozenset(w.lower() for w in _ALNUM.findall(text))
+    """Every letters-and-digits run in `text`, folded (`_fold`): the words a term's
+    first word is looked up in (`_index_by_first_word`)."""
+    return frozenset(_fold(w) for w in _ALNUM.findall(text))
 
 
 def _words_after(clean: str, base: str, base_words: frozenset[str]) -> frozenset[str]:

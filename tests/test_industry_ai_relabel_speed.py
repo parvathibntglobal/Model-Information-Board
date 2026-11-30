@@ -11,6 +11,7 @@ comparison was run on every stored post, read-only; see the PR.)
 from __future__ import annotations
 
 import re
+import sys
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
@@ -19,11 +20,14 @@ import pytest
 from collect.industry_ai import config as iai_config
 from collect.industry_ai.config import Terms
 from collect.industry_ai.rules import (
+    _ALNUM,
     Item,
     _domain_match,
+    _fold,
     _found,
     _near,
     _words_of,
+    ai_terms_found,
     domain_match,
     has_term,
     remove,
@@ -81,6 +85,8 @@ TRICKY = [
     "The insurer settled claims with an LLM; the river bank flooded.",
     "Claims! The insurance team. Bank deposit automation with AI.",
     "-- a dash term -- and nothing else",
+    # #699 review: letters `re.IGNORECASE` folds to ASCII and `str.lower()` does not.
+    "İnsurance claims with ChatGPT, KYC as KYC, ınsurance, inſurance.",
     "",
 ]
 
@@ -89,6 +95,41 @@ TRICKY = [
 def test_found_is_every_term_on_strings_built_to_break_it(text, cfg):
     assert _found(text, TERMS, cfg) == every_term(text, TERMS, cfg)
     assert _found(text, TERMS, cfg, _words_of(text)) == every_term(text, TERMS, cfg)
+
+
+def test_the_fold_is_the_regexs_own_case_folding():
+    # Every code point the regex matches, case-insensitively, to an ASCII letter or
+    # digit: `_fold` must give that same ASCII character, or the shortcut would skip a
+    # term the regex matches (#699 review, point 1). Asked of the regex itself, so a
+    # character nobody thought of fails here.
+    for cp in range(128, sys.maxunicode + 1):
+        ch = chr(cp)
+        if re.fullmatch("[a-z0-9]", ch, re.IGNORECASE):
+            target = next(a for a in "abcdefghijklmnopqrstuvwxyz0123456789"
+                          if re.fullmatch(re.escape(a), ch, re.IGNORECASE))
+            assert _fold(ch) == target, f"U+{cp:04X} folds to {_fold(ch)!r}, not {target!r}"
+
+
+def test_every_first_word_in_the_contract_is_ascii(cfg):
+    # The fold above covers ASCII first words only. A term whose first word is not
+    # ASCII needs this test and `_RE_FOLD` looked at again.
+    terms = set(cfg.all_ai_terms)
+    for d in cfg.domains.values():
+        for t in [d.terms] + [g.terms for g in d.groups.values()]:
+            terms |= set(t.domain_terms) | set(t.ambiguous_terms)
+    firsts = {t: _ALNUM.search(re.split(r"[\s\-_]+", t.strip())[0]) for t in terms}
+    odd = [t for t, m in firsts.items() if m and not m.group(0).isascii()]
+    assert odd == []
+
+
+@pytest.mark.parametrize("text", ["İnsurance with ChatGPT", "inſurance with ChatGPT",
+                                  "ınsurance with ChatGPT"])
+def test_the_reviews_probe_strings_match_both_ways(text, cfg):
+    t = replace(TERMS, domain_terms=("insurance", "kyc", "strasse"), ambiguous_terms={})
+    assert _found(text, t, cfg) == every_term(text, t, cfg) == ["insurance"]
+    # The AI-term shortcut (#690) used the same lower(): fixed with it.
+    clean = remove(text, cfg.global_exclude)
+    assert ai_terms_found(text, cfg) == [x for x in cfg.all_ai_terms if has_term(clean, x)]
 
 
 def test_an_exclusion_that_splits_a_word_is_still_seen(cfg):
@@ -102,13 +143,13 @@ def test_an_exclusion_that_splits_a_word_is_still_seen(cfg):
 
 
 def test_every_real_domain_and_group_gives_the_same_answer(cfg):
-    # Each domain's own first terms and each group's, in one post with an AI term,
-    # plus a sentence that names nothing: the full contract, both ways.
+    # EVERY term of every domain and group (#699 review, point 3), in one post with
+    # an AI term: the full contract, both ways, whatever shape a term has.
     for domain in cfg.domains.values():
-        sample = list(domain.terms.domain_terms[:5]) + list(domain.terms.ambiguous_terms)[:2]
+        terms = list(domain.terms.domain_terms) + list(domain.terms.ambiguous_terms)
         for g in domain.groups.values():
-            sample += list(g.terms.domain_terms[:3])
-        text = "We use ChatGPT for " + ", ".join(sample) + ". Nothing else here."
+            terms += list(g.terms.domain_terms) + list(g.terms.ambiguous_terms)
+        text = "We use ChatGPT for " + ", ".join(terms) + ". Nothing else here."
         base = remove(text, cfg.global_exclude)
         expected = every_domain(text, domain, cfg)
         assert domain_match(text, domain, cfg) == expected, domain.key
