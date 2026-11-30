@@ -212,8 +212,10 @@ PUBLIC_READ_PATHS = frozenset({
 #: /news/<id> (2026-11-24, Parvathi): one story - what its source gave, the models
 #: it names with the site's own counts, related stories (judge/news.py story_view).
 #: /news-reports/<slug> (2026-11-30, PROPOSED): one approved report, as above.
+#: /news-report-pictures/<id> (2026-11-30, PROPOSED): a generated picture, served
+#: only once a report using it is approved; drafts' pictures are under /admin.
 PUBLIC_READ_PREFIXES = ("/model-catalog/", "/glossary-terms/", "/assistants/", "/news/",
-                        "/news-stories/", "/news-reports/")
+                        "/news-stories/", "/news-reports/", "/news-report-pictures/")
 
 #: THE ONE PUBLIC WRITE (2026-10-20, Parvathi): a reader posting to the
 #: Discussions page. POST only, rate-limited per address (rate_limit_discussion),

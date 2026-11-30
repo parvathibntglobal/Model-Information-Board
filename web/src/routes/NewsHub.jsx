@@ -32,8 +32,8 @@ import '../styles/news-stories.css'
  * page says which edition it is (rule 2: an LLM may propose, never decide).
  * Each order is said in words where it applies (rule 3).
  *
- * THREE COLUMNS since 2026-11-30 (anooj): Our reports | Most discussed |
- * Latest. Our reports are journalistic reports written from everything the
+ * THREE COLUMNS since 2026-11-30 (anooj): Analysis | Most discussed |
+ * Latest. Analysis is journalistic reports written from everything the
  * board holds (judge/news_reports.py), newest first, each approved by a person.
  */
 
@@ -125,14 +125,14 @@ export default function NewsHub() {
         <>
           <div className="shell nx-halves is-three">
             <section aria-labelledby="nx-ours" className="nx-half">
-              <h2 id="nx-ours" className="nx-rule"><span>Our reports</span><em>written from this board&apos;s data, approved by a person</em></h2>
-              {reports === undefined && <p className="nx-quiet">Loading our reports…</p>}
-              {reports === null && <p className="nx-quiet">Our reports couldn&apos;t be loaded just now.</p>}
+              <h2 id="nx-ours" className="nx-rule"><span>Analysis</span><em>written from this board&apos;s data, approved by a person</em></h2>
+              {reports === undefined && <p className="nx-quiet">Loading analysis…</p>}
+              {reports === null && <p className="nx-quiet">The analysis couldn&apos;t be loaded just now.</p>}
               {reports && reports.reports.length === 0 && (
                 <p className="nx-quiet">
                   {reports.reason === 'not migrated'
-                    ? 'Our reports are not switched on here yet.'
-                    : 'No report has been approved yet.'}
+                    ? 'Analysis is not switched on here yet.'
+                    : 'No analysis has been approved yet.'}
                 </p>
               )}
               {reports?.reports.map((r, i) => <ReportCard key={r.id} r={r} label={reports.picture_label} lead={i === 0} />)}

@@ -1640,7 +1640,9 @@ CREATE TABLE IF NOT EXISTS spend_ledger (
   -- drafter, outside the cap the same way (20261015T1400_quiz_question.sql).
   -- 'feed' is the evidence feed's paraphraser and summariser, outside the cap
   -- the same way (20261021T1000_evidence_feed.sql, PROPOSED).
-  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed'))
+  -- 'report_picture' is the News page's analysis pictures, outside the cap the
+  -- same way (20261130T1600_report_pictures.sql, PROPOSED).
+  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', 'report_picture'))
 );
 
 -- The two questions asked of this table: "what has today cost" (the shared cap)
@@ -2420,13 +2422,30 @@ CREATE TABLE IF NOT EXISTS news_report (
   decided_at       timestamptz,
   decision_note    text,
   pipeline_version text NOT NULL,
-  CONSTRAINT news_report_status_ck CHECK (status IN ('proposed', 'approved', 'rejected', 'refused')),
+  CONSTRAINT news_report_status_ck CHECK (status IN ('proposed', 'approved', 'rejected', 'refused', 'withdrawn')),
   CONSTRAINT news_report_decided_ck CHECK ((status IN ('approved', 'rejected')) = (decided_at IS NOT NULL)),
   CONSTRAINT news_report_public_ck CHECK ((status = 'refused') = (public IS NULL))
 );
 
 CREATE INDEX IF NOT EXISTS news_report_date_idx ON news_report (report_date DESC, created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS news_report_approved_slug_uq ON news_report (slug) WHERE status = 'approved';
+
+-- The analysis pictures (2026-11-30, PROPOSED; migrations/20261130T1600_report_pictures.sql).
+-- Writer and reader: judge/news_report_pictures.py (generate, served, for_admin).
+CREATE TABLE IF NOT EXISTS news_report_picture (
+  id               text PRIMARY KEY,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  model            text NOT NULL,
+  prompt           text NOT NULL,
+  alt              text NOT NULL,
+  content_type     text NOT NULL,
+  width            integer NOT NULL,
+  height           integer NOT NULL,
+  bytes            bytea NOT NULL,
+  usd              numeric(16, 10),
+  pipeline_version text NOT NULL,
+  CONSTRAINT news_report_picture_type_ck CHECK (content_type IN ('image/png', 'image/jpeg', 'image/webp'))
+);
 
 -- THE UPDATES PAGE'S DECISIONS (2026-10-29, PROPOSED,
 -- 20261029T1200_update_review.sql). An update is rebuilt from the registry on

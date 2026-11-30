@@ -4370,6 +4370,35 @@ def admin_news_report_decide(report_id: str, body: _DecideReport) -> dict:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+def _picture_response(pid: str, *, approved_only: bool):
+    from fastapi.responses import Response
+
+    from judge import news_report_pictures
+
+    with _reports_conn() as conn:
+        got = news_report_pictures.served(conn, pid, approved_only=approved_only)
+    if got is None:
+        raise HTTPException(status_code=404, detail="no picture at this address")
+    kind, data = got
+    # The id is a hash of the bytes, so a picture at an address never changes.
+    return Response(content=data, media_type=kind,
+                    headers={"Cache-Control": "public, max-age=31536000, immutable"
+                             if approved_only else "private, no-store"})
+
+
+@app.get("/news-report-pictures/{pid}")
+def news_report_picture(pid: str):
+    """A generated analysis picture (2026-11-30, PROPOSED), served only once a
+    report using it is approved (judge/news_report_pictures.py served)."""
+    return _picture_response(pid, approved_only=True)
+
+
+@app.get("/admin/news-report-pictures/{pid}")
+def admin_news_report_picture(pid: str):
+    """Any generated analysis picture, for the approver in Admin. Signed in."""
+    return _picture_response(pid, approved_only=False)
+
+
 @app.get("/news-stories/{key}")
 def news_story_group_page(key: str) -> dict:
     """One story of the public News page: its headlines, coverage, engineer

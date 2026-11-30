@@ -788,6 +788,16 @@ export const newsReport = (slug) => request(`/news-reports/${encodeURIComponent(
 export const adminNewsReports = () => request('/admin/news-reports')
 export const decideNewsReport = (id, decision, by, note) =>
   request(`/admin/news-reports/${encodeURIComponent(id)}/decide`, { method: 'POST', body: { decision, by, note } })
+// A generated analysis picture: the public address (served only once its
+// report is approved), and a draft's picture with the sign-in token for Admin.
+export const newsReportPictureUrl = (id) => `${BASE}/news-report-pictures/${encodeURIComponent(id)}`
+export const adminNewsReportPictureBlob = async (id) => {
+  const res = await fetch(`${BASE}/admin/news-report-pictures/${encodeURIComponent(id)}`, {
+    headers: bearer() ? { Authorization: `Bearer ${bearer()}` } : {},
+  })
+  if (!res.ok) throw new ApiError(`picture ${id}: HTTP ${res.status}`, res.status, null)
+  return res.blob()
+}
 /** One model's pulse for its page (judge/watch.py, GET /watch): new since the last look, weekly trend. */
 export const watchModels = (ids, since) => request(
   `/watch?ids=${encodeURIComponent(ids.join(','))}${since ? `&since=${encodeURIComponent(since)}` : ''}`)

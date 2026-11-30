@@ -259,7 +259,8 @@ def test_the_public_list_names_only_reads_that_were_checked():
         "/news-reports",
     } == gate.PUBLIC_READ_PATHS
     assert gate.PUBLIC_READ_PREFIXES == ("/model-catalog/", "/glossary-terms/", "/assistants/",
-                                         "/news/", "/news-stories/", "/news-reports/")
+                                         "/news/", "/news-stories/", "/news-reports/",
+                                         "/news-report-pictures/")
 
 
 def test_an_anonymous_news_read_carries_no_fetch_error_text(monkeypatch):

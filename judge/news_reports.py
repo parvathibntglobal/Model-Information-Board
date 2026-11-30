@@ -91,8 +91,16 @@ def rules(contract: dict[str, Any] | None = None) -> dict[str, Any]:
     pic = raw.get("picture")
     if not isinstance(pic, dict) or not isinstance(pic.get("enabled"), bool):
         raise ValueError("contract/news_reports.yaml: picture.enabled must be true or false")
-    if not isinstance(pic.get("label"), str) or not pic["label"].strip():
-        raise ValueError("contract/news_reports.yaml: picture.label is required")
+    for k in ("label", "model", "aspect_ratio", "style"):
+        if not isinstance(pic.get(k), str) or not pic[k].strip():
+            raise ValueError(f"contract/news_reports.yaml: picture.{k} is required")
+    for k in ("prompt_max_chars", "max_bytes"):
+        if not isinstance(pic.get(k), int) or pic[k] <= 0:
+            raise ValueError(f"contract/news_reports.yaml: picture.{k} must be a positive integer")
+    if not isinstance(pic.get("daily_budget_usd"), (int, float)) or pic["daily_budget_usd"] <= 0:
+        raise ValueError("contract/news_reports.yaml: picture.daily_budget_usd must be positive")
+    if not isinstance(pic.get("refuse_words"), list) or not pic["refuse_words"]:
+        raise ValueError("contract/news_reports.yaml: picture.refuse_words must be a list")
     return {**{k: r[k] for k in _INT_KEYS}, "picture": pic}
 
 
@@ -500,13 +508,30 @@ def check(report: dict[str, Any], pack: dict[str, Any]) -> dict[str, Any]:
             part("picture", [])
             picture = {"kind": "publisher", "url": src["picture"], "credit": src["credit"]}
     elif pic and pic.get("generated"):
-        part(
-            "picture",
-            [
-                "generated pictures are phase 2 and not built yet "
-                "(contract/news_reports.yaml picture.enabled)"
-            ],
-        )
+        from judge.news_report_pictures import prompt_problem
+
+        g = pic["generated"] or {}
+        settings = rules()["picture"]
+        if not settings["enabled"]:
+            part(
+                "picture",
+                ["generated pictures are off (contract/news_reports.yaml picture.enabled)"],
+            )
+        else:
+            why = prompt_problem(
+                g.get("prompt") or "",
+                g.get("alt") or "",
+                [m["name"] for m in pack["models"]],
+                settings,
+            )
+            part("picture", [why] if why else [])
+            # A PLACEHOLDER until `store` makes the picture: the call is paid,
+            # so it is made only for a report whose every other part passed.
+            picture = {
+                "kind": "generated",
+                "prompt": g.get("prompt", "").strip(),
+                "alt": (g.get("alt") or "").strip(),
+            }
     else:
         part("picture", [])
 
@@ -577,15 +602,33 @@ def _one(conn, report_id: str) -> dict[str, Any] | None:
 
 
 def store(
-    conn, report: dict[str, Any], pack: dict[str, Any], *, writer: str, now: datetime | None = None
+    conn,
+    report: dict[str, Any],
+    pack: dict[str, Any],
+    *,
+    writer: str,
+    now: datetime | None = None,
+    make_picture=None,
 ) -> dict[str, Any]:
     """Check and keep one report: `proposed` when every part passes, otherwise
-    `refused` with its reasons. Refuses a day's report past `per_day_max`."""
+    `refused` with its reasons. Refuses a day's report past `per_day_max`.
+
+    A GENERATED PICTURE IS MADE HERE, and only for a report whose every other
+    part passed: the call is paid. `make_picture(prompt, alt, run_id)` returns
+    the picture's public form or raises `PictureError`; a failure refuses the
+    report with the reason, it never ships without its picture silently.
+
+    A new passing report WITHDRAWS the same writer's earlier proposed report at
+    the same address: the reporter replacing its own undecided draft."""
+    from judge.news_report_pictures import PictureError, generate
+
     now = now or datetime.now(UTC)
     r = rules()
+    slug = (report.get("slug") or "").strip()
     (today,) = conn.execute(
-        "SELECT count(*) FROM news_report WHERE report_date = %s AND status <> 'refused'",
-        (now.date(),),
+        "SELECT count(*) FROM news_report WHERE report_date = %s "
+        "AND status NOT IN ('refused', 'withdrawn') AND NOT (slug = %s AND status = 'proposed')",
+        (now.date(), slug),
     ).fetchone()
     verdict = check(report, pack)
     if verdict["ok"] and today >= r["per_day_max"]:
@@ -593,8 +636,37 @@ def store(
             f"{today} reports already stored for {now.date()}; "
             f"the contract allows {r['per_day_max']} a day"
         )
-    digest = hashlib.sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()[:8]
-    report_id = f"rp-{now:%Y%m%d-%H%M}-{digest}"
+    # SALTED WITH THE MOMENT (2026-11-30): a retry of the same report in the same
+    # minute once collided with the refused attempt before it, and the failed
+    # insert rolled back the paid picture made for it.
+    digest = hashlib.sha256(
+        (json.dumps(report, sort_keys=True) + now.isoformat()).encode()
+    ).hexdigest()[:8]
+    report_id = f"rp-{now:%Y%m%d-%H%M%S}-{digest}"
+    pub_pic = (verdict["public"] or {}).get("picture") or {}
+    if verdict["ok"] and pub_pic.get("kind") == "generated":
+        if make_picture is None:
+
+            def make_picture(prompt, alt, run_id):
+                return generate(
+                    conn, prompt=prompt, alt=alt, pic=r["picture"], run_id=run_id, now=now
+                )
+
+        try:
+            verdict["public"]["picture"] = make_picture(
+                pub_pic["prompt"], pub_pic["alt"], report_id
+            )
+        except PictureError as exc:
+            for p in verdict["parts"]:
+                if p["id"] == "picture":
+                    p["ok"], p["problems"] = False, [f"no picture was made: {exc}"]
+            verdict["ok"], verdict["public"] = False, None
+    if verdict["ok"]:
+        conn.execute(
+            "UPDATE news_report SET status = 'withdrawn' "
+            "WHERE slug = %s AND status = 'proposed' AND writer = %s",
+            (slug, writer),
+        )
     conn.execute(
         _INSERT,
         (
@@ -614,10 +686,24 @@ def store(
 
 def for_review(conn, *, limit: int = 40) -> dict[str, Any]:
     """The newest reports of every status, every part with its verdict - Admin."""
-    rows = conn.execute(
-        _SELECT + " ORDER BY report_date DESC, created_at DESC LIMIT %s", (limit,)
-    ).fetchall()
-    return {"reports": [_row(x) for x in rows]}
+    from judge.news_report_pictures import for_admin
+
+    rows = [
+        _row(x)
+        for x in conn.execute(
+            _SELECT + " ORDER BY report_date DESC, created_at DESC LIMIT %s", (limit,)
+        ).fetchall()
+    ]
+    ids = [
+        r["public"]["picture"]["id"]
+        for r in rows
+        if r["public"] and (r["public"].get("picture") or {}).get("kind") == "generated"
+    ]
+    made = for_admin(conn, ids) if ids else {}
+    for r in rows:
+        pic = (r["public"] or {}).get("picture") or {}
+        r["generated_picture"] = made.get(pic.get("id")) if pic.get("kind") == "generated" else None
+    return {"reports": rows, "picture_label": rules()["picture"]["label"]}
 
 
 def decide(

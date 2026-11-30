@@ -368,8 +368,8 @@ const SECTIONS = [
   },
   {
     id: 'news-reports',
-    title: 'Our reports',
-    blurb: 'Reports for the News page’s first column, written from the board’s data, checked by code and approved here one by one (proposed)',
+    title: 'News analysis',
+    blurb: 'Analysis for the News page’s first column, written from the board’s data with its pictures, checked by code and approved here one by one (proposed)',
     render: () => <NewsReportsPanel />,
   },
   {

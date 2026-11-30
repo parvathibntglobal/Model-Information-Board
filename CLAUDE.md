@@ -185,19 +185,33 @@ These are the rules a helpful refactor will otherwise quietly violate.
    and Reddit and X only as embeds by id; lengths and counts are within
    `contract/news_reports.yaml`. A report with any failing part is stored as
    refused, never corrected, and can never be approved. A person approves or
-   rejects each report in Admin -> Our reports; only approved reports are
-   public, and each says under it how it was made. **Not checked:**
-   faithfulness beyond numbers and copying, and fairness - the approver's job.
-   It decides nothing the board computes. **Today it is Claude Code, run by
-   hand** (`scripts/news_reports.py export` / `ingest`), so it spends nothing.
-   **Its pictures are phase 2 and OFF** (`picture.enabled: false`): a report
-   built on a story with a publisher picture shows that picture, loaded from
-   the publisher with credit (the News page's link-preview exception); a
-   generated picture will call an image model on the board's OpenRouter key,
-   each call a `spend_ledger` row (stage `report_picture`) under
-   `picture.daily_budget_usd`, labelled `picture.label` wherever it shows,
-   never a real person, logo or event shown as if photographed. The model is a
-   candidate until the team confirms it.
+   rejects each report in Admin -> News analysis; only approved reports are
+   public - shown to readers as **Analysis** (anooj, 2026-11-30) - and each
+   says under it how it was made. **Not checked:** faithfulness beyond numbers
+   and copying, and fairness - the approver's job. It decides nothing the
+   board computes. **The writing is Claude Code, run by hand**
+   (`scripts/news_reports.py export` / `ingest`), so the text spends nothing.
+
+   **Its pictures call a model, and that call is the paid part** (phase 2, ON
+   since 2026-11-30, anooj: "Start phase 2, generate pictures"). A report built
+   on a story with a publisher picture shows that picture, loaded from the
+   publisher with credit (the News page's link-preview exception). Otherwise
+   the reporter writes a scene prompt; code refuses one naming a company,
+   product or model (`picture.refuse_words` and every word of a model name in
+   the pack), appends `picture.style` (no text, logos or recognisable people),
+   and calls the image model in `contract/news_reports.yaml` on the board's
+   OpenRouter key (`judge/news_report_pictures.py`). Each call is a
+   `spend_ledger` row, stage `report_picture`, at OpenRouter's reported cost,
+   under `picture.daily_budget_usd`, outside the extraction budget. A picture
+   is served only once its report is approved, labelled `picture.label` ON the
+   picture at every size, and the approver sees it with its prompt and cost
+   first. **Measured 2026-11-30, 3 calls to bytedance-seed/seedream-5-0-pro:
+   $0.09 each as OpenRouter reported**, against the $0.003 its model listing
+   showed - so the $0.50 cap is about 5 pictures a day. The model is a
+   candidate until the team confirms it. Until migration 20261130T1600 runs on
+   the shared database its CHECK refuses the new stage, so these rows are in
+   the local ledger file only and reach `spend_ledger` when it is flushed
+   after the merge.
 
    The governing rule for anything added later:
    **an LLM may propose, it may never decide.**

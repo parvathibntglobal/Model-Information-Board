@@ -56,16 +56,70 @@ reports:
 # PICTURES. A report built on a news story that carries its publisher's
 # picture uses that picture, loaded from the publisher with credit, as the News
 # page already does (CLAUDE.md, the link-preview exception). Otherwise a
-# realistic picture is GENERATED (phase 2, not built yet): labelled with
-# `label` wherever it shows, never a real person, logo or event shown as if
-# photographed. Each generation is a spend_ledger row (stage `report_picture`)
-# under `daily_budget_usd`, outside the extraction budget.
+# realistic picture is GENERATED (judge/news_report_pictures.py): labelled
+# with `label` wherever it shows, never a real person, logo or event shown as
+# if photographed. Each generation is a spend_ledger row (stage
+# `report_picture`) under `daily_budget_usd`, outside the extraction budget.
+# The approver sees every picture beside its report before approving it.
 #
-#   model             CANDIDATE, for the team to confirm before phase 2 runs
-#   enabled           false until phase 2 is reviewed
+#   enabled           anooj, 2026-11-30: "Start phase 2, generate pictures"
+#   model             CANDIDATE, for the team to confirm with the PR. Was $0.09
+#                     a picture as OpenRouter reported on 3 calls, 2026-11-30
+#                     (its listing showed $0.003): the cap below is ~5 a day
+#   aspect_ratio      asked of the model; what came back is read from the bytes
+#   prompt_max_chars  the reporter's prompt, before `style` is appended
+#   style             appended to EVERY prompt by code, never by the reporter
+#   refuse_words      a prompt naming any of these, or any word of a model
+#                     name in the pack, is refused before a call: a picture
+#                     shows a scene, never a company, product or person
+#   max_bytes         a returned picture larger than this is refused
 # ============================================================================
 picture:
-  enabled: false
+  enabled: true
   model: bytedance-seed/seedream-5-0-pro
   daily_budget_usd: 0.5
   label: AI-generated illustration
+  aspect_ratio: "16:9"
+  prompt_max_chars: 600
+  max_bytes: 6000000
+  style: >-
+    Realistic documentary photograph, natural light, shallow depth of field.
+    No text, letters, numbers, logos, brand marks or readable screens. No
+    recognisable real people; any people are anonymous, seen from behind or out
+    of focus.
+  refuse_words:
+    - logo
+    - logos
+    - trademark
+    - brand
+    - branded
+    - celebrity
+    - portrait
+    - ceo
+    - founder
+    - president
+    - politician
+    - anthropic
+    - openai
+    - google
+    - alphabet
+    - meta
+    - microsoft
+    - nvidia
+    - apple
+    - amazon
+    - deepseek
+    - mistral
+    - qwen
+    - alibaba
+    - tencent
+    - bytedance
+    - xai
+    - grok
+    - chatgpt
+    - claude
+    - gemini
+    - llama
+    - copilot
+    - samsung
+    - tidal

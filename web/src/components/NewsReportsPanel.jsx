@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { adminNewsReports, decideNewsReport } from '../api'
+import { adminNewsReportPictureBlob, adminNewsReports, decideNewsReport } from '../api'
 import { ReportBody, ReportPicture } from '../news/reports'
 import '../styles/blog-live.css'
 import '../styles/evidence.css'
@@ -24,7 +24,35 @@ const TABS = [['proposed', 'Waiting'], ['approved', 'Approved'], ['rejected', 'R
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
 
-function Report({ r, onDecided }) {
+/** A draft's generated picture: fetched with the sign-in token (a draft's
+ *  picture is not public until its report is approved), with what made it. */
+function GeneratedPicture({ pic, made, label }) {
+  const [src, setSrc] = useState(null)
+  const [err, setErr] = useState(null)
+  useEffect(() => {
+    let live = true
+    let url = null
+    adminNewsReportPictureBlob(pic.id)
+      .then((b) => { url = URL.createObjectURL(b); if (live) setSrc(url) })
+      .catch((e) => { if (live) setErr(e.message) })
+    return () => { live = false; if (url) URL.revokeObjectURL(url) }
+  }, [pic.id])
+  return (
+    <div className="stack stack-1">
+      {err && <p className="lv-note lv-warn">The picture could not be read: {err}</p>}
+      {src && <ReportPicture pic={pic} label={label} src={src} lead />}
+      {made && (
+        <p className="dim" style={{ fontSize: 12 }}>
+          Made by <span className="mono">{made.model}</span>, {made.width}×{made.height},{' '}
+          {made.usd == null ? 'cost not reported' : `$${made.usd.toFixed(4)}`}. Prompt as sent: “{made.prompt}”
+        </p>
+      )}
+      <span className="ev-flag">⚑ Look at the picture: no real person, logo, readable text or event shown as if photographed.</span>
+    </div>
+  )
+}
+
+function Report({ r, onDecided, label }) {
   const [by, setBy] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -56,7 +84,9 @@ function Report({ r, onDecided }) {
           <summary className="dim">The report as a reader will see it ({r.public.words} words, {r.public.sources.length} sources)</summary>
           <div style={{ marginTop: 8 }}>
             <p className="nx-story-excerpt" style={{ fontSize: 16 }}>{r.public.standfirst}</p>
-            <ReportPicture pic={r.public.picture} label="AI-generated illustration" />
+            {r.public.picture?.kind === 'generated'
+              ? <GeneratedPicture pic={r.public.picture} made={r.generated_picture} label={label} />
+              : <ReportPicture pic={r.public.picture} label={label} lead />}
             <ReportBody r={r.public} />
           </div>
         </details>
@@ -104,8 +134,9 @@ export default function NewsReportsPanel() {
   return (
     <div className="stack stack-3">
       <p className="dim qb-intro">
-        Our reporter writes 3 to 5 reports a day for the News page&apos;s first column. Read each one as a reader
-        would and approve or reject it with your name. Only approved reports are published.
+        Our reporter writes 3 to 5 analysis pieces a day for the News page&apos;s first column, each with a
+        publisher&apos;s picture or a generated one. Read each one as a reader would, look at its picture, and
+        approve or reject it with your name. Only approved pieces are published.
       </p>
       <div className="qb-stats">
         {TABS.map(([k, label]) => (
@@ -116,7 +147,7 @@ export default function NewsReportsPanel() {
       </div>
       {shown.length === 0
         ? <p className="dim">Nothing here.</p>
-        : shown.map((r) => <Report key={r.id} r={r} onDecided={load} />)}
+        : shown.map((r) => <Report key={r.id} r={r} onDecided={load} label={data.picture_label} />)}
     </div>
   )
 }

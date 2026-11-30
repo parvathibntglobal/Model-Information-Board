@@ -174,10 +174,55 @@ def test_a_brand_named_like_a_domain_passes_only_when_its_source_spells_it():
     assert not _parts(nr.check(bad, PACK))["body:1"]["ok"]
 
 
-def test_a_generated_picture_is_refused_until_phase_two():
-    bad = copy.deepcopy(GOOD)
-    bad["picture"] = {"generated": {"prompt": "a record shop"}}
-    assert not _parts(nr.check(bad, PACK))["picture"]["ok"]
+SCENE = {
+    "prompt": "An empty record shop at dusk, rows of vinyl crates under warm light",
+    "alt": "An empty record shop with crates of vinyl records",
+}
+
+
+def _generated(prompt=SCENE["prompt"], alt=SCENE["alt"]):
+    r = copy.deepcopy(GOOD)
+    r["picture"] = {"generated": {"prompt": prompt, "alt": alt}}
+    return r
+
+
+def test_a_scene_prompt_passes_and_waits_for_its_picture():
+    v = nr.check(_generated(), PACK)
+    assert v["ok"], [p for p in v["parts"] if not p["ok"]]
+    assert v["public"]["picture"] == {
+        "kind": "generated",
+        "prompt": SCENE["prompt"],
+        "alt": SCENE["alt"],
+    }
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "A server room with the OpenAI logo on the wall",  # a company, and a logo
+        "A laptop running Model X on a desk",  # a word of a model in the pack
+    ],
+)
+def test_a_prompt_naming_a_company_product_or_model_is_refused(prompt):
+    assert not _parts(nr.check(_generated(prompt), PACK))["picture"]["ok"]
+
+
+def test_a_picture_needs_alt_text():
+    assert not _parts(nr.check(_generated(alt=""), PACK))["picture"]["ok"]
+
+
+def test_generated_pictures_obey_the_switch(monkeypatch):
+    real = nr.rules()
+    off = {**real, "picture": {**real["picture"], "enabled": False}}
+    monkeypatch.setattr(nr, "rules", lambda *a, **k: off)
+    assert "off" in " ".join(_parts(nr.check(_generated(), PACK))["picture"]["problems"])
+
+
+PICTURE_TABLE = (
+    (ROOT / "contract" / "migrations" / "20261130T1600_report_pictures.sql")
+    .read_text(encoding="utf-8")
+    .split("CREATE TABLE news_report_picture", 1)[1]
+)
 
 
 @pytest.fixture
@@ -186,8 +231,133 @@ def conn(test_dsn):
         c.execute("DROP SCHEMA IF EXISTS public CASCADE")
         c.execute("CREATE SCHEMA public")
         c.execute(MIGRATION.read_text(encoding="utf-8"))
+        c.execute("CREATE TABLE news_report_picture" + PICTURE_TABLE)
         c.commit()
         yield c
+
+
+def test_a_made_picture_replaces_the_placeholder_and_keeps_no_prompt(conn):
+    made = {"kind": "generated", "id": "p1", "alt": SCENE["alt"], "width": 16, "height": 9}
+    row = nr.store(
+        conn,
+        _generated(),
+        PACK,
+        writer="claude-code",
+        now=NOW,
+        make_picture=lambda prompt, alt, run_id: made,
+    )
+    assert row["status"] == "proposed" and row["public"]["picture"] == made
+
+
+def test_a_failed_picture_refuses_the_report_with_its_reason(conn):
+    from judge.news_report_pictures import PictureError
+
+    def fail(prompt, alt, run_id):
+        raise PictureError("the image model answered 503")
+
+    row = nr.store(conn, _generated(), PACK, writer="claude-code", now=NOW, make_picture=fail)
+    assert row["status"] == "refused"
+    assert "503" in " ".join(p for c in row["checks"] for p in c["problems"])
+
+
+def test_a_redraft_withdraws_the_writers_own_undecided_draft(conn):
+    a = nr.store(conn, GOOD, PACK, writer="claude-code", now=NOW)
+    again = copy.deepcopy(GOOD)
+    again["standfirst"] = "The streaming service says AI tracks leave from December 9th."
+    b = nr.store(conn, again, PACK, writer="claude-code", now=NOW)
+    statuses = {r["id"]: r["status"] for r in nr.for_review(conn)["reports"]}
+    assert statuses == {a["id"]: "withdrawn", b["id"]: "proposed"}
+
+
+def _png() -> bytes:
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (16, 9), (200, 120, 40)).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+class _Reply:
+    def __init__(self, body, status=200):
+        self.status_code, self._body, self.text = status, body, str(body)
+
+    def json(self):
+        return self._body
+
+
+def test_generate_records_the_spend_and_keeps_the_picture(conn, tmp_path, monkeypatch):
+    import base64
+
+    from judge import news_report_pictures as pics
+
+    monkeypatch.setenv("SPEND_LEDGER_PATH", str(tmp_path / "ledger.jsonl"))
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    monkeypatch.setenv("OPENROUTER_BASE_URL", "https://openrouter.invalid/api/v1")
+    data = base64.b64encode(_png()).decode()
+    sent = {}
+
+    def post(url, headers, json, timeout):
+        sent.update(json)
+        return _Reply(
+            {
+                "model": "m/img",
+                "usage": {"cost": 0.003},
+                "choices": [
+                    {
+                        "message": {
+                            "images": [{"image_url": {"url": f"data:image/png;base64,{data}"}}]
+                        }
+                    }
+                ],
+            }
+        )
+
+    pic = nr.rules()["picture"]
+    got = pics.generate(
+        conn, prompt=SCENE["prompt"], alt=SCENE["alt"], pic=pic, run_id="r1", post=post
+    )
+    assert got["width"] == 16 and got["height"] == 9
+    assert sent["messages"][0]["content"].endswith(pic["style"].strip())  # style always appended
+    assert pics.spent_today() == pytest.approx(0.003)
+    assert pics.served(conn, got["id"], approved_only=False)[0] == "image/png"
+    assert pics.served(conn, got["id"], approved_only=True) is None  # no approved report yet
+    assert pics.for_admin(conn, [got["id"]])[got["id"]]["usd"] == pytest.approx(0.003)
+
+    # The same prompt again reuses the kept picture: no second call, no spend.
+    def no_call(*a, **k):
+        raise AssertionError("a kept picture is never bought twice")
+
+    again = pics.generate(
+        conn, prompt=SCENE["prompt"], alt=SCENE["alt"], pic=pic, run_id="r3", post=no_call
+    )
+    assert again["id"] == got["id"] and pics.spent_today() == pytest.approx(0.003)
+
+
+def test_no_call_is_made_past_the_daily_cap(conn, tmp_path, monkeypatch):
+    from judge import news_report_pictures as pics
+    from judge import spend_ledger
+
+    monkeypatch.setenv("SPEND_LEDGER_PATH", str(tmp_path / "ledger.jsonl"))
+    pic = nr.rules()["picture"]
+    spend_ledger.record(
+        stage=pics.STAGE,
+        model="m/img",
+        input_tokens=0,
+        output_tokens=0,
+        reported=True,
+        reported_usd=pic["daily_budget_usd"],
+        to_database=False,
+    )
+
+    def post(*a, **k):
+        raise AssertionError("no call past the cap")
+
+    with pytest.raises(pics.PictureError, match="cap"):
+        pics.generate(
+            conn, prompt=SCENE["prompt"], alt=SCENE["alt"], pic=pic, run_id="r2", post=post
+        )
 
 
 def test_only_an_approved_report_is_served(conn):

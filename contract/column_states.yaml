@@ -2795,6 +2795,54 @@ columns:
       reviewed: true
       state: read
       why: 'judge/news_reports.py: which check rules the report passed, shown in Admin. Migration 20261130T1500.'
+  news_report_picture:
+    # 2026-11-30 (PROPOSED, feat/data-representation): generated pictures for
+    # the News page's analysis. Written by judge/news_report_pictures.py
+    # generate(); read by its served() and for_admin().
+    id:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py: the picture''s address, a hash of its bytes. Migration 20261130T1600.'
+    created_at:
+      reviewed: true
+      state: defaulted
+      why: 'DEFAULT now(), never named by the INSERT. Shown in Admin beside the picture by for_admin(). Migration 20261130T1600.'
+    model:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): which image model made it, shown to the approver. Migration 20261130T1600.'
+    prompt:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): the prompt as sent, style included, shown to the approver. Migration 20261130T1600.'
+    alt:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): what the picture shows, for a reader who cannot see it. Migration 20261130T1600.'
+    content_type:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py served(): the type the picture is served as. Migration 20261130T1600.'
+    width:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): the size read from the bytes. Migration 20261130T1600.'
+    height:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): the size read from the bytes. Migration 20261130T1600.'
+    bytes:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py served(): the picture itself. Migration 20261130T1600.'
+    usd:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): OpenRouter''s reported cost, NULL when not reported (rule 6). Migration 20261130T1600.'
+    pipeline_version:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): which rules made it. Migration 20261130T1600.'
   news_fetch:
     detail:
       reviewed: true

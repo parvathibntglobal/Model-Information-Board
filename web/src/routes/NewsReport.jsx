@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { newsReport } from '../api'
 import { modelPagePath } from '../catalog/format'
-import { Credit, ReportBody, ReportPicture } from '../news/reports'
+import { Credits, ReportBody, ReportPicture } from '../news/reports'
 import { shortDate } from '../news/stories'
 import { useHead } from '../seo/head'
 import { newsReportHead } from '../seo/pages'
@@ -37,7 +37,7 @@ export default function NewsReport() {
       <header className="nx-mast">
         <div className="shell nx-mast-row">
           <Link to="/ai-news" className="nx-name is-link">AI News</Link>
-          {r && <span className="nx-date">Our report · {shortDate(r.approved_at || r.report_date)}</span>}
+          {r && <span className="nx-date">Analysis · {shortDate(r.approved_at || r.report_date)}</span>}
         </div>
       </header>
 
@@ -60,7 +60,7 @@ export default function NewsReport() {
 
           <section className="rp-about">
             <h2 className="nx-rule"><span>Sources</span><em>{r.sources.length} used in this report</em></h2>
-            <p className="rp-sources">{r.sources.map((c, i) => <Credit key={i} c={c} />)}</p>
+            <p className="rp-sources"><Credits list={r.sources} /></p>
             {r.models.length > 0 && (
               <p className="nx-small">
                 Models in this report:{' '}

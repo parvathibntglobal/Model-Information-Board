@@ -24,7 +24,9 @@ CREATE TABLE news_report (
     decided_at       timestamptz,
     decision_note    text,
     pipeline_version text NOT NULL,
-    CONSTRAINT news_report_status_ck CHECK (status IN ('proposed', 'approved', 'rejected', 'refused')),
+    -- 'withdrawn': the reporter replaced its own proposed draft with a new one
+    -- of the same address before anyone decided it (judge/news_reports.py store).
+    CONSTRAINT news_report_status_ck CHECK (status IN ('proposed', 'approved', 'rejected', 'refused', 'withdrawn')),
     CONSTRAINT news_report_decided_ck CHECK ((status IN ('approved', 'rejected')) = (decided_at IS NOT NULL)),
     CONSTRAINT news_report_public_ck CHECK ((status = 'refused') = (public IS NULL))
 );
