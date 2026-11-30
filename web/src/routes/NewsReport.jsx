@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { newsReport } from '../api'
 import { modelPagePath } from '../catalog/format'
-import { Credits, ReportBody, ReportPicture } from '../news/reports'
+import { Credits, ReportBody, ReportPicture, reportPath } from '../news/reports'
 import { shortDate } from '../news/stories'
 import { useHead } from '../seo/head'
 import { newsReportHead } from '../seo/pages'
@@ -53,6 +53,11 @@ export default function NewsReport() {
 
       {r && (
         <article className="shell rp-article">
+          {r.follows && (
+            <p className="rp-follows">
+              Follow-up to <Link to={reportPath(r.follows.slug)}>{r.follows.headline}</Link>
+            </p>
+          )}
           <h1 className="nx-story-title">{r.headline}</h1>
           <p className="nx-story-excerpt">{r.standfirst}</p>
           <ReportPicture pic={r.picture} label={data.picture_label} lead />

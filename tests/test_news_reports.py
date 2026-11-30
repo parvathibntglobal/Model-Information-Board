@@ -186,7 +186,17 @@ def _generated(prompt=SCENE["prompt"], alt=SCENE["alt"]):
     return r
 
 
-def test_a_scene_prompt_passes_and_waits_for_its_picture():
+@pytest.fixture
+def pictures_on(monkeypatch):
+    """Generated pictures are OFF in the contract since 2026-11-30 (anooj: no
+    model-made pictures); these tests pin how the switched-off path behaves if
+    it is ever switched back on."""
+    real = nr.rules()
+    on = {**real, "picture": {**real["picture"], "enabled": True}}
+    monkeypatch.setattr(nr, "rules", lambda *a, **k: on)
+
+
+def test_a_scene_prompt_passes_and_waits_for_its_picture(pictures_on):
     v = nr.check(_generated(), PACK)
     assert v["ok"], [p for p in v["parts"] if not p["ok"]]
     assert v["public"]["picture"] == {
@@ -203,19 +213,63 @@ def test_a_scene_prompt_passes_and_waits_for_its_picture():
         "A laptop running Model X on a desk",  # a word of a model in the pack
     ],
 )
-def test_a_prompt_naming_a_company_product_or_model_is_refused(prompt):
+def test_a_prompt_naming_a_company_product_or_model_is_refused(prompt, pictures_on):
     assert not _parts(nr.check(_generated(prompt), PACK))["picture"]["ok"]
 
 
-def test_a_picture_needs_alt_text():
+def test_a_picture_needs_alt_text(pictures_on):
     assert not _parts(nr.check(_generated(alt=""), PACK))["picture"]["ok"]
 
 
-def test_generated_pictures_obey_the_switch(monkeypatch):
-    real = nr.rules()
-    off = {**real, "picture": {**real["picture"], "enabled": False}}
-    monkeypatch.setattr(nr, "rules", lambda *a, **k: off)
+def test_generated_pictures_are_off_in_the_contract():
+    # anooj, 2026-11-30: "Do not call openrouter models for generating pictures".
+    assert nr.rules()["picture"]["enabled"] is False
     assert "off" in " ".join(_parts(nr.check(_generated(), PACK))["picture"]["problems"])
+
+
+def _photo(photo_id="aB3dE6fG9h"):
+    r = copy.deepcopy(GOOD)
+    r["picture"] = {"photo": photo_id}
+    return r
+
+
+def test_a_photo_is_named_by_its_unsplash_id():
+    v = nr.check(_photo(), PACK)
+    assert v["ok"] and v["public"]["picture"] == {"kind": "photo", "id": "aB3dE6fG9h"}
+    assert not _parts(nr.check(_photo("../x"), PACK))["picture"]["ok"]
+
+
+def test_a_subhead_is_checked_like_a_headline():
+    r = copy.deepcopy(GOOD)
+    r["body"].insert(0, {"h": "What the board counts"})
+    v = nr.check(r, PACK)
+    assert v["ok"] and v["public"]["body"][0] == {"kind": "h", "text": "What the board counts"}
+    r["body"][0] = {"h": "Tidal deletes 99 million songs"}
+    assert not _parts(nr.check(r, PACK))["body:1"]["ok"]
+
+
+def test_a_follow_up_names_an_earlier_piece_among_its_sources():
+    pack = copy.deepcopy(PACK)
+    pack["refs"]["report:tidal-earlier"] = _ref(
+        "report",
+        "Tidal will delete around 29 million songs",
+        own=True,
+        credit={
+            "kind": "page",
+            "label": "Earlier analysis",
+            "title": "Tidal clears AI music",
+            "path": "/ai-news/reports/tidal-earlier",
+        },
+    )
+    r = copy.deepcopy(GOOD)
+    r["follows"] = "report:tidal-earlier"
+    assert not _parts(nr.check(r, pack))["follows"]["ok"]  # not among its sources
+    r["sources"].append("report:tidal-earlier")
+    v = nr.check(r, pack)
+    assert v["ok"] and v["public"]["follows"] == {
+        "slug": "tidal-earlier",
+        "headline": "Tidal clears AI music",
+    }
 
 
 PICTURE_TABLE = (
@@ -236,7 +290,47 @@ def conn(test_dsn):
         yield c
 
 
-def test_a_made_picture_replaces_the_placeholder_and_keeps_no_prompt(conn):
+def test_a_chosen_photo_is_fetched_and_credited_at_store(conn):
+    credited = {
+        "kind": "photo",
+        "provider": "Unsplash",
+        "id": "aB3dE6fG9h",
+        "url": "https://images.unsplash.com/x",
+        "alt": "a desk",
+        "credit": {"photographer": "A. Person"},
+    }
+    row = nr.store(
+        conn, _photo(), PACK, writer="claude-code", now=NOW, resolve_photo=lambda photo_id: credited
+    )
+    assert row["status"] == "proposed" and row["public"]["picture"] == credited
+
+
+def test_a_photo_that_cannot_be_used_refuses_the_report(conn):
+    from judge.news_report_photos import PhotoError
+
+    def gone(photo_id):
+        raise PhotoError("Unsplash answered 404 for /photos/aB3dE6fG9h")
+
+    row = nr.store(conn, _photo(), PACK, writer="claude-code", now=NOW, resolve_photo=gone)
+    assert row["status"] == "refused"
+    assert "404" in " ".join(p for c in row["checks"] for p in c["problems"])
+
+
+def test_a_batch_takes_batch_max_in_place_of_the_daily_cap(conn):
+    for n in range(nr.rules()["per_day_max"]):
+        r = copy.deepcopy(GOOD)
+        r["slug"] = f"tidal-piece-{n}"
+        nr.store(conn, r, PACK, writer="claude-code", now=NOW)
+    extra = copy.deepcopy(GOOD)
+    extra["slug"] = "tidal-piece-extra"
+    with pytest.raises(nr.ReportError, match="per_day_max"):
+        nr.store(conn, extra, PACK, writer="claude-code", now=NOW)
+    assert nr.store(conn, extra, PACK, writer="claude-code", now=NOW, batch=True)["status"] == (
+        "proposed"
+    )
+
+
+def test_a_made_picture_replaces_the_placeholder_and_keeps_no_prompt(conn, pictures_on):
     made = {"kind": "generated", "id": "p1", "alt": SCENE["alt"], "width": 16, "height": 9}
     row = nr.store(
         conn,
@@ -249,7 +343,7 @@ def test_a_made_picture_replaces_the_placeholder_and_keeps_no_prompt(conn):
     assert row["status"] == "proposed" and row["public"]["picture"] == made
 
 
-def test_a_failed_picture_refuses_the_report_with_its_reason(conn):
+def test_a_failed_picture_refuses_the_report_with_its_reason(conn, pictures_on):
     from judge.news_report_pictures import PictureError
 
     def fail(prompt, alt, run_id):
@@ -287,7 +381,7 @@ class _Reply:
         return self._body
 
 
-def test_generate_records_the_spend_and_keeps_the_picture(conn, tmp_path, monkeypatch):
+def test_generate_records_the_spend_and_keeps_the_picture(conn, tmp_path, monkeypatch, pictures_on):
     import base64
 
     from judge import news_report_pictures as pics
@@ -335,7 +429,7 @@ def test_generate_records_the_spend_and_keeps_the_picture(conn, tmp_path, monkey
     assert again["id"] == got["id"] and pics.spent_today() == pytest.approx(0.003)
 
 
-def test_no_call_is_made_past_the_daily_cap(conn, tmp_path, monkeypatch):
+def test_no_call_is_made_past_the_daily_cap(conn, tmp_path, monkeypatch, pictures_on):
     from judge import news_report_pictures as pics
     from judge import spend_ledger
 

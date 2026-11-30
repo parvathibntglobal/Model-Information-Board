@@ -53,20 +53,58 @@ def main(argv: list[str] | None = None) -> int:
         default=os.environ.get("DATABASE_URL"),
         help="where to read from (default DATABASE_URL); opened read-only",
     )
+    ex.add_argument(
+        "--reports-dsn",
+        help="where our earlier pieces are kept, for follow-ups (opened read-only)",
+    )
+    ph = sub.add_parser("photos", help="search Unsplash for a piece's photograph")
+    ph.add_argument("query")
+    ph.add_argument(
+        "--out",
+        required=True,
+        type=pathlib.Path,
+        help="a folder outside the repository for the candidates' thumbnails",
+    )
     ing = sub.add_parser("ingest")
     ing.add_argument("--pack", required=True, type=pathlib.Path)
     ing.add_argument("--reports", required=True, type=pathlib.Path)
     ing.add_argument("--dsn", required=True, help="the database to store the reports in")
     ing.add_argument("--writer", default="claude-code")
+    ing.add_argument(
+        "--batch",
+        action="store_true",
+        help="a one-off batch the owner asked for: the contract's batch_max applies",
+    )
     args = ap.parse_args(argv)
+
+    if args.cmd == "photos":
+        # Thumbnails are saved only so the reporter can LOOK before choosing;
+        # the page hotlinks the chosen photo from Unsplash, never a saved copy.
+        import httpx
+
+        from judge import news_report_photos
+
+        out = _outside_repo(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        for c in news_report_photos.search(args.query, news_reports.rules()["photos"]):
+            if c["thumb"]:
+                (out / f"{c['id']}.jpg").write_bytes(httpx.get(c["thumb"], timeout=30).content)
+            print(f"{c['id']}  {c['width']}x{c['height']}  by {c['photographer']}  | {c['alt']}")
+        print(f"thumbnails -> {out}")
+        return 0
 
     if args.cmd == "export":
         if not args.dsn:
             raise SystemExit("no --dsn and no DATABASE_URL")
         out = _outside_repo(args.out)
         out.parent.mkdir(parents=True, exist_ok=True)
-        with psycopg.connect(args.dsn, options="-c default_transaction_read_only=on") as conn:
-            pack = news_reports.export_pack(conn, days=args.days)
+        ro = "-c default_transaction_read_only=on"
+        with psycopg.connect(args.dsn, options=ro) as conn:
+            if args.reports_dsn:
+                with psycopg.connect(args.reports_dsn, options=ro) as rconn:
+                    pack = news_reports.export_pack(conn, days=args.days, reports_conn=rconn)
+            else:
+                pack = news_reports.export_pack(conn, days=args.days)
         out.write_text(
             json.dumps(pack, ensure_ascii=False, indent=1, default=str), encoding="utf-8"
         )
@@ -80,12 +118,15 @@ def main(argv: list[str] | None = None) -> int:
 
     pack = json.loads(args.pack.read_text(encoding="utf-8"))
     reports = json.loads(args.reports.read_text(encoding="utf-8"))
+    cap = news_reports.rules()["batch_max"]
+    if args.batch and len(reports) > cap:
+        raise SystemExit(f"{len(reports)} reports in the file; the contract's batch_max is {cap}")
     from judge import writeguard
 
     writeguard.check(args.dsn, command="news_reports ingest")
     with psycopg.connect(args.dsn) as conn:
         for report in reports:
-            row = news_reports.store(conn, report, pack, writer=args.writer)
+            row = news_reports.store(conn, report, pack, writer=args.writer, batch=args.batch)
             conn.commit()
             print(f"{row['id']} {row['slug']}: {row['status']}")
             for p in row["checks"]:

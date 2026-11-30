@@ -51,9 +51,43 @@ reports:
   posts_read: 400
   feed_models: 14
   feed_per_model: 12
+  # A ONE-OFF BATCH the owner asks for, stored with `ingest --batch`: the batch
+  # holds at most this many reports, and per_day_max does not apply to it
+  # (anooj, 2026-11-30: "write just 10 reports").
+  batch_max: 10
 
 # ============================================================================
-# PICTURES. A report built on a news story that carries its publisher's
+# PHOTOGRAPHS (2026-11-30, anooj: "Do not call openrouter models for generating
+# pictures"; chose "Free photo library"). A piece that does not use its news
+# story's publisher picture names a real photograph from Unsplash by id; the
+# reporter picks it from `scripts/news_reports.py photos` results.
+# judge/news_report_photos.py fetches it through Unsplash's official API and
+# shows it as Unsplash's terms ask: hotlinked from Unsplash, credited
+# "Photo by <photographer> on Unsplash" with both linked and `utm_source` on
+# each link, and its use recorded once through the photo's download_location.
+# Sponsored results are never offered. Nothing is spent.
+#
+#   utm_source     the app name Unsplash's attribution links carry
+#   per_page       candidates per search
+#   orientation    asked of the search
+# Every request carries the board's identifying USER_AGENT (collect/http.py
+# `assert_identifying_user_agent`; CLAUDE.md, Stack decisions).
+# ============================================================================
+photos:
+  provider: unsplash
+  utm_source: model_information_board
+  per_page: 12
+  orientation: landscape
+
+# ============================================================================
+# GENERATED PICTURES - SWITCHED OFF 2026-11-30 (anooj: "Do not call openrouter
+# models for generating pictures"). Kept, not deleted: the 3 calls already made
+# are spend_ledger rows of stage `report_picture`, and the stage migration must
+# stay so they can reach the shared table; a generated picture already stored
+# still shows with its label. No new picture is generated while `enabled` is
+# false - check() refuses one.
+#
+# What it did: a report built on a news story that carries its publisher's
 # picture uses that picture, loaded from the publisher with credit, as the News
 # page already does (CLAUDE.md, the link-preview exception). Otherwise a
 # realistic picture is GENERATED (judge/news_report_pictures.py): labelled
@@ -62,7 +96,7 @@ reports:
 # `report_picture`) under `daily_budget_usd`, outside the extraction budget.
 # The approver sees every picture beside its report before approving it.
 #
-#   enabled           anooj, 2026-11-30: "Start phase 2, generate pictures"
+#   enabled           OFF (above); was on from "Start phase 2, generate pictures"
 #   model             CANDIDATE, for the team to confirm with the PR. Was $0.09
 #                     a picture as OpenRouter reported on 3 calls, 2026-11-30
 #                     (its listing showed $0.003): the cap below is ~5 a day
@@ -75,7 +109,7 @@ reports:
 #   max_bytes         a returned picture larger than this is refused
 # ============================================================================
 picture:
-  enabled: true
+  enabled: false
   model: bytedance-seed/seedream-5-0-pro
   daily_budget_usd: 0.5
   label: AI-generated illustration

@@ -84,6 +84,9 @@
 .rp-body{margin-top:var(--s4)}
 .rp-p{font-family:var(--nx-serif);font-size:18px;line-height:1.65;color:var(--text);margin:0 0 var(--s3)}
 .rp-p .nx-cite{margin-left:2px}
+.rp-h{font-family:var(--nx-serif);font-size:24px;line-height:1.25;margin:var(--s5) 0 var(--s2);color:var(--text)}
+.rp-follows{margin:0 0 var(--s2);font-size:var(--fs-sm);font-weight:600;color:var(--accent)}
+.rp-pic figcaption a{color:inherit;text-decoration:underline}
 .rp-quote{margin:0 0 var(--s3);padding:2px 0 2px var(--s3);border-left:3px solid var(--text)}
 .rp-quote p{margin:0 0 4px;font-family:var(--nx-serif);font-size:20px;line-height:1.5;font-style:italic;color:var(--text)}
 .rp-quote footer{font-size:var(--fs-xs)}

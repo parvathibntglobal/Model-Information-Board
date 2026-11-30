@@ -101,7 +101,22 @@ def rules(contract: dict[str, Any] | None = None) -> dict[str, Any]:
         raise ValueError("contract/news_reports.yaml: picture.daily_budget_usd must be positive")
     if not isinstance(pic.get("refuse_words"), list) or not pic["refuse_words"]:
         raise ValueError("contract/news_reports.yaml: picture.refuse_words must be a list")
-    return {**{k: r[k] for k in _INT_KEYS}, "picture": pic}
+    photos = raw.get("photos")
+    if not isinstance(photos, dict):
+        raise ValueError("contract/news_reports.yaml: no `photos` block")
+    for k in ("provider", "utm_source", "orientation"):
+        if not isinstance(photos.get(k), str) or not photos[k].strip():
+            raise ValueError(f"contract/news_reports.yaml: photos.{k} is required")
+    if not isinstance(photos.get("per_page"), int) or photos["per_page"] <= 0:
+        raise ValueError("contract/news_reports.yaml: photos.per_page must be a positive integer")
+    if not isinstance(r.get("batch_max"), int) or r["batch_max"] <= 0:
+        raise ValueError("contract/news_reports.yaml: reports.batch_max must be a positive integer")
+    return {
+        **{k: r[k] for k in _INT_KEYS},
+        "batch_max": r["batch_max"],
+        "picture": pic,
+        "photos": photos,
+    }
 
 
 # ── the material ─────────────────────────────────────────────────────────────
@@ -148,11 +163,18 @@ def _ref(
     }
 
 
-def export_pack(conn, *, now: datetime | None = None, days: int | None = None) -> dict[str, Any]:
+def export_pack(
+    conn, *, now: datetime | None = None, days: int | None = None, reports_conn=None
+) -> dict[str, Any]:
     """Everything the reporter may draw on, by ref. CARRIES POST TEXT -
     restricted data: the caller writes it to a local file, never a commit or a
     public read. A collector that cannot run is named under `unavailable` with
-    its reason, never silently empty (rule 6)."""
+    its reason, never silently empty (rule 6).
+
+    `reports_conn` is where our own pieces are kept (the board's database, or a
+    preview database before news_report is migrated there): approved and
+    proposed pieces become `report:<slug>` refs, so a follow-up can cite what
+    an earlier piece said."""
     from judge import publication
 
     r = rules()
@@ -320,6 +342,38 @@ def export_pack(conn, *, now: datetime | None = None, days: int | None = None) -
     except Exception as exc:  # noqa: BLE001
         unavailable["blogs"] = f"{type(exc).__name__}: {exc}"
 
+    # 6. Our own earlier pieces, approved or still proposed: what a follow-up
+    # builds on. Their words are ours, checked when they were stored.
+    if reports_conn is None:
+        unavailable["reports"] = "no reports database given (export --reports-dsn)"
+    else:
+        try:
+            rows = reports_conn.execute(
+                _SELECT + " WHERE status IN ('approved', 'proposed') "
+                "ORDER BY report_date DESC, created_at DESC LIMIT 60"
+            ).fetchall()
+            for row in (_row(x) for x in rows):
+                pub = row["public"]
+                said = [pub["headline"], pub["standfirst"]] + [
+                    b["text"] for b in pub["body"] if b["kind"] in ("p", "h")
+                ]
+                refs[f"report:{row['slug']}"] = _ref(
+                    "report",
+                    "Earlier analysis",
+                    " ".join(said),
+                    credit={
+                        "kind": "page",
+                        "label": "Earlier analysis",
+                        "title": pub["headline"],
+                        "path": f"/ai-news/reports/{row['slug']}",
+                    },
+                    at=row["report_date"],
+                    own_words=True,
+                )
+                refs[f"report:{row['slug']}"]["status"] = row["status"]
+        except Exception as exc:  # noqa: BLE001
+            unavailable["reports"] = f"{type(exc).__name__}: {exc}"
+
     return {
         "made_at": now.isoformat(),
         "pipeline_version": PIPELINE_VERSION,
@@ -425,7 +479,19 @@ def check(report: dict[str, Any], pack: dict[str, Any]) -> dict[str, Any]:
     out_body: list[dict[str, Any]] = []
     for n, block in enumerate(body, 1):
         pid = f"body:{n}"
-        if "p" in block:
+        if "h" in block:
+            # A SUBHEAD: ours, checked like the headline against every source.
+            why = _written_problem(
+                block["h"],
+                every,
+                label,
+                max_copied=r["max_copied_words"],
+                max_chars=r["headline_max_chars"],
+            )
+            words += len(fc.words(block["h"]))
+            part(pid, [why] if why else [])
+            out_body.append({"kind": "h", "text": block["h"].strip()})
+        elif "p" in block:
             cites = list(dict.fromkeys(block.get("cites") or []))
             problems = []
             if not cites:
@@ -485,7 +551,7 @@ def check(report: dict[str, Any], pack: dict[str, Any]) -> dict[str, Any]:
                 }
             )
         else:
-            part(pid, ["a block is a paragraph, a quote or an embed"])
+            part(pid, ["a block is a subhead, a paragraph, a quote or an embed"])
 
     counts = []
     if not r["words_min"] <= words <= r["words_max"]:
@@ -498,9 +564,30 @@ def check(report: dict[str, Any], pack: dict[str, Any]) -> dict[str, Any]:
         counts.append("no paragraphs")
     part("length", counts)
 
+    # A FOLLOW-UP names the earlier piece it continues; it must be one of the
+    # report's sources, so what it says about the earlier piece is checked too.
+    follows = None
+    if report.get("follows"):
+        ref = report["follows"]
+        src = usable.get(ref)
+        if src is None or src["kind"] != "report":
+            part("follows", [f"{ref!r} is not an earlier piece among the report's sources"])
+        elif ref == f"report:{slug}":
+            part("follows", ["a piece cannot follow itself"])
+        else:
+            part("follows", [])
+            follows = {"slug": ref.split(":", 1)[1], "headline": src["credit"]["title"]}
+
     pic = report.get("picture")
     picture = None
-    if pic and pic.get("from"):
+    if pic and pic.get("photo"):
+        # A REAL PHOTOGRAPH named by its Unsplash id; `store` fetches and
+        # credits it (judge/news_report_photos.py). A placeholder until then.
+        pid_ = str(pic["photo"]).strip()
+        ok_id = bool(re.fullmatch(r"[A-Za-z0-9_-]{6,32}", pid_))
+        part("picture", [] if ok_id else [f"{pid_!r} is not an Unsplash photo id"])
+        picture = {"kind": "photo", "id": pid_}
+    elif pic and pic.get("from"):
         src = usable.get(pic["from"])
         if src is None or not src["picture"]:
             part("picture", [f"{pic['from']!r} is not a usable source with a picture"])
@@ -553,6 +640,7 @@ def check(report: dict[str, Any], pack: dict[str, Any]) -> dict[str, Any]:
             "standfirst": report["standfirst"].strip(),
             "body": out_body,
             "picture": picture,
+            "follows": follows,
             "sources": [_credit(usable[s]) for s in sources if s in usable],
             "models": [named[m] for m in in_report],
             "words": words,
@@ -609,9 +697,17 @@ def store(
     writer: str,
     now: datetime | None = None,
     make_picture=None,
+    resolve_photo=None,
+    batch: bool = False,
 ) -> dict[str, Any]:
     """Check and keep one report: `proposed` when every part passes, otherwise
-    `refused` with its reasons. Refuses a day's report past `per_day_max`.
+    `refused` with its reasons. Refuses a day's report past `per_day_max` -
+    except in a one-off batch the owner asked for (`batch=True`), which the
+    caller holds to `batch_max` reports in all (scripts/news_reports.py ingest).
+
+    A CHOSEN PHOTOGRAPH IS FETCHED HERE (judge/news_report_photos.py
+    `resolve`): its address and credit from Unsplash, its use recorded there.
+    A photo that cannot be found refuses the report with the reason.
 
     A GENERATED PICTURE IS MADE HERE, and only for a report whose every other
     part passed: the call is paid. `make_picture(prompt, alt, run_id)` returns
@@ -631,10 +727,10 @@ def store(
         (now.date(), slug),
     ).fetchone()
     verdict = check(report, pack)
-    if verdict["ok"] and today >= r["per_day_max"]:
+    if verdict["ok"] and not batch and today >= r["per_day_max"]:
         raise ReportError(
             f"{today} reports already stored for {now.date()}; "
-            f"the contract allows {r['per_day_max']} a day"
+            f"the contract's per_day_max allows {r['per_day_max']}"
         )
     # SALTED WITH THE MOMENT (2026-11-30): a retry of the same report in the same
     # minute once collided with the refused attempt before it, and the failed
@@ -660,6 +756,21 @@ def store(
             for p in verdict["parts"]:
                 if p["id"] == "picture":
                     p["ok"], p["problems"] = False, [f"no picture was made: {exc}"]
+            verdict["ok"], verdict["public"] = False, None
+    if verdict["ok"] and pub_pic.get("kind") == "photo":
+        from judge import news_report_photos as photos
+
+        if resolve_photo is None:
+
+            def resolve_photo(photo_id):
+                return photos.resolve(photo_id, r["photos"])
+
+        try:
+            verdict["public"]["picture"] = resolve_photo(pub_pic["id"])
+        except photos.PhotoError as exc:
+            for p in verdict["parts"]:
+                if p["id"] == "picture":
+                    p["ok"], p["problems"] = False, [f"the photo could not be used: {exc}"]
             verdict["ok"], verdict["public"] = False, None
     if verdict["ok"]:
         conn.execute(

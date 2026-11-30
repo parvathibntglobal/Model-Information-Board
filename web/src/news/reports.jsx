@@ -78,17 +78,26 @@ export function ReportPicture({ pic, label, lead = false, src }) {
   const [broken, setBroken] = useState(false)
   if (!pic || broken) return null
   const generated = pic.kind === 'generated'
+  const photo = pic.kind === 'photo'
   const url = src || (generated ? newsReportPictureUrl(pic.id) : pic.url)
   if (!url) return null
   return (
     <figure className={`rp-pic${lead ? ' is-lead' : ''}`}>
-      <img src={url} alt={generated ? pic.alt : ''} loading={lead ? 'eager' : 'lazy'}
+      <img src={url} alt={generated || photo ? pic.alt : ''} loading={lead ? 'eager' : 'lazy'}
         referrerPolicy="no-referrer" onError={() => setBroken(true)} />
       {generated && <span className="rp-ai-badge">{label}</span>}
       <figcaption>
-        {generated
-          ? <>{label}: {pic.alt}</>
-          : <>Picture: <Credit c={pic.credit} /></>}
+        {generated && <>{label}: {pic.alt}</>}
+        {/* UNSPLASH'S ATTRIBUTION, as its terms ask: the photographer and
+            Unsplash, both linked (judge/news_report_photos.py). */}
+        {photo && (
+          <>Photo by{' '}
+            <a href={pic.credit.photographer_url} target="_blank" rel="noopener noreferrer">{pic.credit.photographer}</a>
+            {' '}on{' '}
+            <a href={pic.credit.provider_url} target="_blank" rel="noopener noreferrer">Unsplash</a>
+          </>
+        )}
+        {!generated && !photo && <>Picture: <Credit c={pic.credit} /></>}
       </figcaption>
     </figure>
   )
@@ -101,7 +110,7 @@ export function ReportCard({ r, label, lead = false }) {
       {lead && <ReportPicture pic={r.picture} label={label} lead />}
       <div className="rp-card-body">
         <p className="nx-byline">
-          <span className="rp-desk">Analysis</span>
+          <span className="rp-desk">{r.follows ? 'Follow-up' : 'Analysis'}</span>
           <span className="nx-dim"> · {shortDate(r.approved_at || r.report_date)}</span>
         </p>
         <h3 className={`nx-head${lead ? '' : ' is-small'}`}><Link to={reportPath(r.slug)}>{r.headline}</Link></h3>
@@ -118,6 +127,7 @@ export function ReportBody({ r }) {
   return (
     <div className="rp-body">
       {r.body.map((b, i) => {
+        if (b.kind === 'h') return <h2 key={i} className="rp-h">{b.text}</h2>
         if (b.kind === 'p') {
           return (
             <p key={i} className="rp-p">
