@@ -343,8 +343,7 @@ def ai_terms_found(text: str, cfg: Config) -> list[str]:
 _ALNUM = re.compile(r"[^\W_]+")
 
 
-@lru_cache(maxsize=8)
-def _ai_terms_by_first_word(terms: tuple[str, ...]) -> tuple[dict[str, frozenset], tuple]:
+def _index_by_first_word(terms: tuple[str, ...]) -> tuple[dict[str, frozenset], tuple]:
     """Terms keyed by their first word's first letters-and-digits run, lower case, as
     `term_pattern` splits a term (on spaces, hyphens, underscores). A term with no such
     run is always asked (`always`)."""
@@ -360,19 +359,65 @@ def _ai_terms_by_first_word(terms: tuple[str, ...]) -> tuple[dict[str, frozenset
     return {k: frozenset(v) for k, v in by.items()}, tuple(always)
 
 
+@lru_cache(maxsize=8)
+def _ai_terms_by_first_word(terms: tuple[str, ...]) -> tuple[dict[str, frozenset], tuple]:
+    """`_index_by_first_word` for the AI terms (one list per contract)."""
+    return _index_by_first_word(terms)
+
+
 def _near(words: list[str], i: int, context: tuple[str, ...], window: int) -> bool:
     span = " ".join(words[max(0, i - window) : i + window + 1])
     return any(has_term(span, c) for c in context)
 
 
-def _found(clean: str, terms: Terms, cfg: Config) -> list[str]:
+@cache
+def _terms_by_first_word(terms: tuple[str, ...]) -> tuple[dict[str, frozenset], tuple]:
+    """`_index_by_first_word` for a domain's or group's own terms. UNBOUNDED: one
+    entry per domain and group in the contract, a finite list (an lru of 8 would evict
+    on every post and rebuild the index each time)."""
+    return _index_by_first_word(terms)
+
+
+def _words_of(text: str) -> frozenset[str]:
+    """Every letters-and-digits run in `text`, lower case: the words a term's first
+    word is looked up in (`_index_by_first_word`)."""
+    return frozenset(w.lower() for w in _ALNUM.findall(text))
+
+
+def _words_after(clean: str, base: str, base_words: frozenset[str]) -> frozenset[str]:
+    """The words of `clean`, made from `base` by taking exclusions out. Usually the
+    exclusions took nothing out, and `base`'s words are reused; when they did, the cut
+    can split a run in two ("fooBARbaz" without "BAR" is "foo baz"), so `clean`'s own
+    words are added. A superset only asks more terms, never fewer."""
+    return base_words if clean == base else base_words | _words_of(clean)
+
+
+def _found(clean: str, terms: Terms, cfg: Config,
+           present: frozenset[str] | None = None) -> list[str]:
     """`terms`' words in already-cleaned text. An ambiguous term counts only with
-    one of its context words nearby."""
-    found = [t for t in terms.domain_terms if has_term(clean, t)]
+    one of its context words nearby.
+
+    ONLY TERMS WHOSE FIRST WORD IS IN THE TEXT ARE ASKED (2026-11-30, #685 follow-up,
+    relabel speed), as `ai_terms_found` does for the AI terms: a term matches only
+    where its first word stands as a word, so the others cannot match. Asking every
+    term of every domain and group was 64% of labelling time (1.8 million searches for
+    2,000 stored posts). The same goes for an ambiguous term, which is otherwise
+    compared with every word of the post. `present`: the text's words, when the
+    caller has them (`_words_after`). Same answer, same order: pinned against the
+    full loop by tests/test_industry_ai_relabel_speed.py."""
+    if present is None:
+        present = _words_of(clean)
+    by_first, always = _terms_by_first_word(terms.domain_terms)
+    asked = set(always).union(*(by_first[w] for w in present if w in by_first))
+    found = [t for t in terms.domain_terms if t in asked and has_term(clean, t)]
     if terms.ambiguous_terms:
+        amb_first, amb_always = _terms_by_first_word(tuple(terms.ambiguous_terms))
+        amb_asked = set(amb_always).union(*(amb_first[w] for w in present if w in amb_first))
         words = clean.split()
         window = int(cfg.run["context_window_words"])
         for term, context in terms.ambiguous_terms.items():
+            if term not in amb_asked:
+                continue
             pat = term_pattern(term)
             for i, w in enumerate(words):
                 if pat.fullmatch(w.strip(".,;:!?()[]\"'")) and _near(words, i, context, window):
@@ -385,11 +430,22 @@ def domain_match(text: str, domain: Domain, cfg: Config) -> dict | None:
     """What of one domain the item names: `{"terms": [...], "groups": {g: [...]}}`,
     or None when nothing. The domain's exclusions apply to all of its terms; a
     group's exclusions only to that group's own (#644 review, point 4)."""
-    clean = remove(remove(text, cfg.global_exclude), domain.terms.exclude_phrases)
-    terms = _found(clean, domain.terms, cfg)
+    base = remove(text, cfg.global_exclude)
+    return _domain_match(base, _words_of(base), domain, cfg)
+
+
+def _domain_match(base: str, base_words: frozenset[str], domain: Domain,
+                  cfg: Config) -> dict | None:
+    """`domain_match` on text the global exclusions are already out of (`base`), with
+    its words. `sieve` asks every domain of one post, so it takes the global exclusions
+    out and finds the words ONCE, not once per domain (2026-11-30, relabel speed)."""
+    clean = remove(base, domain.terms.exclude_phrases)
+    words = _words_after(clean, base, base_words)
+    terms = _found(clean, domain.terms, cfg, words)
     groups = {}
     for gkey, g in domain.groups.items():
-        hit = _found(remove(clean, g.terms.exclude_phrases), g.terms, cfg)
+        g_clean = remove(clean, g.terms.exclude_phrases)
+        hit = _found(g_clean, g.terms, cfg, _words_after(g_clean, clean, words))
         if hit:
             groups[gkey] = hit
     if not terms and not groups:
@@ -564,7 +620,10 @@ def sieve(item: Item, cfg: Config) -> tuple[str | None, dict[str, dict], list[st
     ai = ai_terms_found(text, cfg)
     if not ai:
         return "no_ai_term", {}, []
-    matched = {k: m for k, d in cfg.domains.items() if (m := domain_match(text, d, cfg))}
+    base = remove(text, cfg.global_exclude)
+    base_words = _words_of(base)
+    matched = {k: m for k, d in cfg.domains.items()
+               if (m := _domain_match(base, base_words, d, cfg))}
     if not matched and not is_watched(item):
         return "no_domain_term", {}, ai
     return None, matched, ai
