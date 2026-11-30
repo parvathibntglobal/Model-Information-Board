@@ -1104,6 +1104,61 @@ def test_a_held_source_is_withheld_even_where_the_feed_may_draw_on_it(conn, monk
     assert publication.feed_hides("reddit") and not publication.feed_hides("devto")
 
 
+# ── the cross-model stream (/feed/recent, 2026-11-30) ─────────────────────────
+
+
+def _recent(conn, **kw):
+    return items.recent(conn, per_page=30, prompt_version="p1", **kw)
+
+
+class TestTheNewestAcrossModels:
+    """The Evidence page's stream: the same reports as one model's feed, by the
+    same rules, newest first - and the undated ones counted, not dropped."""
+
+    def test_the_same_reports_as_the_models_own_feed_newest_first(self, conn):
+        out = _recent(conn)
+        # d5 is declined; d4 has no date, so it is counted but not streamed.
+        assert [i["id"] for i in out["items"]] == ["d1", "d2", "d3", "d6"]
+        assert {i["model"]["canonical"] for i in out["items"]} == {"acme/text-a"}
+        assert out["dated"] == 4 and out["undated"] == 1 and out["models"] == 1
+        # Tags included, in order: both read model_entries, which orders its
+        # rows, so a tag filed under two spellings keeps the same one in both.
+        own = {i["id"]: i for i in _feed(conn)["items"]}
+        for i in out["items"]:
+            assert {k: v for k, v in i.items() if k != "model"} == own[i["id"]]
+
+    def test_no_quote_and_no_reddit_link(self, conn):
+        text = str(_recent(conn))
+        for quote in QUOTES.values():
+            assert quote.strip() not in text
+        for leak in LEAKS:
+            assert leak not in text
+
+    def test_an_unseated_model_is_not_in_the_stream(self, conn, monkeypatch):
+        monkeypatch.setattr(items, "_seated_names", lambda conn: [])
+        out = _recent(conn)
+        assert out["items"] == [] and out["dated"] == 0 and out["undated"] == 0
+
+    def test_a_source_left_out_of_totals_is_left_out_here(self, conn, monkeypatch):
+        monkeypatch.setattr(publication, "hidden_from_counts", lambda: ("reddit",))
+        assert [i["id"] for i in _recent(conn)["items"]] == ["d1", "d3", "d6"]
+
+    def test_pages(self, conn):
+        first = items.recent(conn, per_page=2, prompt_version="p1")
+        second = items.recent(conn, per_page=2, prompt_version="p1", page=2)
+        assert [i["id"] for i in first["items"]] == ["d1", "d2"]
+        assert [i["id"] for i in second["items"]] == ["d3", "d6"]
+        assert first["page"]["pages"] == 2
+        with pytest.raises(ValueError):
+            items.recent(conn, per_page=2, prompt_version="p1", page=0)
+
+
+def test_the_stream_is_a_public_read():
+    from judge.gate import PUBLIC_READ_PATHS
+
+    assert "/feed/recent" in PUBLIC_READ_PATHS
+
+
 def test_a_missing_held_list_refuses(monkeypatch):
     """No `held` key is not "nothing held": it refuses (rule 6)."""
     import judge.config as config

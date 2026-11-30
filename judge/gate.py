@@ -130,8 +130,9 @@ PUBLIC_READ_PATHS = frozenset({
     # embed for Reddit and X, a link otherwise - and never a quote, under
     # contract/publication.yaml `evidence_feed`. Drafts (/feed/summaries)
     # still need a token. /feed/models (2026-10-23) is the seated ids the
-    # pages link into the feed for - model ids only.
-    "/feed", "/feed/summary", "/feed/models",
+    # pages link into the feed for - model ids only. /feed/recent
+    # (2026-11-30) is the same items across every seated model, newest first.
+    "/feed", "/feed/summary", "/feed/models", "/feed/recent",
     # 2026-10-23: the local VRAM tool (judge/local_models.py) - file sizes and
     # header fields measured from Hugging Face, prices from our own registry,
     # and contract constants. No quote or text from any source.

@@ -148,21 +148,30 @@ def require_seated(conn, model: dict) -> None:
         raise NotSeated(model["label"])
 
 
-def model_entries(conn, model: dict) -> list[dict]:
+def model_entries(conn, model: dict, doc_ids: list[str] | None = None) -> list[dict]:
     """Every non-declined entry about the model, with its document, less the
     sources a public TOTAL leaves out (`publication.hidden_from_counts()`) -
     the same rule the reports page and Compare count with (judge/reports.py),
     so the feed's numbers move with theirs if `totals_include_withheld` ever
-    changes. Today it is true and nothing is left out."""
+    changes. Today it is true and nothing is left out.
+
+    `doc_ids` narrows to those reports (the cross-model stream, `recent`): the
+    same rows, read for one page rather than for the whole model."""
     hidden = set(publication.hidden_from_counts())
+    narrow = " AND be.document_id = ANY(%s)" if doc_ids is not None else ""
+    params = (model["key"], model["canonical"]) + ((list(doc_ids),) if doc_ids is not None else ())
     rows = conn.execute(
         "SELECT be.id, be.section, COALESCE(be.ruling_target, be.slug), be.name, "
         "       be.unit, be.value_verbatim, be.quote, be.polarity, be.document_id, "
         "       d.source, d.url, d.author_id, d.created_at, be.parent_proposed "
         "FROM board_entry be LEFT JOIN document d ON d.id = be.document_id "
         "WHERE (be.model_version_id = %s OR be.model_version_id = %s) "
-        "  AND be.ruling IS DISTINCT FROM 'declined'",
-        (model["key"], model["canonical"]),
+        "  AND be.ruling IS DISTINCT FROM 'declined'" + narrow +
+        # IN A FIXED ORDER (2026-11-30): an item keeps the FIRST tag of two
+        # spellings filed under one name (`tool-use`, `tool_use`), so without
+        # this the tag's link depended on the order Postgres returned rows in.
+        " ORDER BY be.id",
+        params,
     ).fetchall()
     return [
         {
@@ -319,6 +328,119 @@ def _iso(at: datetime | None) -> str | None:
     return at.isoformat() if at else None
 
 
+def _item(doc_id: str, es: list[dict], full_es: list[dict], paraphrases: dict, embeds: dict) -> dict:
+    """One report as the page shows it: our paraphrase, its tags, its date and
+    how it cites its source - never the quote. `es` is what the reader narrowed
+    to; `full_es` is every entry of the report about this model, which is what
+    a paraphrase was written from. Shared by `feed` and `recent`."""
+    first = es[0]
+    # LISTED EVEN WHEN NOT SHOWN (rule 4). If the terms ever stop the feed
+    # drawing on a withheld source, its reports stay in the list - they are
+    # in the count - and say why they carry no text, never just vanish.
+    hidden = publication.feed_hides(first["source"])
+    found = None if hidden else paraphrases.get(doc_id)
+    current = found is not None and found[1] == excerpts_digest(full_es)
+    # ONE TAG PER NAME AS THE READER SEES IT. Two slugs, or two sections,
+    # filed under one heading read as the same word twice on the item
+    # (seen on the first live render, 2026-10-21). The first keeps its link.
+    # (A per-tag polarity list was sent too, and nothing read it - removed
+    # 2026-10-23 under rule 9; the item's own `polarity` is what shows.)
+    tags = {}
+    for e in es:
+        name = e["name"] or e["slug"]
+        tags.setdefault(name.strip().lower(),
+                        {"section": e["section"], "slug": e["slug"], "name": name})
+    return {
+        "id": doc_id,
+        "posted_at": _iso(first["posted_at"]),
+        "polarity": report_polarity(es),
+        "tags": list(tags.values()),
+        # None when not written yet, or written from different excerpts:
+        # the page says "not paraphrased yet" and the source is still there.
+        "paraphrase": found[0] if current else None,
+        "source": (
+            {"kind": "withheld"} if hidden else cite_source(first, embeds.get(doc_id))
+        ),
+    }
+
+
+def recent(conn, *, page: int = 1, per_page: int, prompt_version: str) -> dict:
+    """THE NEWEST REPORTS ACROSS EVERY SEATED MODEL (feat/models-pages,
+    2026-11-30, anooj: /evidence becomes one stream rather than a model grid).
+
+    The same report, by the same rules as one model's feed: seated models only,
+    declined entries and the sources a public total leaves out excluded, our
+    paraphrase only while its digest is current, the source cited by
+    `cite_source` - never a quote. One item is one report ABOUT ONE MODEL: a
+    post about two models is two items, each with that model's own tags and
+    paraphrase, as each model's feed lists it.
+
+    NEWEST POSTED FIRST, AND A REPORT WITH NO DATE IS NOT IN THE STREAM - it
+    has no place in an order by date. It is counted (`undated`) so the page
+    says how many and where they are (each model's own feed lists them last),
+    never silently missing (rule 6)."""
+    if page < 1:
+        raise ValueError("page starts at 1")
+    seated = sorted(seated_keys(conn))
+    hidden = list(publication.hidden_from_counts())
+    pairs = (
+        "FROM board_entry be "
+        "JOIN document d ON d.id = be.document_id "
+        "JOIN model_version mv ON be.model_version_id IN (mv.id, mv.canonical_id) "
+        "WHERE be.model_version_id = ANY(%s::text[]) "
+        "  AND be.ruling IS DISTINCT FROM 'declined' "
+        "  AND (d.source IS NULL OR NOT (d.source = ANY(%s::text[])))"
+    )
+    dated, undated, models = conn.execute(
+        "SELECT count(DISTINCT (mv.id, be.document_id)) FILTER (WHERE d.created_at IS NOT NULL), "
+        "       count(DISTINCT (mv.id, be.document_id)) FILTER (WHERE d.created_at IS NULL), "
+        "       count(DISTINCT mv.id) " + pairs,
+        (seated, hidden),
+    ).fetchone()
+    rows = conn.execute(
+        "SELECT mv.id, be.document_id, max(d.created_at) AS at " + pairs +
+        " AND d.created_at IS NOT NULL "
+        "GROUP BY mv.id, be.document_id ORDER BY at DESC, be.document_id, mv.id "
+        "LIMIT %s OFFSET %s",
+        (seated, hidden, per_page, (page - 1) * per_page),
+    ).fetchall()
+
+    by_model: dict[str, list[str]] = {}
+    for key, doc_id, _ in rows:
+        by_model.setdefault(key, []).append(doc_id)
+    built: dict[tuple[str, str], dict] = {}
+    for key, doc_ids in by_model.items():
+        model = resolve_model(conn, key)
+        reports = by_report(model_entries(conn, model, doc_ids))
+        paraphrases = {
+            d: (text, digest, at)
+            for d, text, digest, at in conn.execute(
+                "SELECT document_id, text, excerpts_digest, generated_at FROM feed_paraphrase "
+                "WHERE model_version_id = %s AND prompt_version = %s AND document_id = ANY(%s)",
+                (model["key"], prompt_version, doc_ids),
+            ).fetchall()
+        }
+        embeds = {
+            d: {"outcome": o, "url": u}
+            for d, o, u in conn.execute(
+                "SELECT document_id, outcome, url FROM feed_embed WHERE document_id = ANY(%s)",
+                (doc_ids,),
+            ).fetchall()
+        }
+        for d in doc_ids:
+            es = reports.get(d)
+            if es:
+                built[(key, d)] = {**_item(d, es, es, paraphrases, embeds), "model": model}
+    return {
+        "items": [built[(k, d)] for k, d, _ in rows if (k, d) in built],
+        # RULE 7: what the stream is drawn from, beside it.
+        "dated": dated,
+        "undated": undated,
+        "models": models,
+        "page": {"page": page, "per_page": per_page, "pages": max(1, -(-dated // per_page))},
+    }
+
+
 def feed(
     conn,
     model_id: str,
@@ -397,39 +519,7 @@ def feed(
             ).fetchall()
         }
 
-    items = []
-    for doc_id, es in shown:
-        first = es[0]
-        # LISTED EVEN WHEN NOT SHOWN (rule 4). If the terms ever stop the feed
-        # drawing on a withheld source, its reports stay in the list - they are
-        # in the count - and say why they carry no text, never just vanish.
-        hidden = publication.feed_hides(first["source"])
-        found = None if hidden else paraphrases.get(doc_id)
-        current = found is not None and found[1] == excerpts_digest(full.get(doc_id, es))
-        # ONE TAG PER NAME AS THE READER SEES IT. Two slugs, or two sections,
-        # filed under one heading read as the same word twice on the item
-        # (seen on the first live render, 2026-10-21). The first keeps its link.
-        # (A per-tag polarity list was sent too, and nothing read it - removed
-        # 2026-10-23 under rule 9; the item's own `polarity` is what shows.)
-        tags = {}
-        for e in es:
-            name = e["name"] or e["slug"]
-            tags.setdefault(name.strip().lower(),
-                            {"section": e["section"], "slug": e["slug"], "name": name})
-        items.append(
-            {
-                "id": doc_id,
-                "posted_at": _iso(first["posted_at"]),
-                "polarity": report_polarity(es),
-                "tags": list(tags.values()),
-                # None when not written yet, or written from different excerpts:
-                # the page says "not paraphrased yet" and the source is still there.
-                "paraphrase": found[0] if current else None,
-                "source": (
-                    {"kind": "withheld"} if hidden else cite_source(first, embeds.get(doc_id))
-                ),
-            }
-        )
+    items = [_item(doc_id, es, full.get(doc_id, es), paraphrases, embeds) for doc_id, es in shown]
 
     paraphrased = 0
     if reports:

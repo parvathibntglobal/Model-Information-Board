@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { evidenceFeed, evidenceSummary, feedModels, modelCatalog } from '../api'
+import { evidenceFeed, evidenceRecent, evidenceSummary, feedModels, modelCatalog } from '../api'
 import { evidencePath, modelPagePath } from '../catalog/format'
 import { PolarityChip, Posted, Report, SourceLine } from '../evidence/parts'
 import { useHead } from '../seo/head'
 import { evidenceHead } from '../seo/pages'
 import '../styles/evidence.css'
+import '../styles/models-pages.css'
 import { useFollowed } from '../follow/follow'
 
 /**
@@ -33,6 +34,73 @@ const POLARITIES = ['positive', 'negative', 'neutral']
 const REFRESH_MS = 5 * 60 * 1000
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/**
+ * THE STREAM (feat/models-pages, 2026-11-30, anooj: "repurpose" /evidence as
+ * one stream of the newest reports across every model, beside the list of
+ * models). The same items as each model's own feed (judge/feed/items.py
+ * `recent`), each under the model it is about. A report with no recorded date
+ * has no place in a newest-first stream: the page counts those and says each
+ * model's own feed lists them (rule 6).
+ */
+function Stream() {
+  const [state, setState] = useState({ d: null, items: [], page: 1, err: null, loading: true })
+  const seen = useRef(new Set())
+  const keyOf = (it) => `${it.model.key}:${it.id}`
+  useEffect(() => {
+    let alive = true
+    evidenceRecent()
+      .then((d) => {
+        if (!alive) return
+        seen.current = new Set(d.items.map(keyOf))
+        setState({ d, items: d.items, page: 1, err: null, loading: false })
+      })
+      .catch((e) => alive && setState({ d: null, items: [], page: 1, err: e.message || 'The newest reports could not be read.', loading: false }))
+    return () => { alive = false }
+  }, [])
+  const more = () => {
+    const next = state.page + 1
+    setState((s) => ({ ...s, loading: true }))
+    evidenceRecent(next)
+      .then((d) => setState((s) => {
+        const add = d.items.filter((x) => !seen.current.has(keyOf(x)))
+        add.forEach((x) => seen.current.add(keyOf(x)))
+        return { ...s, items: [...s.items, ...add], page: next, loading: false }
+      }))
+      .catch((e) => setState((s) => ({ ...s, loading: false, err: e.message || 'The next page could not be read.' })))
+  }
+  if (state.err && !state.d) return <p className="ev-dim">{state.err}</p>
+  if (!state.d) return <div className="skel" style={{ height: 420 }} />
+  const { d } = state
+  return (
+    <section className="stack stack-2" aria-labelledby="ev-stream-h">
+      <div className="mx-tablebar">
+        <h2 id="ev-stream-h" className="mx-count">Newest reports</h2>
+        <span className="mx-dim">
+          {plural(d.dated, 'dated report')} about {plural(d.models, 'model')}, newest posted first
+          {d.undated > 0 ? ` · ${d.undated} with no recorded date are listed last on each model's own feed` : ''}
+        </span>
+      </div>
+      {state.items.length ? (
+        <div className="ev-list">
+          {state.items.map((it) => (
+            <div key={keyOf(it)} className="ev-stream-item">
+              <Link to={evidencePath(it.model.canonical || it.model.key)} className="ev-stream-model">{it.model.label}</Link>
+              <Report item={it} id={`r-${it.model.key}-${it.id}`} />
+            </div>
+          ))}
+        </div>
+      ) : <p className="ev-dim">No dated report yet.</p>}
+      {state.err && <p className="ev-dim">{state.err}</p>}
+      {state.page < d.page.pages && (
+        <button type="button" className="btn btn-ghost" style={{ alignSelf: 'center' }} disabled={state.loading} onClick={more}>
+          {state.loading ? 'Loading…' : 'Load more'}
+        </button>
+      )}
+      <p className="ev-note">Showing {state.items.length} of {plural(d.dated, 'dated report')}.</p>
+    </section>
+  )
+}
 
 // THE SEATED MODELS ONLY (2026-10-23): every model with reports has its
 // paraphrases stored, and the feed shows the ones the models page lists
@@ -303,23 +371,36 @@ export default function Evidence() {
   }
 
   return (
+    <div className="mx">
+      {/* THE MODELS PAGES' MASTHEAD (feat/models-pages, 2026-11-30). */}
+      <header className="mx-mast">
+        <div className="shell mx-mast-row">
+          <nav className="mx-trail" aria-label="Breadcrumb">
+            <Link to="/ai-models">Models</Link> / {id ? <><Link to="/evidence">Evidence</Link> / </> : null}
+          </nav>
+          <h1 className="mx-name">
+            {id ? (model ? model.label : base ? id : '…') : 'The reports behind every count'}
+          </h1>
+          <span className="mx-mast-meta">our own words, checked in code · newest first · every report with its source</span>
+          <p className="mx-lede">
+            {id
+              ? 'Every report behind this model’s counts, in our own words, newest first, with its source below it.'
+              : 'The newest reports engineers wrote about every model on the board, each in our own words with its source - and every model’s own feed beside them.'}
+            {id && model && <>{' '}<Link to={modelPagePath(model.canonical || id)}>Price, specs and counts for this model →</Link></>}
+          </p>
+        </div>
+      </header>
     <div className="shell section-tight stack stack-4">
-      <div className="stack stack-1">
-        <span className="go-badge go-models page-tag" style={{ alignSelf: 'flex-start' }}>Evidence feed</span>
-        <h1 style={{ fontSize: 'var(--fs-display)' }}>
-          {id ? (model ? model.label : base ? id : '…') : 'The reports behind every count'}
-        </h1>
-        <p className="muted" style={{ maxWidth: '72ch', margin: 0 }}>
-          {id
-            ? 'Every report behind this model’s counts, in our own words, newest first, with its source below it.'
-            : 'Pick a model to read every report behind its counts: each one in our own words, newest first, with its source.'}
-        </p>
-        {id && model && (
-          <Link to={modelPagePath(model.canonical || id)} className="ev-modellink">Price, specs and counts for this model →</Link>
-        )}
-      </div>
 
-      {!id ? <Picker /> : (
+      {!id ? (
+        <div className="ev-split">
+          <Stream />
+          <aside className="ev-side" aria-label="Every model's feed">
+            <h2 className="mx-count">By model</h2>
+            <Picker />
+          </aside>
+        </div>
+      ) : (
         <>
           {base && base.err ? <p className="ev-dim">{base.notFound ? 'There is no model at this address.' : base.err}</p> : (
             <>
@@ -362,6 +443,7 @@ export default function Evidence() {
           )}
         </>
       )}
+    </div>
     </div>
   )
 }
