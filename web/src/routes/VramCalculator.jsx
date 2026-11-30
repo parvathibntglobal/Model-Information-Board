@@ -72,7 +72,9 @@ export default function VramCalculator() {
   const [data, setData] = useState(null)
   const [err, setErr] = useState(null)
   const [sp, setSp] = useSearchParams()
-  const [q, setQ] = useState('')
+  // `?find=` starts the search filled in (2026-11-30): a model page links here
+  // with its own name, so the reader lands on that model's rows.
+  const [q, setQ] = useState(() => sp.get('find') || '')
 
   useEffect(() => {
     let alive = true

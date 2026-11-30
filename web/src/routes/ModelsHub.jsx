@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { approvedUpdates, assistantsPage, benchmarkAxes, evidenceFeed, feedModels, fmtPrice, fmtTokens, modelCatalog, modelPath, modelsHubJobs } from '../api'
-import { evidencePath, modelPagePath } from '../catalog/format'
+import { approvedUpdates, assistantsPage, benchmarkAxes, fmtPrice, fmtTokens, modelCatalog, modelPath, modelsHubJobs } from '../api'
+import { modelPagePath } from '../catalog/format'
 import { comparePath } from '../compare/path'
-import { Report as FeedReport } from '../evidence/parts'
-import '../styles/evidence.css'
+import EvidencePreview from '../models/EvidencePreview'
 import { Sides } from '../news/stories'
 import { useHead } from '../seo/head'
 import { modelsHub } from '../seo/pages'
@@ -174,73 +173,6 @@ function Scatter({ axes, catalog, minValues }) {
   )
 }
 
-/** THE EVIDENCE FEED, IN THE HUB (2026-11-30, anooj): the reports behind the
- *  counts, for the most reported models the feed shows - our checked
- *  paraphrase of each, the extractor's polarity, its tags, and its source
- *  (Reddit and X only as their own embeds: evidence/parts.jsx SourceLine).
- *  The same feed as /evidence, newest first, cut to `feed_items`. */
-function EvidenceFeed({ catalog, rules }) {
-  const [seated, setSeated] = useState(null)
-  const [model, setModel] = useState(null)
-  const [polarity, setPolarity] = useState('')
-  const [feed, setFeed] = useState(null)
-  const [error, setError] = useState(null)
-  useEffect(() => {
-    let live = true
-    feedModels().then((d) => { if (live) setSeated(new Set(d.ids || [])) }).catch((e) => { if (live) setError(e) })
-    return () => { live = false }
-  }, [])
-  const offered = useMemo(() => (seated ? (catalog?.models || []).filter((m) => seated.has(m.id) && m.voices > 0)
-    .sort((a, b) => b.voices - a.voices).slice(0, rules.feed_models_max) : []), [catalog, seated, rules])
-  const chosen = offered.find((m) => m.id === model) || offered[0]
-  useEffect(() => {
-    if (!chosen) return undefined
-    let live = true
-    setFeed(null)
-    evidenceFeed(chosen.id, { polarity: polarity || undefined })
-      .then((d) => { if (live) setFeed(d) }).catch((e) => { if (live) setError(e) })
-    return () => { live = false }
-  }, [chosen?.id, polarity])
-  // A PREVIEW SHOWS WHAT IT CAN SHOW WHOLE: a report with our paraphrase and a
-  // source this page may show. The rest are counted here and listed in full on
-  // /evidence, never dropped from it (rule 4).
-  const whole = (feed?.items || []).filter((it) => it.paraphrase && it.source?.kind !== 'withheld')
-  if (error) return <p className="nx-quiet">The evidence feed couldn&apos;t be loaded just now.</p>
-  if (!seated) return <div className="nx-loading">Loading the evidence feed…</div>
-  if (!chosen) return <p className="nx-quiet">No model in this view has reports in the feed yet.</p>
-  const byPol = feed?.counts?.reports_by_polarity
-  return (
-    <div className="mh-feed">
-      <div className="mh-jobtabs" role="tablist" aria-label="Model">
-        {offered.map((m) => (
-          <button key={m.id} type="button" role="tab" aria-selected={m.id === chosen.id} onClick={() => setModel(m.id)}>
-            {nameOf(m)} <span className="nx-dim">{m.voices}</span>
-          </button>
-        ))}
-      </div>
-      <div className="mh-feed-bar">
-        {[['', 'All'], ['positive', 'Working'], ['negative', 'Problems']].map(([k, l]) => (
-          <button key={k || 'all'} type="button" className={`chip${polarity === k ? ' chip-on' : ''}`} onClick={() => setPolarity(k)}>
-            {l}{byPol && k && <span className="x"> {k === 'positive' ? byPol.positive : byPol.negative}</span>}
-          </button>
-        ))}
-        {feed && (
-          <span className="nx-dim mh-count">
-            {feed.matching} reports on {nameOf(chosen)}; the newest {Math.min(rules.feed_items, whole.length)} with our paraphrase and a source shown here
-            {feed.paraphrased < feed.matching && ` · ${feed.matching - feed.paraphrased} not paraphrased yet, listed in the full feed`}
-          </span>
-        )}
-      </div>
-      {!feed ? <div className="nx-loading">Loading reports…</div> : (
-        <div className="mh-feed-grid">
-          {whole.slice(0, rules.feed_items).map((it) => <FeedReport key={it.id} item={it} />)}
-        </div>
-      )}
-      <Link className="mh-more" to={evidencePath(chosen.id, { polarity: polarity || undefined })}>Every report on {nameOf(chosen)} →</Link>
-    </div>
-  )
-}
-
 export default function ModelsHub() {
   useHead(modelsHub())
   const { catalog, jobs, axes, updates, assistants, errors } = useAll()
@@ -359,7 +291,8 @@ export default function ModelsHub() {
 
           <section className="shell mh-band" aria-labelledby="mh-feed-h">
             <h2 id="mh-feed-h" className="nx-rule"><span>Evidence feed</span><em>the reports behind the counts, newest first</em></h2>
-            {!rules ? <div className="nx-loading">Loading…</div> : <EvidenceFeed catalog={catalog} rules={rules} />}
+            {!rules ? <div className="nx-loading">Loading…</div>
+              : <EvidencePreview models={catalog.models} limit={rules.feed_items} chipsMax={rules.feed_models_max} />}
           </section>
 
           <div className="shell mh-two">

@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { modelCatalogEntry, reportsPage } from '../api'
+import { evidenceFeed, localModels, modelCatalog, modelCatalogEntry, modelsHubJobs, reportsPage } from '../api'
+import EvidencePreview from '../models/EvidencePreview'
+import ModelBenchmarks, { useModelBenchmarks } from '../models/ModelBenchmarks'
+import { Sides } from '../news/stories'
+import '../styles/news-stories.css'
+import '../styles/models-hub.css'
+import '../styles/model-page.css'
 import Freshness from '../components/Freshness'
 import NotFound from '../components/NotFound'
 import { useHead } from '../seo/head'
@@ -222,11 +228,6 @@ function Lifecycle({ m }) {
 }
 
 /**
- * THE SHORT ANSWER (2026-10-22, approved draft): "<model> pricing", the price
- * and context as listed, and how many engineers reported on it - each part
- * only where the catalogue has it (rule 6: nothing guessed).
- */
-/**
  * A FALLBACK PRICE IN ITS OWN UNIT (#602): LiteLLM's community list, for a
  * model OpenRouter does not price. Never shown as "per 1M tokens" and never
  * as the maker's price - the source, the host and the date read beside it.
@@ -254,26 +255,74 @@ function UnitPrice({ up, reason }) {
   )
 }
 
-function shortAnswer(m) {
-  const price = m.price_state === 'free' ? 'free, as OpenRouter lists it'
-    : m.price_state === 'priced' && m.price_in != null && m.price_out != null
-      ? `${fmtUsd(m.price_in)} per million input tokens and ${fmtUsd(m.price_out)} output`
-      : 'no per-token price published'
-  const ctx = m.context ? `, ${fmtCtx(m.context)} context window` : ''
-  const said = m.voices > 0
-    ? ` ${m.voices} ${m.voices === 1 ? 'engineer has' : 'engineers have'} reported on it, in ${m.reports} ${m.reports === 1 ? 'post' : 'posts'}.`
-    : ' No engineer reports on it yet.'
-  return `${m.name} pricing: ${price}${ctx}.${said}`
+/* ── THE REDRAFT (2026-11-30, anooj; feat/data-representation) ─────────────────
+ * Arranged the way Artificial Analysis arranges one model, within our rules:
+ * a header, four tiles, a verdict built by code from counts and measured
+ * values, a section nav, then the sections. Every "#n of N" is a position on a
+ * MEASURED value (price, context) or a count (people) among the catalogue's
+ * models of the same type - never a position from a score (rule 3). */
+
+const SECTIONS = [
+  ['reports', 'Reports'], ['evidence', 'Evidence'], ['benchmarks', 'Benchmarks'],
+  ['price', 'Price & specs'], ['lifecycle', 'Lifecycle'], ['cost', 'Your cost'], ['local', 'Run locally'], ['more', 'More'],
+]
+
+/** 1 + how many of `others` are strictly better: a tie shares the place. */
+function place(others, value, better) {
+  if (value == null) return null
+  const vals = others.filter((v) => v != null)
+  return { n: 1 + vals.filter((v) => (better === 'lower' ? v < value : v > value)).length, of: vals.length }
+}
+
+function Tile({ href, title, big, sub, pos, posWhat }) {
+  return (
+    <a className="mpx-tile" href={href}>
+      <span className="mpx-tile-h">{title}</span>
+      <b className="mpx-tile-big">{big}</b>
+      {pos && <span className="mpx-tile-pos">#{pos.n} of {pos.of} {posWhat}</span>}
+      {sub && <span className="mpx-tile-sub">{sub}</span>}
+    </a>
+  )
+}
+
+/** The verdict: one sentence per fact, each from a count or a measured value,
+ *  and each only where the catalogue has it (rule 6: nothing guessed). */
+function verdict(m, ctx) {
+  const out = []
+  if (m.voices > 0) {
+    const s = ctx.split
+    out.push(`${m.voices} ${m.voices === 1 ? 'person has' : 'people have'} reported on ${m.name} in ${m.reports} ${m.reports === 1 ? 'post' : 'posts'}`
+      + (s ? `: ${s.positive} reports of it working, ${s.negative} of problems and ${s.neutral} neutral.` : '.'))
+  } else {
+    out.push(`No engineer has reported on ${m.name} yet; that is an absence of reports, not a verdict.`)
+  }
+  if (m.price_state === 'free') out.push('OpenRouter lists it free.')
+  else if (m.price_out > 0 && ctx.pricedOf) {
+    out.push(`Its output price, ${fmtUsd(m.price_out)} per million tokens, is lower than ${ctx.cheaperThan} of the ${ctx.pricedOf} other priced ${ctx.typeName} models.`)
+  } else if (m.price_state === 'not_published') out.push('OpenRouter publishes no per-token price for it.')
+  if (m.context && ctx.ctxOf) out.push(`It takes ${fmtCtx(m.context)} tokens per request, more than ${ctx.smallerThan} of ${ctx.ctxOf}.`)
+  if (ctx.benchCount) out.push(`${ctx.benchCount} benchmark${ctx.benchCount === 1 ? ' lists' : 's list'} a public value for it.`)
+  return out.join(' ')
 }
 
 export default function ModelPage({ id }) {
   const [state, setState] = useState({ m: null, err: null, absent: false })
+  const [catalog, setCatalog] = useState(null)
+  const [split, setSplit] = useState(null)
+  const [local, setLocal] = useState(null)
+  const [hubRules, setHubRules] = useState(null)
+  const bench = useModelBenchmarks(id)
   useEffect(() => {
     let alive = true
     setState({ m: null, err: null })
     modelCatalogEntry(id)
       .then((m) => alive && setState({ m, err: null }))
       .catch((e) => alive && setState({ m: null, err: e.message || 'This model could not be read.', absent: e.status === 404 }))
+    modelCatalog().then((c) => alive && setCatalog(c)).catch(() => alive && setCatalog({ models: [] }))
+    // The working / problems split, in reports, as the evidence feed counts it.
+    evidenceFeed(id).then((d) => alive && setSplit(d?.counts?.reports_by_polarity || null)).catch(() => alive && setSplit(null))
+    localModels().then((d) => alive && setLocal((d.models || []).find((x) => x.openrouter === id) || null)).catch(() => alive && setLocal(null))
+    modelsHubJobs().then((j) => alive && setHubRules(j.rules)).catch(() => alive && setHubRules(null))
     return () => { alive = false }
   }, [id])
   const m = state.m
@@ -292,84 +341,172 @@ export default function ModelPage({ id }) {
   }
   if (!m) return <div className="shell section-tight"><div className="skel" style={{ height: 320 }} /></div>
 
+  const type = m.types[0]
+  const peers = (catalog?.models || []).filter((x) => x.id !== m.id && (x.types || []).includes(type))
+  const priced = peers.filter((x) => x.price_out > 0)
+  const withCtx = peers.filter((x) => x.context && x.price_out != null)
+  const voiced = peers.filter((x) => x.voices > 0)
+  const posPrice = m.price_out > 0 ? place(priced.map((x) => x.price_out), m.price_out, 'lower') : null
+  const posCtx = m.context ? place(withCtx.map((x) => x.context), m.context, 'higher') : null
+  const posVoices = m.voices > 0 ? place(voiced.map((x) => x.voices), m.voices, 'higher') : null
+  const benchValues = bench.model?.series?.[0]?.values || []
+  const benchCount = new Set(benchValues.map((v) => v.benchmark)).size
+  const ctx = {
+    split, typeName: (typeLabel(type) || type).toLowerCase(), benchCount,
+    pricedOf: priced.length, cheaperThan: priced.filter((x) => x.price_out > m.price_out).length,
+    ctxOf: withCtx.length, smallerThan: withCtx.filter((x) => x.context < m.context).length,
+  }
+  const more = (catalog?.models || []).filter((x) => x.provider === m.provider && x.id !== m.id)
+    .sort((a, b) => b.voices - a.voices || (b.listed_at || '').localeCompare(a.listed_at || '')).slice(0, 6)
+  const topBench = benchValues.filter((v) => v.chart && v.percent != null).slice(0, 2)
+  const hasLocal = !!local
+
   return (
-    <div className="shell section-tight stack stack-4 mp2">
-      <div className="stack stack-1">
-        <p className="crumb"><Link to="/ai-models">Models</Link><i>/</i><Link to={`/ai-models?provider=${encodeURIComponent(m.provider)}`}>{m.provider_name}</Link></p>
-        <h1 style={{ fontSize: 'var(--fs-display)' }}>{m.name}</h1>
+    <div className="nx mpx">
+      <header className="nx-mast">
+        <div className="shell nx-mast-row">
+          <Link to="/ai-models" className="nx-name is-link">Models</Link>
+          <span className="nx-date"><Link to={`/ai-models?provider=${encodeURIComponent(m.provider)}`}>{m.provider_name}</Link></span>
+          <span className="nx-mast-meta">{m.id}{m.listed_at ? ` · listed ${fmtDate(m.listed_at)}` : ''}</span>
+        </div>
+      </header>
+
+      <div className="shell mpx-head">
+        <div className="mpx-title-row">
+          <h1 className="mpx-title">{m.name}</h1>
+          <div className="mp2-actions">
+            {m.in_registry && <FollowButton id={m.id} name={m.name} />}
+            {m.in_registry
+              ? <Link to={`/compare?ids=${encodeURIComponent(m.id)}`} className="btn btn-ghost">Compare with…</Link>
+              : <span className="mp2-na" title="Comparisons are of what engineers report, so they cover the models we collect reports for">Not comparable yet</span>}
+            <a href={m.source} target="_blank" rel="noreferrer" className="btn btn-quiet">On OpenRouter ↗</a>
+          </div>
+        </div>
         <div className="cat-badges">
           {m.types.map((t) => <span key={t} className={`cat-type t-${t}`}>{typeLabel(t)}</span>)}
-          {m.listed_at && <span className="cat-reads">Listed {fmtDate(m.listed_at)}</span>}
-          <span className="cat-id">{m.id}</span>
         </div>
-        <p className="mp2-answer" style={{ maxWidth: '78ch', margin: 0 }}>{shortAnswer(m)}</p>
-        {/* OUR WORDING of the listing (judge/model_about.py, prototype): OpenRouter cuts
-            most descriptions mid-sentence. Sent only once a person approved it
-            (#597 review); otherwise OpenRouter's own words, labelled as theirs. */}
+
+        <div className="mpx-tiles">
+          <Tile href="#reports" title="Engineer reports"
+                big={m.voices ? `${m.voices} people` : 'None yet'}
+                pos={posVoices} posWhat={`${ctx.typeName} models, by people reporting`}
+                sub={m.voices ? (split ? <Sides positive={split.positive} negative={split.negative} neutral={split.neutral} /> : `${m.reports} reports`) : 'An absence of reports, not a verdict'} />
+          <Tile href="#price" title="Output price / 1M"
+                big={m.price_state === 'free' ? 'Free' : m.price_out == null ? 'Not published' : fmtUsd(m.price_out)}
+                pos={posPrice} posWhat={`priced ${ctx.typeName} models, cheapest first`}
+                sub={m.price_in != null && m.price_state === 'priced' ? `Input ${fmtUsd(m.price_in)}${m.price_cached_read != null ? ` · cached ${fmtUsd(m.price_cached_read)}` : ''}` : null} />
+          <Tile href="#price" title="Context window"
+                big={m.context ? `${fmtCtx(m.context)} tokens` : 'Not stated'}
+                pos={posCtx} posWhat={`${ctx.typeName} models, largest first`}
+                sub={m.max_output_tokens ? `Longest answer ${fmtCtx(m.max_output_tokens)} tokens` : null} />
+          <Tile href="#benchmarks" title="Benchmarks"
+                big={bench.model === undefined ? '…' : benchCount ? `${benchCount} with a value` : 'None listed'}
+                sub={topBench.length ? topBench.map((v) => `${v.label} ${v.display}`).join(' · ') : null} />
+        </div>
+
+        <p className="mpx-verdict">{verdict(m, ctx)}</p>
         {m.about ? (
-          <div className="mp2-about">
-            <p className="muted" style={{ maxWidth: '78ch', margin: 0 }}>{m.about.text}</p>
-            <span className="mp2-about-by">
-              Our wording of the <a href={m.source} target="_blank" rel="noopener noreferrer">OpenRouter listing</a>, checked against it and approved by a person
-            </span>
-          </div>
+          <p className="mpx-about">{m.about.text} <span className="mp2-about-by">Our wording of the <a href={m.source} target="_blank" rel="noopener noreferrer">OpenRouter listing</a>, checked against it and approved by a person</span></p>
         ) : m.description && (
-          <p className="muted" style={{ maxWidth: '78ch', margin: 0 }}>
-            {m.description} <span className="mp2-about-by">(the <a href={m.source} target="_blank" rel="noopener noreferrer">OpenRouter listing</a>, as written)</span>
-          </p>
+          <p className="mpx-about">{m.description} <span className="mp2-about-by">(the <a href={m.source} target="_blank" rel="noopener noreferrer">OpenRouter listing</a>, as written)</span></p>
         )}
         <Freshness modelIds={[m.id]} style={{ margin: 0 }} />
-        <div className="mp2-actions">
-          {m.in_registry && <FollowButton id={m.id} name={m.name} />}
-          {m.in_registry
-            ? <Link to={`/compare?ids=${encodeURIComponent(m.id)}`} className="btn btn-ghost">Compare with…</Link>
-            : <span className="mp2-na" title="Comparisons are of what engineers report, so they cover the models we collect reports for">Not comparable yet</span>}
-          <a href={m.source} target="_blank" rel="noreferrer" className="btn btn-quiet">On OpenRouter ↗</a>
+      </div>
+
+      <nav className="mpx-nav" aria-label="On this page">
+        <div className="shell">
+          {SECTIONS.filter(([k]) => k !== 'local' || hasLocal).map(([k, l]) => <a key={k} href={`#${k}`}>{l}</a>)}
         </div>
-      </div>
+      </nav>
 
-      <div className="mp2-grid">
-        <section className="card stack stack-2">
-          <h2 className="mp2-h">Price</h2>
-          {m.price_state === 'not_published' ? (
-            <>
-              <p className="mp2-na">OpenRouter publishes no per-token price for this model{m.type_price || m.unit_price ? '' : ', and none we can show'}.</p>
-              <UnitPrice up={m.unit_price} reason={m.unit_price_reason} />
-            </>
-          ) : (
-            <dl className="mp2-dl">
-              <div><dt>Input / 1M tokens</dt><dd>{m.price_state === 'free' ? 'Free' : m.price_in == null ? '—' : fmtUsd(m.price_in)}</dd></div>
-              <div><dt>Output / 1M tokens</dt><dd>{m.price_state === 'free' ? 'Free' : m.price_out == null ? '—' : fmtUsd(m.price_out)}</dd></div>
-              <div><dt>Cached input / 1M</dt><dd>{m.price_cached_read == null ? <span className="mp2-na">Not published</span> : fmtUsd(m.price_cached_read)}</dd></div>
-            </dl>
-          )}
-          {m.type_price && <dl className="mp2-dl"><div><dt>{m.type_price.label} / 1M</dt><dd>{fmtUsd(m.type_price.usd_per_million)}</dd></div></dl>}
-          <p className="mp2-note">OpenRouter's list prices; a provider's own price can differ.</p>
+      <div className="shell mpx-body">
+        <section id="reports" className="mpx-sec">
+          {/* No heading of its own: Voices, the pulse and the launch verdict each carry theirs. */}
+          <Voices m={m} />
+          {m.in_registry && <ModelPulse id={m.id} />}
+          {m.in_registry && <LaunchVerdict id={m.id} />}
         </section>
 
-        <section className="card stack stack-2">
-          <h2 className="mp2-h">Specs</h2>
-          <dl className="mp2-dl">
-            <div><dt>Context window</dt><dd>{m.context ? fmtCtx(m.context) : <span className="mp2-na">Not stated</span>}</dd></div>
-            <div><dt>Longest answer</dt><dd>{m.max_output_tokens ? `${fmtCtx(m.max_output_tokens)} tokens` : <span className="mp2-na">Not stated</span>}</dd></div>
-            <div><dt>Reads</dt><dd>{m.inputs.join(', ') || '—'}</dd></div>
-            <div><dt>Writes</dt><dd>{m.outputs.join(', ') || '—'}</dd></div>
-            {FEATURES.map(([k, label]) => <div key={k}><dt>{label}</dt><dd><Feature v={m.features[k]} /></dd></div>)}
-          </dl>
-          <p className="mp2-note">"Not stated" means OpenRouter does not say - not that the model lacks it.</p>
+        <section id="evidence" className="mpx-sec">
+          <h2 className="nx-rule"><span>Evidence feed</span><em>the reports behind the counts, newest first</em></h2>
+          <EvidencePreview fixed={m} limit={hubRules?.feed_items || 6} />
         </section>
+
+        <section id="benchmarks" className="mpx-sec">
+          <h2 className="nx-rule"><span>Benchmarks</span><em>as each source publishes them</em></h2>
+          <ModelBenchmarks model={bench.model} error={bench.error} id={m.id} />
+        </section>
+
+        <section id="price" className="mpx-sec">
+          {/* The short answer's "<model> pricing" (2026-10-22) lives on as this
+              heading: the keyword in the content, not a sentence for it. */}
+          <h2 className="nx-rule"><span>{m.name} pricing and specs</span></h2>
+          <div className="mp2-grid">
+            <div className="stack stack-2">
+              <h3 className="nx-day-h">Price</h3>
+              {m.price_state === 'not_published' ? (
+                <>
+                  <p className="mp2-na">OpenRouter publishes no per-token price for this model{m.type_price || m.unit_price ? '' : ', and none we can show'}.</p>
+                  <UnitPrice up={m.unit_price} reason={m.unit_price_reason} />
+                </>
+              ) : (
+                <dl className="mp2-dl">
+                  <div><dt>Input / 1M tokens</dt><dd>{m.price_state === 'free' ? 'Free' : m.price_in == null ? '—' : fmtUsd(m.price_in)}</dd></div>
+                  <div><dt>Output / 1M tokens</dt><dd>{m.price_state === 'free' ? 'Free' : m.price_out == null ? '—' : fmtUsd(m.price_out)}</dd></div>
+                  <div><dt>Cached input / 1M</dt><dd>{m.price_cached_read == null ? <span className="mp2-na">Not published</span> : fmtUsd(m.price_cached_read)}</dd></div>
+                </dl>
+              )}
+              {m.type_price && <dl className="mp2-dl"><div><dt>{m.type_price.label} / 1M</dt><dd>{fmtUsd(m.type_price.usd_per_million)}</dd></div></dl>}
+              <p className="mp2-note">OpenRouter&apos;s list prices; a provider&apos;s own price can differ.</p>
+            </div>
+            <div className="stack stack-2">
+              <h3 className="nx-day-h">Specs</h3>
+              <dl className="mp2-dl">
+                <div><dt>Context window</dt><dd>{m.context ? fmtCtx(m.context) : <span className="mp2-na">Not stated</span>}</dd></div>
+                <div><dt>Longest answer</dt><dd>{m.max_output_tokens ? `${fmtCtx(m.max_output_tokens)} tokens` : <span className="mp2-na">Not stated</span>}</dd></div>
+                <div><dt>Reads</dt><dd>{m.inputs.join(', ') || '—'}</dd></div>
+                <div><dt>Writes</dt><dd>{m.outputs.join(', ') || '—'}</dd></div>
+                {FEATURES.map(([k, label]) => <div key={k}><dt>{label}</dt><dd><Feature v={m.features[k]} /></dd></div>)}
+              </dl>
+              <p className="mp2-note">&quot;Not stated&quot; means OpenRouter does not say - not that the model lacks it.</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="lifecycle" className="mpx-sec"><Lifecycle m={m} /></section>
+
+        <section id="cost" className="mpx-sec"><Workload m={m} /></section>
+
+        {hasLocal && (
+          <section id="local" className="mpx-sec">
+            <h2 className="nx-rule"><span>Run it locally</span><em>file sizes measured from {local.gguf_repo}</em></h2>
+            <ul className="mpx-quants">
+              {Object.entries(local.quants || {}).map(([q, v]) => (
+                <li key={q}><span>{q}</span><b>{(v.bytes / 1e9).toFixed(1)} GB</b></li>
+              ))}
+            </ul>
+            <p className="mp2-note">
+              The weights alone; the memory a run needs also grows with the context you give it.{' '}
+              <Link to={`/local-llm-vram-calculator?find=${encodeURIComponent(local.name)}`}>Check it against your hardware →</Link>
+            </p>
+          </section>
+        )}
+
+        {more.length > 0 && (
+          <section id="more" className="mpx-sec">
+            <h2 className="nx-rule"><span>More from {m.provider_name}</span><em>most reported first</em></h2>
+            <div className="mpx-more">
+              {more.map((x) => (
+                <Link key={x.id} to={modelPagePath(x.id)}>
+                  <b>{String(x.name).split(': ').slice(-1)[0]}</b>
+                  <span>{x.voices ? `${x.voices} people` : 'no reports yet'} · {x.price_out == null ? 'no rate' : x.price_out === 0 ? 'free' : `${fmtUsd(x.price_out)} out`} · {x.context ? fmtCtx(x.context) : '—'}</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
-
-      <Lifecycle m={m} />
-      {/* What no other page shows (2026-11-02, prototype): new since your last
-          look, and reports per week with the launch week marked. */}
-      {m.in_registry && <ModelPulse id={m.id} />}
-      {/* The launch verdict (2026-11-03, prototype): the listing's words beside
-          what engineers reported in each window after release. */}
-      {m.in_registry && <LaunchVerdict id={m.id} />}
-
-      <Workload m={m} />
-      <Voices m={m} />
     </div>
   )
 }
+

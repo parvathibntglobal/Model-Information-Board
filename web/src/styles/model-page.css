@@ -1,0 +1,66 @@
+/* ONE MODEL (/ai-models/<provider>/<model>), redrafted 2026-11-30: Artificial
+   Analysis's arrangement - header, four tiles, a verdict, a sticky section
+   nav, then the sections - on the News page's newspaper base. The sections
+   reuse the old page's parts (.mp2-*, catalog.css); their cards go flat here
+   so the page reads as one column of sections, not a stack of boxes.
+   Only tokens.css custom properties. */
+
+.mpx-head{display:grid;gap:var(--s3);padding-top:var(--s4)}
+.mpx-title-row{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:var(--s3)}
+.mpx-title{font-family:var(--nx-serif);font-size:44px;line-height:1.08;margin:0;max-width:24ch}
+
+/* Four tiles. */
+.mpx-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-top:2px solid var(--text);border-bottom:1px solid var(--border)}
+.mpx-tile{display:grid;gap:4px;align-content:start;padding:var(--s3) var(--s3) var(--s3) 0;text-decoration:none;color:inherit;border-right:1px solid var(--border-soft)}
+.mpx-tile+.mpx-tile{padding-left:var(--s3)}
+.mpx-tile:last-child{border-right:0}
+.mpx-tile:hover .mpx-tile-big{text-decoration:underline}
+.mpx-tile-h{font-size:var(--fs-xs);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}
+.mpx-tile-big{font-family:var(--nx-serif);font-size:26px;line-height:1.15}
+.mpx-tile-pos{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-2)}
+.mpx-tile-sub{font-size:var(--fs-xs);color:var(--text-3)}
+
+.mpx-verdict{font-family:var(--nx-serif);font-size:19px;line-height:1.55;margin:0;max-width:72ch}
+.mpx-about{font-size:var(--fs-sm);line-height:1.6;color:var(--text-2);margin:0;max-width:78ch}
+
+/* The section nav: sticky under the site's header. */
+.mpx-nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--border);margin-top:var(--s4)}
+.mpx-nav .shell{display:flex;gap:var(--s4);overflow-x:auto;padding-block:10px}
+.mpx-nav a{font-size:var(--fs-sm);color:var(--text-2);text-decoration:none;white-space:nowrap}
+.mpx-nav a:hover{color:var(--text);text-decoration:underline}
+
+.mpx-body{display:grid;gap:var(--s6);padding-top:var(--s5)}
+.mpx-sec{scroll-margin-top:56px;display:grid;gap:var(--s3)}
+
+/* The reused parts go flat: no card boxes, the section rule is the frame. */
+.mpx .mpx-sec .card{background:none;border:0;box-shadow:none;padding:0}
+.mpx .mpx-sec .mp2-h{font-size:var(--fs-xs);letter-spacing:.12em;text-transform:uppercase;font-weight:700;
+  margin:0;padding-bottom:6px;border-bottom:2px solid var(--text)}
+
+/* Benchmarks. */
+.mpx-bench-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:var(--s2) var(--s5)}
+.mpx-bench ul{list-style:none;margin:0;padding:0}
+.mpx-bench li{display:grid;grid-template-columns:minmax(110px,1.2fr) 1fr auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dotted var(--border-soft);font-size:var(--fs-sm)}
+.mpx-bench-bar{display:block;height:6px;background:var(--surface-3);border-radius:var(--r-pill);overflow:hidden}
+.mpx-bench-bar i{display:block;height:100%;background:var(--accent)}
+.mpx-bench-val{font-family:var(--font-mono);font-size:var(--fs-xs)}
+.mpx-bench-src{grid-column:1 / -1;font-size:var(--fs-xs);color:var(--text-3)}
+
+/* Run locally; more from the provider. */
+.mpx-quants{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--s2)}
+.mpx-quants li{display:grid;gap:2px;padding:var(--s2) var(--s3);border:1px solid var(--border);border-radius:var(--r-sm);font-size:var(--fs-sm)}
+.mpx-quants b{font-family:var(--font-mono)}
+.mpx-more{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s3)}
+.mpx-more a{display:grid;gap:4px;padding:var(--s3) 0;border-top:1px solid var(--border);text-decoration:none}
+.mpx-more b{font-family:var(--nx-serif);font-size:17px}
+.mpx-more span{font-size:var(--fs-xs);color:var(--text-3)}
+
+@media (max-width: 900px){
+  .mpx-tiles,.mpx-more{grid-template-columns:1fr 1fr}
+  .mpx-title{font-size:32px}
+}
+@media (max-width: 560px){
+  .mpx-tiles,.mpx-more{grid-template-columns:1fr}
+  .mpx-tile{border-right:0;border-bottom:1px solid var(--border-soft);padding-left:0}
+  .mpx-tile+.mpx-tile{padding-left:0}
+}
