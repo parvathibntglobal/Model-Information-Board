@@ -42,13 +42,24 @@ def cfg():
 
 
 def every_term(clean: str, terms: Terms, cfg) -> list[str]:
-    """`_found` before 2026-11-30: every term asked, in list order."""
+    """`_found` with no shortcut: every term asked, in list order. A phrase (iai-12)
+    is found in the words joined by single spaces, where a position's word index is
+    the number of spaces before it - a different route from rules.py's offsets."""
     found = [t for t in terms.domain_terms if has_term(clean, t)]
     if terms.ambiguous_terms:
         words = clean.split()
+        joined = " ".join(words)
         window = int(cfg.run["context_window_words"])
         for term, context in terms.ambiguous_terms.items():
             pat = term_pattern(term)
+            if re.search(r"\s", term.strip()):
+                for m in pat.finditer(joined):
+                    i, j = joined[:m.start()].count(" "), joined[:m.end() - 1].count(" ")
+                    span = " ".join(words[max(0, i - window): j + window + 1])
+                    if any(has_term(span, c) for c in context):
+                        found.append(term)
+                        break
+                continue
             for i, w in enumerate(words):
                 if pat.fullmatch(w.strip(".,;:!?()[]\"'")) and _near(words, i, context, window):
                     found.append(term)

@@ -56,7 +56,10 @@ version: 1
 # iai-11: four groups inside Finance - Tax & Accounting, CFO & Financial Planning,
 #        Insurance, Trading & Investing - each with its own terms and queries
 #        (2026-11-30, #695).
-pipeline_version: iai-11
+# iai-12: an ambiguous term of several words ("AI strategy") is matched as a phrase,
+#        with its context words around the whole phrase; until now the six in this
+#        file never matched (a #685 follow-up, 2026-11-30).
+pipeline_version: iai-12
 # WHAT EACH RULES VERSION CHANGED, one line each (#668, agreed by anooj 2026-11-25),
 # read by the AI in industries Info view so "Rules version iai-4" means something
 # on the page. Add a line whenever `pipeline_version` is bumped.
@@ -72,6 +75,7 @@ versions:
   iai-9: "2026-11-27: 479 more AI terms (289 to 768): AI techniques, tools, libraries, model families, benchmarks and datasets from public glossaries, each checked by hand; words with an everyday meaning (Cursor, transformer, inference) left out"
   iai-10: "2026-11-30: four more industries searched - Hospitality, Travel & Food; Film; Automotive; Sales & Customer Support - each without the keywords that are AI terms by themselves (hotel chatbot, voice cloning and the like), so general AI talk is not filed under them"
   iai-11: "2026-11-30: Finance gets four groups with searches of their own - Tax & Accounting, CFO & Financial Planning, Insurance, and Trading & Investing (algo and quant trading, backtesting, portfolio management, prediction markets)"
+  iai-12: "2026-11-30: the six ambiguous phrases (image generation, image upscaling, AI transformation, AI adoption, AI strategy, AI implementation) now count when one of their context words is near; before, a phrase listed as ambiguous never matched"
 
 run:
   # false refuses a harvest (scripts/run_industry_ai.py exits before any
@@ -2046,8 +2050,8 @@ domains:
     # terms and queries above stay as they were, so nothing Finance files today moves;
     # a group's terms may repeat a domain term, which files the post under the group
     # too. Trading is a group here, not a domain of its own (anooj, 2026-11-30).
-    # Ambiguous terms are single words (`rules._found` matches one word), so phrases
-    # are plain terms. X queries pair the keywords with an AI word, as Finance's do;
+    # Phrases are plain terms here; an ambiguous phrase has worked only since iai-12
+    # (2026-11-30). X queries pair the keywords with an AI word, as Finance's do;
     # the trading ones use ChatGPT/Claude/LLM/"AI agent" rather than the bare word,
     # because "hedge fund" + "AI" mostly finds people buying AI stocks.
     groups:
@@ -3041,9 +3045,9 @@ domains:
     # matching when the software sense is plain: a software supply chain, and a
     # root-cause analysis with a software word in the SAME sentence. "Incident response"
     # stays where it is, in Security & IT, its right home.
-    # NOT `ambiguous_terms`: that check compares ONE word at a time
-    # (rules._found), so a phrase there never matches at all (found 2026-11-26; six
-    # phrases elsewhere in this file have that problem and are reported, not changed).
+    # NOT `ambiguous_terms`: when this was decided (2026-11-26), an ambiguous phrase
+    # never matched at all. Phrases there work since iai-12; moving these two is not
+    # part of that change.
     exclude_phrases:
     - \b(software|open[- ]source|npm|pypi|dependency|dependencies|package|packages|code|cyber|digital)[- ]supply[- ]chains?\b
     - \bsupply[- ]chain (attacks?|compromises?|poisoning|security|vulnerabilit(y|ies))\b

@@ -12,6 +12,7 @@ pipeline.py, across items], filter, label. Every drop names its reason.
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import cache, lru_cache
@@ -431,16 +432,42 @@ def _found(clean: str, terms: Terms, cfg: Config,
         amb_first, amb_always = _terms_by_first_word(tuple(terms.ambiguous_terms))
         amb_asked = set(amb_always).union(*(amb_first[w] for w in present if w in amb_first))
         words = clean.split()
+        starts: list[int] | None = None
         window = int(cfg.run["context_window_words"])
         for term, context in terms.ambiguous_terms.items():
             if term not in amb_asked:
                 continue
             pat = term_pattern(term)
+            if _is_phrase(term):
+                # A PHRASE ("AI strategy") spans several words, so it is found in the
+                # text, not compared one word at a time; its context window counts from
+                # the phrase's first word back and its last word on (iai-12, a #685
+                # follow-up: until then the six phrases in the contract never matched).
+                if starts is None:
+                    starts = [m.start() for m in _TOKEN.finditer(clean)]
+                for m in pat.finditer(clean):
+                    i = bisect_right(starts, m.start()) - 1
+                    j = bisect_right(starts, m.end() - 1) - 1
+                    span = " ".join(words[max(0, i - window): j + window + 1])
+                    if any(has_term(span, c) for c in context):
+                        found.append(term)
+                        break
+                continue
             for i, w in enumerate(words):
                 if pat.fullmatch(w.strip(".,;:!?()[]\"'")) and _near(words, i, context, window):
                     found.append(term)
                     break
     return found
+
+
+#: A run of non-space characters: one of `str.split()`'s words, with its position.
+_TOKEN = re.compile(r"\S+")
+
+
+def _is_phrase(term: str) -> bool:
+    """An ambiguous term of more than one word ("AI adoption"). A one-word term,
+    hyphenated or not ("e-commerce"), keeps the one-word comparison."""
+    return bool(re.search(r"\s", term.strip()))
 
 
 def domain_match(text: str, domain: Domain, cfg: Config) -> dict | None:
