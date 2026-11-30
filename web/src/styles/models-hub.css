@@ -58,6 +58,13 @@
 .mh-asst li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dotted var(--border-soft);font-size:var(--fs-sm)}
 .mh-asst a{text-decoration:none}
 
+/* The evidence feed: the /evidence items (evidence.css), two to a row. */
+.mh-feed-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:var(--s2) 0}
+.mh-feed-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 var(--s5)}
+.mh-feed-grid .ev-item{border-bottom:1px dotted var(--border-soft);padding:var(--s3) 0}
+.mh-feed-grid .ev-text{font-family:var(--nx-serif);font-size:16px;line-height:1.5}
+.mh-feed .mh-more{display:inline-block;margin-top:var(--s2)}
+
 /* The table. */
 .mh-tablebar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:var(--s2)}
 .mh-tablebar input{flex:1;min-width:200px;max-width:320px;font:inherit;font-size:var(--fs-sm);padding:6px 10px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface);color:var(--text)}
@@ -84,7 +91,7 @@
 .mh-tray span{font-size:var(--fs-sm)}
 
 @media (max-width: 900px){
-  .mh-panels,.mh-two,.mh-tools{grid-template-columns:1fr}
+  .mh-panels,.mh-two,.mh-tools,.mh-feed-grid{grid-template-columns:1fr}
   .mh-types{margin-left:0}
   .mh-changes{flex-direction:column}
 }
