@@ -746,6 +746,14 @@ tune):
     text before that domain's terms are matched, while the global ones also apply
     before AI terms are found, so there it would remove "AI" from "self-learning AI"
     for every domain (anooj, #648 review).
+
+    **Done in iai-12** (#700, anooj's ruling, 2026-11-30): "self-learning" is now one
+    of Personal's `ambiguous_terms`, counted only with a study word near (course,
+    student, tutor, homework, exam, studying, self-study, "learn a language",
+    "language learning"). On the stored posts that day it went from 132 kept posts to
+    8. Of those 8, about 5 read as learning on one's own and 2 as the AI sense let in
+    by "course" ("a course on building self-learning agents", "course correction").
+    Those 2 are left for the first-run reading list.
 13. **"mental health" and "health questions" bring the most sensitive posts in the
     collection.** They reach six platforms: "mental health" is Personal's first search
     on Reddit, Hacker News, dev.to, Bluesky and GitHub (`mental health llm`), and both

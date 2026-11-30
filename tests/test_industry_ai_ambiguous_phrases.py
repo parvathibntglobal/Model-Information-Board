@@ -111,3 +111,54 @@ def test_a_one_word_ambiguous_term_is_unchanged(cfg):
     only = replace(finance, domain_terms=(), ambiguous_terms={word: context})
     assert _found(f"The {context[0]} and the {word} with ChatGPT.", only, cfg) == [word]
     assert _found(f"Just the {word}, with ChatGPT.", only, cfg) == []
+
+
+def test_no_ambiguous_term_satisfies_its_own_context(cfg):
+    # #700 ruling: a context word found inside the term itself ("learning" for
+    # "self-learning") would make the term match everywhere. Checked on the term as
+    # written and spaced, with nothing else around it.
+    from collect.industry_ai.rules import has_term
+
+    selfish = []
+    for where, terms in every_ambiguous(cfg):
+        for term, context in terms.ambiguous_terms.items():
+            for form in {term, re.sub(r"[\-_]+", " ", term)}:
+                selfish += [f"{where}: {term} / {c}" for c in context if has_term(form, c)]
+    assert selfish == []
+
+
+@pytest.fixture
+def personal(cfg):
+    return cfg.domains["personal"]
+
+
+def test_self_learning_counts_for_personal_only_near_a_study_word(cfg, personal):
+    from collect.industry_ai.rules import domain_match
+
+    def filed(text):
+        m = domain_match(text, personal, cfg)
+        return bool(m and "self-learning" in m["terms"])
+
+    assert "self-learning" not in personal.terms.domain_terms
+    assert filed("I built a self-learning plan for my exam with ChatGPT.")
+    assert filed("Self learning a language? Language learning with Claude works for me.")
+    # The AI sense, which is most of what it matched (#700 ruling, anooj's sample).
+    assert not filed("We shipped self-learning agents that improve with ChatGPT.")
+    assert not filed("A self-learning language model, built on Claude.")
+    assert not filed("A study on self-learning agents using LLMs.")
+
+
+def test_all_hands_spaced_counts_only_as_a_meeting(cfg):
+    from collect.industry_ai.rules import domain_match
+
+    leaders = cfg.domains["leaders_founders"]
+
+    def filed(text):
+        m = domain_match(text, leaders, cfg)
+        return bool(m and "all-hands" in m["terms"])
+
+    assert filed("ChatGPT wrote the notes for our all-hands today.")
+    assert filed("Claude summarised the all hands meeting for the team.")
+    assert filed("Using ChatGPT to prep the all hands call.")
+    assert not filed("It's all hands on deck: we're shipping with ChatGPT.")
+    assert not filed("Claude wins, all hands down.")
