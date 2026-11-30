@@ -449,8 +449,10 @@ def test_a_query_past_the_cap_is_not_run_and_says_so(cfg, monkeypatch):
     statuses = [q.status for q in out.queries]
     # As many HN queries as the contract gives finance: the first two run, every one after
     # the cap is named "capped", never silently skipped. Counted from the contract, so adding
-    # queries there does not break this test.
-    n = len(cfg.domains["finance"].terms.queries["hackernews"]["search"])
+    # queries there does not break this test - its groups' queries included (2026-11-30).
+    fin = cfg.domains["finance"]
+    n = len(fin.terms.queries["hackernews"]["search"]) + sum(
+        len(g.terms.queries["hackernews"]["search"]) for g in fin.groups.values())
     assert n > 2
     assert statuses == ["ok", "ok"] + ["capped"] * (n - 2)
 

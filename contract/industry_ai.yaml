@@ -53,7 +53,10 @@ version: 1
 #        (2026-11-27; docs/measurements/ai-terms-2026-11-27.md).
 # iai-10: hospitality, film, automotive and sales & customer support switched on, each
 #        without its keywords that are AI terms by themselves (2026-11-30, #695).
-pipeline_version: iai-10
+# iai-11: four groups inside Finance - Tax & Accounting, CFO & Financial Planning,
+#        Insurance, Trading & Investing - each with its own terms and queries
+#        (2026-11-30, #695).
+pipeline_version: iai-11
 # WHAT EACH RULES VERSION CHANGED, one line each (#668, agreed by anooj 2026-11-25),
 # read by the AI in industries Info view so "Rules version iai-4" means something
 # on the page. Add a line whenever `pipeline_version` is bumped.
@@ -68,6 +71,7 @@ versions:
   iai-8: "2026-11-27: a new flag on Reddit posts about an AI tool's account rather than its use (usage limits, billing and refunds, bans, error messages, outages), unless the post also says what someone did with the tool"
   iai-9: "2026-11-27: 479 more AI terms (289 to 768): AI techniques, tools, libraries, model families, benchmarks and datasets from public glossaries, each checked by hand; words with an everyday meaning (Cursor, transformer, inference) left out"
   iai-10: "2026-11-30: four more industries searched - Hospitality, Travel & Food; Film; Automotive; Sales & Customer Support - each without the keywords that are AI terms by themselves (hotel chatbot, voice cloning and the like), so general AI talk is not filed under them"
+  iai-11: "2026-11-30: Finance gets four groups with searches of their own - Tax & Accounting, CFO & Financial Planning, Insurance, and Trading & Investing (algo and quant trading, backtesting, portfolio management, prediction markets)"
 
 run:
   # false refuses a harvest (scripts/run_industry_ai.py exits before any
@@ -2037,6 +2041,368 @@ domains:
         - AI accounts payable
         - AI fraud detection
       feeds: []
+    # FOUR GROUPS (anooj, 2026-11-30; #695): the team's finance sub-areas, each with
+    # its own terms, queries and a line under Finance on the page. The domain's own
+    # terms and queries above stay as they were, so nothing Finance files today moves;
+    # a group's terms may repeat a domain term, which files the post under the group
+    # too. Trading is a group here, not a domain of its own (anooj, 2026-11-30).
+    # Ambiguous terms are single words (`rules._found` matches one word), so phrases
+    # are plain terms. X queries pair the keywords with an AI word, as Finance's do;
+    # the trading ones use ChatGPT/Claude/LLM/"AI agent" rather than the bare word,
+    # because "hedge fund" + "AI" mostly finds people buying AI stocks.
+    groups:
+      tax_accounting:
+        name: Tax & Accounting
+        definition: AI used for tax work, bookkeeping, accounting and audit - returns, the books, month-end close and reconciliation.
+        domain_terms:
+        - tax preparation
+        - tax returns
+        - tax filing
+        - tax research
+        - tax advisor
+        - sales tax
+        - VAT return
+        - bookkeeping
+        - bookkeeper
+        - bookkeepers
+        - accounting
+        - accountant
+        - accountants
+        - CPA
+        - CPAs
+        - month-end close
+        - reconciliation
+        - bank reconciliation
+        - accounts payable
+        - accounts receivable
+        - general ledger
+        - journal entries
+        - revenue recognition
+        - financial statements
+        - audit automation
+        ambiguous_terms:
+          audit: *finance_audit_context
+          tax:
+          - return
+          - returns
+          - filing
+          - preparer
+          - CPA
+          - IRS
+          - HMRC
+          - deduction
+          - deductions
+          - accountant
+          - bookkeeping
+          - VAT
+          - payroll
+        exclude_phrases: []
+        queries:
+          reddit:
+            subreddits:
+            - taxpros
+            - CPA
+            search:
+            - AI tax preparation
+            - ChatGPT bookkeeping
+            - AI month-end close
+          x:
+            search:
+            - ("tax research" OR "tax filing" OR "bookkeeper" OR "general ledger" OR "journal entries" OR "sales tax" OR "VAT return") (AI OR ChatGPT OR Claude OR LLM)
+          github:
+            search:
+            - tax llm
+          hackernews:
+            search:
+            - AI tax preparation
+            - LLM bookkeeping
+          devto:
+            search:
+            - AI bookkeeping
+            - LLM tax
+          bluesky:
+            search:
+            - AI tax preparation
+            - AI bookkeeping
+          feeds: []
+      cfo_fpa:
+        name: CFO & Financial Planning
+        definition: AI used by CFOs and finance teams for planning and analysis - FP&A, forecasting, budgeting, treasury, cash flow and board reporting.
+        domain_terms:
+        - CFO
+        - CFOs
+        - FP&A
+        - financial planning
+        - financial planning and analysis
+        - financial forecasting
+        - cash flow forecasting
+        - cash forecasting
+        - variance analysis
+        - financial modeling
+        - financial modelling
+        - financial model
+        - treasury management
+        - corporate treasury
+        - board reporting
+        - board deck
+        - scenario planning
+        - rolling forecast
+        - budget variance
+        - finance team
+        - finance teams
+        ambiguous_terms:
+          forecasting: &cfo_context
+          - financial
+          - finance
+          - revenue
+          - cash
+          - budget
+          - budgets
+          - CFO
+          - FP&A
+          - P&L
+          - earnings
+          - opex
+          - capex
+          budgeting: *cfo_context
+          controller: *cfo_context
+          treasury:
+          - corporate
+          - cash
+          - liquidity
+          - CFO
+          - treasurer
+          - FX
+        exclude_phrases: []
+        queries:
+          reddit:
+            subreddits:
+            - FPandA
+            search:
+            - AI FP&A
+            - ChatGPT financial model
+            - AI cash flow forecasting
+          x:
+            search:
+            - ("FP&A" OR "financial planning" OR "cash flow forecasting" OR "financial modeling" OR "board reporting" OR "scenario planning" OR "rolling forecast") (AI OR ChatGPT OR Claude OR LLM)
+            - (CFO OR CFOs) ("AI agents" OR ChatGPT OR Claude OR "using AI")
+          github:
+            search:
+            - financial planning llm
+          hackernews:
+            search:
+            - AI FP&A
+            - AI CFO
+          devto:
+            search:
+            - AI financial modeling
+            - AI FP&A
+          bluesky:
+            search:
+            - AI FP&A
+            - AI CFO
+          feeds: []
+      insurance:
+        name: Insurance
+        definition: AI used in insurance - underwriting, claims, actuarial work, distribution and health insurers (payers).
+        domain_terms:
+        - insurance
+        - insurer
+        - insurers
+        - insurtech
+        - underwriting
+        - underwriter
+        - underwriters
+        - claims processing
+        - claims handling
+        - claims adjuster
+        - claims adjusting
+        - actuarial
+        - actuary
+        - actuaries
+        - policyholder
+        - policyholders
+        - reinsurance
+        - health insurance
+        - health insurer
+        - prior authorization
+        - insurance broker
+        - insurance agency
+        - loss ratio
+        - first notice of loss
+        - subrogation
+        ambiguous_terms:
+          claims:
+          - insurance
+          - insurer
+          - policyholder
+          - adjuster
+          - underwriting
+          broker:
+          - insurance
+          - insurer
+          - policy
+          - premium
+          - premiums
+          - coverage
+          - underwriting
+          payer:
+          - health
+          - insurance
+          - insurer
+          - claims
+          - prior authorization
+          - reimbursement
+          - Medicare
+          - Medicaid
+        exclude_phrases: []
+        queries:
+          reddit:
+            subreddits:
+            - Insurance
+            - actuary
+            - InsuranceProfessional
+            search:
+            - AI claims processing
+            - AI underwriting insurance
+            - insurtech AI
+          x:
+            search:
+            - ("underwriting" OR "claims processing" OR "claims adjuster" OR "actuarial" OR "insurtech" OR "prior authorization" OR "policyholders") (AI OR ChatGPT OR Claude OR LLM)
+          github:
+            search:
+            - insurance claims llm
+          hackernews:
+            search:
+            - AI insurance underwriting
+            - AI claims processing
+          devto:
+            search:
+            - AI insurance claims
+            - AI underwriting
+          bluesky:
+            search:
+            - AI insurance
+            - AI claims processing
+          feeds: []
+      trading_investing:
+        name: Trading & Investing
+        definition: AI used in trading, investing and markets - algorithmic and quant trading, backtesting, portfolio and wealth management, research for investors, and prediction markets.
+        domain_terms:
+        - algo trading
+        - algorithmic trading
+        - algotrading
+        - quant trading
+        - quantitative trading
+        - quantitative finance
+        - quant fund
+        - quant funds
+        - quant researcher
+        - backtesting
+        - backtest
+        - trading bot
+        - trading bots
+        - trading strategy
+        - trading strategies
+        - day trading
+        - options trading
+        - stock trading
+        - equity research
+        - investment research
+        - stock picking
+        - portfolio management
+        - portfolio manager
+        - robo-advisor
+        - robo-advisors
+        - wealth management
+        - hedge fund
+        - hedge funds
+        - prediction market
+        - prediction markets
+        - stock broker
+        - stockbroker
+        # "quant" on r/LocalLLaMA is usually a quantised model ("a Q4 quant"), so it
+        # counts only near a trading word; "broker" here is the stock kind. Polymarket
+        # and Kalshi need a betting or market word: read 2026-11-30, a plain match
+        # also caught them named as investors. "Earnings call" is left out: its hits
+        # were news about a company's results, not AI used in trading.
+        ambiguous_terms:
+          Polymarket: &prediction_context
+          - bet
+          - bets
+          - betting
+          - odds
+          - market
+          - markets
+          - traders
+          - trading
+          - forecast
+          - forecasting
+          - contract
+          - contracts
+          Kalshi: *prediction_context
+          quant:
+          - trading
+          - trader
+          - traders
+          - fund
+          - funds
+          - hedge
+          - alpha
+          - portfolio
+          - strategy
+          - strategies
+          - finance
+          - equity
+          - equities
+          - returns
+          - firm
+          # Not bare "stock": it also means inventory ("in stock", "stock levels"), and
+          # a logistics broker beside it would land here (#695 review).
+          broker:
+          - stock market
+          - stock trading
+          - stocks
+          - trading
+          - brokerage
+          - shares
+          - equity
+          - options
+        exclude_phrases:
+        - \bproject portfolio management\b
+        - \bfreight brokers?\b
+        queries:
+          reddit:
+            subreddits:
+            - algotrading
+            - quant
+            search:
+            - AI trading bot
+            - LLM backtesting
+            - AI stock research
+            - prediction market AI
+          x:
+            search:
+            - ("algo trading" OR "algorithmic trading" OR "quant trading" OR "backtesting" OR "trading bot" OR "trading strategy") (ChatGPT OR Claude OR LLM OR "AI agent")
+            - ("equity research" OR "investment research" OR "portfolio management" OR "hedge fund" OR "prediction markets" OR "Polymarket" OR "Kalshi") (ChatGPT OR Claude OR LLM OR "AI agent")
+          github:
+            search:
+            - trading llm
+            - backtesting llm
+          hackernews:
+            search:
+            - AI algorithmic trading
+            - LLM trading
+            - AI prediction markets
+          devto:
+            search:
+            - AI trading bot
+            - LLM backtesting
+          bluesky:
+            search:
+            - AI trading bot
+            - LLM trading
+          feeds: []
   healthcare:
     name: Healthcare & Life Sciences
     kind: industry
