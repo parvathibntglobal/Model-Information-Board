@@ -285,11 +285,14 @@ items too.
   domain and group an item named. One post can count for several keywords.
 - **Ambiguous terms** (`ambiguous_terms`, e.g. bank, claims, trading, patient, guests)
   count only with one of their context words within `run.context_window_words`.
-  **An ambiguous term must be ONE word:** the check compares one word at a time
-  (`rules._found`), so a phrase listed there never matches. Found 2026-11-26; six
-  phrases in the contract have that problem today ("image generation", "image
+  **A phrase works too since iai-12** (2026-11-30, a #685 follow-up): an ambiguous
+  term of several words ("AI strategy") is found in the text, and its window counts
+  back from its first word and on from its last. Until then the check compared one
+  word at a time, so the six phrases in the contract ("image generation", "image
   upscaling", "AI transformation", "AI adoption", "AI strategy", "AI implementation")
-  and are reported, not changed here.
+  never matched (found 2026-11-26). A hyphenated or underscored term takes the same
+  route, so its spaced form still matches (#700 review); a plain one-word term is
+  compared as before.
 - **Software senses of Supply chain (iai-7):** its `exclude_phrases` remove a software
   supply chain ("npm supply chain", "supply chain attack") and a "root-cause
   analysis" with a software word (outage, incident, logs, observability, SRE…) in the
@@ -743,6 +746,14 @@ tune):
     text before that domain's terms are matched, while the global ones also apply
     before AI terms are found, so there it would remove "AI" from "self-learning AI"
     for every domain (anooj, #648 review).
+
+    **Done in iai-12** (#700, anooj's ruling, 2026-11-30): "self-learning" is now one
+    of Personal's `ambiguous_terms`, counted only with a study word near (course,
+    student, tutor, homework, exam, studying, self-study, "learn a language",
+    "language learning"). On the stored posts that day it went from 132 kept posts to
+    8. Of those 8, about 5 read as learning on one's own and 2 as the AI sense let in
+    by "course" ("a course on building self-learning agents", "course correction").
+    Those 2 are left for the first-run reading list.
 13. **"mental health" and "health questions" bring the most sensitive posts in the
     collection.** They reach six platforms: "mental health" is Personal's first search
     on Reddit, Hacker News, dev.to, Bluesky and GitHub (`mental health llm`), and both
