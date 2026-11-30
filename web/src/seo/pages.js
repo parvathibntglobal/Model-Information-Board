@@ -450,6 +450,20 @@ export function newsHub() {
   }
 }
 
+/**
+ * `/ai-models` (2026-11-30, anooj, feat/data-representation): the Models hub -
+ * where Models, Tools and Insights meet. The canonical stays `/ai-models`, the
+ * address the catalogue index had.
+ */
+export function modelsHub() {
+  return {
+    title: fullTitle('AI Models Compared: Price, Benchmarks and What Engineers Report'),
+    description: 'Every AI model in one place: prices per million tokens, context windows, benchmark scores as their sources publish them, and what engineers report working or failing, by job.',
+    canonical: '/ai-models',
+    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'Models', path: '/ai-models' }],
+  }
+}
+
 /** One grouped story (`/ai-news/<key>`); the headline once loaded. */
 export function newsStoryGroupHead(story, key) {
   const path = `/ai-news/${encodeURIComponent(key || '')}`

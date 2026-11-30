@@ -187,6 +187,11 @@ PUBLIC_READ_PATHS = frozenset({
     # /news-stories/<key> (PUBLIC_READ_PREFIXES) adds the posts under the
     # assistants page's rule: Reddit / X as embed ids, others title + link.
     "/news-stories",
+    # 2026-11-30 (PROPOSED, anooj, feat/data-representation): the Models hub.
+    # /ai-benchmarks/axes rearranges /ai-benchmarks' own public values across
+    # models (each as printed, with source, link and date); /models-hub/jobs
+    # cuts the Reports page's counts (no quote, no platform name).
+    "/ai-benchmarks/axes", "/models-hub/jobs",
 })
 #: /glossary-terms/<slug> (2026-10-20): one glossary paragraph - reviewed copy
 #: from glossary.yaml, no quote, link or handle from any source.

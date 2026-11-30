@@ -250,6 +250,9 @@ def test_the_public_list_names_only_reads_that_were_checked():
         # the list; the story (/news-stories/<key>) adds posts under the
         # assistants page's rule (tests/test_news_stories.py checks the shapes).
         "/news-stories",
+        # 2026-11-30 (PROPOSED): the Models hub - benchmark values across models
+        # as printed (with source, link, date), and the Reports page's job counts.
+        "/ai-benchmarks/axes", "/models-hub/jobs",
     } == gate.PUBLIC_READ_PATHS
     assert gate.PUBLIC_READ_PREFIXES == ("/model-catalog/", "/glossary-terms/", "/assistants/",
                                          "/news/", "/news-stories/")

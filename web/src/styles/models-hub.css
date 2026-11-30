@@ -1,0 +1,90 @@
+/* THE MODELS HUB (/ai-models, 2026-11-30): Artificial Analysis's arrangement -
+   panels, a changelog strip, a scatter, jobs, one big table - on the News
+   page's newspaper base (news-stories.css: masthead, rules, serif heads).
+   Only tokens.css custom properties. */
+
+.mh-types{margin-left:auto;display:flex;flex-wrap:wrap;gap:2px}
+.mh-types button{background:none;border:0;padding:4px 8px;font:inherit;font-size:var(--fs-sm);color:var(--text-3);cursor:pointer;border-radius:var(--r-sm)}
+.mh-types button.on{color:var(--text);font-weight:700;text-decoration:underline;text-underline-offset:4px}
+
+/* Three headline panels. */
+.mh-panels{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s5);padding-top:var(--s4)}
+.mh-panel{border-top:2px solid var(--text);padding-top:var(--s2)}
+.mh-panel-h{font-family:var(--nx-serif);font-size:20px;margin:0}
+.mh-panel-note{font-size:var(--fs-xs);color:var(--text-3);margin:2px 0 var(--s2)}
+.mh-panel ol{list-style:none;margin:0;padding:0}
+.mh-panel li{display:grid;grid-template-columns:22px 1fr auto;gap:8px;align-items:baseline;padding:6px 0;border-bottom:1px dotted var(--border-soft)}
+.mh-rank{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-3)}
+.mh-panel-name{text-decoration:none;font-weight:600}
+.mh-panel-name:hover{text-decoration:underline}
+.mh-prov{display:block;font-size:var(--fs-xs);color:var(--text-3);font-weight:400}
+.mh-panel-val{font-family:var(--font-mono);font-size:var(--fs-sm)}
+
+/* What changed: one strip. */
+.mh-changes{display:flex;align-items:flex-start;gap:var(--s3);margin-top:var(--s5);padding:var(--s2) 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.mh-changes ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:var(--s2) var(--s4);flex:1}
+.mh-changes li{font-size:var(--fs-sm);line-height:1.4}
+.mh-changes li a{text-decoration:none}
+.mh-changes li a:hover{text-decoration:underline}
+.mh-kind{display:block;font-size:var(--fs-xs);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
+.mh-changes li.is-retiring .mh-kind{color:var(--fail)}
+.mh-changes li.is-launch .mh-kind{color:var(--pass)}
+.mh-more{font-size:var(--fs-sm);white-space:nowrap}
+.mh-band{margin-top:var(--s6)}
+
+/* The scatter. */
+.mh-scatter-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3);margin-bottom:var(--s2)}
+.mh-scatter-bar select{font:inherit;font-size:var(--fs-sm);padding:4px 8px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface);color:var(--text)}
+.mh-count{font-size:var(--fs-xs)}
+.mh-scatter svg{width:100%;height:auto;display:block}
+.mh-grid{stroke:var(--border-soft);stroke-width:1}
+.mh-tick{font-size:11px;fill:var(--text-3);font-family:var(--font-mono)}
+.mh-axis{font-size:12px;fill:var(--text-2)}
+.mh-front{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:4 3}
+.mh-dot{fill:var(--text-3);opacity:.7;cursor:pointer}
+.mh-dot.is-front{fill:var(--accent);opacity:1}
+.mh-dot.is-hover{fill:var(--info);opacity:1}
+.mh-label{font-size:11px;fill:var(--text)}
+.mh-scatter-foot{font-size:var(--fs-sm);color:var(--text-2);min-height:1.6em;margin:6px 0 0}
+
+/* Jobs and assistants, side by side. */
+.mh-two{display:grid;grid-template-columns:3fr 2fr;gap:var(--s6);margin-top:var(--s6);align-items:start}
+.mh-jobtabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:var(--s2)}
+.mh-jobtabs button{border:1px solid var(--border);background:var(--surface);border-radius:var(--r-pill);padding:3px 10px;font:inherit;font-size:var(--fs-xs);color:var(--text-2);cursor:pointer}
+.mh-jobtabs button[aria-selected="true"]{background:var(--text);color:var(--bg);border-color:var(--text)}
+.mh-joblist{list-style:decimal;margin:0;padding-left:20px}
+.mh-joblist li{display:grid;grid-template-columns:minmax(160px,1fr) auto auto;gap:10px;align-items:center;padding:7px 0;border-bottom:1px dotted var(--border-soft)}
+.mh-asst ul{list-style:none;margin:0 0 var(--s2);padding:0}
+.mh-asst li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dotted var(--border-soft);font-size:var(--fs-sm)}
+.mh-asst a{text-decoration:none}
+
+/* The table. */
+.mh-tablebar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:var(--s2)}
+.mh-tablebar input{flex:1;min-width:200px;max-width:320px;font:inherit;font-size:var(--fs-sm);padding:6px 10px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface);color:var(--text)}
+.mh-tablewrap{overflow-x:auto}
+.mh-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.mh-table th{text-align:left;font-size:var(--fs-xs);color:var(--text-3);font-weight:600;padding:4px 8px;border-bottom:1px solid var(--border)}
+.mh-table .mh-groups th{text-transform:uppercase;letter-spacing:.06em;border-bottom:0;color:var(--text-2)}
+.mh-table td{padding:7px 8px;border-bottom:1px dotted var(--border-soft);vertical-align:top}
+.mh-table .tnum{font-family:var(--font-mono);white-space:nowrap}
+.mh-table tr.mh-first-quiet td{border-top:2px solid var(--border)}
+.mh-feat span{display:inline-block;margin:0 4px 2px 0;padding:0 6px;border:1px solid var(--border);border-radius:var(--r-pill);font-size:var(--fs-xs);color:var(--text-2)}
+.mh-showmore{margin-top:var(--s3)}
+
+/* Tools. */
+.mh-tools{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s3)}
+.mh-tools a{display:grid;gap:4px;padding:var(--s3);border:1px solid var(--border);border-radius:var(--r-card);text-decoration:none;background:var(--surface)}
+.mh-tools a:hover{border-color:var(--border-strong)}
+.mh-tools b{font-family:var(--nx-serif);font-size:17px}
+.mh-tools span{font-size:var(--fs-xs);color:var(--text-3)}
+
+/* Compare tray. */
+.mh-tray{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:var(--s3);
+  padding:10px 14px;background:var(--surface);border:1px solid var(--border-strong);border-radius:var(--r-card);box-shadow:var(--shadow-lift);z-index:20;max-width:calc(100vw - 32px)}
+.mh-tray span{font-size:var(--fs-sm)}
+
+@media (max-width: 900px){
+  .mh-panels,.mh-two,.mh-tools{grid-template-columns:1fr}
+  .mh-types{margin-left:0}
+  .mh-changes{flex-direction:column}
+}

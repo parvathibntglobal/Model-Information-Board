@@ -3817,6 +3817,41 @@ def ai_benchmarks(model: str | None = None) -> dict:
     return _bench(lambda b, conn: b.charts(conn, model))
 
 
+@app.get("/ai-benchmarks/axes")
+def ai_benchmark_axes() -> dict:
+    """The Models hub's scatter (2026-11-30): every charted benchmark across
+    models - each value as its source prints it, with source, link and date -
+    rearranged from the same kept copy /ai-benchmarks serves (judge/benchmarks.py
+    chart_axes). A public read (judge/gate.py). Nothing computed (rule 3)."""
+    from judge import benchmarks
+
+    if benchmarks.charts_kept(None) is None:
+        _bench(lambda b, conn: b.charts(conn, None))
+    else:
+        benchmarks.refresh_charts_in_background()
+    got = benchmarks.chart_axes()
+    if got is None:
+        raise HTTPException(status_code=503, detail="benchmarks not built yet")
+    return got
+
+
+@app.get("/models-hub/jobs")
+def models_hub_jobs() -> dict:
+    """The Models hub's "best for a job" (2026-11-30): the jobs most people
+    reported on, each with its first models in the board's own order and their
+    counts - cut from the Reports page's view (judge/models_hub.py). Counts only,
+    never quoted; public. Kept a few minutes (judge/industry_ai/cache.py)."""
+    from judge import models_hub
+    from judge.industry_ai import cache
+    from judge.reports import reports_view
+
+    def build() -> dict:
+        with _conn() as conn:
+            return models_hub.jobs_view(reports_view(conn), models_hub.rules())
+
+    return cache.cached(("models-hub-jobs",), build)
+
+
 @app.get("/benchmarks/changes")
 def benchmarks_changes(
     run_id: int | None = None, kind: str | None = None, before_run: int | None = None

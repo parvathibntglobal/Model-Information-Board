@@ -90,6 +90,7 @@ const Updates = page(() => import('./routes/Updates'))
 const AiUpdates = page(() => import('./routes/AiUpdates'))
 const NewsHub = page(() => import('./routes/NewsHub'))
 const NewsStoryGroup = page(() => import('./routes/NewsStoryGroup'))
+const ModelsHub = page(() => import('./routes/ModelsHub'))
 const KitePulse = page(() => import('./kitepulse/site-preview/KitePulseSite'))
 
 /** What a page shows while its chunk downloads: the skeleton the pages use for data. */
@@ -180,6 +181,9 @@ export default function App() {
           <Route path="/reports/*"   element={<ReportsMoved />} />
           <Route path="/model-picker" element={<MovedTo path="/best-ai-model" />} />
           <Route path="/model-finder" element={<MovedTo path="/ai-model-pricing" />} />
+          {/* 2026-11-30: /ai-models itself is the Models hub (Models, Tools and
+              Insights in one page); a type, a provider and a model stay Catalog's. */}
+          <Route path="/ai-models" element={<ModelsHub />} />
           <Route path="/ai-models/*" element={<Catalog />} />
           {/* The Models pages were /catalog until 2026-10-21; an old link moves to the same page. */}
           <Route path="/catalog/*"   element={<CatalogMoved />} />

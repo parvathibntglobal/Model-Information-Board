@@ -1,0 +1,40 @@
+# ============================================================================
+#  THE MODELS HUB (/ai-models; judge/models_hub.py, web/src/routes/ModelsHub.jsx)
+#
+#  ⚠ PROPOSED 2026-11-30 by anooj on feat/data-representation - NOT RATIFIED.
+#    For Parvathi's review with that branch's PR, like every change here.
+#
+#  One page where the Models, Tools and Insights menus meet (anooj,
+#  2026-11-30), arranged the way Artificial Analysis arranges model data:
+#  headline panels, a changelog strip, a price-against-quality scatter with a
+#  frontier line, jobs, and one big table. Its own rules, because rule 3 holds:
+#  no blended score - the scatter plots ONE named benchmark as its source
+#  prints it, and the panels and lists show counts and measured values.
+#
+#   panel_max            rows in each headline panel (most reported, cheapest,
+#                        largest context)
+#   panel_min_voices     "most reported" lists only models at least this many
+#                        distinct people reported on: below it a model is one
+#                        voice, not a pattern (the Reports page's lowest bar)
+#   jobs_max             jobs shown in "Best for a job", most reported first
+#   models_per_job       models listed per job, in the board's own order
+#   job_min_voices       a job is listed only when this many people reported
+#                        on it in all
+#   changelog_max        items in the "what changed" strip
+#   scatter_min_values   a benchmark is offered in the scatter only when at
+#                        least this many models have a value: a frontier over
+#                        three points says nothing
+# ============================================================================
+
+version: 1
+status: proposed
+proposed_on: 2026-11-30
+proposed_by: anooj
+
+panel_max: 5
+panel_min_voices: 3
+jobs_max: 8
+models_per_job: 5
+job_min_voices: 10
+changelog_max: 8
+scatter_min_values: 8

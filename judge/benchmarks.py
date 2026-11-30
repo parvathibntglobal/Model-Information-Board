@@ -822,6 +822,42 @@ def _serve_charts(built: dict[str, Any], model_id: str | None) -> dict[str, Any]
     }
 
 
+def chart_axes() -> dict[str, Any] | None:
+    """Every charted benchmark ACROSS models, for the Models hub's scatter
+    (2026-11-30, anooj; feat/data-representation). None until `charts` has
+    built the kept copy (judge/app.py builds it first).
+
+    THE SAME VALUES THE PAGE SHOWS, REARRANGED: per benchmark, each model's
+    shown figure as the source prints it, with the source's name, link and date
+    (the Benchmarks exception, condition 4). Only values `charts` marks as a bar
+    (`chart`: a percent score within 0-100), so the hub plots exactly what the
+    benchmarks page plots. Nothing is computed: no average, rank or blend
+    (rule 3). One value per model per benchmark: the first series that has it,
+    as `_build_charts` orders them (the model's base variant first)."""
+    kept = _charts_kept
+    if kept is None:
+        return None
+    axes: dict[str, dict[str, Any]] = {}
+    for m in kept.built["models"]:
+        seen: set[str] = set()
+        for s in m["series"]:
+            for v in s["values"]:
+                if not v.get("chart") or v["key"] in seen or v.get("percent") is None:
+                    continue
+                seen.add(v["key"])
+                ax = axes.setdefault(v["key"], {
+                    "key": v["key"], "label": v["label"], "section": v["section_label"],
+                    "better": v["better"], "order": v["order"], "values": []})
+                ax["values"].append({
+                    "id": m["id"], "label": m["label"], "display": v["display"],
+                    "percent": v["percent"], "source_label": v["source_label"],
+                    "url": v["url"], "source_date": v["source_date"],
+                    "collected_at": v["collected_at"]})
+    listed = sorted(axes.values(), key=lambda a: (-len(a["values"]), a["order"]))
+    return {"axes": listed, "updated_at": kept.built.get("updated_at"),
+            "withheld_for_review": kept.built.get("withheld_for_review")}
+
+
 def charts(conn, model_id: str | None = None) -> dict[str, Any]:
     """The public AI benchmarks page (/ai-benchmarks, Parvathi, 2026-10-30).
 
