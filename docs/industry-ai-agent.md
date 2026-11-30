@@ -411,6 +411,12 @@ can become a drop for long posts once its hits are hand-checked (rule 8).
 - **Inserting:** a new item is inserted. One found again refreshes `last_seen_at` and
   its engagement, and widens its domain hints and query keys.
 - **Labels:** the label columns are rewritten by every run and every `--relabel`.
+  Every run labels the WHOLE collection, so labelling time grows with it. A term,
+  AI or industry, is only searched for when its first word is in the post
+  (`rules._index_by_first_word`), and the global exclusions and the post's words are
+  worked out once per post, not once per industry (2026-11-30, relabel speed). Both
+  give the same answer as asking every term: pinned by
+  `tests/test_industry_ai_relabel_speed.py` and `tests/test_industry_ai_ai_terms.py`.
 - **Nothing is ever deleted.**
 - **Each run** is a row in `iai_run`, holding requests, quota, per-query yields,
   counts and status.
