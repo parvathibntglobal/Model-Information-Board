@@ -255,6 +255,20 @@ def test_a_pair_with_a_community_post_tells_the_approver_code_cannot_read_its_si
     }
 
 
+def test_a_split_takes_out_a_named_headline_but_never_the_lead():
+    # Parvathi, #701 review: a wrongly grouped headline had no fix on the page.
+    items = _by_id(ed.check({"order": ["claude-ship"], "splits": {"claude-ship": ["h2"]}}, _pack()))
+    assert items["split:claude-ship"]["ok"]
+    assert items["split:claude-ship"]["public"] == {
+        "headlines": ["h2"],
+        "titles": ["Anthropic launches Claude Ship"],
+    }
+    lead = _by_id(ed.check({"order": ["claude-ship"], "splits": {"claude-ship": ["h1"]}}, _pack()))
+    assert not lead["split:claude-ship"]["ok"]  # the lead is the story
+    stray = _by_id(ed.check({"order": ["claude-ship"], "splits": {"claude-ship": ["h3"]}}, _pack()))
+    assert not stray["split:claude-ship"]["ok"]  # h3 is tidal-ban's
+
+
 @pytest.fixture
 def conn(test_dsn):
     with psycopg.connect(test_dsn, connect_timeout=10) as c:
@@ -314,3 +328,25 @@ def test_paragraphs_carry_forward_and_the_order_does_not(conn):
     # past carry_days, day 1 no longer applies
     later = ed.latest_approved(conn, now=datetime(2027, 1, 15, tzinfo=UTC))
     assert later == {"edition": None}
+
+
+def test_an_approved_split_is_served_and_carried_like_a_paragraph(conn):
+    a = ed.store(
+        conn,
+        {"order": ["claude-ship"], "splits": {"claude-ship": ["h2"]}},
+        _pack(),
+        writer="claude-code",
+        now=datetime(2026, 11, 29, 8, tzinfo=UTC),
+    )
+    ed.approve(conn, a["id"], struck=[], by="anooj")
+    b = ed.store(
+        conn,
+        {"order": ["tidal-ban"]},
+        _pack(),
+        writer="claude-code",
+        now=datetime(2026, 11, 30, 8, tzinfo=UTC),
+    )
+    ed.approve(conn, b["id"], struck=[], by="anooj")
+    got = ed.latest_approved(conn, now=NOW)["edition"]
+    assert got["splits"] == {"claude-ship": ["h2"]}  # day 1's split still applies
+    assert got["order"] == ["tidal-ban"]

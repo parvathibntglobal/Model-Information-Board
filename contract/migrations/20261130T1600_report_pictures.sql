@@ -1,16 +1,18 @@
 -- THE NEWS PAGE'S ANALYSIS PICTURES (2026-11-30, anooj; feat/data-representation;
 -- PROPOSED with that branch's PR - CLAUDE.md rule 2, Our reports).
 --
--- A report with no publisher picture gets a generated one: the reporter writes
--- a prompt, code checks it and calls the image model in
--- contract/news_reports.yaml `picture` (judge/news_report_pictures.py). The
--- picture is kept here and served only once its report is approved, labelled
--- as an AI-generated illustration wherever it shows.
+-- GENERATED PICTURES WERE TRIED AND ARE OFF (`picture.enabled: false` in
+-- contract/news_reports.yaml; anooj, 2026-11-30: no model-generated pictures
+-- until the team agrees). Analysis pieces show real Unsplash photographs
+-- instead, which are hotlinked and never stored here (judge/news_report_photos.py).
 --
--- Every call is a spend_ledger row with the new stage 'report_picture', at the
--- cost OpenRouter reports, outside the extraction cap. Until this file is
--- applied, those rows exist only in the local ledger file (judge/spend_ledger.py
--- writes the file first); once it is, `flush_unmirrored` sends them here.
+-- This table keeps the pictures already made (judge/news_report_pictures.py),
+-- served only once a piece using one is approved, labelled as an AI-generated
+-- illustration wherever it shows. The stage 'report_picture' stays so the 3
+-- trial calls' spend rows ($0.27 as OpenRouter reported) can reach
+-- spend_ledger: until this file is applied they exist only in the local ledger
+-- file (judge/spend_ledger.py writes the file first); once it is,
+-- `flush_unmirrored` sends them here.
 --
 -- WHO RUNS THIS MIGRATION, AND WHEN: whoever merges the PR that carries it,
 -- immediately after the merge, announced the same day (CLAUDE.md, Conventions).

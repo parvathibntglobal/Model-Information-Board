@@ -27,6 +27,7 @@ const KIND = {
   order: 'Order of Most discussed',
   paragraph: 'Paragraph',
   merge: 'Join groups',
+  split: 'Take headlines out',
   attach: 'Attach posts',
   detach: 'Take posts off',
   debate: 'Two views',
@@ -57,6 +58,8 @@ function Preview({ item, titles }) {
       return <p className="ev-text">{p.text} <span className="dim">(checked against {p.from} {p.from === 1 ? 'headline' : 'headlines'})</span></p>
     case 'merge':
       return <p className="ev-text">Folds in: {p.keys.map((k) => titles[k] || k).join(' · ')}</p>
+    case 'split':
+      return <p className="ev-text">Takes out, as stories of their own: {p.titles.map((t, i) => t || p.headlines[i]).join(' · ')}</p>
     case 'attach':
     case 'detach':
       return <ul className="ev-text" style={{ margin: 0, paddingLeft: 20 }}>{p.map((x, i) => <li key={i}><Pointer p={x} /></li>)}</ul>

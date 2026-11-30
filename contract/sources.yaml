@@ -1825,6 +1825,80 @@ terms_rulings:
       as board evidence, keyword or hashtag search, or a provider swap (the
       `instagram_provider` precondition refuses one).
 
+  # ── Unsplash, photographs for the News page's Analysis pieces ─────────────
+  # NOT A HARVEST SOURCE: no `sources:` entry names this ruling. Unsplash
+  # supplies the photograph a piece shows (judge/news_report_photos.py); no
+  # evidence is collected from it. Recorded because it is a new outside
+  # service on the public pages (Parvathi, #701 review, 2026-11-30).
+  - id: unsplash-api-terms
+    party: platform
+    platform_host: unsplash.com
+    reviewed_on: 2026-11-30
+    reviewed_by: "anooj (pages read by Claude Code on his instruction, 2026-11-30; his to confirm in #701)"
+    basis: public-derived-publication
+    review_valid_days: 90
+    evidence_valid_days: 90
+    fetch_articles: false
+    live_preconditions:
+      use_basis: [public-derived-publication]
+      access_path: [api]
+    recorded_evidence:
+      terms_document_read: [true]
+      robots_checked: [false]
+      legal_review_completed: [false]
+    summary: |
+      RULED 2026-11-30. Access is Unsplash's official API (api.unsplash.com)
+      with an access key held server-side in .env, never sent to a browser;
+      the photos themselves load from images.unsplash.com. Read on this date:
+      unsplash.com/api-terms and unsplash.com/license (no version or date
+      shown), the API Guidelines, the attribution guideline and the
+      triggering-a-download guideline (help.unsplash.com, dated July 27, 2026),
+      and the rate-limit section of unsplash.com/documentation.
+
+      WHAT THE TERMS REQUIRE, AND WHAT WE DO (judge/news_report_photos.py):
+        - Hotlinking (API Terms s.6, Guidelines #1; breaking it is a "material
+          breach"): the page shows the photo.urls address the API returned,
+          ixid parameter kept; no copy is stored.
+        - Attribution (Guidelines #3, API Terms s.9: "each time ... displays an
+          Image"): "Photo by <photographer> on Unsplash", the photographer's
+          Unsplash profile and Unsplash both linked, each link carrying
+          utm_source=model_information_board&utm_medium=referral. The License
+          page's "attribution not required" does not apply: API use is governed
+          by the API Terms.
+        - Download trigger (Guidelines #2): the photo's download_location is
+          called once, authorized, when the reporter chooses the photo for a
+          piece - the guideline's own example is choosing an image to include
+          in a blog post. Display alone does not trigger it.
+        - Rate limit: demo mode is 50 requests an hour (seen in the response
+          headers 2026-11-30); production approval raises it to 1,000 and is
+          granted only to apps that clearly meet the guidelines. Demo is enough
+          for 3-5 pieces a day (a search, then two calls per chosen photo).
+        - Not done, as the terms forbid: no Unsplash name or logo in our app's
+          name or icon; no selling photos; no replicating Unsplash's core
+          service (we show one photo per piece, never a gallery or search); the
+          key is not shared.
+
+      UNRESOLVED, DELIBERATELY RECORDED:
+        - API Terms s.12: use "in connection with any machine learning and/or
+          artificial intelligence purposes", and identification of natural
+          persons, need approval through unsplash.com/data, which was NOT read.
+          Our reporter is an AI (Claude Code) that looks at candidate
+          thumbnails to choose a photo; no photo trains a model and no person
+          is identified. Whether choosing counts as an AI purpose is
+          unanswered.
+        - The replicating-Unsplash guideline (help.unsplash.com article
+          2511257) and the hotlinking guideline's own article were not read;
+          the hotlinking rule above comes from API Terms s.6 and the
+          Guidelines page.
+        - Unsplash's robots.txt was not fetched: only the official API is used,
+          never a page.
+      Terms findings inform and never block (this file's top); nothing in
+      judge/ refuses a photo on this ruling.
+
+      RE-REVIEW REQUIRED BEFORE: applying for production rate limits, any use
+      of a photo other than one credited photo per piece, storing a copy of a
+      photo, or showing photos of identifiable people.
+
 
 sources:
 

@@ -128,6 +128,9 @@ function Lines({ story }) {
       {story.joined?.length > 0 && (
         <p className="nx-dim nx-small">Joined with {story.joined.length} more {story.joined.length === 1 ? 'group' : 'groups'} of headlines by our editor, approved by a person.</p>
       )}
+      {story.regrouped && (
+        <p className="nx-dim nx-small">Headlines about another event were taken out of this story by our editor, approved by a person.</p>
+      )}
       {(shown.length > 0 || c.loose > 0) && (
         <p className="nx-community">
           <span className="nx-tag" title={story.edited_posts ? 'Posts chosen by our editor, approved by a person' : undefined}>Community</span>

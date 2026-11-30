@@ -28,25 +28,54 @@ function mergeInto(target, folded) {
   }
   // Sources and coverage recounted from the joined headlines, one per outlet,
   // as judge/news_stories.py counts them.
-  const kindOf = new Map(headlines.map((h) => [h.source_key, h.kind || 'other']))
-  const coverage = {}
-  for (const k of kindOf.values()) coverage[k] = (coverage[k] || 0) + 1
   return {
     ...target,
     headlines,
     models,
-    sources: kindOf.size,
-    coverage,
+    ...recount(headlines),
     community: { ...(target.community || {}), shown },
     joined: folded.map((s) => s.key),
     image: target.image || folded.map((s) => s.image).find(Boolean) || null,
   }
 }
 
-/** One story with the edition's paragraph and post changes applied. */
+/** Sources and coverage counted from headlines, one per outlet, as
+ *  judge/news_stories.py counts them - never a figure the edition supplies. */
+function recount(headlines) {
+  const kindOf = new Map(headlines.map((h) => [h.source_key, h.kind || 'other']))
+  const coverage = {}
+  for (const k of kindOf.values()) coverage[k] = (coverage[k] || 0) + 1
+  return { sources: kindOf.size, coverage }
+}
+
+/** A story with the edition's split headlines taken out (Parvathi, #701: a
+ *  wrongly grouped headline could not be fixed on the page). Counts are
+ *  recounted over what is left, the removed headlines' briefs leave the
+ *  story's paragraph, and each removed headline returns as a story of its own
+ *  so it is still listed. The lead never moves (the check refuses it). */
+function splitOut(story, ids) {
+  const off = new Set(ids || [])
+  const kept = story.headlines.filter((h) => !off.has(h.id))
+  if (!off.size || !kept.length || kept.length === story.headlines.length) return [story, []]
+  const gone = story.headlines.filter((h) => off.has(h.id))
+  const goneUrls = new Set(gone.map((h) => h.url))
+  const loose = gone.map((h) => ({
+    key: `${story.key}~${h.id}`, title: h.title, headlines: [h], ...recount([h]),
+    models: [], community: { shown: [] }, engineers: { state: 'no_tracked_model' },
+    image: h.image_url ? { url: h.image_url } : null, first_at: h.at, lead_undated: h.undated,
+    excerpt: h.summary, lead_url: h.url, lead_source: h.source_label, brief: [], grouped_on: [],
+  }))
+  return [{
+    ...story, headlines: kept, ...recount(kept), regrouped: true,
+    brief: (story.brief || []).filter((p) => !goneUrls.has(p.url)),
+  }, loose]
+}
+
+/** One story with the edition's split, paragraph and post changes applied
+ *  (a story page: the split-out headlines simply leave it). */
 export function editStory(story, ed) {
   if (!ed || !story) return story
-  let s = story
+  let s = splitOut(story, ed.splits?.[story.key])[0]
   const para = ed.paragraphs?.[s.key]
   if (para) s = { ...s, paragraph: para.text }
   const off = new Set((ed.detach?.[s.key] || []).map(postId))
@@ -65,6 +94,14 @@ export function editStory(story, ed) {
  *  after the ones it does). */
 export function applyEdition(stories, ed) {
   if (!ed) return { stories, ordered: false }
+  // Splits first: a headline taken out of a group is its own story before any
+  // merge or order applies.
+  const loose = []
+  stories = stories.map((s) => {
+    const [kept, out] = splitOut(s, ed.splits?.[s.key])
+    loose.push(...out)
+    return kept
+  }).concat(loose)
   const byKey = new Map(stories.map((s) => [s.key, s]))
   const gone = new Set()
   const merged = new Map()

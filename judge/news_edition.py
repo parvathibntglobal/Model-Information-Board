@@ -7,6 +7,7 @@ a day, reads the day's material (`export_pack`) and writes an edition:
     {"order": [story keys, lead first],
      "paragraphs": {story key: text},
      "merges": {story key: [story keys folded into it]},
+     "splits": {story key: [headline ids taken out of it, never the lead]},
      "attach": {story key: [post ids]}, "detach": {story key: [post ids]},
      "debates": [{"label": text, "for": ref, "against": ref}]}
 
@@ -221,6 +222,35 @@ def check(edition: dict[str, Any], pack: dict[str, Any]) -> list[dict[str, Any]]
         )
         if not problems:
             merged_into[key] = list(folded)
+
+    # A SPLIT takes headlines code grouped wrongly out of a story (Parvathi,
+    # #701 review: a SpaceX/FCC headline sat in the Character.AI story with no
+    # way to fix it on the page). Each named headline must be in that story,
+    # and the lead never moves: the story's key, title and picture are its own.
+    for key, ids in (edition.get("splits") or {}).items():
+        story = by_key.get(key)
+        problems = [] if story else [f"no story {key!r} in the pack"]
+        if story:
+            heads = [h["id"] for h in story["headlines"]]
+            stray = [i for i in ids if i not in heads]
+            if stray:
+                problems.append(f"not headlines of this story: {stray}")
+            if heads and heads[0] in ids:
+                problems.append("the lead headline cannot be split out; it is the story")
+            if not ids:
+                problems.append("names no headline")
+        titles = {h["id"]: h["title"] for h in (story or {}).get("headlines", [])}
+        items.append(
+            _item(
+                f"split:{key}",
+                "split",
+                problems,
+                {"headlines": list(ids), "titles": [titles.get(i) for i in ids]},
+                note="Code checks the headlines are this story's; whether they belong to "
+                "another event is yours to judge.",
+                story=key,
+            )
+        )
 
     for key, text in (edition.get("paragraphs") or {}).items():
         story = by_key.get(key)
@@ -482,6 +512,7 @@ def latest_approved(conn, *, now: datetime | None = None) -> dict[str, Any]:
         "order": None,
         "paragraphs": {},
         "merges": {},
+        "splits": {},
         "attach": {},
         "detach": {},
         "debates": [],
@@ -501,10 +532,16 @@ def latest_approved(conn, *, now: datetime | None = None) -> dict[str, Any]:
                 else:
                     out["debates"].append(i["public"])
             else:
-                slot = {"paragraph": "paragraphs", "merge": "merges"}.get(k, k)
+                slot = {"paragraph": "paragraphs", "merge": "merges", "split": "splits"}.get(k, k)
                 if i["story"] in out[slot]:
                     continue  # a newer edition already decided this story
-                out[slot][i["story"]] = i["public"]["keys"] if k == "merge" else i["public"]
+                out[slot][i["story"]] = (
+                    i["public"]["keys"]
+                    if k == "merge"
+                    else i["public"]["headlines"]
+                    if k == "split"
+                    else i["public"]
+                )
             used += 1
             editions.add(got["id"])
     newest = rows[0]
