@@ -4,6 +4,12 @@
 list of categories. It changes no contract value yet: each addition is a contract PR
 after we agree here.
 
+**Decided by anooj, 2026-11-30:**
+- **The four easy domains go on now** (a contract PR, opened separately).
+- **Trading is a fourth group inside Finance,** not a domain of its own (section 2.2).
+- **Listed companies come from every global stock index whose constituents are openly
+  published** (section 2.3).
+
 All counts are read-only from the shared DB and `contract/industry_ai.yaml` on main
 (2026-11-30). "Kept" is kept posts labelled iai-9, filed under that domain; a post can be
 filed under several.
@@ -22,7 +28,7 @@ filed under several.
 
 ## 2. What to add
 
-### 2.1 Finance: three groups, with queries of their own
+### 2.1 Finance: four groups, with queries of their own
 
 Groups (the contract's optional `groups:` inside a domain) give each sub-area its own
 terms, queries and a line on the page, without a new domain.
@@ -39,7 +45,11 @@ terms, queries and a line on the page, without a new domain.
 - **Each group gets queries on each platform,** in the intent register #694 proposes ("how
   I use AI for month-end close", "AI for tax prep", "claims automation with AI").
 
-### 2.2 A new domain: Trading & Investing (`trading_investing`, an industry)
+### 2.2 Trading & Investing: a fourth Finance group (`trading_investing`; decided 2026-11-30)
+
+It sits inside Finance with the three groups above, not as a domain of its own. So it
+shares Finance's rotation day and budget, and gets its own line under Finance on the
+page.
 
 - **Definition:** AI used in trading, investing and markets: algorithmic and quant
   trading, backtesting, portfolio and wealth management, research for investors, and
@@ -55,17 +65,32 @@ terms, queries and a line on the page, without a new domain.
   fund, alpha, portfolio, market, odds, bet).
 - **Spam:** crypto trading spam is common on X. The existing `spam_patterns` and `promo`
   filters apply; we read the first run's drops before trusting it (rule 8).
-- **Rotation:** it joins group `b` with finance, so they are not asked on the same day as
-  the other half.
+- **Queries:** its own, in Finance's rotation group `b`. The finance groups PR (step 2)
+  carries all four groups.
 
 ### 2.3 Large non-IT listed companies: a tag, not a domain
 
 What the team wants to see is *which big companies outside tech are using AI, and for
 what*. That is a filter across industries, not one more industry. The proposal:
 
-- **A company list in the contract:** the non-IT constituents of chosen stock indices,
-  with each list's source and date (e.g. S&P 500 minus Information Technology and
-  Communication Services; FTSE 100; Nifty 50). **Which indices is your call.**
+- **A company list in the contract, from every global index we can source openly**
+  (decided 2026-11-30):
+  - **Which indices:** the major national and regional indices, for example S&P 500,
+    Dow Jones, FTSE 100, DAX 40, CAC 40, Euro Stoxx 50, AEX, IBEX 35, FTSE MIB, SMI,
+    OMX 30, Nikkei 225, TOPIX Core 30, Hang Seng, SSE 50, KOSPI 50, Nifty 50, Sensex,
+    ASX 200, S&P/TSX 60, Bovespa, IPC, JSE Top 40, Tadawul and STI.
+  - **Only the non-IT constituents,** by each list's own sector column. IT and
+    communication services are left out.
+  - **Each list carries its source and the date it was read.** Companies listed on
+    several indices appear once.
+  - **Licensing:** the index providers' own files (S&P, MSCI, FTSE Russell, Stoxx) are
+    licensed data. We use the constituent lists that are published openly (Wikipedia's
+    lists, the exchanges' own pages), so "every index" means every one with an open list.
+    A licensed-only index is named as left out, never silently dropped.
+  - **Size:** this is a few thousand companies, so tagging and querying differ:
+    - **every name tags a post** that names it with an AI term;
+    - **queries cover only the largest names,** from their own budget, since a few
+      thousand "<company> AI" queries would spend a month's requests in a day.
 - **A post that names a listed company and an AI term** gets a tag
   (`listed_company:<ticker>`). It is filed under its industry as usual, and the page gets
   a "Big companies" view: by company, by industry, and what for.
@@ -73,8 +98,12 @@ what*. That is a filter across industries, not one more industry. The proposal:
   a word decides nothing on its own). Target, Shell, Visa, Ford, Gap, Coach and Next all
   count only beside a company signal: the ticker (`$TGT`), "Inc", "CEO", "shares",
   "stock", "earnings", or the industry's words.
-- **Queries:** "<company> AI" for the largest names on X and Reddit, from their own budget
-  so they do not starve the industry queries.
+  - With thousands of names across many languages, there will be many such names. The
+    list is generated, so each name is checked against an English word list, and every
+    hit goes in the context-gated set by rule, not by eye.
+- **Queries:** "<company> AI" for the largest names on X and Reddit (by market value,
+  the top few hundred), from their own budget so they do not starve the industry
+  queries.
 
 It is new code (a tag set from a list, plus a page view), so it comes after 2.1 and 2.2.
 
@@ -116,14 +145,14 @@ Recounted 2026-11-30 against the current 768 AI terms:
 
 ## Order
 
-1. Switch on the four easy domains, plus engineering/`physical` and
-   governance/`public_sector` (one contract PR).
-2. Finance's three groups, with queries (one contract PR).
-3. Trading & Investing (one contract PR, read its first run's drops).
-4. Listed companies (a design PR first: which indices, the tag, the page view).
+1. **Switch on** the four easy domains (contract PR open). Engineering/`physical` and
+   governance/`public_sector` follow when you agree.
+2. **Finance's four groups,** trading included, with queries (one contract PR). Read the
+   trading group's first run's drops before trusting it.
+3. **Listed companies:** a design PR first, covering the index lists with their sources,
+   the tag, the context-gated names and the page view.
 
 ## Questions for you
 
-1. Agree to switch the four on now, and engineering and governance with one group each?
-2. Trading & Investing as its own domain, or a fourth group inside Finance?
-3. Which stock indices for the listed-companies list?
+1. Engineering and governance on with one group each (`physical`, `public_sector`)?
+2. Anything to add to or take off the index list in 2.3?
