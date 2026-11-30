@@ -328,7 +328,9 @@ def _iso(at: datetime | None) -> str | None:
     return at.isoformat() if at else None
 
 
-def _item(doc_id: str, es: list[dict], full_es: list[dict], paraphrases: dict, embeds: dict) -> dict:
+def _item(
+    doc_id: str, es: list[dict], full_es: list[dict], paraphrases: dict, embeds: dict
+) -> dict:
     """One report as the page shows it: our paraphrase, its tags, its date and
     how it cites its source - never the quote. `es` is what the reader narrowed
     to; `full_es` is every entry of the report about this model, which is what

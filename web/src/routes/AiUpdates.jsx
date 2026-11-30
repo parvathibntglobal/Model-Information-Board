@@ -287,7 +287,9 @@ export default function AiUpdates() {
       <header className="au-masthead">
         <div className="au-mast-top">
           <div>
-            <p className="au-label">Insights</p>
+            {/* THE TRAIL BACK (feat/models-pages, 2026-11-30): this page sits
+                in the Models menu, so it climbs to Models like its siblings. */}
+            <nav className="au-label" aria-label="Breadcrumb"><Link to="/ai-models">Models</Link> /</nav>
             <h1 className="au-title">AI model updates</h1>
             <p className="au-dateline">{today()}</p>
           </div>

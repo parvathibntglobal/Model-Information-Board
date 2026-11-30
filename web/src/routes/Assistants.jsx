@@ -8,6 +8,7 @@ import { fmtDayUtc } from '../dates'
 import NotFound from '../components/NotFound'
 import { Posted, PolarityChip, SourceLine } from '../evidence/parts'
 import '../styles/evidence.css'
+import '../styles/models-pages.css'
 
 /**
  * AI ASSISTANTS (/ai-assistants, 2026-11-12, PROPOSED): the registry's personal
@@ -244,11 +245,26 @@ function List() {
   const shown = groups.find((g) => g.key === active)
   const pick = (key) => setParams(key === groups[0].key ? {} : { group: key }, { replace: true })
   return (
+    <div className="mx">
+    {/* THE MODELS PAGES' MASTHEAD (feat/models-pages, 2026-11-30). */}
+    <header className="mx-mast">
+      <div className="shell mx-mast-row">
+        <nav className="mx-trail" aria-label="Breadcrumb"><Link to="/ai-models">Models</Link> /</nav>
+        <h1 className="mx-name">AI assistants: what people report</h1>
+        <span className="mx-mast-meta">
+          {data ? (() => {
+            // DISTINCT, by id: one assistant can sit in two groups. Counted as
+            // "with reports", not "tracked": the fetch line below counts the
+            // tracked ones its search has covered, a different population.
+            const ids = (state) => new Set(groups.flatMap((g) => g.assistants)
+              .filter((a) => a.state === state).map((a) => a.canonical_id || a.name)).size
+            return `${ids('reports')} assistants with reports, in ${groups.length} groups · `
+          })() : ''}counted from public reports, never quoted
+        </span>
+        <p className="mx-lede">Assistants that work for you, with you, or code with you. The list is counted from our evidence collection; an assistant&apos;s own page shows the reports behind its counts.</p>
+      </div>
+    </header>
     <div className="shell section-tight stack stack-4">
-      <header className="stack stack-2">
-        <h1>AI assistants: what people report</h1>
-        <p className="muted">Assistants that work for you, with you, or code with you. The list is counted from our evidence collection; an assistant&apos;s own page shows the reports behind its counts.</p>
-      </header>
       {unreadable && <Unreadable detail={unreadable} />}
       {err && <Notice>{err}</Notice>}
       {!data && !err && !unreadable && <p className="dim">Loading.</p>}
@@ -272,6 +288,7 @@ function List() {
           )}
         </>
       )}
+    </div>
     </div>
   )
 }
@@ -361,19 +378,22 @@ function Detail({ id }) {
   const a = data.assistant
   const e = data.evidence
   return (
-    <div className="shell section-tight stack stack-4">
-      <nav aria-label="Breadcrumb" className="dim"><Link to="/ai-assistants">AI assistants</Link> / {a.name}</nav>
-      <header className="stack stack-2">
-        <h1>{a.name}</h1>
-        <p className="muted">{a.provider && <>{a.provider} · </>}{data.group.title}: {data.group.what}</p>
+    <div className="mx">
+    {/* THE MODELS PAGES' MASTHEAD (feat/models-pages, 2026-11-30). */}
+    <header className="mx-mast">
+      <div className="shell mx-mast-row">
+        <nav className="mx-trail" aria-label="Breadcrumb"><Link to="/ai-models">Models</Link> / <Link to="/ai-assistants">AI assistants</Link> /</nav>
+        <h1 className="mx-name">{a.name}</h1>
+        <span className="mx-mast-meta">
+          {a.provider && <>{a.provider} · </>}{data.group.title}
+          {data.freshness.updated_at && <> · updated {fmtDayUtc(data.freshness.updated_at)}</>}
+          {data.freshness.newest_report_at && <> · newest report written {fmtDayUtc(data.freshness.newest_report_at)}</>}
+        </span>
+        <p className="mx-lede">{data.group.what}</p>
         <div className="as-tags"><Tags tags={data.tags} /></div>
-        {data.freshness.updated_at || data.freshness.newest_report_at ? (
-          <p className="dim">
-            {data.freshness.updated_at && <>Updated {fmtDayUtc(data.freshness.updated_at)}. </>}
-            {data.freshness.newest_report_at && <>Newest report written {fmtDayUtc(data.freshness.newest_report_at)}.</>}
-          </p>
-        ) : null}
-      </header>
+      </div>
+    </header>
+    <div className="shell section-tight stack stack-4">
 
       {data.state !== 'reports' ? <NoReports state={data.state} /> : (
         <section className="stack stack-2">
@@ -444,6 +464,7 @@ function Detail({ id }) {
         <p className="dim">Signed in, you also see reports from sources we don&apos;t show publicly.</p>
         <p><Link to={`/models/${modelPath(a.canonical_id)}`} rel="nofollow">See the quoted evidence (sign-in required)</Link></p>
       </section>
+    </div>
     </div>
   )
 }
