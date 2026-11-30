@@ -10,6 +10,7 @@ import Freshness from '../components/Freshness'
 import NotFound from '../components/NotFound'
 import { SECTION_OF_KIND, evidencePath } from '../catalog/format'
 import FeedLink from '../components/FeedLink'
+import '../styles/models-pages.css'
 
 /**
  * BEST AI MODEL PICKER (2026-10-14), from model-alternatives-demo.html: the
@@ -1071,28 +1072,34 @@ export default function ModelPicker() {
   if (missing) return <NotFound what={missing} back={{ to: '/best-ai-model', label: 'Open the best AI model picker' }} />
 
   return (
-    <div className={`shell section-tight stack stack-4 mp mp-layout${cmpIds.length ? ' mp-with-tray' : ''}`}>
-      <div className="stack stack-1">
-        <span className="go-badge go-models page-tag" style={{ alignSelf: 'flex-start' }}>Tools</span>
+    <div className="mx">
+    {/* THE MODELS PAGES' MASTHEAD (feat/models-pages, 2026-11-30): in place of
+        the "Tools" pill and the accented heading - the reference sites' header,
+        not the house template. */}
+    <header className="mx-mast">
+      <div className="shell mx-mast-row">
+        <nav className="mx-trail" aria-label="Breadcrumb"><Link to="/ai-models">Models</Link> /</nav>
         {/* ONE HEADING FOR EVERY VIEW (her call, 2026-10-21): a job's or a
             model's page names itself in its title and its results' heading. */}
-        <h1 style={{ fontSize: 'var(--fs-display)' }}>Best <span className="mp-accent-text">AI model</span> picker</h1>
+        <h1 className="mx-name">Best AI model picker</h1>
+        <span className="mx-mast-meta">
+          {idx ? `${plural(idx.list.length, 'model')} engineers reported on · ` : ''}counted by person, never quoted · prices as providers advertise them
+        </span>
         {/* THE SHORT ANSWER (2026-10-22, approved draft): a job's, a model's or a
             provider's page says what it is in one line; the picker's own otherwise.
             The job line names no model (her call: a count, not a verdict). */}
-        <p className="mp-sub">{
+        <p className="mx-lede">{
           jobOnly ? `The best AI model for ${inSentence(ran.job.label)}, by what engineers reported: ${plural(jobAxis?.models.length || 0, 'model')}, each with how many people said it worked or failed.`
             : altOnly ? `${ran.model.label} alternatives engineers reported working on the same jobs and capabilities, with each one's price.`
             : ran?.provider ? `${ran.provider.label} alternatives: models from other providers that engineers reported working where ${ran.provider.label}'s ${plural(idx?.list.filter((r) => providerIdOf(r) === ran.provider.id).length || 0, 'model')} were used.`
             : 'Find the best AI model for the job, or a cheaper alternative to the one you use.'
-        }</p>
-        {/* ONE INTRO LINE (2026-11-03): the paragraph that followed repeated
-            the short answer above it; its method link stays, here. */}
-        <p className="muted" style={{ maxWidth: '78ch', margin: 0 }}>
-          <Link to="/methodology">How we count reports</Link>
-        </p>
+        }{' '}
+        {/* ONE INTRO LINE (2026-11-03): its method link stays, here. */}
+        <Link to="/methodology">How we count reports</Link>.</p>
         {!jobOnly && !altOnly && !ran?.provider && <Freshness style={{ margin: 0 }} />}
       </div>
+    </header>
+    <div className={`shell section-tight stack stack-4 mp mp-layout${cmpIds.length ? ' mp-with-tray' : ''}`}>
 
       {unreadable && <Unreadable detail={unreadable} />}
       {err && <Notice icon={<IconAlert />}>{err}</Notice>}
@@ -1265,11 +1272,13 @@ export default function ModelPicker() {
         <p className="mp-start-line">Choose a job, model, capability or budget above, then press <b>Find models</b>.</p>
       )}
 
-      <section className="mp-features" id="mp-points">
-        <div><span className="mp-feat-ic mp-feat-green">{ICON.shield}</span><div><b>Counts, not quotes</b><p>We count different engineers (voices) and source posts (reports). No quotes, links or authors are shown, and research-only sources aren&apos;t counted.</p></div></div>
-        <div><span className="mp-feat-ic mp-feat-violet">{ICON.info}</span><div><b>You choose how much evidence</b><p>Starts at 3+ people. Choose &quot;Any&quot; to see all: 1–2 people are marked <span className="mp-thin">thin evidence</span>, and a single report gets no chart.</p></div></div>
-        <div><span className="mp-feat-ic mp-feat-green">{ICON.bars}</span><div><b>Working and problems, both shown</b><p>Grouped as working, mixed, not working or no side taken. A cheaper model with problems is never offered as an alternative.</p></div></div>
-        <div><span className="mp-feat-ic mp-feat-violet">{ICON.tag}</span><div><b>Prices are advertised</b><p>Input prices per 1M tokens, as providers publish them. No published price shows &quot;—&quot;, never $0.</p></div></div>
+      {/* HOW THE PICKER COUNTS, as plain notes (2026-11-30): the icon cards
+          were the house template the Models pages leave behind. */}
+      <section className="mx-notes" id="mp-points" aria-label="How the picker counts">
+        <p><b>Counts, not quotes.</b> We count different engineers (voices) and source posts (reports). No quotes, links or authors are shown, and research-only sources aren&apos;t counted.</p>
+        <p><b>You choose how much evidence.</b> Starts at 3+ people. Choose &quot;Any&quot; to see all: 1–2 people are marked <span className="mp-thin">thin evidence</span>, and a single report gets no chart.</p>
+        <p><b>Working and problems, both shown.</b> Grouped as working, mixed, not working or no side taken. A cheaper model with problems is never offered as an alternative.</p>
+        <p><b>Prices are advertised.</b> Input prices per 1M tokens, as providers publish them. No published price shows &quot;—&quot;, never $0.</p>
       </section>
 
       {cmpModels.length > 0 && (
@@ -1287,6 +1296,7 @@ export default function ModelPicker() {
           </button>
         </div>
       )}
+    </div>
     </div>
   )
 }

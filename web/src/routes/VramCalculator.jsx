@@ -25,6 +25,7 @@ import { estimate, fmtGiB } from '../vram/estimate'
 
 // The words, shared with the Models hub's panel (2026-11-30): vram/words.js.
 import { CACHE_WORDS, GROUPS, QUANT_WORDS } from '../vram/words'
+import '../styles/models-pages.css'
 const DEFAULT_HW = 'rtx-4060'
 const fmtTokens = (n) => (n >= 1024 ? `${Math.round(n / 1024)}K` : String(n))
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -118,18 +119,21 @@ export default function VramCalculator() {
   ] : []
 
   return (
+    <div className="mx">
+      {/* THE MODELS PAGES' MASTHEAD (feat/models-pages, 2026-11-30). */}
+      <header className="mx-mast">
+        <div className="shell mx-mast-row">
+          <nav className="mx-trail" aria-label="Breadcrumb"><Link to="/ai-models">Models</Link> /</nav>
+          <h1 className="mx-name">Can I run it? Local LLM VRAM calculator</h1>
+          <span className="mx-mast-meta">measured model file sizes · the memory your context length needs, counted</span>
+          <p className="mx-lede">
+            Pick your graphics card or Mac and see which open models fit in its memory at 4-bit or 8-bit.
+            Every size shown is the measured size of the actual model file; whether it fits also counts the
+            memory your context length needs.
+          </p>
+        </div>
+      </header>
     <div className="shell section-tight stack stack-4">
-      <div className="stack stack-1">
-        <nav className="tc-trail label" aria-label="Breadcrumb">
-          <Link to="/ai-models">Models</Link> <span aria-hidden="true">/</span> Can I run it?
-        </nav>
-        <h1 style={{ fontSize: 'var(--fs-display)' }}>Can I run it? Local LLM VRAM calculator</h1>
-        <p className="tc-lead">
-          Pick your graphics card or Mac and see which open models fit in its memory at 4-bit or 8-bit.
-          Every size shown is the measured size of the actual model file; whether it fits also counts the
-          memory your context length needs.
-        </p>
-      </div>
 
       {err && <Notice icon={<IconAlert />}>The measured sizes could not be read ({err}). Nothing is shown rather than a guess.</Notice>}
       {!data && !err && <div className="skel" style={{ height: 320 }} />}
@@ -216,6 +220,7 @@ export default function VramCalculator() {
           </section>
         </>
       )}
+    </div>
     </div>
   )
 }

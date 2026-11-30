@@ -12,6 +12,7 @@ import { comparePage as compareHead } from '../seo/pages'
 import { comparePath, isReadable, parsePair, resolveSlugs } from '../compare/path'
 import { evidencePath } from '../catalog/format'
 import FeedLink from '../components/FeedLink'
+import '../styles/models-pages.css'
 
 //: The endpoint's own cap (`COMPARE_MAX` in judge/app.py). Repeated here rather
 //: than fetched because the picker has to refuse BEFORE the request: a reader
@@ -147,10 +148,13 @@ export default function Compare() {
 
   if (ids.length < 2) {
     return (
-      <div className="shell section-tight stack stack-3">
-        <span className="eyebrow">Compare up to three AI models</span>
-        <h1>AI model comparison</h1>
-        <p className="muted" style={{ fontSize: 'var(--fs-sm)', maxWidth: '70ch' }}>
+      <div className="mx">
+      <header className="mx-mast">
+      <div className="shell mx-mast-row">
+        <nav className="mx-trail" aria-label="Breadcrumb"><Link to="/ai-models">Models</Link> /</nav>
+        <h1 className="mx-name">AI model comparison</h1>
+        <span className="mx-mast-meta">compare up to three AI models · most-reported first</span>
+        <p className="mx-lede">
           Compare AI models side by side, such as Claude vs GPT, on what engineers
           reported about each, with the counts and a score for each category they
           share. No overall winner is picked.
@@ -162,8 +166,12 @@ export default function Compare() {
               comparison it no longer makes - the first thing a reader sees
               before picking anything. */}
         </p>
+      </div>
+      </header>
+      <div className="shell mx-body">
         <StartCompare picked={ids}
                       onCompare={(chosen) => navigate(comparePath(chosen, { from }))} />
+      </div>
       </div>
     )
   }
@@ -213,42 +221,57 @@ export default function Compare() {
   const anyReports = models.some(hasEvidence)
 
   return (
-    <div className="shell section-tight stack stack-4">
-      <div className="stack stack-2">
-        {/* NO "← All models" FROM REPORTS: the reader came from Reports → AI
-            models, not from the models list. */}
-        {!fromReports && <Link to="/ai-models" className="mb-link" style={{ fontSize: 'var(--fs-xs)' }}>← All models</Link>}
-        <span className="eyebrow">AI model comparison</span>
-        {/* THE NAMES WITHOUT THE VENDOR PREFIX ("Anthropic: Claude Opus 5" ->
-            "Claude Opus 5"): shorter, and the form people search ("claude vs
-            gpt"). The full name is still on each card below. */}
-        <h1>{models.map((m) => shortName(m.display_name)).join('  vs  ')}</h1>
-        <Freshness modelIds={models.map((m) => m.model_version_id)} />
-        {/* ONE LINE, 2026-10-01; reworded 2026-10-19 for the category score.
-            It said "Counted, never scored", which the page no longer is: it
-            shows one score per category (CLAUDE.md rule 3, second exception).
-            @parvathibntglobal asked on #541 that this line change in the same
-            change as the scores, so the page never says "never scored" while
-            showing one. What stays true: no overall winner is picked. */}
-        <p className="muted" style={{ fontSize: 'var(--fs-sm)', maxWidth: '76ch' }}>
-          {/* Opens with "<A> vs <B>", the search (2026-10-22, approved short answer). */}
-          {models.map((m) => shortName(m.display_name)).join(' vs ')}: what engineers reported about each model, side by
-          side - a score per category with the reports it comes from, and each model&apos;s price and specs. Compare
-          models within a category; no overall winner is picked.
-        </p>
+    <div className="mx">
+      {/* THE MASTHEAD (feat/models-pages, 2026-11-30): the Models pages' one
+          header - the trail back, the names, what the page holds. */}
+      <header className="mx-mast">
+        <div className="shell mx-mast-row">
+          {/* THE TRAIL GOES BACK TO REVIEWS ONLY WHEN THE READER CAME FROM
+              THERE (`from`, not `fromReports`: that one is also true for every
+              signed-out visitor, who may have come from anywhere). */}
+          <nav className="mx-trail" aria-label="Breadcrumb">
+            <Link to="/ai-models">Models</Link> / {from === 'reports' && <><Link to="/reviews">Reviews</Link> / </>}<Link to="/compare">Compare</Link> /
+          </nav>
+          {/* THE NAMES WITHOUT THE VENDOR PREFIX ("Anthropic: Claude Opus 5" ->
+              "Claude Opus 5"): shorter, and the form people search ("claude vs
+              gpt"). The full name is still on each card below. */}
+          <h1 className="mx-name">{models.map((m) => shortName(m.display_name)).join('  vs  ')}</h1>
+          <span className="mx-mast-meta">
+            {models.length} models · a score per category with the reports it comes from · each provider&apos;s price and specs · no overall winner
+          </span>
+          {/* ONE LINE, 2026-10-01; reworded 2026-10-19 for the category score.
+              It said "Counted, never scored", which the page no longer is: it
+              shows one score per category (CLAUDE.md rule 3, second exception).
+              @parvathibntglobal asked on #541 that this line change in the same
+              change as the scores, so the page never says "never scored" while
+              showing one. What stays true: no overall winner is picked. */}
+          <p className="mx-lede">
+            {/* Opens with "<A> vs <B>", the search (2026-10-22, approved short answer). */}
+            {models.map((m) => shortName(m.display_name)).join(' vs ')}: what engineers reported about each model, side by
+            side - a score per category with the reports it comes from, and each model&apos;s price and specs. Compare
+            models within a category; no overall winner is picked.
+          </p>
+          <Freshness modelIds={models.map((m) => m.model_version_id)} />
+        </div>
+      </header>
+
+      <div className="shell mx-body">
+      <div className="mx-filters">
+        <div className="mx-filter">
+          <span className="mx-filter-label">Comparing</span>
+          <ChangeModels
+            ids={ids}
+            models={models}
+            roster={roster}
+            onLoad={() => fetchAll((l, o) => listModels(l, o))
+              .then((d) => setRoster(d.models))
+              .catch(() => setRoster([]))}
+            onAdd={addModel}
+            onDrop={dropModel}
+          />
+        </div>
         <HowToRead method={state.data.category_method} />
       </div>
-
-      <ChangeModels
-        ids={ids}
-        models={models}
-        roster={roster}
-        onLoad={() => fetchAll((l, o) => listModels(l, o))
-          .then((d) => setRoster(d.models))
-          .catch(() => setRoster([]))}
-        onAdd={addModel}
-        onDrop={dropModel}
-      />
 
       {missing?.length > 0 && (
         <Notice icon={<IconAlert />}>
@@ -296,6 +319,7 @@ export default function Compare() {
       </div>
       )}
 
+      <AdvertisedCharts models={models} />
       <PriceAndSpecs models={models} />
 
       {/* ⚠ THE PROVIDER'S SPECIFICATION IS BACK, 2026-10-19, at the product
@@ -331,6 +355,7 @@ export default function Compare() {
           ? <Link to="/reviews" className="mb-link">Models</Link>
           : <>the <Link to="/ai-models" className="mb-link">models list</Link></>}.
       </p>
+      </div>
     </div>
   )
 }
@@ -690,6 +715,70 @@ function StickyNames({ models }) {
           <span className="cmp-sticky-name">{m.display_name}</span>
         </Fragment>
       ))}
+    </div>
+  )
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   THE ADVERTISED FIGURES AS CHARTS (feat/models-pages, 2026-11-30, anooj:
+   the Models pages laid out the way Artificial Analysis lays out model
+   data). Price and context side by side, one colour per model, from the
+   same registry fields as the specs table below and labelled the same way:
+   the provider's figures, not measured here. A figure the provider does not
+   publish is said, never drawn as zero (rule 6); a free model says free.
+   Nothing is highlighted: the bars share a scale and the reader compares.
+   Kept OUTSIDE the score and specs grids on purpose - those are the cells a
+   winner must never be marked in (tests/test_category_scores.py).
+   ══════════════════════════════════════════════════════════════════════ */
+
+function AdvertisedBars({ models, rows, fmt, unit }) {
+  const values = rows.flatMap((r) => models.map((m) => r.read(m.advertised || {}))).filter((v) => v != null && v > 0)
+  const top = values.length ? Math.max(...values) : 1
+  return (
+    <div className="mx-cmp-rows">
+      {rows.map((r) => (
+        <div key={r.label} className="mx-cmp-row">
+          <span className="mx-cmp-label">{r.label}</span>
+          <ol className="mx-bars">
+            {models.map((m, i) => {
+              const v = r.read(m.advertised || {})
+              return (
+                <li key={m.model_version_id}>
+                  <span className="mx-bar-name">{shortName(m.display_name)}</span>
+                  <span className="mx-bar-track">
+                    {v > 0 && <i className={`mx-bar mx-s${i + 1}`} style={{ width: `${(v / top) * 100}%` }} />}
+                  </span>
+                  <span className="mx-bar-val tnum">{v == null ? <span className="mx-dim">not published</span> : v === 0 ? 'free' : fmt(v)}</span>
+                </li>
+              )
+            })}
+          </ol>
+        </div>
+      ))}
+      {unit && <p className="mx-chart-foot">{unit}</p>}
+    </div>
+  )
+}
+
+function AdvertisedCharts({ models }) {
+  return (
+    <div className="mx-charts">
+      <section className="mx-chart">
+        <h2 className="mx-chart-h">
+          Price per 1M tokens
+          <span className="mx-chart-note">each provider&apos;s list price, not measured here</span>
+        </h2>
+        <AdvertisedBars models={models} fmt={fmtPrice}
+                        rows={[{ label: 'Input', read: (a) => a.price_in }, { label: 'Output', read: (a) => a.price_out }]} />
+      </section>
+      <section className="mx-chart">
+        <h2 className="mx-chart-h">
+          Context and output limits
+          <span className="mx-chart-note">tokens, as each provider publishes them, not measured here</span>
+        </h2>
+        <AdvertisedBars models={models} fmt={fmtTokens}
+                        rows={[{ label: 'Context window', read: (a) => a.context }, { label: 'Max output', read: (a) => a.max_output_tokens }]} />
+      </section>
     </div>
   )
 }
