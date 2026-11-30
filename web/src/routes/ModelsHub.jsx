@@ -235,7 +235,7 @@ export default function ModelsHub() {
   const types = Object.entries(catalog?.types || {}).filter(([, n]) => n > 0)
 
   return (
-    <div className="nx mh">
+    <div className="nx">
       <header className="nx-mast">
         <div className="shell nx-mast-row">
           <h1 className="nx-name">Models</h1>

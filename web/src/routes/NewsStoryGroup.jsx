@@ -59,7 +59,7 @@ export default function NewsStoryGroup() {
 
       {story && (
         <div className="shell nx-body">
-          <main className="nx-main">
+          <main>
             <h1 className="nx-story-title">{story.title}</h1>
             <Pic url={story.image?.url} lead />
             <Brief story={story} className="nx-story-excerpt" />

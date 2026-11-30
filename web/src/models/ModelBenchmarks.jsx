@@ -51,7 +51,7 @@ export default function ModelBenchmarks({ model, error, id }) {
             <ul>
               {list.map((v) => (
                 <li key={v.key}>
-                  <span className="mpx-bench-label">{v.label}</span>
+                  <span>{v.label}</span>
                   {v.chart && v.percent != null ? (
                     <span className="mpx-bench-bar" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, v.percent))}%` }} /></span>
                   ) : <span />}

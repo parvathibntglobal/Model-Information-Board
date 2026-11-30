@@ -42,7 +42,8 @@
 .mh-tick{font-size:11px;fill:var(--text-3);font-family:var(--font-mono)}
 .mh-axis{font-size:12px;fill:var(--text-2)}
 .mh-front{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:4 3}
-.mh-dot{fill:var(--text-3);opacity:.7;cursor:pointer}
+/* --text-3 already dims; never dimmed twice with opacity (test_ui_contrast). */
+.mh-dot{fill:var(--text-3);cursor:pointer}
 .mh-dot.is-front{fill:var(--accent);opacity:1}
 .mh-dot.is-hover{fill:var(--info);opacity:1}
 .mh-label{font-size:11px;fill:var(--text)}
