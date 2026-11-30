@@ -146,6 +146,29 @@ These are the rules a helpful refactor will otherwise quietly violate.
    pinned package, so it spends nothing and has no `spend_ledger` stage.
    Argument: `docs/proposals/iai-picture-ocr.md`.
 
+   **The News editor-in-chief, PROPOSED 2026-11-30 (anooj; for Parvathi's
+   review with the feat/data-representation PR, not in force until it
+   merges):** a model reads the day's grouped stories, their candidate
+   community posts and the evidence feed's reports, and proposes an EDITION
+   for the public News page: a paragraph per story, the story order, merges of
+   two groups, posts to attach or detach, and pairs of opposite views. Code
+   checks every item at ingest (`judge/news_edition.py`, `check`) and stores a
+   failing one with its reasons, never corrected: a paragraph runs the feed's
+   paraphrase checks (`judge/feed/checks.py`) against the story's own headlines
+   and briefs; order and merges must name stories in the pack; a post must be
+   that story's candidate and showable under `contract/publication.yaml`; a
+   pair of feed reports must carry opposite extractor polarities. A person
+   approves the edition item by item in Admin -> News edition and may strike
+   any item; only approved, unstruck, passing items reach `/ai-news`, and each
+   paragraph is labelled as editor-written and person-approved. **Not
+   checked:** faithfulness beyond numbers, copying and links, and whether a
+   pair with a community post really disagrees (code cannot read that post's
+   side, so the item tells the approver to check). It decides nothing the
+   board computes. **Today it is Claude Code, run by hand** (`scripts/
+   news_edition.py export` / `ingest`), so it spends nothing on the board's
+   key; an API caller would need `spend_ledger` rows (stage `edition`) before
+   it runs. Daily. Argument: `docs/proposals/news-editor-agent.md`.
+
    The governing rule for anything added later:
    **an LLM may propose, it may never decide.**
 

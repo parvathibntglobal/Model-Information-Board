@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { newsStoryGroup } from '../api'
+import { newsEdition, newsStoryGroup } from '../api'
 import { modelPagePath, reportsPath } from '../catalog/format'
 import { Badge } from '../components/ui'
-import { Brief, Coverage, EmbedToggle, KIND_ORDER, Pic, Report, Sides, clock, shortDate } from '../news/stories'
+import { editStory } from '../news/edition'
+import { Brief, Coverage, EditorParagraph, EmbedToggle, KIND_ORDER, Pic, Report, Sides, clock, shortDate } from '../news/stories'
 import { useHead } from '../seo/head'
 import { newsStoryGroupHead } from '../seo/pages'
 import '../styles/news-stories.css'
@@ -16,13 +17,23 @@ import '../styles/news-stories.css'
  * A Reddit or X post appears only as the platform's own embed, loaded when the
  * reader asks; any other source by its title with credit and a link
  * (judge/news_stories.py `pointer`). The rest are counted, never shown.
+ *
+ * An approved edition (judge/news_edition.py) adds the editor's paragraph,
+ * marked as such, and its attached or removed posts; nothing else here.
  */
 
 export default function NewsStoryGroup() {
   const { key } = useParams()
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
+  const [edition, setEdition] = useState(null)
   useHead(newsStoryGroupHead(data?.story, key))
+
+  useEffect(() => {
+    let live = true
+    newsEdition().then((d) => { if (live) setEdition(d?.edition || null) }).catch(() => {})
+    return () => { live = false }
+  }, [])
 
   useEffect(() => {
     let live = true
@@ -32,7 +43,7 @@ export default function NewsStoryGroup() {
     return () => { live = false }
   }, [key])
 
-  const story = data?.story
+  const story = useMemo(() => editStory(data?.story, edition), [data, edition])
   const byKind = useMemo(() => {
     if (!story) return []
     return KIND_ORDER.map((k) => [k, story.headlines.filter((h) => (h.kind || 'other') === k)]).filter(([, l]) => l.length)
@@ -62,7 +73,9 @@ export default function NewsStoryGroup() {
           <main>
             <h1 className="nx-story-title">{story.title}</h1>
             <Pic url={story.image?.url} lead />
-            <Brief story={story} className="nx-story-excerpt" />
+            {story.paragraph && <EditorParagraph text={story.paragraph} className="nx-story-excerpt" />}
+            {story.paragraph && <p className="nx-dim nx-small nx-from">From its sources:</p>}
+            <Brief story={story} className={story.paragraph ? 'nx-brief' : 'nx-story-excerpt'} />
             <div className="nx-story-cov"><Coverage story={story} kinds={data.kinds} wide /></div>
 
             <h2 className="nx-rule"><span>Full coverage</span><em>{story.headlines.length} {story.headlines.length === 1 ? 'headline' : 'headlines'}</em></h2>

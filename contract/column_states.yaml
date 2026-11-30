@@ -2683,6 +2683,62 @@ columns:
     updated_at:
       reviewed: false
       state: read
+  news_edition:
+    # 2026-11-30 (PROPOSED, feat/data-representation): the editor-in-chief's
+    # editions for the public News page. Written by judge/news_edition.py
+    # store()/approve(); read by its latest_approved() and for_review().
+    id:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: the edition key, read back by for_review() and approve(). Migration 20261130T1200.'
+    edition_date:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: orders editions, newest first. Migration 20261130T1200.'
+    created_at:
+      reviewed: true
+      state: defaulted
+      why: 'DEFAULT now(), never named by the INSERT. Read by judge/news_edition.py latest_approved() and for_review() to break a tie between two editions of one day. Migration 20261130T1200.'
+    writer:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: shown to the approver and on the page (who proposed it). Migration 20261130T1200.'
+    window_from:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: the window the edition covers, shown with it. Migration 20261130T1200.'
+    window_to:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: the window the edition covers, shown with it. Migration 20261130T1200.'
+    status:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: only approved editions reach the public read. Migration 20261130T1200.'
+    edition:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: what the editor proposed, as ingested. Migration 20261130T1200.'
+    items:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: every item with its check result and its public form. Migration 20261130T1200.'
+    struck:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: items the approver struck; never served. Migration 20261130T1200.'
+    approved_by:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: who approved it, shown in Admin. Migration 20261130T1200.'
+    approved_at:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: when it was approved, shown on the page. Migration 20261130T1200.'
+    pipeline_version:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: which check rules the edition passed, shown in Admin. Migration 20261130T1200.'
   news_fetch:
     detail:
       reviewed: true

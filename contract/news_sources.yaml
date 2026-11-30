@@ -194,6 +194,41 @@ story:
 #     exclude_flags             posts carrying these are counted, never shown
 #   stop_words                never grouped on
 # ============================================================================
+#  THE EDITION: THE EDITOR-IN-CHIEF'S PROPOSALS (judge/news_edition.py)
+#
+#  ⚠ PROPOSED 2026-11-30 by anooj on feat/data-representation - NOT RATIFIED.
+#    Adds a model-written text to a public page, so it also needs its rule-2
+#    entry in CLAUDE.md agreed (docs/proposals/news-editor-agent.md).
+#
+#  Claude Code, run by hand once a day, proposes: a paragraph per story, the
+#  lead and the order, merges and splits, attached or detached community
+#  posts, and pairs of opposite views. Code checks every item at ingest; a
+#  person approves the edition item by item in Admin. Nothing reaches the page
+#  unapproved; a struck or refused item falls back to the code-built view.
+#
+#   window_days            the edition covers stories first reported this long
+#                          before it is made
+#   paragraph_max_chars    a story paragraph's length limit. A story whose
+#                          source gave only a headline gets at most a line:
+#                          every number must be in a source, nothing invented
+#   max_copied_words       the longest run of consecutive words a paragraph or
+#                          label may share with a source (the feed's check)
+#   label_max_chars        a pair of opposite views' one-line label
+#   max_debates            pairs per edition
+#   carry_days             how far back an approved edition's paragraphs,
+#                          merges and posts still apply, newest per story
+#                          winning: the page shows up to stories.max_days, an
+#                          edition covers window_days. The order and the pairs
+#                          are never carried - they are one day's judgement
+# ============================================================================
+edition:
+  window_days: 2
+  carry_days: 30
+  paragraph_max_chars: 900
+  max_copied_words: 6
+  label_max_chars: 120
+  max_debates: 4
+
 stories:
   default_days: 7
   max_days: 30

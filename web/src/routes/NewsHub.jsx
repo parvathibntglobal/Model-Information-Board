@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { newsStories } from '../api'
+import { newsEdition, newsStories } from '../api'
 import { modelPagePath } from '../catalog/format'
-import { Cluster, Pic, Report, Sides, clock, dayLabel, shortDate } from '../news/stories'
+import { applyEdition, editionDate } from '../news/edition'
+import { Cluster, Debate, EditorParagraph, Pic, Report, Sides, clock, dayLabel, shortDate } from '../news/stories'
 import { useHead } from '../seo/head'
 import { newsHub } from '../seo/pages'
 import '../styles/news-stories.css'
@@ -22,8 +23,13 @@ import '../styles/news-stories.css'
  *                   each way (the evidence feed's checked paraphrases)
  *   earlier         the headlines past the latest list, by day
  *
- * Grouped, matched and ordered by code (judge/news_stories.py); nothing here
- * is written by a model. Each order is said in words where it applies (rule 3).
+ * Grouped, matched and ordered by code (judge/news_stories.py). When a person
+ * has approved an edition (judge/news_edition.py, 2026-11-30, PROPOSED), its
+ * approved items change the page: the editor's order for Most discussed, a
+ * paragraph per story marked as the editor's, joined stories, attached posts
+ * and a Two views band. Every such change is labelled where it shows, and the
+ * page says which edition it is (rule 2: an LLM may propose, never decide).
+ * Each order is said in words where it applies (rule 3).
  */
 
 const WINDOWS = [[1, 'Today'], [7, '7 days'], [30, '30 days']]
@@ -41,6 +47,15 @@ export default function NewsHub() {
   const days = WINDOWS.some(([d]) => d === Number(params.get('days'))) ? Number(params.get('days')) : 7
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
+  // The edition is a layer, never a dependency: if it fails or there is none,
+  // the code-built page is shown as before and says so in the footer.
+  const [edition, setEdition] = useState(undefined)
+
+  useEffect(() => {
+    let live = true
+    newsEdition().then((d) => { if (live) setEdition(d?.edition || null) }).catch(() => { if (live) setEdition(null) })
+    return () => { live = false }
+  }, [])
 
   useEffect(() => {
     let live = true
@@ -50,9 +65,16 @@ export default function NewsHub() {
   }, [days])
 
   const pickDays = (d) => setParams(d === 7 ? {} : { days: String(d) }, { replace: true })
-  const discussed = useMemo(() => (data?.stories || []).filter((s) => s.sources > 1), [data])
-  const all = useMemo(() => (data?.stories || []).flatMap((s) => s.headlines.map((h) => ({ ...h, storyKey: s.key, sources: s.sources })))
-    .sort((a, b) => Number(a.undated) - Number(b.undated) || (b.at || '').localeCompare(a.at || '')), [data])
+  const edited = useMemo(() => applyEdition(data?.stories || [], edition), [data, edition])
+  const discussed = useMemo(() => edited.stories.filter((s) => s.sources > 1), [edited])
+  const debates = edition?.debates || []
+  // A story of one headline IS that headline, so its approved paragraph stands
+  // in for the source's brief in Latest too; a headline inside a larger story
+  // keeps its own brief (the paragraph is about the whole story).
+  const all = useMemo(() => edited.stories.flatMap((s) => s.headlines.map((h) => ({
+    ...h, storyKey: s.key, sources: s.sources, paragraph: s.headlines.length === 1 ? s.paragraph : null,
+  })))
+    .sort((a, b) => Number(a.undated) - Number(b.undated) || (b.at || '').localeCompare(a.at || '')), [edited])
   const latest = all.slice(0, LATEST)
   const earlier = useMemo(() => {
     const out = []
@@ -74,6 +96,7 @@ export default function NewsHub() {
           {data && (
             <span className="nx-mast-meta">
               Updated {clock(data.generated_at)} · {data.population.headlines} headlines from {data.population.sources_in_window} of {data.population.sources_listed} sources
+              {edition && <> · Edition of {editionDate(edition)}</>}
             </span>
           )}
           <nav className="nx-window" aria-label="Window">
@@ -93,7 +116,7 @@ export default function NewsHub() {
         <>
           <div className="shell nx-halves">
             <section aria-labelledby="nx-discussed" className="nx-half">
-              <h2 id="nx-discussed" className="nx-rule"><span>Most discussed</span><em>by how many sources carried it</em></h2>
+              <h2 id="nx-discussed" className="nx-rule"><span>Most discussed</span><em>{edited.ordered ? "in our editor's order, approved by a person" : 'by how many sources carried it'}</em></h2>
               {discussed.length === 0
                 ? <p className="nx-quiet">No story was carried by two or more sources in this window.</p>
                 : discussed.map((s, i) => <Cluster key={s.key} story={s} kinds={data.kinds} lead={i === 0} />)}
@@ -109,7 +132,9 @@ export default function NewsHub() {
                     <span className="nx-dim"> · {top.undated ? 'undated' : `${shortDate(top.at)}, ${clock(top.at)}`}</span>
                   </p>
                   <h3 className="nx-head is-big"><Link to={headlinePath(top)}>{top.title}</Link></h3>
-                  {top.summary && <p className="nx-brief">{top.summary}</p>}
+                  {top.paragraph
+                    ? <EditorParagraph text={top.paragraph} />
+                    : top.summary && <p className="nx-brief">{top.summary}</p>}
                 </article>
               )}
               <ol className="nx-feed">
@@ -122,7 +147,9 @@ export default function NewsHub() {
                         {h.sources > 1 && <Link className="nx-in-story" to={`/ai-news/${encodeURIComponent(h.storyKey)}`}>in a story with {h.sources} sources</Link>}
                       </p>
                       <h3 className="nx-head is-small"><Link to={headlinePath(h)}>{h.title}</Link></h3>
-                      {h.summary && <p className="nx-feed-sum">{h.summary}</p>}
+                      {h.paragraph
+                        ? <EditorParagraph text={h.paragraph} className="nx-feed-sum" />
+                        : h.summary && <p className="nx-feed-sum">{h.summary}</p>}
                     </div>
                     {h.image_url && <Pic url={h.image_url} />}
                   </li>
@@ -130,6 +157,18 @@ export default function NewsHub() {
               </ol>
             </section>
           </div>
+
+          {debates.length > 0 && (
+            <section className="shell nx-band" aria-labelledby="nx-two-views">
+              <h2 id="nx-two-views" className="nx-rule">
+                <span>Two views</span>
+                <em>opposite reports paired by our editor and approved by a person; each links to its source</em>
+              </h2>
+              <div className="nx-debates">
+                {debates.map((d, i) => <Debate key={i} d={d} />)}
+              </div>
+            </section>
+          )}
 
           {data.split.length > 0 && (
             <section className="shell nx-band" aria-labelledby="nx-split">
@@ -175,7 +214,10 @@ export default function NewsHub() {
             Stories are grouped by code when headlines share rare words within two days; each story page lists the words it was
             grouped on. A story&apos;s text is its sources&apos; own briefs, each credited. Engineer counts are this board&apos;s own;
             community posts come from the communities and searches our agents follow, shown only as their platforms allow.
-            Nothing here is written by AI. Community posts read: {data.population.community_posts_read.toLocaleString()}.
+            {edition
+              ? <>Paragraphs marked <b>Editor</b>, the order of Most discussed, joined stories and Two views come from the edition of {editionDate(edition)}: written by an AI editor, checked by code against each story&apos;s own sources (numbers, copying, links), and approved item by item by a person. A story keeps its approved paragraph for {edition.carry_days} days; the order and Two views are the newest edition&apos;s only ({edition.items_in_use} approved items from {edition.editions_in_use} {edition.editions_in_use === 1 ? 'edition' : 'editions'} in use). Everything else is code-built. </>
+              : edition === null ? 'No edition has been approved yet, so nothing here is written by AI. ' : ''}
+            Community posts read: {data.population.community_posts_read.toLocaleString()}.
           </p>
         </>
       )}

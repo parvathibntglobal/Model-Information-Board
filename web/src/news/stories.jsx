@@ -125,9 +125,12 @@ function Lines({ story }) {
           <a key={h.id} href={h.url} target="_blank" rel="noopener noreferrer">{h.source_label}</a>
         )))}</p>
       )}
+      {story.joined?.length > 0 && (
+        <p className="nx-dim nx-small">Joined with {story.joined.length} more {story.joined.length === 1 ? 'group' : 'groups'} of headlines by our editor, approved by a person.</p>
+      )}
       {(shown.length > 0 || c.loose > 0) && (
         <p className="nx-community">
-          <span className="nx-tag">Community</span>
+          <span className="nx-tag" title={story.edited_posts ? 'Posts chosen by our editor, approved by a person' : undefined}>Community</span>
           {shown.map((p, i) => (p.kind === 'embed'
             ? <EmbedToggle key={`${p.post_id || p.status_id}-${i}`} ptr={p} />
             : <a key={p.url} className="nx-chip is-link" href={p.url} target="_blank" rel="noopener noreferrer" title={p.title}>{p.platform} ↗</a>))}
@@ -200,10 +203,59 @@ export function Cluster({ story, kinds, lead = false }) {
             <Coverage story={story} kinds={kinds} />
           </p>
           <h3 className="nx-head"><Link to={storyPath(story.key)}>{story.title}</Link></h3>
-          <Brief story={story} />
+          {story.paragraph ? <EditorParagraph text={story.paragraph} /> : <Brief story={story} />}
         </div>
       </div>
       <Lines story={story} />
+    </article>
+  )
+}
+
+/** The editor's paragraph for a story (judge/news_edition.py): written by an
+ *  AI editor, checked by code against the story's own headlines and briefs,
+ *  approved by a person. Marked as such wherever it shows. */
+export function EditorParagraph({ text, className = 'nx-brief' }) {
+  return (
+    <p className={`${className} nx-editor`}>
+      <span className="nx-editor-tag" title="Written by our AI editor, checked by code against this story's sources, approved by a person">Editor</span>
+      {text}
+    </p>
+  )
+}
+
+/** One side of a pair: an evidence-feed report (our checked paraphrase, the
+ *  extractor's polarity) or a community post shown as its platform allows. */
+function DebateSide({ s }) {
+  if (s.kind === 'feed') {
+    return (
+      <div>
+        <p className="nx-debate-model">{s.model_name}</p>
+        <Report r={s} side={s.polarity === 'negative' ? 'problems' : 'working'} />
+      </div>
+    )
+  }
+  const p = s.pointer || {}
+  return (
+    <div className="nx-report is-post">
+      <span className="nx-report-side">Community post</span>
+      <span className="nx-report-src">
+        {p.kind === 'embed'
+          ? <EmbedToggle ptr={p} label={`${PLATFORM[p.platform] || p.platform} post`} />
+          : <a href={p.url} target="_blank" rel="noopener noreferrer">{p.title} <span className="nx-src">{p.platform} ↗</span></a>}
+        {s.at && <span className="nx-dim"> · {shortDate(s.at)}</span>}
+      </span>
+    </div>
+  )
+}
+
+/** A pair of opposite views the editor chose, under the question it answers. */
+export function Debate({ d }) {
+  return (
+    <article className="nx-debate">
+      <h3 className="nx-debate-q">{d.label}</h3>
+      <div className="nx-two">
+        {d.sides.map((s, i) => <DebateSide key={i} s={s} />)}
+      </div>
     </article>
   )
 }

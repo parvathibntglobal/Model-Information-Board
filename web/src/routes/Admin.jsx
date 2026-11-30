@@ -22,6 +22,7 @@ import IndustryAiAdminPanel from '../components/IndustryAiAdminPanel'
 import BlogsPanel from '../components/BlogsPanel'
 import QuizPanel from '../components/QuizPanel'
 import FeedSummaryPanel from '../components/FeedSummaryPanel'
+import NewsEditionPanel from '../components/NewsEditionPanel'
 import DiscussionsPanel from '../components/DiscussionsPanel'
 import KitePulsePanel from '../kitepulse/admin/KitePulsePanel'
 import OutreachPanel from '../kitepulse/admin/OutreachPanel'
@@ -357,6 +358,12 @@ const SECTIONS = [
     title: 'Feed summaries',
     blurb: 'Each model’s evidence summary, drafted by a model and approved here (proposed)',
     render: () => <FeedSummaryPanel />,
+  },
+  {
+    id: 'news-edition',
+    title: 'News edition',
+    blurb: 'The editor’s daily edition of the public News page, checked by code and approved here item by item (proposed)',
+    render: () => <NewsEditionPanel />,
   },
   {
     // A PAGE, NOT A PANEL (2026-11-17): eleven platforms with six tabs each

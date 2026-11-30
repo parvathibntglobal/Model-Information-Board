@@ -4227,6 +4227,71 @@ def _warm_news_stories() -> None:
     threading.Thread(target=run, name="news-stories-warm", daemon=True).start()
 
 
+@contextmanager
+def _edition_conn():
+    """The News edition's database: NEWS_EDITION_DATABASE_URL when set (a local
+    preview database while news_edition is unmigrated on the shared one),
+    otherwise the board's own. Named here so the choice is in one place."""
+    url = os.environ.get("NEWS_EDITION_DATABASE_URL")
+    if not url:
+        with _conn() as conn:
+            yield conn
+        return
+    import psycopg
+
+    with psycopg.connect(url) as conn:
+        yield conn
+
+
+@app.get("/news-edition")
+def news_edition_page() -> dict:
+    """The approved News edition (2026-11-30, PROPOSED): only the items a person
+    approved and did not strike, each in its public form - paragraphs the
+    editor wrote and code checked, the order, merges, attached posts (Reddit /
+    X as embed ids) and pairs of opposite views. `{"edition": null}` when there
+    is none or the table is not there yet: the page keeps its code-built view.
+    See judge/news_edition.py."""
+    import psycopg
+
+    from judge import news_edition
+
+    try:
+        with _edition_conn() as conn:
+            return news_edition.latest_approved(conn)
+    except psycopg.errors.UndefinedTable:
+        return {"edition": None, "reason": "not migrated"}
+
+
+@app.get("/admin/news-edition")
+def admin_news_edition() -> dict:
+    """Admin -> News edition: the newest editions, every item with its check
+    result, the reviewer note and its public form. Signed in."""
+    from judge import news_edition
+
+    with _edition_conn() as conn:
+        return news_edition.for_review(conn)
+
+
+class _ApproveEdition(BaseModel):
+    struck: list[str] = []
+    by: str
+
+
+@app.post("/admin/news-edition/{edition_id}/approve")
+def admin_news_edition_approve(edition_id: str, body: _ApproveEdition) -> dict:
+    """Approve a proposed edition, striking any items (judge/news_edition.py
+    approve). Signed in; the approver's name is required."""
+    from judge import news_edition
+
+    try:
+        with _edition_conn() as conn:
+            got = news_edition.approve(conn, edition_id, struck=body.struck, by=body.by)
+            conn.commit()
+            return got
+    except news_edition.EditionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.get("/news-stories/{key}")
 def news_story_group_page(key: str) -> dict:
     """One story of the public News page: its headlines, coverage, engineer

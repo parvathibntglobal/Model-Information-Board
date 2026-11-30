@@ -773,6 +773,13 @@ export const modelsHubJobs = () => cached('models-hub-jobs', () => request('/mod
 export const newsStories = (days) => request(`/news-stories${days ? `?days=${days}` : ''}`)
 // One grouped story, with the community posts a public page may show.
 export const newsStoryGroup = (key) => request(`/news-stories/${encodeURIComponent(key)}`)
+// THE NEWS EDITION (2026-11-30, PROPOSED; judge/news_edition.py): the newest
+// edition a person approved, approved and unstruck items only. Public.
+export const newsEdition = () => request('/news-edition')
+// Admin -> News edition: the newest editions with every item's check result.
+export const adminNewsEditions = () => request('/admin/news-edition')
+export const approveNewsEdition = (id, struck, by) =>
+  request(`/admin/news-edition/${encodeURIComponent(id)}/approve`, { method: 'POST', body: { struck, by } })
 /** One model's pulse for its page (judge/watch.py, GET /watch): new since the last look, weekly trend. */
 export const watchModels = (ids, since) => request(
   `/watch?ids=${encodeURIComponent(ids.join(','))}${since ? `&since=${encodeURIComponent(since)}` : ''}`)

@@ -2377,6 +2377,31 @@ CREATE TABLE IF NOT EXISTS news_fetch (
 
 CREATE INDEX IF NOT EXISTS news_fetch_source_idx ON news_fetch (source_key, fetched_at DESC);
 
+-- The News edition (2026-11-30, PROPOSED with feat/data-representation;
+-- migrations/20261130T1200_news_edition.sql). The editor-in-chief proposes,
+-- code checks each item at ingest, a person approves item by item; only
+-- approved, unstruck, passing items reach /ai-news. Writer and reader:
+-- judge/news_edition.py (store, approve, for_review, latest_approved).
+CREATE TABLE IF NOT EXISTS news_edition (
+  id               text PRIMARY KEY,
+  edition_date     date NOT NULL,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  writer           text NOT NULL,
+  window_from      timestamptz NOT NULL,
+  window_to        timestamptz NOT NULL,
+  status           text NOT NULL,
+  edition          jsonb NOT NULL,
+  items            jsonb NOT NULL,
+  struck           text[] NOT NULL DEFAULT '{}',
+  approved_by      text,
+  approved_at      timestamptz,
+  pipeline_version text NOT NULL,
+  CONSTRAINT news_edition_status_ck CHECK (status IN ('proposed', 'approved', 'refused')),
+  CONSTRAINT news_edition_approved_ck CHECK ((status = 'approved') = (approved_at IS NOT NULL))
+);
+
+CREATE INDEX IF NOT EXISTS news_edition_date_idx ON news_edition (edition_date DESC, created_at DESC);
+
 -- THE UPDATES PAGE'S DECISIONS (2026-10-29, PROPOSED,
 -- 20261029T1200_update_review.sql). An update is rebuilt from the registry on
 -- every read and never stored; what a person decides about it is, by its key.

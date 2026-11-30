@@ -253,6 +253,8 @@ def test_the_public_list_names_only_reads_that_were_checked():
         # 2026-11-30 (PROPOSED): the Models hub - benchmark values across models
         # as printed (with source, link, date), and the Reports page's job counts.
         "/ai-benchmarks/axes", "/models-hub/jobs",
+        # 2026-11-30 (PROPOSED): the approved News edition only; drafts are /admin.
+        "/news-edition",
     } == gate.PUBLIC_READ_PATHS
     assert gate.PUBLIC_READ_PREFIXES == ("/model-catalog/", "/glossary-terms/", "/assistants/",
                                          "/news/", "/news-stories/")

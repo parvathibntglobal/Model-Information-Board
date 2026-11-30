@@ -267,6 +267,12 @@ fields:
     routes:
     - /fetch/log
     state: consumed
+  edition:
+    reviewed: true
+    routes:
+    - /news-edition
+    state: consumed
+    why: 'The approved News edition, or null when none is approved or the table is not migrated (2026-11-30, PROPOSED). Read by web/src/routes/NewsHub.jsx and NewsStoryGroup.jsx (newsEdition).'
   emerging:
     reviewed: false
     routes:

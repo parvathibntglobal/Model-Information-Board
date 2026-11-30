@@ -487,10 +487,15 @@ def two_sides(conn, cid: str, max_pages: int) -> dict | None:
 # ── the view ─────────────────────────────────────────────────────────────────
 
 def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
-                 ) -> dict[str, Any]:
-    """Every story in the window, most widely covered first, and the models
-    engineers reported on that no headline named. `with_posts` adds each
-    story's shown community posts (the story page asks for one story)."""
+                 keep_candidates: bool = False) -> dict[str, Any]:
+    """Every story in the window, most widely covered first, with split
+    opinions beside them.
+
+    `keep_candidates` (the editor's export only, judge/news_edition.py; NEVER a
+    public read) keeps, per story, every post the match considered - strong,
+    loose and naming - with its text, so the editor can attach or detach
+    posts by id. Post text is restricted data: the export writes it to a local
+    file and nowhere else."""
     from judge import publication
 
     contract = news._contract()
@@ -555,6 +560,7 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
             # ~150 s. A post is checked for ONE model, when a story needs it
             # (`names_model` below).
             "_lower": text[:4000].lower(),
+            **({"_text": text[:1500]} if keep_candidates else {}),
         })
     by_model: dict[str, list[str]] = {}
     for name, cid in names.items():
@@ -667,6 +673,18 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
             # read per model).
             "two_sides": None,
         }
+        if keep_candidates:
+            def brief_post(p, tier):
+                return {"id": p["id"], "platform": p["platform"], "tier": tier,
+                        "at": _iso(p["at"]), "text": p.get("_text", ""),
+                        "domains": p["domains"], "flags": p["flags"],
+                        "public": pointer(p, terms, may_show=lambda src: (
+                            not publication.withheld_publicly(src)))}
+            story["_candidates"] = ([brief_post(p, "strong") for p in about]
+                                    + [brief_post(p, "loose") for p in loose]
+                                    + [brief_post(p, "naming") for p in naming][:30])
+            story["_headline_text"] = [{"id": it["id"], "source": it["source_label"],
+                                        "title": it["title"], "summary": it["summary"]} for it in s]
         out_stories.append(story)
 
     # Most widely covered first, then newest (rule 3: an order by a count the

@@ -192,6 +192,11 @@ PUBLIC_READ_PATHS = frozenset({
     # models (each as printed, with source, link and date); /models-hub/jobs
     # cuts the Reports page's counts (no quote, no platform name).
     "/ai-benchmarks/axes", "/models-hub/jobs",
+    # 2026-11-30 (PROPOSED): the approved News edition (judge/news_edition.py
+    # latest_approved) - only items a person approved and did not strike, in
+    # their public forms: checked paragraphs, order, merges, posts as embed ids
+    # or links, pairs of opposite views. Drafts (/admin/news-edition) need a token.
+    "/news-edition",
 })
 #: /glossary-terms/<slug> (2026-10-20): one glossary paragraph - reviewed copy
 #: from glossary.yaml, no quote, link or handle from any source.

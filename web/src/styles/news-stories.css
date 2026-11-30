@@ -129,6 +129,18 @@
 .nx-report.is-problems .nx-report-side{color:var(--fail)}
 .nx-report-text{margin:0;font-family:var(--nx-serif);font-size:15px;line-height:1.45;color:var(--text)}
 .nx-report-src{font-size:var(--fs-xs)}
+.nx-report.is-post .nx-report-side{color:var(--text-3)}
+
+/* The approved edition (judge/news_edition.py): the editor's paragraph is
+   always marked, and pairs of opposite views sit in their own band. */
+.nx-editor{color:var(--text)}
+.nx-editor-tag{display:inline-block;margin-right:8px;padding:0 6px;border:1px solid var(--border-strong);border-radius:var(--r-pill);
+  font-family:var(--font-sans);font-size:var(--fs-xs);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);vertical-align:2px}
+.nx-from{margin:var(--s2) 0 0}
+.nx-debates{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:var(--s4)}
+.nx-debate{padding:var(--s2) 0;border-bottom:1px dotted var(--border-soft)}
+.nx-debate-q{font-family:var(--nx-serif);font-size:18px;line-height:1.3;margin:0 0 6px}
+.nx-debate-model{margin:0 0 2px;font-size:var(--fs-xs);font-weight:700;color:var(--text-2)}
 
 /* More headlines, by day. */
 .nx-more{margin-top:var(--s6)}
@@ -169,6 +181,7 @@
 
 @media (max-width: 900px){
   .nx-halves{grid-template-columns:1fr}
+  .nx-debates{grid-template-columns:1fr}
   .nx-cluster-body .nx-pic,.nx-feed li .nx-pic{width:88px}
   .nx-body{grid-template-columns:1fr}
   .nx-aside{position:static;max-height:none}
