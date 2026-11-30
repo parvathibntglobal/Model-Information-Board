@@ -2311,6 +2311,8 @@ domains:
         - hedge funds
         - prediction market
         - prediction markets
+        - stock broker
+        - stockbroker
         # "quant" on r/LocalLLaMA is usually a quantised model ("a Q4 quant"), so it
         # counts only near a trading word; "broker" here is the stock kind. Polymarket
         # and Kalshi need a betting or market word: read 2026-11-30, a plain match
@@ -2347,8 +2349,11 @@ domains:
           - equities
           - returns
           - firm
+          # Not bare "stock": it also means inventory ("in stock", "stock levels"), and
+          # a logistics broker beside it would land here (#695 review).
           broker:
-          - stock
+          - stock market
+          - stock trading
           - stocks
           - trading
           - brokerage
@@ -2357,6 +2362,7 @@ domains:
           - options
         exclude_phrases:
         - \bproject portfolio management\b
+        - \bfreight brokers?\b
         queries:
           reddit:
             subreddits:
