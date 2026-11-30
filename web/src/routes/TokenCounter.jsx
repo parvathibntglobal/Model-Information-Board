@@ -106,7 +106,7 @@ export default function TokenCounter() {
     <div className="shell section-tight stack stack-4">
       <div className="stack stack-1">
         <nav className="tc-trail label" aria-label="Breadcrumb">
-          <Link to="/tools">Tools</Link> <span aria-hidden="true">/</span> LLM cost calculator
+          <Link to="/ai-models">Models</Link> <span aria-hidden="true">/</span> LLM cost calculator
         </nav>
         <h1 style={{ fontSize: 'var(--fs-display)' }}>LLM cost calculator &amp; token counter</h1>
         <p className="tc-lead">

@@ -1640,7 +1640,9 @@ CREATE TABLE IF NOT EXISTS spend_ledger (
   -- drafter, outside the cap the same way (20261015T1400_quiz_question.sql).
   -- 'feed' is the evidence feed's paraphraser and summariser, outside the cap
   -- the same way (20261021T1000_evidence_feed.sql, PROPOSED).
-  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed'))
+  -- 'report_picture' is the News page's analysis pictures, outside the cap the
+  -- same way (20261130T1600_report_pictures.sql, PROPOSED).
+  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', 'report_picture'))
 );
 
 -- The two questions asked of this table: "what has today cost" (the shared cap)
@@ -2376,6 +2378,74 @@ CREATE TABLE IF NOT EXISTS news_fetch (
 );
 
 CREATE INDEX IF NOT EXISTS news_fetch_source_idx ON news_fetch (source_key, fetched_at DESC);
+
+-- The News edition (2026-11-30, PROPOSED with feat/data-representation;
+-- migrations/20261130T1200_news_edition.sql). The editor-in-chief proposes,
+-- code checks each item at ingest, a person approves item by item; only
+-- approved, unstruck, passing items reach /ai-news. Writer and reader:
+-- judge/news_edition.py (store, approve, for_review, latest_approved).
+CREATE TABLE IF NOT EXISTS news_edition (
+  id               text PRIMARY KEY,
+  edition_date     date NOT NULL,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  writer           text NOT NULL,
+  window_from      timestamptz NOT NULL,
+  window_to        timestamptz NOT NULL,
+  status           text NOT NULL,
+  edition          jsonb NOT NULL,
+  items            jsonb NOT NULL,
+  struck           text[] NOT NULL DEFAULT '{}',
+  approved_by      text,
+  approved_at      timestamptz,
+  pipeline_version text NOT NULL,
+  CONSTRAINT news_edition_status_ck CHECK (status IN ('proposed', 'approved', 'refused')),
+  CONSTRAINT news_edition_approved_ck CHECK ((status = 'approved') = (approved_at IS NOT NULL))
+);
+
+CREATE INDEX IF NOT EXISTS news_edition_date_idx ON news_edition (edition_date DESC, created_at DESC);
+
+-- Our reports (2026-11-30, PROPOSED with feat/data-representation;
+-- migrations/20261130T1500_news_report.sql). The reporter proposes a report,
+-- code checks every part at ingest, a person approves or rejects it; only
+-- approved reports reach /ai-news. Writer and reader: judge/news_reports.py.
+CREATE TABLE IF NOT EXISTS news_report (
+  id               text PRIMARY KEY,
+  slug             text NOT NULL,
+  report_date      date NOT NULL,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  writer           text NOT NULL,
+  status           text NOT NULL,
+  report           jsonb NOT NULL,
+  checks           jsonb NOT NULL,
+  public           jsonb,
+  decided_by       text,
+  decided_at       timestamptz,
+  decision_note    text,
+  pipeline_version text NOT NULL,
+  CONSTRAINT news_report_status_ck CHECK (status IN ('proposed', 'approved', 'rejected', 'refused', 'withdrawn')),
+  CONSTRAINT news_report_decided_ck CHECK ((status IN ('approved', 'rejected')) = (decided_at IS NOT NULL)),
+  CONSTRAINT news_report_public_ck CHECK ((status = 'refused') = (public IS NULL))
+);
+
+CREATE INDEX IF NOT EXISTS news_report_date_idx ON news_report (report_date DESC, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS news_report_approved_slug_uq ON news_report (slug) WHERE status = 'approved';
+
+-- The analysis pictures (2026-11-30, PROPOSED; migrations/20261130T1600_report_pictures.sql).
+-- Writer and reader: judge/news_report_pictures.py (generate, served, for_admin).
+CREATE TABLE IF NOT EXISTS news_report_picture (
+  id               text PRIMARY KEY,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  model            text NOT NULL,
+  prompt           text NOT NULL,
+  alt              text NOT NULL,
+  content_type     text NOT NULL,
+  width            integer NOT NULL,
+  height           integer NOT NULL,
+  bytes            bytea NOT NULL,
+  usd              numeric(16, 10),
+  pipeline_version text NOT NULL,
+  CONSTRAINT news_report_picture_type_ck CHECK (content_type IN ('image/png', 'image/jpeg', 'image/webp'))
+);
 
 -- THE UPDATES PAGE'S DECISIONS (2026-10-29, PROPOSED,
 -- 20261029T1200_update_review.sql). An update is rebuilt from the registry on

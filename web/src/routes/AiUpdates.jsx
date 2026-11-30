@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useFollowed } from '../follow/follow'
 import { approvedUpdates, modelPath } from '../api'
 import { useHead } from '../seo/head'
-import News from './News'
 import { aiUpdates } from '../seo/pages'
 import '../styles/ai-updates.css'
 
@@ -27,17 +26,10 @@ import '../styles/ai-updates.css'
  * its AI benchmarks page). The section lives in the address
  * (`?section=pricing`) so a view can be sent to somebody.
  *
- * TWO TABS (2026-11-24, Parvathi): "General AI news" first - the News page
- * (routes/News.jsx, public since the same day), outside headlines from
- * publishers' feeds - and "AI model updates" second, everything above. The tab
- * is in the address: `?tab=models` for the second; a `?section=` alone opens it
- * too, so an older link to a section still lands on it.
+ * ONE TAB AGAIN (2026-11-29, anooj): the "General AI news" tab (2026-11-24,
+ * Parvathi) moved to the News page, /ai-news, so a headline is on one page
+ * only. `?tab=news` redirects there; `?tab=models` and `?section=` still work.
  */
-
-const TABS = [
-  { key: 'news', label: 'General AI news' },
-  { key: 'models', label: 'AI model updates' },
-]
 
 /** The page's sections, each `of` the kinds it shows; the three price kinds read
  *  as one, "Pricing". (`of`, not `kinds`: that is an API field's name, and the
@@ -236,20 +228,10 @@ function ComingUp({ items }) {
 export default function AiUpdates() {
   useHead(aiUpdates())
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'models' || (params.get('tab') !== 'news' && params.has('section'))
-    ? 'models' : 'news'
-  const pickTab = (key) => setParams(key === 'models' ? { tab: 'models' } : {}, { replace: true })
-  // TABS THAT BEHAVE AS TABS (#661 review): the open one is the only one in the
-  // tab order, left/right/Home/End move between them, each controls its panel.
-  const onTabKey = (e) => {
-    const i = TABS.findIndex((t) => t.key === tab)
-    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key]
-    if (to === undefined) return
-    e.preventDefault()
-    const next = TABS[(to + TABS.length) % TABS.length]
-    pickTab(next.key)
-    document.getElementById(`au-tab-${next.key}`)?.focus()
-  }
+  // GENERAL AI NEWS MOVED OUT (2026-11-29, anooj): it lives on the News page
+  // (/ai-news) only, so one headline is never on two pages. An old link to the
+  // news tab lands there.
+  const toNews = params.get('tab') === 'news'
   const section = SECTIONS.find((s) => s.key === params.get('section')) || SECTIONS[0]
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
@@ -298,34 +280,18 @@ export default function AiUpdates() {
     setParams(next, { replace: true })
   }
 
+  if (toNews) return <Navigate to="/ai-news" replace />
+
   return (
     <div className="shell section-tight au-page">
       <header className="au-masthead">
         <div className="au-mast-top">
           <div>
             <p className="au-label">Insights</p>
-            <h1 className="au-title">AI updates</h1>
+            <h1 className="au-title">AI model updates</h1>
             <p className="au-dateline">{today()}</p>
           </div>
         </div>
-        <div className="tabstrip au-tabs" role="tablist" aria-label="AI updates">
-          {TABS.map((t) => (
-            <button key={t.key} id={`au-tab-${t.key}`} type="button" role="tab" aria-selected={tab === t.key}
-                    aria-controls={`au-panel-${t.key}`} tabIndex={tab === t.key ? 0 : -1}
-                    onClick={() => pickTab(t.key)} onKeyDown={onTabKey}>
-              {t.label}
-            </button>
-          ))}
-        </div>
-        {/* ONE SENTENCE PER TAB, under the tabs (2026-11-24, Parvathi): the news
-            tab has no intro of its own any more, so nothing is said twice. */}
-        <p className="au-standfirst">
-          {tab === 'news'
-            ? 'Fresh AI headlines from labs, news sites, writers and release notes, each linking to its source. '
-              + 'Summaries are the sources’ own words, cut to a few sentences by code.'
-            : 'What changed in AI models: new launches, price moves, retirements and benchmark results.'}
-        </p>
-        {tab === 'models' && (
         <div className="au-bar">
           {data && all.length > 0 ? (
             <nav className="au-sections" aria-label="Sections">
@@ -344,18 +310,9 @@ export default function AiUpdates() {
             </button>
           )}
         </div>
-        )}
       </header>
 
-      {/* BOTH PANELS ARE ON THE PAGE, the closed one `hidden` (#661 review): each
-          tab's aria-controls then points at a panel that exists, and a tab keeps
-          its filters when the reader comes back to it. */}
-      <div className="au-panel" role="tabpanel" id="au-panel-news" aria-labelledby="au-tab-news"
-           hidden={tab !== 'news'}>
-        <News embedded />
-      </div>
-      <div className="au-panel" role="tabpanel" id="au-panel-models" aria-labelledby="au-tab-models"
-           hidden={tab !== 'models'}>
+      <div className="au-panel">
 
       {error && <p className="au-quiet" role="alert">The updates could not be loaded just now. Please try again in a minute.</p>}
       {!data && !error && <div className="skel au-skel" />}

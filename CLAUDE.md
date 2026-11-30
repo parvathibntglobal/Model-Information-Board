@@ -146,6 +146,92 @@ These are the rules a helpful refactor will otherwise quietly violate.
    pinned package, so it spends nothing and has no `spend_ledger` stage.
    Argument: `docs/proposals/iai-picture-ocr.md`.
 
+   **The News editor-in-chief, PROPOSED 2026-11-30 (anooj; for Parvathi's
+   review with the feat/data-representation PR, not in force until it
+   merges):** a model reads the day's grouped stories, their candidate
+   community posts and the evidence feed's reports, and proposes an EDITION
+   for the public News page: a paragraph per story, the story order, merges of
+   two groups, headlines to split out of a group, posts to attach or detach,
+   and pairs of opposite views. Code checks every item at ingest
+   (`judge/news_edition.py`, `check`) and stores a failing one with its
+   reasons, never corrected: a paragraph runs the feed's paraphrase checks
+   (`judge/feed/checks.py`) against the story's own headlines and briefs;
+   order, merges and splits must name stories and headlines in the pack, and a
+   split never takes a story's lead headline; a post must be that story's
+   candidate and showable under `contract/publication.yaml`; a pair of feed
+   reports must carry opposite extractor polarities. A person approves the
+   edition item by item in Admin -> News edition and may strike any item; only
+   approved, unstruck, passing items reach `/ai-news`, and each paragraph is
+   labelled as editor-written and person-approved.
+
+   **IT IS THE FIRST CALLER WHERE A MODEL PROPOSES AN ORDER AND A GROUPING,**
+   and this rule says no model takes part in ranking or counting, so the
+   conditions are the point (Parvathi, #701 review, 2026-11-30): the order of
+   Most discussed is the editor's only when a person approved that item, and
+   the page then says "in our editor's order, approved by a person"; strike
+   it, or approve no edition, and code's order by how many sources carried each
+   story returns. A merge or a split changes what code COUNTS - the "N
+   sources" figure and the coverage strip are recounted over the approved
+   grouping, never written by the model - and the same strike returns code's
+   grouping. No score, weight or count is ever proposed by the model.
+
+   **Not checked:** faithfulness beyond numbers, copying and links, whether
+   merged or split headlines really are one event or two, and whether a pair
+   with a community post really disagrees (code cannot read that post's side,
+   so the item tells the approver to check). **Today it is Claude Code, run by hand** (`scripts/
+   news_edition.py export` / `ingest`), so it spends nothing on the board's
+   key; an API caller would need `spend_ledger` rows (stage `edition`) before
+   it runs. Daily. Argument: `docs/proposals/news-editor-agent.md`.
+
+   **Our reports, PROPOSED 2026-11-30 (anooj; for Parvathi's review with the
+   feat/data-representation PR, not in force until it merges):** a reporter
+   writes 3-5 journalistic reports a day for the News page's first column,
+   from everything the board holds - publishers' headlines and briefs, the
+   evidence feed's paraphrases and this board's counts, AI Watch / Industry AI
+   posts, approved AI updates and our published blogs (`judge/news_reports.py`
+   `export_pack`). Code checks every part at ingest (`check`): each paragraph
+   cites its sources and carries only numbers those sources carry (the feed's
+   `number_problem`, a dated record's date included); no written part copies
+   more than `max_copied_words` from a source's own words; no URL or handle,
+   and a domain-like name only when a cited source spells it so; a quote is an
+   exact substring of a publisher's brief or our own blog (rule 1) - an
+   engineer's words appear only as their platform's embed or our paraphrase,
+   and Reddit and X only as embeds by id; lengths and counts are within
+   `contract/news_reports.yaml`. A report with any failing part is stored as
+   refused, never corrected, and can never be approved. A person approves or
+   rejects each report in Admin -> News analysis; only approved reports are
+   public - shown to readers as **Analysis** (anooj, 2026-11-30) - and each
+   says under it how it was made. **Not checked:** faithfulness beyond numbers
+   and copying, and fairness - the approver's job. It decides nothing the
+   board computes. **The writing is Claude Code, run by hand**
+   (`scripts/news_reports.py export` / `ingest`), so the text spends nothing.
+
+   **Its pictures are real photographs, and no model makes them** (anooj,
+   2026-11-30: "Do not call openrouter models for generating pictures"; chose a
+   free photo library). The reporter searches Unsplash's official API
+   (`scripts/news_reports.py photos`), looks at the candidates and names one
+   photo by id; `judge/news_report_photos.py` fetches it at ingest and shows it
+   as Unsplash's terms ask - hotlinked from Unsplash, credited "Photo by
+   <photographer> on Unsplash" with both linked and `utm_source` on each link,
+   its use recorded once through the photo's download_location, sponsored
+   results never offered, the board's identifying USER_AGENT on every request.
+   It is an official API, so it needs no scraping exception, and it spends
+   nothing. A photo that cannot be fetched refuses the report. Publisher
+   pictures (the News page's link-preview exception) remain allowed but the
+   reporter prefers photos, since some publisher images are illustrations.
+
+   **Generated pictures were tried and are OFF** (`picture.enabled: false`,
+   `judge/news_report_pictures.py` kept, not deleted). From "Start phase 2,
+   generate pictures" until the instruction above, a scene prompt was checked
+   (no company, product or model names; `picture.style` appended) and sent to
+   an image model on the board's OpenRouter key. **Measured 2026-11-30, 3 calls
+   to bytedance-seed/seedream-5-0-pro: $0.09 each as OpenRouter reported,
+   $0.27 in all**, against the $0.003 its listing showed. Those calls are
+   `spend_ledger` rows of the new stage `report_picture`; until migration
+   20261130T1600 runs on the shared database its CHECK refuses that stage, so
+   the rows are in the local ledger file only and reach `spend_ledger` when it
+   is flushed after the merge - which is why the stage stays.
+
    The governing rule for anything added later:
    **an LLM may propose, it may never decide.**
 

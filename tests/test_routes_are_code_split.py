@@ -24,8 +24,10 @@ EAGER = ("Landing",)
 #: Every other page: fetched on first visit. Admin carries the big panels.
 LAZY = ("Login", "Board", "Blogs", "ModelDetail", "Models", "Compare",
         "TokenCounter", "ModelFinder", "Admin", "BlogLogs", "ContentWorkspace",
-        "Tools", "Reports", "Discussions", "ModelPicker", "Catalog", "Methodology",
-        "VramCalculator")
+        "Reports", "Discussions", "ModelPicker", "Catalog", "Methodology",
+        "VramCalculator", "NewsHub", "NewsStoryGroup", "ModelsHub")
+# Tools left 2026-11-30: the page folded into the Models hub (/tools forwards
+# there); the News and Models hub pages joined the list the same week.
 
 
 def test_the_front_door_is_in_the_first_download():

@@ -164,6 +164,8 @@ async def _lifespan(_app: FastAPI):
     _warm_industry_ai()
     # The slowest Admin sections, likewise (judge/admin_cache.py).
     _warm_admin()
+    # The public News page's stories, likewise (~40 s to group, 2026-11-29).
+    _warm_news_stories()
     yield
 
 
@@ -3815,6 +3817,41 @@ def ai_benchmarks(model: str | None = None) -> dict:
     return _bench(lambda b, conn: b.charts(conn, model))
 
 
+@app.get("/ai-benchmarks/axes")
+def ai_benchmark_axes() -> dict:
+    """The Models hub's scatter (2026-11-30): every charted benchmark across
+    models - each value as its source prints it, with source, link and date -
+    rearranged from the same kept copy /ai-benchmarks serves (judge/benchmarks.py
+    chart_axes). A public read (judge/gate.py). Nothing computed (rule 3)."""
+    from judge import benchmarks
+
+    if benchmarks.charts_kept(None) is None:
+        _bench(lambda b, conn: b.charts(conn, None))
+    else:
+        benchmarks.refresh_charts_in_background()
+    got = benchmarks.chart_axes()
+    if got is None:
+        raise HTTPException(status_code=503, detail="benchmarks not built yet")
+    return got
+
+
+@app.get("/models-hub/jobs")
+def models_hub_jobs() -> dict:
+    """The Models hub's "best for a job" (2026-11-30): the jobs most people
+    reported on, each with its first models in the board's own order and their
+    counts - cut from the Reports page's view (judge/models_hub.py). Counts only,
+    never quoted; public. Kept a few minutes (judge/industry_ai/cache.py)."""
+    from judge import models_hub
+    from judge.industry_ai import cache
+    from judge.reports import reports_view
+
+    def build() -> dict:
+        with _conn() as conn:
+            return models_hub.jobs_view(reports_view(conn), models_hub.rules())
+
+    return cache.cached(("models-hub-jobs",), build)
+
+
 @app.get("/benchmarks/changes")
 def benchmarks_changes(
     run_id: int | None = None, kind: str | None = None, before_run: int | None = None
@@ -4145,6 +4182,252 @@ def news_page(days: int | None = None, request: Request = None) -> dict:
         # None, not {}: withheld is not "none found" (rule 6; #661 review).
         out["population"]["sponsor_like_unlisted"] = None
     return out
+
+
+@app.get("/news-stories")
+def news_stories_page(days: int | None = None) -> dict:
+    """The public News page (/ai-news, 2026-11-29): headlines grouped by event,
+    each with how many sources carried it by kind, the board's engineer reports
+    on the models it names, and how many AI Watch / AI in Industries posts
+    discuss it - COUNTS, no post shown on this list. Grouped and matched by code
+    (judge/news_stories.py); kept a few minutes (judge/industry_ai/cache.py)."""
+    from judge import news_stories
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        with _conn() as conn:
+            return news_stories.stories_view(conn, days=days)
+
+    try:
+        return cache.cached(("news-stories", days), build)
+    except news_stories.StoriesRequestError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _warm_news_stories() -> None:
+    """Group the News page's default window, then the full window the story
+    pages read, in the background at startup, so the first visitor does not
+    wait ~40 s. One after the other. A failure only logs."""
+
+    def run() -> None:
+        from judge import news_stories
+        from judge.industry_ai import cache
+
+        try:
+            news_stories_page()
+
+            def full() -> dict:
+                with _conn() as conn:
+                    return news_stories.full_view(conn)
+
+            cache.cached(("news-stories-full",), full)
+        except Exception:  # noqa: BLE001 - warming is a courtesy; the page works it out on demand
+            log.exception("news stories: warming the cache failed")
+
+    threading.Thread(target=run, name="news-stories-warm", daemon=True).start()
+
+
+@contextmanager
+def _edition_conn():
+    """The News edition's database: NEWS_EDITION_DATABASE_URL when set (a local
+    preview database while news_edition is unmigrated on the shared one),
+    otherwise the board's own. Named here so the choice is in one place."""
+    url = os.environ.get("NEWS_EDITION_DATABASE_URL")
+    if not url:
+        with _conn() as conn:
+            yield conn
+        return
+    import psycopg
+
+    with psycopg.connect(url) as conn:
+        yield conn
+
+
+@app.get("/news-edition")
+def news_edition_page() -> dict:
+    """The approved News edition (2026-11-30, PROPOSED): only the items a person
+    approved and did not strike, each in its public form - paragraphs the
+    editor wrote and code checked, the order, merges, attached posts (Reddit /
+    X as embed ids) and pairs of opposite views. `{"edition": null}` when there
+    is none or the table is not there yet: the page keeps its code-built view.
+    See judge/news_edition.py."""
+    import psycopg
+
+    from judge import news_edition
+
+    try:
+        with _edition_conn() as conn:
+            return news_edition.latest_approved(conn)
+    except psycopg.errors.UndefinedTable:
+        return {"edition": None, "reason": "not migrated"}
+
+
+@app.get("/admin/news-edition")
+def admin_news_edition() -> dict:
+    """Admin -> News edition: the newest editions, every item with its check
+    result, the reviewer note and its public form. Signed in."""
+    from judge import news_edition
+
+    with _edition_conn() as conn:
+        return news_edition.for_review(conn)
+
+
+class _ApproveEdition(BaseModel):
+    struck: list[str] = []
+    by: str
+
+
+@app.post("/admin/news-edition/{edition_id}/approve")
+def admin_news_edition_approve(edition_id: str, body: _ApproveEdition) -> dict:
+    """Approve a proposed edition, striking any items (judge/news_edition.py
+    approve). Signed in; the approver's name is required."""
+    from judge import news_edition
+
+    try:
+        with _edition_conn() as conn:
+            got = news_edition.approve(conn, edition_id, struck=body.struck, by=body.by)
+            conn.commit()
+            return got
+    except news_edition.EditionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@contextmanager
+def _reports_conn():
+    """Our reports' database: NEWS_REPORTS_DATABASE_URL when set (a local
+    preview database while news_report is unmigrated on the shared one),
+    otherwise the board's own."""
+    url = os.environ.get("NEWS_REPORTS_DATABASE_URL")
+    if not url:
+        with _conn() as conn:
+            yield conn
+        return
+    import psycopg
+
+    with psycopg.connect(url) as conn:
+        yield conn
+
+
+@app.get("/news-reports")
+def news_reports_page() -> dict:
+    """Our reports (2026-11-30, PROPOSED): approved reports only, newest first,
+    in their public form - each paragraph with its sources, quotes from a
+    publisher or our own blog, posts as their platform allows (Reddit and X as
+    embed ids). `reports: []` with `reason` when the table is not there yet, so
+    the column says so rather than looking empty. See judge/news_reports.py."""
+    import psycopg
+
+    from judge import news_reports
+
+    try:
+        with _reports_conn() as conn:
+            return news_reports.published(conn)
+    except psycopg.errors.UndefinedTable:
+        return {"reports": [], "reason": "not migrated"}
+
+
+@app.get("/news-reports/{slug}")
+def news_report_page(slug: str) -> dict:
+    """One approved report by its address. 404 when there is none."""
+    from judge import news_reports
+
+    with _reports_conn() as conn:
+        got = news_reports.find(conn, slug)
+    if got is None:
+        raise HTTPException(status_code=404, detail="no approved report at this address")
+    return {"report": got, "picture_label": news_reports.rules()["picture"]["label"]}
+
+
+@app.get("/admin/news-reports")
+def admin_news_reports() -> dict:
+    """Admin -> Our reports: the newest reports of every status, each part with
+    its check result. Signed in."""
+    from judge import news_reports
+
+    with _reports_conn() as conn:
+        return news_reports.for_review(conn)
+
+
+class _DecideReport(BaseModel):
+    decision: str
+    by: str
+    note: str | None = None
+
+
+@app.post("/admin/news-reports/{report_id}/decide")
+def admin_news_report_decide(report_id: str, body: _DecideReport) -> dict:
+    """Approve or reject a proposed report (judge/news_reports.py decide).
+    Signed in; who decided is required."""
+    from judge import news_reports
+
+    try:
+        with _reports_conn() as conn:
+            got = news_reports.decide(conn, report_id, decision=body.decision, by=body.by,
+                                      note=body.note)
+            conn.commit()
+            return got
+    except news_reports.ReportError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _picture_response(pid: str, *, approved_only: bool):
+    from fastapi.responses import Response
+
+    from judge import news_report_pictures
+
+    with _reports_conn() as conn:
+        got = news_report_pictures.served(conn, pid, approved_only=approved_only)
+    if got is None:
+        raise HTTPException(status_code=404, detail="no picture at this address")
+    kind, data = got
+    # The id is a hash of the bytes, so a picture at an address never changes.
+    return Response(content=data, media_type=kind,
+                    headers={"Cache-Control": "public, max-age=31536000, immutable"
+                             if approved_only else "private, no-store"})
+
+
+@app.get("/news-report-pictures/{pid}")
+def news_report_picture(pid: str):
+    """A generated analysis picture (2026-11-30, PROPOSED), served only once a
+    report using it is approved (judge/news_report_pictures.py served)."""
+    return _picture_response(pid, approved_only=True)
+
+
+@app.get("/admin/news-report-pictures/{pid}")
+def admin_news_report_picture(pid: str):
+    """Any generated analysis picture, for the approver in Admin. Signed in."""
+    return _picture_response(pid, approved_only=False)
+
+
+@app.get("/news-stories/{key}")
+def news_story_group_page(key: str) -> dict:
+    """One story of the public News page: its headlines, coverage, engineer
+    reports, and the community posts a public page may show - a Reddit or X
+    post only as its official embed by id, any other source by its title with
+    credit and an https link, a held source not at all (contract/publication.yaml
+    `assistants_page`, applied in judge/news_stories.py `pointer`)."""
+    from judge import news_stories
+    from judge.industry_ai import cache
+
+    def build_full() -> dict:
+        with _conn() as conn:
+            return news_stories.full_view(conn)
+
+    # THE WARM 7-DAY GROUPING FIRST (2026-11-30): the News page keeps it warm,
+    # and nearly every story link comes from it. Only a story not in it waits
+    # for the 30-day grouping, which took 153 s cold while the machine was busy.
+    # One story can group a little differently in the two windows (a headline
+    # older than 7 days joins it in the 30-day one); the page says how many
+    # headlines it shows, either way.
+    try:
+        return news_stories.find_story(news_stories_page(), key)
+    except news_stories.StoryNotFound:
+        pass
+    view = cache.cached(("news-stories-full",), build_full)
+    try:
+        return news_stories.find_story(view, key)
+    except news_stories.StoryNotFound as exc:
+        raise HTTPException(status_code=404, detail="no such story") from exc
 
 
 @app.get("/industry-ai")

@@ -762,6 +762,42 @@ export const aiWatchPosts = (opts = {}) => {
 }
 // One story's page: what its source gave, the models it names, related stories.
 export const newsStory = (id) => request(`/news/${encodeURIComponent(id)}`)
+// THE MODELS HUB (/ai-models, 2026-11-30): benchmark values across models, as
+// their sources print them (judge/benchmarks.py chart_axes), and each job's
+// leading models in the board's order (judge/models_hub.py). Both public.
+export const benchmarkAxes = () => cached('benchmark-axes', () => request('/ai-benchmarks/axes'), { ttl: BOARD_TTL_MS })
+export const modelsHubJobs = () => cached('models-hub-jobs', () => request('/models-hub/jobs'), { ttl: BOARD_TTL_MS })
+// THE PUBLIC NEWS PAGE (/ai-news, 2026-11-29): headlines grouped by event, with
+// coverage by kind of source, engineer report counts and community post counts
+// (judge/news_stories.py). Public.
+export const newsStories = (days) => request(`/news-stories${days ? `?days=${days}` : ''}`)
+// One grouped story, with the community posts a public page may show.
+export const newsStoryGroup = (key) => request(`/news-stories/${encodeURIComponent(key)}`)
+// THE NEWS EDITION (2026-11-30, PROPOSED; judge/news_edition.py): the newest
+// edition a person approved, approved and unstruck items only. Public.
+export const newsEdition = () => request('/news-edition')
+// Admin -> News edition: the newest editions with every item's check result.
+export const adminNewsEditions = () => request('/admin/news-edition')
+export const approveNewsEdition = (id, struck, by) =>
+  request(`/admin/news-edition/${encodeURIComponent(id)}/approve`, { method: 'POST', body: { struck, by } })
+// OUR REPORTS (2026-11-30, PROPOSED; judge/news_reports.py): approved reports
+// only. Public.
+export const newsReports = () => request('/news-reports')
+export const newsReport = (slug) => request(`/news-reports/${encodeURIComponent(slug)}`)
+// Admin -> Our reports: every report with each part's check result.
+export const adminNewsReports = () => request('/admin/news-reports')
+export const decideNewsReport = (id, decision, by, note) =>
+  request(`/admin/news-reports/${encodeURIComponent(id)}/decide`, { method: 'POST', body: { decision, by, note } })
+// A generated analysis picture: the public address (served only once its
+// report is approved), and a draft's picture with the sign-in token for Admin.
+export const newsReportPictureUrl = (id) => `${BASE}/news-report-pictures/${encodeURIComponent(id)}`
+export const adminNewsReportPictureBlob = async (id) => {
+  const res = await fetch(`${BASE}/admin/news-report-pictures/${encodeURIComponent(id)}`, {
+    headers: bearer() ? { Authorization: `Bearer ${bearer()}` } : {},
+  })
+  if (!res.ok) throw new ApiError(`picture ${id}: HTTP ${res.status}`, res.status, null)
+  return res.blob()
+}
 /** One model's pulse for its page (judge/watch.py, GET /watch): new since the last look, weekly trend. */
 export const watchModels = (ids, since) => request(
   `/watch?ids=${encodeURIComponent(ids.join(','))}${since ? `&since=${encodeURIComponent(since)}` : ''}`)

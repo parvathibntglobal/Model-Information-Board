@@ -265,6 +265,29 @@ def test_every_read_is_recorded_and_a_rerun_adds_nothing(conn, contract):
     assert conn.execute("SELECT count(*) FROM news_item").fetchone()[0] == 4
 
 
+def test_a_stored_brief_grows_when_the_story_is_seen_again_and_never_shrinks(conn, contract):
+    """2026-11-30: summary_max_words went from 50 to 120. A story already stored
+    takes the longer cut of its publisher's text when its feed lists it again;
+    a shorter or missing brief never replaces it, and it is not a new item."""
+    wire = next(s for s in contract.sources if s.key == "wire")
+    item = {"url": "https://wire.example/a-story", "title": "A story about a model",
+            "published_at": datetime(2026, 10, 28, 9, tzinfo=UTC),
+            "summary": "Short brief of the story, cut early.", "summary_source": "feed",
+            "author": None, "categories": [], "llm_keywords": []}
+    now = datetime(2026, 10, 28, 13, tzinfo=UTC)
+    assert news.write_items(conn, wire, [item], "raw/a", now) == 1
+    longer = item | {"summary": "Short brief of the story, cut early. Then two more sentences "
+                                "of the same publisher text follow here."}
+    assert news.write_items(conn, wire, [longer], "raw/b", now) == 0  # an update, not an addition
+    # No brief comes with no source, as parse_feed gives it (and as the table's
+    # check requires).
+    for shorter in (item | {"summary": "Short."}, item | {"summary": None, "summary_source": None}):
+        assert news.write_items(conn, wire, [shorter], "raw/c", now) == 0
+    got = conn.execute("SELECT summary, feed_summary, raw_ref FROM news_item WHERE url = %s",
+                       (item["url"],)).fetchone()
+    assert got == (longer["summary"], longer["summary"], "raw/b")
+
+
 def test_a_daily_entry_grows_and_never_shrinks(conn, contract):
     _run(conn, contract)
     rel = next(s for s in contract.sources if s.key == "rel")

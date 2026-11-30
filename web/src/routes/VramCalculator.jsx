@@ -23,14 +23,8 @@ import { estimate, fmtGiB } from '../vram/estimate'
  * bookmark their own machine and a shared link opens on the same answer.
  */
 
-const QUANT_WORDS = { Q4_K_M: '4-bit', Q8_0: '8-bit' }
-const CACHE_WORDS = { f16: 'Standard (16-bit)', q8_0: '8-bit (smaller)' }
-const GROUPS = [
-  ['fits', 'Fits', 'Room to spare after the file, the context and the runtime.'],
-  ['tight', 'Tight', 'Fits, with little or no room left. Close other GPU apps, or pick a shorter context.'],
-  ['unknown', "Can't tell", "The file and the runtime fit, but the context's memory is either unknown for this model, or known only as an upper bound that does not fit - so it may or may not. Never counted as nothing."],
-  ['wont', "Won't fit", 'Needs more memory than this hardware has. Most can still run partly on the CPU, much more slowly.'],
-]
+// The words, shared with the Models hub's panel (2026-11-30): vram/words.js.
+import { CACHE_WORDS, GROUPS, QUANT_WORDS } from '../vram/words'
 const DEFAULT_HW = 'rtx-4060'
 const fmtTokens = (n) => (n >= 1024 ? `${Math.round(n / 1024)}K` : String(n))
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -72,7 +66,9 @@ export default function VramCalculator() {
   const [data, setData] = useState(null)
   const [err, setErr] = useState(null)
   const [sp, setSp] = useSearchParams()
-  const [q, setQ] = useState('')
+  // `?find=` starts the search filled in (2026-11-30): a model page links here
+  // with its own name, so the reader lands on that model's rows.
+  const [q, setQ] = useState(() => sp.get('find') || '')
 
   useEffect(() => {
     let alive = true
@@ -125,7 +121,7 @@ export default function VramCalculator() {
     <div className="shell section-tight stack stack-4">
       <div className="stack stack-1">
         <nav className="tc-trail label" aria-label="Breadcrumb">
-          <Link to="/tools">Tools</Link> <span aria-hidden="true">/</span> Can I run it?
+          <Link to="/ai-models">Models</Link> <span aria-hidden="true">/</span> Can I run it?
         </nav>
         <h1 style={{ fontSize: 'var(--fs-display)' }}>Can I run it? Local LLM VRAM calculator</h1>
         <p className="tc-lead">

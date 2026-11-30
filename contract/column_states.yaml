@@ -2683,6 +2683,166 @@ columns:
     updated_at:
       reviewed: false
       state: read
+  news_edition:
+    # 2026-11-30 (PROPOSED, feat/data-representation): the editor-in-chief's
+    # editions for the public News page. Written by judge/news_edition.py
+    # store()/approve(); read by its latest_approved() and for_review().
+    id:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: the edition key, read back by for_review() and approve(). Migration 20261130T1200.'
+    edition_date:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: orders editions, newest first. Migration 20261130T1200.'
+    created_at:
+      reviewed: true
+      state: defaulted
+      why: 'DEFAULT now(), never named by the INSERT. Read by judge/news_edition.py latest_approved() and for_review() to break a tie between two editions of one day. Migration 20261130T1200.'
+    writer:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: shown to the approver and on the page (who proposed it). Migration 20261130T1200.'
+    window_from:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: the window the edition covers, shown with it. Migration 20261130T1200.'
+    window_to:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: the window the edition covers, shown with it. Migration 20261130T1200.'
+    status:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: only approved editions reach the public read. Migration 20261130T1200.'
+    edition:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: what the editor proposed, as ingested. Migration 20261130T1200.'
+    items:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: every item with its check result and its public form. Migration 20261130T1200.'
+    struck:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: items the approver struck; never served. Migration 20261130T1200.'
+    approved_by:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: who approved it, shown in Admin. Migration 20261130T1200.'
+    approved_at:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: when it was approved, shown on the page. Migration 20261130T1200.'
+    pipeline_version:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: which check rules the edition passed, shown in Admin. Migration 20261130T1200.'
+  news_report:
+    # 2026-11-30 (PROPOSED, feat/data-representation): Our reports, the News
+    # page's third column. Written by judge/news_reports.py store()/decide();
+    # read by its published(), find() and for_review().
+    id:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: the report key, read back by for_review() and decide(). Migration 20261130T1500.'
+    slug:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: the report''s address on /ai-news/reports/, read by find(). Migration 20261130T1500.'
+    report_date:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: orders reports, newest first, and caps reports per day. Migration 20261130T1500.'
+    created_at:
+      reviewed: true
+      state: defaulted
+      why: 'DEFAULT now(), never named by the INSERT. Read by judge/news_reports.py to order two reports of one day. Migration 20261130T1500.'
+    writer:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: who proposed it, shown in Admin. Migration 20261130T1500.'
+    status:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: only approved reports reach the public read. Migration 20261130T1500.'
+    report:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: what the reporter wrote, as ingested, shown in Admin. Migration 20261130T1500.'
+    checks:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: every part with its check result, shown in Admin. Migration 20261130T1500.'
+    public:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: the report in the form the page renders, served once approved. Migration 20261130T1500.'
+    decided_by:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: who approved or rejected it, shown in Admin. Migration 20261130T1500.'
+    decided_at:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: when it was approved, shown on the report. Migration 20261130T1500.'
+    decision_note:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: the reviewer''s reason, shown in Admin. Migration 20261130T1500.'
+    pipeline_version:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: which check rules the report passed, shown in Admin. Migration 20261130T1500.'
+  news_report_picture:
+    # 2026-11-30 (PROPOSED, feat/data-representation): generated pictures for
+    # the News page's analysis. Written by judge/news_report_pictures.py
+    # generate(); read by its served() and for_admin().
+    id:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py: the picture''s address, a hash of its bytes. Migration 20261130T1600.'
+    created_at:
+      reviewed: true
+      state: defaulted
+      why: 'DEFAULT now(), never named by the INSERT. Shown in Admin beside the picture by for_admin(). Migration 20261130T1600.'
+    model:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): which image model made it, shown to the approver. Migration 20261130T1600.'
+    prompt:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): the prompt as sent, style included, shown to the approver. Migration 20261130T1600.'
+    alt:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): what the picture shows, for a reader who cannot see it. Migration 20261130T1600.'
+    content_type:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py served(): the type the picture is served as. Migration 20261130T1600.'
+    width:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): the size read from the bytes. Migration 20261130T1600.'
+    height:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): the size read from the bytes. Migration 20261130T1600.'
+    bytes:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py served(): the picture itself. Migration 20261130T1600.'
+    usd:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): OpenRouter''s reported cost, NULL when not reported (rule 6). Migration 20261130T1600.'
+    pipeline_version:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): which rules made it. Migration 20261130T1600.'
   news_fetch:
     detail:
       reviewed: true

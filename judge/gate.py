@@ -180,6 +180,28 @@ PUBLIC_READ_PATHS = frozenset({
     # an anonymous caller the last read's error text is removed
     # (judge/app.py: news_page). /news/<id> is in PUBLIC_READ_PREFIXES.
     "/news",
+    # 2026-11-29 (PROPOSED, anooj, feat/data-representation): the public News
+    # page's stories (judge/news_stories.py) - headlines grouped by event, counts
+    # of sources by kind, board report COUNTS for the models named, and a COUNT
+    # of matched AI Watch / AI in Industries posts. No post on this list.
+    # /news-stories/<key> (PUBLIC_READ_PREFIXES) adds the posts under the
+    # assistants page's rule: Reddit / X as embed ids, others title + link.
+    "/news-stories",
+    # 2026-11-30 (PROPOSED, anooj, feat/data-representation): the Models hub.
+    # /ai-benchmarks/axes rearranges /ai-benchmarks' own public values across
+    # models (each as printed, with source, link and date); /models-hub/jobs
+    # cuts the Reports page's counts (no quote, no platform name).
+    "/ai-benchmarks/axes", "/models-hub/jobs",
+    # 2026-11-30 (PROPOSED): the approved News edition (judge/news_edition.py
+    # latest_approved) - only items a person approved and did not strike, in
+    # their public forms: checked paragraphs, order, merges, posts as embed ids
+    # or links, pairs of opposite views. Drafts (/admin/news-edition) need a token.
+    "/news-edition",
+    # 2026-11-30 (PROPOSED): Our reports (judge/news_reports.py published) -
+    # approved reports only: checked paragraphs with their sources, quotes from
+    # a publisher's brief or our own blog, posts as embed ids or links. Drafts
+    # and refusals (/admin/news-reports) need a token.
+    "/news-reports",
 })
 #: /glossary-terms/<slug> (2026-10-20): one glossary paragraph - reviewed copy
 #: from glossary.yaml, no quote, link or handle from any source.
@@ -189,7 +211,11 @@ PUBLIC_READ_PATHS = frozenset({
 #: from any withheld source (judge/assistants.py `_treatment`).
 #: /news/<id> (2026-11-24, Parvathi): one story - what its source gave, the models
 #: it names with the site's own counts, related stories (judge/news.py story_view).
-PUBLIC_READ_PREFIXES = ("/model-catalog/", "/glossary-terms/", "/assistants/", "/news/")
+#: /news-reports/<slug> (2026-11-30, PROPOSED): one approved report, as above.
+#: /news-report-pictures/<id> (2026-11-30, PROPOSED): a generated picture, served
+#: only once a report using it is approved; drafts' pictures are under /admin.
+PUBLIC_READ_PREFIXES = ("/model-catalog/", "/glossary-terms/", "/assistants/", "/news/",
+                        "/news-stories/", "/news-reports/", "/news-report-pictures/")
 
 #: THE ONE PUBLIC WRITE (2026-10-20, Parvathi): a reader posting to the
 #: Discussions page. POST only, rate-limited per address (rate_limit_discussion),

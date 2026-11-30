@@ -60,7 +60,6 @@ const Login = page(() => import('./routes/Login'))
 const Board = page(() => import('./routes/Board'))
 const Blogs = page(() => import('./routes/Blogs'))
 const Glossary = page(() => import('./routes/Glossary'))
-const Tools = page(() => import('./routes/Tools'))
 const Methodology = page(() => import('./routes/Methodology'))
 const ModelPicker = page(() => import('./routes/ModelPicker'))
 const Reports = page(() => import('./routes/Reports'))
@@ -88,6 +87,10 @@ const News = page(() => import('./routes/News'))
 const NewsStory = page(() => import('./routes/NewsStory'))
 const Updates = page(() => import('./routes/Updates'))
 const AiUpdates = page(() => import('./routes/AiUpdates'))
+const NewsHub = page(() => import('./routes/NewsHub'))
+const NewsStoryGroup = page(() => import('./routes/NewsStoryGroup'))
+const NewsReport = page(() => import('./routes/NewsReport'))
+const ModelsHub = page(() => import('./routes/ModelsHub'))
 const KitePulse = page(() => import('./kitepulse/site-preview/KitePulseSite'))
 
 /** What a page shows while its chunk downloads: the skeleton the pages use for data. */
@@ -164,7 +167,9 @@ export default function App() {
           <Route path="/board/*" element={<Require session={session}><Board /></Require>} />
           <Route path="/blogs/*" element={<Blogs />} />
           <Route path="/glossary/*" element={<Glossary />} />
-          <Route path="/tools"       element={<Tools />} />
+          {/* 2026-11-30: the Tools page folded into the Models hub; the address
+              forwards to the hub's tools section, never a 404. */}
+          <Route path="/tools"       element={<MovedTo path="/ai-models#tools" />} />
           <Route path="/methodology" element={<Methodology />} />
           <Route path="/best-ai-model" element={<ModelPicker />} />
           <Route path="/best-ai-model/:job" element={<ModelPicker />} />
@@ -178,6 +183,9 @@ export default function App() {
           <Route path="/reports/*"   element={<ReportsMoved />} />
           <Route path="/model-picker" element={<MovedTo path="/best-ai-model" />} />
           <Route path="/model-finder" element={<MovedTo path="/ai-model-pricing" />} />
+          {/* 2026-11-30: /ai-models itself is the Models hub (Models, Tools and
+              Insights in one page); a type, a provider and a model stay Catalog's. */}
+          <Route path="/ai-models" element={<ModelsHub />} />
           <Route path="/ai-models/*" element={<Catalog />} />
           {/* The Models pages were /catalog until 2026-10-21; an old link moves to the same page. */}
           <Route path="/catalog/*"   element={<CatalogMoved />} />
@@ -224,6 +232,10 @@ export default function App() {
           <Route path="/updates" element={<Require session={session}><Updates /></Require>} />
           {/* Public: the updates a person approved on /updates (2026-10-30). */}
           <Route path="/ai-news-headlines" element={<AiUpdates />} />
+          {/* 2026-11-29: the public News page, headlines grouped by event. */}
+          <Route path="/ai-news" element={<NewsHub />} />
+          <Route path="/ai-news/:key" element={<NewsStoryGroup />} />
+          <Route path="/ai-news/reports/:slug" element={<NewsReport />} />
           <Route path="/keywords" element={<MovedTo path="/seo-keywords" />} />
           <Route path="/admin/blog-logs"  element={<Require session={session}><BlogLogs /></Require>} />
           <Route path="/admin/content" element={<Require session={session}><ContentWorkspace /></Require>} />

@@ -165,7 +165,7 @@ export function comparePage(ids, names) {
   const list = (names && names.length ? names : ids).map(squash).filter(Boolean)
   if (list.length < 2) {
     return { title: fullTitle('AI Model Comparison'), description: 'Put two or three AI models side by side on what engineers report about each.', canonical: '/compare',
-      app: { name: 'AI model comparison' }, breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'AI model comparison', path: '/compare' }] }
+      app: { name: 'AI model comparison' }, breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'AI model comparison', path: '/compare' }] }
   }
   return {
     title: fullTitle(list.join(' vs ')),
@@ -187,7 +187,7 @@ export function tokenCounter() {
     title: fullTitle('LLM Cost Calculator & Token Counter'),
     description: 'Count the tokens in a prompt or an answer in your browser, then see what that text costs to send or generate on each AI model at its list price.',
     canonical: '/token-counter',
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'LLM cost calculator', path: '/token-counter' }],
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'LLM cost calculator', path: '/token-counter' }],
     app: { name: 'LLM cost calculator & token counter' },
   }
 }
@@ -202,7 +202,7 @@ export function localVram() {
     title: fullTitle('Can I Run It? Local LLM VRAM Calculator'),
     description: 'Pick your GPU or Mac and see which open models fit in its memory at 4-bit or 8-bit, from the measured size of each model file. Free, no sign-in.',
     canonical: '/local-llm-vram-calculator',
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'Can I run it?', path: '/local-llm-vram-calculator' }],
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Can I run it?', path: '/local-llm-vram-calculator' }],
     app: { name: 'Can I run it? Local LLM VRAM calculator' },
   }
 }
@@ -233,7 +233,7 @@ export function modelFinder() {
     title: fullTitle('AI Model Pricing & Specs Table'),
     description: "Every AI model's price per token, context window and features in one table: filter by tool calling, vision, structured output and prompt caching.",
     canonical: '/ai-model-pricing',
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'AI model pricing & specs table', path: '/ai-model-pricing' }],
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'AI model pricing & specs table', path: '/ai-model-pricing' }],
     app: { name: 'AI model pricing & specs table' },
   }
 }
@@ -249,7 +249,7 @@ export function modelPicker() {
     title: fullTitle('Best AI model picker: the best model for the job, or a cheaper alternative'),
     description: 'Find the best AI model for your job, or a cheaper alternative to the one you use, from what engineers reported working - beside what each model costs.',
     canonical: '/best-ai-model',
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'Best AI model picker', path: '/best-ai-model' }],
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Best AI model picker', path: '/best-ai-model' }],
     app: { name: 'Best AI model picker' },
   }
 }
@@ -264,7 +264,7 @@ export function pickerJob(job, items = []) {
     title: fullTitle(`Best AI model for ${name}: what engineers report working`),
     description: `The AI models engineers reported working for ${name}, counted from their public posts, beside what each one costs.`,
     canonical: `/best-ai-model/${job.id}`,
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'Best AI model picker', path: '/best-ai-model' },
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Best AI model picker', path: '/best-ai-model' },
       { name: job.label, path: `/best-ai-model/${job.id}` }],
     list: { name: `AI models reported working for ${name}`, items },
   }
@@ -280,7 +280,7 @@ export function pickerAlternatives(model, items = []) {
     title: fullTitle(`${model.label} alternatives: what engineers report working`),
     description: clip(`AI models engineers reported working on the same jobs and capabilities as ${model.label}, counted from their public posts, beside what each one costs.`),
     canonical: `/alternatives/${model.slug}`,
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'Best AI model picker', path: '/best-ai-model' },
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Best AI model picker', path: '/best-ai-model' },
       { name: `${model.label} alternatives`, path: `/alternatives/${model.slug}` }],
     list: { name: `Alternatives to ${model.label}`, items },
   }
@@ -296,7 +296,7 @@ export function pickerProviderAlternatives(provider, items = []) {
     title: fullTitle(`${provider.label} alternatives: AI models engineers report working`),
     description: clip(`The AI models from other providers that engineers reported working on the same jobs and capabilities as ${provider.label}'s models, counted from their public posts.`),
     canonical: `/alternatives/${provider.id}`,
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'Best AI model picker', path: '/best-ai-model' },
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Best AI model picker', path: '/best-ai-model' },
       { name: `${provider.label} alternatives`, path: `/alternatives/${provider.id}` }],
     list: { name: `Alternatives to ${provider.label}`, items },
   }
@@ -341,14 +341,6 @@ export function methodologyPage() {
     description: 'How AI model reports are found, checked against the post they came from, and counted by person and post, with the fixed rule behind every verdict.',
     canonical: '/methodology',
     breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'Methodology', path: '/methodology' }],
-  }
-}
-
-export function toolsIndex() {
-  return {
-    title: fullTitle('Free AI Model Tools: picker, specs, cost calculator'),
-    description: 'Find which AI models engineers reported working for your job, what each model advertises, and what your prompt would cost on each one.',
-    canonical: '/tools',
   }
 }
 
@@ -436,10 +428,61 @@ export function discussionsIndex() {
  * General AI news first, so the title and description name both. Not on
  * contract/indexing.yaml's `always` list, so noindex until that is decided.
  */
+/**
+ * `/ai-news` (2026-11-29, anooj, feat/data-representation): the public News
+ * page - headlines grouped by event with who covered each one. Not on
+ * contract/indexing.yaml's `always` list, so noindex until that is decided.
+ */
+export function newsHub() {
+  return {
+    title: fullTitle('AI News: Stories, Who Covered Them and What Engineers Report'),
+    description: 'AI news grouped by event: how many labs, news sites and writers carried each story, what engineers report about the models it names, and the blindspots.',
+    canonical: '/ai-news',
+    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'News', path: '/ai-news' }],
+  }
+}
+
+/**
+ * `/ai-models` (2026-11-30, anooj, feat/data-representation): the Models hub -
+ * where Models, Tools and Insights meet. The canonical stays `/ai-models`, the
+ * address the catalogue index had.
+ */
+export function modelsHub() {
+  return {
+    title: fullTitle('AI Models Compared: Price, Benchmarks and What Engineers Report'),
+    description: 'Every AI model in one place: prices per million tokens, context windows, benchmark scores as their sources publish them, and what engineers report working or failing, by job.',
+    canonical: '/ai-models',
+    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'Models', path: '/ai-models' }],
+  }
+}
+
+/** One grouped story (`/ai-news/<key>`); the headline once loaded. */
+export function newsStoryGroupHead(story, key) {
+  const path = `/ai-news/${encodeURIComponent(key || '')}`
+  return {
+    title: fullTitle(story ? `${story.title} | AI news` : 'AI news'),
+    description: story
+      ? `${story.sources} ${story.sources === 1 ? 'source' : 'sources'} carried this story. Who covered it, and what engineers report about the models it names.`
+      : 'An AI news story, who covered it, and what engineers report.',
+    canonical: path,
+    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'News', path: '/ai-news' }, { name: story ? story.title : 'Story', path }],
+  }
+}
+
+export function newsReportHead(report, slug) {
+  const path = `/ai-news/reports/${encodeURIComponent(slug || '')}`
+  return {
+    title: fullTitle(report ? report.headline : 'AI news report'),
+    description: report ? report.standfirst : 'A report from what engineers and publishers say about AI models.',
+    canonical: path,
+    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'News', path: '/ai-news' }, { name: report ? report.headline : 'Report', path }],
+  }
+}
+
 export function aiUpdates() {
   return {
-    title: fullTitle('AI Updates: AI News, Model Launches & Price Changes'),
-    description: 'General AI news from labs, news sites and writers, and what changed in AI models: launches, price cuts and rises, retirements and benchmark results.',
+    title: fullTitle('AI Model Updates: Launches, Price Changes & Retirements'),
+    description: 'What changed in AI models: launches, price cuts and rises, retirements and benchmark results, each approved by a person before it is listed.',
     canonical: '/ai-news-headlines',
     breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'AI updates', path: '/ai-news-headlines' }],
   }

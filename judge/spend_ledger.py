@@ -100,7 +100,12 @@ STAGE_QUIZ = "quiz"
 #: report and a person-approved summary per model. Outside the cap, at the cost
 #: OpenRouter reports, like the two above.
 STAGE_FEED = "feed"
-RECORDED_STAGES = (*STAGES, STAGE_BLOG, STAGE_QUIZ, STAGE_FEED)
+#: OUR REPORTS' PICTURES (2026-11-30, PROPOSED, judge/news_report_pictures.py):
+#: one generated picture per report that has no publisher picture, approved
+#: with its report. Outside the cap, at the cost OpenRouter reports, under
+#: contract/news_reports.yaml `picture.daily_budget_usd`.
+STAGE_REPORT_PICTURE = "report_picture"
+RECORDED_STAGES = (*STAGES, STAGE_BLOG, STAGE_QUIZ, STAGE_FEED, STAGE_REPORT_PICTURE)
 
 STAGE_LABELS = {
     STAGE_EXTRACT: "Extraction (E5) — one call per thread, nightly batch",
@@ -108,6 +113,9 @@ STAGE_LABELS = {
     STAGE_BLOG: "Blog drafts (generate_sample_blogs.py) — outside the daily cap",
     STAGE_QUIZ: "Quiz question drafts (judge/quiz_bank.py) — outside the daily cap",
     STAGE_FEED: "Evidence feed paraphrases and summaries (judge/feed/) — outside the daily cap",
+    STAGE_REPORT_PICTURE: (
+        "News analysis pictures (judge/news_report_pictures.py) — outside the daily cap"
+    ),
 }
 
 

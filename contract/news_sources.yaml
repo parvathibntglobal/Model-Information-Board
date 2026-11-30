@@ -29,7 +29,14 @@ proposed_by: anooj
 # `summary_min_words`, or one that only repeats the title, gives way to the
 # article content the feed itself carries. A source that gives neither has no
 # summary; nothing is invented (collect/news/harvest.py `feed_summary`).
-summary_max_words: 50
+# 120 since 2026-11-30 (was 50; anooj asked for a paragraph per story on the
+# public News page). Measured that day over the 216 headlines of the last 7
+# days: 56 briefs sat at or near the 50-word cut, so their feeds carried more;
+# 123 were shorter because the feed gives less; 37 had none (headline_only
+# sources, or no text in the feed). Sources under `as_given` and
+# `headline_only` are untouched by this number. A stored brief is re-cut when
+# its story is seen again in the feed (harvest.py `_INSERT`).
+summary_max_words: 120
 summary_min_words: 8
 
 # THE PICTURE is the feed's own, when it gives one (Media RSS, an image
@@ -123,6 +130,142 @@ story:
   max_models: 6
   related_days: 14
   related_max: 4
+
+# ============================================================================
+#  STORIES: THE PUBLIC NEWS PAGE (/ai-news; judge/news_stories.py)
+#
+#  ⚠ PROPOSED 2026-11-29 by anooj on feat/data-representation - NOT RATIFIED.
+#    For Parvathi's review with that branch's PR, like every change here.
+#
+#  Headlines grouped by event, Ground News-style: one story per event, every
+#  source that carried it, the kind of each source, the board's engineer
+#  reports on the models it names, and AI Watch / AI in Industries posts that
+#  discuss it. ALL BY CODE - word overlap, no model call (rule 2).
+#
+#  MEASURED BEFORE IT SHIPPED (docs/measurements/news-story-grouping-2026-11-29.md,
+#  read by hand): about 19 of 22 multi-source groups were one event (573
+#  headlines, 14 days to 2026-11-29); about 20 of the 21 posts in the shown
+#  community tier were about their story (20,713 kept posts, 7 days to
+#  2026-11-29). Unmeasured beyond that, so it is a weight, never a gate
+#  (rule 8): a wrong group is listed with the words it grouped on, and nothing
+#  is hidden on the matcher's word.
+#
+#   default_days / max_days   the page's window, and the widest a request may ask
+#   group_window_hours        a headline joins a story whose FIRST headline is
+#                             at most this much older (48: launches are covered
+#                             within two days; 72 chained more noise)
+#   min_shared                matches needed to join: a run of shared rare
+#                             words counts once ("Sam Altman" is one), and a
+#                             shared tracked model one more
+#   rare_title_max            a word in more stored headlines than this is too
+#                             common to group on (25 of ~4,400 headlines)
+#   max_models                models listed per story
+#   split_min_side / _max     "split opinions" beside the stories: models with
+#                             at least this many reports EACH way (working and
+#                             problems) in the window, at most _max listed, each
+#                             with one report per side from the evidence feed
+#   brief_max_words           a story's paragraph: its sources' own briefs,
+#                             sentence by sentence, repeats dropped, each part
+#                             credited, up to this many words (anooj asked for
+#                             a paragraph, 2026-11-30). Never reworded.
+#   two_sides_max_pages       feed pages read per side looking for a report the
+#                             public page can show whole (a checked paraphrase
+#                             and a showable source); none found = no pair
+#   coverage_kinds            each source `group` above -> the kind the page
+#                             counts it as. A group missing here counts as
+#                             "other", visibly, never dropped (rule 6)
+#   community                 the AI Watch / AI in Industries match:
+#     before_hours/after_days   posts from this long before the first headline
+#                               to this long after it
+#     post_rare_per_10k/_min    a word or pair in more kept posts than this
+#                               (per 10,000 read, at least _min) never counts:
+#                               "daily", "limits", "signal" matched noise.
+#                               30 per 10k = the 40 of 13,411 it was measured at
+#     very_rare_*               a "very rare" word: in at most this many
+#                               headlines AND posts per 10k (a name: Shirudo)
+#                               A story ONE headline carried gets no word match
+#                               at all - measured, every rule tried matched
+#                               noise for it - only "posts naming its model"
+#     max_shown                 posts shown under a story; the rest counted
+#     max_posts_read            posts read per request (a bound, said on the
+#                               page when reached)
+#     exclude_domains           posts filed here are counted, never shown:
+#                               people's own lives (anooj, 2026-11-29)
+#     exclude_flags             posts carrying these are counted, never shown
+#   stop_words                never grouped on
+# ============================================================================
+#  THE EDITION: THE EDITOR-IN-CHIEF'S PROPOSALS (judge/news_edition.py)
+#
+#  ⚠ PROPOSED 2026-11-30 by anooj on feat/data-representation - NOT RATIFIED.
+#    Adds a model-written text to a public page, so it also needs its rule-2
+#    entry in CLAUDE.md agreed (docs/proposals/news-editor-agent.md).
+#
+#  Claude Code, run by hand once a day, proposes: a paragraph per story, the
+#  lead and the order, merges and splits, attached or detached community
+#  posts, and pairs of opposite views. Code checks every item at ingest; a
+#  person approves the edition item by item in Admin. Nothing reaches the page
+#  unapproved; a struck or refused item falls back to the code-built view.
+#
+#   window_days            the edition covers stories first reported this long
+#                          before it is made
+#   paragraph_max_chars    a story paragraph's length limit. A story whose
+#                          source gave only a headline gets at most a line:
+#                          every number must be in a source, nothing invented
+#   max_copied_words       the longest run of consecutive words a paragraph or
+#                          label may share with a source (the feed's check)
+#   label_max_chars        a pair of opposite views' one-line label
+#   max_debates            pairs per edition
+#   carry_days             how far back an approved edition's paragraphs,
+#                          merges and posts still apply, newest per story
+#                          winning: the page shows up to stories.max_days, an
+#                          edition covers window_days. The order and the pairs
+#                          are never carried - they are one day's judgement
+# ============================================================================
+edition:
+  window_days: 2
+  carry_days: 30
+  paragraph_max_chars: 900
+  max_copied_words: 6
+  label_max_chars: 120
+  max_debates: 4
+
+stories:
+  default_days: 7
+  max_days: 30
+  group_window_hours: 48
+  min_shared: 2
+  rare_title_max: 25
+  max_models: 6
+  split_min_side: 3
+  split_max: 4
+  two_sides_max_pages: 3
+  brief_max_words: 140
+  coverage_kinds: {lab: vendor, selected: press, writer: newsletter, release: release}
+  kind_labels: {vendor: "AI labs & vendors", press: "News sites", newsletter: "Writers & newsletters",
+                release: "Release notes", other: "Other"}
+  community:
+    before_hours: 24
+    after_days: 5
+    post_rare_per_10k: 30
+    post_rare_min: 10
+    very_rare_title_max: 6
+    very_rare_post_per_10k: 11
+    max_shown: 8
+    max_posts_read: 40000
+    exclude_domains: [personal]
+    exclude_flags: [low_engagement, heavy_poster, market_chatter, for_sale, github_tracking]
+  stop_words: [a, an, the, and, or, of, to, in, on, for, with, as, at, by, from, is, are, be,
+               been, its, it, this, that, these, those, how, why, what, when, where, who, which,
+               new, now, you, your, our, we, us, they, their, can, could, will, would, should,
+               may, might, after, before, over, into, about, more, most, than, just, up, out,
+               not, no, yes, has, have, had, do, does, did, get, gets, got, make, makes, made,
+               ai, model, models, launch, launches, launched, launching, release, releases,
+               released, update, updates, updated, announce, announces, announced, says, say,
+               said, report, reports, week, weeks, today, day, days, first, open, source, free,
+               use, uses, using, here, there, s, vs, via, all, any, every, one, two, three,
+               top, best, big, next, "it's", also, still, back, off, only, way, ways,
+               introducing, introduces, introduce, meet, inside, beyond, toward, towards,
+               against, without, within, under, while]
 
 # SHOWN AS THE FEED GIVES IT (#583 review, 2026-10-29). A source listed here
 # is displayed exactly as its feed provides it: the feed's summary whole (its

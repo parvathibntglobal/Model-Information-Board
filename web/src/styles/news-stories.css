@@ -1,0 +1,235 @@
+/* THE NEWS PAGE (/ai-news), redrafted 2026-11-29: a newspaper river, not the
+   site's card-and-hero template. Serif headlines, dense text, hairline rules,
+   no cards. Only tokens.css custom properties for colour and space. */
+
+.nx{--nx-serif:Georgia,"Times New Roman",Times,serif;padding-bottom:var(--s7)}
+.nx a{color:inherit}
+.nx-dim{color:var(--text-3)}
+.nx-small{font-size:var(--fs-xs);line-height:1.5}
+.nx-quiet{color:var(--text-2);padding:var(--s4) 0}
+.nx-loading{color:var(--text-3);padding:var(--s6) 0}
+
+/* Masthead: one thin dated line, no hero. */
+.nx-mast{border-bottom:1px solid var(--border);background:var(--bg)}
+.nx-mast-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;padding-block:var(--s3)}
+.nx-name{font-family:var(--nx-serif);font-size:28px;font-weight:700;letter-spacing:-.01em;margin:0;line-height:1}
+.nx-name.is-link{text-decoration:none}
+.nx-date{font-family:var(--nx-serif);font-style:italic;color:var(--text-2)}
+.nx-mast-meta{font-size:var(--fs-xs);color:var(--text-3);font-family:var(--font-mono)}
+.nx-window{margin-left:auto;display:flex;gap:2px}
+.nx-window button{background:none;border:0;padding:4px 8px;font:inherit;font-size:var(--fs-sm);color:var(--text-3);cursor:pointer;border-radius:var(--r-sm)}
+.nx-window button.on{color:var(--text);font-weight:700;text-decoration:underline;text-underline-offset:4px}
+
+/* Body: river and aside. */
+.nx-body{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:var(--s6);padding-top:var(--s4)}
+.nx-aside{display:grid;gap:var(--s5);align-content:start;position:sticky;top:var(--s4);max-height:calc(100vh - 32px);overflow:auto}
+
+/* Section rule: a label on a hairline, with a quiet note on how it is ordered. */
+.nx-rule{display:flex;align-items:baseline;gap:10px;margin:0 0 var(--s2);padding-bottom:6px;border-bottom:2px solid var(--text);
+  font-size:var(--fs-xs);letter-spacing:.12em;text-transform:uppercase;font-weight:700}
+.nx-rule em{font-style:normal;letter-spacing:0;text-transform:none;font-weight:400;color:var(--text-3);margin-left:auto}
+
+/* A story cluster. */
+.nx-cluster{padding:var(--s3) 0;border-bottom:1px solid var(--border-soft)}
+.nx-byline{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0 0 4px;font-size:var(--fs-sm);font-weight:600}
+.nx-byline a{text-decoration:none}
+.nx-byline a:hover{text-decoration:underline}
+.nx-head{font-family:var(--nx-serif);font-size:20px;line-height:1.3;font-weight:700;margin:0}
+.nx-cluster.is-lead .nx-head{font-size:28px}
+.nx-head a{text-decoration:none}
+.nx-head a:hover{text-decoration:underline}
+.nx-excerpt{font-weight:400;font-size:16px;color:var(--text-2)}
+.nx-cluster.is-lead .nx-excerpt{font-size:17px}
+.nx-lines{margin-top:6px;display:grid;gap:4px;font-size:var(--fs-sm);color:var(--text-2)}
+.nx-lines p{margin:0;line-height:1.55}
+.nx-lines a{text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:2px}
+.nx-tag{display:inline-block;min-width:84px;font-size:var(--fs-xs);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
+.nx-community{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.nx-chip{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border:1px solid var(--border);border-radius:var(--r-pill);
+  background:var(--surface);font:inherit;font-size:var(--fs-xs);color:var(--text-2);cursor:pointer;text-decoration:none}
+.nx-chip:hover{color:var(--text);border-color:var(--border-strong)}
+/* An X or Reddit embed draws itself at up to ~550px; give it the room, never
+   clip it (2026-11-30: a 320px column cut the X post in half). */
+.nx-embed{flex-basis:100%;width:100%;max-width:560px;min-width:0;margin:8px 0}
+.nx-embed iframe,.nx-embed blockquote{max-width:100% !important}
+
+/* Two equal halves: most discussed | latest (anooj, 2026-11-30). */
+.nx-halves{display:grid;grid-template-columns:1fr 1fr;gap:var(--s6);padding-top:var(--s4);align-items:start}
+.nx-half{min-width:0}
+/* Three equal columns: our reports | most discussed | latest (anooj, 2026-11-30). */
+.nx-halves.is-three{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s5)}
+/* At a third of the page a story's full brief runs a screen tall: cut it at
+   eight lines here; the whole brief is on the story's own page. */
+.nx-halves.is-three .nx-cluster .nx-brief{display:-webkit-box;-webkit-line-clamp:8;-webkit-box-orient:vertical;overflow:hidden}
+
+/* Our reports (judge/news_reports.py). */
+.rp-card{padding:var(--s3) 0;border-bottom:1px solid var(--border-soft);display:flex;flex-direction:column;gap:var(--s2)}
+.rp-card:not(.is-lead){flex-direction:row;align-items:flex-start}
+.rp-card:not(.is-lead) .rp-pic{width:112px;flex:none;margin:0}
+.rp-card:not(.is-lead) .rp-pic figcaption{display:none}
+.rp-card-body{min-width:0;flex:1}
+.rp-desk{color:var(--accent);font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:var(--fs-xs)}
+.rp-pic{margin:0;overflow:hidden;border-radius:var(--r-sm);background:var(--surface-2)}
+.rp-pic img{display:block;width:100%;height:100%;object-fit:cover}
+.rp-pic.is-lead img{aspect-ratio:16/9}
+.rp-pic:not(.is-lead) img{aspect-ratio:4/3}
+.rp-pic figcaption{padding:4px 0;font-size:var(--fs-xs);color:var(--text-3);background:var(--bg)}
+.rp-ai-label{font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+/* ON the picture, at every size: a thumbnail hides its caption, never this. */
+.rp-pic{position:relative}
+.rp-ai-badge{position:absolute;left:6px;top:6px;padding:2px 6px;border-radius:var(--r-sm);
+  background:rgba(0,0,0,.72);color:#fff;font-family:var(--font-sans);font-size:10px;font-weight:700;
+  letter-spacing:.04em;text-transform:uppercase;line-height:1.3;max-width:calc(100% - 12px)}
+.rp-article{max-width:760px;padding-top:var(--s5)}
+.rp-body{margin-top:var(--s4)}
+.rp-p{font-family:var(--nx-serif);font-size:18px;line-height:1.65;color:var(--text);margin:0 0 var(--s3)}
+.rp-p .nx-cite{margin-left:2px}
+.rp-h{font-family:var(--nx-serif);font-size:24px;line-height:1.25;margin:var(--s5) 0 var(--s2);color:var(--text)}
+.rp-follows{margin:0 0 var(--s2);font-size:var(--fs-sm);font-weight:600;color:var(--accent)}
+.rp-pic figcaption a{color:inherit;text-decoration:underline}
+.rp-quote{margin:0 0 var(--s3);padding:2px 0 2px var(--s3);border-left:3px solid var(--text)}
+.rp-quote p{margin:0 0 4px;font-family:var(--nx-serif);font-size:20px;line-height:1.5;font-style:italic;color:var(--text)}
+.rp-quote footer{font-size:var(--fs-xs)}
+.rp-embed{margin:0 0 var(--s3);max-width:560px}
+.rp-linkcard{margin:0 0 var(--s3);padding:var(--s2) var(--s3);border:1px solid var(--border);border-radius:var(--r-sm);font-size:var(--fs-sm)}
+.rp-about{margin-top:var(--s6)}
+.rp-sources{display:flex;flex-wrap:wrap;gap:6px}
+.nx-band{margin-top:var(--s6)}
+
+/* Pictures: the feed's or the article's link-preview picture, never drawn. */
+.nx-pic{overflow:hidden;border-radius:var(--r-sm);background:var(--surface-2)}
+.nx-pic img{display:block;width:100%;height:100%;object-fit:cover}
+.nx-pic.is-lead{aspect-ratio:16/9;margin-bottom:var(--s2)}
+.nx-cluster-body{display:flex;gap:var(--s3);align-items:flex-start}
+.nx-cluster-body>div:last-child{flex:1;min-width:0}
+.nx-cluster-body .nx-pic{flex:none;width:120px;aspect-ratio:4/3;order:2}
+
+/* The story told from its sources, each part credited. */
+.nx-brief{margin:6px 0 0;font-family:var(--nx-serif);font-size:16px;line-height:1.55;color:var(--text-2)}
+.nx-cluster.is-lead .nx-brief{font-size:17px}
+.nx-cite{font-family:var(--font-sans);font-size:var(--fs-xs);font-weight:600;color:var(--text-3);text-decoration:none;
+  border:1px solid var(--border);border-radius:var(--r-pill);padding:0 6px;white-space:nowrap}
+.nx-cite:hover{color:var(--text);border-color:var(--border-strong)}
+
+/* Latest: a lead with its picture, then a feed with thumbnails. */
+.nx-latest-top{padding:var(--s3) 0;border-bottom:1px solid var(--border-soft)}
+.nx-head.is-big{font-size:24px}
+.nx-head.is-small{font-size:17px;font-weight:700}
+.nx-feed{list-style:none;margin:0;padding:0}
+.nx-feed li{display:flex;gap:var(--s3);align-items:flex-start;padding:var(--s3) 0;border-bottom:1px solid var(--border-soft)}
+.nx-feed li>div{flex:1;min-width:0}
+.nx-feed li .nx-pic{flex:none;width:112px;aspect-ratio:4/3}
+.nx-feed-sum{margin:4px 0 0;font-size:var(--fs-sm);line-height:1.5;color:var(--text-2);
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.nx-in-story{font-size:var(--fs-xs);font-weight:400;color:var(--accent);margin-left:6px}
+
+/* Split opinions as a band of columns; earlier headlines in columns. */
+.nx-split-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--s4)}
+.nx-earlier{columns:3 300px;column-gap:var(--s5)}
+.nx-earlier .nx-day{break-inside:avoid}
+.nx-earlier li{display:grid;grid-template-columns:42px 1fr;gap:8px;padding:5px 0;border-bottom:1px dotted var(--border-soft);font-size:var(--fs-sm);line-height:1.35}
+.nx-earlier a{text-decoration:none}
+.nx-earlier a:hover{text-decoration:underline}
+.nx-earlier .nx-src{display:block;margin:2px 0 0}
+.nx-community-section{margin-top:var(--s5)}
+.nx-posts>li>div{min-width:0}
+
+/* Coverage strip: one tick per source, coloured by kind. */
+.nx-cov{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-weight:400}
+.nx-cov-strip{display:inline-flex;gap:2px}
+.nx-cov-strip i{display:block;width:10px;height:10px;border-radius:2px}
+.nx-cov.is-wide .nx-cov-strip i{width:22px;height:12px}
+.nx-cov-n{font-size:var(--fs-xs);color:var(--text-3);font-family:var(--font-mono)}
+.nx-k-vendor{background:var(--info)}
+.nx-k-press{background:var(--text)}
+.nx-k-newsletter{background:var(--warn)}
+.nx-k-release{background:var(--pass)}
+.nx-k-other{background:var(--text-3)}
+
+/* Working / problems. */
+.nx-sides{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.nx-sides-bar{display:inline-flex;width:120px;height:6px;border-radius:var(--r-pill);overflow:hidden;gap:1px;background:var(--surface-3)}
+.nx-sides-bar i{display:block}
+.nx-pos{background:var(--pass)}
+.nx-neg{background:var(--fail)}
+.nx-neu{background:var(--text-3)}
+.nx-sides-n{font-size:var(--fs-xs);font-family:var(--font-mono);color:var(--text-2)}
+.nx-pos-t{color:var(--pass)}
+.nx-neg-t{color:var(--fail)}
+
+/* Two sides: one report each way, side by side. */
+.nx-two{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3);margin-top:4px}
+.nx-report{border-left:3px solid var(--border);padding:2px 0 2px 10px;display:grid;gap:2px}
+.nx-report.is-working{border-color:var(--pass)}
+.nx-report.is-problems{border-color:var(--fail)}
+.nx-report-side{font-size:var(--fs-xs);font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.nx-report.is-working .nx-report-side{color:var(--pass)}
+.nx-report.is-problems .nx-report-side{color:var(--fail)}
+.nx-report-text{margin:0;font-family:var(--nx-serif);font-size:15px;line-height:1.45;color:var(--text)}
+.nx-report-src{font-size:var(--fs-xs)}
+.nx-report.is-post .nx-report-side{color:var(--text-3)}
+
+/* The approved edition (judge/news_edition.py): the editor's paragraph is
+   always marked, and pairs of opposite views sit in their own band. */
+.nx-editor{color:var(--text)}
+.nx-editor-tag{display:inline-block;margin-right:8px;padding:0 6px;border:1px solid var(--border-strong);border-radius:var(--r-pill);
+  font-family:var(--font-sans);font-size:var(--fs-xs);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);vertical-align:2px}
+.nx-from{margin:var(--s2) 0 0}
+.nx-debates{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:var(--s4)}
+.nx-debate{padding:var(--s2) 0;border-bottom:1px dotted var(--border-soft)}
+.nx-debate-q{font-family:var(--nx-serif);font-size:18px;line-height:1.3;margin:0 0 6px}
+.nx-debate-model{margin:0 0 2px;font-size:var(--fs-xs);font-weight:700;color:var(--text-2)}
+
+/* More headlines, by day. */
+.nx-more{margin-top:var(--s6)}
+.nx-day{margin-bottom:var(--s3)}
+.nx-day-h{display:flex;align-items:center;gap:8px;font-family:var(--nx-serif);font-style:italic;font-weight:400;font-size:16px;margin:var(--s3) 0 var(--s1);color:var(--text-2)}
+.nx-day-h i{display:inline-block;width:10px;height:10px;border-radius:2px}
+.nx-day ul,.nx-latest,.nx-posts,.nx-coverage-list,.nx-kinds{list-style:none;margin:0;padding:0}
+.nx-day li{display:grid;grid-template-columns:48px 1fr auto;gap:10px;padding:5px 0;border-bottom:1px dotted var(--border-soft);font-size:15px;line-height:1.4}
+.nx-day li a{text-decoration:none}
+.nx-day li a:hover{text-decoration:underline}
+.nx-time{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-3);padding-top:2px}
+.nx-src{font-size:var(--fs-xs);color:var(--text-3);white-space:nowrap;margin-left:6px}
+.nx-foot{margin-top:var(--s6);font-size:var(--fs-xs);color:var(--text-3);line-height:1.6;max-width:80ch}
+
+/* Aside. */
+.nx-latest li{display:grid;grid-template-columns:42px 1fr;gap:8px;padding:6px 0;border-bottom:1px dotted var(--border-soft);font-size:var(--fs-sm);line-height:1.35}
+.nx-latest a{text-decoration:none}
+.nx-latest a:hover{text-decoration:underline}
+.nx-latest .nx-src{display:block;margin:2px 0 0}
+.nx-split{display:grid;gap:6px;padding:var(--s2) 0;border-bottom:1px dotted var(--border-soft)}
+.nx-split-name{margin:0;font-family:var(--nx-serif);font-weight:700;font-size:17px}
+.nx-split-name a{text-decoration:none}
+.nx-kinds li{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:var(--fs-sm)}
+.nx-kinds i{display:block;width:10px;height:10px;border-radius:2px}
+.nx-kinds b{margin-left:auto;font-family:var(--font-mono);font-weight:600}
+
+/* One story's page. */
+.nx-story-title{font-family:var(--nx-serif);font-size:38px;line-height:1.15;margin:0 0 var(--s2);max-width:30ch}
+.nx-story-excerpt{font-family:var(--nx-serif);font-size:18px;line-height:1.55;color:var(--text-2);margin:0 0 var(--s3);max-width:68ch}
+.nx-story-cov{margin-bottom:var(--s5)}
+.nx-story-cov .nx-cov{margin-left:0}
+.nx-kind-group{margin-bottom:var(--s3)}
+.nx-coverage-list li{display:grid;grid-template-columns:150px 1fr auto;gap:10px;padding:7px 0;border-bottom:1px dotted var(--border-soft);font-size:15px}
+.nx-coverage-list .nx-src{margin:0;white-space:normal}
+.nx-coverage-list a{text-decoration:none;font-family:var(--nx-serif)}
+.nx-coverage-list a:hover{text-decoration:underline}
+.nx-posts li{display:grid;grid-template-columns:52px 1fr;gap:8px;padding:6px 0;font-size:var(--fs-sm)}
+
+@media (max-width: 1100px){
+  .nx-halves.is-three{grid-template-columns:1fr 1fr}
+  .nx-halves.is-three > .nx-half:first-child{grid-column:1 / -1}
+}
+
+@media (max-width: 900px){
+  .nx-halves,.nx-halves.is-three{grid-template-columns:1fr}
+  .nx-debates{grid-template-columns:1fr}
+  .nx-cluster-body .nx-pic,.nx-feed li .nx-pic{width:88px}
+  .nx-body{grid-template-columns:1fr}
+  .nx-aside{position:static;max-height:none}
+  .nx-two{grid-template-columns:1fr}
+  .nx-coverage-list li{grid-template-columns:1fr}
+  .nx-window{margin-left:0}
+  .nx-tag{min-width:0;margin-right:6px}
+}

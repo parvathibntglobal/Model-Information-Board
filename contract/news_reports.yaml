@@ -1,0 +1,159 @@
+# ============================================================================
+# OUR REPORTS - the News page's third column (2026-11-30, anooj; PROPOSED with
+# feat/data-representation, for Parvathi's review; CLAUDE.md rule 2).
+#
+# Journalistic reports written from everything the board holds: the news
+# headlines and their publishers' briefs, the evidence feed's checked
+# paraphrases and this board's report counts, AI Watch and Industry AI posts
+# (shown only as the platforms allow: Reddit and X as embeds by id, never
+# quoted), approved AI updates and our own published blogs.
+#
+# Claude Code writes them by hand from an exported pack (judge/news_reports.py
+# export_pack); code checks every part (`check`); a person approves each report
+# in Admin -> Our reports. A report with ANY failing part is stored as refused,
+# never corrected (rule 12), and can never be approved.
+#
+#   window_days            the pack covers material from this long before it
+#                          is made
+#   per_day_max            reports stored per day (anooj: 3-5 a day)
+#   words_min / words_max  the body's length, paragraphs and quotes together
+#                          (anooj, 2026-11-30: "about 300-500 words")
+#   headline_max_chars     the headline's length limit
+#   standfirst_max_chars   the one-sentence summary under the headline
+#   max_copied_words       the longest run of consecutive words any written
+#                          part may share with a source's own words (outside a
+#                          quote block). Our own words (feed paraphrases,
+#                          counts, approved updates) are not a source's
+#   quote_max_words        a quote block's length; quotes come only from a
+#                          publisher's brief or our own published blogs - an
+#                          engineer's words reach a page only inside their
+#                          platform's embed or as our paraphrase
+#   max_quotes             quote blocks per report
+#   max_embeds             embedded posts per report
+#   posts_read             AI Watch / Industry AI posts the pack reads, newest
+#                          first
+#   feed_models            models whose evidence feed the pack reads: those the
+#                          stories name, then the most reported in the window,
+#                          up to this many
+#   feed_per_model         feed reports read per model, newest first
+# ============================================================================
+reports:
+  window_days: 2
+  per_day_max: 5
+  words_min: 280
+  words_max: 650
+  headline_max_chars: 110
+  standfirst_max_chars: 260
+  max_copied_words: 6
+  quote_max_words: 45
+  max_quotes: 3
+  max_embeds: 3
+  posts_read: 400
+  feed_models: 14
+  feed_per_model: 12
+  # A ONE-OFF BATCH the owner asks for, stored with `ingest --batch`: the batch
+  # holds at most this many reports, and per_day_max does not apply to it
+  # (anooj, 2026-11-30: "write just 10 reports").
+  batch_max: 10
+
+# ============================================================================
+# PHOTOGRAPHS (2026-11-30, anooj: "Do not call openrouter models for generating
+# pictures"; chose "Free photo library"). A piece that does not use its news
+# story's publisher picture names a real photograph from Unsplash by id; the
+# reporter picks it from `scripts/news_reports.py photos` results.
+# judge/news_report_photos.py fetches it through Unsplash's official API and
+# shows it as Unsplash's terms ask: hotlinked from Unsplash, credited
+# "Photo by <photographer> on Unsplash" with both linked and `utm_source` on
+# each link, and its use recorded once through the photo's download_location.
+# Sponsored results are never offered. Nothing is spent.
+#
+#   utm_source     the app name Unsplash's attribution links carry
+#   per_page       candidates per search
+#   orientation    asked of the search
+# Every request carries the board's identifying USER_AGENT (collect/http.py
+# `assert_identifying_user_agent`; CLAUDE.md, Stack decisions).
+# ============================================================================
+photos:
+  provider: unsplash
+  utm_source: model_information_board
+  per_page: 12
+  orientation: landscape
+
+# ============================================================================
+# GENERATED PICTURES - SWITCHED OFF 2026-11-30 (anooj: "Do not call openrouter
+# models for generating pictures"). Kept, not deleted: the 3 calls already made
+# are spend_ledger rows of stage `report_picture`, and the stage migration must
+# stay so they can reach the shared table; a generated picture already stored
+# still shows with its label. No new picture is generated while `enabled` is
+# false - check() refuses one.
+#
+# What it did: a report built on a news story that carries its publisher's
+# picture uses that picture, loaded from the publisher with credit, as the News
+# page already does (CLAUDE.md, the link-preview exception). Otherwise a
+# realistic picture is GENERATED (judge/news_report_pictures.py): labelled
+# with `label` wherever it shows, never a real person, logo or event shown as
+# if photographed. Each generation is a spend_ledger row (stage
+# `report_picture`) under `daily_budget_usd`, outside the extraction budget.
+# The approver sees every picture beside its report before approving it.
+#
+#   enabled           OFF (above); was on from "Start phase 2, generate pictures"
+#   model             CANDIDATE, for the team to confirm with the PR. Was $0.09
+#                     a picture as OpenRouter reported on 3 calls, 2026-11-30
+#                     (its listing showed $0.003): the cap below is ~5 a day
+#   aspect_ratio      asked of the model; what came back is read from the bytes
+#   prompt_max_chars  the reporter's prompt, before `style` is appended
+#   style             appended to EVERY prompt by code, never by the reporter
+#   refuse_words      a prompt naming any of these, or any word of a model
+#                     name in the pack, is refused before a call: a picture
+#                     shows a scene, never a company, product or person
+#   max_bytes         a returned picture larger than this is refused
+# ============================================================================
+picture:
+  enabled: false
+  model: bytedance-seed/seedream-5-0-pro
+  daily_budget_usd: 0.5
+  label: AI-generated illustration
+  aspect_ratio: "16:9"
+  prompt_max_chars: 600
+  max_bytes: 6000000
+  style: >-
+    Realistic documentary photograph, natural light, shallow depth of field.
+    No text, letters, numbers, logos, brand marks or readable screens. No
+    recognisable real people; any people are anonymous, seen from behind or out
+    of focus.
+  refuse_words:
+    - logo
+    - logos
+    - trademark
+    - brand
+    - branded
+    - celebrity
+    - portrait
+    - ceo
+    - founder
+    - president
+    - politician
+    - anthropic
+    - openai
+    - google
+    - alphabet
+    - meta
+    - microsoft
+    - nvidia
+    - apple
+    - amazon
+    - deepseek
+    - mistral
+    - qwen
+    - alibaba
+    - tencent
+    - bytedance
+    - xai
+    - grok
+    - chatgpt
+    - claude
+    - gemini
+    - llama
+    - copilot
+    - samsung
+    - tidal
