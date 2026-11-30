@@ -10,6 +10,8 @@ import { inSentence, reportsIndex } from '../seo/pages'
 import { comparePath } from '../compare/path'
 import { SECTION_OF_KIND, evidencePath } from '../catalog/format'
 import SeatedFeedLink from '../components/FeedLink'
+import { GROUPS, KIND, KINDS, MINS, build, modelId, phrase, plural, providerOf, shortName } from '../models/reviewCounts'
+import { ReviewAxes, ReviewModels } from '../models/ReviewTables'
 
 /**
  * REPORTS (2026-10-14): the demo's Reports page (model-information-board-home-
@@ -31,81 +33,6 @@ import SeatedFeedLink from '../components/FeedLink'
  * NOTHING IS A SCORE. The phrases ("Mostly working") are a fixed rule over the
  * counts (`phrase`), and the order on an axis is the board's own.
  */
-
-const KINDS = [
-  { id: 'job', tab: 'jobs', label: 'Jobs', one: 'job', short: 'job', shortPl: 'jobs' },
-  { id: 'capability', tab: 'capabilities', label: 'Capabilities', one: 'capability', short: 'cap', shortPl: 'cap' },
-  { id: 'metric', tab: 'metrics', label: 'Metrics', one: 'metric', short: 'metric', shortPl: 'metrics' },
-]
-const KIND = Object.fromEntries(KINDS.map((k) => [k.id, k]))
-const MINS = [3, 5, 10]
-const GROUPS = [
-  { id: 'working', label: 'Reported working', colour: 'var(--pass)' },
-  { id: 'neutral', label: 'Neutral reports only', colour: 'var(--neutral)' },
-  { id: 'problems', label: 'Problems reported, none working', colour: 'var(--fail)' },
-]
-const PLACEHOLDER = { models: 'Search models', job: 'Search jobs', capability: 'Search capabilities', metric: 'Search metrics' }
-
-function Definition({ pill, min }) {
-  if (pill === 'models') {
-    return <p className="rp-definition"><b>Models</b>: the AI models on our registry that engineers have reported on in real use. A model is listed once at least <b>{min} different people</b> reported on it for one job, capability or metric. Open a model to see everything it has been discussed for.</p>
-  }
-  if (pill === 'job') return <p className="rp-definition"><b>Jobs</b> are what people used a model for, such as coding agents or summarising documents. They are named from the reports themselves, not picked from a fixed list.</p>
-  if (pill === 'capability') return <p className="rp-definition"><b>Capabilities</b> are specific abilities people reported working or failing, such as reasoning, tool use, vision or long context.</p>
-  return <p className="rp-definition"><b>Metrics</b> are figures people measured themselves, such as speed, cost or benchmark results. Here we count the reports; the figures themselves are not shown on this page.</p>
-}
-
-// ── names ──────────────────────────────────────────────────────────────────
-const shortName = (m) => {
-  const l = m.label || m.key || ''
-  return l.includes(':') ? l.split(':').slice(1).join(':').trim() : l
-}
-const providerOf = (m) => {
-  const l = m.label || ''
-  if (l.includes(':')) return l.split(':')[0]
-  return m.canonical && m.canonical.includes('/') ? m.canonical.split('/')[0] : ''
-}
-const modelId = (m) => m.canonical || m.key
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-
-// ── counts → words (a fixed rule, never a score) ─────────────────────────────
-function phrase(s) {
-  const p = s.positive, n = s.negative
-  if (!p && !n) return { t: 'No side taken', c: 'neutral' }
-  if (!n) return { t: 'Reported working, no problems reported', c: 'working' }
-  if (!p) return { t: 'Problems reported, none working', c: 'problems' }
-  if (p >= 3 * n) return { t: 'Mostly working', c: 'working' }
-  if (n >= 3 * p) return { t: 'Mostly problems', c: 'problems' }
-  return { t: 'Mixed reports', c: 'mixed' }
-}
-const squareClass = (m) => ({ working: 'rp-c-pos', problems: 'rp-c-neg', mixed: 'rp-c-mix', neutral: 'rp-c-neu' }[phrase(m.split).c])
-
-/** Who qualifies, and the per-model and per-axis views, at this threshold. */
-function build(axes, min, multi) {
-  const ok = (m) => m.voices >= min && (!multi || m.platforms >= 2)
-  const models = new Map()
-  const byKind = { job: [], capability: [], metric: [] }
-  for (const a of axes) {
-    const kept = []
-    for (const m of a.models) {
-      let r = models.get(m.key)
-      if (!r) {
-        r = { key: m.key, label: m.label, canonical: m.canonical, axes: { job: [], capability: [], metric: [] }, below: 0 }
-        models.set(m.key, r)
-      }
-      if (ok(m)) { r.axes[a.kind].push({ axis: a, m }); kept.push(m) } else r.below += 1
-    }
-    if (kept.length && byKind[a.kind]) byKind[a.kind].push({ axis: a, models: kept })
-  }
-  const shown = [...models.values()].filter((r) => KINDS.some((k) => r.axes[k.id].length))
-  for (const r of shown) {
-    r.total = KINDS.reduce((n, k) => n + r.axes[k.id].length, 0)
-    for (const k of KINDS) r.axes[k.id].sort((x, y) => y.m.voices - x.m.voices || y.m.reports - x.m.reports)
-  }
-  shown.sort((a, b) => b.total - a.total || shortName(a).localeCompare(shortName(b)))
-  for (const k of KINDS) byKind[k.id].sort((a, b) => b.models.length - a.models.length || b.axis.voices - a.axis.voices)
-  return { models: shown, all: models, byKind }
-}
 
 // ── into the evidence feed ──────────────────────────────────────────────────
 // A count opens its reports. Inside a tile or row that is itself clickable, so
@@ -219,105 +146,18 @@ function Crumb({ to, children }) {
 }
 
 // ── views ───────────────────────────────────────────────────────────────────
-const COMPARE_MAX = 3
-
-/**
- * THE AI MODELS LIST, with Compare top right (2026-10-14). Compare turns the
- * cards into tick boxes; up to three can be picked, and "Compare" opens the
- * same `/compare?ids=` page the Models list opens - with the same ids
- * (`canonical`, else the internal key), so the two routes agree.
- */
-function ModelsList({ v, q, href, onCompare }) {
-  const [all, setAll] = useState(false)
-  const [picking, setPicking] = useState(false)
-  const [picked, setPicked] = useState([])
-  const ql = q.toLowerCase()
-  const matches = v.models.filter((r) => !ql || `${r.label} ${r.canonical || ''}`.toLowerCase().includes(ql))
-  const LIMIT = 8
-  const list = ql || all ? matches : matches.slice(0, LIMIT)
-  const toggle = (id) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id)
-    : cur.length >= COMPARE_MAX ? cur : [...cur, id]))
-  const stop = () => { setPicking(false); setPicked([]) }
-  return (
-    <>
-      <div className="rp-sec-head">
-        <h2>Models</h2>
-        <span className="rp-count">{matches.length === v.models.length ? v.models.length : `${matches.length} of ${v.models.length}`}</span>
-        <div className="rp-tools rp-cmpbar">
-          {picking ? (
-            <>
-              <span className="rp-hint">
-                {picked.length === 0 ? `Tick 2–${COMPARE_MAX} models` : picked.length === 1 ? 'Tick one more' : `${picked.length} of ${COMPARE_MAX} picked`}
-              </span>
-              <button type="button" className="rp-btn" onClick={stop}>Cancel</button>
-              <button type="button" className="rp-btn rp-primary" disabled={picked.length < 2}
-                      onClick={() => onCompare(picked)}>
-                Compare{picked.length ? ` (${picked.length})` : ''} →
-              </button>
-            </>
-          ) : (
-            <button type="button" className="rp-btn" onClick={() => setPicking(true)}
-                    title={`Pick up to ${COMPARE_MAX} models to compare side by side`}>
-              Compare
-            </button>
-          )}
-        </div>
-      </div>
-      {list.length ? (
-        <div className="rp-mgrid">
-          {list.map((r) => {
-            const id = modelId(r)
-            const on = picked.includes(id)
-            const body = (
-              <>
-                {picking && <span className="rp-tick" aria-hidden="true">{on ? '✓' : ''}</span>}
-                <div className="rp-prov">{providerOf(r)}</div>
-                <div className="rp-nm">{shortName(r)}</div>
-                <div className="rp-cnt">
-                  {KINDS.map((k) => { const n = r.axes[k.id].length; return n ? <span key={k.id}>{n} {n === 1 ? k.short : k.shortPl}</span> : null })}
-                </div>
-              </>
-            )
-            // Picking for Compare, a card selects instead of opening, so it stays a button.
-            return picking ? (
-              <button type="button" key={r.key}
-                      className={`rp-mcard${on ? ' rp-picked' : ''}`}
-                      aria-pressed={on}
-                      disabled={!on && picked.length >= COMPARE_MAX}
-                      onClick={() => toggle(id)}>
-                {body}
-              </button>
-            ) : (
-              <Link key={r.key} to={href('models', id)} className="rp-mcard" onClick={() => window.scrollTo({ top: 0 })}>
-                {body}
-              </Link>
-            )
-          })}
-        </div>
-      ) : <div className="rp-empty">No model matches &quot;{q}&quot;.</div>}
-      {!ql && matches.length > LIMIT && (
-        <div className="rp-seemore"><button type="button" className="rp-btn" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `See all ${matches.length} models`}</button></div>
-      )}
-    </>
-  )
-}
-
 function ModelView({ v, id, min, multi, href }) {
   const r = v.models.find((x) => modelId(x) === id || x.key === id)
   const base = r || [...v.all.values()].find((x) => modelId(x) === id || x.key === id)
-  const crumbs = (
-    <div className="rp-crumbs"><Crumb to={href(null)}>Models</Crumb> / <span>{base ? shortName(base) : 'Model'}</span></div>
-  )
+  // The model's name and the trail back are in the page's masthead (2026-11-30).
   if (!r) {
-    return <>{crumbs}<div className="rp-empty">{base ? `${shortName(base)} has no job, capability or metric with ${min}+ voices${multi ? ' from 2+ platforms' : ''}. Lower the threshold to see it.` : 'There is no model at this address.'}</div></>
+    return <div className="rp-empty">{base ? `${shortName(base)} has no job, capability or metric with ${min}+ voices${multi ? ' from 2+ platforms' : ''}. Lower the threshold to see it.` : 'There is no model at this address.'}</div>
   }
   return (
     <>
-      {crumbs}
       <div className="rp-mhead">
         <div>
           <div className="rp-prov">{providerOf(r)}</div>
-          <h2>{shortName(r)}</h2>
           {r.canonical && <div className="rp-mid">{r.canonical}</div>}
         </div>
         <FeedLink to={evidencePath(modelId(r))} fallback={null}>Every report on {shortName(r)} →</FeedLink>
@@ -365,45 +205,12 @@ function ModelView({ v, id, min, multi, href }) {
   )
 }
 
-function AxisList({ v, kind, q, href }) {
-  const k = KIND[kind]
-  const ql = q.toLowerCase()
-  const all = v.byKind[k.id]
-  const items = all.filter((x) => !ql || `${x.axis.name} ${x.axis.slug}`.toLowerCase().includes(ql))
-  return (
-    <>
-      <div className="rp-sec-head">
-        <h2>{k.label}</h2>
-        <span className="rp-count">{items.length === all.length ? items.length : `${items.length} of ${all.length}`}</span>
-        <div className="rp-tools rp-legend">One square per model:
-          <span><i className="rp-c-pos" />working</span><span><i className="rp-c-mix" />mixed</span>
-          <span><i className="rp-c-neg" />problems</span><span><i className="rp-c-neu" />neutral</span>
-        </div>
-      </div>
-      {items.length ? (
-        <div className="rp-axis-grid">
-          {items.map((x) => (
-            <Link key={x.axis.slug} className="rp-acard" to={href(k.tab, x.axis.slug)} onClick={() => window.scrollTo({ top: 0 })}>
-              <div className="rp-kind-label">{k.one}</div>
-              <div className="rp-t-name">{x.axis.name}</div>
-              <div className="rp-cnt">{plural(x.models.length, 'model')} <span className="rp-dim">· {x.axis.voices} voices · {x.axis.reports} reports</span></div>
-              <div className="rp-mini">{x.models.map((m) => <i key={m.key} className={squareClass(m)} title={shortName(m)} />)}</div>
-            </Link>
-          ))}
-        </div>
-      ) : <div className="rp-empty">No {k.one} matches &quot;{q}&quot;.</div>}
-    </>
-  )
-}
-
 function AxisView({ v, axes, kind, slug, min, multi, href }) {
   const k = KIND[kind]
   const hit = v.byKind[k.id].find((x) => x.axis.slug === slug)
   const a = hit ? hit.axis : axes.find((x) => x.kind === k.id && x.slug === slug)
-  const crumbs = (
-    <div className="rp-crumbs"><Crumb to={href(null)}>Models</Crumb> / <Crumb to={href(k.tab)}>{k.label}</Crumb> / <span>{a ? a.name : slug}</span></div>
-  )
-  if (!a) return <>{crumbs}<div className="rp-empty">There is no {k.one} at this address.</div></>
+  // The axis's name and the trail back are in the page's masthead (2026-11-30).
+  if (!a) return <div className="rp-empty">There is no {k.one} at this address.</div>
   const models = hit ? hit.models : []
   const hidden = a.models.length - models.length
   const scale = Math.max(1, ...models.map((m) => Math.max(m.split.positive, m.split.negative)))
@@ -461,10 +268,7 @@ function AxisView({ v, axes, kind, slug, min, multi, href }) {
   }
   return (
     <>
-      {crumbs}
       <div className="rp-adetail">
-        <div className="rp-kind-label">{k.one}</div>
-        <h2>{a.name}</h2>
         <div className="rp-chips">
           <span className="rp-chip">{plural(models.length, 'model')} ranked</span>
           <span className="rp-chip">{a.voices} voices in all</span>
@@ -531,7 +335,6 @@ export default function Reports() {
   const [err, setErr] = useState(null)
   const [unreadable, setUnreadable] = useState(null)
   const [how, setHow] = useState(false)
-  const [q, setQ] = useState({ models: '', job: '', capability: '', metric: '' })
 
   // THE FIRST NAV LINKS were `/reviews?tab=jobs`; send them to their page.
   useEffect(() => {
@@ -636,82 +439,102 @@ export default function Reports() {
     ? section.lede
     : 'The jobs they used them for, the capabilities they tested and the figures they measured. Everything is counted from our evidence collection and never quoted.')
 
-  return (
-    <div className="shell section-tight stack stack-4 rp">
-      <div className="stack stack-1">
-        <span className="go-badge go-board page-tag" style={{ alignSelf: 'flex-start' }}>Models</span>
-        <h1 style={{ fontSize: 'var(--fs-display)' }}>{heading}</h1>
-        <p className="muted" style={{ maxWidth: '78ch', margin: 0 }}>
-          {lede} A model appears only where at least {min} different people reported on it.{' '}
-          <Link to="/methodology">How we count</Link>.
-        </p>
-        {/* FRESHNESS (2026-10-21): the board's two dates on a list, one model's
-            own on its page. Not on one job's page: the board's dates there
-            would read as the job's, and each model row already shows its
-            newest report. */}
-        {item && pill === 'models' ? <Freshness modelIds={[item]} style={{ margin: 0 }} />
-          : !item ? <Freshness style={{ margin: 0 }} /> : null}
-      </div>
+  // THE SECTION SWITCH (feat/models-pages, 2026-11-30): the four lists as
+  // chips across the top, each a real link that keeps the threshold.
+  const TABS = [['models', 'Models'], ['jobs', 'Jobs'], ['capabilities', 'Capabilities'], ['metrics', 'Metrics']]
+  const current = sectionKey || 'models'
+  // THE MASTHEAD'S COUNTS: the list's on a list, the item's own on an item.
+  const mastMeta = (() => {
+    const tail = `${min}+ voices${multi ? ' from 2+ platforms' : ''}`
+    if (!v) return 'counting'
+    if (item && pill === 'models') {
+      const r = v.models.find((m) => modelId(m) === item || m.key === item)
+      return r ? `${plural(r.total, 'job, capability or metric', 'jobs, capabilities and metrics')} with ${tail}` : `nothing with ${tail}`
+    }
+    if (item) {
+      const x = (v.byKind[pill] || []).find((y) => y.axis.slug === item)
+      const a = x ? x.axis : data.axes.find((y) => y.kind === pill && y.slug === item)
+      return a ? `${plural(x ? x.models.length : 0, 'model')} with ${tail} · ${a.voices} voices and ${a.reports} reports in all` : 'not found'
+    }
+    if (pill === 'models') return `${v.models.length} models with ${tail} on a job, capability or metric`
+    return `${plural((v.byKind[pill] || []).length, KIND[pill].one, KIND[pill].label.toLowerCase())} with at least one model at ${tail}`
+  })()
 
-      <section className="rp-part">
-        <div className="rp-part-head">
-          <span className="eyebrow">{section && section.title !== 'Models' ? `Models · ${section.title}` : 'Models'}</span>
-          <span className="rp-part-sub">
-            Counted from public reports, at least <b>{min}</b> voices each
-            {data?.newest_report && <> · newest report {data.newest_report}</>}
+  return (
+    <div className="mx rp">
+      <header className="mx-mast">
+        <div className="shell mx-mast-row">
+          {/* THE TRAIL BACK (2026-11-30): real links, so a crawler can climb too. */}
+          <nav className="mx-trail" aria-label="Breadcrumb">
+            <Link to="/ai-models">Models</Link> / {item ? <><Crumb to={href(null)}>Reviews</Crumb> / </> : null}
+            {item && pill !== 'models' ? <><Crumb to={href(sectionKey)}>{section.title}</Crumb> / </> : null}
+          </nav>
+          <h1 className="mx-name">{heading}</h1>
+          <span className="mx-mast-meta">
+            {mastMeta}{data?.newest_report && !item ? ` · newest report ${data.newest_report}` : ''} · counted from public reports, never quoted
           </span>
+          <p className="mx-lede">
+            {lede} <Link to="/methodology">How we count</Link>.
+          </p>
+          {/* FRESHNESS (2026-10-21): the board's two dates on a list, one model's
+              own on its page. Not on one job's page: the board's dates there
+              would read as the job's, and each model row already shows its
+              newest report. */}
+          {item && pill === 'models' ? <Freshness modelIds={[item]} style={{ margin: 0 }} />
+            : !item ? <Freshness style={{ margin: 0 }} /> : null}
         </div>
-        <div className="rp-controls">
-          {section && !item && (
-            <div className="rp-searchbar" style={{ marginTop: 0, flex: '1 1 360px' }}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-              <input autoComplete="off" aria-label="Search" placeholder={PLACEHOLDER[pill]}
-                     value={q[pill]} onChange={(e) => setQ({ ...q, [pill]: e.target.value })} />
-            </div>
-          )}
-          <div className="rp-criteria">
-            <span>At least</span>
-            <select aria-label="Minimum voices" value={min} onChange={(e) => setCriteria({ min: Number(e.target.value) === 5 ? null : e.target.value })}>
-              {MINS.map((n) => <option key={n} value={n}>{n} voices</option>)}
-            </select>
-            <label title="Require the voices to come from at least two different platforms">
+      </header>
+
+      <div className="shell mx-body">
+        <div className="mx-filters">
+          <div className="mx-filter">
+            <span className="mx-filter-label">Reviews by</span>
+            {TABS.map(([key, label]) => (
+              <Link key={key} to={href(key)} className={`mx-chip${current === key && !item ? ' is-on' : ''}`}
+                    aria-current={current === key && !item ? 'page' : undefined}>{label}</Link>
+            ))}
+          </div>
+          <div className="mx-filter">
+            <span className="mx-filter-label">At least</span>
+            {MINS.map((n) => (
+              <button key={n} type="button" className={`mx-chip${min === n ? ' is-on' : ''}`} aria-pressed={min === n}
+                      onClick={() => setCriteria({ min: n === 5 ? null : n })}>{n} voices</button>
+            ))}
+            <label className="mx-check" title="Require the voices to come from at least two different platforms">
               <input type="checkbox" checked={multi} onChange={(e) => setCriteria({ multi: e.target.checked ? 1 : null })} /> from 2+ platforms
             </label>
-            <button type="button" className="rp-btn" onClick={() => setHow(true)}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.5" /></svg>
-              How we count
-            </button>
+            <button type="button" className="mx-clear" onClick={() => setHow(true)}>How we count</button>
           </div>
         </div>
-        {section && !item && <Definition pill={pill} min={min} />}
 
-        <div style={{ marginTop: 22 }}>
-          {unreadable && <Unreadable detail={unreadable} />}
-          {err && <Notice icon={<IconAlert />}>{err}</Notice>}
-          {!data && !err && !unreadable && <div className="skel" style={{ height: 260 }} />}
-          {v && sectionKey && !section && <div className="rp-empty">There is no page at this address.</div>}
-          {v && section && (
-            item
-              ? pill === 'models'
-                ? <ModelView v={v} id={item} min={min} multi={multi} href={href} />
-                : <AxisView v={v} axes={data.axes} kind={pill} slug={item} min={min} multi={multi} href={href} />
-              : pill === 'models'
-                ? <ModelsList v={v} q={q.models} href={href}
-                              onCompare={(ids) => navigate(comparePath(ids, { from: 'reports' }))} />
-                : <AxisList v={v} kind={pill} q={q[pill]} href={href} />
-          )}
-        </div>
-      </section>
+        {unreadable && <Unreadable detail={unreadable} />}
+        {err && <Notice icon={<IconAlert />}>{err}</Notice>}
+        {!data && !err && !unreadable && <div className="skel" style={{ height: 260 }} />}
+        {v && sectionKey && !section && <div className="rp-empty">There is no page at this address.</div>}
+        {v && section && item && (
+          <section className="rp-part">
+            {pill === 'models'
+              ? <ModelView v={v} id={item} min={min} multi={multi} href={href} />
+              : <AxisView v={v} axes={data.axes} kind={pill} slug={item} min={min} multi={multi} href={href} />}
+          </section>
+        )}
+        {v && section && !item && (
+          pill === 'models'
+            ? <ReviewModels v={v} min={min} multi={multi} href={href}
+                            onCompare={(ids) => navigate(comparePath(ids, { from: 'reports' }))} />
+            : <ReviewAxes v={v} kind={pill} min={min} multi={multi} href={href} parents={data.parents} />
+        )}
 
-      {/* AT THE FOOT OF THE HUB AND THE LISTS, as in the demo: the method behind
-          every number, open on the page rather than only behind a button. */}
-      {data && !item && (
-        <section className="rp-method">
-          <h2>How the reports work</h2>
-          <p className="rp-intro">Everything on these pages is an output of our research method: collect public reports, check every classified statement against its source text in code, then count. These rules decide what is shown and how.</p>
-          <MethodBoxes min={min} multi={multi} withheld={data.withheld_entries} />
-        </section>
-      )}
+        {/* AT THE FOOT OF THE LISTS: the method behind every number, open on
+            the page rather than only behind a button. */}
+        {data && !item && (
+          <section className="rp-method">
+            <h2>How the reports work</h2>
+            <p className="rp-intro">Everything on these pages is an output of our research method: collect public reports, check every classified statement against its source text in code, then count. These rules decide what is shown and how.</p>
+            <MethodBoxes min={min} multi={multi} withheld={data.withheld_entries} />
+          </section>
+        )}
+      </div>
 
       {how && <HowWeCount min={min} multi={multi} withheld={data?.withheld_entries} onClose={() => setHow(false)} />}
     </div>
