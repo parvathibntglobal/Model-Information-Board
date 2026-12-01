@@ -7,13 +7,13 @@
      colour   paper #FAF3E7 ground, ink #221E17, forest #2F5F46 for actions and
               figures, card #FFFDF8, sand for trays, teal #2C6A61 for the
               section-front band (torn edges), panel #121A16 for tools only.
-              Night is the redesign's private palette (navy ground).
      type     Cabinet Grotesk (display, 700/800) and Switzer (text, 400-600),
               the files Kite serves; system monospace for code only.
      shape    9px buttons, 12-16px cards, 22px panels, 999px pills; soft deep
               shadows; 1300px column with a 34px gutter (20px below 900px).
 
-   Light is Kite's day palette; the board's dark theme gives Kite's night one.
+   KITE'S OWN COLOUR THEME, ALWAYS (Parvathi, 2026-12-01): its day palette,
+   whatever the board's light / dark switch says, as the Kite site itself does.
    Everything sits under `.ib`, so nothing here reaches the rest of the board. */
 
 @font-face { font-family: 'Cabinet Grotesk'; src: url('../assets/fonts/kite/cabinet-grotesk-700.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
@@ -38,21 +38,17 @@
   --ib-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --ib-ease: cubic-bezier(.22, .9, .28, 1);
   --ib-band-pad: clamp(80px, 9vw, 130px);
+  /* Kite's type scale (its :root --t1..--t4, --tlead) and card shadow, read from the live site */
+  --ib-t1: clamp(2.4rem, 1.35rem + 3.9vw, 4.625rem); --ib-t2: clamp(2rem, 1.1rem + 2.9vw, 3.5rem);
+  --ib-t3: clamp(1.5rem, 1rem + 1.3vw, 2rem); --ib-t4: clamp(1.25rem, 1rem + .7vw, 1.5rem);
+  --ib-tlead: clamp(1rem, .9rem + .4vw, 1.1875rem);
+  --ib-shadow-card: 0 26px 50px -40px rgba(34, 30, 23, .55);
   /* The names the stored story bodies use inline (their reference notes). */
   --text-2: var(--ib-ink2); --text-3: var(--ib-ink3);
   background: var(--ib-paper); color: var(--ib-ink); font: 400 16px/1.55 var(--ib-text);
   -webkit-font-smoothing: antialiased; min-height: 70vh; overflow-x: clip;
 }
-:root[data-theme="dark"] .ib {
-  --ib-paper: #0E1020; --ib-card: #181B2F; --ib-sand: #121429; --ib-sand2: #1E2138; --ib-sky: #1D1A28;
-  --ib-ink: #EDEBF6; --ib-ink2: #BDBCD0; --ib-ink3: #A3A2B8;
-  --ib-acc: #3A845C; --ib-acc2: #33764F; --ib-acc-text: #A9D5B9; --ib-on-acc: #FFFFFF;
-  --ib-good: #8FD0AA; --ib-good-bg: #16352A; --ib-bad: #F08A64; --ib-bad-bg: #37201A;
-  --ib-line: rgba(233, 231, 244, .14); --ib-line2: rgba(233, 231, 244, .26);
-  --ib-teal: #1F4E48; --ib-mark: #5C4A12;
-  --ib-shadow: 0 14px 26px -18px rgba(0, 0, 0, .8);
-  --ib-shadow-lift: 0 0 0 1px rgba(233, 231, 244, .08), 0 40px 80px -30px rgba(0, 0, 0, .8);
-}
+
 
 .ib *, .ib *::before, .ib *::after { box-sizing: border-box; }
 .ib a { color: var(--ib-acc-text); text-underline-offset: 3px; }
@@ -71,14 +67,16 @@
 .ib-meta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 13.5px; color: var(--ib-ink3); margin: 16px 0 0; }
 .ib-btn { display: inline-block; font: 600 15px/1 var(--ib-text); background: var(--ib-acc); color: var(--ib-on-acc) !important; padding: 13px 22px; border-radius: 9px; text-decoration: none; box-shadow: var(--ib-shadow); transition: background .2s var(--ib-ease), transform .2s var(--ib-ease); }
 .ib-btn:hover { background: var(--ib-acc2); transform: translateY(-1px); }
+.ib-btn-2 { background: #fff; color: var(--ib-ink) !important; border: 1px solid var(--ib-line2); box-shadow: none; }
+.ib-btn-2:hover { background: #fff; border-color: var(--ib-ink); }
 .ib-status { padding-top: 48px; padding-bottom: 48px; color: var(--ib-ink2); }
 .ib-status-err { color: var(--ib-bad); }
 
 /* Kite's section head: number + title left, explanation right */
 .ib-sec { margin-top: 72px; }
-.ib-sechead { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: end; margin: 0 0 30px; }
-.ib-sechead h2 { font-weight: 700; font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem); line-height: 1.08; letter-spacing: -.025em; }
-.ib-sechead-note { font-size: 16px; line-height: 1.6; color: var(--ib-ink2); margin: 0; }
+.ib-sechead { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(26px, 4vw, 64px); align-items: end; margin: 0 0 40px; }
+.ib-sechead h2 { font-weight: 800; font-size: var(--ib-t2); line-height: 1.04; letter-spacing: -.025em; max-width: 17ch; }
+.ib-sechead-note { font-size: var(--ib-tlead); line-height: 1.5; color: var(--ib-ink2); margin: 0; max-width: 54ch; }
 
 /* ── masthead ── */
 .ib-mast { padding-top: clamp(56px, 7vw, 96px); padding-bottom: 36px; }
@@ -98,11 +96,11 @@
 
 /* ── the hub: a card row per group ── */
 .ib-domains { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
-.ib a.ib-domain { position: relative; display: flex; flex-direction: column; gap: 12px; min-height: 118px; padding: 20px 52px 20px 20px; background: var(--ib-card); border: 1px solid var(--ib-line); border-radius: 14px; text-decoration: none; color: var(--ib-ink); transition: transform .25s var(--ib-ease), box-shadow .25s var(--ib-ease), border-color .25s var(--ib-ease); }
+.ib a.ib-domain { position: relative; display: flex; flex-direction: column; gap: 12px; min-height: 118px; padding: 22px 52px 20px 22px; background: var(--ib-card); border: 1px solid var(--ib-line); border-radius: 24px; text-decoration: none; color: var(--ib-ink); transition: transform .25s var(--ib-ease), box-shadow .25s var(--ib-ease), border-color .25s var(--ib-ease); }
 .ib a.ib-domain:hover { transform: translateY(-2px); box-shadow: var(--ib-shadow-lift); border-color: var(--ib-line2); }
 .ib-domain-name { font: 700 1.25rem/1.15 var(--ib-display); letter-spacing: -.02em; }
 .ib-domain-count { margin-top: auto; }
-.ib a.ib-domain:not(.ib-domain-empty) { box-shadow: 0 0 0 1.5px var(--ib-acc), var(--ib-shadow); border-color: transparent; }
+.ib a.ib-domain:not(.ib-domain-empty) { box-shadow: 0 0 0 1.5px var(--ib-acc), var(--ib-shadow-card); border-color: transparent; }
 .ib a.ib-domain:not(.ib-domain-empty) .ib-domain-count { align-self: flex-start; font: 600 12.5px/1 var(--ib-text); color: var(--ib-good); background: var(--ib-good-bg); padding: 6px 10px; border-radius: 999px; }
 .ib-domain-empty { background: transparent !important; }
 .ib-domain-empty .ib-domain-count { font: 500 13.5px/1 var(--ib-text); color: var(--ib-ink3); }
@@ -112,7 +110,7 @@
 /* ── story cards ── */
 .ib-card { display: flex; flex-direction: column; gap: 18px; }
 .ib-card-body { min-width: 0; }
-.ib-card-img { display: block; border-radius: 16px; overflow: hidden; box-shadow: var(--ib-shadow); transition: transform .3s var(--ib-ease), box-shadow .3s var(--ib-ease); }
+.ib-card-img { display: block; border-radius: 24px; overflow: hidden; box-shadow: var(--ib-shadow-card); transition: transform .3s var(--ib-ease), box-shadow .3s var(--ib-ease); }
 .ib-card-img:hover { transform: translateY(-2px); box-shadow: var(--ib-shadow-lift); }
 .ib-cover-img { display: block; width: 100%; height: auto; aspect-ratio: 1200 / 560; object-fit: cover; }
 .ib-card-hook { font: 500 14px/1.45 var(--ib-text); color: var(--ib-ink3); margin: 8px 0 6px; }
@@ -134,10 +132,12 @@
 .ib-band-sand { background: var(--ib-sand); }
 .ib-band-sand + .ib-note-wrap { margin-top: 0; }
 /* the section-front band: teal with torn edges, top and bottom */
-.ib-band-teal { background: var(--ib-teal); color: var(--ib-on-band); }
-.ib-band-teal::before, .ib-band-teal::after { content: ""; position: absolute; left: 0; right: 0; height: 14px; background-repeat: repeat-x; background-size: 22px 14px; pointer-events: none; }
-.ib-band-teal::before { top: -13px; background-image: radial-gradient(circle at 11px 14px, var(--ib-teal) 9px, transparent 9.5px); }
-.ib-band-teal::after { bottom: -13px; background-image: radial-gradient(circle at 11px 0, var(--ib-teal) 9px, transparent 9.5px); }
+.ib-band-teal { position: relative; isolation: isolate; color: var(--ib-on-band); }
+/* Kite's torn edges, top and bottom: the same polygon masks as its teal band
+   (#f3::before on the live site), with its soft shadow. */
+.ib-band-teal::before { content: ""; position: absolute; inset: -11px 0; z-index: -1; pointer-events: none; background: var(--ib-teal); filter: drop-shadow(0 -3px 9px rgba(40, 25, 10, .18));
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='12'%3E%3Cpolygon points='0,12 0,3.0 12,5.3 24,5.3 36,2.1 48,1.7 60,0.8 72,6.0 84,1.7 96,8.0 108,5.8 120,7.7 132,7.6 144,1.5 156,5.1 168,3.3 180,6.1 192,4.4 204,1.1 216,6.7 228,4.4 240,3.0 240,12'/%3E%3C/svg%3E") 0 0/240px 12px repeat-x, linear-gradient(#000 0 0) 0 11px/100% calc(100% - 22px) no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='12'%3E%3Cpolygon points='0,0 0,7.5 12,3.5999999999999996 24,8.2 36,5.1 48,5.4 60,4.1 72,6.3 84,9.2 96,9.5 108,4.2 120,4.2 132,4.7 144,6.0 156,2.4000000000000004 168,6.2 180,9.2 192,3.6999999999999993 204,4.7 216,6.8 228,10.3 240,7.5 240,0'/%3E%3C/svg%3E") 0 100%/240px 12px repeat-x;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='12'%3E%3Cpolygon points='0,12 0,3.0 12,5.3 24,5.3 36,2.1 48,1.7 60,0.8 72,6.0 84,1.7 96,8.0 108,5.8 120,7.7 132,7.6 144,1.5 156,5.1 168,3.3 180,6.1 192,4.4 204,1.1 216,6.7 228,4.4 240,3.0 240,12'/%3E%3C/svg%3E") 0 0/240px 12px repeat-x, linear-gradient(#000 0 0) 0 11px/100% calc(100% - 22px) no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='12'%3E%3Cpolygon points='0,0 0,7.5 12,3.5999999999999996 24,8.2 36,5.1 48,5.4 60,4.1 72,6.3 84,9.2 96,9.5 108,4.2 120,4.2 132,4.7 144,6.0 156,2.4000000000000004 168,6.2 180,9.2 192,3.6999999999999993 204,4.7 216,6.8 228,10.3 240,7.5 240,0'/%3E%3C/svg%3E") 0 100%/240px 12px repeat-x; }
 .ib-band-teal .ib-label { color: var(--ib-band-acc); }
 .ib-card-wide { display: grid; grid-template-columns: 1fr 1.2fr; gap: 56px; align-items: center; }
 .ib-card-wide .ib-card-img { order: 2; box-shadow: var(--ib-shadow-panel); }
@@ -147,7 +147,7 @@
 .ib-band-teal .ib-card-hook, .ib-band-teal .ib-card-dek, .ib-band-teal .ib-meta { color: rgba(250, 243, 231, .78); }
 .ib-band-teal .ib-kind { color: var(--ib-band-acc); }
 .ib-band-teal .ib-chip { background: rgba(250, 243, 231, .14); color: var(--ib-on-band); }
-.ib-band-teal + .ib-band-sand { margin-top: 13px; }
+.ib-band-teal + .ib-band-sand { margin-top: 11px; }
 
 .ib-empty { padding-top: 8px; padding-bottom: 40px; }
 .ib-empty h2 { font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem); font-weight: 700; letter-spacing: -.025em; margin-bottom: 12px; }
@@ -180,13 +180,12 @@
 .ib-head-watermark { position: relative; }
 .ib-head-watermark::before { content: attr(data-mark); position: absolute; right: 34px; top: 18%; font: 800 clamp(80px, 13vw, 180px)/1 var(--ib-display); letter-spacing: -.05em; color: var(--ib-ink); opacity: .05; pointer-events: none; white-space: nowrap; }
 .ib-head-watermark .ib-title em { display: block; color: var(--ib-teal); }
-:root[data-theme="dark"] .ib-head-watermark .ib-title em { color: #7FC4B9; }
 .ib-head-marker .ib-title em { background: linear-gradient(transparent 58%, var(--ib-mark) 58%, var(--ib-mark) 90%, transparent 90%); padding: 0 .08em; }
 .ib-head-boxed .ib-title { display: inline-block; max-width: 24ch; background: var(--ib-panel); color: var(--ib-panel-ink); padding: 24px 30px; border-radius: 22px; box-shadow: var(--ib-shadow-panel); }
 .ib-head-boxed .ib-title em { display: block; color: var(--ib-band-acc); margin-top: 6px; }
 
 .ib-cover { margin-top: 44px; }
-.ib-cover .ib-cover-img { border-radius: 22px; box-shadow: var(--ib-shadow-lift); }
+.ib-cover .ib-cover-img { border-radius: 24px; box-shadow: var(--ib-shadow-lift); }
 .ib-cover figcaption { font-size: 13px; color: var(--ib-ink3); margin-top: 12px; }
 
 .ib-layout { margin-top: 64px; }
@@ -204,7 +203,7 @@
 .ib-article .ref:hover { text-decoration: underline; }
 .ib-article .inline-link { font-weight: 600; color: var(--ib-acc-text); text-decoration: none; }
 /* card */
-.ib-article .takeaways { background: var(--ib-card); border: 1px solid var(--ib-line); border-radius: 16px; padding: 22px 24px; margin: 0 0 44px; box-shadow: var(--ib-shadow); }
+.ib-article .takeaways { background: var(--ib-card); border: 1px solid var(--ib-line); border-radius: 24px; padding: 22px 26px; margin: 0 0 44px; box-shadow: var(--ib-shadow-card); }
 .ib-article .lbl { font: 600 14px/1.3 var(--ib-text); color: var(--ib-acc-text); margin-bottom: 10px; }
 .ib-article .takeaways ul { margin: 0; padding-left: 18px; }
 .ib-article .takeaways li { margin: 8px 0; color: var(--ib-ink2); font-size: 16px; line-height: 1.55; }
@@ -217,7 +216,7 @@
 .ib-article .myth { display: flex; gap: 12px; align-items: center; margin: 0 0 18px; padding: 14px 18px; border-radius: 14px; background: var(--ib-bad-bg); font: 600 16px/1.4 var(--ib-text); }
 .ib-article .myth span { flex: none; font: 600 12px/1 var(--ib-text); color: var(--ib-bad); background: var(--ib-card); padding: 6px 10px; border-radius: 999px; }
 .ib-article .fig { margin: 38px 0; }
-.ib-article .fig .box { border: 1px solid var(--ib-line); border-radius: 16px; overflow: hidden; background: var(--ib-card); box-shadow: var(--ib-shadow); }
+.ib-article .fig .box { border: 1px solid var(--ib-line); border-radius: 24px; overflow: hidden; background: var(--ib-card); box-shadow: var(--ib-shadow-card); }
 .ib-article .fig svg { display: block; width: 100%; height: auto; }
 .ib-article .fig figcaption { font-size: 13px; color: var(--ib-ink3); margin-top: 10px; }
 /* a tool: Kite's dark product panel */
@@ -227,10 +226,10 @@
 .ib-article .tool-cta a { font: 600 15px/1 var(--ib-text); background: #3A845C; color: #FFFFFF; padding: 13px 22px; border-radius: 9px; text-decoration: none; white-space: nowrap; }
 .ib-article .tool-cta a:hover { background: #33764F; }
 /* checklist: a sand tray of numbered rows */
-.ib-article .checklist { margin: 44px 0; border-radius: 16px; overflow: hidden; background: var(--ib-sand); border: 1px solid var(--ib-line); }
+.ib-article .checklist { margin: 44px 0; border-radius: 24px; overflow: hidden; background: var(--ib-sand); border: 1px solid var(--ib-line); }
 .ib-article .checklist .top-c { padding: 22px 24px 8px; }
 .ib-article .checklist h3 { margin: 2px 0 0; font-size: clamp(1.25rem, 1.1rem + .4vw, 1.5rem); font-weight: 700; letter-spacing: -.02em; }
-.ib-article .checklist ol { list-style: none; margin: 12px; padding: 6px 18px; counter-reset: c; background: var(--ib-card); border-radius: 12px; box-shadow: var(--ib-shadow); }
+.ib-article .checklist ol { list-style: none; margin: 12px; padding: 6px 18px; counter-reset: c; background: var(--ib-card); border-radius: 18px; box-shadow: var(--ib-shadow-card); }
 .ib-article .checklist li { counter-increment: c; display: grid; grid-template-columns: 34px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px dotted var(--ib-line2); font-size: 16px; color: var(--ib-ink2); line-height: 1.5; }
 .ib-article .checklist li:last-child { border-bottom: 0; }
 .ib-article .checklist li::before { content: counter(c); width: 26px; height: 26px; border-radius: 9px; background: var(--ib-acc); color: var(--ib-on-acc); display: grid; place-items: center; font: 700 13px/1 var(--ib-display); }
@@ -253,7 +252,7 @@
 /* A story's embed placeholder (judge/industry_blogs.py): the page replaces it; one
    left unreplaced shows nothing rather than an empty box. */
 .ib-article .ib-embed { display: none; }
-.ib-article .es-embed { margin: 32px 0; padding: 14px; background: var(--ib-card); border: 1px solid var(--ib-line); border-radius: 16px; box-shadow: var(--ib-shadow); }
+.ib-article .es-embed { margin: 32px 0; padding: 16px; background: var(--ib-card); border: 1px solid var(--ib-line); border-radius: 24px; box-shadow: var(--ib-shadow-card); }
 .ib-article .es-embed-reddit { border-top: 3px solid #FF8B5E; }
 .ib-article .es-embed-x { border-top: 3px solid var(--ib-ink); }
 .ib-article .es-embed blockquote.reddit-embed-bq,
@@ -265,15 +264,17 @@
 .ib-article .es-embed .cap b { font-weight: 600; }
 .ib-article .es-embed .prov { display: block; margin-top: 4px; font: 12px/1.45 var(--ib-mono); color: var(--ib-ink3); }
 
-/* Kite's side rail: a dot per section on the right edge; the current one a
-   green diamond; its name shows on hover */
-.ib-rail { position: fixed; right: 22px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 14px; z-index: 40; }
-.ib .ib-rail a { position: relative; display: grid; place-items: center; width: 14px; height: 14px; }
-.ib .ib-rail a::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--ib-line2); transition: transform .2s var(--ib-ease), background .2s var(--ib-ease), border-radius .2s var(--ib-ease); }
-.ib .ib-rail a:hover::before { background: var(--ib-ink3); }
-.ib .ib-rail a.on::before { background: var(--ib-acc); border-radius: 2px; transform: rotate(45deg) scale(1.2); }
-.ib-rail-name { position: absolute; right: 24px; top: 50%; transform: translateY(-50%); white-space: nowrap; font: 500 13px/1 var(--ib-text); color: var(--ib-ink); background: var(--ib-card); border: 1px solid var(--ib-line); border-radius: 9px; padding: 7px 10px; box-shadow: var(--ib-shadow); opacity: 0; pointer-events: none; transition: opacity .15s; }
-.ib .ib-rail a:hover .ib-rail-name, .ib .ib-rail a:focus-visible .ib-rail-name { opacity: 1; }
+/* Kite's side rail, as on the live site: a frosted capsule on the right edge,
+   a line through it, hollow dots, the current section a green diamond; the
+   names show beside it on hover, the current one in Cabinet Grotesk. */
+.ib-rail { position: fixed; right: max(14px, env(safe-area-inset-right, 0px)); top: 50%; translate: 0 -50%; z-index: 40; display: grid; gap: 4px; padding: 10px 8px; border-radius: 999px; background: rgba(250, 246, 238, .78); border: 1px solid var(--ib-line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.ib-rail::before { content: ""; position: absolute; left: 50%; top: 22px; bottom: 22px; width: 1px; background: rgba(34, 30, 23, .16); }
+.ib .ib-rail a { position: relative; display: grid; place-items: center; width: 26px; height: 30px; color: var(--ib-ink3); text-decoration: none; }
+.ib-rail a i { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--ib-paper); border: 1.4px solid rgba(34, 30, 23, .35); transition: all .35s var(--ib-ease); }
+.ib-rail a.on i { width: 12px; height: 12px; border-radius: 2px; rotate: 45deg; background: var(--ib-acc); border-color: var(--ib-acc); box-shadow: 0 3px 8px -4px rgba(34, 30, 23, .45); }
+.ib-rail-name { position: absolute; right: calc(100% + 12px); top: 50%; translate: 6px -50%; white-space: nowrap; pointer-events: none; opacity: 0; font: 700 14px/1 var(--ib-display); color: var(--ib-ink); transition: opacity .25s, translate .25s; }
+.ib-rail:hover .ib-rail-name, .ib-rail:focus-within .ib-rail-name { opacity: 1; translate: 0 -50%; }
+.ib-rail:hover a:not(:hover):not(.on) .ib-rail-name { color: var(--ib-ink3); font-weight: 500; }
 
 .ib-related { margin-top: 96px; margin-bottom: 80px; }
 .ib-related-all { margin: 30px 0 0; font-weight: 600; }

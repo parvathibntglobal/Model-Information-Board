@@ -22,9 +22,10 @@ import '../styles/industry-blogs.css'
  *
  * DESIGNED AFTER KITE STUDIO (Parvathi, 2026-12-01): its two typefaces (Cabinet
  * Grotesk for display, Switzer for text), its cream paper, ink and forest-green
- * palette, its soft cards and deep shadows. The board's light / dark switch
- * picks Kite's light or dark palette. Styles: styles/industry-blogs.css, all
- * under `.ib` so nothing leaks into the rest of the board.
+ * palette, its soft cards and deep shadows. KITE'S OWN COLOUR THEME, ALWAYS
+ * (Parvathi, 2026-12-01): the pages keep Kite's day palette whatever the
+ * board's light / dark switch says, as the Kite site itself does. Styles:
+ * styles/industry-blogs.css, all under `.ib` so nothing leaks into the board.
  */
 
 const BASE = '/blogs/ai-in-industries'
@@ -79,12 +80,12 @@ export default function IndustryBlogs({ rest }) {
   return <div className="ib">{page}</div>
 }
 
-/** Kite's section head: a small number and a title on the left, a line of
+/** Kite's section head, as on its site: a large title on the left, a line of
  *  explanation on the right. */
-function SecHead({ num, title, note }) {
+function SecHead({ title, note }) {
   return (
     <div className="ib-sechead">
-      <div>{num && <p className="ib-num">{num}</p>}<h2>{title}</h2></div>
+      <div><h2>{title}</h2></div>
       {note && <p className="ib-sechead-note">{note}</p>}
     </div>
   )
@@ -114,7 +115,7 @@ function Hub() {
       {state.data?.reason && <div className="ib-wrap ib-status">{state.data.reason}</div>}
       {state.data && !state.data.reason && groups.map(([label, ds], i) => ds.length > 0 && (
         <section key={label} className="ib-wrap ib-sec">
-          <SecHead num={`1.${i + 1}`} title={label}
+          <SecHead title={label}
             note={label === 'Roles'
               ? 'Stories on AI in a kind of work that runs across industries, such as marketing or support.'
               : 'Each industry gets its own front page once its first story is approved.'} />
@@ -207,13 +208,13 @@ function Industry({ domainKey }) {
       )}
       {lead && <section className="ib-wrap ib-sec"><p className="ib-label">Lead story</p><StoryCard p={lead} variant="lead" /></section>}
       {top.length > 0 && (
-        <section className="ib-wrap ib-sec"><SecHead num="1.1" title="Top stories" note="Three more stories from this desk, after the lead." /><div className="ib-row3">{top.map((p) => <StoryCard key={p.slug} p={p} />)}</div></section>
+        <section className="ib-wrap ib-sec"><SecHead title="Top stories" note="Three more stories from this desk, after the lead." /><div className="ib-row3">{top.map((p) => <StoryCard key={p.slug} p={p} />)}</div></section>
       )}
       {band && (
         <section className="ib-band ib-band-teal"><div className="ib-wrap"><p className="ib-label">The big question</p><StoryCard p={band} variant="wide" /></div></section>
       )}
       {more.length > 0 && (
-        <section className="ib-band ib-band-sand"><div className="ib-wrap"><SecHead num="1.2" title="More from the desk" note="Every other story on this industry, in the order the desk placed them." /><div className="ib-grid">{more.map((p) => <StoryCard key={p.slug} p={p} />)}</div></div></section>
+        <section className="ib-band ib-band-sand"><div className="ib-wrap"><SecHead title="More from the desk" note="Every other story on this industry, in the order the desk placed them." /><div className="ib-grid">{more.map((p) => <StoryCard key={p.slug} p={p} />)}</div></div></section>
       )}
       {kind && (
         <section className="ib-wrap ib-sec"><div className="ib-grid">{shown.map((p) => <StoryCard key={p.slug} p={p} />)}</div></section>
@@ -296,7 +297,9 @@ function Story({ domain, slug }) {
     return post.body_html.replace(/<figure class="ib-embed" data-embed="(\d+)"><\/figure>/g, (m, n) => {
       const e = post.embeds[Number(n)]
       if (!e) return ''
-      return embedBlock(e) || (e.platform === 'reddit' ? redditByLabel(e) : '')
+      // In Kite's day theme, whatever the board's switch says.
+      return (embedBlock(e) || (e.platform === 'reddit' ? redditByLabel(e) : ''))
+        .replace('data-theme="dark"', 'data-theme="light"')
     })
   }, [post])
 
@@ -347,12 +350,13 @@ function Story({ domain, slug }) {
         <Cover cover={post.cover} eager />
         {post.cover.caption && <figcaption>{post.cover.caption}</figcaption>}
       </figure>
-      {/* Kite's side rail (long pages): a dot per section on the right edge, the
-          current one a green diamond, its name on hover. */}
+      {/* Kite's side rail, as on its site: a dot per section in a frosted capsule
+          on the right edge, the current one a green diamond, the names on hover. */}
       <nav className="ib-rail" aria-label="In this story">
         {post.toc.map((t) => (
           <a key={t.id} href={`#${t.id}`} className={active === t.id ? 'on' : ''} aria-label={t.label}
              onClick={(e) => { e.preventDefault(); document.getElementById(t.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>
+            <i aria-hidden="true" />
             <span className="ib-rail-name">{t.label}</span>
           </a>
         ))}
@@ -365,7 +369,7 @@ function Story({ domain, slug }) {
       </div>
       {state.data.related.length > 0 && (
         <section className="ib-wrap ib-sec ib-related">
-          <SecHead num="" title="Keep reading" note={`More stories on AI in ${dname.toLowerCase()}.`} />
+          <SecHead title="Keep reading" note={`More stories on AI in ${dname.toLowerCase()}.`} />
           <div className="ib-row3">{state.data.related.map((p) => <StoryCard key={p.slug} p={p} variant="small" />)}</div>
           <p className="ib-related-all"><Link to={to(post.domain)}>All stories on AI in {dname.toLowerCase()} →</Link></p>
         </section>
