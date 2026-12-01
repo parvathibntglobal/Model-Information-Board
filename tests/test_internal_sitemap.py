@@ -425,7 +425,7 @@ def test_our_access_log_never_holds_the_key():
     def line(path):
         rec = logging.LogRecord("uvicorn.access", logging.INFO, "", 0,
                                 '%s - "%s %s HTTP/%s" %d',
-                                ("1.2.3.4:5", "GET", path, "1.1", 200), None)
+                                ("203.0.113.5:5", "GET", path, "1.1", 200), None)
         _RedactSitemapKey().filter(rec)
         return rec.getMessage()
 
