@@ -167,6 +167,8 @@ export default function App() {
           <Route path="/methodology" element={<Methodology />} />
           <Route path="/best-ai-model" element={<ModelPicker />} />
           <Route path="/best-ai-model/:job" element={<ModelPicker />} />
+          {/* 2026-12-01: one capability is a page too, as it was under /reviews. */}
+          <Route path="/best-ai-model/capability/:capability" element={<ModelPicker />} />
           <Route path="/alternatives/:model" element={<ModelPicker />} />
           {/* the tool was briefly "AI model finder" here; an old link still opens it */}
           <Route path="/ai-model-finder" element={<MovedTo path="/best-ai-model" />} />

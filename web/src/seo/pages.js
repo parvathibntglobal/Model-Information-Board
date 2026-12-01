@@ -277,6 +277,24 @@ export function pickerJob(job, items = []) {
 }
 
 /**
+ * One capability in the picker (`/best-ai-model/capability/<slug>`, 2026-12-01):
+ * the indexed page each capability had at /reviews/capabilities/<slug> until
+ * /reviews was removed (Parvathi's #702 review; anooj chose to keep them pages).
+ */
+export function pickerCapability(cap, items = []) {
+  const name = inSentence(cap.label)
+  const path = `/best-ai-model/capability/${cap.id}`
+  return {
+    title: fullTitle(`Best AI model for ${name}: what engineers report`),
+    description: `The AI models engineers reported on for ${name}, counted from their public posts: how many said each worked or failed, beside what each costs.`,
+    canonical: path,
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Best AI model picker', path: '/best-ai-model' },
+      { name: cap.label, path }],
+    list: { name: `AI models engineers reported on for ${name}`, items },
+  }
+}
+
+/**
  * One model's alternatives in the picker (`/alternatives/<model>`, 2026-10-21):
  * models engineers reported working on the same jobs and capabilities. `model`
  * is { id, label, slug }.

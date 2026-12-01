@@ -211,6 +211,16 @@ def test_a_job_in_the_picker_is_a_page_of_its_own(out):
     assert out["pickerJobAcronym"]["title"].startswith("Best AI model for RAG:")
 
 
+def test_a_capability_in_the_picker_is_a_page_of_its_own(out):
+    """/best-ai-model/capability/<slug> (2026-12-01, #702 review): the page each
+    capability had under /reviews, with its own canonical, so it stays indexable."""
+    h = out["pickerCapability"]
+    path = "/best-ai-model/capability/tool-use"
+    assert h["canonical"] == path
+    assert h["title"].startswith("Best AI model for tool use")
+    assert h["breadcrumbs"][-1] == {"name": "Tool use", "path": path}
+
+
 def test_a_tool_says_it_is_a_free_web_app_and_nothing_more(out):
     """The cost calculator, the pricing table, the picker and the bare
     comparison tool carry WebApplication markup (2026-10-21): their own name,

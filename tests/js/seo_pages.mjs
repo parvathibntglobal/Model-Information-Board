@@ -59,6 +59,7 @@ const out = {
   modelFinder: pages.modelFinder(),
   pickerJob: pages.pickerJob({ id: 'coding-agent', label: 'Coding agents' }),
   pickerJobAcronym: pages.pickerJob({ id: 'rag', label: 'RAG' }),
+  pickerCapability: pages.pickerCapability({ id: 'tool-use', label: 'Tool use' }),
   pickerAlternatives: pages.pickerAlternatives({ id: 'openai/gpt-6-astra', label: 'GPT-6 Astra', slug: 'gpt-6-astra' }),
   login: pages.PRIVATE.login,
   notFound: pages.PRIVATE.notFound,

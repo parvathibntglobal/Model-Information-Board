@@ -4,7 +4,7 @@ import { reportsPage, listRegistry, fetchAll, BoardUnreadable } from '../api'
 import { Notice, Unreadable } from '../components/ui'
 import { IconAlert } from '../components/Icons'
 import { useHead } from '../seo/head'
-import { inSentence, modelPicker, pickerAlternatives, pickerJob, pickerProviderAlternatives } from '../seo/pages'
+import { inSentence, modelPicker, pickerAlternatives, pickerCapability, pickerJob, pickerProviderAlternatives } from '../seo/pages'
 import { comparePath, isReadable, resolveSlugs, slugOf } from '../compare/path'
 import Freshness from '../components/Freshness'
 import NotFound from '../components/NotFound'
@@ -449,7 +449,7 @@ function TopPicks({ cands, priceOf, cmp, minV }) {
 export default function ModelPicker() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const { job: jobPath, model: altPath } = useParams()
+  const { job: jobPath, model: altPath, capability: capPath } = useParams()
   const [sp] = useSearchParams()
   const [data, setData] = useState(null)
   const [registry, setRegistry] = useState(null)
@@ -554,10 +554,11 @@ export default function ModelPicker() {
     const altId = altPath ? resolveSlugs([altPath], idx.list.map((r) => ({ id: modelId(r) }))).ids[0] : null
     const groupOf = (t) => (sp.get(`${t}-group`) ? `${GROUP}${sp.get(`${t}-group`)}` : null)
     for (const t of ORDER) {
-      const id = sp.get(t) || { job: jobPath || groupOf('job'), model: altId, capability: groupOf('capability') }[t] || null
+      const id = sp.get(t) || { job: jobPath || groupOf('job'), model: altId, capability: capPath || groupOf('capability') }[t] || null
       if (id) { const label = labelFor(t, id); if (label) f[t] = { id, label } }
     }
     if (jobPath && !f.job) { setMissing('job'); return }
+    if (capPath && !f.capability) { setMissing('capability'); return }
     if (altPath && !f.model) {
       const pid = decodeURIComponent(altPath)
       const own = idx.list.filter((r) => providerIdOf(r) === pid)
@@ -579,6 +580,7 @@ export default function ModelPicker() {
     if (!restored.current) return
     const next = new URLSearchParams()
     const own = jobOnly ? `/best-ai-model/${encodeURIComponent(ran.job.id)}`
+      : capOnly ? `/best-ai-model/capability/${encodeURIComponent(ran.capability.id)}`
       : altOnly ? `/alternatives/${encodeURIComponent(altSlug(ran.model.id))}`
       : ran?.provider ? `/alternatives/${encodeURIComponent(ran.provider.id)}` : null
     if (own) {
@@ -606,6 +608,12 @@ export default function ModelPicker() {
     && !ORDER.some((k) => k !== 'job' && ran[k]) && !cmpIds.length)
   // The job a job page is about, for its short answer.
   const jobAxis = jobOnly ? idx?.axes.find((a) => a.kind === 'job' && a.slug === ran.job.id) : null
+  // ONE CAPABILITY AND NOTHING ELSE: /best-ai-model/capability/<slug> (2026-12-01,
+  // anooj, on Parvathi's #702 review): the capability pages /reviews had were
+  // indexed, and a query address cannot be; this keeps each one a page.
+  const capOnly = !!(ran && ran.capability && !String(ran.capability.id).startsWith(GROUP)
+    && !ORDER.some((k) => k !== 'capability' && ran[k]) && !cmpIds.length)
+  const capAxis = capOnly ? idx?.axes.find((a) => a.kind === 'capability' && a.slug === ran.capability.id) : null
   // One model and nothing else (the tray holding only it): /alternatives/<model>.
   const altOnly = !!(ran && ran.model && isReadable(ran.model.id) && !ORDER.some((k) => k !== 'model' && ran[k])
     && cmpIds.every((c) => c === ran.model.id))
@@ -617,9 +625,10 @@ export default function ModelPicker() {
   }
   // A job or model address waits for its item to be known before it names itself.
   useHead(jobOnly ? pickerJob(ran.job)
+    : capOnly ? pickerCapability(ran.capability)
     : altOnly ? pickerAlternatives({ ...ran.model, slug: altSlug(ran.model.id) })
     : ran?.provider ? pickerProviderAlternatives(ran.provider)
-    : (jobPath || altPath) && !ran ? null : modelPicker())
+    : (jobPath || altPath || capPath) && !ran ? null : modelPicker())
   function run(f = filters, scroll = true, keepCmp = cmpIds) {
     if (!has(f)) { setRan(null); return }
     const firstOfKind = !ran || !!ran.model !== !!f.model
@@ -1098,13 +1107,14 @@ export default function ModelPicker() {
             The job line names no model (her call: a count, not a verdict). */}
         <p className="mx-lede">{
           jobOnly ? `The best AI model for ${inSentence(ran.job.label)}, by what engineers reported: ${plural(jobAxis?.models.length || 0, 'model')}, each with how many people said it worked or failed.`
+            : capOnly ? `AI models engineers reported on for ${inSentence(ran.capability.label)}: ${plural(capAxis?.models.length || 0, 'model')}, each with how many people said it worked or failed.`
             : altOnly ? `${ran.model.label} alternatives engineers reported working on the same jobs and capabilities, with each one's price.`
             : ran?.provider ? `${ran.provider.label} alternatives: models from other providers that engineers reported working where ${ran.provider.label}'s ${plural(idx?.list.filter((r) => providerIdOf(r) === ran.provider.id).length || 0, 'model')} were used.`
             : 'Find the best AI model for the job, or a cheaper alternative to the one you use.'
         }{' '}
         {/* ONE INTRO LINE (2026-11-03): its method link stays, here. */}
         <Link to="/methodology">How we count reports</Link>.</p>
-        {!jobOnly && !altOnly && !ran?.provider && <Freshness style={{ margin: 0 }} />}
+        {!jobOnly && !capOnly && !altOnly && !ran?.provider && <Freshness style={{ margin: 0 }} />}
       </div>
     </header>
     <div className={`shell section-tight stack stack-4 mp mp-layout${cmpIds.length ? ' mp-with-tray' : ''}`}>

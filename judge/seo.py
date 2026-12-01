@@ -96,9 +96,10 @@ def indexable_pages(conn: Any) -> dict:
     noindex - `noindexFor` keeps a page indexable only when its canonical is
     here. The same evidence now admits the public page that shows it:
 
-        section           a job's /best-ai-model/:slug (the picker on that job).
-                          A capability or metric is tallied and has no page of
-                          its own since /reviews was removed (2026-12-01)
+        section           a job's /best-ai-model/:slug and a capability's
+                          /best-ai-model/capability/:slug (the picker on it).
+                          A metric is tallied and has no page of its own since
+                          /reviews was removed (2026-12-01; #702 review)
         model             /ai-models/:canonical when the catalogue lists it, and
                           /alternatives/:name (the picker's alternatives to it);
                           /reviews/models/:canonical went with /reviews
@@ -152,11 +153,14 @@ def indexable_pages(conn: Any) -> dict:
                 # LASTMOD: when the newest entry on the page was added, over the
                 # same public rows the page shows. Absent rather than invented.
                 # A JOB'S PUBLIC PAGE is the picker's /best-ai-model/<job>, the
-                # same evidence asked as "which model" (2026-10-21). Its first
-                # page, /reviews/<section>/<slug>, was removed 2026-12-01 with
-                # /reviews, so a capability or metric now has none to list.
-                if seg == "jobs":
-                    out.append({"path": f"/best-ai-model/{item['slug']}", "kind": "section",
+                # same evidence asked as "which model" (2026-10-21); a
+                # CAPABILITY'S is /best-ai-model/capability/<slug> (2026-12-01,
+                # anooj on Parvathi's #702 review: they were indexed under
+                # /reviews and keep a page). A metric's /reviews page went with
+                # /reviews and has no successor to list.
+                picker = {"jobs": "/best-ai-model/", "capabilities": "/best-ai-model/capability/"}
+                if seg in picker:
+                    out.append({"path": f"{picker[seg]}{item['slug']}", "kind": "section",
                                 "voices": v, "lastmod": item.get("updated_at")})
             strong = sorted({
                 m.get("model_canonical") for m in item.get("models") or []

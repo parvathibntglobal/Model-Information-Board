@@ -77,7 +77,11 @@ function Stream() {
       <div className="mx-tablebar">
         <h2 id="ev-stream-h" className="mx-count">Newest reports</h2>
         <span className="mx-dim">
-          {plural(d.dated, 'dated report')} about {plural(d.models, 'model')}, newest posted first
+          {/* ONCE PER MODEL, SAID (2026-12-01, Parvathi's #702 review): one post
+              about seven models was seven of the first 50 items. The count is
+              of report-and-model items, which is what the list shows. */}
+          {plural(d.dated, 'dated item')} about {plural(d.models, 'model')}, newest posted first · a report about
+          several models appears once under each
           {d.undated > 0 ? ` · ${d.undated} with no recorded date are listed last on each model's own feed` : ''}
         </span>
       </div>
@@ -97,7 +101,7 @@ function Stream() {
           {state.loading ? 'Loading…' : 'Load more'}
         </button>
       )}
-      <p className="ev-note">Showing {state.items.length} of {plural(d.dated, 'dated report')}.</p>
+      <p className="ev-note">Showing {state.items.length} of {plural(d.dated, 'dated item')}.</p>
     </section>
   )
 }

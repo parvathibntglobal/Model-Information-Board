@@ -285,23 +285,28 @@ def test_the_type_threshold_is_required(monkeypatch):
         seo.rules()
 
 
-def test_a_job_page_is_its_picker_page_and_a_capability_has_none(conn, monkeypatch):
-    """A job section that is worth indexing is listed as the picker on that job
-    (/best-ai-model/<slug>): the same evidence, asked as "which model". A
-    capability or metric has no picker page, and since /reviews left
-    (2026-12-01) no page at all - it is tallied only."""
+def test_a_job_or_capability_page_is_its_picker_page_and_a_metric_has_none(conn, monkeypatch):
+    """A job or capability section worth indexing is listed as the picker on it
+    (/best-ai-model/<slug>, /best-ai-model/capability/<slug>): the same evidence,
+    asked as "which model". A metric has no picker page, and since /reviews left
+    (2026-12-01; settled on #702's review) no page at all - it is tallied only."""
     from judge.store import board_entries
 
     sections = {"best_for": [{"slug": "coding-agent", "voices": 5, "models": []},
                              {"slug": "thin-job", "voices": 1, "models": []}],
-                "capability": [{"slug": "tool-use", "voices": 5, "models": []}]}
+                "capability": [{"slug": "tool-use", "voices": 5, "models": []},
+                               {"slug": "thin-cap", "voices": 1, "models": []}],
+                "metric": [{"slug": "latency", "voices": 5, "models": []}]}
     monkeypatch.setattr(board_entries, "board_sections", lambda c, hide_source=None: sections)
     paths = {p["path"] for p in seo.indexable_pages(conn)["paths"]}
-    assert "/best-ai-model/coding-agent" in paths
+    assert {"/best-ai-model/coding-agent", "/best-ai-model/capability/tool-use"} <= paths
     assert "/best-ai-model/thin-job" not in paths
+    assert "/best-ai-model/capability/thin-cap" not in paths
     assert "/best-ai-model/tool-use" not in paths
+    # The glossary has its own /glossary/latency; no SECTION page names it.
+    assert not any(p.endswith("/latency") and not p.startswith("/glossary/") for p in paths)
     assert not any(p.startswith("/reviews") for p in paths)
-    assert seo.indexable_pages(conn)["tallies"]["section"] == {"pages": 3, "indexable": 2}
+    assert seo.indexable_pages(conn)["tallies"]["section"] == {"pages": 5, "indexable": 3}
 
 
 def test_an_indexable_model_brings_its_alternatives_page(conn):

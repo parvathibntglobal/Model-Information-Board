@@ -35,10 +35,14 @@ export function modelHomeResolver(catalog, assistants) {
  *   /reviews, /reviews/models           the Models hub
  *   /reviews/models/<id>                that model's page (above)
  *   /reviews/jobs[/<slug>]              the picker [on that job]
- *   /reviews/capabilities[/<slug>]      the picker [on that capability]
- *   /reviews/metrics[/<slug>]           the benchmarks page - engineer-measured
- *                                       figures have no cross-model page now;
- *                                       each model's are on its page and feed
+ *   /reviews/capabilities[/<slug>]      the picker [its page for that capability,
+ *                                       /best-ai-model/capability/<slug>]
+ *   /reviews/metrics[/<slug>]           GONE (null): engineer-measured figures
+ *                                       have no cross-model page now; each
+ *                                       model's are on its own page. The server
+ *                                       answers 410, so 251 addresses do not
+ *                                       fold into one page as soft 404s
+ *                                       (Parvathi's #702 review, anooj's call)
  *   ?tab=jobs (the first nav's links)   as /reviews/jobs
  */
 export function reviewsTarget(rest, search, home) {
@@ -51,7 +55,7 @@ export function reviewsTarget(rest, search, home) {
   const slug = item.length ? decodeURIComponent(item.join('/')) : null
   if (section === 'models' && slug) return home(slug)
   if (section === 'jobs') return slug ? `/best-ai-model/${encodeURIComponent(slug)}` : '/best-ai-model'
-  if (section === 'capabilities') return slug ? `/best-ai-model?capability=${encodeURIComponent(slug)}` : '/best-ai-model'
-  if (section === 'metrics') return '/ai-benchmarks'
+  if (section === 'capabilities') return slug ? `/best-ai-model/capability/${encodeURIComponent(slug)}` : '/best-ai-model'
+  if (section === 'metrics') return null
   return '/ai-models'
 }

@@ -46,15 +46,19 @@ server {
     # 2026-12-01: AI model reviews (/reviews) was removed. Each address moves to
     # the page that now shows its data (web/src/catalog/modelHome.js,
     # reviewsTarget); its ?min= and ?multi= mean nothing there, so no query
-    # travels. One model's /reviews/models/<id> stays a browser move: which page
-    # a model has (its catalogue page, its assistant page or the picker on it)
-    # needs the catalogue, which nginx cannot read.
+    # travels. Settled on Parvathi's #702 review:
+    #   - one model's page 301s to /ai-models/<id>; the 20 of 144 the catalogue
+    #     does not list move on from there to their assistant page or the
+    #     picker (catalog/ModelPage.jsx AbsentModel);
+    #   - a capability keeps a page of its own, /best-ai-model/capability/<slug>;
+    #   - a metric's page is GONE: 410, not 251 addresses folded into one page.
     location ~ ^/reviews(/models)?$          { return 301 /ai-models; }
+    location ~ ^/reviews/models/(.+)$        { return 301 /ai-models/$1; }
     location ~ ^/reviews/jobs$               { return 301 /best-ai-model; }
     location ~ ^/reviews/jobs/(.+)$          { return 301 /best-ai-model/$1; }
     location ~ ^/reviews/capabilities$       { return 301 /best-ai-model; }
-    location ~ ^/reviews/capabilities/(.+)$  { return 301 /best-ai-model?capability=$1; }
-    location ~ ^/reviews/metrics(/.*)?$      { return 301 /ai-benchmarks; }
+    location ~ ^/reviews/capabilities/(.+)$  { return 301 /best-ai-model/capability/$1; }
+    location ~ ^/reviews/metrics(/.*)?$      { return 410; }
 
     # ONE ADDRESS PER PAGE: `/reviews/` moves to `/reviews`. With the trailing
     # slash, `try_files $uri` matched the `reviews/` DIRECTORY (it exists because
