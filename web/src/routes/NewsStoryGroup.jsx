@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { newsEdition, newsStoryGroup } from '../api'
-import { modelPagePath, reportsPath } from '../catalog/format'
+import { modelPagePath } from '../catalog/format'
+import useModelHome from '../catalog/useModelHome'
 import { Badge } from '../components/ui'
 import { editStory } from '../news/edition'
 import { Brief, Coverage, EditorParagraph, EmbedToggle, KIND_ORDER, Pic, Report, Sides, clock, shortDate } from '../news/stories'
@@ -24,6 +25,8 @@ import '../styles/news-stories.css'
 
 export default function NewsStoryGroup() {
   const { key } = useParams()
+  // A model's reports open on its own page since /reviews left (2026-12-01).
+  const home = useModelHome()
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
   const [edition, setEdition] = useState(null)
@@ -138,7 +141,7 @@ export default function NewsStoryGroup() {
                   <div key={m.id} className="nx-split">
                     <p className="nx-split-name">{m.has_page ? <Link to={modelPagePath(m.id)}>{m.name}</Link> : m.name}</p>
                     <Sides {...m.reports} />
-                    <p className="nx-dim nx-small">Since {shortDate(story.engineers.since)} · <Link to={reportsPath(m.id)}>every report →</Link></p>
+                    <p className="nx-dim nx-small">Since {shortDate(story.engineers.since)} · <Link to={home(m.id)}>what it was reported on →</Link></p>
                   </div>
                 ))}
               {story.two_sides && (

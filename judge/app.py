@@ -3062,6 +3062,24 @@ def _not_seated(e: LookupError):
     })
 
 
+@app.get("/feed/recent")
+def evidence_feed_recent(page: int = 1) -> dict:
+    """The newest reports across every seated model, newest posted first
+    (judge/feed/items.py `recent`) - the Evidence page's stream since
+    2026-11-30. A public read under the same terms as /feed: paraphrases,
+    tags, dates and sources only, never a quote."""
+    from judge.config import evidence_feed_settings
+    from judge.feed import items
+
+    cfg = evidence_feed_settings()
+    try:
+        with _conn() as conn:
+            return items.recent(conn, page=page, per_page=cfg["page"]["per_page"],
+                                prompt_version=cfg["paraphrase"]["prompt_version"])
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+
+
 @app.get("/feed/models")
 def evidence_feed_models() -> dict:
     """The ids, in both shapes, of the models whose feed is shown - the models

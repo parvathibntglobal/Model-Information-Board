@@ -54,15 +54,21 @@
 version: 1
 
 pages:
-  # /reviews/{jobs|capabilities|metrics}/:slug - and for a job, also the
-  # picker's /best-ai-model/:slug (same evidence, asked as "which model")
+  # a job's picker page, /best-ai-model/:slug, and a capability's,
+  # /best-ai-model/capability/:slug (the evidence asked as "which model"). A
+  # metric is tallied and has no page of its own since
+  # /reviews/{jobs|capabilities|metrics}/:slug left (2026-12-01, below).
+  # DECIDED ON #702's REVIEW (Parvathi asked, anooj chose, 2026-12-01): the 266
+  # capability pages keep an indexable address; the 251 metric pages are gone
+  # (the server answers 410) rather than 301'd into one page as soft 404s.
   section:
     min_voices: 2
   # one model inside one section: tallied only - no public page shows it
   model_in_section:
     min_voices: 2
-  # /ai-models/:canonical_id and /reviews/models/:canonical_id - and the
-  # picker's /alternatives/:name (what else engineers report working there)
+  # /ai-models/:canonical_id, where the catalogue lists the model, and the
+  # picker's /alternatives/:name (what else engineers report working there).
+  # /reviews/models/:canonical_id left with /reviews (2026-12-01).
   model:
     min_voices: 2
 
@@ -81,10 +87,12 @@ always:
   - /ai-models
   - /ai-models/latest
   - /compare
-  - /reviews
-  - /reviews/jobs
-  - /reviews/capabilities
-  - /reviews/metrics
+  # /reviews, /reviews/jobs, /reviews/capabilities and /reviews/metrics left
+  # this list 2026-12-01 (PROPOSED, anooj, feat/models-pages; for Parvathi's
+  # review): AI model reviews was removed as a page - its jobs and capabilities
+  # are the picker's, each model's reports are on its own page - and every
+  # /reviews address now forwards (web/src/routes/ReviewsMoved.jsx), except a
+  # metric's, which is gone (410). A page that forwards is not indexed.
   - /glossary
   - /methodology
 

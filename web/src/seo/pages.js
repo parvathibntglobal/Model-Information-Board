@@ -167,9 +167,15 @@ export function comparePage(ids, names) {
     return { title: fullTitle('AI Model Comparison'), description: 'Put two or three AI models side by side on what engineers report about each.', canonical: '/compare',
       app: { name: 'AI model comparison' }, breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'AI model comparison', path: '/compare' }] }
   }
+  // THE TITLE SAYS WHAT THE PAGE COMPARES (2026-12-01, the llm-stats.com
+  // layout): "A vs B: Benchmarks, Price & Reviews" is what people search. The
+  // longest form that fits TITLE_MAX whole is used - never a clipped one.
+  const base = list.join(' vs ')
+  const title = [`${base}: Benchmarks, Price & Reviews`, `${base}: Benchmarks & Price`]
+    .find((t) => t.length <= TITLE_MAX) || fullTitle(base)
   return {
-    title: fullTitle(list.join(' vs ')),
-    description: clip(`${list.join(' vs ')}: what engineers report about each, side by side, by the jobs, capabilities and metrics they share.`),
+    title,
+    description: clip(`${base} compared side by side: list price per 1M tokens, context window, published benchmark scores and what engineers report about each. No winner picked.`),
     canonical: canonicalComparePath(ids),
   }
 }
@@ -271,6 +277,24 @@ export function pickerJob(job, items = []) {
 }
 
 /**
+ * One capability in the picker (`/best-ai-model/capability/<slug>`, 2026-12-01):
+ * the indexed page each capability had at /reviews/capabilities/<slug> until
+ * /reviews was removed (Parvathi's #702 review; anooj chose to keep them pages).
+ */
+export function pickerCapability(cap, items = []) {
+  const name = inSentence(cap.label)
+  const path = `/best-ai-model/capability/${cap.id}`
+  return {
+    title: fullTitle(`Best AI model for ${name}: what engineers report`),
+    description: `The AI models engineers reported on for ${name}, counted from their public posts: how many said each worked or failed, beside what each costs.`,
+    canonical: path,
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Best AI model picker', path: '/best-ai-model' },
+      { name: cap.label, path }],
+    list: { name: `AI models engineers reported on for ${name}`, items },
+  }
+}
+
+/**
  * One model's alternatives in the picker (`/alternatives/<model>`, 2026-10-21):
  * models engineers reported working on the same jobs and capabilities. `model`
  * is { id, label, slug }.
@@ -344,44 +368,8 @@ export function methodologyPage() {
   }
 }
 
-/**
- * `/reviews` and each of its pages: the hub, a section (`/reviews/jobs`) or one
- * item in it (`/reviews/jobs/coding-agent`). `item.name` is null until the data
- * has loaded, and the title then names the section alone.
- */
-/** "AI model reviews by job", "... by capability", "... by metric" (2026-10-20). */
-const REVIEW_NOUN = { jobs: 'job', capabilities: 'capability', metrics: 'metric' }
-
-const REVIEWS_CRUMB = { name: 'AI model reviews', path: '/reviews' }
-/** `items`: what the page ranks, in its order, as [{ name, path }] (structured data). */
-export function reportsIndex(section = null, item = null, items = []) {
-  if (!section) {
-    return {
-      title: fullTitle('AI Model Reviews: Ranked by Engineer Reports'),
-      description: 'What engineers report about each AI model, by job, capability and metric: counted, and shown only where at least five different people reported.',
-      canonical: '/reviews',
-      list: { name: 'AI models ranked by engineer reports', items },
-    }
-  }
-  const base = `/reviews/${section.key}`
-  if (item && item.name) {
-    return {
-      title: fullTitle(`${item.name}: AI model reviews from engineers`),
-      description: clip(`What engineers report about ${item.name}, counted by positive, negative and neutral reports, never quoted.`),
-      canonical: `${base}/${item.path}`,
-      breadcrumbs: [REVIEWS_CRUMB, { name: item.name, path: `${base}/${item.path}` }],
-    }
-  }
-  return {
-    title: fullTitle(section.key === 'models' ? 'AI Model Reviews: Ranked by Engineer Reports' : `AI model reviews by ${REVIEW_NOUN[section.key] || section.title.toLowerCase()}`),
-    description: clip(section.lede),
-    // /reviews/models IS /reviews - the hub opens on the Models section - so both
-    // name one canonical and search engines see one page, not two (2026-10-20).
-    canonical: section.key === 'models' ? '/reviews' : base,
-    breadcrumbs: [REVIEWS_CRUMB, ...(section.key === 'models' ? [] : [{ name: section.title, path: base }])],
-    list: { name: section.key === 'models' ? 'AI models ranked by engineer reports' : `AI model reviews by ${REVIEW_NOUN[section.key] || section.title.toLowerCase()}`, items },
-  }
-}
+// `/reviews` (AI model reviews) and its heads were here until 2026-12-01, when
+// the page was removed; every old address forwards (routes/ReviewsMoved.jsx).
 
 /**
  * `/evidence` and one model's feed (2026-10-21, PROPOSED). NOINDEX while the

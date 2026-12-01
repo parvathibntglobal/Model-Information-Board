@@ -1,5 +1,4 @@
 import { NavLink, Link, useLocation } from 'react-router-dom'
-import { MODEL_TYPES } from '../catalog/types'
 import ThemeToggle from './ThemeToggle'
 
 // THE PUBLIC SECTIONS, in the demo's order (model-information-board-home-demo.html,
@@ -23,37 +22,34 @@ const LINKS = [
   // public News page - headlines grouped by event with who covered each one
   // (routes/NewsHub.jsx). Its own menu beside Blogs and Insights.
   { to: '/ai-news', label: 'News' },
-  // TOOLS AND INSIGHTS FOLDED INTO MODELS (2026-11-30, anooj): the three menus
-  // answered one question, so they are one - the Models hub (/ai-models) and
-  // this menu's third column. Every page they linked to keeps its address.
-  // MODELS, A MEGA MENU (2026-10-14): explore on the left, the seven model
-  // types on the right. Every model OpenRouter lists lives at /ai-models; the
-  // counted reports (/reviews) are one entry here and each model's detail.
+  // MODELS, ONE COMPACT MENU (2026-12-01, anooj): "very congested, showing so
+  // many duplicate data". The hub on top, the pages as one-line links, the
+  // three tools as a strip at the foot. Gone: the "By type" tiles (the hub
+  // lists every type) and AI model reviews (/reviews, removed - its jobs and
+  // capabilities are the picker's, each model's reports its model page and the
+  // evidence feed's). Before: 2026-10-14 mega menu, Tools and Insights folded
+  // in on 2026-11-30. Every page listed here keeps its address.
   { to: '/ai-models', label: 'Models', mega: {
-    explore: [
-      { to: '/ai-models', label: 'Models hub', note: 'Price, benchmarks and engineer reports in one place' },
-      { to: '/ai-models/latest', label: 'Latest AI model releases', note: 'The newest listings' },
-      { to: '/compare', label: 'AI model comparison', note: 'Up to three, side by side' },
-      { to: '/reviews', label: 'AI model reviews', note: 'Ranked by engineer reports' },
+    lead: { to: '/ai-models', label: 'Models hub', note: 'Price, benchmarks and engineer reports in one place' },
+    // One line each; what a page holds is its hover title.
+    pages: [
+      { to: '/ai-models/latest', label: 'Latest releases', title: 'The newest listings' },
+      { to: '/ai-model-pricing', label: 'Pricing & specs', title: 'Every listed model, filterable' },
+      { to: '/compare', label: 'Compare models', title: 'Up to three, side by side' },
+      { to: '/ai-benchmarks', label: 'Benchmarks', title: 'Scores as their sources publish them' },
       // 2026-11-12 (PROPOSED): the registry's assistants and coding builders,
       // grouped by contract/assistant_groups.yaml; counts only.
-      { to: '/ai-assistants', label: 'AI assistants', note: 'Assistants that work for you, with you, or code with you' },
+      { to: '/ai-assistants', label: 'AI assistants', title: 'Assistants that work for you, with you, or code with you' },
       // THE EVIDENCE FEED (2026-10-21, PROPOSED): the reports behind a count, each
       // in our own words with its source. Every count on these pages links in too.
-      { to: '/evidence', label: 'Evidence feed', note: 'The reports behind every count' },
-      // "How we count reports" moved to Community (2026-10-30): it explains the
-      // site, where readers look for "about" pages.
+      { to: '/evidence', label: 'Evidence feed', title: 'The reports behind every count' },
+      { to: '/ai-news-headlines', label: 'Model updates', title: 'Launches, price moves and retirements' },
     ],
-    // What the Tools and Insights menus held until 2026-11-30.
     tools: [
-      { to: '/best-ai-model', label: 'Best AI model picker', note: 'A model for a task, from engineer reports' },
-      { to: '/ai-model-pricing', label: 'Pricing & specs table', note: 'Every listed model, filterable' },
-      { to: '/token-counter', label: 'LLM cost calculator', note: 'Tokens in and out, at listed prices' },
-      { to: '/local-llm-vram-calculator', label: 'Can I run it? VRAM', note: 'Memory for an open-weights model' },
-      { to: '/ai-benchmarks', label: 'AI benchmarks', note: 'Scores as their sources publish them' },
-      { to: '/ai-news-headlines', label: 'AI model updates', note: 'Launches, price moves and retirements' },
+      { to: '/best-ai-model', label: 'Model picker', icon: 'picker', title: 'The best AI model for a task, from engineer reports' },
+      { to: '/token-counter', label: 'Cost calculator', icon: 'cost', title: 'Tokens in and out, at listed prices' },
+      { to: '/local-llm-vram-calculator', label: 'VRAM calculator', icon: 'vram', title: 'Can I run it? Memory for an open-weights model' },
     ],
-    types: MODEL_TYPES.map((t) => ({ to: `/ai-models/${t.key}`, key: t.key, label: `${t.label} models`, note: t.note })),
   } },
   // COMMUNITY, A HOVER MENU (2026-10-30, Parvathi): the discussions and the FAQ.
   // The FAQ is a SECTION of the landing page, not a route — same as the demo,
@@ -95,40 +91,39 @@ function isHere(to, { pathname, search }) {
   return pathname === path || pathname.startsWith(`${path}/`)
 }
 
-/** THE MODELS MEGA MENU: the same hover/focus behaviour as `Menu`, laid out
- *  as two columns - links to explore, and a tile per model type. */
+// The tool strip's marks: line icons in the text ink, so the label carries the meaning.
+const TOOL_ICON = {
+  picker: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /></>,
+  cost: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2" /></>,
+  vram: <><rect x="4" y="7" width="16" height="10" rx="1.5" /><path d="M8 7V4M12 7V4M16 7V4M8 20v-3M12 20v-3M16 20v-3" /></>,
+}
+
+/** THE MODELS MENU: the same hover/focus behaviour as `Menu`. The hub as a
+ *  lead row, the pages as one-line links in two columns, the tools as a strip.
+ *  `on` marks the page being shown, but not the hub on a sub-page of it. */
 function MegaMenu({ head, mega, loc, lit }) {
+  const here = (to) => (to === mega.lead.to ? loc.pathname === to : isHere(to, loc)) && !loc.search
   return (
-    <div className={`nav-menu nav-mega${lit ? ' on' : ''}${mega.tools ? ' has-tools' : ''}`}>
+    <div className={`nav-menu nav-mega${lit ? ' on' : ''}`}>
       {head}
       <div className="nav-menu-pop" role="menu">
         <div className="nav-mega-in">
-          <div className="nav-mega-col">
-            <span className="nav-mega-h">Explore</span>
-            {mega.explore.map((i) => (
-              <Link key={i.to} to={i.to} role="menuitem"
-                    className={`nav-mega-link${isHere(i.to, loc) && !loc.search ? ' on' : ''}`}>
-                {i.label}<small>{i.note}</small>
-              </Link>
+          <Link to={mega.lead.to} role="menuitem" className={`nav-mega-lead${here(mega.lead.to) ? ' on' : ''}`}>
+            <span>{mega.lead.label}<small>{mega.lead.note}</small></span>
+            <span className="nav-mega-arrow" aria-hidden="true">→</span>
+          </Link>
+          <div className="nav-mega-pages">
+            {mega.pages.map((i) => (
+              <Link key={i.to} to={i.to} role="menuitem" title={i.title}
+                    className={`nav-mega-link${here(i.to) ? ' on' : ''}`}>{i.label}</Link>
             ))}
           </div>
-          {mega.tools && (
-            <div className="nav-mega-col">
-              <span className="nav-mega-h">Tools &amp; insights</span>
-              {mega.tools.map((i) => (
-                <Link key={i.to} to={i.to} role="menuitem"
-                      className={`nav-mega-link${isHere(i.to, loc) && !loc.search ? ' on' : ''}`}>
-                  {i.label}<small>{i.note}</small>
-                </Link>
-              ))}
-            </div>
-          )}
-          <div className="nav-mega-types">
-            <span className="nav-mega-h">By type</span>
-            {mega.types.map((t) => (
-              <Link key={t.to} to={t.to} role="menuitem"
-                    className={`nav-mega-tile t-${t.key}${isHere(t.to, loc) ? ' on' : ''}`}>
-                <i aria-hidden="true" /><span>{t.label}<small>{t.note}</small></span>
+          <div className="nav-mega-tools">
+            <span className="nav-mega-h">Tools</span>
+            {mega.tools.map((i) => (
+              <Link key={i.to} to={i.to} role="menuitem" title={i.title}
+                    className={`nav-mega-tool${here(i.to) ? ' on' : ''}`}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">{TOOL_ICON[i.icon]}</svg>{i.label}
               </Link>
             ))}
           </div>
@@ -247,7 +242,7 @@ export default function Nav({ session, onSignOut }) {
               <a key={l.to} href={l.to} className="nav-link">{l.label}</a>
             ) : l.mega ? (
               <MegaMenu key={l.to} mega={l.mega} loc={loc}
-                        lit={[...l.mega.explore, ...(l.mega.tools || []), ...l.mega.types].some((i) => isHere(i.to, loc))}
+                        lit={[l.mega.lead, ...l.mega.pages, ...l.mega.tools].some((i) => isHere(i.to, loc))}
                         head={<Link to={l.to} className="nav-link nav-menu-btn" aria-haspopup="true">{l.label} {caret}</Link>} />
             ) : l.items ? (
               <Menu key={l.to} items={l.items} loc={loc}

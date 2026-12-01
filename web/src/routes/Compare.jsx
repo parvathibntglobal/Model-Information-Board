@@ -2,7 +2,12 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   comparePage, listModels, fetchAll, fmtPrice, fmtTokens, BoardUnreadable, modelPath, modelCatalog,
+  modelCatalogEntry, aiBenchmarks,
 } from '../api'
+import CompareLanding from '../compare/CompareLanding'
+import { Apart, Faq, Glance, Inputs, Related, Release, Section, SectionNav, SharedBenchmarks } from '../compare/PairSections'
+import { apart, faq, lede, relatedTo, sharedBenchmarks } from '../compare/facts'
+import '../styles/compare.css'
 import { Badge, Notice, Unreadable } from '../components/ui'
 import { IconAlert, IconSearch } from '../components/Icons'
 import Freshness from '../components/Freshness'
@@ -12,6 +17,7 @@ import { comparePage as compareHead } from '../seo/pages'
 import { comparePath, isReadable, parsePair, resolveSlugs } from '../compare/path'
 import { evidencePath } from '../catalog/format'
 import FeedLink from '../components/FeedLink'
+import '../styles/models-pages.css'
 
 //: The endpoint's own cap (`COMPARE_MAX` in judge/app.py). Repeated here rather
 //: than fetched because the picker has to refuse BEFORE the request: a reader
@@ -86,6 +92,22 @@ export default function Compare() {
   const [roster, setRoster] = useState(null)
   // PER-PAGE <head> (seo/pages.js): names once the comparison has loaded.
   useHead(compareHead(ids, (state.data?.models || []).map((m) => m.display_name)))
+  // Each model's catalogue entry and benchmark scores, and the catalogue, for
+  // the sections beyond the reports (compare/PairSections.jsx). A part that
+  // fails is null, and its section says it could not be read.
+  const [extra, setExtra] = useState(null)
+  useEffect(() => {
+    const ms = state.data?.models
+    if (!ms) { setExtra(null); return undefined }
+    let alive = true
+    const each = (fn) => Promise.all(ms.map((m) => (m.canonical_id ? fn(m.canonical_id).catch(() => null) : Promise.resolve(null))))
+    Promise.all([
+      each(modelCatalogEntry),
+      each((id) => aiBenchmarks(id).then((d) => d?.model || null)),
+      modelCatalog().catch(() => null),
+    ]).then(([listings, bench, catalog]) => { if (alive) setExtra({ listings, bench, catalog }) })
+    return () => { alive = false }
+  }, [state.data])
 
   useEffect(() => {
     if (ids.length < 2) { setState({ data: null, err: null, unreadable: null }); return }
@@ -145,27 +167,11 @@ export default function Compare() {
     )
   }
 
+  // NOTHING CHOSEN YET: the comparison landing (compare/CompareLanding.jsx,
+  // 2026-12-01, after llm-stats.com) - two model boxes, popular pairs, the
+  // most-reported models at a glance.
   if (ids.length < 2) {
-    return (
-      <div className="shell section-tight stack stack-3">
-        <span className="eyebrow">Compare up to three AI models</span>
-        <h1>AI model comparison</h1>
-        <p className="muted" style={{ fontSize: 'var(--fs-sm)', maxWidth: '70ch' }}>
-          Compare AI models side by side, such as Claude vs GPT, on what engineers
-          reported about each, with the counts and a score for each category they
-          share. No overall winner is picked.
-          {/* "NO SYNTHESISED SCORE" came off this line on 2026-10-22: the page has
-              shown a category score since #540, so the promise was untrue. */}
-          {/* ⚠ THIS PROMISED "what their providers advertise against what
-              engineers have actually reported". The spec sheet came off this
-              page on 2026-09-23, so the page's own empty state described a
-              comparison it no longer makes - the first thing a reader sees
-              before picking anything. */}
-        </p>
-        <StartCompare picked={ids}
-                      onCompare={(chosen) => navigate(comparePath(chosen, { from }))} />
-      </div>
-    )
+    return <CompareLanding picked={ids} onCompare={(chosen) => navigate(comparePath(chosen, { from }))} />
   }
 
   if (state.unreadable) return <Unreadable detail={state.unreadable} />
@@ -212,125 +218,188 @@ export default function Compare() {
   }
   const anyReports = models.some(hasEvidence)
 
+  // THE PAGE'S OTHER FACTS (2026-12-01): each model's catalogue entry (release,
+  // cutoff, inputs, voices), its published benchmark scores, and the catalogue
+  // for the related comparisons. Read after the comparison itself; a part that
+  // cannot be read says so where it would show, never a zero (rule 6).
+  const listings = extra?.listings || models.map(() => null)
+  const benchOk = Boolean(extra?.bench) && extra.bench.every(Boolean)
+  const shared = benchOk ? sharedBenchmarks(extra.bench) : null
+  const now = Date.now()
+  const names = models.map((m) => shortName(m.display_name))
+  const catalogModels = (extra?.catalog?.models || [])
+  const related = models.map((m) => relatedTo(m.canonical_id, catalogModels, models.map((x) => x.canonical_id), 6))
+  const sections = [
+    { id: 'overview', label: 'At a glance' },
+    { id: 'reports', label: 'Engineer reports' },
+    { id: 'benchmarks', label: 'Benchmarks' },
+    { id: 'price', label: 'Price' },
+    { id: 'limits', label: 'Context & output' },
+    { id: 'inputs', label: 'Inputs & outputs' },
+    { id: 'release', label: 'Release' },
+    { id: 'specs', label: 'All specs' },
+    { id: 'faq', label: 'FAQ' },
+  ]
+
   return (
-    <div className="shell section-tight stack stack-4">
-      <div className="stack stack-2">
-        {/* NO "← All models" FROM REPORTS: the reader came from Reports → AI
-            models, not from the models list. */}
-        {!fromReports && <Link to="/ai-models" className="mb-link" style={{ fontSize: 'var(--fs-xs)' }}>← All models</Link>}
-        <span className="eyebrow">AI model comparison</span>
-        {/* THE NAMES WITHOUT THE VENDOR PREFIX ("Anthropic: Claude Opus 5" ->
-            "Claude Opus 5"): shorter, and the form people search ("claude vs
-            gpt"). The full name is still on each card below. */}
-        <h1>{models.map((m) => shortName(m.display_name)).join('  vs  ')}</h1>
-        <Freshness modelIds={models.map((m) => m.model_version_id)} />
-        {/* ONE LINE, 2026-10-01; reworded 2026-10-19 for the category score.
-            It said "Counted, never scored", which the page no longer is: it
-            shows one score per category (CLAUDE.md rule 3, second exception).
-            @parvathibntglobal asked on #541 that this line change in the same
-            change as the scores, so the page never says "never scored" while
-            showing one. What stays true: no overall winner is picked. */}
-        <p className="muted" style={{ fontSize: 'var(--fs-sm)', maxWidth: '76ch' }}>
-          {/* Opens with "<A> vs <B>", the search (2026-10-22, approved short answer). */}
-          {models.map((m) => shortName(m.display_name)).join(' vs ')}: what engineers reported about each model, side by
-          side - a score per category with the reports it comes from, and each model&apos;s price and specs. Compare
-          models within a category; no overall winner is picked.
-        </p>
-        <HowToRead method={state.data.category_method} />
+    <div className="mx cp">
+      {/* THE PAIR'S HEADER (2026-12-01, after llm-stats.com): the names large,
+          who makes each, how fresh the data is. The names drop the vendor
+          prefix ("Anthropic: Claude Opus 5" -> "Claude Opus 5"): shorter, and
+          the form people search ("claude vs gpt"). */}
+      <header className="cp-pair-hero">
+        <div className="shell">
+          {/* THE TRAIL GOES BACK TO THE PICKER ONLY WHEN THE READER CAME FROM
+              THERE (`from`, not `fromReports`: that one is also true for every
+              signed-out visitor, who may have come from anywhere). Was Reviews,
+              removed 2026-12-01. */}
+          <nav className="mx-trail" aria-label="Breadcrumb">
+            <Link to="/ai-models">Models</Link> / {from === 'reports' && <><Link to="/best-ai-model">Model picker</Link> / </>}<Link to="/compare">Compare</Link> /
+          </nav>
+          <h1 className="cp-pair-h">
+            {names.map((n, i) => (
+              <Fragment key={models[i].model_version_id}>{i > 0 && <span className="cp-vs"> vs </span>}{n}</Fragment>
+            ))}
+          </h1>
+          <p className="cp-pair-by">
+            {models.map((m, i) => listings[i]?.provider_name || m.provider).join(' · ')} · engineer reports, published
+            benchmark scores and each provider&apos;s listing · no overall winner picked
+          </p>
+          <Freshness modelIds={models.map((m) => m.model_version_id)} />
+          <div className="cp-comparing">
+            <span className="mx-filter-label">Comparing</span>
+            <ChangeModels
+              ids={ids}
+              models={models}
+              roster={roster}
+              onLoad={() => fetchAll((l, o) => listModels(l, o))
+                .then((d) => setRoster(d.models))
+                .catch(() => setRoster([]))}
+              onAdd={addModel}
+              onDrop={dropModel}
+            />
+          </div>
+        </div>
+      </header>
+
+      <div className="shell cp-body">
+        {missing?.length > 0 && (
+          <Notice icon={<IconAlert />}>
+            <strong style={{ color: 'var(--text)' }}>
+              {missing.length} of the models asked for {missing.length === 1 ? 'is' : 'are'} not in
+              the registry
+            </strong>{' '}
+            — <span className="mono">{missing.join(', ')}</span>. Named rather than dropped: a
+            comparison quietly missing a column is a different comparison.
+          </Notice>
+        )}
+
+        {/* HOW THEY DIFFER, where the reference page asks "Which is better?":
+            facts with both values, never a verdict (compare/facts.js). */}
+        <Apart lede={lede(models, listings)} apart={apart(models, listings)} />
       </div>
 
-      <ChangeModels
-        ids={ids}
-        models={models}
-        roster={roster}
-        onLoad={() => fetchAll((l, o) => listModels(l, o))
-          .then((d) => setRoster(d.models))
-          .catch(() => setRoster([]))}
-        onAdd={addModel}
-        onDrop={dropModel}
-      />
-
-      {missing?.length > 0 && (
-        <Notice icon={<IconAlert />}>
-          <strong style={{ color: 'var(--text)' }}>
-            {missing.length} of the models asked for {missing.length === 1 ? 'is' : 'are'} not in
-            the registry
-          </strong>{' '}
-          — <span className="mono">{missing.join(', ')}</span>. Named rather than dropped: a
-          comparison quietly missing a column is a different comparison.
-        </Notice>
-      )}
-
-      {anyReports && (
-        <>
-          <HeadToHead models={models} />
-          <StickyNames models={models} />
-        </>
-      )}
-
-      {/* ── WHAT ENGINEERS SAID. The whole page. ───────────────────────── */}
-
-      {/* ⚠ NOBODY HAS WRITTEN ABOUT THESE: SAY IT ONCE AND STOP. This used to
-             render as a table row reading "nobody has discussed this" in every
-             column - the same sentence three times, under a heading, in a grid
-             built for differences. A row where every cell is identical is a row
-             carrying no comparison, and three of them is not three facts. */}
-      {!anyReports ? (
-        <p className="dim" style={{ fontSize: 'var(--fs-sm)', maxWidth: '76ch', lineHeight: 1.7 }}>
-          <strong style={{ color: 'var(--text)' }}>
-            Nobody has written about {models.length === 2 ? 'either' : 'any'} of these yet.
-          </strong>{' '}
-          So there is no score to show. That is an absence we found rather than a judgement
-          we made — a model here may be excellent and simply unwritten-about. What each
-          provider advertises is below; it is the provider&apos;s claim, not a finding.
-        </p>
-      ) : (
-      <div className="stack stack-2">
-        {/* SCORES IN PLACE OF LISTS (2026-10-19, at the product owner's
-            request). The page listed the jobs and capabilities the models
-            share, each with its report count. It now shows one score per
-            category over eight categories, with the counts beside each score.
-            Every job, capability and metric is still on each model's own page
-            and on the reports pages. */}
-        <CategoryScores models={models} method={state.data.category_method} />
+      <div className="cp-sticky">
+        <StickyNames models={models} />
+        <SectionNav sections={sections} />
       </div>
-      )}
 
-      <PriceAndSpecs models={models} />
+      <div className="shell cp-body">
+        <Section id="overview" title="At a glance"
+                 note="The figures most readers came for, side by side. Nothing is highlighted: compare along each row.">
+          {extra ? <Glance models={models} listings={listings} now={now}
+                           shared={shared || { rows: [], counts: models.map(() => '—') }} />
+            : <div className="skel" style={{ height: 320 }} />}
+        </Section>
 
-      {/* ⚠ THE PROVIDER'S SPECIFICATION IS BACK, 2026-10-19, at the product
-             owner's request, in place of the metrics block. It came off on
-             2026-09-23 because a spec sheet beside counted reports reads as a
-             finding; the risk is the same today, so the table carries its own
-             label - the provider's figures, not measured here - sits below
-             the scores rather than among them, and highlights nothing. A model
-             nobody has written about now shows its specs and no score, which
-             is the honest pair: a claim we can show, a finding we cannot. */}
+        <Section id="reports" title="What engineers report"
+                 note="Counted from what engineers wrote publicly, read by the extractor; each count opens the reports behind it.">
+          {/* ⚠ NOBODY HAS WRITTEN ABOUT THESE: SAY IT ONCE AND STOP. This used to
+                 render as a table row reading "nobody has discussed this" in every
+                 column - the same sentence three times, under a heading, in a grid
+                 built for differences. A row where every cell is identical is a row
+                 carrying no comparison, and three of them is not three facts. */}
+          {!anyReports ? (
+            <p className="dim" style={{ fontSize: 'var(--fs-sm)', maxWidth: '76ch', lineHeight: 1.7 }}>
+              <strong style={{ color: 'var(--text)' }}>
+                Nobody has written about {models.length === 2 ? 'either' : 'any'} of these yet.
+              </strong>{' '}
+              So there is no score to show. That is an absence we found rather than a judgement
+              we made — a model here may be excellent and simply unwritten-about. What each
+              provider advertises is below; it is the provider&apos;s claim, not a finding.
+            </p>
+          ) : (
+            <div className="stack stack-3">
+              <HeadToHead models={models} />
+              {/* SCORES IN PLACE OF LISTS (2026-10-19, at the product owner's
+                  request): one score per category over eight categories, with the
+                  counts beside each score. Every job, capability and metric is on
+                  each model's own page. */}
+              <CategoryScores models={models} method={state.data.category_method} />
+              <HowToRead method={state.data.category_method} />
+            </div>
+          )}
+        </Section>
 
-      {/* ⚠ THE "WHAT IS NOT HERE" LIST IS GONE, 2026-09-23, and the reason is
-             worth keeping because rule 4 nearly justified keeping it.
+        <Section id="benchmarks" title="Published benchmark scores"
+                 note="The benchmarks every model here has a score on, from the same leaderboard, each as the leaderboard prints it.">
+          {!extra ? <div className="skel" style={{ height: 200 }} />
+            : shared ? <SharedBenchmarks models={models} listings={listings} shared={shared} />
+              : <p className="cp-fine">The benchmark scores could not be read just now. <Link to="/ai-benchmarks">AI benchmarks →</Link></p>}
+        </Section>
 
-             It listed `licence`, `benchmark_standing` and `one_line` with an
-             explanation each, under the argument that a shorter table with no
-             explanation reads as "everything comparable has been compared".
+        <Section id="price" title="Price per 1M tokens"
+                 note="Each provider's list price, not measured here. What a job costs depends on the tokens it sends and gets back.">
+          <AdvertisedCharts models={models} only="price" />
+          <p className="cp-fine">Work out a prompt&apos;s cost on each model: <Link to="/token-counter">LLM cost calculator →</Link></p>
+        </Section>
 
-             That argument is rule 4's and it does not reach this far. Rule 4 is
-             about an absence WE CAUSED - a figure withheld by a gate, a thread
-             we could not read - which a reader would otherwise take for an
-             absence in the world. These three were never collected at all, so
-             there is no caused absence to disclose, and the section was the
-             board explaining its own history to somebody who came to compare
-             two models.
+        <Section id="limits" title="Context window and maximum output"
+                 note="Tokens, as each provider publishes them, not measured here.">
+          <AdvertisedCharts models={models} only="limits" />
+        </Section>
 
-             `unsourced` is still in the payload and still carries its reasons.
-             If a row here ever becomes an absence we cause rather than one we
-             never filled, this is where it goes back. */}
+        <Section id="inputs" title="Inputs and outputs"
+                 note="What each model takes in and gives back, from its listing.">
+          {extra ? <Inputs models={models} listings={listings} /> : <div className="skel" style={{ height: 240 }} />}
+        </Section>
 
-      <p className="dim" style={{ fontSize: 'var(--fs-xs)' }}>
-        Change the selection on {fromReports
-          ? <Link to="/reviews" className="mb-link">Models</Link>
-          : <>the <Link to="/ai-models" className="mb-link">models list</Link></>}.
-      </p>
+        <Section id="release" title="Release and knowledge cutoff"
+                 note="When each model came out and when its training data ends, where the provider says.">
+          {extra ? <Release models={models} listings={listings} now={now} /> : <div className="skel" style={{ height: 160 }} />}
+        </Section>
+
+        <Section id="specs" title="Every listed spec">
+          {/* ⚠ THE PROVIDER'S SPECIFICATION IS BACK, 2026-10-19, at the product
+                 owner's request, in place of the metrics block. A spec sheet beside
+                 counted reports reads as a finding, so the table carries its own
+                 label - the provider's figures, not measured here - and highlights
+                 nothing. */}
+          <PriceAndSpecs models={models} />
+        </Section>
+
+        <Section id="faq" title={`${names.join(' vs ')}: common questions`}>
+          <Faq items={faq(models, listings, shared)} />
+        </Section>
+
+        {catalogModels.length > 0 && (
+          <Section id="more" title="More comparisons">
+            <Related models={models} lists={related} />
+          </Section>
+        )}
+
+        {/* ⚠ THE "WHAT IS NOT HERE" LIST IS GONE, 2026-09-23. It listed fields
+               this board never collected (licence, benchmark standing, one-line
+               blurb); rule 4 covers an absence we CAUSED, not one we never
+               filled. `unsourced` is still in the payload with its reasons. */}
+        <p className="dim" style={{ fontSize: 'var(--fs-xs)' }}>
+          {/* /reviews LEFT 2026-12-01: a comparison started from counts came from
+              the picker; any other goes back to the models list. */}
+          Change the selection above, or on {from === 'reports'
+            ? <>the <Link to="/best-ai-model" className="mb-link">model picker</Link></>
+            : <>the <Link to="/ai-models" className="mb-link">models list</Link></>}.
+        </p>
+      </div>
     </div>
   )
 }
@@ -371,80 +440,6 @@ export default function Compare() {
 //:   them, and this page renders them under the board's heading. That
 //:   over-claim is now silent again rather than fixed. It is the open section
 //:   question - see @anoojntglobal-sudo's #469, which groups by exactly this.
-
-/**
- * PICK THE MODELS, ON THE PAGE (2026-10-14). The page opened from the Models
- * menu used to say "tick two or three models on the models list" and link to
- * the roster behind sign-in, so a comparison could not be started from here.
- * Now it searches the models we collect reports for - a comparison is of what
- * engineers reported, so a model we do not track would be an empty column -
- * most engineer voices first. `picked` arrives from the address: a model
- * page's "Compare with" opens this with its model already chosen.
- */
-function StartCompare({ picked, onCompare }) {
-  const [chosen, setChosen] = useState(picked)
-  const [query, setQuery] = useState('')
-  const [models, setModels] = useState(null)
-  useEffect(() => {
-    let alive = true
-    modelCatalog()
-      .then((v) => alive && setModels((v.models || []).filter((m) => m.in_registry)
-        .sort((a, b) => b.voices - a.voices || a.name.localeCompare(b.name))))
-      .catch(() => alive && setModels([]))
-    return () => { alive = false }
-  }, [])
-  const byId = useMemo(() => Object.fromEntries((models || []).map((m) => [m.id, m])), [models])
-  const q = query.trim().toLowerCase()
-  const matches = (models || [])
-    .filter((m) => !chosen.includes(m.id))
-    .filter((m) => !q || m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q))
-    .slice(0, 10)
-  const atCap = chosen.length >= COMPARE_MAX
-  return (
-    <div className="card stack stack-3" style={{ maxWidth: 720 }}>
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        {chosen.length === 0 && <span className="dim" style={{ fontSize: 'var(--fs-sm)' }}>No model picked yet.</span>}
-        {chosen.map((id) => (
-          <span key={id} className="chip chip-on" style={{ gap: 6 }}>
-            {byId[id]?.name || id}
-            <button type="button" onClick={() => setChosen(chosen.filter((x) => x !== id))}
-                    aria-label={`Remove ${byId[id]?.name || id}`}
-                    style={{ background: 'none', border: 0, padding: 0, lineHeight: 1, cursor: 'pointer', color: 'inherit' }}>×</button>
-          </span>
-        ))}
-        <button type="button" className="btn btn-primary" disabled={chosen.length < 2}
-                onClick={() => onCompare(chosen)} style={{ marginLeft: 'auto' }}
-                title={chosen.length < 2 ? 'A comparison needs two models' : undefined}>
-          Compare {chosen.length >= 2 ? chosen.length : ''} models
-        </button>
-      </div>
-      {!atCap && (
-        <label className="stack stack-1">
-          <span className="label">Search models · up to {COMPARE_MAX}</span>
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-                 placeholder="Type a model, such as Claude Opus 5 or GPT-6 Astra" className="input" />
-        </label>
-      )}
-      {!atCap && (models == null ? <div className="skel" style={{ height: 120 }} /> : (
-        <div className="stack stack-1">
-          {matches.map((m) => (
-            <button key={m.id} type="button" className="row" onClick={() => { setChosen([...chosen, m.id]); setQuery('') }}
-                    style={{ justifyContent: 'space-between', gap: 12, padding: '8px 10px', borderRadius: 8,
-                      background: 'var(--surface)', border: '1px solid var(--border-soft)', color: 'var(--text)',
-                      cursor: 'pointer', font: 'inherit', textAlign: 'left' }}>
-              <span>{m.name} <span className="dim" style={{ fontSize: 'var(--fs-xs)' }}>{m.id}</span></span>
-              <span className="dim" style={{ fontSize: 'var(--fs-xs)', whiteSpace: 'nowrap' }}>
-                {m.voices ? `${m.voices} ${m.voices === 1 ? 'voice' : 'voices'}` : 'no voices yet'}
-              </span>
-            </button>
-          ))}
-          {matches.length === 0 && <span className="dim" style={{ fontSize: 'var(--fs-sm)' }}>No tracked model matches “{query}”.</span>}
-        </div>
-      ))}
-      {atCap && <span className="dim" style={{ fontSize: 'var(--fs-sm)' }}>{COMPARE_MAX} is the maximum - a comparison of more is a table, not a comparison.</span>}
-    </div>
-  )
-}
 
 function ChangeModels({ ids, models, roster, onLoad, onAdd, onDrop }) {
   const [open, setOpen] = useState(false)
@@ -680,16 +675,105 @@ function HeadToHead({ models }) {
   )
 }
 
-/** The model names, kept on screen under the nav while the tables scroll. */
+/** The model names with their colours, kept on screen beside the section bar
+ *  while the tables scroll (2026-12-01: one sticky strip, names and sections). */
 function StickyNames({ models }) {
   return (
-    <div className="cmp-sticky" aria-hidden="true">
+    <div className="shell cp-sticky-names" aria-hidden="true">
       {models.map((m, i) => (
         <Fragment key={m.model_version_id}>
-          {i > 0 && <span className="cmp-sticky-vs">vs</span>}
-          <span className="cmp-sticky-name">{m.display_name}</span>
+          {i > 0 && <span className="cp-vs">vs</span>}
+          <span className="cp-sticky-name"><i className={`cp-dot s${i + 1}`} />{shortName(m.display_name)}</span>
         </Fragment>
       ))}
+    </div>
+  )
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   THE ADVERTISED FIGURES AS CHARTS (feat/models-pages, 2026-11-30, anooj:
+   the Models pages laid out the way Artificial Analysis lays out model
+   data). Price and context side by side, one colour per model, from the
+   same registry fields as the specs table below and labelled the same way:
+   the provider's figures, not measured here. A figure the provider does not
+   publish is said, never drawn as zero (rule 6); a free model says free.
+   Nothing is highlighted: the bars share a scale and the reader compares.
+   Kept OUTSIDE the score and specs grids on purpose - those are the cells a
+   winner must never be marked in (tests/test_category_scores.py).
+   ══════════════════════════════════════════════════════════════════════ */
+
+function AdvertisedBars({ models, rows, fmt, unit }) {
+  // ONE SCALE PER ROW (2026-12-01): input and output prices differ by ~5x, so a
+  // shared scale drew every input bar as a sliver. A row compares the models.
+  const topOf = (r) => {
+    const values = models.map((m) => r.read(m.advertised || {})).filter((v) => v != null && v > 0)
+    return values.length ? Math.max(...values) : 1
+  }
+  return (
+    <div className="mx-cmp-rows">
+      {rows.map((r) => (
+        <div key={r.label} className="mx-cmp-row">
+          <span className="mx-cmp-label">{r.label}</span>
+          <ol className="mx-bars">
+            {models.map((m, i) => {
+              const top = topOf(r)
+              const v = r.read(m.advertised || {})
+              return (
+                <li key={m.model_version_id}>
+                  <span className="mx-bar-name">{shortName(m.display_name)}</span>
+                  <span className="mx-bar-track">
+                    {v > 0 && <i className={`mx-bar mx-s${i + 1}`} style={{ width: `${(v / top) * 100}%` }} />}
+                  </span>
+                  <span className="mx-bar-val tnum">{v == null ? <span className="mx-dim">not published</span> : v === 0 ? 'free' : fmt(v)}</span>
+                </li>
+              )
+            })}
+          </ol>
+        </div>
+      ))}
+      {unit && <p className="mx-chart-foot">{unit}</p>}
+    </div>
+  )
+}
+
+function AdvertisedCharts({ models, only }) {
+  // ONE CHART PER SECTION on the pair page (2026-12-01): the section above it
+  // carries the heading and the "not measured here" line.
+  if (only === 'price') {
+    return (
+      <div className="mx-chart cp-chart">
+        <AdvertisedBars models={models} fmt={fmtPrice}
+                        rows={[{ label: 'Input', read: (a) => a.price_in }, { label: 'Output', read: (a) => a.price_out },
+                          { label: 'Cached input', read: (a) => a.price_cached_read }]} />
+      </div>
+    )
+  }
+  if (only === 'limits') {
+    return (
+      <div className="mx-chart cp-chart">
+        <AdvertisedBars models={models} fmt={fmtTokens}
+                        rows={[{ label: 'Context window', read: (a) => a.context }, { label: 'Max output', read: (a) => a.max_output_tokens }]} />
+      </div>
+    )
+  }
+  return (
+    <div className="mx-charts">
+      <section className="mx-chart">
+        <h2 className="mx-chart-h">
+          Price per 1M tokens
+          <span className="mx-chart-note">each provider&apos;s list price, not measured here</span>
+        </h2>
+        <AdvertisedBars models={models} fmt={fmtPrice}
+                        rows={[{ label: 'Input', read: (a) => a.price_in }, { label: 'Output', read: (a) => a.price_out }]} />
+      </section>
+      <section className="mx-chart">
+        <h2 className="mx-chart-h">
+          Context and output limits
+          <span className="mx-chart-note">tokens, as each provider publishes them, not measured here</span>
+        </h2>
+        <AdvertisedBars models={models} fmt={fmtTokens}
+                        rows={[{ label: 'Context window', read: (a) => a.context }, { label: 'Max output', read: (a) => a.max_output_tokens }]} />
+      </section>
     </div>
   )
 }

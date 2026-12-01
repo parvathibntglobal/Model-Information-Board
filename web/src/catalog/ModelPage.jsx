@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { evidenceFeed, localModels, modelCatalog, modelCatalogEntry, modelsHubJobs, reportsPage } from '../api'
+import { Link, Navigate } from 'react-router-dom'
+import { assistantsPage, evidenceFeed, localModels, modelCatalog, modelCatalogEntry, modelsHubJobs, reportsPage } from '../api'
 import EvidencePreview from '../models/EvidencePreview'
 import ModelBenchmarks, { useModelBenchmarks } from '../models/ModelBenchmarks'
 import { Sides } from '../news/stories'
@@ -15,7 +15,7 @@ import { catalogModelHead } from '../seo/pages'
 import { DAYS_PER_MONTH, fmtUsd as fmtCost, workloadCost } from '../tokens/cost'
 import PersonaPicker from '../tokens/PersonaPicker'
 import { PERSONAS } from '../tokens/personas'
-import { SECTION_OF_KIND, evidencePath, fmtCtx, fmtDate, fmtUnitUsd, fmtUsd, modelPagePath, reportsPath } from './format'
+import { SECTION_OF_KIND, evidencePath, fmtCtx, fmtDate, fmtUnitUsd, fmtUsd, modelPagePath } from './format'
 import FeedLink from '../components/FeedLink'
 import FollowButton from '../follow/FollowButton'
 import ModelPulse from '../follow/ModelPulse'
@@ -102,11 +102,15 @@ function Voices({ m }) {
     reportsPage().then((r) => alive && setAxes(r.axes || [])).catch(() => alive && setAxes([]))
     return () => { alive = false }
   }, [m.voices])
-  const top = useMemo(() => (axes || [])
+  // EVERYTHING IT WAS REPORTED ON, HERE (2026-12-01): the most-voiced 8 first,
+  // the rest one click away on this page - the AI model reviews page that held
+  // the full list was removed.
+  const [all, setAll] = useState(false)
+  const every = useMemo(() => (axes || [])
     .map((a) => ({ a, row: a.models.find((x) => x.canonical === m.id) }))
     .filter((x) => x.row && x.row.voices > 0)
-    .sort((x, y) => y.row.voices - x.row.voices || y.row.reports - x.row.reports)
-    .slice(0, 8), [axes, m.id])
+    .sort((x, y) => y.row.voices - x.row.voices || y.row.reports - x.row.reports), [axes, m.id])
+  const top = all ? every : every.slice(0, 8)
 
   if (!m.voices) {
     return (
@@ -162,7 +166,12 @@ function Voices({ m }) {
           })}
         </ul>
       )}
-      <Link to={reportsPath(m.id)} className="btn btn-ghost" style={{ alignSelf: 'flex-start' }}>Every job, capability and metric →</Link>
+      {every.length > 8 && (
+        <button type="button" className="btn btn-ghost" style={{ alignSelf: 'flex-start' }}
+                aria-expanded={all} onClick={() => setAll((v) => !v)}>
+          {all ? 'Show the top 8' : `Show all ${every.length} jobs, capabilities and metrics`}
+        </button>
+      )}
       <p className="mp2-note">Counted, never scored. A voice is one person; a report is one post.</p>
     </section>
   )
@@ -306,6 +315,32 @@ function verdict(m, ctx) {
   return out.join(' ')
 }
 
+/**
+ * A MODEL THE CATALOGUE DOES NOT LIST (2026-12-01, Parvathi's #702 review): the
+ * server 301s every old /reviews/models/<id> here, so a model whose only page
+ * was that one arrives at an /ai-models address with nothing behind it. It
+ * moves on to its assistant page, or the picker on it when engineers reported
+ * on it (catalog/modelHome.js); anything else is honestly not found.
+ * Measured 2026-12-01: 20 of the 144 indexed /reviews/models pages.
+ */
+function AbsentModel({ id }) {
+  const [to, setTo] = useState(undefined)
+  useEffect(() => {
+    let alive = true
+    Promise.all([assistantsPage().catch(() => null), reportsPage().catch(() => null)]).then(([a, r]) => {
+      if (!alive) return
+      const asst = (a?.groups || []).some((g) => (g.assistants || []).some((x) => x.canonical_id === id))
+      const reported = (r?.axes || []).some((ax) => ax.models.some((m) => m.canonical === id))
+      setTo(asst ? `/ai-assistants/${id.split('/').map(encodeURIComponent).join('/')}`
+        : reported ? `/best-ai-model?model=${encodeURIComponent(id)}` : null)
+    })
+    return () => { alive = false }
+  }, [id])
+  if (to === undefined) return <div className="shell" style={{ minHeight: '40vh' }} />
+  if (to) return <Navigate to={to} replace />
+  return <NotFound what="model" back={{ to: '/ai-models', label: 'All AI models' }} />
+}
+
 export default function ModelPage({ id }) {
   const [state, setState] = useState({ m: null, err: null, absent: false })
   const [catalog, setCatalog] = useState(null)
@@ -330,8 +365,9 @@ export default function ModelPage({ id }) {
   useHead(m ? catalogModelHead(m) : null)
 
   // NOT A SOFT 404 (2026-10-21): a model the catalogue does not list is "not
-  // found" and noindex, not a page with an error line and the site's head.
-  if (state.absent) return <NotFound what="model" back={{ to: '/ai-models', label: 'All AI models' }} />
+  // found" and noindex, not a page with an error line and the site's head -
+  // unless it has a page elsewhere (AbsentModel, 2026-12-01).
+  if (state.absent) return <AbsentModel id={id} />
   if (state.err) {
     return (
       <div className="shell section-tight stack stack-2">

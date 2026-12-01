@@ -153,7 +153,7 @@ def test_the_shell_head_cannot_close_its_own_script(out):
 _NGINX = ROOT / "web" / "nginx.conf.template"
 _APP = ROOT / "web" / "src" / "App.jsx"
 #: App.jsx elements that only move the visitor: the server must 301 these.
-_MOVERS = {"MovedTo", "CatalogMoved", "ReportsMoved"}
+_MOVERS = {"MovedTo", "CatalogMoved", "ReviewsMoved"}
 
 
 def _nginx() -> str:

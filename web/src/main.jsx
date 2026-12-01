@@ -6,7 +6,6 @@ import './styles/app.css'
 import './styles/board.css'
 import './styles/token-counter.css'
 import './styles/vram.css'
-import './styles/reports.css'
 import './styles/picker.css'
 import App from './App'
 

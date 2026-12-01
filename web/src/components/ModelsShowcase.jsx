@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { modelCatalog, reportsPage } from '../api'
 import { MODEL_TYPES } from '../catalog/types'
 import { fmtDate, modelPagePath } from '../catalog/format'
+import { modelHomeResolver } from '../catalog/modelHome'
 import { useInView } from './ui'
 import { comparePath } from '../compare/path'
 
@@ -16,8 +17,9 @@ import { comparePath } from '../compare/path'
  * WHERE EACH READS:
  *   Compare        the landing's comparison box as it was: "Compare up to
  *                  three AI models" and its inverted pyramid of pairs and trios.
- *   Most reported  `/reviews`, at the Models pages' floor: a model counts on a
- *                  job, capability or metric only where 5+ people reported.
+ *   Most reported  `/reports` (the data the removed /reviews page showed), at
+ *                  its floor: a model counts on a job, capability or metric
+ *                  only where 5+ people reported.
  *   the rest       `/model-catalog`, the /ai-models pages' own data.
  * Every row opens the page the menu would. A card with nothing to show is left
  * out - nothing is invented to fill one.
@@ -75,6 +77,7 @@ function buildCards(cat, reported) {
   }]
   const names = Object.fromEntries((cat?.providers || []).flatMap((p) => p.ids.map((i) => [i, p.name])))
   const list = cat?.models || []
+  const home = modelHomeResolver(cat, null)
   const voiced = list.filter((m) => m.voices > 0).sort((a, b) => b.voices - a.voices || b.reports - a.reports || a.name.localeCompare(b.name))
   if (voiced.length) {
     cards.push({
@@ -95,9 +98,11 @@ function buildCards(cat, reported) {
   }
   if (reported.length) {
     cards.push({
-      key: 'reported', q: 'Where is the evidence deepest?', k: 'AI model reviews', tint: 'color-mix(in srgb,var(--pass) 50%,var(--info))',
-      rows: reported.slice(0, ROWS).map((r) => ({ to: `/reviews/models/${r.canonical}`, name: shortName(r.label), pill: plural(r.total, 'topic') })),
-      more: { to: '/reviews/models', label: 'All reported models' },
+      key: 'reported', q: 'Where is the evidence deepest?', k: 'Most reported', tint: 'color-mix(in srgb,var(--pass) 50%,var(--info))',
+      // /reviews LEFT 2026-12-01: a row opens the model's page, or the picker
+      // on it when the catalogue lists no page for it (catalog/modelHome.js).
+      rows: reported.slice(0, ROWS).map((r) => ({ to: home(r.canonical), name: shortName(r.label), pill: plural(r.total, 'topic') })),
+      more: { to: '/evidence', label: 'Every report, newest first' },
     })
   }
   // the six types with the most models; the card's link opens all of them

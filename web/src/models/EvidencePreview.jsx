@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { evidenceFeed, feedModels } from '../api'
-import { evidencePath, reportsPath } from '../catalog/format'
+import { evidencePath } from '../catalog/format'
 import { Report as FeedReport } from '../evidence/parts'
 import '../styles/evidence.css'
 
@@ -51,8 +51,8 @@ export default function EvidencePreview({ fixed, limit }) {
       return (
         <p className="nx-quiet">
           The evidence feed covers the models the board lists, and {short(fixed)} is not one of them yet. Its{' '}
-          {fixed.reports} {fixed.reports === 1 ? 'report is' : 'reports are'} counted above;{' '}
-          <Link to={reportsPath(fixed.id)}>every job, capability and metric →</Link>
+          {fixed.reports} {fixed.reports === 1 ? 'report is' : 'reports are'} counted above, and{' '}
+          every job, capability and metric it was reported on is listed on this page.
         </p>
       )
     }

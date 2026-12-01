@@ -4,12 +4,14 @@ import { reportsPage, listRegistry, fetchAll, BoardUnreadable } from '../api'
 import { Notice, Unreadable } from '../components/ui'
 import { IconAlert } from '../components/Icons'
 import { useHead } from '../seo/head'
-import { inSentence, modelPicker, pickerAlternatives, pickerJob, pickerProviderAlternatives } from '../seo/pages'
+import { inSentence, modelPicker, pickerAlternatives, pickerCapability, pickerJob, pickerProviderAlternatives } from '../seo/pages'
 import { comparePath, isReadable, resolveSlugs, slugOf } from '../compare/path'
 import Freshness from '../components/Freshness'
 import NotFound from '../components/NotFound'
 import { SECTION_OF_KIND, evidencePath } from '../catalog/format'
 import FeedLink from '../components/FeedLink'
+import useModelHome from '../catalog/useModelHome'
+import '../styles/models-pages.css'
 
 /**
  * BEST AI MODEL PICKER (2026-10-14), from model-alternatives-demo.html: the
@@ -17,7 +19,7 @@ import FeedLink from '../components/FeedLink'
  * top of the page follows the agreed layout (a sentence to fill in, the four
  * start-from chips, one search box, examples); the results keep every filter.
  *
- * TWO SOURCES, KEPT APART. The evidence is `/reviews` (judge/reports.py): the
+ * TWO SOURCES, KEPT APART. The evidence is `/reports` (judge/reports.py): the
  * board's counts over the PUBLIC view, never a quote, link or author. Prices
  * are the registry's (`/models`): what providers ADVERTISE, never evidence, and
  * a model with no published price shows "—", never $0.
@@ -266,6 +268,13 @@ function ModelCard({ m, refPrice, price, cmp, why, axis }) {
   )
 }
 
+/** "Model page": the model's own page since /reviews left (2026-12-01) - its
+ *  /ai-models page, its assistant page, or its evidence feed (catalog/modelHome.js). */
+function ModelPageLink({ id, className }) {
+  const home = useModelHome()
+  return <Link to={home(id)} className={className}>Model page</Link>
+}
+
 /** A CARD'S ACTIONS (2026-11-03): the model's page and Compare, so a card never
  *  crowds. The evidence feed is already reached from the card's donut and people
  *  line, so no third link to it (#596 review). Links that hold for every model
@@ -274,7 +283,7 @@ function CardActions({ id, cmp, className = 'mp-card-foot' }) {
   return (
     <div className={className}>
       <span className="mp-actions">
-        <Link to={`/reviews/models/${id}`} className="mp-act">Model page</Link>
+        <ModelPageLink id={id} className="mp-act" />
       </span>
       <CompareBox id={id} cmp={cmp} />
     </div>
@@ -440,7 +449,7 @@ function TopPicks({ cands, priceOf, cmp, minV }) {
 export default function ModelPicker() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const { job: jobPath, model: altPath } = useParams()
+  const { job: jobPath, model: altPath, capability: capPath } = useParams()
   const [sp] = useSearchParams()
   const [data, setData] = useState(null)
   const [registry, setRegistry] = useState(null)
@@ -545,10 +554,11 @@ export default function ModelPicker() {
     const altId = altPath ? resolveSlugs([altPath], idx.list.map((r) => ({ id: modelId(r) }))).ids[0] : null
     const groupOf = (t) => (sp.get(`${t}-group`) ? `${GROUP}${sp.get(`${t}-group`)}` : null)
     for (const t of ORDER) {
-      const id = sp.get(t) || { job: jobPath || groupOf('job'), model: altId, capability: groupOf('capability') }[t] || null
+      const id = sp.get(t) || { job: jobPath || groupOf('job'), model: altId, capability: capPath || groupOf('capability') }[t] || null
       if (id) { const label = labelFor(t, id); if (label) f[t] = { id, label } }
     }
     if (jobPath && !f.job) { setMissing('job'); return }
+    if (capPath && !f.capability) { setMissing('capability'); return }
     if (altPath && !f.model) {
       const pid = decodeURIComponent(altPath)
       const own = idx.list.filter((r) => providerIdOf(r) === pid)
@@ -570,6 +580,7 @@ export default function ModelPicker() {
     if (!restored.current) return
     const next = new URLSearchParams()
     const own = jobOnly ? `/best-ai-model/${encodeURIComponent(ran.job.id)}`
+      : capOnly ? `/best-ai-model/capability/${encodeURIComponent(ran.capability.id)}`
       : altOnly ? `/alternatives/${encodeURIComponent(altSlug(ran.model.id))}`
       : ran?.provider ? `/alternatives/${encodeURIComponent(ran.provider.id)}` : null
     if (own) {
@@ -597,6 +608,12 @@ export default function ModelPicker() {
     && !ORDER.some((k) => k !== 'job' && ran[k]) && !cmpIds.length)
   // The job a job page is about, for its short answer.
   const jobAxis = jobOnly ? idx?.axes.find((a) => a.kind === 'job' && a.slug === ran.job.id) : null
+  // ONE CAPABILITY AND NOTHING ELSE: /best-ai-model/capability/<slug> (2026-12-01,
+  // anooj, on Parvathi's #702 review): the capability pages /reviews had were
+  // indexed, and a query address cannot be; this keeps each one a page.
+  const capOnly = !!(ran && ran.capability && !String(ran.capability.id).startsWith(GROUP)
+    && !ORDER.some((k) => k !== 'capability' && ran[k]) && !cmpIds.length)
+  const capAxis = capOnly ? idx?.axes.find((a) => a.kind === 'capability' && a.slug === ran.capability.id) : null
   // One model and nothing else (the tray holding only it): /alternatives/<model>.
   const altOnly = !!(ran && ran.model && isReadable(ran.model.id) && !ORDER.some((k) => k !== 'model' && ran[k])
     && cmpIds.every((c) => c === ran.model.id))
@@ -608,9 +625,10 @@ export default function ModelPicker() {
   }
   // A job or model address waits for its item to be known before it names itself.
   useHead(jobOnly ? pickerJob(ran.job)
+    : capOnly ? pickerCapability(ran.capability)
     : altOnly ? pickerAlternatives({ ...ran.model, slug: altSlug(ran.model.id) })
     : ran?.provider ? pickerProviderAlternatives(ran.provider)
-    : (jobPath || altPath) && !ran ? null : modelPicker())
+    : (jobPath || altPath || capPath) && !ran ? null : modelPicker())
   function run(f = filters, scroll = true, keepCmp = cmpIds) {
     if (!has(f)) { setRan(null); return }
     const firstOfKind = !ran || !!ran.model !== !!f.model
@@ -937,7 +955,7 @@ export default function ModelPicker() {
                     </div>
                     <div className="mp-card-foot">
                       <span className="mp-actions">
-                        <Link to={`/reviews/models/${modelId(r)}`} className="mp-link">Model page</Link>
+                        <ModelPageLink id={modelId(r)} className="mp-link" />
                         <CompareBox id={modelId(r)} cmp={cmp} />
                       </span>
                     </div>
@@ -1020,7 +1038,7 @@ export default function ModelPicker() {
                   )}
                   <div className="mp-card-foot">
                     <span className="mp-actions">
-                      <Link to={`/reviews/models/${id}`} className="mp-link">Model page</Link>
+                      <ModelPageLink id={id} className="mp-link" />
                       <CompareBox id={id} cmp={cmp} />
                     </span>
                   </div>
@@ -1071,28 +1089,35 @@ export default function ModelPicker() {
   if (missing) return <NotFound what={missing} back={{ to: '/best-ai-model', label: 'Open the best AI model picker' }} />
 
   return (
-    <div className={`shell section-tight stack stack-4 mp mp-layout${cmpIds.length ? ' mp-with-tray' : ''}`}>
-      <div className="stack stack-1">
-        <span className="go-badge go-models page-tag" style={{ alignSelf: 'flex-start' }}>Tools</span>
+    <div className="mx">
+    {/* THE MODELS PAGES' MASTHEAD (feat/models-pages, 2026-11-30): in place of
+        the "Tools" pill and the accented heading - the reference sites' header,
+        not the house template. */}
+    <header className="mx-mast">
+      <div className="shell mx-mast-row">
+        <nav className="mx-trail" aria-label="Breadcrumb"><Link to="/ai-models">Models</Link> /</nav>
         {/* ONE HEADING FOR EVERY VIEW (her call, 2026-10-21): a job's or a
             model's page names itself in its title and its results' heading. */}
-        <h1 style={{ fontSize: 'var(--fs-display)' }}>Best <span className="mp-accent-text">AI model</span> picker</h1>
+        <h1 className="mx-name">Best AI model picker</h1>
+        <span className="mx-mast-meta">
+          {idx ? `${plural(idx.list.length, 'model')} engineers reported on · ` : ''}counted by person, never quoted · prices as providers advertise them
+        </span>
         {/* THE SHORT ANSWER (2026-10-22, approved draft): a job's, a model's or a
             provider's page says what it is in one line; the picker's own otherwise.
             The job line names no model (her call: a count, not a verdict). */}
-        <p className="mp-sub">{
+        <p className="mx-lede">{
           jobOnly ? `The best AI model for ${inSentence(ran.job.label)}, by what engineers reported: ${plural(jobAxis?.models.length || 0, 'model')}, each with how many people said it worked or failed.`
+            : capOnly ? `AI models engineers reported on for ${inSentence(ran.capability.label)}: ${plural(capAxis?.models.length || 0, 'model')}, each with how many people said it worked or failed.`
             : altOnly ? `${ran.model.label} alternatives engineers reported working on the same jobs and capabilities, with each one's price.`
             : ran?.provider ? `${ran.provider.label} alternatives: models from other providers that engineers reported working where ${ran.provider.label}'s ${plural(idx?.list.filter((r) => providerIdOf(r) === ran.provider.id).length || 0, 'model')} were used.`
             : 'Find the best AI model for the job, or a cheaper alternative to the one you use.'
-        }</p>
-        {/* ONE INTRO LINE (2026-11-03): the paragraph that followed repeated
-            the short answer above it; its method link stays, here. */}
-        <p className="muted" style={{ maxWidth: '78ch', margin: 0 }}>
-          <Link to="/methodology">How we count reports</Link>
-        </p>
-        {!jobOnly && !altOnly && !ran?.provider && <Freshness style={{ margin: 0 }} />}
+        }{' '}
+        {/* ONE INTRO LINE (2026-11-03): its method link stays, here. */}
+        <Link to="/methodology">How we count reports</Link>.</p>
+        {!jobOnly && !capOnly && !altOnly && !ran?.provider && <Freshness style={{ margin: 0 }} />}
       </div>
+    </header>
+    <div className={`shell section-tight stack stack-4 mp mp-layout${cmpIds.length ? ' mp-with-tray' : ''}`}>
 
       {unreadable && <Unreadable detail={unreadable} />}
       {err && <Notice icon={<IconAlert />}>{err}</Notice>}
@@ -1265,11 +1290,13 @@ export default function ModelPicker() {
         <p className="mp-start-line">Choose a job, model, capability or budget above, then press <b>Find models</b>.</p>
       )}
 
-      <section className="mp-features" id="mp-points">
-        <div><span className="mp-feat-ic mp-feat-green">{ICON.shield}</span><div><b>Counts, not quotes</b><p>We count different engineers (voices) and source posts (reports). No quotes, links or authors are shown, and research-only sources aren&apos;t counted.</p></div></div>
-        <div><span className="mp-feat-ic mp-feat-violet">{ICON.info}</span><div><b>You choose how much evidence</b><p>Starts at 3+ people. Choose &quot;Any&quot; to see all: 1–2 people are marked <span className="mp-thin">thin evidence</span>, and a single report gets no chart.</p></div></div>
-        <div><span className="mp-feat-ic mp-feat-green">{ICON.bars}</span><div><b>Working and problems, both shown</b><p>Grouped as working, mixed, not working or no side taken. A cheaper model with problems is never offered as an alternative.</p></div></div>
-        <div><span className="mp-feat-ic mp-feat-violet">{ICON.tag}</span><div><b>Prices are advertised</b><p>Input prices per 1M tokens, as providers publish them. No published price shows &quot;—&quot;, never $0.</p></div></div>
+      {/* HOW THE PICKER COUNTS, as plain notes (2026-11-30): the icon cards
+          were the house template the Models pages leave behind. */}
+      <section className="mx-notes" id="mp-points" aria-label="How the picker counts">
+        <p><b>Counts, not quotes.</b> We count different engineers (voices) and source posts (reports). No quotes, links or authors are shown, and research-only sources aren&apos;t counted.</p>
+        <p><b>You choose how much evidence.</b> Starts at 3+ people. Choose &quot;Any&quot; to see all: 1–2 people are marked <span className="mp-thin">thin evidence</span>, and a single report gets no chart.</p>
+        <p><b>Working and problems, both shown.</b> Grouped as working, mixed, not working or no side taken. A cheaper model with problems is never offered as an alternative.</p>
+        <p><b>Prices are advertised.</b> Input prices per 1M tokens, as providers publish them. No published price shows &quot;—&quot;, never $0.</p>
       </section>
 
       {cmpModels.length > 0 && (
@@ -1287,6 +1314,7 @@ export default function ModelPicker() {
           </button>
         </div>
       )}
+    </div>
     </div>
   )
 }

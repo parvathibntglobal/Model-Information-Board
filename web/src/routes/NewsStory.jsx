@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { newsStory } from '../api'
-import { modelPagePath, reportsPath } from '../catalog/format'
+import { modelPagePath } from '../catalog/format'
+import useModelHome from '../catalog/useModelHome'
 import { Badge } from '../components/ui'
 import { siteOf } from '../news/parts'
 import { Pic, clock, shortDate } from '../news/stories'
@@ -48,6 +49,8 @@ function Related({ title, items, sources }) {
 
 export default function NewsStory() {
   const { id } = useParams()
+  // A model's reports open on its own page since /reviews left (2026-12-01).
+  const home = useModelHome()
   const [data, setData] = useState(null)
   const [err, setErr] = useState(null)
   useHead({ ...PRIVATE.news, title: data ? `${data.story.title} | AI news` : PRIVATE.news.title })
@@ -119,7 +122,7 @@ export default function NewsStory() {
                   <div key={m.id} className="nx-split">
                     <p className="nx-split-name">{m.has_page ? <Link to={modelPagePath(m.id)}>{m.name}</Link> : m.name}</p>
                     {m.voices > 0
-                      ? <p className="nx-dim nx-small"><b>{m.voices}</b> {m.voices === 1 ? 'engineer' : 'engineers'} · {m.reports} {m.reports === 1 ? 'report' : 'reports'} · <Link to={reportsPath(m.id)}>every report →</Link></p>
+                      ? <p className="nx-dim nx-small"><b>{m.voices}</b> {m.voices === 1 ? 'engineer' : 'engineers'} · {m.reports} {m.reports === 1 ? 'report' : 'reports'} · <Link to={home(m.id)}>what it was reported on →</Link></p>
                       : <p className="nx-dim nx-small">No engineer reports on the board yet.</p>}
                   </div>
                 ))}
