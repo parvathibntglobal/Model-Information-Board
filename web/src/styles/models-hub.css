@@ -43,9 +43,12 @@
 .mh-axis{font-size:12px;fill:var(--text-2)}
 .mh-front{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:4 3}
 /* --text-3 already dims; never dimmed twice with opacity (test_ui_contrast). */
-.mh-dot{fill:var(--text-3);cursor:pointer}
+/* A 2px ring in the page colour keeps overlapping points apart; the hover is
+   the ink colour, not --info, which means a state (dataviz, 2026-12-01). */
+.mh-dot{fill:var(--text-3);stroke:var(--bg);stroke-width:2;cursor:pointer}
 .mh-dot.is-front{fill:var(--accent);opacity:1}
-.mh-dot.is-hover{fill:var(--info);opacity:1}
+.mh-dot.is-hover{fill:var(--text);opacity:1}
+.mh-hit{fill:transparent;cursor:crosshair}
 .mh-label{font-size:11px;fill:var(--text-2);paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
 /* One board's leaders: ringed on the chart, named first, listed beside it. No
    number of ours: a position shown is the board's own (2026-11-30). */

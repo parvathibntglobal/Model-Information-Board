@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { fmtCtx, fmtDate, fmtUnitUsd, fmtUsd, modelPagePath } from '../catalog/format'
 import { MODEL_TYPES, typeLabel } from '../catalog/types'
+import { roundedTop } from './nearest'
 import '../styles/models-pages.css'
 
 /**
@@ -78,14 +79,23 @@ function PerWeek({ models }) {
         })}
         {weeks.map((w, i) => {
           let y = H - B
+          // Columns are capped at 24px with the band's leftover as air; each
+          // segment above the first leaves a 2px gap over the one below, and
+          // the top one ends rounded (dataviz mark spec, 2026-12-01).
+          const cw = Math.min(24, bw - 6)
+          const cx = L + i * bw + (bw - cw) / 2
+          const segs = used.filter((t) => count[w][t])
           return (
             <g key={w}>
-              {used.map((t) => {
-                const n = count[w][t] || 0
-                if (!n) return null
+              {segs.map((t, k) => {
+                const n = count[w][t]
                 const h = (n / max) * (H - T - B)
                 y -= h
-                return <rect key={t} x={L + i * bw + 3} y={y} width={bw - 6} height={h} className={`mx-seg t-${t}`}><title>{`Week of ${fmtDate(w)}: ${n} ${typeLabel(t)}`}</title></rect>
+                const hh = Math.max(0, h - (k > 0 ? 2 : 0))
+                const tip = <title>{`Week of ${fmtDate(w)}: ${n} ${typeLabel(t)}`}</title>
+                return k === segs.length - 1
+                  ? <path key={t} d={roundedTop(cx, y, cw, hh)} className={`mx-seg t-${t}`}>{tip}</path>
+                  : <rect key={t} x={cx} y={y} width={cw} height={hh} className={`mx-seg t-${t}`}>{tip}</rect>
               })}
               {i % 2 === weeks.length % 2 && <text x={L + i * bw + bw / 2} y={H - B + 14} textAnchor="middle" className="mx-tick">{new Date(`${w}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</text>}
               <text x={L + i * bw + bw / 2} y={H - B - (totals[i] / max) * (H - T - B) - 4} textAnchor="middle" className="mx-tick">{totals[i] || ''}</text>

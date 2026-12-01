@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { nearestPoint } from '../models/nearest'
 import { approvedUpdates, assistantsPage, benchmarkAxes, fmtPrice, fmtTokens, modelCatalog, modelPath, modelsHubJobs } from '../api'
 import { modelPagePath } from '../catalog/format'
 import { comparePath } from '../compare/path'
@@ -176,6 +177,7 @@ function Scatter({ axes, catalog, minValues }) {
   const [boardPick, setBoardPick] = useState(null)
   const [hover, setHover] = useState(null)
   const navigate = useNavigate()
+  const svgRef = useRef(null)
   const axis = usable.find((a) => a.key === key) || usable[0]
   const byId = useMemo(() => new Map((catalog?.models || []).map((m) => [m.id, m])), [catalog])
   if (!axis) return <p className="nx-dim">Not enough benchmark values to plot yet.</p>
@@ -240,16 +242,21 @@ function Scatter({ axes, catalog, minValues }) {
       </div>
       <div className="mh-scatter-grid">
         <div className="mh-scatter-plot">
-          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${axis.label} on ${board.label} against output price per million tokens`}>
+          <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${axis.label} on ${board.label} against output price per million tokens`}
+               onMouseLeave={leave}>
             {ticksY.map((y) => <g key={`y${y}`}><line x1={L} x2={W - R} y1={sy(y)} y2={sy(y)} className="mh-grid" /><text x={L - 8} y={sy(y) + 4} className="mh-tick" textAnchor="end">{y}</text></g>)}
             {ticksX.map((x) => <g key={`x${x}`}><line x1={sx(x)} x2={sx(x)} y1={T} y2={H - B} className="mh-grid" /><text x={sx(x)} y={H - B + 16} className="mh-tick" textAnchor="middle">{fmtPrice(x)}</text></g>)}
             <text x={(L + W - R) / 2} y={H - 6} className="mh-axis" textAnchor="middle">Output price, USD per 1M tokens (log scale) · cheaper to the left</text>
             <text x={14} y={(T + H - B) / 2} className="mh-axis" textAnchor="middle" transform={`rotate(-90 14 ${(T + H - B) / 2})`}>{axis.label} ({axis.better === 'lower' ? 'lower' : 'higher'} is better)</text>
+            {/* Nearest point within reach, under the dots (dataviz: no pinpoint targets). */}
+            <rect className="mh-hit" x={L} y={T} width={W - L - R} height={H - T - B}
+                  onMouseMove={(e) => setHover(nearestPoint(e, svgRef.current, W, H, pts, sx, sy))}
+                  onClick={() => hover && navigate(modelPagePath(hover.v.id))} />
             <polyline className="mh-front" points={front.map((p) => `${sx(p.x)},${sy(p.y)}`).join(' ')} />
             {pts.map((p) => (
               <circle key={p.v.id} cx={sx(p.x)} cy={sy(p.y)} r={onFront.has(p.v.id) || topIds.has(p.v.id) ? 5.5 : 4}
                       className={`mh-dot${onFront.has(p.v.id) ? ' is-front' : ''}${topIds.has(p.v.id) ? ' is-top' : ''}${hover?.v.id === p.v.id ? ' is-hover' : ''}`}
-                      onMouseEnter={enter(p)} onMouseLeave={leave} onClick={() => navigate(modelPagePath(p.v.id))}>
+                      onMouseEnter={enter(p)} onClick={() => navigate(modelPagePath(p.v.id))}>
                 <title>{`${nameOf(p.m)}: ${p.v.display} on ${axis.label} (${p.v.source_label}), ${fmtPrice(p.x)} per 1M output tokens`}</title>
               </circle>
             ))}

@@ -82,6 +82,17 @@
 
   --maxw: 1240px;
   --ease: cubic-bezier(.22,.61,.36,1);
+
+  /* CHART SERIES (2026-12-01): identity colours for charts, in FIXED ORDER -
+     slot n always means the n-th series, never a rank. Not the state colours
+     (--pass/--warn/--fail/--info mean good/bad) and not the model-type pill
+     colours (--ty-*, tuned as text: as chart fills they failed the dataviz
+     validator in both themes on 2026-12-01). These are the dataviz skill's
+     reference categorical steps, validated on this theme's --surface #18181B:
+     slots 1-7 pass every check on adjacent pairs (stacked bars), and slots 1-3
+     pass on all pairs (a chart with three series in any arrangement). */
+  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+  --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef;
   color-scheme: dark;
 }
 
@@ -131,6 +142,13 @@
      to read on white. Each of these is 4.7:1 or more on every light surface. */
   --ty-text: #2F5FD0; --ty-image: #A14716; --ty-video: #A23B92; --ty-speech: #1A6E50;
   --ty-audio: #7A5D00; --ty-transcription: #1F6E9A; --ty-decisions: #6B46C1;
+
+  /* Chart series, light steps (see the dark block): validated on --surface
+     #FFFFFF, 2026-12-01. Slots 2-5 are under 3:1 on white, so a chart using
+     them must carry its values as visible labels or a table - which every
+     chart on the Models pages does. */
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+  --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2;
 
   color-scheme: light;
 }

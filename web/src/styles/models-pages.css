@@ -39,27 +39,41 @@
 .mx-grid{stroke:var(--border-soft);stroke-width:1}
 .mx-tick{font-size:10px;fill:var(--text-3);font-family:var(--font-mono)}
 .mx-axis{font-size:11px;fill:var(--text-2)}
-.mx-dot{fill:var(--accent);fill-opacity:.55;stroke:var(--bg);stroke-width:1;cursor:pointer}
+/* Dots carry a 2px ring in the colour of the card they sit on, so overlapping points stay apart (dataviz mark spec, 2026-12-01). */
+.mx-dot{fill:var(--accent);fill-opacity:.55;stroke:var(--surface);stroke-width:2;cursor:pointer}
+.mx-hit{fill:transparent;cursor:crosshair}
 .mx-dot.is-hover{fill-opacity:1}
 /* ONE GRID FOR ALL ROWS (2026-11-30): with a grid per row, a shorter value label ("95" beside "95.4") left that row a longer track, so a bar read longer than its figure. Rows are display:contents, so every track has one width. */
 .mx-bars{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr) auto;align-items:center;gap:5px 8px;font-size:var(--fs-sm)}
 .mx-bars li{display:contents}
 .mx-bar-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
-.mx-bar-track{position:relative;height:14px;background:var(--surface-2);border-radius:var(--r-sm);overflow:hidden}
-.mx-bar{position:absolute;left:0;top:0;bottom:0;border-radius:var(--r-sm)}
+.mx-bar-track{position:relative;height:14px;background:var(--surface-2);border-radius:0 4px 4px 0;overflow:hidden}
+/* A bar grows from a square baseline to a 4px rounded data end (dataviz mark spec, 2026-12-01). */
+.mx-bar{position:absolute;left:0;top:0;bottom:0;border-radius:0 4px 4px 0}
 .mx-bar.is-out{background:var(--accent);opacity:.8}
 .mx-bar.is-in{background:var(--border-strong);top:4px;bottom:4px}
 .mx-bar-val{font-size:var(--fs-xs);white-space:nowrap}
 .mx-key{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px}
 .mx-key.is-out{background:var(--accent)}
 .mx-key.is-in{background:var(--border-strong)}
-/* Stacked by output type: each .t-<type> (app.css) sets --ty; "other" is ours. */
-.mx-seg.t-other{--ty:var(--text-3)}
-rect.mx-seg{fill:var(--ty)}
+/* Stacked by output type. The type pills' own colours (--ty-*) are tuned as
+   text and FAILED the dataviz validator as chart fills in both themes
+   (2026-12-01: speech/audio and decisions/transcription too close, the dark
+   set too pale), so the chart takes the series slots in type order - the one
+   order that passes in both themes. The pills elsewhere keep --ty-*. */
+.mx .mx-seg.t-text{--ty:var(--series-1)}
+.mx .mx-seg.t-image{--ty:var(--series-2)}
+.mx .mx-seg.t-video{--ty:var(--series-3)}
+.mx .mx-seg.t-speech{--ty:var(--series-4)}
+.mx .mx-seg.t-audio{--ty:var(--series-5)}
+.mx .mx-seg.t-transcription{--ty:var(--series-6)}
+.mx .mx-seg.t-decisions{--ty:var(--series-7)}
+.mx .mx-seg.t-other{--ty:var(--text-3)}
+rect.mx-seg,path.mx-seg{fill:var(--ty)}
 i.mx-seg{background:var(--ty)}
 .mx-legend{display:flex;flex-wrap:wrap;gap:4px 12px}
 /* How reports read (reviews): one stacked bar of the four phrase classes. */
-.mx-stack{position:absolute;left:0;top:0;bottom:0;display:flex;gap:1px;border-radius:var(--r-sm);overflow:hidden}
+.mx-stack{position:absolute;left:0;top:0;bottom:0;display:flex;gap:2px;border-radius:0 4px 4px 0;overflow:hidden}
 .mx-read.r-working{--rd:var(--pass)}
 .mx-read.r-mixed{--rd:var(--warn)}
 .mx-read.r-problems{--rd:var(--fail)}
@@ -106,8 +120,11 @@ a.mx-chip{text-decoration:none}
 .mx-notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--s3) var(--s4);padding-top:var(--s4);border-top:1px solid var(--border)}
 .mx-notes p{margin:0;font-size:var(--fs-sm);color:var(--text-2);line-height:1.55}
 .mx-notes b{color:var(--text)}
-/* Compare: one colour per model, from theme-aware tokens; and the bar groups. */
-.mx{--mx-s1:var(--info);--mx-s2:var(--warn);--mx-s3:var(--ty-video)}
+/* Compare: one colour per model, in the order the models were picked. Was
+   --info/--warn/--ty-video: two of those mean something else (a state, a type)
+   and the dark steps failed the dataviz validator (2026-12-01). Series slots
+   1-3 pass on all pairs in both themes; each bar also names its model. */
+.mx{--mx-s1:var(--series-1);--mx-s2:var(--series-2);--mx-s3:var(--series-3)}
 .mx-bar.mx-s1{background:var(--mx-s1)}
 .mx-bar.mx-s2{background:var(--mx-s2)}
 .mx-bar.mx-s3{background:var(--mx-s3)}

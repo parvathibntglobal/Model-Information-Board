@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { nearestPoint } from '../models/nearest'
 import { modelCatalog, fmtPrice, fmtTokens } from '../api'
 import { Notice } from '../components/ui'
 import { IconAlert, IconSearch } from '../components/Icons'
@@ -76,12 +77,14 @@ function Chips({ label, all, on, setOn, show = (x) => x }) {
 function PriceContext({ rows }) {
   const navigate = useNavigate()
   const [hover, setHover] = useState(null)
+  const svgRef = useRef(null)
   const pts = rows.filter(({ m }) => m.price_out > 0 && m.advertised_context > 0)
     .map(({ m }) => ({ m, x: m.price_out, y: m.advertised_context }))
   const free = rows.filter(({ m }) => m.price_out === 0).length
   const unknown = rows.length - pts.length - free
   if (pts.length < 2) return <p className="mx-empty">Too few priced models with a published context to plot.</p>
-  const W = 560, H = 300, L = 54, R = 12, T = 12, B = 40
+  // R leaves room for the last price tick ("$1000"), which a 12-unit margin cut off.
+  const W = 560, H = 300, L = 54, R = 28, T = 12, B = 40
   const lx = pts.map((p) => Math.log10(p.x)), ly = pts.map((p) => Math.log10(p.y))
   const x0 = Math.floor(Math.min(...lx)), x1 = Math.ceil(Math.max(...lx))
   const y0 = Math.floor(Math.min(...ly)), y1 = Math.ceil(Math.max(...ly))
@@ -98,15 +101,19 @@ function PriceContext({ rows }) {
           {pts.length} plotted{free ? ` · ${free} free, not on a log scale` : ''}{unknown ? ` · ${unknown} with no per-token price or no published context, not plotted` : ''}
         </span>
       </h2>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Output price per million tokens against context window, log scales">
+      <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Output price per million tokens against context window, log scales"
+           onMouseLeave={() => setHover(null)}>
         {ty.map((y) => <g key={`y${y}`}><line x1={L} x2={W - R} y1={sy(y)} y2={sy(y)} className="mx-grid" /><text x={L - 6} y={sy(y) + 4} textAnchor="end" className="mx-tick">{fmtTokens(y)}</text></g>)}
         {tx.map((x) => <g key={`x${x}`}><line x1={sx(x)} x2={sx(x)} y1={T} y2={H - B} className="mx-grid" /><text x={sx(x)} y={H - B + 15} textAnchor="middle" className="mx-tick">{fmtPrice(x)}</text></g>)}
         <text x={(L + W - R) / 2} y={H - 4} textAnchor="middle" className="mx-axis">Output price per 1M tokens (log) · cheaper to the left</text>
         <text x={12} y={(T + H - B) / 2} textAnchor="middle" className="mx-axis" transform={`rotate(-90 12 ${(T + H - B) / 2})`}>Context window (log)</text>
+        <rect className="mx-hit" x={L} y={T} width={W - L - R} height={H - T - B}
+              onMouseMove={(e) => setHover(nearestPoint(e, svgRef.current, W, H, pts, sx, sy))}
+              onClick={() => hover && navigate(modelPagePath(hover.m.canonical_id))} />
         {pts.map((p) => (
           <circle key={p.m.model_version_id} cx={sx(p.x)} cy={sy(p.y)} r={hover === p ? 6 : 4}
                   className={`mx-dot${hover === p ? ' is-hover' : ''}`}
-                  onMouseEnter={() => setHover(p)} onMouseLeave={() => setHover(null)}
+                  onMouseEnter={() => setHover(p)}
                   onClick={() => navigate(modelPagePath(p.m.canonical_id))}>
             <title>{`${nameOf(p.m)}: ${fmtPrice(p.x)} per 1M output tokens, ${fmtTokens(p.y)} context`}</title>
           </circle>
@@ -115,7 +122,7 @@ function PriceContext({ rows }) {
       <p className="mx-chart-foot">
         {hover
           ? <><b>{nameOf(hover.m)}</b> · {hover.m.provider} · {fmtPrice(hover.x)} out / 1M · {fmtTokens(hover.y)} context</>
-          : 'Up and to the left: more context for less. Hover a point for the model; click to open it.'}
+          : 'Up and to the left: more context for less. Point near a dot for the model; click to open it. Every model is also in the table below.'}
       </p>
     </section>
   )
