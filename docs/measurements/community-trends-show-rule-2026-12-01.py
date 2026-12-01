@@ -8,11 +8,13 @@ Code labels are joined from the shared DB (read-only) by id, at their CURRENT st
 import os
 import sys
 from collections import Counter, defaultdict
+from pathlib import Path
 
-sys.path.insert(0, r"C:\Users\anooj\mib-community-trends")
+REPO = Path(__file__).resolve().parents[2]  # the checkout this file sits in
+sys.path.insert(0, str(REPO))
 from dotenv import load_dotenv
 
-load_dotenv(r"C:\Users\anooj\Model-Information-Board\.env")
+load_dotenv(REPO / ".env")  # reads RAILWAY_DATABASE_URL, read-only below
 import openpyxl
 import psycopg
 

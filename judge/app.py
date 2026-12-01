@@ -4631,7 +4631,7 @@ def ai_watch_posts_page(
 
 
 def _trends_state() -> dict:
-    """Community trends's one count (judge/community_trends.py `compute`), kept like
+    """The community trends page's one count (judge/community_trends.py `compute`), kept like
     the AI Watch pages (judge/industry_ai/cache.py). INTERNAL: it holds post ids and
     titles, so no route returns it; each route below builds its public answer from it."""
     from judge import community_trends

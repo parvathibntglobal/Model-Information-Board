@@ -1,9 +1,15 @@
-# Community trends's show rule, measured (2026-12-01)
+# The community trends page's show rule, measured (2026-12-01)
 
 *Labelled by anooj on 2026-12-01; measured the same day on feat/community-trends.
 Script: `community-trends-show-rule-2026-12-01.py`; output beside it (`.out.txt`).
 Counts only. The pools carry Reddit and X text and stay private in
 `~/.claude/mib-collection/`; only this summary is in the repo.*
+
+*The person's labels are fixed; the CODE's labels (type, flags) are read from the
+shared database when the script runs. The figures here are the recorded run of
+2026-12-01, about 13:00 IST. A re-run the same afternoon, after a relabel, read
+one hidden post without its `low_engagement` flag (77 -> 78 hidden only by type,
+97 -> 96 flagged); every rate below was unchanged to the whole percent.*
 
 ## What was measured
 
