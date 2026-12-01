@@ -120,3 +120,13 @@ def clear() -> None:
     """Forget every kept answer (tests; and after a write, if one ever runs here)."""
     with _lock:
         _entries.clear()
+
+
+def forget(prefix: Hashable) -> None:
+    """Forget the kept answers whose key starts with `prefix`, after a write that
+    changes them - the AI in industries blogs, when a story is approved, rejected or
+    moved back (2026-12-01). The other pages kept here are left alone: recounting
+    them takes seconds, and nothing they show has changed."""
+    with _lock:
+        for key in [k for k in _entries if isinstance(k, tuple) and k[:1] == (prefix,)]:
+            del _entries[key]

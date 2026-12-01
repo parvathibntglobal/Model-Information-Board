@@ -4455,6 +4455,16 @@ def admin_news_report_picture(pid: str):
 
 _NO_STORIES_TABLE = "The stories' table is not in this database yet."
 
+# KEPT (2026-12-01, Parvathi: "add cache for pages"). The public reads below are
+# kept in the page cache the AI in industries pages use (judge/industry_ai/cache.py:
+# fresh for 10 minutes, then sent at once while one background refresh replaces
+# it), under keys starting "industry-blogs". A decision in Admin forgets them, so
+# an approved story shows on the next load. A story stored or changed by
+# scripts/industry_blogs.py runs in another process and cannot clear this one's
+# cache: it shows within the cache's 10 minutes. An error (an unknown industry, no
+# such story) and an answer with a `reason` (no table yet) are never kept.
+_BLOGS_KEY = "industry-blogs"
+
 
 @app.get("/industry-blogs")
 def industry_blogs_index() -> dict:
@@ -4464,12 +4474,16 @@ def industry_blogs_index() -> dict:
     import psycopg
 
     from judge import industry_blogs
+    from judge.industry_ai import cache
 
-    try:
-        with _conn() as conn:
-            return {**industry_blogs.index(conn), "reason": None}
-    except psycopg.errors.UndefinedTable:
-        return {"domains": [], "reason": _NO_STORIES_TABLE}
+    def build() -> dict:
+        try:
+            with _conn() as conn:
+                return {**industry_blogs.index(conn), "reason": None}
+        except psycopg.errors.UndefinedTable:
+            return {"domains": [], "reason": _NO_STORIES_TABLE}
+
+    return cache.cached((_BLOGS_KEY,), build)
 
 
 @app.get("/industry-blogs/{key}")
@@ -4478,15 +4492,19 @@ def industry_blogs_domain(key: str) -> dict:
     import psycopg
 
     from judge import industry_blogs
+    from judge.industry_ai import cache
 
-    try:
-        with _conn() as conn:
-            got = industry_blogs.domain_view(conn, key)
-    except psycopg.errors.UndefinedTable:
-        return {"domain": None, "posts": [], "reason": _NO_STORIES_TABLE}
-    if got is None:
-        raise HTTPException(status_code=404, detail="no such industry")
-    return {**got, "reason": None}
+    def build() -> dict:
+        try:
+            with _conn() as conn:
+                got = industry_blogs.domain_view(conn, key)
+        except psycopg.errors.UndefinedTable:
+            return {"domain": None, "posts": [], "reason": _NO_STORIES_TABLE}
+        if got is None:
+            raise HTTPException(status_code=404, detail="no such industry")
+        return {**got, "reason": None}
+
+    return cache.cached((_BLOGS_KEY, key), build)
 
 
 def _industry_story(key: str, slug: str, *, include_drafts: bool) -> dict:
@@ -4510,11 +4528,17 @@ def _industry_story(key: str, slug: str, *, include_drafts: bool) -> dict:
 
 @app.get("/industry-blogs/{key}/{slug}")
 def industry_blogs_story(key: str, slug: str) -> dict:
-    """One approved story with its keep-reading cards."""
-    return _industry_story(key, slug, include_drafts=False)
+    """One approved story with its keep-reading cards. Kept (above); Admin's
+    preview, `/admin/industry-blogs/{key}/{slug}`, is never kept."""
+    from judge.industry_ai import cache
+
+    return cache.cached(
+        (_BLOGS_KEY, key, slug), lambda: _industry_story(key, slug, include_drafts=False)
+    )
 
 
 @app.get("/admin/industry-blogs")
+@admin_cache.kept("industry-blogs", fresh=60, max_age=600)
 def admin_industry_blogs() -> dict:
     """Admin -> AI in industries blogs: every stored story with its state. Signed in."""
     import psycopg
@@ -4544,12 +4568,17 @@ class _DecideIndustryBlog(BaseModel):
 def admin_industry_blog_decide(slug: str, body: _DecideIndustryBlog) -> dict:
     """Approve, reject or move back a stored story. Signed in; who decided is required."""
     from judge import industry_blogs
+    from judge.industry_ai import cache
 
     try:
         with _conn() as conn:
-            return industry_blogs.decide(conn, slug, body.decision, by=body.by, note=body.note)
+            got = industry_blogs.decide(conn, slug, body.decision, by=body.by, note=body.note)
     except industry_blogs.DecisionRefused as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    # The public pages change with a decision: forget them (the Admin list is
+    # cleared by the write middleware, as every Admin section is).
+    cache.forget(_BLOGS_KEY)
+    return got
 
 
 @app.get("/news-stories/{key}")
@@ -4641,6 +4670,11 @@ def _warm_industry_ai() -> None:
                 ai_watch_posts_page(scope=scope)
             # The public community trends (2026-12-01): one count serves every view.
             _trends_state()
+            # Blogs -> AI in industries (2026-12-01): the index and each industry
+            # that has a story (its stories are worked out when first read).
+            for d in industry_blogs_index().get("domains", []):
+                if d.get("stories"):
+                    industry_blogs_domain(d["key"])
         except Exception:  # noqa: BLE001 - warming is a courtesy; the page works it out on demand
             log.exception("industry-ai: warming the page cache failed")
 

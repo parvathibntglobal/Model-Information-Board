@@ -133,3 +133,16 @@ def test_an_over_age_view_is_recounted_once_however_many_visitors_wait(monkeypat
     t.join(5)
     assert others == [1, 1, 1], "the old answer while the recount runs"
     assert first[0]["v"] == 2 and calls == [1], "one recount, its answer kept"
+
+
+def test_forget_drops_only_the_views_under_its_prefix():
+    """A decision on an AI in industries blog forgets the blog pages (2026-12-01),
+    and only those: the other pages kept here take seconds to recount."""
+    cache.cached(("industry-blogs",), lambda: {"v": 1})
+    cache.cached(("industry-blogs", "retail"), lambda: {"v": 1})
+    cache.cached(("industry-blogs", "retail", "a-story"), lambda: {"v": 1})
+    cache.cached(("summary",), lambda: {"v": 1})
+    cache.forget("industry-blogs")
+    assert cache.cached(("industry-blogs", "retail"), lambda: {"v": 2})["v"] == 2
+    assert cache.cached(("industry-blogs", "retail", "a-story"), lambda: {"v": 2})["v"] == 2
+    assert cache.cached(("summary",), lambda: {"v": 2})["v"] == 1, "another page stays kept"

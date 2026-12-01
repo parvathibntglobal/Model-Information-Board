@@ -20,9 +20,13 @@ import '../styles/industry-blogs.css'
  * preview adds `?preview=1`, which reads the story in any state with the
  * sign-in token.
  *
- * THE PAPER DESIGN (Parvathi, 2026-12-01): two typefaces, Cabinet Grotesk for
- * display and Switzer for text; a cream paper, ink and forest-green palette; soft
- * cards and deep shadows; a long-read story page with a side rail. BOTH THEMES:
+ * THE DEMO'S DESIGN (Parvathi, 2026-12-01: "look the same as in the demo",
+ * healthcare-life-sciences-blogs-demo-kite.html): an industry page is the demo's
+ * magazine - masthead, labelled sections, a lead story, three top stories, the
+ * big question on a dark panel, the rest in a grid; a story is the demo's long
+ * read - a centred head in one of six styles, the cover, the contents box, the
+ * story and a share box, then three related stories. Cabinet Grotesk for
+ * display, Switzer for text, cream paper, ink and forest green. BOTH THEMES:
  * the board's light / dark switch picks the paper palette or a dark one built
  * from the board's own dark tokens. Styles: styles/industry-blogs.css, all
  * under `.ib` so nothing leaks into the rest of the board.
@@ -65,8 +69,8 @@ function useLoad(fn, deps) {
 }
 
 function Status({ state, what }) {
-  if (state.loading) return <div className="ib-wrap ib-status">Loading {what}…</div>
-  if (state.error) return <div className="ib-wrap ib-status ib-status-err">{what[0].toUpperCase() + what.slice(1)} could not be loaded: {state.error.message}</div>
+  if (state.loading) return <div className="ib-status">Loading {what}…</div>
+  if (state.error) return <div className="ib-status ib-status-err">{what[0].toUpperCase() + what.slice(1)} could not be loaded: {state.error.message}</div>
   return null
 }
 
@@ -80,13 +84,20 @@ export default function IndustryBlogs({ rest }) {
   return <div className="ib">{page}</div>
 }
 
-/** A section head: a large title on the left, a line of explanation on the right. */
-function SecHead({ title, note }) {
+/** A section label, as in the demo: a green diamond, the label, a hairline to the edge. */
+function SecLabel({ children, light = false }) {
+  return <div className={`ib-sec-label${light ? ' ib-sec-label-light' : ''}`}>{children}</div>
+}
+
+/** The demo's masthead: a line of where you are and the edition, the title, a tag line. */
+function Mast({ crumbs, edition, title, tail, tag, children }) {
   return (
-    <div className="ib-sechead">
-      <div><h2>{title}</h2></div>
-      {note && <p className="ib-sechead-note">{note}</p>}
-    </div>
+    <header className="ib-mast">
+      <div className="ib-mast-top"><span>{crumbs}</span>{edition && <span>{edition}</span>}</div>
+      <h1 className="ib-mast-title"><em>AI</em> {title}{tail && <span>{tail}</span>}</h1>
+      {tag && <p className="ib-mast-tag">{tag}</p>}
+      {children}
+    </header>
   )
 }
 
@@ -100,24 +111,19 @@ function Hub() {
     return [['Industries', ds.filter((d) => d.kind !== 'function')], ['Roles', ds.filter((d) => d.kind === 'function')]]
   }, [state.data])
   const total = (state.data?.domains || []).reduce((s, d) => s + d.stories, 0)
+  const live = state.data && !state.data.reason
   return (
-    <>
-      <header className="ib-wrap ib-mast">
-        <p className="ib-eyebrow"><Link to="/blogs">Blogs</Link> <span aria-hidden="true">/</span> AI in industries</p>
-        <h1 className="ib-mast-title"><em>AI</em> in industries</h1>
-        <p className="ib-lead">Stories on how AI is changing real work, one industry at a time, written from what the people in each industry report.</p>
-        {state.data && !state.data.reason && (
-          <p className="ib-mast-meta">{n(total)} {total === 1 ? 'story' : 'stories'} across {n(state.data.domains.filter((d) => d.stories).length)} industries so far</p>
-        )}
-      </header>
+    <div className="ib-wrap ib-mag">
+      <Mast
+        crumbs={<>Model Information Board · <Link to="/blogs">Blogs</Link> · AI in industries</>}
+        edition={live ? `${n(total)} ${total === 1 ? 'story' : 'stories'} across ${n(state.data.domains.filter((d) => d.stories).length)} industries` : ''}
+        title="in industries"
+        tag="Stories on how AI is changing real work, one industry at a time, written from what the people in each industry report." />
       <Status state={state} what="the industries" />
-      {state.data?.reason && <div className="ib-wrap ib-status">{state.data.reason}</div>}
-      {state.data && !state.data.reason && groups.map(([label, ds], i) => ds.length > 0 && (
-        <section key={label} className="ib-wrap ib-sec">
-          <SecHead title={label}
-            note={label === 'Roles'
-              ? 'Stories on AI in a kind of work that runs across industries, such as marketing or support.'
-              : 'Each industry gets its own front page once its first story is approved.'} />
+      {state.data?.reason && <div className="ib-status">{state.data.reason}</div>}
+      {live && groups.map(([label, ds]) => ds.length > 0 && (
+        <section key={label} className="ib-sec">
+          <SecLabel>{label}</SecLabel>
           <div className="ib-domains">
             {ds.map((d) => (
               <Link key={d.key} to={to(d.key)} className={`ib-domain${d.stories ? '' : ' ib-domain-empty'}`}>
@@ -129,11 +135,11 @@ function Hub() {
           </div>
         </section>
       ))}
-    </>
+    </div>
   )
 }
 
-/* ── one industry: a magazine page ────────────────────────────────────── */
+/* ── one industry: the demo's magazine ────────────────────────────────── */
 
 function StoryCard({ p, variant = 'card' }) {
   const href = to(p.domain, p.slug)
@@ -143,10 +149,11 @@ function StoryCard({ p, variant = 'card' }) {
       <div className="ib-card-body">
         <span className="ib-kind">{p.kind}</span>
         <p className="ib-card-hook">{p.hook}</p>
-        <h3 className="ib-card-title"><Link to={href}>{p.title} <em>{p.accent}</em></Link></h3>
-        {variant !== 'small' && <p className="ib-card-dek">{p.dek}</p>}
+        <h3 className="ib-card-title"><Link to={href}>{p.title} {p.accent}</Link></h3>
+        <p className="ib-card-dek">{p.dek}</p>
         <p className="ib-meta">
-          <span className="ib-chip">From {n(p.sources)} {p.sources === 1 ? 'source' : 'sources'}</span>
+          <span>Industry Desk</span>
+          <span className="ib-chip">From {n(p.sources)} {p.sources === 1 ? 'post' : 'posts'}</span>
           <span>{p.read_minutes} min read</span>
         </p>
       </div>
@@ -164,11 +171,12 @@ function Industry({ domainKey }) {
   const name = state.data?.domain?.name
   const tabs = KIND_TABS.filter(([k]) => posts.some((p) => p.kind === k))
   const shown = kind ? posts.filter((p) => p.kind === kind) : posts
-  // A BLOG INDEX, NOT A FRONT PAGE (Parvathi, 2026-12-01; torn bands and
-  // illustrations belong to a front page): the first story leads, a story
-  // that weighs two sides is the big question, the next three are the top
-  // stories, the rest follow, in each story's
-  // `position` in its industry's edition (the server sends them in that order).
+  // The newest story's date is the edition's, as the demo's masthead shows it.
+  const latest = posts.reduce((d, p) => (p.written_on > d ? p.written_on : d), '')
+  // The demo's order: the first story leads, three top stories follow, a story
+  // that weighs two sides is the big question on the dark panel, and the rest
+  // fill the grid, each in its `position` in the industry's edition (the server
+  // sends them in that order). A format tab shows that format's stories alone.
   let lead = null, band = null, top = [], more = []
   if (!kind && posts.length) {
     lead = posts[0]
@@ -179,53 +187,41 @@ function Industry({ domainKey }) {
     more = others.slice(3)
   }
   return (
-    <>
-      <header className="ib-wrap ib-mast">
-        <p className="ib-eyebrow">
-          <Link to="/blogs">Blogs</Link> <span aria-hidden="true">/</span> <Link to={BASE}>AI in industries</Link>
-          {name && <> <span aria-hidden="true">/</span> {name}</>}
-        </p>
-        <h1 className="ib-mast-title"><em>AI</em> {name || ''} <span className="ib-mast-tail">Industry</span></h1>
-        {name && <p className="ib-lead">Reporting on how AI is changing {name.toLowerCase()}, written for the people who work in it.</p>}
+    <div className="ib-wrap ib-mag">
+      <Mast
+        crumbs={<>Model Information Board · <Link to="/blogs">Blogs</Link> · <Link to={BASE}>AI in industries</Link>{name && <> · {name}</>}</>}
+        edition={latest ? `Edition of ${longDate(latest)} · ${n(posts.length)} ${posts.length === 1 ? 'story' : 'stories'}` : ''}
+        title={name || ''} tail={name ? 'Industry' : ''}
+        tag={name ? `Reporting on how AI is changing ${name.toLowerCase()}, written for the people who work in it.` : ''}>
         {tabs.length > 1 && (
-          <nav className="ib-utabs" aria-label="Story formats">
-            <button type="button" className={kind ? '' : 'on'} onClick={() => setKind('')}>All stories <span>{n(posts.length)}</span></button>
+          <nav className="ib-tabs" aria-label="Story formats">
+            <button type="button" className={kind ? '' : 'on'} onClick={() => setKind('')}>All stories</button>
             {tabs.map(([k, label]) => (
-              <button key={k} type="button" className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>
-                {label} <span>{n(posts.filter((p) => p.kind === k).length)}</span>
-              </button>
+              <button key={k} type="button" className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{label}</button>
             ))}
           </nav>
         )}
-      </header>
+      </Mast>
       <Status state={state} what="the stories" />
-      {state.data?.reason && <div className="ib-wrap ib-status">{state.data.reason}</div>}
+      {state.data?.reason && <div className="ib-status">{state.data.reason}</div>}
       {state.data && !state.data.reason && posts.length === 0 && (
-        <div className="ib-wrap ib-empty">
+        <div className="ib-empty">
           <h2>No stories on {name} yet.</h2>
           <p>Stories are written from the posts the board collects for this industry, and each one is approved by a person before it appears here.</p>
           <Link className="ib-btn" to={BASE}>See every industry</Link>
         </div>
       )}
-      {lead && <section className="ib-wrap ib-sec"><p className="ib-label">Lead story</p><StoryCard p={lead} variant="lead" /></section>}
-      {top.length > 0 && (
-        <section className="ib-wrap ib-sec"><SecHead title="Top stories" note="Three more stories from this desk, after the lead." /><div className="ib-row3">{top.map((p) => <StoryCard key={p.slug} p={p} />)}</div></section>
-      )}
-      {band && (
-        <section className="ib-wrap ib-sec"><SecHead title="The big question" note="The story on this desk that weighs both sides." /><StoryCard p={band} variant="wide" /></section>
-      )}
-      {more.length > 0 && (
-        <section className="ib-wrap ib-sec"><SecHead title="More from the desk" note="Every other story on this industry, in the order the desk placed them." /><div className="ib-grid">{more.map((p) => <StoryCard key={p.slug} p={p} />)}</div></section>
-      )}
-      {kind && (
-        <section className="ib-wrap ib-sec"><div className="ib-grid">{shown.map((p) => <StoryCard key={p.slug} p={p} />)}</div></section>
-      )}
+      {lead && <section className="ib-sec"><SecLabel>Lead story</SecLabel><StoryCard p={lead} variant="lead" /></section>}
+      {top.length > 0 && <section className="ib-sec"><SecLabel>Top stories</SecLabel><div className="ib-row3">{top.map((p) => <StoryCard key={p.slug} p={p} />)}</div></section>}
+      {band && <section className="ib-sec ib-band"><SecLabel light>The big question</SecLabel><StoryCard p={band} variant="wide" /></section>}
+      {more.length > 0 && <section className="ib-sec"><SecLabel>More from the desk</SecLabel><div className="ib-grid">{more.map((p) => <StoryCard key={p.slug} p={p} />)}</div></section>}
+      {kind && <section className="ib-sec"><div className="ib-grid">{shown.map((p) => <StoryCard key={p.slug} p={p} />)}</div></section>}
       {posts.length > 0 && (
-        <div className="ib-wrap ib-note">
-          <b>How these stories are made.</b> Each one is written from public posts the board collected on AI in {name ? name.toLowerCase() : 'this industry'}, in our own words, with its sources at the end. Posts from X and Reddit appear as the platforms’ own embeds. A person approves every story before it is shown here.
+        <div className="ib-note">
+          <b>How these stories are made.</b> Each one is written from public posts the board collected on AI in {name ? name.toLowerCase() : 'this industry'}, in our own words, with its sources at the end. Posts from X and Reddit appear as the platforms’ own embeds. Nothing here is advice. A person approves every story before it is shown here.
         </div>
       )}
-    </>
+    </div>
   )
 }
 
@@ -287,6 +283,8 @@ function Story({ domain, slug }) {
   const progress = useReadingProgress()
   const ids = useMemo(() => (post?.toc || []).map((t) => t.id), [post])
   const active = useActiveSection(ids, body)
+  const [copied, setCopied] = useState(false)
+  useEffect(() => setCopied(false), [domain, slug])
 
   // X AND REDDIT AS THE BOARD'S BLOG POSTS SHOW THEM: each placeholder becomes
   // the board's own embed block (board/views.js embedBlock) - the platform's
@@ -323,36 +321,43 @@ function Story({ domain, slug }) {
     if (href.startsWith('/')) { e.preventDefault(); navigate(href) }
   }
   const dname = state.data.domain?.name || post.domain
+  // The demo's share box links the page as readers see it, never Admin's preview.
+  const pageUrl = typeof window === 'undefined' ? '' : `${window.location.origin}${to(post.domain, post.slug)}`
+  const copy = () => {
+    navigator.clipboard?.writeText(pageUrl).then(() => setCopied(true), () => {})
+  }
   return (
     <>
       <div className="ib-progress" style={{ transform: `scaleX(${progress})` }} aria-hidden="true" />
       {preview && (
         <div className="ib-preview">Preview from Admin · this story is <b>{state.data.status}</b>{state.data.status !== 'approved' ? ' and not shown to readers' : ''}.</div>
       )}
-      <header className={`ib-wrap ib-head ib-head-${post.style}`} data-mark={post.mark || ''}>
-        <p className="ib-eyebrow">
-          <Link to="/blogs">Blogs</Link> <span aria-hidden="true">/</span> <Link to={BASE}>AI in industries</Link>{' '}
-          <span aria-hidden="true">/</span> <Link to={to(post.domain)}>{dname}</Link>
-        </p>
-        <span className="ib-kind">{post.kind} · {dname}</span>
+      <header className={`ib-head ib-head-${post.style}`} data-mark={post.mark || ''}>
+        <nav className="ib-crumbs" aria-label="Breadcrumb">
+          <Link to="/blogs">Blogs</Link><span aria-hidden="true">›</span>
+          <Link to={BASE}>AI in industries</Link><span aria-hidden="true">›</span>
+          <Link to={to(post.domain)}>{dname}</Link>
+        </nav>
+        <span className="ib-kicker">{post.kind} · {dname}</span>
         <p className="ib-hook">{post.hook}</p>
         <h1 className="ib-title">{post.title} <em>{post.accent}</em></h1>
         <p className="ib-dek">{post.dek}</p>
         <p className="ib-byline">
-          <span className="ib-av" aria-hidden="true">M</span>
+          <span className="ib-av" aria-hidden="true" />
           <span>By <b>Model Information Board</b></span>
+          <span className="ib-dot" aria-hidden="true" />
           <span>{longDate(post.written_on)}</span>
-          <span>{post.read_minutes} min read</span>
+          <span className="ib-dot" aria-hidden="true" />
+          <span>~{post.read_minutes} min read</span>
         </p>
       </header>
-      <figure className="ib-wrap ib-cover">
+      <figure className="ib-cover">
         <Cover cover={post.cover} eager />
         {post.cover.caption && <figcaption>{post.cover.caption}</figcaption>}
       </figure>
-      <div className="ib-wrap ib-layout">
-        {/* THE CONTENTS BOX, as in the demo (Parvathi, 2026-12-01: "the demo's story
-            side box looked good"): the sections in a sticky list beside the story,
-            the one being read marked as you scroll. */}
+      <div className="ib-layout">
+        {/* THE CONTENTS BOX, as in the demo: the sections in a sticky list beside
+            the story, the one being read marked as you scroll. */}
         <aside className="ib-toc" aria-label="In this story">
           <p className="ib-toc-label">In this story</p>
           {post.toc.map((t) => (
@@ -366,12 +371,27 @@ function Story({ domain, slug }) {
             refuses scripts, frames and event handlers before it is stored). */}
         {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
         <article className="ib-article" ref={body} onClick={onBodyClick} dangerouslySetInnerHTML={inner} />
+        {/* THE SHARE BOX, as in the demo: copy the link, share it on LinkedIn, or go
+            back to the industry's stories. */}
+        <aside className="ib-share" aria-label="Share">
+          <p className="ib-toc-label">Share</p>
+          <button type="button" onClick={copy}>{copied ? 'Link copied' : 'Copy link'}</button>
+          <a href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(pageUrl)}`} target="_blank" rel="noopener noreferrer">Share on LinkedIn</a>
+          <Link to={to(post.domain)}>All {dname.toLowerCase()} stories</Link>
+        </aside>
       </div>
       {state.data.related.length > 0 && (
-        <section className="ib-wrap ib-sec ib-related">
-          <SecHead title="Keep reading" note={`More stories on AI in ${dname.toLowerCase()}.`} />
-          <div className="ib-row3">{state.data.related.map((p) => <StoryCard key={p.slug} p={p} variant="small" />)}</div>
-          <p className="ib-related-all"><Link to={to(post.domain)}>All stories on AI in {dname.toLowerCase()} →</Link></p>
+        <section className="ib-related">
+          <h2>Keep reading</h2>
+          <div className="ib-rel-grid">
+            {state.data.related.map((p) => (
+              <Link key={p.slug} className="ib-rel" to={to(p.domain, p.slug)}>
+                <Cover cover={p.cover} />
+                <span className="ib-rel-body"><small>{p.kind}</small><b>{p.title} {p.accent}</b></span>
+              </Link>
+            ))}
+          </div>
+          <p className="ib-rel-all"><Link to={to(post.domain)}>All {dname.toLowerCase()} stories →</Link></p>
         </section>
       )}
     </>
