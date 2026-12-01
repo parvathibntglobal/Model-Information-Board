@@ -25,6 +25,6 @@ export default function ReviewsMoved() {
     return () => { alive = false }
   }, [needsLookup])
 
-  if (needsLookup && !home) return <div className="container" style={{ minHeight: '40vh' }} />
+  if (needsLookup && !home) return <div className="shell" style={{ minHeight: '40vh' }} />
   return <Navigate to={reviewsTarget(rest, search, home || modelHomeResolver(null, null))} replace />
 }
