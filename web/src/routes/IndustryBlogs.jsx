@@ -300,6 +300,12 @@ function Story({ domain, slug }) {
     })
   }, [post])
 
+  // ONE OBJECT PER STRING, as board/BoardView.jsx learned (2026-10-14, React
+  // 19.2): a fresh `{ __html }` on every render rewrites the DOM even when the
+  // string is the same, and the reading-progress bar re-renders on every scroll,
+  // which wiped every X and Reddit post their scripts had drawn.
+  const inner = useMemo(() => ({ __html: html }), [html])
+
   useEffect(() => {
     if (body.current && html) loadEmbeds(body.current)
   }, [html])
@@ -355,7 +361,7 @@ function Story({ domain, slug }) {
         {/* The reviewed story, stored as HTML (judge/industry_blogs.py validate
             refuses scripts, frames and event handlers before it is stored). */}
         {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
-        <article className="ib-article" ref={body} onClick={onBodyClick} dangerouslySetInnerHTML={{ __html: html }} />
+        <article className="ib-article" ref={body} onClick={onBodyClick} dangerouslySetInnerHTML={inner} />
       </div>
       {state.data.related.length > 0 && (
         <section className="ib-wrap ib-sec ib-related">
