@@ -2490,6 +2490,162 @@ def _indexable_current() -> tuple[dict, str]:
         return _indexable_cache[1], _indexable_cache[2]
 
 
+#: On every answer of the internal sitemap, refusals included: no search engine
+#: indexes it and nothing between here and the caller keeps a copy.
+_INTERNAL_SITEMAP_HEADERS = {
+    "X-Robots-Tag": "noindex, nofollow",
+    "Cache-Control": "no-store, max-age=0",
+}
+
+
+@app.get("/api/internal-sitemap", include_in_schema=False)
+def internal_sitemap(key: str | None = None,
+                     x_internal_sitemap_key: str | None = Header(default=None)):
+    """The private sitemap: every page on the site and when it last changed
+    (2026-12-01, the team's rule; anooj). What is listed, and how "updated" is
+    worked out, is in judge/internal_sitemap.py. Not `/sitemap.xml`, and not in
+    the OpenAPI schema.
+
+    A GET THAT WRITES, on purpose: reading the list is what records each page's
+    fingerprints in `internal_sitemap_page`, so a change is dated the first time
+    a read sees it. Before that table is migrated, the list is still served with
+    the content's own recorded dates, and its header comment says so.
+
+    THE KEY, NOT THE BEARER. judge/gate.py exempts this path from the API token
+    (EXEMPT_PATHS) and the key is checked here instead, in constant time, from
+    `?key=` or, so it stays out of access logs, an `X-Internal-Sitemap-Key`
+    header. A missing or wrong key is 401. An unset INTERNAL_SITEMAP_KEY or
+    SITE_URL is 503 and names the setting: a default key would open the list to
+    anyone who guessed it, and a default site would print addresses nobody can
+    open (rule 12).
+
+    FRESH WHERE IT CAN BE. Blog posts, reports, the catalogue and the registry
+    are read on every request. Pages whose readers are kept for a few minutes
+    elsewhere (the indexable list, News stories, AI Watch, community trends,
+    benchmarks) are read through those caches, so a change there can take one
+    cache period to show.
+    """
+    import hmac
+
+    import psycopg
+    from fastapi.responses import Response
+
+    from judge import internal_sitemap as sitemap
+
+    expected = (os.getenv("INTERNAL_SITEMAP_KEY") or "").strip()
+    site = (os.getenv("SITE_URL") or "").strip().rstrip("/")
+    if not expected or not site:
+        missing = [n for n, v in (("INTERNAL_SITEMAP_KEY", expected), ("SITE_URL", site)) if not v]
+        raise HTTPException(status_code=503, headers=_INTERNAL_SITEMAP_HEADERS,
+                            detail=f"the internal sitemap is off: {', '.join(missing)} is not set")
+    if urlparse(site).scheme not in ("http", "https") or not urlparse(site).netloc:
+        raise HTTPException(status_code=503, headers=_INTERNAL_SITEMAP_HEADERS,
+                            detail="SITE_URL must be a full address, e.g. https://example.com")
+    supplied = (key or x_internal_sitemap_key or "").strip()
+    if not supplied or not hmac.compare_digest(supplied.encode(), expected.encode()):
+        raise HTTPException(status_code=401, headers=_INTERNAL_SITEMAP_HEADERS,
+                            detail="missing or invalid key")
+
+    pages, failed = sitemap.collect(_internal_sitemap_read)
+    notes = [f"NOT LISTED, reader failed - {name}: {why}" for name, why in sorted(failed.items())]
+    code = _internal_sitemap_code()
+    if code is None:
+        notes.append("page code not fingerprinted: web/src is not in this image, so a "
+                      "deploy that changes a page's look moves no date")
+        code = {}
+    dates: dict[str, dict] = {}
+    gone: list = []
+    try:
+        with _conn() as conn:
+            dates = sitemap.record(conn, pages, code)
+            gone = sitemap.removed(conn)
+    except psycopg.errors.UndefinedTable:
+        notes.append(f"the change log ({sitemap.TABLE}) is not migrated on this database: "
+                     "<lastmod> is the content's own recorded date where it has one, and "
+                     "pages without one carry none")
+    body = sitemap.render(site, pages, dates, notes=notes, gone=gone,
+                          generated_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    headers = dict(_INTERNAL_SITEMAP_HEADERS)
+    if failed:
+        # For a caller that reads headers, not the comment: which readers failed.
+        headers["X-Sitemap-Incomplete"] = ", ".join(sorted(failed))
+    return Response(content=body, media_type="application/xml", headers=headers)
+
+
+#: Route path -> fingerprint of the page's code. Worked out once per process:
+#: the source cannot change under a running server. None when web/src is absent.
+_internal_sitemap_code_cache: list = []
+
+
+def _internal_sitemap_code() -> dict[str, str] | None:
+    if not _internal_sitemap_code_cache:
+        from judge import internal_sitemap as sitemap
+
+        web_src = Path(__file__).resolve().parents[1] / "web" / "src"
+        _internal_sitemap_code_cache.append(
+            sitemap.code_fingerprints(web_src) if (web_src / "App.jsx").is_file() else None)
+    return _internal_sitemap_code_cache[0]
+
+
+def _internal_sitemap_read(name: str):
+    """One reader of the internal sitemap (judge/internal_sitemap.py names them):
+    the same function the page itself calls, so its fingerprint is of what the
+    page shows. A name this does not know raises, and is reported as failed."""
+    from judge import blog_store, news, news_reports, news_stories
+    from judge.assistants import assistants_view
+    from judge.catalog import catalog_view
+    from judge.feed import items
+    from judge.freshness import board_freshness
+    from judge.industry_ai import cache
+
+    def db(fn):
+        with _conn() as conn:
+            return fn(conn)
+
+    def stories_all() -> dict:
+        return cache.cached(("news-stories-full",), lambda: db(news_stories.full_view))
+
+    def reports() -> list:
+        with _reports_conn() as conn:
+            return news_reports.published(conn, limit=50_000)["reports"]
+
+    readers = {
+        "indexable": lambda: _indexable_current()[0]["paths"],
+        "catalogue": lambda: _catalogue_or_raise(db(catalog_view)),
+        "freshness": lambda: db(board_freshness),
+        "assistants": lambda: db(assistants_view),
+        # seated_keys gives each model "in both shapes", and one shape can be an
+        # alias rather than a registry id (anthropic/claude-fable-5-1, 2026-12-01):
+        # one page per model, at its canonical id.
+        "seated": lambda: db(lambda c: items.seated_keys(c) & {
+            r[0] for r in c.execute("SELECT canonical_id FROM model_version")}),
+        "blogs": lambda: db(blog_store.published),
+        "reports": reports,
+        "news": lambda: news_page(None, None),
+        "news_all": lambda: db(lambda c: news.news_view(
+            c, days=news._contract()["page"]["max_days"])),
+        "stories_all": stories_all,
+        "trends": community_trends_page,
+        "industry": industry_ai_page,
+        "ai_watch": ai_watch_page,
+        "updates": updates_approved,
+        "discussions": discussions_page,
+        "ai_benchmarks": lambda: ai_benchmarks(None),
+        "local_models": local_models,
+        "price_changes": lambda: admin_price_changes(None),
+        "benchmarks_table": benchmarks_table,
+    }
+    return readers[name]()
+
+
+def _catalogue_or_raise(view: dict) -> dict:
+    """catalog_view answers an unreadable or empty catalogue with `reason` and no
+    models; here that is a failed reader, said in the sitemap, not an empty list."""
+    if view.get("reason"):
+        raise RuntimeError(view["reason"])
+    return view
+
+
 @app.get("/freshness")
 def freshness_page() -> dict:
     """When the board last changed, and how new its evidence is - overall and

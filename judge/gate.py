@@ -99,7 +99,11 @@ def auth_state() -> dict[str, object]:
 #: credential, so requiring one to reach it would be a closed loop. It is also
 #: the one unauthenticated route that can be brute-forced, which is why it is
 #: rate-limited separately.
-EXEMPT_PATHS = frozenset({"/health", "/auth/login"})
+#:
+#: `/api/internal-sitemap` (2026-12-01) checks a key of its own
+#: (INTERNAL_SITEMAP_KEY, judge/app.py `internal_sitemap`) and refuses without it,
+#: so the agent that reads it needs no API token. It lists public pages only.
+EXEMPT_PATHS = frozenset({"/health", "/auth/login", "/api/internal-sitemap"})
 
 #: THE PUBLIC READS (2026-10-15, Parvathi): what the published pages - home,
 #: Models, the tools, Compare, Blogs, FAQ, the glossary - read, reachable WITHOUT a token so

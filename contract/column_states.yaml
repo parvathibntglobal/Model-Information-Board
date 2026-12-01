@@ -2317,6 +2317,47 @@ columns:
       state: read
       why: >-
         running, ok or error; read by judge/industry_ai/view.py (the last run).
+  internal_sitemap_page:
+    # 2026-12-01 (PROPOSED, feat/internal-sitemap): the private sitemap's change
+    # log. Written and read by judge/internal_sitemap.py record() in one
+    # INSERT ... ON CONFLICT ... RETURNING; removed() reads the rows a read did
+    # not list. Migration 20261201T1200.
+    path:
+      reviewed: true
+      state: read
+      why: 'judge/internal_sitemap.py record() RETURNING and removed(): the page address, the <loc>.'
+    family:
+      reviewed: true
+      state: read
+      why: 'Written by record(); read by removed(), which names a dropped page''s family in the sitemap''s "no longer listed" lines.'
+    content_fingerprint:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Compared inside record()''s ON CONFLICT against the incoming fingerprint to decide whether content_changed_at moves. Never selected.'
+    code_fingerprint:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Compared inside record()''s ON CONFLICT, as content_fingerprint, for code_changed_at.'
+    recorded_at:
+      reviewed: true
+      state: read_not_by_query
+      why: 'The content''s own date (a blog''s approval...). Read inside record()''s ON CONFLICT: a changed page takes it when it is newer than the stored date.'
+    first_listed_at:
+      reviewed: true
+      state: read
+      why: 'Set only by DEFAULT now() - the INSERT never names it, but the audit counts its mention in the same statement''s RETURNING as a write. Read by record() RETURNING as <mib:first-listed>.'
+    content_changed_at:
+      reviewed: true
+      state: read
+      why: 'record() RETURNING: <mib:content-updated>, and <lastmod> with code_changed_at.'
+    code_changed_at:
+      reviewed: true
+      state: read
+      why: 'record() RETURNING: <mib:code-updated>; NULL until a page''s code first changes.'
+    last_listed_at:
+      reviewed: true
+      state: read
+      why: 'judge/internal_sitemap.py removed(): pages a read no longer lists, in the sitemap''s header comment.'
   job_run:
     detail:
       reviewed: false
