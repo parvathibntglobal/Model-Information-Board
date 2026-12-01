@@ -349,18 +349,19 @@ function Story({ domain, slug }) {
         <Cover cover={post.cover} eager />
         {post.cover.caption && <figcaption>{post.cover.caption}</figcaption>}
       </figure>
-      {/* The side rail: a dot per section in a frosted capsule on the right edge,
-          the current one a green diamond, the names on hover. */}
-      <nav className="ib-rail" aria-label="In this story">
-        {post.toc.map((t) => (
-          <a key={t.id} href={`#${t.id}`} className={active === t.id ? 'on' : ''} aria-label={t.label}
-             onClick={(e) => { e.preventDefault(); document.getElementById(t.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>
-            <i aria-hidden="true" />
-            <span className="ib-rail-name">{t.label}</span>
-          </a>
-        ))}
-      </nav>
       <div className="ib-wrap ib-layout">
+        {/* THE CONTENTS BOX, as in the demo (Parvathi, 2026-12-01: "the demo's story
+            side box looked good"): the sections in a sticky list beside the story,
+            the one being read marked as you scroll. */}
+        <aside className="ib-toc" aria-label="In this story">
+          <p className="ib-toc-label">In this story</p>
+          {post.toc.map((t) => (
+            <a key={t.id} href={`#${t.id}`} className={active === t.id ? 'on' : ''}
+               onClick={(e) => { e.preventDefault(); document.getElementById(t.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>
+              {t.label}
+            </a>
+          ))}
+        </aside>
         {/* The reviewed story, stored as HTML (judge/industry_blogs.py validate
             refuses scripts, frames and event handlers before it is stored). */}
         {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}

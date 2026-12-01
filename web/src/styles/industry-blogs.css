@@ -1,6 +1,6 @@
 /* BLOGS -> AI IN INDUSTRIES (2026-12-01, PROPOSED with feat/industry-blogs).
    The paper design: its tokens, type scale and components, and a long-read
-   story page (t2 title, Switzer at 17px, side rail).
+   story page (t2 title, Switzer at 17px, a contents box beside it).
 
      colour   paper #FAF3E7 ground, ink #221E17, forest #2F5F46 for actions and
               figures, card #FFFDF8, sand for trays, panel #121A16 for tools only.
@@ -41,7 +41,6 @@
   --ib-t3: clamp(1.5rem, 1rem + 1.3vw, 2rem); --ib-t4: clamp(1.25rem, 1rem + .7vw, 1.5rem);
   --ib-tlead: clamp(1rem, .9rem + .4vw, 1.1875rem);
   --ib-shadow-card: 0 26px 50px -40px rgba(34, 30, 23, .55);
-  --ib-rail-bg: rgba(250, 246, 238, .78);
   /* The names the stored story bodies use inline (their reference notes). */
   --text-2: var(--ib-ink2); --text-3: var(--ib-ink3);
   background: var(--ib-paper); color: var(--ib-ink); font: 400 16px/1.55 var(--ib-text);
@@ -62,7 +61,6 @@
   --ib-shadow-lift: 0 0 0 1px rgba(255, 255, 255, .06), 0 40px 80px -30px rgba(0, 0, 0, .8);
   --ib-shadow-card: 0 26px 50px -40px rgba(0, 0, 0, .9);
   --ib-shadow-panel: 0 0 0 1px rgba(255, 255, 255, .06), 0 40px 70px -50px rgba(0, 0, 0, .9);
-  --ib-rail-bg: rgba(24, 24, 27, .82);
   color-scheme: dark;
 }
 
@@ -181,9 +179,9 @@
 .ib-cover .ib-cover-img { border-radius: 24px; box-shadow: var(--ib-shadow-lift); }
 .ib-cover figcaption { font-size: 13px; color: var(--ib-ink3); margin-top: 12px; }
 
-.ib-layout { margin-top: 64px; }
+.ib-layout { margin-top: 64px; display: grid; grid-template-columns: 210px minmax(0, 720px); gap: 56px; justify-content: center; }
 /* the long read: one column, Switzer at 17px */
-.ib-article { max-width: 720px; margin: 0 auto; font-size: 17px; line-height: 1.7; color: var(--ib-ink); min-width: 0; }
+.ib-article { max-width: 720px; margin: 0; font-size: 17px; line-height: 1.7; color: var(--ib-ink); min-width: 0; }
 .ib-article p { margin: 0 0 20px; max-width: none; }
 .ib-article b { font-weight: 600; }
 .ib-article .lede { font: 400 1.1875rem/1.6 var(--ib-text); color: var(--ib-ink); margin: 0 0 32px; }
@@ -257,16 +255,14 @@
 .ib-article .es-embed .cap b { font-weight: 600; }
 .ib-article .es-embed .prov { display: block; margin-top: 4px; font: 12px/1.45 var(--ib-mono); color: var(--ib-ink3); }
 
-/* the side rail: a frosted capsule on the right edge, a line through it, hollow
-   dots, the current section a green diamond; the names show on hover. */
-.ib-rail { position: fixed; right: max(14px, env(safe-area-inset-right, 0px)); top: 50%; translate: 0 -50%; z-index: 40; display: grid; gap: 4px; padding: 10px 8px; border-radius: 999px; background: var(--ib-rail-bg); border: 1px solid var(--ib-line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-.ib-rail::before { content: ""; position: absolute; left: 50%; top: 22px; bottom: 22px; width: 1px; background: var(--ib-line); }
-.ib .ib-rail a { position: relative; display: grid; place-items: center; width: 26px; height: 30px; color: var(--ib-ink3); text-decoration: none; }
-.ib-rail a i { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--ib-paper); border: 1.4px solid var(--ib-line2); transition: all .35s var(--ib-ease); }
-.ib-rail a.on i { width: 12px; height: 12px; border-radius: 2px; rotate: 45deg; background: var(--ib-acc); border-color: var(--ib-acc); box-shadow: 0 3px 8px -4px rgba(34, 30, 23, .45); }
-.ib-rail-name { position: absolute; right: calc(100% + 12px); top: 50%; translate: 6px -50%; white-space: nowrap; pointer-events: none; opacity: 0; font: 700 14px/1 var(--ib-display); color: var(--ib-ink); transition: opacity .25s, translate .25s; }
-.ib-rail:hover .ib-rail-name, .ib-rail:focus-within .ib-rail-name { opacity: 1; translate: 0 -50%; }
-.ib-rail:hover a:not(:hover):not(.on) .ib-rail-name { color: var(--ib-ink3); font-weight: 500; }
+/* the contents box, as in the demo: a sticky list beside the story, a hairline
+   on its left, the section being read in ink with a green bar beside it */
+.ib-toc { position: sticky; top: 96px; align-self: start; max-height: calc(100vh - 120px); overflow: auto; font-size: 14px; border-left: 1px solid var(--ib-line); padding-left: 16px; }
+.ib-toc-label { font: 600 13px/1.3 var(--ib-text); color: var(--ib-acc-text); margin: 0 0 12px; }
+.ib .ib-toc a { position: relative; display: block; text-decoration: none; color: var(--ib-ink3); padding: 6px 0; line-height: 1.35; transition: color .2s; }
+.ib .ib-toc a:hover { color: var(--ib-ink); }
+.ib .ib-toc a.on { color: var(--ib-ink); font-weight: 600; }
+.ib .ib-toc a.on::before { content: ""; position: absolute; left: -17px; top: 5px; bottom: 5px; width: 2px; background: var(--ib-acc); border-radius: 2px; }
 
 .ib-related { margin-top: 96px; margin-bottom: 80px; }
 .ib-related-all { margin: 30px 0 0; font-weight: 600; }
@@ -278,7 +274,7 @@
 .ib-card-wide .ib-card-img { order: 2; }
 .ib-card-wide .ib-card-title { font-weight: 800; font-size: var(--ib-t3); line-height: 1.08; letter-spacing: -.025em; }
 .ib-card-wide .ib-card-title em { display: block; margin-top: 6px; color: var(--ib-acc-text); }
-@media (max-width: 1100px) { .ib-rail { display: none; } }
+@media (max-width: 1100px) { .ib-layout { grid-template-columns: minmax(0, 720px); } .ib-toc { display: none; } }
 @media (max-width: 900px) {
   .ib-wrap { padding-left: 20px; padding-right: 20px; }
   .ib-card-lead, .ib-card-wide, .ib-row3, .ib-grid, .ib-sechead { grid-template-columns: 1fr; }
