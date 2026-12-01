@@ -17,8 +17,9 @@
  */
 export const STRUCTURAL_PATHS = [
   // The Tools page left 2026-11-30: it forwards to the tools section of the Models hub.
+  // The four /reviews pages left 2026-12-01: AI model reviews was removed and they forward.
   '/', '/blogs', '/best-ai-model', '/ai-model-pricing', '/token-counter', '/local-llm-vram-calculator',
-  '/ai-models', '/ai-models/latest', '/compare', '/reviews', '/reviews/jobs', '/reviews/capabilities', '/reviews/metrics',
+  '/ai-models', '/ai-models/latest', '/compare',
   '/glossary', '/methodology',
 ]
 

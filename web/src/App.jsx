@@ -31,12 +31,6 @@ function CatalogMoved() {
   return <MovedTo path={rest ? `/ai-models/${rest}` : '/ai-models'} />
 }
 
-/** /reports/<anything> -> /reviews/<anything> (2026-10-21). */
-function ReportsMoved() {
-  const rest = useParams()['*'] || ''
-  return <MovedTo path={rest ? `/reviews/${rest}` : '/reviews'} />
-}
-
 function page(load) {
   return lazy(() => load().catch((err) => {
     let reloaded = false
@@ -62,7 +56,7 @@ const Blogs = page(() => import('./routes/Blogs'))
 const Glossary = page(() => import('./routes/Glossary'))
 const Methodology = page(() => import('./routes/Methodology'))
 const ModelPicker = page(() => import('./routes/ModelPicker'))
-const Reports = page(() => import('./routes/Reports'))
+const ReviewsMoved = page(() => import('./routes/ReviewsMoved'))
 const Assistants = page(() => import('./routes/Assistants'))
 const Catalog = page(() => import('./routes/Catalog'))
 const Evidence = page(() => import('./routes/Evidence'))
@@ -176,11 +170,14 @@ export default function App() {
           <Route path="/alternatives/:model" element={<ModelPicker />} />
           {/* the tool was briefly "AI model finder" here; an old link still opens it */}
           <Route path="/ai-model-finder" element={<MovedTo path="/best-ai-model" />} />
-          <Route path="/reviews/*"   element={<Reports />} />
+          {/* AI MODEL REVIEWS, REMOVED 2026-12-01 (anooj): its data is on the
+              picker, each model's page and the evidence feed. Every old address,
+              and /reports before it, forwards there (routes/ReviewsMoved.jsx). */}
+          <Route path="/reviews/*"   element={<ReviewsMoved />} />
           {/* THE ADDRESSES THAT SAY WHAT PEOPLE SEARCH (2026-10-21): these pages
               were /reports, /model-picker and /model-finder; an old link still
               opens and moves to the same page. */}
-          <Route path="/reports/*"   element={<ReportsMoved />} />
+          <Route path="/reports/*"   element={<ReviewsMoved />} />
           <Route path="/model-picker" element={<MovedTo path="/best-ai-model" />} />
           <Route path="/model-finder" element={<MovedTo path="/ai-model-pricing" />} />
           {/* 2026-11-30: /ai-models itself is the Models hub (Models, Tools and

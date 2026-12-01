@@ -89,7 +89,7 @@ export default function Hero({ children }) {
                 seo/model-board-short-answers-draft-2026-10-22.md): what the site
                 offers, keyword-led, in one line a snippet can lift. */}
             <p className="hero-sub">
-            What engineers report about AI models in real work: <Link to="/reviews"><strong>AI model reviews</strong></Link> by
+            What engineers report about AI models in real work: the <Link to="/best-ai-model"><strong>best AI model</strong></Link> by
             job and capability, an <Link to="/compare"><strong>AI model comparison</strong></Link>, and{' '}
             <Link to="/ai-models#tools">free tools</Link> to price a prompt and filter models by spec. Every statement is checked
             against its source and counted by person, not ranked on one leaderboard.

@@ -10,6 +10,7 @@ import Freshness from '../components/Freshness'
 import NotFound from '../components/NotFound'
 import { SECTION_OF_KIND, evidencePath } from '../catalog/format'
 import FeedLink from '../components/FeedLink'
+import useModelHome from '../catalog/useModelHome'
 import '../styles/models-pages.css'
 
 /**
@@ -18,7 +19,7 @@ import '../styles/models-pages.css'
  * top of the page follows the agreed layout (a sentence to fill in, the four
  * start-from chips, one search box, examples); the results keep every filter.
  *
- * TWO SOURCES, KEPT APART. The evidence is `/reviews` (judge/reports.py): the
+ * TWO SOURCES, KEPT APART. The evidence is `/reports` (judge/reports.py): the
  * board's counts over the PUBLIC view, never a quote, link or author. Prices
  * are the registry's (`/models`): what providers ADVERTISE, never evidence, and
  * a model with no published price shows "—", never $0.
@@ -267,6 +268,13 @@ function ModelCard({ m, refPrice, price, cmp, why, axis }) {
   )
 }
 
+/** "Model page": the model's own page since /reviews left (2026-12-01) - its
+ *  /ai-models page, its assistant page, or its evidence feed (catalog/modelHome.js). */
+function ModelPageLink({ id, className }) {
+  const home = useModelHome()
+  return <Link to={home(id)} className={className}>Model page</Link>
+}
+
 /** A CARD'S ACTIONS (2026-11-03): the model's page and Compare, so a card never
  *  crowds. The evidence feed is already reached from the card's donut and people
  *  line, so no third link to it (#596 review). Links that hold for every model
@@ -275,7 +283,7 @@ function CardActions({ id, cmp, className = 'mp-card-foot' }) {
   return (
     <div className={className}>
       <span className="mp-actions">
-        <Link to={`/reviews/models/${id}`} className="mp-act">Model page</Link>
+        <ModelPageLink id={id} className="mp-act" />
       </span>
       <CompareBox id={id} cmp={cmp} />
     </div>
@@ -938,7 +946,7 @@ export default function ModelPicker() {
                     </div>
                     <div className="mp-card-foot">
                       <span className="mp-actions">
-                        <Link to={`/reviews/models/${modelId(r)}`} className="mp-link">Model page</Link>
+                        <ModelPageLink id={modelId(r)} className="mp-link" />
                         <CompareBox id={modelId(r)} cmp={cmp} />
                       </span>
                     </div>
@@ -1021,7 +1029,7 @@ export default function ModelPicker() {
                   )}
                   <div className="mp-card-foot">
                     <span className="mp-actions">
-                      <Link to={`/reviews/models/${id}`} className="mp-link">Model page</Link>
+                      <ModelPageLink id={id} className="mp-link" />
                       <CompareBox id={id} cmp={cmp} />
                     </span>
                   </div>

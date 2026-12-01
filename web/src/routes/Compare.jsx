@@ -226,11 +226,12 @@ export default function Compare() {
           header - the trail back, the names, what the page holds. */}
       <header className="mx-mast">
         <div className="shell mx-mast-row">
-          {/* THE TRAIL GOES BACK TO REVIEWS ONLY WHEN THE READER CAME FROM
+          {/* THE TRAIL GOES BACK TO THE PICKER ONLY WHEN THE READER CAME FROM
               THERE (`from`, not `fromReports`: that one is also true for every
-              signed-out visitor, who may have come from anywhere). */}
+              signed-out visitor, who may have come from anywhere). Was Reviews,
+              removed 2026-12-01. */}
           <nav className="mx-trail" aria-label="Breadcrumb">
-            <Link to="/ai-models">Models</Link> / {from === 'reports' && <><Link to="/reviews">Reviews</Link> / </>}<Link to="/compare">Compare</Link> /
+            <Link to="/ai-models">Models</Link> / {from === 'reports' && <><Link to="/best-ai-model">Model picker</Link> / </>}<Link to="/compare">Compare</Link> /
           </nav>
           {/* THE NAMES WITHOUT THE VENDOR PREFIX ("Anthropic: Claude Opus 5" ->
               "Claude Opus 5"): shorter, and the form people search ("claude vs
@@ -351,8 +352,10 @@ export default function Compare() {
              never filled, this is where it goes back. */}
 
       <p className="dim" style={{ fontSize: 'var(--fs-xs)' }}>
-        Change the selection on {fromReports
-          ? <Link to="/reviews" className="mb-link">Models</Link>
+        {/* /reviews LEFT 2026-12-01: a comparison started from counts came from
+            the picker; any other goes back to the models list. */}
+        Change the selection on {from === 'reports'
+          ? <>the <Link to="/best-ai-model" className="mb-link">model picker</Link></>
           : <>the <Link to="/ai-models" className="mb-link">models list</Link></>}.
       </p>
       </div>

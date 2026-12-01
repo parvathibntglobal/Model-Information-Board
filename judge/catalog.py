@@ -2,9 +2,10 @@
 
 Read from `model_catalog` (collect/registry/catalog.py), never from the evidence
 pipeline. What this adds is the link back to the evidence: each model says
-whether it is in our registry and whether engineers' reports on it can be read
-on the Models detail page (`/reviews/models/<id>`) - over the PUBLIC view,
-because that is the page the link opens (judge/reports.py).
+whether it is in our registry and how many engineers' reports on it can be read
+- over the PUBLIC view, the one judge/reports.py counts for its own page
+(`/ai-models/<id>`, which lists them since `/reviews/models/<id>` was removed,
+2026-12-01).
 
 WHAT IS LEFT OUT, AND SAID
   - `~` ids are OpenRouter's "latest" aliases (`~openai/gpt-sol-latest`), each a

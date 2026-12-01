@@ -120,7 +120,7 @@ export default function Board() {
       )}
       <div className="shell page-links-bar">
         <PageLinks links={[
-          { to: '/reviews', label: 'Public page', title: 'AI model reviews, the public page' },
+          { to: '/best-ai-model', label: 'Public page', title: 'The best AI model picker: the public page for these jobs and capabilities' },
           { to: ADMIN.section('board'), label: 'Admin', title: 'Admin → Board sections' },
         ]} />
       </div>

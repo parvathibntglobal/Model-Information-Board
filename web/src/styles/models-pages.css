@@ -72,26 +72,12 @@
 rect.mx-seg,path.mx-seg{fill:var(--ty)}
 i.mx-seg{background:var(--ty)}
 .mx-legend{display:flex;flex-wrap:wrap;gap:4px 12px}
-/* How reports read (reviews): one stacked bar of the four phrase classes. */
-.mx-stack{position:absolute;left:0;top:0;bottom:0;display:flex;gap:2px;border-radius:0 4px 4px 0;overflow:hidden}
-.mx-read.r-working{--rd:var(--pass)}
-.mx-read.r-mixed{--rd:var(--warn)}
-.mx-read.r-problems{--rd:var(--fail)}
-.mx-read.r-neutral{--rd:var(--text-3)}
-.mx-stack .mx-read{display:block;flex-basis:0;background:var(--rd)}
-i.mx-key.mx-read{background:var(--rd)}
+/* The reviews pages' stacked "how reports read" bar, cells and table marks
+   left with the pages (2026-12-01). */
 a.mx-bar-name{color:var(--text);text-decoration:none}
 a.mx-bar-name:hover{text-decoration:underline}
-.mx-reads-cell{min-width:170px}
-.mx-reads-cell .mx-bar-track{display:block;height:10px}
-.mx-reads-txt{display:block;margin-top:3px;font-size:var(--fs-xs);white-space:nowrap}
-.mx-table td.mx-r-working{color:var(--pass)}
-.mx-table td.mx-r-mixed{color:var(--warn)}
-.mx-table td.mx-r-problems{color:var(--fail)}
-.mx-table tr.is-picked{background:var(--surface-2)}
 .mx-chip:disabled{opacity:.6;cursor:not-allowed}
-.mx-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-/* The section switch and threshold, across the top of the reviews pages. */
+/* The filter chips across the top of the Models pages. */
 .mx-filter a.mx-chip{text-decoration:none}
 /* Evidence: the stream beside every model's feed (2026-11-30). */
 .ev-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);gap:var(--s5);align-items:start}

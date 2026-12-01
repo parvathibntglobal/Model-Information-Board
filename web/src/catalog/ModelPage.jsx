@@ -15,7 +15,7 @@ import { catalogModelHead } from '../seo/pages'
 import { DAYS_PER_MONTH, fmtUsd as fmtCost, workloadCost } from '../tokens/cost'
 import PersonaPicker from '../tokens/PersonaPicker'
 import { PERSONAS } from '../tokens/personas'
-import { SECTION_OF_KIND, evidencePath, fmtCtx, fmtDate, fmtUnitUsd, fmtUsd, modelPagePath, reportsPath } from './format'
+import { SECTION_OF_KIND, evidencePath, fmtCtx, fmtDate, fmtUnitUsd, fmtUsd, modelPagePath } from './format'
 import FeedLink from '../components/FeedLink'
 import FollowButton from '../follow/FollowButton'
 import ModelPulse from '../follow/ModelPulse'
@@ -102,11 +102,15 @@ function Voices({ m }) {
     reportsPage().then((r) => alive && setAxes(r.axes || [])).catch(() => alive && setAxes([]))
     return () => { alive = false }
   }, [m.voices])
-  const top = useMemo(() => (axes || [])
+  // EVERYTHING IT WAS REPORTED ON, HERE (2026-12-01): the most-voiced 8 first,
+  // the rest one click away on this page - the AI model reviews page that held
+  // the full list was removed.
+  const [all, setAll] = useState(false)
+  const every = useMemo(() => (axes || [])
     .map((a) => ({ a, row: a.models.find((x) => x.canonical === m.id) }))
     .filter((x) => x.row && x.row.voices > 0)
-    .sort((x, y) => y.row.voices - x.row.voices || y.row.reports - x.row.reports)
-    .slice(0, 8), [axes, m.id])
+    .sort((x, y) => y.row.voices - x.row.voices || y.row.reports - x.row.reports), [axes, m.id])
+  const top = all ? every : every.slice(0, 8)
 
   if (!m.voices) {
     return (
@@ -162,7 +166,12 @@ function Voices({ m }) {
           })}
         </ul>
       )}
-      <Link to={reportsPath(m.id)} className="btn btn-ghost" style={{ alignSelf: 'flex-start' }}>Every job, capability and metric →</Link>
+      {every.length > 8 && (
+        <button type="button" className="btn btn-ghost" style={{ alignSelf: 'flex-start' }}
+                aria-expanded={all} onClick={() => setAll((v) => !v)}>
+          {all ? 'Show the top 8' : `Show all ${every.length} jobs, capabilities and metrics`}
+        </button>
+      )}
       <p className="mp2-note">Counted, never scored. A voice is one person; a report is one post.</p>
     </section>
   )

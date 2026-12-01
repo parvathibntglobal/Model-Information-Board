@@ -59,10 +59,7 @@ const MODELS = [
   { t: 'Models hub', to: '/ai-models' },
   { t: 'AI assistants', to: '/ai-assistants' },
   { t: 'Latest AI model releases', to: '/ai-models/latest' },
-  { t: 'AI model reviews', to: '/reviews' },
   { t: 'Evidence feed', to: '/evidence' },
-  { t: 'By job', to: '/reviews/jobs' },
-  { t: 'By capability', to: '/reviews/capabilities' },
 ]
 
 /** A footer column; an `href` (the FAQ's section anchor) is a plain link. */

@@ -1875,32 +1875,33 @@ a.q-src:hover{color:var(--info);text-decoration:underline;text-underline-offset:
 .t-speech{--ty:var(--ty-speech)}.t-audio{--ty:var(--ty-audio)}
 .t-transcription{--ty:var(--ty-transcription)}.t-decisions{--ty:var(--ty-decisions)}
 
-.nav-mega .nav-menu-pop{left:50%;transform:translateX(-50%);min-width:0;width:min(640px, 92vw)}
-.nav-mega-in{display:grid;grid-template-columns:220px 1fr;gap:6px;padding:12px}
-/* Three columns since Tools and Insights folded into Models (2026-11-30). */
-.nav-mega.has-tools .nav-menu-pop{width:min(900px, 94vw)}
-.nav-mega.has-tools .nav-mega-in{grid-template-columns:220px 220px 1fr}
-.nav-mega-col{display:flex;flex-direction:column;gap:2px}
+/* THE MODELS MENU, COMPACT (2026-12-01): lead row, two columns of one-line
+   page links, a tool strip. Was a 900px, three-column panel with type tiles. */
+.nav-mega .nav-menu-pop{left:50%;transform:translateX(-50%);min-width:0;width:min(500px, 92vw)}
+.nav-mega-in{display:flex;flex-direction:column;gap:4px;padding:8px}
+.nav-mega-lead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;
+  border-radius:10px;color:var(--text);font-size:var(--fs-sm);font-weight:600;background:var(--surface)}
+.nav-mega-lead span:first-child{display:flex;flex-direction:column;gap:2px}
+.nav-mega-lead small{color:var(--text-3);font-size:var(--fs-xs);font-weight:400}
+.nav-mega-arrow{color:var(--text-3)}
+.nav-mega-lead:hover,.nav-mega-lead:focus-visible{background:var(--surface-2)}
+.nav-mega-lead:hover .nav-mega-arrow{color:var(--text)}
+.nav-mega-lead.on{background:var(--surface-2)}
+.nav-mega-pages{display:grid;grid-template-columns:1fr 1fr;gap:0 4px;padding:2px 0}
+.nav-mega-link{padding:8px 12px;border-radius:8px;color:var(--text-2);font-size:var(--fs-sm);white-space:nowrap}
+.nav-mega-link:hover,.nav-mega-link:focus-visible{background:var(--surface);color:var(--text)}
+.nav-mega-link.on{background:var(--surface-2);color:var(--text)}
+.nav-mega-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 4px 2px;
+  border-top:1px solid var(--border-soft)}
 .nav-mega-h{font:600 var(--fs-label) var(--font-mono);letter-spacing:.14em;text-transform:uppercase;
-  color:var(--text-3);padding:6px 10px 8px}
-.nav-mega-link{display:flex;flex-direction:column;gap:2px;padding:9px 10px;border-radius:10px;
-  color:var(--text);font-size:var(--fs-sm);border-left:2px solid transparent}
-.nav-mega-link small{color:var(--text-3);font-size:var(--fs-xs)}
-.nav-mega-link:hover,.nav-mega-link:focus-visible{background:var(--surface);border-left-color:var(--text-2)}
-.nav-mega-link.on{background:var(--surface-2);border-left-color:var(--text)}
-.nav-mega-types{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding-left:12px;border-left:1px solid var(--border-soft)}
-.nav-mega-types .nav-mega-h{grid-column:1 / -1}
-.nav-mega-tile{display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:10px;
-  background:var(--surface);border:1px solid var(--border-soft);color:var(--text);font-size:var(--fs-sm)}
-.nav-mega-tile i{flex:none;width:10px;height:10px;margin-top:4px;border-radius:50%;
-  background:var(--ty);box-shadow:0 0 0 3px var(--bg-elev),0 0 0 4px var(--ty)}
-.nav-mega-tile span{display:flex;flex-direction:column;gap:2px}
-.nav-mega-tile small{color:var(--text-3);font-size:var(--fs-xs)}
-.nav-mega-tile:hover,.nav-mega-tile:focus-visible{border-color:var(--ty);background:var(--surface-2)}
-.nav-mega-tile.on{border-color:var(--ty)}
-@media (max-width: 720px){
-  .nav-mega-in,.nav-mega.has-tools .nav-mega-in{grid-template-columns:1fr}
-  .nav-mega-types{padding-left:0;border-left:0}
+  color:var(--text-3);padding:0 6px 0 4px}
+.nav-mega-tool{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border-radius:999px;
+  border:1px solid var(--border-soft);color:var(--text-2);font-size:var(--fs-xs);white-space:nowrap}
+.nav-mega-tool svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nav-mega-tool:hover,.nav-mega-tool:focus-visible{color:var(--text);border-color:var(--text-3);background:var(--surface)}
+.nav-mega-tool.on{color:var(--text);border-color:var(--text);background:var(--surface-2)}
+@media (max-width: 480px){
+  .nav-mega-pages{grid-template-columns:1fr}
 }
 
 /* ── LANDING: three examples from Reports in the "LLM leaderboard

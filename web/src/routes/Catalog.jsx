@@ -255,7 +255,6 @@ export default function Catalog() {
           <Link to="/ai-models" className={!isNew ? 'on' : ''}>All models</Link>
           <Link to="/ai-models/latest" className={isNew ? 'on' : ''}>Latest AI model releases</Link>
           <Link to="/compare">AI model comparison</Link>
-          <Link to="/reviews">AI model reviews</Link>
           <Link to="/evidence">Evidence feed</Link>
         </nav>
       </div>

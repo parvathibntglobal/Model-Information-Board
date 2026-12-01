@@ -43,10 +43,9 @@ def _heads(out):
 
 def test_every_page_has_its_own_title(out):
     # Pairs that are the SAME page by design are left out: A-vs-B and B-vs-A,
-    # a missing post (which falls back to the index head), and /reviews/models,
-    # which is /reviews.
+    # and a missing post (which falls back to the index head).
     titles = [h["title"] for k, h in _heads(out).items()
-              if k not in ("compareBA", "postMissing", "hubDefault", "reportsModels",
+              if k not in ("compareBA", "postMissing", "hubDefault",
                            "compareReadableBA") and h]
     assert all(titles)
     assert len(set(titles)) == len(titles)
@@ -171,12 +170,11 @@ def test_a_dated_page_says_when_it_last_changed(out):
     assert "WebPage" in s["inSectionDated"]
 
 
-def test_reports_models_and_the_hub_are_one_page(out):
-    """/reviews opens on the Models section, so /reviews/models names the hub as
-    its canonical instead of competing with it (2026-10-20)."""
-    assert out["reportsHub"]["canonical"] == "/reviews"
-    assert out["reportsModels"]["canonical"] == "/reviews"
-    assert out["reportsJobs"]["canonical"] == "/reviews/jobs"
+def test_no_head_names_a_reviews_canonical(out):
+    """AI model reviews (/reviews) was removed 2026-12-01 and its addresses
+    forward; no page's head may claim one as its canonical."""
+    canonicals = [str(h.get("canonical") or "") for h in _heads(out).values() if h]
+    assert not any(c.startswith("/reviews") for c in canonicals)
 
 
 def test_a_comparison_has_a_readable_path_and_one_canonical(out):
@@ -241,7 +239,6 @@ def test_a_model_list_is_marked_up_in_the_pages_own_order(out):
     ]
     assert "BreadcrumbList" in [x["@type"] for x in s["typeList"]]
     assert "ItemList" not in s["emptyList"]
-    assert s["reviewCrumbs"][0] == {"name": "AI model reviews", "path": "/reviews"}
 
 
 def test_a_models_alternatives_are_a_page_of_their_own(out):
