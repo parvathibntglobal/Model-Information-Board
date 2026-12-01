@@ -85,4 +85,5 @@ page a post that becomes `discussion` stops being shown and stays counted.
   about using AI that were kept. That is a filter and collection question (the 29
   Nov proposal's steps 3-6), not a typing one.
 - Not done here: the trends page's X re-check (contract/community_trends.yaml) is
-  triggered by this change merging - 40 fresh unlabelled AI Watch X posts.
+  triggered by the first observer run under iai-13 - 40 fresh unlabelled AI Watch
+  X posts. This change ships in the same PR as that page (#703).

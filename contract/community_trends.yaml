@@ -111,9 +111,10 @@ show:
   # (docs/measurements/community-trends-show-rule-2026-12-01.md).
   #
   # WHEN X COMES BACK - a measurement, not a date. Re-measure on whichever comes
-  # first: the Industry AI type-label fix merging (the how-to / news patterns,
-  # the 2026-11-29 collection proposal's step 2), or 2026-12-29 (four weeks of
-  # watch-list changes). The measurement: a fresh, unlabelled sample of 40 AI
+  # first: the first observer run after iai-13 relabels the collection (the
+  # type-label fix, shipped in the same PR as this file, #703; collect/industry_ai
+  # types decide what this rule shows), or 2026-12-29 (four weeks of watch-list
+  # changes). The measurement: a fresh, unlabelled sample of 40 AI
   # Watch X posts that pass every other part of this rule, labelled by a person
   # as before. X is shown again when at least 26 of the 40 are wanted (65%, about
   # the rate Reddit and Hacker News reached here). Below that it stays held, and

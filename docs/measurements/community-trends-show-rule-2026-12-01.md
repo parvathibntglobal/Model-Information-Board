@@ -77,7 +77,8 @@ AI Watch rate below is re-weighted to the 1,209 posts the page draws from.
 - **Decided by anooj, 2026-12-01: AI Watch's X posts are held back from view**
   (`show.hide_platforms: [x]`). They still count. The page says X posts are held
   back on quality. **They come back on a measurement, not a date:** re-measured
-  when the Industry AI type-label fix merges or on 2026-12-29, whichever is first,
+  after the first observer run under iai-13 (the type-label fix, in the same PR,
+  #703; `iai-type-labels-2026-12-01.md`) or on 2026-12-29, whichever is first,
   with a fresh unlabelled sample of 40 AI Watch X posts that pass the rest of the
   rule; shown again at 26 of 40 wanted (65%) or more. The contract file carries
   the same condition, so it cannot drift from this record.
