@@ -262,6 +262,18 @@ fields:
     - /ask/recommend
     - /models/{model_version_id:path}
     state: consumed
+  domain:
+    reviewed: true
+    routes:
+    - /industry-blogs/{key}
+    state: consumed
+    why: 'The industry a page of AI in industries stories belongs to, its key and name, 2026-12-01, PROPOSED. Read by web/src/routes/IndustryBlogs.jsx.'
+  domains:
+    reviewed: true
+    routes:
+    - /industry-blogs
+    state: consumed
+    why: 'Every industry with its approved stories'' count, for Blogs -> AI in industries, 2026-12-01, PROPOSED. Read by web/src/routes/IndustryBlogs.jsx.'
   done:
     reviewed: false
     routes:

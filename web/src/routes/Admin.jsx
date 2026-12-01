@@ -20,6 +20,7 @@ import SchedulerTabs from '../components/SchedulerTabs'
 import { AiBenchmarksPanel, AiUpdatesPanel } from '../components/PublicSectionPanels'
 import IndustryAiAdminPanel from '../components/IndustryAiAdminPanel'
 import BlogsPanel from '../components/BlogsPanel'
+import IndustryBlogsPanel from '../components/IndustryBlogsPanel'
 import QuizPanel from '../components/QuizPanel'
 import FeedSummaryPanel from '../components/FeedSummaryPanel'
 import NewsEditionPanel from '../components/NewsEditionPanel'
@@ -347,6 +348,14 @@ const SECTIONS = [
     title: 'Blogs',
     blurb: 'Drafts from the evidence, waiting for approval',
     render: () => <BlogsPanel />,
+  },
+  {
+    // 2026-12-01 (PROPOSED, feat/industry-blogs): stories for Blogs -> AI in
+    // industries, written by hand for now, approved here one by one.
+    id: 'industry-blogs',
+    title: 'AI in industries blogs',
+    blurb: 'Stories on AI in one industry each, for Blogs → AI in industries, approved here one by one (proposed)',
+    render: () => <IndustryBlogsPanel />,
   },
   {
     id: 'quiz',

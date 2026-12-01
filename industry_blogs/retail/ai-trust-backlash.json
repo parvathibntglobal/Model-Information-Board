@@ -1,0 +1,78 @@
+{
+ "domain": "retail",
+ "slug": "ai-trust-backlash",
+ "position": 10,
+ "kind": "Essay",
+ "style": "italic",
+ "mark": "",
+ "hook": "The AI backlash has reached the shop window.",
+ "title": "“Made by a person” just became a selling point.",
+ "accent": "Thank the flood of AI listings.",
+ "dek": "Artists leaving marketplaces, buyers hunting for human-made gifts and listings that do not match reality. What it means for anyone who sells online.",
+ "read_minutes": 6,
+ "written_on": "2026-11-30",
+ "cover": {
+  "svg": "<svg viewBox=\"0 0 1200 560\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" aria-label=\"Two hands holding a glowing hand-painted red ornament with a heart, tagged made by a person, while generic copies fade behind.\"><defs><linearGradient id=\"bg10c\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FFD6DE\"/><stop offset=\"1\" stop-color=\"#F7A6B9\"/></linearGradient><radialGradient id=\"gl10c\" cx=\".5\" cy=\".5\" r=\".5\"><stop offset=\"0\" stop-color=\"#FFFFFF\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#FFFFFF\" stop-opacity=\"0\"/></radialGradient><filter id=\"sh10c\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"160%\"><feDropShadow dx=\"0\" dy=\"14\" stdDeviation=\"14\" flood-color=\"#000\" flood-opacity=\".28\"/></filter><filter id=\"gr10c\" x=\"0\" y=\"0\" width=\"100%\" height=\"100%\"><feTurbulence type=\"fractalNoise\" baseFrequency=\".9\" numOctaves=\"2\" stitchTiles=\"stitch\"/><feColorMatrix type=\"saturate\" values=\"0\"/><feComponentTransfer><feFuncA type=\"table\" tableValues=\"0 .07\"/></feComponentTransfer></filter><linearGradient id=\"w10c\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\"/><stop offset=\"1\" stop-color=\"#E9EEF5\"/></linearGradient></defs><rect width=\"1200\" height=\"560\" fill=\"url(#bg10c)\"/><circle cx=\"640\" cy=\"260\" r=\"280\" fill=\"url(#gl10c)\"/><g opacity=\".28\"><circle cx=\"150\" cy=\"200\" r=\"62\" fill=\"#B9A7B0\"/><rect x=\"138\" y=\"120\" width=\"24\" height=\"18\" rx=\"4\" fill=\"#B9A7B0\"/></g><g opacity=\".28\"><circle cx=\"260\" cy=\"330\" r=\"62\" fill=\"#B9A7B0\"/><rect x=\"248\" y=\"250\" width=\"24\" height=\"18\" rx=\"4\" fill=\"#B9A7B0\"/></g><g opacity=\".28\"><circle cx=\"150\" cy=\"450\" r=\"62\" fill=\"#B9A7B0\"/><rect x=\"138\" y=\"370\" width=\"24\" height=\"18\" rx=\"4\" fill=\"#B9A7B0\"/></g><g opacity=\".28\"><circle cx=\"1060\" cy=\"190\" r=\"62\" fill=\"#B9A7B0\"/><rect x=\"1048\" y=\"110\" width=\"24\" height=\"18\" rx=\"4\" fill=\"#B9A7B0\"/></g><g opacity=\".28\"><circle cx=\"1080\" cy=\"420\" r=\"62\" fill=\"#B9A7B0\"/><rect x=\"1068\" y=\"340\" width=\"24\" height=\"18\" rx=\"4\" fill=\"#B9A7B0\"/></g><g filter=\"url(#sh10c)\"><circle cx=\"640\" cy=\"250\" r=\"140\" fill=\"#D7263D\"/><path d=\"M500 240 q140 60 280 0 v20 q-140 60 -280 0z\" fill=\"#FFD166\"/><path d=\"M520 170 q120 40 240 0\" stroke=\"#FFF1F3\" stroke-width=\"10\" fill=\"none\"/><path d=\"M640 300 q-70 -50 -46 -94 q24 -32 46 0 q22 -32 46 0 q24 44 -46 94z\" fill=\"#FFF1F3\"/><rect x=\"616\" y=\"92\" width=\"48\" height=\"26\" rx=\"6\" fill=\"#C9A227\"/><path d=\"M640 92 q-26 -50 22 -64\" fill=\"none\" stroke=\"#C9A227\" stroke-width=\"6\"/></g><path d=\"M420 560 q20 -150 160 -170 q70 -4 92 36 q-40 32 -100 38 M860 560 q-20 -150 -160 -170 q-70 -4 -92 36 q40 32 100 38\" fill=\"#F2C3A0\"/><g filter=\"url(#sh10c)\" transform=\"rotate(-10 900 140)\"><rect x=\"830\" y=\"90\" width=\"230\" height=\"80\" rx=\"12\" fill=\"#FFF8E7\"/><circle cx=\"852\" cy=\"130\" r=\"9\" fill=\"#D7263D\"/></g><text x=\"950\" y=\"150\" font-family=\"Inter,sans-serif\" font-size=\"22\" font-weight=\"800\" fill=\"#7A1F2B\" text-anchor=\"middle\">made by a person</text><path d=\"M780 210 q30 -40 60 -60\" stroke=\"#C9A227\" stroke-width=\"4\" fill=\"none\"/><path transform=\"translate(430 120) scale(0.7)\" d=\"M0 -20 Q3 -3 20 0 Q3 3 0 20 Q-3 3 -20 0 Q-3 -3 0 -20Z\" fill=\"#fff\"/><path transform=\"translate(860 300) scale(0.5)\" d=\"M0 -20 Q3 -3 20 0 Q3 3 0 20 Q-3 3 -20 0 Q-3 -3 0 -20Z\" fill=\"#FFD166\"/><rect width=\"1200\" height=\"560\" filter=\"url(#gr10c)\"/></svg>",
+  "alt": "Two hands holding a glowing hand-painted red ornament with a heart, tagged made by a person, while generic copies fade behind.",
+  "caption": "Illustration: Model Information Board."
+ },
+ "toc": [
+  {
+   "id": "b10s1",
+   "label": "Some creators are walking away"
+  },
+  {
+   "id": "b10s2",
+   "label": "Buyers are asking for the human-made version"
+  },
+  {
+   "id": "b10s3",
+   "label": "AI-polished listings cost everyone trust"
+  },
+  {
+   "id": "b10s4",
+   "label": "Even good shops get called out"
+  },
+  {
+   "id": "b10s5",
+   "label": "Our view: say how you use AI"
+  },
+  {
+   "id": "b10checklist",
+   "label": "Checklist"
+  },
+  {
+   "id": "b10faq",
+   "label": "FAQ"
+  },
+  {
+   "id": "b10src",
+   "label": "Sources"
+  }
+ ],
+ "body_html": "<p class=\"lede\">AI made it cheap to fill a shop with products, pictures and copy. Buyers noticed. This season, the loudest AI stories in online selling were not about efficiency. They were about trust: who made this, does it look like the real thing, and can I believe the listing?</p>\n<div class=\"takeaways\"><div class=\"lbl\">Why trust is the story</div><ul><li><b>Some creators are leaving marketplaces</b> over AI policies.</li><li><b>Buyers are asking for human-made goods</b> by name.</li><li><b>AI-polished listings that mislead</b> damage trust for every seller.</li><li><b>Being clear about how you use AI</b> is becoming a selling point.</li></ul></div>\n<h2 id=\"b10s1\"><span class=\"n\">01</span>Some creators are walking away</h2>\n<p>For some artists, the question is not how to use AI but where to sell without it. An artist on X told followers they were closing their marketplace shop and moving to their own store. They described the platform's new AI policies as the final straw.</p>\n<figure class=\"ib-embed ib-embed-x\"><blockquote class=\"twitter-tweet\" data-dnt=\"true\"><a href=\"https://twitter.com/i/status/2124582884551926271\">A post on X, 22 Nov 2026</a></blockquote><figcaption><span class=\"ib-embed-cap\">An X post from an artist leaving a marketplace for their own store, citing its new AI policies.</span><a class=\"ib-embed-open\" href=\"https://x.com/collarpilled/status/2124582884551926271\" rel=\"noopener noreferrer\" target=\"_blank\">Open on X ↗</a></figcaption></figure>\n<p>We cannot judge any platform's policy from one post. But the signal matters. Creators who feel their work trains machines, or competes with machine copies, will look for places that respect them.</p>\n<h2 id=\"b10s2\"><span class=\"n\">02</span>Buyers are asking for the human-made version</h2>\n<p>Demand is moving too. One shopper on X asked for a marketplace shop making personalised pet ornaments drawn by an actual artist. Their complaint was simple: the AI versions all look the same.</p>\n<figure class=\"ib-embed ib-embed-x\"><blockquote class=\"twitter-tweet\" data-dnt=\"true\"><a href=\"https://twitter.com/i/status/2124600133421797501\">A post on X, 22 Nov 2026</a></blockquote><figcaption><span class=\"ib-embed-cap\">An X post from a shopper looking for personalised gifts drawn by an artist rather than made with AI.</span><a class=\"ib-embed-open\" href=\"https://x.com/taylrswft_mp3/status/2124600133421797501\" rel=\"noopener noreferrer\" target=\"_blank\">Open on X ↗</a></figcaption></figure>\n<p>That is an opening for real makers. When generated goods flood a category, \"made by a person\" becomes a feature buyers search for. Say it clearly if it is true.</p>\n<div class=\"fig\"><div class=\"box\"><svg aria-label=\"Honesty about AI is becoming a selling point\" role=\"img\" viewbox=\"0 0 1000 300\" xmlns=\"http://www.w3.org/2000/svg\"><rect fill=\"#14161A\" height=\"300\" width=\"1000\"></rect><g font-family=\"Inter,sans-serif\"><rect fill=\"#37201A\" height=\"200\" rx=\"16\" stroke=\"#F08A6E\" width=\"440\" x=\"40\" y=\"36\"></rect><text fill=\"#F08A6E\" font-size=\"13\" font-weight=\"700\" letter-spacing=\"2\" x=\"64\" y=\"74\">WHAT ERODES TRUST</text><g fill=\"#fff\" font-size=\"15\"><text x=\"64\" y=\"112\">✗  Generated photos of a different item</text><text x=\"64\" y=\"144\">✗  Same-looking AI designs</text><text x=\"64\" y=\"176\">✗  Generic copy in a niche shop</text><text x=\"64\" y=\"208\">✗  Hiding how AI is used</text></g><rect fill=\"#16352A\" height=\"200\" rx=\"16\" stroke=\"#6EE7A8\" width=\"440\" x=\"520\" y=\"36\"></rect><text fill=\"#6EE7A8\" font-size=\"13\" font-weight=\"700\" letter-spacing=\"2\" x=\"544\" y=\"74\">WHAT BUILDS TRUST</text><g fill=\"#fff\" font-size=\"15\"><text x=\"544\" y=\"112\">✓  Real photos of the actual item</text><text x=\"544\" y=\"144\">✓  Clear \"made by a person\" claims</text><text x=\"544\" y=\"176\">✓  Specific, checked product copy</text><text x=\"544\" y=\"208\">✓  Saying what AI helps with</text></g><rect fill=\"#6EE7A8\" height=\"34\" rx=\"17\" width=\"500\" x=\"250\" y=\"250\"></rect><text fill=\"#0C0C0E\" font-size=\"14\" font-weight=\"700\" text-anchor=\"middle\" x=\"500\" y=\"272\">Honesty about AI is becoming a selling point</text></g></svg></div><figcaption>Trust in the age of AI-made listings. Illustration: Model Information Board.</figcaption></div>\n<h2 id=\"b10s3\"><span class=\"n\">03</span>AI-polished listings cost everyone trust</h2>\n<p>The sharpest anger is about being misled. A Reddit poster described driving to see a second-hand couch listed as nearly perfect. It turned out to be badly worn, and they blamed AI-improved photos.</p>\n<figure class=\"ib-embed ib-embed-reddit\"><blockquote class=\"reddit-embed-bq\" style=\"height:316px\"><a href=\"https://www.reddit.com/r/artificial/comments/1xenhio/people_are_starting_to_use_ai_for_fb_marketplace/\">People are starting to use AI for FB Marketplace listings and it’s making me mad</a><br/> by a Reddit user in <a href=\"https://www.reddit.com/r/artificial/\">artificial</a></blockquote><figcaption><span class=\"ib-embed-cap\">A Reddit post from a buyer misled by an AI-polished marketplace listing of a worn couch.</span><span class=\"ib-embed-prov\">Embedded from Reddit. The author, text and date are shown by Reddit; if the post is deleted it disappears here too.</span><a class=\"ib-embed-open\" href=\"https://www.reddit.com/r/artificial/comments/1xenhio/people_are_starting_to_use_ai_for_fb_marketplace/\" rel=\"noopener noreferrer\" target=\"_blank\">Open on Reddit ↗</a></figcaption></figure>\n<p>A misleading picture does more than lose one sale. It teaches buyers to distrust every listing. Honest sellers pay that cost too.</p>\n<div class=\"tool-cta\"><div><h3>Choosing AI for your store?</h3><p>Describe the job and see which AI models engineers report working for it, then estimate the cost.</p></div><a href=\"/best-ai-model\">Try the model picker →</a></div>\n<h2 id=\"b10s4\"><span class=\"n\">04</span>Even good shops get called out</h2>\n<p>Shoppers are also spotting AI copy. A hobby community on Reddit questioned a specialist retailer whose product descriptions had started to read like generated bullet lists. Members also criticised its product-finder tool.</p>\n<figure class=\"ib-embed ib-embed-reddit\"><blockquote class=\"reddit-embed-bq\" style=\"height:316px\"><a href=\"https://www.reddit.com/r/Cubers/comments/1x675pm/speedcubeshop_seems_to_be_using_ai_in_their/\">SpeedCubeShop seems to be using AI in their product descriptions</a><br/> by a Reddit user in <a href=\"https://www.reddit.com/r/Cubers/\">Cubers</a></blockquote><figcaption><span class=\"ib-embed-cap\">A Reddit post from a hobby community questioning a retailer's AI-style product descriptions.</span><span class=\"ib-embed-prov\">Embedded from Reddit. The author, text and date are shown by Reddit; if the post is deleted it disappears here too.</span><a class=\"ib-embed-open\" href=\"https://www.reddit.com/r/Cubers/comments/1x675pm/speedcubeshop_seems_to_be_using_ai_in_their/\" rel=\"noopener noreferrer\" target=\"_blank\">Open on Reddit ↗</a></figcaption></figure>\n<p>Note what upset them. It was not that AI was used. It was copy that felt generic and a tool that felt careless, in a niche where buyers care about detail.</p>\n<h2 id=\"b10s5\"><span class=\"n\">05</span>Our view: say how you use AI</h2>\n<p>The answer is not to hide AI or to ban it. It is to be honest. Use real photos of the actual item. Keep AI for backgrounds, drafts and translations, and check every fact.</p>\n<p>If your work is handmade, say so plainly. If AI helps you, say what it does. In a season of generated everything, a seller who is open about it becomes the one buyers trust.</p>\n<section class=\"checklist\" id=\"b10checklist\"><div class=\"top-c\"><div class=\"lbl\">For honest sellers</div><h3>The trust checklist</h3></div><ol><li><div>Use real photos of the actual item for second-hand goods.</div></li><li><div>Say clearly if work is handmade.</div></li><li><div>Tell buyers what AI helps with in your shop.</div></li><li><div>Check AI copy for generic phrasing and wrong facts.</div></li></ol></section>\n<section class=\"faq\" id=\"b10faq\"><h2><span class=\"n\">FAQ</span>AI and authenticity: common questions</h2><h3>Should I tell customers I use AI?</h3><p>Being open about how AI helps, such as backgrounds or translations, builds trust. Hiding it risks a backlash if buyers notice.</p><h3>Are buyers avoiding AI-made products?</h3><p>Some are, especially for gifts and art, and they search for human-made work by name. That is an opportunity for real makers.</p><h3>Can I use AI to improve marketplace photos?</h3><p>Only for lighting or backgrounds. The item itself must look exactly as it is, or buyers will feel misled.</p></section>\n<section class=\"refs\" id=\"b10src\"><h2><span class=\"n\">SRC</span>Sources</h2><p style=\"font-size:15px;color:var(--text-2)\">This post draws on public posts the board collected from X and Reddit. Under the board's rules they appear above only as the platforms' own embeds, so there is no numbered reference list. Each embed links to the original post.</p>\n<div class=\"method\"><b>How this post was made.</b> Drafted by Claude Code from public posts the Model Information Board collected for its Retail &amp; E-commerce page, in its own words. Opinions are marked as ours. A person reviews every post before it is published.</div></section>",
+ "embeds": [
+  {
+   "platform": "x",
+   "url": "https://x.com/collarpilled/status/2124582884551926271"
+  },
+  {
+   "platform": "x",
+   "url": "https://x.com/taylrswft_mp3/status/2124600133421797501"
+  },
+  {
+   "platform": "reddit",
+   "url": "https://www.reddit.com/r/artificial/comments/1xenhio/people_are_starting_to_use_ai_for_fb_marketplace/"
+  },
+  {
+   "platform": "reddit",
+   "url": "https://www.reddit.com/r/Cubers/comments/1x675pm/speedcubeshop_seems_to_be_using_ai_in_their/"
+  }
+ ],
+ "references": 0,
+ "related": [
+  "honest-product-copy",
+  "ai-product-photos-ads",
+  "zero-person-store"
+ ]
+}

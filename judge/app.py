@@ -4447,6 +4447,119 @@ def admin_news_report_picture(pid: str):
     return _picture_response(pid, approved_only=False)
 
 
+# AI IN INDUSTRIES BLOGS (2026-12-01, PROPOSED with feat/industry-blogs): stories
+# about AI in one industry each, under Blogs -> AI in industries. Written by hand
+# for now and stored `pending` by scripts/industry_blogs.py; a person approves
+# each in Admin. See judge/industry_blogs.py.
+
+
+@contextmanager
+def _industry_blogs_conn():
+    """The stories' database: INDUSTRY_BLOGS_DATABASE_URL when set (a local
+    preview database while industry_blog_post is unmigrated on the shared one),
+    otherwise the board's own."""
+    url = os.environ.get("INDUSTRY_BLOGS_DATABASE_URL")
+    if not url:
+        with _conn() as conn:
+            yield conn
+        return
+    import psycopg
+
+    with psycopg.connect(url) as conn:
+        yield conn
+
+
+@app.get("/industry-blogs")
+def industry_blogs_index() -> dict:
+    """Every industry with its approved stories' count, in the contract's order.
+    `reason` when the table is not there yet, so the page says so rather than
+    showing every industry as empty (rule 4)."""
+    import psycopg
+
+    from judge import industry_blogs
+
+    try:
+        with _industry_blogs_conn() as conn:
+            return {**industry_blogs.index(conn), "reason": None}
+    except psycopg.errors.UndefinedTable:
+        return {"domains": [], "reason": "The stories' table is not in this database yet."}
+
+
+@app.get("/industry-blogs/{key}")
+def industry_blogs_domain(key: str) -> dict:
+    """One industry's approved stories, as cards. 404 for an unknown industry."""
+    import psycopg
+
+    from judge import industry_blogs
+
+    try:
+        with _industry_blogs_conn() as conn:
+            got = industry_blogs.domain_view(conn, key)
+    except psycopg.errors.UndefinedTable:
+        return {"domain": None, "posts": [], "reason": "The stories' table is not in this database yet."}
+    if got is None:
+        raise HTTPException(status_code=404, detail="no such industry")
+    return {**got, "reason": None}
+
+
+@app.get("/industry-blogs/{key}/{slug}")
+def industry_blogs_story(key: str, slug: str) -> dict:
+    """One approved story with its keep-reading cards. 404 when there is none."""
+    from judge import industry_blogs
+
+    with _industry_blogs_conn() as conn:
+        got = industry_blogs.find(conn, key, slug)
+    if got is None:
+        raise HTTPException(status_code=404, detail="no approved story at this address")
+    return got
+
+
+@app.get("/admin/industry-blogs")
+def admin_industry_blogs() -> dict:
+    """Admin -> AI in industries blogs: every stored story with its state. Signed in."""
+    import psycopg
+
+    from judge import industry_blogs
+
+    try:
+        with _industry_blogs_conn() as conn:
+            return {**industry_blogs.for_review(conn), "reason": None}
+    except psycopg.errors.UndefinedTable:
+        return {"posts": [], "reason": "The stories' table is not in this database yet."}
+
+
+@app.get("/admin/industry-blogs/{key}/{slug}")
+def admin_industry_blog(key: str, slug: str) -> dict:
+    """One stored story in any state, for the reviewer's preview. Signed in."""
+    from judge import industry_blogs
+
+    with _industry_blogs_conn() as conn:
+        got = industry_blogs.find(conn, key, slug, include_drafts=True)
+    if got is None:
+        raise HTTPException(status_code=404, detail="no stored story at this address")
+    return got
+
+
+class _DecideIndustryBlog(BaseModel):
+    decision: str
+    by: str
+    note: str | None = None
+
+
+@app.post("/admin/industry-blogs/{slug}/decide")
+def admin_industry_blog_decide(slug: str, body: _DecideIndustryBlog) -> dict:
+    """Approve, reject or move back a stored story. Signed in; who decided is required."""
+    from judge import industry_blogs
+
+    try:
+        with _industry_blogs_conn() as conn:
+            got = industry_blogs.decide(conn, slug, body.decision, by=body.by, note=body.note)
+            conn.commit()
+            return got
+    except industry_blogs.DecisionRefused as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.get("/news-stories/{key}")
 def news_story_group_page(key: str) -> dict:
     """One story of the public News page: its headlines, coverage, engineer

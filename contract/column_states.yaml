@@ -2739,6 +2739,46 @@ columns:
       reviewed: true
       state: read
       why: 'judge/news_edition.py: which check rules the edition passed, shown in Admin. Migration 20261130T1200.'
+  industry_blog_post:
+    # 2026-12-01 (PROPOSED, feat/industry-blogs): Blogs -> AI in industries.
+    # Written by judge/industry_blogs.py store()/decide(); read by its index(),
+    # domain_view(), find() and for_review().
+    slug:
+      reviewed: true
+      state: read
+      why: 'judge/industry_blogs.py: the story''s address under /blogs/ai-in-industries/, read by find() and decide(). Migration 20261201T1000.'
+    domain:
+      reviewed: true
+      state: read
+      why: 'judge/industry_blogs.py: the story''s industry, a contract/industry_ai.yaml domain; groups the stories in index() and domain_view(). Migration 20261201T1000.'
+    status:
+      reviewed: true
+      state: read
+      why: 'judge/industry_blogs.py: only approved stories reach the public reads; shown in Admin. Migration 20261201T1000.'
+    doc:
+      reviewed: true
+      state: read
+      why: 'judge/industry_blogs.py: the story as the page renders it, served by find() and as cards by domain_view(). Migration 20261201T1000.'
+    writer:
+      reviewed: true
+      state: read
+      why: 'judge/industry_blogs.py: who wrote the story, shown in Admin by for_review(). Migration 20261201T1000.'
+    stored_at:
+      reviewed: true
+      state: defaulted
+      why: 'DEFAULT now(), never named by the INSERT. Read by judge/industry_blogs.py to order the stories and shown in Admin. Migration 20261201T1000.'
+    decided_by:
+      reviewed: true
+      state: read
+      why: 'judge/industry_blogs.py: who approved or rejected the story, shown in Admin. Migration 20261201T1000.'
+    decided_at:
+      reviewed: true
+      state: read
+      why: 'judge/industry_blogs.py: when it was approved or rejected, shown in Admin. Migration 20261201T1000.'
+    decision_note:
+      reviewed: true
+      state: read
+      why: 'judge/industry_blogs.py: the reviewer''s reason, shown in Admin. Migration 20261201T1000.'
   news_report:
     # 2026-11-30 (PROPOSED, feat/data-representation): Our reports, the News
     # page's third column. Written by judge/news_reports.py store()/decide();

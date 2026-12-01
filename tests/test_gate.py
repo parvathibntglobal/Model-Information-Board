@@ -265,10 +265,13 @@ def test_the_public_list_names_only_reads_that_were_checked():
         # term (/community-trends/term/<key>) adds shown posts under the assistants
         # page's rule (tests/test_community_trends.py checks the shapes).
         "/community-trends",
+        # 2026-12-01 (PROPOSED): AI in industries blogs, approved only; drafts are /admin.
+        "/industry-blogs",
     } == gate.PUBLIC_READ_PATHS
     assert gate.PUBLIC_READ_PREFIXES == ("/model-catalog/", "/glossary-terms/", "/assistants/",
                                          "/news/", "/news-stories/", "/news-reports/",
-                                         "/news-report-pictures/", "/community-trends/")
+                                         "/news-report-pictures/", "/community-trends/",
+                                         "/industry-blogs/")
 
 
 def test_an_anonymous_news_read_carries_no_fetch_error_text(monkeypatch):
