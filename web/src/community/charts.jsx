@@ -58,14 +58,30 @@ export function Spark({ series: all, recentFrom, width = 132, height = 30 }) {
   const x = (i) => pad + (i * (width - 2 * pad)) / (n - 1)
   const y = (v) => height - pad - (v * (height - 2 * pad)) / max
   const recentIdx = Math.max(0, series.findIndex((d) => d.day >= recentFrom))
-  const pts = (lo, hi) => series.slice(lo, hi + 1).map((d, k) => `${x(lo + k).toFixed(1)},${y(d.posts).toFixed(1)}`).join(' ')
+  // A GAP BREAKS THE LINE (#703 review, point 2): a day a missed run left partly read
+  // is null, and the line stops on each side of it rather than drawing through it.
+  const runs = []
+  let run = []
+  series.forEach((d, i) => {
+    if (d.posts == null) { if (run.length) runs.push(run); run = [] } else run.push(i)
+  })
+  if (run.length) runs.push(run)
+  const line = (idx, old) => {
+    const part = idx.filter((i) => (old ? i <= recentIdx : i >= recentIdx))
+    if (part.length < 2) return null
+    return <polyline key={`${old}-${part[0]}`} points={part.map((i) => `${x(i).toFixed(1)},${y(series[i].posts).toFixed(1)}`).join(' ')}
+                     className={`ct-line${old ? ' is-old' : ''}`} />
+  }
   const last = series[n - 1]
-  const label = `Posts per day, ${fmtDay(series[0].day)} to ${fmtDay(last.day)}: ${series.map((d) => d.posts).join(', ')}`
+  const label = `Posts per day, ${fmtDay(series[0].day)} to ${fmtDay(last.day)}: ${series.map((d) => (d.posts == null ? 'not fully collected' : d.posts)).join(', ')}`
   return (
     <svg className="ct-spark" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
-      {recentIdx > 0 && <polyline points={pts(0, recentIdx)} className="ct-line is-old" />}
-      <polyline points={pts(recentIdx, n - 1)} className="ct-line" />
-      <circle cx={x(n - 1)} cy={y(last.posts)} r={4} className="ct-dot" />
+      {series.map((d, i) => d.posts == null && (
+        <rect key={d.day} x={x(i) - (width - 2 * pad) / (2 * (n - 1))} y={0} width={(width - 2 * pad) / (n - 1)} height={height} className="ct-gap" />
+      ))}
+      {runs.map((idx) => line(idx, true))}
+      {runs.map((idx) => line(idx, false))}
+      {last.posts != null && <circle cx={x(n - 1)} cy={y(last.posts)} r={4} className="ct-dot" />}
     </svg>
   )
 }
@@ -114,6 +130,13 @@ export function DailyColumns({ series: all, recentFrom, height = 150 }) {
           ))}
           {series.map((d, i) => (
             <g key={d.day}>
+              {/* A day a missed run left partly read: a band, never a 0 (#703 review, point 2). */}
+              {d.posts == null && (
+                <rect x={left + slot * i} y={top} width={slot} height={plotH} className="ct-gap" tabIndex={0}
+                      aria-label={`${fmtDay(d.day)}: not fully collected`}>
+                  <title>{`${fmtDay(d.day)}: not fully collected`}</title>
+                </rect>
+              )}
               {d.posts > 0 && <path d={column(i, d.posts)} className={`ct-col${d.day >= recentFrom ? '' : ' is-old'}${hover === i ? ' is-on' : ''}`} />}
               {d.posts != null && (
                 // The hit target is the whole slot, not the painted bar.

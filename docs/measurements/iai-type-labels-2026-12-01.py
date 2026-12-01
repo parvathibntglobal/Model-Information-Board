@@ -36,9 +36,14 @@ BEFORE = "88e1b23"  # main on 2026-12-01 when feat/iai-type-labels was cut
 BASE = Path.home() / ".claude" / "mib-collection"
 POOLS = [BASE / "2026-12-01" / "shown_pool_100_LABELLED.xlsx", BASE / "2026-11-29" / "discussion_pool_200_LABELLED.xlsx"]
 SHOWABLE = {"how_to", "use_case", "tool_or_product", "research", "news"}
+# TWO MAPPINGS OF THE PERSON'S LABELS (#703 review, point 3 - every agreement figure
+# says which). FOLDED: a tool review is a tool, a post not about using AI should be
+# hidden, so its right code type is `discussion`. APART: those two labels are kept as
+# their own and agree with no code type (the show-rule script's mapping).
 HUMAN = {"use case": "use_case", "how-to": "how_to", "tool review or comparison": "tool_or_product",
          "tool or product launch": "tool_or_product", "research": "research", "news": "news",
          "discussion": "discussion", "not about using AI": "discussion"}
+APART = dict(HUMAN, **{"tool review or comparison": "tool_review", "not about using AI": "not_ai"})
 
 
 def half(pid):
@@ -61,7 +66,8 @@ def pools():
         ix = {h: i for i, h in enumerate(head)}
         for r in ws.iter_rows(min_row=2, values_only=True):
             if r[ix["id"]]:
-                rows.append({"id": r[ix["id"]], "human": HUMAN[(r[ix["real type (pick)"]] or "").strip()],
+                label = (r[ix["real type (pick)"]] or "").strip()
+                rows.append({"id": r[ix["id"]], "human": HUMAN[label], "apart": APART[label],
                              "want": (r[ix["would a reader want it? (yes/no)"]] or "").strip().lower() == "yes"})
     return rows
 
@@ -80,10 +86,12 @@ with psycopg.connect(os.environ["RAILWAY_DATABASE_URL"]) as c:
             rs = [r for r in rows if r["id"] in db and (h == "all" or half(r["id"]) == h)]
             ty = {r["id"]: content_type_of(db[r["id"]][1], db[r["id"]][0], cfg)[0] for r in rs}
             agree = sum(ty[r["id"]] == r["human"] for r in rs)
+            apart = sum(ty[r["id"]] == r["apart"] for r in rs)
             elig = [r for r in rs if ty[r["id"]] in SHOWABLE]
             tp = sum(r["want"] for r in elig)
             wanted = sum(r["want"] for r in rs)
-            print(f"    {h:5s} n={len(rs):3d}  type agrees {agree:3d} ({100 * agree / len(rs):.0f}%)  typed showable {len(elig):3d}, "
+            print(f"    {h:5s} n={len(rs):3d}  type agrees: folded {agree:3d} ({100 * agree / len(rs):.0f}%), "
+                  f"apart {apart:3d} ({100 * apart / len(rs):.0f}%)  typed showable {len(elig):3d}, "
                   f"wanted {tp:3d} (precision {100 * tp / max(1, len(elig)):.0f}%)  recall {tp}/{wanted} ({100 * tp / max(1, wanted):.0f}%)")
 
     print("\nREACH: kept posts with text on the shared DB, type before -> after")

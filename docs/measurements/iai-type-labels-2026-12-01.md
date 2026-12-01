@@ -9,7 +9,7 @@ and X text and stay private in `~/.claude/mib-collection/`.*
 The community trends page shows a post only when its code type is how-to, use case,
 tool or product, research or news. Hand-labelling that page's show rule
 (`community-trends-show-rule-2026-12-01.md`, PR #703) found the code's type matched
-the person's on **38 of 100** shown posts, and that of 200 posts typed `discussion`,
+the person's on **38 of 100** shown posts (under either mapping below), and that of 200 posts typed `discussion`,
 only 73 were discussion: 48 were not about using AI and the rest were other types,
 real news most often. The 29 Nov collection proposal (step 2) planned to widen the
 how-to patterns; this measurement says how-to already over-fires.
@@ -31,15 +31,30 @@ TUNE the new patterns were fitted to what was read.
 
 ## Results
 
-| contract | half | type agrees with the person | typed showable, and wanted | recall of wanted posts |
-|---|---|---|---|---|
-| iai-12 (main) | CHECK, 169 | 85 (50%) | 65, 37 wanted (57%) | 37 of 59 (63%) |
-| **iai-13** | **CHECK, 169** | **89 (53%)** | **61, 37 wanted (61%)** | **37 of 59 (63%)** |
-| iai-12 | TUNE, 131 | 74 (56%) | 35, 20 wanted (57%) | 20 of 40 (50%) |
-| iai-13 | TUNE, 131 | 81 (62%) | 39, 26 wanted (67%) | 26 of 40 (65%) |
+**Two mappings of the person's labels, and every agreement figure names one** (#703
+review, point 3). The person could pick "not about using AI" and "tool review or
+comparison", which are no code type.
+- **FOLDED:** "not about using AI" counts as `discussion` (it should be hidden),
+  "tool review" as `tool_or_product`. Over all 300 under iai-12: **159** agree.
+- **APART:** those two labels are their own and agree with no code type (the
+  show-rule script's mapping). Over all 300 under iai-12: **111** agree. 48 of the
+  159 - 121 of them from the discussion pool - are "not about using AI" posts typed
+  `discussion`, which only FOLDED counts as agreement.
+- On the 100 shown posts alone the two give the same **38**.
+
+| contract | half | type agrees: folded | type agrees: apart | typed showable, and wanted | recall of wanted posts |
+|---|---|---|---|---|---|
+| iai-12 (main) | CHECK, 169 | 85 (50%) | 61 (36%) | 65, 37 wanted (57%) | 37 of 59 (63%) |
+| **iai-13** | **CHECK, 169** | **89 (53%)** | **63 (37%)** | **61, 37 wanted (61%)** | **37 of 59 (63%)** |
+| iai-12 | TUNE, 131 | 74 (56%) | 50 (38%) | 35, 20 wanted (57%) | 20 of 40 (50%) |
+| iai-13 | TUNE, 131 | 81 (62%) | 57 (44%) | 39, 26 wanted (67%) | 26 of 40 (65%) |
+
+The precision and recall columns use no type mapping: they count the person's
+"would a reader want it?" answer against whether the code's type is a showable one.
 
 **On the posts not read, the gain is small:** 4 fewer posts typed showable, all
-four unwanted (precision 57% -> 61%), recall unchanged, type agreement 50% -> 53%.
+four unwanted (precision 57% -> 61%), recall unchanged, type agreement 50% -> 53%
+folded (36% -> 37% apart).
 At n = 169 that is within sampling noise. The TUNE half's larger gain is the fit,
 not the effect.
 
@@ -55,9 +70,12 @@ candidate patterns were dropped on that reading:
 | ...but "how to ...? 1. ..." (a question answered with steps) stays how-to | added after a real how-to was lost to the question rule |
 | "course" not in "of course" | |
 | a post OPENING on "N tips/metrics/mistakes/rules/lessons..." | anywhere, it caught "reported 3 rules passing"; start-only kept |
-| news: acquires / acquired / acquisition of / is bidding / moves to replace | 3 of 3 news |
-| news: "raised $N", "rolling out", "week in AI", `#news` | 3 of 3 each |
-| tool: "is out" (end of sentence or "now"/"today"), "now live", "now available", "download the model", "MIT / Apache licensed" | "are out for a walk" matched the loose form; narrowed |
+| news: acquired / acquisition of / is bidding / moves to replace | 3 of 3 news |
+| news: "acquires" only before a capitalised name ("acquires Tailwind") | re-read for the review: "an artificial intelligence acquires statistical regularities" is learning, not news |
+| news: "raised $N" (past tense only), "rolling out", `#news` | 3 of 3 each; "raise $2M?" excluded (#703 review) |
+| news: "this / last / what a ... week in AI", not when a word follows "AI" | 3 of 3; "a week in AI Studio" excluded (#703 review) |
+| tool: "is out" (end of sentence or "now"/"today"), "now available", "download the model", "MIT / Apache licensed" | "are out for a walk" matched the loose form; narrowed |
+| tool: "is/are live" only before on/in/at/for/today/now or a sentence end | 3 of 3 releases; "are live coding", "live streaming" excluded (#703 review) |
 | **dropped**: news "hires / hired" | 0 of 3: the noun ("three new hires") or a job post |
 | **dropped**: news "to replace X with" | 0 of 3: opinion ("replace yourself with AI") |
 | **dropped**: tool "try it" | mixed: a prompt tip, an advert |
@@ -69,11 +87,13 @@ contract's `sentence` group), as the use-case patterns already do.
 how-to through "course" (the CampusX post in the TUNE half). Left alone: "course"
 is a real how-to signal far more often than not.
 
-## Reach on the collection (shared DB, kept posts with text, read 2026-12-01)
+## Reach on the collection (shared DB, kept posts with text, read 2026-12-01 after the #703 review fixes)
 
-- **AI Watch: 142 of 5,620 change type**, mostly how-to -> discussion (92).
-- **AI in industries: 572 of 31,732**, mostly how-to -> discussion (288) and
-  discussion -> news (131).
+- **AI Watch: 154 of 6,201 change type**, mostly how-to -> discussion (101).
+- **AI in industries: 558 of 31,732**, mostly how-to -> discussion (288) and
+  discussion -> news (127).
+- (The first run, before the review fixes and the day's new posts, read 142 of 5,620
+  and 572 of 31,732.)
 
 A type is a label, never a drop, so no post leaves any count. On the community trends
 page a post that becomes `discussion` stops being shown and stays counted.

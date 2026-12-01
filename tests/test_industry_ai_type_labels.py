@@ -87,6 +87,14 @@ def test_replacing_yourself_with_ai_is_not_news(cfg):
     assert typed(cfg, "You don't need to replace yourself with AI, you need fewer meetings.") != "news"
 
 
+def test_the_review_counter_examples_are_not_news(cfg):
+    """#703 review, point 4 (Parvathi's sentences), and one more found re-reading."""
+    assert typed(cfg, "I spent a week in AI Studio building prompts.") != "news"
+    assert typed(cfg, "Should I raise $2M for my AI startup?") != "news"
+    assert typed(cfg, "In training, an artificial intelligence acquires statistical regularities from data.") != "news"
+    assert typed(cfg, "Applied Systems acquires Tailwind, an AI tool for insurance brokers.") == "news"
+
+
 # ── tool or product ──────────────────────────────────────────────────────────
 
 def test_a_release_in_the_makers_words_is_a_tool(cfg):
@@ -98,3 +106,10 @@ def test_a_release_in_the_makers_words_is_a_tool(cfg):
 
 def test_being_out_for_a_walk_is_not_a_release(cfg):
     assert typed(cfg, "I let the AI agent refactor while I was out for a walk with my family.") != "tool_or_product"
+
+
+def test_live_coding_is_not_a_release_but_live_on_is(cfg):
+    """#703 review, point 4: "are live coding" and "live streaming" are not releases."""
+    assert typed(cfg, "We are live coding with Claude tonight.") != "tool_or_product"
+    assert typed(cfg, "The team is live streaming an AI agent demo.") != "tool_or_product"
+    assert typed(cfg, "Our AI review tool is now live on the marketplace.") == "tool_or_product"

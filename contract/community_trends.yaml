@@ -34,7 +34,10 @@
 #     to the AI Watch page's population, about 62%. AI Watch's X posts 6 of 20.
 #   - of 200 posts it hides by type (`discussion`), a reader wanted 42 (16-27%),
 #     most often real news the code typed as discussion.
-#   - the code's type agreed with the person's on 38 of the 100 shown posts.
+#   - the code's type agreed with the person's on 38 of the 100 shown posts
+#     (iai-12 types). The same 38 under either mapping of the person's labels:
+#     "not about using AI" and "tool review" kept as labels of their own (they
+#     agree with no code type), or folded into `discussion` and `tool_or_product`.
 # So the page keeps saying "posts that passed our filters", never "the relevant
 # posts": about four in ten shown posts fail a reader's test.
 #
@@ -121,3 +124,13 @@ show:
   # the next check follows the next type-label change. 40, not 20: at 20 the 95%
   # interval spans about 40 points, too wide to tell 50% from 70%.
   hide_platforms: [x]
+  # THE SHOW RULE'S LAST HAND CHECK, as a dated record (#703 review, point 5: no
+  # measured figure typed into the page). The term panel states it from here:
+  # "in a hand check of <checked> shown posts on <date>, readers wanted <wanted>".
+  # Replace the whole block when the rule is re-measured; never edit one number.
+  # (`date`, not `on`: YAML reads a bare `on:` key as the boolean true.)
+  measured:
+    date: "2026-12-01"
+    checked: 100
+    wanted: 57
+    record: docs/measurements/community-trends-show-rule-2026-12-01.md

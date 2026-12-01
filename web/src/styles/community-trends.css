@@ -40,6 +40,8 @@
 .ct-line{fill:none;stroke:var(--text);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .ct-line.is-old{stroke:var(--text-3)}
 .ct-dot{fill:var(--text);stroke:var(--surface);stroke-width:2}
+/* A day not fully collected (#703 review, point 2): a quiet band, never a mark. */
+.ct-gap{fill:var(--surface-2)}
 
 /* The panel. */
 .ct-side{min-width:0}

@@ -21,7 +21,7 @@ import psycopg
 from judge import community_trends as ct
 from judge.industry_ai.view import WATCH_ARM
 
-BASE = r"C:\Users\anooj\.claude\mib-collection"
+BASE = Path.home() / ".claude" / "mib-collection"  # the private pools (#703 review, point 7)
 R = ct.rules()
 WANT = set(R["show"]["types"])
 HIDE = set(R["show"]["hide_flags"])
@@ -72,8 +72,8 @@ with psycopg.connect(os.environ["RAILWAY_DATABASE_URL"]) as c:
                         "verdict": verdict, "watch": watch}
         return out
 
-    for name, path in (("SHOWN pool", rf"{BASE}\2026-12-01\shown_pool_100_LABELLED.xlsx"),
-                       ("DISCUSSION pool", rf"{BASE}\2026-11-29\discussion_pool_200_LABELLED.xlsx")):
+    for name, path in (("SHOWN pool", BASE / "2026-12-01" / "shown_pool_100_LABELLED.xlsx"),
+                       ("DISCUSSION pool", BASE / "2026-11-29" / "discussion_pool_200_LABELLED.xlsx")):
         head, rows = read(path)
         db = code(r["id"] for r in rows)
         print(f"\n===== {name}: {len(rows)} rows; columns {head}")

@@ -38,6 +38,18 @@ function Window({ w }) {
   return <>{span} ({w.days === 1 ? '1 complete day' : `${w.days} complete days`}{w.days < w.of_days ? ` of ${w.of_days}` : ''})</>
 }
 
+// A FAMILY (#703 review, point 1): a term that is the start of tracked models' names
+// ("Claude Opus", "GPT-6") counts every version, so it never reads as one model.
+const KIND_LABEL = { model: 'Model', family: 'Model family, any version' }
+const inKind = (r, kind) => kind === 'all' || r.kind === kind || (kind === 'model' && r.kind === 'family')
+
+/** Days after collection began that a missed run left partly collected (#703 review,
+ *  point 2): named, so a gap never reads as a quiet day (rule 4). */
+function Gaps({ w }) {
+  if (!w?.gaps?.length) return null
+  return <> Not fully collected, so left out: {w.gaps.map(fmtDay).join(', ')}.</>
+}
+
 function PostLine({ p }) {
   if (p.kind === 'embed') {
     return (
@@ -55,7 +67,7 @@ function PostLine({ p }) {
   )
 }
 
-function TermPanel({ termKey, onClose }) {
+function TermPanel({ termKey, onClose, seriesDays }) {
   const [d, setD] = useState(null)
   const [err, setErr] = useState(null)
   useEffect(() => {
@@ -64,13 +76,15 @@ function TermPanel({ termKey, onClose }) {
     communityTrendsTerm(termKey).then((v) => live && setD(v)).catch((e) => live && setErr(e))
     return () => { live = false }
   }, [termKey])
-  if (err) return <aside className="ct-panel"><p className="ct-dim" role="alert">{err.status === 404 ? 'No term by that name in the last 30 days.' : `This term couldn’t be loaded: ${err.message}`}</p></aside>
+  if (err) return <aside className="ct-panel"><p className="ct-dim" role="alert">{err.status === 404 ? `No term by that name in the last ${seriesDays} days.` : `This term couldn’t be loaded: ${err.message}`}</p></aside>
   if (!d) return <aside className="ct-panel"><p className="ct-dim" role="status">Loading…</p></aside>
   if (d.state !== 'ok') return <aside className="ct-panel"><p className="ct-dim">Nothing has been collected yet.</p></aside>
   const { row, window: w } = d
   const notShown = d.counted - d.may_show
   // Held back on quality (contract `show.hide_platforms`), named so the gap is said (rule 4).
   const heldBack = (d.method?.held_back_platforms || []).map((p) => PLATFORM_NAME[p] || p)
+  // The show rule's last hand check, a dated record from the contract (#703 review, point 5).
+  const measured = d.method?.show_measured
   return (
     <aside className="ct-panel" aria-labelledby="ct-panel-h">
       <div className="ct-panel-head">
@@ -80,9 +94,11 @@ function TermPanel({ termKey, onClose }) {
       <p className="ct-panel-kind">
         {row.kind === 'model'
           ? (row.model_page ? <Link to={modelPagePath(row.model_id)}>A model we track: its page ↗</Link> : 'A model we track')
-          : 'A topic or tool'}
+          : row.kind === 'family'
+            ? 'A model family: every version is counted here; each version we track has its own row'
+            : 'A topic or tool'}
       </p>
-      <p className="ct-panel-figure"><strong>{row.recent.toLocaleString('en-GB')}</strong> posts named it, <Window w={w} /></p>
+      <p className="ct-panel-figure"><strong>{row.recent.toLocaleString('en-GB')}</strong> posts named it, <Window w={w} /><Gaps w={w} /></p>
 
       <h3 className="ct-panel-sub">Posts per day{row.series[0]?.posts == null ? `, since collection began on ${fmtDay(w.collection_began)}` : ''}</h3>
       <DailyColumns series={row.series} recentFrom={w.from} />
@@ -100,8 +116,8 @@ function TermPanel({ termKey, onClose }) {
           opinion rather than a how-to, a use or a tool; a post our filters flag (low engagement, a repeat, product
           support); or a platform whose posts we don&apos;t show here.
           {heldBack.length > 0 && <> {heldBack.join(' and ')} posts are held back for now: in a hand check, too few of them were worth reading. They still count.</>}
-          {' '}When we checked a sample of shown posts by hand, readers wanted about six in ten, so read them as posts that
-          passed our filters, not as the best ones.
+          {measured && <>{' '}In a hand check of {measured.checked} shown posts on {fmtDay(measured.date)}, readers wanted {measured.wanted}, so
+          read them as posts that passed our filters, not as the best ones.</>}
         </p>
       )}
     </aside>
@@ -138,7 +154,7 @@ export default function CommunityTrends() {
   }
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase()
-    const out = (data?.rows || []).filter((r) => (kind === 'all' || r.kind === kind) && (!needle || r.label.toLowerCase().includes(needle)))
+    const out = (data?.rows || []).filter((r) => inKind(r, kind) && (!needle || r.label.toLowerCase().includes(needle)))
     return sort === 'name' ? [...out].sort((a, b) => a.label.localeCompare(b.label)) : out
   }, [data, kind, sort, q])
   const shown = all ? rows : rows.slice(0, FIRST_ROWS)
@@ -189,7 +205,8 @@ export default function CommunityTrends() {
 
             <p className="ct-order">
               {sort === 'posts' ? 'Ordered by how many posts named each term' : 'In alphabetical order'}, <Window w={w} />.
-              {!w.previous_whole && <> A change from the week before appears once {w.of_days * 2} complete days are collected; collection began {fmtDay(w.collection_began)}.</>}
+              {!w.previous_whole && <> The week before appears once {w.of_days * 2} complete days are collected; collection began {fmtDay(w.collection_began)}.</>}
+              <Gaps w={w} />
             </p>
 
             <table className="ct-table-main">
@@ -197,6 +214,9 @@ export default function CommunityTrends() {
                 <tr>
                   <th scope="col">Term</th>
                   <th scope="col" className="num">Posts</th>
+                  {/* The window before, as a count beside the count - never a % or a
+                      score (rule 3); only when every day of it is whole (#703 review, point 6). */}
+                  {w.previous_whole && <th scope="col" className="num">Week before</th>}
                   <th scope="col" className="ct-col-spark">
                     {w.collection_began > (data.rows[0]?.series[0]?.day || '') ? `Per day since ${fmtDay(w.collection_began)}` : `Last ${data.method.series_days} days`}
                   </th>
@@ -207,9 +227,10 @@ export default function CommunityTrends() {
                   <tr key={r.key} className={r.key === key ? 'on' : ''} onClick={() => open(r.key)}>
                     <th scope="row">
                       <Link to={`/ai-community/${encodeURIComponent(r.key)}${search}`} onClick={(e) => e.stopPropagation()}>{r.label}</Link>
-                      {r.kind === 'model' && <span className="ct-kind">Model</span>}
+                      {KIND_LABEL[r.kind] && <span className="ct-kind">{KIND_LABEL[r.kind]}</span>}
                     </th>
                     <td className="num">{r.recent.toLocaleString('en-GB')}</td>
+                    {w.previous_whole && <td className="num">{r.previous == null ? '–' : r.previous.toLocaleString('en-GB')}</td>}
                     <td className="ct-col-spark"><Spark series={r.series} recentFrom={w.from} /></td>
                   </tr>
                 ))}
@@ -225,18 +246,19 @@ export default function CommunityTrends() {
               <ul>
                 <li>The posts are the ones AI Watch collects each day from the communities, accounts and lists it follows. Every post is counted, whatever platform it came from; no figure here is split by platform.</li>
                 <li>A term is counted once per post, however often the post repeats it. Spellings that differ only in capitals, spaces or hyphens are one term; a plural and its singular are joined only where a person decided they name the same thing.</li>
-                <li>A model is counted by its full name: a post about Claude Opus 5.5 does not count for Claude Opus 5.</li>
-                <li>Only complete days count: the day collection began and the day of the latest run are left out, because neither was collected in full. A day before collection began is shown as not collected, not as zero.</li>
+                <li>A model is counted by its full name: a post about Claude Opus 5.5 does not count for Claude Opus 5. A name that starts several models&apos; names, like Claude Opus or GPT-6, is a model family: its row counts every version.</li>
+                <li>Only fully collected days count. Each day&apos;s collection reads back {data.method.lookback_days} days, so a day counts once a run after it has read it whole; the day collection began, the latest day, and any day a missed run left partly read are left out and shown as not collected, never as zero.</li>
+                {data.method.sources_left_out_of_counts && <li>Posts from some sources are not counted on this page.</li>}
                 <li>A term needs {data.min_posts} posts in the window to be listed; {data.under_min.toLocaleString('en-GB')} more were named fewer times.</li>
                 <li>A count says how often a term came up, not whether people liked it.</li>
                 {data.method.posts_without_text > 0 && (
-                  <li>{data.method.posts_without_text.toLocaleString('en-GB')} posts in the window no longer hold their text (people’s own lives, cleared after 30 days), so they count for topics but cannot be read for a model’s name.</li>
+                  <li>{data.method.posts_without_text.toLocaleString('en-GB')} posts in the window no longer hold their text (people’s own lives, cleared after {data.method.text_cleared_after_days} days), so they count for topics but cannot be read for a model’s name.</li>
                 )}
               </ul>
             </section>
           </div>
 
-          {key && <div ref={panelRef} className="ct-side"><TermPanel termKey={key} onClose={close} /></div>}
+          {key && <div ref={panelRef} className="ct-side"><TermPanel termKey={key} onClose={close} seriesDays={data.method.series_days} /></div>}
         </div>
       )}
     </div>

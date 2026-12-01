@@ -48,7 +48,10 @@ AI Watch rate below is re-weighted to the 1,209 posts the page draws from.
   745 of 1,209, 62%.** Without AI Watch's X posts it would be about 687 of 1,014,
   68%. Strata of 10-40 posts: read these as directions, not as fixed rates.
 - **The type label is the weak point.** The code's type matched the person's in
-  **38 of 100** shown posts. The largest confusions: code `how_to` that were really
+  **38 of 100** shown posts - the same 38 whether the person's "not about using AI"
+  and "tool review" labels are kept as their own (this script's `TYPE_MAP`) or
+  folded into `discussion` and `tool_or_product` (the iai-13 script's; see
+  `iai-type-labels-2026-12-01.md`, where the two mappings give different totals). The largest confusions: code `how_to` that were really
   discussion (11) or not about using AI (5); code `tool_or_product` that were
   discussion (7). The 21 shown posts that were really discussion were wanted 3
   times; the 8 not about using AI, never. Had those 29 been hidden, 54 of the 71

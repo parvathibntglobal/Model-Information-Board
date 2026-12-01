@@ -6,16 +6,20 @@ only a watch list found it, or it is General AI) - the communities, accounts and
 lists the observer agent watches. Keyword-query posts (AI in industries) are not
 in it: they are what our queries asked for, not what the communities talked about.
 
-TWO KINDS OF ROW, COUNTED TWO WAYS, AND NEVER BOTH FOR ONE NAME:
-  term   an AI term the labeller matched in the post (`iai_item.ai_terms`),
-         case and separators folded by code, plural forms joined by the
-         contract's `same_as` (a person's decision, rule 10).
-  model  a model the board tracks, counted by the board's own whole-name matcher
-         (judge/news.py `mentioned_models`) over the post's text. A term that IS
-         a model's name is not a term row: the term matcher ends a name at any
-         non-word character, so "GPT-5" matched inside "GPT-5.6" and "Claude
-         Opus 5" inside "Claude Opus 5.5" (measured 2026-12-01); the board's
-         matcher does not.
+THREE KINDS OF ROW, AND NEVER TWO ROWS FOR ONE NAME:
+  term    an AI term the labeller matched in the post (`iai_item.ai_terms`), case
+          and separators folded by code, plural forms joined by the contract's
+          `same_as` (a person's decision, rule 10).
+  family  a term that is the START of tracked models' names - "Claude", "GPT-6",
+          "Claude Opus", "Llama 3" (#703 review, point 1). Counted as a term, so it
+          counts every version, and labelled as a family ("any version") so the row
+          never reads as one model. On 2026-12-01, 22 of the 220 listed rows.
+  model   a model the board tracks, counted by the board's own whole-name matcher
+          (judge/news.py `mentioned_models`) over the post's text. A term whose
+          FOLDED spelling is a model's name is not a term row: the term matcher ends
+          a name at any non-word character, so "GPT-5" matched inside "GPT-5.6" and
+          "Claude Opus 5" inside "Claude Opus 5.5" (measured 2026-12-01); the
+          board's matcher does not.
 
 COUNTED AND SHOWN (anooj, 2026-12-01). Every post counts, from every platform
 (contract/publication.yaml `totals_include_withheld`), and no figure is split by
@@ -23,14 +27,19 @@ platform. A post is SHOWN on a term's page only when it passes the contract's
 `show` rule AND the publication rules let a public page carry it
 (judge/news_stories.py `pointer`: Reddit / X as official embeds, Instagram and
 Bluesky never, others title + link). Both numbers are in the payload and the page
-says why they differ (rule 4). The show rule is unmeasured, so it only ever hides
-a post from view, never from a count (rule 8).
+says why they differ (rule 4). The show rule only ever hides a post from view,
+never from a count; its hand-checked precision is in the contract (`show.measured`).
 
-ONLY COMPLETE DAYS (rule 6, rule 7). A day counts when an observer run had
-started before it began and another started after it ended: the day collection
-began holds only what the first run could page back to, and the day of the latest
-run only what was posted before it ran. A day before collection began is "not
-collected", never 0.
+ONLY FULLY COLLECTED DAYS (rule 6, #703 review point 2). Each observer run reads
+every watched source back `watch.lookback_days` (contract/industry_ai.yaml). So a
+day D is whole only when an observer run started after D ended and no later than
+`lookback_days` after D began: that run's window covers all of D. Any other day -
+before collection began, or in a gap left by missed runs - is `null` ("not fully
+collected"), never 0, and its posts are left out of every figure. An observer run
+is one that finished `ok` with watch queries, OR stored at least one post only
+watch lists found: runs killed at the job's time limit (26-29 Nov 2026) stored
+their posts before they were cut off, and a keyword run never stores a post whose
+only finding queries are watch lists.
 
 NO MODEL WRITES OR DECIDES ANYTHING HERE (rule 2). Every figure is a count of
 posts (rule 3); rows are ordered by that count, and the page says so in words.
@@ -45,11 +54,13 @@ from typing import Any
 
 from judge import news, publication
 from judge.industry_ai.view import WATCH_ARM
+from judge.industry_ai.view import _contract as industry_ai_contract
 from judge.news_stories import pointer
 
 _REQUIRED = {"window": ("recent_days", "series_days"),
              "terms": ("min_posts", "exclude", "same_as"),
-             "show": ("per_term", "hide_domains", "hide_flags", "types", "hide_platforms")}
+             "show": ("per_term", "hide_domains", "hide_flags", "types", "hide_platforms",
+                      "measured")}
 
 #: Characters folded away when two spellings are compared (rule 10: a separator is
 #: not part of an identifier). Case is folded too.
@@ -107,6 +118,12 @@ def rules(raw: dict | None = None) -> dict[str, Any]:
     if not s["types"]:
         raise TrendsConfigError("`show.types` is empty: nothing could ever be shown. "
                                "Say so by removing the page, not by an empty list.")
+    m = s["measured"]
+    if not (isinstance(m, dict) and all(isinstance(m.get(k), int) and m[k] >= 0
+                                        for k in ("checked", "wanted"))
+            and str(m.get("date") or "").strip() and str(m.get("record") or "").strip()):
+        raise TrendsConfigError("`show.measured` needs `date`, `checked`, `wanted` and `record`: "
+                               "the page states the show rule's measured precision from it.")
     t["exclude_keys"] = frozenset(fold(x) for x in t["exclude"])
     t["same_as_keys"] = {fold(a): fold(b) for a, b in t["same_as"].items()}
     return out
@@ -130,28 +147,60 @@ def term_id(term: str, r: dict) -> str | None:
 
 def row_key(kind: str, ident: str) -> str:
     """The address of a row: `t-<folded term>` or `m-<canonical id>`, lowercase
-    letters, digits, '+' and '-' only."""
+    letters, digits, '+' and '-' only. A family is a term row: `t-`."""
     return f"{kind[0]}-" + _NON_KEY.sub("-", ident.lower()).strip("-")
+
+
+def _industry_ai_settings() -> dict[str, int]:
+    """The two contract/industry_ai.yaml settings this page depends on. Absent or not
+    a whole number raises (rule 12): a guessed read-back window would call partial
+    days whole, and a guessed retention period would put a wrong number on the page."""
+    c = industry_ai_contract()
+    out = {"lookback_days": (c.get("watch") or {}).get("lookback_days"),
+           "text_cleared_after_days": (c.get("retention") or {}).get("clear_text_after_days")}
+    for k, v in out.items():
+        if not isinstance(v, int) or isinstance(v, bool) or v < 1:
+            raise TrendsConfigError(f"contract/industry_ai.yaml gives no usable {k} ({v!r}).")
+    return out
 
 
 # ── collection days ──────────────────────────────────────────────────────────
 
 _RUNS_SQL = """
-SELECT started_at FROM iai_run
-WHERE mode = 'harvest' AND status = 'ok' AND queries::text LIKE '%%"watch:%%'
-ORDER BY started_at
+SELECT r.started_at FROM iai_run r
+WHERE r.mode = 'harvest' AND (
+  (r.status = 'ok' AND r.queries::text LIKE '%%"watch:%%')
+  OR EXISTS (SELECT 1 FROM iai_item i
+             WHERE i.first_run_id = r.id AND cardinality(i.query_keys) > 0
+               AND NOT EXISTS (SELECT 1 FROM unnest(i.query_keys) AS qk
+                               WHERE left(qk, 6) <> 'watch:')))
+ORDER BY r.started_at
 """
 
 
-def complete_days(conn) -> tuple[date | None, date | None]:
-    """(first, last) complete day, UTC, from the observer's successful runs; (None,
-    None) until two runs a day apart exist. See the module docstring."""
-    starts = [r[0] for r in conn.execute(_RUNS_SQL).fetchall()]
+def observer_runs(conn) -> list[datetime]:
+    """When each observer run started (UTC). See the module docstring."""
+    return [r[0].astimezone(UTC) for r in conn.execute(_RUNS_SQL).fetchall()]
+
+
+def complete_days(starts: list[datetime], lookback_days: int) -> tuple[set[date], date | None]:
+    """(the days fully collected, the day collection began). Collection began the day
+    after the first observer run (that run's own read-back is not trusted as whole).
+    A day D from then on is whole when some run started in [D's end, D's start +
+    lookback_days]: that run read back over all of D."""
     if not starts:
-        return None, None
-    first = starts[0].astimezone(UTC).date() + timedelta(days=1)
-    last = starts[-1].astimezone(UTC).date() - timedelta(days=1)
-    return (first, last) if first <= last else (None, None)
+        return set(), None
+    began = starts[0].date() + timedelta(days=1)
+    look = timedelta(days=lookback_days)
+    whole = set()
+    d = began
+    while d < starts[-1].date():
+        lo = datetime.combine(d + timedelta(days=1), time.min, UTC)
+        hi = datetime.combine(d, time.min, UTC) + look
+        if any(lo <= s <= hi for s in starts):
+            whole.add(d)
+        d += timedelta(days=1)
+    return whole, began
 
 
 # ── the counting ─────────────────────────────────────────────────────────────
@@ -196,28 +245,31 @@ def _in_turn(posts: list[dict]) -> list[dict]:
 
 
 def compute(conn, *, now: datetime | None = None, r: dict | None = None,
-            names: dict[str, str] | None = None, labels: dict[str, str] | None = None
-            ) -> dict[str, Any]:
+            names: dict[str, str] | None = None, labels: dict[str, str] | None = None,
+            settings: dict[str, int] | None = None) -> dict[str, Any]:
     """Every row with its counts and the ids of the posts behind it. INTERNAL: it
     holds post titles and ids for `term_view` to pick shown posts from, so it is
     never returned to a caller as it is - `list_view`, `term_view` and
     `model_view` build the public answers from it."""
     r = r or rules()
+    settings = settings or _industry_ai_settings()
     now = now or datetime.now(UTC)
-    first, last = complete_days(conn)
+    whole, began = complete_days(observer_runs(conn), settings["lookback_days"])
+    whole = {d for d in whole if d < now.astimezone(UTC).date()}
     hidden = list(publication.hidden_from_counts())
-    if last is None:
-        return {"state": "not_collected", "rows": {}, "posts": {}, "first": None, "last": None,
+    if not whole:
+        return {"state": "not_collected", "rows": {}, "posts": {}, "settings": settings,
                 "hidden_platforms": hidden}
-    last = min(last, now.astimezone(UTC).date() - timedelta(days=1))
+    last = max(whole)
     days = _series_days(last, r["window"]["series_days"])
-    lo = datetime.combine(max(days[0], first), time.min, UTC)
+    lo = datetime.combine(max(days[0], began), time.min, UTC)
     hi = datetime.combine(last + timedelta(days=1), time.min, UTC)
 
     if names is None or labels is None:
         min_chars = news._contract()["story"]["min_name_chars"]
         names, labels = news.model_names(conn, min_chars=min_chars)
     pattern = news.name_pattern(names) if names else None
+    folded_names = {fold(n) for n in names}
 
     posts: dict[str, dict] = {}
     by_row: dict[str, set[str]] = defaultdict(set)
@@ -226,13 +278,16 @@ def compute(conn, *, now: datetime | None = None, r: dict | None = None,
     without_text = 0
     for (pid, platform, ext, url, title, created, terms, flags, domains, ctype,
          cleared, text) in conn.execute(_POSTS_SQL, (lo, hi, hidden)).fetchall():
+        day = created.astimezone(UTC).date()
+        if day not in whole:
+            continue  # a day not fully collected counts nowhere (rule 6)
         p = {"id": pid, "platform": platform, "external_id": ext, "url": url, "title": title,
-             "at": created, "day": created.astimezone(UTC).date(), "flags": list(flags or []),
+             "at": created, "day": day, "flags": list(flags or []),
              "domains": list(domains or []), "content_type": ctype}
         posts[pid] = p
         for t in terms or []:
-            if t.lower() in names:
-                continue  # a model's name: counted by the board's matcher below
+            if fold(t) in folded_names:
+                continue  # a model's name, however spelled: the board's matcher counts it
             k = term_id(t, r)
             if k is None:
                 continue
@@ -251,7 +306,9 @@ def compute(conn, *, now: datetime | None = None, r: dict | None = None,
         # A joined row is named as the contract names it (a person's choice);
         # otherwise the spelling most posts used, ties broken alphabetically.
         label = chosen.get(key) or sorted(sp.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
-        meta[key] = {"kind": "term", "label": label}
+        k = key[2:].replace("-", "")
+        family = any(n != k and n.startswith(k) for n in folded_names)
+        meta[key] = {"kind": "family" if family else "term", "label": label}
 
     model_ids = sorted({m["model_id"] for m in meta.values() if m["kind"] == "model"})
     in_catalog = {cid for (cid,) in conn.execute(
@@ -263,35 +320,38 @@ def compute(conn, *, now: datetime | None = None, r: dict | None = None,
         m = meta[key]
         page = {"model_page": m["model_id"] in in_catalog} if m["kind"] == "model" else {}
         rows[key] = {**m, "key": key, "ids": ids, **page}
-    return {"state": "ok", "rows": rows, "posts": posts, "first": first, "last": last,
-            "days": days, "without_text": without_text, "hidden_platforms": hidden,
-            "names": names}
+    return {"state": "ok", "rows": rows, "posts": posts, "whole": whole, "began": began,
+            "last": last, "days": days, "without_text": without_text,
+            "hidden_platforms": hidden, "names": names, "settings": settings}
 
 
 def _counts(row: dict, state: dict, r: dict) -> dict[str, Any]:
-    """A row's public figures: its recent count, the window before it when that
-    window is whole, and the daily series - None for a day not collected."""
-    first, days = state["first"], state["days"]
+    """A row's public figures: its recent count, the window before it when every day
+    of that window is whole, and the daily series - None for a day not whole."""
+    whole, days = state["whole"], state["days"]
     per_day = Counter(state["posts"][i]["day"] for i in row["ids"])
     n = r["window"]["recent_days"]
-    recent_days = [d for d in days[-n:] if d >= first]
     prev_days = days[-2 * n:-n]
-    prev_whole = prev_days[0] >= first
     return {
-        "recent": sum(per_day[d] for d in recent_days),
-        "previous": sum(per_day[d] for d in prev_days) if prev_whole else None,
-        "series": [{"day": d.isoformat(), "posts": per_day[d] if d >= first else None}
+        "recent": sum(per_day[d] for d in days[-n:] if d in whole),
+        "previous": (sum(per_day[d] for d in prev_days)
+                     if all(d in whole for d in prev_days) else None),
+        "series": [{"day": d.isoformat(), "posts": per_day[d] if d in whole else None}
                    for d in days],
     }
 
 
 def _window(state: dict, r: dict) -> dict[str, Any]:
     n = r["window"]["recent_days"]
-    days, first = state["days"], state["first"]
-    recent = [d for d in days[-n:] if d >= first]
-    return {"days": len(recent), "of_days": n, "from": recent[0].isoformat() if recent else None,
-            "to": state["last"].isoformat(), "collection_began": first.isoformat(),
-            "previous_whole": days[-2 * n] >= first}
+    days, whole = state["days"], state["whole"]
+    recent = [d for d in days[-n:] if d in whole]
+    gaps = [d for d in days if d >= state["began"] and d not in whole]
+    return {"days": len(recent), "of_days": n,
+            "from": recent[0].isoformat() if recent else None,
+            "to": state["last"].isoformat(), "collection_began": state["began"].isoformat(),
+            "previous_whole": all(d in whole for d in days[-2 * n:-n]),
+            # Days after collection began that are not whole: a missed run's gap.
+            "gaps": [d.isoformat() for d in gaps]}
 
 
 def _public_row(row: dict, c: dict) -> dict[str, Any]:
@@ -330,7 +390,7 @@ def list_view(state: dict, r: dict | None = None) -> dict[str, Any]:
 
 def _recent_ids(state: dict, r: dict) -> set[str]:
     n = r["window"]["recent_days"]
-    keep = {d for d in state["days"][-n:] if d >= state["first"]}
+    keep = {d for d in state["days"][-n:] if d in state["whole"]}
     return {i for i, p in state["posts"].items() if p["day"] in keep}
 
 
@@ -379,13 +439,15 @@ def model_view(state: dict, canonical_id: str, r: dict | None = None) -> dict[st
         has_name = canonical_id in set(state["names"].values())
         return {"state": "not_named" if has_name else "no_name_to_match",
                 "window": _window(state, r)}
-    c = _counts(row, state, r)
-    return {"state": "ok", "row": _public_row(row, c), "window": _window(state, r),
-            "listed": c["recent"] >= r["terms"]["min_posts"]}
+    return {"state": "ok", "row": _public_row(row, _counts(row, state, r)),
+            "window": _window(state, r)}
 
 
 def _method(r: dict, state: dict) -> dict[str, Any]:
-    """What the page says about how it counts, as data the page words."""
+    """What the page says about how it counts, as data the page words (rules 11, 12:
+    no figure in the page's own text)."""
+    s = state.get("settings") or {}
+    m = r["show"]["measured"]
     return {
         "recent_days": r["window"]["recent_days"],
         "series_days": r["window"]["series_days"],
@@ -394,9 +456,16 @@ def _method(r: dict, state: dict) -> dict[str, Any]:
         # Platforms counted but held back from view on quality (contract
         # `show.hide_platforms`); the term panel names them (CommunityTrends.jsx).
         "held_back_platforms": list(r["show"]["hide_platforms"]),
+        # The show rule's hand-checked precision, as a dated record (contract
+        # `show.measured`); the term panel states it.
+        "show_measured": {"date": str(m["date"]), "checked": m["checked"], "wanted": m["wanted"]},
         # Counted for terms, but their words are gone, so they cannot be read for
-        # a model's name (docs/industry-ai-agent.md §5, text retention).
+        # a model's name (docs/industry-ai-agent.md §5, text retention); the page
+        # says how many and after how long.
         "posts_without_text": state.get("without_text", 0),
-        # Empty while public totals count every source (publication.yaml).
+        "text_cleared_after_days": s.get("text_cleared_after_days"),
+        "lookback_days": s.get("lookback_days"),
+        # True only if publication.yaml stops counting some sources in public totals;
+        # the page then says some sources are not counted (rule 4).
         "sources_left_out_of_counts": bool(state.get("hidden_platforms")),
     }

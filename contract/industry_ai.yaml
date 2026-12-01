@@ -1288,8 +1288,12 @@ type_patterns:
     - '(?P<sentence>\bcase study\b)'
   # TYPE LABELS, RE-CUT 2026-12-01 (anooj's 300 hand-labelled posts, the community
   # trends show-rule pools; docs/measurements/iai-type-labels-2026-12-01.md). The
-  # code's type matched the person's on 159 of 300. Patterns were changed by reading
-  # one half of the pool only and scored on the other half.
+  # code's type matched the person's on 159 of 300 under iai-12, with the person's
+  # "not about using AI" counted as `discussion` and "tool review" as
+  # `tool_or_product` (FOLDED); 111 of 300 with those two kept as labels of their
+  # own (APART). Patterns were changed by reading one half of the pool only and
+  # scored on the other half (iai-13 on the unread half: folded 85 -> 89 of 169,
+  # apart 61 -> 63).
   how_to:
     - '\b\d+ (helpful |useful |best |great )?(prompts|tips|ways|tricks)\b'
     # A post that OPENS on a numbered list of advice: "8 evaluation metrics ... and
@@ -1322,8 +1326,10 @@ type_patterns:
     # APIs", "download the model", "MIT licensed". Only where the sentence names AI.
     # "is out" only ends a sentence or takes "now"/"today": "while you are out for a
     # walk" matched the looser form. Not "try it": of 3 read, a prompt tip and an
-    # advert (read 2026-12-01).
-    - '(?P<sentence>\bis out(?= now\b| today\b|\s*[.!]|\s*$)|\b(is|are) (now )?live\b|\blive (today|now)\b|\bnow available\b)'
+    # advert (read 2026-12-01). "is/are live" only before on/in/at/for/today/now or
+    # at a sentence end: "are live coding with Claude" and "live streaming" are not a
+    # release (#703 review, point 4).
+    - '(?P<sentence>\bis out(?= now\b| today\b|\s*[.!]|\s*$)|\b(is|are) (now )?live(?=\s+(on|in|at|for|today|now)\b|\s*[.!]|\s*$)|\blive (today|now)\b|\bnow available\b)'
     - '(?P<sentence>\bdownload (the model|the weights)\b|\b(MIT|Apache) licen[cs]ed?\b)'
   research:
     - '\barxiv\.org/'
@@ -1338,11 +1344,17 @@ type_patterns:
     # noun or a job post ("three new hires ask", read 2026-12-01).
     # Not "to replace X with": all 3 read were opinion ("you don't need to replace
     # yourself with AI").
-    - '(?P<sentence>\b(acquires|acquired|acquisition of|is bidding|bids for|moves to replace)\b)'
-    - '(?P<sentence>\braised? \$\d)'
+    # "acquires" only before a capitalised name ("acquires Tailwind"): "an artificial
+    # intelligence acquires statistical regularities" is a verb of learning (read on
+    # the #703 review re-check). `(?-i:...)` makes that one letter case-sensitive.
+    - '(?P<sentence>\b(acquires (?-i:[A-Z])\w*|acquired|acquisition of|is bidding|bids for|moves to replace)\b)'
+    # "raised", past tense only: "should I raise $2M for my AI startup?" is a
+    # question (#703 review, point 4).
+    - '(?P<sentence>\braised \$\d)'
     - '(?P<sentence>\b(rolls out|rolling out)\b)'
-    # A news roundup or a post its author tagged as news.
-    - '\b(this|a|crazy|big|busy) week in AI\b'
+    # A news roundup or a post its author tagged as news. Not when a word follows
+    # "AI": "I spent a week in AI Studio" (#703 review, point 4).
+    - '\b(this|last|a crazy|a big|a busy|what a) week in AI\b(?![ \t]*[A-Za-z])'
     - '#(ai)?news\b'
   discussion:
     - '\?\s*$'

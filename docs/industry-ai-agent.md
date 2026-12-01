@@ -70,7 +70,9 @@ A `use_case` also gets a **stage guess**: `deployed`, `pilot` or `first_hand`.
 
 The patterns were re-cut against 300 hand-labelled posts on 2026-12-01 (iai-13). On
 the half nobody read while writing them, the code's type matched the person's on 89 of
-169 (53%, from 50%): `docs/measurements/iai-type-labels-2026-12-01.md`.
+169 (53%, from 50%), counting a person's "not about using AI" as `discussion` and
+"tool review" as `tool_or_product`; 63 of 169 (from 61) with those kept apart:
+`docs/measurements/iai-type-labels-2026-12-01.md`.
 
 ### What is dropped (and counted by reason)
 
