@@ -85,10 +85,15 @@ def rules() -> dict:
 def indexable_pages(conn: Any) -> dict:
     """Every path worth indexing, with what admitted it, and per-kind tallies.
 
-    Returns {"paths": [{"path", "kind", "voices"}...], "tallies": {kind:
+    Returns {"paths": [{"path", "kind", "voices", "about"}...], "tallies": {kind:
     {"pages", "indexable"}}, "rules": {...}}. `voices` is None for kinds with
     no evidence threshold. Paths are the canonical paths the frontend writes
     (web/src/seo/pages.js), so a page can test its own canonical against them.
+
+    `about` (2026-12-01) names what the page shows - {"section", "slug"},
+    {"model"}, {"provider"}, {"type"}, {"models": [a, b]} or {"slug"} - so the
+    private sitemap (judge/internal_sitemap.py `_evidence_pages`) can
+    fingerprint each page from its own data. `/seo/indexable` sends paths only.
 
     THE PUBLIC ADDRESSES (2026-10-20). The board's own pages (`/board/...`,
     `/models/...`) are signed-in since 2026-10-15 and noindex, so listing them
@@ -161,7 +166,8 @@ def indexable_pages(conn: Any) -> dict:
                 picker = {"jobs": "/best-ai-model/", "capabilities": "/best-ai-model/capability/"}
                 if seg in picker:
                     out.append({"path": f"{picker[seg]}{item['slug']}", "kind": "section",
-                                "voices": v, "lastmod": item.get("updated_at")})
+                                "voices": v, "lastmod": item.get("updated_at"),
+                                "about": {"section": key, "slug": item["slug"]}})
             strong = sorted({
                 m.get("model_canonical") for m in item.get("models") or []
                 if int(m.get("voices") or 0) >= r["compare_min_voices"]
@@ -235,7 +241,7 @@ def indexable_pages(conn: Any) -> dict:
                 with_alternatives[canonical.split("/", 1)[0]] += 1
             for path in paths:
                 out.append({"path": path, "kind": "model", "voices": v,
-                            "lastmod": mkey_lastmod.get(mv_id)})
+                            "lastmod": mkey_lastmod.get(mv_id), "about": {"model": canonical}})
 
     # A PROVIDER'S ALTERNATIVES (2026-10-22): /alternatives/openai, once that
     # many of its models have an alternatives page of their own. Not when the
@@ -243,7 +249,7 @@ def indexable_pages(conn: Any) -> dict:
     for provider, n in sorted(with_alternatives.items()):
         if n >= r["provider_alt_min_models"] and names[provider] == 0:
             out.append({"path": f"/alternatives/{quote(provider, safe='')}", "kind": "provider_alt",
-                        "voices": None})
+                        "voices": None, "about": {"provider": provider}})
 
     # MODEL TYPE PAGES (2026-10-21): /ai-models/image lists the image models
     # engineers reported on, and stays empty until one has a voice. Counted by
@@ -252,7 +258,8 @@ def indexable_pages(conn: Any) -> dict:
     voiced = catalogue.get("types_voiced") or {}
     for t, n in voiced.items():
         if n >= r["model_type_min_models"]:
-            out.append({"path": f"/ai-models/{t}", "kind": "model_type", "voices": None})
+            out.append({"path": f"/ai-models/{t}", "kind": "model_type", "voices": None,
+                        "about": {"type": t}})
 
     # COMPARISONS, by the address the page names as its canonical
     # (web/src/compare/path.js `canonicalComparePath`): each model by its own
@@ -269,7 +276,7 @@ def indexable_pages(conn: Any) -> dict:
             continue
         names = sorted((address_name(a), address_name(b)))
         out.append({"path": f"/compare/{quote(names[0], safe='')}-vs-{quote(names[1], safe='')}",
-                    "kind": "compare_pair", "voices": None})
+                    "kind": "compare_pair", "voices": None, "about": {"models": [a, b]}})
 
     # Approved posts only. A store that cannot be read raises
     # (`blog_store.StoreUnreadable`), so a failure is not read as "no posts".
@@ -290,7 +297,8 @@ def indexable_pages(conn: Any) -> dict:
     from judge import glossary
 
     for term in glossary.load():
-        out.append({"path": f"/glossary/{term['slug']}", "kind": "glossary_term", "voices": None})
+        out.append({"path": f"/glossary/{term['slug']}", "kind": "glossary_term", "voices": None,
+                    "about": {"slug": term["slug"]}})
 
     never = set(r["never"])
     paths = sorted((p for p in out if p["path"] not in never), key=lambda p: p["path"])

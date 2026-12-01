@@ -972,6 +972,15 @@ These are the rules a helpful refactor will otherwise quietly violate.
   Say which scope a claim came from. "737 tests pass" and "CI is green" are
   different statements and only one of them is about the branch.
 
+- **EVERY PAGE GOES IN THE PRIVATE SITEMAP, IN THE SAME CHANGE** (the team,
+  2026-12-01). A new route, a new kind of generated content or a new page
+  family is added to `judge/internal_sitemap.py` (`ROUTES`, and `STATIC` or
+  `FAMILIES`) with its real change date, or excluded there with a reason. The
+  team reviews the site through `GET /api/internal-sitemap`; a page missing from
+  it is a page nobody approves. `tests/test_internal_sitemap.py` fails on a
+  route in `web/src/App.jsx` that `ROUTES` does not name. Not the public
+  `/sitemap.xml`, which is build-time and off while the site is closed.
+
 - Every derived row carries `pipeline_version`, so any scoring change is
   fully re-runnable and diffable.
 - Raw payloads are immutable and content-hash addressed. Reprocess from there

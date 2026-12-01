@@ -2490,6 +2490,276 @@ def _indexable_current() -> tuple[dict, str]:
         return _indexable_cache[1], _indexable_cache[2]
 
 
+#: On every answer of the internal sitemap, refusals included: no search engine
+#: indexes it and nothing between here and the caller keeps a copy.
+_INTERNAL_SITEMAP_HEADERS = {
+    "X-Robots-Tag": "noindex, nofollow",
+    "Cache-Control": "no-store, max-age=0",
+}
+
+
+#: One build at a time per process (#706 review). A second read waits for the
+#: first and then builds afresh: it never shares the first's answer, and the two
+#: never write the change log at once.
+_internal_sitemap_lock = threading.Lock()
+
+
+@app.get("/api/internal-sitemap", include_in_schema=False)
+def internal_sitemap(x_internal_sitemap_key: str | None = Header(default=None)):
+    """The private sitemap: every page on the site and when it last changed
+    (2026-12-01, the team's rule; anooj). What is listed, and how "updated" is
+    worked out, is in judge/internal_sitemap.py. Not `/sitemap.xml`, and not in
+    the OpenAPI schema.
+
+    A GET THAT WRITES, on purpose: reading the list is what records each page's
+    fingerprints in `internal_sitemap_page`, so a change is dated the first time
+    a read sees it. Before that table is migrated, the list is still served with
+    the content's own recorded dates, and its header comment says so.
+
+    THE KEY, NOT THE BEARER. judge/gate.py exempts this path from the API token
+    (EXEMPT_PATHS) and the key is checked here instead, in constant time, from
+    the `X-Internal-Sitemap-Key` header ONLY: a key in the query string would
+    land in access and proxy logs (#706 review, point 5). A missing or wrong key
+    is 401. An unset INTERNAL_SITEMAP_KEY or SITE_URL is 503 and names the
+    setting: a default key would open the list to anyone who guessed it, and a
+    default site would print addresses nobody can open (rule 12).
+
+    FRESH WHERE IT CAN BE. Blog posts, reports, the catalogue and the registry
+    are read on every request. Pages whose readers are kept for a few minutes
+    elsewhere (the indexable list, News stories, AI Watch, community trends,
+    benchmarks) are read through those caches, so a change there can take one
+    cache period to show.
+
+    SLOW, SO STREAMED: a build reads every page (timings in #706). See
+    `_internal_sitemap_stream`. The caller's timeout must allow the build.
+    """
+    import hmac
+
+    from fastapi.responses import StreamingResponse
+
+    expected = (os.getenv("INTERNAL_SITEMAP_KEY") or "").strip()
+    site = (os.getenv("SITE_URL") or "").strip().rstrip("/")
+    if not expected or not site:
+        missing = [n for n, v in (("INTERNAL_SITEMAP_KEY", expected), ("SITE_URL", site)) if not v]
+        raise HTTPException(status_code=503, headers=_INTERNAL_SITEMAP_HEADERS,
+                            detail=f"the internal sitemap is off: {', '.join(missing)} is not set")
+    if urlparse(site).scheme not in ("http", "https") or not urlparse(site).netloc:
+        raise HTTPException(status_code=503, headers=_INTERNAL_SITEMAP_HEADERS,
+                            detail="SITE_URL must be a full address, e.g. https://example.com")
+    supplied = (x_internal_sitemap_key or "").strip()
+    if not supplied or not hmac.compare_digest(supplied.encode(), expected.encode()):
+        raise HTTPException(status_code=401, headers=_INTERNAL_SITEMAP_HEADERS,
+                            detail="missing or invalid key: send it as X-Internal-Sitemap-Key")
+
+    # STREAMED (#706 review): Railway's proxy closes a request that sends no
+    # data for 5 minutes, and allows 15 while data flows (docs.railway.com,
+    # public networking specs and limits, read 2026-12-01). The first build
+    # after a start took 224 s on the shared database, so the XML declaration
+    # goes out at once and a newline every _INTERNAL_SITEMAP_HEARTBEAT_S while
+    # the list is built - whitespace before the root element is valid XML. The
+    # status is sent first, so a build that fails part-way ends the body with
+    # a comment naming the failure and no <urlset>: a parse error, never a list
+    # that looks complete.
+    return StreamingResponse(_internal_sitemap_stream(site), media_type="application/xml",
+                             headers=_INTERNAL_SITEMAP_HEADERS)
+
+
+#: Seconds between the newlines that keep a building sitemap's connection open.
+_INTERNAL_SITEMAP_HEARTBEAT_S = 20.0
+
+
+def _internal_sitemap_stream(site: str):
+    from concurrent.futures import ThreadPoolExecutor
+    from concurrent.futures import TimeoutError as Pending
+
+    from judge import internal_sitemap as sitemap
+
+    yield '<?xml version="1.0" encoding="UTF-8"?>\n'
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="internal-sitemap") as pool:
+        job = pool.submit(_internal_sitemap_build, site)
+        while True:
+            try:
+                body = job.result(timeout=_INTERNAL_SITEMAP_HEARTBEAT_S)
+                break
+            except Pending:
+                yield "\n"
+            except Exception as exc:  # noqa: BLE001 - said in the body, logged in full
+                logging.getLogger(__name__).exception("internal sitemap: the build failed")
+                yield f"<!-- BUILD FAILED: {sitemap.failure(exc)} (details in the server log) -->\n"
+                return
+    # render() writes its own declaration; the stream already sent one.
+    yield body.split("\n", 1)[1]
+
+
+def _internal_sitemap_build(site: str) -> str:
+    """The whole sitemap, worked out and recorded; one build at a time."""
+    import psycopg
+
+    from judge import internal_sitemap as sitemap
+
+    with _internal_sitemap_lock:
+        code, endpoints = _internal_sitemap_code()
+        got = sitemap.collect(_internal_sitemap_read, _internal_sitemap_fetch, endpoints)
+        notes = [f"NOT READ THIS TIME - {name}: {why} (details in the server log)"
+                 for name, why in sorted(got.failed.items())]
+        if got.unread_families:
+            notes.append("families not read this time, their pages kept with their last dates: "
+                         + ", ".join(sorted(got.unread_families)))
+        if got.unread_paths:
+            notes.append(f"{len(got.unread_paths)} pages not read this time, kept with their "
+                         "last dates")
+        if code is None:
+            notes.append("page code not fingerprinted: web/src is not in this image, so a "
+                          "deploy that changes a page's look moves no date, and fixed pages "
+                          "are fingerprinted from nothing")
+            code = {}
+        dates: dict[str, dict] = {}
+        gone: list = []
+        gone_total = 0
+        try:
+            with _conn() as conn:
+                dates = sitemap.record(conn, got.pages, code)
+                gone, gone_total = sitemap.removed(conn, unread_families=got.unread_families,
+                                                   unread_paths=got.unread_paths)
+        except psycopg.errors.UndefinedTable:
+            notes.append(f"the change log ({sitemap.TABLE}) is not migrated on this database: "
+                         "<lastmod> is the content's own recorded date where it has one, and "
+                         "pages without one carry none")
+        new = sum(1 for d in dates.values() if d.get("new"))
+        if new:
+            # The first read after the migration lists every page for the first
+            # time (#706 review): their date is when this list first saw them.
+            notes.append(f"{new} pages listed for the first time on this read: for a page with "
+                         "no date of its own, <lastmod> is when this list first saw it, not a "
+                         "change - <mib:first-listed> equals <mib:content-updated> on those")
+    # What was not read is said in the header comment only: the response's
+    # headers have gone out before the build starts.
+    return sitemap.render(site, got.pages, dates, notes=notes, gone=gone, gone_total=gone_total,
+                          generated_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+
+
+#: (route -> code fingerprint, route -> API paths it reads), worked out once
+#: per process: the source cannot change under a running server. Both None when
+#: web/src is not in the image.
+_internal_sitemap_code_cache: list = []
+
+
+def _internal_sitemap_code() -> tuple[dict[str, str] | None, dict | None]:
+    if not _internal_sitemap_code_cache:
+        from judge import internal_sitemap as sitemap
+
+        web_src = Path(__file__).resolve().parents[1] / "web" / "src"
+        if (web_src / "App.jsx").is_file():
+            _internal_sitemap_code_cache.append(
+                (sitemap.code_fingerprints(web_src), sitemap.page_endpoints(web_src)))
+        else:
+            _internal_sitemap_code_cache.append((None, None))
+    return _internal_sitemap_code_cache[0]
+
+
+#: How many in-process API calls the internal sitemap makes at once.
+_INTERNAL_SITEMAP_CONCURRENCY = 4
+
+
+def _internal_sitemap_fetch(calls: list) -> dict:
+    """Make each `Fetch` against this app, in-process, as the page makes it:
+    anonymously for a public page, with the API token for a signed-in one. So a
+    fingerprint is of what that visitor is served, through the same gate and
+    caches. Answers: the JSON, NEEDS_PARAMETER for a 400 or 422 (the endpoint
+    needs a parameter the page supplies), or the exception - any other non-200
+    is a failure."""
+    import asyncio
+
+    import httpx
+
+    from judge import internal_sitemap as sitemap
+
+    token = (os.getenv("API_TOKEN") or "").strip()
+
+    async def run() -> dict:
+        out: dict = {}
+        limit = asyncio.Semaphore(_INTERNAL_SITEMAP_CONCURRENCY)
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://internal-sitemap",
+                                     timeout=None) as client:
+            async def one(call) -> None:
+                headers = ({"Authorization": f"Bearer {token}"}
+                           if call.access == sitemap.SIGNED_IN and token else {})
+                async with limit:
+                    try:
+                        r = await client.get(call.path, headers=headers)
+                        # 422 (a required parameter missing) or 400 (a handler
+                        # refusing an empty one, e.g. /verdict with no ids,
+                        # measured 2026-12-01): input a page supplies from a
+                        # visitor's choice, not a read the page makes on its own.
+                        if r.status_code in (400, 422):
+                            out[call] = sitemap.NEEDS_PARAMETER
+                        elif r.status_code != 200:
+                            out[call] = RuntimeError(f"HTTP {r.status_code} from {call.path}")
+                        else:
+                            out[call] = r.json()
+                    except Exception as exc:  # noqa: BLE001 - reported per page by the caller
+                        out[call] = exc
+
+            await asyncio.gather(*(one(c) for c in calls))
+        return out
+
+    return asyncio.run(run())
+
+
+def _internal_sitemap_read(name: str):
+    """One list read of the internal sitemap (judge/internal_sitemap.py names
+    them): which pages a family has, and the data some of them are built from.
+    A name this does not know raises, and is reported as not read."""
+    from judge import blog_store, news, news_reports, news_stories
+    from judge.assistants import assistants_view
+    from judge.catalog import catalog_view
+    from judge.feed import items
+    from judge.freshness import board_freshness
+    from judge.industry_ai import cache
+
+    def db(fn):
+        with _conn() as conn:
+            return fn(conn)
+
+    def stories_all() -> dict:
+        return cache.cached(("news-stories-full",), lambda: db(news_stories.full_view))
+
+    def news_reports_all() -> list:
+        with _reports_conn() as conn:
+            return news_reports.published(conn, limit=50_000)["reports"]
+
+    readers = {
+        "indexable": lambda: _indexable_current()[0]["paths"],
+        "reports": reports_page,
+        "catalogue": lambda: _catalogue_or_raise(db(catalog_view)),
+        "freshness": lambda: db(board_freshness),
+        "assistants": lambda: db(assistants_view),
+        # seated_keys gives each model "in both shapes", and one shape can be an
+        # alias rather than a registry id (anthropic/claude-fable-5-1, 2026-12-01):
+        # one page per model, at its canonical id.
+        "seated": lambda: db(lambda c: items.seated_keys(c) & {
+            r[0] for r in c.execute("SELECT canonical_id FROM model_version")}),
+        "blogs": lambda: db(blog_store.published),
+        "news_reports": news_reports_all,
+        "news_all": lambda: db(lambda c: news.news_view(
+            c, days=news._contract()["page"]["max_days"])),
+        "stories_all": stories_all,
+        "edition": news_edition_page,
+        "trends": community_trends_page,
+        "industry": industry_ai_page,
+    }
+    return readers[name]()
+
+
+def _catalogue_or_raise(view: dict) -> dict:
+    """catalog_view answers an unreadable or empty catalogue with `reason` and no
+    models; here that is a failed reader, said in the sitemap, not an empty list."""
+    if view.get("reason"):
+        raise RuntimeError(view["reason"])
+    return view
+
+
 @app.get("/freshness")
 def freshness_page() -> dict:
     """When the board last changed, and how new its evidence is - overall and

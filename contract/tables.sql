@@ -2468,6 +2468,22 @@ CREATE TABLE IF NOT EXISTS news_report_picture (
   CONSTRAINT news_report_picture_type_ck CHECK (content_type IN ('image/png', 'image/jpeg', 'image/webp'))
 );
 
+-- THE PRIVATE SITEMAP'S CHANGE LOG (2026-12-01, PROPOSED;
+-- migrations/20261201T1200_internal_sitemap_page.sql). One row per page: a
+-- fingerprint of what it shows and of its code, and when each last changed.
+-- Writer and reader: judge/internal_sitemap.py (record, removed).
+CREATE TABLE IF NOT EXISTS internal_sitemap_page (
+  path                text PRIMARY KEY,
+  family              text NOT NULL,
+  content_fingerprint text NOT NULL,
+  code_fingerprint    text,
+  recorded_at         timestamptz,
+  first_listed_at     timestamptz NOT NULL DEFAULT now(),
+  content_changed_at  timestamptz NOT NULL,
+  code_changed_at     timestamptz,
+  last_listed_at      timestamptz NOT NULL DEFAULT now()
+);
+
 -- THE UPDATES PAGE'S DECISIONS (2026-10-29, PROPOSED,
 -- 20261029T1200_update_review.sql). An update is rebuilt from the registry on
 -- every read and never stored; what a person decides about it is, by its key.
