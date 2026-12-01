@@ -61,7 +61,12 @@ version: 1
 #        file never matched (a #685 follow-up, 2026-11-30). With it (#700 ruling):
 #        "all hands" spaced counts only before "meeting" or "call", and "self-learning"
 #        counts for Personal only with a study word near.
-pipeline_version: iai-12
+# iai-13: content types re-cut from anooj's 300 hand-labelled posts (2026-12-01):
+#        "how to" no longer counts inside a question, nor "course" in "of course";
+#        news gains acquisitions, funding ("raised $"), "rolling out", "week in AI"
+#        and #news; a tool gains "is out", "now live", "download the model", "MIT
+#        licensed". News and tool additions count only where the sentence names AI.
+pipeline_version: iai-13
 # WHAT EACH RULES VERSION CHANGED, one line each (#668, agreed by anooj 2026-11-25),
 # read by the AI in industries Info view so "Rules version iai-4" means something
 # on the page. Add a line whenever `pipeline_version` is bumped.
@@ -78,6 +83,7 @@ versions:
   iai-10: "2026-11-30: four more industries searched - Hospitality, Travel & Food; Film; Automotive; Sales & Customer Support - each without the keywords that are AI terms by themselves (hotel chatbot, voice cloning and the like), so general AI talk is not filed under them"
   iai-11: "2026-11-30: Finance gets four groups with searches of their own - Tax & Accounting, CFO & Financial Planning, Insurance, and Trading & Investing (algo and quant trading, backtesting, portfolio management, prediction markets)"
   iai-12: "2026-11-30: the six ambiguous phrases (image generation, image upscaling, AI transformation, AI adoption, AI strategy, AI implementation) now count when one of their context words is near; before, a phrase listed as ambiguous never matched; \"all hands\" without a hyphen counts only in \"all hands meeting\" or \"call\", and \"self-learning\" counts for Personal only near a study word (course, student, homework...), since it mostly means self-learning AI"
+  iai-13: "2026-12-01: content types checked against 300 posts labelled by hand: a question asking how to do something is no longer a how-to (unless it answers itself with steps), \"of course\" no longer makes a course; acquisitions, funding rounds, roll-outs, weekly AI roundups and posts tagged #news are news; \"is out\", \"now live\", \"download the model\" and \"MIT licensed\" mark a tool or product"
 
 run:
   # false refuses a harvest (scripts/run_industry_ai.py exits before any
@@ -1280,15 +1286,35 @@ type_patterns:
     - '(?P<sentence>\bautomated (our|the)\b)'
     - '(?P<sentence>\b(cut|reduced|saved|lowered) (\w+ ){0,3}by \d)'
     - '(?P<sentence>\bcase study\b)'
+  # TYPE LABELS, RE-CUT 2026-12-01 (anooj's 300 hand-labelled posts, the community
+  # trends show-rule pools; docs/measurements/iai-type-labels-2026-12-01.md). The
+  # code's type matched the person's on 159 of 300 under iai-12, with the person's
+  # "not about using AI" counted as `discussion` and "tool review" as
+  # `tool_or_product` (FOLDED); 111 of 300 with those two kept as labels of their
+  # own (APART). Patterns were changed by reading one half of the pool only and
+  # scored on the other half (iai-13 on the unread half: folded 85 -> 89 of 169,
+  # apart 61 -> 63).
   how_to:
     - '\b\d+ (helpful |useful |best |great )?(prompts|tips|ways|tricks)\b'
-    - '\bhow to\b'
+    # A post that OPENS on a numbered list of advice: "8 evaluation metrics ... and
+    # when each one misleads you" was a how-to typed discussion. Only at the start:
+    # anywhere, it caught "the run reported 3 rules passing" (read 2026-12-01).
+    - '\A\W*\d+ (\w+ ){0,2}(prompts|tips|ways|tricks|metrics|mistakes|lessons|rules)\b'
+    # NOT A QUESTION. "How to speed up a local RAG?" and "confused about how to
+    # build projects" ASK for a how-to; they are discussion. So "how to" counts only
+    # when nothing later in its sentence is a "?" and it does not follow "about",
+    # "know" or "out" ("figure out how to").
+    - '(?<!about )(?<!know )(?<!out )\bhow to\b(?![^.!?\n]*\?)'
+    # ...but a "how to ...?" ANSWERED at once is a how-to: "How to humanize AI text
+    # in seconds? 1. Go to ... 2. Sign up ..." (read 2026-12-01).
+    - '\bhow to\b[^?\n]{0,120}\?\s*(1[.)]|step 1\b|here(''|’)?s how\b|👇|🧵)'
     - '\bguide\b'
     - '\btutorial\b'
     - '\bstep[- ]by[- ]step\b'
     - '\bcheat ?sheet\b'
     - '\bprompts? for\b'
-    - '\bcourse\b'
+    # Not "of course": an Ask HN post was a how-to by that alone.
+    - '(?<!of )\bcourse\b'
   tool_or_product:
     - '\b(launched|introducing|announcing|meet)\b'
     - '\bopen[- ]source\b'
@@ -1296,6 +1322,15 @@ type_patterns:
     - '\bour (new )?(tool|product|platform|app)\b'
     - '\bI built\b'
     - '\bshow hn\b'
+    # A release in the maker's own words: "the library is out.", "live today in our
+    # APIs", "download the model", "MIT licensed". Only where the sentence names AI.
+    # "is out" only ends a sentence or takes "now"/"today": "while you are out for a
+    # walk" matched the looser form. Not "try it": of 3 read, a prompt tip and an
+    # advert (read 2026-12-01). "is/are live" only before on/in/at/for/today/now or
+    # at a sentence end: "are live coding with Claude" and "live streaming" are not a
+    # release (#703 review, point 4).
+    - '(?P<sentence>\bis out(?= now\b| today\b|\s*[.!]|\s*$)|\b(is|are) (now )?live(?=\s+(on|in|at|for|today|now)\b|\s*[.!]|\s*$)|\blive (today|now)\b|\bnow available\b)'
+    - '(?P<sentence>\bdownload (the model|the weights)\b|\b(MIT|Apache) licen[cs]ed?\b)'
   research:
     - '\barxiv\.org/'
     - '\bdoi\.org/'
@@ -1303,6 +1338,31 @@ type_patterns:
   news:
     - '\b(announces?|announced|unveils?|will roll out|plans to|is set to)\b'
     - '\breport(s|ed)? that\b'
+    # Reporting verbs about an organisation's move, only where the sentence names
+    # AI: "moves to replace technicians with AI", "bidding on a bankrupt AI
+    # company", "acquired", "raised $". Not "hires"/"hired": all 3 read were the
+    # noun or a job post ("three new hires ask", read 2026-12-01).
+    # Not "to replace X with": all 3 read were opinion ("you don't need to replace
+    # yourself with AI").
+    # ACQUIRES / ACQUIRED / ACQUISITION OF only before a capitalised name, after at
+    # most "the/a/an" ("acquires Tailwind", "acquired the AI tool Layla"; a name
+    # that starts lower-case, like "vLex", is missed - a cost accepted): "an artificial
+    # intelligence acquires statistical regularities", "the model acquired
+    # reasoning skills" and "acquisition of language" are verbs of learning (#703
+    # review, C). `(?-i:...)` makes that one letter case-sensitive. ...OR a business
+    # noun within three more words: "acquired a small AI startup" names no company
+    # but is the business sense.
+    - '(?P<sentence>\b(acquires|acquired|acquisition of) ((the|a|an) )?(?-i:[A-Z])\w*)'
+    - '(?P<sentence>\b(acquires|acquired|acquisition of) ((the|a|an) )?(\w+ ){0,3}(startup|company|firm|maker|developer|provider|rival|business|platform|lab)s?\b)'
+    - '(?P<sentence>\b(is bidding|bids for|moves to replace)\b)'
+    # "raised", past tense only: "should I raise $2M for my AI startup?" is a
+    # question (#703 review, point 4).
+    - '(?P<sentence>\braised \$\d)'
+    - '(?P<sentence>\b(rolls out|rolling out)\b)'
+    # A news roundup or a post its author tagged as news. Not when a word follows
+    # "AI": "I spent a week in AI Studio" (#703 review, point 4).
+    - '\b(this|last|a crazy|a big|a busy|what a) week in AI\b(?![ \t]*[A-Za-z])'
+    - '#(ai)?news\b'
   discussion:
     - '\?\s*$'
     - '\bwhat do you think\b'

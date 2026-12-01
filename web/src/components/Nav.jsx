@@ -58,6 +58,9 @@ const LINKS = [
   // and it is what an answer engine reads.
   { to: '/discussions', label: 'Community', items: [
     { to: '/discussions', label: 'Discussions' },
+    // COMMUNITY TRENDS (2026-12-01, PROPOSED): what the AI communities we
+    // watch are naming, by day (routes/CommunityTrends.jsx).
+    { to: '/ai-community', label: 'Trending in AI communities' },
     { to: '/#faq', label: 'FAQ', anchor: true },
     // In the menu as well as the footer, so it is one hover away on every page.
     { to: '/methodology', label: 'How we count reports' },

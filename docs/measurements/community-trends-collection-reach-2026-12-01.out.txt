@@ -1,0 +1,46 @@
+observer runs: 10; latest started 2026-12-01 08:44 UTC
+
+A. REACH of the latest run's page (iai-20261201T080846-7a9a19), per watched source, hours back from the run's start
+   A source can miss part of a day only when its page came back FULL and reached back less than 24 h.
+  reddit: 43 sources read; full page 43; full page AND reach < 24 h: 23; shortest 5 h, median 21 h
+      full, under 24 h: r/GeminiAI  4.8 h  (25 posts on the page)
+      full, under 24 h: r/aiwars  5.2 h  (25 posts on the page)
+      full, under 24 h: r/ClaudeAI  5.2 h  (25 posts on the page)
+      full, under 24 h: r/ClaudeCode  6.9 h  (25 posts on the page)
+      full, under 24 h: r/aiArt  7.9 h  (25 posts on the page)
+      full, under 24 h: r/LocalLLM  8.2 h  (25 posts on the page)
+      full, under 24 h: r/ChatGPT  9.0 h  (25 posts on the page)
+      full, under 24 h: r/generativeAI  11.3 h  (25 posts on the page)
+      full, under 24 h: r/LocalLLaMA  12.1 h  (25 posts on the page)
+      full, under 24 h: r/codex  12.6 h  (25 posts on the page)
+      full, under 24 h: r/AI_Agents  13.0 h  (25 posts on the page)
+      full, under 24 h: r/ArtificialInteligence  13.0 h  (25 posts on the page)
+      full, under 24 h: r/singularity  13.2 h  (25 posts on the page)
+      full, under 24 h: r/vibecoding  13.7 h  (25 posts on the page)
+      full, under 24 h: r/StableDiffusion  14.6 h  (25 posts on the page)
+      full, under 24 h: r/OpenAI  15.1 h  (25 posts on the page)
+      full, under 24 h: r/learnmachinelearning  17.4 h  (25 posts on the page)
+      full, under 24 h: r/Anthropic  17.5 h  (25 posts on the page)
+      full, under 24 h: r/artificial  18.5 h  (25 posts on the page)
+      full, under 24 h: r/comfyui  18.6 h  (25 posts on the page)
+      full, under 24 h: r/hermesagent  20.6 h  (25 posts on the page)
+      full, under 24 h: r/deeplearning  21.3 h  (25 posts on the page)
+      full, under 24 h: r/LLMDevs  23.9 h  (25 posts on the page)
+  x: 15 sources read; full page 0; full page AND reach < 24 h: 0; shortest 16 h, median 53 h
+  bluesky: 8 sources read; full page 0; full page AND reach < 24 h: 0; shortest 298 h, median 5371 h
+  hackernews: 5 sources read; full page 0; full page AND reach < 24 h: 0; shortest 7 h, median 21 h
+  instagram: 108 sources read; full page 0; full page AND reach < 24 h: 0; shortest 5 h, median 28 h
+  kept watch-found posts of the last 7 days that one of these sources found: 2921 of 5655
+
+B. EACH OBSERVER RUN: newly stored posts only watch lists found, by platform; sources with any; verdicts now
+  11-24 09:53 ok       reddit 496 posts/20 src (kept 295, unlabelled 0); x 321 posts/12 src (kept 54, unlabelled 0); bluesky 1220 posts/13 src (kept 11, unlabelled 0); hackernews 160 posts/7 src (kept 25, unlabelled 0); instagram -
+  11-25 06:07 ok       reddit 333 posts/19 src (kept 241, unlabelled 0); x 66 posts/10 src (kept 36, unlabelled 0); bluesky 13 posts/3 src (kept 6, unlabelled 0); hackernews 87 posts/5 src (kept 28, unlabelled 0); instagram -
+  11-25 16:02 ok       reddit 797 posts/41 src (kept 477, unlabelled 0); x 784 posts/15 src (kept 303, unlabelled 0); bluesky -; hackernews 54 posts/3 src (kept 14, unlabelled 0); instagram 344 posts/123 src (kept 218, unlabelled 0)
+  11-26 17:30 error    reddit 699 posts/43 src (kept 511, unlabelled 0); x 408 posts/15 src (kept 213, unlabelled 0); bluesky 14 posts/3 src (kept 3, unlabelled 0); hackernews 88 posts/6 src (kept 28, unlabelled 0); instagram 41 posts/26 src (kept 25, unlabelled 0)
+  11-27 17:25 running  reddit 715 posts/42 src (kept 467, unlabelled 0); x 263 posts/15 src (kept 114, unlabelled 0); bluesky 11 posts/4 src (kept 5, unlabelled 0); hackernews 76 posts/4 src (kept 24, unlabelled 0); instagram 288 posts/104 src (kept 164, unlabelled 0)
+  11-28 18:19 running  reddit 663 posts/42 src (kept 468, unlabelled 0); x 304 posts/13 src (kept 142, unlabelled 0); bluesky 14 posts/5 src (kept 6, unlabelled 0); hackernews 83 posts/5 src (kept 26, unlabelled 0); instagram 144 posts/82 src (kept 92, unlabelled 0)
+  11-29 14:18 running  reddit 595 posts/41 src (kept 424, unlabelled 0); x 272 posts/13 src (kept 109, unlabelled 0); bluesky 4 posts/2 src (kept 1, unlabelled 0); hackernews 73 posts/5 src (kept 13, unlabelled 0); instagram 64 posts/45 src (kept 41, unlabelled 0)
+  11-29 15:56 ok       reddit 133 posts/28 src (kept 86, unlabelled 0); x 40 posts/10 src (kept 22, unlabelled 0); bluesky 1 posts/1 src (kept 0, unlabelled 0); hackernews 19 posts/3 src (kept 9, unlabelled 0); instagram 18 posts/15 src (kept 11, unlabelled 0)
+  11-30 18:55 ok       reddit 754 posts/43 src (kept 547, unlabelled 0); x 400 posts/15 src (kept 192, unlabelled 0); bluesky 19 posts/5 src (kept 8, unlabelled 0); hackernews 82 posts/5 src (kept 22, unlabelled 0); instagram 168 posts/91 src (kept 108, unlabelled 0)
+  12-01 08:44 ok       reddit 605 posts/43 src (kept 408, unlabelled 0); x 186 posts/15 src (kept 99, unlabelled 0); bluesky 14 posts/3 src (kept 5, unlabelled 0); hackernews 62 posts/4 src (kept 14, unlabelled 0); instagram 65 posts/50 src (kept 44, unlabelled 0)
+  all observer runs: 12060 newly stored watch-only posts, 0 still unlabelled

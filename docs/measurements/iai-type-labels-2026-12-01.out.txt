@@ -1,0 +1,29 @@
+POOLS: 300 labelled, 300 found; tune 131, check 169
+
+  contract before (iai-12)
+    tune  n=131  type agrees: folded  74 (56%), apart  50 (38%)  typed showable  35, wanted  20 (precision 57%)  recall 20/40 (50%)
+    check n=169  type agrees: folded  85 (50%), apart  61 (36%)  typed showable  65, wanted  37 (precision 57%)  recall 37/59 (63%)
+    all   n=300  type agrees: folded 159 (53%), apart 111 (37%)  typed showable 100, wanted  57 (precision 57%)  recall 57/99 (58%)
+
+  contract after (iai-13)
+    tune  n=131  type agrees: folded  81 (62%), apart  57 (44%)  typed showable  39, wanted  26 (precision 67%)  recall 26/40 (65%)
+    check n=169  type agrees: folded  89 (53%), apart  63 (37%)  typed showable  61, wanted  37 (precision 61%)  recall 37/59 (63%)
+    all   n=300  type agrees: folded 170 (57%), apart 120 (40%)  typed showable 100, wanted  63 (precision 63%)  recall 63/99 (64%)
+
+REACH: kept posts with text on the shared DB, type before -> after
+  AI Watch: 6201 posts, 154 change type
+    how_to           -> discussion       101
+    how_to           -> tool_or_product  20
+    discussion       -> news             14
+    discussion       -> tool_or_product  10
+    how_to           -> research         7
+    tool_or_product  -> how_to           1
+    discussion       -> how_to           1
+  AI in industries: 31732 posts, 550 change type
+    how_to           -> discussion       288
+    discussion       -> news             119
+    how_to           -> tool_or_product  45
+    discussion       -> tool_or_product  39
+    how_to           -> research         27
+    discussion       -> how_to           16
+    how_to           -> news             16

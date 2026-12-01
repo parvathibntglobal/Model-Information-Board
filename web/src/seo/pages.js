@@ -395,6 +395,34 @@ export function evidenceHead(label = null, id = null) {
 }
 
 /**
+ * `/ai-community` (2026-12-01, anooj, feat/community-trends; PROPOSED): how many
+ * posts in the AI communities we watch named each AI tool, model or topic, day
+ * by day. Counts only on the list; `/ai-community/<key>` opens one term. Not on
+ * contract/indexing.yaml's `always` list, so noindex until that is decided.
+ */
+export function communityTrendsHead(key, row) {
+  const path = key ? `/ai-community/${encodeURIComponent(key)}` : '/ai-community'
+  const crumbs = [{ name: 'Home', path: '/' }, { name: 'Trending in AI communities', path: '/ai-community' }]
+  if (!key) {
+    return {
+      title: fullTitle('Trending in AI Communities: AI Tools, Models and Topics by Day'),
+      description: 'Which AI tools, models and topics the AI communities we follow are talking about: how many posts named each one, day by day, with the posts behind the counts.',
+      canonical: path,
+      breadcrumbs: crumbs,
+    }
+  }
+  const name = row ? row.label : 'A term'
+  return {
+    title: fullTitle(`${name}: posts in AI communities by day`),
+    description: row
+      ? `${row.recent} posts in the AI communities we follow named ${row.label} in the last complete days. Posts per day, and the posts behind the count.`
+      : 'How many posts in the AI communities we follow named this term, day by day.',
+    canonical: path,
+    breadcrumbs: [...crumbs, { name, path }],
+  }
+}
+
+/**
  * `/discussions` (2026-10-20): readers' own experience with AI models, by
  * topic. INDEXABLE NOW - the page carries its topics and their copy whether or
  * not any post has been approved yet, so it is never an empty result. Measured

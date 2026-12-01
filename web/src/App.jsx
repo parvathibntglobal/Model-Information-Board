@@ -85,6 +85,7 @@ const NewsHub = page(() => import('./routes/NewsHub'))
 const NewsStoryGroup = page(() => import('./routes/NewsStoryGroup'))
 const NewsReport = page(() => import('./routes/NewsReport'))
 const ModelsHub = page(() => import('./routes/ModelsHub'))
+const CommunityTrends = page(() => import('./routes/CommunityTrends'))
 const KitePulse = page(() => import('./kitepulse/site-preview/KitePulseSite'))
 
 /** What a page shows while its chunk downloads: the skeleton the pages use for data. */
@@ -192,6 +193,10 @@ export default function App() {
               reports behind every count, paraphrased, each with its source. */}
           <Route path="/evidence/*"  element={<Evidence />} />
           <Route path="/discussions" element={<Discussions />} />
+          {/* COMMUNITY TRENDS (2026-12-01, PROPOSED): public, counts of what the
+              AI communities we watch name; a term has its own address. */}
+          <Route path="/ai-community" element={<CommunityTrends />} />
+          <Route path="/ai-community/:key" element={<CommunityTrends />} />
           <Route path="/models"     element={<Require session={session}><Models /></Require>} />
           {/* BEFORE `/models/*`, and outside it. The comparison is entered from
               the models list. A model id contains a slash

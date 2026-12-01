@@ -244,6 +244,11 @@ class TestTheEvidencePipelineNeverReadsIt:
             # page, not the evidence pipeline: nothing there extracts, counts
             # or weights.
             "judge/news_stories.py",
+            # Community trends (2026-12-01, PROPOSED) reads it the same way:
+            # whether a model AI Watch posts named has a public model page. A
+            # page, not the evidence pipeline: it counts AI Watch posts, never
+            # board evidence, and extracts or weights nothing.
+            "judge/community_trends.py",
             # The Benchmarks page's scraper (2026-11-03) gives the catalogue's
             # image, video and speech models rows, matched by id and name. The
             # benchmarks module, not the evidence pipeline: nothing there

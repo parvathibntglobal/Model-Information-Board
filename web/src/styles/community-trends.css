@@ -1,0 +1,88 @@
+/* COMMUNITY TRENDS (/ai-community, 2026-12-01). Google Trends' "Trending now"
+   arrangement: a filter row, a table of terms, and a detail panel beside it.
+   Site tokens only (tokens.css); the masthead and rules are the News page's. */
+
+.ct{padding-bottom:var(--s4)}
+.ct-main{min-width:0}
+.ct-dim{color:var(--text-3);font-size:var(--fs-sm)}
+.ct-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+.ct-body{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s5);padding-top:var(--s3);padding-bottom:var(--s6)}
+.ct-body.has-panel{grid-template-columns:minmax(0,1fr) minmax(0,440px)}
+@media (max-width:900px){.ct-body.has-panel{grid-template-columns:minmax(0,1fr)}}
+
+/* Filters: one row above everything they scope. */
+.ct-filters{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1) var(--s2);margin-bottom:var(--s2)}
+.ct-filters .nx-window{margin-left:0}
+.ct-search input{font:inherit;font-size:var(--fs-sm);padding:6px 10px;border:1px solid var(--border);border-radius:var(--r-sm);
+  background:var(--surface);color:var(--text);min-width:200px}
+.ct-sort{display:flex;align-items:center;gap:6px;font-size:var(--fs-sm);color:var(--text-3);margin-left:auto}
+.ct-sort select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:4px 8px}
+.ct-order{font-size:var(--fs-sm);color:var(--text-2);margin:0 0 var(--s2)}
+
+/* The table. */
+.ct-table-main{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.ct-table-main th,.ct-table-main td{padding:10px 8px;border-bottom:1px solid var(--border-soft);text-align:left;vertical-align:middle}
+.ct-table-main thead th{font-size:var(--fs-label);letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);font-weight:600;border-bottom:1px solid var(--border)}
+.ct-table-main .num{text-align:right;font-variant-numeric:tabular-nums;width:90px}
+.ct-table-main tbody tr{cursor:pointer}
+.ct-table-main tbody tr:hover,.ct-table-main tbody tr.on{background:var(--surface-2)}
+.ct-table-main tbody th{font-weight:600}
+.ct-table-main tbody th a{color:var(--text);text-decoration:none}
+.ct-table-main tbody th a:hover{text-decoration:underline}
+.ct-kind{display:inline-block;margin-left:8px;font-weight:400;font-size:var(--fs-label);color:var(--text-3);border:1px solid var(--border);border-radius:var(--r-pill);padding:0 6px}
+.ct-col-spark{width:150px}
+@media (max-width:560px){.ct-col-spark{display:none}}
+.ct-more{margin-top:var(--s2)}
+
+/* The sparkline: one 2px series, older days in the de-emphasis ink. */
+.ct-spark{display:block}
+.ct-line{fill:none;stroke:var(--text);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.ct-line.is-old{stroke:var(--text-3)}
+.ct-dot{fill:var(--text);stroke:var(--surface);stroke-width:2}
+/* A day not fully collected (#703 review, point 2): a quiet band, never a mark. */
+.ct-gap{fill:var(--surface-2)}
+
+/* The panel. */
+.ct-side{min-width:0}
+.ct-panel{position:sticky;top:var(--s3);border:1px solid var(--border);border-radius:var(--r-card);background:var(--surface);padding:var(--card-pad)}
+.ct-panel-head{display:flex;align-items:flex-start;gap:var(--s1)}
+.ct-panel-head h2{margin:0;font-size:var(--fs-h2);line-height:1.2}
+.ct-close{margin-left:auto;background:none;border:0;font-size:22px;line-height:1;color:var(--text-3);cursor:pointer;padding:0 4px}
+.ct-close:hover{color:var(--text)}
+.ct-panel-kind{margin:4px 0 var(--s2);font-size:var(--fs-sm);color:var(--text-3)}
+.ct-panel-figure{margin:0 0 var(--s2);color:var(--text-2)}
+.ct-panel-figure strong{font-size:2rem;color:var(--text);margin-right:6px}
+.ct-panel-sub{font-size:var(--fs-label);letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);margin:var(--s3) 0 var(--s1)}
+.ct-counted{font-size:var(--fs-sm);color:var(--text-2);margin:0 0 var(--s1)}
+.ct-posts{list-style:none;margin:0;padding:0;display:grid;gap:var(--s1)}
+.ct-post{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:var(--fs-sm)}
+.ct-post a{color:var(--text)}
+.ct-note{font-size:var(--fs-xs);color:var(--text-3);margin:var(--s2) 0 0}
+
+/* The daily columns: thin marks, hairline grid, recessive axis text. */
+.ct-cols{margin:0}
+.ct-cols-plot{position:relative}
+.ct-cols svg{display:block;width:100%;height:auto}
+.ct-grid{stroke:var(--border);stroke-width:1}
+.ct-tick{fill:var(--text-3);font-size:11px;font-family:var(--font-mono)}
+.ct-col{fill:var(--text)}
+.ct-col.is-old{fill:var(--text-3)}
+.ct-col.is-on{opacity:.75}
+.ct-hit{fill:transparent;outline:none}
+.ct-hit:focus-visible{stroke:var(--text);stroke-width:1}
+.ct-tip{position:absolute;top:0;transform:translateX(-50%);pointer-events:none;background:var(--surface-3);border:1px solid var(--border-strong);
+  border-radius:var(--r-sm);padding:4px 8px;font-size:var(--fs-xs);white-space:nowrap;display:flex;gap:8px;color:var(--text-2)}
+.ct-tip strong{color:var(--text)}
+.ct-table{margin-top:var(--s1);font-size:var(--fs-xs);color:var(--text-2)}
+.ct-table summary{cursor:pointer;color:var(--text-3)}
+.ct-table table{border-collapse:collapse;margin-top:6px}
+.ct-table td,.ct-table th{padding:2px 12px 2px 0;text-align:left;font-variant-numeric:tabular-nums}
+
+/* How this is counted. */
+.ct-how{margin-top:var(--s5)}
+.ct-how ul{margin:0;padding-left:1.1em;display:grid;gap:6px;font-size:var(--fs-sm);color:var(--text-2)}
+
+/* The line on a model page. */
+.ct-model{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1) var(--s2);padding:var(--s2) 0;border-top:1px solid var(--border-soft);font-size:var(--fs-sm);color:var(--text-2)}
+.ct-model strong{color:var(--text)}

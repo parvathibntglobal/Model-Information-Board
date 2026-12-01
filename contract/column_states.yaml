@@ -2116,9 +2116,9 @@ columns:
         Written by collect/industry_ai/store.py upsert_items; read back by store.load_items, so --relabel re-applies the contract's rules to stored items without a request.
     first_run_id:
       reviewed: true
-      state: write_only
+      state: read
       why: >-
-        The run that first stored the item, written by store.upsert_items. Intended reader: the run log's per-run new-item list; none yet.
+        The run that first stored the item, written by store.upsert_items. Read since 2026-12-01 by judge/community_trends.py _RUNS_SQL (#703 review, point 2): a run that first stored a post only watch lists found counts as an observer run when deciding which days are fully collected, including runs cut off at the job's time limit before they were marked ok. The run log's per-run new-item list is still a possible second reader.
     first_seen_at:
       reviewed: true
       state: defaulted

@@ -877,6 +877,26 @@ def review_flags(item: Item, cfg: Config) -> list[str]:
     return out
 
 
+def content_type_of(text: str, platform: str, cfg: Config) -> tuple[str, str | None]:
+    """(content type, the pattern that set it) for a kept post's own words: the first
+    type in `type_order` whose pattern matches (and names AI where the pattern asks),
+    else DEFAULT_TYPE. A GitHub item is a tool unless it states a use. One function so
+    the type tests and the hand-labelled measurement run exactly what `label` runs
+    (docs/measurements/iai-type-labels-2026-12-01.md)."""
+    content_type, why = None, None
+    for t in cfg.type_order:
+        hit = _any_naming_ai(cfg.type_patterns[t], text, cfg)
+        if hit:
+            content_type, why = t, hit.pattern
+            break
+    # GitHub items are tools and code by default; only a stated use overrides.
+    if platform == "github" and content_type != "use_case":
+        content_type, why = "tool_or_product", "platform:github"
+    if content_type is None:
+        content_type = DEFAULT_TYPE
+    return content_type, why
+
+
 def label(item: Item, matched: dict[str, dict], cfg: Config) -> Verdict:
     """Domain(s), group(s), content type and stage, for an item every filter kept.
 
@@ -911,17 +931,7 @@ def label(item: Item, matched: dict[str, dict], cfg: Config) -> Verdict:
     if filed and not ai_near_industry(text, filed, cfg):
         flags.append("ai_far_from_industry")
 
-    content_type, why = None, None
-    for t in cfg.type_order:
-        hit = _any_naming_ai(cfg.type_patterns[t], text, cfg)
-        if hit:
-            content_type, why = t, hit.pattern
-            break
-    # GitHub items are tools and code by default; only a stated use overrides.
-    if item.platform == "github" and content_type != "use_case":
-        content_type, why = "tool_or_product", "platform:github"
-    if content_type is None:
-        content_type = DEFAULT_TYPE
+    content_type, why = content_type_of(text, item.platform, cfg)
 
     stage = None
     if content_type == "use_case":
