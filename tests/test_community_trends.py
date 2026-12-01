@@ -63,6 +63,20 @@ def test_a_measured_record_without_its_date_is_refused():
         ct.rules(raw)
 
 
+def test_a_family_needs_a_word_boundary():
+    """#703 review, D: "Seed" is not a family of "Seedance 2.0", nor "Gem" of "Gemini";
+    "Qwen" is one of "Qwen3.8 27B" (a digit follows) and "Claude Opus" of "Claude Opus
+    4.1" (its words lead the name)."""
+    names = ["seedance 2.0", "gemini 2.5 flash", "qwen3.8 27b", "claude opus 4.1"]
+    nw = [(ct.fold(n), [w for w in ct._WORDS.split(n) if w]) for n in names]
+    assert not ct._is_family("Seed", "seed", nw)
+    assert not ct._is_family("Gem", "gem", nw)
+    assert ct._is_family("Qwen", "qwen", nw)
+    assert ct._is_family("Claude Opus", "claudeopus", nw)
+    # A term that IS a model's name is that model, never its own family.
+    assert not ct._is_family("Claude Opus 4.1", "claudeopus41", nw)
+
+
 def test_folding_is_case_and_separators_only():
     assert ct.fold("AI-generated") == ct.fold("AI generated") == ct.fold("ai_Generated")
     assert ct.fold("HuggingFace") == ct.fold("Hugging Face")

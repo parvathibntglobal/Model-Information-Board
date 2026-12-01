@@ -70,8 +70,8 @@ candidate patterns were dropped on that reading:
 | ...but "how to ...? 1. ..." (a question answered with steps) stays how-to | added after a real how-to was lost to the question rule |
 | "course" not in "of course" | |
 | a post OPENING on "N tips/metrics/mistakes/rules/lessons..." | anywhere, it caught "reported 3 rules passing"; start-only kept |
-| news: acquired / acquisition of / is bidding / moves to replace | 3 of 3 news |
-| news: "acquires" only before a capitalised name ("acquires Tailwind") | re-read for the review: "an artificial intelligence acquires statistical regularities" is learning, not news |
+| news: is bidding / moves to replace | 3 of 3 news |
+| news: acquires / acquired / acquisition of, only before a capitalised name (after at most the/a/an) OR a business noun within three words ("a small AI startup") | 3 of 3 news each; "acquires statistical regularities", "acquired reasoning skills", "acquisition of language" excluded (#703 review, C) |
 | news: "raised $N" (past tense only), "rolling out", `#news` | 3 of 3 each; "raise $2M?" excluded (#703 review) |
 | news: "this / last / what a ... week in AI", not when a word follows "AI" | 3 of 3; "a week in AI Studio" excluded (#703 review) |
 | tool: "is out" (end of sentence or "now"/"today"), "now available", "download the model", "MIT / Apache licensed" | "are out for a walk" matched the loose form; narrowed |
@@ -90,10 +90,10 @@ is a real how-to signal far more often than not.
 ## Reach on the collection (shared DB, kept posts with text, read 2026-12-01 after the #703 review fixes)
 
 - **AI Watch: 154 of 6,201 change type**, mostly how-to -> discussion (101).
-- **AI in industries: 558 of 31,732**, mostly how-to -> discussion (288) and
-  discussion -> news (127).
+- **AI in industries: 550 of 31,732**, mostly how-to -> discussion (288) and
+  discussion -> news (119).
 - (The first run, before the review fixes and the day's new posts, read 142 of 5,620
-  and 572 of 31,732.)
+  and 572 of 31,732; after the first round of review fixes, 154 of 6,201 and 558.)
 
 A type is a label, never a drop, so no post leaves any count. On the community trends
 page a post that becomes `discussion` stops being shown and stays counted.

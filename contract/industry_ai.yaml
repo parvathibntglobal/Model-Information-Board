@@ -1344,10 +1344,17 @@ type_patterns:
     # noun or a job post ("three new hires ask", read 2026-12-01).
     # Not "to replace X with": all 3 read were opinion ("you don't need to replace
     # yourself with AI").
-    # "acquires" only before a capitalised name ("acquires Tailwind"): "an artificial
-    # intelligence acquires statistical regularities" is a verb of learning (read on
-    # the #703 review re-check). `(?-i:...)` makes that one letter case-sensitive.
-    - '(?P<sentence>\b(acquires (?-i:[A-Z])\w*|acquired|acquisition of|is bidding|bids for|moves to replace)\b)'
+    # ACQUIRES / ACQUIRED / ACQUISITION OF only before a capitalised name, after at
+    # most "the/a/an" ("acquires Tailwind", "acquired the AI tool Layla"; a name
+    # that starts lower-case, like "vLex", is missed - a cost accepted): "an artificial
+    # intelligence acquires statistical regularities", "the model acquired
+    # reasoning skills" and "acquisition of language" are verbs of learning (#703
+    # review, C). `(?-i:...)` makes that one letter case-sensitive. ...OR a business
+    # noun within three more words: "acquired a small AI startup" names no company
+    # but is the business sense.
+    - '(?P<sentence>\b(acquires|acquired|acquisition of) ((the|a|an) )?(?-i:[A-Z])\w*)'
+    - '(?P<sentence>\b(acquires|acquired|acquisition of) ((the|a|an) )?(\w+ ){0,3}(startup|company|firm|maker|developer|provider|rival|business|platform|lab)s?\b)'
+    - '(?P<sentence>\b(is bidding|bids for|moves to replace)\b)'
     # "raised", past tense only: "should I raise $2M for my AI startup?" is a
     # question (#703 review, point 4).
     - '(?P<sentence>\braised \$\d)'

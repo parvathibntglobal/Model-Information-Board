@@ -50,11 +50,16 @@ proposed_on: 2026-12-01
 proposed_by: anooj
 
 window:
-  # The "last N days" a row counts and orders by. Only COMPLETE days count: a day
-  # is complete when an observer run had started before it began and another
-  # started after it ended (iai_run), so neither the day collection began nor the
-  # day of the latest run is counted as if whole. Fewer complete days than this
-  # and the page says how many it has.
+  # The "last N days" a row counts and orders by. A day counts only when an observer
+  # run started after it ended and no later than `watch.lookback_days`
+  # (contract/industry_ai.yaml) after it began (#703 review, point 2); any other
+  # day - the day collection began, the latest day, a gap left by missed runs - is
+  # null and its posts count nowhere. Fewer such days than this and the page says
+  # how many it has. A COVERED day is still not every post for the busiest sources:
+  # a subreddit or an HN list is read as its newest page each run, and on 1 Dec 2026
+  # 23 of 43 subreddits' pages reached back less than 24 h
+  # (docs/measurements/community-trends-collection-reach-2026-12-01.md); the page says
+  # so in words.
   recent_days: 7
   # The days the small trend line covers. A day before collection began is
   # "not collected", never 0 (rule 6).

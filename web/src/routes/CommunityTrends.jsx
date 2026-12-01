@@ -247,7 +247,10 @@ export default function CommunityTrends() {
                 <li>The posts are the ones AI Watch collects each day from the communities, accounts and lists it follows. Every post is counted, whatever platform it came from; no figure here is split by platform.</li>
                 <li>A term is counted once per post, however often the post repeats it. Spellings that differ only in capitals, spaces or hyphens are one term; a plural and its singular are joined only where a person decided they name the same thing.</li>
                 <li>A model is counted by its full name: a post about Claude Opus 5.5 does not count for Claude Opus 5. A name that starts several models&apos; names, like Claude Opus or GPT-6, is a model family: its row counts every version.</li>
-                <li>Only fully collected days count. Each day&apos;s collection reads back {data.method.lookback_days} days, so a day counts once a run after it has read it whole; the day collection began, the latest day, and any day a missed run left partly read are left out and shown as not collected, never as zero.</li>
+                <li>A day counts once a later collection run has covered it. Each run looks back {data.method.lookback_days} days; the day collection began, the latest day, and any day a missed run left uncovered are left out and shown as not collected, never as zero.</li>
+                {/* #703 review, A: the busiest communities are read as one newest page per run
+                    (measured in docs/measurements/community-trends-collection-reach-2026-12-01.md). */}
+                <li>The busiest communities are read as their newest page of posts on each run, and on a busy day that page reaches back less than a day. For them, a day&apos;s count is what those pages reached, not every post they had. The other sources are read back over the whole window.</li>
                 {data.method.sources_left_out_of_counts && <li>Posts from some sources are not counted on this page.</li>}
                 <li>A term needs {data.min_posts} posts in the window to be listed; {data.under_min.toLocaleString('en-GB')} more were named fewer times.</li>
                 <li>A count says how often a term came up, not whether people liked it.</li>

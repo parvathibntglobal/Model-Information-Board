@@ -30,16 +30,25 @@ Bluesky never, others title + link). Both numbers are in the payload and the pag
 says why they differ (rule 4). The show rule only ever hides a post from view,
 never from a count; its hand-checked precision is in the contract (`show.measured`).
 
-ONLY FULLY COLLECTED DAYS (rule 6, #703 review point 2). Each observer run reads
-every watched source back `watch.lookback_days` (contract/industry_ai.yaml). So a
-day D is whole only when an observer run started after D ended and no later than
-`lookback_days` after D began: that run's window covers all of D. Any other day -
-before collection began, or in a gap left by missed runs - is `null` ("not fully
-collected"), never 0, and its posts are left out of every figure. An observer run
-is one that finished `ok` with watch queries, OR stored at least one post only
-watch lists found: runs killed at the job's time limit (26-29 Nov 2026) stored
-their posts before they were cut off, and a keyword run never stores a post whose
-only finding queries are watch lists.
+ONLY DAYS A RUN COULD COVER (rule 6, #703 review point 2). An observer run's window
+reaches back `watch.lookback_days` (contract/industry_ai.yaml), so a day D counts
+only when an observer run started after D ended and no later than `lookback_days`
+after D began. Any other day - before collection began, or in a gap left by missed
+runs - is `null` ("not fully collected"), never 0, and its posts are left out of
+every figure. An observer run is one that finished `ok` with watch queries, OR stored
+at least one post only watch lists found: the runs of 26-29 Nov 2026 were cut off
+at the job's time limit after storing their posts, and read every watch platform
+(docs/measurements/community-trends-collection-reach-2026-12-01.md, B).
+
+⚠ A COVERED DAY IS NOT EVERY POST FOR THE BUSIEST SOURCES (#703 review, A). X is
+paged over the whole window, and Bluesky, Instagram and single Hacker News authors
+returned pages that were not full - everything they posted in the window. But a
+subreddit or a Hacker News list is read as its NEWEST PAGE (25 or 30 posts) each
+run: at the 1 Dec 2026 08:44 UTC run, 23 of 43 subreddits' full pages, and the Show
+HN and Ask HN lists', reached back less than 24 hours (shortest 4.8 h), and those 23
+subreddits found 2,921 of the 5,655 kept watch posts of the previous 7 days. For
+them a day's count is what one page per run reached - a sample, not every post -
+and the page says so in words (rule 7). Reading them deeper is a collection change.
 
 NO MODEL WRITES OR DECIDES ANYTHING HERE (rule 2). Every figure is a count of
 posts (rule 3); rows are ordered by that count, and the page says so in words.
@@ -217,6 +226,27 @@ WHERE verdict = 'kept' AND {WATCH_ARM}
 """
 
 
+#: Words of a name, for the family test: anything but a letter or digit separates.
+_WORDS = re.compile(r"[^a-z0-9]+")
+
+
+def _is_family(label: str, folded: str, name_words: list[tuple[str, list[str]]]) -> bool:
+    """Whether a term names a FAMILY of tracked models: its words are the leading words
+    of a longer model name ("Claude Opus" -> "claude opus 4.1", "GPT-6" -> "gpt 6
+    astra"), or a model's folded name goes on from it with a digit ("Qwen" ->
+    "qwen3.8 27b"). At a word boundary only (#703 review, D): "Seed" is not a family
+    of "Seedance 2.0", nor "Gem" of "Gemini"."""
+    words = [w for w in _WORDS.split(label.lower()) if w]
+    for n_folded, n_words in name_words:
+        if n_folded == folded:
+            continue
+        if words and len(n_words) > len(words) and n_words[:len(words)] == words:
+            return True
+        if n_folded.startswith(folded) and n_folded[len(folded):len(folded) + 1].isdigit():
+            return True
+    return False
+
+
 def _series_days(last: date, n: int) -> list[date]:
     return [last - timedelta(days=i) for i in range(n - 1, -1, -1)]
 
@@ -302,12 +332,12 @@ def compute(conn, *, now: datetime | None = None, r: dict | None = None,
             by_row[key].add(pid)
             meta[key] = {"kind": "model", "model_id": cid, "label": labels.get(cid, cid)}
     chosen = {row_key("term", fold(b)): b for b in r["terms"]["same_as"].values()}
+    name_words = [(fold(n), [w for w in _WORDS.split(n.lower()) if w]) for n in names]
     for key, sp in spellings.items():
         # A joined row is named as the contract names it (a person's choice);
         # otherwise the spelling most posts used, ties broken alphabetically.
         label = chosen.get(key) or sorted(sp.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
-        k = key[2:].replace("-", "")
-        family = any(n != k and n.startswith(k) for n in folded_names)
+        family = _is_family(label, key[2:].replace("-", ""), name_words)
         meta[key] = {"kind": "family" if family else "term", "label": label}
 
     model_ids = sorted({m["model_id"] for m in meta.values() if m["kind"] == "model"})

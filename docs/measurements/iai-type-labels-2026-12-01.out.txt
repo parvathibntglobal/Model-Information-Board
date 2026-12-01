@@ -19,9 +19,9 @@ REACH: kept posts with text on the shared DB, type before -> after
     how_to           -> research         7
     tool_or_product  -> how_to           1
     discussion       -> how_to           1
-  AI in industries: 31732 posts, 558 change type
+  AI in industries: 31732 posts, 550 change type
     how_to           -> discussion       288
-    discussion       -> news             127
+    discussion       -> news             119
     how_to           -> tool_or_product  45
     discussion       -> tool_or_product  39
     how_to           -> research         27

@@ -95,6 +95,15 @@ def test_the_review_counter_examples_are_not_news(cfg):
     assert typed(cfg, "Applied Systems acquires Tailwind, an AI tool for insurance brokers.") == "news"
 
 
+def test_acquired_and_acquisition_of_need_a_name_too(cfg):
+    """#703 review, C: the learning sense of all three words (her sentences), and the
+    business sense, which names what was bought."""
+    assert typed(cfg, "The model acquired reasoning skills from RL with Claude.") != "news"
+    assert typed(cfg, "Acquisition of language by an AI model is still an open question.") != "news"
+    assert typed(cfg, "Expedia acquired the AI trip-planning tool Layla in July.") == "news"
+    assert typed(cfg, "After its acquisition of Vlex, Clio is betting on AI.") == "news"
+
+
 # ── tool or product ──────────────────────────────────────────────────────────
 
 def test_a_release_in_the_makers_words_is_a_tool(cfg):
