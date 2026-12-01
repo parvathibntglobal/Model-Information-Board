@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { adminIndustryBlogStory, industryBlogDomain, industryBlogStory, industryBlogs } from '../api'
 import { loadEmbeds } from '../board/embeds'
+import { embedBlock } from '../board/views'
 import NotFound from '../components/NotFound'
-import { currentTheme } from '../theme'
 import { useHead } from '../seo/head'
 import { industryBlogStory as storyHead, industryBlogsDomain, industryBlogsHub } from '../seo/pages'
 import '../styles/industry-blogs.css'
@@ -178,7 +178,7 @@ function Industry({ domainKey }) {
   }
   return (
     <>
-      <header className="ib-wrap ib-mast ib-mast-industry">
+      <header className="ib-wrap ib-mast">
         <p className="ib-eyebrow">
           <Link to="/blogs">Blogs</Link> <span aria-hidden="true">/</span> <Link to={BASE}>AI in industries</Link>
           {name && <> <span aria-hidden="true">/</span> {name}</>}
@@ -186,7 +186,7 @@ function Industry({ domainKey }) {
         <h1 className="ib-mast-title"><em>AI</em> {name || ''} <span className="ib-mast-tail">Industry</span></h1>
         {name && <p className="ib-lead">Reporting on how AI is changing {name.toLowerCase()}, written for the people who work in it.</p>}
         {tabs.length > 1 && (
-          <nav className="ib-tabs ib-utabs" aria-label="Story formats">
+          <nav className="ib-utabs" aria-label="Story formats">
             <button type="button" className={kind ? '' : 'on'} onClick={() => setKind('')}>All stories <span>{n(posts.length)}</span></button>
             {tabs.map(([k, label]) => (
               <button key={k} type="button" className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>
@@ -225,6 +225,18 @@ function Industry({ domainKey }) {
       )}
     </>
   )
+}
+
+/** A Reddit post the database no longer holds: the board's embed block with the
+ *  evidence feed's fixed label, since there is no title or community to show. */
+const escHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+function redditByLabel(e) {
+  const id = (String(e.url).match(/\/comments\/([a-z0-9]+)\//) || [])[1]
+  if (!id) return ''
+  return `<figure class="es-embed es-embed-reddit"><blockquote class="reddit-embed-bq" style="height:316px">`
+    + `<a href="https://www.reddit.com/comments/${id}/">View this post on Reddit</a></blockquote>`
+    + `<figcaption><span class="cap">${escHtml(e.caption)}</span><span class="prov">Embedded from Reddit. The author, text and date are shown by`
+    + ` Reddit; if the post is deleted it disappears here too.</span></figcaption></figure>`
 }
 
 /* ── one story ────────────────────────────────────────────────────────── */
@@ -274,12 +286,23 @@ function Story({ domain, slug }) {
   const ids = useMemo(() => (post?.toc || []).map((t) => t.id), [post])
   const active = useActiveSection(ids, body)
 
-  useEffect(() => {
-    if (!body.current || !post) return
-    // X draws its embed in the page's theme; Reddit has one look.
-    body.current.querySelectorAll('blockquote.twitter-tweet').forEach((b) => b.setAttribute('data-theme', currentTheme()))
-    loadEmbeds(body.current)
+  // X AND REDDIT AS THE BOARD'S BLOG POSTS SHOW THEM: each placeholder becomes
+  // the board's own embed block (board/views.js embedBlock) - the platform's
+  // blockquote, our caption and where it is embedded from - drawn now, in the
+  // page's theme, from the story's `embeds`. A Reddit post the database no
+  // longer holds has no community, so it gets the same block with the fixed label.
+  const html = useMemo(() => {
+    if (!post) return ''
+    return post.body_html.replace(/<figure class="ib-embed" data-embed="(\d+)"><\/figure>/g, (m, n) => {
+      const e = post.embeds[Number(n)]
+      if (!e) return ''
+      return embedBlock(e) || (e.platform === 'reddit' ? redditByLabel(e) : '')
+    })
   }, [post])
+
+  useEffect(() => {
+    if (body.current && html) loadEmbeds(body.current)
+  }, [html])
 
   if (state.error?.status === 404) return <NotFound />
   if (!post) return <Status state={state} what="the story" />
@@ -332,7 +355,7 @@ function Story({ domain, slug }) {
         {/* The reviewed story, stored as HTML (judge/industry_blogs.py validate
             refuses scripts, frames and event handlers before it is stored). */}
         {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
-        <article className="ib-article" ref={body} onClick={onBodyClick} dangerouslySetInnerHTML={{ __html: post.body_html }} />
+        <article className="ib-article" ref={body} onClick={onBodyClick} dangerouslySetInnerHTML={{ __html: html }} />
       </div>
       {state.data.related.length > 0 && (
         <section className="ib-wrap ib-sec ib-related">

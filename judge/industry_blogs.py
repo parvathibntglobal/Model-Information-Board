@@ -123,7 +123,8 @@ BODY_TAGS = frozenset(
 BODY_ATTRS = {
     "*": {"class", "id"},
     "a": {"href", "target", "rel"},
-    "blockquote": {"data-dnt", "style"},
+    "blockquote": {"style"},
+    "figure": {"data-embed"},
     "p": {"style"},
     "svg": {"viewBox", "xmlns", "role", "aria-label", "width", "height", "preserveAspectRatio"},
     **{t: set(_SVG_ATTRS) for t in _SVG_SHAPE},
@@ -156,17 +157,15 @@ _X_URL = re.compile(r"^https://x\.com/[A-Za-z0-9_]+/status/\d+$")
 #: A Reddit post by its id alone, as the evidence feed embeds it: the long
 #: address spells out the post's title, and a post's words stay out of the repo.
 _REDDIT_URL = re.compile(r"^https://www\.reddit\.com/comments/[a-z0-9]+/$")
-#: The only words an embed block may carry: a fixed label, never the post's own
-#: words (#705 review: Reddit titles had come in through the first export).
-_EMBED_BLOCK = re.compile(
-    r'<blockquote class="(twitter-tweet|reddit-embed-bq)"[^>]*>(.*?)</blockquote>', re.S
+#: WHERE AN EMBED GOES (#705, after the board's blog posts): X and Reddit posts
+#: are DATA in `embeds` - platform, link, our caption - and the body holds only a
+#: numbered placeholder. The page draws each one with the board's own embedBlock
+#: (web/src/board/views.js), as a model post does, and a Reddit post's title is
+#: read from the database when the story is served (find), never stored here.
+_EMBED_SLOT = re.compile(r'<figure class="ib-embed" data-embed="(\d+)"></figure>')
+_PLATFORM_MARKUP = re.compile(
+    r'class="(?:twitter-tweet|reddit-embed-bq)"|platform\.twitter|embed\.reddit'
 )
-_EMBED_LABEL = {
-    "twitter-tweet": re.compile(
-        r"^(View this post on X|A post on X, \d{1,2} [A-Z][a-z]{2} \d{4})$"
-    ),
-    "reddit-embed-bq": re.compile(r"^View this post on Reddit$"),
-}
 _REFS = re.compile(r'<section class="refs"[^>]*>(.*?)</section>', re.S)
 
 #: Every key a stored story carries, with its type. A missing or mistyped key is
@@ -279,10 +278,6 @@ def validate(doc: dict, known: dict[str, dict] | None = None) -> None:
             "body_html carries markup outside the allowlist (a script, a handler, an unsafe "
             "link or an unlisted tag or attribute); store judge.industry_blogs.clean_body(body)"
         )
-    for kind, inner in _EMBED_BLOCK.findall(doc["body_html"]):
-        label = re.sub(r"<[^>]+>", "", inner).strip()
-        if not _EMBED_LABEL[kind].match(label):
-            bad.append(f"an embed block must carry only its fixed label, not {label[:60]!r}")
     refs = _REFS.search(doc["body_html"])
     listed = refs.group(1).count("<li") if refs else 0
     if listed != doc["references"]:
@@ -300,15 +295,18 @@ def validate(doc: dict, known: dict[str, dict] | None = None) -> None:
         pattern = {"x": _X_URL, "reddit": _REDDIT_URL}.get(plat)
         if not (pattern and isinstance(url, str) and pattern.match(url)):
             bad.append(f"embeds[{i}] must be an x.com status or a reddit.com/comments/<id>/ post")
-            continue
-        if url not in doc["body_html"]:
-            bad.append(f"embeds[{i}] is not in the body")
-    # X and Reddit appear only as their platforms' embeds: the body may not hold
-    # one outside an embed block (blog_rules.yaml reddit-x-embedded).
-    embedded = len(re.findall(r'class="(?:twitter-tweet|reddit-embed-bq)"', doc["body_html"]))
-    if embedded != len(doc["embeds"]):
+        cap = e.get("caption") if isinstance(e, dict) else None
+        if not (isinstance(cap, str) and cap.strip()) or "<" in (cap or ""):
+            bad.append(f"embeds[{i}] needs a caption in our words, as plain text")
+    # X and Reddit appear only through `embeds`, one placeholder each, in order
+    # (blog_rules.yaml reddit-x-embedded): never as markup in the body.
+    if _PLATFORM_MARKUP.search(doc["body_html"]):
+        bad.append("the body holds an X or Reddit embed's markup; list the post in `embeds`")
+    slots = [int(n) for n in _EMBED_SLOT.findall(doc["body_html"])]
+    if slots != list(range(len(doc["embeds"]))):
         bad.append(
-            f"the body holds {embedded} embed blocks but `embeds` lists {len(doc['embeds'])}"
+            f"the body's embed placeholders {slots} must number "
+            f"`embeds` 0..{len(doc['embeds']) - 1} in order"
         )
     if not all(isinstance(s, str) and _SLUG.match(s) for s in doc["related"]):
         bad.append("related must be story slugs")
@@ -411,6 +409,37 @@ def domain_view(conn, key: str) -> dict | None:
     }
 
 
+_REDDIT_ID = re.compile(r"/comments/([a-z0-9]+)/")
+_REDDIT_FULL = re.compile(r"^https://www\.reddit\.com/r/(\w+)/comments/[a-z0-9]+/")
+
+
+def _resolve_embeds(conn, embeds: list[dict]) -> list[dict]:
+    """Each embed as the board's blog posts draw it (web/src/board/views.js
+    embedBlock): a Reddit post gets its full address, community and title from
+    the Industry AI post it came from, read now and never stored with the story.
+    A post the database no longer holds keeps its short address and no title,
+    and the page shows the fixed label "View this post on Reddit"."""
+    if not any(e["platform"] == "reddit" for e in embeds):
+        return embeds
+    have_posts = conn.execute("SELECT to_regclass('iai_item') IS NOT NULL").fetchone()[0]
+    out = []
+    for e in embeds:
+        m = _REDDIT_ID.search(e["url"]) if e["platform"] == "reddit" else None
+        row = None
+        if m and have_posts:
+            row = conn.execute(
+                "SELECT url, title FROM iai_item WHERE platform = 'reddit' AND url LIKE %s "
+                "ORDER BY url LIMIT 1",
+                (f"%/comments/{m.group(1)}/%",),
+            ).fetchone()
+        full = _REDDIT_FULL.match(row[0]) if row else None
+        if full:
+            out.append({**e, "url": row[0], "community": full.group(1), "title": row[1] or None})
+        else:
+            out.append(e)
+    return out
+
+
 def find(conn, key: str, slug: str, *, include_drafts: bool = False) -> dict | None:
     """One story with its "keep reading" cards. Approved only unless
     `include_drafts` (Admin's preview). None when there is no such story."""
@@ -420,6 +449,7 @@ def find(conn, key: str, slug: str, *, include_drafts: bool = False) -> dict | N
     if row is None or (row[1] != "approved" and not include_drafts):
         return None
     doc, status = row
+    doc = {**doc, "embeds": _resolve_embeds(conn, doc["embeds"])}
     shown = {d["slug"]: d for d in _approved(conn, key, list(doc["related"]))}
     related = [card(shown[s]) for s in doc["related"] if s in shown]
     known = domains()

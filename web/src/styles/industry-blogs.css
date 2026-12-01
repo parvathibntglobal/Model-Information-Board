@@ -111,6 +111,7 @@
 
 /* ── story cards ── */
 .ib-card { display: flex; flex-direction: column; gap: 18px; }
+.ib-card-body { min-width: 0; }
 .ib-card-img { display: block; border-radius: 16px; overflow: hidden; box-shadow: var(--ib-shadow); transition: transform .3s var(--ib-ease), box-shadow .3s var(--ib-ease); }
 .ib-card-img:hover { transform: translateY(-2px); box-shadow: var(--ib-shadow-lift); }
 .ib-cover-img { display: block; width: 100%; height: auto; aspect-ratio: 1200 / 560; object-fit: cover; }
@@ -244,15 +245,25 @@
 .ib-article .method { margin-top: 26px; font-size: 14px; color: var(--ib-ink3); background: var(--ib-sand); border-radius: 12px; padding: 16px 18px; line-height: 1.55; }
 .ib-article .method b { color: var(--ib-ink2); }
 
-/* X and Reddit, as their platforms' own embeds */
-.ib-article .ib-embed { margin: 32px 0; }
-.ib-article .ib-embed blockquote.twitter-tweet,
-.ib-article .ib-embed blockquote.reddit-embed-bq { margin: 0; border: 1px solid var(--ib-line); border-radius: 16px; background: var(--ib-card); padding: 18px 20px; font-size: 15px; color: var(--ib-ink2); }
-.ib-article .ib-embed .twitter-tweet-rendered, .ib-article .ib-embed iframe { margin: 0 auto !important; border-radius: 16px; }
-.ib-article .ib-embed figcaption { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; padding: 10px 2px 0; font-size: 14px; line-height: 1.5; }
-.ib-article .ib-embed-cap { color: var(--ib-ink2); flex: 1 1 360px; }
-.ib-article .ib-embed-prov { color: var(--ib-ink3); font-size: 12.5px; flex-basis: 100%; order: 3; }
-.ib-article .ib-embed-open { font-weight: 600; text-decoration: none; white-space: nowrap; }
+/* X and Reddit as the board's blog posts show them (board.css .es-embed, drawn
+   by board/views.js embedBlock): a panel with the platform's colour along its
+   top, the platform's blockquote - a link card until its script draws the post,
+   or for good if the script is blocked - then our caption and where it is from.
+   Same layout and proportions as the board's, in Kite's colours. */
+/* A story's embed placeholder (judge/industry_blogs.py): the page replaces it; one
+   left unreplaced shows nothing rather than an empty box. */
+.ib-article .ib-embed { display: none; }
+.ib-article .es-embed { margin: 32px 0; padding: 14px; background: var(--ib-card); border: 1px solid var(--ib-line); border-radius: 16px; box-shadow: var(--ib-shadow); }
+.ib-article .es-embed-reddit { border-top: 3px solid #FF8B5E; }
+.ib-article .es-embed-x { border-top: 3px solid var(--ib-ink); }
+.ib-article .es-embed blockquote.reddit-embed-bq,
+.ib-article .es-embed blockquote.twitter-tweet { margin: 0 auto; max-width: 550px; padding: 14px 16px; border: 1px dashed var(--ib-line2); border-radius: 12px; font-size: 15px; line-height: 1.5; color: var(--ib-ink3); background: transparent; }
+.ib-article .es-embed blockquote a { color: var(--ib-acc-text); font-weight: 600; }
+.ib-article .es-embed .twitter-tweet-rendered, .ib-article .es-embed iframe { margin: 0 auto !important; }
+.ib-article .es-embed figcaption { margin-top: 10px; }
+.ib-article .es-embed .cap { display: block; font-size: 15px; line-height: 1.5; color: var(--ib-ink); }
+.ib-article .es-embed .cap b { font-weight: 600; }
+.ib-article .es-embed .prov { display: block; margin-top: 4px; font: 12px/1.45 var(--ib-mono); color: var(--ib-ink3); }
 
 /* Kite's side rail: a dot per section on the right edge; the current one a
    green diamond; its name shows on hover */

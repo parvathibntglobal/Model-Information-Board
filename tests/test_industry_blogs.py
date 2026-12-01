@@ -49,12 +49,10 @@ def story(slug="a-story", position=1, **over) -> dict:
         "cover": {"svg": SVG, "alt": "A picture.", "caption": ""},
         "toc": [{"id": "s1", "label": "One"}],
         "body_html": ib.clean_body(
-            '<h2 id="s1">One</h2><p>Text.</p><figure class="ib-embed">'
-            '<blockquote class="twitter-tweet" data-dnt="true">'
-            '<a href="https://twitter.com/i/status/123">View this post on X</a></blockquote>'
-            f'<figcaption><a href="{X}">Open on X</a></figcaption></figure>' + REFS
+            '<h2 id="s1">One</h2><p>Text.</p><figure class="ib-embed" data-embed="0"></figure>'
+            + REFS
         ),
-        "embeds": [{"platform": "x", "url": X}],
+        "embeds": [{"platform": "x", "url": X, "caption": "An X post on one thing."}],
         "references": 2,
         "related": [],
     }
@@ -109,26 +107,27 @@ def test_markup_outside_the_allowlist_is_refused(bad):
     assert any("outside the allowlist" in r for r in reasons(doc))
 
 
-def test_an_embed_block_carries_only_its_fixed_label():
-    # A Reddit post's own title is its author's words: never in a stored story.
-    titled = ib.clean_body(
-        '<figure><blockquote class="reddit-embed-bq">'
-        f'<a href="{REDDIT}">In just 100 days, AI crossed into real medical work</a></blockquote>'
-        "</figure>"
+def test_a_reddit_title_is_read_at_serve_time_never_stored(conn):
+    conn.execute("CREATE TABLE iai_item (url text, platform text, title text)")
+    conn.execute(
+        "INSERT INTO iai_item VALUES (%s, 'reddit', 'A post title')",
+        ("https://www.reddit.com/r/medicine/comments/abc123/a_post_title/",),
     )
-    doc = story(embeds=[{"platform": "x", "url": X}, {"platform": "reddit", "url": REDDIT}])
-    doc["body_html"] += titled
-    assert any("fixed label" in r for r in reasons(doc))
-    labelled = titled.replace(
-        "In just 100 days, AI crossed into real medical work", "View this post on Reddit"
+    doc = story(
+        embeds=[{"platform": "reddit", "url": REDDIT, "caption": "A Reddit post on one thing."}]
     )
-    doc["body_html"] = story()["body_html"] + labelled
-    ib.validate(doc)
+    ib.store(conn, [doc], writer="test")
+    ib.decide(conn, "a-story", "approve", by="Parvathi")
+    stored = conn.execute("SELECT doc::text FROM industry_blog_post").fetchone()[0]
+    assert "A post title" not in stored and "/r/medicine/" not in stored
+    e = ib.find(conn, "healthcare", "a-story")["post"]["embeds"][0]
+    assert (e["community"], e["title"]) == ("medicine", "A post title")
+    assert e["url"].startswith("https://www.reddit.com/r/medicine/comments/abc123/")
 
 
 def test_a_reddit_address_that_spells_its_title_is_refused():
     long = "https://www.reddit.com/r/sub/comments/abc123/in_just_100_days/"
-    doc = story(embeds=[{"platform": "x", "url": X}, {"platform": "reddit", "url": long}])
+    doc = story(embeds=[{"platform": "reddit", "url": long, "caption": "A post."}])
     assert any("reddit.com/comments/<id>/" in r for r in reasons(doc))
 
 
@@ -148,10 +147,15 @@ def test_an_unknown_industry_and_format_are_refused():
 
 
 def test_an_x_post_is_only_an_embed():
-    doc = story(embeds=[])
-    assert any("embed blocks" in r for r in reasons(doc))
-    doc = story(embeds=[{"platform": "x", "url": "https://x.com/a/status/9"}])
-    assert any("not in the body" in r for r in reasons(doc))
+    # As in the board's blog posts: X and Reddit are data in `embeds`, one
+    # numbered placeholder each, never the platform's markup in the body.
+    assert any("placeholders" in r for r in reasons(story(embeds=[])))
+    doc = story()
+    doc["body_html"] += ib.clean_body(
+        '<figure><blockquote><a href="https://twitter.com/i/status/9">x</a></blockquote></figure>'
+    ).replace("<blockquote>", '<blockquote class="twitter-tweet">')
+    assert any("embed's markup" in r for r in reasons(doc))
+    assert any("caption" in r for r in reasons(story(embeds=[{"platform": "x", "url": X}])))
 
 
 def test_a_contents_entry_must_point_into_the_body():
