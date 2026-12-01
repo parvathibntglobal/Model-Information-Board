@@ -20,12 +20,12 @@ import '../styles/industry-blogs.css'
  * preview adds `?preview=1`, which reads the story in any state with the
  * sign-in token.
  *
- * DESIGNED AFTER KITE STUDIO (Parvathi, 2026-12-01): its two typefaces (Cabinet
- * Grotesk for display, Switzer for text), its cream paper, ink and forest-green
- * palette, its soft cards and deep shadows. KITE'S OWN COLOUR THEME, ALWAYS
- * (Parvathi, 2026-12-01): the pages keep Kite's day palette whatever the
- * board's light / dark switch says, as the Kite site itself does. Styles:
- * styles/industry-blogs.css, all under `.ib` so nothing leaks into the board.
+ * THE PAPER DESIGN (Parvathi, 2026-12-01): two typefaces, Cabinet Grotesk for
+ * display and Switzer for text; a cream paper, ink and forest-green palette; soft
+ * cards and deep shadows; a long-read story page with a side rail. BOTH THEMES:
+ * the board's light / dark switch picks the paper palette or a dark one built
+ * from the board's own dark tokens. Styles: styles/industry-blogs.css, all
+ * under `.ib` so nothing leaks into the rest of the board.
  */
 
 const BASE = '/blogs/ai-in-industries'
@@ -80,8 +80,7 @@ export default function IndustryBlogs({ rest }) {
   return <div className="ib">{page}</div>
 }
 
-/** Kite's section head, as on its site: a large title on the left, a line of
- *  explanation on the right. */
+/** A section head: a large title on the left, a line of explanation on the right. */
 function SecHead({ title, note }) {
   return (
     <div className="ib-sechead">
@@ -165,8 +164,10 @@ function Industry({ domainKey }) {
   const name = state.data?.domain?.name
   const tabs = KIND_TABS.filter(([k]) => posts.some((p) => p.kind === k))
   const shown = kind ? posts.filter((p) => p.kind === kind) : posts
-  // The magazine: the first story leads, a story that weighs two sides gets the
-  // band, the next three are the top stories, the rest follow, in each story's
+  // A BLOG INDEX, NOT A FRONT PAGE (Parvathi, 2026-12-01; torn bands and
+  // illustrations belong to a front page): the first story leads, a story
+  // that weighs two sides is the big question, the next three are the top
+  // stories, the rest follow, in each story's
   // `position` in its industry's edition (the server sends them in that order).
   let lead = null, band = null, top = [], more = []
   if (!kind && posts.length) {
@@ -211,10 +212,10 @@ function Industry({ domainKey }) {
         <section className="ib-wrap ib-sec"><SecHead title="Top stories" note="Three more stories from this desk, after the lead." /><div className="ib-row3">{top.map((p) => <StoryCard key={p.slug} p={p} />)}</div></section>
       )}
       {band && (
-        <section className="ib-band ib-band-teal"><div className="ib-wrap"><p className="ib-label">The big question</p><StoryCard p={band} variant="wide" /></div></section>
+        <section className="ib-wrap ib-sec"><SecHead title="The big question" note="The story on this desk that weighs both sides." /><StoryCard p={band} variant="wide" /></section>
       )}
       {more.length > 0 && (
-        <section className="ib-band ib-band-sand"><div className="ib-wrap"><SecHead title="More from the desk" note="Every other story on this industry, in the order the desk placed them." /><div className="ib-grid">{more.map((p) => <StoryCard key={p.slug} p={p} />)}</div></div></section>
+        <section className="ib-wrap ib-sec"><SecHead title="More from the desk" note="Every other story on this industry, in the order the desk placed them." /><div className="ib-grid">{more.map((p) => <StoryCard key={p.slug} p={p} />)}</div></section>
       )}
       {kind && (
         <section className="ib-wrap ib-sec"><div className="ib-grid">{shown.map((p) => <StoryCard key={p.slug} p={p} />)}</div></section>
@@ -297,9 +298,7 @@ function Story({ domain, slug }) {
     return post.body_html.replace(/<figure class="ib-embed" data-embed="(\d+)"><\/figure>/g, (m, n) => {
       const e = post.embeds[Number(n)]
       if (!e) return ''
-      // In Kite's day theme, whatever the board's switch says.
-      return (embedBlock(e) || (e.platform === 'reddit' ? redditByLabel(e) : ''))
-        .replace('data-theme="dark"', 'data-theme="light"')
+      return embedBlock(e) || (e.platform === 'reddit' ? redditByLabel(e) : '')
     })
   }, [post])
 
@@ -350,8 +349,8 @@ function Story({ domain, slug }) {
         <Cover cover={post.cover} eager />
         {post.cover.caption && <figcaption>{post.cover.caption}</figcaption>}
       </figure>
-      {/* Kite's side rail, as on its site: a dot per section in a frosted capsule
-          on the right edge, the current one a green diamond, the names on hover. */}
+      {/* The side rail: a dot per section in a frosted capsule on the right edge,
+          the current one a green diamond, the names on hover. */}
       <nav className="ib-rail" aria-label="In this story">
         {post.toc.map((t) => (
           <a key={t.id} href={`#${t.id}`} className={active === t.id ? 'on' : ''} aria-label={t.label}

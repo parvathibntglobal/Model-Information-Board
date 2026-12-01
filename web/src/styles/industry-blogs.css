@@ -1,26 +1,24 @@
 /* BLOGS -> AI IN INDUSTRIES (2026-12-01, PROPOSED with feat/industry-blogs).
-   Designed after Kite Studio, following the board's own Kite redesign
-   (kite-board-redesign.html, 30 Nov 2026): its tokens, type scale and
-   components, and its rule for board pages - "Blogs, guides, glossary:
-   long-read template: t2 title, Switzer at 17px, side rail".
+   The paper design: its tokens, type scale and components, and a long-read
+   story page (t2 title, Switzer at 17px, side rail).
 
      colour   paper #FAF3E7 ground, ink #221E17, forest #2F5F46 for actions and
-              figures, card #FFFDF8, sand for trays, teal #2C6A61 for the
-              section-front band (torn edges), panel #121A16 for tools only.
+              figures, card #FFFDF8, sand for trays, panel #121A16 for tools only.
      type     Cabinet Grotesk (display, 700/800) and Switzer (text, 400-600),
-              the files Kite serves; system monospace for code only.
-     shape    9px buttons, 12-16px cards, 22px panels, 999px pills; soft deep
+              Indian Type Foundry via Fontshare; system monospace for code only.
+     shape    9px buttons, 24px cards, 22px panels, 999px pills; soft deep
               shadows; 1300px column with a 34px gutter (20px below 900px).
 
-   KITE'S OWN COLOUR THEME, ALWAYS (Parvathi, 2026-12-01): its day palette,
-   whatever the board's light / dark switch says, as the Kite site itself does.
-   Everything sits under `.ib`, so nothing here reaches the rest of the board. */
+   BOTH THEMES (Parvathi, 2026-12-01): the board's light / dark switch picks the
+   paper palette or a dark one built from the board's own dark tokens, so the
+   page meets the board's menu and footer in either. Everything sits under `.ib`,
+   so nothing here reaches the rest of the board. */
 
-@font-face { font-family: 'Cabinet Grotesk'; src: url('../assets/fonts/kite/cabinet-grotesk-700.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
-@font-face { font-family: 'Cabinet Grotesk'; src: url('../assets/fonts/kite/cabinet-grotesk-800.woff2') format('woff2'); font-weight: 800; font-style: normal; font-display: swap; }
-@font-face { font-family: 'Switzer'; src: url('../assets/fonts/kite/switzer-400.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
-@font-face { font-family: 'Switzer'; src: url('../assets/fonts/kite/switzer-500.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
-@font-face { font-family: 'Switzer'; src: url('../assets/fonts/kite/switzer-600.woff2') format('woff2'); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Cabinet Grotesk'; src: url('../assets/fonts/paper/cabinet-grotesk-700.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Cabinet Grotesk'; src: url('../assets/fonts/paper/cabinet-grotesk-800.woff2') format('woff2'); font-weight: 800; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Switzer'; src: url('../assets/fonts/paper/switzer-400.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Switzer'; src: url('../assets/fonts/paper/switzer-500.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Switzer'; src: url('../assets/fonts/paper/switzer-600.woff2') format('woff2'); font-weight: 600; font-style: normal; font-display: swap; }
 
 .ib {
   --ib-paper: #FAF3E7; --ib-card: #FFFDF8; --ib-sand: #F3ECDE; --ib-sand2: #EFE8DA; --ib-sky: #EFD8D3;
@@ -38,17 +36,35 @@
   --ib-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --ib-ease: cubic-bezier(.22, .9, .28, 1);
   --ib-band-pad: clamp(80px, 9vw, 130px);
-  /* Kite's type scale (its :root --t1..--t4, --tlead) and card shadow, read from the live site */
+  /* the type scale (--t1..--t4, --tlead) and the card shadow */
   --ib-t1: clamp(2.4rem, 1.35rem + 3.9vw, 4.625rem); --ib-t2: clamp(2rem, 1.1rem + 2.9vw, 3.5rem);
   --ib-t3: clamp(1.5rem, 1rem + 1.3vw, 2rem); --ib-t4: clamp(1.25rem, 1rem + .7vw, 1.5rem);
   --ib-tlead: clamp(1rem, .9rem + .4vw, 1.1875rem);
   --ib-shadow-card: 0 26px 50px -40px rgba(34, 30, 23, .55);
+  --ib-rail-bg: rgba(250, 246, 238, .78);
   /* The names the stored story bodies use inline (their reference notes). */
   --text-2: var(--ib-ink2); --text-3: var(--ib-ink3);
   background: var(--ib-paper); color: var(--ib-ink); font: 400 16px/1.55 var(--ib-text);
-  -webkit-font-smoothing: antialiased; min-height: 70vh; overflow-x: clip;
+  -webkit-font-smoothing: antialiased; min-height: 70vh; overflow-x: clip; padding-bottom: 96px;
 }
 
+
+/* DARK: the board's own dark surfaces (tokens.css), so the page meets its menu
+   and footer; the paper design's greens lifted to read on them. */
+:root:not([data-theme="light"]) .ib {
+  --ib-paper: #0C0C0E; --ib-card: #18181B; --ib-sand: #131316; --ib-sand2: #1D1D21; --ib-sky: #1D1D21;
+  --ib-ink: #F4F4F5; --ib-ink2: #A1A1AA; --ib-ink3: #8B8B94;
+  --ib-acc: #3A845C; --ib-acc2: #33764F; --ib-acc-text: #8FD0AA; --ib-on-acc: #FFFFFF;
+  --ib-good: #8FD0AA; --ib-good-bg: #16352A; --ib-bad: #F08A64; --ib-bad-bg: #37201A;
+  --ib-line: rgba(255, 255, 255, .12); --ib-line2: rgba(255, 255, 255, .22);
+  --ib-mark: #5C4A12; --ib-band-acc: #8FD0AA;
+  --ib-shadow: 0 14px 26px -18px rgba(0, 0, 0, .8);
+  --ib-shadow-lift: 0 0 0 1px rgba(255, 255, 255, .06), 0 40px 80px -30px rgba(0, 0, 0, .8);
+  --ib-shadow-card: 0 26px 50px -40px rgba(0, 0, 0, .9);
+  --ib-shadow-panel: 0 0 0 1px rgba(255, 255, 255, .06), 0 40px 70px -50px rgba(0, 0, 0, .9);
+  --ib-rail-bg: rgba(24, 24, 27, .82);
+  color-scheme: dark;
+}
 
 .ib *, .ib *::before, .ib *::after { box-sizing: border-box; }
 .ib a { color: var(--ib-acc-text); text-underline-offset: 3px; }
@@ -67,27 +83,27 @@
 .ib-meta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 13.5px; color: var(--ib-ink3); margin: 16px 0 0; }
 .ib-btn { display: inline-block; font: 600 15px/1 var(--ib-text); background: var(--ib-acc); color: var(--ib-on-acc) !important; padding: 13px 22px; border-radius: 9px; text-decoration: none; box-shadow: var(--ib-shadow); transition: background .2s var(--ib-ease), transform .2s var(--ib-ease); }
 .ib-btn:hover { background: var(--ib-acc2); transform: translateY(-1px); }
-.ib-btn-2 { background: #fff; color: var(--ib-ink) !important; border: 1px solid var(--ib-line2); box-shadow: none; }
-.ib-btn-2:hover { background: #fff; border-color: var(--ib-ink); }
+.ib-btn-2 { background: var(--ib-card); color: var(--ib-ink) !important; border: 1px solid var(--ib-line2); box-shadow: none; }
+.ib-btn-2:hover { background: var(--ib-card); border-color: var(--ib-ink); }
 .ib-status { padding-top: 48px; padding-bottom: 48px; color: var(--ib-ink2); }
 .ib-status-err { color: var(--ib-bad); }
 
-/* Kite's section head: number + title left, explanation right */
+/* section heads: title left, explanation right */
 .ib-sec { margin-top: 72px; }
 .ib-sechead { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(26px, 4vw, 64px); align-items: end; margin: 0 0 40px; }
 .ib-sechead h2 { font-weight: 800; font-size: var(--ib-t2); line-height: 1.04; letter-spacing: -.025em; max-width: 17ch; }
 .ib-sechead-note { font-size: var(--ib-tlead); line-height: 1.5; color: var(--ib-ink2); margin: 0; max-width: 54ch; }
 
 /* ── masthead ── */
-.ib-mast { padding-top: clamp(56px, 7vw, 96px); padding-bottom: 36px; }
-.ib-mast-title { font-weight: 800; font-size: clamp(2.4rem, 1.35rem + 3.9vw, 4.625rem); line-height: 1.02; letter-spacing: -.03em; max-width: 16ch; }
+.ib-mast { padding-top: clamp(28px, 4vw, 56px); padding-bottom: 36px; }
+.ib-mast-title { font-weight: 800; font-size: var(--ib-t2); line-height: 1.04; letter-spacing: -.03em; max-width: 20ch; }
 .ib-mast-title em { font-style: normal; color: var(--ib-acc-text); }
 .ib-mast-tail { color: var(--ib-ink3); }
 .ib-lead { font-size: clamp(1rem, .9rem + .4vw, 1.1875rem); line-height: 1.6; color: var(--ib-ink2); margin: 22px 0 0; }
 .ib-mast-meta { font: 500 14px/1.4 var(--ib-text); color: var(--ib-ink3); margin: 22px 0 0; }
 .ib-mast-meta b { color: var(--ib-ink); }
 
-/* Kite's underline tabs */
+/* underline tabs */
 .ib-utabs { display: flex; gap: 26px; flex-wrap: wrap; margin: 34px 0 0; border-bottom: 1px solid var(--ib-line); }
 .ib-utabs button { font: 500 15px/1 var(--ib-text); color: var(--ib-ink3); background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 0 14px; margin-bottom: -1px; cursor: pointer; transition: color .2s var(--ib-ease), border-color .2s var(--ib-ease); }
 .ib-utabs button span { margin-left: 4px; font-variant-numeric: tabular-nums; opacity: .7; }
@@ -127,40 +143,17 @@
 .ib-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 44px 30px; }
 .ib-card-small .ib-card-title { font-size: 1.2rem; }
 
-/* ── bands ── */
-.ib-band { position: relative; margin-top: 96px; padding: var(--ib-band-pad) 0; }
-.ib-band-sand { background: var(--ib-sand); }
-.ib-band-sand + .ib-note-wrap { margin-top: 0; }
-/* the section-front band: teal with torn edges, top and bottom */
-.ib-band-teal { position: relative; isolation: isolate; color: var(--ib-on-band); }
-/* Kite's torn edges, top and bottom: the same polygon masks as its teal band
-   (#f3::before on the live site), with its soft shadow. */
-.ib-band-teal::before { content: ""; position: absolute; inset: -11px 0; z-index: -1; pointer-events: none; background: var(--ib-teal); filter: drop-shadow(0 -3px 9px rgba(40, 25, 10, .18));
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='12'%3E%3Cpolygon points='0,12 0,3.0 12,5.3 24,5.3 36,2.1 48,1.7 60,0.8 72,6.0 84,1.7 96,8.0 108,5.8 120,7.7 132,7.6 144,1.5 156,5.1 168,3.3 180,6.1 192,4.4 204,1.1 216,6.7 228,4.4 240,3.0 240,12'/%3E%3C/svg%3E") 0 0/240px 12px repeat-x, linear-gradient(#000 0 0) 0 11px/100% calc(100% - 22px) no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='12'%3E%3Cpolygon points='0,0 0,7.5 12,3.5999999999999996 24,8.2 36,5.1 48,5.4 60,4.1 72,6.3 84,9.2 96,9.5 108,4.2 120,4.2 132,4.7 144,6.0 156,2.4000000000000004 168,6.2 180,9.2 192,3.6999999999999993 204,4.7 216,6.8 228,10.3 240,7.5 240,0'/%3E%3C/svg%3E") 0 100%/240px 12px repeat-x;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='12'%3E%3Cpolygon points='0,12 0,3.0 12,5.3 24,5.3 36,2.1 48,1.7 60,0.8 72,6.0 84,1.7 96,8.0 108,5.8 120,7.7 132,7.6 144,1.5 156,5.1 168,3.3 180,6.1 192,4.4 204,1.1 216,6.7 228,4.4 240,3.0 240,12'/%3E%3C/svg%3E") 0 0/240px 12px repeat-x, linear-gradient(#000 0 0) 0 11px/100% calc(100% - 22px) no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='12'%3E%3Cpolygon points='0,0 0,7.5 12,3.5999999999999996 24,8.2 36,5.1 48,5.4 60,4.1 72,6.3 84,9.2 96,9.5 108,4.2 120,4.2 132,4.7 144,6.0 156,2.4000000000000004 168,6.2 180,9.2 192,3.6999999999999993 204,4.7 216,6.8 228,10.3 240,7.5 240,0'/%3E%3C/svg%3E") 0 100%/240px 12px repeat-x; }
-.ib-band-teal .ib-label { color: var(--ib-band-acc); }
-.ib-card-wide { display: grid; grid-template-columns: 1fr 1.2fr; gap: 56px; align-items: center; }
-.ib-card-wide .ib-card-img { order: 2; box-shadow: var(--ib-shadow-panel); }
-.ib-band-teal .ib-card-title { font-weight: 800; font-size: clamp(2rem, 1.1rem + 2.9vw, 3.25rem); line-height: 1.04; letter-spacing: -.03em; }
-.ib-band-teal .ib-card-title a, .ib-band-teal .ib-card-title em { color: var(--ib-on-band); }
-.ib-band-teal .ib-card-title em { display: block; margin-top: 8px; color: var(--ib-band-acc); }
-.ib-band-teal .ib-card-hook, .ib-band-teal .ib-card-dek, .ib-band-teal .ib-meta { color: rgba(250, 243, 231, .78); }
-.ib-band-teal .ib-kind { color: var(--ib-band-acc); }
-.ib-band-teal .ib-chip { background: rgba(250, 243, 231, .14); color: var(--ib-on-band); }
-.ib-band-teal + .ib-band-sand { margin-top: 11px; }
-
 .ib-empty { padding-top: 8px; padding-bottom: 40px; }
 .ib-empty h2 { font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem); font-weight: 700; letter-spacing: -.025em; margin-bottom: 12px; }
 .ib-empty p { color: var(--ib-ink2); margin: 0 0 26px; }
 .ib-note { margin-top: 56px; margin-bottom: 72px; font-size: 14px; line-height: 1.6; color: var(--ib-ink2); }
 .ib-note b { color: var(--ib-ink); }
-.ib-band-sand + .ib-note { margin-top: 40px; }
 
-/* ── the story: Kite's long-read template ── */
+/* ── the story: the long-read template ── */
 .ib-progress { position: fixed; top: 0; left: 0; right: 0; height: 3px; background: var(--ib-acc); transform-origin: 0 50%; z-index: 60; pointer-events: none; }
-.ib-preview { background: var(--ib-mark); color: #221E17; font-size: 14px; text-align: center; padding: 10px 16px; }
+.ib-preview { background: var(--ib-mark); color: var(--ib-ink); font-size: 14px; text-align: center; padding: 10px 16px; }
 .ib-preview p { max-width: none; }
-.ib-head { padding-top: clamp(56px, 7vw, 96px); }
+.ib-head { padding-top: clamp(28px, 4vw, 56px); }
 .ib-hook { font: 600 14px/1.4 var(--ib-text); color: var(--ib-acc-text); margin: 18px 0 0; }
 /* t2: Cabinet 800, 2-3.5rem */
 .ib-title { font-weight: 800; font-size: clamp(2rem, 1.1rem + 2.9vw, 3.5rem); line-height: 1.04; letter-spacing: -.03em; margin: 12px 0 0 !important; max-width: 22ch; }
@@ -170,7 +163,7 @@
 .ib-byline b { color: var(--ib-ink); font-weight: 600; }
 .ib-av { width: 30px; height: 30px; border-radius: 50%; background: var(--ib-acc); color: var(--ib-on-acc); display: grid; place-items: center; font: 800 14px/1 var(--ib-display); }
 
-/* six header styles, one per story, in Kite's type and colours */
+/* six header styles, one per story, in the paper type and colours */
 .ib-head-classic .ib-title em { display: block; color: var(--ib-acc-text); }
 .ib-head-split .ib-title { max-width: 18ch; }
 .ib-head-split .ib-title em { display: block; color: var(--ib-ink3); margin-top: 8px; }
@@ -219,7 +212,7 @@
 .ib-article .fig .box { border: 1px solid var(--ib-line); border-radius: 24px; overflow: hidden; background: var(--ib-card); box-shadow: var(--ib-shadow-card); }
 .ib-article .fig svg { display: block; width: 100%; height: auto; }
 .ib-article .fig figcaption { font-size: 13px; color: var(--ib-ink3); margin-top: 10px; }
-/* a tool: Kite's dark product panel */
+/* a tool: the dark product panel */
 .ib-article .tool-cta { margin: 42px 0; display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: center; background: radial-gradient(120% 140% at 0% 0%, var(--ib-panel-mid), var(--ib-panel) 60%); color: var(--ib-panel-ink); border-radius: 22px; padding: 28px 30px; box-shadow: var(--ib-shadow-panel); }
 .ib-article .tool-cta h3 { margin: 0 0 6px; font-size: 1.3rem; font-weight: 700; letter-spacing: -.02em; color: var(--ib-panel-ink); }
 .ib-article .tool-cta p { margin: 0; color: var(--ib-panel-ink2); font-size: 15px; line-height: 1.5; }
@@ -248,7 +241,7 @@
    by board/views.js embedBlock): a panel with the platform's colour along its
    top, the platform's blockquote - a link card until its script draws the post,
    or for good if the script is blocked - then our caption and where it is from.
-   Same layout and proportions as the board's, in Kite's colours. */
+   Same layout and proportions as the board's, in the paper colours. */
 /* A story's embed placeholder (judge/industry_blogs.py): the page replaces it; one
    left unreplaced shows nothing rather than an empty box. */
 .ib-article .ib-embed { display: none; }
@@ -264,13 +257,12 @@
 .ib-article .es-embed .cap b { font-weight: 600; }
 .ib-article .es-embed .prov { display: block; margin-top: 4px; font: 12px/1.45 var(--ib-mono); color: var(--ib-ink3); }
 
-/* Kite's side rail, as on the live site: a frosted capsule on the right edge,
-   a line through it, hollow dots, the current section a green diamond; the
-   names show beside it on hover, the current one in Cabinet Grotesk. */
-.ib-rail { position: fixed; right: max(14px, env(safe-area-inset-right, 0px)); top: 50%; translate: 0 -50%; z-index: 40; display: grid; gap: 4px; padding: 10px 8px; border-radius: 999px; background: rgba(250, 246, 238, .78); border: 1px solid var(--ib-line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-.ib-rail::before { content: ""; position: absolute; left: 50%; top: 22px; bottom: 22px; width: 1px; background: rgba(34, 30, 23, .16); }
+/* the side rail: a frosted capsule on the right edge, a line through it, hollow
+   dots, the current section a green diamond; the names show on hover. */
+.ib-rail { position: fixed; right: max(14px, env(safe-area-inset-right, 0px)); top: 50%; translate: 0 -50%; z-index: 40; display: grid; gap: 4px; padding: 10px 8px; border-radius: 999px; background: var(--ib-rail-bg); border: 1px solid var(--ib-line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.ib-rail::before { content: ""; position: absolute; left: 50%; top: 22px; bottom: 22px; width: 1px; background: var(--ib-line); }
 .ib .ib-rail a { position: relative; display: grid; place-items: center; width: 26px; height: 30px; color: var(--ib-ink3); text-decoration: none; }
-.ib-rail a i { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--ib-paper); border: 1.4px solid rgba(34, 30, 23, .35); transition: all .35s var(--ib-ease); }
+.ib-rail a i { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--ib-paper); border: 1.4px solid var(--ib-line2); transition: all .35s var(--ib-ease); }
 .ib-rail a.on i { width: 12px; height: 12px; border-radius: 2px; rotate: 45deg; background: var(--ib-acc); border-color: var(--ib-acc); box-shadow: 0 3px 8px -4px rgba(34, 30, 23, .45); }
 .ib-rail-name { position: absolute; right: calc(100% + 12px); top: 50%; translate: 6px -50%; white-space: nowrap; pointer-events: none; opacity: 0; font: 700 14px/1 var(--ib-display); color: var(--ib-ink); transition: opacity .25s, translate .25s; }
 .ib-rail:hover .ib-rail-name, .ib-rail:focus-within .ib-rail-name { opacity: 1; translate: 0 -50%; }
@@ -280,6 +272,12 @@
 .ib-related-all { margin: 30px 0 0; font-weight: 600; }
 .ib .ib-related-all a { text-decoration: none; }
 
+
+/* The big question: a wide card on paper, its picture on the right. */
+.ib-card-wide { display: grid; grid-template-columns: 1fr 1.2fr; gap: 56px; align-items: center; }
+.ib-card-wide .ib-card-img { order: 2; }
+.ib-card-wide .ib-card-title { font-weight: 800; font-size: var(--ib-t3); line-height: 1.08; letter-spacing: -.025em; }
+.ib-card-wide .ib-card-title em { display: block; margin-top: 6px; color: var(--ib-acc-text); }
 @media (max-width: 1100px) { .ib-rail { display: none; } }
 @media (max-width: 900px) {
   .ib-wrap { padding-left: 20px; padding-right: 20px; }
