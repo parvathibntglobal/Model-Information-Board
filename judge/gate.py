@@ -203,6 +203,12 @@ PUBLIC_READ_PATHS = frozenset({
     # a publisher's brief or our own blog, posts as embed ids or links. Drafts
     # and refusals (/admin/news-reports) need a token.
     "/news-reports",
+    # 2026-12-01 (PROPOSED, anooj, feat/community-trends): community trends
+    # (judge/community_trends.py list_view) - COUNTS of AI Watch posts naming each
+    # AI term or model, per day, every source counted, no platform split; no post,
+    # text, link or handle. /community-trends/<...> (PUBLIC_READ_PREFIXES) adds a
+    # term's shown posts under the assistants page's rule, and a model's line.
+    "/community-trends",
 })
 #: /glossary-terms/<slug> (2026-10-20): one glossary paragraph - reviewed copy
 #: from glossary.yaml, no quote, link or handle from any source.
@@ -215,8 +221,13 @@ PUBLIC_READ_PATHS = frozenset({
 #: /news-reports/<slug> (2026-11-30, PROPOSED): one approved report, as above.
 #: /news-report-pictures/<id> (2026-11-30, PROPOSED): a generated picture, served
 #: only once a report using it is approved; drafts' pictures are under /admin.
+#: /community-trends/term/<key> and /community-trends/model/<id> (2026-12-01,
+#: PROPOSED): one term's counts and up to `show.per_term` posts that passed the
+#: show rule - Reddit / X as embed ids, no Instagram or Bluesky, others title +
+#: link (judge/community_trends.py term_view) - and a model page's line, counts only.
 PUBLIC_READ_PREFIXES = ("/model-catalog/", "/glossary-terms/", "/assistants/", "/news/",
-                        "/news-stories/", "/news-reports/", "/news-report-pictures/")
+                        "/news-stories/", "/news-reports/", "/news-report-pictures/",
+                        "/community-trends/")
 
 #: THE ONE PUBLIC WRITE (2026-10-20, Parvathi): a reader posting to the
 #: Discussions page. POST only, rate-limited per address (rate_limit_discussion),

@@ -20,6 +20,7 @@ import FeedLink from '../components/FeedLink'
 import FollowButton from '../follow/FollowButton'
 import ModelPulse from '../follow/ModelPulse'
 import LaunchVerdict from '../follow/LaunchVerdict'
+import ModelMentions from '../community/ModelMentions'
 import { typeLabel } from './types'
 
 /**
@@ -460,6 +461,8 @@ export default function ModelPage({ id }) {
         <section id="reports" className="mpx-sec">
           {/* No heading of its own: Voices, the pulse and the launch verdict each carry theirs. */}
           <Voices m={m} />
+          {/* 2026-12-01 (PROPOSED): what the AI communities we watch said, as a count. */}
+          <ModelMentions id={m.id} name={m.name} />
           {m.in_registry && <ModelPulse id={m.id} />}
           {m.in_registry && <LaunchVerdict id={m.id} />}
         </section>

@@ -4504,6 +4504,8 @@ def _warm_industry_ai() -> None:
             ai_watch_page()
             for scope in ("general", "kept", "mentions", "dropped", "unread"):
                 ai_watch_posts_page(scope=scope)
+            # The public community trends (2026-12-01): one count serves every view.
+            _trends_state()
         except Exception:  # noqa: BLE001 - warming is a courtesy; the page works it out on demand
             log.exception("industry-ai: warming the page cache failed")
 
@@ -4626,6 +4628,60 @@ def ai_watch_posts_page(
         return cache.cached(("watch-posts", *view), build)
     except BadFilter as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _trends_state() -> dict:
+    """Community trends's one count (judge/community_trends.py `compute`), kept like
+    the AI Watch pages (judge/industry_ai/cache.py). INTERNAL: it holds post ids and
+    titles, so no route returns it; each route below builds its public answer from it."""
+    from judge import community_trends
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        with _conn() as conn:
+            return community_trends.compute(conn)
+
+    return cache.cached(("trends-state",), build)
+
+
+@app.get("/community-trends")
+def community_trends_page() -> dict:
+    """The public community trends (2026-12-01, PROPOSED): how many AI Watch posts named
+    each AI tool, model or topic in the last complete days, with a daily line. COUNTS
+    ONLY - no post, text, link or platform, and no figure split by platform. A public
+    read (judge/gate.py). See judge/community_trends.py and contract/community_trends.yaml."""
+    from judge import community_trends
+
+    state = _trends_state()
+    return community_trends.list_view(state) | {"counted_at": state.get("counted_at")}
+
+
+@app.get("/community-trends/term/{key}")
+def community_trends_term(key: str) -> dict:
+    """One row of community trends: its daily line, how many posts it counted, how many passed
+    the show rule and may be shown, and up to `show.per_term` of them under the
+    publication rules (Reddit / X as embed ids; Instagram and Bluesky never; others
+    title + link). A public read (judge/gate.py, prefix)."""
+    from judge import community_trends
+
+    state = _trends_state()
+    try:
+        view = community_trends.term_view(state, key)
+    except community_trends.TermNotFound as exc:
+        raise HTTPException(status_code=404, detail="no such term") from exc
+    return view | {"counted_at": state.get("counted_at")}
+
+
+@app.get("/community-trends/model/{canonical_id:path}")
+def community_trends_model(canonical_id: str) -> dict:
+    """The line on a public model page: how many AI Watch posts named this model in the
+    last complete days, by the board's whole-name matcher. Counts only. A public read
+    (judge/gate.py, prefix)."""
+    from judge import community_trends
+
+    state = _trends_state()
+    view = community_trends.model_view(state, canonical_id)
+    return view | {"counted_at": state.get("counted_at")}
 
 
 @app.get("/admin/industry-ai")

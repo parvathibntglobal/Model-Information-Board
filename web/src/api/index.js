@@ -775,6 +775,12 @@ export const modelsHubJobs = () => cached('models-hub-jobs', () => request('/mod
 export const newsStories = (days) => request(`/news-stories${days ? `?days=${days}` : ''}`)
 // One grouped story, with the community posts a public page may show.
 export const newsStoryGroup = (key) => request(`/news-stories/${encodeURIComponent(key)}`)
+// COMMUNITY TRENDS (/ai-community, 2026-12-01, PROPOSED; judge/community_trends.py):
+// how many AI Watch posts named each AI term or model, by day. Counts only on the
+// list; a term adds the posts that passed the show rule, a model its page's line.
+export const communityTrends = () => cached('community-trends', () => request('/community-trends'), { ttl: BOARD_TTL_MS })
+export const communityTrendsTerm = (key) => request(`/community-trends/term/${encodeURIComponent(key)}`)
+export const communityTrendsModel = (id) => request(`/community-trends/model/${modelPath(id)}`)
 // THE NEWS EDITION (2026-11-30, PROPOSED; judge/news_edition.py): the newest
 // edition a person approved, approved and unstruck items only. Public.
 export const newsEdition = () => request('/news-edition')

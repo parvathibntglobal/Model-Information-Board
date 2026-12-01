@@ -259,10 +259,14 @@ def test_the_public_list_names_only_reads_that_were_checked():
         "/news-edition",
         # 2026-11-30 (PROPOSED): Our reports, approved only; drafts are /admin.
         "/news-reports",
+        # 2026-12-01 (PROPOSED): community trends - counts only on the list; a
+        # term (/community-trends/term/<key>) adds shown posts under the assistants
+        # page's rule (tests/test_community_trends.py checks the shapes).
+        "/community-trends",
     } == gate.PUBLIC_READ_PATHS
     assert gate.PUBLIC_READ_PREFIXES == ("/model-catalog/", "/glossary-terms/", "/assistants/",
                                          "/news/", "/news-stories/", "/news-reports/",
-                                         "/news-report-pictures/")
+                                         "/news-report-pictures/", "/community-trends/")
 
 
 def test_an_anonymous_news_read_carries_no_fetch_error_text(monkeypatch):
