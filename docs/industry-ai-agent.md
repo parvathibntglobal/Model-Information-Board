@@ -60,13 +60,17 @@ type in `type_order` that matches wins):
 | Type | Examples |
 |---|---|
 | `use_case` | AI deployed, piloted or tried first-hand for a real task |
-| `how_to` | tips, prompt lists, guides, tutorials, and courses that teach something |
-| `tool_or_product` | an AI tool, product or open-source project for the domain; GitHub items by default |
-| `news` | announcements, launches, plans |
+| `how_to` | tips, prompt lists, guides, tutorials, and courses that teach something; a question ASKING how to do something is discussion (iai-13) |
+| `tool_or_product` | an AI tool, product or open-source project for the domain; GitHub items by default; a release in its maker's words ("is out", "now live", "download the model") |
+| `news` | announcements, launches, plans, acquisitions, funding rounds, roll-outs, weekly roundups |
 | `discussion` | questions, opinions, predictions; also an item that matches no type |
 | `research` | papers, studies, reports |
 
 A `use_case` also gets a **stage guess**: `deployed`, `pilot` or `first_hand`.
+
+The patterns were re-cut against 300 hand-labelled posts on 2026-12-01 (iai-13). On
+the half nobody read while writing them, the code's type matched the person's on 89 of
+169 (53%, from 50%): `docs/measurements/iai-type-labels-2026-12-01.md`.
 
 ### What is dropped (and counted by reason)
 
