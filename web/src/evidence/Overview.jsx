@@ -12,8 +12,11 @@ import { useState } from 'react'
  *              blue), never the site's green/red badge pair, which is the pair
  *              red-green colour-blind readers lose. Every bar carries its counts
  *              as text, so colour is never the only channel.
- *   platforms  the fixed categorical order (--series-1..7), a platform past
- *              the seventh folded into "Other" - never a generated hue.
+ *   platforms  a bar list in one neutral ink (#704 review): the series blue
+ *              read as "positive" beside the polarity bars, and the legend
+ *              already names each platform.
+ *   text       in text inks; the shape or swatch beside a word carries its
+ *              colour (#704 review: the coloured words fell under 4.5:1).
  * Marks: 2px gaps between segments, columns at most 24px with a rounded top
  * and square base, hover on every mark.
  */
@@ -94,31 +97,33 @@ function WeekBars({ weeks }) {
   )
 }
 
-/** Reports per platform: one bar, the fixed categorical order, a legend with every count. */
+/**
+ * Reports per platform, as a bar list in ONE ink (#704 review, point 4): a
+ * stacked bar in the series colours put the first platform in the same blue
+ * as "positive" one card over, and needed a hue per platform the legend
+ * already names. Magnitude per named row is a bar list's job. Past the sixth,
+ * platforms fold into "Other".
+ */
 function SourceMix({ platforms, total }) {
-  const MAX = 7
-  const main = platforms.slice(0, MAX - (platforms.length > MAX ? 1 : 0))
+  const MAX = 6
+  const main = platforms.slice(0, platforms.length > MAX ? MAX - 1 : MAX)
   const rest = platforms.slice(main.length)
   const rows = rest.length
     ? [...main, { source: 'other', name: `Other (${rest.length})`, reports: rest.reduce((n, p) => n + p.reports, 0),
       listed_without_text: rest.reduce((n, p) => n + p.listed_without_text, 0) }]
     : main
+  const top = Math.max(1, ...rows.map((p) => p.reports))
   return (
     <div className="ev-mix">
-      <div className="ev-bar" style={{ height: 10 }} role="img"
-           aria-label={rows.map((p) => `${p.name} ${p.reports}`).join(', ')}>
-        {rows.map((p, i) => (
-          <i key={p.source} className={`ev-seg ev-src-${i + 1}`} style={{ flexGrow: p.reports }}
-             title={`${p.name}: ${plural(p.reports, 'report')}`} />
-        ))}
-      </div>
-      <ul className="ev-mix-legend">
-        {rows.map((p, i) => (
-          <li key={p.source}>
-            <i className={`ev-key ev-src-${i + 1}`} aria-hidden="true" />{p.name} <b>{p.reports}</b>
+      <ul className="ev-mix-rows">
+        {rows.map((p) => (
+          <li key={p.source} title={`${p.name}: ${plural(p.reports, 'report')}`}>
+            <span className="ev-mix-name">{p.name}</span>
+            <span className="ev-mix-track"><i style={{ width: `${(100 * p.reports) / top}%` }} /></span>
+            <b className="tnum">{p.reports}</b>
             {p.listed_without_text > 0 && (
-              <span className="ev-dim" title="This source's terms do not let the feed show its text; its reports are listed and counted.">
-                {' '}· {p.listed_without_text === p.reports ? 'text not shown' : `${p.listed_without_text} text not shown`}
+              <span className="ev-mix-note" title="This source's terms do not let the feed show its text; its reports are listed and counted.">
+                {p.listed_without_text === p.reports ? 'text not shown' : `${p.listed_without_text} with text not shown`}
               </span>
             )}
           </li>
@@ -146,24 +151,33 @@ export function Glance({ o }) {
         <span className="ev-stat-k">When</span>
         <b className="ev-stat-v ev-stat-dates">{fmtDay(o.first_posted) || '—'} – {fmtDay(o.last_posted) || '—'}</b>
         <WeekBars weeks={o.weeks} />
+        {/* BEFORE THE WEEKS SHOWN, SAID (#704 review, point 2): the bars cover
+            the last weeks only, so the reports before them are counted here. */}
+        {o.earlier > 0 && <span className="ev-stat-s">{plural(o.earlier, 'earlier report')}, before the weeks shown</span>}
         {o.undated > 0 && <span className="ev-stat-s">{plural(o.undated, 'report')} with no recorded date</span>}
       </div>
       <div className="ev-stat">
         <span className="ev-stat-k">Where it was written</span>
         <SourceMix platforms={o.platforms} total={o.reports} />
       </div>
+      {/* "WRITTEN UP", NOT "CHECKED IN CODE" (#704 review, point 1): every
+          report's excerpts are checked, written up or not; this counts the
+          written ones. The list says exactly what code checks - CLAUDE.md
+          rule 2's evidence-feed entry - and what it does not. */}
       <div className="ev-stat ev-stat-check">
-        <span className="ev-stat-k">Checked in code</span>
+        <span className="ev-stat-k">Written up</span>
         <b className="ev-stat-v tnum">{o.paraphrased.toLocaleString('en-GB')}<span className="ev-stat-of"> of {o.reports.toLocaleString('en-GB')}</span></b>
-        <span className="ev-stat-s">written up in our words so far ({share}%)</span>
+        <span className="ev-stat-s">in our own words so far ({share}%)</span>
         <button type="button" className="ev-how" aria-expanded={how} onClick={() => setHow((v) => !v)}>
-          <span aria-hidden="true">✓</span> How every report is checked
+          <span aria-hidden="true">✓</span> What code checks, and what it does not
         </button>
         {how && (
           <ul className="ev-how-list">
             <li>Each excerpt is copied from the post and must match it character for character, or it is not stored.</li>
             <li>A paraphrase may share no run of more than {o.checks?.max_copied_words ?? '—'} words with those excerpts.</li>
-            <li>Every number in it must appear in the excerpts; no link, handle or community name.</li>
+            <li>Every number written in digits must appear in the excerpts; no link and no @, u/ or r/ handle.</li>
+            <li>Not checked: number words such as “one” or “half”, a community named without r/, and whether the
+              paraphrase is faithful - which is why every report links its source.</li>
             <li>Positive, negative and neutral are how the report was phrased, read by the extractor - not whether it was right.</li>
           </ul>
         )}

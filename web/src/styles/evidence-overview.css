@@ -29,7 +29,7 @@
 .ev-stat-of{font-size:var(--fs-sm);font-weight:400;color:var(--text-3);letter-spacing:0}
 .ev-stat-s{font-size:var(--fs-xs);color:var(--text-2)}
 .ev-stat-check .ev-stat-v{color:var(--text)}
-.ev-how{align-self:flex-start;display:inline-flex;gap:6px;align-items:center;padding:5px 10px;margin-top:2px;
+.ev-how{align-self:flex-start;display:inline-flex;gap:6px;align-items:center;padding:5px 10px;margin-top:2px;text-align:left;
   border:1px solid var(--border);border-radius:var(--r-pill);background:var(--bg);color:var(--text-2);
   font:inherit;font-size:var(--fs-xs);cursor:pointer}
 .ev-how span{color:var(--div-pos);font-weight:700}
@@ -43,15 +43,14 @@
 .ev-weeks-read{font-size:var(--fs-xs);color:var(--text-2)}
 
 .ev-mix{display:flex;flex-direction:column;gap:8px}
-.ev-src-1{background:var(--series-1)}
-.ev-src-2{background:var(--series-2)}
-.ev-src-3{background:var(--series-3)}
-.ev-src-4{background:var(--series-4)}
-.ev-src-5{background:var(--series-5)}
-.ev-src-6{background:var(--series-6)}
-.ev-src-7{background:var(--text-3)}
-.ev-mix-legend{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;font-size:var(--fs-xs);color:var(--text-2)}
-.ev-mix-legend b{color:var(--text);font-weight:600}
+/* platforms as a bar list in one neutral ink (#704 review, point 4) */
+.ev-mix-rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.ev-mix-rows li{display:grid;grid-template-columns:88px minmax(0, 1fr) auto;align-items:center;gap:2px 8px;font-size:var(--fs-xs);color:var(--text-2)}
+.ev-mix-rows b{color:var(--text);font-weight:600}
+.ev-mix-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev-mix-track{display:block;height:6px}
+.ev-mix-track i{display:block;height:100%;min-width:2px;border-radius:0 3px 3px 0;background:var(--text-3)}
+.ev-mix-rows .ev-mix-note{grid-column:2 / -1;color:var(--text-3)}
 .ev-mix-note{font-size:var(--fs-xs)}
 
 /* the area map */
@@ -115,10 +114,12 @@
 .ev-item.ev-edge-neutral,.ev-item.ev-edge-none{border-left:3px solid var(--div-mid)}
 .ev-polw{display:inline-flex;align-items:center;gap:5px;font:600 var(--fs-xs) var(--font-mono);letter-spacing:.06em;text-transform:uppercase}
 .ev-polw span{font-size:.85em}
-.ev-polw-positive{color:var(--div-pos)}
-.ev-polw-negative{color:var(--div-neg)}
-.ev-polw-both{color:var(--text-2)}
-.ev-polw-neutral,.ev-polw-none{color:var(--text-3)}
+/* the WORD in a text ink, the SHAPE in its side's colour (#704 review, point 4) */
+.ev-polw{color:var(--text-2)}
+.ev-polw-positive span{color:var(--div-pos)}
+.ev-polw-negative span{color:var(--div-neg)}
+.ev-polw-both span{color:var(--text-2)}
+.ev-polw-neutral span,.ev-polw-none span{color:var(--div-mid)}
 .ev-where{font-size:var(--fs-xs);color:var(--text-2);padding:1px 8px;border-radius:var(--r-pill);background:var(--surface-2)}
 .ev-item .ev-text{font-size:1.02rem;color:var(--text)}
 .ev-tags{display:flex;flex-wrap:wrap;gap:6px}

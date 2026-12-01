@@ -606,7 +606,8 @@ def overview(conn, model_id: str, *, prompt_version: str, weeks: int, topics: in
         platforms    reports per source, with how many the feed shows as text
                      and how many it lists without text (`feed_hides`).
         weeks        reports per ISO week for the last `weeks` weeks, by the
-                     date posted; `undated` reports are counted, not placed.
+                     date posted; `earlier` reports (before those weeks) and
+                     `undated` ones are counted, not placed.
         paraphrased  reports with a current paraphrase.
 
     A report about several jobs counts once in each it touches, so category
@@ -671,6 +672,8 @@ def overview(conn, model_id: str, *, prompt_version: str, weeks: int, topics: in
     dated = [es[0]["posted_at"] for es in reports.values() if es[0]["posted_at"]]
     newest = max(dated) if dated else None
     week_counts: list[dict] = []
+    earlier = 0
+
     def monday(at: datetime) -> datetime:
         return (at - timedelta(days=at.weekday())).replace(hour=0, minute=0, second=0,
                                                            microsecond=0)
@@ -680,6 +683,9 @@ def overview(conn, model_id: str, *, prompt_version: str, weeks: int, topics: in
         starts = [start - timedelta(weeks=i) for i in range(weeks - 1, -1, -1)]
         per = Counter(monday(at) for at in dated)
         week_counts = [{"week": s.date().isoformat(), "reports": per.get(s, 0)} for s in starts]
+        # BEFORE THE WEEKS SHOWN (#704 review, point 2): counted, so the bars,
+        # these and `undated` add up to every report (rules 4 and 6).
+        earlier = sum(1 for at in dated if at < starts[0])
 
     return {
         "model": model,
@@ -696,6 +702,7 @@ def overview(conn, model_id: str, *, prompt_version: str, weeks: int, topics: in
             for s, n in platforms.most_common()
         ],
         "weeks": week_counts,
+        "earlier": earlier,
         "first_posted": _iso(min(dated)) if dated else None,
         "last_posted": _iso(newest),
         "undated": len(reports) - len(dated),

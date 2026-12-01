@@ -167,7 +167,7 @@ function Picker() {
  * both counts are on the page, and a count followed from Compare still finds
  * every report it counted, here or one click further.
  */
-function useList(id, filter, written, tick = 0) {
+function useList(id, filter, written) {
   const [state, setState] = useState({ head: null, items: [], page: 1, err: null, loading: true })
   const known = useRef(new Set())
   useEffect(() => {
@@ -182,7 +182,13 @@ function useList(id, filter, written, tick = 0) {
       })
       .catch((e) => alive && setState({ head: null, items: [], page: 1, err: e.message || 'The feed could not be read.', loading: false }))
     return () => { alive = false }
-  }, [id, filter, written, tick])
+  }, [id, filter, written])
+  // New reports go on top; every page already loaded stays (#704 review, point 5).
+  const prepend = (items) => setState((s) => {
+    const add = items.filter((x) => !known.current.has(x.id))
+    add.forEach((x) => known.current.add(x.id))
+    return { ...s, items: [...add, ...s.items] }
+  })
   const more = () => {
     const next = state.page + 1
     setState((s) => ({ ...s, loading: true }))
@@ -194,30 +200,42 @@ function useList(id, filter, written, tick = 0) {
       }))
       .catch((e) => setState((s) => ({ ...s, loading: false, err: e.message || 'The next page could not be read.' })))
   }
-  return [state, more]
+  return [state, more, prepend]
 }
 
 function Feed({ id, section, slug, category, polarity, setParam, scope }) {
   const filter = useMemo(() => ({ section, slug, category, polarity }), [section, slug, category, polarity])
-  const [tick, setTick] = useState(0)
-  const [written, more] = useList(id, filter, 'only', tick)
+  const [written, more, prepend] = useList(id, filter, 'only')
   const [showRest, setShowRest] = useState(false)
   useEffect(() => { setShowRest(false) }, [filter])
   const [rest, moreRest] = useList(id, filter, showRest ? 'rest' : null)
-  const [fresh, setFresh] = useState(0)
+  const [fresh, setFresh] = useState([])
 
-  // LIVE, WITHOUT MOVING THE LIST: ask page 1 again, and announce what is new.
+  // LIVE, WITHOUT MOVING THE LIST: ask page 1 of EVERY report again - written
+  // up or not, since a new report is usually not written up yet (#704 review,
+  // point 5) - and announce what is new. "Show" puts the new ones on top and
+  // keeps every page already loaded.
+  const seenAll = useRef(null)
   useEffect(() => {
-    const seen = new Set(written.items.map((x) => x.id))
+    let alive = true
+    seenAll.current = null
+    setFresh([])
+    evidenceFeed(id, filter)
+      .then((d) => { if (alive) seenAll.current = new Set(d.items.map((x) => x.id)) })
+      .catch(() => { /* no baseline: the next check sets one */ })
     const check = () => {
-      evidenceFeed(id, { ...filter, written: 'only' })
-        .then((d) => setFresh(d.items.filter((x) => !seen.has(x.id)).length))
+      evidenceFeed(id, filter)
+        .then((d) => {
+          if (!alive) return
+          if (!seenAll.current) { seenAll.current = new Set(d.items.map((x) => x.id)); return }
+          setFresh(d.items.filter((x) => !seenAll.current.has(x.id)))
+        })
         .catch(() => { /* a failed refresh leaves the list as it is; the next one tries again */ })
     }
     const timer = setInterval(check, REFRESH_MS)
     window.addEventListener('focus', check)
-    return () => { clearInterval(timer); window.removeEventListener('focus', check) }
-  }, [id, filter, written.items])
+    return () => { alive = false; clearInterval(timer); window.removeEventListener('focus', check) }
+  }, [id, filter])
 
   const head = written.head
   if (written.err && !head) return <p className="ev-dim">{written.err}</p>
@@ -249,11 +267,21 @@ function Feed({ id, section, slug, category, polarity, setParam, scope }) {
         <b>{plural(w.only, 'report')}</b> written up in our words{polarity ? ` that took the ${polarity} side` : ''}, newest first
         {w.rest > 0 && <> · {w.rest} not written up yet, listed after them</>}
         {' · '}from {plural(c.voices, 'engineer')}
+        {/* ENTRIES, the unit Compare's head-to-head counts in, so a reader
+            who followed one of those numbers finds it here (#704 review,
+            point 3: the header that showed them was removed). */}
+        {' · '}<span title="An entry is one statement filed from a report; one report can hold several. Compare's head-to-head counts entries.">
+          {plural(c.entries, 'entry', 'entries')}: {c.entries_by_polarity.positive} positive, {c.entries_by_polarity.negative} negative, {c.entries_by_polarity.neutral} neutral
+        </span>
       </p>
 
-      {fresh > 0 && (
-        <button type="button" className="ev-new" onClick={() => { setFresh(0); setTick((t) => t + 1) }}>
-          {plural(fresh, 'new report')} - show
+      {fresh.length > 0 && (
+        <button type="button" className="ev-new" onClick={() => {
+          fresh.forEach((x) => seenAll.current?.add(x.id))
+          prepend(fresh)
+          setFresh([])
+        }}>
+          {plural(fresh.length, 'new report')} - show
         </button>
       )}
 

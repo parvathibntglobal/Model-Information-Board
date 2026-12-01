@@ -1197,7 +1197,19 @@ class TestTheOverview:
         assert len(o["weeks"]) == 26
         # d4 has no date (rule 6): counted as undated, placed in no week.
         assert o["undated"] == 1
+        assert o["earlier"] == 0
         assert sum(w["reports"] for w in o["weeks"]) == o["reports"] - o["undated"]
+
+    def test_reports_before_the_weeks_shown_are_counted(self, conn):
+        """#704 review, point 2: with a window shorter than the reports' span,
+        the reports before it are `earlier`, so the bars, `earlier` and
+        `undated` add up to every report (rules 4 and 6). One week back from
+        the newest report (d1, Tue 2026-10-20) is the week of Mon 10-19: d1 and
+        d2 in it; d3 (Sun 10-18) and d6 (10-01) before it; d4 undated."""
+        o = items.overview(conn, "acme/text-a", prompt_version="p1", weeks=1, topics=6)
+        assert [w["reports"] for w in o["weeks"]] == [2]
+        assert o["earlier"] == 2 and o["undated"] == 1
+        assert sum(w["reports"] for w in o["weeks"]) + o["earlier"] + o["undated"] == o["reports"]
 
     def test_paraphrased_counts_only_current_paraphrases(self, conn):
         assert self._o(conn)["paraphrased"] == 0
@@ -1209,13 +1221,13 @@ class TestTheOverview:
         (Glance), paraphrased, categories[] key/name/reports/split/topics[]
         section/slug/name/reports/split (CategoryMap, TopicRow), unfiled,
         platforms[] source/name/reports/listed_without_text (SourceMix), weeks
-        (WeekBars), first_posted, last_posted, undated. DECLARED UNCONSUMED:
-        categories[].paraphrased - per area, for the page's next step (a
-        written-up share per card); model.key, as on /feed."""
+        (WeekBars), earlier, first_posted, last_posted, undated (Glance).
+        DECLARED UNCONSUMED: categories[].paraphrased - per area, for the
+        page's next step (a written-up share per card); model.key, as on /feed."""
         o = self._o(conn)
         assert set(o) == {"model", "reports", "voices", "split", "paraphrased", "categories",
-                          "unfiled", "platforms", "weeks", "first_posted", "last_posted",
-                          "undated"}
+                          "unfiled", "platforms", "weeks", "earlier", "first_posted",
+                          "last_posted", "undated"}
         assert set(o["categories"][0]) == {"key", "name", "reports", "split", "paraphrased",
                                            "topics"}
 
