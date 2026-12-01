@@ -41,8 +41,9 @@ function Row({ p, by, onDecided }) {
       <div className="qb-meta">
         <b>{p.title}</b>
         <span className="dim">{p.kind} · written by <span className="mono">{p.writer}</span>, stored {when(p.stored)}</span>
-        {p.decided_by && <span className="dim">{p.status} by {p.decided_by}, {when(p.decided_at)}</span>}
+        {p.status !== 'pending' && p.decided_by && <span className="dim">{p.status} by {p.decided_by}, {when(p.decided_at)}</span>}
       </div>
+      {/* A story moved back keeps its earlier decision here (judge/industry_blogs.py decide). */}
       {p.decision_note && <p className="dim qb-why">Note: {p.decision_note}</p>}
       <div className="qb-actions">
         <Link className="btn btn-ghost" to={`${storyPath(p)}?preview=1`} target="_blank" rel="noopener">Preview ↗</Link>
@@ -53,7 +54,10 @@ function Row({ p, by, onDecided }) {
             <button type="button" className="btn btn-ghost" disabled={busy || !by.trim()} onClick={() => decide('reject')}>Reject</button>
           </>
         ) : (
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => decide('move_back')}>Move back to waiting</button>
+          <>
+            <input className="lv-search qb-note" placeholder="Why (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+            <button type="button" className="btn btn-ghost" disabled={busy || !by.trim()} onClick={() => decide('move_back')}>Move back to waiting</button>
+          </>
         )}
         {err && <span className="lv-note lv-warn">{err}</span>}
       </div>

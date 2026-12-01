@@ -30,6 +30,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import nh3
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,9 +57,94 @@ DECISIONS = {"approve": "approved", "reject": "rejected", "move_back": "pending"
 
 _SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-#: Markup a stored story may never carry: anything that runs, loads a frame or
-#: submits. The page puts the body in through innerHTML, where a <script> would
-#: not run anyway, but an event handler or a javascript: link would.
+#: THE BODY IS CHECKED AGAINST AN ALLOWLIST, NOT A BLOCKLIST (#705 review, anooj).
+#: The page puts it in through innerHTML - Admin's preview too, where the reader
+#: is signed in - and a blocklist let `<svg/onload=...>`, an entity-encoded
+#: `javascript:` and a tab inside the scheme through. nh3 (ammonia) keeps only
+#: these tags and attributes and http(s) links; a stored body must be exactly
+#: what it returns, so anything outside the list refuses the story rather than
+#: being dropped quietly. The tags are the ones the stories use (text, lists,
+#: figures as inline SVG, embed blocks), counted over the 22 stories, 2026-12-01.
+_SVG_SHAPE = frozenset(
+    {"g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan"}
+)
+_SVG_ATTRS = frozenset(
+    {
+        "fill",
+        "stroke",
+        "stroke-width",
+        "stroke-dasharray",
+        "stroke-linecap",
+        "stroke-linejoin",
+        "opacity",
+        "transform",
+        "font-family",
+        "font-size",
+        "font-weight",
+        "letter-spacing",
+        "text-anchor",
+        "x",
+        "y",
+        "cx",
+        "cy",
+        "r",
+        "rx",
+        "ry",
+        "width",
+        "height",
+        "d",
+    }
+)
+BODY_TAGS = frozenset(
+    {
+        "a",
+        "b",
+        "em",
+        "strong",
+        "i",
+        "blockquote",
+        "br",
+        "cite",
+        "div",
+        "figcaption",
+        "figure",
+        "h2",
+        "h3",
+        "li",
+        "ol",
+        "ul",
+        "p",
+        "section",
+        "span",
+        "svg",
+        *_SVG_SHAPE,
+    }
+)
+BODY_ATTRS = {
+    "*": {"class", "id"},
+    "a": {"href", "target", "rel"},
+    "blockquote": {"data-dnt", "style"},
+    "p": {"style"},
+    "svg": {"viewBox", "xmlns", "role", "aria-label", "width", "height", "preserveAspectRatio"},
+    **{t: set(_SVG_ATTRS) for t in _SVG_SHAPE},
+}
+
+
+def clean_body(html: str) -> str:
+    """The body as the allowlist keeps it. A stored body must equal this."""
+    return nh3.clean(
+        html,
+        tags=set(BODY_TAGS),
+        attributes=BODY_ATTRS,
+        url_schemes={"http", "https"},
+        link_rel=None,
+        strip_comments=True,
+        filter_style_properties={"height", "font-size", "color"},
+    )
+
+
+#: The cover is shown as an <img>, where nothing runs; it is still refused when it
+#: carries a script, a frame or a handler, so a cover never depends on that.
 _UNSAFE = re.compile(
     r"<\s*/?\s*(script|iframe|object|embed|style|link|meta|form|input|textarea|base|foreignobject)\b"
     r"|\son[a-z]+\s*="
@@ -67,7 +153,21 @@ _UNSAFE = re.compile(
     re.IGNORECASE,
 )
 _X_URL = re.compile(r"^https://x\.com/[A-Za-z0-9_]+/status/\d+$")
-_REDDIT_URL = re.compile(r"^https://www\.reddit\.com/r/\w+/comments/\w+/[^\s\"<>]*$")
+#: A Reddit post by its id alone, as the evidence feed embeds it: the long
+#: address spells out the post's title, and a post's words stay out of the repo.
+_REDDIT_URL = re.compile(r"^https://www\.reddit\.com/comments/[a-z0-9]+/$")
+#: The only words an embed block may carry: a fixed label, never the post's own
+#: words (#705 review: Reddit titles had come in through the first export).
+_EMBED_BLOCK = re.compile(
+    r'<blockquote class="(twitter-tweet|reddit-embed-bq)"[^>]*>(.*?)</blockquote>', re.S
+)
+_EMBED_LABEL = {
+    "twitter-tweet": re.compile(
+        r"^(View this post on X|A post on X, \d{1,2} [A-Z][a-z]{2} \d{4})$"
+    ),
+    "reddit-embed-bq": re.compile(r"^View this post on Reddit$"),
+}
+_REFS = re.compile(r'<section class="refs"[^>]*>(.*?)</section>', re.S)
 
 #: Every key a stored story carries, with its type. A missing or mistyped key is
 #: refused; nothing is defaulted (rule 12).
@@ -172,9 +272,21 @@ def validate(doc: dict, known: dict[str, dict] | None = None) -> None:
         )
     if not isinstance(cover.get("alt"), str) or not cover["alt"].strip():
         bad.append("cover.alt is required (the picture's description)")
-    for where, text in (("body_html", doc["body_html"]), ("cover.svg", cover.get("svg") or "")):
-        if m := _UNSAFE.search(text):
-            bad.append(f"{where} carries markup a page must not run: {m.group(0)!r}")
+    if m := _UNSAFE.search(cover.get("svg") or ""):
+        bad.append(f"cover.svg carries markup a page must not run: {m.group(0)!r}")
+    if clean_body(doc["body_html"]) != doc["body_html"]:
+        bad.append(
+            "body_html carries markup outside the allowlist (a script, a handler, an unsafe "
+            "link or an unlisted tag or attribute); store judge.industry_blogs.clean_body(body)"
+        )
+    for kind, inner in _EMBED_BLOCK.findall(doc["body_html"]):
+        label = re.sub(r"<[^>]+>", "", inner).strip()
+        if not _EMBED_LABEL[kind].match(label):
+            bad.append(f"an embed block must carry only its fixed label, not {label[:60]!r}")
+    refs = _REFS.search(doc["body_html"])
+    listed = refs.group(1).count("<li") if refs else 0
+    if listed != doc["references"]:
+        bad.append(f"`references` is {doc['references']} but the reference list has {listed}")
     for i, t in enumerate(doc["toc"]):
         if not (
             isinstance(t, dict) and isinstance(t.get("id"), str) and isinstance(t.get("label"), str)
@@ -187,7 +299,7 @@ def validate(doc: dict, known: dict[str, dict] | None = None) -> None:
         plat = e.get("platform") if isinstance(e, dict) else None
         pattern = {"x": _X_URL, "reddit": _REDDIT_URL}.get(plat)
         if not (pattern and isinstance(url, str) and pattern.match(url)):
-            bad.append(f"embeds[{i}] must be an x.com status or a reddit.com post")
+            bad.append(f"embeds[{i}] must be an x.com status or a reddit.com/comments/<id>/ post")
             continue
         if url not in doc["body_html"]:
             bad.append(f"embeds[{i}] is not in the body")
@@ -246,7 +358,8 @@ def card(doc: dict) -> dict:
         "written_on": doc["written_on"],
         "cover": {"svg": doc["cover"]["svg"], "alt": doc["cover"]["alt"]},
         # How many sources the story was written from: its numbered references
-        # and the posts it embeds. Counted from the stored story, never typed.
+        # and the posts it embeds. validate() checks `references` against the
+        # story's own reference list, so the figure is the list's, not a typed one.
         "sources": doc["references"] + len(doc["embeds"]),
     }
 
@@ -347,24 +460,43 @@ def for_review(conn) -> dict:
 
 
 def decide(conn, slug: str, decision: str, *, by: str, note: str | None = None) -> dict:
-    """Approve, reject or move back one story. Who decided is required."""
+    """Approve, reject or move back one story. Who decided is required.
+
+    MOVING BACK KEEPS THE RECORD (#705 review): a story that was shown and then
+    pulled must still say who approved it. The table holds `decided_at` only for
+    a decided story (its CHECK), so the earlier decision - its state, who, when
+    and why - is written into `decision_note` beside who moved it back, and
+    `decided_by` keeps the person who last decided. A waiting story cannot be
+    moved back: there is nothing to undo."""
     if decision not in DECISIONS:
         raise DecisionRefused(f"decision must be one of {sorted(DECISIONS)}")
     if not by or not by.strip():
         raise DecisionRefused("who decided is required")
+    by = by.strip()
     status = DECISIONS[decision]
-    decided = status != "pending"
-    cur = conn.execute(
-        "UPDATE industry_blog_post SET status = %s, decided_by = %s, decided_at = "
-        "CASE WHEN %s THEN now() END, decision_note = %s WHERE slug = %s",
-        (
-            status,
-            by.strip() if decided else None,
-            decided,
-            (note or None) if decided else None,
-            slug,
-        ),
-    )
-    if not cur.rowcount:
+    row = conn.execute(
+        "SELECT status, decided_by, decided_at, decision_note FROM industry_blog_post "
+        "WHERE slug = %s FOR UPDATE",
+        (slug,),
+    ).fetchone()
+    if row is None:
         raise DecisionRefused(f"no stored story `{slug}`")
+    if status == "pending":
+        was, was_by, was_at, was_note = row
+        if was == "pending":
+            raise DecisionRefused(f"`{slug}` is already waiting")
+        when = was_at.date().isoformat() if was_at else "an unrecorded date"
+        record = f"Was {was} by {was_by} on {when}" + (f" ({was_note})" if was_note else "")
+        record += f"; moved back by {by}" + (f": {note}" if note else "") + "."
+        conn.execute(
+            "UPDATE industry_blog_post SET status = 'pending', decided_at = NULL, "
+            "decision_note = %s WHERE slug = %s",
+            (record, slug),
+        )
+    else:
+        conn.execute(
+            "UPDATE industry_blog_post SET status = %s, decided_by = %s, decided_at = now(), "
+            "decision_note = %s WHERE slug = %s",
+            (status, by, note or None, slug),
+        )
     return {"slug": slug, "status": status}

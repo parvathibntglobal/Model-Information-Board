@@ -24,6 +24,12 @@ SVG = (
     '<rect width="10" height="10"/></svg>'
 )
 X = "https://x.com/someone/status/123"
+REDDIT = "https://www.reddit.com/comments/abc123/"
+REFS = (
+    '<section class="refs" id="src"><h2>Sources</h2><ol>'
+    '<li><a href="https://dev.to/a">One</a></li><li><a href="https://github.com/b">Two</a></li>'
+    "</ol></section>"
+)
 
 
 def story(slug="a-story", position=1, **over) -> dict:
@@ -42,10 +48,11 @@ def story(slug="a-story", position=1, **over) -> dict:
         "written_on": "2026-11-30",
         "cover": {"svg": SVG, "alt": "A picture.", "caption": ""},
         "toc": [{"id": "s1", "label": "One"}],
-        "body_html": (
+        "body_html": ib.clean_body(
             '<h2 id="s1">One</h2><p>Text.</p><figure class="ib-embed">'
-            f'<blockquote class="twitter-tweet"><a href="https://twitter.com/i/status/123">x</a></blockquote>'
-            f'<figcaption><a href="{X}">Open on X</a></figcaption></figure>'
+            '<blockquote class="twitter-tweet" data-dnt="true">'
+            '<a href="https://twitter.com/i/status/123">View this post on X</a></blockquote>'
+            f'<figcaption><a href="{X}">Open on X</a></figcaption></figure>' + REFS
         ),
         "embeds": [{"platform": "x", "url": X}],
         "references": 2,
@@ -88,12 +95,45 @@ def test_a_missing_field_is_refused_not_defaulted():
         '<img src=x onerror="alert(1)">',
         '<a href="javascript:void(0)">x</a>',
         "<iframe src='https://example.com'></iframe>",
+        # The #705 review's probes, which a blocklist let through:
+        "<img/onerror=alert(1) src=x>",
+        "<svg/onload=alert(1)>",
+        '<a href="jav&#x61;script:alert(1)">x</a>',
+        '<a href="&#106;avascript:alert(1)">x</a>',
+        '<a href="java	script:alert(1)">x</a>',
     ],
 )
-def test_markup_that_runs_is_refused(bad):
+def test_markup_outside_the_allowlist_is_refused(bad):
     doc = story()
     doc["body_html"] += bad
-    assert any("must not run" in r for r in reasons(doc))
+    assert any("outside the allowlist" in r for r in reasons(doc))
+
+
+def test_an_embed_block_carries_only_its_fixed_label():
+    # A Reddit post's own title is its author's words: never in a stored story.
+    titled = ib.clean_body(
+        '<figure><blockquote class="reddit-embed-bq">'
+        f'<a href="{REDDIT}">In just 100 days, AI crossed into real medical work</a></blockquote>'
+        "</figure>"
+    )
+    doc = story(embeds=[{"platform": "x", "url": X}, {"platform": "reddit", "url": REDDIT}])
+    doc["body_html"] += titled
+    assert any("fixed label" in r for r in reasons(doc))
+    labelled = titled.replace(
+        "In just 100 days, AI crossed into real medical work", "View this post on Reddit"
+    )
+    doc["body_html"] = story()["body_html"] + labelled
+    ib.validate(doc)
+
+
+def test_a_reddit_address_that_spells_its_title_is_refused():
+    long = "https://www.reddit.com/r/sub/comments/abc123/in_just_100_days/"
+    doc = story(embeds=[{"platform": "x", "url": X}, {"platform": "reddit", "url": long}])
+    assert any("reddit.com/comments/<id>/" in r for r in reasons(doc))
+
+
+def test_the_reference_count_is_the_lists_own():
+    assert any("reference list has 2" in r for r in reasons(story(references=5)))
 
 
 def test_a_cover_the_html_parser_lowercased_is_refused():
@@ -177,12 +217,21 @@ def test_a_decision_needs_a_name_and_a_stored_story(conn):
         ib.decide(conn, "nope", "approve", by="Parvathi")
     with pytest.raises(ib.DecisionRefused):
         ib.decide(conn, "a-story", "publish", by="Parvathi")
-    ib.decide(conn, "a-story", "reject", by="Parvathi", note="not fair")
-    ib.decide(conn, "a-story", "move_back", by="Parvathi")
-    row = conn.execute(
+    with pytest.raises(ib.DecisionRefused):
+        ib.decide(conn, "a-story", "move_back", by="Parvathi")  # nothing to undo yet
+
+
+def test_moving_back_keeps_who_decided_and_why(conn):
+    ib.store(conn, [story()], writer="test")
+    ib.decide(conn, "a-story", "approve", by="Parvathi", note="read it")
+    ib.decide(conn, "a-story", "move_back", by="Anooj", note="numbers to check")
+    status, by, at, note = conn.execute(
         "SELECT status, decided_by, decided_at, decision_note FROM industry_blog_post"
     ).fetchone()
-    assert row == ("pending", None, None, None)
+    assert (status, by, at) == ("pending", "Parvathi", None)
+    assert note.startswith("Was approved by Parvathi on ") and "(read it)" in note
+    assert note.endswith("moved back by Anooj: numbers to check.")
+    assert ib.find(conn, "healthcare", "a-story") is None
 
 
 def test_a_story_is_not_mutated_by_validation():

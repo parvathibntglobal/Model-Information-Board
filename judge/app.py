@@ -4450,23 +4450,10 @@ def admin_news_report_picture(pid: str):
 # AI IN INDUSTRIES BLOGS (2026-12-01, PROPOSED with feat/industry-blogs): stories
 # about AI in one industry each, under Blogs -> AI in industries. Written by hand
 # for now and stored `pending` by scripts/industry_blogs.py; a person approves
-# each in Admin. See judge/industry_blogs.py.
+# each in Admin. See judge/industry_blogs.py. One database, the board's own:
+# a second one behind a public read could quietly serve the wrong stories.
 
-
-@contextmanager
-def _industry_blogs_conn():
-    """The stories' database: INDUSTRY_BLOGS_DATABASE_URL when set (a local
-    preview database while industry_blog_post is unmigrated on the shared one),
-    otherwise the board's own."""
-    url = os.environ.get("INDUSTRY_BLOGS_DATABASE_URL")
-    if not url:
-        with _conn() as conn:
-            yield conn
-        return
-    import psycopg
-
-    with psycopg.connect(url) as conn:
-        yield conn
+_NO_STORIES_TABLE = "The stories' table is not in this database yet."
 
 
 @app.get("/industry-blogs")
@@ -4479,10 +4466,10 @@ def industry_blogs_index() -> dict:
     from judge import industry_blogs
 
     try:
-        with _industry_blogs_conn() as conn:
+        with _conn() as conn:
             return {**industry_blogs.index(conn), "reason": None}
     except psycopg.errors.UndefinedTable:
-        return {"domains": [], "reason": "The stories' table is not in this database yet."}
+        return {"domains": [], "reason": _NO_STORIES_TABLE}
 
 
 @app.get("/industry-blogs/{key}")
@@ -4493,25 +4480,38 @@ def industry_blogs_domain(key: str) -> dict:
     from judge import industry_blogs
 
     try:
-        with _industry_blogs_conn() as conn:
+        with _conn() as conn:
             got = industry_blogs.domain_view(conn, key)
     except psycopg.errors.UndefinedTable:
-        return {"domain": None, "posts": [], "reason": "The stories' table is not in this database yet."}
+        return {"domain": None, "posts": [], "reason": _NO_STORIES_TABLE}
     if got is None:
         raise HTTPException(status_code=404, detail="no such industry")
     return {**got, "reason": None}
 
 
-@app.get("/industry-blogs/{key}/{slug}")
-def industry_blogs_story(key: str, slug: str) -> dict:
-    """One approved story with its keep-reading cards. 404 when there is none."""
+def _industry_story(key: str, slug: str, *, include_drafts: bool) -> dict:
+    """One story, approved only unless `include_drafts`. 503 with the reason
+    when the table is not there yet, 404 when there is no such story."""
+    import psycopg
+
     from judge import industry_blogs
 
-    with _industry_blogs_conn() as conn:
-        got = industry_blogs.find(conn, key, slug)
+    try:
+        with _conn() as conn:
+            got = industry_blogs.find(conn, key, slug, include_drafts=include_drafts)
+    except psycopg.errors.UndefinedTable:
+        raise HTTPException(status_code=503, detail=_NO_STORIES_TABLE) from None
     if got is None:
-        raise HTTPException(status_code=404, detail="no approved story at this address")
+        detail = "no stored story at this address" if include_drafts else (
+            "no approved story at this address")
+        raise HTTPException(status_code=404, detail=detail)
     return got
+
+
+@app.get("/industry-blogs/{key}/{slug}")
+def industry_blogs_story(key: str, slug: str) -> dict:
+    """One approved story with its keep-reading cards."""
+    return _industry_story(key, slug, include_drafts=False)
 
 
 @app.get("/admin/industry-blogs")
@@ -4522,22 +4522,16 @@ def admin_industry_blogs() -> dict:
     from judge import industry_blogs
 
     try:
-        with _industry_blogs_conn() as conn:
+        with _conn() as conn:
             return {**industry_blogs.for_review(conn), "reason": None}
     except psycopg.errors.UndefinedTable:
-        return {"posts": [], "reason": "The stories' table is not in this database yet."}
+        return {"posts": [], "reason": _NO_STORIES_TABLE}
 
 
 @app.get("/admin/industry-blogs/{key}/{slug}")
 def admin_industry_blog(key: str, slug: str) -> dict:
     """One stored story in any state, for the reviewer's preview. Signed in."""
-    from judge import industry_blogs
-
-    with _industry_blogs_conn() as conn:
-        got = industry_blogs.find(conn, key, slug, include_drafts=True)
-    if got is None:
-        raise HTTPException(status_code=404, detail="no stored story at this address")
-    return got
+    return _industry_story(key, slug, include_drafts=True)
 
 
 class _DecideIndustryBlog(BaseModel):
@@ -4552,10 +4546,8 @@ def admin_industry_blog_decide(slug: str, body: _DecideIndustryBlog) -> dict:
     from judge import industry_blogs
 
     try:
-        with _industry_blogs_conn() as conn:
-            got = industry_blogs.decide(conn, slug, body.decision, by=body.by, note=body.note)
-            conn.commit()
-            return got
+        with _conn() as conn:
+            return industry_blogs.decide(conn, slug, body.decision, by=body.by, note=body.note)
     except industry_blogs.DecisionRefused as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

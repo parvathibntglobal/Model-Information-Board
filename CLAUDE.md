@@ -232,6 +232,24 @@ These are the rules a helpful refactor will otherwise quietly violate.
    the rows are in the local ledger file only and reach `spend_ledger` when it
    is flushed after the merge - which is why the stage stays.
 
+   **AI in industries blogs, PROPOSED 2026-12-01 (Parvathi, #705; for Anooj's
+   review, not in force until it merges):** stories for Blogs -> AI in
+   industries, one industry each, are written by hand in Claude Code from the
+   Industry AI posts in the database, so a model writes public prose, as with
+   Our reports. Code checks each story at ingest (`judge/industry_blogs.py`
+   `validate`) and refuses it, never corrects it: every field present, a known
+   industry and format, the body exactly what an HTML allowlist keeps (nh3: no
+   script, handler or non-http link), X and Reddit only as embed blocks carrying
+   a fixed label, never a post's own words, the reference count equal to the
+   story's own list, and a cover that is well-formed SVG. A person approves each
+   story in Admin -> AI in industries blogs; only approved stories are public.
+   **Not checked:** numbers against their sources, copying from a source, and
+   faithfulness - the sources are stored only as links, so there is nothing to
+   check them against. Those are the approver's until the sources' text is
+   stored with each story, which must happen before the planned writer agent
+   exists. It decides nothing the board computes and spends nothing on the
+   board's key.
+
    The governing rule for anything added later:
    **an LLM may propose, it may never decide.**
 
