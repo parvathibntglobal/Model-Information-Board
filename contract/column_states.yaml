@@ -2340,8 +2340,8 @@ columns:
       why: 'Compared inside record()''s ON CONFLICT, as content_fingerprint, for code_changed_at.'
     recorded_at:
       reviewed: true
-      state: read_not_by_query
-      why: 'The content''s own date (a blog''s approval...). Read inside record()''s ON CONFLICT: a changed page takes it when it is newer than the stored date.'
+      state: read
+      why: 'The content''s own date (a blog''s approval...), as last seen. record() reads the STORED value, t.recorded_at, in its ON CONFLICT: a recorded date that moved is a content change even when the data hashes the same, e.g. a re-approval of unchanged text (#706 review, point 7).'
     first_listed_at:
       reviewed: true
       state: read
