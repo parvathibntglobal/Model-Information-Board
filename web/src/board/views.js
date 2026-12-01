@@ -1269,7 +1269,7 @@ function essayText(v){
 // URLs of the expected shape - anything else draws nothing. The platform's
 // script turns the blockquote into the post, with its author and date; a
 // deleted post disappears from the page with it. (embeds.js loads the scripts.)
-function embedBlock(v){
+export function embedBlock(v){
   if(!v) return '';
   const cap = `<figcaption>${v.caption ? `<span class="cap">${essayText(v.caption)}</span>` : ''}
     <span class="prov">Embedded from ${v.platform === 'x' ? 'X' : 'Reddit'}. The author, text and date are shown by

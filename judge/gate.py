@@ -211,6 +211,10 @@ PUBLIC_READ_PATHS = frozenset({
     # text, link or handle. /community-trends/<...> (PUBLIC_READ_PREFIXES) adds a
     # term's shown posts under the assistants page's rule, and a model's line.
     "/community-trends",
+    # 2026-12-01 (PROPOSED): Blogs -> AI in industries (judge/industry_blogs.py) -
+    # each industry's APPROVED stories only: reviewed text, a drawn cover, and X and
+    # Reddit posts as their platforms' embeds. Drafts (/admin/industry-blogs) need a token.
+    "/industry-blogs",
 })
 #: /glossary-terms/<slug> (2026-10-20): one glossary paragraph - reviewed copy
 #: from glossary.yaml, no quote, link or handle from any source.
@@ -227,9 +231,11 @@ PUBLIC_READ_PATHS = frozenset({
 #: PROPOSED): one term's counts and up to `show.per_term` posts that passed the
 #: show rule - Reddit / X as embed ids, no Instagram or Bluesky, others title +
 #: link (judge/community_trends.py term_view) - and a model page's line, counts only.
+#: /industry-blogs/<industry>[/<slug>] (2026-12-01, PROPOSED): one industry's approved
+#: stories, or one approved story, as above.
 PUBLIC_READ_PREFIXES = ("/model-catalog/", "/glossary-terms/", "/assistants/", "/news/",
                         "/news-stories/", "/news-reports/", "/news-report-pictures/",
-                        "/community-trends/")
+                        "/community-trends/", "/industry-blogs/")
 
 #: THE ONE PUBLIC WRITE (2026-10-20, Parvathi): a reader posting to the
 #: Discussions page. POST only, rate-limited per address (rate_limit_discussion),

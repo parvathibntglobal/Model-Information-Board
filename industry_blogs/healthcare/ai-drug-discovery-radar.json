@@ -1,0 +1,90 @@
+{
+ "domain": "healthcare",
+ "slug": "ai-drug-discovery-radar",
+ "position": 4,
+ "kind": "Research radar",
+ "style": "watermark",
+ "mark": "Radar",
+ "hook": "AI biology is moving from slides into wet labs.",
+ "title": "Designed by a chatbot, tested in a real lab.",
+ "accent": "Inside this season's AI drug discovery news.",
+ "dek": "General AI models designing proteins that bind, AI firms building labs, pharma deals and a Nature paper. Plus the reviewers asking for less hype. A roundup.",
+ "read_minutes": 7,
+ "written_on": "2026-11-30",
+ "cover": {
+  "svg": "<svg viewBox=\"0 0 1200 560\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" aria-label=\"A radar sweeping over an AI-designed protein ribbon, beside a lab flask and a note saying the design binds.\"><defs><linearGradient id=\"bgh4c\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#12B5A0\"/><stop offset=\"1\" stop-color=\"#0B3B4F\"/></linearGradient><radialGradient id=\"glh4c\" cx=\".5\" cy=\".5\" r=\".5\"><stop offset=\"0\" stop-color=\"#BFFFF2\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#BFFFF2\" stop-opacity=\"0\"/></radialGradient><filter id=\"shh4c\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"160%\"><feDropShadow dx=\"0\" dy=\"14\" stdDeviation=\"14\" flood-color=\"#000\" flood-opacity=\".28\"/></filter><filter id=\"grh4c\" x=\"0\" y=\"0\" width=\"100%\" height=\"100%\"><feTurbulence type=\"fractalNoise\" baseFrequency=\".9\" numOctaves=\"2\" stitchTiles=\"stitch\"/><feColorMatrix type=\"saturate\" values=\"0\"/><feComponentTransfer><feFuncA type=\"table\" tableValues=\"0 .07\"/></feComponentTransfer></filter><linearGradient id=\"wh4c\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\"/><stop offset=\"1\" stop-color=\"#E9EEF5\"/></linearGradient></defs><rect width=\"1200\" height=\"560\" fill=\"url(#bgh4c)\"/><circle cx=\"430\" cy=\"290\" r=\"290\" fill=\"url(#glh4c)\"/><circle cx=\"430\" cy=\"290\" r=\"80\" fill=\"none\" stroke=\"#9FF3E3\" stroke-opacity=\".35\" stroke-width=\"3\"/><circle cx=\"430\" cy=\"290\" r=\"150\" fill=\"none\" stroke=\"#9FF3E3\" stroke-opacity=\".35\" stroke-width=\"3\"/><circle cx=\"430\" cy=\"290\" r=\"220\" fill=\"none\" stroke=\"#9FF3E3\" stroke-opacity=\".35\" stroke-width=\"3\"/><path d=\"M430 290 L430 70 A220 220 0 0 1 620 180 Z\" fill=\"#9FF3E3\" opacity=\".22\"/><line x1=\"430\" y1=\"290\" x2=\"620\" y2=\"180\" stroke=\"#9FF3E3\" stroke-width=\"4\"/><path d=\"M300 330 C 340 220, 400 380, 450 270 S 540 200, 560 320\" fill=\"none\" stroke=\"#FFD166\" stroke-width=\"22\" stroke-linecap=\"round\"/><path d=\"M300 330 C 340 220, 400 380, 450 270 S 540 200, 560 320\" fill=\"none\" stroke=\"#FF8C42\" stroke-width=\"8\" stroke-linecap=\"round\" stroke-dasharray=\"2 22\"/><circle cx=\"575\" cy=\"335\" r=\"22\" fill=\"#FF5D8F\"/><g filter=\"url(#shh4c)\"><path d=\"M820 150 h70 v110 l80 170 q10 30 -20 30 h-190 q-30 0 -20 -30 l80 -170z\" fill=\"#FFFFFF\"/></g><path d=\"M790 380 h130 l40 80 q6 14 -10 14 h-190 q-16 0 -10 -14z\" fill=\"#4ADEDE\"/><circle cx=\"830\" cy=\"420\" r=\"10\" fill=\"#FFFFFF\"/><circle cx=\"880\" cy=\"440\" r=\"7\" fill=\"#FFFFFF\"/><g filter=\"url(#shh4c)\"><rect x=\"930\" y=\"110\" width=\"220\" height=\"90\" rx=\"26\" fill=\"#FFFFFF\"/><path d=\"M970 198 l10 34 l26 -34z\" fill=\"#FFFFFF\"/></g><text x=\"1040\" y=\"167\" font-family=\"Inter,sans-serif\" font-size=\"30\" font-weight=\"900\" fill=\"#0B3B4F\" text-anchor=\"middle\">BINDS ✓</text><text x=\"430\" y=\"545\" font-family=\"Inter,sans-serif\" font-size=\"20\" font-weight=\"900\" fill=\"#FFFFFF\" text-anchor=\"middle\">AI DESIGN</text><text x=\"855\" y=\"545\" font-family=\"Inter,sans-serif\" font-size=\"20\" font-weight=\"900\" fill=\"#FFFFFF\" text-anchor=\"middle\">LAB TEST</text><path transform=\"translate(660 110) scale(0.7)\" d=\"M0 -20 Q3 -3 20 0 Q3 3 0 20 Q-3 3 -20 0 Q-3 -3 0 -20Z\" fill=\"#fff\"/><path transform=\"translate(170 140) scale(0.5)\" d=\"M0 -20 Q3 -3 20 0 Q3 3 0 20 Q-3 3 -20 0 Q-3 -3 0 -20Z\" fill=\"#fff\"/><rect width=\"1200\" height=\"560\" filter=\"url(#grh4c)\"/></svg>",
+  "alt": "A radar sweeping over an AI-designed protein ribbon, beside a lab flask and a note saying the design binds.",
+  "caption": "Illustration: Model Information Board."
+ },
+ "toc": [
+  {
+   "id": "b4s1",
+   "label": "A general model designed proteins that bind"
+  },
+  {
+   "id": "b4s2",
+   "label": "AI labs are building their own benches"
+  },
+  {
+   "id": "b4s3",
+   "label": "Models are learning function, not just shape"
+  },
+  {
+   "id": "b4s4",
+   "label": "Reviewers still find it shallow"
+  },
+  {
+   "id": "b4s5",
+   "label": "Memory is the quiet advantage"
+  },
+  {
+   "id": "b4s6",
+   "label": "Less hype, more detail"
+  },
+  {
+   "id": "b4s7",
+   "label": "What to watch next"
+  },
+  {
+   "id": "b4checklist",
+   "label": "Checklist"
+  },
+  {
+   "id": "b4faq",
+   "label": "FAQ"
+  },
+  {
+   "id": "b4src",
+   "label": "Sources"
+  }
+ ],
+ "body_html": "<p class=\"lede\">This season, AI drug discovery stopped being only a slide in an investor deck. A general-purpose model designed proteins that were then made and tested. An AI lab built its own wet lab. And some of the most useful voices were the ones asking for fewer promises and more specifics.</p>\n<div class=\"takeaways\"><div class=\"lbl\">This season's signals</div><ul><li><b>General AI models are designing proteins</b> that labs then test for binding.</li><li><b>AI companies are building or renting wet labs</b> to check their designs.</li><li><b>Big pharma is signing on,</b> and research is reaching top journals.</li><li><b>The sharpest critics want detail, not cures:</b> what exactly will the AI do?</li></ul></div>\n<h2 id=\"b4s1\"><span class=\"n\">01</span>A general model designed proteins that bind</h2>\n<p>The headline result came from a general AI model, not a specialist biology tool. A dev.to post reported that lab tests found a number of the proteins it designed actually bind their targets.<a class=\"ref\" href=\"#b4r1\">[1]</a></p>\n<p>Validation is becoming a service. Another dev.to post compared a contract lab offering that returns binding data in days with a slower route using standard cell expression.<a class=\"ref\" href=\"#b4r2\">[2]</a></p>\n<p>That pairing matters. A design is a guess until a lab confirms it, and faster, cheaper testing is what turns AI designs into real candidates.<a class=\"ref\" href=\"#b4r1\">[1]</a><a class=\"ref\" href=\"#b4r2\">[2]</a></p>\n<h2 id=\"b4s2\"><span class=\"n\">02</span>AI labs are building their own benches</h2>\n<p>AI companies are moving closer to the experiment. One Hacker News story reported that an AI lab has built a wet lab for AI-driven drug discovery.<a class=\"ref\" href=\"#b4r3\">[3]</a></p>\n<p>Another reported that a large Danish drug maker will use an AI assistant to advance its drug discovery work.<a class=\"ref\" href=\"#b4r4\">[4]</a></p>\n<p>We read both as the same signal. The useful AI in biology is the kind that closes the loop between a design and a measured result.<a class=\"ref\" href=\"#b4r3\">[3]</a><a class=\"ref\" href=\"#b4r4\">[4]</a></p>\n<div class=\"fig\"><div class=\"box\"><svg aria-label=\"AI speeds up the design step. The lab result is what counts, and it feeds the next round.\" role=\"img\" viewBox=\"0 0 1000 250\" xmlns=\"http://www.w3.org/2000/svg\"><rect fill=\"#14161A\" height=\"250\" width=\"1000\"></rect><g font-family=\"Inter,sans-serif\"><g transform=\"translate(40 60)\"><rect fill=\"#1D1D21\" height=\"110\" rx=\"14\" stroke=\"#34343A\" width=\"160\"></rect><text font-size=\"26\" text-anchor=\"middle\" x=\"80\" y=\"44\">💡</text><text fill=\"#fff\" font-size=\"15\" font-weight=\"700\" text-anchor=\"middle\" x=\"80\" y=\"78\">Target</text><text fill=\"#B4B4BC\" font-size=\"12\" text-anchor=\"middle\" x=\"80\" y=\"98\">what to hit</text></g><g transform=\"translate(230 60)\"><rect fill=\"#1D1D21\" height=\"110\" rx=\"14\" stroke=\"#34343A\" width=\"160\"></rect><text font-size=\"26\" text-anchor=\"middle\" x=\"80\" y=\"44\">🧬</text><text fill=\"#fff\" font-size=\"15\" font-weight=\"700\" text-anchor=\"middle\" x=\"80\" y=\"78\">Design</text><text fill=\"#B4B4BC\" font-size=\"12\" text-anchor=\"middle\" x=\"80\" y=\"98\">AI proposes</text></g><path d=\"M204 115 H224\" stroke=\"#8AB4E8\" stroke-width=\"3\"></path><g transform=\"translate(420 60)\"><rect fill=\"#1D1D21\" height=\"110\" rx=\"14\" stroke=\"#34343A\" width=\"160\"></rect><text font-size=\"26\" text-anchor=\"middle\" x=\"80\" y=\"44\">🧪</text><text fill=\"#fff\" font-size=\"15\" font-weight=\"700\" text-anchor=\"middle\" x=\"80\" y=\"78\">Make &amp; test</text><text fill=\"#B4B4BC\" font-size=\"12\" text-anchor=\"middle\" x=\"80\" y=\"98\">in a wet lab</text></g><path d=\"M394 115 H414\" stroke=\"#8AB4E8\" stroke-width=\"3\"></path><g transform=\"translate(610 60)\"><rect fill=\"#1D1D21\" height=\"110\" rx=\"14\" stroke=\"#34343A\" width=\"160\"></rect><text font-size=\"26\" text-anchor=\"middle\" x=\"80\" y=\"44\">📊</text><text fill=\"#fff\" font-size=\"15\" font-weight=\"700\" text-anchor=\"middle\" x=\"80\" y=\"78\">Measure</text><text fill=\"#B4B4BC\" font-size=\"12\" text-anchor=\"middle\" x=\"80\" y=\"98\">does it bind?</text></g><path d=\"M584 115 H604\" stroke=\"#8AB4E8\" stroke-width=\"3\"></path><g transform=\"translate(800 60)\"><rect fill=\"#16352A\" height=\"110\" rx=\"14\" stroke=\"#6EE7A8\" width=\"160\"></rect><text font-size=\"26\" text-anchor=\"middle\" x=\"80\" y=\"44\">🔁</text><text fill=\"#fff\" font-size=\"15\" font-weight=\"700\" text-anchor=\"middle\" x=\"80\" y=\"78\">Learn</text><text fill=\"#6EE7A8\" font-size=\"12\" text-anchor=\"middle\" x=\"80\" y=\"98\">feed results back</text></g><path d=\"M774 115 H794\" stroke=\"#8AB4E8\" stroke-width=\"3\"></path><text fill=\"#B4B4BC\" font-size=\"13.5\" text-anchor=\"middle\" x=\"500\" y=\"215\">AI speeds up the design step. The lab result is what counts, and it feeds the next round.</text></g></svg></div><figcaption>The loop that makes AI drug discovery real. Illustration: Model Information Board.</figcaption></div>\n<h2 id=\"b4s3\"><span class=\"n\">03</span>Models are learning function, not just shape</h2>\n<p>Research is pushing beyond protein structure. An X post described a new protein-design model in a leading machine-learning journal. It combines sequence, structure and function, with open code and weights.</p>\n<figure class=\"ib-embed\" data-embed=\"0\"></figure>\n<p>The same post was careful to say experimental validation is still needed. Big tech is publishing too: another X post reported a Tencent paper on automating drug discovery in Nature.</p>\n<figure class=\"ib-embed\" data-embed=\"1\"></figure>\n<div class=\"tool-cta\"><div><h3>Choosing AI for your clinic or lab?</h3><p>Describe the job and see which AI models engineers report working for it, then estimate the cost.</p></div><a href=\"/best-ai-model\">Try the model picker →</a></div>\n<h2 id=\"b4s4\"><span class=\"n\">04</span>Reviewers still find it shallow</h2>\n<p>Not every tool is ready. In one open project, a reviewer ran an AI drug-discovery assistant on a rare genetic condition. Their verdict: the output was obvious and verbose, and it missed promising treatment routes an expert would expect.<a class=\"ref\" href=\"#b4r5\">[5]</a></p>\n<p>The team's response was sensible: narrow the scope to a single type of therapy and refine it until it is right. We think that is the honest path for most AI science tools today.<a class=\"ref\" href=\"#b4r5\">[5]</a></p>\n<h2 id=\"b4s5\"><span class=\"n\">05</span>Memory is the quiet advantage</h2>\n<p>One team building agents for drug discovery made a point that gets little attention. Their most valuable asset is their own data and the history of their decisions, including which experiments failed.<a class=\"ref\" href=\"#b4r6\">[6]</a></p>\n<p>So they plan to give their agents a lasting memory and an audit trail. In science, remembering what did not work can be worth more than a clever new idea.<a class=\"ref\" href=\"#b4r6\">[6]</a></p>\n<h2 id=\"b4s6\"><span class=\"n\">06</span>Less hype, more detail</h2>\n<p>The most useful post came from someone who leads AI work for life sciences at a major tech company. They are bullish, and tired of hearing that AI will cure Alzheimer's.</p>\n<figure class=\"ib-embed\" data-embed=\"2\"></figure>\n<p>Their ask is specific: say what the AI will actually do. Find better targets? Improve a molecule's properties? Surface missed findings in the literature? A financial newspaper's markets column struck a similar note of caution, calling drug discovery tougher for AI than famous unsolved maths problems.</p>\n<figure class=\"ib-embed\" data-embed=\"3\"></figure>\n<h2 id=\"b4s7\"><span class=\"n\">07</span>What to watch next</h2>\n<p>The thread tying this together is validation. Designs that bind in a lab, partnerships with measurable goals and tools that admit their limits are worth your attention.</p>\n<p>The open problem is the one critics keep raising: turning good designs into medicines that work in people. No model has shortened that part yet.</p>\n<section class=\"checklist\" id=\"b4checklist\"><div class=\"top-c\"><div class=\"lbl\">When you read the next claim</div><h3>The drug discovery reality check</h3></div><ol><li><div>Ask what exactly the AI does: target, design or literature.</div></li><li><div>Look for lab validation, not only computer scores.</div></li><li><div>Prefer tools that keep a record of failed experiments.</div></li><li><div>Treat cure claims without detail with caution.</div></li></ol></section>\n<section class=\"faq\" id=\"b4faq\"><h2><span class=\"n\">FAQ</span>AI drug discovery, plainly answered</h2><h3>Can AI design new drugs?</h3><p>AI can propose molecules and proteins, and some designs have bound their targets in lab tests. Turning them into approved medicines still takes years of trials.</p><h3>Are general AI models good at biology?</h3><p>Recent reports show general models designing proteins that bind, but specialist tools and lab validation remain essential.</p><h3>Will AI cure diseases like Alzheimer's?</h3><p>Experts urge caution. AI helps with specific steps such as finding targets or improving molecules, not with a single cure.</p></section>\n<section class=\"refs\" id=\"b4src\"><h2><span class=\"n\">SRC</span>Sources</h2><ol><li id=\"b4r1\"><span class=\"plat\">dev.to</span><a href=\"https://dev.to/haroonch_rashid_72f1d7e31/gpt-6-just-designed-real-proteins-and-lab-tests-say-35-of-them-actually-bind-38n6\" rel=\"noopener\" target=\"_blank\">GPT-6 Just Designed Real Proteins — and Lab Tests Say 35 of Them Actually Bind</a> · 25 Nov 2026</li><li id=\"b4r2\"><span class=\"plat\">dev.to</span><a href=\"https://dev.to/shamuddin/ai-protein-design-validation-4rise-vs-hek293-expression-d6o\" rel=\"noopener\" target=\"_blank\">AI Protein Design Validation: 4RISE vs HEK293 Expression</a> · 22 Nov 2026</li><li id=\"b4r3\"><span class=\"plat\">Hacker News</span><a href=\"https://news.ycombinator.com/item?id=49758113\" rel=\"noopener\" target=\"_blank\">Anthropic builds wet lab for AI-driven drug discovery</a> · 18 Sep 2026</li><li id=\"b4r4\"><span class=\"plat\">Hacker News</span><a href=\"https://news.ycombinator.com/item?id=49733794\" rel=\"noopener\" target=\"_blank\">Danish pharma giant Novo to use Anthropic's Claude to advance AI drug discovery</a> · 16 Sep 2026</li><li id=\"b4r5\"><span class=\"plat\">GitHub</span><a href=\"https://github.com/jbmichel/rare-path/issues/1\" rel=\"noopener\" target=\"_blank\">V1 review: too shallow, too verbose; refocus on ASOs</a> · 7 Oct 2026</li><li id=\"b4r6\"><span class=\"plat\">GitHub</span><a href=\"https://github.com/uibcdf/moli/issues/87\" rel=\"noopener\" target=\"_blank\">Semantic Memory and RAG Layer for AI Agents (Moli-Brain)</a> · 7 Nov 2026</li></ol><p style=\"font-size:14px;color:var(--text-3)\">Posts from X and Reddit appear above as the platforms' own embeds and are not listed as references.</p>\n<div class=\"method\"><b>How this post was made.</b> Drafted by Claude Code from public posts the Model Information Board collected for its Healthcare &amp; Life Sciences page, in its own words. Opinions are marked as ours. A person reviews every post before it is published.</div></section>",
+ "embeds": [
+  {
+   "platform": "x",
+   "url": "https://x.com/Junioryu136689/status/2126653179555123436",
+   "caption": "An X post on a new open protein-design model that conditions on function as well as structure."
+  },
+  {
+   "platform": "x",
+   "url": "https://x.com/salilkallianpur/status/2126638738231226558",
+   "caption": "An X post reporting a Tencent paper on AI-automated drug discovery in Nature."
+  },
+  {
+   "platform": "x",
+   "url": "https://x.com/curiouswavefn/status/2126796486453420246",
+   "caption": "An X post from a life-sciences AI lead asking for specific, realistic uses of AI in drug discovery instead of cure claims."
+  },
+  {
+   "platform": "x",
+   "url": "https://x.com/WSJmarkets/status/2126987647998373936",
+   "caption": "An X post from a financial newspaper's markets desk calling drug discovery tougher for AI than famous maths problems."
+  }
+ ],
+ "references": 6,
+ "related": [
+  "clinical-trial-agents-explained",
+  "new-medical-ai-models",
+  "ai-beats-doctors-myth-vs-reality"
+ ]
+}

@@ -1,0 +1,86 @@
+{
+ "domain": "healthcare",
+ "slug": "ai-billing-arms-race",
+ "position": 2,
+ "kind": "Analysis",
+ "style": "boxed",
+ "mark": "",
+ "hook": "Medical billing has become machine against machine.",
+ "title": "Hospitals bill with AI. Insurers deny with AI.",
+ "accent": "Patients are caught in the crossfire.",
+ "dek": "Hospitals use software to find more to charge for. Insurers use it to refuse claims. Patients receive bigger, stranger bills. An analysis of the billing arms race, and what would actually end it.",
+ "read_minutes": 7,
+ "written_on": "2026-11-30",
+ "cover": {
+  "svg": "<svg viewBox=\"0 0 1200 560\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" aria-label=\"A hospital and an insurer tugging over a long medical bill, the total rising and a denied stamp, with a worried patient between them.\"><defs><linearGradient id=\"bgh2c\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FF7A6B\"/><stop offset=\"1\" stop-color=\"#3D2C8D\"/></linearGradient><radialGradient id=\"glh2c\" cx=\".5\" cy=\".5\" r=\".5\"><stop offset=\"0\" stop-color=\"#FFF1D6\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#FFF1D6\" stop-opacity=\"0\"/></radialGradient><filter id=\"shh2c\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"160%\"><feDropShadow dx=\"0\" dy=\"14\" stdDeviation=\"14\" flood-color=\"#000\" flood-opacity=\".28\"/></filter><filter id=\"grh2c\" x=\"0\" y=\"0\" width=\"100%\" height=\"100%\"><feTurbulence type=\"fractalNoise\" baseFrequency=\".9\" numOctaves=\"2\" stitchTiles=\"stitch\"/><feColorMatrix type=\"saturate\" values=\"0\"/><feComponentTransfer><feFuncA type=\"table\" tableValues=\"0 .07\"/></feComponentTransfer></filter><linearGradient id=\"wh2c\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\"/><stop offset=\"1\" stop-color=\"#E9EEF5\"/></linearGradient></defs><rect width=\"1200\" height=\"560\" fill=\"url(#bgh2c)\"/><circle cx=\"600\" cy=\"300\" r=\"300\" fill=\"url(#glh2c)\"/><g filter=\"url(#shh2c)\"><rect x=\"70\" y=\"170\" width=\"250\" height=\"300\" rx=\"12\" fill=\"#FFFFFF\"/><rect x=\"150\" y=\"120\" width=\"90\" height=\"60\" rx=\"8\" fill=\"#FFFFFF\"/><path d=\"M185 130 h20 v14 h14 v20 h-14 v14 h-20 v-14 h-14 v-20 h14z\" fill=\"#E5383B\"/><rect x=\"100\" y=\"220\" width=\"44\" height=\"40\" rx=\"6\" fill=\"#CFE2FF\"/><rect x=\"170\" y=\"220\" width=\"44\" height=\"40\" rx=\"6\" fill=\"#CFE2FF\"/><rect x=\"240\" y=\"220\" width=\"44\" height=\"40\" rx=\"6\" fill=\"#CFE2FF\"/><rect x=\"100\" y=\"290\" width=\"44\" height=\"40\" rx=\"6\" fill=\"#CFE2FF\"/><rect x=\"170\" y=\"290\" width=\"44\" height=\"40\" rx=\"6\" fill=\"#CFE2FF\"/><rect x=\"240\" y=\"290\" width=\"44\" height=\"40\" rx=\"6\" fill=\"#CFE2FF\"/><rect x=\"100\" y=\"360\" width=\"44\" height=\"40\" rx=\"6\" fill=\"#CFE2FF\"/><rect x=\"170\" y=\"360\" width=\"44\" height=\"40\" rx=\"6\" fill=\"#CFE2FF\"/><rect x=\"240\" y=\"360\" width=\"44\" height=\"40\" rx=\"6\" fill=\"#CFE2FF\"/></g><text x=\"195\" y=\"505\" font-family=\"Inter,sans-serif\" font-size=\"22\" font-weight=\"900\" fill=\"#FFFFFF\" text-anchor=\"middle\">HOSPITAL AI</text><g filter=\"url(#shh2c)\"><rect x=\"880\" y=\"170\" width=\"250\" height=\"300\" rx=\"12\" fill=\"#FFFFFF\"/><path d=\"M870 180 l135 -70 l135 70z\" fill=\"#FFFFFF\"/><rect x=\"905\" y=\"210\" width=\"26\" height=\"230\" rx=\"6\" fill=\"#D9D4F3\"/><rect x=\"980\" y=\"210\" width=\"26\" height=\"230\" rx=\"6\" fill=\"#D9D4F3\"/><rect x=\"1055\" y=\"210\" width=\"26\" height=\"230\" rx=\"6\" fill=\"#D9D4F3\"/></g><text x=\"1005\" y=\"505\" font-family=\"Inter,sans-serif\" font-size=\"22\" font-weight=\"900\" fill=\"#FFFFFF\" text-anchor=\"middle\">INSURER AI</text><path d=\"M320 300 C 450 330, 520 270, 600 300 S 760 330, 880 300\" fill=\"none\" stroke=\"#FFE14D\" stroke-width=\"10\" stroke-linecap=\"round\"/><g filter=\"url(#shh2c)\" transform=\"rotate(-4 600 330)\"><path d=\"M520 230 h160 v250 l-16 -10 l-16 10 l-16 -10 l-16 10 l-16 -10 l-16 10 l-16 -10 l-16 10 l-16 -10 l-16 10z\" fill=\"#FFFFFF\"/></g><rect x=\"540\" y=\"262\" width=\"120\" height=\"10\" rx=\"5\" fill=\"#D0D0D0\"/><rect x=\"540\" y=\"292\" width=\"95\" height=\"10\" rx=\"5\" fill=\"#D0D0D0\"/><rect x=\"540\" y=\"322\" width=\"70\" height=\"10\" rx=\"5\" fill=\"#D0D0D0\"/><rect x=\"540\" y=\"352\" width=\"120\" height=\"10\" rx=\"5\" fill=\"#D0D0D0\"/><rect x=\"540\" y=\"382\" width=\"95\" height=\"10\" rx=\"5\" fill=\"#D0D0D0\"/><text x=\"600\" y=\"440\" font-family=\"Inter,sans-serif\" font-size=\"24\" font-weight=\"900\" fill=\"#E5383B\" text-anchor=\"middle\">TOTAL ↑</text><g filter=\"url(#shh2c)\" transform=\"rotate(-12 1000 300)\"><rect x=\"930\" y=\"270\" width=\"150\" height=\"56\" rx=\"8\" fill=\"none\" stroke=\"#E5383B\" stroke-width=\"6\"/></g><text x=\"1005\" y=\"309\" font-family=\"Inter,sans-serif\" font-size=\"26\" font-weight=\"900\" fill=\"#E5383B\" text-anchor=\"middle\" transform=\"rotate(-12 1005 300)\">DENIED</text><g transform=\"translate(600 160) scale(0.62)\" filter=\"url(#shh2c)\"><path d=\"M-70 150 Q-66 40 0 34 Q66 40 70 150Z\" fill=\"#2EC4B6\"/><rect x=\"-14\" y=\"10\" width=\"28\" height=\"30\" rx=\"10\" fill=\"#F2C3A0\"/><circle cx=\"0\" cy=\"-12\" r=\"38\" fill=\"#F2C3A0\"/><path d=\"M-40 -14 Q-40 -58 0 -58 Q40 -58 40 -14 Q30 -40 0 -38 Q-26 -40 -40 -14Z\" fill=\"#2B1B10\"/></g><text x=\"600\" y=\"96\" font-family=\"Inter,sans-serif\" font-size=\"40\" font-weight=\"900\" fill=\"#FFFFFF\" text-anchor=\"middle\">?</text><rect width=\"1200\" height=\"560\" filter=\"url(#grh2c)\"/></svg>",
+  "alt": "A hospital and an insurer tugging over a long medical bill, the total rising and a denied stamp, with a worried patient between them.",
+  "caption": "Illustration: Model Information Board."
+ },
+ "toc": [
+  {
+   "id": "b2s1",
+   "label": "Both sides now have algorithms"
+  },
+  {
+   "id": "b2s2",
+   "label": "The extra charges are adding up"
+  },
+  {
+   "id": "b2s3",
+   "label": "One patient's dispute made the bill bigger"
+  },
+  {
+   "id": "b2s4",
+   "label": "A third machine joins the fight"
+  },
+  {
+   "id": "b2s5",
+   "label": "Or simplify the rules instead"
+  },
+  {
+   "id": "b2s6",
+   "label": "What patients and small practices can do now"
+  },
+  {
+   "id": "b2checklist",
+   "label": "Checklist"
+  },
+  {
+   "id": "b2faq",
+   "label": "FAQ"
+  },
+  {
+   "id": "b2src",
+   "label": "Sources"
+  }
+ ],
+ "body_html": "<p class=\"lede\">For years, medical billing was slow and human on both sides. Now both sides have algorithms. One hunts for every billable item; the other hunts for every reason to say no. Headlines this autumn suggest the cost is landing on patients.</p>\n<div class=\"takeaways\"><div class=\"lbl\">The arms race in brief</div><ul><li><b>Both sides now automate billing:</b> hospitals to charge more, insurers to deny more.</li><li><b>The extra costs are making headlines,</b> including disputed bills that grew after review.</li><li><b>Start-ups are building AI to fight denials,</b> adding a third machine to the fight.</li><li><b>Some argue simpler rules would beat smarter software.</b> We agree.</li></ul></div>\n<h2 id=\"b2s1\"><span class=\"n\">01</span>Both sides now have algorithms</h2>\n<p>A story shared on Hacker News summed it up. Hospitals point software at their bills to find extra charges. Insurers point software at the same bills to refuse them.<a class=\"ref\" href=\"#b2r1\">[1]</a></p>\n<p>An X poster went further, joking that hospitals had become so good at billing that insurers were struggling. Their point was serious: AI has upset a balance that both sides had settled into.</p>\n<figure class=\"ib-embed\" data-embed=\"0\"></figure>\n<p>We would call it an arms race. Each side's tools make the other side's tools more valuable. Nobody in that loop is paid to make the bill simpler.</p>\n<h2 id=\"b2s2\"><span class=\"n\">02</span>The extra charges are adding up</h2>\n<p>Two more stories on Hacker News pointed to the scale. One reported that AI in hospital billing has added nearly $1B in extra costs.<a class=\"ref\" href=\"#b2r2\">[2]</a></p>\n<p>In another, a major insurer blamed AI for nearly $1B in hospital charges it called questionable.<a class=\"ref\" href=\"#b2r3\">[3]</a></p>\n<p>We cannot check the method behind those figures from the headlines alone, and both sides have reasons to tell the story their way. But the direction is consistent: automation is raising the volume of charges and fights.<a class=\"ref\" href=\"#b2r2\">[2]</a><a class=\"ref\" href=\"#b2r3\">[3]</a></p>\n<div class=\"fig\"><div class=\"box\"><svg aria-label=\"Patients need one clear, itemised bill\" role=\"img\" viewBox=\"0 0 1000 300\" xmlns=\"http://www.w3.org/2000/svg\"><rect fill=\"#14161A\" height=\"300\" width=\"1000\"></rect><g font-family=\"Inter,sans-serif\"><rect fill=\"#37201A\" height=\"200\" rx=\"16\" stroke=\"#F08A6E\" width=\"440\" x=\"40\" y=\"36\"></rect><text fill=\"#F08A6E\" font-size=\"13\" font-weight=\"700\" letter-spacing=\"2\" x=\"64\" y=\"74\">HOSPITAL-SIDE AI</text><g fill=\"#fff\" font-size=\"15\"><text x=\"64\" y=\"112\">✗  Finds more billable items</text><text x=\"64\" y=\"144\">✗  Suggests higher-value codes</text><text x=\"64\" y=\"176\">✗  Prepares appeals</text><text x=\"64\" y=\"208\">✗  Re-reviews disputed bills</text></g><rect fill=\"#16352A\" height=\"200\" rx=\"16\" stroke=\"#6EE7A8\" width=\"440\" x=\"520\" y=\"36\"></rect><text fill=\"#6EE7A8\" font-size=\"13\" font-weight=\"700\" letter-spacing=\"2\" x=\"544\" y=\"74\">INSURER-SIDE AI</text><g fill=\"#fff\" font-size=\"15\"><text x=\"544\" y=\"112\">✓  Screens claims automatically</text><text x=\"544\" y=\"144\">✓  Flags and denies charges</text><text x=\"544\" y=\"176\">✓  Checks prior authorisation</text><text x=\"544\" y=\"208\">✓  Questions unusual bills</text></g><rect fill=\"#6EE7A8\" height=\"34\" rx=\"17\" width=\"500\" x=\"250\" y=\"250\"></rect><text fill=\"#0C0C0E\" font-size=\"14\" font-weight=\"700\" text-anchor=\"middle\" x=\"500\" y=\"272\">Patients need one clear, itemised bill</text></g></svg></div><figcaption>The billing arms race in one picture. Illustration: Model Information Board.</figcaption></div>\n<h2 id=\"b2s3\"><span class=\"n\">03</span>One patient's dispute made the bill bigger</h2>\n<p>The most striking case was personal. A story on Hacker News described a patient who disputed an $85,000 hospital bill, only for an AI review to add nearly $20k more.<a class=\"ref\" href=\"#b2r4\">[4]</a></p>\n<p>Whatever the details, the lesson for patients is uncomfortable. Asking for a review can trigger a deeper automated sweep. Every line on a bill should come with a clear reason a person can check.<a class=\"ref\" href=\"#b2r4\">[4]</a></p>\n<div class=\"tool-cta\"><div><h3>Choosing AI for your clinic or lab?</h3><p>Describe the job and see which AI models engineers report working for it, then estimate the cost.</p></div><a href=\"/best-ai-model\">Try the model picker →</a></div>\n<h2 id=\"b2s4\"><span class=\"n\">04</span>A third machine joins the fight</h2>\n<p>Start-ups now sell AI to fight back against denials. One newly launched company described agents that investigate denied claims, prepare appeals and follow up with insurers, carrying each fix forward.</p>\n<figure class=\"ib-embed\" data-embed=\"1\"></figure>\n<p>A health-industry interviewer on X spoke with a billing services executive about why providers still wait months to be paid. One point stood out: AI agents fail when they work from incomplete data.</p>\n<figure class=\"ib-embed\" data-embed=\"2\"></figure>\n<h2 id=\"b2s5\"><span class=\"n\">05</span>Or simplify the rules instead</h2>\n<p>Not everyone wants smarter software. One X post argued that standardising healthcare contracts would make a whole wave of AI prior-authorisation start-ups disappear overnight.</p>\n<figure class=\"ib-embed\" data-embed=\"3\"></figure>\n<p>We think that is the sharpest point in the debate. Much of this AI exists to manage complexity that people designed. Simpler, shared rules would help patients more than another layer of automation.</p>\n<h2 id=\"b2s6\"><span class=\"n\">06</span>What patients and small practices can do now</h2>\n<p>For patients, ask for an itemised bill and ask what changed after any review. Request the reason for each code you do not understand, in writing.</p>\n<p>For small practices, clean records matter more than clever tools. Billing AI, on either side, is only as fair as the data it reads.</p>\n<section class=\"checklist\" id=\"b2checklist\"><div class=\"top-c\"><div class=\"lbl\">Before you pay a bill</div><h3>The billing defence checklist</h3></div><ol><li><div>Ask for an itemised bill before paying.</div></li><li><div>Ask in writing what changed after any review.</div></li><li><div>Request the reason behind every code you do not understand.</div></li><li><div>Keep copies of every bill, letter and appeal.</div></li></ol></section>\n<section class=\"faq\" id=\"b2faq\"><h2><span class=\"n\">FAQ</span>Medical bills and AI, answered</h2><h3>Do hospitals use AI for billing?</h3><p>Yes. Hospitals use software to find billable items and choose codes, and insurers use AI to review and deny claims.</p><h3>Can disputing a medical bill make it higher?</h3><p>Reports describe cases where a review found more charges. Ask for an itemised bill and a written reason for every change.</p><h3>Is AI making medical bills more expensive?</h3><p>Headlines this year report extra charges linked to AI billing, though the methods behind the figures are not public. Both sides are automating.</p></section>\n<section class=\"refs\" id=\"b2src\"><h2><span class=\"n\">SRC</span>Sources</h2><ol><li id=\"b2r1\"><span class=\"plat\">Hacker News</span><a href=\"https://news.ycombinator.com/item?id=49876581\" rel=\"noopener\" target=\"_blank\">Hospitals use AI to find more things to bill for. Insurers use AI to deny them.</a> · 28 Sep 2026</li><li id=\"b2r2\"><span class=\"plat\">Hacker News</span><a href=\"https://news.ycombinator.com/item?id=49868521\" rel=\"noopener\" target=\"_blank\">AI in hospital billing adds nearly $1B in extra costs</a> · 27 Sep 2026</li><li id=\"b2r3\"><span class=\"plat\">Hacker News</span><a href=\"https://news.ycombinator.com/item?id=49923118\" rel=\"noopener\" target=\"_blank\">BCBS blames AI as nearly $1B in questionable hospital charges appear</a> · 1 Oct 2026</li><li id=\"b2r4\"><span class=\"plat\">Hacker News</span><a href=\"https://news.ycombinator.com/item?id=50034272\" rel=\"noopener\" target=\"_blank\">Patient disputed $85,000 hospital bill, then an AI sweep added nearly $20k</a> · 10 Oct 2026</li></ol><p style=\"font-size:14px;color:var(--text-3)\">Posts from X and Reddit appear above as the platforms' own embeds and are not listed as references.</p>\n<div class=\"method\"><b>How this post was made.</b> Drafted by Claude Code from public posts the Model Information Board collected for its Healthcare &amp; Life Sciences page, in its own words. Opinions are marked as ours. A person reviews every post before it is published.</div></section>",
+ "embeds": [
+  {
+   "platform": "x",
+   "url": "https://x.com/jakemintz/status/2118761383664009652",
+   "caption": "An X post on AI breaking the old balance between hospital billing and insurer payments."
+  },
+  {
+   "platform": "x",
+   "url": "https://x.com/rajatrawat218/status/2121327770924191933",
+   "caption": "An X post launching a start-up whose AI agents investigate denied claims and prepare appeals for healthcare providers."
+  },
+  {
+   "platform": "x",
+   "url": "https://x.com/chrissyfarr/status/2123134747547255044",
+   "caption": "An X post on a podcast about medical billing, why providers wait to be paid and why AI agents fail on incomplete data."
+  },
+  {
+   "platform": "x",
+   "url": "https://x.com/KingLou/status/2126328422335135765",
+   "caption": "An X post arguing that standard healthcare contracts would remove the need for many AI prior-authorisation start-ups."
+  }
+ ],
+ "references": 4,
+ "related": [
+  "clinic-front-desk-ai-agents",
+  "ai-medication-safety-guide",
+  "hospital-operations-ai-robots"
+ ]
+}

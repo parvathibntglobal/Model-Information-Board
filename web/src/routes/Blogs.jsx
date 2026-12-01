@@ -11,6 +11,7 @@ import { blogIndex, blogPost } from '../seo/pages'
 import Directory from '../blogs/Directory'
 import Guides from '../blogs/Guides'
 import GuideFacts from '../blogs/GuideFacts'
+import IndustryBlogs from './IndustryBlogs'
 import { isMigrationGuide } from '../blogs/guideKinds'
 import '../styles/guides.css'
 import '../styles/blog-live.css'
@@ -52,6 +53,9 @@ export default function Blogs() {
   if (rest === 'directory') return <Directory />
   // GUIDES (2026-10-30): the hub of migration guides, developer guides and tutorials.
   if (rest === 'guides') return <Guides />
+  // AI IN INDUSTRIES (2026-12-01, PROPOSED): stories about AI in one industry each
+  // (routes/IndustryBlogs.jsx), the hub, an industry and a story.
+  if (rest === 'ai-in-industries' || rest.startsWith('ai-in-industries/')) return <IndustryBlogs rest={rest} />
   return <BlogPosts rest={rest} />
 }
 

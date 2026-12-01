@@ -2430,6 +2430,27 @@ CREATE TABLE IF NOT EXISTS news_report (
 CREATE INDEX IF NOT EXISTS news_report_date_idx ON news_report (report_date DESC, created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS news_report_approved_slug_uq ON news_report (slug) WHERE status = 'approved';
 
+-- AI in industries blogs (2026-12-01, PROPOSED with feat/industry-blogs;
+-- migrations/20261201T1000_industry_blog_post.sql). One story per row, one
+-- industry per story; stored `pending` by scripts/industry_blogs.py ingest, and
+-- shown under Blogs -> AI in industries only once a person approves it in Admin.
+-- Writer and reader: judge/industry_blogs.py.
+CREATE TABLE IF NOT EXISTS industry_blog_post (
+  slug           text PRIMARY KEY,
+  domain         text NOT NULL,
+  status         text NOT NULL,
+  doc            jsonb NOT NULL,
+  writer         text NOT NULL,
+  stored_at      timestamptz NOT NULL DEFAULT now(),
+  decided_by     text,
+  decided_at     timestamptz,
+  decision_note  text,
+  CONSTRAINT industry_blog_post_status_ck CHECK (status IN ('pending', 'approved', 'rejected')),
+  CONSTRAINT industry_blog_post_decided_ck CHECK ((status IN ('approved', 'rejected')) = (decided_at IS NOT NULL))
+);
+
+CREATE INDEX IF NOT EXISTS industry_blog_post_domain_idx ON industry_blog_post (domain, status);
+
 -- The analysis pictures (2026-11-30, PROPOSED; migrations/20261130T1600_report_pictures.sql).
 -- Writer and reader: judge/news_report_pictures.py (generate, served, for_admin).
 CREATE TABLE IF NOT EXISTS news_report_picture (

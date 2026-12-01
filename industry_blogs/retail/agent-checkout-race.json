@@ -1,0 +1,82 @@
+{
+ "domain": "retail",
+ "slug": "agent-checkout-race",
+ "position": 9,
+ "kind": "Analysis",
+ "style": "boxed",
+ "mark": "",
+ "hook": "Shopping agents can pay now. Most stores are not ready.",
+ "title": "Agents came to shop with a credit card.",
+ "accent": "Many of the biggest stores turned them away.",
+ "dek": "A Black Friday test, a reported strategy memo, payment credentials for agents and some sobering numbers on who is letting AI shoppers in.",
+ "read_minutes": 7,
+ "written_on": "2026-11-30",
+ "cover": {
+  "svg": "<svg viewBox=\"0 0 1200 560\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" aria-label=\"A robot holding a payment card between a red padlocked login door and a green open guest-checkout door with a welcome mat.\"><defs><linearGradient id=\"bg9c\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#1B2152\"/><stop offset=\"1\" stop-color=\"#2D1B4E\"/></linearGradient><radialGradient id=\"gl9c\" cx=\".5\" cy=\".5\" r=\".5\"><stop offset=\"0\" stop-color=\"#FFFFFF\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#FFFFFF\" stop-opacity=\"0\"/></radialGradient><filter id=\"sh9c\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"160%\"><feDropShadow dx=\"0\" dy=\"14\" stdDeviation=\"14\" flood-color=\"#000\" flood-opacity=\".28\"/></filter><filter id=\"gr9c\" x=\"0\" y=\"0\" width=\"100%\" height=\"100%\"><feTurbulence type=\"fractalNoise\" baseFrequency=\".9\" numOctaves=\"2\" stitchTiles=\"stitch\"/><feColorMatrix type=\"saturate\" values=\"0\"/><feComponentTransfer><feFuncA type=\"table\" tableValues=\"0 .07\"/></feComponentTransfer></filter><linearGradient id=\"w9c\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\"/><stop offset=\"1\" stop-color=\"#E9EEF5\"/></linearGradient></defs><rect width=\"1200\" height=\"560\" fill=\"url(#bg9c)\"/><g filter=\"url(#sh9c)\"><rect x=\"150\" y=\"110\" width=\"270\" height=\"400\" rx=\"16\" fill=\"#3A1B2E\"/><rect x=\"175\" y=\"135\" width=\"220\" height=\"375\" rx=\"8\" fill=\"#B5304B\"/><rect x=\"250\" y=\"290\" width=\"70\" height=\"60\" rx=\"10\" fill=\"#FFD166\"/><path d=\"M262 290 v-22 a23 23 0 0 1 46 0 v22\" fill=\"none\" stroke=\"#FFD166\" stroke-width=\"10\"/><circle cx=\"285\" cy=\"318\" r=\"7\" fill=\"#3A1B2E\"/></g><text x=\"285\" y=\"90\" font-family=\"Inter,sans-serif\" font-size=\"30\" font-weight=\"900\" fill=\"#FFB3C1\" text-anchor=\"middle\">LOGIN WALL</text><path d=\"M820 510 L640 560 H1180 L1000 510Z\" fill=\"#FFE8A3\" opacity=\".45\"/><g filter=\"url(#sh9c)\"><rect x=\"780\" y=\"110\" width=\"270\" height=\"400\" rx=\"16\" fill=\"#103B33\"/><rect x=\"805\" y=\"135\" width=\"220\" height=\"375\" fill=\"#FFF3C4\"/><path d=\"M805 135 L940 175 V540 L805 510Z\" fill=\"#22C38E\"/><circle cx=\"915\" cy=\"340\" r=\"8\" fill=\"#103B33\"/></g><text x=\"915\" y=\"90\" font-family=\"Inter,sans-serif\" font-size=\"30\" font-weight=\"900\" fill=\"#A7F3D0\" text-anchor=\"middle\">GUEST CHECKOUT</text><path d=\"M760 520 h330 l-26 -20 h-280z\" fill=\"#C2410C\"/><text x=\"925\" y=\"516\" font-family=\"Inter,sans-serif\" font-size=\"16\" font-weight=\"900\" fill=\"#FFE8A3\" text-anchor=\"middle\">WELCOME</text><g transform=\"translate(600 330) scale(0.95)\" filter=\"url(#sh9c)\"><rect x=\"-46\" y=\"40\" width=\"92\" height=\"74\" rx=\"24\" fill=\"#F4F6FA\"/><rect x=\"-30\" y=\"58\" width=\"60\" height=\"30\" rx=\"12\" fill=\"#DDE3EC\"/><rect x=\"-58\" y=\"-40\" width=\"116\" height=\"88\" rx=\"34\" fill=\"#F4F6FA\"/><rect x=\"-42\" y=\"-22\" width=\"84\" height=\"46\" rx=\"20\" fill=\"#1B2030\"/><circle cx=\"-18\" cy=\"1\" r=\"8\" fill=\"#22D3A6\"/><circle cx=\"18\" cy=\"1\" r=\"8\" fill=\"#22D3A6\"/><rect x=\"-4\" y=\"-66\" width=\"8\" height=\"28\" rx=\"4\" fill=\"#F4F6FA\"/><circle cx=\"0\" cy=\"-70\" r=\"10\" fill=\"#22D3A6\"/></g><g filter=\"url(#sh9c)\" transform=\"rotate(-12 680 400)\"><rect x=\"640\" y=\"380\" width=\"110\" height=\"70\" rx=\"10\" fill=\"#4F6BFF\"/><rect x=\"640\" y=\"398\" width=\"110\" height=\"14\" fill=\"#1B2030\"/><rect x=\"654\" y=\"424\" width=\"34\" height=\"14\" rx=\"3\" fill=\"#FFD166\"/></g><path transform=\"translate(600 120) scale(0.7)\" d=\"M0 -20 Q3 -3 20 0 Q3 3 0 20 Q-3 3 -20 0 Q-3 -3 0 -20Z\" fill=\"#fff\"/><path transform=\"translate(1120 200) scale(0.5)\" d=\"M0 -20 Q3 -3 20 0 Q3 3 0 20 Q-3 3 -20 0 Q-3 -3 0 -20Z\" fill=\"#A7F3D0\"/><rect width=\"1200\" height=\"560\" filter=\"url(#gr9c)\"/></svg>",
+  "alt": "A robot holding a payment card between a red padlocked login door and a green open guest-checkout door with a welcome mat.",
+  "caption": "Illustration: Model Information Board."
+ },
+ "toc": [
+  {
+   "id": "b9s1",
+   "label": "A Black Friday test found many doors shut"
+  },
+  {
+   "id": "b9s2",
+   "label": "The biggest marketplace wants the product data"
+  },
+  {
+   "id": "b9s3",
+   "label": "Agents are getting their own payment credentials"
+  },
+  {
+   "id": "b9s4",
+   "label": "The numbers are small, and that may not matter"
+  },
+  {
+   "id": "b9s5",
+   "label": "What smaller sellers should do now"
+  },
+  {
+   "id": "b9checklist",
+   "label": "Checklist"
+  },
+  {
+   "id": "b9faq",
+   "label": "FAQ"
+  },
+  {
+   "id": "b9src",
+   "label": "Sources"
+  }
+ ],
+ "body_html": "<p class=\"lede\">Shopping agents can now find a product, build a cart and pay. Whether they are allowed to is another matter. This month showed big stores split three ways: blocking agents, half-welcoming them, or building their own. Here is what happened, and what it means for smaller sellers.</p>\n<div class=\"takeaways\"><div class=\"lbl\">The state of play</div><ul><li><b>Many big stores still block agents</b> or stop them at a login page.</li><li><b>Owning product data is the prize</b> in the biggest marketplace's strategy.</li><li><b>Card networks are giving agents their own credentials</b>, so sellers can tell software placed an order.</li><li><b>Usage is still small,</b> but the important shift may be who chooses the brand.</li></ul></div>\n<h2 id=\"b9s1\"><span class=\"n\">01</span>A Black Friday test found many doors shut</h2>\n<p>One team gave two shopping agents a card on Black Friday morning and asked them to buy something cheap from a dozen large US retailers. The agents completed purchases at fewer than half of them.</p>\n<figure class=\"ib-embed\" data-embed=\"0\"></figure>\n<p>Some stores blocked the agents before they could find a product. One let them build a cart, then stopped them at a login. Several worked from start to finish. The post's point is worth repeating: much of the blocking is a bot wall that cannot tell a customer's agent from a scraper.</p>\n<h2 id=\"b9s2\"><span class=\"n\">02</span>The biggest marketplace wants the product data</h2>\n<p>Why would a giant block agents? A reported internal memo, summarised on X, explains it. The company blocks outside agents while building a search engine for every product, even ones it does not sell.</p>\n<figure class=\"ib-embed\" data-embed=\"1\"></figure>\n<p>Its reported thinking fits in one sentence: control the product data and you control the agents. For smaller sellers, the takeaway is that your own clean product data is an asset, wherever agents end up.</p>\n<div class=\"fig\"><div class=\"box\"><svg aria-label=\"Smaller sellers can choose the open door today\" role=\"img\" viewBox=\"0 0 1000 300\" xmlns=\"http://www.w3.org/2000/svg\"><rect fill=\"#14161A\" height=\"300\" width=\"1000\"></rect><g font-family=\"Inter,sans-serif\"><rect fill=\"#37201A\" height=\"200\" rx=\"16\" stroke=\"#F08A6E\" width=\"440\" x=\"40\" y=\"36\"></rect><text fill=\"#F08A6E\" font-size=\"13\" font-weight=\"700\" letter-spacing=\"2\" x=\"64\" y=\"74\">LOCKING THE DOOR</text><g fill=\"#fff\" font-size=\"15\"><text x=\"64\" y=\"112\">✗  Block outside agents entirely</text><text x=\"64\" y=\"144\">✗  Bot walls that catch real agents</text><text x=\"64\" y=\"176\">✗  Login walls at checkout</text><text x=\"64\" y=\"208\">✗  Keep product data to themselves</text></g><rect fill=\"#16352A\" height=\"200\" rx=\"16\" stroke=\"#6EE7A8\" width=\"440\" x=\"520\" y=\"36\"></rect><text fill=\"#6EE7A8\" font-size=\"13\" font-weight=\"700\" letter-spacing=\"2\" x=\"544\" y=\"74\">OPENING A DOOR</text><g fill=\"#fff\" font-size=\"15\"><text x=\"544\" y=\"112\">✓  Agent-friendly checkout</text><text x=\"544\" y=\"144\">✓  Connectors for agents with approval</text><text x=\"544\" y=\"176\">✓  Agent payment credentials</text><text x=\"544\" y=\"208\">✓  Open, clean product data</text></g><rect fill=\"#6EE7A8\" height=\"34\" rx=\"17\" width=\"500\" x=\"250\" y=\"250\"></rect><text fill=\"#0C0C0E\" font-size=\"14\" font-weight=\"700\" text-anchor=\"middle\" x=\"500\" y=\"272\">Smaller sellers can choose the open door today</text></g></svg></div><figcaption>How stores are responding to shopping agents. Illustration: Model Information Board.</figcaption></div>\n<h2 id=\"b9s3\"><span class=\"n\">03</span>Agents are getting their own payment credentials</h2>\n<p>Payments are moving too. An X poster described a business agent that bought office supplies. It paid with a credential issued to the agent itself, from a card network's list of recognised agents. It did not borrow an employee's card.</p>\n<figure class=\"ib-embed\" data-embed=\"2\"></figure>\n<p>That changes what a seller sees. An order can arrive marked as placed by software. The post argued that the next contest is over who keeps the list of approved agents. We think sellers should start asking their payment provider how agent orders will be flagged.</p>\n<div class=\"tool-cta\"><div><h3>Choosing AI for your store?</h3><p>Describe the job and see which AI models engineers report working for it, then estimate the cost.</p></div><a href=\"/best-ai-model\">Try the model picker →</a></div>\n<h2 id=\"b9s4\"><span class=\"n\">04</span>The numbers are small, and that may not matter</h2>\n<p>Is this all hype? An X poster walked through recent figures showing agent orders are still a tiny share of activity at large delivery apps. Then they argued the opposite conclusion, comparing agents to barcodes.</p>\n<figure class=\"ib-embed\" data-embed=\"3\"></figure>\n<p>Barcodes were sold as faster checkout and ended up changing what stores could stock. The post's view is that agents will matter most where they pick the brand, not where they speed up payment. We find that persuasive.</p>\n<h2 id=\"b9s5\"><span class=\"n\">05</span>What smaller sellers should do now</h2>\n<p>You cannot control the giants. You can make sure your own store is easy to buy from. Check that your bot protection does not block legitimate shopping agents, offer guest checkout, and keep product data complete.</p>\n<p>Then ask your payment provider about agent orders. When agents become a real channel, the stores that already let them in will have a head start.</p>\n<section class=\"checklist\" id=\"b9checklist\"><div class=\"top-c\"><div class=\"lbl\">This week</div><h3>The agent-access checklist</h3></div><ol><li><div>Test your store with a shopping agent from start to checkout.</div></li><li><div>Check that bot protection allows legitimate agents.</div></li><li><div>Offer guest checkout.</div></li><li><div>Ask your payment provider how agent orders will be identified.</div></li></ol></section>\n<section class=\"faq\" id=\"b9faq\"><h2><span class=\"n\">FAQ</span>What stores ask about agent checkout</h2><h3>Can AI agents buy from any online store?</h3><p>No. Some large stores block agents or stop them at a login. Others let agents complete checkout, sometimes through dedicated connectors.</p><h3>How will stores know an order came from an AI agent?</h3><p>Card networks are starting to issue credentials to registered agents, so an order can be identified as placed by software.</p><h3>Are many people shopping with AI agents yet?</h3><p>Agent orders are still a small share at large services, but adoption is growing, and agents may soon influence which brands get picked.</p></section>\n<section class=\"refs\" id=\"b9src\"><h2><span class=\"n\">SRC</span>Sources</h2><p style=\"font-size:15px;color:var(--text-2)\">This post draws on public posts the board collected from X and Reddit. Under the board's rules they appear above only as the platforms' own embeds, so there is no numbered reference list. Each embed links to the original post.</p>\n<div class=\"method\"><b>How this post was made.</b> Drafted by Claude Code from public posts the Model Information Board collected for its Retail &amp; E-commerce page, in its own words. Opinions are marked as ours. A person reviews every post before it is published.</div></section>",
+ "embeds": [
+  {
+   "platform": "x",
+   "url": "https://x.com/mbermawy/status/2126477221942775817",
+   "caption": "An X post reporting a Black Friday test in which two shopping agents tried to buy from a dozen major US retailers."
+  },
+  {
+   "platform": "x",
+   "url": "https://x.com/bearlyai/status/2124531199184097679",
+   "caption": "An X post summarising a reported Amazon memo on agentic shopping strategy and a planned product graph."
+  },
+  {
+   "platform": "x",
+   "url": "https://x.com/chriscouch/status/2125621696400920881",
+   "caption": "An X post on an AI agent paying with its own card-network credential, and why seller-side identity matters."
+  },
+  {
+   "platform": "x",
+   "url": "https://x.com/ttagrin/status/2125614645910143487",
+   "caption": "An X post arguing that small agent order numbers miss the real shift: agents choosing the brand."
+  }
+ ],
+ "references": 0,
+ "related": [
+  "agent-ready-store",
+  "ai-pricing-deals",
+  "zero-person-store"
+ ]
+}

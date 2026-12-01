@@ -504,6 +504,50 @@ export function aiUpdates() {
   }
 }
 
+/**
+ * AI IN INDUSTRIES BLOGS (2026-12-01, PROPOSED): the hub, one industry's
+ * stories, one story. NOINDEX FOR NOW: the stories are the first hand-written
+ * ones and the pages are not in the sitemap or contract/indexing.yaml yet;
+ * opening them to search is the team's call, made there.
+ */
+export function industryBlogsHub() {
+  return {
+    title: fullTitle('AI in industries: stories'),
+    description: 'Stories on how AI is changing work in each industry, written from what people in it report.',
+    canonical: '/blogs/ai-in-industries',
+    noindex: true,
+  }
+}
+
+export function industryBlogsDomain(domain) {
+  const name = domain?.name || 'Industry'
+  const path = `/blogs/ai-in-industries/${encodeURIComponent(domain?.key || '')}`
+  return {
+    title: fullTitle(`AI ${name} Industry: stories`),
+    description: `Stories on how AI is changing ${name}, written from what people in the industry report.`,
+    canonical: path,
+    breadcrumbs: [{ name: 'Blogs', path: '/blogs' }, { name: 'AI in industries', path: '/blogs/ai-in-industries' }, { name, path }],
+    noindex: true,
+  }
+}
+
+export function industryBlogStory(post, domain) {
+  if (!post) return industryBlogsDomain(domain)
+  const path = `/blogs/ai-in-industries/${encodeURIComponent(post.domain)}/${encodeURIComponent(post.slug)}`
+  return {
+    title: fullTitle(`${post.title} ${post.accent}`.trim()),
+    description: clip(post.dek),
+    canonical: path,
+    breadcrumbs: [
+      { name: 'Blogs', path: '/blogs' },
+      { name: 'AI in industries', path: '/blogs/ai-in-industries' },
+      { name: domain?.name || post.domain, path: `/blogs/ai-in-industries/${encodeURIComponent(post.domain)}` },
+      { name: squash(post.title), path },
+    ],
+    noindex: true,
+  }
+}
+
 export function blogIndex() {
   return {
     title: fullTitle('Notes on AI models'),

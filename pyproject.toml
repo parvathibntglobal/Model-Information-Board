@@ -22,6 +22,9 @@ dependencies = [
   # is the optional `benchmarks-browser` extra below.
   "beautifulsoup4>=4.12",
   "lxml>=5.0",
+  # AI in industries blogs (judge/industry_blogs.py, #705): a story body must be
+  # exactly what this HTML allowlist keeps before it is stored.
+  "nh3>=0.3.8",
 
   # PINNED TO A MAJOR. Extraction output is load-bearing for quote
   # verification and offset stability: `thread_context.offset_map` maps

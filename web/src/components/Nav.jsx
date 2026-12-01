@@ -16,6 +16,8 @@ const LINKS = [
   { to: '/blogs', label: 'Blogs', items: [
     { to: '/blogs', label: 'Blog posts' },
     { to: '/blogs/guides', label: 'Guides' },
+    // 2026-12-01 (PROPOSED): stories about AI in one industry each.
+    { to: '/blogs/ai-in-industries', label: 'AI in industries' },
     { to: '/glossary', label: 'AI glossary' },
   ] },
   // NEWS, A HOVER MENU (2026-11-29, anooj, feat/data-representation): the

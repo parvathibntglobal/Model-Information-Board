@@ -801,6 +801,19 @@ export const newsReport = (slug) => request(`/news-reports/${encodeURIComponent(
 export const adminNewsReports = () => request('/admin/news-reports')
 export const decideNewsReport = (id, decision, by, note) =>
   request(`/admin/news-reports/${encodeURIComponent(id)}/decide`, { method: 'POST', body: { decision, by, note } })
+// AI IN INDUSTRIES BLOGS (2026-12-01, PROPOSED; judge/industry_blogs.py): every
+// industry with its approved stories' count, one industry's stories as cards,
+// one story. Public: approved stories only.
+const ib = (s) => encodeURIComponent(s)
+export const industryBlogs = () => request('/industry-blogs')
+export const industryBlogDomain = (key) => request(`/industry-blogs/${ib(key)}`)
+export const industryBlogStory = (key, slug) => request(`/industry-blogs/${ib(key)}/${ib(slug)}`)
+// Admin -> AI in industries blogs: every stored story with its state, a story in
+// any state for the preview, and the decision (approve / reject / move_back).
+export const adminIndustryBlogs = () => request('/admin/industry-blogs')
+export const adminIndustryBlogStory = (key, slug) => request(`/admin/industry-blogs/${ib(key)}/${ib(slug)}`)
+export const decideIndustryBlog = (slug, decision, by, note) =>
+  request(`/admin/industry-blogs/${ib(slug)}/decide`, { method: 'POST', body: { decision, by, note } })
 // A generated analysis picture: the public address (served only once its
 // report is approved), and a draft's picture with the sign-in token for Admin.
 export const newsReportPictureUrl = (id) => `${BASE}/news-report-pictures/${encodeURIComponent(id)}`
