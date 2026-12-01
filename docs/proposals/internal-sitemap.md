@@ -117,9 +117,9 @@ every read, and one returns a different value.
 - **A defect at the source:** three metric sections in `/reports` (`livemath`,
   `pass-at-k`, `terminal-bench-4-0`) came back under a different name on
   different reads, e.g. "Token volume" and "Accuracy". No job or capability did.
-  Until `judge/reports.py` picks one name the same way every time, a metric
-  section's `name` is left out of the hash; with it left out, four reads gave
-  one fingerprint.
+  Until `judge/reports.py` picks one name the same way every time (issue
+  #707), a metric section's `name` is left out of the hash; with it left out,
+  four reads gave one fingerprint. The workaround is removed when #707 is fixed.
 
 ## Known weaknesses
 

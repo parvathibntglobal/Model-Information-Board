@@ -302,7 +302,7 @@ def _without_metric_names(reports: Any) -> Any:
     and as "Accuracy"; `pass-at-k`, `terminal-bench-4-0` likewise), so every
     page reading /reports would read as "updated" every time. Job and capability
     names were stable. A defect at the source (judge/reports.py picks one of
-    several names), raised on #706; remove this when it is fixed there."""
+    several names): issue #707. Remove this when #707 is fixed."""
     if not isinstance(reports, dict) or not isinstance(reports.get("axes"), list):
         return reports
     return {**reports, "axes": [
