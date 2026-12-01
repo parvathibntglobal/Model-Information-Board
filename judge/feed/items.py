@@ -95,6 +95,8 @@ PLATFORMS = {
 
 SECTIONS = ("best_for", "capability", "metric")
 POLARITIES = ("positive", "negative", "neutral")
+#: `written`: the reports with a current paraphrase, or the rest.
+WRITTEN = ("only", "rest")
 
 
 class UnknownModel(LookupError):
@@ -451,6 +453,7 @@ def feed(
     slug: str | None = None,
     category: str | None = None,
     polarity: str | None = None,
+    written: str | None = None,
     page: int = 1,
     per_page: int,
     prompt_version: str,
@@ -470,6 +473,8 @@ def feed(
         raise ValueError("a slug needs its section")
     if polarity is not None and polarity not in POLARITIES:
         raise ValueError(f"polarity must be one of {', '.join(POLARITIES)}")
+    if written is not None and written not in WRITTEN:
+        raise ValueError(f"written must be one of {', '.join(WRITTEN)}")
     if page < 1:
         raise ValueError("page starts at 1")
 
@@ -483,7 +488,20 @@ def feed(
     reports = by_report(narrowed)
     counts = _counts(reports)
 
-    matching = {d: es for d, es in reports.items() if _matches(polarity, report_polarity(es))}
+    # A PARAPHRASE IS CURRENT ONLY FOR THE EXCERPTS IT WAS WRITTEN FROM. It
+    # describes the whole report (every entry of the document about this
+    # model), not the narrowed slice, so its digest is over the full set.
+    full = by_report(model_entries(conn, model)) if (section or category) else reports
+    written_ids = _written(conn, model, prompt_version,
+                           {d: full.get(d, es) for d, es in reports.items()})
+
+    by_polarity = {d: es for d, es in reports.items() if _matches(polarity, report_polarity(es))}
+    # WRITTEN UP FIRST (2026-12-01, anooj: "most of them not paraphrased and
+    # it is scattered"): `written="only"` lists the reports with a current
+    # paraphrase, `"rest"` the others. Neither hides anything: both counts
+    # come back below, so the page says how many are in the other list (rule 4).
+    matching = {d: es for d, es in by_polarity.items()
+                if written is None or (d in written_ids) == (written == "only")}
     # NEWEST POSTED FIRST. A report with no recorded date sorts last and says
     # so on the page rather than taking a date it does not have (rule 6).
     ordered = sorted(
@@ -498,10 +516,6 @@ def feed(
     shown = ordered[start : start + per_page]
     doc_ids = [d for d, _ in shown]
 
-    # A PARAPHRASE IS CURRENT ONLY FOR THE EXCERPTS IT WAS WRITTEN FROM. It
-    # describes the whole report (every entry of the document about this
-    # model), not the narrowed slice, so its digest is over the full set.
-    full = by_report(model_entries(conn, model)) if (section or category) else reports
     paraphrases = {}
     embeds = {}
     if doc_ids:
@@ -523,26 +537,20 @@ def feed(
 
     items = [_item(doc_id, es, full.get(doc_id, es), paraphrases, embeds) for doc_id, es in shown]
 
-    paraphrased = 0
-    if reports:
-        current_digests = {d: excerpts_digest(full.get(d, es)) for d, es in reports.items()}
-        stored = conn.execute(
-            "SELECT document_id, excerpts_digest FROM feed_paraphrase "
-            "WHERE model_version_id = %s AND prompt_version = %s AND document_id = ANY(%s)",
-            (model["key"], prompt_version, list(reports)),
-        ).fetchall()
-        paraphrased = sum(1 for d, digest in stored if current_digests.get(d) == digest)
-
     name = (category_name if category else
             next((e["name"] for e in narrowed if e["name"]), slug) if section else None)
     return {
         "model": model,
         "filter": {"section": section, "slug": slug, "category": category, "name": name,
-                   "polarity": polarity},
+                   "polarity": polarity, "written": written},
         "counts": counts,
         # RULE 4: how many of these reports have no current paraphrase, so a
         # thin page reads as "not written yet", never as "not reported".
-        "paraphrased": paraphrased,
+        "paraphrased": len(written_ids),
+        # The two lists the polarity filter leaves, each counted, so a page
+        # showing one says how many wait in the other.
+        "written": {"only": sum(1 for d in by_polarity if d in written_ids),
+                    "rest": sum(1 for d in by_polarity if d not in written_ids)},
         "matching": len(matching),
         "page": {
             "page": page,
@@ -550,4 +558,152 @@ def feed(
             "pages": max(1, -(-len(matching) // per_page)),
         },
         "items": items,
+    }
+
+
+def _written(conn, model: dict, prompt_version: str, reports: dict[str, list[dict]]) -> set[str]:
+    """The reports in `reports` whose stored paraphrase is current: written
+    for this prompt version from exactly the excerpts the report has now."""
+    if not reports:
+        return set()
+    current = {d: excerpts_digest(es) for d, es in reports.items()}
+    stored = conn.execute(
+        "SELECT document_id, excerpts_digest FROM feed_paraphrase "
+        "WHERE model_version_id = %s AND prompt_version = %s AND document_id = ANY(%s)",
+        (model["key"], prompt_version, list(reports)),
+    ).fetchall()
+    return {d for d, digest in stored if current.get(d) == digest}
+
+
+def _split(reports: dict[str, list[dict]]) -> dict[str, int]:
+    """Reports by polarity, the board's way: `both` counts in positive AND
+    negative, and is also given on its own so a reader can see the overlap."""
+    out = {"positive": 0, "negative": 0, "neutral": 0, "both": 0}
+    for es in reports.values():
+        pol = report_polarity(es)
+        if pol == "both":
+            out["both"] += 1
+            out["positive"] += 1
+            out["negative"] += 1
+        else:
+            out[pol] += 1
+    return out
+
+
+def overview(conn, model_id: str, *, prompt_version: str, weeks: int, topics: int) -> dict:
+    """ONE MODEL'S FEED AT A GLANCE (2026-12-01, anooj: a reader looking for
+    coding reports "will face difficulty to see the specific reports"; the feed
+    should be specific and trusted at a glance). Every figure is a count over
+    the SAME population the feed lists (`model_entries`), so each one opens
+    exactly the reports it counts:
+
+        categories   Compare's eight (contract/category_scores.yaml), filed and
+                     polarity-counted by the score's own functions, each with
+                     its reports, split, paraphrased count and its `topics`
+                     most-reported jobs and capabilities (section + slug, the
+                     feed's own narrowing). Reports filed under no category are
+                     counted as `unfiled`, never dropped (rule 4).
+        platforms    reports per source, with how many the feed shows as text
+                     and how many it lists without text (`feed_hides`).
+        weeks        reports per ISO week for the last `weeks` weeks, by the
+                     date posted; `earlier` reports (before those weeks) and
+                     `undated` ones are counted, not placed.
+        paraphrased  reports with a current paraphrase.
+
+    A report about several jobs counts once in each it touches, so category
+    and topic counts may sum past the total; the page says so.
+    """
+    from collections import Counter
+    from datetime import timedelta
+
+    from judge.category_scores import counted_polarity, filer
+    from judge.config import category_scores, slug_parents
+
+    model = resolve_model(conn, model_id)
+    require_seated(conn, model)
+    entries = model_entries(conn, model)
+    reports = by_report(entries)
+    written = _written(conn, model, prompt_version, reports)
+
+    cfg = category_scores()
+    file = filer(cfg, slug_parents())
+    filed: dict[str, list[dict]] = {c["key"]: [] for c in cfg["categories"]}
+    unfiled_docs: set[str] = set()
+    for e in entries:
+        key = file(e["section"], e["slug"], e.get("parent_proposed"))
+        if key in filed:
+            filed[key].append({**e, "polarity": counted_polarity(e["section"], e["polarity"], cfg)})
+        else:
+            unfiled_docs.add(e["document_id"])
+    filed_docs = {e["document_id"] for es in filed.values() for e in es}
+
+    categories = []
+    for c in cfg["categories"]:
+        cat_reports = by_report(filed[c["key"]])
+        by_topic: dict[tuple[str, str], list[dict]] = {}
+        for e in filed[c["key"]]:
+            by_topic.setdefault((e["section"], e["slug"]), []).append(e)
+        tops = sorted(
+            ((sec, slug, es) for (sec, slug), es in by_topic.items()),
+            key=lambda t: (-len({e["document_id"] for e in t[2]}), t[1]),
+        )[:topics]
+        categories.append({
+            "key": c["key"],
+            "name": c["name"],
+            "reports": len(cat_reports),
+            "split": _split(cat_reports),
+            "paraphrased": sum(1 for d in cat_reports if d in written),
+            "topics": [
+                {"section": sec, "slug": slug,
+                 "name": next((e["name"] for e in es if e["name"]), slug),
+                 "reports": len(by_report(es)), "split": _split(by_report(es))}
+                for sec, slug, es in tops
+            ],
+        })
+
+    platforms: Counter = Counter()
+    hidden: Counter = Counter()
+    for es in reports.values():
+        src = es[0]["source"]
+        platforms[src] += 1
+        if publication.feed_hides(src):
+            hidden[src] += 1
+
+    dated = [es[0]["posted_at"] for es in reports.values() if es[0]["posted_at"]]
+    newest = max(dated) if dated else None
+    week_counts: list[dict] = []
+    earlier = 0
+
+    def monday(at: datetime) -> datetime:
+        return (at - timedelta(days=at.weekday())).replace(hour=0, minute=0, second=0,
+                                                           microsecond=0)
+
+    if newest:
+        start = monday(newest)
+        starts = [start - timedelta(weeks=i) for i in range(weeks - 1, -1, -1)]
+        per = Counter(monday(at) for at in dated)
+        week_counts = [{"week": s.date().isoformat(), "reports": per.get(s, 0)} for s in starts]
+        # BEFORE THE WEEKS SHOWN (#704 review, point 2): counted, so the bars,
+        # these and `undated` add up to every report (rules 4 and 6).
+        earlier = sum(1 for at in dated if at < starts[0])
+
+    return {
+        "model": model,
+        "reports": len(reports),
+        "voices": len({e["author_id"] for e in entries if e["author_id"]}),
+        "split": _split(reports),
+        "paraphrased": len(written),
+        "categories": categories,
+        # Reports with no entry filed under any of the eight; never dropped.
+        "unfiled": len(unfiled_docs - filed_docs),
+        "platforms": [
+            {"source": s, "name": PLATFORMS.get(s, s or "source not recorded"),
+             "reports": n, "listed_without_text": hidden.get(s, 0)}
+            for s, n in platforms.most_common()
+        ],
+        "weeks": week_counts,
+        "earlier": earlier,
+        "first_posted": _iso(min(dated)) if dated else None,
+        "last_posted": _iso(newest),
+        "undated": len(reports) - len(dated),
     }

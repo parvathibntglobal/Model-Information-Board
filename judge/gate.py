@@ -132,7 +132,9 @@ PUBLIC_READ_PATHS = frozenset({
     # still need a token. /feed/models (2026-10-23) is the seated ids the
     # pages link into the feed for - model ids only. /feed/recent
     # (2026-11-30) is the same items across every seated model, newest first.
-    "/feed", "/feed/summary", "/feed/models", "/feed/recent",
+    # /feed/overview (2026-12-01) is one model's counts per category, topic,
+    # platform and week, over the same reports - counts and names only.
+    "/feed", "/feed/summary", "/feed/models", "/feed/recent", "/feed/overview",
     # 2026-10-23: the local VRAM tool (judge/local_models.py) - file sizes and
     # header fields measured from Hugging Face, prices from our own registry,
     # and contract constants. No quote or text from any source.

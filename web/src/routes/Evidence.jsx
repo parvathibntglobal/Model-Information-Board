@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { evidenceFeed, evidenceRecent, evidenceSummary, feedModels, modelCatalog } from '../api'
+import { evidenceFeed, evidenceOverview, evidenceRecent, evidenceSummary, feedModels, modelCatalog } from '../api'
 import { evidencePath, modelPagePath } from '../catalog/format'
 import { PolarityChip, Posted, Report, SourceLine } from '../evidence/parts'
+import { CategoryMap, Glance, TopicRow } from '../evidence/Overview'
 import { useHead } from '../seo/head'
 import { evidenceHead } from '../seo/pages'
 import '../styles/evidence.css'
+import '../styles/evidence-overview.css'
 import '../styles/models-pages.css'
 import { useFollowed } from '../follow/follow'
 
@@ -32,6 +34,9 @@ import { useFollowed } from '../follow/follow'
 const SECTION_LABEL = { best_for: 'Job', capability: 'Capability', metric: 'Metric' }
 const POLARITIES = ['positive', 'negative', 'neutral']
 const REFRESH_MS = 5 * 60 * 1000
+// How much the glance draws (GET /feed/overview asks for both; no default there).
+const OVERVIEW_WEEKS = 26
+const OVERVIEW_TOPICS = 12
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -154,33 +159,22 @@ function Picker() {
   )
 }
 
-/** "12 reports from 9 voices", the split in reports, and the entries. */
-function CountsLine({ counts }) {
-  const s = counts.reports_by_polarity
-  const e = counts.entries_by_polarity
-  return (
-    <p className="ev-counts">
-      <b>{plural(counts.reports, 'report')}</b> from <b>{plural(counts.voices, 'voice')}</b>
-      {' · '}{s.positive} positive, {s.negative} negative, {s.neutral} neutral
-      {s.both > 0 && ` (${s.both} said both, counted in each)`}
-      {' · '}<span title="An entry is one statement filed from a report; one report can hold several. Compare counts entries.">
-        {plural(counts.entries, 'entry', 'entries')}: {e.positive} positive, {e.negative} negative, {e.neutral} neutral
-      </span>
-    </p>
-  )
-}
-
-function Feed({ id, section, slug, category, polarity, setParam }) {
+/**
+ * THE LIST, WRITTEN UP FIRST (2026-12-01, anooj: "most of them not paraphrased
+ * and it is scattered"). The reports with a current paraphrase come first,
+ * newest first (`written=only`); when they run out, ONE line says how many are
+ * not written up yet and opens them below (`written=rest`). Nothing is hidden:
+ * both counts are on the page, and a count followed from Compare still finds
+ * every report it counted, here or one click further.
+ */
+function useList(id, filter, written) {
   const [state, setState] = useState({ head: null, items: [], page: 1, err: null, loading: true })
-  const [fresh, setFresh] = useState(null)
-  const filter = useMemo(() => ({ section, slug, category, polarity }), [section, slug, category, polarity])
   const known = useRef(new Set())
-
-  const load = useCallback(() => {
+  useEffect(() => {
     let alive = true
-    setState((s) => ({ ...s, loading: true, err: null }))
-    setFresh(null)
-    evidenceFeed(id, filter)
+    if (written == null) { setState({ head: null, items: [], page: 1, err: null, loading: false }); return undefined }
+    setState({ head: null, items: [], page: 1, err: null, loading: true })
+    evidenceFeed(id, { ...filter, written })
       .then((d) => {
         if (!alive) return
         known.current = new Set(d.items.map((x) => x.id))
@@ -188,29 +182,17 @@ function Feed({ id, section, slug, category, polarity, setParam }) {
       })
       .catch((e) => alive && setState({ head: null, items: [], page: 1, err: e.message || 'The feed could not be read.', loading: false }))
     return () => { alive = false }
-  }, [id, filter])
-  useEffect(load, [load])
-
-  // LIVE, WITHOUT MOVING THE LIST: ask page 1 again, and announce what is new.
-  useEffect(() => {
-    const check = () => {
-      evidenceFeed(id, filter)
-        .then((d) => {
-          const added = d.items.filter((x) => !known.current.has(x.id))
-          if (added.length) setFresh(d)
-        })
-        .catch(() => { /* a failed refresh leaves the list as it is; the next one tries again */ })
-    }
-    const timer = setInterval(check, REFRESH_MS)
-    const onFocus = () => check()
-    window.addEventListener('focus', onFocus)
-    return () => { clearInterval(timer); window.removeEventListener('focus', onFocus) }
-  }, [id, filter])
-
+  }, [id, filter, written])
+  // New reports go on top; every page already loaded stays (#704 review, point 5).
+  const prepend = (items) => setState((s) => {
+    const add = items.filter((x) => !known.current.has(x.id))
+    add.forEach((x) => known.current.add(x.id))
+    return { ...s, items: [...add, ...s.items] }
+  })
   const more = () => {
     const next = state.page + 1
     setState((s) => ({ ...s, loading: true }))
-    evidenceFeed(id, { ...filter, page: next })
+    evidenceFeed(id, { ...filter, written, page: next })
       .then((d) => setState((s) => {
         const add = d.items.filter((x) => !known.current.has(x.id))
         add.forEach((x) => known.current.add(x.id))
@@ -218,56 +200,128 @@ function Feed({ id, section, slug, category, polarity, setParam }) {
       }))
       .catch((e) => setState((s) => ({ ...s, loading: false, err: e.message || 'The next page could not be read.' })))
   }
+  return [state, more, prepend]
+}
 
-  const head = state.head
-  if (state.err && !head) return <p className="ev-dim">{state.err}</p>
+function Feed({ id, section, slug, category, polarity, setParam, scope }) {
+  const filter = useMemo(() => ({ section, slug, category, polarity }), [section, slug, category, polarity])
+  const [written, more, prepend] = useList(id, filter, 'only')
+  const [showRest, setShowRest] = useState(false)
+  useEffect(() => { setShowRest(false) }, [filter])
+  const [rest, moreRest] = useList(id, filter, showRest ? 'rest' : null)
+  const [fresh, setFresh] = useState([])
+
+  // LIVE, WITHOUT MOVING THE LIST: ask page 1 of EVERY report again - written
+  // up or not, since a new report is usually not written up yet (#704 review,
+  // point 5) - and announce what is new. "Show" puts the new ones on top and
+  // keeps every page already loaded.
+  const seenAll = useRef(null)
+  useEffect(() => {
+    let alive = true
+    seenAll.current = null
+    setFresh([])
+    evidenceFeed(id, filter)
+      .then((d) => { if (alive) seenAll.current = new Set(d.items.map((x) => x.id)) })
+      .catch(() => { /* no baseline: the next check sets one */ })
+    const check = () => {
+      evidenceFeed(id, filter)
+        .then((d) => {
+          if (!alive) return
+          if (!seenAll.current) { seenAll.current = new Set(d.items.map((x) => x.id)); return }
+          setFresh(d.items.filter((x) => !seenAll.current.has(x.id)))
+        })
+        .catch(() => { /* a failed refresh leaves the list as it is; the next one tries again */ })
+    }
+    const timer = setInterval(check, REFRESH_MS)
+    window.addEventListener('focus', check)
+    return () => { alive = false; clearInterval(timer); window.removeEventListener('focus', check) }
+  }, [id, filter])
+
+  const head = written.head
+  if (written.err && !head) return <p className="ev-dim">{written.err}</p>
   if (!head) return <div className="skel" style={{ height: 320 }} />
   const c = head.counts
-  const newCount = fresh ? fresh.items.filter((x) => !known.current.has(x.id)).length : 0
+  const w = head.written
+  const openTag = (t) => setParam({ section: t.section, slug: t.slug, category: null, polarity: null })
 
   return (
-    <section className="stack stack-2">
-      <div className="ev-polbar" role="group" aria-label="Show reports by reaction">
-        <button type="button" className={`chip${!polarity ? ' chip-on' : ''}`} onClick={() => setParam({ polarity: null })}>
-          All <span className="x">{c.reports}</span>
-        </button>
-        {POLARITIES.map((p) => (
-          <button key={p} type="button" className={`chip${polarity === p ? ' chip-on' : ''}`}
-                  aria-pressed={polarity === p} onClick={() => setParam({ polarity: polarity === p ? null : p })}>
-            {p[0].toUpperCase() + p.slice(1)} <span className="x">{c.reports_by_polarity[p]}</span>
+    <section className="ev-listwrap" aria-labelledby="ev-list-h">
+      <div className="ev-listhead">
+        <h2 id="ev-list-h" className="ev-h2">
+          {scope ? <>Reports on <span className="ev-scope">{scope}</span></> : 'Every report'}
+        </h2>
+        <div className="ev-seg-ctrl" role="group" aria-label="Show reports by how they read">
+          <button type="button" className={!polarity ? 'on' : ''} aria-pressed={!polarity} onClick={() => setParam({ polarity: null })}>
+            All <span className="tnum">{c.reports}</span>
           </button>
-        ))}
-      </div>
-
-      {newCount > 0 && (
-        <button type="button" className="ev-new" onClick={() => {
-          known.current = new Set(fresh.items.map((x) => x.id))
-          setState({ head: fresh, items: fresh.items, page: 1, err: null, loading: false })
-          setFresh(null)
-        }}>
-          {plural(newCount, 'new report')} - show
-        </button>
-      )}
-
-      {head.paraphrased < c.reports && (
-        <p className="ev-note">{head.paraphrased} of {plural(c.reports, 'report')} paraphrased so far. The rest are listed with their source.</p>
-      )}
-
-      {state.items.length ? (
-        <div className="ev-list">
-          {state.items.map((it) => <Report key={it.id} item={it} id={`r-${it.id}`} />)}
+          {POLARITIES.map((p) => (
+            <button key={p} type="button" className={polarity === p ? 'on' : ''} aria-pressed={polarity === p}
+                    onClick={() => setParam({ polarity: polarity === p ? null : p })}>
+              <i className={`ev-key ev-seg-${p === 'positive' ? 'pos' : p === 'negative' ? 'neg' : 'mid'}`} aria-hidden="true" />
+              {p[0].toUpperCase() + p.slice(1)} <span className="tnum">{c.reports_by_polarity[p]}</span>
+            </button>
+          ))}
         </div>
-      ) : <p className="ev-dim">No report matches this filter.</p>}
+      </div>
+      <p className="ev-listnote">
+        <b>{plural(w.only, 'report')}</b> written up in our words{polarity ? ` that took the ${polarity} side` : ''}, newest first
+        {w.rest > 0 && <> · {w.rest} not written up yet, listed after them</>}
+        {' · '}from {plural(c.voices, 'engineer')}
+        {/* ENTRIES, the unit Compare's head-to-head counts in, so a reader
+            who followed one of those numbers finds it here (#704 review,
+            point 3: the header that showed them was removed). */}
+        {' · '}<span title="An entry is one statement filed from a report; one report can hold several. Compare's head-to-head counts entries.">
+          {plural(c.entries, 'entry', 'entries')}: {c.entries_by_polarity.positive} positive, {c.entries_by_polarity.negative} negative, {c.entries_by_polarity.neutral} neutral
+        </span>
+      </p>
 
-      {state.err && <p className="ev-dim">{state.err}</p>}
-      {state.page < head.page.pages && (
-        <button type="button" className="btn btn-ghost" style={{ alignSelf: 'center' }} disabled={state.loading} onClick={more}>
-          {state.loading ? 'Loading…' : 'Load more'}
+      {fresh.length > 0 && (
+        <button type="button" className="ev-new" onClick={() => {
+          fresh.forEach((x) => seenAll.current?.add(x.id))
+          prepend(fresh)
+          setFresh([])
+        }}>
+          {plural(fresh.length, 'new report')} - show
         </button>
       )}
-      <p className="ev-note">
-        Showing {state.items.length} of {plural(head.matching, 'report')}{polarity ? ` that took the ${polarity} side` : ''}, newest first.
-      </p>
+
+      {written.items.length ? (
+        <div className="ev-list">
+          {written.items.map((it) => <Report key={it.id} item={it} id={`r-${it.id}`} onTag={openTag} />)}
+        </div>
+      ) : <p className="ev-dim">None of these is written up yet{w.rest ? '; they are listed below with their source.' : '.'}</p>}
+
+      {written.err && <p className="ev-dim">{written.err}</p>}
+      {written.page < head.page.pages && (
+        <button type="button" className="btn btn-ghost ev-more" disabled={written.loading} onClick={more}>
+          {written.loading ? 'Loading…' : `Show more · ${head.matching - written.items.length} left`}
+        </button>
+      )}
+
+      {w.rest > 0 && (written.page >= head.page.pages || !written.items.length) && (
+        !showRest ? (
+          <button type="button" className="ev-rest" onClick={() => setShowRest(true)}>
+            <b>{plural(w.rest, 'more report')}</b> not written up yet
+            <span>listed with their source, so every report this count includes is here</span>
+          </button>
+        ) : (
+          <div className="ev-reststack">
+            <h3 className="ev-h3">Not written up yet <span className="ev-dim tnum">{w.rest}</span></h3>
+            {rest.head ? (
+              <>
+                <div className="ev-list">
+                  {rest.items.map((it) => <Report key={it.id} item={it} id={`r-${it.id}`} onTag={openTag} />)}
+                </div>
+                {rest.page < rest.head.page.pages && (
+                  <button type="button" className="btn btn-ghost ev-more" disabled={rest.loading} onClick={moreRest}>
+                    {rest.loading ? 'Loading…' : `Show more · ${rest.head.matching - rest.items.length} left`}
+                  </button>
+                )}
+              </>
+            ) : rest.err ? <p className="ev-dim">{rest.err}</p> : <div className="skel" style={{ height: 160 }} />}
+          </div>
+        )
+      )}
     </section>
   )
 }
@@ -345,11 +399,15 @@ export default function Evidence() {
   // ONE OF COMPARE'S CATEGORY SCORES (coding, agents...), from a score row. Its
   // own filter: the API refuses it with a section, so a section wins nothing here.
   const category = sp.get('category') || null
+  // THE AREA A TOPIC WAS PICKED IN (2026-12-01): a topic narrows by its own
+  // section and slug, so the area travels separately, for the page to keep
+  // that area open around it.
+  const area = category || sp.get('area') || null
   const polarity = POLARITIES.includes(sp.get('polarity')) ? sp.get('polarity') : null
   const tab = sp.get('tab') === 'summary' ? 'summary' : 'feed'
 
-  // THE HEADING AND ITS COUNTS: the narrowed population WITHOUT the polarity
-  // filter, so the header keeps every side's number while the list shows one.
+  // THE HEADING AND ITS NAME FOR THE FILTER: the narrowed population WITHOUT
+  // the polarity filter. Also how a missing or unseated model is told apart.
   const [base, setBase] = useState(null)
   useEffect(() => {
     if (!id) return undefined
@@ -360,8 +418,20 @@ export default function Evidence() {
       .catch((e) => alive && setBase({ notFound: e.status === 404 && !(e.body && e.body.seated === false), err: e.message, model: { label: id, canonical: id } }))
     return () => { alive = false }
   }, [id, section, slug, category])
+  // THE GLANCE (judge/feed/items.py `overview`): counts by area, topic, platform and week.
+  const [o, setO] = useState(null)
+  useEffect(() => {
+    if (!id) return undefined
+    let alive = true
+    setO(null)
+    evidenceOverview(id, { weeks: OVERVIEW_WEEKS, topics: OVERVIEW_TOPICS })
+      .then((d) => alive && setO(d))
+      .catch(() => alive && setO({ err: true }))
+    return () => { alive = false }
+  }, [id])
   const model = base && !base.err ? base.model : null
   const filterName = base && !base.err ? base.filter.name : null
+  const areaRow = o && !o.err ? o.categories.find((c) => c.key === area) : null
 
   useHead(evidenceHead(model ? model.label : null, id || null))
 
@@ -373,6 +443,11 @@ export default function Evidence() {
     }
     setSp(next, { replace: false })
   }
+  const pickArea = (key) => setParam({ category: key, area: null, section: null, slug: null, polarity: null, tab: null })
+  const pickTopic = (key, t) => (t
+    ? setParam({ section: t.section, slug: t.slug, category: null, area: key, polarity: null, tab: null })
+    : pickArea(key))
+  const scope = section ? [areaRow?.name, filterName || slug].filter(Boolean).join(' › ') : category ? filterName || areaRow?.name : null
 
   return (
     <div className="mx">
@@ -385,10 +460,13 @@ export default function Evidence() {
           <h1 className="mx-name">
             {id ? (model ? model.label : base ? id : '…') : 'The reports behind every count'}
           </h1>
-          <span className="mx-mast-meta">our own words, checked in code · newest first · every report with its source</span>
+          <span className="mx-mast-meta">
+            {id ? 'what engineers reported, by area · in our words, checked in code · every report with its source'
+              : 'our own words, checked in code · newest first · every report with its source'}
+          </span>
           <p className="mx-lede">
             {id
-              ? 'Every report behind this model’s counts, in our own words, newest first, with its source below it.'
+              ? 'Every report behind this model’s counts. Pick an area to read what engineers said about it; each report is in our own words, with its source below it.'
               : 'The newest reports engineers wrote about every model on the board, each in our own words with its source - and every model’s own feed beside them.'}
             {id && model && <>{' '}<Link to={modelPagePath(model.canonical || id)}>Price, specs and counts for this model →</Link></>}
           </p>
@@ -408,36 +486,29 @@ export default function Evidence() {
         <>
           {base && base.err ? <p className="ev-dim">{base.notFound ? 'There is no model at this address.' : base.err}</p> : (
             <>
-              {base ? <CountsLine counts={base.counts} /> : <div className="skel" style={{ height: 22, maxWidth: 520 }} />}
-              {(section || category || polarity) && (
-                <div className="ev-filters" aria-label="Active filters">
-                  {section && (
-                    <button type="button" className="chip chip-on" onClick={() => setParam({ section: null, slug: null })}
-                            aria-label={`Remove the filter ${SECTION_LABEL[section] || section}: ${filterName || slug || ''}`}>
-                      {SECTION_LABEL[section] || section}{slug ? `: ${filterName || slug}` : ''} <span className="x">×</span>
-                    </button>
-                  )}
-                  {category && (
-                    <button type="button" className="chip chip-on" onClick={() => setParam({ category: null })}
-                            aria-label={`Remove the filter category: ${filterName || category}`}>
-                      Category: {filterName || category} <span className="x">×</span>
-                    </button>
-                  )}
-                  {polarity && (
-                    <button type="button" className="chip chip-on" onClick={() => setParam({ polarity: null })}
-                            aria-label={`Remove the filter ${polarity}`}>
-                      {polarity[0].toUpperCase() + polarity.slice(1)} <span className="x">×</span>
-                    </button>
-                  )}
-                </div>
-              )}
+              {o && !o.err ? <Glance o={o} /> : o ? null : <div className="skel" style={{ height: 150 }} />}
+              {o && !o.err && <CategoryMap o={o} category={area} onCategory={pickArea} onTopic={pickTopic} />}
+
               <nav className="ev-tabs" aria-label="Evidence">
-                <button type="button" className={tab === 'feed' ? 'on' : ''} onClick={() => setParam({ tab: null })}>Live feed</button>
+                <button type="button" className={tab === 'feed' ? 'on' : ''} onClick={() => setParam({ tab: null })}>Reports</button>
                 <button type="button" className={tab === 'summary' ? 'on' : ''} onClick={() => setParam({ tab: 'summary' })}>Summary</button>
               </nav>
-              {tab === 'feed'
-                ? <Feed id={id} section={section} slug={slug} category={category} polarity={polarity} setParam={setParam} />
-                : <Summary id={id} />}
+              {tab === 'feed' ? (
+                <>
+                  {areaRow && <TopicRow area={areaRow} section={section} slug={slug} onTopic={pickTopic} />}
+                  {(section || category) && (
+                    <div className="ev-filters" aria-label="Active filters">
+                      <button type="button" className="chip chip-on"
+                              onClick={() => setParam({ section: null, slug: null, category: null, area: null })}
+                              aria-label={`Show every report, not only ${scope || SECTION_LABEL[section] || ''}`}>
+                        {scope || `${SECTION_LABEL[section] || section}: ${slug}`} <span className="x">×</span>
+                      </button>
+                    </div>
+                  )}
+                  <Feed id={id} section={section} slug={slug} category={category} polarity={polarity}
+                        setParam={setParam} scope={scope} />
+                </>
+              ) : <Summary id={id} />}
               <p className="ev-note">
                 Each report is paraphrased by a language model from the excerpts we verified, and checked in code for
                 copied wording and added numbers. Open the source to read it in full. Positive, negative and neutral

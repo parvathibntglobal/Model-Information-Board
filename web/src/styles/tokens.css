@@ -93,6 +93,11 @@
      pass on all pairs (a chart with three series in any arrangement). */
   --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
   --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef;
+  /* POLARITY AS A DIVERGING PAIR (2026-12-01, the evidence feed): blue for
+     positive, red for negative, a gray neutral midpoint - the dataviz
+     reference pair, validated: the two poles pass every check in both themes
+     (CVD dE 24+). Never colour alone: every mark carries its word or count. */
+  --div-pos: #338ced; --div-neg: #e5534b; --div-mid: #9a9a9a;
   color-scheme: dark;
 }
 
@@ -149,6 +154,7 @@
      chart on the Models pages does. */
   --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
   --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2;
+  --div-pos: #257de0; --div-neg: #d9473f; --div-mid: #b8b8b8;
 
   color-scheme: light;
 }

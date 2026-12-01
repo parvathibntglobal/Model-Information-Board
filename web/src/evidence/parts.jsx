@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { loadEmbeds } from '../board/embeds'
 import { currentTheme } from '../theme'
+// The report card's polarity edge and marker (2026-12-01) travel with the card.
+import '../styles/evidence-overview.css'
 
 /**
  * THE EVIDENCE FEED'S PARTS (2026-10-21, PROPOSED): when a report was posted,
@@ -43,18 +45,20 @@ export function Posted({ at }) {
   return <time className="ev-when" dateTime={at} title={`Posted ${exact(at)}`}>{relTime(at)}</time>
 }
 
-// THE WORD, NOT JUST THE COLOUR: red/green is the pair most readers lose.
-// `both` is a report that said it worked and that it failed: "mixed".
+// THE WORD AND A SHAPE, NOT JUST THE COLOUR (2026-12-01): the diverging pair
+// (--div-pos blue, --div-neg red, --div-mid gray), not the green/red that
+// red-green colour-blind readers lose; the shape (up, down, both, level)
+// carries the side again. `both` said it worked and that it failed: "mixed".
 const POL = {
-  positive: ['positive', 'pass'],
-  negative: ['negative', 'fail'],
-  both: ['mixed', 'warn'],
-  neutral: ['neutral', 'mute'],
+  positive: ['positive', '▲'],
+  negative: ['negative', '▼'],
+  both: ['mixed', '◆'],
+  neutral: ['neutral', '●'],
 }
 
 export function PolarityChip({ polarity }) {
-  const [word, tone] = POL[polarity] || ['unlabelled', 'mute']
-  return <span className={`badge badge-${tone}`}>{word}</span>
+  const [word, mark] = POL[polarity] || ['unlabelled', '○']
+  return <span className={`ev-polw ev-polw-${POL[polarity] ? polarity : 'none'}`}><span aria-hidden="true">{mark}</span>{word}</span>
 }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -112,7 +116,7 @@ export function SourceLine({ source }) {
   if (source.kind === 'link') {
     return (
       <div className="ev-source">
-        <a href={source.url} target="_blank" rel="noopener noreferrer">{source.platform} ↗</a>
+        <a href={source.url} target="_blank" rel="noopener noreferrer">Read the original on {source.platform} ↗</a>
         {source.acknowledgement && <span className="ev-ack">{source.acknowledgement}</span>}
       </div>
     )
@@ -143,20 +147,33 @@ export function SourceLine({ source }) {
   return null
 }
 
-/** One report: when, how it was filed, our paraphrase, its source. */
-export function Report({ item, id }) {
+/**
+ * One report: how it reads (an edge in its side's colour, and the word), where
+ * and when it was posted, our paraphrase, the topics it was filed under, and
+ * its source. `onTag`, when given, makes each topic open its own reports.
+ */
+export function Report({ item, id, onTag }) {
+  const where = item.source?.kind === 'withheld' ? null : PLATFORM_NAME[item.source?.platform] || item.source?.platform
   return (
-    <article className="ev-item" id={id}>
+    <article className={`ev-item ev-edge-${POL[item.polarity] ? item.polarity : 'none'}`} id={id}>
       <div className="ev-meta">
-        <Posted at={item.posted_at} />
         <PolarityChip polarity={item.polarity} />
-        {(item.tags || []).map((t) => (
-          <span key={`${t.section}:${t.slug}`} className="ev-tag">{t.name || t.slug}</span>
-        ))}
+        {where && <span className="ev-where">{where}</span>}
+        <Posted at={item.posted_at} />
       </div>
       {item.paraphrase
         ? <p className="ev-text">{item.paraphrase}</p>
-        : <p className="ev-text ev-dim">Not paraphrased yet. The source is below.</p>}
+        : <p className="ev-text ev-dim">Not written up yet. The source is below.</p>}
+      {(item.tags || []).length > 0 && (
+        <div className="ev-tags">
+          {item.tags.map((t) => (onTag ? (
+            <button key={`${t.section}:${t.slug}`} type="button" className="ev-tag ev-tag-btn"
+                    onClick={() => onTag(t)} title={`Every report on ${t.name || t.slug}`}>{t.name || t.slug}</button>
+          ) : (
+            <span key={`${t.section}:${t.slug}`} className="ev-tag">{t.name || t.slug}</span>
+          )))}
+        </div>
+      )}
       <SourceLine source={item.source} />
     </article>
   )
