@@ -2495,7 +2495,32 @@ def _indexable_current() -> tuple[dict, str]:
 _INTERNAL_SITEMAP_HEADERS = {
     "X-Robots-Tag": "noindex, nofollow",
     "Cache-Control": "no-store, max-age=0",
+    # A browser opening the address with ?key= must not pass it on to a site
+    # the page links to.
+    "Referrer-Policy": "no-referrer",
 }
+
+
+class _RedactSitemapKey(logging.Filter):
+    """Replaces the value of a `key=` query parameter on the internal sitemap's
+    path with `***` in uvicorn's access log (2026-12-02: `?key=` is accepted so
+    the team can open the list in a browser). Railway's own proxy logs and the
+    browser's history are outside this process and still hold the address."""
+
+    _KEY = re.compile(r"(/api/internal-sitemap\?(?:[^ \"]*&)?key=)[^&\s\"]*")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple) and record.args:
+            record.args = tuple(self._KEY.sub(r"\1***", a) if isinstance(a, str) else a
+                                for a in record.args)
+        if isinstance(record.msg, str):
+            record.msg = self._KEY.sub(r"\1***", record.msg)
+        return True
+
+
+# On the logger, not a handler: uvicorn creates its handlers when it starts,
+# after this module is imported, and keeps a logger's existing filters.
+logging.getLogger("uvicorn.access").addFilter(_RedactSitemapKey())
 
 
 #: One build at a time per process (#706 review). A second read waits for the
@@ -2505,7 +2530,8 @@ _internal_sitemap_lock = threading.Lock()
 
 
 @app.get("/api/internal-sitemap", include_in_schema=False)
-def internal_sitemap(x_internal_sitemap_key: str | None = Header(default=None)):
+def internal_sitemap(key: str | None = None,
+                     x_internal_sitemap_key: str | None = Header(default=None)):
     """The private sitemap: every page on the site and when it last changed
     (2026-12-01, the team's rule; anooj). What is listed, and how "updated" is
     worked out, is in judge/internal_sitemap.py. Not `/sitemap.xml`, and not in
@@ -2518,11 +2544,18 @@ def internal_sitemap(x_internal_sitemap_key: str | None = Header(default=None)):
 
     THE KEY, NOT THE BEARER. judge/gate.py exempts this path from the API token
     (EXEMPT_PATHS) and the key is checked here instead, in constant time, from
-    the `X-Internal-Sitemap-Key` header ONLY: a key in the query string would
-    land in access and proxy logs (#706 review, point 5). A missing or wrong key
-    is 401. An unset INTERNAL_SITEMAP_KEY or SITE_URL is 503 and names the
-    setting: a default key would open the list to anyone who guessed it, and a
-    default site would print addresses nobody can open (rule 12).
+    the `X-Internal-Sitemap-Key` header or, so the team can open the list in a
+    browser, a `?key=` query parameter (2026-12-02, the team's request; this
+    reverses #706 review point 5, which removed it). The header is still the way
+    for anything automated. A key in the address reaches places this process
+    does not control - Railway's proxy logs and the browser's history - so our
+    own access log replaces it with *** (`_RedactSitemapKey`), every answer
+    carries `Referrer-Policy: no-referrer`, and the key should be rotated if it
+    leaks. What it opens is a list of addresses and dates, no page content. A
+    missing or wrong key is 401. An unset INTERNAL_SITEMAP_KEY or SITE_URL is 503
+    and names the setting: a default key would open the list to anyone who
+    guessed it, and a default site would print addresses nobody can open
+    (rule 12).
 
     FRESH WHERE IT CAN BE. Blog posts, reports, the catalogue and the registry
     are read on every request. Pages whose readers are kept for a few minutes
@@ -2546,10 +2579,11 @@ def internal_sitemap(x_internal_sitemap_key: str | None = Header(default=None)):
     if urlparse(site).scheme not in ("http", "https") or not urlparse(site).netloc:
         raise HTTPException(status_code=503, headers=_INTERNAL_SITEMAP_HEADERS,
                             detail="SITE_URL must be a full address, e.g. https://example.com")
-    supplied = (x_internal_sitemap_key or "").strip()
+    supplied = (x_internal_sitemap_key or key or "").strip()
     if not supplied or not hmac.compare_digest(supplied.encode(), expected.encode()):
         raise HTTPException(status_code=401, headers=_INTERNAL_SITEMAP_HEADERS,
-                            detail="missing or invalid key: send it as X-Internal-Sitemap-Key")
+                            detail="missing or invalid key: send it as X-Internal-Sitemap-Key, "
+                                   "or as ?key= in the address")
 
     # STREAMED (#706 review): Railway's proxy closes a request that sends no
     # data for 5 minutes, and allows 15 while data flows (docs.railway.com,

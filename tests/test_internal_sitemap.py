@@ -392,6 +392,7 @@ def client(monkeypatch):
 def _no_index_no_store(r):
     assert r.headers["x-robots-tag"] == "noindex, nofollow"
     assert r.headers["cache-control"] == "no-store, max-age=0"
+    assert r.headers["referrer-policy"] == "no-referrer"
 
 
 @pytest.mark.parametrize("headers", [{}, {"X-Internal-Sitemap-Key": ""},
@@ -402,9 +403,41 @@ def test_no_key_or_a_wrong_one_is_401(client, headers):
     _no_index_no_store(r)
 
 
-def test_a_key_in_the_query_string_opens_nothing(client):
-    # It would land in access and proxy logs (#706 review, point 5).
-    assert client.get(f"/api/internal-sitemap?key={KEY}").status_code == 401
+def test_the_key_in_the_address_opens_it_for_a_browser(client):
+    # 2026-12-02, the team's request: a browser cannot send the header.
+    r = client.get(f"/api/internal-sitemap?key={KEY}")
+    assert r.status_code == 200
+    _no_index_no_store(r)
+    assert client.get("/api/internal-sitemap?key=wrong").status_code == 401
+
+
+def test_a_wrong_header_is_not_rescued_by_a_right_address_key(client):
+    # The header is read first; a wrong one is refused, not second-guessed.
+    r = client.get(f"/api/internal-sitemap?key={KEY}", headers={"X-Internal-Sitemap-Key": "x"})
+    assert r.status_code == 401
+
+
+def test_our_access_log_never_holds_the_key():
+    import logging
+
+    from judge.app import _RedactSitemapKey
+
+    def line(path):
+        rec = logging.LogRecord("uvicorn.access", logging.INFO, "", 0,
+                                '%s - "%s %s HTTP/%s" %d',
+                                ("1.2.3.4:5", "GET", path, "1.1", 200), None)
+        _RedactSitemapKey().filter(rec)
+        return rec.getMessage()
+
+    assert KEY not in line(f"/api/internal-sitemap?key={KEY}")
+    assert "/api/internal-sitemap?key=*** " in line(f"/api/internal-sitemap?key={KEY}")
+    assert KEY not in line(f"/api/internal-sitemap?x=1&key={KEY}&y=2")
+    assert "&y=2" in line(f"/api/internal-sitemap?x=1&key={KEY}&y=2")
+    # Another route's key= is not touched: only this one is redacted.
+    assert line("/feed?key=abc").endswith('"GET /feed?key=abc HTTP/1.1" 200')
+    # The filter is installed on the logger uvicorn writes access lines to.
+    assert any(isinstance(f, _RedactSitemapKey)
+               for f in logging.getLogger("uvicorn.access").filters)
 
 
 def test_the_api_token_does_not_stand_in_for_the_key(client):
