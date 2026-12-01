@@ -1,0 +1,136 @@
+/* ONE MODEL'S FEED, TOPIC-FIRST (2026-12-01): the glance strip, the area map,
+   topic chips, the written-up-first list and the report card
+   (evidence/Overview.jsx, evidence/parts.jsx, routes/Evidence.jsx). Polarity
+   is the diverging pair --div-neg / --div-mid / --div-pos (tokens.css), always
+   with its word or count beside it; platforms take the fixed series order.
+   Segments sit 2px apart on the surface; nothing marks a "best". */
+
+.ev-h2{margin:0;font-size:var(--fs-h3);font-weight:650;letter-spacing:-.01em}
+.ev-key{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:1px}
+
+/* bars: negative | said both | neutral | positive, with 2px gaps */
+.ev-bar{display:flex;gap:2px;width:100%;border-radius:3px;overflow:hidden;background:var(--surface-2)}
+.ev-bar-empty{background:var(--surface-2)}
+.ev-seg{display:block;flex-basis:0;min-width:2px}
+.ev-seg-neg{background:var(--div-neg)}
+.ev-seg-pos{background:var(--div-pos)}
+.ev-seg-mid{background:var(--div-mid)}
+.ev-seg-both{background:repeating-linear-gradient(135deg, var(--div-neg) 0 3px, var(--div-pos) 3px 6px)}
+.ev-splitw{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:var(--fs-xs);color:var(--text-2)}
+.ev-splitw span{white-space:nowrap}
+
+/* the glance strip */
+.ev-glance{display:grid;grid-template-columns:repeat(4, minmax(0, 1fr));gap:var(--s2)}
+.ev-stat{display:flex;flex-direction:column;gap:8px;padding:16px 18px;min-width:0;
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card)}
+.ev-stat-k{font:600 var(--fs-label) var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-3)}
+.ev-stat-v{font-size:1.9rem;line-height:1.05;letter-spacing:-.02em;font-weight:650;color:var(--text)}
+.ev-stat-dates{font-size:1.05rem;letter-spacing:0}
+.ev-stat-of{font-size:var(--fs-sm);font-weight:400;color:var(--text-3);letter-spacing:0}
+.ev-stat-s{font-size:var(--fs-xs);color:var(--text-2)}
+.ev-stat-check .ev-stat-v{color:var(--text)}
+.ev-how{align-self:flex-start;display:inline-flex;gap:6px;align-items:center;padding:5px 10px;margin-top:2px;
+  border:1px solid var(--border);border-radius:var(--r-pill);background:var(--bg);color:var(--text-2);
+  font:inherit;font-size:var(--fs-xs);cursor:pointer}
+.ev-how span{color:var(--div-pos);font-weight:700}
+.ev-how:hover{color:var(--text);border-color:var(--border-strong)}
+.ev-how-list{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-xs);color:var(--text-2);line-height:1.5}
+
+.ev-weeks{display:flex;flex-direction:column;gap:4px}
+.ev-weeks-svg{width:100%;height:44px;display:block;overflow:visible}
+.ev-col{fill:var(--text-3)}
+.ev-col.on{fill:var(--text)}
+.ev-weeks-read{font-size:var(--fs-xs);color:var(--text-2)}
+
+.ev-mix{display:flex;flex-direction:column;gap:8px}
+.ev-src-1{background:var(--series-1)}
+.ev-src-2{background:var(--series-2)}
+.ev-src-3{background:var(--series-3)}
+.ev-src-4{background:var(--series-4)}
+.ev-src-5{background:var(--series-5)}
+.ev-src-6{background:var(--series-6)}
+.ev-src-7{background:var(--text-3)}
+.ev-mix-legend{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;font-size:var(--fs-xs);color:var(--text-2)}
+.ev-mix-legend b{color:var(--text);font-weight:600}
+.ev-mix-note{font-size:var(--fs-xs)}
+
+/* the area map */
+.ev-areas{display:flex;flex-direction:column;gap:var(--s2)}
+.ev-areas-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px}
+.ev-areas-head .ev-dim{font-size:var(--fs-xs)}
+.ev-area-grid{display:grid;grid-template-columns:repeat(4, minmax(0, 1fr));gap:var(--s2)}
+.ev-area{display:flex;flex-direction:column;gap:10px;padding:14px 16px;min-width:0;
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);transition:border-color .15s}
+.ev-area:hover{border-color:var(--border-strong)}
+.ev-area.on{border-color:var(--text);box-shadow:0 0 0 1px var(--text)}
+.ev-area.none{opacity:.6}
+.ev-area-btn{display:flex;flex-direction:column;gap:8px;padding:0;border:0;background:none;color:inherit;
+  font:inherit;text-align:left;cursor:pointer}
+.ev-area-btn:disabled{cursor:default}
+.ev-area-name{font-weight:650;color:var(--text)}
+.ev-area-n{font-size:var(--fs-sm);color:var(--text-2)}
+.ev-area-topics{display:flex;flex-wrap:wrap;gap:4px;padding-top:8px;border-top:1px solid var(--border-soft)}
+.ev-topic-mini{display:inline-flex;gap:5px;align-items:baseline;padding:3px 8px;border:1px solid var(--border-soft);
+  border-radius:var(--r-pill);background:var(--bg);color:var(--text-2);font:inherit;font-size:var(--fs-xs);cursor:pointer}
+.ev-topic-mini span{color:var(--text-3)}
+.ev-topic-mini:hover{color:var(--text);border-color:var(--border-strong)}
+.ev-areas-foot{margin:0;font-size:var(--fs-xs)}
+
+/* topics inside the chosen area */
+.ev-topics{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px}
+.ev-topics-k{flex-basis:100%;font:600 var(--fs-label) var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-3)}
+.ev-topic{display:grid;grid-template-columns:auto auto;align-items:baseline;gap:2px 8px;min-width:120px;padding:8px 12px 9px;
+  border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;
+  font-size:var(--fs-sm);text-align:left;cursor:pointer}
+.ev-topic .ev-bar{grid-column:1 / -1;margin-top:4px}
+.ev-topic-n{color:var(--text-3);font-size:var(--fs-xs);justify-self:end}
+.ev-topic:hover{border-color:var(--border-strong)}
+.ev-topic.on{border-color:var(--text);background:var(--surface-2)}
+
+/* the list */
+.ev-listwrap{display:flex;flex-direction:column;gap:var(--s2)}
+.ev-listhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px}
+.ev-scope{color:var(--text)}
+.ev-seg-ctrl{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;background:var(--surface);border:1px solid var(--border);border-radius:10px}
+.ev-seg-ctrl button{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:0;border-radius:8px;
+  background:none;color:var(--text-2);font:inherit;font-size:var(--fs-sm);cursor:pointer}
+.ev-seg-ctrl button span{color:var(--text-3);font-size:var(--fs-xs)}
+.ev-seg-ctrl button .ev-key{margin-right:0}
+.ev-seg-ctrl button:hover{color:var(--text)}
+.ev-seg-ctrl button.on{background:var(--surface-2);color:var(--text);font-weight:600}
+.ev-listnote{margin:0;font-size:var(--fs-sm);color:var(--text-2)}
+.ev-listnote b{color:var(--text)}
+.ev-more{align-self:center}
+.ev-rest{display:flex;flex-direction:column;gap:2px;align-items:flex-start;padding:14px 18px;text-align:left;cursor:pointer;
+  border:1px dashed var(--border-strong);border-radius:var(--r-card);background:none;color:var(--text);font:inherit}
+.ev-rest span{font-size:var(--fs-xs);color:var(--text-3)}
+.ev-rest:hover{background:var(--surface)}
+.ev-reststack{display:flex;flex-direction:column;gap:var(--s1)}
+
+/* the report card: an edge in its side's colour, the word with a shape */
+/* `.ev-item.ev-edge-*`: evidence.css sets .ev-item's border and may load after this sheet */
+.ev-item.ev-edge-positive{border-left:3px solid var(--div-pos)}
+.ev-item.ev-edge-negative{border-left:3px solid var(--div-neg)}
+.ev-item.ev-edge-both{border-left:3px dashed var(--div-neg)}
+.ev-item.ev-edge-neutral,.ev-item.ev-edge-none{border-left:3px solid var(--div-mid)}
+.ev-polw{display:inline-flex;align-items:center;gap:5px;font:600 var(--fs-xs) var(--font-mono);letter-spacing:.06em;text-transform:uppercase}
+.ev-polw span{font-size:.85em}
+.ev-polw-positive{color:var(--div-pos)}
+.ev-polw-negative{color:var(--div-neg)}
+.ev-polw-both{color:var(--text-2)}
+.ev-polw-neutral,.ev-polw-none{color:var(--text-3)}
+.ev-where{font-size:var(--fs-xs);color:var(--text-2);padding:1px 8px;border-radius:var(--r-pill);background:var(--surface-2)}
+.ev-item .ev-text{font-size:1.02rem;color:var(--text)}
+.ev-tags{display:flex;flex-wrap:wrap;gap:6px}
+.ev-tag-btn{background:none;font:inherit;font-size:var(--fs-xs);cursor:pointer}
+.ev-tag-btn:hover{color:var(--text);border-color:var(--border-strong)}
+
+@media (max-width: 1100px){
+  .ev-glance,.ev-area-grid{grid-template-columns:repeat(2, minmax(0, 1fr))}
+}
+@media (max-width: 560px){
+  .ev-glance,.ev-area-grid{grid-template-columns:1fr}
+}
+
+/* a topic says job or capability before its name */
+.ev-kind{font:500 10px var(--font-mono);font-style:normal;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);margin-right:6px}

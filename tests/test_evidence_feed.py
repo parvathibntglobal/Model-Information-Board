@@ -908,17 +908,20 @@ def test_the_public_payloads_carry_only_fields_with_a_reader(conn):
     Read by web/src/routes/Evidence.jsx and web/src/evidence/parts.jsx:
       item: id (list key), posted_at (Posted), polarity (PolarityChip), tags
       (section+slug as key, name shown), paraphrase, source (SourceLine).
-      feed: model.label/.canonical, filter.name, counts.*, paraphrased,
-      matching, page.pages, items.
+      feed: model.label/.canonical, filter.name, counts.*, paraphrased
+      (models/EvidencePreview.jsx), written.only/.rest (2026-12-01, the
+      written-up-first list in routes/Evidence.jsx), matching, page.pages, items.
       summary: paragraphs, cited, reports_used, reports_available,
       newest_report_at, reviewed_at, state, revised (2026-10-27: "last revised
       from newer reports"); reports_since.
-    DECLARED UNCONSUMED: model.key, filter.section/.slug/.category/.polarity,
-    page.page/.per_page - the request echoed back, so a response names what it
-    answers; no page reads them, none is costly, and none is a figure."""
+    DECLARED UNCONSUMED: model.key, filter.section/.slug/.category/.polarity/
+    .written, page.page/.per_page - the request echoed back, so a response
+    names what it answers; no page reads them, none is costly, and none is a
+    figure."""
     _paraphrase_all(conn)
     feed = _feed(conn)
-    assert set(feed) == {"model", "filter", "counts", "paraphrased", "matching", "page", "items"}
+    assert set(feed) == {"model", "filter", "counts", "paraphrased", "written", "matching", "page",
+                         "items"}
     assert set(feed["items"][0]) == {"id", "posted_at", "polarity", "tags", "paraphrase", "source"}
     assert all(set(t) == {"section", "slug", "name"} for i in feed["items"] for t in i["tags"])
     page = {"paragraphs": [{"text": "Tool selection is described as strong.", "cites": ["R1"]}]}
@@ -1157,6 +1160,90 @@ def test_the_stream_is_a_public_read():
     from judge.gate import PUBLIC_READ_PATHS
 
     assert "/feed/recent" in PUBLIC_READ_PATHS
+
+
+class TestTheOverview:
+    """GET /feed/overview (judge/feed/items.py `overview`, 2026-12-01): one
+    model's feed at a glance. Every figure is a count over the feed's OWN
+    population, so each one opens exactly the reports it counts."""
+
+    def _o(self, conn):
+        return items.overview(conn, "acme/text-a", prompt_version="p1", weeks=26, topics=6)
+
+    def test_the_totals_are_the_feeds(self, conn):
+        o, feed = self._o(conn), _feed(conn)
+        assert o["reports"] == feed["counts"]["reports"] == 5
+        assert o["voices"] == feed["counts"]["voices"]
+        assert o["split"] == feed["counts"]["reports_by_polarity"]
+
+    def test_each_area_opens_the_reports_it_counts(self, conn):
+        for c in self._o(conn)["categories"]:
+            if not c["reports"]:
+                continue
+            out = _feed(conn, category=c["key"])
+            assert out["counts"]["reports"] == c["reports"], c["key"]
+            assert out["counts"]["reports_by_polarity"] == c["split"], c["key"]
+
+    def test_each_topic_opens_the_reports_it_counts(self, conn):
+        topics = [t for c in self._o(conn)["categories"] for t in c["topics"]]
+        assert topics
+        for t in topics:
+            out = _feed(conn, section=t["section"], slug=t["slug"])
+            assert out["counts"]["reports"] == t["reports"], t["slug"]
+
+    def test_platforms_weeks_and_the_undated_are_counted_not_dropped(self, conn):
+        o = self._o(conn)
+        assert sum(p["reports"] for p in o["platforms"]) == o["reports"]
+        assert len(o["weeks"]) == 26
+        # d4 has no date (rule 6): counted as undated, placed in no week.
+        assert o["undated"] == 1
+        assert sum(w["reports"] for w in o["weeks"]) == o["reports"] - o["undated"]
+
+    def test_paraphrased_counts_only_current_paraphrases(self, conn):
+        assert self._o(conn)["paraphrased"] == 0
+        _paraphrase_all(conn)
+        assert self._o(conn)["paraphrased"] == _feed(conn)["paraphrased"] == 5
+
+    def test_the_overview_carries_only_fields_with_a_reader(self, conn):
+        """Rule 9. Read by web/src/evidence/Overview.jsx: reports, voices, split
+        (Glance), paraphrased, categories[] key/name/reports/split/topics[]
+        section/slug/name/reports/split (CategoryMap, TopicRow), unfiled,
+        platforms[] source/name/reports/listed_without_text (SourceMix), weeks
+        (WeekBars), first_posted, last_posted, undated. DECLARED UNCONSUMED:
+        categories[].paraphrased - per area, for the page's next step (a
+        written-up share per card); model.key, as on /feed."""
+        o = self._o(conn)
+        assert set(o) == {"model", "reports", "voices", "split", "paraphrased", "categories",
+                          "unfiled", "platforms", "weeks", "first_posted", "last_posted",
+                          "undated"}
+        assert set(o["categories"][0]) == {"key", "name", "reports", "split", "paraphrased",
+                                           "topics"}
+
+
+class TestWrittenUpFirst:
+    """`written=only|rest` (2026-12-01): the paraphrased reports, or the rest.
+    Neither hides anything - both counts come back on either list."""
+
+    def test_the_two_lists_are_the_whole_and_both_are_counted(self, conn):
+        _paraphrase_all(conn)
+        conn.execute("DELETE FROM feed_paraphrase WHERE document_id = 'd2'")
+        conn.commit()
+        only, rest = _feed(conn, written="only"), _feed(conn, written="rest")
+        assert {i["id"] for i in only["items"]} == {"d1", "d3", "d4", "d6"}
+        assert {i["id"] for i in rest["items"]} == {"d2"}
+        assert only["written"] == rest["written"] == {"only": 4, "rest": 1}
+        # The header's counts stay the whole population's on either list.
+        assert only["counts"] == rest["counts"] == _feed(conn)["counts"]
+
+    def test_a_polarity_narrows_both_counts(self, conn):
+        _paraphrase_all(conn)
+        out = _feed(conn, polarity="negative", written="only")
+        negative = out["counts"]["reports_by_polarity"]["negative"]
+        assert out["written"]["only"] + out["written"]["rest"] == negative
+
+    def test_an_unknown_value_is_refused(self, conn):
+        with pytest.raises(ValueError):
+            _feed(conn, written="some")
 
 
 def test_a_missing_held_list_refuses(monkeypatch):

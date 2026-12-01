@@ -216,7 +216,9 @@ def test_the_public_list_names_only_reads_that_were_checked():
         # 2026-10-23: /feed/models - the seated model ids, nothing else.
         # 2026-11-30: /feed/recent - the same items across seated models, newest
         # first (tests/test_evidence_feed.py TestTheNewestAcrossModels).
-        "/feed", "/feed/summary", "/feed/models", "/feed/recent",
+        # 2026-12-01: /feed/overview - one model's counts by category, topic,
+        # platform and week (tests/test_evidence_feed.py TestTheOverview).
+        "/feed", "/feed/summary", "/feed/models", "/feed/recent", "/feed/overview",
         # 2026-10-23: the local VRAM tool - measured file sizes and header fields,
         # registry prices, contract constants; no source text
         "/local-models",

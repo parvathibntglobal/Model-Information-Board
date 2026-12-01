@@ -3027,10 +3027,11 @@ def quiz_bank_review(req: QuizReviewRequest) -> dict:
 @app.get("/feed")
 def evidence_feed(model: str, section: str | None = None, slug: str | None = None,
                   category: str | None = None, polarity: str | None = None,
-                  page: int = 1) -> dict:
+                  written: str | None = None, page: int = 1) -> dict:
     """One page of a model's reports, newest posted first, narrowed the way the
     count the reader came from was. A public read (judge/gate.py): paraphrases,
-    tags, dates and sources only - never a quote."""
+    tags, dates and sources only - never a quote. `written=only|rest` (since
+    2026-12-01) lists the paraphrased reports or the others, both counted."""
     from judge.config import evidence_feed_settings
     from judge.feed import items
 
@@ -3038,7 +3039,8 @@ def evidence_feed(model: str, section: str | None = None, slug: str | None = Non
     try:
         with _conn() as conn:
             return items.feed(conn, model, section=section or None, slug=slug or None,
-                              category=category or None, polarity=polarity or None, page=page,
+                              category=category or None, polarity=polarity or None,
+                              written=written or None, page=page,
                               per_page=cfg["page"]["per_page"],
                               prompt_version=cfg["paraphrase"]["prompt_version"])
     except items.UnknownModel:
@@ -3047,6 +3049,34 @@ def evidence_feed(model: str, section: str | None = None, slug: str | None = Non
         return _not_seated(e)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
+
+
+@app.get("/feed/overview")
+def evidence_feed_overview(model: str, weeks: int, topics: int) -> dict:
+    """ONE MODEL'S FEED AT A GLANCE (judge/feed/items.py `overview`, 2026-12-01):
+    reports per category with their split and top topics, per platform, per
+    week, and how many are paraphrased - every figure a count over the feed's
+    own population. A public read under the same terms as /feed: counts and
+    names only, never a quote. `weeks` and `topics` are how much the page
+    draws, asked for by the page, never defaulted here (rule 12)."""
+    from judge.config import evidence_feed_settings
+    from judge.feed import items
+
+    if not (1 <= weeks <= 104 and 1 <= topics <= 20):
+        raise HTTPException(status_code=400, detail="weeks must be 1-104 and topics 1-20")
+    cfg = evidence_feed_settings()
+    try:
+        with _conn() as conn:
+            out = items.overview(conn, model, weeks=weeks, topics=topics,
+                                 prompt_version=cfg["paraphrase"]["prompt_version"])
+        # WHAT CODE CHECKED, read from the contract so the page states the
+        # rule it is held to rather than a number typed beside it (rule 11).
+        out["checks"] = {"max_copied_words": cfg["paraphrase"]["max_copied_words"]}
+        return out
+    except items.UnknownModel:
+        raise HTTPException(status_code=404, detail=f"{model} is not in the registry") from None
+    except items.NotSeated as e:
+        return _not_seated(e)
 
 
 def _not_seated(e: LookupError):

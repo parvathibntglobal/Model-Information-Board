@@ -421,15 +421,20 @@ export const reviewQuizQuestion = (id, decision, note) =>
 // The two reads are public; the drafts and their review need a token.
 // NOT CACHED: this is the page that says "live", and a refetch on focus that
 // came back from a cache would say it falsely.
-export const evidenceFeed = (model, { section, slug, category, polarity, page } = {}) => {
+export const evidenceFeed = (model, { section, slug, category, polarity, written, page } = {}) => {
   const q = new URLSearchParams({ model })
   if (category) q.set('category', category)
   if (section) q.set('section', section)
   if (slug) q.set('slug', slug)
   if (polarity) q.set('polarity', polarity)
+  if (written) q.set('written', written)
   if (page && page > 1) q.set('page', String(page))
   return request(`/feed?${q}`)
 }
+// ONE MODEL'S FEED AT A GLANCE (2026-12-01): counts by category, topic, platform
+// and week. Cached briefly: it is the frame around the live list, not the list.
+export const evidenceOverview = (model, { weeks, topics }) => cached(`feed-overview:${model}:${weeks}:${topics}`,
+  () => request(`/feed/overview?${new URLSearchParams({ model, weeks: String(weeks), topics: String(topics) })}`), { ttl: BOARD_TTL_MS })
 export const evidenceSummary = (model) => request(`/feed/summary?${new URLSearchParams({ model })}`)
 // THE NEWEST REPORTS ACROSS EVERY SEATED MODEL (2026-11-30): /evidence's stream.
 export const evidenceRecent = (page = 1) => request(`/feed/recent${page > 1 ? `?page=${page}` : ''}`)
