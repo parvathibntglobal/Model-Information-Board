@@ -46,7 +46,10 @@ function Row({ p, by, onDecided }) {
       {/* A story moved back keeps its earlier decision here (judge/industry_blogs.py decide). */}
       {p.decision_note && <p className="dim qb-why">Note: {p.decision_note}</p>}
       <div className="qb-actions">
-        <Link className="btn btn-ghost" to={`${storyPath(p)}?preview=1`} target="_blank" rel="noopener">Preview ↗</Link>
+        {/* SAME TAB, ON PURPOSE (2026-12-02): the preview reads Admin's endpoint with the
+            sign-in, which is kept per tab (sessionStorage, src/auth.js). A new tab opened
+            with rel="noopener" starts without it and the API refuses the preview. */}
+        <Link className="btn btn-ghost" to={`${storyPath(p)}?preview=1`}>Preview</Link>
         {p.status === 'pending' ? (
           <>
             <input className="lv-search qb-note" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
@@ -59,6 +62,8 @@ function Row({ p, by, onDecided }) {
             <button type="button" className="btn btn-ghost" disabled={busy || !by.trim()} onClick={() => decide('move_back')}>Move back to waiting</button>
           </>
         )}
+        {/* Why the buttons are grey: every decision records who made it. */}
+        {!by.trim() && <span className="dim">Type your name above to {p.status === 'pending' ? 'approve or reject' : 'move it back'}.</span>}
         {err && <span className="lv-note lv-warn">{err}</span>}
       </div>
     </div>
