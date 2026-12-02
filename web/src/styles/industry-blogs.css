@@ -7,6 +7,8 @@
               figures, card #FFFDF8, sand for trays, panel #121A16 for tools only.
      type     Cabinet Grotesk (display, 700/800) and Switzer (text, 400-600),
               Indian Type Foundry via Fontshare; system monospace for code only.
+              The font files are fetched at build by web/fetch-fonts.js and
+              are not in git: their licence forbids a public repository.
      shape    9px buttons, 24px cards, 22px panels, 999px pills; soft deep
               shadows; 1300px column with a 34px gutter (20px below 900px).
 

@@ -4,10 +4,13 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "predev": "node fetch-fonts.js",
     "dev": "vite",
+    "prebuild": "node fetch-fonts.js",
     "build": "vite build && node prerender.js",
     "lint": "oxlint",
     "preview": "vite preview",
+    "prebuild:single": "node fetch-fonts.js",
     "build:single": "node -e \"process.env.SINGLE_FILE=1;process.env.VITE_HASH_ROUTER=1;require('child_process').execSync('npx vite build --base=./',{stdio:'inherit',env:process.env})\""
   },
   "dependencies": {
