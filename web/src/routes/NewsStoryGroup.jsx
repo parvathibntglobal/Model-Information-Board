@@ -9,6 +9,7 @@ import { Brief, Coverage, EditorParagraph, EmbedToggle, KIND_ORDER, Pic, Report,
 import { useHead } from '../seo/head'
 import { newsStoryGroupHead } from '../seo/pages'
 import '../styles/news-stories.css'
+import '../styles/news-paper.css'
 
 /**
  * ONE STORY (/ai-news/<key>), arranged as the reference sites arrange full
@@ -53,7 +54,7 @@ export default function NewsStoryGroup() {
   }, [story])
 
   return (
-    <div className="nx">
+    <div className="nx nxp">
       <header className="nx-mast">
         <div className="shell nx-mast-row">
           <Link to="/ai-news" className="nx-name is-link">AI News</Link>

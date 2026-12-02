@@ -9,6 +9,7 @@ import { Pic, clock, shortDate } from '../news/stories'
 import { useHead } from '../seo/head'
 import { PRIVATE } from '../seo/pages'
 import '../styles/news-stories.css'
+import '../styles/news-paper.css'
 
 /**
  * ONE HEADLINE'S PAGE (/news/<id>; anooj, 2026-10-28). Redrafted 2026-11-30 on
@@ -66,7 +67,7 @@ export default function NewsStory() {
   const story = data?.story
   const at = story?.published_at || story?.first_seen_at
   return (
-    <div className="nx">
+    <div className="nx nxp">
       <header className="nx-mast">
         <div className="shell nx-mast-row">
           <Link to="/ai-news" className="nx-name is-link">AI News</Link>

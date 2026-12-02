@@ -206,12 +206,34 @@ export function Cluster({ story, kinds, lead = false }) {
             <Coverage story={story} kinds={kinds} />
           </p>
           <h3 className="nx-head"><Link to={storyPath(story.key)}>{story.title}</Link></h3>
+          {story.sources > 1 && <FirstReported story={story} />}
           {story.paragraph ? <EditorParagraph text={story.paragraph} /> : <Brief story={story} />}
         </div>
       </div>
       <Lines story={story} />
     </article>
   )
+}
+
+/** FIRST REPORTED BY (2026-12-02, the reference's "broke the news"): the source
+ *  whose headline is earliest, and how long before the next source carried it.
+ *  Read off the headlines' own times; an undated headline takes no part, and
+ *  with fewer than two dated sources nothing is said (rule 6). */
+export function FirstReported({ story }) {
+  const firstBySource = new Map()
+  for (const h of story.headlines) {
+    if (h.undated || !h.at) continue
+    const seen = firstBySource.get(h.source_key)
+    if (!seen || h.at < seen.at) firstBySource.set(h.source_key, h)
+  }
+  const dated = [...firstBySource.values()].sort((a, b) => a.at.localeCompare(b.at))
+  if (dated.length < 2) return null
+  const [a, b] = dated
+  const hours = (new Date(b.at) - new Date(a.at)) / 3.6e6
+  const gap = hours < 1 ? `${b.source_label} within the hour`
+    : hours < 48 ? `${Math.round(hours)} h before ${b.source_label}`
+      : `${Math.round(hours / 24)} days before ${b.source_label}`
+  return <p className="nxp-first">First reported by <b>{a.source_label}</b>, {hours < 1 ? `with ${gap}` : gap}</p>
 }
 
 /** The editor's paragraph for a story (judge/news_edition.py): written by an

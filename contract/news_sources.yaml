@@ -193,6 +193,16 @@ story:
 #                               people's own lives (anooj, 2026-11-29)
 #     exclude_flags             posts carrying these are counted, never shown
 #   stop_words                never grouped on
+#   blindspot_min_reports     BLINDSPOTS (2026-12-02, anooj; the reference layout's
+#   blindspot_max             our data): models with at least this many engineer
+#                             reports in the window that no headline in the
+#                             window names, at most _max listed. 20 measured on
+#                             the 7 days to 2026-12-02: 21 models reached it and
+#                             14 of them were named by no headline
+#   labs_only_max             stories a lab or vendor posted that no news site and
+#                             no writer carried, at most this many listed (31 of
+#                             232 stories in the same 7 days; release notes alone
+#                             are not listed)
 # ============================================================================
 #  THE EDITION: THE EDITOR-IN-CHIEF'S PROPOSALS (judge/news_edition.py)
 #
@@ -240,6 +250,9 @@ stories:
   split_max: 4
   two_sides_max_pages: 3
   brief_max_words: 140
+  blindspot_min_reports: 20
+  blindspot_max: 6
+  labs_only_max: 6
   coverage_kinds: {lab: vendor, selected: press, writer: newsletter, release: release}
   kind_labels: {vendor: "AI labs & vendors", press: "News sites", newsletter: "Writers & newsletters",
                 release: "Release notes", other: "Other"}

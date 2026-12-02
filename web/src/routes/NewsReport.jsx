@@ -7,6 +7,7 @@ import { shortDate } from '../news/stories'
 import { useHead } from '../seo/head'
 import { newsReportHead } from '../seo/pages'
 import '../styles/news-stories.css'
+import '../styles/news-paper.css'
 
 /**
  * ONE OF OUR REPORTS (/ai-news/reports/<slug>, 2026-11-30, PROPOSED). The
@@ -33,7 +34,7 @@ export default function NewsReport() {
   const r = data?.report
 
   return (
-    <div className="nx">
+    <div className="nx nxp">
       <header className="nx-mast">
         <div className="shell nx-mast-row">
           <Link to="/ai-news" className="nx-name is-link">AI News</Link>
