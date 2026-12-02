@@ -239,8 +239,13 @@
    stored stories changing. Switzer ships 400-600 only, so heavier figure text asks for
    600 rather than a bold the browser would have to fake. */
 .ib-article .fig svg text { font-family: var(--ib-text); }
-.ib-article .fig svg [font-family*="Mono"], .ib-article .fig svg [font-family*="Mono"] text { font-family: var(--ib-mono); }
-.ib-article .fig svg text[font-weight="700"], .ib-article .fig svg text[font-weight="800"], .ib-article .fig svg text[font-weight="900"] { font-weight: 600; }
+/* "Mono" is matched case-sensitively: it catches the JetBrains Mono groups the stories use today;
+   a figure naming lowercase `monospace` would draw in Switzer. A weight or family set on a <g>
+   reaches its <text> children by inheritance, so each rule also matches the children that
+   set no value of their own (a child that names its own is left to it). */
+.ib-article .fig svg [font-family*="Mono"], .ib-article .fig svg [font-family*="Mono"] text:not([font-family]) { font-family: var(--ib-mono); }
+.ib-article .fig svg [font-weight="700"], .ib-article .fig svg [font-weight="800"], .ib-article .fig svg [font-weight="900"],
+.ib-article .fig svg [font-weight="700"] text:not([font-weight]), .ib-article .fig svg [font-weight="800"] text:not([font-weight]), .ib-article .fig svg [font-weight="900"] text:not([font-weight]) { font-weight: 600; }
 /* Bold running text in Switzer: 600, the heaviest weight loaded (not a faked 700). */
 .ib-article b, .ib-article strong, .ib-card b { font-weight: 600; }
 .ib-article .fig figcaption { font-size: 13.5px; color: var(--ib-ink3); text-align: center; padding: 12px 6px 0; }
