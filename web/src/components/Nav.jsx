@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
 import ThemeToggle from './ThemeToggle'
 
@@ -75,19 +76,32 @@ const LINKS = [
 // NOFOLLOW (2026-10-21): every public page carries these four links, and each
 // ends at a sign-in wall that robots.txt disallows and the page marks noindex;
 // telling crawlers not to follow them keeps their time on the public pages.
-const SIGNED_IN = [
-  { to: '/models', label: 'Models', nofollow: true },
-  { to: '/board', label: 'Board', nofollow: true },
-  { to: '/benchmarks', label: 'Benchmarks', nofollow: true },
-  { to: '/price-changes', label: 'Price changelog', nofollow: true },
-  // A line under each, so a reader knows which to open (#585 review).
-  { to: '/news', label: 'News', desc: 'The news list, with each source’s last read and errors', nofollow: true },
-  { to: '/updates', label: 'Updates', desc: 'From our own registry, prices and benchmarks', nofollow: true },
-  { to: '/ai-in-industries', label: 'AI in industries', desc: 'Data collected on AI across industries and roles', nofollow: true },
-  { to: '/ai-watch', label: 'AI Watch', desc: 'What the people and communities we watch say about AI', nofollow: true },
+//
+// GROUPED, IN TWO COLUMNS (2026-12-02, anooj: "the sign in dropdown is so long
+// and stuffed, that makes difficult to select options like admin"). Measured
+// before: one column of ten links, 776px tall - at 1280x720 Admin and Sign out
+// sat below the window, and at 1440x800 Sign out did. Now the team's tools lead
+// (Admin first), then two labelled columns, with Sign out at the foot.
+const SIGNED_IN_TEAM = [
   { to: '/admin', label: 'Admin', nofollow: true },
   { to: '/seo-keywords', label: 'SEO keywords', nofollow: true },
 ]
+const SIGNED_IN_GROUPS = [
+  { head: 'Data', items: [
+    { to: '/models', label: 'Models', nofollow: true },
+    { to: '/board', label: 'Board', nofollow: true },
+    { to: '/benchmarks', label: 'Benchmarks', nofollow: true },
+    { to: '/price-changes', label: 'Price changelog', nofollow: true },
+  ] },
+  // A line under each, so a reader knows which to open (#585 review).
+  { head: 'Feeds', items: [
+    { to: '/news', label: 'News', desc: 'Each source’s last read and errors', nofollow: true },
+    { to: '/updates', label: 'Updates', desc: 'Our registry, prices and benchmarks', nofollow: true },
+    { to: '/ai-in-industries', label: 'AI in industries', desc: 'AI across industries and roles', nofollow: true },
+    { to: '/ai-watch', label: 'AI Watch', desc: 'What the people we watch say', nofollow: true },
+  ] },
+]
+const SIGNED_IN = [...SIGNED_IN_TEAM, ...SIGNED_IN_GROUPS.flatMap((g) => g.items)]
 
 /** Whether `to` (which may carry a query) is the page being shown. */
 function isHere(to, { pathname, search }) {
@@ -164,6 +178,36 @@ function Menu({ head, items, loc, lit, end }) {
   )
 }
 
+/** THE TEAM'S PAGES, as one compact panel: the team's tools as a row of
+ *  buttons, then the two labelled columns. Shared by the account menu and the
+ *  signed-out Sign in menu, so both stay the same height (2026-12-02). */
+function TeamPages({ loc }) {
+  return (
+    <>
+      <div className="nav-team">
+        {SIGNED_IN_TEAM.map((i) => (
+          <Link key={i.to} to={i.to} role="menuitem" rel="nofollow"
+                className={`nav-team-link${isHere(i.to, loc) ? ' on' : ''}`}>{i.label}</Link>
+        ))}
+      </div>
+      <div className="nav-team-cols">
+        {SIGNED_IN_GROUPS.map((g) => (
+          <div key={g.head} className="nav-team-col" role="group" aria-label={g.head}>
+            <span className="nav-team-h">{g.head}</span>
+            {g.items.map((i) => (
+              <Link key={i.to} to={i.to} role="menuitem" rel="nofollow"
+                    className={`nav-menu-item${isHere(i.to, loc) ? ' on' : ''}`}>
+                {i.label}
+                {i.desc && <span className="nav-menu-desc">{i.desc}</span>}
+              </Link>
+            ))}
+          </div>
+        ))}
+      </div>
+    </>
+  )
+}
+
 /**
  * THE ACCOUNT MENU (2026-10-30, Parvathi): signed in, one round button with the
  * account's initial stands where "Log in", the email and "Sign out" stood. It
@@ -177,18 +221,12 @@ function AccountMenu({ email, loc, onSignOut, caret }) {
       <button type="button" className="nav-account-btn" aria-haspopup="true" aria-label={`Account: ${email}`}>
         <span className="nav-avatar" aria-hidden="true">{initial}</span>{caret}
       </button>
-      <div className="nav-menu-pop" role="menu">
+      <div className="nav-menu-pop nav-team-pop" role="menu">
         <div className="nav-account-who">
           <span className="nav-account-label">Signed in as</span>
           <span className="nav-account-mail" title={email}>{email}</span>
         </div>
-        {SIGNED_IN.map((i) => (
-          <Link key={i.to} to={i.to} role="menuitem" rel={i.nofollow ? 'nofollow' : undefined}
-                className={`nav-menu-item${isHere(i.to, loc) ? ' on' : ''}`}>
-            {i.label}
-            {i.desc && <span className="nav-menu-desc">{i.desc}</span>}
-          </Link>
-        ))}
+        <TeamPages loc={loc} />
         <button type="button" role="menuitem" className="nav-menu-item nav-signout" onClick={onSignOut}>
           Sign out
         </button>
@@ -209,19 +247,73 @@ function SignInMenu({ loc, caret }) {
       <Link to="/login" rel="nofollow" className="btn btn-primary nav-signin-btn" aria-haspopup="true">
         Sign in {caret}
       </Link>
-      <div className="nav-menu-pop" role="menu">
+      <div className="nav-menu-pop nav-team-pop" role="menu">
         <div className="nav-account-who">
           <Link to="/login" rel="nofollow" role="menuitem" className="btn btn-primary nav-signin-go">Sign in</Link>
           <span className="nav-account-label">Then open the team&apos;s pages:</span>
         </div>
-        {SIGNED_IN.map((i) => (
-          <Link key={i.to} to={i.to} role="menuitem" rel="nofollow"
-                className={`nav-menu-item${isHere(i.to, loc) ? ' on' : ''}`}>
-            {i.label}
-            {i.desc && <span className="nav-menu-desc">{i.desc}</span>}
-          </Link>
-        ))}
+        <TeamPages loc={loc} />
       </div>
+    </div>
+  )
+}
+
+/**
+ * THE PHONE MENU (2026-12-02). Below 760px the section menus are hidden
+ * (app.css), and until now nothing replaced them: on a phone the bar showed the
+ * logo, the theme switch and Sign in, with no way to Blogs, News, Models or
+ * Community. A tapped button opens every section and its pages; it closes on
+ * a choice, on Escape and on the next page. Hover menus need a pointer, so
+ * this one opens on a tap.
+ *
+ * SIGNED IN, IT ALSO LISTS THE TEAM'S PAGES (#711 review). The account menu
+ * opens on :hover, and a phone reaches that only where the browser fakes hover
+ * on a tap - not something to rely on for the way to Admin.
+ */
+function PhoneMenu({ loc, signedIn, onSignOut }) {
+  const [open, setOpen] = useState(false)
+  useEffect(() => { setOpen(false) }, [loc.pathname, loc.search, loc.hash])
+  useEffect(() => {
+    if (!open) return undefined
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+  const item = (i) => (i.anchor
+    ? <a key={i.to} href={i.to} className="nav-phone-item">{i.label}</a>
+    : <Link key={i.to} to={i.to} className={`nav-phone-item${isHere(i.to, loc) ? ' on' : ''}`}>{i.label}</Link>)
+  return (
+    <div className="nav-phone">
+      <button type="button" className="nav-phone-btn" aria-expanded={open} aria-controls="nav-phone-panel"
+              onClick={() => setOpen((o) => !o)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">{open
+          ? <path d="M6 6l12 12M18 6L6 18" />
+          : <path d="M4 7h16M4 12h16M4 17h16" />}</svg>
+        Menu
+      </button>
+      {open && (
+        <nav id="nav-phone-panel" className="nav-phone-panel" aria-label="Sections">
+          {signedIn && (
+            <div className="nav-phone-group">
+              <span className="nav-phone-h">Team</span>
+              {SIGNED_IN.map((i) => (
+                <Link key={i.to} to={i.to} rel="nofollow"
+                      className={`nav-phone-item${isHere(i.to, loc) ? ' on' : ''}`}>{i.label}</Link>
+              ))}
+              <button type="button" className="nav-phone-item nav-phone-signout" onClick={onSignOut}>Sign out</button>
+            </div>
+          )}
+          {LINKS.map((l) => {
+            const pages = l.mega ? [l.mega.lead, ...l.mega.pages, ...l.mega.tools] : l.items
+            return pages ? (
+              <div key={l.to} className="nav-phone-group">
+                <span className="nav-phone-h">{l.label}</span>
+                {pages.map(item)}
+              </div>
+            ) : <div key={l.to} className="nav-phone-group">{item(l)}</div>
+          })}
+        </nav>
+      )}
     </div>
   )
 }
@@ -235,7 +327,7 @@ export default function Nav({ session, onSignOut }) {
       <div className="nav-in">
         <Link to="/" className="brand" aria-label="Model Information Board home">
           <span className="brand-mark"><span /></span>
-          Model Information Board
+          <span className="brand-text">Model Information Board</span>
         </Link>
 
         <nav className="nav-links">
@@ -267,6 +359,7 @@ export default function Nav({ session, onSignOut }) {
         </nav>
 
         <div className="nav-right">
+          <PhoneMenu loc={loc} signedIn={Boolean(session)} onSignOut={onSignOut} />
           <ThemeToggle />
           {session ? (
             <AccountMenu email={session.email} loc={loc} onSignOut={onSignOut} caret={caret} />
