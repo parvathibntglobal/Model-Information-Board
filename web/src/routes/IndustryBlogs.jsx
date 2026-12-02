@@ -311,6 +311,17 @@ function Story({ domain, slug }) {
   }, [html])
 
   if (state.error?.status === 404) return <NotFound />
+  // A PREVIEW READS ADMIN'S ENDPOINT, which needs the sign-in. That lives in the tab
+  // that signed in (sessionStorage, src/auth.js), so a preview opened anywhere else
+  // is refused; say what to do rather than show the API's own words.
+  if (preview && (state.error?.status === 401 || state.error?.status === 403)) {
+    return (
+      <div className="ib-status ib-status-err">
+        This preview needs your Admin sign-in. Open it with Preview in Admin → AI in industries blogs, in the tab
+        where you signed in.
+      </div>
+    )
+  }
   if (!post) return <Status state={state} what="the story" />
 
   // A link inside the story to another board page stays in the app.
