@@ -102,13 +102,14 @@ export function Blindspots({ spots, days }) {
   const window = days === 1 ? 'today' : `in the last ${days} days`
   const eng = spots.engineers || []
   const labs = spots.labs_only || []
+  const unreadable = spots.unreadable || []
   if (!eng.length && !labs.length) return null
   return (
     <div className="nxp-spots">
       <div className="nxp-spot">
-        <h3>Engineers are talking. No headline names it.</h3>
+        <h3>Engineers are talking. No headline names it in full.</h3>
         <p>
-          Models with at least {spots.min_reports} engineer reports on this board {window} that no headline {window} names,
+          Models with at least {spots.min_reports} engineer reports on this board {window} whose full name no headline {window} uses,
           most reported first.
         </p>
         {eng.length ? (
@@ -123,11 +124,15 @@ export function Blindspots({ spots, days }) {
               </li>
             ))}
           </ol>
-        ) : <p className="nxp-spot-meta">Every model with {spots.min_reports}+ reports {window} is named by a headline.</p>}
+        ) : <p className="nxp-spot-meta">Every model with {spots.min_reports}+ reports {window} is named in full by a headline.</p>}
         <p className="nxp-spot-foot">
           {spots.engineers_total} of the {spots.models_over_min} models with {spots.min_reports}+ reports ({spots.models_reported} models
-          had any) are named by no headline{eng.length < spots.engineers_total ? `; the first ${eng.length} are listed` : ''}. A
-          headline names a model when its name appears in it; a story about a company names none of its models.
+          had any) are named in full by no headline{eng.length < spots.engineers_total ? `; the first ${eng.length} are listed` : ''}. A
+          headline names a model when the model&rsquo;s full name, with its version number, appears in its headline or brief. A
+          shortened name, another version of the model, or a story about a company does not count.
+          {unreadable.length ? (
+            <> Not checked, because their names carry no version number to match: {unreadable.map((m) => m.name).join(', ')}.</>
+          ) : null}
         </p>
       </div>
       <div className="nxp-spot">
@@ -144,8 +149,10 @@ export function Blindspots({ spots, days }) {
           </ol>
         ) : <p className="nxp-spot-meta">Every announcement {window} was also carried by a news site or a writer.</p>}
         <p className="nxp-spot-foot">
-          {spots.labs_only_total} of the {spots.stories_total} stories {window} came only from a lab or vendor
-          {labs.length < spots.labs_only_total ? `; the newest ${labs.length} are listed` : ''}. Release notes on their own are not counted here.
+          {spots.labs_only_total} of the {spots.stories_total} stories {window} came only from a lab or vendor, as this page
+          groups stories{labs.length < spots.labs_only_total ? `; the newest ${labs.length} are listed` : ''}. When a news
+          site&rsquo;s article about the same event is not grouped with the lab&rsquo;s post, the post is listed here although
+          the press carried it. Release notes on their own are not counted here.
         </p>
       </div>
     </div>

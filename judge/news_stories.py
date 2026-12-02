@@ -397,8 +397,31 @@ def _iso(t: datetime | None) -> str | None:
     return t.isoformat() if t else None
 
 
+def headline_models(title: str, summary: str | None, names: dict[str, str],
+                    pattern, max_models: int) -> tuple[list[str], list[str], list[str]]:
+    """The models one headline names, three ways, each in order of first
+    mention: in its title (capped at `max_models`), in its title and brief
+    (capped: what a story shows and groups on), and in its title and brief
+    UNCAPPED (#709 review: Blindspots reads "named by no headline" off this,
+    so a roundup naming eight models counts all eight). len(names) as the
+    limit is "no limit": a text can name no more models than there are."""
+    text = f"{title}. {summary or ''}"
+    named = news.mentioned_models(text, names, len(names), pattern)
+    return (news.mentioned_models(title, names, max_models, pattern),
+            named[:max_models], named)
+
+
+def named_anywhere(items: list[dict[str, Any]]) -> set[str]:
+    """Every model any headline or its brief names, from each headline's
+    UNCAPPED match (`named_models`), never the `max_models` a headline or a
+    story shows (#709 review: a cap here put real mentions on the Blindspots
+    list as "named by no headline")."""
+    return {m for it in items for m in it["named_models"]}
+
+
 def blindspots(window_reports: dict[str, dict[str, int]], named: set[str],
-               stories: list[dict[str, Any]], r: dict[str, Any]) -> dict[str, Any]:
+               readable: set[str], stories: list[dict[str, Any]],
+               r: dict[str, Any]) -> dict[str, Any]:
     """WHAT ONE SIDE CARRIES AND THE OTHER DOES NOT (2026-12-02, anooj: the
     News page's sub-divisions, on the reference layout's idea). Two lists,
     both counts:
@@ -414,13 +437,26 @@ def blindspots(window_reports: dict[str, dict[str, int]], named: set[str],
                   first. Release notes ALONE are not listed: a build number
                   nobody re-reported is not a blindspot.
 
+    `readable` is every model the matcher holds at least one name for. A model
+    it holds none for (its names carry no version number, e.g. Claude Code)
+    can never be "named", so it is HELD OUT of the engineer list and listed
+    apart as `unreadable`, never shown as a blindspot (#709 review: Claude Code
+    was on the list while five headlines or briefs named it).
+
     Measured before it shipped (7 days to 2026-12-02, shared data): 14 of the 21
     models with 20+ reports were named by no headline; 31 of 232 stories were
     labs-only (43 counting release notes alone, which read as noise: llama.cpp
-    build numbers). Each list says its denominator (rule 7)."""
+    build numbers). Hand-checked for the #709 review the same day: of the 14,
+    1 was unreadable (Claude Code), 2 were named only in a shortened form
+    (Gemini 4 "Carbon, Hydrogen" in a list), 5 had only another version named
+    and 6 had no headline at all; of the 31, 3 had a news-site headline about
+    the same event that did not group. Each list says its denominator (rule 7)."""
     totals = {cid: sum(s.get(k, 0) for k in _SIDES) for cid, s in window_reports.items()}
     hot = [cid for cid, n in totals.items() if n >= r["blindspot_min_reports"]]
-    quiet = sorted((cid for cid in hot if cid not in named), key=lambda c: (-totals[c], c))
+    unreadable = sorted((cid for cid in hot if cid not in readable),
+                        key=lambda c: (-totals[c], c))
+    quiet = sorted((cid for cid in hot if cid in readable and cid not in named),
+                   key=lambda c: (-totals[c], c))
     labs = [st for st in stories
             if "vendor" in st["coverage"] and set(st["coverage"]) <= {"vendor", "release"}]
     labs.sort(key=lambda st: st["first_at"] or "", reverse=True)
@@ -428,6 +464,7 @@ def blindspots(window_reports: dict[str, dict[str, int]], named: set[str],
         "min_reports": r["blindspot_min_reports"],
         "models_reported": len(totals),
         "models_over_min": len(hot),
+        "unreadable": [{"id": cid} for cid in unreadable],
         "engineers_total": len(quiet),
         "engineers": [{"id": cid, "reports": window_reports[cid]}
                       for cid in quiet[: r["blindspot_max"]]],
@@ -567,9 +604,8 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
 
     items = []
     for row in conn.execute(_HEADLINES_SQL, (since,)).fetchall():
-        title_models = news.mentioned_models(row[2], names, r["max_models"], pattern)
-        all_models = news.mentioned_models(f"{row[2]}. {row[6] or ''}", names,
-                                           r["max_models"], pattern)
+        title_models, all_models, named_models = headline_models(
+            row[2], row[6], names, pattern, r["max_models"])
         src = sources.get(row[1], {})
         items.append({
             "id": row[0], "source_key": row[1], "title": row[2], "url": row[3],
@@ -581,7 +617,7 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
             # Grouping reads the title AND the brief (as measured); the
             # community's "naming its model" reads the lead's TITLE only.
             "models": set(all_models), "title_models": set(title_models),
-            "all_models": all_models,
+            "all_models": all_models, "named_models": named_models,
         })
     # An undated headline is placed by when we first saw it and grouped on
     # that - it says so on the page (rule 6), it is never treated as fresh.
@@ -772,9 +808,12 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
         m["has_page"] = m["id"] in split_pages
 
     # BLINDSPOTS (2026-12-02): engineers' side against the headlines' side,
-    # and stories only the labs carried. `named` is every model any headline
-    # in the window names, not only the first `max_models` a story lists.
-    spots = blindspots(window_reports, set(named), out_stories, r)
+    # and stories only the labs carried. "Named" is every model any headline
+    # or brief in the window names, with no per-headline or per-story cap.
+    spots = blindspots(window_reports, named_anywhere(items), set(names.values()),
+                       out_stories, r)
+    for m in spots["unreadable"]:
+        m["name"] = labels.get(m["id"], m["id"])
     spot_ids = [m["id"] for m in spots["engineers"]]
     spot_pages = {cid for (cid,) in conn.execute(
         "SELECT canonical_id FROM model_catalog WHERE canonical_id = ANY(%s)",

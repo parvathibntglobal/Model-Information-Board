@@ -233,7 +233,11 @@ export function FirstReported({ story }) {
   const gap = hours < 1 ? `${b.source_label} within the hour`
     : hours < 48 ? `${Math.round(hours)} h before ${b.source_label}`
       : `${Math.round(hours / 24)} days before ${b.source_label}`
-  return <p className="nxp-first">First reported by <b>{a.source_label}</b>, {hours < 1 ? `with ${gap}` : gap}</p>
+  return (
+    <p className="nxp-first" title="Among the sources this board reads, by the times their headlines carry.">
+      First among the sources we read: <b>{a.source_label}</b>, {hours < 1 ? `with ${gap}` : gap}
+    </p>
+  )
 }
 
 /** The editor's paragraph for a story (judge/news_edition.py): written by an
