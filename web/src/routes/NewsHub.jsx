@@ -3,11 +3,13 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { newsEdition, newsReports, newsStories } from '../api'
 import { modelPagePath } from '../catalog/format'
 import { applyEdition, editionDate } from '../news/edition'
+import { Blindspots, KindFilter, WhoReporting, kindOf } from '../news/paper'
 import { ReportCard } from '../news/reports'
 import { Cluster, Debate, EditorParagraph, Pic, Report, Sides, clock, dayLabel, shortDate } from '../news/stories'
 import { useHead } from '../seo/head'
 import { newsHub } from '../seo/pages'
 import '../styles/news-stories.css'
+import '../styles/news-paper.css'
 
 /**
  * THE PUBLIC NEWS PAGE (/ai-news), arranged as the reference sites arrange
@@ -84,20 +86,24 @@ export default function NewsHub() {
     ...h, storyKey: s.key, sources: s.sources, paragraph: s.headlines.length === 1 ? s.paragraph : null,
   })))
     .sort((a, b) => Number(a.undated) - Number(b.undated) || (b.at || '').localeCompare(a.at || '')), [edited])
-  const latest = all.slice(0, LATEST)
+  // LATEST BY SOURCE TYPE (2026-12-02): the river, narrowed to one kind of
+  // source when the reader picks one; Earlier follows the same choice.
+  const [kind, setKind] = useState(null)
+  const river = useMemo(() => (kind ? all.filter((h) => kindOf(h) === kind) : all), [all, kind])
+  const latest = river.slice(0, LATEST)
   const earlier = useMemo(() => {
     const out = []
-    for (const h of all.slice(LATEST)) {
+    for (const h of river.slice(LATEST)) {
       const label = h.undated ? 'Undated' : dayLabel(h.at)
       if (!out.length || out[out.length - 1][0] !== label) out.push([label, []])
       out[out.length - 1][1].push(h)
     }
     return out
-  }, [all])
+  }, [river])
   const top = latest[0]
 
   return (
-    <div className="nx">
+    <div className="nx nxp">
       <header className="nx-mast">
         <div className="shell nx-mast-row">
           <h1 className="nx-name">AI News</h1>
@@ -123,6 +129,9 @@ export default function NewsHub() {
 
       {data && (
         <>
+          <div className="shell">
+            <WhoReporting headlines={all} kinds={data.kinds} days={data.days} sources={data.population.sources_in_window} />
+          </div>
           <div className="shell nx-halves is-three">
             <section aria-labelledby="nx-ours" className="nx-half">
               <h2 id="nx-ours" className="nx-rule"><span>Analysis</span><em>written from this board&apos;s data, approved by a person</em></h2>
@@ -147,6 +156,8 @@ export default function NewsHub() {
 
             <section aria-labelledby="nx-latest" className="nx-half">
               <h2 id="nx-latest" className="nx-rule"><span>Latest</span><em>newest first</em></h2>
+              <KindFilter headlines={all} kinds={data.kinds} value={kind} onChange={setKind} />
+              {!top && <p className="nx-quiet">No headline from this kind of source in this window.</p>}
               {top && (
                 <article className="nx-latest-top">
                   <Pic url={top.image_url} lead />
@@ -180,6 +191,16 @@ export default function NewsHub() {
               </ol>
             </section>
           </div>
+
+          {data.blindspots && (data.blindspots.engineers.length > 0 || data.blindspots.labs_only.length > 0) && (
+            <section className="shell nx-band" aria-labelledby="nx-blindspots">
+              <h2 id="nx-blindspots" className="nx-rule">
+                <span>Blindspots</span>
+                <em>what one side carries and the other does not, counted</em>
+              </h2>
+              <Blindspots spots={data.blindspots} days={data.days} />
+            </section>
+          )}
 
           {debates.length > 0 && (
             <section className="shell nx-band" aria-labelledby="nx-two-views">

@@ -1,0 +1,126 @@
+/* THE NEWS PAGES IN THE PAPER LOOK - "option A" of the Kite board redesign
+   (anooj, 2026-12-02: "change the design of our news page to option a").
+   Option A is the parent site's colours and type and nothing else: paper
+   ground, brown-black ink, one forest green, Cabinet Grotesk for headlines and
+   figures, Switzer for everything else. Structure is unchanged.
+
+   SCOPED to `.nx.nxp` (the four News routes), the way the AI in industries
+   pages scope theirs under `.ib` (#705): news-stories.css is also read by the
+   Models hub and Community trends, which keep the board's look. The board's
+   light / dark switch picks the paper palette or a dark one built on the
+   board's own dark surfaces, so the page meets the board's menu and footer.
+
+   SOURCE TYPES are a categorical palette, not the status colours they borrowed
+   before (dataviz: status hues are reserved). Order blue, orange, violet,
+   ochre; validated 2026-12-02 with the dataviz validator on #FAF3E7 and
+   #FFFDF8 (light) and #0C0C0E and #131316 (dark): worst adjacent CVD dE 18.3
+   light / 17.4 dark, every hue >= 3:1 against its ground. */
+
+@font-face { font-family: 'Cabinet Grotesk'; src: url('../assets/fonts/paper/cabinet-grotesk-700.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Cabinet Grotesk'; src: url('../assets/fonts/paper/cabinet-grotesk-800.woff2') format('woff2'); font-weight: 800; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Switzer'; src: url('../assets/fonts/paper/switzer-400.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Switzer'; src: url('../assets/fonts/paper/switzer-500.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Switzer'; src: url('../assets/fonts/paper/switzer-600.woff2') format('woff2'); font-weight: 600; font-style: normal; font-display: swap; }
+
+/* ── tokens: the board's names, the paper's values ─────────────────────── */
+.nx.nxp {
+  --nxp-display: 'Cabinet Grotesk', 'Switzer', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --nxp-text: 'Switzer', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --bg: #FAF3E7; --bg-elev: #FFFDF8; --surface: #FFFDF8; --surface-2: #F3ECDE; --surface-3: #EFE8DA;
+  --border: rgba(34, 30, 23, .14); --border-soft: rgba(34, 30, 23, .08); --border-strong: rgba(34, 30, 23, .24);
+  --text: #221E17; --text-2: #5F5748; --text-3: #6F6656;
+  --accent: #2F5F46; --on-accent: #FAF3E7;
+  --pass: #2F5F46; --pass-dim: #E5F0EC; --fail: #A8482F; --fail-dim: #FBE3D8;
+  --warn: #8A6420; --warn-dim: #F6EBD2; --info: #3B4270; --info-dim: #E6E7F2;
+  --nxk-press: #0085B2; --nxk-vendor: #D25A30; --nxk-newsletter: #5A56B8; --nxk-release: #9E7424;
+  --nxk-other: #6F6656;
+  /* body copy that was Georgia becomes Switzer; headlines are set below */
+  --nx-serif: var(--nxp-text);
+  --font-sans: var(--nxp-text);
+  background: var(--bg); color: var(--text);
+  font-family: var(--nxp-text); -webkit-font-smoothing: antialiased;
+}
+:root:not([data-theme="light"]) .nx.nxp {
+  --bg: #0C0C0E; --bg-elev: #131316; --surface: #18181B; --surface-2: #1D1D21; --surface-3: #26262B;
+  --border: rgba(255, 255, 255, .12); --border-soft: rgba(255, 255, 255, .07); --border-strong: rgba(255, 255, 255, .22);
+  --text: #F4F4F5; --text-2: #A1A1AA; --text-3: #8B8B94;
+  --accent: #8FD0AA; --on-accent: #0C0C0E;
+  --pass: #8FD0AA; --pass-dim: #16352A; --fail: #F08A64; --fail-dim: #37201A;
+  --warn: #E3C46A; --warn-dim: #332D14; --info: #9EA6E8; --info-dim: #1E2138;
+  --nxk-press: #2E9CCB; --nxk-vendor: #E2774F; --nxk-newsletter: #8A85E8; --nxk-release: #BC8F36;
+  --nxk-other: #8B8B94;
+}
+
+/* ── type: Cabinet for headlines and figures, Switzer for the rest ─────── */
+.nxp .nx-name, .nxp .nx-head, .nxp .nx-story-title, .nxp .rp-h, .nxp .nx-debate-q,
+.nxp .nx-split-name, .nxp .nxp-title {
+  font-family: var(--nxp-display); font-weight: 800; letter-spacing: -.03em;
+}
+.nxp .nx-head { font-weight: 700; letter-spacing: -.02em; line-height: 1.18 }
+.nxp .nx-cluster.is-lead .nx-head, .nxp .nx-head.is-big { font-weight: 800; letter-spacing: -.03em }
+.nxp .nx-name { font-size: 32px }
+.nxp .nx-date, .nxp .nx-day-h { font-family: var(--nxp-text) }
+/* the board's monospace counts and times become tabular Switzer */
+.nxp .nx-mast-meta, .nxp .nx-cov-n, .nxp .nx-sides-n, .nxp .nx-time, .nxp .nx-kinds b {
+  font-family: var(--nxp-text); font-variant-numeric: tabular-nums; letter-spacing: 0;
+}
+/* the board's uppercase spaced labels become the paper's sentence case */
+.nxp .nx-rule, .nxp .nx-tag, .nxp .rp-desk, .nxp .rp-ai-label, .nxp .nx-report-side, .nxp .nx-editor-tag {
+  text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 13px;
+}
+.nxp .nx-rule { border-bottom-color: var(--text) }
+.nxp .nx-rule span { font-family: var(--nxp-display); font-weight: 800; font-size: 17px; letter-spacing: -.01em }
+.nxp .rp-desk { color: var(--accent) }
+.nxp .nx-window button.on { color: var(--accent); text-decoration-color: var(--accent) }
+.nxp .nx-in-story, .nxp .rp-follows { color: var(--accent) }
+
+/* ── source types: one categorical hue each, a 2px gap between ticks ───── */
+.nxp .nx-k-press { background: var(--nxk-press) }
+.nxp .nx-k-vendor { background: var(--nxk-vendor) }
+.nxp .nx-k-newsletter { background: var(--nxk-newsletter) }
+.nxp .nx-k-release { background: var(--nxk-release) }
+.nxp .nx-k-other { background: var(--nxk-other) }
+
+/* ── WHO'S REPORTING: the window's headlines by the kind of source ─────── */
+.nxp-who { display: grid; gap: 8px; padding: var(--s3) 0 var(--s2); border-bottom: 1px solid var(--border) }
+.nxp-who-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px }
+.nxp-who-head b { font-family: var(--nxp-display); font-weight: 800; font-size: 17px }
+.nxp-who-head span { font-size: var(--fs-xs); color: var(--text-3) }
+.nxp-who-bar { display: flex; gap: 2px; height: 12px }
+.nxp-who-bar i { display: block; min-width: 4px; height: 100%; border-radius: 4px; cursor: default }
+.nxp-who-bar i:focus-visible { outline: 2px solid var(--text); outline-offset: 2px }
+.nxp-who-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); color: var(--text-2) }
+.nxp-who-key li { display: inline-flex; align-items: center; gap: 6px }
+.nxp-who-key i { width: 10px; height: 10px; border-radius: 3px; display: inline-block }
+.nxp-who-key b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums }
+.nxp-tip { position: fixed; z-index: 50; pointer-events: none; padding: 6px 9px; border-radius: 7px;
+  background: var(--text); color: var(--bg); font-size: 12.5px; font-weight: 500; white-space: nowrap }
+
+/* ── LATEST BY SOURCE TYPE: the reference's per-story tabs, on the river ─ */
+.nxp-kinds { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 var(--s2) }
+.nxp-kinds button { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--border);
+  border-radius: 999px; background: var(--surface); font: inherit; font-size: var(--fs-xs); color: var(--text-2); cursor: pointer }
+.nxp-kinds button:hover { border-color: var(--border-strong); color: var(--text) }
+.nxp-kinds button.on { background: var(--text); border-color: var(--text); color: var(--bg) }
+.nxp-kinds i { width: 8px; height: 8px; border-radius: 2px; display: inline-block }
+
+/* ── FIRST REPORTED BY ───────────────────────────────────────────────────── */
+.nxp-first { margin: 4px 0 0; font-size: var(--fs-xs); color: var(--text-3) }
+.nxp-first b { color: var(--text-2); font-weight: 600 }
+
+/* ── BLINDSPOTS ──────────────────────────────────────────────────────────── */
+.nxp-spots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s5) }
+.nxp-spot { min-width: 0 }
+.nxp-spot h3 { font-family: var(--nxp-display); font-weight: 800; font-size: 22px; letter-spacing: -.02em; margin: 0 0 4px }
+.nxp-spot > p { margin: 0 0 var(--s2); font-size: var(--fs-sm); color: var(--text-2); max-width: 60ch }
+.nxp-spot ol { list-style: none; margin: 0; padding: 0; display: grid }
+.nxp-spot li { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--border-soft) }
+.nxp-spot li:first-child { border-top: 0 }
+.nxp-spot-name { font-weight: 600; color: var(--text); text-decoration: none }
+.nxp-spot-name:hover { text-decoration: underline }
+.nxp-spot-meta { font-size: var(--fs-xs); color: var(--text-3) }
+.nxp-spot-foot { margin: var(--s2) 0 0; font-size: var(--fs-xs); color: var(--text-3) }
+
+@media (max-width: 900px) {
+  .nxp-spots { grid-template-columns: 1fr }
+}

@@ -49,6 +49,90 @@ def test_the_contract_block_loads_and_every_key_is_required():
         ns.rules(raw | {"stories": raw["stories"] | {"community": com}})
 
 
+def _story(key, coverage, first_at, sources=1):
+    return {"key": key, "title": key, "lead_source": "S", "lead_url": "https://e.x/" + key,
+            "first_at": first_at, "sources": sources, "coverage": coverage}
+
+
+def test_blindspot_models_are_the_reported_ones_no_headline_names():
+    """Engineers' side against the headlines' side: over the threshold AND named
+    by no headline, most reported first; each list says its denominator."""
+    r = _rules(blindspot_min_reports=10, blindspot_max=2, labs_only_max=5)
+    reports = {
+        "a/one": {"positive": 8, "negative": 6, "neutral": 1},   # 15, unnamed
+        "a/two": {"positive": 20, "negative": 0, "neutral": 0},  # 20, named
+        "a/three": {"positive": 5, "negative": 5, "neutral": 2},  # 12, unnamed
+        "a/four": {"positive": 3, "negative": 2, "neutral": 0},  # 5, under
+        "a/five": {"positive": 9, "negative": 2, "neutral": 0},  # 11, unnamed, past max
+    }
+    out = ns.blindspots(reports, {"a/two"}, set(reports), [], r)
+    assert [m["id"] for m in out["engineers"]] == ["a/one", "a/three"]
+    assert out["engineers_total"] == 3 and out["models_over_min"] == 4
+    assert out["models_reported"] == 5 and out["min_reports"] == 10
+
+
+def test_labs_only_means_a_lab_said_it_and_no_news_site_or_writer_did():
+    """Release notes alone are not a blindspot (measured 2026-12-02: they were
+    llama.cpp build numbers); a lab's post beside its own release notes is."""
+    r = _rules(blindspot_min_reports=10, blindspot_max=2, labs_only_max=5)
+    stories = [
+        _story("vendor-old", {"vendor": 1}, "2026-12-01T00:00:00+00:00"),
+        _story("vendor-new", {"vendor": 1, "release": 1}, "2026-12-02T00:00:00+00:00", 2),
+        _story("press", {"press": 1}, "2026-12-02T01:00:00+00:00"),
+        _story("vendor-and-writer", {"vendor": 1, "newsletter": 1}, "2026-12-02T02:00:00+00:00", 2),
+        _story("other-only", {"other": 1}, "2026-12-02T03:00:00+00:00"),
+        _story("release-only", {"release": 1}, "2026-12-02T04:00:00+00:00"),
+    ]
+    out = ns.blindspots({}, set(), set(), stories, r)
+    assert [s["key"] for s in out["labs_only"]] == ["vendor-new", "vendor-old"]
+    assert out["labs_only_total"] == 2 and out["stories_total"] == 6
+    assert out["engineers"] == [] and out["engineers_total"] == 0
+
+
+def test_a_roundup_naming_more_than_max_models_counts_every_model_as_named():
+    """#709 review, point 1: the per-headline cap is what a story SHOWS, never
+    what Blindspots reads. A brief naming eight models with max_models 6 keeps
+    six for the story and all eight for "named"; none of the eight reaches the
+    "no headline names it" list."""
+    ids = [f"lab/model-{n}" for n in range(1, 9)]
+    names = {f"model {n}": cid for n, cid in enumerate(ids, 1)}
+    pattern = ns.news.name_pattern(names)
+    brief = "This week: " + ", ".join(f"Model {n}" for n in range(1, 9)) + "."
+    title_m, shown, named = ns.headline_models("A roundup of releases", brief, names,
+                                               pattern, 6)
+    assert title_m == [] and shown == ids[:6] and named == ids
+    items = [{"named_models": named}]
+    assert ns.named_anywhere(items) == set(ids)
+    reports = {cid: {"positive": 30, "negative": 0, "neutral": 0} for cid in ids}
+    out = ns.blindspots(reports, ns.named_anywhere(items), set(ids), [],
+                        _rules(blindspot_min_reports=10, blindspot_max=8, labs_only_max=5))
+    assert out["engineers"] == [] and out["models_over_min"] == 8
+
+
+def test_a_model_the_matcher_cannot_name_is_held_out_not_a_blindspot():
+    """#709 review, point 2: a model with no version-numbered name (Claude
+    Code) can never be "named", so listing it would claim something about the
+    press that the matcher cannot know. It is held out and listed apart, and
+    still counted among the models over the threshold (rule 6: said, not
+    dropped)."""
+    reports = {"lab/product": {"positive": 40, "negative": 0, "neutral": 0},
+               "lab/model-1": {"positive": 30, "negative": 0, "neutral": 0}}
+    out = ns.blindspots(reports, set(), {"lab/model-1"}, [],
+                        _rules(blindspot_min_reports=10, blindspot_max=5, labs_only_max=5))
+    assert [m["id"] for m in out["engineers"]] == ["lab/model-1"]
+    assert out["unreadable"] == [{"id": "lab/product"}]
+    assert out["engineers_total"] == 1 and out["models_over_min"] == 2
+
+
+def test_the_blindspot_settings_are_required():
+    raw = ns.news._contract()
+    for key in ("blindspot_min_reports", "blindspot_max", "labs_only_max"):
+        broken = dict(raw["stories"])
+        del broken[key]
+        with pytest.raises(ValueError, match=key):
+            ns.rules(raw | {"stories": broken})
+
+
 def test_every_source_group_has_a_coverage_kind():
     """A group with no kind counts as "other" on the page (rule 6) - fine, but a
     group added without one should be a decision, not an accident."""

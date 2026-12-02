@@ -76,6 +76,7 @@ _INT_KEYS = (
     "posts_read",
     "feed_models",
     "feed_per_model",
+    "page_max",
 )
 
 
