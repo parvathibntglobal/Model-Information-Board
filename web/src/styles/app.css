@@ -54,6 +54,7 @@ main{flex:1}
   max-width:var(--maxw);margin:0 auto;padding-inline:var(--s3)}
 .brand{display:flex;align-items:center;gap:10px;font-family:var(--font-mono);
   font-size:var(--fs-label);font-weight:600;letter-spacing:.14em;text-transform:uppercase}
+.brand-text{white-space:nowrap}
 .brand-mark{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
   background:var(--surface-2);border:1px solid var(--border)}
 .brand-mark span{width:9px;height:9px;border-radius:50%;background:var(--text);display:block}
@@ -116,6 +117,37 @@ main{flex:1}
 .nav-signin-btn{display:inline-flex;align-items:center;gap:6px}
 .nav-signin .nav-menu-pop{min-width:240px}
 .nav-signin-go{justify-content:center;width:100%;margin-bottom:6px}
+/* THE TEAM'S PAGES, ONE COMPACT PANEL (Nav.jsx TeamPages, 2026-12-02): the
+   team's tools as a row of buttons, then two labelled columns. It was one
+   column 776px tall, past the bottom of a 720px window. Capped at the window
+   all the same, so no item can ever sit out of reach. */
+.nav-menu-pop.nav-team-pop{width:min(500px, calc(100vw - 24px));min-width:0;max-height:calc(100vh - 72px);overflow-y:auto}
+.nav-team{display:flex;flex-wrap:wrap;gap:6px;margin:4px 8px 6px;padding:0 6px}
+.nav-team-link{display:inline-flex;align-items:center;padding:6px 14px;border:1px solid var(--border);border-radius:var(--r-pill);
+  font-size:var(--fs-sm);font-weight:600;color:var(--text);background:var(--surface)}
+.nav-team-link:hover,.nav-team-link:focus-visible{border-color:var(--border-strong);background:var(--surface-2)}
+.nav-team-link.on{background:var(--text);border-color:var(--text);color:var(--bg)}
+.nav-team-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 4px;padding:4px 0;border-top:1px solid var(--border-soft)}
+.nav-team-col{display:flex;flex-direction:column;min-width:0}
+.nav-team-h{padding:8px 18px 2px;font-size:var(--fs-label);color:var(--text-3)}
+.nav-team-col .nav-menu-item{white-space:normal;margin-block:1px;padding-block:7px}
+.nav-team-col .nav-menu-desc{max-width:none}
+/* THE PHONE MENU (Nav.jsx PhoneMenu, 2026-12-02): shown only where the
+   section menus are hidden (max-width 760px, below). */
+.nav-phone{display:none}
+.nav-phone-btn{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid var(--border);
+  border-radius:var(--r-pill);background:var(--surface);color:var(--text);font:inherit;font-size:var(--fs-sm);cursor:pointer}
+.nav-phone-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.nav-phone-btn:focus-visible{outline:2px solid var(--text-2);outline-offset:2px}
+/* Absolute against the bar, never `fixed`: the bar's backdrop-filter makes it
+   the containing block for fixed children, so `top:64px; bottom:0` measured
+   0px tall (seen 2026-12-02). One window-height below the bar instead. */
+.nav-phone-panel{position:absolute;left:0;right:0;top:100%;height:calc(100dvh - 64px);z-index:70;overflow-y:auto;
+  padding:var(--s2) var(--s3) var(--s5);background:var(--bg);border-top:1px solid var(--border)}
+.nav-phone-group{display:flex;flex-direction:column;padding:6px 0;border-bottom:1px solid var(--border-soft)}
+.nav-phone-h{padding:8px 4px 2px;font-size:var(--fs-label);color:var(--text-3)}
+.nav-phone-item{padding:10px 4px;font-size:var(--fs-body);color:var(--text);text-decoration:none}
+.nav-phone-item.on{font-weight:700}
 
 /* ================================================================ buttons */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;
@@ -852,6 +884,17 @@ th.r,td.r{text-align:right}
 @media (max-width:760px){
   :root{--section-pad:56px;--card-pad:18px}
   .nav-links{display:none}
+  .nav-phone{display:flex}
+  /* with the links hidden nothing pushed these right, so the account panel
+     opened from mid-bar and ran off the left edge (2026-12-02) */
+  .nav-right{margin-left:auto}
+}
+/* THE WORDMARK NEVER WRAPS (2026-12-02): below 900px it wrapped to two or
+   three lines beside the section menus (761px, 820px), and on a 390px phone it
+   pushed Sign in off the edge. The mark alone stands for it there; the link
+   keeps its accessible name. */
+@media (max-width:900px){
+  .brand-text{display:none}
   .g4,.g3,.g2{grid-template-columns:1fr}
   .adv{grid-template-columns:1fr}
   .frow{grid-template-columns:110px 1fr 72px;font-size:var(--fs-xs)}
