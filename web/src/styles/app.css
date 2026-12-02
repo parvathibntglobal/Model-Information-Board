@@ -148,6 +148,7 @@ main{flex:1}
 .nav-phone-h{padding:8px 4px 2px;font-size:var(--fs-label);color:var(--text-3)}
 .nav-phone-item{padding:10px 4px;font-size:var(--fs-body);color:var(--text);text-decoration:none}
 .nav-phone-item.on{font-weight:700}
+.nav-phone-signout{background:none;border:0;font:inherit;font-size:var(--fs-body);text-align:left;cursor:pointer;color:var(--text-2)}
 
 /* ================================================================ buttons */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;
@@ -888,6 +889,9 @@ th.r,td.r{text-align:right}
   /* with the links hidden nothing pushed these right, so the account panel
      opened from mid-bar and ran off the left edge (2026-12-02) */
   .nav-right{margin-left:auto}
+  .g4,.g3,.g2{grid-template-columns:1fr}
+  .adv{grid-template-columns:1fr}
+  .frow{grid-template-columns:110px 1fr 72px;font-size:var(--fs-xs)}
 }
 /* THE WORDMARK NEVER WRAPS (2026-12-02): below 900px it wrapped to two or
    three lines beside the section menus (761px, 820px), and on a 390px phone it
@@ -895,9 +899,6 @@ th.r,td.r{text-align:right}
    keeps its accessible name. */
 @media (max-width:900px){
   .brand-text{display:none}
-  .g4,.g3,.g2{grid-template-columns:1fr}
-  .adv{grid-template-columns:1fr}
-  .frow{grid-template-columns:110px 1fr 72px;font-size:var(--fs-xs)}
 }
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:.01ms!important;transition-duration:.01ms!important}

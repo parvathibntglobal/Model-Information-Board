@@ -265,8 +265,12 @@ function SignInMenu({ loc, caret }) {
  * Community. A tapped button opens every section and its pages; it closes on
  * a choice, on Escape and on the next page. Hover menus need a pointer, so
  * this one opens on a tap.
+ *
+ * SIGNED IN, IT ALSO LISTS THE TEAM'S PAGES (#711 review). The account menu
+ * opens on :hover, and a phone reaches that only where the browser fakes hover
+ * on a tap - not something to rely on for the way to Admin.
  */
-function PhoneMenu({ loc }) {
+function PhoneMenu({ loc, signedIn, onSignOut }) {
   const [open, setOpen] = useState(false)
   useEffect(() => { setOpen(false) }, [loc.pathname, loc.search, loc.hash])
   useEffect(() => {
@@ -289,6 +293,16 @@ function PhoneMenu({ loc }) {
       </button>
       {open && (
         <nav id="nav-phone-panel" className="nav-phone-panel" aria-label="Sections">
+          {signedIn && (
+            <div className="nav-phone-group">
+              <span className="nav-phone-h">Team</span>
+              {SIGNED_IN.map((i) => (
+                <Link key={i.to} to={i.to} rel="nofollow"
+                      className={`nav-phone-item${isHere(i.to, loc) ? ' on' : ''}`}>{i.label}</Link>
+              ))}
+              <button type="button" className="nav-phone-item nav-phone-signout" onClick={onSignOut}>Sign out</button>
+            </div>
+          )}
           {LINKS.map((l) => {
             const pages = l.mega ? [l.mega.lead, ...l.mega.pages, ...l.mega.tools] : l.items
             return pages ? (
@@ -345,7 +359,7 @@ export default function Nav({ session, onSignOut }) {
         </nav>
 
         <div className="nav-right">
-          <PhoneMenu loc={loc} />
+          <PhoneMenu loc={loc} signedIn={Boolean(session)} onSignOut={onSignOut} />
           <ThemeToggle />
           {session ? (
             <AccountMenu email={session.email} loc={loc} onSignOut={onSignOut} caret={caret} />
