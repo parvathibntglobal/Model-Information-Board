@@ -98,7 +98,7 @@
 
 /* sections: a diamond label and a hairline, a rule between sections */
 .ib-sec { padding: 34px 0; border-bottom: 1px solid var(--ib-line); }
-.ib-sec-label { font: 700 13px/1 var(--ib-text); letter-spacing: .02em; color: var(--ib-ink2); margin-bottom: 20px; display: flex; align-items: center; gap: 12px; }
+.ib-sec-label { font: 600 13px/1 var(--ib-text); letter-spacing: .02em; color: var(--ib-ink2); margin-bottom: 20px; display: flex; align-items: center; gap: 12px; }
 .ib-sec-label::before { content: ""; width: 9px; height: 9px; background: var(--ib-acc); transform: rotate(45deg); flex: none; }
 .ib-sec-label::after { content: ""; flex: 1; height: 1px; background: var(--ib-line); }
 .ib-sec-label-light { color: var(--ib-panel-ink); }
@@ -221,18 +221,28 @@
 .ib-article .takeaways ul { margin: 0; padding-left: 18px; }
 .ib-article .takeaways li { margin: 6px 0; color: var(--ib-ink2); font-size: 16px; }
 .ib-article h2 { font: 800 clamp(26px, 2.6vw, 34px)/1.12 var(--ib-display); letter-spacing: -.025em; margin: 54px 0 16px; display: flex; gap: 14px; align-items: baseline; scroll-margin-top: 90px; }
-.ib-article h2 .n { font: 700 14px/1 var(--ib-text); color: var(--ib-on-acc); background: var(--ib-acc); border-radius: 6px; padding: 6px 8px; align-self: center; flex: none; }
-.ib-article .ref { font: 700 12px/1 var(--ib-text); color: var(--ib-acc-text); text-decoration: none; vertical-align: 2px; margin-left: 2px; }
+.ib-article h2 .n { font: 600 14px/1 var(--ib-text); color: var(--ib-on-acc); background: var(--ib-acc); border-radius: 6px; padding: 6px 8px; align-self: center; flex: none; }
+.ib-article .ref { font: 600 12px/1 var(--ib-text); color: var(--ib-acc-text); text-decoration: none; vertical-align: 2px; margin-left: 2px; }
 .ib-article .ref:hover { text-decoration: underline; }
 .ib-article .inline-link { font-weight: 600; color: var(--ib-acc-text); text-decoration: none; }
 .ib-article .highlight { margin: 30px 0; padding: 22px 26px; border-left: 3px solid var(--ib-acc); background: var(--ib-good-bg); border-radius: 0 14px 14px 0; }
 .ib-article .highlight p { font: 600 21px/1.4 var(--ib-display); color: var(--ib-ink); margin: 0 0 10px; }
 .ib-article .highlight cite { font: 500 12.5px/1 var(--ib-text); color: var(--ib-ink3); font-style: normal; }
 .ib-article .myth { display: flex; gap: 12px; align-items: center; margin: 0 0 18px; padding: 14px 18px; border-radius: 12px; background: var(--ib-bad-bg); color: var(--ib-ink); font: 600 16.5px/1.4 var(--ib-text); }
-.ib-article .myth span { flex: none; font: 700 12px/1 var(--ib-text); color: #FFFFFF; background: var(--ib-rust); padding: 6px 9px; border-radius: 6px; }
+.ib-article .myth span { flex: none; font: 600 12px/1 var(--ib-text); color: #FFFFFF; background: var(--ib-rust); padding: 6px 9px; border-radius: 6px; }
 .ib-article .fig { margin: 34px 0; }
 .ib-article .fig .box { border: 1px solid var(--ib-line); border-radius: 18px; overflow: hidden; background: var(--ib-card); }
 .ib-article .fig svg { display: block; width: 100%; height: auto; }
+/* KITE TYPE IN THE FIGURES (2026-12-02): the stories' inline pictures name Inter and
+   JetBrains Mono, which the board loads for other pages. A CSS rule outranks an SVG's
+   own font-family attribute, so every story's figures take the Kite fonts without the
+   stored stories changing. Switzer ships 400-600 only, so heavier figure text asks for
+   600 rather than a bold the browser would have to fake. */
+.ib-article .fig svg text { font-family: var(--ib-text); }
+.ib-article .fig svg [font-family*="Mono"], .ib-article .fig svg [font-family*="Mono"] text { font-family: var(--ib-mono); }
+.ib-article .fig svg text[font-weight="700"], .ib-article .fig svg text[font-weight="800"], .ib-article .fig svg text[font-weight="900"] { font-weight: 600; }
+/* Bold running text in Switzer: 600, the heaviest weight loaded (not a faked 700). */
+.ib-article b, .ib-article strong, .ib-card b { font-weight: 600; }
 .ib-article .fig figcaption { font-size: 13.5px; color: var(--ib-ink3); text-align: center; padding: 12px 6px 0; }
 .ib-article .checklist { margin: 40px 0; border: 1px solid var(--ib-line); border-radius: 20px; overflow: hidden; background: var(--ib-card); }
 .ib-article .checklist .top-c { background: var(--ib-elev); padding: 22px 26px; border-bottom: 1px solid var(--ib-line); }
@@ -240,7 +250,7 @@
 .ib-article .checklist ol { list-style: none; margin: 0; padding: 12px 26px 22px; counter-reset: c; }
 .ib-article .checklist li { counter-increment: c; display: grid; grid-template-columns: 34px 1fr; gap: 12px; padding: 11px 0; border-bottom: 1px dashed var(--ib-line); font-size: 15.5px; color: var(--ib-ink2); }
 .ib-article .checklist li:last-child { border-bottom: 0; }
-.ib-article .checklist li::before { content: counter(c); width: 26px; height: 26px; border-radius: 6px; background: var(--ib-acc); color: var(--ib-on-acc); display: grid; place-items: center; font: 700 13px/1 var(--ib-text); }
+.ib-article .checklist li::before { content: counter(c); width: 26px; height: 26px; border-radius: 6px; background: var(--ib-acc); color: var(--ib-on-acc); display: grid; place-items: center; font: 600 13px/1 var(--ib-text); }
 .ib-article .tool-cta { margin: 36px 0; display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: center; background: var(--ib-panel); color: #FFFFFF; border-radius: 22px; padding: 26px 28px; box-shadow: 0 40px 70px -50px rgba(18, 26, 22, .9); }
 .ib-article .tool-cta h3 { margin: 0 0 6px; font: 800 21px/1.2 var(--ib-display); color: #FFFFFF; }
 .ib-article .tool-cta p { margin: 0; color: var(--ib-panel-ink2); font-size: 15px; }
@@ -251,7 +261,7 @@
 .ib-article .refs ol { padding-left: 22px; color: var(--ib-ink2); font-size: 14.5px; }
 .ib-article .refs li { margin: 10px 0; }
 .ib-article .refs li a { color: var(--ib-ink); text-decoration: underline; text-decoration-color: var(--ib-line2); text-underline-offset: 3px; }
-.ib-article .refs .plat { font: 700 11.5px/1 var(--ib-text); letter-spacing: .02em; color: var(--ib-acc-text); margin-right: 6px; }
+.ib-article .refs .plat { font: 600 11.5px/1 var(--ib-text); letter-spacing: .02em; color: var(--ib-acc-text); margin-right: 6px; }
 .ib-article .method { margin-top: 26px; font-size: 13.5px; color: var(--ib-ink3); background: var(--ib-elev); border: 1px solid var(--ib-line); border-radius: 14px; padding: 16px 18px; }
 .ib-article .method b { color: var(--ib-ink2); }
 
