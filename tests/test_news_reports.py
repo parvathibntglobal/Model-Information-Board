@@ -468,6 +468,26 @@ def test_only_an_approved_report_is_served(conn):
         nr.decide(conn, row["id"], decision="reject", by="anooj")  # decided once only
 
 
+def test_the_news_page_lists_the_newest_page_max_from_the_contract(monkeypatch):
+    """anooj, 2026-12-02: only the latest 10 in the Analysis column. The number
+    is the contract's (rule 5), and the endpoint passes it as the limit."""
+    import contextlib
+
+    from judge import app as app_module
+
+    assert nr.rules()["page_max"] == 10
+    seen = {}
+
+    def published(conn, *, limit):
+        seen["limit"] = limit
+        return {"reports": []}
+
+    monkeypatch.setattr(nr, "published", published)
+    monkeypatch.setattr(app_module, "_reports_conn", lambda: contextlib.nullcontext(None))
+    app_module.news_reports_page()
+    assert seen["limit"] == nr.rules()["page_max"]
+
+
 def test_a_refused_report_is_kept_and_can_never_be_approved(conn):
     bad = copy.deepcopy(GOOD)
     bad["headline"] = "Tidal deletes 99 million songs"

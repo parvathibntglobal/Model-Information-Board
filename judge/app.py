@@ -4672,8 +4672,10 @@ def news_reports_page() -> dict:
     from judge import news_reports
 
     try:
+        # THE NEWEST `page_max` ONLY (2026-12-02, anooj): the column shows the
+        # latest reports; older ones keep their own pages (/news-reports/{slug}).
         with _reports_conn() as conn:
-            return news_reports.published(conn)
+            return news_reports.published(conn, limit=news_reports.rules()["page_max"])
     except psycopg.errors.UndefinedTable:
         return {"reports": [], "reason": "not migrated"}
 
