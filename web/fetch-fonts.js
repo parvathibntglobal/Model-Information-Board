@@ -17,11 +17,20 @@
 //
 // IT FAILS LOUDLY (rule 12). A build without the fonts would quietly ship the
 // pages in a fallback face that looks almost right. If Fontshare cannot be
-// reached the build stops and says why; re-run it. A file already present is
-// kept, so a local `npm run dev` fetches once.
+// reached the build stops and says why; re-run it.
 //
-// Runs as `prebuild` and `predev` (package.json).
-import { mkdir, stat, writeFile } from 'node:fs/promises'
+// EVERY FILE IS PINNED BY ITS SHA-256 (#710 review). A file is used only when
+// its hash is the pinned one: after a download, and for a file already present
+// (a local `npm run dev` keeps a matching file and fetches nothing). If
+// Fontshare re-cuts a weight, the build refuses by name, so a new cut is a
+// deliberate change with a new pin, never a face that changed unnoticed. A
+// download is written to `*.part` and renamed only once its hash matches, so
+// a build killed mid-download leaves nothing a later build would take.
+// The pins are the files #705 committed and #710 removed (2026-12-02).
+//
+// Runs as `prebuild`, `predev` and `prebuild:single` (package.json).
+import { createHash } from 'node:crypto'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -30,9 +39,16 @@ const OUT = path.join(HERE, 'src', 'assets', 'fonts', 'paper')
 
 // Family -> Fontshare slug and the weights the stylesheets use
 // (src/styles/industry-blogs.css, src/styles/news-paper.css).
-const FACES = [
-  { family: 'Cabinet Grotesk', slug: 'cabinet-grotesk', weights: [700, 800] },
-  { family: 'Switzer', slug: 'switzer', weights: [400, 500, 600] },
+export const FACES = [
+  { family: 'Cabinet Grotesk', slug: 'cabinet-grotesk', weights: [700, 800], sha256: {
+    700: '52208453fddad17efb2ec2d98729e18556d6c5b64ad22171f8e8b071802314d3',
+    800: '694b9d04bb9fe15a79242a653a8f6de8296d7b32c5706a9f7275523889973884',
+  } },
+  { family: 'Switzer', slug: 'switzer', weights: [400, 500, 600], sha256: {
+    400: 'ddd9595560c35725e00d01667ce9bee519d245620e610844f0dd149df10b5d5f',
+    500: '7393d1abac009ede0da9f95d6c83479a08d798e28d3509575e02fb1d2346866f',
+    600: 'd6497c264dbf70ae51add5103b6c7553dadff334b5853d09adf8c9f1c63ad36b',
+  } },
 ]
 // ONE REQUEST PER FAMILY: asked for two families at once, the API answered
 // with the first family's faces only (measured 2026-12-02).
@@ -42,8 +58,18 @@ const UA = process.env.USER_AGENT ||
 
 const fileFor = (slug, weight) => path.join(OUT, `${slug}-${weight}.woff2`)
 
-async function exists(p) {
-  try { return (await stat(p)).size > 0 } catch { return false }
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
+
+/** True when the file is there AND is the pinned font. A file that is there
+ *  with another hash (a truncated download, a hand-copied other cut) is
+ *  removed and fetched again. */
+async function pinned(face) {
+  let bytes
+  try { bytes = await readFile(face.file) } catch { return false }
+  if (sha256(bytes) === face.pin) return true
+  console.warn(`fonts: ${path.relative(HERE, face.file)} is not the pinned file; fetching it again`)
+  await rm(face.file, { force: true })
+  return false
 }
 
 async function get(url) {
@@ -66,9 +92,12 @@ export function woff2Links(css) {
 }
 
 async function main() {
-  const wanted = FACES.flatMap((f) => f.weights.map((w) => ({ ...f, weight: w, file: fileFor(f.slug, w) })))
+  const wanted = FACES.flatMap((f) => f.weights.map((w) => {
+    if (!/^[0-9a-f]{64}$/.test(f.sha256?.[w] || '')) throw new Error(`no sha256 pinned for ${f.family} ${w}`)
+    return { ...f, weight: w, pin: f.sha256[w], file: fileFor(f.slug, w) }
+  }))
   const missing = []
-  for (const face of wanted) if (!(await exists(face.file))) missing.push(face)
+  for (const face of wanted) if (!(await pinned(face))) missing.push(face)
   if (!missing.length) {
     console.log(`fonts: all ${wanted.length} paper fonts present in ${path.relative(HERE, OUT)}`)
     return
@@ -82,16 +111,23 @@ async function main() {
     const url = links.get(`${face.family}|${face.weight}`)
     if (!url) throw new Error(`Fontshare's CSS has no woff2 for ${face.family} ${face.weight}`)
     const bytes = Buffer.from(await (await get(url)).arrayBuffer())
-    if (!bytes.length) throw new Error(`${url} returned an empty file`)
-    await writeFile(face.file, bytes)
-    console.log(`fonts: ${face.family} ${face.weight} -> ${path.relative(HERE, face.file)} (${bytes.length} bytes)`)
+    const got = sha256(bytes)
+    if (got !== face.pin) {
+      throw new Error(`${face.family} ${face.weight} from Fontshare has sha256 ${got} (${bytes.length} bytes), ` +
+        `not the pinned ${face.pin}. If Fontshare re-cut this weight, check the new file and update the pin ` +
+        'in web/fetch-fonts.js on purpose')
+    }
+    const part = `${face.file}.part`
+    await writeFile(part, bytes)
+    await rename(part, face.file)
+    console.log(`fonts: ${face.family} ${face.weight} -> ${path.relative(HERE, face.file)} (${bytes.length} bytes, sha256 matches)`)
   }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((e) => {
-    console.error(`fonts: REFUSED - the paper fonts could not be fetched from Fontshare: ${e.message}`)
-    console.error('fonts: they are not in git by licence (see web/fetch-fonts.js); re-run the build when Fontshare is reachable.')
+    console.error(`fonts: REFUSED - the paper fonts could not be fetched as pinned: ${e.message}`)
+    console.error('fonts: they are not in git by licence (see web/fetch-fonts.js). A network failure: re-run the build. A hash mismatch: see the message above.')
     process.exit(1)
   })
 }

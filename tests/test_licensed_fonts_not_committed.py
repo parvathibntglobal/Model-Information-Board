@@ -57,3 +57,16 @@ def test_the_stylesheets_use_only_faces_the_build_fetches():
     for css in (ROOT / "web/src/styles").glob("*.css"):
         used |= set(re.findall(r"fonts/paper/([\w-]+)\.woff2", css.read_text(encoding="utf-8")))
     assert used and used <= fetched, used - fetched
+
+
+def test_every_fetched_face_has_a_sha256_pin():
+    """#710 review: a font is used only when its hash is the pinned one, so
+    every weight the script fetches carries a pin, written out in full."""
+    fetch = (ROOT / "web/fetch-fonts.js").read_text(encoding="utf-8")
+    faces = re.findall(r"slug: '([\w-]+)', weights: \[([\d, ]+)\], sha256: \{([^}]*)\}", fetch)
+    assert {s for s, _, _ in faces} == {"cabinet-grotesk", "switzer"}
+    for slug, weights, pins in faces:
+        pinned = dict(re.findall(r"(\d+): '([0-9a-f]{64})'", pins))
+        assert sorted(pinned) == sorted(w.strip() for w in weights.split(",")), slug
+    assert "rename(part, face.file)" in fetch, \
+        "a download must be renamed into place only after its hash matched"
