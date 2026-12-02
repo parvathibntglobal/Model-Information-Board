@@ -74,10 +74,13 @@ model's newest board entry), that date is used instead.
 ## What it does not do
 
 - It reads no model and decides nothing the board computes (rule 2).
-- It is not public: a key (`INTERNAL_SITEMAP_KEY`) in the
-  `X-Internal-Sitemap-Key` header only, never the query string (it would land
-  in access and proxy logs), `X-Robots-Tag: noindex`, `Cache-Control:
-  no-store`, and no OpenAPI entry. It lists page addresses and dates, public
+- It is not public: a key (`INTERNAL_SITEMAP_KEY`), `X-Robots-Tag: noindex`,
+  `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, and no OpenAPI
+  entry. The key goes in the `X-Internal-Sitemap-Key` header, or, so the team
+  can open the list in a browser, as `?key=` in the address (2026-12-02, the
+  team's request; this reverses #706 review point 5). A key in the address
+  reaches Railway's proxy logs and the browser's history; our own access log
+  replaces it with `***`. Automated readers use the header. It lists page addresses and dates, public
   and signed-in, and no page content.
 - A GET that writes, on purpose: reading the list is what records it. The only
   table written is this one.
