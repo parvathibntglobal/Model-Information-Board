@@ -17,9 +17,11 @@ sees every picture beside its report before approving.
 EVERY CALL IS A spend_ledger ROW, stage `report_picture`, at OpenRouter's
 reported cost (an unreported cost is recorded as unpriced, never as free), and
 no call is made once today's recorded spend on this stage reaches
-`picture.daily_budget_usd`. The local ledger file is written first; its rows
-reach the shared table once the stage migration
-(20261130T1600_report_picture.sql) is applied there and the file is flushed.
+`picture.daily_budget_usd`. A call OpenRouter did not price today stops
+further calls for the day, since the cap can no longer be checked. The local
+ledger file is written first; its rows reach the shared `spend_ledger` when
+they are mirrored or sent (stage migration 20261130T1600_report_pictures.sql,
+applied to the shared database 2026-11-30).
 """
 
 from __future__ import annotations
@@ -69,6 +71,17 @@ def spent_today(now: datetime | None = None) -> float:
 
     start = spend_ledger.day_start(now)
     return sum(c.usd for c in spend_ledger.read_all() if c.stage == STAGE and c.at >= start)
+
+
+def unpriced_today(now: datetime | None = None) -> int:
+    """Calls this stage made today that OpenRouter did not price. Each is
+    recorded at usd 0.0, so `spent_today` cannot count it (#715 review)."""
+    from judge import spend_ledger
+
+    start = spend_ledger.day_start(now)
+    return sum(
+        1 for c in spend_ledger.read_all() if c.stage == STAGE and c.at >= start and c.unpriced
+    )
 
 
 def _inspect(data: bytes, max_bytes: int) -> tuple[str, int, int]:
@@ -130,6 +143,14 @@ def generate(
             "width": kept[2],
             "height": kept[3],
         }
+    # An unpriced call counts $0 toward the cap, so the cap cannot be trusted
+    # once one exists today: stop, loudly (rule 12), rather than spend blind.
+    blind = unpriced_today(now)
+    if blind:
+        raise PictureError(
+            f"{blind} picture call(s) today had no reported cost, so the daily cap "
+            "cannot be checked; no more pictures today"
+        )
     spent = spent_today(now)
     if spent >= pic["daily_budget_usd"]:
         raise PictureError(
@@ -154,7 +175,7 @@ def generate(
             "n": 1,
             "response_format": "b64_json",
         }
-    else:
+    elif pic["endpoint"] == "chat":
         url = f"{base}/chat/completions"
         payload = {
             "model": pic["model"],
@@ -163,6 +184,8 @@ def generate(
             "image_config": {"aspect_ratio": pic["aspect_ratio"]},
             "usage": {"include": True},
         }
+    else:
+        raise PictureError(f"picture.endpoint {pic['endpoint']!r} is neither chat nor images")
     try:
         r = post(url, headers={"Authorization": f"Bearer {key}"}, json=payload, timeout=240)
     except httpx.HTTPError as exc:

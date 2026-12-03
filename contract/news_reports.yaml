@@ -86,7 +86,7 @@ photos:
 # ============================================================================
 # GENERATED PICTURES - SWITCHED BACK ON 2026-12-03 (anooj: "this time use a
 # reasonable openrouter model for image generation, use cheap model like Flux 3
-# image"), PROPOSED for Parvathi's review with the PR that does it. They were
+# image"), #715; Parvathi approved verbally the same day (CLAUDE.md). They were
 # switched off 2026-11-30 ("Do not call openrouter models for generating
 # pictures") after 3 calls to the first model cost $0.09 each. A real
 # photograph (`photos`, above) or the publisher's picture stays available per

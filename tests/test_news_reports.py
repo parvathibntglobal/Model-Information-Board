@@ -485,6 +485,90 @@ def test_an_image_only_model_is_called_on_the_images_endpoint(
     assert got["width"] == 16 and pics.spent_today() == pytest.approx(0.04)
 
 
+def _images_env(monkeypatch, tmp_path):
+    monkeypatch.setenv("SPEND_LEDGER_PATH", str(tmp_path / "ledger.jsonl"))
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    monkeypatch.setenv("OPENROUTER_BASE_URL", "https://openrouter.invalid/api/v1")
+    return {**nr.rules()["picture"], "endpoint": "images", "resolution": "1K"}
+
+
+@pytest.mark.parametrize(
+    "reply, why",
+    [
+        ({"data": [{"b64_json": "not base64 !!"}], "usage": {"cost": 0.04}}, "base64"),
+        ({"data": [{"url": "https://x.invalid/p.png"}], "usage": {"cost": 0.04}}, "no picture"),
+    ],
+)
+def test_a_bad_images_reply_is_refused_and_its_spend_kept(
+    conn, tmp_path, monkeypatch, pictures_on, reply, why
+):
+    """#715 review: a reply of the wrong shape fails loudly, after its spend
+    is recorded (a billed call without a picture is still billed)."""
+    from judge import news_report_pictures as pics
+
+    pic = _images_env(monkeypatch, tmp_path)
+    with pytest.raises(pics.PictureError, match=why):
+        pics.generate(
+            conn,
+            prompt=SCENE["prompt"],
+            alt=SCENE["alt"],
+            pic=pic,
+            run_id="r1",
+            post=lambda *a, **k: _Reply(reply),
+        )
+    assert pics.spent_today() == pytest.approx(0.04)
+
+
+def test_an_unpriced_call_stops_pictures_for_the_day(conn, tmp_path, monkeypatch, pictures_on):
+    """#715 review: an unpriced call is recorded at usd 0.0, so the cap would
+    count it as free. After one, no further call is made that day."""
+    import base64
+
+    from judge import news_report_pictures as pics
+
+    pic = _images_env(monkeypatch, tmp_path)
+    png = base64.b64encode(_png()).decode()
+    got = pics.generate(
+        conn,
+        prompt=SCENE["prompt"],
+        alt=SCENE["alt"],
+        pic=pic,
+        run_id="r1",
+        post=lambda *a, **k: _Reply({"data": [{"b64_json": png}], "usage": {}}),
+    )
+    assert got["kind"] == "generated" and pics.unpriced_today() == 1
+
+    def no_call(*a, **k):
+        raise AssertionError("no call once the cap cannot be checked")
+
+    with pytest.raises(pics.PictureError, match="no reported cost"):
+        pics.generate(
+            conn, prompt="A different quiet scene", alt="x", pic=pic, run_id="r2", post=no_call
+        )
+
+
+def test_an_unknown_endpoint_is_refused_not_sent_to_chat(monkeypatch, tmp_path, pictures_on):
+    from judge import news_report_pictures as pics
+
+    class _NoKept:
+        def execute(self, *a, **k):
+            return self
+
+        def fetchone(self):
+            return None
+
+    pic = {**_images_env(monkeypatch, tmp_path), "endpoint": "chats"}
+    with pytest.raises(pics.PictureError, match="neither chat nor images"):
+        pics.generate(
+            _NoKept(),
+            prompt=SCENE["prompt"],
+            alt=SCENE["alt"],
+            pic=pic,
+            run_id="r1",
+            post=lambda *a, **k: pytest.fail("no call on an unknown endpoint"),
+        )
+
+
 def test_the_contract_names_an_endpoint_and_has_no_default():
     import yaml
 

@@ -221,9 +221,12 @@ These are the rules a helpful refactor will otherwise quietly violate.
    pictures (the News page's link-preview exception) remain allowed but the
    reporter prefers photos, since some publisher images are illustrations.
 
-   **Generated pictures are ON again, PROPOSED 2026-12-03 (anooj: "this time
-   use a reasonable openrouter model for image generation, use cheap model like
-   Flux 3 image"; for Parvathi's review with the PR that switches them on).**
+   **Generated pictures are ON again, recorded 2026-12-03 (#715; anooj: "this
+   time use a reasonable openrouter model for image generation, use cheap model
+   like Flux 3 image"). Parvathi approved it verbally the same day, as anooj
+   reported; she was not available to review the PR in writing, so it merged
+   after a second, independent review pass - her written review is still
+   welcome and any change it asks for is a follow-up.**
    `picture.enabled: true`, `picture.model: black-forest-labs/flux-3-image`,
    `picture.daily_budget_usd: 1` in `contract/news_reports.yaml`. The reporter
    writes a scene prompt; code refuses one naming a company, product or model
@@ -235,7 +238,8 @@ These are the rules a helpful refactor will otherwise quietly violate.
    its report and its prompt before approving. Each call is a `spend_ledger`
    row of stage `report_picture` at OpenRouter's reported cost (unreported is
    unpriced, never free), outside the extraction budget, and no call is made
-   once the day's recorded spend reaches the cap. **Measured 2026-12-03, 11
+   once the day's recorded spend reaches the cap - or once any call that day
+   went unpriced, since the cap can no longer be checked. **Measured 2026-12-03, 11
    calls to black-forest-labs/flux-3-image at `resolution: 1K`, 16:9
    (1360x768 PNG): $0.048 each as OpenRouter reported, $0.528 in all** - 10
    report pictures and 1 probe, so the $1 cap is about 20 pictures a day. An
