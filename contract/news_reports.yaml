@@ -84,14 +84,15 @@ photos:
   orientation: landscape
 
 # ============================================================================
-# GENERATED PICTURES - SWITCHED OFF 2026-11-30 (anooj: "Do not call openrouter
-# models for generating pictures"). Kept, not deleted: the 3 calls already made
-# are spend_ledger rows of stage `report_picture`, and the stage migration must
-# stay so they can reach the shared table; a generated picture already stored
-# still shows with its label. No new picture is generated while `enabled` is
-# false - check() refuses one.
+# GENERATED PICTURES - SWITCHED BACK ON 2026-12-03 (anooj: "this time use a
+# reasonable openrouter model for image generation, use cheap model like Flux 3
+# image"), PROPOSED for Parvathi's review with the PR that does it. They were
+# switched off 2026-11-30 ("Do not call openrouter models for generating
+# pictures") after 3 calls to the first model cost $0.09 each. A real
+# photograph (`photos`, above) or the publisher's picture stays available per
+# piece; `enabled: false` stops every new generation - check() refuses one.
 #
-# What it did: a report built on a news story that carries its publisher's
+# What it does: a report built on a news story that carries its publisher's
 # picture uses that picture, loaded from the publisher with credit, as the News
 # page already does (CLAUDE.md, the link-preview exception). Otherwise a
 # realistic picture is GENERATED (judge/news_report_pictures.py): labelled
@@ -100,10 +101,23 @@ photos:
 # `report_picture`) under `daily_budget_usd`, outside the extraction budget.
 # The approver sees every picture beside its report before approving it.
 #
-#   enabled           OFF (above); was on from "Start phase 2, generate pictures"
-#   model             CANDIDATE, for the team to confirm with the PR. Was $0.09
-#                     a picture as OpenRouter reported on 3 calls, 2026-11-30
-#                     (its listing showed $0.003): the cap below is ~5 a day
+#   enabled           ON since 2026-12-03 (above)
+#   model             FLUX 3 Image (anooj's choice, 2026-12-03), for the team
+#                     to confirm with the PR. The model before it,
+#                     bytedance-seed/seedream-5-0-pro, was $0.09 a picture as
+#                     OpenRouter reported on 3 calls, 2026-11-30.
+#                     FLUX 3 Image: $0.048 a picture as OpenRouter reported
+#                     on 11 calls at 1K, 2026-12-03 ($0.528 in all), so the
+#                     cap below is about 20 pictures a day
+#   endpoint          where the model is called: `chat` (chat/completions, for
+#                     a model that also writes text) or `images` (/images, the
+#                     only endpoint that serves an image-only model such as
+#                     FLUX 3 Image; chat/completions answers it with 404,
+#                     measured 2026-12-03 on 10 calls, none billed)
+#   resolution        the `images` endpoint's size tier (FLUX 3 Image offers
+#                     768, 1K, 1.5K, 2K and 4K); 1K is wide enough for the page
+#   daily_budget_usd  $1 a day (anooj, 2026-12-03), outside the extraction
+#                     budget: one batch of 10 pictures fits under it
 #   aspect_ratio      asked of the model; what came back is read from the bytes
 #   prompt_max_chars  the reporter's prompt, before `style` is appended
 #   style             appended to EVERY prompt by code, never by the reporter
@@ -113,9 +127,11 @@ photos:
 #   max_bytes         a returned picture larger than this is refused
 # ============================================================================
 picture:
-  enabled: false
-  model: bytedance-seed/seedream-5-0-pro
-  daily_budget_usd: 0.5
+  enabled: true
+  model: black-forest-labs/flux-3-image
+  endpoint: images
+  resolution: "1K"
+  daily_budget_usd: 1
   label: AI-generated illustration
   aspect_ratio: "16:9"
   prompt_max_chars: 600

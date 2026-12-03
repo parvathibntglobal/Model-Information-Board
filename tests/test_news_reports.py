@@ -186,14 +186,23 @@ def _generated(prompt=SCENE["prompt"], alt=SCENE["alt"]):
     return r
 
 
+def _pictures(monkeypatch, enabled: bool):
+    real = nr.rules()
+    on = {**real, "picture": {**real["picture"], "enabled": enabled}}
+    monkeypatch.setattr(nr, "rules", lambda *a, **k: on)
+
+
 @pytest.fixture
 def pictures_on(monkeypatch):
-    """Generated pictures are OFF in the contract since 2026-11-30 (anooj: no
-    model-made pictures); these tests pin how the switched-off path behaves if
-    it is ever switched back on."""
-    real = nr.rules()
-    on = {**real, "picture": {**real["picture"], "enabled": True}}
-    monkeypatch.setattr(nr, "rules", lambda *a, **k: on)
+    """The switched-on path, whatever the contract says today (it was off
+    2026-11-30 to 2026-12-03, and is on since)."""
+    _pictures(monkeypatch, True)
+
+
+@pytest.fixture
+def pictures_off(monkeypatch):
+    """The switch's other position, which must still refuse every prompt."""
+    _pictures(monkeypatch, False)
 
 
 def test_a_scene_prompt_passes_and_waits_for_its_picture(pictures_on):
@@ -221,10 +230,19 @@ def test_a_picture_needs_alt_text(pictures_on):
     assert not _parts(nr.check(_generated(alt=""), PACK))["picture"]["ok"]
 
 
-def test_generated_pictures_are_off_in_the_contract():
-    # anooj, 2026-11-30: "Do not call openrouter models for generating pictures".
-    assert nr.rules()["picture"]["enabled"] is False
+def test_switched_off_pictures_refuse_every_prompt(pictures_off):
+    # The switch was used once (2026-11-30, anooj: "Do not call openrouter
+    # models for generating pictures"), so its off position keeps a test.
     assert "off" in " ".join(_parts(nr.check(_generated(), PACK))["picture"]["problems"])
+
+
+def test_the_contract_names_its_picture_model_and_cap():
+    # anooj, 2026-12-03: FLUX 3 Image, $1 a day. A change to either is a
+    # contract change, reviewed like one.
+    pic = nr.rules()["picture"]
+    assert pic["enabled"] is True
+    assert pic["model"] == "black-forest-labs/flux-3-image"
+    assert pic["daily_budget_usd"] == 1
 
 
 def _photo(photo_id="aB3dE6fG9h"):
@@ -408,7 +426,7 @@ def test_generate_records_the_spend_and_keeps_the_picture(conn, tmp_path, monkey
             }
         )
 
-    pic = nr.rules()["picture"]
+    pic = {**nr.rules()["picture"], "endpoint": "chat"}  # a model that also writes text
     got = pics.generate(
         conn, prompt=SCENE["prompt"], alt=SCENE["alt"], pic=pic, run_id="r1", post=post
     )
@@ -427,6 +445,54 @@ def test_generate_records_the_spend_and_keeps_the_picture(conn, tmp_path, monkey
         conn, prompt=SCENE["prompt"], alt=SCENE["alt"], pic=pic, run_id="r3", post=no_call
     )
     assert again["id"] == got["id"] and pics.spent_today() == pytest.approx(0.003)
+
+
+def test_an_image_only_model_is_called_on_the_images_endpoint(
+    conn, tmp_path, monkeypatch, pictures_on
+):
+    """2026-12-03: FLUX 3 Image is served only by /images; chat/completions
+    answered 404 for all 10 pictures of a batch. The contract names the
+    endpoint, and the reply's raw base64 is read from `data[0].b64_json`."""
+    import base64
+
+    from judge import news_report_pictures as pics
+
+    monkeypatch.setenv("SPEND_LEDGER_PATH", str(tmp_path / "ledger.jsonl"))
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    monkeypatch.setenv("OPENROUTER_BASE_URL", "https://openrouter.invalid/api/v1")
+    seen = {}
+
+    def post(url, headers, json, timeout):
+        seen["url"], seen["json"] = url, json
+        return _Reply(
+            {
+                "created": 1,
+                "data": [
+                    {"b64_json": base64.b64encode(_png()).decode(), "media_type": "image/png"}
+                ],
+                "usage": {"prompt_tokens": 0, "completion_tokens": 4096, "cost": 0.04},
+            }
+        )
+
+    pic = {**nr.rules()["picture"], "endpoint": "images", "resolution": "1K"}
+    got = pics.generate(
+        conn, prompt=SCENE["prompt"], alt=SCENE["alt"], pic=pic, run_id="r1", post=post
+    )
+    assert seen["url"].endswith("/images")
+    assert seen["json"]["prompt"].endswith(pic["style"].strip())
+    assert seen["json"]["resolution"] == "1K" and seen["json"]["n"] == 1
+    assert "messages" not in seen["json"]
+    assert got["width"] == 16 and pics.spent_today() == pytest.approx(0.04)
+
+
+def test_the_contract_names_an_endpoint_and_has_no_default():
+    import yaml
+
+    raw = yaml.safe_load((ROOT / "contract" / "news_reports.yaml").read_text(encoding="utf-8"))
+    assert raw["picture"]["endpoint"] in ("chat", "images")
+    del raw["picture"]["endpoint"]
+    with pytest.raises(ValueError, match="picture.endpoint"):
+        nr.rules(raw)
 
 
 def test_no_call_is_made_past_the_daily_cap(conn, tmp_path, monkeypatch, pictures_on):

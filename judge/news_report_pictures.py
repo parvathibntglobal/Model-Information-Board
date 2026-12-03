@@ -139,19 +139,32 @@ def generate(
     base = os.getenv("OPENROUTER_BASE_URL", "").strip().rstrip("/")
     if not key or not base:
         raise PictureError("OPENROUTER_API_KEY and OPENROUTER_BASE_URL must both be set")
+    # TWO ENDPOINTS, NAMED IN THE CONTRACT (`picture.endpoint`, 2026-12-03).
+    # A model that also writes text answers on chat/completions; an image-only
+    # model (FLUX 3 Image) is served only by /images, and chat/completions
+    # answers it with 404 - which refused a whole batch of 10 reports on
+    # 2026-12-03 before this path existed. None of those calls was billed.
+    if pic["endpoint"] == "images":
+        url = f"{base}/images"
+        payload = {
+            "model": pic["model"],
+            "prompt": sent,
+            "aspect_ratio": pic["aspect_ratio"],
+            "resolution": pic["resolution"],
+            "n": 1,
+            "response_format": "b64_json",
+        }
+    else:
+        url = f"{base}/chat/completions"
+        payload = {
+            "model": pic["model"],
+            "messages": [{"role": "user", "content": sent}],
+            "modalities": ["image"],
+            "image_config": {"aspect_ratio": pic["aspect_ratio"]},
+            "usage": {"include": True},
+        }
     try:
-        r = post(
-            f"{base}/chat/completions",
-            headers={"Authorization": f"Bearer {key}"},
-            json={
-                "model": pic["model"],
-                "messages": [{"role": "user", "content": sent}],
-                "modalities": ["image"],
-                "image_config": {"aspect_ratio": pic["aspect_ratio"]},
-                "usage": {"include": True},
-            },
-            timeout=240,
-        )
+        r = post(url, headers={"Authorization": f"Bearer {key}"}, json=payload, timeout=240)
     except httpx.HTTPError as exc:
         raise PictureError(f"the image model did not answer: {type(exc).__name__}") from exc
     if r.status_code != 200:
@@ -170,13 +183,24 @@ def generate(
         run_id=run_id,
     )
     try:
-        url = body["choices"][0]["message"]["images"][0]["image_url"]["url"]
+        if pic["endpoint"] == "images":
+            encoded = body["data"][0]["b64_json"]
+        else:
+            encoded = body["choices"][0]["message"]["images"][0]["image_url"]["url"]
     except (KeyError, IndexError, TypeError) as exc:
         raise PictureError(f"the reply carried no picture (keys: {sorted(body)})") from exc
-    m = re.match(r"data:image/[a-z]+;base64,(.+)", url, re.S)
-    if not m:
+    if not isinstance(encoded, str) or not encoded:
+        raise PictureError("the reply's picture is empty")
+    m = re.match(r"data:image/[a-z]+;base64,(.+)", encoded, re.S)
+    if m:
+        encoded = m.group(1)
+    elif pic["endpoint"] != "images":
+        # chat/completions always sends a data URL; anything else is not a picture
         raise PictureError("the reply's picture is not inline data")
-    data = base64.b64decode(m.group(1))
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except (ValueError, TypeError) as exc:
+        raise PictureError("the reply's picture is not valid base64") from exc
     kind, width, height = _inspect(data, pic["max_bytes"])
     pid = hashlib.sha256(data).hexdigest()[:24]
     conn.execute(
