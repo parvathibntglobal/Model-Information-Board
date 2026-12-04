@@ -197,6 +197,36 @@ def test_a_long_post_kept_on_the_bare_word_ai_is_flagged(cfg):
     assert "weak_ai_long_post" not in run(cfg, short)[short.id].flags
 
 
+# ── only generic AI words (iai-14) ───────────────────────────────────────────
+
+
+def test_a_post_naming_only_generic_ai_words_and_no_industry_is_flagged_not_dropped(cfg):
+    """iai-14 (anooj, 2026-12-04): every AI word generic ("machine learning",
+    "AI") and no industry near them -> `generic_ai_only`, kept (rule 8)."""
+    # Inside the watch window (`watch.lookback_days`): a watched post older is dropped.
+    watch = ["watch:reddit:r/ChatGPTPro"]
+    generic = item("Machine learning keeps getting better every year, and I think we are all "
+                   "living through very interesting times for the whole field right now.",
+                   hints=(), keys=watch, hours=6)
+    r = run(cfg, generic)[generic.id]
+    assert r.verdict == "kept" and "generic_ai_only" in r.flags
+    named = item("Claude Code rewrote our test suite in an afternoon, interesting times.",
+                 hints=(), keys=watch, hours=6)
+    assert "generic_ai_only" not in run(cfg, named)[named.id].flags
+
+
+def test_a_generic_ai_word_beside_its_industry_is_not_flagged(cfg):
+    near = item("Our accounting team uses AI to reconcile invoices every month now.")
+    r = run(cfg, near)[near.id]
+    assert r.verdict == "kept" and r.domains and "generic_ai_only" not in r.flags
+
+
+def test_a_generic_term_that_is_no_ai_term_is_refused(raw):
+    raw["run"]["generic_ai_terms"] = [*raw["run"]["generic_ai_terms"], "not an ai term at all"]
+    with pytest.raises(IndustryAIConfigError, match="generic_ai_terms"):
+        iai_config.parse(raw)
+
+
 # ── use cases must name AI in the same sentence ──────────────────────────────
 
 

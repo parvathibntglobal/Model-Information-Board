@@ -54,7 +54,8 @@ WATCH_ARM = (f"({_GENERAL_FLAG} OR (cardinality(query_keys) > 0 AND NOT {_KEYWOR
 #: The review flags not set by a contract pattern (collect/industry_ai/config.py
 #: FLAG_NAMES holds all of them; judge never imports collect). With the contract's
 #: `flag_patterns` keys they are every review flag; a test pins the two lists together.
-RUN_FLAGS = ("ai_far_from_industry", "reply_fragment", "heavy_poster", "weak_ai_long_post")
+RUN_FLAGS = ("ai_far_from_industry", "reply_fragment", "heavy_poster", "weak_ai_long_post",
+             "generic_ai_only")
 _FLAG_NAME = re.compile(r"^[a-z_]+$")
 
 
@@ -321,6 +322,8 @@ def industry_ai_info() -> dict[str, Any]:
             "heavy_poster_min_posts": run.get("heavy_poster_min_posts"),
             "long_post_words": run.get("long_post_words"),
             "weak_ai_terms": list(run.get("weak_ai_terms") or []),
+            # iai-14: the generic AI words behind `generic_ai_only` (the Info view).
+            "generic_ai_terms": list(run.get("generic_ai_terms") or []),
         },
         # The flags set by a pattern (iai-7), each with the platforms it applies on
         # (None: all), for the Info view's patterns list; `unless` (iai-8): the

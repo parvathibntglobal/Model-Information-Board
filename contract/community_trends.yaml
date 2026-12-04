@@ -103,9 +103,11 @@ show:
   # rest are the lane's other review flags - collect/industry_ai/config.py
   # FLAG_NAMES, plus `repeat_author` and `cross_post` (pipeline.py, dedupe) and
   # `link_share` (rules.py) - each a reason a reader would not want the post.
+  # `generic_ai_only` (iai-14, anooj 2026-12-04): a post whose only AI words are
+  # generic ("AI", "machine learning"...) with no industry near them.
   hide_flags: [low_engagement, heavy_poster, market_chatter, for_sale, github_tracking,
                support_chatter, repeat_author, reply_fragment, weak_ai_long_post,
-               ai_far_from_industry, link_share, cross_post]
+               ai_far_from_industry, link_share, cross_post, generic_ai_only]
   # Only these content types are shown. `discussion` - a question, an opinion,
   # or a post no type pattern matched - is counted, never shown.
   types: [how_to, use_case, tool_or_product, research, news]

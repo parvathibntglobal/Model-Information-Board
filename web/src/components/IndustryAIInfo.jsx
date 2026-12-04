@@ -305,6 +305,11 @@ function FilterWords({ info, isWatch }) {
             <span className="tnum">{run.long_post_words ?? '–'}</span> words whose only AI word is{' '}
             {(run.weak_ai_terms || []).map((t) => `“${t}”`).join(' or ') || '–'}: in a long thread that is often a
             passing mention.</dd></div>
+          <div><dt>{FLAG_LABEL.generic_ai_only}</dt><dd>Every AI word the post names is a generic one (
+            <span className="tnum">{(run.generic_ai_terms || []).length}</span> words, such as{' '}
+            {(run.generic_ai_terms || []).slice(0, 4).map((t) => `“${t}”`).join(', ') || '–'}), and it names no
+            industry near them. A generic word says AI is mentioned, not that anyone used it, so the post is counted
+            and flagged until hand-labelled posts show how many of them readers want.</dd></div>
           <div><dt>{FLAG_LABEL.support_chatter}</dt><dd>A Reddit post that opens on an AI tool&apos;s account rather
             than its use: usage or rate limits, quota resets, billing and refunds, a ban, an error message, an
             outage. Not flagged when the post also says what someone did with the tool (a workflow, a saving, a

@@ -1,0 +1,521 @@
+{
+ "ran_at": "2026-12-04T12:37:39.065129+00:00",
+ "pipeline_version": "iai-14",
+ "reddit_communities": {
+  "ai_trading": {
+   "domain": "finance",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 13,
+   "median_score": 1,
+   "ok": true
+  },
+  "algotrading": {
+   "domain": "finance",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 2,
+   "median_score": 4,
+   "ok": true
+  },
+  "FPandA": {
+   "domain": "finance",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 4,
+   "median_score": 4,
+   "ok": true
+  },
+  "taxpros": {
+   "domain": "finance",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 23,
+   "name_an_ai_term": 5,
+   "median_score": 14,
+   "ok": true
+  },
+  "CFO": {
+   "domain": "finance",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 8,
+   "name_an_ai_term": 10,
+   "median_score": 5,
+   "ok": true
+  },
+  "CPA": {
+   "domain": "finance",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 1,
+   "median_score": 3,
+   "ok": true
+  },
+  "actuary": {
+   "domain": "finance",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 2,
+   "median_score": 9,
+   "ok": true
+  },
+  "quant": {
+   "domain": "finance",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 6,
+   "median_score": 13,
+   "ok": true
+  },
+  "clinicalresearch": {
+   "domain": "healthcare",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 0,
+   "median_score": 3,
+   "ok": true
+  },
+  "biotech": {
+   "domain": "healthcare",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 3,
+   "median_score": 2,
+   "ok": true
+  },
+  "Residency": {
+   "domain": "healthcare",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 0,
+   "median_score": 12,
+   "ok": true
+  },
+  "RevenueManagement": {
+   "domain": "hospitality",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 2,
+   "name_an_ai_term": 2,
+   "median_score": 2,
+   "ok": true
+  },
+  "hotels": {
+   "domain": "hospitality",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 1,
+   "median_score": 1,
+   "ok": true
+  },
+  "legaltech": {
+   "domain": "legal",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 19,
+   "name_an_ai_term": 15,
+   "median_score": 3,
+   "ok": true
+  },
+  "patentlaw": {
+   "domain": "legal",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 14,
+   "name_an_ai_term": 4,
+   "median_score": 2,
+   "ok": true
+  },
+  "languagelearning": {
+   "domain": "education",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 1,
+   "median_score": 14,
+   "ok": true
+  },
+  "Anki": {
+   "domain": "education",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 4,
+   "median_score": 2,
+   "ok": true
+  },
+  "PhD": {
+   "domain": "education",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 4,
+   "median_score": 3,
+   "ok": true
+  },
+  "dropshipping": {
+   "domain": "retail",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 2,
+   "median_score": 1,
+   "ok": true
+  },
+  "AutomateShopify": {
+   "domain": "retail",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 10,
+   "name_an_ai_term": 9,
+   "median_score": 3,
+   "ok": true
+  },
+  "aigamedev": {
+   "domain": "media",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 19,
+   "median_score": 1,
+   "ok": true
+  },
+  "IndieDev": {
+   "domain": "media",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 2,
+   "median_score": 1,
+   "ok": true
+  },
+  "aitubers": {
+   "domain": "media",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 16,
+   "median_score": 1,
+   "ok": true
+  },
+  "vfx": {
+   "domain": "film",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 2,
+   "median_score": 1,
+   "ok": true
+  },
+  "aivideomaking": {
+   "domain": "film",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 19,
+   "median_score": 1,
+   "ok": true
+  },
+  "aifilmmaking": {
+   "domain": "film",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 20,
+   "median_score": 1,
+   "ok": true
+  },
+  "branding": {
+   "domain": "marketing",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 2,
+   "median_score": 1,
+   "ok": true
+  },
+  "copywriting": {
+   "domain": "marketing",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 12,
+   "name_an_ai_term": 6,
+   "median_score": 8,
+   "ok": true
+  },
+  "DigitalMarketing": {
+   "domain": "marketing",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 8,
+   "median_score": 1,
+   "ok": true
+  },
+  "AskMarketing": {
+   "domain": "marketing",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 4,
+   "median_score": 1,
+   "ok": true
+  },
+  "MotionDesign": {
+   "domain": "design_creative",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 4,
+   "median_score": 1,
+   "ok": true
+  },
+  "ColorGrading": {
+   "domain": "design_creative",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 1,
+   "median_score": 3,
+   "ok": true
+  },
+  "davinciresolve": {
+   "domain": "design_creative",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 3,
+   "median_score": 1,
+   "ok": true
+  },
+  "netsecstudents": {
+   "domain": "security_it",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 13,
+   "name_an_ai_term": 3,
+   "median_score": 1,
+   "ok": true
+  },
+  "SecurityCareerAdvice": {
+   "domain": "security_it",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 5,
+   "median_score": 1,
+   "ok": true
+  },
+  "soc2": {
+   "domain": "security_it",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 7,
+   "name_an_ai_term": 5,
+   "median_score": 6,
+   "ok": true
+  },
+  "smallbusiness": {
+   "domain": "leaders_founders",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 1,
+   "median_score": 1,
+   "ok": true
+  },
+  "smallbusinessowner": {
+   "domain": "leaders_founders",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 3,
+   "median_score": 1,
+   "ok": true
+  },
+  "jobsearchhacks": {
+   "domain": "personal",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 6,
+   "median_score": 2,
+   "ok": true
+  },
+  "jobs": {
+   "domain": "personal",
+   "posts": 25,
+   "name_matches": 25,
+   "last_7_days": 25,
+   "name_an_ai_term": 2,
+   "median_score": 1,
+   "ok": true
+  }
+ },
+ "reddit_sort": {
+  "AI accounting firm | RELEVANCE": {
+   "posts": 25,
+   "inside_window": 17,
+   "name_an_ai_term": 25,
+   "median_score": 0
+  },
+  "AI accounting firm | NEW": {
+   "posts": 25,
+   "inside_window": 25,
+   "name_an_ai_term": 23,
+   "median_score": 1
+  },
+  "AI accounting firm | TOP": {
+   "posts": 25,
+   "inside_window": 2,
+   "name_an_ai_term": 5,
+   "median_score": 57594
+  },
+  "AI scribe clinic | RELEVANCE": {
+   "posts": 25,
+   "inside_window": 6,
+   "name_an_ai_term": 25,
+   "median_score": 17
+  },
+  "AI scribe clinic | NEW": {
+   "posts": 25,
+   "inside_window": 25,
+   "name_an_ai_term": 25,
+   "median_score": 1
+  },
+  "AI scribe clinic | TOP": {
+   "posts": 25,
+   "inside_window": 3,
+   "name_an_ai_term": 16,
+   "median_score": 6280
+  },
+  "due diligence AI | RELEVANCE": {
+   "posts": 25,
+   "inside_window": 9,
+   "name_an_ai_term": 20,
+   "median_score": 6
+  },
+  "due diligence AI | NEW": {
+   "posts": 25,
+   "inside_window": 25,
+   "name_an_ai_term": 21,
+   "median_score": 1
+  },
+  "due diligence AI | TOP": {
+   "posts": 25,
+   "inside_window": 1,
+   "name_an_ai_term": 12,
+   "median_score": 37939
+  }
+ },
+ "x": {
+  "query": "(\"invoice reconciliation\" OR \"bank reconciliation\" OR \"month-end close\" OR \"accounts payable\" OR \"accounts receivable\") (AI OR ChatGPT OR Claude OR LLM OR Gemini OR OpenAI OR Anthropic OR GPT OR agentic OR Codex OR Copilot OR MCP OR Grok OR Cursor)",
+  "suffix": "lang:en -is:retweet -hiring -giveaway",
+  "results": {
+   "Latest (today)": {
+    "posts": 20,
+    "with_likes": 0,
+    "median_likes": null,
+    "median_views": 162.0,
+    "with_20_likes": 0,
+    "under_20_likes": 0,
+    "naming_only_new_qualifier_names": 1,
+    "errors": 0
+   },
+   "Top": {
+    "posts": 20,
+    "with_likes": 0,
+    "median_likes": null,
+    "median_views": 6076.5,
+    "with_20_likes": 0,
+    "under_20_likes": 0,
+    "naming_only_new_qualifier_names": 0,
+    "errors": 0
+   },
+   "Latest + min_faves:20": {
+    "posts": 20,
+    "with_likes": 0,
+    "median_likes": null,
+    "median_views": 5811.0,
+    "with_20_likes": 0,
+    "under_20_likes": 0,
+    "naming_only_new_qualifier_names": 3,
+    "errors": 0
+   }
+  },
+  "note": "re-run reading XPost.engagement; see this script's docstring"
+ },
+ "bluesky": {
+  "AI accounting | latest": {
+   "status": 200,
+   "posts": 50,
+   "median_likes": 0.0,
+   "with_5_likes": 2
+  },
+  "AI accounting | top": {
+   "status": 200,
+   "posts": 50,
+   "median_likes": 1.0,
+   "with_5_likes": 9
+  },
+  "AI fraud detection | latest": {
+   "status": 200,
+   "posts": 50,
+   "median_likes": 0.0,
+   "with_5_likes": 2
+  },
+  "AI fraud detection | top": {
+   "status": 200,
+   "posts": 50,
+   "median_likes": 0.0,
+   "with_5_likes": 4
+  }
+ },
+ "hackernews": {
+  "AI accounting | relevance (today)": {
+   "hits": 19,
+   "median_points": 2,
+   "below_10": 17
+  },
+  "AI accounting | points>=10": {
+   "hits": 2,
+   "median_points": 258.0,
+   "below_10": 0
+  },
+  "LLM healthcare | relevance (today)": {
+   "hits": 5,
+   "median_points": 2,
+   "below_10": 3
+  },
+  "LLM healthcare | points>=10": {
+   "hits": 2,
+   "median_points": 38.0,
+   "below_10": 0
+  }
+ },
+ "devto": {
+  "search (today)": {
+   "status": 404,
+   "articles": 0,
+   "last_7_days": 0,
+   "median_reactions": null
+  },
+  "tag=ai top=7": {
+   "status": 200,
+   "articles": 30,
+   "last_7_days": 30,
+   "median_reactions": 25.0
+  }
+ }
+}
