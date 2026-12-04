@@ -637,6 +637,67 @@ class TestXParsing:
         )
         assert _post_of(result, self._run()).text == "the whole thing"
 
+    # ── the shape of 2026-12-04: `legacy` holds `lang`, the rest moved ──────────
+
+    def _moved(self, **overrides):
+        """The tweet result as the provider sent it from 2026-12-04 (key names as
+        read on 135 results of 4 Dec probe pages; the values are made up)."""
+        result = {
+            "rest_id": "2047527303824236545",
+            "legacy": {"lang": "en"},
+            "details": {"full_text": "it broke on 1M context", "created_at_ms": 1777024800000},
+            "counts": {"favorite_count": 12, "reply_count": 3, "retweet_count": 1,
+                       "quote_count": 0, "bookmark_count": 2},
+            "reply_to_results": {"rest_id": "2047527303824235000"},
+            "views": {"count": "640"},
+            "media_entities": [],
+            "core": {"user_results": {"result": {"rest_id": "171962385",
+                                                 "core": {"screen_name": "bookwormengr"}}}},
+        }
+        result.update(overrides)
+        return result
+
+    def test_the_moved_shape_keeps_text_date_and_counts(self):
+        from collect.adapters.x import _post_of
+
+        run = self._run()
+        post = _post_of(self._moved(), run)
+        assert post.text == "it broke on 1M context"
+        # The legacy form, which every reader downstream parses.
+        assert post.created_at == "Fri Apr 24 10:00:00 +0000 2026"
+        assert _as_timestamp(post.created_at) == _as_timestamp("2026-04-24T10:00:00Z")
+        assert post.engagement["score"] == 12 and post.engagement["views"] == 640
+        assert post.metrics["bookmark_count"] == 2
+        assert post.replied_to_id == "2047527303824235000"
+        assert post.lang == "en"
+        assert post.conversation_id is None, "not in the moved shape; never guessed"
+        assert (run.posts_without_date, run.posts_without_text) == (0, 0)
+
+    def test_a_count_missing_from_both_places_stays_none(self):
+        from collect.adapters.x import _post_of
+
+        post = _post_of(self._moved(counts={"favorite_count": 0}), self._run())
+        assert post.metrics["favorite_count"] == 0
+        assert post.metrics["reply_count"] is None
+
+    def test_a_post_with_no_date_or_no_text_is_counted_and_warned(self):
+        """2026-12-04: every post of the run was stored undated and nothing said so."""
+        from collect.adapters.x import XHarvester, _post_of
+
+        run = self._run()
+        _post_of(self._moved(details={}), run)
+        assert (run.posts_without_date, run.posts_without_text) == (1, 1)
+        harvester = object.__new__(XHarvester)
+        harvester._host = "provider.example"
+        notes = harvester.counts(run).notes
+        assert any("1 post(s) had no date and 1 no text" in n for n in notes)
+
+    @pytest.mark.parametrize("ms", [True, "17770248x", None, 1.5])
+    def test_only_a_whole_number_of_milliseconds_is_a_date(self, ms):
+        from collect.adapters.x import _legacy_date
+
+        assert _legacy_date(ms) is None
+
     def test_tweet_results_are_found_wherever_the_provider_nests_them(self):
         from collect.adapters.x import _tweet_results
 
@@ -837,6 +898,15 @@ class TestXPostProse:
         assert x_post_prose(json.dumps({"text": "a different envelope"})) == (
             "a different envelope"
         )
+
+    def test_the_moved_shape_reads_details_full_text(self):
+        """2026-12-04: `legacy` came back with `lang` alone and the text moved to
+        `details`. Without this every short X post of the model fetch is refused."""
+        from collect.assemble.prose import x_post_prose
+
+        payload = json.dumps({"legacy": {"lang": "en"},
+                              "details": {"full_text": "tool calls broke after 40 turns"}})
+        assert x_post_prose(payload) == "tool calls broke after 40 turns"
 
     def test_a_search_page_is_refused_rather_than_flattened(self):
         """The refusal is the value: an envelope's text fields would let a quote

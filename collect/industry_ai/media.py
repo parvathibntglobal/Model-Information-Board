@@ -92,11 +92,10 @@ def x(payload: str | dict | None) -> str | None:
     except ValueError:
         return None
     t = t.get("tweet") or t  # TweetWithVisibilityResults wraps the tweet
-    legacy = t.get("legacy")
-    if not isinstance(legacy, dict):
+    media = _x_media(t)
+    if media is None:
         return None
-    media = (legacy.get("extended_entities") or legacy.get("entities") or {}).get("media") or []
-    types = [m.get("type") for m in media if isinstance(m, dict)]
+    types = [m["type"] for m in media]
     if any(k in ("video", "animated_gif") for k in types):
         return "video"
     if len(types) > 1:
@@ -106,6 +105,40 @@ def x(payload: str | dict | None) -> str | None:
     if t.get("card"):
         return "link"
     return "none"
+
+
+#: The 2026-12-04 shape's `media_info.__typename` -> the legacy `type` it replaced.
+#: Seen on 108 media items of 4 Dec probe pages: ApiImage 70, ApiVideo 36, ApiGif 2.
+_X_MEDIA_TYPES = {"ApiImage": "photo", "ApiVideo": "video", "ApiGif": "animated_gif"}
+
+
+def _x_media(t: dict) -> list[dict] | None:
+    """A tweet's own media as `{"type", "alt", "url"}`, from either shape, or None
+    when the tweet carries neither (unknown, never "no media": rule 6).
+
+    THE MEDIA MOVED ON 2026-12-04 (collect/adapters/x.py, module docstring): from
+    `legacy.extended_entities.media[]` (`type`, `ext_alt_text`, `media_url_https`)
+    to a top-level `media_entities[]` whose `media_results.result.media_info` holds
+    `__typename`, `alt_text` and `original_img_url`. An unknown `__typename` keeps
+    its own name, so it counts as media and never as a photo."""
+    if isinstance(t.get("media_entities"), list):
+        out = []
+        for m in t["media_entities"]:
+            m = m if isinstance(m, dict) else {}
+            info = ((m.get("media_results") or {}).get("result") or {}).get("media_info")
+            if not isinstance(info, dict):
+                continue
+            kind = str(info.get("__typename") or "")
+            out.append({"type": _X_MEDIA_TYPES.get(kind, kind or "unknown"),
+                        "alt": info.get("alt_text"), "url": info.get("original_img_url")})
+        return out
+    legacy = t.get("legacy")
+    if not isinstance(legacy, dict) or "details" in t:
+        # The new shape without `media_entities`: what media it has is not known.
+        return None
+    media = (legacy.get("extended_entities") or legacy.get("entities") or {}).get("media") or []
+    return [{"type": m.get("type"), "alt": m.get("ext_alt_text"), "url": m.get("media_url_https")}
+            for m in media if isinstance(m, dict)]
 
 
 def bluesky(raw: dict) -> str | None:
@@ -171,7 +204,14 @@ def _x_tweet(d: Any) -> dict:
 
 def _x_full_text(t: dict) -> str | None:
     long = ((t.get("note_tweet") or {}).get("note_tweet_results") or {}).get("result") or {}
-    return long.get("text") or (t.get("legacy") or {}).get("full_text")
+    return (long.get("text") or (t.get("details") or {}).get("full_text")
+            or (t.get("legacy") or {}).get("full_text"))
+
+
+#: Where the quoted post sits: `quoted_status_result` until 2026-12-04, then
+#: `quotedPostResults` (the full post) and `quoted_tweet_results` (on the 15 read
+#: there, an id and a type name only). The first that carries text is read.
+_X_QUOTED_KEYS = ("quoted_status_result", "quotedPostResults", "quoted_tweet_results")
 
 
 def x_text(payload: str | dict | None) -> tuple[str | None, list[str]]:
@@ -180,13 +220,12 @@ def x_text(payload: str | dict | None) -> tuple[str | None, list[str]]:
     except ValueError:
         return None, []
     t = _x_tweet(t)
-    legacy = t.get("legacy") if isinstance(t.get("legacy"), dict) else {}
-    media = (legacy.get("extended_entities") or {}).get("media") or []
-    parts: list[tuple[str, Any]] = [
-        ("alt_text", m.get("ext_alt_text")) for m in media if isinstance(m, dict)]
-    quoted = _x_tweet((t.get("quoted_status_result") or {}).get("result"))
-    if quoted:
-        parts.append(("quoted_post", _x_full_text(quoted)))
+    parts: list[tuple[str, Any]] = [("alt_text", m["alt"]) for m in _x_media(t) or []]
+    for key in _X_QUOTED_KEYS:
+        quoted = _x_tweet((t.get(key) or {}).get("result"))
+        if quoted and _x_full_text(quoted):
+            parts.append(("quoted_post", _x_full_text(quoted)))
+            break
     return _joined(parts)
 
 
@@ -228,13 +267,10 @@ def x_picture(payload: str | dict | None) -> str | None:
         t = json.loads(payload) if isinstance(payload, str) else (payload or {})
     except ValueError:
         return None
-    legacy = _x_tweet(t).get("legacy")
-    if not isinstance(legacy, dict):
-        return None
-    media = (legacy.get("extended_entities") or {}).get("media") or []
-    first = next((m for m in media if isinstance(m, dict)), None)
-    if first and first.get("type") == "photo":
-        return first.get("media_url_https") or None
+    media = _x_media(_x_tweet(t)) or []
+    first = media[0] if media else None
+    if first and first["type"] == "photo":
+        return first["url"] or None
     return None
 
 

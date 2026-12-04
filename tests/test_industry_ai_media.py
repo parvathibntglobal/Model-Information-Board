@@ -97,6 +97,56 @@ def test_x_reads_its_own_media_from_the_payload(payload, kind):
     assert media.x(payload) == kind
 
 
+# ── X's shape from 2026-12-04: top-level `media_entities`, `legacy` holds `lang` ──
+
+
+def _moved(kinds=(), card=False, alt=None, quoted_text=None):
+    """Key names as read on 4 Dec probe pages; the values are made up."""
+    t = {"rest_id": "1", "legacy": {"lang": "en"}, "details": {"full_text": "x"},
+         "media_entities": [{"media_results": {"result": {"media_info": {
+             "__typename": k, "alt_text": alt, "original_img_url": f"https://pbs.example/{i}.jpg"}}}}
+             for i, k in enumerate(kinds)]}
+    if card:
+        t["card"] = {"rest_id": "c"}
+    if quoted_text:
+        t["quotedPostResults"] = {"rest_id": "2", "result": {"details": {"full_text": quoted_text}}}
+    return json.dumps(t)
+
+
+@pytest.mark.parametrize("payload, kind", [
+    (_moved(), "none"),
+    (_moved(["ApiImage"]), "image"),
+    (_moved(["ApiImage", "ApiImage"]), "gallery"),
+    (_moved(["ApiImage", "ApiVideo"]), "video"),
+    (_moved(["ApiGif"]), "video"),
+    (_moved(card=True), "link"),
+    # An unknown media type still counts as media, as an unknown legacy `type` did;
+    # it is never taken for a photo (x_picture, below).
+    (_moved(["ApiHologram"]), "image"),
+    # The moved shape with no `media_entities` at all: not known, never "none".
+    (json.dumps({"rest_id": "1", "legacy": {"lang": "en"}, "details": {"full_text": "x"}}), None),
+])
+def test_x_reads_media_from_the_moved_shape(payload, kind):
+    assert media.x(payload) == kind
+
+
+def test_x_reads_alt_text_and_the_quoted_post_from_the_moved_shape():
+    text, kinds = media.x_text(_moved(["ApiImage"], alt="a chart of costs",
+                                      quoted_text="the quoted words"))
+    assert text == "a chart of costs\nthe quoted words"
+    assert kinds == ["alt_text", "quoted_post"]
+    # `quoted_tweet_results` carried an id and a type name only: nothing to read.
+    bare = json.dumps({"details": {"full_text": "x"}, "media_entities": [],
+                       "quoted_tweet_results": {"rest_id": "2", "result": {"__typename": "Tweet"}}})
+    assert media.x_text(bare) == (None, [])
+
+
+def test_x_first_picture_from_the_moved_shape():
+    assert media.x_picture(_moved(["ApiImage", "ApiVideo"])) == "https://pbs.example/0.jpg"
+    assert media.x_picture(_moved(["ApiVideo", "ApiImage"])) is None
+    assert media.x_picture(_moved(["ApiHologram"])) is None
+
+
 @pytest.mark.parametrize("post, kind", [
     ({}, None),
     ({"embed": None, "uri": "at://x"}, "none"),
