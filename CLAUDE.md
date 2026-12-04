@@ -206,9 +206,10 @@ These are the rules a helpful refactor will otherwise quietly violate.
    board computes. **The writing is Claude Code, run by hand**
    (`scripts/news_reports.py export` / `ingest`), so the text spends nothing.
 
-   **Its pictures are real photographs, and no model makes them** (anooj,
-   2026-11-30: "Do not call openrouter models for generating pictures"; chose a
-   free photo library). The reporter searches Unsplash's official API
+   **Its pictures are real photographs or GENERATED ILLUSTRATIONS, and since
+   2026-12-03 a model may make them again** (see below). From 2026-11-30
+   (anooj: "Do not call openrouter models for generating pictures"; chose a
+   free photo library) they were photographs only. The reporter searches Unsplash's official API
    (`scripts/news_reports.py photos`), looks at the candidates and names one
    photo by id; `judge/news_report_photos.py` fetches it at ingest and shows it
    as Unsplash's terms ask - hotlinked from Unsplash, credited "Photo by
@@ -220,17 +221,40 @@ These are the rules a helpful refactor will otherwise quietly violate.
    pictures (the News page's link-preview exception) remain allowed but the
    reporter prefers photos, since some publisher images are illustrations.
 
-   **Generated pictures were tried and are OFF** (`picture.enabled: false`,
-   `judge/news_report_pictures.py` kept, not deleted). From "Start phase 2,
-   generate pictures" until the instruction above, a scene prompt was checked
-   (no company, product or model names; `picture.style` appended) and sent to
-   an image model on the board's OpenRouter key. **Measured 2026-11-30, 3 calls
-   to bytedance-seed/seedream-5-0-pro: $0.09 each as OpenRouter reported,
-   $0.27 in all**, against the $0.003 its listing showed. Those calls are
-   `spend_ledger` rows of the new stage `report_picture`; until migration
-   20261130T1600 runs on the shared database its CHECK refuses that stage, so
-   the rows are in the local ledger file only and reach `spend_ledger` when it
-   is flushed after the merge - which is why the stage stays.
+   **Generated pictures are ON again, recorded 2026-12-03 (#715; anooj: "this
+   time use a reasonable openrouter model for image generation, use cheap model
+   like Flux 3 image"). Parvathi approved it verbally the same day, as anooj
+   reported; she was not available to review the PR in writing, so it merged
+   after a second, independent review pass - her written review is still
+   welcome and any change it asks for is a follow-up.**
+   `picture.enabled: true`, `picture.model: black-forest-labs/flux-3-image`,
+   `picture.daily_budget_usd: 1` in `contract/news_reports.yaml`. The reporter
+   writes a scene prompt; code refuses one naming a company, product or model
+   (`picture.refuse_words` and every word of a model name in the pack) and
+   appends `picture.style` (a documentary photograph; no text, logos or
+   recognisable real people). The picture is kept in `news_report_picture`,
+   served only once its report is approved, labelled `picture.label` ("AI-
+   generated illustration") wherever it shows, and the approver sees it beside
+   its report and its prompt before approving. Each call is a `spend_ledger`
+   row of stage `report_picture` at OpenRouter's reported cost (unreported is
+   unpriced, never free), outside the extraction budget, and no call is made
+   once the day's recorded spend reaches the cap - or once any call that day
+   went unpriced, since the cap can no longer be checked. **Measured 2026-12-03, 11
+   calls to black-forest-labs/flux-3-image at `resolution: 1K`, 16:9
+   (1360x768 PNG): $0.048 each as OpenRouter reported, $0.528 in all** - 10
+   report pictures and 1 probe, so the $1 cap is about 20 pictures a day. An
+   image-only model is served only by `/api/v1/images` (`picture.endpoint:
+   images`); the first attempt at that batch went to chat/completions, which
+   answered 404 for all 10 calls (none billed) and stored the 10 reports as
+   refused. A photograph or the publisher's picture is still allowed per
+   piece; `picture.enabled: false` stops every new generation.
+
+   **The first model was dropped for its price.** From "Start phase 2, generate
+   pictures" (2026-11-30) until the instruction above, the same path ran on
+   bytedance-seed/seedream-5-0-pro. **Measured 2026-11-30, 3 calls: $0.09 each
+   as OpenRouter reported, $0.27 in all**, against the $0.003 its listing
+   showed. Those calls are `spend_ledger` rows of stage `report_picture`
+   (migration 20261130T1600, applied to the shared database 2026-11-30).
 
    **AI in industries blogs, PROPOSED 2026-12-01 (Parvathi, #705; for Anooj's
    review, not in force until it merges):** stories for Blogs -> AI in

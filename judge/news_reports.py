@@ -102,6 +102,13 @@ def rules(contract: dict[str, Any] | None = None) -> dict[str, Any]:
         raise ValueError("contract/news_reports.yaml: picture.daily_budget_usd must be positive")
     if not isinstance(pic.get("refuse_words"), list) or not pic["refuse_words"]:
         raise ValueError("contract/news_reports.yaml: picture.refuse_words must be a list")
+    # No default (rule 12): the wrong endpoint answers 404 for every picture.
+    if pic.get("endpoint") not in ("chat", "images"):
+        raise ValueError("contract/news_reports.yaml: picture.endpoint must be chat or images")
+    if pic["endpoint"] == "images" and (
+        not isinstance(pic.get("resolution"), str) or not pic["resolution"].strip()
+    ):
+        raise ValueError("contract/news_reports.yaml: picture.resolution is required for images")
     photos = raw.get("photos")
     if not isinstance(photos, dict):
         raise ValueError("contract/news_reports.yaml: no `photos` block")

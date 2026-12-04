@@ -17,9 +17,11 @@ sees every picture beside its report before approving.
 EVERY CALL IS A spend_ledger ROW, stage `report_picture`, at OpenRouter's
 reported cost (an unreported cost is recorded as unpriced, never as free), and
 no call is made once today's recorded spend on this stage reaches
-`picture.daily_budget_usd`. The local ledger file is written first; its rows
-reach the shared table once the stage migration
-(20261130T1600_report_picture.sql) is applied there and the file is flushed.
+`picture.daily_budget_usd`. A call OpenRouter did not price today stops
+further calls for the day, since the cap can no longer be checked. The local
+ledger file is written first; its rows reach the shared `spend_ledger` when
+they are mirrored or sent (stage migration 20261130T1600_report_pictures.sql,
+applied to the shared database 2026-11-30).
 """
 
 from __future__ import annotations
@@ -69,6 +71,17 @@ def spent_today(now: datetime | None = None) -> float:
 
     start = spend_ledger.day_start(now)
     return sum(c.usd for c in spend_ledger.read_all() if c.stage == STAGE and c.at >= start)
+
+
+def unpriced_today(now: datetime | None = None) -> int:
+    """Calls this stage made today that OpenRouter did not price. Each is
+    recorded at usd 0.0, so `spent_today` cannot count it (#715 review)."""
+    from judge import spend_ledger
+
+    start = spend_ledger.day_start(now)
+    return sum(
+        1 for c in spend_ledger.read_all() if c.stage == STAGE and c.at >= start and c.unpriced
+    )
 
 
 def _inspect(data: bytes, max_bytes: int) -> tuple[str, int, int]:
@@ -130,6 +143,14 @@ def generate(
             "width": kept[2],
             "height": kept[3],
         }
+    # An unpriced call counts $0 toward the cap, so the cap cannot be trusted
+    # once one exists today: stop, loudly (rule 12), rather than spend blind.
+    blind = unpriced_today(now)
+    if blind:
+        raise PictureError(
+            f"{blind} picture call(s) today had no reported cost, so the daily cap "
+            "cannot be checked; no more pictures today"
+        )
     spent = spent_today(now)
     if spent >= pic["daily_budget_usd"]:
         raise PictureError(
@@ -139,19 +160,34 @@ def generate(
     base = os.getenv("OPENROUTER_BASE_URL", "").strip().rstrip("/")
     if not key or not base:
         raise PictureError("OPENROUTER_API_KEY and OPENROUTER_BASE_URL must both be set")
+    # TWO ENDPOINTS, NAMED IN THE CONTRACT (`picture.endpoint`, 2026-12-03).
+    # A model that also writes text answers on chat/completions; an image-only
+    # model (FLUX 3 Image) is served only by /images, and chat/completions
+    # answers it with 404 - which refused a whole batch of 10 reports on
+    # 2026-12-03 before this path existed. None of those calls was billed.
+    if pic["endpoint"] == "images":
+        url = f"{base}/images"
+        payload = {
+            "model": pic["model"],
+            "prompt": sent,
+            "aspect_ratio": pic["aspect_ratio"],
+            "resolution": pic["resolution"],
+            "n": 1,
+            "response_format": "b64_json",
+        }
+    elif pic["endpoint"] == "chat":
+        url = f"{base}/chat/completions"
+        payload = {
+            "model": pic["model"],
+            "messages": [{"role": "user", "content": sent}],
+            "modalities": ["image"],
+            "image_config": {"aspect_ratio": pic["aspect_ratio"]},
+            "usage": {"include": True},
+        }
+    else:
+        raise PictureError(f"picture.endpoint {pic['endpoint']!r} is neither chat nor images")
     try:
-        r = post(
-            f"{base}/chat/completions",
-            headers={"Authorization": f"Bearer {key}"},
-            json={
-                "model": pic["model"],
-                "messages": [{"role": "user", "content": sent}],
-                "modalities": ["image"],
-                "image_config": {"aspect_ratio": pic["aspect_ratio"]},
-                "usage": {"include": True},
-            },
-            timeout=240,
-        )
+        r = post(url, headers={"Authorization": f"Bearer {key}"}, json=payload, timeout=240)
     except httpx.HTTPError as exc:
         raise PictureError(f"the image model did not answer: {type(exc).__name__}") from exc
     if r.status_code != 200:
@@ -170,13 +206,24 @@ def generate(
         run_id=run_id,
     )
     try:
-        url = body["choices"][0]["message"]["images"][0]["image_url"]["url"]
+        if pic["endpoint"] == "images":
+            encoded = body["data"][0]["b64_json"]
+        else:
+            encoded = body["choices"][0]["message"]["images"][0]["image_url"]["url"]
     except (KeyError, IndexError, TypeError) as exc:
         raise PictureError(f"the reply carried no picture (keys: {sorted(body)})") from exc
-    m = re.match(r"data:image/[a-z]+;base64,(.+)", url, re.S)
-    if not m:
+    if not isinstance(encoded, str) or not encoded:
+        raise PictureError("the reply's picture is empty")
+    m = re.match(r"data:image/[a-z]+;base64,(.+)", encoded, re.S)
+    if m:
+        encoded = m.group(1)
+    elif pic["endpoint"] != "images":
+        # chat/completions always sends a data URL; anything else is not a picture
         raise PictureError("the reply's picture is not inline data")
-    data = base64.b64decode(m.group(1))
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except (ValueError, TypeError) as exc:
+        raise PictureError("the reply's picture is not valid base64") from exc
     kind, width, height = _inspect(data, pic["max_bytes"])
     pid = hashlib.sha256(data).hexdigest()[:24]
     conn.execute(
