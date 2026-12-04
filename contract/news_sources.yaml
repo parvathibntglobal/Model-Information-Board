@@ -266,7 +266,11 @@ stories:
     max_shown: 8
     max_posts_read: 40000
     exclude_domains: [personal]
-    exclude_flags: [low_engagement, heavy_poster, market_chatter, for_sale, github_tracking]
+    # `below_score_bar` (iai-15, anooj 2026-12-04): the post scored below the
+    # show bar in contract/industry_ai.yaml `score`. It is still counted in the
+    # lane; it is never offered as a community post here.
+    exclude_flags: [low_engagement, heavy_poster, market_chatter, for_sale, github_tracking,
+                    below_score_bar]
   stop_words: [a, an, the, and, or, of, to, in, on, for, with, as, at, by, from, is, are, be,
                been, its, it, this, that, these, those, how, why, what, when, where, who, which,
                new, now, you, your, our, we, us, they, their, can, could, will, would, should,

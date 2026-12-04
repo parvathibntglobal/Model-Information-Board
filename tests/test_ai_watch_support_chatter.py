@@ -144,6 +144,10 @@ def test_watch_sources_count_kept_and_flagged_posts(cfg):
                    iid="reddit:t3_k1", author="t2_k", keys=("iai:finance:reddit:q",))
     _, counts = evaluate([support, fine, other, keyword], cfg, since=SINCE, now=NOW)
     ws = counts["watch_sources"]
-    assert ws[WATCH] == {"kept": 2, "flagged": 1, "flags": {"support_chatter": 1}}
-    assert ws["watch:reddit:r/ChatGPT"] == {"kept": 1, "flagged": 0, "flags": {}}
+    # All three watched posts are short, so all three are below the show bar too
+    # (iai-15): a source whose posts mostly fall under it is one to read first.
+    assert ws[WATCH] == {"kept": 2, "flagged": 2,
+                         "flags": {"support_chatter": 1, "below_score_bar": 2}}
+    assert ws["watch:reddit:r/ChatGPT"] == {"kept": 1, "flagged": 1,
+                                            "flags": {"below_score_bar": 1}}
     assert list(ws) == [WATCH, "watch:reddit:r/ChatGPT"], "busiest first, keyword keys out"

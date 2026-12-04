@@ -30,9 +30,10 @@ import '../styles/industry-ai.css'
  * can be shared with the team.
  */
 
-const SCOPE_LABEL = { kept: 'Kept', dropped: 'Filtered out' }
+const SCOPE_LABEL = { kept: 'Kept', below_bar: 'Below the show bar', dropped: 'Filtered out' }
 const SCOPE_NOTE = {
-  kept: 'Kept: found by this domain’s own searches and confirmed by its words. The card’s "posts kept".',
+  kept: 'Kept: found by this domain’s own searches, confirmed by its words, and at or above the show bar. With the next tab, the card’s "posts kept".',
+  below_bar: 'Kept and counted, but below the show bar, so left out of the Kept tab and its charts. The bar counts against short posts, posts that open with a question and posts heavy with emoji; Info says what it rewards.',
   dropped: 'Found by this domain’s searches and filtered out by the code rules, each with its reason.',
 }
 const FILTERS = ['type', 'kind', 'platform', 'stage', 'reason', 'flag', 'group', 'term',

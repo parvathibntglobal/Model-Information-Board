@@ -106,12 +106,22 @@ show:
   # `generic_ai_only` (iai-14, anooj 2026-12-04): a post whose only AI words are
   # generic ("AI", "machine learning"...) with no industry near them. On the
   # 2026-12-04 labelling pool it hid none of the 10 posts this rule shows.
+  # `below_score_bar` (iai-15, anooj 2026-12-04): the post scored below the show
+  # bar (contract/industry_ai.yaml `score`). The bar replaces the type list below
+  # as the main quality gate.
   hide_flags: [low_engagement, heavy_poster, market_chatter, for_sale, github_tracking,
                support_chatter, repeat_author, reply_fragment, weak_ai_long_post,
-               ai_far_from_industry, link_share, cross_post, generic_ai_only]
-  # Only these content types are shown. `discussion` - a question, an opinion,
-  # or a post no type pattern matched - is counted, never shown.
-  types: [how_to, use_case, tool_or_product, research, news]
+               ai_far_from_industry, link_share, cross_post, generic_ai_only,
+               below_score_bar]
+  # The content types that may be shown. Until iai-15 `discussion` was left out,
+  # and with it every post no type pattern matched: on the 2026-12-04 labelling pool
+  # the code typed 106 of 149 kept posts `discussion`, and by anooj's labels 18 of
+  # those were news, 7 use cases, 5 how-tos and 5 tools. Since iai-15 the show bar
+  # decides instead, and a `discussion` post that clears it can be shown. On that
+  # pool's AI Watch posts that pass the other parts of this rule (34, of which a
+  # reader wanted 12), the type list showed 10 (6 wanted) and the bar shows 17 (10
+  # wanted). docs/measurements/iai-score-bar-2026-12-04.md.
+  types: [how_to, use_case, tool_or_product, research, news, discussion]
   # PLATFORMS HELD BACK FROM VIEW, on quality (anooj, 2026-12-01). Their posts
   # are counted like any other; none is shown, and the page says so in words
   # (rule 4). Not a publication ruling: publication.yaml still allows X as an
@@ -137,8 +147,14 @@ show:
   # "in a hand check of <checked> shown posts on <date>, readers wanted <wanted>".
   # Replace the whole block when the rule is re-measured; never edit one number.
   # (`date`, not `on`: YAML reads a bare `on:` key as the boolean true.)
+  #
+  # Replaced 2026-12-04 with the bar (iai-15). The previous record, the type-only
+  # rule: 100 checked, 57 wanted, 2026-12-01
+  # (docs/measurements/community-trends-show-rule-2026-12-01.md). This one is small,
+  # and in-sample: these 17 posts were among the 446 the points were fitted on. The
+  # next fresh labelled pool replaces it.
   measured:
-    date: "2026-12-01"
-    checked: 100
-    wanted: 57
-    record: docs/measurements/community-trends-show-rule-2026-12-01.md
+    date: "2026-12-04"
+    checked: 17
+    wanted: 10
+    record: docs/measurements/iai-score-bar-2026-12-04.md

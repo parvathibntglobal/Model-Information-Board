@@ -33,6 +33,7 @@ export const FLAG_LABEL = {
   for_sale: 'For sale',
   weak_ai_long_post: 'Long post, weak AI word',
   generic_ai_only: 'Only generic AI words',
+  below_score_bar: 'Below the show bar',
   support_chatter: 'Product support',
   // On a NOT READABLE picture post, shadow mode (#679 step 3; collect/industry_ai/rules.py
   // PICTURE_TEXT_FLAG / PICTURE_TEXT_AI_ONLY_FLAG): what its picture's text would decide.
