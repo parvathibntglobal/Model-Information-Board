@@ -27,6 +27,7 @@ web/src/board/embeds.js, never quoted.
 
 from __future__ import annotations
 
+import html
 import re
 from pathlib import Path
 
@@ -355,10 +356,9 @@ def card(doc: dict) -> dict:
         "read_minutes": doc["read_minutes"],
         "written_on": doc["written_on"],
         "cover": {"svg": doc["cover"]["svg"], "alt": doc["cover"]["alt"]},
-        # How many sources the story was written from: its numbered references
-        # and the posts it embeds. validate() checks `references` against the
-        # story's own reference list, so the figure is the list's, not a typed one.
-        "sources": doc["references"] + len(doc["embeds"]),
+        # No source count: the cards showed "From N posts" until 2026-12-04, when it
+        # was taken off the public page (it described how a story was assembled,
+        # not anything a reader could use). Each story lists its sources at the end.
     }
 
 
@@ -487,6 +487,110 @@ def for_review(conn) -> dict:
             for r in rows
         ]
     }
+
+
+#: A numbered reference as the stories write it: its platform's label, then its link
+#: and the source's title. A reference without a label still counts, as "Other",
+#: rather than being dropped.
+_REF_ITEM = re.compile(
+    r'<li[^>]*>\s*(?:<span class="plat">([^<]*)</span>\s*)?<a href="([^"]+)"[^>]*>([^<]*)</a>'
+)
+_EMBED_LABEL = {"x": "X", "reddit": "Reddit"}
+
+
+def _posts_used(doc: dict) -> list[dict]:
+    """Every post a story embeds or cites, in the story's order: its platform, link,
+    whether it was embedded or cited, and what it is - the story's own caption for an
+    embed, the source's title for a reference."""
+    used = [
+        {"platform": _EMBED_LABEL.get(e["platform"], e["platform"]), "url": e["url"],
+         "use": "embedded", "label": e.get("caption") or ""}
+        for e in doc["embeds"]
+    ]
+    refs = _REFS.search(doc["body_html"])
+    if refs:
+        used += [
+            {"platform": label.strip() or "Other", "url": url, "use": "cited",
+             "label": html.unescape(title).strip()}
+            for label, url, title in _REF_ITEM.findall(refs.group(1))
+        ]
+    return used
+
+
+def stats(conn) -> dict:
+    """For the signed-in AI in industries page (2026-12-04, Parvathi): per industry,
+    how many stories are written and in which state, the formats used, and the posts
+    the stories were written from. COUNTS ONLY (rule 3), plus the MAPPING of each story
+    to its posts (`stories`, 2026-12-04, Parvathi) - links and the stories' own
+    descriptions, never a post's text, and only on this signed-in page.
+
+    Posts used are counted once per industry however many of its stories use them
+    (`repeat_uses` counts the uses beyond each post's first), from the stories that are
+    not rejected. A post is used by its link, so one post embedded in two
+    industries' stories is counted in each. Each mapped post names the industry's
+    OTHER not-rejected stories that also use it (`also_in`, their slugs). Every
+    industry in the contract that is collecting is listed, with none yet as 0
+    (rule 4), plus any other holding stories. A rejected story is listed in the
+    mapping with its state, and counted nowhere else but `written` and `states`."""
+    known = domains()
+    rows = conn.execute(
+        "SELECT domain, status, doc - 'cover' - 'toc', decided_at FROM industry_blog_post "
+        "ORDER BY domain, (doc->>'position')::int, slug"
+    ).fetchall()
+    by: dict[str, dict] = {}
+    for domain, status, doc, decided_at in rows:
+        s = by.setdefault(domain, {
+            "written": 0, "states": {k: 0 for k in STATES}, "formats": {}, "links": {},
+            "uses": 0, "latest_written": None, "last_approved": None, "stories": [],
+        })
+        s["written"] += 1
+        s["states"][status] = s["states"].get(status, 0) + 1
+        if status == "approved" and decided_at:
+            day = decided_at.date().isoformat()
+            s["last_approved"] = max(filter(None, (s["last_approved"], day)))
+        posts = _posts_used(doc)
+        s["stories"].append({
+            "slug": doc["slug"], "title": doc["title"], "kind": doc["kind"], "status": status,
+            "written_on": doc["written_on"], "posts": posts,
+        })
+        if status == "rejected":
+            continue
+        s["formats"][doc["kind"]] = s["formats"].get(doc["kind"], 0) + 1
+        s["latest_written"] = max(filter(None, (s["latest_written"], doc["written_on"])))
+        for p in posts:
+            s["uses"] += 1
+            s["links"].setdefault(p["url"], {"platform": p["platform"], "stories": set()})
+            s["links"][p["url"]]["stories"].add(doc["slug"])
+    out = []
+    keys = [k for k, d in known.items() if d["active"] or k in by] + sorted(set(by) - set(known))
+    for key in keys:
+        s = by.get(key)
+        platforms: dict[str, int] = {}
+        for link in (s["links"].values() if s else ()):
+            platforms[link["platform"]] = platforms.get(link["platform"], 0) + 1
+        def also_in(url: str, slug: str, s=s) -> list[str]:
+            used_by = s["links"][url]["stories"] if url in s["links"] else set()
+            return sorted(used_by - {slug})
+
+        stories = [
+            {**st, "posts": [{**p, "also_in": also_in(p["url"], st["slug"])} for p in st["posts"]]}
+            for st in (s["stories"] if s else [])
+        ]
+        out.append({
+            "key": key,
+            "name": known.get(key, {}).get("name", key),
+            "kind": known.get(key, {}).get("kind"),
+            "written": s["written"] if s else 0,
+            "states": s["states"] if s else {k: 0 for k in STATES},
+            "formats": s["formats"] if s else {},
+            "posts_used": len(s["links"]) if s else 0,
+            "repeat_uses": (s["uses"] - len(s["links"])) if s else 0,
+            "platforms": dict(sorted(platforms.items(), key=lambda kv: (-kv[1], kv[0]))),
+            "latest_written": s["latest_written"] if s else None,
+            "last_approved": s["last_approved"] if s else None,
+            "stories": stories,
+        })
+    return {"domains": out, "formats": list(FORMATS)}
 
 
 def decide(conn, slug: str, decision: str, *, by: str, note: str | None = None) -> dict:

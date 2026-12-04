@@ -210,7 +210,8 @@ def test_an_edition_is_in_position_order_and_its_cards_carry_no_body(conn):
         ib.decide(conn, s, "approve", by="Parvathi")
     cards = ib.domain_view(conn, "healthcare")["posts"]
     assert [c["slug"] for c in cards] == ["b-first", "a-second", "c-third"]
-    assert "body_html" not in cards[0] and cards[0]["sources"] == 3  # 2 references + 1 embed
+    # No body, and no source count: "From N posts" was taken off the cards (2026-12-04).
+    assert "body_html" not in cards[0] and "sources" not in cards[0]
 
 
 def test_a_decision_needs_a_name_and_a_stored_story(conn):
@@ -243,3 +244,46 @@ def test_a_story_is_not_mutated_by_validation():
     before = copy.deepcopy(doc)
     ib.validate(doc)
     assert doc == before
+
+
+def test_stats_count_stories_by_state_and_the_posts_they_used(conn):
+    # The Blogs tab of the signed-in AI in industries page (2026-12-04).
+    labelled = (
+        '<section class="refs" id="src"><h2>Sources</h2><ol>'
+        '<li><span class="plat">GitHub</span><a href="https://github.com/b">Two</a></li>'
+        "</ol></section>"
+    )
+    second = story(
+        "b-second", 2, kind="Tutorial", written_on="2026-12-02", references=1,
+        body_html=ib.clean_body('<h2 id="s1">One</h2><p>Text.</p>'
+                                '<figure class="ib-embed" data-embed="0"></figure>' + labelled),
+        embeds=[{"platform": "reddit", "url": REDDIT, "caption": "A Reddit post on one thing."}],
+    )
+    third = story("c-third", 3, kind="Debate", written_on="2026-12-03")
+    ib.store(conn, [story(), second, third], writer="test")
+    ib.decide(conn, "a-story", "approve", by="Parvathi")
+    ib.decide(conn, "c-third", "reject", by="Parvathi")
+    got = {d["key"]: d for d in ib.stats(conn)["domains"]}
+    hc = got["healthcare"]
+    assert hc["written"] == 3
+    assert hc["states"] == {"pending": 1, "approved": 1, "rejected": 1}
+    # The rejected story counts as written, never in formats or posts.
+    assert hc["formats"] == {"Field guide": 1, "Tutorial": 1}
+    # X once, Reddit once, dev.to and GitHub from the unlabelled list ("Other"), and
+    # GitHub again from the labelled one: the same link counts once, under its first label.
+    assert hc["posts_used"] == 4 and hc["repeat_uses"] == 1
+    assert hc["platforms"] == {"Other": 2, "Reddit": 1, "X": 1}
+    assert hc["latest_written"] == "2026-12-02" and hc["last_approved"] is not None
+    # An industry with no story is listed as none, not left out (rule 4).
+    assert all(d["written"] == 0 for k, d in got.items() if k != "healthcare")
+    # THE MAPPING: each story, in position order, with the posts it used.
+    st = {x["slug"]: x for x in hc["stories"]}
+    assert [x["slug"] for x in hc["stories"]] == ["a-story", "b-second", "c-third"]
+    assert [(q["platform"], q["use"]) for q in st["b-second"]["posts"]] == [
+        ("Reddit", "embedded"), ("GitHub", "cited")]
+    # The GitHub link is used by two not-rejected stories; the rejected story's X post
+    # is used by one other story, and the rejected story itself is not counted.
+    assert st["b-second"]["posts"][1]["also_in"] == ["a-story"]
+    assert st["c-third"]["status"] == "rejected"
+    assert st["c-third"]["posts"][0]["also_in"] == ["a-story"]
+    assert st["a-story"]["posts"][0]["label"] == "An X post on one thing."

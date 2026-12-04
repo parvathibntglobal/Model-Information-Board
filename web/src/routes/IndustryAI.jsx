@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import PageLinks, { ADMIN } from '../components/PageLinks'
-import { industryAi } from '../api'
+import { industryAi, industryAiBlogs } from '../api'
 import IndustryAIInfo from '../components/IndustryAIInfo'
+import IndustryAIBlogs from '../components/IndustryAIBlogs'
 import { useHead } from '../seo/head'
 import { PRIVATE } from '../seo/pages'
 import { fmtDayUtc } from '../dates'
@@ -141,6 +142,17 @@ export default function IndustryAI() {
     return () => { alive = false }
   }, [])
 
+  // THE BLOGS TAB (2026-12-04, Parvathi): the AI in industries stories written per
+  // industry, from their own read (GET /industry-ai/blogs). Loaded beside the counts;
+  // the tab appears once it answers, and a failed load leaves the other tabs as they are.
+  const [blogs, setBlogs] = useState(null)
+  const [blogsErr, setBlogsErr] = useState(null)
+  useEffect(() => {
+    let alive = true
+    industryAiBlogs().then((d) => alive && setBlogs(d)).catch((e) => alive && setBlogsErr(e.message))
+    return () => { alive = false }
+  }, [])
+
   const last = data?.last_run
   // THE INTRO COUNTS THE DOMAINS FROM THE PAYLOAD (2026-11-24, Parvathi): every
   // domain in contract/industry_ai.yaml, active or not, so the number follows
@@ -166,7 +178,11 @@ export default function IndustryAI() {
     { key: 'unfiled', label: 'Not filed under a domain', count: unfiled.reduce((s, b) => s + b.kept, 0) },
     { key: 'filtered', label: 'Filtered out', count: filtered },
     { key: 'empty', label: 'Nothing collected', count: empty.length },
-  ].filter((t) => t.count > 0 || t.key === 'collecting')
+    (blogs || blogsErr) && {
+      key: 'blogs', label: 'Blogs',
+      count: (blogs?.domains || []).reduce((s, d) => s + d.written, 0),
+    },
+  ].filter((t) => t && (t.count > 0 || t.key === 'collecting' || t.key === 'blogs'))
   const tab = tabs.some((t) => t.key === params.get('tab')) ? params.get('tab') : 'collecting'
   const pick = (k) => {
     const next = new URLSearchParams(params)
@@ -277,6 +293,11 @@ export default function IndustryAI() {
               <Bars counts={sorted(Object.fromEntries(data.dropped.map((r) => [r.reason, r.items])))}
                     labels={REASON_LABEL} />
             </section>
+          )}
+
+          {tab === 'blogs' && blogsErr && <p className="iai-error" role="tabpanel">Could not load the stories: {blogsErr}</p>}
+          {tab === 'blogs' && blogs && (
+            <IndustryAIBlogs stats={blogs} kept={Object.fromEntries(domains.map((d) => [d.key, d.kept]))} />
           )}
 
           {tab === 'empty' && (

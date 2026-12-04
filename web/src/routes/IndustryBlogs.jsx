@@ -153,7 +153,6 @@ function StoryCard({ p, variant = 'card' }) {
         <p className="ib-card-dek">{p.dek}</p>
         <p className="ib-meta">
           <span>Industry Desk</span>
-          <span className="ib-chip">From {n(p.sources)} {p.sources === 1 ? 'post' : 'posts'}</span>
           <span>{p.read_minutes} min read</span>
         </p>
       </div>

@@ -211,3 +211,8 @@
 .iai-table tbody th{font-weight:normal}
 .iai-table tr.dim{color:var(--text-3)}
 .iai-table .iai-tag{margin-left:var(--s1)}
+/* The Blogs tab (2026-12-04): a count that opens "Posts by story" keeps the table's type. */
+.iai-table .linkish{font:inherit}
+/* Posts by story: a post name and a story title are links; underline them so they read as one. */
+.iai-table td a,.iai-card-title a{color:inherit;text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--border-strong)}
+.iai-table td a:hover,.iai-card-title a:hover{text-decoration-color:currentColor}
