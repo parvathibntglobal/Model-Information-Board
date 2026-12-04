@@ -879,6 +879,15 @@ function ScoreCell({ c, id }) {
       {c.both > 0 && <> · {c.both} both</>}
     </span>
   )
+  // THE DENOMINATOR (rule 7): `sided` as the scorer counted it, positive +
+  // negative - both (judge/category_scores.py). Read from the payload, never
+  // added up here; an older payload without it shows no line rather than a
+  // sum this page made (rule 6).
+  const sided = c.sided != null && (
+    <span className="cs-sided">
+      {c.state === 'scored' ? `Scored from the ${c.sided} that took a side` : `${c.sided} took a side`}
+    </span>
+  )
   // THE SCORE OPENS THE WHOLE CATEGORY: every report it was computed from.
   const all = `Open the ${c.reports} ${c.reports === 1 ? 'report' : 'reports'} in ${c.name}`
   if (c.state === 'too_few') {
@@ -888,6 +897,7 @@ function ScoreCell({ c, id }) {
           Too few reports to score
         </FeedLink>
         {counts}
+        {sided}
       </>
     )
   }
@@ -897,6 +907,7 @@ function ScoreCell({ c, id }) {
         {c.score}<span className="cs-of">/100</span>
       </FeedLink>
       {counts}
+      {sided}
     </>
   )
 }
@@ -911,10 +922,14 @@ function CategoryScores({ models, method }) {
       <p className="st-basis">
         <span className="st-i" aria-hidden="true">i</span>
         <span>
+          <span className="st-basis-lead">
+            Compare models along a row.
+            A model&apos;s scores in different categories are not comparable with each other.
+          </span>{' '}
           Each score sums up what engineers reported about a model in that area on this board, out of 100: more reports
           saying it worked, against fewer saying it failed, scores higher, and a share drawn from few reports scores lower
-          than the same share from many. It is not a benchmark. Compare models along a row; a model&apos;s scores in
-          different categories are not comparable with each other.
+          than the same share from many. It is not a benchmark. A report that says both counts as positive and as negative, and once among
+          the reports that took a side.
           {method?.min_sided_reports != null && <> Below {method.min_sided_reports} reports that took a side there is no score, only the counts.</>}
         </span>
       </p>
