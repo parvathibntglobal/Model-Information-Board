@@ -283,8 +283,10 @@ def evaluate(
         # ONLY GENERIC AI WORDS, AND NO INDUSTRY NEAR THEM (iai-14, anooj 2026-12-04):
         # every AI term the post names is in `run.generic_ai_terms` ("AI", "machine
         # learning", "chatbot"...), and it files under no industry or names that
-        # industry far from any AI term. A flag, never a drop, until the 2026-12-04
-        # labelling pool measures it (rule 8).
+        # industry far from any AI term. A FLAG, NEVER A DROP (rule 8). Measured on
+        # anooj's 2026-12-04 labelling pool: of 149 kept posts it flagged 24, and a
+        # reader wanted 8 of those 24 against 56 of the 125 it did not flag - too
+        # weak to drop on. docs/measurements/iai-collection-pool-2026-12-04.md.
         if (r.ai_terms and {t.lower() for t in r.ai_terms} <= generic_ai
                 and (not r.domains or "ai_far_from_industry" in r.flags)):
             r.flags = sorted(set(r.flags) | {"generic_ai_only"})
