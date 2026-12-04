@@ -133,6 +133,7 @@ _POSTS_SQL = """
 SELECT id, platform, external_id, url, title, body, created_at, domains
 FROM iai_item
 WHERE verdict = 'kept' AND text_cleared_at IS NULL AND created_at >= %s AND created_at <= %s
+  AND NOT coalesce('below_score_bar' = ANY(flags), false)
 ORDER BY created_at DESC
 LIMIT %s
 """

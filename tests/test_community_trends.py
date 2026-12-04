@@ -8,7 +8,7 @@ What these pin:
   * a term that is a model's name is not a term row, and a model row is counted by
     the board's whole-name matcher - "Claude Opus 5.5" is not "Claude Opus 5";
   * only complete days count; a day before collection began is None, never 0;
-  * COUNTED AND SHOWN differ: Instagram, a flagged post and a discussion are counted
+  * COUNTED AND SHOWN differ: Instagram, a flagged post and a post below the show bar are counted
     and never shown; Reddit appears as an embed id only; the list carries no post,
     text, link or platform;
   * a model page's line tells "no name to match" from "named in no post".
@@ -180,8 +180,10 @@ def trends(conn):
           hour=14)
     _post(conn, "instagram:123", body="LLM tips", terms=["LLM"])
     _post(conn, "x:999", body="LLM again", terms=["LLM"], flags=["general_ai", "low_engagement"])
+    # Below the show bar (iai-15): counted, never shown. Since iai-15 its type alone
+    # (`discussion`) no longer hides it; the bar does.
     _post(conn, "hackernews:42", title="Ask HN: which LLM?", terms=["LLM"], ctype="discussion",
-          day=D2)
+          flags=["general_ai", "below_score_bar"], day=D2)
     _post(conn, "hackernews:43", title="Show HN: an LLM eval kit", terms=["LLM"],
           ctype="tool_or_product", day=D2, url="https://news.ycombinator.com/item?id=43")
     # Not counted: a keyword query's post, a dropped post, and the first run's own day.

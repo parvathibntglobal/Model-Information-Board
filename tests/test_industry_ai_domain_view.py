@@ -3,8 +3,9 @@ point 4), on the disposable test database (TEST_DATABASE_URL).
 
 The labels are written straight into `iai_item`, so these tests pin the PAGE's SQL,
 not the rules that would have chosen the labels. What they pin:
-  * the two tabs (kept, filtered out) never overlap, "kept" matches the summary card,
-    and a watch-list post filed here by its words is in neither (it is on AI Watch);
+  * the three tabs (kept, below the show bar, filtered out) never overlap, "kept" and
+    "below the show bar" add up to the summary card's kept posts, and a watch-list
+    post filed here by its words is in none (it is on AI Watch);
   * a post waiting for its labels (#663: verdict 'dropped', drop_stage 'pending') is
     in no tab, and never counted as filtered out;
   * a filter narrows both the posts and the breakdowns;
@@ -94,7 +95,7 @@ def _label(
 
 @pytest.fixture
 def page(conn):
-    """Six posts under one domain, one of each case the page must keep apart."""
+    """Seven posts under one domain, one of each case the page must keep apart."""
     from collect.industry_ai import store
 
     store.start_run(
@@ -110,12 +111,15 @@ def page(conn):
             _item("bluesky:w1", body="Watched: ChatGPT for ad copy.", hints=()),
             _item("reddit:t3_d1", title="Ad copy tips", body="No AI named here at all."),
             _item("reddit:t3_p1", title="Saved, not yet labelled", body="ChatGPT ad copy."),
+            _item("x:b1", body="ChatGPT for ad copy, anyone?"),
         ],
         run_id="iai-dv",
     )
     _label(conn, "reddit:t3_k1")
     _label(conn, "x:k2", content_type="how_to")
     _label(conn, "hackernews:c1")
+    # Kept and counted, below the show bar (iai-15): its own tab, not "kept".
+    _label(conn, "x:b1", flags=("below_score_bar",))
     _label(conn, "bluesky:w1", flags=(f"domain_from_terms:{D}",))
     _label(
         conn,
@@ -159,15 +163,20 @@ def _ids(view):
 def test_the_tabs_never_overlap_and_match_the_card(page):
     from judge.industry_ai.view import industry_ai_view
 
-    kept, dropped = (_view(page, scope=s) for s in ("kept", "dropped"))
-    assert kept["scopes"] == {"kept": 3, "dropped": 1}
+    kept, below, dropped = (_view(page, scope=s) for s in ("kept", "below_bar", "dropped"))
+    assert kept["scopes"] == {"kept": 3, "below_bar": 1, "dropped": 1}
     assert _ids(kept) == {"reddit:t3_k1", "x:k2", "hackernews:c1"}
+    assert _ids(below) == {"x:b1"}
     assert _ids(dropped) == {"reddit:t3_d1"}
-    assert not _ids(kept) & _ids(dropped)
-    assert "bluesky:w1" not in _ids(kept) | _ids(dropped), "filed by its words: on AI Watch"
+    assert not (_ids(kept) & _ids(dropped) or _ids(kept) & _ids(below)
+                or _ids(below) & _ids(dropped))
+    every = _ids(kept) | _ids(below) | _ids(dropped)
+    assert "bluesky:w1" not in every, "filed by its words: on AI Watch"
 
+    # The card counts every kept post, and says how many of them are below the bar.
     card = {d["key"]: d for d in industry_ai_view(page)["domains"]}[D]
-    assert card["kept"] == kept["scopes"]["kept"]
+    assert card["kept"] == kept["scopes"]["kept"] + kept["scopes"]["below_bar"]
+    assert card["below_bar"] == 1
 
 
 def test_a_post_waiting_for_its_labels_is_never_filtered_out(page):

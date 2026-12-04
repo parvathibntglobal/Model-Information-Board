@@ -61,6 +61,9 @@ TOP_KEYS = {
     "retention",
     # Text in a "not readable" post's first picture (#679 step 3), shadow mode.
     "ocr",
+    # THE SHOW BAR (iai-15, 2026-12-04): each signal's points and the bar
+    # (collect/industry_ai/score.py). Below the bar, flag `below_score_bar`.
+    "score",
     # What each pipeline_version changed, one line each, for the Info view
     # (judge/industry_ai/view.py reads it; the rules never do). #668, 2026-11-25.
     "versions",
@@ -136,9 +139,10 @@ MATCH_STRIP = ("links", "handles", "hashtags")
 #:                                  support_chatter (iai-8)
 #:   by a `run:` setting:           ai_far_from_industry, reply_fragment, heavy_poster,
 #:                                  weak_ai_long_post, generic_ai_only (iai-14)
+#:   by `score:`:                   below_score_bar (iai-15)
 PATTERN_FLAGS = ("github_tracking", "market_chatter", "for_sale", "support_chatter")
 FLAG_NAMES = (*PATTERN_FLAGS, "ai_far_from_industry", "reply_fragment", "heavy_poster",
-              "weak_ai_long_post", "generic_ai_only")
+              "weak_ai_long_post", "generic_ai_only", "below_score_bar")
 #: The two rotation groups (`run.rotation.groups`), and how a scheduled run picks one.
 ROTATION_GROUPS = ("a", "b")
 ROTATION_BY = {"utc_day_parity"}
@@ -236,6 +240,8 @@ class Config:
     retention: dict[str, Any] = field(default_factory=dict)
     #: `ocr:`, parsed (`_ocr`).
     ocr: dict[str, Any] = field(default_factory=dict)
+    #: `score:`, parsed (`_score`): {"points": {signal: int}, "bar": int}.
+    score: dict[str, Any] = field(default_factory=dict)
     #: Registry model names, added to `ai_terms` at run time (read-only).
     extra_ai_terms: tuple[str, ...] = field(default=())
 
@@ -671,6 +677,7 @@ def parse(raw: dict) -> Config:
         watch=_watch(_need(raw, "watch", "top level"), suffix),
         retention=_retention(_need(raw, "retention", "top level"), domains),
         ocr=_ocr(_need(raw, "ocr", "top level")),
+        score=_score(_need(raw, "score", "top level")),
     )
 
 
@@ -788,6 +795,29 @@ def _ocr(raw: Any) -> dict[str, Any]:
     return {"enabled": raw["enabled"], "affects_labels": False,
             "max_per_run": int(raw["max_per_run"]), "max_bytes": int(raw["max_bytes"]),
             "min_confidence": conf, "timeout_seconds": int(raw["timeout_seconds"])}
+
+
+def _score(raw: Any) -> dict[str, Any]:
+    """`score:` - `points` (signal -> whole number) and `bar` (a whole number), both
+    required (rule 12). A signal the code does not compute is refused; a signal the
+    contract leaves out scores nothing, which is how a signal is switched off."""
+    from collect.industry_ai.score import SIGNALS
+
+    where = "score"
+    _known(raw, {"points", "bar"}, where)
+    points = _need(raw, "points", where)
+    bar = _need(raw, "bar", where)
+    if not isinstance(points, dict) or not points:
+        raise IndustryAIConfigError("score.points must be a non-empty mapping")
+    unknown = sorted(set(points) - set(SIGNALS))
+    if unknown:
+        raise IndustryAIConfigError(
+            f"score.points: unknown signal(s) {', '.join(unknown)} - the code computes "
+            f"{', '.join(SIGNALS)} (collect/industry_ai/score.py)")
+    for name, value in [*points.items(), ("bar", bar)]:
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise IndustryAIConfigError(f"score: `{name}` must be a whole number")
+    return {"points": dict(points), "bar": bar}
 
 
 def load(path: Path | None = None) -> Config:
