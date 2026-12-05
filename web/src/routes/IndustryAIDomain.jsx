@@ -8,7 +8,7 @@ import {
   Bars, KIND_LABEL, PLATFORM_LABEL, REASON_LABEL, STAGE_LABEL, TYPE_LABEL, countedAt, jumpTo, n,
 } from '../industry-ai/parts'
 import {
-  ENGAGEMENT_LABEL, Item, SORT_LABEL, flagLabel, queryLabel, shorten,
+  ENGAGEMENT_LABEL, FilteredNotStored, Item, SORT_LABEL, flagLabel, queryLabel, shorten,
 } from '../industry-ai/posts'
 import '../styles/industry-ai.css'
 
@@ -193,6 +193,10 @@ export default function IndustryAIDomain() {
             {SCOPE_NOTE[scope]}
             {data.found != null && ` This domain's searches found ${n(data.found)} posts in all.`}
           </p>
+          {/* Where filtered-out posts are counted (2026-12-05: no longer stored). */}
+          {scope === 'dropped' && (
+            <FilteredNotStored s={data.filtered_storage} whose=" across every domain, not only this one" />
+          )}
 
           <div className="iai-figures">
             <div><b className="tnum">{n(data.matching)}</b><span>{active.length ? 'match the filters' : 'posts'}</span></div>

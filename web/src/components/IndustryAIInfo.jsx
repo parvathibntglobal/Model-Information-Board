@@ -315,6 +315,17 @@ function FilterWords({ info, isWatch }) {
   )
 }
 
+/** The dropped stages that stay stored (contract `retention.keep_dropped_stages`), in words. */
+const STAGE_KEPT_WORDS = {
+  dedupe: 'copies of a kept post, which its reach is counted from',
+  unread: 'posts too short to read, which nobody has judged',
+  sieve: 'posts with no AI or industry word', filter: 'posts a filter caught', window: 'posts outside the window',
+}
+function stagesKept(stages) {
+  const words = (stages || []).map((s) => STAGE_KEPT_WORDS[s] || s)
+  return words.length ? `Still stored: ${words.join('; ')}.` : 'No filtered-out post is stored.'
+}
+
 /** TEXT RETENTION (contract `retention:`): when a post's words are emptied. */
 function Retention({ info }) {
   const r = info.retention || {}
@@ -334,6 +345,13 @@ function Retention({ info }) {
         are emptied for {which || 'no post (nothing is set to be cleared)'}. The row stays, with its dates, labels
         and reasons, so every count on the page is unchanged, and a cleared post is never labelled again.
       </p>
+      {r.delete_dropped && (
+        <p className="iai-def">
+          A post our rules filter out is not stored: each run deletes it after labelling,
+          and counts what it deleted, by reason, in the run&apos;s record. {stagesKept(r.keep_dropped_stages)} A kept
+          post older than the window is filtered out by the next run and deleted the same way.
+        </p>
+      )}
       {kept.length > 0 && (
         <p className="dim iai-note">{kept.join(', ')} {kept.length === 1 ? 'holds' : 'hold'} posts about people&apos;s
           own lives, so even a kept one loses its words. Anything drafted from those posts has to quote them within

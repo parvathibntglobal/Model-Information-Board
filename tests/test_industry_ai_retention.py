@@ -1,6 +1,7 @@
 """Text retention for the Industry AI agent (anooj, 2026-11-24).
 
-A ROW IS NEVER DELETED; ITS TEXT IS. After `retention.clear_text_after_days`, a
+ITS TEXT IS CLEARED (filtered-out rows are deleted since 2026-12-05:
+tests/test_industry_ai_keep_only_kept.py). After `retention.clear_text_after_days`, a
 dropped row's title and body - and a kept row's in a `kept_domains` domain
 (Personal) - are emptied and `text_cleared_at` stamped. These pin:
   * the `retention:` block is read strictly;
@@ -42,7 +43,8 @@ def cfg(raw):
 
 def test_the_contract_retention_loads(cfg):
     assert cfg.retention == {"clear_text_after_days": 30, "dropped": True, "unread": False,
-                             "kept_domains": ("personal",)}
+                             "kept_domains": ("personal",), "delete_dropped": True,
+                             "keep_dropped_stages": ("dedupe", "unread")}
 
 
 @pytest.mark.parametrize("mutate, says", [
@@ -55,6 +57,14 @@ def test_the_contract_retention_loads(cfg):
     (lambda r: r["retention"].update(unread="no"), "true or false"),
     # A misspelt domain would silently keep that domain's text.
     (lambda r: r["retention"].update(kept_domains=["persnal"]), "unknown domain"),
+    # 2026-12-05: which filtered-out rows are deleted. A misspelt stage would delete
+    # the rows it meant to keep.
+    (lambda r: r["retention"].pop("delete_dropped"), "delete_dropped"),
+    (lambda r: r["retention"].update(delete_dropped="yes"), "true or false"),
+    (lambda r: r["retention"].pop("keep_dropped_stages"), "keep_dropped_stages"),
+    (lambda r: r["retention"].update(keep_dropped_stages=["dedup"]), "unknown stage"),
+    (lambda r: r["retention"].update(keep_dropped_stages=["pending"]), "unknown stage"),
+    (lambda r: r["retention"].update(keep_dropped_stages="dedupe"), "list of stages"),
 ])
 def test_the_retention_block_is_read_strictly(raw, mutate, says):
     bad = copy.deepcopy(raw)

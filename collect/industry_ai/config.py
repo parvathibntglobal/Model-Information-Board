@@ -65,9 +65,13 @@ TOP_KEYS = {
     # (judge/industry_ai/view.py reads it; the rules never do). #668, 2026-11-25.
     "versions",
 }
-#: `retention:` (anooj, 2026-11-24): when a stored item's TEXT is cleared. Rows are
-#: never deleted - the page's counts need them.
-RETENTION_KEYS = {"clear_text_after_days", "dropped", "unread", "kept_domains"}
+#: `retention:` (anooj, 2026-11-24): when a stored item's TEXT is cleared; and since
+#: 2026-12-05 (anooj), which dropped rows are DELETED after labelling.
+RETENTION_KEYS = {"clear_text_after_days", "dropped", "unread", "kept_domains",
+                  "delete_dropped", "keep_dropped_stages"}
+#: Every `drop_stage` a labelled row can carry (pipeline.evaluate). `pending` is not
+#: one: it is a saved row nobody has labelled, and it is never deleted.
+DROP_STAGES = ("sieve", "dedupe", "filter", "window", "unread")
 #: `ocr:` (#679 step 3; CLAUDE.md's fourth fetch exception, #683).
 OCR_KEYS = {"enabled", "affects_labels", "max_per_run", "max_bytes", "min_confidence",
             "timeout_seconds"}
@@ -735,15 +739,26 @@ def _retention(raw: Any, domains: dict[str, Domain]) -> dict[str, Any]:
     for key in sorted(RETENTION_KEYS):
         _need(raw, key, where)
     _whole(raw["clear_text_after_days"], "retention.clear_text_after_days")
-    for key in ("dropped", "unread"):
+    for key in ("dropped", "unread", "delete_dropped"):
         if not isinstance(raw[key], bool):
             raise IndustryAIConfigError(f"retention.{key} must be true or false")
     kept = _strings(raw["kept_domains"], "retention.kept_domains")
     unknown = sorted(set(kept) - set(domains))
     if unknown:
         raise IndustryAIConfigError(f"retention.kept_domains: unknown domain(s) {unknown}")
+    # A misspelt stage would delete the rows it meant to keep, so it is refused.
+    # An empty list is allowed: it deletes every labelled dropped row.
+    keep = raw["keep_dropped_stages"]
+    if not isinstance(keep, list) or not all(isinstance(s, str) for s in keep):
+        raise IndustryAIConfigError("retention.keep_dropped_stages must be a list of stages")
+    bad = sorted(set(keep) - set(DROP_STAGES))
+    if bad:
+        raise IndustryAIConfigError(
+            f"retention.keep_dropped_stages: unknown stage(s) {bad} - the stages are "
+            f"{', '.join(DROP_STAGES)}")
     return {"clear_text_after_days": int(raw["clear_text_after_days"]),
-            "dropped": raw["dropped"], "unread": raw["unread"], "kept_domains": tuple(kept)}
+            "dropped": raw["dropped"], "unread": raw["unread"], "kept_domains": tuple(kept),
+            "delete_dropped": raw["delete_dropped"], "keep_dropped_stages": tuple(keep)}
 
 
 def _ocr(raw: Any) -> dict[str, Any]:

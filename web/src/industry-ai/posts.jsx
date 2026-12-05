@@ -82,6 +82,38 @@ export function authorOf(it) {
 }
 export const shorten = (s, max = 70) => (s.length > max ? `${s.slice(0, max - 1)}…` : s)
 
+/** What stays stored of the dropped stages (contract `retention.keep_dropped_stages`). */
+const STILL_STORED = { dedupe: 'copies of kept posts', unread: 'posts too short to read' }
+
+/**
+ * FILTERED-OUT POSTS ARE NOT STORED (contract `retention.delete_dropped`, anooj
+ * 2026-12-05; `filtered_storage` from judge/industry_ai/view.py). Shown beside every
+ * filtered-out figure and list, so a short list never reads as nothing filtered out
+ * (rules 4, 6). The date is the first run that deleted, never typed in.
+ */
+export function FilteredNotStored({ s, whose = '', className = 'dim iai-note' }) {
+  if (!s || !s.deleting) return null
+  if (!s.since) {
+    return (
+      <p className={className}>From the next run, posts our rules filter out are not stored: each run deletes them
+        after labelling and counts them, by reason, in its record. Until then they are all still here.</p>
+    )
+  }
+  const kept = (s.kept_stages || []).map((k) => STILL_STORED[k] || k)
+  const last = s.last
+  const top = (last?.by_reason || []).slice(0, 4)
+    .map((r) => `${REASON_LABEL[r.reason] || r.reason} ${n(r.items)}`).join(', ')
+  return (
+    <p className={className}>
+      Since {fmtDayUtc(s.since)}, posts our rules filter out are not stored: each run deletes them after labelling.
+      The filtered-out figures and lists here hold only what is still stored
+      ({kept.length ? kept.join(', ') : 'nothing'}).
+      {last && <> The latest run{last.finished_at ? `, on ${fmtDayUtc(last.finished_at)},` : ''} deleted{' '}
+        <b className="tnum">{n(last.deleted)}</b> filtered-out posts{whose}{top ? `: ${top}` : ''}.</>}
+    </p>
+  )
+}
+
 export function Item({ it, groupNames = {}, domainKey = null, domainNames = {} }) {
   const eng = Object.entries(it.engagement || {}).filter(([k, v]) => k !== 'upvote_ratio' && v)
   const flags = it.flags.filter((f) => !f.startsWith('person:'))

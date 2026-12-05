@@ -7,7 +7,7 @@ import { useHead } from '../seo/head'
 import { PRIVATE } from '../seo/pages'
 import { fmtDayUtc } from '../dates'
 import { Bars, KIND_LABEL, PLATFORM_LABEL, REASON_LABEL, TYPE_LABEL, countedAt, jumpTo, n } from '../industry-ai/parts'
-import { FLAG_LABEL, Item, SORT_LABEL, shorten } from '../industry-ai/posts'
+import { FLAG_LABEL, FilteredNotStored, Item, SORT_LABEL, shorten } from '../industry-ai/posts'
 import '../styles/industry-ai.css'
 
 /**
@@ -351,7 +351,8 @@ export default function AIWatch() {
       {!showInfo && data && !data.reason && (
         <>
           <div className="iai-totals">
-            <div><b className="tnum">{n(data.collected)}</b><span>posts collected</span></div>
+            <div><b className="tnum">{n(data.collected)}</b>
+              <span>{data.filtered_storage?.since ? 'posts stored' : 'posts collected'}</span></div>
             <div><b className="tnum">{n(data.kept)}</b><span>kept</span></div>
             <div><b className="tnum">{n(data.general)}</b><span>General AI</span></div>
             <div><b className="tnum">{n(data.mentions)}</b><span>mention an industry</span></div>
@@ -361,6 +362,7 @@ export default function AIWatch() {
             {data.unread > 0 && <div><b className="tnum">{n(data.unread)}</b><span>not readable (picture or video)</span></div>}
           </div>
           {data.collected === 0 && <p className="dim">Nothing collected yet: no run has read the watch lists.</p>}
+          <FilteredNotStored s={data.filtered_storage} />
 
           <div className="iai-tabbar" role="tablist" aria-label="What to show">
             {TABS.map((t) => (
@@ -414,6 +416,9 @@ export default function AIWatch() {
                 keyword&quot;, counted by the Industry AI agent, not here). &quot;Flagged&quot; is how many of its kept posts
                 carry a flag for review, and their share of its kept posts; point at it to see which flags. A source that found
                 nothing is greyed: quiet, or worth checking.
+                {data.filtered_storage?.since && <> Since {fmtDayUtc(data.filtered_storage.since)} a filtered-out post is
+                  not stored, so &quot;Found&quot; and &quot;Filtered out&quot; count only the posts still stored: a
+                  source whose posts are mostly filtered out now looks smaller than it is.</>}
               </p>
               <div className="stack stack-2">
                 {platforms.map((p) => <SourceTable key={p} platform={p} rows={byPlatform[p]} onOpen={openSource} />)}
@@ -476,6 +481,7 @@ export default function AIWatch() {
               <section className="card iai-card">
                 <h2>Filtered out, by reason</h2>
                 <p className="dim iai-note">What the rules removed from the watch lists&apos; posts. Click a reason to see its posts.</p>
+                <FilteredNotStored s={data.filtered_storage} />
                 <Bars counts={sorted(Object.fromEntries(data.dropped.map((r) => [r.reason, r.items])))}
                       labels={REASON_LABEL} picked={params.get('reason') || undefined}
                       onPick={(v) => show({ reason: v })} />

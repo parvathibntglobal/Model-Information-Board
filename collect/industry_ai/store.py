@@ -3,8 +3,13 @@
 APPEND, THEN LABEL. A harvested item is inserted once; when a later run finds it
 again only `last_seen_at`, its domain hints, query keys and engagement change.
 The LABEL columns are rewritten by every run and every `--relabel`, because they
-are the current rules' answer about a stored item, not evidence. No row is ever
-deleted - a dropped item stays, with its stage and reason.
+are the current rules' answer about a stored item, not evidence.
+
+FILTERED-OUT ROWS ARE DELETED (anooj, 2026-12-05; contract `retention`). Until then
+no row was ever deleted. Now, after labelling, `delete_dropped` removes every row
+labelled dropped except the stages the contract keeps (dedupe copies, "not
+readable"), and returns what it removed so the run can record it: the pages count
+filtered-out posts from those records, not from rows that are gone.
 """
 
 from __future__ import annotations
@@ -300,6 +305,44 @@ def clear_text(conn, retention: dict, *, now: datetime | None = None) -> int:
             "media_text = CASE WHEN media_text IS NULL THEN NULL ELSE '' END, "
             "text_cleared_at = %s WHERE id = ANY(%s)", (now, due))
     return len(due)
+
+
+#: Which agent found a row, as judge/industry_ai/view.py's KEYWORD_ARM and WATCH_ARM
+#: decide it (collect never imports judge, so the predicate is written here too;
+#: tests/test_industry_ai_keep_only_kept.py pins the two together). `none`: no query
+#: key at all, which neither page counts.
+_KEYWORD_FOUND = "EXISTS (SELECT 1 FROM unnest(query_keys) AS qk WHERE left(qk, 6) <> 'watch:')"
+_GENERAL_FLAG = "coalesce('general_ai' = ANY(flags), false)"
+ARM_OF_ROW = (
+    f"CASE WHEN {_KEYWORD_FOUND} AND NOT {_GENERAL_FLAG} THEN 'keyword' "
+    f"WHEN {_GENERAL_FLAG} OR cardinality(query_keys) > 0 THEN 'watch' ELSE 'none' END"
+)
+
+
+def delete_dropped(conn, retention: dict) -> dict[str, dict[str, int]] | None:
+    """Delete every row labelled dropped whose stage the contract does not keep
+    (`retention.delete_dropped`, `keep_dropped_stages`; anooj 2026-12-05). Returns
+    what went, as {agent: {"stage:reason": n}}, for the run's counts; None when
+    `delete_dropped` is false, so "deleted nothing" and "deletes nothing" differ
+    (rule 6).
+
+    A row saved but not labelled (`pending`, #663) is never deleted: nobody judged
+    it. Run AFTER the labels are written (they decide what goes) and after the
+    picture text is read (it reads this run's not-readable rows)."""
+    if not retention["delete_dropped"]:
+        return None
+    rows = conn.execute(
+        "DELETE FROM iai_item WHERE verdict = 'dropped' AND drop_stage IS NOT NULL "
+        "AND drop_stage <> 'pending' AND NOT (drop_stage = ANY(%s::text[])) "
+        f"RETURNING drop_stage, drop_reason, {ARM_OF_ROW}",
+        (list(retention["keep_dropped_stages"]),),
+    ).fetchall()
+    out: dict[str, dict[str, int]] = {}
+    for stage, reason, arm in rows:
+        by = out.setdefault(arm, {})
+        key = f"{stage}:{reason}"
+        by[key] = by.get(key, 0) + 1
+    return {arm: dict(sorted(by.items())) for arm, by in sorted(out.items())}
 
 
 def write_labels(conn, results: dict[str, Result], *, pipeline_version: str) -> int:

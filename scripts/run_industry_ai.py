@@ -186,7 +186,10 @@ def _summary(run_id: str, mode: str, requests: dict, counts: dict, queries: list
         f"**Industry AI run `{run_id}` ({mode})**",
         "",
         f"Items {counts['items']}, kept {counts['kept']}. "
-        f"Requests: {', '.join(f'{p} {n}' for p, n in requests.items() if n) or 'none'}.",
+        + (f"Filtered-out rows deleted: "
+           f"{sum(sum(by.values()) for by in counts['deleted'].values())}. "
+           if "deleted" in counts else "")
+        + f"Requests: {', '.join(f'{p} {n}' for p, n in requests.items() if n) or 'none'}.",
         "",
         "| Domain | Kept | Use cases | How-to | Tools | Research | News | Discussion | Authors "
         "| From watch lists |",
@@ -554,18 +557,38 @@ def main(argv: list[str] | None = None) -> int:
             if cfg.ocr["enabled"] and not args.relabel:
                 pictures = read_picture_text(conn, cfg, fresh, items, results, say)
                 conn.commit()
+            r = cfg.retention
+            # FILTERED-OUT ROWS ARE DELETED (contract `retention.delete_dropped`, anooj
+            # 2026-12-05): after the labels (they decide what goes) and the picture text
+            # (it reads this run's not-readable rows); in the same transaction as the
+            # run's record, so what was deleted and the record of it commit together.
+            deleted = iai_store.delete_dropped(conn, r)
+            if deleted is None:
+                say("\n7 Filtered-out rows: kept (retention.delete_dropped is false)")
+            else:
+                gone = {arm: sum(by.values()) for arm, by in deleted.items()}
+                say(f"\n7 Filtered-out rows deleted: {sum(gone.values())} "
+                    f"({', '.join(f'{a} {n}' for a, n in gone.items()) or 'none'}); kept: "
+                    f"{', '.join(r['keep_dropped_stages']) or 'no stage'} and rows not "
+                    "labelled yet. A post filtered out before is stored as new if a search "
+                    "finds it again, so 'new item(s)' counts it again.")
+                for arm, by in deleted.items():
+                    say(f"  {arm}: " + ", ".join(f"{k} {n}" for k, n in by.items()))
+                # In the run's counts, where the pages read them: the rows are gone.
+                counts = {**counts, "deleted": deleted}
             # TEXT RETENTION (contract `retention:`, anooj 2026-11-24): after the
             # labels, so a row is cleared with the labels its text earned.
-            cleared = iai_store.clear_text(conn, cfg.retention)
+            cleared = iai_store.clear_text(conn, r)
             # Picture text is cleared at the same age WHATEVER the post's label (CLAUDE.md
             # fourth fetch exception, condition 3; #683).
-            cleared_pictures = iai_store.clear_picture_text(conn, cfg.retention)
-            r = cfg.retention
-            say(f"\n7 Retention: text cleared on {cleared} row(s) first stored over "
+            cleared_pictures = iai_store.clear_picture_text(conn, r)
+            say(f"  Retention: text cleared on {cleared} row(s) first stored over "
                 f"{r['clear_text_after_days']} days ago ("
                 + ("dropped, and " if r["dropped"] else "")
-                + f"kept under {', '.join(r['kept_domains']) or 'no domain'}); rows kept. "
-                f"Picture text cleared on {cleared_pictures} row(s), whatever their label")
+                + f"kept under {', '.join(r['kept_domains']) or 'no domain'}); those rows "
+                f"stay. Picture text cleared on {cleared_pictures} row(s), whatever their "
+                "label")
+            n_deleted = sum(sum(by.values()) for by in (deleted or {}).values())
             iai_store.finish_run(
                 conn,
                 run_id,
@@ -574,18 +597,23 @@ def main(argv: list[str] | None = None) -> int:
                 quota=quota,
                 queries=queries,
                 counts=counts,
-                detail=(f"{new} new item(s); text cleared on {cleared} row(s), picture "
+                detail=(f"{new} new item(s); "
+                        + (f"{n_deleted} filtered-out row(s) deleted; "
+                           if deleted is not None else "")
+                        + f"text cleared on {cleared} row(s), picture "
                         f"text on {cleared_pictures}; store {store_s:.1f}s, label "
                         f"{label_s:.1f}s" + (f"; {pictures}" if pictures else "")),
             )
             conn.commit()
         except Exception as e:
             conn.rollback()
-            # Rolled back: the labels and the text clearing. NOT the harvest, if it was
-            # saved - so the run says which, and how to finish the job.
+            # Rolled back: the labels, the deletion of filtered-out rows and the text
+            # clearing. NOT the harvest, if it was saved - so the run says which, and how
+            # to finish the job.
             kept = (
                 f"{saved} new item(s) and their labels SAVED before the error (it came "
-                "while reading picture text or clearing text). "
+                "while reading picture text, deleting filtered-out rows or clearing "
+                "text; nothing was deleted). "
                 if labelled else
                 f"{saved} new item(s) SAVED before the error; labels not written (new rows "
                 "wait as 'pending' for the next run or --relabel). "
