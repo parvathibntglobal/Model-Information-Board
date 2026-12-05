@@ -1441,11 +1441,41 @@ stage_patterns:
 # `kept_domains` never reaches it and `false` keeps its caption with no end date.
 # By then, either the media steps have landed and this is true, or a person
 # decides again, with the unread count, to keep it false.
+#
+# FILTERED-OUT POSTS ARE NOT STORED (anooj, 2026-12-05: "From now on filtered out
+# posts should not be stored"; the shared database was paused for memory until
+# 2026-12-09). After labelling, each run DELETES every row it labelled dropped,
+# except the stages in `keep_dropped_stages`, and records what it deleted, by agent
+# and by stage and reason, in the run's counts (`iai_run.counts.deleted`). The
+# pages read those figures and say since when filtered-out posts are not stored, so
+# a short "Filtered out" list never reads as nothing filtered out (rules 4, 6).
+#
+# The size, as a record: run iai-20261204T105139-4ac239 labelled 95,167 rows, of
+# which 44,464 were dropped - sieve 30,686, window 6,933, dedupe 2,827, filter
+# 2,770, not readable 1,248. Under this block 40,389 of them go (sieve, window,
+# filter) and 4,075 stay (dedupe, not readable). Its labelling took 1,189 s.
+#
+#   delete_dropped        false keeps every row, as before 2026-12-05.
+#   keep_dropped_stages   dropped rows NOT deleted, by `drop_stage`:
+#     dedupe   copies of a kept post: each card's reach (`share_count`) is counted
+#              from them (anooj, 2026-12-05);
+#     unread   "not readable" is not "filtered out" - nobody read the post - and the
+#              media steps above re-judge these rows (#676, #679). Remove it when
+#              the picture-text shadow week no longer needs them.
+#   A row saved but not yet labelled (`pending`) is never deleted: it was not judged.
+#
+# A KEPT POST THAT AGES PAST `run.window_days` is dropped `window:outside_window` by
+# the next run and deleted with the rest (anooj, 2026-12-05): the table holds the
+# last 90 days, which is what the pages show. A rules change that drops kept posts
+# deletes them the same way, so a later rule cannot bring a deleted post back unless
+# a search finds it again.
 retention:
   clear_text_after_days: 30
   dropped: true
   unread: false
   kept_domains: [personal]
+  delete_dropped: true
+  keep_dropped_stages: [dedupe, unread]
 
 # ── TEXT IN A "NOT READABLE" POST'S PICTURE (#679 step 3; anooj, 2026-11-26) ──────
 # Under CLAUDE.md's FOURTH fetch exception (#683, in force since its merge): the

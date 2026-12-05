@@ -2247,9 +2247,9 @@ columns:
   iai_run:
     counts:
       reviewed: true
-      state: write_only
+      state: read
       why: >-
-        The run's counts by stage, domain, type and platform, as printed in the run log and posted to INDUSTRY_AI_ISSUE. Kept for history; the page computes live counts from iai_item.
+        The run's counts by stage, domain, type and platform, as printed in the run log and posted to INDUSTRY_AI_ISSUE. Read since 2026-12-05 (anooj: filtered-out rows are deleted after labelling): its `deleted` key, what the run deleted by agent, stage and reason, is read by judge/industry_ai/view.py `_filtered_storage` for the note beside every filtered-out figure. The rest is still history; the page computes live counts from iai_item.
     detail:
       reviewed: true
       state: read
