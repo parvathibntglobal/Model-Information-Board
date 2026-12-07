@@ -84,6 +84,10 @@ class Harvest:
         default_factory=lambda: dict.fromkeys((*PLATFORMS, *WATCH_PLATFORMS), 0))
     notes: list[str] = field(default_factory=list)
     quota: dict[str, Any] = field(default_factory=dict)
+    #: Per arm and platform, an adapter's schema-move detectors summed over its
+    #: queries ("x", "watch x"), only where one fired. Written to `iai_run.counts`
+    #: by scripts/run_industry_ai.py, which also prints the matching note (#717).
+    adapter_counts: dict[str, dict[str, int]] = field(default_factory=dict)
 
     def add(self, item: Item, *, domain: str | None, key: str) -> None:
         """One item per id, however many queries found it; every finding
@@ -375,6 +379,7 @@ def harvest(
                 seen_feed[q] = items
             for it in items:
                 out.add(it, domain=d.split("/", 1)[0], key=stat.key)
+        _shape_note(runner, platform, out)
         quota = getattr(runner, "quota", None)
         if quota:
             out.quota[platform] = quota
@@ -388,6 +393,20 @@ def harvest(
     if watch_since is not None:
         _harvest_watch(cfg, out, platforms, rows, contract, store, client_factory, watch_since, log)
     return out
+
+
+def _shape_note(runner, arm: str, out: Harvest) -> None:
+    """A runner's schema-move detectors, when any fired, into the run's notes and
+    `out.adapter_counts` (#717 review, point 1: they reached only `counts()`, which no
+    run reads, so 4 Dec's undated posts said nothing). A runner without them (every
+    platform but X today) adds nothing."""
+    shape = getattr(runner, "shape", None)
+    if not shape or not any(shape.values()):
+        return
+    from collect.adapters.x import shape_warnings
+
+    out.adapter_counts[arm] = dict(shape)
+    out.notes += [f"{arm}: {w}" for w in shape_warnings(shape)]
 
 
 def _run_query(runner, q, stat, budget, out, platform, *,
@@ -487,6 +506,7 @@ def _harvest_watch(cfg, out, platforms, rows, contract, store, client_factory, s
                     f"{len(wanted) - i - 1} not asked this run (watch.stop_after_failures)")
             for it in items or []:
                 out.add(it, domain=None, key=stat.key)
+        _shape_note(runner, f"watch {platform}", out)
         quota = getattr(runner, "quota", None)
         if quota:
             out.quota[platform] = quota
@@ -699,6 +719,10 @@ class _X(_Runner):
             max_pages=pages,
         )
         self._by_pages: dict[int, Any] = {}
+        #: The adapter's schema-move detectors, summed over this runner's queries
+        #: (`x.shape_counts`). Read by `harvest` / `_harvest_watch` (`_shape_note`)
+        #: into the run's notes and `Harvest.adapter_counts` (#717 review, point 1).
+        self.shape: dict[str, int] = dict.fromkeys(x.SHAPE_FIELDS, 0)
         self._build(int(cfg.run["pages_per_query"]["x"]))  # the gate, before any query
 
     def _full(self, query: str) -> str:
@@ -723,7 +747,15 @@ class _X(_Runner):
         run = self._by_pages[pages].search(self._full(query), search_type="Latest")
         if run.quota_limit is not None:
             self.quota = {"quota_limit": run.quota_limit, "quota_remaining": run.quota_remaining}
-        detail = f"{pages} page(s)" + ("; quota exhausted" if run.quota_exhausted else "")
+        from collect.adapters.x import shape_counts, shape_warnings
+
+        for k, n in shape_counts(run).items():
+            self.shape[k] += n
+        # The query's own line says it too, so the query that met a moved shape is
+        # named in the run record's `queries` (read by Admin -> Industry AI runs).
+        detail = "; ".join([f"{pages} page(s)"]
+                           + (["quota exhausted"] if run.quota_exhausted else [])
+                           + shape_warnings(run))
         return ([_x_item(p) for p in run.posts], max(run.search_calls, 1), detail,
                 failure_of(run), provider_failed(run))
 

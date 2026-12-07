@@ -395,13 +395,18 @@ def x_post_prose(blob: str) -> str:
         (payload.get("note_tweet") or {}).get("note_tweet_results") or {}
     ).get("result") or {}
     legacy = payload.get("legacy") or {}
-    for candidate in (note.get("text"), legacy.get("full_text"), payload.get("text")):
+    # `details.full_text`: where the post's text went on 2026-12-04, when `legacy`
+    # came back with `lang` and little else (collect/adapters/x.py, module docstring).
+    details = payload.get("details") or {}
+    for candidate in (note.get("text"), details.get("full_text"), legacy.get("full_text"),
+                      payload.get("text")):
         if candidate and str(candidate).strip():
             return str(candidate)
 
     raise NotAPayload(
         "x post payload: no text in `note_tweet.note_tweet_results.result.text`, "
-        "`legacy.full_text` or a top-level `text`. A search response carries its "
+        "`details.full_text`, `legacy.full_text` or a top-level `text`. A search "
+        "response carries its "
         "posts under `data` as a LIST and covers many documents; a single post "
         "carries `legacy`."
     )
