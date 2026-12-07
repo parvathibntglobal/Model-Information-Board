@@ -664,6 +664,9 @@ class _Reddit(_Runner):
 
         self.client = reddit.build_client()
         self.pages = int(cfg.run["pages_per_query"]["reddit"])
+        # The keyword SEARCH's order (iai-14, `run.reddit_search_sort`): NEW since the
+        # 2026-12-04 probe, where RELEVANCE brought 6-17 of 25 posts inside the window.
+        self.sort = cfg.run["reddit_search_sort"]
         self.h = _gated(
             rows,
             contract,
@@ -681,7 +684,7 @@ class _Reddit(_Runner):
         if query.startswith("r/"):
             run = self.h.list_subreddit(query[2:], pages=self.pages)
         else:
-            run = self.h.search(query, pages=self.pages)
+            run = self.h.search(query, sort=self.sort, pages=self.pages)
         q = {k: getattr(run, k, None) for k in ("quota_limit", "quota_remaining")}
         if any(v is not None for v in q.values()):
             self.quota = q
