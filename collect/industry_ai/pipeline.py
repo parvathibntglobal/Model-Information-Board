@@ -43,6 +43,7 @@ from collect.industry_ai.rules import (
     sieve,
     too_little_to_read,
 )
+from collect.industry_ai.score import below_bar, signals_of
 
 
 @dataclass
@@ -290,6 +291,14 @@ def evaluate(
         if (r.ai_terms and {t.lower() for t in r.ai_terms} <= generic_ai
                 and (not r.domains or "ai_far_from_industry" in r.flags)):
             r.flags = sorted(set(r.flags) | {"generic_ai_only"})
+        # THE SHOW BAR (iai-15, anooj 2026-12-04): below `score.bar`, the post stays
+        # kept and counted and the pages that represent the collection leave it out.
+        # The points are never stored (collect/industry_ai/score.py, rule 3).
+        sig = signals_of(it.text, platform=it.platform, content_type=r.content_type,
+                         flags=r.flags, media_kind=it.media_kind,
+                         words_under_60_skip=cfg.score["words_under_60_skip"])
+        if below_bar(sig, cfg.score):
+            r.flags = sorted(set(r.flags) | {"below_score_bar"})
 
     # HEAVY POSTERS (iai-7, the 2026-11-26 kept-post review): every kept post of an
     # account with at least `run.heavy_poster_min_posts` kept posts here. A flag, never

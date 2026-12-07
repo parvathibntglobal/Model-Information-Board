@@ -308,8 +308,18 @@ function FilterWords({ info, isWatch }) {
           <div><dt>{FLAG_LABEL.generic_ai_only}</dt><dd>Every AI word the post names is a generic one (
             <span className="tnum">{(run.generic_ai_terms || []).length}</span> words, such as{' '}
             {(run.generic_ai_terms || []).slice(0, 4).map((t) => `“${t}”`).join(', ') || '–'}), and it names no
-            industry near them. A generic word says AI is mentioned, not that anyone used it, so the post is counted
-            and flagged until hand-labelled posts show how many of them readers want.</dd></div>
+            industry near them. A generic word says AI is mentioned, not that anyone used it. In a hand check of
+            149 kept posts on 4 Dec 2026 readers wanted a third of the flagged ones, against close to half of the
+            rest: too weak to drop on, so the post is counted and flagged.</dd></div>
+          <div><dt>{FLAG_LABEL.below_score_bar}</dt><dd>The post scored below the show bar. The bar gives each kept
+            post points for what code can see in it, set from 446 kept posts a person labelled by hand: it rewards news,
+            research, tools, how-tos and use cases, long posts, posts that carry figures, link posts and Hacker News
+            posts, and counts against short posts, posts that open with a question, posts heavy with emoji, posts
+            whose only AI words are generic, and posts from Bluesky, Instagram and GitHub. A Dev.to post is never
+            counted as short, because we store only its title and description, not the article. A post below the bar is
+            kept and counted; each industry page says how many such posts it does not list. The bar is checked so far only on the
+            posts its points were set from, so community trends and the News page do not use it yet. No language model
+            takes part.</dd></div>
           <div><dt>{FLAG_LABEL.support_chatter}</dt><dd>A Reddit post that opens on an AI tool&apos;s account rather
             than its use: usage or rate limits, quota resets, billing and refunds, a ban, an error message, an
             outage. Not flagged when the post also says what someone did with the tool (a workflow, a saving, a

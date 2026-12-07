@@ -66,7 +66,7 @@ version: 1
 #        news gains acquisitions, funding ("raised $"), "rolling out", "week in AI"
 #        and #news; a tool gains "is out", "now live", "download the model", "MIT
 #        licensed". News and tool additions count only where the sentence names AI.
-pipeline_version: iai-14
+pipeline_version: iai-15
 # WHAT EACH RULES VERSION CHANGED, one line each (#668, agreed by anooj 2026-11-25),
 # read by the AI in industries Info view so "Rules version iai-4" means something
 # on the page. Add a line whenever `pipeline_version` is bumped.
@@ -85,6 +85,7 @@ versions:
   iai-12: "2026-11-30: the six ambiguous phrases (image generation, image upscaling, AI transformation, AI adoption, AI strategy, AI implementation) now count when one of their context words is near; before, a phrase listed as ambiguous never matched; \"all hands\" without a hyphen counts only in \"all hands meeting\" or \"call\", and \"self-learning\" counts for Personal only near a study word (course, student, homework...), since it mostly means self-learning AI"
   iai-13: "2026-12-01: content types checked against 300 posts labelled by hand: a question asking how to do something is no longer a how-to (unless it answers itself with steps), \"of course\" no longer makes a course; acquisitions, funding rounds, roll-outs, weekly AI roundups and posts tagged #news are news; \"is out\", \"now live\", \"download the model\" and \"MIT licensed\" mark a tool or product"
   iai-14: "2026-12-04: AI terms re-cut by era - 244 textbook machine-learning terms, benchmark names and dated products removed (251 proposed, estimated to decide about 75 of 50,703 kept posts in 30 days, docs/measurements/iai-collection-pool-2026-12-04.md; 7 framework names kept on 2026-12-07 after review: PyTorch, TensorFlow, Keras, scikit-learn, OpenCV, Kaggle, SWE-bench); a post whose only AI words are generic (\"AI\", \"machine learning\", \"chatbot\"...) and that names no industry near them is flagged generic_ai_only; X keyword queries ask for 14 AI names instead of 4; 33 subreddits added across 13 domains; Reddit keyword searches sorted NEW instead of RELEVANCE (run.reddit_search_sort)"
+  iai-15: "2026-12-04: a show bar - each kept post gets points from what code can see (its type, length, figures, an opening question, emoji, a link post, its platform), set from 446 kept posts labelled by hand; a post below the bar is still kept and counted, flagged below_score_bar, and left out of what the pages show"
 
 run:
   # false refuses a harvest (scripts/run_industry_ai.py exits before any
@@ -1261,6 +1262,73 @@ ocr:
   max_bytes: 8000000
   min_confidence: 60
   timeout_seconds: 30
+
+# ── THE SHOW BAR (iai-15, anooj 2026-12-04) ──────────────────────────────────
+# Each kept post scores the points of the signals it shows
+# (collect/industry_ai/score.py SIGNALS says what each signal is). Below `bar`, the
+# post is flagged `below_score_bar`: still kept and counted. The AI in industries
+# pages do not list it and say how many they leave out (rule 4; its own tab was
+# removed 2026-12-07, anooj). The score itself
+# is never stored and reaches no page (rule 3).
+#
+# NO PUBLIC PAGE IS GATED BY IT YET (anooj, 2026-12-07, #719 review point 1).
+# Community trends, the News page's community posts and the Analysis writer's
+# material do not read the flag until a fresh pool, labelled before anyone looks at
+# scores, has checked these points: the check below is IN SAMPLE.
+#
+# WHERE THE POINTS COME FROM. anooj's answer to "would a reader want it?" on 446 kept
+# posts across three hand-labelled pools (2026-11-29: 200 posts the code typed
+# discussion; 2026-12-01: 99 posts community trends showed; 2026-12-04: 200 drawn
+# from the whole collection by arm and platform, 150 kept and 50 dropped; 446 of the
+# 499 are kept by today's rules). Logistic fit, one point = half a
+# log-odds unit, rounded. docs/measurements/iai-score-bar-2026-12-04.md.
+#
+# WHAT THESE POINTS DO, IN SAMPLE (#719 review point 1). The points below were fitted
+# on all 446 kept posts, the 12-04 pool included, so this flatters them: at `bar: 0`
+# they pass 80 of the 12-04 pool's 149 kept posts, 50 of them wanted, and hold back
+# 69, of which 14 were wanted.
+# WHAT WAS CHECKED OUT OF SAMPLE IS A DIFFERENT PAIR: points fitted on the first two
+# pools alone, at bar +1, passed 79 of those 149, 46 of them wanted (58%), catching 46
+# of its 64 wanted posts; the type-only rule passed 43, 26 wanted (60%). That is the
+# evidence the method works, not a measurement of these points. Chosen by anooj,
+# 2026-12-04: more wanted posts at about the same share, over a cleaner, shorter list.
+# The next fresh labelled pool, drawn without looking at the bar, checks THESE points
+# before any public page reads the flag.
+#
+# The GitHub and Instagram points rest on the 12-04 pool alone (0 of 9 wanted on
+# each); the first two pools had neither platform.
+#
+# `words_under_60_skip`: platforms where `words_under_60` is not counted (anooj,
+# 2026-12-07). We store a Dev.to article as its title, description and tags, never
+# its body (collect/industry_ai/harvest.py `_devto_item`), so every Dev.to post is
+# under 60 words: the count measures what we store, not what the author wrote. In a
+# local harvest on 2026-12-06 all 40 kept Dev.to posts were under 60 words (median
+# 32.5) and the bar held back 32 of them. Measured on the 12-04 pool's 9 kept Dev.to
+# posts (6 wanted), in sample: the bar passes 5 instead of 3, and both extra posts
+# were unwanted; the 3 wanted posts it holds back stay held back, because they also
+# show `generic_ai_only`. Nine posts decide nothing either way. The change rests on
+# what the signal reads, and the next fresh labelled pool re-checks it. A name here
+# that is not a platform is refused (rule 12).
+score:
+  words_under_60_skip: [devto]
+  points:
+    type_news: 3
+    type_research: 2
+    type_tool_or_product: 1
+    type_how_to: 1
+    type_use_case: 1
+    link_post: 2
+    platform_hackernews: 2
+    words_200_plus: 1
+    two_numbers: 1
+    words_under_60: -1
+    generic_ai_only: -1
+    opens_with_a_question: -1
+    three_emoji: -1
+    platform_bluesky: -1
+    platform_instagram: -2
+    platform_github: -3
+  bar: 0
 
 # ── THE OBSERVER: watch lists (anooj, 2026-11-20) ─────────────────────────────
 # The Industry AI agent's twin. The queries under `domains:` find posts BY KEYWORD;

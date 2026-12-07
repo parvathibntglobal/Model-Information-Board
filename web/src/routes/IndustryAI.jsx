@@ -82,6 +82,7 @@ function DomainCard({ d, note }) {
       </header>
       <div className="iai-figures">
         <div><b className="tnum">{n(d.kept)}</b><span>posts kept</span></div>
+        {d.below_bar > 0 && <div><b className="tnum">{n(d.below_bar)}</b><span>of them below the show bar</span></div>}
         {d.found != null && <div><b className="tnum">{n(d.found)}</b><span>found by its searches</span></div>}
         <div><b className="tnum">{n(d.authors)}</b><span>accounts</span></div>
       </div>

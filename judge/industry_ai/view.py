@@ -55,7 +55,10 @@ WATCH_ARM = (f"({_GENERAL_FLAG} OR (cardinality(query_keys) > 0 AND NOT {_KEYWOR
 #: FLAG_NAMES holds all of them; judge never imports collect). With the contract's
 #: `flag_patterns` keys they are every review flag; a test pins the two lists together.
 RUN_FLAGS = ("ai_far_from_industry", "reply_fragment", "heavy_poster", "weak_ai_long_post",
-             "generic_ai_only")
+             "generic_ai_only", "below_score_bar")
+#: A kept post below the show bar (iai-15, collect/industry_ai/score.py): counted on
+#: the cards, listed under its own tab, left out of the "kept" list and its charts.
+BELOW_BAR = "coalesce('below_score_bar' = ANY(flags), false)"
 _FLAG_NAME = re.compile(r"^[a-z_]+$")
 
 
@@ -123,7 +126,9 @@ def industry_ai_view(conn) -> dict[str, Any]:
         "SELECT d, count(*), count(DISTINCT coalesce(person, platform || ':' || author_id)) "
         "  FILTER (WHERE person IS NOT NULL OR author_id IS NOT NULL), "
         "  coalesce(sum(share_count), 0), "
-        "  count(*) FILTER (WHERE created_at IS NULL) FROM ("
+        "  count(*) FILTER (WHERE created_at IS NULL), "
+        # Kept posts below the show bar (iai-15): part of "kept", listed apart.
+        "  count(*) FILTER (WHERE 'below_score_bar' = ANY(fl)) FROM ("
         "  SELECT CASE WHEN cardinality(domains) = 0 AND 'general_ai' = ANY(flags) "
         "THEN ARRAY['general'] WHEN cardinality(domains) = 0 THEN ARRAY['unconfirmed'] "
         "ELSE domains END AS ds, flags AS fl, platform, author_id, share_count, created_at, "
@@ -132,8 +137,9 @@ def industry_ai_view(conn) -> dict[str, Any]:
         ") x, unnest(ds) AS d WHERE NOT ('domain_from_terms:' || d = ANY(fl)) GROUP BY 1"
     ).fetchall()
     stats = {
-        d: {"kept": int(n), "authors": int(a), "reach": int(r), "undated": int(u)}
-        for d, n, a, r, u in rows
+        d: {"kept": int(n), "authors": int(a), "reach": int(r), "undated": int(u),
+            "below_bar": int(b)}
+        for d, n, a, r, u, b in rows
     }
     # THE WATCH LISTS' POSTS ARE NOT COUNTED HERE (2026-11-25): a watched post filed
     # under a domain by its words, and General AI, are on /ai-watch (`ai_watch_view`).
@@ -186,7 +192,7 @@ def industry_ai_view(conn) -> dict[str, Any]:
         active: bool | None = None,
         groups: dict | None = None,
     ) -> dict:
-        s = stats.get(key, {"kept": 0, "authors": 0, "reach": 0, "undated": 0})
+        s = stats.get(key, {"kept": 0, "authors": 0, "reach": 0, "undated": 0, "below_bar": 0})
         return {
             "key": key,
             "name": name,
@@ -561,7 +567,10 @@ def industry_ai_admin(conn) -> dict[str, Any]:
 EXCERPT_CHARS = 600
 PAGE_MAX = 100
 #: Two tabs since 2026-11-25: the watch lists' posts filed here by their words
-#: (`from_watch`) moved to /ai-watch with the rest of the observer's posts.
+#: (`from_watch`) moved to /ai-watch with the rest of the observer's posts. Since
+#: iai-15 `kept` lists the kept posts at or above the show bar; those below it are
+#: counted (`below_bar` in the payload) and not listed - their tab was removed on
+#: 2026-12-07 (anooj). `_scope_where` still knows "below_bar", for that count only.
 SCOPES = ("kept", "dropped")
 SORTS = ("newest", "oldest", "engaged", "first_seen")
 #: AI Watch's lists add `in_turn` and open on it (2026-11-27, the AI Watch review,
@@ -602,18 +611,21 @@ class BadFilter(ValueError):
 def _scope_where(key: str, scope: str) -> tuple[str, dict]:
     """The rows a domain page lists, by the same rules the summary counts with.
     The keyword agent's posts only: General AI is on /ai-watch."""
+    # THE SHOW BAR (iai-15): `kept` lists the kept posts at or above the bar and
+    # `below_bar` the rest; together they are the card's "posts kept".
+    bar = {"kept": f"NOT {BELOW_BAR}", "below_bar": BELOW_BAR}
     if key == UNCONFIRMED:
-        if scope != "kept":
+        if scope not in bar:
             raise BadFilter(f"'{key}' holds kept items only")
         return (
             "verdict = 'kept' AND cardinality(domains) = 0 AND NOT ('general_ai' = ANY(flags)) "
-            f"AND {KEYWORD_ARM}",
+            f"AND {KEYWORD_ARM} AND {bar[scope]}",
             {},
         )
-    if scope == "kept":
+    if scope in bar:
         return (
             "verdict = 'kept' AND %(d)s = ANY(domains) "
-            "AND NOT ('domain_from_terms:' || %(d)s = ANY(flags))",
+            f"AND NOT ('domain_from_terms:' || %(d)s = ANY(flags)) AND {bar[scope]}",
             {"d": key},
         )
     # NOT A POST WAITING FOR ITS LABELS (#665 review, point 2): since #663 a post
@@ -874,6 +886,13 @@ def industry_ai_domain_view(
                 0
             ]
         )
+    # KEPT POSTS BELOW THE SHOW BAR: counted, never listed (anooj, 2026-12-07: no tab
+    # for them). The rows stay stored and counted on the cards; the Kept tab's note
+    # says how many are not listed (rule 4). Read by IndustryAIDomain.jsx.
+    bw, bp = _scope_where(key, "below_bar")
+    below_bar = int(
+        conn.execute(f"SELECT count(*) FROM iai_item WHERE {bw}", {**bp, "d": key}).fetchone()[0]
+    )
     found = None
     if key in domains:
         found = int(
@@ -897,6 +916,7 @@ def industry_ai_domain_view(
         "domain_terms": list(d.get("domain_terms") or []),
         "found": found,
         "scopes": sizes,
+        "below_bar": below_bar,
         "matching": int(head[0]),
         "authors": int(head[1]),
         "undated": int(head[2]),

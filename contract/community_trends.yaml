@@ -106,6 +106,11 @@ show:
   # `generic_ai_only` (iai-14, anooj 2026-12-04): a post whose only AI words are
   # generic ("AI", "machine learning"...) with no industry near them. On the
   # 2026-12-04 labelling pool it hid none of the 10 posts this rule shows.
+  # NOT `below_score_bar` (iai-15's show bar), ON PURPOSE (anooj, 2026-12-07, #719
+  # review point 1): the bar's shipped points were checked only in sample, so it
+  # gates no public page until a fresh pool, labelled before anyone looks at
+  # scores, has checked it. Add it here, with `discussion` in `types`, in the
+  # change that records that check.
   hide_flags: [low_engagement, heavy_poster, market_chatter, for_sale, github_tracking,
                support_chatter, repeat_author, reply_fragment, weak_ai_long_post,
                ai_far_from_industry, link_share, cross_post, generic_ai_only]
