@@ -330,6 +330,14 @@ fields:
     routes:
     - /blog-posts
     state: consumed
+  formats:
+    # The AI in industries Blogs tab (2026-12-07, #723): every format a story
+    # can take, from judge/industry_blogs.py FORMATS; read by
+    # web/src/components/IndustryAIBlogs.jsx ("of N formats used").
+    reviewed: true
+    routes:
+    - /industry-ai/blogs
+    state: consumed
   freshness:
     reviewed: false
     routes:

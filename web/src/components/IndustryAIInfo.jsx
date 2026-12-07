@@ -441,7 +441,8 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
             dropped, and counted by reason on the counts view.</li>
           <li><b>Label</b>: the industry or industries its keywords confirm, and a content type (
             {info.types.map((t) => TYPE_LABEL[t] || t).join(', ')}).</li>
-          <li><b>Store</b>: this summary shows counts only. An industry&apos;s own page lists its posts, each
+          <li><b>Store</b>: the counts tabs show counts only (the Blogs tab also links each story&apos;s posts;
+            see &quot;Writing blogs&quot; above). An industry&apos;s own page lists its posts, each
             with its text up to its first <span className="tnum">{info.excerpt_chars ?? '–'}</span> characters (most
             posts are shorter, so are shown whole) and a link to the original.</li>
         </ol>
