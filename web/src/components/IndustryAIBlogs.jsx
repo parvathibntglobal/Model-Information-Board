@@ -126,7 +126,8 @@ export default function IndustryAIBlogs({ stats, kept }) {
         only published ones appear under <Link to="/blogs/ai-in-industries">Blogs → AI in industries</Link>.
         Posts used are the X and Reddit posts a story embeds and the posts it cites, counted once per industry and
         only from stories that are not rejected. A story can use a post kept under another industry, so posts used is
-        shown beside the industry&apos;s kept posts, not as a share of them.
+        shown beside the industry&apos;s kept posts, not as a share of them.{' '}
+        <Link to="/ai-in-industries?view=info&about=blogs">How the stories are written →</Link>
       </p>
 
       <div className="iai-filterbar">

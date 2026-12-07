@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ADMIN } from './PageLinks'
-import { adminSchedules, industryAiBlogsWriting, industryAiInfo } from '../api'
+import { adminSchedules, industryAiInfo } from '../api'
 // One set of platform labels for every AI in industries view (#668 review).
 import { PLATFORM_LABEL } from '../industry-ai/parts'
-import Markdown from '../industry-ai/markdown'
 import { FLAG_LABEL } from '../industry-ai/posts'
 import { scheduleWords, when } from '../scheduleWords'
 
@@ -155,85 +152,6 @@ function matches(d, q) {
  * `industry-ai` feed) - the same source as Admin -> Scheduler, so no time is
  * written here. A run list GitHub did not give is said, never "no run yet".
  */
-/**
- * STORIES WRITTEN FROM THESE POSTS (2026-12-04, Parvathi): what the Blogs tab counts,
- * and how a story is made from the kept posts, for a reader who might otherwise take
- * "code only" above to cover the stories too. No figures here: the Blogs tab carries
- * the live counts, so nothing in this text goes stale (rule 11).
- */
-function StoriesInfo() {
-  // THE RULES, TEMPLATES AND BRIEF, LIVE (2026-12-04, Parvathi): read from
-  // industry_blogs/WRITING.md on each visit (GET /industry-ai/blogs/writing), never
-  // copied into this file, so the page shows the rules the writer follows today.
-  const [guide, setGuide] = useState(null)
-  const [guideErr, setGuideErr] = useState(null)
-  useEffect(() => {
-    let alive = true
-    industryAiBlogsWriting().then((g) => alive && setGuide(g)).catch((e) => alive && setGuideErr(e.message))
-    return () => { alive = false }
-  }, [])
-  return (
-    <section className="card iai-card">
-      <h2>Stories written from these posts</h2>
-      <p className="iai-def">
-        The kept posts are also the material for <Link to="/blogs/ai-in-industries">Blogs → AI in industries</Link>:
-        reported stories on AI in one industry each, in formats such as field reports, field guides, tutorials,
-        explainers, debates and myth-versus-reality pieces. <b>Unlike the collecting above, a language model takes
-        part</b>: each story is drafted with one, by hand for now, and a person approves it before anyone else
-        sees it.
-      </p>
-      <h3 className="iai-sub">How a story is made</h3>
-      <ol className="iai-steps">
-        <li><b>Choose posts</b>: from the industry&apos;s kept posts, plus posts another industry kept that also
-          match this one. A flag lowers a post&apos;s priority but never rules it out. Substance outranks
-          engagement, and every post a story uses is read in full first.</li>
-        <li><b>Write</b>: in the story&apos;s own words, never copying a source&apos;s wording. X and Reddit posts
-          appear only as the platforms&apos; own embeds, never quoted; GitHub, Hacker News, dev.to and Bluesky
-          posts are numbered references. Instagram is not used.</li>
-        <li><b>Store</b>: code checks the story&apos;s structure (every field, allowed markup only, embeds as
-          embeds, the reference count, a well-formed cover) and stores it waiting. Numbers, copying and
-          faithfulness to the sources are not yet checked by code; the approver checks them.</li>
-        <li><b>Approve</b>: a person approves, rejects or moves back each story in{' '}
-          <Link to={ADMIN.section('industry-blogs')}>Admin → AI in industries blogs</Link>. Only approved stories
-          are public.</li>
-      </ol>
-      <h3 className="iai-sub">Where to see them</h3>
-      <ul className="iai-steps">
-        <li>The <Link to="/ai-in-industries?tab=blogs">Blogs tab</Link> on this page: stories written per industry
-          and their state, the formats used, the posts used beside the posts kept, and the industries with no
-          story yet.</li>
-        <li>Its <Link to="/ai-in-industries?tab=blogs&amp;blogs=posts">Posts by story</Link> view: each story with
-          the posts it used, embedded or cited, and the other stories using the same post.</li>
-      </ul>
-      <h3 className="iai-sub">Writing rules, templates and the writer&apos;s brief</h3>
-      <p className="dim iai-note">
-        Read as it stands from <span className="mono">{guide?.path || 'industry_blogs/WRITING.md'}</span> in the
-        repository, the single source the writer follows: the voice and shape of each format, the story template,
-        the headline rules, the language rules, how posts are chosen, the final read and the brief each story
-        starts from. Open a part to read it.
-      </p>
-      {guideErr && <p className="iai-error">The writing rules could not be read: {guideErr}</p>}
-      {!guide && !guideErr && <p className="dim">Reading the writing rules…</p>}
-      {guide && (
-        <div className="stack stack-1">
-          {guide.intro && (
-            <details className="iai-more">
-              <summary>{guide.title || 'About these rules'}</summary>
-              <Markdown text={guide.intro} />
-            </details>
-          )}
-          {guide.sections.map((sec) => (
-            <details key={sec.title} className="iai-more">
-              <summary>{sec.title}</summary>
-              <Markdown text={sec.body} />
-            </details>
-          ))}
-        </div>
-      )}
-    </section>
-  )
-}
-
 function WhenItRuns({ watchOn, isWatch }) {
   const [state, setState] = useState({ data: null, err: null })
   useEffect(() => {
@@ -519,7 +437,7 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
           <li><b>Label</b>: the industry or industries its keywords confirm, and a content type (
             {info.types.map((t) => TYPE_LABEL[t] || t).join(', ')}).</li>
           <li><b>Store</b>: the counts tabs show counts only (the Blogs tab also links each story&apos;s posts;
-            see &quot;Stories written from these posts&quot;). An industry&apos;s own page lists its posts, each
+            see &quot;Writing blogs&quot; above). An industry&apos;s own page lists its posts, each
             with its text up to its first <span className="tnum">{info.excerpt_chars ?? '–'}</span> characters (most
             posts are shorter, so are shown whole) and a link to the original.</li>
         </ol>
@@ -551,7 +469,6 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
 
       <WhenItRuns watchOn={watch.enabled} isWatch={isWatch} />
 
-      {!isWatch && <StoriesInfo />}
 
       {!isWatch && (
         <section className="stack stack-2">

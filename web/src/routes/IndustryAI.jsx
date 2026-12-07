@@ -4,6 +4,7 @@ import PageLinks, { ADMIN } from '../components/PageLinks'
 import { industryAi, industryAiBlogs } from '../api'
 import IndustryAIInfo from '../components/IndustryAIInfo'
 import IndustryAIBlogs from '../components/IndustryAIBlogs'
+import IndustryAIBlogsInfo from '../components/IndustryAIBlogsInfo'
 import { useHead } from '../seo/head'
 import { PRIVATE } from '../seo/pages'
 import { fmtDayUtc } from '../dates'
@@ -224,7 +225,24 @@ export default function IndustryAI() {
         )}
       </header>
 
-      {showInfo && <IndustryAIInfo />}
+      {/* THE INFO VIEW IN TWO PARTS (2026-12-07, Parvathi): how posts are collected, and
+          how the blogs are written from them - `&about=blogs`, so each can be linked. */}
+      {showInfo && (
+        <div className="iai-tabbar" role="tablist" aria-label="Which part of the Info">
+          {[['collecting', 'Collecting posts'], ['blogs', 'Writing blogs']].map(([k, label]) => {
+            const on = (params.get('about') === 'blogs' ? 'blogs' : 'collecting') === k
+            return (
+              <button type="button" role="tab" key={k} aria-selected={on}
+                      className={`iai-tabbtn${on ? ' iai-tabbtn-on' : ''}`}
+                      onClick={() => setParams(k === 'blogs' ? { view: 'info', about: 'blogs' } : { view: 'info' }, { replace: true })}>
+                {label}
+              </button>
+            )
+          })}
+        </div>
+      )}
+      {showInfo && params.get('about') !== 'blogs' && <IndustryAIInfo />}
+      {showInfo && params.get('about') === 'blogs' && <IndustryAIBlogsInfo />}
 
       {!showInfo && err && <p className="iai-error">Could not load: {err}</p>}
       {!showInfo && !data && !err && <p className="dim">Loading…</p>}
