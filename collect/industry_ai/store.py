@@ -98,6 +98,19 @@ def finish_run(
     )
 
 
+#: A ROW STORED FROM A SHAPE THE ADAPTER COULD NOT READ, seen again readable: it
+#: has no date and this copy has one, and retention has not cleared it. On
+#: 2026-12-04 X moved the post's text and date (collect/adapters/x.py, module
+#: docstring) and that day's run stored 3,181 X posts undated, 1,686 with no text
+#: and every media kind as "none" or "link". Only the first insert writes those
+#: columns, so without this those rows kept their empty text for good; with it the
+#: next run that finds the post refills them, and that run's relabel judges the
+#: text. Never on a cleared row: a re-found post must not bring its words back.
+_STALE = ("(iai_item.created_at IS NULL AND EXCLUDED.created_at IS NOT NULL "
+          "AND iai_item.text_cleared_at IS NULL)")
+#: The columns a stale row takes from the readable copy.
+_REFILLED = ("title", "body", "created_at", "lang", "link")
+
 #: The upsert, one row's worth. Sent for every item in ONE batched `executemany`.
 _UPSERT = (
     f"INSERT INTO iai_item ({', '.join(_COLUMNS)}, verdict, drop_stage, drop_reason, "
@@ -110,16 +123,23 @@ _UPSERT = (
     "EXCLUDED.domain_hints) ORDER BY 1), "
     "  query_keys = ARRAY(SELECT DISTINCT unnest(iai_item.query_keys || "
     "EXCLUDED.query_keys) ORDER BY 1), "
+    + "".join(f"  {c} = CASE WHEN {_STALE} THEN EXCLUDED.{c} ELSE iai_item.{c} END, "
+              for c in _REFILLED)
     # A row stored before media was recorded gets it the next time the post is seen;
-    # a recorded kind is never overwritten.
-    "  media_kind = coalesce(iai_item.media_kind, EXCLUDED.media_kind), "
+    # a recorded kind is never overwritten - except on a stale row, where it was
+    # read from the shape the adapter could not read.
+    + f"  media_kind = CASE WHEN {_STALE} THEN EXCLUDED.media_kind "
+    "    ELSE coalesce(iai_item.media_kind, EXCLUDED.media_kind) END, "
     # The text that came with the media (#679 step 1): filled the same way, and NEVER
     # on a row whose text retention cleared - a re-found post must not bring its
     # words back (test_industry_ai_retention.py).
     "  media_text = CASE WHEN iai_item.text_cleared_at IS NOT NULL THEN iai_item.media_text "
+    f"    WHEN {_STALE} THEN EXCLUDED.media_text "
     "    ELSE coalesce(iai_item.media_text, EXCLUDED.media_text) END, "
-    "  media_text_from = CASE WHEN iai_item.text_cleared_at IS NOT NULL "
-    "    OR iai_item.media_text IS NOT NULL THEN iai_item.media_text_from "
+    "  media_text_from = CASE "
+    "    WHEN iai_item.text_cleared_at IS NOT NULL THEN iai_item.media_text_from "
+    f"    WHEN {_STALE} THEN EXCLUDED.media_text_from "
+    "    WHEN iai_item.media_text IS NOT NULL THEN iai_item.media_text_from "
     "    ELSE EXCLUDED.media_text_from END "
     "RETURNING (xmax = 0)"
 )

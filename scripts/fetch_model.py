@@ -1967,10 +1967,16 @@ def harvest_x(conn, prog: Progress, variants: list[str], *, max_queries: int,
     from collections import Counter
 
     from collect.adapters.queries.sieve import sieve as sieve_post
+    from collect.adapters.x import shape_counts, shape_warnings
 
+    # THE SCHEMA-MOVE DETECTORS (#717 review, point 1). They lived only in the
+    # adapter's `counts()`, which this stage never called, so on 2026-12-04 X's
+    # documents were written undated and this line said nothing about why.
+    shape: Counter = Counter()
     entries = [e for e in load_queries().all_entries if not e.direction_from_extraction]
     for variant in [clubbed.query]:
         run = harvester.search(variant)
+        shape.update(shape_counts(run))
         errors += int(getattr(run, "http_errors", 0) or 0)
         failures += list(getattr(run, "failures", None) or [])
         recovered_causes += list(getattr(run, "recovered_failures", None) or [])
@@ -2026,6 +2032,9 @@ def harvest_x(conn, prog: Progress, variants: list[str], *, max_queries: int,
         # document's claims are skipped at E5 (2026-09-08 to 10-08, every one).
         detail += (f" — {undated} written with NO DATE (the platform date did not "
                    f"parse); their claims cannot reach the board")
+    shape_lines = shape_warnings(dict(shape)) if shape else []
+    if shape_lines:
+        detail += " — " + "; ".join(shape_lines)
     if errors:
         # THE ONE THE LOG GOT WRONG. `_get` catches every `httpx.HTTPError`,
         # DNS failures included, and returns None - so two searches that never
@@ -2056,6 +2065,7 @@ def harvest_x(conn, prog: Progress, variants: list[str], *, max_queries: int,
                documents_inserted=inserted, documents_undated=undated or None,
                http_errors=errors,
                quota_remaining=q_remaining, quota_limit=q_limit,
+               **({f"x_{k}": n for k, n in shape.items() if n}),
                detail=detail)
     return inserted
 
