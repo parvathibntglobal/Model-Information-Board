@@ -125,8 +125,9 @@ export default function IndustryAIBlogs({ stats, kept }) {
         Stories are approved one by one in <Link to={ADMIN.section('industry-blogs')}>Admin → AI in industries blogs</Link>;
         only published ones appear under <Link to="/blogs/ai-in-industries">Blogs → AI in industries</Link>.
         Posts used are the X and Reddit posts a story embeds and the posts it cites, counted once per industry and
-        only from stories that are not rejected. A story can use a post kept under another industry, so posts used is
-        shown beside the industry&apos;s kept posts, not as a share of them.{' '}
+        only from stories that are not rejected, over every story ever written. Posts kept now is what the industry
+        holds today, inside the collecting window, so the two columns cover different periods. A story can also use a
+        post kept under another industry, so posts used is shown beside posts kept now, not as a share of them.{' '}
         <Link to="/ai-in-industries?view=info&about=blogs">How the stories are written →</Link>
       </p>
 
@@ -159,7 +160,7 @@ export default function IndustryAIBlogs({ stats, kept }) {
                 <th scope="col">Formats</th>
                 <th scope="col" className="tnum">Posts used</th>
                 <th scope="col">By platform</th>
-                <th scope="col" className="tnum">Posts kept</th>
+                <th scope="col" className="tnum">Posts kept now</th>
                 <th scope="col">Latest written</th>
                 <th scope="col">Last approved</th>
               </tr>

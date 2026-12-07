@@ -269,10 +269,12 @@ def test_stats_count_stories_by_state_and_the_posts_they_used(conn):
     assert hc["states"] == {"pending": 1, "approved": 1, "rejected": 1}
     # The rejected story counts as written, never in formats or posts.
     assert hc["formats"] == {"Field guide": 1, "Tutorial": 1}
-    # X once, Reddit once, dev.to and GitHub from the unlabelled list ("Other"), and
+    # X once, Reddit once, dev.to and GitHub from the unlabelled list ("Unlabelled"), and
     # GitHub again from the labelled one: the same link counts once, under its first label.
     assert hc["posts_used"] == 4 and hc["repeat_uses"] == 1
-    assert hc["platforms"] == {"Other": 2, "Reddit": 1, "X": 1}
+    assert hc["platforms"] == {"Unlabelled": 2, "Reddit": 1, "X": 1}
+    # No reader for an industry's kind on this tab, so stats() does not send it (rule 9).
+    assert "kind" not in hc
     assert hc["latest_written"] == "2026-12-02" and hc["last_approved"] is not None
     # An industry with no story is listed as none, not left out (rule 4).
     assert all(d["written"] == 0 for k, d in got.items() if k != "healthcare")

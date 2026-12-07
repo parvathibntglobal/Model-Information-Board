@@ -469,7 +469,6 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
 
       <WhenItRuns watchOn={watch.enabled} isWatch={isWatch} />
 
-
       {!isWatch && (
         <section className="stack stack-2">
           <div className="iai-domains-head">

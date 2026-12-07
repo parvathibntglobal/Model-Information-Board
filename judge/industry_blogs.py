@@ -490,8 +490,8 @@ def for_review(conn) -> dict:
 
 
 #: A numbered reference as the stories write it: its platform's label, then its link
-#: and the source's title. A reference without a label still counts, as "Other",
-#: rather than being dropped.
+#: and the source's title. A reference without a label still counts, as "Unlabelled"
+#: - the unknown stays visible rather than reading as a platform (rule 6, #723 review).
 _REF_ITEM = re.compile(
     r'<li[^>]*>\s*(?:<span class="plat">([^<]*)</span>\s*)?<a href="([^"]+)"[^>]*>([^<]*)</a>'
 )
@@ -510,7 +510,7 @@ def _posts_used(doc: dict) -> list[dict]:
     refs = _REFS.search(doc["body_html"])
     if refs:
         used += [
-            {"platform": label.strip() or "Other", "url": url, "use": "cited",
+            {"platform": label.strip() or "Unlabelled", "url": url, "use": "cited",
              "label": html.unescape(title).strip()}
             for label, url, title in _REF_ITEM.findall(refs.group(1))
         ]
@@ -579,7 +579,6 @@ def stats(conn) -> dict:
         out.append({
             "key": key,
             "name": known.get(key, {}).get("name", key),
-            "kind": known.get(key, {}).get("kind"),
             "written": s["written"] if s else 0,
             "states": s["states"] if s else {k: 0 for k in STATES},
             "formats": s["formats"] if s else {},
