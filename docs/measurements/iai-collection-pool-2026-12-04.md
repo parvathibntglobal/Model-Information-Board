@@ -74,3 +74,90 @@ Wanted kept posts, by arm and platform (sample counts, unweighted):
   - `no_ai_term`, `promo`, `signup_ad` and `hiring`: 0 (of 15, 5, 5 and 5).
 - On 2026-12-04 the `no_domain_term` population was 8,211 in 7 days. Six of
   fifteen is too few to scale up to it; it is the next thing to measure.
+
+## Two figures over the whole collection (#718 review, point 2)
+
+#718's description quoted two figures that were measured over the shared database, not
+over the pool. Here they are with their populations and queries. Both were read
+read-only on 2026-12-04 at about 12:28Z (`SET default_transaction_read_only = on`),
+against the iai-13 labels written by run `iai-20261204T105139-4ac239`. Counts only: no
+post text was read out.
+
+### 1. What the X AI qualifier can reach: 72.7% with 4 names, 85.9% with 14
+
+**The question.** Every keyword X query is clubbed with an OR group of AI names. A post
+that names none of them cannot be found by that query. How much does each group reach?
+
+**The population: 1,753 posts.** AI Watch's X posts, kept, first seen in the 30 days
+before the read. Watched X accounts are read with NO qualifier, so these posts were not
+already filtered by one, which is why they can answer the question:
+
+```sql
+SELECT ai_terms FROM iai_item
+WHERE verdict = 'kept' AND platform = 'x'
+  AND EXISTS (SELECT 1 FROM unnest(query_keys) k WHERE k LIKE 'watch:%')
+  AND first_seen_at > now() - interval '30 days';
+```
+
+**"Reached"** means the post's stored `ai_terms` (case-folded, with `llms` counted as
+`llm`) include a name in the group. That is a proxy: X's own search also matches
+inside hashtags and its own way. The other platforms' kept posts (18,569, same window,
+any arm) are shown for comparison. They are not the population the figure is about.
+
+| Qualifier group | Characters | AI Watch X posts reached | Other platforms |
+| --- | ---: | --- | --- |
+| AI, ChatGPT, Claude, LLM (before iai-14) | 32 | **1,275 of 1,753 (72.7%)** | 16,433 of 18,569 (88.5%) |
+| + Gemini, OpenAI, Anthropic, GPT | 72 | 1,441 of 1,753 (82.2%) | 16,972 of 18,569 (91.4%) |
+| + agentic, Codex, Copilot, MCP, Grok, Cursor (iai-14) | 128 | **1,506 of 1,753 (85.9%)** | 17,283 of 18,569 (93.1%) |
+
+**Since 2026-12-07 the 14th name is "Cursor AI", not bare Cursor** (review point 1).
+Bare Cursor is not an AI term, so no stored `ai_terms` held it, and it reached nothing
+in this measurement. "Cursor AI" is an AI term, so the shipped group reaches at least
+85.9% by the same proxy. That was not re-measured.
+
+### 2. What the term removal decides: about 75 of 50,703 kept posts
+
+**The question.** iai-14 removes AI terms from three categories: textbook machine
+learning, benchmark names and dated products. How many kept posts did those terms
+alone keep?
+
+**The population: 50,703 posts**, every post kept by the iai-13 rules and first seen in
+the 30 days before the read. That is the same number the run kept in all:
+
+```sql
+SELECT platform, ai_terms FROM iai_item
+WHERE verdict = 'kept' AND first_seen_at > now() - interval '30 days';
+```
+
+**How it was counted.** Every AI term in the contract was put into one category by
+hand: core LLM era, product or tool, generic, dated product, textbook ML or benchmark.
+A post was counted for a category when every AI term it names is in that category.
+
+| Category | Terms | Used | Posts naming only this category |
+| --- | ---: | ---: | ---: |
+| textbook ML | 161 | 111 | 71 |
+| benchmark | 45 | 21 | 2 |
+| dated product | 51 | 23 | 2 |
+| *(for comparison)* generic | 47 | 44 | 22,158 |
+
+So the removal was estimated to decide **75 of 50,703 kept posts**: 71 + 2 + 2.
+
+**That is an estimate, not an exact count**, for three reasons:
+- **The measured categories held 257 terms, but 251 were removed.** Six LLM-era
+  practice terms were kept: embeddings, few-shot, in-context learning, instruction
+  tuning, RLHF and zero-shot. A post naming only those was counted among the 71 but
+  is not dropped. So the 75 can be too high.
+- **A post naming terms from two removed categories** (say, one textbook term and one
+  benchmark) was counted in neither, yet it loses every AI term. So the 75 can be too
+  low.
+- **Since 2026-12-07, seven more are kept** (review point 5, anooj): PyTorch,
+  TensorFlow, Keras, scikit-learn and OpenCV (textbook ML), Kaggle (textbook ML) and
+  SWE-bench (benchmark). That lowers the effect again, by an amount not measured.
+
+**The exact count** is the posts the relabel drops as `no_ai_term` that iai-13 kept.
+It is counted on the shared database at the iai-14 relabel (#718's merge plan) and
+replaces this estimate here.
+
+**The pool check above is the measured one:** with all 251 terms removed, 1 of the
+pool's 150 kept posts is dropped, and it was labelled not wanted. It was not re-run
+after the seven names went back.
