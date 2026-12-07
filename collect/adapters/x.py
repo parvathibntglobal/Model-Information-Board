@@ -84,9 +84,17 @@ provider is an operational choice and this module should follow it.
 
 THE DOCUMENT UNIT IS THE POST
 -----------------------------
-`x:2047527303824236545`. A reply is a post too, and its thread is carried by
-`conversation_id_str`, so `thread_root_id` resolves without a second request;
-a reply's parent comes from `in_reply_to_status_id_str`.
+`x:2047527303824236545`. A reply is a post too. In the legacy shape its thread
+is carried by `legacy.conversation_id_str`, so `thread_root_id` resolved without
+a second request; a reply's parent comes from `reply_to_results.rest_id` (new
+shape) or `in_reply_to_status_id_str` (legacy).
+
+⚠  SINCE 2026-12-04 THE THREAD ROOT IS NOT KNOWN. The shape the provider moved
+   to that day carries no conversation id on any path we found, so a post read
+   in that shape has `conversation_id = None` and its document
+   `thread_root_external_id = None`: unknown, never guessed from the parent
+   (rule 6). Model-fetch X documents from 4 Dec on therefore carry no thread root
+   (#717 review, point 3). Where a page still carries the legacy field, it is read.
 
 ⚠  THE THREAD ROOT IS OFTEN A POST WE DO NOT HAVE. A conversation id names a
    post that may be outside the search window or from a protected account.
@@ -561,6 +569,47 @@ class XRun:
         }
 
 
+#: The run fields that detect a move of the provider's response shape (2026-12-04).
+SHAPE_FIELDS = ("posts_without_date", "posts_without_text", "author_legacy_fallbacks",
+                "unparseable_entries")
+
+
+def shape_counts(run: XRun) -> dict[str, int]:
+    """The schema-move detectors of one run, by name. Summed across queries by the
+    callers that report them: the Industry AI run (`collect/industry_ai/harvest.py`
+    `_X`) and the model fetch's X stage (`scripts/fetch_model.py`), #717 review."""
+    return {f: int(getattr(run, f)) for f in SHAPE_FIELDS}
+
+
+def shape_warnings(run: XRun | dict[str, int]) -> list[str]:
+    """One warning line per detector that fired, for a run or for summed counts.
+
+    THESE MUST REACH WHAT A REAL RUN RECORDS, NOT ONLY `counts()` (#717 review,
+    point 1): on 2026-12-04 the provider moved where a tweet's date and text sit,
+    and a whole day's posts were stored undated with nothing in any run's notes to
+    say so. The callers above put these lines in their run log and run record."""
+    c = run if isinstance(run, dict) else shape_counts(run)
+    out = []
+    if c["author_legacy_fallbacks"]:
+        out.append(
+            f"⚠ {c['author_legacy_fallbacks']} post(s) had author fields only "
+            "under `legacy`, which is the path that returned zeros for a "
+            "whole sweep — check the response schema"
+        )
+    if c["posts_without_date"] or c["posts_without_text"]:
+        out.append(
+            f"⚠ {c['posts_without_date']} post(s) had no date and "
+            f"{c['posts_without_text']} no text on any path this adapter reads "
+            "— the tweet shape may have moved again (2026-12-04)"
+        )
+    if c["unparseable_entries"]:
+        out.append(
+            f"⚠ {c['unparseable_entries']} entr(ies) matched the tweet shape "
+            "and carried no readable id — the envelope may have changed"
+        )
+    return out
+
+
 class XHarvester:
     """Search posts, store the page, sieve, store each post.
 
@@ -982,23 +1031,7 @@ class XHarvester:
             "returned against 573 surviving a literal match, so this is not a "
             "mention count",
         ]
-        if run.author_legacy_fallbacks:
-            notes.append(
-                f"⚠ {run.author_legacy_fallbacks} post(s) had author fields only "
-                "under `legacy`, which is the path that returned zeros for a "
-                "whole sweep — check the response schema"
-            )
-        if run.posts_without_date or run.posts_without_text:
-            notes.append(
-                f"⚠ {run.posts_without_date} post(s) had no date and "
-                f"{run.posts_without_text} no text on any path this adapter reads "
-                "— the tweet shape may have moved again (2026-12-04)"
-            )
-        if run.unparseable_entries:
-            notes.append(
-                f"⚠ {run.unparseable_entries} entr(ies) matched the tweet shape "
-                "and carried no readable id — the envelope may have changed"
-            )
+        notes += shape_warnings(run)
         if run.quota_limit is not None or run.quota_remaining is not None:
             notes.append(
                 f"RapidAPI quota (SHARED WITH REDDIT): remaining="

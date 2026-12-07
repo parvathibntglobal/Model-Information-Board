@@ -120,14 +120,19 @@ def _x_media(t: dict) -> list[dict] | None:
     `legacy.extended_entities.media[]` (`type`, `ext_alt_text`, `media_url_https`)
     to a top-level `media_entities[]` whose `media_results.result.media_info` holds
     `__typename`, `alt_text` and `original_img_url`. An unknown `__typename` keeps
-    its own name, so it counts as media and never as a photo."""
+    its own name, so it counts as media and never as a photo.
+
+    AN ITEM WE CANNOT READ MAKES THE WHOLE LIST UNKNOWN (None), never a shorter list
+    (#717 review, point 2; rule 6). If `media_info` moves again, skipping the item
+    would turn every post's media into an empty list and store each as a definite
+    "none", which is the 4 Dec failure in another field."""
     if isinstance(t.get("media_entities"), list):
         out = []
         for m in t["media_entities"]:
             m = m if isinstance(m, dict) else {}
             info = ((m.get("media_results") or {}).get("result") or {}).get("media_info")
             if not isinstance(info, dict):
-                continue
+                return None
             kind = str(info.get("__typename") or "")
             out.append({"type": _X_MEDIA_TYPES.get(kind, kind or "unknown"),
                         "alt": info.get("alt_text"), "url": info.get("original_img_url")})

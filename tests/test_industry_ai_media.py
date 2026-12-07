@@ -125,6 +125,13 @@ def _moved(kinds=(), card=False, alt=None, quoted_text=None):
     (_moved(["ApiHologram"]), "image"),
     # The moved shape with no `media_entities` at all: not known, never "none".
     (json.dumps({"rest_id": "1", "legacy": {"lang": "en"}, "details": {"full_text": "x"}}), None),
+    # An item whose `media_info` has moved: the whole list is unknown, never a
+    # shorter one read as "none" (#717 review, point 2).
+    (json.dumps({"rest_id": "1", "details": {"full_text": "x"},
+                 "media_entities": [{"media_results": {"result": {"moved": {}}}}]}), None),
+    (json.dumps({"rest_id": "1", "details": {"full_text": "x"},
+                 "media_entities": [{"media_results": {"result": {"media_info": {
+                     "__typename": "ApiImage"}}}}, {"media_key": "3_1"}]}), None),
 ])
 def test_x_reads_media_from_the_moved_shape(payload, kind):
     assert media.x(payload) == kind
