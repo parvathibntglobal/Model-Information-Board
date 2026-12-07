@@ -565,9 +565,15 @@ Migration `contract/migrations/20261120T1000_industry_ai.sql`, mirrored in
 **Text retention** (`retention:` in the contract; anooj, 2026-11-24; migration
 `20261124T1200_iai_text_retention.sql`). Until 2026-12-05 a row was never deleted,
 only its text.
-- **Filtered-out rows are now deleted** (anooj, 2026-12-05, while the shared database
-  was paused for memory; `retention.delete_dropped`, `keep_dropped_stages`). After
-  labelling, each run deletes every row it labelled dropped except dedupe copies
+- **Filtered-out rows are deleted once `retention.delete_dropped` is true** (anooj,
+  2026-12-05, while the shared database was paused for memory; `keep_dropped_stages`).
+  It merged FALSE (#720 review, 2026-12-07): the first deleting run removes about
+  40,000 rows on the shared database, so it is switched on by its own commit on an
+  announced day. Only a harvest deletes; `--relabel` never does. Every deleted row
+  leaves a row in `iai_dropped` without its text (id, link, queries, posted date,
+  stage and reason, agent, rules version, a sha256 of the text), and AI Watch's
+  per-source yields count those. After
+  labelling, each deleting run deletes every row it labelled dropped except dedupe copies
   (each card's reach is counted from them) and "not readable" posts (nobody judged
   them), and records what it deleted, by agent, stage and reason, in
   `iai_run.counts.deleted`. The pages say since when, and give the latest run's
