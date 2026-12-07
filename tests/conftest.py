@@ -946,3 +946,15 @@ def _admin_cache_off(monkeypatch):
 
     monkeypatch.setattr(admin_cache, "ENABLED", False)
     admin_cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def _page_cache_off(monkeypatch):
+    """The public pages' cache (judge/page_cache.py, 2026-12-07) is OFF in the
+    suite, for the Admin cache's reason above. `tests/test_page_cache.py` turns it
+    on for itself. judge/page_cache.py imports only the standard library and yaml
+    at module level, so CI's bare first step loads it too."""
+    from judge import page_cache
+
+    monkeypatch.setattr(page_cache, "ENABLED", False)
+    page_cache.clear()

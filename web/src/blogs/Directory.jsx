@@ -49,7 +49,14 @@ function subjectsOf(p, kind) {
   return tags.slice(0, 1)
 }
 
-const dateOf = (p) => String(p.provenance?.generated_at || '').slice(0, 10)
+// THE APPROVAL DATE, as the post's own page shows it (board/views.js), never the
+// draft's generation date (2026-12-07): the two disagreed for the same post. A
+// post with no approval date goes under "Undated".
+const dateOf = (p) => {
+  // The UTC day: `published_at` may carry the database session's offset.
+  const t = Date.parse(p.published_at || '')
+  return Number.isNaN(t) ? '' : new Date(t).toISOString().slice(0, 10)
+}
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s)
 const letterOf = (s) => (/[a-z]/i.test(s[0] || '') ? s[0].toUpperCase() : '#')
 

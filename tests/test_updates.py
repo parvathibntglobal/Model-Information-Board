@@ -587,7 +587,10 @@ def test_the_home_strip_sends_only_published_words(registry):
     updates.review(registry, other, action="approve", by="p@example.com")  # approved, not published
     updates.review(registry, u, action="style", by="p@example.com", style="context")
     (item,) = updates.published(registry)["updates"]
-    assert set(item) == {"key", "kind", "label", "headline", "detail", "published_at", "verify"}
+    assert set(item) == {"key", "kind", "label", "headline", "detail", "published_at",
+                         "date", "verify"}
+    # The update's own date (2026-12-07), the one /ai-news-headlines shows.
+    assert item["date"] == u["date"]
     assert item["headline"] == "Acme launches Solo", "the published words, not the restyled ones"
     assert "parvathi" not in str(item), "no reviewer reaches the public strip"
     updates.review(registry, u, action="decline", by="p@example.com")
@@ -828,6 +831,8 @@ def test_the_ai_updates_page_lists_approved_updates_in_their_words_now(registry)
     # reaches the public page only through this line (#594 review).
     assert set(updates.approved(registry)) == {
         "updates",
+        # When the list was worked out (2026-12-07): the page's "List checked" line.
+        "built_at",
         "window_days",
         "benchmarks_unread",
         "updates_unread",

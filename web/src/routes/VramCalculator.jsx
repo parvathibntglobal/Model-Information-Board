@@ -217,6 +217,8 @@ export default function VramCalculator() {
               &quot;can&apos;t tell&quot; too, rather than counted as needing nothing.
             </p>
             {data.measured_at && <p className="dim">Sizes measured {String(data.measured_at).slice(0, 10)}; re-measured weekly.</p>}
+            {/* When the "Via API" prices were read (2026-12-07): the catalogue's last poll. */}
+            {data.prices_read_at && <p className="dim">API prices read {String(data.prices_read_at).slice(0, 10)}.</p>}
           </section>
         </>
       )}

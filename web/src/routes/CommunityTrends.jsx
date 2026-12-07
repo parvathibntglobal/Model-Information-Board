@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { communityTrends, communityTrendsTerm } from '../api'
 import { modelPagePath } from '../catalog/format'
 import { DailyColumns, Spark, fmtDay, postDay } from '../community/charts'
-import { EmbedToggle, clock } from '../news/stories'
+import { EmbedToggle } from '../news/stories'
 import { useHead } from '../seo/head'
 import { communityTrendsHead } from '../seo/pages'
 import '../styles/news-stories.css'
@@ -170,7 +170,11 @@ export default function CommunityTrends() {
           <h1 className="nx-name">Trending in AI communities</h1>
           {data?.state === 'ok' && (
             <span className="nx-mast-meta">
-              Updated {clock(data.counted_at)} · {data.posts_counted.toLocaleString('en-GB')} posts, <Window w={w} />
+              {/* THE DATA'S OWN DATES, not when the answer was counted (2026-12-07):
+                  `counted_at` is when the kept answer was built (up to an hour old,
+                  judge/industry_ai/cache.py) and printed as a local time with no date
+                  beside UTC days. The window ends on the last complete day collected. */}
+              {w?.to ? <>Counted to {fmtDay(w.to)} UTC · </> : null}{data.posts_counted.toLocaleString('en-GB')} posts, <Window w={w} />
             </span>
           )}
         </div>
