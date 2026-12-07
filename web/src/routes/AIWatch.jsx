@@ -416,9 +416,11 @@ export default function AIWatch() {
                 keyword&quot;, counted by the Industry AI agent, not here). &quot;Flagged&quot; is how many of its kept posts
                 carry a flag for review, and their share of its kept posts; point at it to see which flags. A source that found
                 nothing is greyed: quiet, or worth checking.
+                {/* #720 review, point 5: the yields count deleted posts from the record each
+                    deletion keeps (iai_dropped, judge/industry_ai/view.py), so they stay whole. */}
                 {data.filtered_storage?.since && <> Since {fmtDayUtc(data.filtered_storage.since)} a filtered-out post is
-                  not stored, so &quot;Found&quot; and &quot;Filtered out&quot; count only the posts still stored: a
-                  source whose posts are mostly filtered out now looks smaller than it is.</>}
+                  not stored, but &quot;Found&quot; and &quot;Filtered out&quot; still count it, from the short record
+                  each deletion keeps (its link, the search that found it and why it was filtered out, never its text).</>}
               </p>
               <div className="stack stack-2">
                 {platforms.map((p) => <SourceTable key={p} platform={p} rows={byPlatform[p]} onOpen={openSource} />)}

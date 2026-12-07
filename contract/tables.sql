@@ -3021,3 +3021,31 @@ CREATE TABLE IF NOT EXISTS iai_item (
 CREATE INDEX IF NOT EXISTS iai_item_verdict_idx ON iai_item (verdict);
 CREATE INDEX IF NOT EXISTS iai_item_domains_idx ON iai_item USING gin (domains);
 CREATE INDEX IF NOT EXISTS iai_item_created_idx ON iai_item (created_at);
+
+-- A DELETED FILTERED-OUT POST, WITHOUT ITS TEXT (#720 review, Parvathi,
+-- 2026-12-07): when `retention.delete_dropped` deletes a dropped row from
+-- iai_item, this keeps what it was dropped for, and nothing anyone wrote. One row
+-- per post, however often a search finds it again and a run deletes it again. It
+-- keeps the population countable after the rows are gone (rules 4, 7): a
+-- source's yield on AI Watch counts these with the stored rows. Written only by
+-- collect/industry_ai/store.py `delete_dropped`, in the statement that deletes.
+CREATE TABLE IF NOT EXISTS iai_dropped (
+  id               text PRIMARY KEY,
+  platform         text NOT NULL,
+  url              text NOT NULL,
+  query_keys       text[] NOT NULL DEFAULT '{}',
+  -- When it was posted. NULL when the platform did not say (rule 6).
+  created_at       timestamptz,
+  drop_stage       text NOT NULL,
+  drop_reason      text,
+  -- keyword | watch | none: which agent found it (store.ARM_OF_ROW).
+  arm              text NOT NULL,
+  -- The rules version that dropped it.
+  pipeline_version text NOT NULL,
+  -- sha256 of title and body, so a post found again can be recognised as the
+  -- same text without keeping the text. NULL when the text was already cleared.
+  text_sha256      text,
+  first_deleted_at timestamptz NOT NULL,
+  last_deleted_at  timestamptz NOT NULL,
+  times_deleted    integer NOT NULL DEFAULT 1
+);

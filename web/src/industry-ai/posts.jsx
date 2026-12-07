@@ -92,7 +92,15 @@ const STILL_STORED = { dedupe: 'copies of kept posts', unread: 'posts too short 
  * (rules 4, 6). The date is the first run that deleted, never typed in.
  */
 export function FilteredNotStored({ s, whose = '', className = 'dim iai-note' }) {
-  if (!s || !s.deleting) return null
+  // Deletion switched off after it ran is still said: the rows it deleted stay gone
+  // (rule 4). Off and never run: nothing to say.
+  if (!s || (!s.deleting && !s.since)) return null
+  if (!s.deleting) {
+    return (
+      <p className={className}>From {fmtDayUtc(s.since)}, runs deleted the posts our rules filtered out, and those
+        are not here. Deleting is switched off now, so posts filtered out since then are stored again.</p>
+    )
+  }
   if (!s.since) {
     return (
       <p className={className}>From the next run, posts our rules filter out are not stored: each run deletes them

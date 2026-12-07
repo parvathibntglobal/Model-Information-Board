@@ -1142,17 +1142,29 @@ def ai_watch_view(conn) -> dict[str, Any]:
         # `flag_by_account` below.
         f"count(*) FILTER (WHERE verdict = 'kept' AND flags && {review})"
     )
+    # WITH THE DELETED ONES (#720 review, point 5, 2026-12-07): once filtered-out rows
+    # are deleted (`retention.delete_dropped`), a source's found and filtered would
+    # count only what is still stored, and these yields decide which sources are
+    # pruned. So a deleted post counts here from its `iai_dropped` row (no text, no
+    # flags), unless a search found it again and it is stored again.
+    rows = (
+        "(SELECT platform, url, query_keys, created_at, verdict, drop_stage, flags "
+        "FROM iai_item UNION ALL "
+        "SELECT d.platform, d.url, d.query_keys, d.created_at, 'dropped', d.drop_stage, "
+        "'{}'::text[] FROM iai_dropped d "
+        "WHERE NOT EXISTS (SELECT 1 FROM iai_item i WHERE i.id = d.id)) AS found_rows"
+    )
     by_key = {
         r[0]: r[1:]
         for r in conn.execute(
-            f"SELECT qk_w, {tally} FROM iai_item, unnest(query_keys) AS qk_w "
+            f"SELECT qk_w, {tally} FROM {rows}, unnest(query_keys) AS qk_w "
             "WHERE left(qk_w, 6) = 'watch:' AND left(qk_w, 8) <> 'watch:x:' GROUP BY 1"
         ).fetchall()
     }
     by_account = {
         r[0]: r[1:]
         for r in conn.execute(
-            f"SELECT {_X_HANDLE_SQL}, {tally} FROM iai_item WHERE platform = 'x' "
+            f"SELECT {_X_HANDLE_SQL}, {tally} FROM {rows} WHERE platform = 'x' "
             "AND EXISTS (SELECT 1 FROM unnest(query_keys) AS k WHERE left(k, 8) = 'watch:x:') "
             "GROUP BY 1"
         ).fetchall()

@@ -1455,7 +1455,15 @@ stage_patterns:
 # 2,770, not readable 1,248. Under this block 40,389 of them go (sieve, window,
 # filter) and 4,075 stay (dedupe, not readable). Its labelling took 1,189 s.
 #
-#   delete_dropped        false keeps every row, as before 2026-12-05.
+#   delete_dropped        false keeps every row, as before 2026-12-05. MERGED FALSE
+#                         (#720 review, Parvathi, 2026-12-07): the first run with
+#                         true deletes about 40,000 rows on the shared database, so
+#                         it is turned on by a one-line commit on a day anooj
+#                         announces, like a migration, never by the next scheduled
+#                         harvest after a merge. A --relabel never deletes.
+#   Every deleted row leaves a row in `iai_dropped` without its text: id, link,
+#   queries, posted date, stage and reason, agent, rules version and a sha256 of
+#   the text (#720 review). AI Watch's per-source yield counts them.
 #   keep_dropped_stages   dropped rows NOT deleted, by `drop_stage`:
 #     dedupe   copies of a kept post: each card's reach (`share_count`) is counted
 #              from them (anooj, 2026-12-05);
@@ -1474,7 +1482,7 @@ retention:
   dropped: true
   unread: false
   kept_domains: [personal]
-  delete_dropped: true
+  delete_dropped: false
   keep_dropped_stages: [dedupe, unread]
 
 # ── TEXT IN A "NOT READABLE" POST'S PICTURE (#679 step 3; anooj, 2026-11-26) ──────

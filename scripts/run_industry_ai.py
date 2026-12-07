@@ -562,8 +562,14 @@ def main(argv: list[str] | None = None) -> int:
             # 2026-12-05): after the labels (they decide what goes) and the picture text
             # (it reads this run's not-readable rows); in the same transaction as the
             # run's record, so what was deleted and the record of it commit together.
-            deleted = iai_store.delete_dropped(conn, r)
-            if deleted is None:
+            # NEVER ON --relabel (#720 review, Parvathi, 2026-12-07): a relabel tests a
+            # rules change against what is stored, so a contract typo that over-drops
+            # must not delete posts in the same step. Only a harvest deletes.
+            deleted = None if args.relabel else iai_store.delete_dropped(conn, r)
+            if args.relabel and r["delete_dropped"]:
+                say("\n7 Filtered-out rows: none deleted (--relabel never deletes; the next "
+                    "harvest deletes the rows still dropped then)")
+            elif deleted is None:
                 say("\n7 Filtered-out rows: kept (retention.delete_dropped is false)")
             else:
                 gone = {arm: sum(by.values()) for arm, by in deleted.items()}

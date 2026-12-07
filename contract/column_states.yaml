@@ -2043,6 +2043,72 @@ columns:
       state: read
       why: every retrieval rate must be quoted with its truncation share beside it; the column already
         holds result-ceiling on 126 of 1,019 runs
+  iai_dropped:
+    arm:
+      reviewed: true
+      state: read
+      why: >-
+        Which agent found the deleted post (keyword | watch | none), written by collect/industry_ai/store.py delete_dropped (#720 review, 2026-12-07). Read by that statement's RETURNING, which counts what the run deleted by agent into iai_run.counts.deleted (read by the pages, judge/industry_ai/view.py _filtered_storage).
+    created_at:
+      reviewed: true
+      state: read
+      why: >-
+        When the deleted post was posted. Read by judge/industry_ai/view.py ai_watch_view (each source's newest post, with the stored rows).
+    drop_reason:
+      reviewed: true
+      state: read
+      why: >-
+        Why the deleted post was filtered out. Read by collect/industry_ai/store.py delete_dropped's RETURNING, into iai_run.counts.deleted by stage and reason (read by the pages). Also kept for measuring a filter's error rate over everything it dropped (#720 review point 1, rule 8); no reader for that yet.
+    drop_stage:
+      reviewed: true
+      state: read
+      why: >-
+        The stage that dropped the deleted post. Read by judge/industry_ai/view.py ai_watch_view (a source's filtered and not-readable counts include deleted posts, #720 review point 5).
+    first_deleted_at:
+      reviewed: true
+      state: read
+      why: >-
+        When a run first deleted the post. Its only read today is delete_dropped's own ON CONFLICT (store.py), which leaves it unchanged; NO CONSUMER YET. Intended reader: the start of a deleted population when a found figure is rebuilt from stored and deleted posts (#720 review point 3); the pages read the run records (iai_run.counts.deleted) for that today.
+    id:
+      reviewed: true
+      state: read
+      why: >-
+        The deleted post's id ('<platform>:<external_id>'). Read by judge/industry_ai/view.py ai_watch_view, which counts a deleted post only while it is not stored again.
+    last_deleted_at:
+      reviewed: true
+      state: read
+      why: >-
+        When a run last deleted the post (a post found again is deleted again). Its only read today is delete_dropped's own ON CONFLICT (store.py); NO CONSUMER YET. Intended reader as first_deleted_at.
+    pipeline_version:
+      reviewed: true
+      state: read
+      why: >-
+        The rules version that dropped the deleted post. Its only read today is delete_dropped's own ON CONFLICT (store.py); NO CONSUMER YET. Intended reader: comparing what a rules change would have kept among deleted posts (#720 review point 1).
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        Read by judge/industry_ai/view.py ai_watch_view (X accounts' yields, with the stored rows).
+    query_keys:
+      reviewed: true
+      state: read
+      why: >-
+        The queries that found the deleted post. Read by judge/industry_ai/view.py ai_watch_view: each watch source's found and filtered counts include deleted posts (#720 review point 5).
+    text_sha256:
+      reviewed: true
+      state: read
+      why: >-
+        sha256 of the deleted post's title and body, NULL when the text was already cleared. Its only read today is delete_dropped's own ON CONFLICT (store.py); NO CONSUMER YET. Intended reader: recognising a post found again as the same text, so a run's new-item count stops counting it twice (#720).
+    times_deleted:
+      reviewed: true
+      state: read
+      why: >-
+        How many runs deleted the post (found again, deleted again). Read only by delete_dropped's own ON CONFLICT (store.py), which adds one; NO CONSUMER YET. Intended reader as text_sha256.
+    url:
+      reviewed: true
+      state: read
+      why: >-
+        The deleted post's link. Read by judge/industry_ai/view.py ai_watch_view (the X account a post came from, _X_HANDLE_SQL).
   iai_item:
     ai_terms:
       reviewed: true

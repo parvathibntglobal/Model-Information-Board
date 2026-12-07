@@ -125,12 +125,89 @@ def _contract():
     return copy.deepcopy(c())
 
 
+def test_the_contract_merges_with_deleting_off():
+    # #720 review, point 4: the first run with `delete_dropped: true` deletes about
+    # 40,000 rows on the shared database, so it is switched on by its own commit on
+    # an announced day, never by the next scheduled harvest after the merge.
+    assert _contract()["retention"]["delete_dropped"] is False
+
+
+def _deleting():
+    c = _contract()
+    c["retention"]["delete_dropped"] = True
+    return c
+
+
 def test_before_any_run_deletes_nothing_is_said_to_be_gone(stored):
     from judge.industry_ai.view import _filtered_storage
 
-    s = _filtered_storage(stored, "keyword", _contract())
+    s = _filtered_storage(stored, "keyword", _deleting())
     assert s["deleting"] is True and s["kept_stages"] == ["dedupe", "unread"]
     assert s["since"] is None and s["last"] is None
+
+
+# ── what a deleted row leaves behind (#720 review, point 1) ──────────────────
+
+
+def _dropped(conn):
+    return {r[0]: r[1:] for r in conn.execute(
+        "SELECT id, drop_stage, drop_reason, arm, text_sha256, times_deleted, query_keys "
+        "FROM iai_dropped").fetchall()}
+
+
+def test_every_deleted_row_leaves_a_row_without_its_text(stored):
+    store.delete_dropped(stored, KEEP)
+    left = _dropped(stored)
+    assert set(left) == {"reddit:sieve", "reddit:filter", "reddit:aged", "reddit:w_sieve",
+                         "reddit:general"}, "exactly the deleted rows, never a kept stage"
+    stage, reason, arm, sha, times, keys = left["reddit:sieve"]
+    assert (stage, reason, arm, times, keys) == ("sieve", "no_ai_term", "keyword", 1, list(KW))
+    assert left["reddit:general"][2] == "watch"
+    assert len(sha) == 64
+    # No text column exists to hold it.
+    cols = {r[0] for r in stored.execute(
+        "SELECT column_name FROM information_schema.columns WHERE table_name = 'iai_dropped'")}
+    assert not cols & {"title", "body", "media_text", "ocr_text"}
+
+
+def test_a_post_deleted_again_updates_its_row(stored):
+    store.delete_dropped(stored, KEEP)
+    # Found again by a search, stored as new, dropped again, deleted again.
+    store.upsert_items(stored, [_item("reddit:sieve", KW)], run_id="iai-k")
+    stored.execute("UPDATE iai_item SET verdict = 'dropped', drop_stage = 'filter', "
+                   "drop_reason = 'spam' WHERE id = 'reddit:sieve'")
+    gone = store.delete_dropped(stored, KEEP)
+    assert gone == {"keyword": {"filter:spam": 1}}
+    stage, reason, _arm, _sha, times, _keys = _dropped(stored)["reddit:sieve"]
+    assert (stage, reason, times) == ("filter", "spam", 2)
+
+
+def test_a_cleared_text_leaves_no_hash(stored):
+    stored.execute("UPDATE iai_item SET title = '', body = '' WHERE id = 'reddit:sieve'")
+    store.delete_dropped(stored, KEEP)
+    assert _dropped(stored)["reddit:sieve"][3] is None, "a hash of nothing matches every cleared post"
+
+
+def test_a_run_refuses_before_any_request_without_the_table(conn):
+    assert store.missing_columns(conn) == []
+    conn.execute("DROP TABLE iai_dropped")
+    conn.commit()
+    assert store.missing_columns(conn) == [f"iai_dropped.{c}" for c in store.DROPPED_COLUMNS]
+
+
+def test_ai_watch_yields_count_the_deleted_posts(stored):
+    # #720 review, point 5: these yields decide which sources are pruned, so they
+    # must not shrink when the rows go.
+    from judge.industry_ai.view import ai_watch_view
+
+    def source(view):
+        (s,) = [s for s in view["sources"] if s.get("key") == WATCH[0]]
+        return s["found"], s["filtered"]
+
+    before = source(ai_watch_view(stored))
+    store.delete_dropped(stored, KEEP)
+    stored.commit()
+    assert source(ai_watch_view(stored)) == before == (1, 1)
 
 
 def test_the_pages_read_the_runs_record_for_their_own_agent(stored):
@@ -141,12 +218,12 @@ def test_the_pages_read_the_runs_record_for_their_own_agent(stored):
                      counts={"items": 9, "kept": 1, "deleted": gone}, detail=None)
     stored.commit()
 
-    kw = _filtered_storage(stored, "keyword", _contract())
+    kw = _filtered_storage(stored, "keyword", _deleting())
     assert kw["since"] is not None
     assert kw["last"]["deleted"] == 3
     assert {(r["stage"], r["reason"], r["items"]) for r in kw["last"]["by_reason"]} == {
         ("filter", "spam", 1), ("sieve", "no_ai_term", 1), ("window", "outside_window", 1)}
-    assert _filtered_storage(stored, "watch", _contract())["last"]["deleted"] == 2
+    assert _filtered_storage(stored, "watch", _deleting())["last"]["deleted"] == 2
 
     # "Found by its searches" would now count only what is stored: withheld (rule 6).
     view = industry_ai_view(stored)

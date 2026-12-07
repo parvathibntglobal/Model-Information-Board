@@ -43,10 +43,17 @@ _COLUMNS = (
 #: Written by the picture-text reader, never by the upsert (#679 step 3): a re-found
 #: post must not bring a cleared picture text back. Checked by `missing_columns`.
 OCR_COLUMNS = ("ocr_text", "ocr_confidence", "ocr_status")
+#: What `delete_dropped` keeps of a deleted row (#720 review, 2026-12-07): table
+#: `iai_dropped`, written in the statement that deletes. Checked by `missing_columns`.
+DROPPED_COLUMNS = (
+    "id", "platform", "url", "query_keys", "created_at", "drop_stage", "drop_reason", "arm",
+    "pipeline_version", "text_sha256", "first_deleted_at", "last_deleted_at", "times_deleted",
+)
 
 
 def missing_columns(conn) -> list[str]:
-    """The `_COLUMNS` this writer stores that `iai_item` does not have, in order.
+    """The `_COLUMNS` this writer stores that `iai_item` does not have, in order,
+    then any `iai_dropped` column missing, named `iai_dropped.<column>`.
 
     A RUN ASKS BEFORE IT SPENDS (#676 review, Parvathi, 2026-11-26). Since #663
     the store comes after the harvest, so a run started against a database
@@ -56,14 +63,14 @@ def missing_columns(conn) -> list[str]:
     reopens with every new column; this checks all of them, not only the
     newest. A missing table is all of them missing.
     """
-    have = {
-        r[0]
-        for r in conn.execute(
-            "SELECT column_name FROM information_schema.columns "
-            "WHERE table_schema = current_schema() AND table_name = 'iai_item'"
-        )
-    }
-    return [c for c in (*_COLUMNS, *OCR_COLUMNS) if c not in have]
+    have: dict[str, set[str]] = {"iai_item": set(), "iai_dropped": set()}
+    for table, column in conn.execute(
+        "SELECT table_name, column_name FROM information_schema.columns "
+        "WHERE table_schema = current_schema() AND table_name IN ('iai_item', 'iai_dropped')"
+    ):
+        have[table].add(column)
+    return ([c for c in (*_COLUMNS, *OCR_COLUMNS) if c not in have["iai_item"]]
+            + [f"iai_dropped.{c}" for c in DROPPED_COLUMNS if c not in have["iai_dropped"]])
 
 
 def start_run(
@@ -328,14 +335,36 @@ def delete_dropped(conn, retention: dict) -> dict[str, dict[str, int]] | None:
 
     A row saved but not labelled (`pending`, #663) is never deleted: nobody judged
     it. Run AFTER the labels are written (they decide what goes) and after the
-    picture text is read (it reads this run's not-readable rows)."""
+    picture text is read (it reads this run's not-readable rows).
+
+    EVERY DELETED ROW LEAVES A ROW IN `iai_dropped`, WITHOUT ITS TEXT (#720 review,
+    Parvathi, 2026-12-07), in the same statement, so no row can go unrecorded: what
+    it was dropped for, the queries that found it, and a sha256 of its text. A post
+    deleted again updates its row. The text hash is NULL when retention had already
+    cleared the text: a hash of nothing would match every cleared post (rule 6)."""
     if not retention["delete_dropped"]:
         return None
     rows = conn.execute(
-        "DELETE FROM iai_item WHERE verdict = 'dropped' AND drop_stage IS NOT NULL "
-        "AND drop_stage <> 'pending' AND NOT (drop_stage = ANY(%s::text[])) "
-        f"RETURNING drop_stage, drop_reason, {ARM_OF_ROW}",
-        (list(retention["keep_dropped_stages"]),),
+        "WITH gone AS ("
+        "  DELETE FROM iai_item WHERE verdict = 'dropped' AND drop_stage IS NOT NULL "
+        "  AND drop_stage <> 'pending' AND NOT (drop_stage = ANY(%(keep)s::text[])) "
+        "  RETURNING id, platform, url, query_keys, created_at, drop_stage, drop_reason, "
+        f"  {ARM_OF_ROW} AS arm, pipeline_version, "
+        "  CASE WHEN title = '' AND body = '' THEN NULL ELSE encode(sha256(convert_to("
+        "    title || E'\\n' || body, 'UTF8')), 'hex') END AS text_sha256"
+        ") "
+        "INSERT INTO iai_dropped AS d (id, platform, url, query_keys, created_at, drop_stage, "
+        "  drop_reason, arm, pipeline_version, text_sha256, first_deleted_at, last_deleted_at) "
+        "SELECT id, platform, url, query_keys, created_at, drop_stage, drop_reason, arm, "
+        "  pipeline_version, text_sha256, now(), now() FROM gone "
+        "ON CONFLICT (id) DO UPDATE SET platform = EXCLUDED.platform, url = EXCLUDED.url, "
+        "  query_keys = EXCLUDED.query_keys, created_at = EXCLUDED.created_at, "
+        "  drop_stage = EXCLUDED.drop_stage, drop_reason = EXCLUDED.drop_reason, "
+        "  arm = EXCLUDED.arm, pipeline_version = EXCLUDED.pipeline_version, "
+        "  text_sha256 = EXCLUDED.text_sha256, last_deleted_at = EXCLUDED.last_deleted_at, "
+        "  times_deleted = d.times_deleted + 1 "
+        "RETURNING drop_stage, drop_reason, arm",
+        {"keep": list(retention["keep_dropped_stages"])},
     ).fetchall()
     out: dict[str, dict[str, int]] = {}
     for stage, reason, arm in rows:
