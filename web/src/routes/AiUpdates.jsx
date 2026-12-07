@@ -101,6 +101,9 @@ function countdown(iso) {
 // UTC, the same clock as the cards' "Today / Yesterday" (`todayIso` above):
 // in the reader's timezone the header and the cards could name different days.
 const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+const checked = (iso) => `${new Date(iso).toLocaleString('en-GB', {
+  day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC',
+})} UTC`
 const inSection = (u, s) => !s.of || s.of.includes(u.kind)
 
 /** The Monday that starts a date's week (UTC), as an ISO date. */
@@ -291,7 +294,13 @@ export default function AiUpdates() {
                 in the Models menu, so it climbs to Models like its siblings. */}
             <nav className="au-label" aria-label="Breadcrumb"><Link to="/ai-models">Models</Link> /</nav>
             <h1 className="au-title">AI model updates</h1>
-            <p className="au-dateline">{today()}</p>
+            {/* When the list was last checked, not the reader's date (2026-12-07):
+                a kept list under today's date read as "issued today". */}
+            <p className="au-dateline">
+              {data?.built_at
+                ? <>List checked {checked(data.built_at)}</>
+                : today()}
+            </p>
           </div>
         </div>
         <div className="au-bar">

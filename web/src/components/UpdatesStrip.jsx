@@ -64,7 +64,10 @@ function Item({ u, isNew, open, onOpen, hidden }) {
               onClick={() => onOpen(u.key)} title={open ? 'Hide the detail' : 'Show the detail'}>
         {u.headline}
       </button>
-      <time className="ustrip-when" dateTime={u.published_at}>{fmtDay(u.published_at)}</time>
+      {/* The update's own date, as /ai-news-headlines shows it - not when a person
+          published it to this strip (2026-12-07). None when the data could not be
+          read: no date then, rather than the publish date in its place. */}
+      {u.date && <time className="ustrip-when" dateTime={u.date}>{fmtDay(u.date)}</time>}
       <span className="ustrip-dot" aria-hidden="true">●</span>
     </span>
   )

@@ -824,6 +824,13 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
 
     return {
         "generated_at": now.isoformat(),
+        # WHEN THE NEWS LAST CHANGED, not when this answer was built (2026-12-07):
+        # the newest headline in the window, by its published time or, undated,
+        # when we first saw it. `generated_at` is when the answer was worked out
+        # and is kept for up to an hour (judge/industry_ai/cache.py), so it is not
+        # a date to show as "Updated". None when the window holds no headline.
+        # Read by web/src/routes/NewsHub.jsx (the masthead).
+        "latest_at": _iso(max((it["at"] for it in items if it["at"]), default=None)),
         "days": days,
         "max_days": r["max_days"],
         "since": since.isoformat(),

@@ -18,20 +18,28 @@ export const storyPath = (key) => `/ai-news/${encodeURIComponent(key)}`
 
 const PLATFORM = { reddit: 'Reddit', x: 'X' }
 
+// EVERY NEWS DATE AND TIME IS UTC (2026-12-07), as web/src/dates.js does for the
+// rest of the site: the masthead's time, the river's "Today / Yesterday" and the
+// cards' dates were in the reader's timezone while the data is stored in UTC, so
+// near midnight one page named two different days.
 export function clock(iso) {
-  return iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''
+  return iso
+    ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
+    : ''
 }
 export function dayLabel(iso, now = new Date()) {
   if (!iso) return 'Undated'
   const d = new Date(iso)
-  const a = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
-  const b = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+  const a = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
+  const b = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
   const diff = Math.round((b - a) / 86400000)
   if (diff === 0) return 'Today'
   if (diff === 1) return 'Yesterday'
-  return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+  return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
 }
-export const shortDate = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '')
+export const shortDate = (iso) => (iso
+  ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  : '')
 
 /** "A, B and C" from a list of nodes. */
 function joined(nodes) {

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { nearestPoint } from '../models/nearest'
 import { approvedUpdates, assistantsPage, benchmarkAxes, fmtPrice, fmtTokens, modelCatalog, modelPath, modelsHubJobs } from '../api'
 import { modelPagePath } from '../catalog/format'
+import Freshness from '../components/Freshness'
 import { comparePath } from '../compare/path'
 import { boardOrder } from '../models/BenchmarkBoards'
 import HubTools from '../models/HubTools'
@@ -52,8 +53,13 @@ function useAll() {
   return s
 }
 
-const time = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
-const short = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '')
+// UTC, as every other date on the site (web/src/dates.js, 2026-12-07): `short`
+// reads a date-only "YYYY-MM-DD", which a local timezone west of UTC turned into
+// the day before, and `time` disagreed with the footer's UTC "model list read".
+const time = (iso) => (iso
+  ? `${new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })} UTC`
+  : 'date not recorded')
+const short = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '')
 const nameOf = (m) => String(m.name || m.label || m.id).split(': ').slice(-1)[0]
 
 /** How many of one board's leaders the list shows and the chart rings. */
@@ -439,6 +445,9 @@ export default function ModelsHub() {
                         working come first, ordered by how consistently reports say it works; then the rest.{' '}
                         <Link to={`/best-ai-model/${encodeURIComponent(job.slug)}`}>Pick a model for this job →</Link>
                       </p>
+                      {/* When the counts above last changed (2026-12-07): the board's
+                          own dates, as on the Best AI model pages. */}
+                      <Freshness />
                     </>
                   )}
                 </>

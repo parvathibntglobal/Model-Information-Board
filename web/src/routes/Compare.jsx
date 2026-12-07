@@ -15,7 +15,7 @@ import { getSession } from '../auth'
 import { useHead } from '../seo/head'
 import { comparePage as compareHead } from '../seo/pages'
 import { comparePath, isReadable, parsePair, resolveSlugs } from '../compare/path'
-import { evidencePath } from '../catalog/format'
+import { evidencePath, fmtDate } from '../catalog/format'
 import FeedLink from '../components/FeedLink'
 import '../styles/models-pages.css'
 
@@ -351,6 +351,11 @@ export default function Compare() {
         <Section id="price" title="Price per 1M tokens"
                  note="Each provider's list price, not measured here. What a job costs depends on the tokens it sends and gets back.">
           <AdvertisedCharts models={models} only="price" />
+          {/* WHEN THE PRICES WERE READ (2026-12-07), as the pricing page says it:
+              the catalogue's last poll, a UTC date. Nothing when it is not recorded. */}
+          {extra?.catalog?.polled_at && (
+            <p className="cp-fine">Prices read <time dateTime={extra.catalog.polled_at}>{fmtDate(extra.catalog.polled_at.slice(0, 10))}</time>.</p>
+          )}
           <p className="cp-fine">Work out a prompt&apos;s cost on each model: <Link to="/token-counter">LLM cost calculator →</Link></p>
         </Section>
 

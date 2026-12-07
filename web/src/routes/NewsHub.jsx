@@ -39,11 +39,21 @@ import '../styles/news-paper.css'
  * board holds (judge/news_reports.py), newest first, each approved by a person.
  */
 
-const WINDOWS = [[1, 'Today'], [7, '7 days'], [30, '30 days']]
+// "24 hours", not "Today" (2026-12-07): the window is the last 24 hours
+// (judge/news_stories.py `since`), while the river's "Today" is the UTC calendar
+// day, so the button and the headings named two different things.
+const WINDOWS = [[1, '24 hours'], [7, '7 days'], [30, '30 days']]
 const LATEST = 14
 
 function today() {
-  return new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  return new Date().toLocaleDateString('en-GB', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+  })
+}
+
+/** The masthead's "Updated": the newest headline's date and time, UTC. */
+function updated(iso) {
+  return iso ? `Updated ${shortDate(iso)} ${clock(iso)} UTC` : 'No headline in this window'
 }
 
 const headlinePath = (h) => `/news/${encodeURIComponent(h.slug || h.id)}`
@@ -110,7 +120,7 @@ export default function NewsHub() {
           <span className="nx-date">{today()}</span>
           {data && (
             <span className="nx-mast-meta">
-              Updated {clock(data.generated_at)} · {data.population.headlines} headlines from {data.population.sources_in_window} of {data.population.sources_listed} sources
+              {updated(data.latest_at)} · {data.population.headlines} headlines from {data.population.sources_in_window} of {data.population.sources_listed} sources
               {edition && <> · Edition of {editionDate(edition)}</>}
             </span>
           )}

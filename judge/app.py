@@ -185,6 +185,16 @@ app = FastAPI(
 )
 
 
+# THE PUBLIC PAGES, KEPT (2026-12-07, judge/page_cache.py and
+# contract/page_cache.yaml): an anonymous GET to a public read is answered from
+# memory for a few minutes. Installed HERE, before the CORS middleware below, so
+# CORS wraps it and a kept answer never carries one caller's allowed origin to
+# the next. Successful writes clear it (`_admin_cache_middleware`, below).
+from judge import page_cache  # noqa: E402
+
+page_cache.install(app)
+
+
 # ── CORS: off by default, and never `*` ───────────────────────────────────────
 #
 # THERE WAS NO CORS MIDDLEWARE HERE AT ALL, AND THAT WAS CORRECT UNTIL NOW.
@@ -256,8 +266,14 @@ async def _admin_cache_middleware(request: Request, call_next):
         response = await call_next(request)
     finally:
         admin_cache.RECOUNT.reset(token)
-    if request.method in _WRITES and response.status_code < 400:
+    # A 2xx only (#727 review): a write to a path with a trailing slash is a 307
+    # from the router before the gate runs, and must not empty the cache.
+    if request.method in _WRITES and 200 <= response.status_code < 300:
         admin_cache.clear()
+    # The public pages' cache too, except after the one public write
+    # (/discussions/posts), which changes no page (judge/page_cache.py).
+    if page_cache.clears_on_write(request.method, request.url.path, response.status_code):
+        page_cache.clear()
     return response
 
 
