@@ -135,8 +135,9 @@ def test_the_evidence_blob_round_trips(conn):
     # thorstenball.com is the other live 404 (test_source_terms.py says so too).
     row = _rows(conn)["blog:thorstenball.com"]
 
-    assert row["terms_checked_on"] == date(2026, 9, 21)
-    assert row["terms_evidence"]["checked_on"] == "2026-09-21"
+    # Re-measured 2026-12-07 (was 2026-09-21); still no robots.txt.
+    assert row["terms_checked_on"] == date(2026, 12, 7)
+    assert row["terms_evidence"]["checked_on"] == "2026-12-07"
     assert row["terms_evidence"]["robots_status"] == "no-rules"
     assert row["terms_evidence"]["robots_http"] == 404
 

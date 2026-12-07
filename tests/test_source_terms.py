@@ -400,7 +400,8 @@ def test_the_class_a_ruling_carries_the_404_caveat_in_its_text():
 def test_thorstenball_is_the_live_404_case():
     """Was grab's test. engineering.grab.com published a robots.txt between
     2026-08-14 and the 2026-11-13 re-measurement, so the live 404 case is now
-    thorstenball.com (measured 2026-09-21), the other feed in that position."""
+    thorstenball.com (measured 2026-09-21, still 404 on 2026-12-07), the other
+    feed in that position."""
     evidence = _feed("blog:thorstenball.com")["terms_evidence"]
     assert evidence["robots_status"] == "no-rules"
     assert evidence["robots_http"] == 404
@@ -465,8 +466,9 @@ def test_every_feed_becomes_a_source_row():
     #                        2026-10-26 newsletters, 37 with the Google AI forum,
     #                        38 with Bluesky.
     assert rows["blog:simonwillison.net"]["provenance"] == "seed"
-    # Re-measured 2026-11-13; the row carries the evidence date, not the ruling's.
-    assert rows["blog:simonwillison.net"]["terms_checked_on"] == date(2026, 11, 13)
+    # Re-measured 2026-12-07 (was 2026-11-13); the row carries the evidence date,
+    # not the ruling's.
+    assert rows["blog:simonwillison.net"]["terms_checked_on"] == date(2026, 12, 7)
     assert all(row["base_trust"] for row in rows.values())
 
 
