@@ -5026,6 +5026,16 @@ def industry_ai_blogs_page() -> dict:
     return cache.cached((_BLOGS_KEY, "stats"), build)
 
 
+@app.get("/industry-ai/blogs/writing")
+def industry_ai_blogs_writing() -> dict:
+    """The writing standard for the AI in industries stories (industry_blogs/WRITING.md),
+    by section, for the Info view's "Stories written from these posts". Read from the
+    file on every call; no database read. Signed-in only (not a public read: judge/gate.py)."""
+    from judge import industry_blogs
+
+    return industry_blogs.writing_guide()
+
+
 @app.get("/industry-ai/{key}")
 def industry_ai_domain_page(
     key: str,

@@ -216,3 +216,9 @@
 /* Posts by story: a post name and a story title are links; underline them so they read as one. */
 .iai-table td a,.iai-card-title a{color:inherit;text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--border-strong)}
 .iai-table td a:hover,.iai-card-title a:hover{text-decoration-color:currentColor}
+/* The Info view's writing rules (2026-12-04), read from industry_blogs/WRITING.md. */
+.iai-md{padding:var(--s2) 0 var(--s3)}
+.iai-md-h{margin:var(--s2) 0 0;font-size:var(--fs-sm);font-weight:600}
+.iai-md-pre{margin:0;padding:var(--s3);background:var(--surface-2);border-radius:var(--r-sm);overflow-x:auto;font-size:var(--fs-xs);line-height:1.5;white-space:pre-wrap}
+.iai-md .iai-md-table td,.iai-md .iai-md-table th{font-size:var(--fs-xs)}
+.iai-md code{font-family:var(--font-mono);font-size:.92em}

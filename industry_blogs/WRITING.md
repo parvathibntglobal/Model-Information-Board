@@ -32,6 +32,29 @@ is, never from a template of intro, benefits, challenges, future, conclusion.
 | Research radar, Roundup | A well-read colleague's briefing: what is new, why it matters, what is not yet proven. | Item by item. |
 | Essay | One writer's considered view, first person plural allowed throughout. | Free shape. No boxes. |
 
+## The story template
+
+Every story has the same parts; the format decides their order, how many sections
+there are and whether a checklist belongs (see "Voice by format"). The parts are
+stored as one record (`judge/industry_blogs.py` `FIELDS`), and the check at
+ingest refuses a story missing any of them.
+
+| Part | What it is |
+|---|---|
+| Hook | One line above the title: who the story is for and why now. Never repeats the title. |
+| Title and accent | The headline and its second, coloured line, which turns it (see "Headlines"). |
+| Dek | One or two sentences: what is in the story and its strongest evidence. |
+| Header style | One of six: classic, split, italic, watermark (with a word behind the title), marker (with a highlighted phrase) or boxed. Neighbouring stories in an industry use different styles. |
+| Cover | A Kite-style scene drawn in SVG: people, a robot and the story's objects, at most three short labels, never a real person, brand or document that could pass as real. Its alt text says what is in it. |
+| Lede | The opening paragraph: the strongest documented scene or fact, where the title pays off (see "Openings"). |
+| Sections | Four to six, each with a specific heading (see "Developing a section"). |
+| Embeds | X and Reddit posts as the platforms' own embeds, each with a one-sentence caption in our words, placed beside the paragraph that reports it. Their number varies by story. |
+| Figure | One, drawn as a dark panel: a flow of four or five steps, a two-column comparison, a table or a row of figures, each figure from a source. |
+| Tool box | One box offering the board's model picker for the industry's work, placed where it fits the story. |
+| Checklist | Tutorials and field guides only: four to eight things the reader can do, with a title worded for the story. |
+| References | Other sources, numbered, with platform, title and date, and a note on how the story was made. |
+| Related | Up to three stories from the same industry to read next. |
+
 ## Headlines
 
 A story has four lines of headline: `hook` (the line above the title), `title`,
@@ -356,3 +379,48 @@ Read the whole draft once more as an editor and rewrite whatever fails:
 - Would an experienced editor publish it?
 
 None of this list appears in the story.
+
+## Brief for the writer
+
+The instruction each story starts from. Today a person gives it to Claude Code with
+the posts; the writer agent will receive the same brief as its prompt, with the
+research pack in place of the posts.
+
+```
+Write one story for Blogs -> AI in industries.
+
+Industry: {industry name}. Reader: {who reads this industry's stories and what they care about}.
+Format: {format}. Topic: {the theme the chosen posts share}.
+Posts: {the posts chosen for this story, each read in full: platform, link, date, text}.
+
+Follow industry_blogs/WRITING.md. In particular:
+- Report only what the posts say. No invented scenes, reactions, numbers or examples.
+  Never describe the replies to a post; only the post is in front of you.
+- A claim from an X or Reddit post needs that post embedded. Embed it with a
+  one-sentence caption in your own words; never quote it.
+- GitHub, Hacker News, dev.to and Bluesky posts are numbered references.
+- Name each source's kind where it matters: a vendor's own figures, a preprint, one
+  poster's estimate, a promotional post.
+- A pronoun only where the post states it; otherwise the name, the role or "they".
+- Scope every general statement to the posts ("the lawyers in this guide").
+- Your own words throughout: no more than five words in a row from any source,
+  captions, title and dek included.
+- About 700 to 1,100 words. Vary sentence and paragraph length. Cut 15-20% after the
+  first draft.
+- Write in this format's voice and shape. Do not end on "what to watch" if another
+  story in this industry already does.
+
+Headline: note the central insight, the reader and what they would search for. Draft
+twelve titles from different approaches, hold each against the bar in "Headlines",
+keep accuracy above everything, and choose. At most one number. No shape another
+title in this industry already uses.
+
+Return: hook, title, accent, dek, a cover scene, the lede and sections with their
+headings, the embeds with captions, one figure, a checklist only for a tutorial or
+field guide, and the numbered references.
+```
+
+**Before the story is stored**, the person (later, code) runs the copy check against
+every source, the AI-phrase and rhythm audit, and a render of the cover, figure and
+page; writes the selection log; and reads the full draft once more against "Final
+read". The story is then stored waiting for approval.

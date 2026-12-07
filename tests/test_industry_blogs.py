@@ -287,3 +287,23 @@ def test_stats_count_stories_by_state_and_the_posts_they_used(conn):
     assert st["c-third"]["status"] == "rejected"
     assert st["c-third"]["posts"][0]["also_in"] == ["a-story"]
     assert st["a-story"]["posts"][0]["label"] == "An X post on one thing."
+
+
+def test_the_writing_guide_is_read_from_the_file_by_section(tmp_path, monkeypatch):
+    # The Info view's rules, templates and brief come from WRITING.md as it stands.
+    f = tmp_path / "WRITING.md"
+    f.write_text(
+        "# The rules\n\nOpening.\n\n## Voice\n\nA.\n\n## Brief\n\n```\n## not a section\n```\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(ib, "WRITING_FILE", f)
+    got = ib.writing_guide()
+    assert got["title"] == "The rules" and got["intro"] == "Opening."
+    # A "## " inside a fenced block stays in its section.
+    assert [s["title"] for s in got["sections"]] == ["Voice", "Brief"]
+    assert "## not a section" in got["sections"][1]["body"]
+
+
+def test_the_real_writing_guide_has_the_template_and_the_brief():
+    titles = [s["title"] for s in ib.writing_guide()["sections"]]
+    assert "The story template" in titles and "Brief for the writer" in titles

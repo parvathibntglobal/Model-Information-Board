@@ -593,6 +593,37 @@ def stats(conn) -> dict:
     return {"domains": out, "formats": list(FORMATS)}
 
 
+WRITING_FILE = ROOT / "industry_blogs" / "WRITING.md"
+
+
+def writing_guide() -> dict:
+    """The writing standard, `industry_blogs/WRITING.md`, as the signed-in AI in
+    industries Info view shows it (2026-12-04, Parvathi): its title, its opening and
+    each `## ` section as written. Read from the file on every call, so the page shows
+    the rules as they stand and never a copy of them. No database read."""
+    text = WRITING_FILE.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    title = lines[0][2:].strip() if lines and lines[0].startswith("# ") else ""
+    intro: list[str] = []
+    sections: list[dict] = []
+    fenced = False
+    for line in lines[1:]:
+        if line.startswith("```"):
+            fenced = not fenced
+        if not fenced and line.startswith("## "):
+            sections.append({"title": line[3:].strip(), "body": []})
+        elif sections:
+            sections[-1]["body"].append(line)
+        else:
+            intro.append(line)
+    return {
+        "path": "industry_blogs/WRITING.md",
+        "title": title,
+        "intro": "\n".join(intro).strip(),
+        "sections": [{"title": x["title"], "body": "\n".join(x["body"]).strip()} for x in sections],
+    }
+
+
 def decide(conn, slug: str, decision: str, *, by: str, note: str | None = None) -> dict:
     """Approve, reject or move back one story. Who decided is required.
 
