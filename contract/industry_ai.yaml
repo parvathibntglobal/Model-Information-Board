@@ -84,7 +84,7 @@ versions:
   iai-11: "2026-11-30: Finance gets four groups with searches of their own - Tax & Accounting, CFO & Financial Planning, Insurance, and Trading & Investing (algo and quant trading, backtesting, portfolio management, prediction markets)"
   iai-12: "2026-11-30: the six ambiguous phrases (image generation, image upscaling, AI transformation, AI adoption, AI strategy, AI implementation) now count when one of their context words is near; before, a phrase listed as ambiguous never matched; \"all hands\" without a hyphen counts only in \"all hands meeting\" or \"call\", and \"self-learning\" counts for Personal only near a study word (course, student, homework...), since it mostly means self-learning AI"
   iai-13: "2026-12-01: content types checked against 300 posts labelled by hand: a question asking how to do something is no longer a how-to (unless it answers itself with steps), \"of course\" no longer makes a course; acquisitions, funding rounds, roll-outs, weekly AI roundups and posts tagged #news are news; \"is out\", \"now live\", \"download the model\" and \"MIT licensed\" mark a tool or product"
-  iai-14: "2026-12-04: AI terms re-cut by era - 251 textbook machine-learning terms, benchmark names and dated products removed (they decided 75 of 50,703 kept posts in 30 days); a post whose only AI words are generic (\"AI\", \"machine learning\", \"chatbot\"...) and that names no industry near them is flagged generic_ai_only; X keyword queries ask for 14 AI names instead of 4; 33 subreddits added across 13 domains; Reddit keyword searches sorted NEW instead of RELEVANCE (run.reddit_search_sort)"
+  iai-14: "2026-12-04: AI terms re-cut by era - 244 textbook machine-learning terms, benchmark names and dated products removed (251 proposed, which decided 75 of 50,703 kept posts in 30 days; 7 framework names kept on 2026-12-07 after review: PyTorch, TensorFlow, Keras, scikit-learn, OpenCV, Kaggle, SWE-bench); a post whose only AI words are generic (\"AI\", \"machine learning\", \"chatbot\"...) and that names no industry near them is flagged generic_ai_only; X keyword queries ask for 14 AI names instead of 4; 33 subreddits added across 13 domains; Reddit keyword searches sorted NEW instead of RELEVANCE (run.reddit_search_sort)"
 
 run:
   # false refuses a harvest (scripts/run_industry_ai.py exits before any
@@ -276,6 +276,19 @@ ai_terms:
   - NLP
   - RAG
   - chatbot
+  # ── KEPT THROUGH THE iai-14 RE-CUT (anooj, 2026-12-07, #718 review point 5) ──
+  # The re-cut removed textbook terms, benchmark names and dated products. These 7
+  # were on that list and stay: names still in everyday technical use, where a post
+  # naming one is very likely about AI work ("trained our fraud model in PyTorch").
+  # The removal was a gate checked on n=1 in the labelled pool; the 75 posts it
+  # drops over 30 days have not been read. Keeping these narrows it without that read.
+  - PyTorch
+  - TensorFlow
+  - Keras
+  - scikit-learn
+  - OpenCV
+  - Kaggle
+  - SWE-bench
   # ── ADDED 2026-11-24 (anooj: "32 phrases is too low") ──────────────────────
   # WHERE THEY CAME FROM: Wikipedia's Glossary of artificial intelligence and its
   # Generative AI page, Google's Machine Learning Glossary (+ its generative page),
