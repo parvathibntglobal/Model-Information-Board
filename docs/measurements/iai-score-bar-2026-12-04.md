@@ -209,7 +209,112 @@ This is in sample and small. Since 2026-12-07 community trends does not use the 
   of the same 64 wanted posts) can.
 - **What decides whether the bar stays: a fresh pool labelled after iai-15 runs.**
   Draw it the way the 2026-12-04 pool was drawn, without looking at the bar. Compare
-  the posts the bar passes with the posts it holds back.
+  the posts the bar passes with the posts it holds back. That pool was drawn and
+  labelled on 2026-12-07; section 4 has the result.
+
+## 4. The fresh pool, 2026-12-07: the check the bar was waiting for
+
+**How it was drawn.**
+- **Source:** a local harvest of 2026-12-06/07, labelled by this branch's code. It is
+  not the shared database, which was paused until 9 Dec.
+- **The draw:** 150 kept posts, stratified by arm (keyword, watch) and platform. Every
+  post of the three earlier pools was excluded.
+- **Platforms:** Bluesky 71, Reddit 41, Hacker News 27, Dev.to 11. **The harvest held
+  no X, GitHub or Instagram posts, so the points for those platforms are not checked
+  here.**
+- **The labels:** anooj labelled every post before seeing any score: the type, "would
+  a reader want it?", and a new column, "a real opinion, experience or evidence?".
+  65 of the 150 were wanted.
+- **The bar's verdict:** the stored `below_score_bar` flag agrees with the verdict
+  recomputed from the contract's points on all 150 posts.
+
+| Rule | Posts shown | Wanted among them | Wanted posts caught |
+| --- | --- | --- | --- |
+| the shipped points, `bar: 0` | 83 | 48 (58%, ±11) | 48 of 65 |
+| today's type rule (how-to, use case, tool, research, news) | 40 | 27 (68%, ±15) | 27 of 65 |
+
+(±: the 95% interval on the share.)
+
+**It is the 2026-12-04 trade again.** The bar catches far more wanted posts (48
+against 27 of the same 65). The two shares cannot be told apart. The bar's 58% matches
+the out-of-sample 58% in section 3, so the method held on posts it never saw.
+
+**What the bar holds back:** 67 posts, 17 of them wanted (25%, against 58% among those
+it shows).
+- anooj marked all 17 as a real opinion, experience or evidence.
+- **13 of the 17 are Bluesky posts.** Of Bluesky's 71 posts, 20 were wanted; the bar
+  shows 21 of the 71, and 7 of those 21 are wanted.
+  - Each of the 13 carries Bluesky's −1, and 12 of them also carry "under 60 words".
+  - A Bluesky post is at most 300 characters, so like a Dev.to post its length says
+    more about the platform than the author.
+  - Without Bluesky's point, 6 of the 13 would pass, and the bar would show 32
+    Bluesky posts, 13 of them wanted.
+  - This is one pool and one platform. It is the first thing to re-fit, not a change
+    made here.
+- 7 of the 17 are discussions. The bar shows 2 of the 9 discussions anooj wanted.
+
+**By platform:**
+
+| Platform | Posts | Wanted | The bar shows | Wanted among them |
+| --- | --- | --- | --- | --- |
+| Bluesky | 71 | 20 | 21 | 7 |
+| Reddit | 41 | 20 | 27 | 19 |
+| Hacker News | 27 | 17 | 27 | 17 |
+| Dev.to | 11 | 8 | 8 | 5 |
+
+**Wanted, by anooj's type:**
+
+| anooj's type | Wanted |
+| --- | --- |
+| research | 6 of 6 |
+| tool review | 3 of 3 |
+| use case | 10 of 11 |
+| tool or product launch | 19 of 22 |
+| news | 9 of 12 |
+| how-to | 7 of 12 |
+| opinion or discussion | 9 of 41 |
+| question or help request | 2 of 13 |
+| promotion or ad | 0 of 15 |
+| not about using AI | 0 of 11 |
+| spam or junk | 0 of 4 |
+
+**The column that predicts "wanted" best is "a real opinion, experience or
+evidence?":**
+
+| Labelled | Wanted |
+| --- | --- |
+| yes | 62 of 91 (68%) |
+| no | 3 of 59 (5%) |
+| a discussion, yes | 9 of 27 |
+| a discussion, no | 0 of 14 |
+| selling something, yes | 24 of 27 |
+| selling something, no | 1 of 20 |
+
+Selling is not what makes a post unwanted. Selling with nothing behind it is. One
+person gave both labels, so part of this agreement is that person's consistency.
+
+**anooj's idea in code (in-sample patterns, frozen before these labels):**
+- **The detectors:** a first-hand use case, a reasoned view in a discussion, and a
+  sales pitch. Their points (+2, +2, −3) are added to the shipped points.
+- **What they find:**
+  - use cases: 4 of 11;
+  - promotions: 4 of 15, against 10 of 15 in sample, where the patterns were written;
+  - reasoned views: they mark 21 posts, and anooj called 19 of them real opinion,
+    experience or evidence.
+- **Added to the bar,** they show 88 posts, 50 of them wanted, and 4 promotions
+  instead of 6. Two posts either way is within the noise of 150.
+- **As an ORDER within the posts shown,** they bring use cases to the top: 6 in the
+  first 25, against 2 under the shipped points alone. The first 25 hold 20 wanted
+  posts under the idea and 22 under the shipped points. Ordering the same posts by
+  engagement puts 16 wanted posts there, and a random order about 18.
+
+What it decides:
+- The bar's method holds out of sample, with the Bluesky cost above.
+- Whether community trends should read the bar is now a decision for anooj and
+  Parvathi, on these numbers. Until then, the 2026-12-07 note at the top stands.
+
+The detectors and the pool's counts are outside the repository, with the labelled
+posts.
 
 ## The points never leave the code
 
