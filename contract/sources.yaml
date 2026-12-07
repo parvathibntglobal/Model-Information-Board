@@ -1078,13 +1078,45 @@ terms_rulings:
   - id: arxiv-api-terms
     party: platform
     platform_host: arxiv.org
-    reviewed_on: 2026-09-08
+    # First read 2026-09-08 (expired 2026-12-07); re-reviewed 2026-12-07, this
+    # time WITH arXiv's terms read (summary, first paragraph).
+    reviewed_on: 2026-12-07
     reviewed_by: anooj
     basis: public-derived-publication
     review_valid_days: 90
     evidence_valid_days: 90
     fetch_articles: true
     summary: >-
+      RE-REVIEWED 2026-12-07, AND THE TERMS WERE READ (anooj; read by Claude
+      Code at anooj's request, the day this ruling expired). RULING UNCHANGED
+      IN SCOPE, re-dated, and two of the unresolved points below are now
+      answered by arXiv's own documents. READ 2026-12-07 (info.arxiv.org has
+      no robots.txt, HTTP 404; each page HTTP 200): "Terms of Use for arXiv
+      APIs" (info.arxiv.org/help/api/tou.html), the licence page
+      (info.arxiv.org/help/license/index.html) and the API user manual.
+      (1) THE API-VERSUS-ROBOTS QUESTION: the Terms of Use govern "the legacy
+      arXiv API" by name ("By using arXiv APIs, you are agreeing to the terms
+      and conditions outlined on this page"), and every request the user
+      manual documents is export.arxiv.org/api/query. So arXiv's published
+      terms, not its robots.txt, set the conditions for this path: "make no
+      more than one request every three seconds, and limit requests to a
+      single connection at a time", which the adapter already honours.
+      export.arxiv.org/robots.txt is still `Disallow: /` (re-read the same
+      day) and stays recorded as measured, not reinterpreted. (2) ABSTRACTS:
+      the Terms of Use define "descriptive metadata" as "title, abstract,
+      authors, identifiers, and classification terms", free to use under CC0
+      1.0, and the licence page says "A Creative Commons CC0 1.0 Universal
+      Public Domain Dedication will apply to all metadata". So quoting an
+      abstract is not a licence question. The e-prints themselves (PDFs,
+      source) are not ours to store or serve, and `fetch_articles` reaches
+      only the API, never them. (3) MUST NOT, and we do not: serve e-prints,
+      represent the board as endorsed by arXiv, circumvent the rate limit, or
+      use someone else's credentials. Also re-checked: the API still answers
+      the documented Atom feed (one request, no credential). STILL OPEN:
+      arXiv stays in contract/publication.yaml `withheld_from_public`; whether
+      to release it is a publication decision this re-review does not take.
+      Measurement: docs/measurements/terms-recheck-2026-12-07.json.
+
       AMENDED 2026-10-19 (anooj; reviewed through the PR that carries it).
       The basis moves from internal-development-only to
       public-derived-publication (use_basis_undertaking, top of this file):
@@ -1147,7 +1179,9 @@ terms_rulings:
       use_basis: [public-derived-publication]
     recorded_evidence:
       republication_claimed: [false]
-      terms_document_read: [false]
+      # [false] until 2026-12-07, when the API Terms of Use and the licence page
+      # were read (summary, first paragraph).
+      terms_document_read: [true]
       robots_api_host_disallows: [true]   # measured, and recorded as measured
 
   # ── X, via a RapidAPI scraper provider ───────────────────────────────────
@@ -2078,9 +2112,9 @@ sources:
     base_trust: 0.70
     provenance: seed
     # RULED 2026-09-08, INTERNAL DEVELOPMENT ONLY, on the same footing as
-    # `reddit`. See `arxiv-api-terms` above for the condition it rests on and,
-    # more importantly, for what it does NOT clear — no arXiv terms document
-    # has been read.
+    # `reddit`. See `arxiv-api-terms` above for the condition it rests on and
+    # for what it does NOT clear. No arXiv terms document was read until
+    # 2026-12-07; the API Terms of Use and the licence page were read that day.
     #
     # `base_trust` 0.70 IS THE LOWEST OF THE FIVE NEW PLATFORMS AND IT IS A
     # GUESS, like the other five weights in this file — nothing has calibrated
@@ -2092,10 +2126,13 @@ sources:
     # voice half. That is a structural ceiling, not a comment on rigour.
     terms_ruling: arxiv-api-terms
     terms_evidence:
-      checked_on: 2026-09-07
+      # Re-measured 2026-12-07: robots.txt on export.arxiv.org (still
+      # `Disallow: /`), the API (Atom, no credential), and the API Terms of Use
+      # and licence page, read for the first time.
+      checked_on: 2026-12-07
       access_path: api
       republication_claimed: false
-      terms_document_read: false
+      terms_document_read: true
       robots_api_host_disallows: true
     tos_notes: >-
       Ruling arxiv-api-terms, 2026-09-08. Access is the Atom API at
@@ -2112,8 +2149,10 @@ sources:
       publishes request-rate guidance for that same API. THE API-VERSUS-ROBOTS
       QUESTION IS UNRESOLVED and is recorded as such rather than resolved by
       the ruling; there is no precedent to inherit, because api.github.com
-      serves no robots.txt at all. No terms document has been read — arXiv's
-      API Terms of Use and its Licences page are the two to read.
+      serves no robots.txt at all. UPDATED 2026-12-07: arXiv's API Terms of Use
+      and its licence page were read. The Terms of Use govern the legacy API on
+      this host by name and set the rate above, and they put descriptive
+      metadata (title, abstract, authors) under CC0. See the ruling's summary.
 
   - id: x
     platform: x
