@@ -754,6 +754,10 @@ export const newsFeed = (days) => request(`/news${days ? `?days=${days}` : ''}`)
 export const industryAi = () => request('/industry-ai')
 // Its Info view: keywords, queries and settings from contract/industry_ai.yaml. Signed in.
 export const industryAiInfo = () => request('/industry-ai/info')
+// Its Blogs tab: stories written per industry, their states and the posts used (judge/industry_blogs.py stats). Signed in.
+export const industryAiBlogs = () => request('/industry-ai/blogs')
+// The writing standard (industry_blogs/WRITING.md), by section, read from the file. Signed in.
+export const industryAiBlogsWriting = () => request('/industry-ai/blogs/writing')
 export const adminIndustryAi = () => request('/admin/industry-ai')
 // One domain's page: its counts, breakdowns and posts (excerpts), filtered. Signed in.
 export const industryAiDomain = (key, opts = {}) => {

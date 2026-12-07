@@ -447,6 +447,9 @@ def main(argv: list[str] | None = None) -> int:
     requests: dict = {}
     quota: dict = {}
     queries: list[dict] = []
+    #: An adapter's schema-move detectors, where one fired (#717 review, point 1):
+    #: printed with the harvest notes and stored in `iai_run.counts`.
+    adapter_counts: dict = {}
     fresh = []
     if not args.relabel:
         from collect.http import build_client
@@ -468,6 +471,7 @@ def main(argv: list[str] | None = None) -> int:
         for n in got.notes:
             say(f"  {n}")
         requests, quota = got.requests, got.quota
+        adapter_counts = got.adapter_counts
         queries = [q.__dict__ for q in got.queries]
         fresh = list(got.items.values())
         for s in got.queries:
@@ -534,6 +538,8 @@ def main(argv: list[str] | None = None) -> int:
             # rule change applies to old items as well as new ones.
             t_label = time.perf_counter()
             results, counts = evaluate(items, cfg, since=since, is_bot=is_bot)
+            if adapter_counts:
+                counts["adapter_counts"] = adapter_counts
             iai_store.write_labels(conn, results, pipeline_version=cfg.pipeline_version)
             label_s = time.perf_counter() - t_label
             # OVER ROWS WITH THEIR TEXT (#656 review): cleared rows are not loaded,
@@ -598,7 +604,7 @@ def main(argv: list[str] | None = None) -> int:
                 requests=requests,
                 quota=quota,
                 queries=queries,
-                counts={},
+                counts={"adapter_counts": adapter_counts} if adapter_counts else {},
                 detail=(kept + f"{type(e).__name__}: {e}")[:500],
             )
             conn.commit()

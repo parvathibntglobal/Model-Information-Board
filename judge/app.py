@@ -5002,6 +5002,40 @@ def industry_ai_info_page() -> dict:
     return industry_ai_info()
 
 
+@app.get("/industry-ai/blogs")
+def industry_ai_blogs_page() -> dict:
+    """The "AI in industries" Blogs tab (2026-12-04, Parvathi): per industry, the
+    stories written and their states, the formats used and the posts they were
+    written from (judge/industry_blogs.py `stats`). Counts only. Signed-in only (not
+    a public read: judge/gate.py). Declared before `/industry-ai/{key}`, as Info is.
+
+    Kept under the blogs' cache keys, so an Admin decision forgets it like the public
+    pages; a story stored by scripts/industry_blogs.py shows within 10 minutes."""
+    import psycopg
+
+    from judge import industry_blogs
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        try:
+            with _conn() as conn:
+                return {**industry_blogs.stats(conn), "reason": None}
+        except psycopg.errors.UndefinedTable:
+            return {"domains": [], "formats": [], "reason": _NO_STORIES_TABLE}
+
+    return cache.cached((_BLOGS_KEY, "stats"), build)
+
+
+@app.get("/industry-ai/blogs/writing")
+def industry_ai_blogs_writing() -> dict:
+    """The writing standard for the AI in industries stories (industry_blogs/WRITING.md),
+    by section, for the Info view's "Stories written from these posts". Read from the
+    file on every call; no database read. Signed-in only (not a public read: judge/gate.py)."""
+    from judge import industry_blogs
+
+    return industry_blogs.writing_guide()
+
+
 @app.get("/industry-ai/{key}")
 def industry_ai_domain_page(
     key: str,

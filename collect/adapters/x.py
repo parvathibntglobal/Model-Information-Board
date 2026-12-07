@@ -84,9 +84,17 @@ provider is an operational choice and this module should follow it.
 
 THE DOCUMENT UNIT IS THE POST
 -----------------------------
-`x:2047527303824236545`. A reply is a post too, and its thread is carried by
-`conversation_id_str`, so `thread_root_id` resolves without a second request;
-a reply's parent comes from `in_reply_to_status_id_str`.
+`x:2047527303824236545`. A reply is a post too. In the legacy shape its thread
+is carried by `legacy.conversation_id_str`, so `thread_root_id` resolved without
+a second request; a reply's parent comes from `reply_to_results.rest_id` (new
+shape) or `in_reply_to_status_id_str` (legacy).
+
+⚠  SINCE 2026-12-04 THE THREAD ROOT IS NOT KNOWN. The shape the provider moved
+   to that day carries no conversation id on any path we found, so a post read
+   in that shape has `conversation_id = None` and its document
+   `thread_root_external_id = None`: unknown, never guessed from the parent
+   (rule 6). Model-fetch X documents from 4 Dec on therefore carry no thread root
+   (#717 review, point 3). Where a page still carries the legacy field, it is read.
 
 ⚠  THE THREAD ROOT IS OFTEN A POST WE DO NOT HAVE. A conversation id names a
    post that may be outside the search window or from a protected account.
@@ -124,6 +132,19 @@ A silent zero from a moved field, in the exact shape rule 6 is about. So
 `_author_of` reads the new paths first, falls back to `legacy`, and **counts
 the fallbacks** on the run - `run.author_legacy_fallbacks`. A schema move then
 shows up as a number rather than as a corpus of zeros.
+
+THE POST MOVED TOO, ON 2026-12-04. The tweet result's `legacy` came back with
+`lang` and little else; the text and the date moved under `details`
+(`full_text`, `created_at_ms`), the like/reply/repost/quote/bookmark counts
+under `counts`, the media under a top-level `media_entities`, the quoted post
+under `quotedPostResults` / `quoted_tweet_results`, and the replied-to post
+under `reply_to_results`. Read on 135 tweet results of 4 Dec probe pages. That
+day's Industry AI run stored all 3,181 of its X posts with no date, 1,686 with
+no text and none with a like count, and the model fetch stored 99 X documents
+with no date - nothing failed. `_post_of` reads the new paths first and
+`legacy` second, as `_author_of` does, and a post with no date or no text is
+counted on the run (`run.posts_without_date`, `run.posts_without_text`) so the
+next move is a warning, not a quiet day of empty rows.
 
 Three more things that sweep measured and this adapter honours:
 
@@ -464,6 +485,11 @@ class XRun:
     #: code read a field that had moved and recorded every author as 0
     #: followers, silently, for the whole sweep.
     author_legacy_fallbacks: int = 0
+    #: Posts read with no date / no text on any known path. Also schema move
+    #: detectors: on 2026-12-04 the provider moved both and every post of that
+    #: day's run was stored undated, with nothing to say so (module docstring).
+    posts_without_date: int = 0
+    posts_without_text: int = 0
     #: Tweet results the walker found and could not read an id from. Counted so
     #: "few posts" cannot be confused with "the envelope changed".
     unparseable_entries: int = 0
@@ -541,6 +567,47 @@ class XRun:
             # Same treatment as the Reddit adapter.
             "quota_exhausted": self.quota_exhausted,
         }
+
+
+#: The run fields that detect a move of the provider's response shape (2026-12-04).
+SHAPE_FIELDS = ("posts_without_date", "posts_without_text", "author_legacy_fallbacks",
+                "unparseable_entries")
+
+
+def shape_counts(run: XRun) -> dict[str, int]:
+    """The schema-move detectors of one run, by name. Summed across queries by the
+    callers that report them: the Industry AI run (`collect/industry_ai/harvest.py`
+    `_X`) and the model fetch's X stage (`scripts/fetch_model.py`), #717 review."""
+    return {f: int(getattr(run, f)) for f in SHAPE_FIELDS}
+
+
+def shape_warnings(run: XRun | dict[str, int]) -> list[str]:
+    """One warning line per detector that fired, for a run or for summed counts.
+
+    THESE MUST REACH WHAT A REAL RUN RECORDS, NOT ONLY `counts()` (#717 review,
+    point 1): on 2026-12-04 the provider moved where a tweet's date and text sit,
+    and a whole day's posts were stored undated with nothing in any run's notes to
+    say so. The callers above put these lines in their run log and run record."""
+    c = run if isinstance(run, dict) else shape_counts(run)
+    out = []
+    if c["author_legacy_fallbacks"]:
+        out.append(
+            f"⚠ {c['author_legacy_fallbacks']} post(s) had author fields only "
+            "under `legacy`, which is the path that returned zeros for a "
+            "whole sweep — check the response schema"
+        )
+    if c["posts_without_date"] or c["posts_without_text"]:
+        out.append(
+            f"⚠ {c['posts_without_date']} post(s) had no date and "
+            f"{c['posts_without_text']} no text on any path this adapter reads "
+            "— the tweet shape may have moved again (2026-12-04)"
+        )
+    if c["unparseable_entries"]:
+        out.append(
+            f"⚠ {c['unparseable_entries']} entr(ies) matched the tweet shape "
+            "and carried no readable id — the envelope may have changed"
+        )
+    return out
 
 
 class XHarvester:
@@ -964,17 +1031,7 @@ class XHarvester:
             "returned against 573 surviving a literal match, so this is not a "
             "mention count",
         ]
-        if run.author_legacy_fallbacks:
-            notes.append(
-                f"⚠ {run.author_legacy_fallbacks} post(s) had author fields only "
-                "under `legacy`, which is the path that returned zeros for a "
-                "whole sweep — check the response schema"
-            )
-        if run.unparseable_entries:
-            notes.append(
-                f"⚠ {run.unparseable_entries} entr(ies) matched the tweet shape "
-                "and carried no readable id — the envelope may have changed"
-            )
+        notes += shape_warnings(run)
         if run.quota_limit is not None or run.quota_remaining is not None:
             notes.append(
                 f"RapidAPI quota (SHARED WITH REDDIT): remaining="
@@ -1085,10 +1142,36 @@ def _author_of(result: dict[str, Any], run: XRun) -> tuple[str | None, str | Non
     return (str(external_id) if external_id else None), handle
 
 
+_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_COUNT_FIELDS = ("favorite_count", "reply_count", "retweet_count", "quote_count", "bookmark_count")
+
+
+def _legacy_date(ms: Any) -> str | None:
+    """`details.created_at_ms` -> X's legacy timestamp (`Sat May 16 07:41:54 +0000
+    2026`), the one form every reader downstream already parses
+    (`documents._as_timestamp`, the Industry AI rules). English names from a table,
+    never `strftime`'s locale. None for anything that is not a whole number."""
+    if isinstance(ms, bool) or not isinstance(ms, int | str):
+        return None
+    if isinstance(ms, str):
+        if not ms.isdigit():
+            return None
+        ms = int(ms)
+    dt = datetime.fromtimestamp(ms / 1000, tz=UTC)
+    return (f"{_DAYS[dt.weekday()]} {_MONTHS[dt.month - 1]} {dt.day:02d} "
+            f"{dt:%H:%M:%S} +0000 {dt.year}")
+
+
 def _post_of(result: dict[str, Any], run: XRun) -> XPost | None:
-    """One tweet result -> an `XPost`, or None where there is no readable id."""
+    """One tweet result -> an `XPost`, or None where there is no readable id.
+
+    Each field is read from the 2026-12-04 shape first (`details`, `counts`,
+    `reply_to_results`) and from `legacy` second (module docstring)."""
     post_id = result.get("rest_id")
     legacy = result.get("legacy") or {}
+    details = result.get("details") or {}
+    counts = result.get("counts") or {}
     if not post_id:
         post_id = legacy.get("id_str")
     if not post_id:
@@ -1106,37 +1189,40 @@ def _post_of(result: dict[str, Any], run: XRun) -> XPost | None:
         ((result.get("note_tweet") or {}).get("note_tweet_results") or {}).get("result")
         or {}
     )
-    text = note.get("text") or legacy.get("full_text") or legacy.get("text") or ""
+    text = (note.get("text") or details.get("full_text") or legacy.get("full_text")
+            or legacy.get("text") or "")
+    created_at = _legacy_date(details.get("created_at_ms")) or legacy.get("created_at")
+    if not text.strip():
+        run.posts_without_text += 1
+    if not created_at:
+        run.posts_without_date += 1
 
     views = (result.get("views") or {}).get("count")
-    metrics = {
-        "favorite_count": legacy.get("favorite_count"),
-        "reply_count": legacy.get("reply_count"),
-        "retweet_count": legacy.get("retweet_count"),
-        "quote_count": legacy.get("quote_count"),
-        "bookmark_count": legacy.get("bookmark_count"),
-        # Absent on some posts by design; stays None. Stringified by the API,
-        # so it is coerced here and left None where it will not coerce.
-        "view_count": int(views) if isinstance(views, str) and views.isdigit() else views,
-    }
+    # Each count from `counts` where it is there, else `legacy`; absent in both
+    # stays None, never 0 (rule 6).
+    metrics: dict[str, Any] = {
+        k: counts[k] if counts.get(k) is not None else legacy.get(k) for k in _COUNT_FIELDS}
+    # Absent on some posts by design; stays None. Stringified by the API,
+    # so it is coerced here and left None where it will not coerce.
+    metrics["view_count"] = int(views) if isinstance(views, str) and views.isdigit() else views
 
+    replied_to = ((result.get("reply_to_results") or {}).get("rest_id")
+                  or legacy.get("in_reply_to_status_id_str"))
     return XPost(
         post_id=str(post_id),
         text=text,
         author_external_id=author_id,
         author_handle=handle,
-        created_at=legacy.get("created_at"),
-        lang=legacy.get("lang"),
+        created_at=created_at,
+        lang=legacy.get("lang") or details.get("lang"),
+        # Not in the 2026-12-04 shape on any of the 135 results read: None, never
+        # guessed from the post's own id (rule 6).
         conversation_id=(
             str(legacy["conversation_id_str"])
             if legacy.get("conversation_id_str")
             else None
         ),
-        replied_to_id=(
-            str(legacy["in_reply_to_status_id_str"])
-            if legacy.get("in_reply_to_status_id_str")
-            else None
-        ),
+        replied_to_id=str(replied_to) if replied_to else None,
         metrics=metrics,
         author_from_legacy=from_legacy,
         payload=json.dumps(result, sort_keys=True, ensure_ascii=False),

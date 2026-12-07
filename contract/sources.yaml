@@ -186,13 +186,38 @@ terms_rulings:
   - id: blog-class-a-self-hosted
     class: A
     party: publisher
-    reviewed_on: 2026-09-21          # was 2026-08-14; re-read on adding nine feeds
+    # Read 2026-08-14; re-read 2026-09-21 on adding nine feeds (expires 2026-12-20);
+    # re-reviewed 2026-12-07 (summary, first paragraph).
+    reviewed_on: 2026-12-07
     reviewed_by: anooj
     basis: public-derived-publication
     review_valid_days: 90
     evidence_valid_days: 90
     fetch_articles: true
     summary: >-
+      RE-REVIEWED 2026-12-07 (anooj; the facts re-checked by Claude Code at
+      anooj's request, before the 2026-12-20 expiry, with nine feeds' evidence
+      lapsing on 17 and 20 Dec). RULING UNCHANGED, re-dated. What the ruling
+      rests on - a public feed served without login or payment, robots.txt
+      permitting the feed path and the article paths it links - was
+      re-measured for ALL SEVENTEEN feeds under it, not only the nine:
+      robots.txt read and applied by the board's own `RobotsGate`, the feed
+      fetched, and its newest article fetched, every redirect hop asked of
+      robots.txt first. All 17 feeds answered 200 and parsed; all 17 newest
+      articles were allowed and answered 200 to an anonymous request
+      (docs/measurements/terms-recheck-blogs-2026-12.json, and the script
+      beside it). Two robots.txt files differ from the record: eugeneyan.com
+      now has `User-agent: *` / `Allow: /` (was a lone Sitemap line), and
+      jxnl.co's 200 with no rule lines is now recorded as `rules`, the value
+      the gate observes. Neither disallows anything. swyx.io's Digital Garden
+      Terms of Service was re-read the same day and still says "You're
+      welcome to quote, with attribution and a link back here", "I don't waive
+      copyright for commercial purposes" and calls itself "not-legally-binding";
+      its robots.txt still carries `Content-signal: search=yes, ai-input=yes`.
+      STILL AS BEFORE: no other feed's terms document has been read, and
+      paywall_observed / login_required were not re-examined beyond the
+      anonymous 200.
+
       AMENDED 2026-10-19 (anooj; reviewed through the PR that carries it).
       The basis moves from internal-development-only to
       public-derived-publication (use_basis_undertaking, top of this file):
@@ -1176,13 +1201,34 @@ terms_rulings:
   - id: x-via-rapidapi-scraper
     party: platform
     platform_host: x.com
-    reviewed_on: 2026-09-08
+    # First read 2026-09-08 (expires 2026-12-07); re-reviewed 2026-12-07.
+    reviewed_on: 2026-12-07
     reviewed_by: anooj
     basis: public-derived-publication
     review_valid_days: 90
     evidence_valid_days: 90
     fetch_articles: true
     summary: >-
+      RE-REVIEWED 2026-12-07 (anooj; the facts re-checked by Claude Code at
+      anooj's request; the gate has refused X since this source's evidence went
+      stale on 2026-12-06). RULING UNCHANGED, re-dated. What was checked:
+      (1) twitter241.p.rapidapi.com/robots.txt is still `User-agent: *` /
+      `Disallow: /` (HTTP 200, 2 lines), the same reading as September and as
+      reddit34's, and this ruling's precondition is still the access path, not
+      robots; (2) the provider is unchanged - `SCRAPER_PROVIDER` is still
+      `twitter241`, pinned by `scraper_provider` below. The route served 55
+      search pages on 2026-12-04, the last run before the lapse, and that day
+      the provider moved where a tweet's text, date, counts and media sit in
+      its response (read by the fix in #717). It is the same provider and the
+      same party, not a new route. NO X REQUEST WAS MADE FOR THIS RE-REVIEW,
+      because a request under a lapsed ruling is what the gate forbids;
+      (3) publication is unchanged: X is in contract/publication.yaml
+      `withheld_from_public` and `embed_only`, shown only as X's official
+      embed. STILL UNREAD, AS IN SEPTEMBER: X's Developer Agreement and Policy,
+      RapidAPI's terms and the provider's listing terms. The accepted points
+      below (ToS 4, DA IV.B) stay accepted as they were. Not re-done: a legal
+      review. Measurement: docs/measurements/terms-recheck-2026-12-07.json.
+
       AMENDED 2026-10-19 (anooj; reviewed through the PR that carries it).
       The basis moves from internal-development-only to
       public-derived-publication (use_basis_undertaking, top of this file):
@@ -1340,8 +1386,10 @@ terms_rulings:
   - id: devto-api-terms
     party: platform
     platform_host: dev.to
-    reviewed_on: 2026-09-09
-    reviewed_by: parvathi
+    # First ruled 2026-09-09 by parvathi (expires 2026-12-08); re-reviewed
+    # 2026-12-07 by anooj, for parvathi's review through the PR that carries it.
+    reviewed_on: 2026-12-07
+    reviewed_by: anooj
     basis: public-derived-publication
     review_valid_days: 90
     evidence_valid_days: 90
@@ -1357,9 +1405,22 @@ terms_rulings:
     recorded_evidence:
       republication_claimed: [false]
       terms_document_read: [false]
-      robots_checked: [false]
+      # [false] until 2026-12-07: robots.txt was first read that day (summary).
+      robots_checked: [true]
       legal_review_completed: [false]
     summary: |
+      RE-REVIEWED 2026-12-07 (anooj; the facts re-checked by Claude Code at
+      anooj's request, the day before this ruling expires). RULING UNCHANGED,
+      re-dated. What was checked: the adapter still calls the documented JSON
+      API (one request to /api/articles/search: HTTP 200, a JSON list, no
+      credential sent). ROBOTS.TXT WAS READ FOR THE FIRST TIME, so the gap
+      recorded below is closed: dev.to/robots.txt (HTTP 200, 19 lines, 18 rule
+      lines) disallows site paths such as /search?q=, /mod/ and /admin/, and
+      no rule touches /api/; evaluated for our User-Agent, /api/articles/search
+      and /api/articles are allowed. `robots_checked` moves to true. STILL
+      UNREAD, AS IN SEPTEMBER: dev.to's terms and the default article licence.
+      Measurement: docs/measurements/terms-recheck-2026-12-07.json.
+
       AMENDED 2026-10-19 (anooj; reviewed through the PR that carries it).
       The basis moves from internal-development-only to
       public-derived-publication (use_basis_undertaking, top of this file):
@@ -1401,8 +1462,10 @@ terms_rulings:
   - id: hackernews-algolia-terms
     party: platform
     platform_host: news.ycombinator.com
-    reviewed_on: 2026-09-09
-    reviewed_by: parvathi
+    # First ruled 2026-09-09 by parvathi (expires 2026-12-08); re-reviewed
+    # 2026-12-07 by anooj, for parvathi's review through the PR that carries it.
+    reviewed_on: 2026-12-07
+    reviewed_by: anooj
     basis: public-derived-publication
     review_valid_days: 90
     evidence_valid_days: 90
@@ -1421,6 +1484,18 @@ terms_rulings:
       credentials_issued_by_platform: [false]
       legal_review_completed: [false]
     summary: |
+      RE-REVIEWED 2026-12-07 (anooj; the facts re-checked by Claude Code at
+      anooj's request, the day before this ruling expires). RULING UNCHANGED,
+      re-dated. What was checked: the adapter still calls the documented
+      Algolia endpoint (one request to hn.algolia.com/api/v1/search: HTTP 200,
+      JSON with `hits`, no credential sent). robots.txt, read on both hosts:
+      hn.algolia.com serves none (HTTP 404), and news.ycombinator.com's (HTTP
+      200, 14 rule lines, `Crawl-delay: 30`) disallows action paths such as
+      /vote? and /reply? and allows /item. We fetch no news.ycombinator.com
+      page. STILL UNREAD, AS IN SEPTEMBER: Algolia's terms for the free HN
+      index, Y Combinator's, and any statement about comment licensing.
+      Measurement: docs/measurements/terms-recheck-2026-12-07.json.
+
       AMENDED 2026-10-19 (anooj; reviewed through the PR that carries it).
       The basis moves from internal-development-only to
       public-derived-publication (use_basis_undertaking, top of this file):
@@ -2085,7 +2160,10 @@ sources:
     # is a weight nobody will fix.
     terms_ruling: x-via-rapidapi-scraper
     terms_evidence:
-      checked_on: 2026-09-07
+      # Re-measured 2026-12-07: robots.txt on the provider host, unchanged
+      # (`Disallow: /`); provider unchanged. The other fields are facts about
+      # what has NOT happened (no terms read, no legal review), unchanged.
+      checked_on: 2026-12-07
       access_path: rapidapi-reseller
       republication_claimed: false
       terms_document_read: false
@@ -2187,17 +2265,19 @@ sources:
     provenance: seed
     terms_ruling: devto-api-terms
     terms_evidence:
-      checked_on: 2026-09-09
+      # Re-measured 2026-12-07: the search endpoint (HTTP 200, JSON, no
+      # credential) and, for the first time, robots.txt (allows /api/).
+      checked_on: 2026-12-07
       access_path: api
       search_endpoint: "/articles/search"
       republication_claimed: false
       terms_document_read: false
-      robots_checked: false
+      robots_checked: true
       legal_review_completed: false
     tos_notes: >
-      Ruling devto-api-terms, 2026-09-09. Documented public JSON API; site HTML is
-      never fetched. NO terms document has been read and robots.txt has not been
-      checked - both recorded, neither resolved. Articles are user-authored under
+      Ruling devto-api-terms, 2026-09-09, re-reviewed 2026-12-07. Documented public
+      JSON API; site HTML is never fetched. NO terms document has been read.
+      robots.txt was first read 2026-12-07 and allows /api/. Articles are user-authored under
       per-post licences that have not been read. Internal development only; any
       external publication requires re-review first.
 
@@ -2208,7 +2288,10 @@ sources:
     provenance: seed
     terms_ruling: hackernews-algolia-terms
     terms_evidence:
-      checked_on: 2026-09-09
+      # Re-measured 2026-12-07: the Algolia endpoint (HTTP 200, JSON, no
+      # credential); robots.txt on hn.algolia.com (404, none) and on
+      # news.ycombinator.com (/item allowed; we fetch no page there).
+      checked_on: 2026-12-07
       access_path: api
       republication_claimed: false
       terms_document_read: false
@@ -2356,8 +2439,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      # Re-measured 2026-11-13 (robots.txt, the feed, one current article: HTTP 200): unchanged. paywall_observed / login_required carried from 2026-08-14, not re-examined.
-      checked_on: 2026-11-13
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-08-14, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_http: 200
       feed_path_allowed: true
@@ -2419,8 +2502,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      # Re-measured 2026-11-13 (robots.txt, the feed, one current article: HTTP 200): unchanged. paywall_observed / login_required carried from 2026-08-14, not re-examined.
-      checked_on: 2026-11-13
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-08-14, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_http: 200
       feed_path_allowed: true
@@ -2477,9 +2560,9 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      # Re-measured 2026-11-13 (robots.txt, the feed, one current article: HTTP 200): robots.txt now has no rule lines (was rules); nothing is disallowed. paywall_observed / login_required carried from 2026-08-14, not re-examined.
-      checked_on: 2026-11-13
-      robots_status: no-rules
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): robots.txt still answers 200 with no rule lines; recorded as `rules`, the value the gate observes for any 200 (2026-11-13 wrote no-rules). paywall_observed / login_required carried from 2026-08-14, not re-examined.
+      checked_on: 2026-12-07
+      robots_status: rules
       robots_http: 200
       feed_path_allowed: true
       robots_allows_article_path: true
@@ -2538,8 +2621,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      # Re-measured 2026-11-13 (robots.txt, the feed, one current article: HTTP 200): unchanged. paywall_observed / login_required carried from 2026-08-14, not re-examined.
-      checked_on: 2026-11-13
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-08-14, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_http: 200
       feed_path_allowed: true
@@ -2604,8 +2687,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      # Re-measured 2026-11-13 (robots.txt, the feed, one current article: HTTP 200): unchanged. paywall_observed / login_required carried from 2026-08-14, not re-examined.
-      checked_on: 2026-11-13
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-08-14, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_http: 200
       feed_path_allowed: true
@@ -2662,8 +2745,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      # Re-measured 2026-11-13 (robots.txt, the feed, one current article: HTTP 200): unchanged. paywall_observed / login_required carried from 2026-08-14, not re-examined.
-      checked_on: 2026-11-13
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-08-14, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_http: 200
       feed_path_allowed: true
@@ -2729,8 +2812,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      # Re-measured 2026-11-13 (robots.txt, the feed, one current article: HTTP 200): robots.txt now exists (was 404) and allows the feed and article paths. paywall_observed / login_required carried from 2026-08-14, not re-examined.
-      checked_on: 2026-11-13
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-08-14, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_http: 200
       feed_path_allowed: true
@@ -2819,7 +2902,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-09-18
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-09-18, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_group_applies: true
       robots_http: 200
@@ -2904,16 +2988,14 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-09-18
-      #: ⚠ `rules` IS THE OBSERVABLE VALUE AND THE SUBSTANCE IS SILENCE.
-      #:   robots.txt is a single `Sitemap:` line with NO `User-agent` block,
-      #:   so no group applies to us and nothing is stated. The adapter calls
-      #:   any 200 `rules`, so that is what the live precondition will see and
-      #:   that is what is recorded. `robots_group_applies: false` carries the
-      #:   real fact. The 404 CAVEAT's reasoning applies unchanged: where
-      #:   robots is silent the class A reading does all of the work.
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): robots.txt now has a `User-agent: *` group with `Allow: /` (was a single Sitemap line), so robots_group_applies becomes true; still nothing disallowed. paywall_observed / login_required carried from 2026-09-18, not re-examined.
+      checked_on: 2026-12-07
+      #: Until 2026-12-07 robots.txt was a single `Sitemap:` line with no
+      #: group, recorded here as `rules` + `robots_group_applies: false`.
+      #: Since then it has `User-agent: *` / `Allow: /`, plus a group naming
+      #: AI crawlers that also allows `/`; we are allowed either way.
       robots_status: rules
-      robots_group_applies: false
+      robots_group_applies: true
       robots_http: 200
       feed_path_allowed: true
       robots_allows_article_path: true
@@ -2995,7 +3077,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-09-18
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-09-18, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_group_applies: true
       robots_http: 200
@@ -3084,7 +3167,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-09-21
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-09-21, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_group_applies: true
       robots_http: 200
@@ -3170,7 +3254,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-09-21
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-09-21, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_group_applies: true
       robots_http: 200
@@ -3258,7 +3343,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-09-21
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-09-21, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_group_applies: true
       robots_http: 200
@@ -3366,7 +3452,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-09-21
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-09-21, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_group_applies: true
       robots_http: 200
@@ -3457,7 +3544,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-09-21
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-09-21, not re-examined.
+      checked_on: 2026-12-07
       #: `rules` is the observable value; the BODY is a bare `Sitemap:` line
       #: with no `User-agent` group, so nothing is stated that applies to us.
       #: Same shape as eugeneyan.com - see the block comment above this
@@ -3561,7 +3649,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-09-21
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-09-21, not re-examined.
+      checked_on: 2026-12-07
       #: 404. THE SERVER ANSWERED AND THE ANSWER IS THAT THERE ARE NO RULES -
       #: a definite value, not a missing one. Second feed of the eighteen in
       #: this position after engineering.grab.com; see THE 404 CAVEAT.
@@ -4074,12 +4163,13 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-10-26
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-10-26, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_http: 200
       feed_path_allowed: true
-      # Evaluated offline against the robots.txt fetched on 2026-10-26, for
-      # the newest entry's URL, with urllib.robotparser.
+      # Evaluated 2026-12-07 for the newest entry's URL with the board's
+      # RobotsGate (was urllib.robotparser, offline, 2026-10-26).
       robots_allows_article_path: true
       article_http: 200
       paywall_observed: false

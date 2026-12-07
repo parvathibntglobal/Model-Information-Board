@@ -1779,6 +1779,7 @@ th.r,td.r{text-align:right}
 .st-basis{display:flex;gap:10px;align-items:flex-start;margin:0;max-width:80ch;font-size:var(--fs-xs);
   color:var(--text-2);line-height:1.55;padding:10px 14px;border:1px solid var(--border);border-radius:var(--r-sm);
   background:color-mix(in srgb,var(--info) 6%,var(--bg-elev))}
+.st-basis-lead{color:var(--text);font-weight:500}
 .st-i{flex:none;display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;
   background:var(--info);color:var(--bg);font:600 11px/1 var(--font-mono);margin-top:1px}
 .st-grid{--n:2}
@@ -1797,9 +1798,18 @@ th.r,td.r{text-align:right}
 .cs-cell{flex-direction:column;align-items:flex-start;gap:2px}
 .cs-score{font-family:var(--font-mono);font-size:var(--fs-h3);font-weight:600;color:var(--text);line-height:1.1}
 .cs-of{font-size:var(--fs-xs);font-weight:400;color:var(--text-3);margin-left:2px}
-.cs-counts{font-size:var(--fs-xs);color:var(--text-2)}
-.cs-few{font-size:var(--fs-sm);color:var(--text-2)}
-.cs-none{font-size:var(--fs-xs);color:var(--text-3);font-style:italic}
+/* Counts at body-small size. A linked count reads as a link (text colour, visible underline);
+   a zero and "both", which link nowhere, stay in the quieter --text-3. */
+.cs-counts{font-size:var(--fs-sm);color:var(--text-3)}
+.cs-counts .ev-open{color:var(--text);text-decoration-color:color-mix(in srgb,var(--text) 40%,transparent)}
+.cs-counts .ev-open:hover{text-decoration-color:var(--text)}
+.cs-sided{font-size:var(--fs-xs);color:var(--text-2)}
+/* Three states, three forms (rules 4 and 6): a score is a figure; "too few" is a filled, outlined
+   label that still opens its reports; "no reports" is an empty dashed outline. None of them a number. */
+.cs-few{display:inline-block;font-size:var(--fs-sm);font-weight:500;color:var(--text);padding:3px 10px;
+  border:1px solid var(--border-strong);border-radius:var(--r-sm);background:var(--bg-elev)}
+.cs-none{display:inline-block;font-size:var(--fs-sm);color:var(--text-2);padding:3px 10px;
+  border:1px dashed var(--border-strong);border-radius:var(--r-sm)}
 @media (max-width:800px){
   .h2h{grid-template-columns:1fr}
   .h2h-vs + .h2h-card{border-left:0;border-top:1px solid var(--border-soft)}
