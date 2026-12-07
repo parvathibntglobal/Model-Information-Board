@@ -43,7 +43,9 @@ def cfg(raw):
 
 def test_the_contract_retention_loads(cfg):
     assert cfg.retention == {"clear_text_after_days": 30, "dropped": True, "unread": False,
-                             "kept_domains": ("personal",), "delete_dropped": True,
+                             # Merged off (#720 review, point 4): switched on by its
+                             # own commit on an announced day.
+                             "kept_domains": ("personal",), "delete_dropped": False,
                              "keep_dropped_stages": ("dedupe", "unread")}
 
 

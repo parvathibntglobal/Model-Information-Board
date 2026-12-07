@@ -185,7 +185,8 @@ def test_a_post_deleted_again_updates_its_row(stored):
 def test_a_cleared_text_leaves_no_hash(stored):
     stored.execute("UPDATE iai_item SET title = '', body = '' WHERE id = 'reddit:sieve'")
     store.delete_dropped(stored, KEEP)
-    assert _dropped(stored)["reddit:sieve"][3] is None, "a hash of nothing matches every cleared post"
+    # A hash of nothing would match every cleared post (rule 6).
+    assert _dropped(stored)["reddit:sieve"][3] is None
 
 
 def test_a_run_refuses_before_any_request_without_the_table(conn):
