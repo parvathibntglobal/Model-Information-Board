@@ -363,3 +363,96 @@ stored for the 150 pool posts equal the frozen ones on all 150.
   placed post, newest first, and the page says how many (rule 6). A run relabels the
   collection, except posts whose text retention has already cleared.
 - **The default stays newest first.** anooj chooses whether to change it.
+
+## 6. The order check: each domain's first screen, labelled blind (2026-12-07)
+
+Section 5 measured the order on the pool it was designed from. This section measures
+it as a reader meets it: the first 25 posts of each domain's Kept tab, under "most
+useful first" and under newest first.
+
+**The population.**
+- **Where:** the local harvest of 2026-12-06/07, relabelled with iai-16.
+- **Which domains:** the 10 domains that had kept posts in that harvest. It covered
+  one group of domains; the other 10 listed nothing.
+- **How the lists were taken:** from the page's own function
+  (`industry_ai_domain_view`, `scope=kept`).
+- **What was labelled:** 262 distinct posts from the two orders' first 25s. Three
+  domains list fewer than 25 posts (design_creative 14, leaders_founders 19,
+  personal 12), so there both orders hold the same set in a different order.
+- **How:** anooj labelled them blind. The rows were shuffled, with no rank, list,
+  domain or signal shown. Posts labelled in an earlier pool kept their earlier labels.
+- **How posts are counted:** a post listed under two domains is counted once per
+  domain, as each page shows it.
+
+**The first posts of each domain, summed over the 10:**
+
+| First posts of each domain | Wanted, most useful first | Wanted, newest first | Promotions, most useful first | Promotions, newest first |
+| --- | --- | --- | --- | --- |
+| first 5 (50 posts) | 33 (66%) | 18 (36%) | 3 | 10 |
+| first 10 (100 posts) | 56 (56%) | 41 (41%) | 12 | 19 |
+| first 15 (146 posts) | 78 (53%) | 59 (40%) | 20 | 28 |
+| first 25 (220 posts) | 111 (50%) | 100 (45%) | 38 | 40 |
+
+**By domain, wanted in the first 10:**
+- **Higher under "most useful first" in 6 domains:**
+  - media: 8 against 1;
+  - sales_support: 9 against 5;
+  - retail: 7 against 4;
+  - data_analytics: 7 against 5;
+  - leaders_founders: 6 against 4;
+  - design_creative: 2 against 1.
+- **Equal in education:** 6 and 6.
+- **Lower in 3 domains:**
+  - marketing: 3 against 4;
+  - security_it: 6 against 8;
+  - personal: 2 against 3.
+
+**Where the two first-25s hold different posts,** the posts only "most useful first"
+listed were wanted more often:
+- sales_support: 10 of 11, against 4 of 11;
+- education: 10 of 20, against 9 of 20.
+
+**What does the work.** Each domain's whole Kept list, re-ordered by the stored
+signals under each set of points, newest first among equals:
+
+| First posts of each domain | Newest first | The bar's points only | Bar points + `order_points` |
+| --- | --- | --- | --- |
+| first 5 | 18 of 50 | 33 of 50 | 33 of 50 |
+| first 10 | 41 of 100 | 53 of 98 | 56 of 100 |
+| first 15 | 59 of 146 | 77 of 144 | 78 of 146 |
+
+The middle column's denominators are short because 2 of its posts were in neither
+labelled list and carry no label.
+
+Most of the gain over newest first comes from the bar's points. The three order
+signals add 0 in the first 5s and 3 in the first 10s, within what one labeller's
+262 posts can tell apart. They do change the order: 9 of the 10 domains' first 10s
+differ between the two point sets.
+
+**The three patterns, on posts they were not tuned on (all 262):**
+
+| Signal | Posts it marks | Of them, what it looks for | Found, of all |
+| --- | --- | --- | --- |
+| `use_case_story` | 19 | 1 use case | 1 of 7 use cases |
+| `selling_pitch` | 15 | 8 promotions | 8 of 48 promotions |
+| `reasoned_view` | 11 | 8 with real substance | 8 of 138 with real substance |
+
+**The larger finding: 80 of the 262 posts these pages show (31%) were never wanted.**
+- 48 are promotions and 32 are not about AI. anooj wanted none of them.
+- The bar lets them through, and `selling_pitch` finds 8 of the 48 promotions.
+- Use cases are rare in this harvest: 7 of 262. So the signal the idea cares about
+  most has few posts to lift.
+
+**Limits:**
+- one local harvest;
+- 10 of the 20 domains;
+- one labeller.
+
+Most domains list fewer than 35 kept posts, so this measures the order within a short
+list more than which posts reach a first page.
+
+**Files.** The labels and the scripts that read them stay outside the repository,
+because the workbook holds post text:
+- the order check: `export_top25.py` (the export), and `compare_orders.py` and
+  `decompose.py` (the reads), with their outputs beside them;
+- the blind pool: the 2026-12-07 pool's folder.
