@@ -20,14 +20,22 @@
 #                     recount fails is the old answer sent
 #   AND NEVER ACROSS UTC MIDNIGHT: an answer worked out on an earlier UTC day is
 #   recounted while the visitor waits, whatever its times, because some answers
-#   count days from the server's "today" (the launch verdict).
+#   count days from the server's "today" (the launch verdict). One exception:
+#   while that first recount after midnight runs, other visitors get yesterday's
+#   answer, marked stale, rather than all waiting for the same recount.
 #
 # WHAT CLEARS IT: any write through the API that succeeds (a ruling, an approval,
 # a setting) empties the whole cache, except the one public write
 # (/discussions/posts), which stores a post as pending and changes no page. An
 # anonymous caller cannot force a recount: `X-Recount` is ignored here (Admin's
-# Refresh is signed in and never reaches this cache). Writes outside the API (the nightly fetch, a harvest, a CLI command)
-# show once `fresh_seconds` has passed and a visit recounts the page.
+# Refresh is signed in and never reaches this cache). Writes outside the API
+# (the nightly fetch, a harvest, a CLI command) show once `fresh_seconds` has
+# passed and a visit recounts the page.
+#
+# PER PROCESS. The cache lives in one process's memory, and a write clears only
+# the process that handled it. "A change shows on the next public load" holds
+# because the backend runs ONE uvicorn process (serve.py). Run more workers or
+# replicas and the others keep their answers until `fresh_seconds` passes.
 #
 # THE TIMES. The board's data changes when a scheduled job writes: the evidence
 # nightly, News and the feeds a few times a day, the registry every three days.
@@ -42,7 +50,7 @@ enabled: true
 # least recently read go first. An answer larger than `max_body_bytes` is sent
 # and not kept.
 max_entries: 512
-max_total_bytes: 268435456   # 256 MiB
+max_total_bytes: 67108864    # 64 MiB: a starting cap, not measured (#727 review, point 4); raise it once a kept /reports' size is known
 max_body_bytes: 16777216     # 16 MiB
 
 # The times every `keep` entry uses unless it names its own.

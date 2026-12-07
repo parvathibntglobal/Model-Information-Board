@@ -243,8 +243,14 @@ def size() -> tuple[int, int]:
 
 
 def clears_on_write(method: str, path: str, status: int) -> bool:
-    """Whether a finished request should empty the cache (judge/app.py)."""
-    return method in ("POST", "PUT", "PATCH", "DELETE") and status < 400 and path != _PUBLIC_WRITE
+    """Whether a finished request should empty the cache (judge/app.py).
+
+    A 2xx only (#727 review, point 1): the router answers a write to a path with a
+    trailing slash (`POST /discussions/posts/`) with a 307 BEFORE the gate runs, so
+    "anything below 400" let one anonymous request empty every kept answer. No real
+    write here answers 3xx."""
+    return (method in ("POST", "PUT", "PATCH", "DELETE") and 200 <= status < 300
+            and path != _PUBLIC_WRITE)
 
 
 def _keepable(status: int, headers: list[tuple[str, str]], body: bytes, r: Rules) -> bool:

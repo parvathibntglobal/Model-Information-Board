@@ -266,7 +266,9 @@ async def _admin_cache_middleware(request: Request, call_next):
         response = await call_next(request)
     finally:
         admin_cache.RECOUNT.reset(token)
-    if request.method in _WRITES and response.status_code < 400:
+    # A 2xx only (#727 review): a write to a path with a trailing slash is a 307
+    # from the router before the gate runs, and must not empty the cache.
+    if request.method in _WRITES and 200 <= response.status_code < 300:
         admin_cache.clear()
     # The public pages' cache too, except after the one public write
     # (/discussions/posts), which changes no page (judge/page_cache.py).

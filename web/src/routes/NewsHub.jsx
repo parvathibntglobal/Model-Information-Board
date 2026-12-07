@@ -53,7 +53,7 @@ function today() {
 
 /** The masthead's "Updated": the newest headline's date and time, UTC. */
 function updated(iso) {
-  return iso ? `${shortDate(iso)} ${clock(iso)} UTC` : 'no headline in this window'
+  return iso ? `Updated ${shortDate(iso)} ${clock(iso)} UTC` : 'No headline in this window'
 }
 
 const headlinePath = (h) => `/news/${encodeURIComponent(h.slug || h.id)}`
@@ -120,7 +120,7 @@ export default function NewsHub() {
           <span className="nx-date">{today()}</span>
           {data && (
             <span className="nx-mast-meta">
-              Updated {updated(data.latest_at)} · {data.population.headlines} headlines from {data.population.sources_in_window} of {data.population.sources_listed} sources
+              {updated(data.latest_at)} · {data.population.headlines} headlines from {data.population.sources_in_window} of {data.population.sources_listed} sources
               {edition && <> · Edition of {editionDate(edition)}</>}
             </span>
           )}

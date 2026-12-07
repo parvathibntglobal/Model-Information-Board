@@ -302,6 +302,9 @@ def test_clears_on_write_rules():
     assert not page_cache.clears_on_write("POST", "/admin/x", 403)
     assert not page_cache.clears_on_write("GET", "/faq", 200)
     assert not page_cache.clears_on_write("POST", "/discussions/posts", 201)
+    # #727 review: the router's trailing-slash redirect, before the gate runs.
+    assert not page_cache.clears_on_write("POST", "/discussions/posts/", 307)
+    assert not page_cache.clears_on_write("POST", "/admin/board-entries/rule/", 307)
 
 
 def test_the_cache_sits_inside_cors_in_the_real_app():
