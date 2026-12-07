@@ -40,20 +40,20 @@ import '../styles/price-changes.css'
 
 const WINDOWS = [7, 30, 90, 365]
 // Badge tone, text and hover definition; the numbers are the server's (contract).
-const UNPOLLED = (r) => `The poll stopped seeing this model: its last poll is over ${r.unpolled_hours} hours older than the newest poll, so this change can never settle. It may have left OpenRouter's list.`
+const UNPOLLED = (r) => `The poll stopped seeing this model. Its last poll is over ${r.unpolled_hours} hours older than the newest poll, so this change can never settle. It may have left OpenRouter's list.`
 const FLAG = {
   cut: ['pass', () => 'Cut', (r) => `Input or output price fell at least ${r.big_change_pct}%`],
   rise: ['fail', () => 'Rise', (r) => `Input or output price rose at least ${r.big_change_pct}%`],
   free: ['info', () => 'Now free', () => 'Both prices went to 0 from a paid price'],
   wave: ['mute', (c) => `Wave of ${c.wave_size}`,
     (r, c) => `Part of ${c.wave_size} ${c.provider} price changes the same day (UTC). Context only, never news on its own.`],
-  settling: ['warn', () => 'Settling', (r) => `Not yet held ${r.hold_hours} hours without another change: it may still revert`],
+  settling: ['warn', () => 'Settling', (r) => `Not yet held ${r.hold_hours} hours without another change. It may still revert`],
   unpolled: ['warn', () => 'No longer polled', UNPOLLED],
-  bounced: ['mute', () => 'Bounced', (r) => `Back to the previous price within ${r.bounce_days} days: likely a host switch or an ended promotion`],
+  bounced: ['mute', () => 'Bounced', (r) => `Back to the previous price within ${r.bounce_days} days. It was likely a host switch or an ended promotion`],
   // THE SETTLED PRICE (2026-10-29): newsworthy is judged from the price that
   // held settle_days before, not the price just before (judge/price_changes.py).
-  unstable: ['warn', () => 'Unstable', (r) => `${r.unstable_changes} or more changes in ${r.unstable_days} days: the listed price is flipping between hosts or promotions, so no single change is news`],
-  reverted: ['mute', () => 'Did not last', (r) => `A later price within ${r.settle_days} days came back near the settled price: the move did not last`],
+  unstable: ['warn', () => 'Unstable', (r) => `${r.unstable_changes} or more changes in ${r.unstable_days} days. The listed price is flipping between hosts or promotions, so no single change is news`],
+  reverted: ['mute', () => 'Did not last', (r) => `A later price within ${r.settle_days} days came back near the settled price. The move did not last`],
   superseded: ['mute', () => 'Continued later', () => 'A later change moved on from the same settled price; that later change tells the move'],
 }
 
@@ -61,18 +61,18 @@ const FLAG = {
 // in the hints are the server's (contract/price_changes.yaml), never a copy here.
 const NEWS_RULE = (r) => `Held, still polled, and a move of at least ${r.big_change_pct}% from the settled price (what held ${r.settle_days} days before), or now free. Never when the price is unstable, did not last, or continued in a later change`
 const NEWS = [
-  { key: 'news', label: 'All news-worthy', hint: NEWS_RULE },
+  { key: 'news', label: 'All newsworthy', hint: NEWS_RULE },
   { key: 'cut', label: 'Cuts', hint: (r) => `Input or output price down at least ${r.big_change_pct}%` },
   { key: 'rise', label: 'Rises', hint: (r) => `Input or output price up at least ${r.big_change_pct}%` },
   { key: 'free', label: 'Now free', hint: () => 'Both prices went to 0 from a paid price' },
 ]
 // EVERY CHANGE, and the kinds that are never news on their own.
 const PILLS = [
-  { key: 'all', label: 'All changes', hint: () => 'Every price change seen in the window, news-worthy or not' },
-  { key: 'settling', label: 'Settling', hint: (r) => `Not yet held ${r.hold_hours} hours without another change: it may still revert` },
+  { key: 'all', label: 'All changes', hint: () => 'Every price change seen in the window, newsworthy or not' },
+  { key: 'settling', label: 'Settling', hint: (r) => `Not yet held ${r.hold_hours} hours without another change. It may still revert` },
   { key: 'unpolled', label: 'No longer polled', hint: UNPOLLED },
-  { key: 'bounced', label: 'Bounced', hint: (r) => `Back to the previous price within ${r.bounce_days} days: likely a host switch or an ended promotion` },
-  { key: 'unstable', label: 'Unstable', hint: (r) => `${r.unstable_changes} or more changes in ${r.unstable_days} days: the price is flipping, so no single change is news` },
+  { key: 'bounced', label: 'Bounced', hint: (r) => `Back to the previous price within ${r.bounce_days} days. It was likely a host switch or an ended promotion` },
+  { key: 'unstable', label: 'Unstable', hint: (r) => `${r.unstable_changes} or more changes in ${r.unstable_days} days. The price is flipping, so no single change is news` },
   { key: 'reverted', label: 'Did not last', hint: (r) => `Came back near the settled price within ${r.settle_days} days` },
   { key: 'wave', label: 'Provider waves', hint: (r) => `${r.wave_min_models} or more of one provider's models changed the same day (UTC). Context only, never news on its own.` },
 ]
@@ -99,7 +99,7 @@ function NewsMenu({ show, counts, rules, onPick }) {
     <div className="pc-news-wrap" ref={ref}>
       <button type="button" className={`pc-chip pc-news-btn${current ? ' on' : ''}`} aria-haspopup="menu"
               aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {current ? current.label : 'News-worthy'} <span className="pc-chip-n">{counts[current?.key || 'news'] ?? 0}</span> ▾
+        {current ? current.label : 'Newsworthy'} <span className="pc-chip-n">{counts[current?.key || 'news'] ?? 0}</span> ▾
       </button>
       {open && (
         <div className="pc-news-menu" role="menu">
@@ -222,7 +222,7 @@ export default function PriceChanges() {
         </div>
         <p className="dim">
           Every change to a tracked model&apos;s <strong>OpenRouter list price</strong>, as the registry poll saw it,
-          per million tokens. Hover a pill, a menu option, a badge or a figure for its rule.
+          per million tokens.
         </p>
         {/* THE DETAIL, FOLDED (2026-10-29): it was seven lines above the list. */}
         <details className="pc-howto">
@@ -315,14 +315,13 @@ export default function PriceChanges() {
                     </div>
                     <div className="pc-flags">
                       {c.newsworthy && (
-                        <Badge tone="pass" title={`${NEWS_RULE(data.rules)}. Judged from the settled price, not the last step${settledDiffers(c) ? ': see "Since the settled price" below' : ''}. Still unconfirmed.`}>
+                        <Badge tone="pass" title={`${NEWS_RULE(data.rules)}. Judged from the settled price, not the last step${settledDiffers(c) ? '. See "Since the settled price" below' : ''}. Still unconfirmed.`}>
                           Newsworthy
                         </Badge>
                       )}
                       {c.flags.map((f) => FLAG[f] && (
                         <Badge key={f} tone={FLAG[f][0]} title={FLAG[f][2](data.rules, c)}>{FLAG[f][1](c)}</Badge>
                       ))}
-                      <Badge tone="mute" title="Not checked against the provider's own pricing page.">Unconfirmed</Badge>
                     </div>
                   </div>
                   {/* TWO BASES, EACH NAMED (2026-10-29). The step since the last
