@@ -6,8 +6,10 @@ What these pin:
   * the contract's `score:` block is required whole, and a signal the code does not
     compute, a fraction or a missing bar is refused (rules 5, 12);
   * a kept post under the bar is FLAGGED and stays kept and counted (rule 4);
-  * every page that represents the collection leaves the flag out: community trends,
-    the News page's community posts, the Analysis writer's material.
+  * the AI in industries pages list a below-bar post under its own tab, and NO
+    public page is gated by the bar until a fresh labelled pool checks it (anooj,
+    2026-12-07, #719 review): not community trends, the News page's community
+    posts or the Analysis writer's material.
 """
 
 from __future__ import annotations
@@ -197,18 +199,31 @@ def test_a_short_devto_post_is_not_held_back_for_its_stored_length(cfg):
     assert "below_score_bar" in rx.flags
 
 
-# ── every page that represents the collection leaves it out ──────────────────
+# ── no public page reads it yet ──────────────────────────────────────────────
 
 
-def test_every_reader_that_shows_posts_leaves_the_flag_out():
+def test_no_public_page_is_gated_by_the_bar_until_a_fresh_pool_checks_it():
+    """anooj, 2026-12-07 (#719 review point 1): the shipped points were checked only
+    in sample, so the bar gates no public page - community trends, the News page's
+    community posts, the Analysis writer's material - until a fresh pool, labelled
+    before anyone looks at scores, has checked it. The change that records that
+    check flips this test. Until then community trends keeps its type rule, so a
+    `discussion` post stays unshown without the bar."""
     trends = yaml.safe_load((ROOT / "contract/community_trends.yaml").read_text(encoding="utf-8"))
-    assert "below_score_bar" in trends["show"]["hide_flags"]
+    assert "below_score_bar" not in trends["show"]["hide_flags"]
+    assert "discussion" not in trends["show"]["types"]
     news = yaml.safe_load((ROOT / "contract/news_sources.yaml").read_text(encoding="utf-8"))
-    assert "below_score_bar" in _find(news, "exclude_flags")
+    assert "below_score_bar" not in _find(news, "exclude_flags")
 
     from judge.news_reports import _POSTS_SQL
 
-    assert "below_score_bar" in _POSTS_SQL
+    assert "below_score_bar" not in _POSTS_SQL
+
+
+def test_the_industry_ai_pages_list_below_bar_posts_under_their_own_tab():
+    from judge.industry_ai.view import SCOPES
+
+    assert SCOPES == ("kept", "below_bar", "dropped")
 
 
 def _find(node, key):

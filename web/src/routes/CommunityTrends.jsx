@@ -112,10 +112,9 @@ function TermPanel({ termKey, onClose, seriesDays }) {
         : <p className="ct-dim">None of the posts that named it can be shown here; every one of them is still counted above.</p>}
       {notShown > 0 && (
         <p className="ct-note">
-          {notShown.toLocaleString('en-GB')} of the {d.counted.toLocaleString('en-GB')} are counted but not shown: below our
-          show bar, which favours news, research, tools, how-tos and uses, longer posts and posts with figures, and
-          counts against short posts, questions and posts heavy with emoji; a post our filters flag (low engagement,
-          a repeat, product support); or a platform whose posts we don&apos;t show here.
+          {notShown.toLocaleString('en-GB')} of the {d.counted.toLocaleString('en-GB')} are counted but not shown: a question or an
+          opinion rather than a how-to, a use or a tool; a post our filters flag (low engagement, a repeat, product
+          support); or a platform whose posts we don&apos;t show here.
           {heldBack.length > 0 && <> {heldBack.join(' and ')} posts are held back for now: in a hand check, too few of them were worth reading. They still count.</>}
           {measured && <>{' '}In a hand check of {measured.checked} shown posts on {fmtDay(measured.date)}, readers wanted {measured.wanted}, so
           read them as posts that passed our filters, not as the best ones.</>}

@@ -317,8 +317,9 @@ function FilterWords({ info, isWatch }) {
             posts, and counts against short posts, posts that open with a question, posts heavy with emoji, posts
             whose only AI words are generic, and posts from Bluesky, Instagram and GitHub. A Dev.to post is never
             counted as short, because we store only its title and description, not the article. A post below the bar is
-            kept and counted; the posts lists and the public pages leave it out and say how many they left out. No
-            language model takes part.</dd></div>
+            kept and counted, and each industry page lists it under its own tab. The bar is checked so far only on the
+            posts its points were set from, so community trends and the News page do not use it yet. No language model
+            takes part.</dd></div>
           <div><dt>{FLAG_LABEL.support_chatter}</dt><dd>A Reddit post that opens on an AI tool&apos;s account rather
             than its use: usage or rate limits, quota resets, billing and refunds, a ban, an error message, an
             outage. Not flagged when the post also says what someone did with the tool (a workflow, a saving, a

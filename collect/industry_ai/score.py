@@ -4,8 +4,10 @@ A kept post scores points for what code can see in it: its type, its length, whe
 it carries figures, whether it opens with a question, its platform. The points live in
 `contract/industry_ai.yaml` (`score.points`, rule 5) and none has a default here (rule
 12). A post whose points are below `score.bar` carries the flag `below_score_bar`. It
-stays kept and counted (rule 4). The pages that represent the collection leave it out
-and say how many they left out.
+stays kept and counted (rule 4), and the AI in industries pages list it under its own
+tab. NO PUBLIC PAGE IS GATED BY IT YET (anooj, 2026-12-07, #719 review): community
+trends and the News page read the flag only once a fresh labelled pool has checked
+the shipped points, which so far are measured in sample only (below).
 
 THE SCORE IS NEVER STORED AND REACHES NO PAGE (rule 3): it is computed here, compared
 with the bar and discarded. Only the flag is kept, and the pages say in words what the
@@ -14,12 +16,13 @@ bar rewards.
 WHY THESE SIGNALS. Each was measured against anooj's hand labels ("would a reader want
 it?") on the 446 kept posts among 499 labelled in three pools (2026-11-29, 12-01,
 12-04), not against a guess. The
-points are a logistic fit rounded to half log-odds units. The bar's measured effect,
-out of sample (points fitted on the 11-29 and 12-01 pools, checked on the 12-04 pool,
-which drew from the whole collection): it passes 79 of 149 kept posts, of which 46 are
-wanted (58%), catching 46 of the 64 wanted posts. Today's type rule passed 43, of which
-26 were wanted (60%). So the bar shows more wanted posts at about the same share, and
-it is no cleaner. docs/measurements/iai-score-bar-2026-12-04.md.
+points are a logistic fit rounded to half log-odds units, on all 446: so their own
+effect is measured IN SAMPLE only (bar 0: 80 of the 12-04 pool's 149 kept posts pass,
+50 of them wanted). The METHOD was checked out of sample with a different pair, points
+fitted on the 11-29 and 12-01 pools at bar +1, on the 12-04 pool: 79 pass, 46 wanted
+(58%), catching 46 of the 64 wanted posts, against the type rule's 43 and 26 (60%). So
+the method shows more wanted posts at about the same share, and it is no cleaner.
+docs/measurements/iai-score-bar-2026-12-04.md.
 
 No language model takes part (rule 2): every signal below is a pattern or a count.
 """

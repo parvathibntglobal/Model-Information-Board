@@ -3,9 +3,16 @@
 **What was decided.** anooj, 2026-12-04: the Industry AI lane keeps too many
 discussion posts and too few uses, tool reviews, how-tos, news and research. Code
 gives each kept post points, and a post below a bar is left out of what the pages
-show. It is still counted. The bar applies to the AI in industries pages and to
-community trends, and anooj chose the version that catches more wanted posts at
+show. It is still counted. anooj chose the version that catches more wanted posts at
 about the same share wanted.
+
+**Changed 2026-12-07, after Parvathi's #719 review (point 1).** The points that ship
+were fitted on all 446 kept posts, so their own figures in section 3 are in sample.
+What was checked out of sample is a different pair (points from the first two pools,
+bar +1). So the bar now applies to the AI in industries pages only, where a post below
+it is listed under its own tab. Community trends, the News page's community posts and
+the Analysis writer's material do not read it until a fresh pool, labelled before
+anyone looks at scores, has checked these points.
 
 **What this file is.** Counts only. The labelled posts stay outside the repository,
 because they hold post text. The tools that produced these counts read the shared
@@ -183,8 +190,9 @@ domains, the held-back platform), and a reader wanted 12 of them:
 | today's type rule | 10 | 6 |
 | the bar | 17 | 10 |
 
-This is in sample and small. `contract/community_trends.yaml` records it as the
-show rule's latest hand check, and says both of those things.
+This is in sample and small. Since 2026-12-07 community trends does not use the bar
+(#719 review), so `contract/community_trends.yaml` keeps its 2026-12-01 hand check
+(100 checked, 57 wanted) and its type rule.
 
 ## Rule 8: what this measurement can and cannot carry
 
