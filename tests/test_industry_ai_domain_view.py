@@ -163,20 +163,28 @@ def _ids(view):
 def test_the_tabs_never_overlap_and_match_the_card(page):
     from judge.industry_ai.view import industry_ai_view
 
-    kept, below, dropped = (_view(page, scope=s) for s in ("kept", "below_bar", "dropped"))
-    assert kept["scopes"] == {"kept": 3, "below_bar": 1, "dropped": 1}
+    kept, dropped = (_view(page, scope=s) for s in ("kept", "dropped"))
+    assert kept["scopes"] == {"kept": 3, "dropped": 1}
     assert _ids(kept) == {"reddit:t3_k1", "x:k2", "hackernews:c1"}
-    assert _ids(below) == {"x:b1"}
     assert _ids(dropped) == {"reddit:t3_d1"}
-    assert not (_ids(kept) & _ids(dropped) or _ids(kept) & _ids(below)
-                or _ids(below) & _ids(dropped))
-    every = _ids(kept) | _ids(below) | _ids(dropped)
+    assert not _ids(kept) & _ids(dropped)
+    every = _ids(kept) | _ids(dropped)
     assert "bluesky:w1" not in every, "filed by its words: on AI Watch"
+    # BELOW THE BAR: counted, never listed (no tab since 2026-12-07, anooj), and never
+    # silently gone - the payload says how many, for the Kept tab's note (rule 4).
+    assert "x:b1" not in every and kept["below_bar"] == 1
 
     # The card counts every kept post, and says how many of them are below the bar.
     card = {d["key"]: d for d in industry_ai_view(page)["domains"]}[D]
-    assert card["kept"] == kept["scopes"]["kept"] + kept["scopes"]["below_bar"]
+    assert card["kept"] == kept["scopes"]["kept"] + kept["below_bar"]
     assert card["below_bar"] == 1
+
+
+def test_below_the_bar_is_no_longer_a_scope_a_page_can_list(page):
+    from judge.industry_ai.view import BadFilter
+
+    with pytest.raises(BadFilter, match="scope"):
+        _view(page, scope="below_bar")
 
 
 def test_a_post_waiting_for_its_labels_is_never_filtered_out(page):

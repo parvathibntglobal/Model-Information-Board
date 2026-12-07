@@ -10,7 +10,8 @@ about the same share wanted.
 were fitted on all 446 kept posts, so their own figures in section 3 are in sample.
 What was checked out of sample is a different pair (points from the first two pools,
 bar +1). So the bar now applies to the AI in industries pages only, where a post below
-it is listed under its own tab. Community trends, the News page's community posts and
+it is counted and not listed (its own tab was removed on 2026-12-07; the rows stay).
+Community trends, the News page's community posts and
 the Analysis writer's material do not read it until a fresh pool, labelled before
 anyone looks at scores, has checked these points.
 
@@ -197,7 +198,7 @@ This is in sample and small. Since 2026-12-07 community trends does not use the 
 ## Rule 8: what this measurement can and cannot carry
 
 - **The bar decides only what a page shows, never what is counted.** A post under it
-  stays `kept`. Each card counts it, its domain page lists it under its own tab, and
+  stays `kept`. Each card counts it, its domain page says how many it does not list, and
   community trends counts it in the totals. So a wrong call hides a post, and never
   makes an absence look like a finding (rule 4).
 - **The out-of-sample check's population was not chosen by the bar** or by any rule

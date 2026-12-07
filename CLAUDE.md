@@ -371,10 +371,10 @@ These are the rules a helpful refactor will otherwise quietly violate.
       (short posts, questions, heavy emoji), and names no points.
    3. **Its points and bar live in `contract/industry_ai.yaml`** and have no
       default in code.
-   4. **(The change.) A post under the bar is counted everywhere, and the AI in
-      industries pages list it under its own tab** rather than in their kept
-      list. Every count still includes it, so the bar moves a post, never makes
-      an absence (rule 4).
+   4. **(The change.) A post under the bar is counted everywhere and listed
+      nowhere** (anooj, 2026-12-07). It stays stored; every count still
+      includes it, and the AI in industries pages say how many kept posts they
+      do not list, so the bar hides a post, never makes an absence (rule 4).
    5. **No public page is gated by it until its points are checked out of
       sample** (anooj, 2026-12-07, after Parvathi's #719 review). Community
       trends, the News page's community posts and the Analysis writer's

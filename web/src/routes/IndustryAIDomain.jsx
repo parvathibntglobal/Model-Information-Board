@@ -30,12 +30,17 @@ import '../styles/industry-ai.css'
  * can be shared with the team.
  */
 
-const SCOPE_LABEL = { kept: 'Kept', below_bar: 'Below the show bar', dropped: 'Filtered out' }
+const SCOPE_LABEL = { kept: 'Kept', dropped: 'Filtered out' }
 const SCOPE_NOTE = {
-  kept: 'Kept: found by this domain’s own searches, confirmed by its words, and at or above the show bar. With the next tab, the card’s "posts kept".',
-  below_bar: 'Kept and counted, but below the show bar, so left out of the Kept tab and its charts. The bar counts against short posts, posts that open with a question and posts heavy with emoji; Info says what it rewards.',
+  kept: 'Kept: found by this domain’s own searches, confirmed by its words, and at or above the show bar.',
   dropped: 'Found by this domain’s searches and filtered out by the code rules, each with its reason.',
 }
+// KEPT POSTS BELOW THE SHOW BAR (anooj, 2026-12-07): no tab of their own. They stay
+// stored and counted in the card's "posts kept"; the Kept note says how many are not
+// listed here, so their absence is said, never silent (rule 4).
+const belowBarNote = (k) => (k > 0
+  ? ` ${n(k)} more kept ${k === 1 ? 'post is' : 'posts are'} below the show bar: counted in the card’s posts kept, not listed. Info says what the bar rewards.`
+  : '')
 const FILTERS = ['type', 'kind', 'platform', 'stage', 'reason', 'flag', 'group', 'term',
   'ai_term', 'query', 'month', 'q']
 const FILTER_LABEL = {
@@ -192,6 +197,7 @@ export default function IndustryAIDomain() {
           </div>
           <p className="dim iai-note">
             {SCOPE_NOTE[scope]}
+            {scope === 'kept' && belowBarNote(data.below_bar)}
             {data.found != null && ` This domain's searches found ${n(data.found)} posts in all.`}
           </p>
 

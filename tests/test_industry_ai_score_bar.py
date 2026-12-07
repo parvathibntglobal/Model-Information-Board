@@ -6,7 +6,7 @@ What these pin:
   * the contract's `score:` block is required whole, and a signal the code does not
     compute, a fraction or a missing bar is refused (rules 5, 12);
   * a kept post under the bar is FLAGGED and stays kept and counted (rule 4);
-  * the AI in industries pages list a below-bar post under its own tab, and NO
+  * the AI in industries pages count a below-bar post and list it nowhere, and NO
     public page is gated by the bar until a fresh labelled pool checks it (anooj,
     2026-12-07, #719 review): not community trends, the News page's community
     posts or the Analysis writer's material.
@@ -220,10 +220,12 @@ def test_no_public_page_is_gated_by_the_bar_until_a_fresh_pool_checks_it():
     assert "below_score_bar" not in _POSTS_SQL
 
 
-def test_the_industry_ai_pages_list_below_bar_posts_under_their_own_tab():
+def test_the_industry_ai_pages_count_below_bar_posts_and_list_them_nowhere():
+    """anooj, 2026-12-07: no tab for posts below the bar. They stay stored and counted
+    (the domain payload's `below_bar`, the card's posts kept); no page lists them."""
     from judge.industry_ai.view import SCOPES
 
-    assert SCOPES == ("kept", "below_bar", "dropped")
+    assert SCOPES == ("kept", "dropped")
 
 
 def _find(node, key):

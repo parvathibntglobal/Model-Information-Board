@@ -4,9 +4,10 @@ A kept post scores points for what code can see in it: its type, its length, whe
 it carries figures, whether it opens with a question, its platform. The points live in
 `contract/industry_ai.yaml` (`score.points`, rule 5) and none has a default here (rule
 12). A post whose points are below `score.bar` carries the flag `below_score_bar`. It
-stays kept and counted (rule 4), and the AI in industries pages list it under its own
-tab. NO PUBLIC PAGE IS GATED BY IT YET (anooj, 2026-12-07, #719 review): community
-trends and the News page read the flag only once a fresh labelled pool has checked
+stays kept and counted (rule 4); the AI in industries pages do not list it, and say how
+many they leave out (no tab of its own since 2026-12-07, anooj). NO PUBLIC PAGE IS
+GATED BY IT YET (anooj, 2026-12-07, #719 review): community trends and the News page
+read the flag only once a fresh labelled pool has checked
 the shipped points, which so far are measured in sample only (below).
 
 THE SCORE IS NEVER STORED AND REACHES NO PAGE (rule 3): it is computed here, compared

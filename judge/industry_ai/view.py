@@ -567,9 +567,11 @@ def industry_ai_admin(conn) -> dict[str, Any]:
 EXCERPT_CHARS = 600
 PAGE_MAX = 100
 #: Two tabs since 2026-11-25: the watch lists' posts filed here by their words
-#: (`from_watch`) moved to /ai-watch with the rest of the observer's posts. Three
-#: since iai-15: kept posts below the show bar have their own tab (`_scope_where`).
-SCOPES = ("kept", "below_bar", "dropped")
+#: (`from_watch`) moved to /ai-watch with the rest of the observer's posts. Since
+#: iai-15 `kept` lists the kept posts at or above the show bar; those below it are
+#: counted (`below_bar` in the payload) and not listed - their tab was removed on
+#: 2026-12-07 (anooj). `_scope_where` still knows "below_bar", for that count only.
+SCOPES = ("kept", "dropped")
 SORTS = ("newest", "oldest", "engaged", "first_seen")
 #: AI Watch's lists add `in_turn` and open on it (2026-11-27, the AI Watch review,
 #: item 8): sources take turns, so a busy community cannot fill the first screens.
@@ -884,6 +886,13 @@ def industry_ai_domain_view(
                 0
             ]
         )
+    # KEPT POSTS BELOW THE SHOW BAR: counted, never listed (anooj, 2026-12-07: no tab
+    # for them). The rows stay stored and counted on the cards; the Kept tab's note
+    # says how many are not listed (rule 4). Read by IndustryAIDomain.jsx.
+    bw, bp = _scope_where(key, "below_bar")
+    below_bar = int(
+        conn.execute(f"SELECT count(*) FROM iai_item WHERE {bw}", {**bp, "d": key}).fetchone()[0]
+    )
     found = None
     if key in domains:
         found = int(
@@ -907,6 +916,7 @@ def industry_ai_domain_view(
         "domain_terms": list(d.get("domain_terms") or []),
         "found": found,
         "scopes": sizes,
+        "below_bar": below_bar,
         "matching": int(head[0]),
         "authors": int(head[1]),
         "undated": int(head[2]),
