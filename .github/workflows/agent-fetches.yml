@@ -13,7 +13,7 @@
 # starts the model fetch - a second pass if the models already ran that day
 # (contract/nightly_guard.yaml). A start with `slot` empty is a test: it starts
 # nothing and holds nothing off.
-# Its own concurrency group.
+# Concurrency: the shared `arxiv-requests` group (see the block below).
 #
 # HOW LONG (2026-11-13). Test B (local database, 2026-11-09) took 6 to 21 minutes
 # per agent on a first fetch; on the hosted runner the first nights took 26 to 67
@@ -65,8 +65,17 @@ permissions:
   issues: write
   actions: read      # the nightly guard lists this workflow's runs
 
+# ONE GROUP FOR EVERY WORKFLOW THAT ASKS arXiv (topic-harvest, scheduled-fetches,
+# agent-fetches; anooj 2026-12-07). arXiv's API terms set "no more than one request
+# every three seconds ... a single connection at a time" for "all of the machines
+# under your control as a whole", and the adapter's limiter is per process, so two of
+# these running at once would break it (contract/sources.yaml `arxiv-api-terms`).
+# One runs at a time; the next waits. WHAT IT COSTS: GitHub keeps one PENDING run per
+# group, and a newly queued run replaces it. So if a topic harvest is waiting behind a
+# fetch and another run queues (e.g. a nightly agent fetch's finish starting the model
+# fetch), the waiting topic harvest is cancelled and runs the next day.
 concurrency:
-  group: agent-fetches
+  group: arxiv-requests
   cancel-in-progress: false
 
 jobs:

@@ -296,3 +296,21 @@ def test_the_source_row_repeats_the_condition_where_an_operator_will_read_it(sou
     notes = _row(source_id)["tos_notes"]
     assert "internal development and testing only" in notes
     assert "HOLDS ONLY WHILE NOTHING IS PUBLISHED EXTERNALLY" in notes
+
+
+def test_every_workflow_that_asks_arxiv_shares_one_concurrency_group():
+    """#721 review point 3 (anooj, 2026-12-07): arXiv's limits "apply to all of the
+    machines under your control as a whole", and the adapter's limiter is per process.
+    So the workflows whose scripts ask arXiv run one at a time: harvest_topics.py
+    (`harvest_arxiv`) and run_scheduled_fetches.py, which runs fetch_model.py (E2A)."""
+    import yaml
+
+    from collect.config import REPO_ROOT
+
+    asking = {}
+    for wf in sorted((REPO_ROOT / ".github" / "workflows").glob("*.yml")):
+        text = wf.read_text(encoding="utf-8")
+        if "harvest_topics.py" in text or "run_scheduled_fetches" in text:
+            asking[wf.name] = yaml.safe_load(text)["concurrency"]["group"]
+    assert set(asking) == {"topic-harvest.yml", "scheduled-fetches.yml", "agent-fetches.yml"}
+    assert set(asking.values()) == {"arxiv-requests"}, asking

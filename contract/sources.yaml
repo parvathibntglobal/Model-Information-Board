@@ -1105,9 +1105,14 @@ terms_rulings:
       say the limits "apply to all of the machines under your control as a
       whole", and two scheduled workflows ask arXiv: `topic-harvest.yml`
       (`harvest_topics.py`) and `scheduled-fetches.yml` (`fetch_model.py`, stage
-      E2A), in different concurrency groups, so they can overlap. HOW THE
-      LIMIT IS HELD ACROSS THEM is decided in the PR carrying this re-review,
-      not claimed here. arXiv HAS REFUSED US ONCE, AND THE TERMS SAY IT MAY:
+      E2A), and so does the hand-started `agent-fetches.yml`. Until 2026-12-07
+      they were in different concurrency groups and could overlap. SINCE THEN
+      ALL THREE SHARE ONE GROUP, `arxiv-requests` (anooj), so one runs at a
+      time and the per-process limiter is the only one asking; a test pins
+      that every workflow running those scripts is in it. Its cost, said in
+      each workflow: GitHub keeps one pending run per group, so a waiting
+      topic harvest can be replaced by a later-queued fetch and run the next
+      day. arXiv HAS REFUSED US ONCE, AND THE TERMS SAY IT MAY:
       they say arXiv "may further limit or block your access". From 2026-12-01
       22:11Z to 2026-12-02 03:04Z every nightly E2A request answered HTTP 403
       (22 of 22 stages; read from `fetch_log` by parvathi, #505, 2026-12-02),
