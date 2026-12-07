@@ -218,3 +218,46 @@ def test_a_reharvested_post_does_not_bring_its_text_back(stored, cfg):
     stored.commit()
     title, body, cleared, *_ = _row(stored, "spam_old")
     assert (title, body) == ("", "") and cleared == NOW
+
+
+# ── a row stored from a shape the adapter could not read (X, 2026-12-04) ─────
+
+
+def _undated(conn, iid):
+    """The 2026-12-04 row: stored with no date, no text and a media kind read wrong."""
+    conn.execute("UPDATE iai_item SET created_at = NULL, title = '', body = '', "
+                 "media_kind = 'none' WHERE id = %s", (f"reddit:{iid}",))
+    conn.commit()
+
+
+def test_an_undated_empty_row_is_refilled_when_the_post_is_seen_readable(stored):
+    from collect.industry_ai import store
+
+    _undated(stored, "spam_young")
+    again = _item("spam_young", body="Read again, whole.")
+    again.media_kind = "video"
+    store.upsert_items(stored, [again], run_id="iai-ret")
+    stored.commit()
+    title, body, cleared, *_ = _row(stored, "spam_young")
+    assert (title, body, cleared) == ("title spam_young", "Read again, whole.", None)
+    assert stored.execute("SELECT created_at, media_kind FROM iai_item WHERE id = %s",
+                          ("reddit:spam_young",)).fetchone() == (OLD, "video")
+
+
+def test_a_dated_row_keeps_what_it_stored(stored):
+    from collect.industry_ai import store
+
+    store.upsert_items(stored, [_item("spam_young", body="Edited later.")], run_id="iai-ret")
+    stored.commit()
+    assert _row(stored, "spam_young")[1] != "Edited later."
+
+
+def test_a_cleared_undated_row_is_not_refilled(stored, cfg):
+    from collect.industry_ai import store
+
+    store.clear_text(stored, cfg.retention, now=NOW)
+    stored.execute("UPDATE iai_item SET created_at = NULL WHERE id = 'reddit:spam_old'")
+    store.upsert_items(stored, [_item("spam_old")], run_id="iai-ret")
+    stored.commit()
+    title, body, cleared, *_ = _row(stored, "spam_old")
+    assert (title, body) == ("", "") and cleared == NOW

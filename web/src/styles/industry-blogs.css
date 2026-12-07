@@ -76,7 +76,6 @@
 
 /* ── small parts ── */
 .ib-kind { display: inline-flex; align-items: center; font: 600 12.5px/1 var(--ib-text); color: var(--ib-acc-text); background: var(--ib-good-bg); padding: 5px 9px; border-radius: 6px; }
-.ib-chip { font: 600 12px/1 var(--ib-text); color: var(--ib-ink2); background: var(--ib-sand2); padding: 5px 8px; border-radius: 6px; }
 .ib-meta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--ib-ink3); margin: 0; }
 .ib-btn { display: inline-block; font: 600 15px/1 var(--ib-text); background: var(--ib-acc); color: var(--ib-on-acc) !important; padding: 13px 22px; border-radius: 9px; text-decoration: none; transition: transform .25s var(--ib-ease); }
 .ib-btn:hover { transform: translateY(-2px); }
@@ -138,7 +137,6 @@
 .ib .ib-band .ib-card-title a { color: #FFFFFF; }
 .ib-band .ib-card-dek, .ib-band .ib-meta, .ib-band .ib-card-hook { color: var(--ib-panel-ink2); }
 .ib-band .ib-kind { color: #A9D5B9; background: rgba(169, 213, 185, .12); }
-.ib-band .ib-chip { background: rgba(233, 238, 232, .12); color: var(--ib-panel-ink); }
 
 .ib-note { margin: 30px 0 0; font-size: 14px; line-height: 1.6; color: var(--ib-ink2); background: var(--ib-card); border: 1px solid var(--ib-line); border-radius: 14px; padding: 16px 18px; }
 .ib-note b { color: var(--ib-ink); }

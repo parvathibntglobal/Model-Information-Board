@@ -29,13 +29,20 @@ import pytest
 from collect.registry.assertions import TermsNotReviewedError, assert_terms_reviewed
 from collect.registry.sources import load_sources
 
-RULED_ON = date(2026, 9, 8)
+#: Each ruling's latest reading. Both were first read 2026-09-08; X's was
+#: re-reviewed 2026-12-07 (contract/sources.yaml, its summary's first paragraph).
+RULED_ON = {"arxiv-api-terms": date(2026, 9, 8), "x-via-rapidapi-scraper": date(2026, 12, 7)}
 
 #: The day the robots measurement was taken, which is the EVIDENCE date and is
 #: deliberately not the ruling date - one is a measurement, the other a reading.
 MEASURED_ON = date(2026, 9, 7)
 
 PLATFORMS = {"arxiv": "arxiv-api-terms", "x": "x-via-rapidapi-scraper"}
+
+
+def _today(source_id: str) -> date:
+    """A day on which this source's ruling and evidence are both in date."""
+    return RULED_ON[PLATFORMS[source_id]]
 
 
 def _contract():
@@ -84,8 +91,8 @@ def test_a_person_read_it_and_is_named(ruling_id):
 @pytest.mark.parametrize("ruling_id", sorted(PLATFORMS.values()))
 def test_it_is_dated_and_expires(ruling_id):
     ruling = _contract().rulings[ruling_id]
-    assert ruling.reviewed_on == RULED_ON
-    assert ruling.expires_on() == RULED_ON + timedelta(days=90)
+    assert ruling.reviewed_on == RULED_ON[ruling_id]
+    assert ruling.expires_on() == RULED_ON[ruling_id] + timedelta(days=90)
 
 
 # ── the basis, and the fuse ──────────────────────────────────────────────
@@ -111,7 +118,7 @@ def test_a_healthy_internal_run_passes(source_id, ruling_id):
         [_row(source_id)],
         rulings=_contract().rulings,
         observations={source_id: _observations(source_id)},
-        today=RULED_ON,
+        today=_today(source_id),
     )
 
 
@@ -124,7 +131,7 @@ def test_production_refuses_the_source(source_id):
             [_row(source_id)],
             rulings=_contract().rulings,
             observations={source_id: observations},
-            today=RULED_ON,
+            today=_today(source_id),
         )
 
 
@@ -142,7 +149,7 @@ def test_an_unobserved_basis_refuses_rather_than_passing(source_id):
             [_row(source_id)],
             rulings=_contract().rulings,
             observations={source_id: observations},
-            today=RULED_ON,
+            today=_today(source_id),
         )
 
 
@@ -228,7 +235,7 @@ def test_a_swapped_provider_refuses():
             [_row("x")],
             rulings=_contract().rulings,
             observations={"x": observations},
-            today=RULED_ON,
+            today=_today("x"),
         )
 
 

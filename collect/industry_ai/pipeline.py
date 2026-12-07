@@ -43,6 +43,7 @@ from collect.industry_ai.rules import (
     sieve,
     too_little_to_read,
 )
+from collect.industry_ai.score import below_bar, signals_of
 
 
 @dataclass
@@ -252,6 +253,7 @@ def evaluate(
             cross_post_hours=int(cfg.watch["cross_post_hours"]))  # stage 4
 
     weak_ai = set(cfg.run["weak_ai_terms"])
+    generic_ai = {t.lower() for t in cfg.run["generic_ai_terms"]}
     long_post = int(cfg.run["long_post_words"])
     for it in passed:  # stages 5-6
         r = results[it.id]
@@ -279,6 +281,24 @@ def evaluate(
         if (r.ai_terms and set(r.ai_terms) <= weak_ai
                 and len(match_text(it.text, cfg).split()) >= long_post):
             r.flags = sorted(set(r.flags) | {"weak_ai_long_post"})
+        # ONLY GENERIC AI WORDS, AND NO INDUSTRY NEAR THEM (iai-14, anooj 2026-12-04):
+        # every AI term the post names is in `run.generic_ai_terms` ("AI", "machine
+        # learning", "chatbot"...), and it files under no industry or names that
+        # industry far from any AI term. A FLAG, NEVER A DROP (rule 8). Measured on
+        # anooj's 2026-12-04 labelling pool: of 149 kept posts it flagged 24, and a
+        # reader wanted 8 of those 24 against 56 of the 125 it did not flag - too
+        # weak to drop on. docs/measurements/iai-collection-pool-2026-12-04.md.
+        if (r.ai_terms and {t.lower() for t in r.ai_terms} <= generic_ai
+                and (not r.domains or "ai_far_from_industry" in r.flags)):
+            r.flags = sorted(set(r.flags) | {"generic_ai_only"})
+        # THE SHOW BAR (iai-15, anooj 2026-12-04): below `score.bar`, the post stays
+        # kept and counted and the pages that represent the collection leave it out.
+        # The points are never stored (collect/industry_ai/score.py, rule 3).
+        sig = signals_of(it.text, platform=it.platform, content_type=r.content_type,
+                         flags=r.flags, media_kind=it.media_kind,
+                         words_under_60_skip=cfg.score["words_under_60_skip"])
+        if below_bar(sig, cfg.score):
+            r.flags = sorted(set(r.flags) | {"below_score_bar"})
 
     # HEAVY POSTERS (iai-7, the 2026-11-26 kept-post review): every kept post of an
     # account with at least `run.heavy_poster_min_posts` kept posts here. A flag, never

@@ -305,6 +305,21 @@ function FilterWords({ info, isWatch }) {
             <span className="tnum">{run.long_post_words ?? '–'}</span> words whose only AI word is{' '}
             {(run.weak_ai_terms || []).map((t) => `“${t}”`).join(' or ') || '–'}: in a long thread that is often a
             passing mention.</dd></div>
+          <div><dt>{FLAG_LABEL.generic_ai_only}</dt><dd>Every AI word the post names is a generic one (
+            <span className="tnum">{(run.generic_ai_terms || []).length}</span> words, such as{' '}
+            {(run.generic_ai_terms || []).slice(0, 4).map((t) => `“${t}”`).join(', ') || '–'}), and it names no
+            industry near them. A generic word says AI is mentioned, not that anyone used it. In a hand check of
+            149 kept posts on 4 Dec 2026 readers wanted a third of the flagged ones, against close to half of the
+            rest: too weak to drop on, so the post is counted and flagged.</dd></div>
+          <div><dt>{FLAG_LABEL.below_score_bar}</dt><dd>The post scored below the show bar. The bar gives each kept
+            post points for what code can see in it, set from 446 kept posts a person labelled by hand: it rewards news,
+            research, tools, how-tos and use cases, long posts, posts that carry figures, link posts and Hacker News
+            posts, and counts against short posts, posts that open with a question, posts heavy with emoji, posts
+            whose only AI words are generic, and posts from Bluesky, Instagram and GitHub. A Dev.to post is never
+            counted as short, because we store only its title and description, not the article. A post below the bar is
+            kept and counted; each industry page says how many such posts it does not list. The bar is checked so far only on the
+            posts its points were set from, so community trends and the News page do not use it yet. No language model
+            takes part.</dd></div>
           <div><dt>{FLAG_LABEL.support_chatter}</dt><dd>A Reddit post that opens on an AI tool&apos;s account rather
             than its use: usage or rate limits, quota resets, billing and refunds, a ban, an error message, an
             outage. Not flagged when the post also says what someone did with the tool (a workflow, a saving, a
@@ -454,7 +469,8 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
             dropped, and counted by reason on the counts view.</li>
           <li><b>Label</b>: the industry or industries its keywords confirm, and a content type (
             {info.types.map((t) => TYPE_LABEL[t] || t).join(', ')}).</li>
-          <li><b>Store</b>: this summary shows counts only. An industry&apos;s own page lists its posts, each
+          <li><b>Store</b>: the counts tabs show counts only (the Blogs tab also links each story&apos;s posts;
+            see &quot;Writing blogs&quot; above). An industry&apos;s own page lists its posts, each
             with its text up to its first <span className="tnum">{info.excerpt_chars ?? '–'}</span> characters (most
             posts are shorter, so are shown whole) and a link to the original.</li>
         </ol>

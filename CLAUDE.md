@@ -357,6 +357,43 @@ These are the rules a helpful refactor will otherwise quietly violate.
    `board_entries.py` will find a score there and, reading only the first
    paragraph, report it as a violation - correctly.
 
+   **A second unshown score, PROPOSED 2026-12-04 (anooj; for Parvathi's review,
+   not in force until the PR adding it merges): the Industry AI show bar.** It
+   does not ORDER a list. It decides which kept posts a page SHOWS, so it is not
+   the first exception, and that exception's conditions are kept with one
+   change:
+
+   1. **The score is in no payload field and no column.**
+      `collect/industry_ai/score.py` adds a post's points, compares the sum with
+      `score.bar` and discards it. Only the flag `below_score_bar` is stored.
+   2. **The page says in words what the bar rewards** (news, research, tools,
+      how-tos, uses, longer posts, figures) and what counts against a post
+      (short posts, questions, heavy emoji), and names no points.
+   3. **Its points and bar live in `contract/industry_ai.yaml`** and have no
+      default in code.
+   4. **(The change.) A post under the bar is counted everywhere and listed
+      nowhere** (anooj, 2026-12-07). It stays stored; every count still
+      includes it, and the AI in industries pages say how many kept posts they
+      do not list, so the bar hides a post, never makes an absence (rule 4).
+   5. **No public page is gated by it until its points are checked out of
+      sample** (anooj, 2026-12-07, after Parvathi's #719 review). Community
+      trends, the News page's community posts and the Analysis writer's
+      material do not read the flag until a fresh pool, labelled before anyone
+      looks at scores, has checked the shipped points. The change that records
+      that check is what adds them.
+
+   It is a weight in rule 8's sense: it hides, it never drops. **The shipped
+   points are measured IN SAMPLE only:** fitted on 446 kept posts that anooj
+   labelled, they pass 80 of one stratified pool's 149, 50 of them wanted, and
+   that pool was among the 446. What was checked out of sample is a different
+   pair, points fitted on the other two pools at bar +1: 79 shown, 46 wanted,
+   about the same share as the type rule with more wanted posts shown. That is
+   evidence for the method, not for these points
+   (`docs/measurements/iai-score-bar-2026-12-04.md`). Condition 4 of the first
+   exception (order only within a stated group) does not carry over: the bar
+   reads type as one of its signals and decides what is shown, which is why
+   this is proposed for Parvathi's ruling rather than taken.
+
    **The second exception: ONE visible score, the category score on Compare.**
    Asked for by anooj on 2026-10-19: a comparison that listed every job,
    capability and metric with its counts was too long to compare on, and a

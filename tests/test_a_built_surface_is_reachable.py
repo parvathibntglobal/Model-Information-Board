@@ -101,6 +101,11 @@ NOT_ADMIN_PANELS = {
     # The AI in industries Info view (2026-11-24, #668): mounted by
     # routes/IndustryAI.jsx at ?view=info, a signed-in page, not an admin panel.
     "IndustryAIInfo",
+    # The AI in industries Blogs tab and the Info view's "Writing blogs" part
+    # (2026-12-07, #723): mounted by routes/IndustryAI.jsx at ?tab=blogs and
+    # ?view=info&about=blogs, a signed-in page, not an admin panel.
+    "IndustryAIBlogs",
+    "IndustryAIBlogsInfo",
     # Top-right links to a page's public page and Admin section (2026-11-25,
     # #668): mounted by seven signed-in pages (Benchmarks, Updates, News, Price
     # changelog, AI in industries, Models, Board), not an admin panel.

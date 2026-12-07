@@ -30,7 +30,11 @@ def test_the_rules_version_is_bumped_for_the_type_change(cfg):
     from collect.industry_ai.config import CONTRACT
 
     raw = yaml.safe_load(CONTRACT.read_text(encoding="utf-8"))
-    assert raw["pipeline_version"] == "iai-13" and "iai-13" in raw["versions"]
+    # iai-13 is the type change's bump; a later rules change moves the current
+    # version on (iai-14, 2026-12-04) and must not erase iai-13's record.
+    assert "iai-13" in raw["versions"]
+    assert int(raw["pipeline_version"].removeprefix("iai-")) >= 13
+    assert raw["pipeline_version"] in raw["versions"]
 
 
 # ── how-to ───────────────────────────────────────────────────────────────────
