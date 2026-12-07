@@ -75,10 +75,12 @@ def _label(
     content_type="discussion",
     terms=("ad copy",),
     ai=("ChatGPT",),
+    signals=None,
 ):
     conn.execute(
         "UPDATE iai_item SET verdict = %s, drop_stage = %s, drop_reason = %s, domains = %s, "
-        "flags = %s, content_type = %s, matched_terms = %s, ai_terms = %s WHERE id = %s",
+        "flags = %s, content_type = %s, matched_terms = %s, ai_terms = %s, "
+        "score_signals = %s WHERE id = %s",
         (
             verdict,
             stage,
@@ -88,6 +90,7 @@ def _label(
             content_type,
             json.dumps({D: {"terms": list(terms), "groups": {}}}),
             list(ai),
+            None if signals is None else list(signals),
             iid,
         ),
     )
@@ -235,3 +238,80 @@ def test_an_unknown_domain_or_a_bad_tab_is_refused(page):
         _view(page, scope="from_watch")
     with pytest.raises(DomainNotFound):
         industry_ai_domain_view(page, "general")  # General AI is on AI Watch (2026-11-25)
+
+
+# ── MOST USEFUL FIRST (anooj, 2026-12-07) ────────────────────────────────────────
+
+
+@pytest.fixture
+def useful(page):
+    """`page` plus a newest post that only sells and an older first-hand use case, with
+    the signals the pipeline would have recorded (iai-16). The cleared Hacker News post
+    keeps NULL: labelled before iai-16, so it cannot be placed."""
+    from collect.industry_ai import store
+
+    store.upsert_items(
+        page,
+        [
+            _item("x:p9", body="Comment AI and I'll send you the full ad copy workflow.", days=0),
+            _item("reddit:t3_u9", title="",
+                  body="I used Claude to reconcile our supplier invoices before month-end close.",
+                  days=5),
+        ],
+        run_id="iai-dv",
+    )
+    # Under the contract: k1 = +1 +2, u9 = -1 +2, k2 = +1 -1, p9 = -1 -3.
+    _label(page, "reddit:t3_k1", signals=["words_200_plus", "use_case_story"])
+    _label(page, "reddit:t3_u9", signals=["words_under_60", "use_case_story"])
+    _label(page, "x:k2", content_type="how_to", signals=["type_how_to", "words_under_60"])
+    _label(page, "x:p9", signals=["words_under_60", "selling_pitch"])
+    page.commit()
+    return page
+
+
+def test_most_useful_first_orders_the_kept_tab_and_hides_nothing(useful):
+    """The contract's points over each post's recorded signals: the long first-hand post
+    first, then the short use case, then the plain how-to, then the pitch; the post
+    with no signals recorded cannot be placed and comes last (rule 6), and the payload
+    counts it. Newest first would put the pitch on top."""
+    newest = [it["id"] for it in _view(useful)["items"]]
+    assert newest[0] == "x:p9"
+    got = _view(useful, sort="useful")
+    order = [it["id"] for it in got["items"]]
+    assert order == ["reddit:t3_k1", "reddit:t3_u9", "x:k2", "x:p9", "hackernews:c1"]
+    assert got["unplaced"] == 1
+    # An ORDER, never a filter: the same posts and counts as newest first (rule 8).
+    assert set(order) == set(newest) and got["matching"] == _view(useful)["matching"]
+    # A page of it is a slice of the same order.
+    page2 = _view(useful, sort="useful", offset=1, limit=2)
+    assert [it["id"] for it in page2["items"]] == ["reddit:t3_u9", "x:k2"]
+
+
+def test_the_order_reads_the_contracts_points(useful, monkeypatch):
+    """The points are the contract's, read where the list is sorted: turn the pitch's
+    -3 into +9 and the pitch comes first."""
+    from judge.industry_ai import view
+
+    real = view._contract()
+    flipped = {**real, "score": {**real["score"],
+                                 "order_points": {**real["score"]["order_points"],
+                                                  "selling_pitch": 9}}}
+    monkeypatch.setattr(view, "_contract", lambda: flipped)
+    assert _view(useful, sort="useful")["items"][0]["id"] == "x:p9"
+
+
+def test_most_useful_first_sends_no_points(useful):
+    """Rule 3, first exception: the points sort the list and are discarded. A post comes
+    back with exactly what it carries under any other order."""
+    by_new = {it["id"]: it for it in _view(useful)["items"]}
+    for it in _view(useful, sort="useful")["items"]:
+        assert it == by_new[it["id"]]
+
+
+def test_most_useful_first_is_the_kept_tabs_alone(useful):
+    from judge.industry_ai.view import BadFilter, ai_watch_posts
+
+    with pytest.raises(BadFilter, match="Kept tab only"):
+        _view(useful, scope="dropped", sort="useful")
+    with pytest.raises(BadFilter, match="sort"):
+        ai_watch_posts(useful, sort="useful")

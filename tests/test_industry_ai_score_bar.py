@@ -139,6 +139,10 @@ def test_the_score_block_is_required(raw):
         (lambda s: s.pop("words_under_60_skip"), "words_under_60_skip"),
         (lambda s: s.update(words_under_60_skip=["dev.to"]), "unknown platform"),
         (lambda s: s.update(words_under_60_skip="devto"), "list of platforms"),
+        (lambda s: s.pop("order_points"), "order_points"),
+        (lambda s: s.update(order_points={}), "non-empty"),
+        (lambda s: s["order_points"].update(type_news=1), "unknown signal"),
+        (lambda s: s["order_points"].update(use_case_story=1.5), "whole number"),
     ],
 )
 def test_a_bad_score_block_is_refused(raw, change, match):
@@ -148,7 +152,10 @@ def test_a_bad_score_block_is_refused(raw, change, match):
 
 
 def test_the_rules_version_moved_for_the_bar(raw):
-    assert raw["pipeline_version"] == "iai-15" and "iai-15" in raw["versions"]
+    # iai-15 brought the bar; iai-16 (2026-12-07) records each kept post's signals for
+    # "most useful first" (tests/test_industry_ai_useful_first.py).
+    assert "iai-15" in raw["versions"]
+    assert raw["pipeline_version"] == "iai-16" and "iai-16" in raw["versions"]
 
 
 # ── the pipeline ─────────────────────────────────────────────────────────────

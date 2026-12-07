@@ -66,7 +66,7 @@ version: 1
 #        news gains acquisitions, funding ("raised $"), "rolling out", "week in AI"
 #        and #news; a tool gains "is out", "now live", "download the model", "MIT
 #        licensed". News and tool additions count only where the sentence names AI.
-pipeline_version: iai-15
+pipeline_version: iai-16
 # WHAT EACH RULES VERSION CHANGED, one line each (#668, agreed by anooj 2026-11-25),
 # read by the AI in industries Info view so "Rules version iai-4" means something
 # on the page. Add a line whenever `pipeline_version` is bumped.
@@ -86,6 +86,7 @@ versions:
   iai-13: "2026-12-01: content types checked against 300 posts labelled by hand: a question asking how to do something is no longer a how-to (unless it answers itself with steps), \"of course\" no longer makes a course; acquisitions, funding rounds, roll-outs, weekly AI roundups and posts tagged #news are news; \"is out\", \"now live\", \"download the model\" and \"MIT licensed\" mark a tool or product"
   iai-14: "2026-12-04: AI terms re-cut by era - 251 textbook machine-learning terms, benchmark names and dated products removed (they decided 75 of 50,703 kept posts in 30 days); a post whose only AI words are generic (\"AI\", \"machine learning\", \"chatbot\"...) and that names no industry near them is flagged generic_ai_only; X keyword queries ask for 14 AI names instead of 4; 33 subreddits added across 13 domains; Reddit keyword searches sorted NEW instead of RELEVANCE (run.reddit_search_sort)"
   iai-15: "2026-12-04: a show bar - each kept post gets points from what code can see (its type, length, figures, an opening question, emoji, a link post, its platform), set from 446 kept posts labelled by hand; a post below the bar is still kept and counted, flagged below_score_bar, and left out of what the pages show"
+  iai-16: "2026-12-07: each kept post records the signals its points come from, plus three more - a first-hand use case, a reasoned view in a discussion, a sales pitch - so a domain's Kept tab can be ordered \"most useful first\"; no post's label or place on a page changes otherwise"
 
 run:
   # false refuses a harvest (scripts/run_industry_ai.py exits before any
@@ -1316,6 +1317,30 @@ score:
     platform_instagram: -2
     platform_github: -3
   bar: 0
+  # MOST USEFUL FIRST (anooj, 2026-12-07): an ORDER for the kept posts a domain page
+  # lists, never a filter. These points are added to `points` above to sort the
+  # posts at or above the bar. The bar itself never reads them, so they hide nothing,
+  # and no stored label changes (rule 8).
+  #
+  # `use_case_story`, `reasoned_view` and `selling_pitch` are patterns in
+  # collect/industry_ai/score.py. Each reflects one part of anooj's idea:
+  #   - an applied use case gets an extra point (twice the type's own +1);
+  #   - a discussion with a reasoned view counts;
+  #   - a post that only sells counts against, by more than a news item's type
+  #     point.
+  # The values were fixed before any result was read, not fitted.
+  #
+  # Measured on a blind pool of 150 kept posts, 2026-12-07
+  # (docs/measurements/iai-score-bar-2026-12-04.md, section 4). Over the 83 posts
+  # the bar shows there (48 wanted), averaged over 200 orders of tied posts:
+  #   - use cases in the first 25: about 6, against 2 under `points` alone;
+  #   - wanted posts in the first 25: about 20, against 22.
+  # The trade: use cases move to the top, and a few other wanted posts drop
+  # below 25th.
+  order_points:
+    use_case_story: 2
+    reasoned_view: 2
+    selling_pitch: -3
 
 # ── THE OBSERVER: watch lists (anooj, 2026-11-20) ─────────────────────────────
 # The Industry AI agent's twin. The queries under `domains:` find posts BY KEYWORD;

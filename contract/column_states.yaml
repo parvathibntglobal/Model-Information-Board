@@ -2189,6 +2189,11 @@ columns:
       state: read
       why: >-
         The outcome of one picture read: ok, no_text, failed, too_large, over_cap, refused (robots.txt); NULL = not tried. Written by store.write_picture_reads; read by store.ocr_status_of (which posts a run may try again) and by judge/industry_ai/view.py ai_watch_view (the "not readable" pictures counted by status, so "not tried" never reads as "no text").
+    score_signals:
+      reviewed: true
+      state: read
+      why: >-
+        The show bar's and the "most useful first" order's signals a kept post showed when labelled (iai-16, anooj 2026-12-07; collect/industry_ai/score.py signals_of, order_signals_of), names only, never points (rule 3). Written by store.write_labels from pipeline.evaluate. Read by judge/industry_ai/view.py `_USEFUL_ORDER`, which sums the contract's score.points and score.order_points inside the ORDER BY of a domain's Kept tab sorted "most useful first" and selects nothing of it. NULL = not scored (dropped, or labelled before iai-16): those posts come last on that order, and the page says so (rule 6).
     matched_terms:
       reviewed: true
       state: read

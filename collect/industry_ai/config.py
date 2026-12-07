@@ -241,7 +241,7 @@ class Config:
     #: `ocr:`, parsed (`_ocr`).
     ocr: dict[str, Any] = field(default_factory=dict)
     #: `score:`, parsed (`_score`): {"points": {signal: int}, "bar": int,
-    #: "words_under_60_skip": frozenset of platforms}.
+    #: "words_under_60_skip": frozenset of platforms, "order_points": {signal: int}}.
     score: dict[str, Any] = field(default_factory=dict)
     #: Registry model names, added to `ai_terms` at run time (read-only).
     extra_ai_terms: tuple[str, ...] = field(default=())
@@ -802,12 +802,22 @@ def _score(raw: Any) -> dict[str, Any]:
     """`score:` - `points` (signal -> whole number) and `bar` (a whole number), both
     required (rule 12). A signal the code does not compute is refused; a signal the
     contract leaves out scores nothing, which is how a signal is switched off."""
-    from collect.industry_ai.score import SIGNALS
+    from collect.industry_ai.score import ORDER_SIGNALS, SIGNALS
 
     where = "score"
-    _known(raw, {"points", "bar", "words_under_60_skip"}, where)
+    _known(raw, {"points", "bar", "words_under_60_skip", "order_points"}, where)
     points = _need(raw, "points", where)
     bar = _need(raw, "bar", where)
+    # The "most useful first" order's own signals (anooj, 2026-12-07). Required, no
+    # default (rule 12); the bar never reads them.
+    order_points = _need(raw, "order_points", where)
+    if not isinstance(order_points, dict) or not order_points:
+        raise IndustryAIConfigError("score.order_points must be a non-empty mapping")
+    unknown_order = sorted(set(order_points) - set(ORDER_SIGNALS))
+    if unknown_order:
+        raise IndustryAIConfigError(
+            f"score.order_points: unknown signal(s) {', '.join(unknown_order)} - the order "
+            f"reads {', '.join(ORDER_SIGNALS)} (collect/industry_ai/score.py)")
     # Platforms whose stored text is not the post's length (Dev.to: title and
     # description only). A name that is no platform would skip nothing, so it is
     # refused rather than ignored (rule 12).
@@ -826,10 +836,11 @@ def _score(raw: Any) -> dict[str, Any]:
         raise IndustryAIConfigError(
             f"score.points: unknown signal(s) {', '.join(unknown)} - the code computes "
             f"{', '.join(SIGNALS)} (collect/industry_ai/score.py)")
-    for name, value in [*points.items(), ("bar", bar)]:
+    for name, value in [*points.items(), *order_points.items(), ("bar", bar)]:
         if isinstance(value, bool) or not isinstance(value, int):
             raise IndustryAIConfigError(f"score: `{name}` must be a whole number")
-    return {"points": dict(points), "bar": bar, "words_under_60_skip": frozenset(skip)}
+    return {"points": dict(points), "bar": bar, "words_under_60_skip": frozenset(skip),
+            "order_points": dict(order_points)}
 
 
 def load(path: Path | None = None) -> Config:

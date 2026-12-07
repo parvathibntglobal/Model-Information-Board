@@ -322,3 +322,44 @@ The score is computed in `collect/industry_ai/score.py`, compared with the bar t
 and discarded. Only the flag `below_score_bar` is stored. No payload field, tooltip
 or page carries a post's points. The pages say in words what the bar rewards (rule
 3; see the PROPOSED note under rule 3 in CLAUDE.md).
+
+## 5. "Most useful first": anooj's idea as an order (2026-12-07)
+
+A domain page's Kept list can be sorted "most useful first" (`sort=useful`). The order
+uses the bar's points plus the three pattern signals of section 4
+(`score.order_points`: use case +2, reasoned view +2, selling pitch −3). It is an order
+only:
+- the bar never reads those three points;
+- no post is hidden;
+- no stored label changes.
+
+**Measured on the same blind pool,** over the 83 posts the shipped bar shows (48
+wanted), averaged over 200 orders of tied posts:
+
+| Order | Use cases in the first 25 | Wanted in the first 25 | Wanted in the first 50 |
+| --- | --- | --- | --- |
+| points + order points (most useful first) | about 6 | about 20 | about 35 |
+| the bar's points alone | 2 | 22 | about 36 |
+
+Section 4 measured the order over 88 posts: the shown set if the bar also read the
+three signals. The bar does not, so these 83 are what the page lists.
+
+The trade: use cases move to the top, and a few other wanted posts drop below 25th.
+
+**How it is built (iai-16).**
+- **The pipeline stores the signals' names.** Since iai-16 it stores each kept post's
+  signals (`iai_item.score_signals`): the bar's and the order's, by name, never their
+  points.
+- **The view sums the points only where it sorts.** `judge/industry_ai/view.py` sums
+  the contract's points inside the Kept tab's `ORDER BY` and selects nothing of it
+  (rule 3, first exception).
+- **The page says in words what the order rewards.**
+
+**Checks run on the local harvest the pool came from:** the signals the pipeline
+stored for the 150 pool posts equal the frozen ones on all 150.
+
+**Two limits:**
+- **Posts labelled before iai-16 have no signals recorded.** They come after every
+  placed post, newest first, and the page says how many (rule 6). A run relabels the
+  collection, except posts whose text retention has already cleared.
+- **The default stays newest first.** anooj chooses whether to change it.

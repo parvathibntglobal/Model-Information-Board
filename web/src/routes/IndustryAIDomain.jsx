@@ -41,6 +41,10 @@ const SCOPE_NOTE = {
 const belowBarNote = (k) => (k > 0
   ? ` ${n(k)} more kept ${k === 1 ? 'post is' : 'posts are'} below the show bar: counted in the card’s posts kept, not listed. Info says what the bar rewards.`
   : '')
+// MOST USEFUL FIRST (anooj, 2026-12-07): the Kept tab's own order. Not in the shared
+// SORT_LABEL, which AI Watch's menu spreads; the backend refuses it off the Kept tab.
+// What it rewards is said in words below the menu, never as a number (rule 3).
+const KEPT_SORT_LABEL = { useful: 'Most useful first', ...SORT_LABEL }
 const FILTERS = ['type', 'kind', 'platform', 'stage', 'reason', 'flag', 'group', 'term',
   'ai_term', 'query', 'month', 'q']
 const FILTER_LABEL = {
@@ -190,7 +194,8 @@ export default function IndustryAIDomain() {
             {Object.entries(data.scopes).filter(([s, count]) => count > 0 || s === 'kept' || s === scope).map(([s, count]) => (
               <button type="button" role="tab" key={s} aria-selected={scope === s}
                       className={`iai-tabbtn${scope === s ? ' iai-tabbtn-on' : ''}`}
-                      onClick={() => update({ scope: s === 'kept' ? '' : s, reason: '' })}>
+                      onClick={() => update({ scope: s === 'kept' ? '' : s, reason: '',
+                        ...(s !== 'kept' && sort === 'useful' ? { sort: '' } : {}) })}>
                 {SCOPE_LABEL[s]} <span className="iai-tabn tnum">{n(count)}</span>
               </button>
             ))}
@@ -276,7 +281,7 @@ export default function IndustryAIDomain() {
                 <label className="iai-filter">
                   <span>Order</span>
                   <select value={sort} onChange={(e) => update({ sort: e.target.value === 'newest' ? '' : e.target.value })}>
-                    {Object.entries(SORT_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                    {Object.entries(scope === 'kept' ? KEPT_SORT_LABEL : SORT_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                   </select>
                 </label>
               </div>
@@ -291,6 +296,17 @@ export default function IndustryAIDomain() {
                   <FilterSelect name="query" rows={f.query} value={filters.query} onChange={setFilter} />
                 </div>
               </details>
+              {sort === 'useful' && (
+                <p className="dim iai-note">
+                  Most useful first: posts the show bar favours come first. Those are news, research, tools, how-tos
+                  and use cases, longer posts, posts with figures, link posts and Hacker News posts. Short posts,
+                  posts that open with a question, and Bluesky posts come lower. A first-hand account of putting AI to
+                  work moves a post up, and so does a reasoned view in a discussion. A post that reads mainly as a
+                  sales pitch moves down. Code reads these patterns; no one reads each post. On 150 posts labelled by hand on 2026-12-07,
+                  they found 4 of 11 use cases and 4 of 15 promotions. Posts that rank the same stay newest first.
+                  {data.unplaced > 0 && ` ${n(data.unplaced)} ${data.unplaced === 1 ? 'post was' : 'posts were'} labelled before this order existed and ${data.unplaced === 1 ? 'comes' : 'come'} last, newest first. A later run places them, except posts whose text retention has already cleared.`}
+                </p>
+              )}
               {sort === 'engaged' && (
                 <p className="dim iai-note">Most engaged: ordered by the platform&apos;s own counts (views, likes, comments and so on) added together, so X posts with view counts tend to come first.</p>
               )}

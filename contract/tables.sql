@@ -3005,6 +3005,12 @@ CREATE TABLE IF NOT EXISTS iai_item (
   CONSTRAINT iai_item_ocr_status_ck
     CHECK (ocr_status IS NULL
            OR ocr_status IN ('ok', 'no_text', 'failed', 'too_large', 'over_cap', 'refused')),
+  -- THE SIGNALS A KEPT POST SHOWED WHEN LABELLED (iai-16, anooj 2026-12-07;
+  -- 20261207T1200_iai_item_score_signals.sql): the show bar's and the "most useful
+  -- first" order's (collect/industry_ai/score.py). The names, never the points (rule 3):
+  -- judge/industry_ai/view.py sums the contract's points inside an ORDER BY. NULL = not
+  -- scored (dropped, or labelled before iai-16); '{}' = scored, no signal.
+  score_signals    text[],
   -- 'instagram' since 2026-11-25 (20261125T1200_iai_item_instagram.sql): the
   -- observer's Instagram arm.
   CONSTRAINT iai_item_platform_ck
