@@ -29,16 +29,13 @@ import pytest
 from collect.registry.assertions import TermsNotReviewedError, assert_terms_reviewed
 from collect.registry.sources import load_sources
 
-#: Each ruling's latest reading. Both were first read 2026-09-08 and re-reviewed
-#: 2026-12-07 (contract/sources.yaml, each summary's first paragraph). Kept per
-#: ruling, because the next re-review of one need not be the other's.
-RULED_ON = {"arxiv-api-terms": date(2026, 12, 7), "x-via-rapidapi-scraper": date(2026, 12, 7)}
+#: Each ruling's latest reading. Both were first read 2026-09-08; X's was
+#: re-reviewed 2026-12-07 (contract/sources.yaml, its summary's first paragraph).
+RULED_ON = {"arxiv-api-terms": date(2026, 9, 8), "x-via-rapidapi-scraper": date(2026, 12, 7)}
 
 #: The day the robots measurement was taken, which is the EVIDENCE date and is
-#: not the ruling date by definition - one is a measurement, the other a
-#: reading. In September they were a day apart (09-07, 09-08); the 2026-12-07
-#: re-review measured and read on the same day.
-MEASURED_ON = date(2026, 12, 7)
+#: deliberately not the ruling date - one is a measurement, the other a reading.
+MEASURED_ON = date(2026, 9, 7)
 
 PLATFORMS = {"arxiv": "arxiv-api-terms", "x": "x-via-rapidapi-scraper"}
 
@@ -192,35 +189,17 @@ def test_the_file_states_that_nothing_enforces_the_condition():
     assert "NOTHING IN THE PIPELINE WOULD NOTICE" in text
 
 
-def test_no_x_terms_document_is_claimed_to_have_been_read():
-    """Ratified is not read. None of X's three sets of terms has been opened.
+@pytest.mark.parametrize("ruling_id", sorted(PLATFORMS.values()))
+def test_no_terms_document_is_claimed_to_have_been_read(ruling_id):
+    """Ratified is not read. Neither platform's terms have been opened.
 
     `terms_document_read: [false]` is recorded evidence rather than an omission,
     so a later reader cannot mistake the silence for a clearance - and cannot
     flip the source row's evidence to `true` without the diff saying so.
-    (arXiv was in this test until 2026-12-07; see the next one.)
     """
-    ruling = _contract().rulings["x-via-rapidapi-scraper"]
+    ruling = _contract().rulings[ruling_id]
     assert ruling.recorded_evidence["terms_document_read"] == [False]
     assert "NO TERMS DOCUMENT HAS BEEN READ" in ruling.summary
-
-
-def test_the_arxiv_terms_were_read_and_the_ruling_says_what_they_say():
-    """Flipped to true on 2026-12-07 WITH the diff saying so, as the test above asks.
-
-    The re-review read arXiv's API Terms of Use and its licence page. What they
-    settled must be in the ruling, quoted, so the `true` is checkable: the API
-    terms govern the legacy API by name, and abstracts are CC0 metadata.
-    """
-    ruling = _contract().rulings["arxiv-api-terms"]
-    assert ruling.recorded_evidence["terms_document_read"] == [True]
-    assert _row("arxiv")["terms_evidence"]["terms_document_read"] is True
-    summary = " ".join(ruling.summary.split())
-    assert "info.arxiv.org/help/api/tou.html" in summary
-    assert "the legacy arXiv API" in summary
-    assert "CC0" in summary
-    # Still withheld: reading the terms is not a publication decision.
-    assert "withheld_from_public" in summary
 
 
 def test_the_arxiv_robots_reading_is_recorded_as_measured():
