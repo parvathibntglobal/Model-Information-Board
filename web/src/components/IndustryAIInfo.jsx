@@ -315,7 +315,8 @@ function FilterWords({ info, isWatch }) {
             post points for what code can see in it, set from 446 kept posts a person labelled by hand: it rewards news,
             research, tools, how-tos and use cases, long posts, posts that carry figures, link posts and Hacker News
             posts, and counts against short posts, posts that open with a question, posts heavy with emoji, posts
-            whose only AI words are generic, and posts from Bluesky, Instagram and GitHub. A post below the bar is
+            whose only AI words are generic, and posts from Bluesky, Instagram and GitHub. A Dev.to post is never
+            counted as short, because we store only its title and description, not the article. A post below the bar is
             kept and counted; the posts lists and the public pages leave it out and say how many they left out. No
             language model takes part.</dd></div>
           <div><dt>{FLAG_LABEL.support_chatter}</dt><dd>A Reddit post that opens on an AI tool&apos;s account rather

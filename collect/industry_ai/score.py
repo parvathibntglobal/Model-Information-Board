@@ -51,14 +51,19 @@ _EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿]")
 
 
 def signals_of(text: str, *, platform: str, content_type: str | None,
-               flags: Iterable[str], media_kind: str | None) -> set[str]:
-    """The signals a kept post shows. `text` is the author's own words (`Item.text`)."""
+               flags: Iterable[str], media_kind: str | None,
+               words_under_60_skip: Iterable[str]) -> set[str]:
+    """The signals a kept post shows. `text` is the author's own words (`Item.text`).
+
+    `words_under_60_skip` (contract `score.words_under_60_skip`, no default): platforms
+    whose stored text is not the post's length - a Dev.to article is stored as its
+    title and description only - so the short-post signal is not counted for them."""
     words = len(text.split())
     first_line = text.split("\n", 1)[0].rstrip()
     out = set()
     if content_type and f"type_{content_type}" in SIGNALS:
         out.add(f"type_{content_type}")
-    if words < 60:
+    if words < 60 and platform not in set(words_under_60_skip):
         out.add("words_under_60")
     if words >= 200:
         out.add("words_200_plus")

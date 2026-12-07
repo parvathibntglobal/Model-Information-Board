@@ -1274,7 +1274,20 @@ ocr:
 #
 # The GitHub and Instagram points rest on the 12-04 pool alone (0 of 9 wanted on
 # each); the first two pools had neither platform.
+#
+# `words_under_60_skip`: platforms where `words_under_60` is not counted (anooj,
+# 2026-12-07). We store a Dev.to article as its title, description and tags, never
+# its body (collect/industry_ai/harvest.py `_devto_item`), so every Dev.to post is
+# under 60 words: the count measures what we store, not what the author wrote. In a
+# local harvest on 2026-12-06 all 40 kept Dev.to posts were under 60 words (median
+# 32.5) and the bar held back 32 of them. Measured on the 12-04 pool's 9 kept Dev.to
+# posts (6 wanted), in sample: the bar passes 5 instead of 3, and both extra posts
+# were unwanted; the 3 wanted posts it holds back stay held back, because they also
+# show `generic_ai_only`. Nine posts decide nothing either way. The change rests on
+# what the signal reads, and the next fresh labelled pool re-checks it. A name here
+# that is not a platform is refused (rule 12).
 score:
+  words_under_60_skip: [devto]
   points:
     type_news: 3
     type_research: 2

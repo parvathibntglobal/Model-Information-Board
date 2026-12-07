@@ -295,7 +295,8 @@ def evaluate(
         # kept and counted and the pages that represent the collection leave it out.
         # The points are never stored (collect/industry_ai/score.py, rule 3).
         sig = signals_of(it.text, platform=it.platform, content_type=r.content_type,
-                         flags=r.flags, media_kind=it.media_kind)
+                         flags=r.flags, media_kind=it.media_kind,
+                         words_under_60_skip=cfg.score["words_under_60_skip"])
         if below_bar(sig, cfg.score):
             r.flags = sorted(set(r.flags) | {"below_score_bar"})
 

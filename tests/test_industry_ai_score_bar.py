@@ -40,9 +40,10 @@ def raw():
     return copy.deepcopy(yaml.safe_load(CONTRACT.read_text(encoding="utf-8")))
 
 
-def sig(text, *, platform="reddit", content_type="discussion", flags=(), media_kind=None):
+def sig(text, *, platform="reddit", content_type="discussion", flags=(), media_kind=None,
+        skip=()):
     return signals_of(text, platform=platform, content_type=content_type, flags=flags,
-                      media_kind=media_kind)
+                      media_kind=media_kind, words_under_60_skip=skip)
 
 
 # ── the signals ──────────────────────────────────────────────────────────────
@@ -52,6 +53,15 @@ def test_length_signals_are_counted_in_words():
     assert "words_under_60" in sig("word " * 59)
     assert not {"words_under_60", "words_200_plus"} & sig("word " * 60)
     assert "words_200_plus" in sig("word " * 200)
+
+
+def test_a_platform_whose_stored_text_is_short_skips_the_short_post_signal(cfg):
+    # A Dev.to article is stored as title + description, so its length says nothing.
+    assert "devto" in cfg.score["words_under_60_skip"]
+    short = "word " * 30
+    assert "words_under_60" not in sig(short, platform="devto", skip={"devto"})
+    assert "words_under_60" in sig(short, platform="reddit", skip={"devto"})
+    assert "words_under_60" in sig(short, platform="devto", skip=())
 
 
 def test_a_question_opening_is_seen_by_its_first_line_or_its_first_words():
@@ -124,6 +134,9 @@ def test_the_score_block_is_required(raw):
         (lambda s: s.pop("bar"), "bar"),
         (lambda s: s.update(points={}), "non-empty"),
         (lambda s: s.update(threshold=1), "threshold"),
+        (lambda s: s.pop("words_under_60_skip"), "words_under_60_skip"),
+        (lambda s: s.update(words_under_60_skip=["dev.to"]), "unknown platform"),
+        (lambda s: s.update(words_under_60_skip="devto"), "list of platforms"),
     ],
 )
 def test_a_bad_score_block_is_refused(raw, change, match):
@@ -166,6 +179,22 @@ def test_a_long_post_with_figures_clears_the_bar(cfg):
     p = item(text, platform="hackernews", iid="hackernews:p1")
     r = evaluate([p], cfg, since=SINCE, now=NOW)[0][p.id]
     assert r.verdict == "kept" and "below_score_bar" not in r.flags
+
+
+def test_a_short_devto_post_is_not_held_back_for_its_stored_length(cfg):
+    # Same words on Dev.to and X (no points for either platform): only the length
+    # signal differs, and on Dev.to it is not counted, so the post is at the bar on
+    # Dev.to and one point under it on X. Evaluated one at a time: together, the
+    # second would be dropped as a cross-post of the first.
+    text = ("Our accounting team now uses Claude to reconcile supplier invoices before "
+            "month-end close")
+    d = item(text, platform="devto", iid="devto:d1")
+    x = item(text, platform="x", iid="x:d1")
+    rd = evaluate([d], cfg, since=SINCE, now=NOW)[0][d.id]
+    rx = evaluate([x], cfg, since=SINCE, now=NOW)[0][x.id]
+    assert rd.verdict == rx.verdict == "kept"
+    assert "below_score_bar" not in rd.flags
+    assert "below_score_bar" in rx.flags
 
 
 # ── every page that represents the collection leaves it out ──────────────────

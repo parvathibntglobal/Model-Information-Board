@@ -240,7 +240,8 @@ class Config:
     retention: dict[str, Any] = field(default_factory=dict)
     #: `ocr:`, parsed (`_ocr`).
     ocr: dict[str, Any] = field(default_factory=dict)
-    #: `score:`, parsed (`_score`): {"points": {signal: int}, "bar": int}.
+    #: `score:`, parsed (`_score`): {"points": {signal: int}, "bar": int,
+    #: "words_under_60_skip": frozenset of platforms}.
     score: dict[str, Any] = field(default_factory=dict)
     #: Registry model names, added to `ai_terms` at run time (read-only).
     extra_ai_terms: tuple[str, ...] = field(default=())
@@ -804,9 +805,20 @@ def _score(raw: Any) -> dict[str, Any]:
     from collect.industry_ai.score import SIGNALS
 
     where = "score"
-    _known(raw, {"points", "bar"}, where)
+    _known(raw, {"points", "bar", "words_under_60_skip"}, where)
     points = _need(raw, "points", where)
     bar = _need(raw, "bar", where)
+    # Platforms whose stored text is not the post's length (Dev.to: title and
+    # description only). A name that is no platform would skip nothing, so it is
+    # refused rather than ignored (rule 12).
+    skip = _need(raw, "words_under_60_skip", where)
+    if not isinstance(skip, list) or not all(isinstance(p, str) for p in skip):
+        raise IndustryAIConfigError("score.words_under_60_skip must be a list of platforms")
+    known = set(PLATFORMS) | set(WATCH_PLATFORMS)
+    if set(skip) - known:
+        raise IndustryAIConfigError(
+            f"score.words_under_60_skip: unknown platform(s) "
+            f"{', '.join(sorted(set(skip) - known))} - known: {', '.join(sorted(known))}")
     if not isinstance(points, dict) or not points:
         raise IndustryAIConfigError("score.points must be a non-empty mapping")
     unknown = sorted(set(points) - set(SIGNALS))
@@ -817,7 +829,7 @@ def _score(raw: Any) -> dict[str, Any]:
     for name, value in [*points.items(), ("bar", bar)]:
         if isinstance(value, bool) or not isinstance(value, int):
             raise IndustryAIConfigError(f"score: `{name}` must be a whole number")
-    return {"points": dict(points), "bar": bar}
+    return {"points": dict(points), "bar": bar, "words_under_60_skip": frozenset(skip)}
 
 
 def load(path: Path | None = None) -> Config:

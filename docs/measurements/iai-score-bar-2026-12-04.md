@@ -131,6 +131,18 @@ because the first two pools are easier: each is mostly one kind of post.
 | platform Instagram | -2 |
 | platform GitHub | -3 |
 
+**"Under 60 words" is not counted for Dev.to** (`score.words_under_60_skip`,
+anooj, 2026-12-07). We store a Dev.to article as its title, description and tags,
+never its body, so every Dev.to post is under 60 words, and the count measures our
+storage, not the author. In a local harvest on 2026-12-06 all 40 kept Dev.to posts
+were under 60 words (median 32.5), and the bar held back 32 of them. On the
+2026-12-04 pool's 9 kept Dev.to posts (6 wanted), in sample, the bar now passes 5
+instead of 3. Both extra posts were unwanted. The 3 wanted posts it holds back stay
+held back, because each also shows "only generic AI words". The pool's figures in
+section 3 change by those two posts: 82 pass instead of 80, still 50 of them wanted.
+Nine posts settle nothing. The change rests on what the signal reads, and the next
+fresh pool re-checks it.
+
 "Two or more numbers" counts a model's version number too ("GPT-5.6"). It was
 fitted counting that way, so it is a weight measured as it behaves, not a check
 that a post has a figure (rule 12).
