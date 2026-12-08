@@ -863,12 +863,14 @@ def decide(
 
 
 def _with_addresses(conn, reports: list[dict[str, Any] | None]) -> None:
-    """Each Reddit embed in these reports' bodies gets its post's full address,
-    read now and never stored (judge/news_stories.py `with_reddit_addresses`)."""
+    """Each Reddit embed in these reports' bodies, and each Reddit post in their
+    sources (the page can show those too), gets its post's full address, read
+    now and never stored (judge/news_stories.py `with_reddit_addresses`)."""
     news_stories.with_reddit_addresses(conn, [
-        b.get("pointer")
-        for r in reports if r
-        for b in r.get("body") or [] if b.get("kind") == "embed"
+        *(b.get("pointer")
+          for r in reports if r
+          for b in r.get("body") or [] if b.get("kind") == "embed"),
+        *(s for r in reports if r for s in r.get("sources") or [] if s.get("kind") == "embed"),
     ])
 
 

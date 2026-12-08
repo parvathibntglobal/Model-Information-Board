@@ -122,6 +122,44 @@ export function ReportCard({ r, label, lead = false }) {
   )
 }
 
+const postKey = (p) => `${p.platform}:${p.post_id || p.status_id || ''}`
+
+/**
+ * THE POSTS A REPORT CITES BUT DOES NOT EMBED (anooj, 2026-12-08: a report citing
+ * six Reddit posts showed one). A Reddit or X post is credited as "Reddit post"
+ * beside a paragraph and can be shown only as its platform's embed, never linked
+ * or quoted; so the Sources section offers every cited post the body did not
+ * already embed. Behind a button: nothing loads from the platform until asked.
+ */
+export function CitedPosts({ r }) {
+  const [open, setOpen] = useState(false)
+  const inBody = new Set(r.body.filter((b) => b.kind === 'embed' && b.pointer).map((b) => postKey(b.pointer)))
+  const seen = new Set()
+  const posts = (r.sources || []).filter((s) => {
+    if (s.kind !== 'embed' || !embedMarkup(s)) return false
+    const k = postKey(s)
+    if (inBody.has(k) || seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+  if (!posts.length) return null
+  const where = [...new Set(posts.map((p) => PLATFORM[p.platform] || p.platform))].join(' and ')
+  if (!open) {
+    return (
+      <p className="rp-cited">
+        <button type="button" className="nx-chip" aria-expanded={false} onClick={() => setOpen(true)}>
+          Show the {posts.length} {where} {posts.length === 1 ? 'post' : 'posts'} this report also cites
+        </button>
+      </p>
+    )
+  }
+  return (
+    <div className="rp-cited">
+      {posts.map((p) => <Embed key={postKey(p)} ptr={p} />)}
+    </div>
+  )
+}
+
 /** The report's body: paragraphs with their sources, quotes, posts. */
 export function ReportBody({ r }) {
   return (

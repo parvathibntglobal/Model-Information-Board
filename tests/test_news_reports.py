@@ -685,6 +685,17 @@ def test_a_served_reddit_embed_carries_its_full_address_and_none_is_stored(conn)
     assert "reddit.com/r/" not in stored
 
 
+def test_a_cited_reddit_source_gets_its_address_too_so_the_page_can_show_it(conn):
+    """A report citing six Reddit posts embedded one (anooj, 2026-12-08); the
+    Sources section offers the rest, so they need their addresses as well."""
+    _iai(conn, FULL)
+    report = {"body": [], "sources": [{"kind": "embed", "platform": "reddit", "post_id": "abc"},
+                                      {"kind": "link", "url": "https://e.x/a"}]}
+    nr._with_addresses(conn, [report])
+    assert report["sources"][0]["url"] == FULL
+    assert report["sources"][1] == {"kind": "link", "url": "https://e.x/a"}
+
+
 def test_an_address_for_another_post_or_of_another_shape_is_not_used(conn):
     _iai(conn, "https://www.reddit.com/r/LocalLLaMA/comments/zzz/other/")  # another post's id
     conn.execute("UPDATE iai_item SET external_id = 't3_abc'")
