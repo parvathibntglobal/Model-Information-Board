@@ -619,13 +619,14 @@ def test_only_an_approved_report_is_served(conn):
 
 
 def test_the_news_page_lists_the_newest_page_max_from_the_contract(monkeypatch):
-    """anooj, 2026-12-02: only the latest 10 in the Analysis column. The number
-    is the contract's (rule 5), and the endpoint passes it as the limit."""
+    """anooj, 2026-12-02: only the latest 10 in the Analysis column; 20 since
+    2026-12-08. The number is the contract's (rule 5), and the endpoint passes
+    it as the limit."""
     import contextlib
 
     from judge import app as app_module
 
-    assert nr.rules()["page_max"] == 10
+    assert nr.rules()["page_max"] == 20
     seen = {}
 
     def published(conn, *, limit):
