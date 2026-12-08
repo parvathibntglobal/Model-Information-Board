@@ -300,42 +300,140 @@ across every set:
 
 ## Choosing the posts
 
-How sources are gathered and chosen for each story, written down on 2026-12-04 so
-the manual process and the planned writer agent work to the same rules.
+How sources are gathered, checked and chosen for each story, written down on
+2026-12-04 and extended on 2026-12-07 so the manual process and the planned writer
+agent work to the same rules. The full design, with the agent's steps, is in the
+blog writer plan; this is the version a writer works from.
 
-**The pool.** Every `iai_item` the harvest tagged with the industry
-(`domains @> '{<key>}'`), with `verdict = 'kept'`, no `canonical_of` (not a
-duplicate) and more than about 250 characters of text. It covers the harvest
-window (90 days, `contract/industry_ai.yaml`), and only while the post's text has
-not been cleared under the retention rules.
+**The pool.** Every `iai_item` the harvest kept for the industry
+(`domains @> '{<key>}'`, `verdict = 'kept'`, no `canonical_of`), plus posts another
+industry kept whose `also_matches:<key>` flag names this one, marked as
+cross-tagged. It covers the harvest window (`contract/industry_ai.yaml`), and only
+while a post's text has not been cleared under the retention rules.
 
-**Reading.** Reddit, GitHub, Hacker News and dev.to posts are skimmed in full and
-the promising ones read in full; they carry most first-hand detail. X and Bluesky
-are searched by topic once a cluster appears. Every post a story embeds or cites is
-read in full before writing, so facts come from the source, not a summary.
+**Every post is sorted first.** Each pool post goes to a topic or to "unassigned",
+and the unassigned bin's most-engaged posts are read for themes the topics missed.
+A topic made mostly of X posts is sampled before it counts as a story.
 
-**What earns a place.**
-- Substance first: first-hand experience, a measured number, a concrete failure or a
-  specific method. Unanswered questions, promotion and recruiting posts are left out.
-- At least one source that cuts against the story's direction, where one exists.
-- Credibility is labelled, not hidden: vendor figures, self-measured results,
-  second-hand reports and rumours are kept only when they matter, and the sentence
-  says which they are.
-- Engagement breaks ties; it never outranks substance.
+**How a theme is chosen, by hand today.** Snapshot the industry's pool; survey the
+most-engaged and ordinary posts per platform; write five or six topics as term
+patterns and assign every post to one or to "unassigned"; read the unassigned bin
+for missed themes; sample noisy X-heavy topics before counting them; read each
+topic's best posts in full. A topic becomes a story when it has first-hand, specific
+material for a format, does not overlap a written story, and gives the industry a
+different format; the material decides how many stories an industry gets.
 
-**Format follows the material.** First-hand accounts make a field report; practices
-a field guide or tutorial; a mechanism an explainer; contested evidence an analysis;
-two real sides a debate; repeated claims a myth vs reality; a run of new items a
-research radar.
+**Once automated** (the blog writer plan has the detail), code sets the theme:
+duplicates and shared-link copies are collapsed before anything is counted; topics
+form around shared links and named entities first, with editor-kept synonyms, then
+shared phrases; a theme qualifies only with enough independent voices on two
+platforms (floors scaled to the industry's size), a low promotional share, enough
+first-hand posts, one meaning, relevance to the industry's readers, and a format whose
+roles it fills; a covered theme returns only when something new has happened;
+ranking puts reader relevance and substance first, engagement last and per platform,
+with an event and evergreen mix, a cap per author and room for new authors; formats
+are written only where their roles fill, never to fill a grid; and a person approves
+the week's theme plan, seeing its evidence, before any drafting. A model may only
+propose a theme's name. Two routes are planned but not yet designed: a story on **one post** (it must
+add context, never retell the post) and a topic **commissioned by an editor** (the
+same checks; a gap is reported rather than filled with a thin story). Once the
+writer is automated, each story keeps a **decision log**: the themes considered, the
+format chosen and why, how the story started, the roles filled and the post in each,
+every candidate's check results, the title options and the approver's decision.
+
+### Checking each post: the baseline
+
+Each candidate is checked in two layers, and the result is written in the
+selection log beside it.
+
+**Gates, which rule a post out.** Only structural tests, safe without measuring:
+the post is kept and not a duplicate; its text is present (not cleared, not a
+`[removed]` placeholder) and long enough to report from; its platform is allowed
+(below); it falls inside the story's window, with at most one older anchor.
+
+**Signals, which rank the posts that pass, and never rule one out until measured**
+(CLAUDE.md rule 8). In this order:
+
+1. **Relevance.** About the theme, not a passing mention: several distinct theme
+   terms in the body itself, an AI term close to an industry term, the theme in the
+   opening lines.
+2. **Substance.** Specifics a reader can use: a number with its context, steps, a
+   named tool or model, a real failure or decision, a link to the original page. A
+   post that is only a title and a teaser is "thin" and is reported no further than
+   its opening.
+3. **First-hand.** A practitioner describing their own use ranks above commentary,
+   and both above promotion.
+4. **Originality.** The first or fullest version of a story, not a repost, a quote of
+   another post or a link with no comment.
+5. **The author's record on this board**, not their reach: how often their posts are
+   kept, first-hand, promotional, or used in approved stories. Followers and
+   verification badges are not credibility.
+6. **Engagement, relative and last.** Compared with the platform's and the author's
+   usual posts; saves and replies count for more than likes. It breaks ties and
+   never outranks substance. Popular hype loses to a careful post with few replies.
+7. **Freshness.** Mostly recent; evergreen formats can lean on an older anchor.
+
+**Keyword richness is not a quality signal.** How many distinct theme terms a post
+uses helps show it is relevant; how densely it repeats them shows nothing. The most
+keyword-rich posts in every pool were lists of tools, prompt packs and hiring ads,
+so list-shaped, link-heavy text is marked and ranked down.
+
+**Flags lower a post's rank; they never remove it**: promotion, affiliate, hiring,
+support chatter, market chatter, a reply fragment, `heavy_poster`,
+`ai_far_from_industry`. A flagged post that is used is labelled in the story (a
+vendor's own figures, one poster's estimate) and noted in the log. At most one
+maker's post per product. Personal accusations and unverifiable anecdotes are left
+out.
+
+### Filling the roles of a format
+
+The material decides the format; the format decides which posts it needs. Each
+format has roles, a story is written only when its required roles (in bold) can be
+filled, and each role takes the best candidate by the order above. A post fills one
+role, in one story.
+
+| Format | Roles |
+|---|---|
+| Field report | **an opening first-hand scene**; **2+ supporting cases** from different settings and platforms; a context figure |
+| Field guide | the reader's situation; **one practitioner source per practice**; **a failure or risk** |
+| Tutorial | **the anchor procedure** (the most exact steps); sources that confirm or warn about steps |
+| Explainer | the question readers ask; **the mechanism** (the most detailed source); **a limit or failure** |
+| Analysis | **the primary source of the development**; facts; **a reaction against** |
+| Debate | the framing; **the strongest case for**; **the strongest case against** (the strongest, not the most popular) |
+| Myth vs reality | per claim: **the claim as people state it** and **a stronger source that tests it** |
+| Research radar | per item: **its primary source**; a caveat |
+| Roundup | per tool: an independent user before the maker; one common test |
+| Essay | 3+ grounding sources; **one that challenges the view** |
+
+### Before writing: verify what was chosen
+
+- Read every chosen post **in full**, never an excerpt. A cut-off text has twice hidden
+  the point of a post (a satire's punchline, a trading context).
+- Note each number, date and name with where it sits in the source; a figure not in
+  the text is not used.
+- Separate what a post quotes from what its poster adds ("the poster quotes X: ...;
+  the poster adds: ...").
+- Take a pronoun only from the source; otherwise the name, the role or "they".
+- Note the kind of source (vendor, self-reported, preprint, estimate, satire) and the
+  exact engagement, so the story can state both correctly.
+- Where a post reports a study, repo or company page the board holds, use that page.
+
+### After writing: what each story is checked for
+
+Every sentence maps to the sources it relies on. A story is not stored when it
+shares more than five words in a row with a source (captions, title and dek
+included); uses a number no source gives; makes a claim from an X or Reddit post it
+does not embed; describes replies nobody read ("the thread", "commenters"); claims
+reach without a count ("widely shared", "dozens"); generalises past its sources
+("most", "everyone"); gives a pronoun no source states; or blurs a quoted person
+with the poster. Sentences that rest on general knowledge rather than a source are
+listed for the approver.
 
 **Platform rules.**
 - X and Reddit appear only as the platform's own embed, never quoted, with a caption
   in our words.
 - Bluesky, GitHub, Hacker News, dev.to and other sources are numbered references.
 - Instagram is not used: its posts are mostly images with short captions.
-- No passage, caption or headline shares more than five consecutive words with any
-  source.
-- A person is never given a pronoun the source does not state.
 
 ## Known gaps in choosing posts, and how the writer agent closes them
 
@@ -391,10 +489,12 @@ Write one story for Blogs -> AI in industries.
 
 Industry: {industry name}. Reader: {who reads this industry's stories and what they care about}.
 Format: {format}. Topic: {the theme the chosen posts share}.
-Posts: {the posts chosen for this story, each read in full: platform, link, date, text}.
+Posts: {the posts chosen for this story, each read in full: platform, link, date, text,
+       the role it fills in this format, its kind and exact engagement}.
 
 Follow industry_blogs/WRITING.md. In particular:
 - Report only what the posts say. No invented scenes, reactions, numbers or examples.
+- Map every sentence to the posts it relies on; mark any that rest on general knowledge.
   Never describe the replies to a post; only the post is in front of you.
 - A claim from an X or Reddit post needs that post embedded. Embed it with a
   one-sentence caption in your own words; never quote it.
