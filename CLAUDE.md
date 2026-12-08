@@ -57,6 +57,17 @@ These are the rules a helpful refactor will otherwise quietly violate.
    blog run never spends the extraction budget. Admin -> API usage shows it by
    month; each Admin-started run is also summarised in `blog_generation_run`.
 
+   **Its pictures, PROPOSED 2026-12-08 (anooj; for Parvathi's review with the
+   PR adding them, not in force until it merges):** a post written in Claude
+   Code may carry two generated pictures (`blog_formats.yaml` `pictures`,
+   FLUX 3 Image on OpenRouter's /images endpoint). The writer proposes each as
+   a prompt; code refuses one that shows a digit, data, text, brand, product
+   or real person, and only after every check passes does `--ingest` send it.
+   Each call is a `spend_ledger` row, stage `blog`, under the block's own
+   `daily_budget_usd`, and none is made after an unpriced call that day. The
+   page labels each picture "AI-generated illustration", and a person sees it
+   beside its post before approving. The picture decides nothing.
+
    **A fourth recorded caller, PROPOSED 2026-10-23 (#558, for Parvathi's
    review; not in force until that PR merges): the evidence feed,
    `judge/feed/`, the first whose text reaches a page without a person reading
