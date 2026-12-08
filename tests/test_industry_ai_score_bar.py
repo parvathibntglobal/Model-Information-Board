@@ -143,11 +143,27 @@ def test_the_score_block_is_required(raw):
         (lambda s: s.update(order_points={}), "non-empty"),
         (lambda s: s["order_points"].update(type_news=1), "unknown signal"),
         (lambda s: s["order_points"].update(use_case_story=1.5), "whole number"),
+        (lambda s: s.pop("order_leaves_out"), "order_leaves_out"),
+        (lambda s: s.update(order_leaves_out="platform_bluesky"), "list of signal names"),
+        (lambda s: s.update(order_leaves_out=["selling_pitch"]), "not in `points`"),
     ],
 )
 def test_a_bad_score_block_is_refused(raw, change, match):
     change(raw["score"])
     with pytest.raises(IndustryAIConfigError, match=match):
+        iai_config.parse(raw)
+
+
+def test_a_signal_in_both_point_lists_is_refused(raw, monkeypatch):
+    """#726 review (rule 12): the order adds `points` and `order_points`, so a name in
+    both would let one silently override the other. The code's two signal lists share
+    no name today, so the unknown-signal check would refuse it first; this pins the
+    guard for the day a signal is computed for both."""
+    from collect.industry_ai import score
+
+    monkeypatch.setattr(score, "SIGNALS", (*score.SIGNALS, "use_case_story"))
+    raw["score"]["points"]["use_case_story"] = 1
+    with pytest.raises(IndustryAIConfigError, match="in both"):
         iai_config.parse(raw)
 
 

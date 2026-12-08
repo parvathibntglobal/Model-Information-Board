@@ -708,11 +708,15 @@ def _in_turn(w: str) -> tuple[str, str]:
 
 def _useful_points(contract: dict) -> str:
     """The points "most useful first" sums, as JSON for `_USEFUL_ORDER`: the show bar's
-    `score.points` and the order's `score.order_points` (contract/industry_ai.yaml).
-    Both are required there and checked by collect/industry_ai/config.py `_score`, which
-    every run and the suite load; a missing block raises here too (rule 12)."""
+    `score.points` less `score.order_leaves_out` (Bluesky's -1 until the platform points
+    are re-fitted, #726 review), and the order's `score.order_points`
+    (contract/industry_ai.yaml). All three are required there and checked by
+    collect/industry_ai/config.py `_score`, which every run and the suite load; it also
+    refuses a name in both mappings. A missing block raises here too (rule 12)."""
     score = contract["score"]
-    return json.dumps({**score["points"], **score["order_points"]})
+    left_out = set(score["order_leaves_out"])
+    bar = {k: v for k, v in score["points"].items() if k not in left_out}
+    return json.dumps({**bar, **score["order_points"]})
 
 
 def _items(conn, w: str, params: dict, *, sort: str, offset: int, limit: int,
@@ -940,10 +944,14 @@ def industry_ai_domain_view(
     items = _items(conn, w, params, sort=sort, offset=offset, limit=limit, key=key)
     # POSTS "MOST USEFUL FIRST" CANNOT PLACE (rule 6): matching posts with no signals
     # recorded, labelled before iai-16. They come last on that order; the Kept tab's
-    # note says how many. Read by IndustryAIDomain.jsx.
-    unplaced = int(conn.execute(
-        f"SELECT count(*) FROM iai_item WHERE {w} AND score_signals IS NULL", params
-    ).fetchone()[0])
+    # note says how many. Read by IndustryAIDomain.jsx, only under that order, so it is
+    # counted only there (#726 review: one query less on every other load); None under
+    # any other order means not counted, never zero.
+    unplaced = None
+    if sort == "useful":
+        unplaced = int(conn.execute(
+            f"SELECT count(*) FROM iai_item WHERE {w} AND score_signals IS NULL", params
+        ).fetchone()[0])
 
     def iso(t):
         return t.isoformat() if t else None

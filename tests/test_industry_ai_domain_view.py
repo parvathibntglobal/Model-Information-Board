@@ -300,6 +300,29 @@ def test_the_order_reads_the_contracts_points(useful, monkeypatch):
     assert _view(useful, sort="useful")["items"][0]["id"] == "x:p9"
 
 
+def test_the_order_leaves_out_bluesky_and_the_bar_still_reads_it():
+    """#726 review: Bluesky's -1 is held out of the order's sum until the platform
+    points are re-fitted (#719's decision), and only there - the bar still has it."""
+    import json
+
+    from judge.industry_ai import view
+
+    real = view._contract()
+    summed = json.loads(view._useful_points(real))
+    assert real["score"]["order_leaves_out"] == ["platform_bluesky"]
+    assert "platform_bluesky" not in summed
+    assert real["score"]["points"]["platform_bluesky"] == -1
+    assert summed["platform_hackernews"] == real["score"]["points"]["platform_hackernews"]
+    assert summed["selling_pitch"] == real["score"]["order_points"]["selling_pitch"]
+
+
+def test_posts_it_cannot_place_are_counted_only_under_that_order(useful):
+    """#726 review: the count is read only under "most useful first", so it is made only
+    there. None under any other order is "not counted", never zero (rule 6)."""
+    assert _view(useful)["unplaced"] is None
+    assert _view(useful, sort="useful")["unplaced"] == 1
+
+
 def test_most_useful_first_sends_no_points(useful):
     """Rule 3, first exception: the points sort the list and are discarded. A post comes
     back with exactly what it carries under any other order."""

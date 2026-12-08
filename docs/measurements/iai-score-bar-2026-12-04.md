@@ -451,8 +451,32 @@ differ between the two point sets.
 Most domains list fewer than 35 kept posts, so this measures the order within a short
 list more than which posts reach a first page.
 
+**Bluesky in the order (Parvathi, #726 review; measured 2026-12-08).** The question: do
+the bar's points, Bluesky's −1 among them, push Bluesky's wanted posts down this order?
+The same population and method as the table above: each domain's whole Kept list,
+re-ordered by the stored signals, newest first among equals. 307 listed posts (a post
+counted once per domain), 230 of them Bluesky; 186 of those carry a label, and 78 are
+wanted.
+
+| Order | Wanted, first 5s | Wanted, first 10s | Wanted Bluesky posts in their domain's first 10 |
+| --- | --- | --- | --- |
+| newest first | 18 of 50 | 41 of 100 | 33 of 78 |
+| bar points + `order_points` (as first built) | 33 of 50 | 56 of 100 | 20 of 78 |
+| every platform point left out | 28 of 50 | 50 of 100 | 30 of 78 |
+| only Bluesky's −1 left out (as shipped) | 35 of 50 | 57 of 100 | 24 of 78 |
+
+Every post in the first 5s and 10s carries a label, under all four orders.
+
+**They are pushed down,** so the order now leaves Bluesky's −1 out of its sum
+(`score.order_leaves_out`) until the platform points are re-fitted: #719's decision
+held the bar back for the same reason. The bar itself still reads it. Leaving every
+platform point out lifts Bluesky most, but it costs 5 wanted posts in the first 5s,
+because Hacker News's +2 and GitHub's −3 also do work. Most of the remaining gap is
+`words_under_60`: Bluesky's 300-character limit makes most of its posts short. The page
+note says so.
+
 **Files.** The labels and the scripts that read them stay outside the repository,
 because the workbook holds post text:
-- the order check: `export_top25.py` (the export), and `compare_orders.py` and
-  `decompose.py` (the reads), with their outputs beside them;
+- the order check: `export_top25.py` (the export), and `compare_orders.py`,
+  `decompose.py` and `bluesky_check.py` (the reads), with their outputs beside them;
 - the blind pool: the 2026-12-07 pool's folder.

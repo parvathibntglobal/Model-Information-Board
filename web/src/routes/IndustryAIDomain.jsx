@@ -32,7 +32,8 @@ import '../styles/industry-ai.css'
 
 const SCOPE_LABEL = { kept: 'Kept', dropped: 'Filtered out' }
 const SCOPE_NOTE = {
-  kept: 'Kept: found by this domain’s own searches, confirmed by its words, and at or above the show bar.',
+  // The 80 of 262: Parvathi, #726 review; docs/measurements/iai-score-bar-2026-12-04.md section 6.
+  kept: 'Kept: found by this domain’s own searches, confirmed by its words, and at or above the show bar. Code decides this, not a person: in a blind check of 262 kept posts these pages showed on 2026-12-07, 80 were promotions or not about AI.',
   dropped: 'Found by this domain’s searches and filtered out by the code rules, each with its reason.',
 }
 // KEPT POSTS BELOW THE SHOW BAR (anooj, 2026-12-07): no tab of their own. They stay
@@ -298,9 +299,13 @@ export default function IndustryAIDomain() {
               </details>
               {sort === 'useful' && (
                 <p className="dim iai-note">
-                  Most useful first: posts the show bar favours come first. Those are news, research, tools, how-tos
-                  and use cases, longer posts, posts with figures, link posts and Hacker News posts. Short posts,
-                  posts that open with a question, and Bluesky posts come lower. A first-hand account of putting AI to
+                  Most useful first: posts the show bar favours come first. In a blind check of 262 posts on 2026-12-07,
+                  35 of the 50 posts in the domains’ first fives were ones a reader wanted, against 18 of 50 newest first.
+                  The bar favours news, research, tools, how-tos
+                  and use cases, longer posts, posts with figures, link posts and Hacker News posts. Short posts and
+                  posts that open with a question come lower. The bar’s point against Bluesky is left out of this order,
+                  but Bluesky posts still tend to come lower, partly because its 300-character limit makes most of them
+                  short. A first-hand account of putting AI to
                   work moves a post up, and so does a reasoned view in a discussion. A post that reads mainly as a
                   sales pitch moves down. Code reads these patterns; no one reads each post. On 150 posts labelled by hand on 2026-12-07,
                   they found 4 of 11 use cases and 4 of 15 promotions. Posts that rank the same stay newest first.
