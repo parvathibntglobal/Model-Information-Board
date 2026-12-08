@@ -218,7 +218,9 @@ def test_the_workflow_runs_agents_on_their_own_schedule_and_issue():
     workflows = ROOT / ".github" / "workflows"
     wf = yaml.safe_load((workflows / "agent-fetches.yml").read_text(encoding="utf-8"))
     job = wf["jobs"]["fetch"]
-    assert wf["concurrency"]["group"] == "agent-fetches"
+    # Shared with every workflow that asks arXiv since 2026-12-07 (arXiv's rate
+    # limit covers all our machines; tests/test_arxiv_and_x_terms_gate.py).
+    assert wf["concurrency"]["group"] == "arxiv-requests"
     assert job["env"]["SCHEDULER_ISSUE"] == "${{ vars.AGENT_SCHEDULER_ISSUE }}"
     assert any("--list agents" in (s.get("run") or "") for s in job["steps"])
     model_wf = (workflows / "scheduled-fetches.yml").read_text(encoding="utf-8")
