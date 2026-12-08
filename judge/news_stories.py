@@ -290,6 +290,44 @@ def match_posts(story: list[dict], posts: list[dict], *, sig_words: set[str],
 _NOT_A_NAME = re.compile(r"\d[\d\-/]*|\$?\d+(\.\d+)?[kmb]?|b\d{3,}|v?\d+(\.\d+)+")
 
 
+#: A Reddit post's own address, the form Reddit's embed script draws: the
+#: community is part of the path. A pointer is stored by id only (`pointer`
+#: below; #705 point 1 for the Industry stories), so the address is added when a
+#: page is SERVED, never stored - `reddit_address` from a post at hand,
+#: `with_reddit_addresses` by lookup. An embed built from the short address
+#: (`/comments/<id>/`) drew a blank box on the News page (anooj, 2026-12-08).
+_REDDIT_POST = re.compile(r"^https://www\.reddit\.com/r/\w+/comments/([a-z0-9]+)/[\w%./-]*$", re.I)
+
+
+def reddit_address(url: str | None, post_id: str) -> str | None:
+    """`url` when it is the full address of exactly this Reddit post, else None."""
+    m = _REDDIT_POST.match(url or "")
+    return url if m and m.group(1).lower() == post_id.lower() else None
+
+
+def with_reddit_addresses(conn, pointers: list[dict]) -> None:
+    """Add `url`, the post's full address, to each Reddit embed pointer that
+    lacks one, IN PLACE, from the Industry AI post it came from. A post the
+    database no longer holds keeps its id only, and the page falls back to the
+    short address. Read-only; one query."""
+    want = {p["post_id"]: p for p in pointers
+            if p and p.get("kind") == "embed" and p.get("platform") == "reddit"
+            and p.get("post_id") and not p.get("url")}
+    if not want or not conn.execute("SELECT to_regclass('iai_item') IS NOT NULL").fetchone()[0]:
+        return
+    rows = conn.execute(
+        "SELECT external_id, url FROM iai_item WHERE platform = 'reddit' AND external_id = ANY(%s)",
+        ([f"t3_{i}" for i in want],),
+    ).fetchall()
+    for ext, url in rows:
+        post_id = ext[3:]
+        for key, p in want.items():
+            if key.lower() == post_id.lower() and not p.get("url"):
+                got = reddit_address(url, key)
+                if got:
+                    p["url"] = got
+
+
 def pointer(p: dict, terms: dict, *, may_show) -> dict | None:
     """How one community post may appear on this PUBLIC page, or None when it
     may not appear at all (it is still counted). Built from ids and the
@@ -698,7 +736,12 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
             if ptr is None:
                 hidden += 1
             elif len(shown) < c["max_shown"]:
-                shown.append(ptr | {"at": _iso(p["at"])})
+                ptr = ptr | {"at": _iso(p["at"])}
+                # Served pages only: the exports (keep_candidates) stay id-only.
+                if (not keep_candidates and ptr.get("platform") == "reddit"
+                        and (u := reddit_address(p.get("url"), ptr["post_id"]))):
+                    ptr["url"] = u
+                shown.append(ptr)
         by_source: dict[str, dict] = {}
         for it in s:
             by_source.setdefault(it["source_key"], it)

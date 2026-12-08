@@ -318,6 +318,20 @@ def test_reddit_and_x_are_ids_only_never_text_or_url():
     assert x == {"kind": "embed", "platform": "x", "status_id": "1000000000000000001"}
 
 
+def test_a_served_reddit_post_gets_only_its_own_full_address():
+    """The short /comments/<id>/ form drew a blank embed (anooj, 2026-12-08), so a
+    served page adds the post's full address; never another post's, never a
+    look-alike host, never a comment's."""
+    full = "https://www.reddit.com/r/x/comments/abc123/slug/"
+    assert ns.reddit_address(full, "abc123") == full
+    assert ns.reddit_address(full, "ABC123") == full
+    assert ns.reddit_address(full, "zzz") is None
+    assert ns.reddit_address("https://www.reddit.com/comments/abc123/", "abc123") is None
+    assert ns.reddit_address("https://evil.example/r/x/comments/abc123/", "abc123") is None
+    assert ns.reddit_address('https://www.reddit.com/r/x/comments/abc123/a"b/', "abc123") is None
+    assert ns.reddit_address(None, "abc123") is None
+
+
 def test_a_reddit_comment_has_no_post_id_so_it_is_counted_not_shown():
     assert ns.pointer(_p("reddit", "t1_abc"), TERMS, may_show=lambda s: True) is None
 
