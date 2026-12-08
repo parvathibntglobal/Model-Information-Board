@@ -1,0 +1,280 @@
+"""Generated pictures for a Claude-Code blog post (blog_formats.yaml `pictures`, 2026-12-08).
+
+The writer proposes each picture as a prompt; code checks it, and only at
+--ingest sends it to the image model. What these pin down:
+  * the essay's `pictures`: how many, the cover first and in section 0, one
+    picture per section and never in a section that holds a figure, and a
+    prompt that shows no digit, data, text, brand or product;
+  * a post with pictures draws no SVG cover, and still needs its inner figures;
+  * a drawn picture is a spend_ledger row, stage `blog`, at the reported cost,
+    and is kept in the pack, so the same prompt is never paid for twice;
+  * no call once today's picture spend reaches the cap, or once a call today
+    came back unpriced;
+  * a block missing a setting raises rather than defaulting.
+No network, no database: the image endpoint is a fake and the ledger is temp.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+
+import pytest
+
+import generate_sample_blogs as g
+from judge import spend_ledger
+
+SETTINGS = {
+    "model": "black-forest-labs/flux-3-image",
+    "endpoint": "images",
+    "resolution": "1K",
+    "aspect_ratio": "16:9",
+    "per_post": 2,
+    "prompt_max_chars": 600,
+    "max_bytes": 6_000_000,
+    "daily_budget_usd": 0.1,
+    "style": "Realistic editorial photograph.",
+}
+
+PROMPT = (
+    "A long wooden workbench in a quiet workshop at dusk, with dozens of small brass keys laid "
+    "out in neat rows beside an open toolbox and a single desk lamp"
+)
+
+
+def _essay(pictures=None, figures=None):
+    return {
+        "sections": [{"heading": f"h{i}", "paragraphs": ["x"]} for i in range(4)],
+        "pictures": pictures
+        if pictures is not None
+        else [
+            {
+                "section": 0,
+                "cover": True,
+                "prompt": PROMPT,
+                "alt": "Brass keys on a bench",
+                "caption": "Keys laid out in rows.",
+            },
+            {
+                "section": 2,
+                "prompt": PROMPT + " seen from above",
+                "alt": "Keys from above",
+                "caption": "The same bench from above.",
+            },
+        ],
+        "figures": figures
+        if figures is not None
+        else [
+            {"section": 1, "file": "fig-a.svg", "alt": "a", "caption": "a", "_problems": []},
+            {"section": 3, "file": "fig-b.svg", "alt": "b", "caption": "b", "_problems": []},
+        ],
+    }
+
+
+def test_a_well_formed_pair_of_pictures_passes_with_two_inner_figures():
+    e = _essay()
+    assert g.picture_violations(e, 4, SETTINGS) == []
+    assert g.figure_violations(e, 4, (2, 3), picture_cover=True) == []
+
+
+def test_with_a_picture_cover_no_figure_may_be_the_cover():
+    e = _essay(
+        figures=[
+            {"section": 0, "cover": True, "file": "fig-c.svg", "alt": "c", "caption": "c"},
+            {"section": 1, "file": "fig-a.svg", "alt": "a", "caption": "a"},
+            {"section": 3, "file": "fig-b.svg", "alt": "b", "caption": "b"},
+        ]
+    )
+    assert any(
+        "no figure may set cover" in x
+        for x in g.figure_violations(e, 4, (2, 3), picture_cover=True)
+    )
+
+
+def test_without_pictures_the_svg_cover_is_still_required():
+    e = _essay()
+    e.pop("pictures")
+    assert any("exactly 1 cover" in x for x in g.figure_violations(e, 4, (2, 3)))
+    assert g.picture_violations(e, 4, SETTINGS) == []
+
+
+@pytest.mark.parametrize(
+    "pictures, expect",
+    [
+        (
+            [{"section": 0, "cover": True, "prompt": PROMPT, "alt": "a", "caption": "c"}],
+            "exactly 2",
+        ),
+        (
+            [
+                {"section": 2, "prompt": PROMPT, "alt": "a", "caption": "c"},
+                {"section": 0, "cover": True, "prompt": PROMPT, "alt": "a", "caption": "c"},
+            ],
+            "only the first",
+        ),
+        (
+            [
+                {"section": 0, "cover": True, "prompt": PROMPT, "alt": "a", "caption": "c"},
+                {"section": 1, "prompt": PROMPT, "alt": "a", "caption": "c"},
+            ],
+            "already has a figure",
+        ),
+        (
+            [
+                {"section": 0, "cover": True, "prompt": "a bench", "alt": "a", "caption": "c"},
+                {"section": 2, "prompt": PROMPT, "alt": "a", "caption": "c"},
+            ],
+            "at least 15 words",
+        ),
+        (
+            [
+                {
+                    "section": 0,
+                    "cover": True,
+                    "prompt": PROMPT + " and a chart on the wall",
+                    "alt": "a",
+                    "caption": "c",
+                },
+                {"section": 2, "prompt": PROMPT, "alt": "a", "caption": "c"},
+            ],
+            "'chart'",
+        ),
+        (
+            [
+                {
+                    "section": 0,
+                    "cover": True,
+                    "prompt": PROMPT + " with 3 lamps",
+                    "alt": "a",
+                    "caption": "c",
+                },
+                {"section": 2, "prompt": PROMPT, "alt": "a", "caption": "c"},
+            ],
+            "'3'",
+        ),
+        (
+            [
+                {"section": 0, "cover": True, "prompt": PROMPT, "alt": "", "caption": "c"},
+                {"section": 2, "prompt": PROMPT, "alt": "a", "caption": "c"},
+            ],
+            "alt: empty",
+        ),
+    ],
+)
+def test_a_malformed_picture_is_refused_with_its_reason(pictures, expect):
+    out = g.picture_violations(_essay(pictures=pictures), 4, SETTINGS)
+    assert any(expect in x for x in out), out
+
+
+def test_an_exclusion_list_in_a_prompt_is_not_read_as_something_shown():
+    e = _essay()
+    e["pictures"][1]["prompt"] = PROMPT + ", without any text or logos"
+    assert g.picture_violations(e, 4, SETTINGS) == []
+
+
+def test_pictures_without_a_settings_block_are_refused():
+    assert any("no `pictures` block" in x for x in g.picture_violations(_essay(), 4, None))
+
+
+def test_a_settings_block_missing_a_key_raises(tmp_path, monkeypatch):
+    f = tmp_path / "blog_formats.yaml"
+    f.write_text("pictures:\n  model: x\n  endpoint: images\n", encoding="utf-8")
+    monkeypatch.setattr(g, "FORMATS_FILE", f)
+    with pytest.raises(g.BuildError, match="missing"):
+        g.picture_settings()
+
+
+def test_the_repo_settings_block_loads():
+    s = g.picture_settings()
+    assert s is not None and s["endpoint"] == "images" and s["per_post"] == 2
+
+
+def _png() -> bytes:
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (64, 36), (40, 60, 90)).save(out, "PNG")
+    return out.getvalue()
+
+
+class _Reply:
+    def __init__(self, cost):
+        self.status_code = 200
+        self.text = ""
+        self._cost = cost
+
+    def json(self):
+        return {
+            "model": SETTINGS["model"],
+            "usage": {"cost": self._cost},
+            "data": [{"b64_json": base64.b64encode(_png()).decode()}],
+        }
+
+
+@pytest.fixture
+def drawing(tmp_path, monkeypatch):
+    monkeypatch.setenv(spend_ledger.LEDGER_PATH_ENV, str(tmp_path / "ledger.jsonl"))
+    monkeypatch.setattr(spend_ledger, "read_database", lambda dsn=None: None)
+    monkeypatch.setattr(g, "picture_settings", lambda: dict(SETTINGS))
+    monkeypatch.setattr(
+        g, "env", lambda: {"OPENROUTER_API_KEY": "k", "OPENROUTER_BASE_URL": "https://x/api/v1"}
+    )
+    sent = []
+
+    def post(url, **kw):
+        sent.append((url, kw["json"]))
+        return _Reply(0.048)
+
+    return tmp_path, post, sent
+
+
+def test_drawing_records_blog_spend_keeps_the_picture_and_never_pays_twice(drawing):
+    pack, post, sent = drawing
+    e = _essay()
+    out = g.draw_pictures({"key": "k"}, e, "k", pack, None, post_fn=post)
+    assert [o["cover"] for o in out] == [True, False]
+    assert all(
+        o["src"].startswith("data:image/jpeg;base64,") and o["kind"] == "illustration" for o in out
+    )
+    assert len(sent) == 2 and sent[0][0] == "https://x/api/v1/images"
+    assert sent[0][1]["prompt"].endswith(SETTINGS["style"])
+    calls = [c for c in spend_ledger.read_all() if c.stage == "blog"]
+    assert len(calls) == 2 and all(str(c.run_id).startswith(g.PICTURE_RUN) for c in calls)
+    assert round(sum(c.usd for c in calls), 3) == 0.096
+    assert len(list(pack.glob("pic-*.png"))) == 2
+    g.draw_pictures({"key": "k"}, e, "k", pack, None, post_fn=post)
+    assert len(sent) == 2  # kept pictures: no second call
+
+
+def test_no_call_once_the_daily_cap_is_reached(drawing):
+    pack, post, sent = drawing
+    spend_ledger.record(
+        stage="blog",
+        model=SETTINGS["model"],
+        input_tokens=0,
+        output_tokens=0,
+        run_id=g.PICTURE_RUN + "other#0",
+        reported=True,
+        reported_usd=0.2,
+        to_database=False,
+    )
+    with pytest.raises(g.BuildError, match="the cap is"):
+        g.draw_pictures({"key": "k"}, _essay(), "k", pack, None, post_fn=post)
+    assert sent == []
+
+
+def test_no_call_after_an_unpriced_picture_today(drawing):
+    pack, post, sent = drawing
+    spend_ledger.record(
+        stage="blog",
+        model=SETTINGS["model"],
+        input_tokens=0,
+        output_tokens=0,
+        run_id=g.PICTURE_RUN + "other#0",
+        reported=True,
+        reported_usd=None,
+        to_database=False,
+    )
+    with pytest.raises(g.BuildError, match="unpriced"):
+        g.draw_pictures({"key": "k"}, _essay(), "k", pack, None, post_fn=post)
+    assert sent == []
