@@ -683,9 +683,17 @@ def _scope_where(key: str, scope: str) -> tuple[str, dict]:
             f"AND {KEYWORD_ARM} AND {bar[scope]}",
             {},
         )
+    # `@>`, NEVER `= ANY(...)`, ON domains AND domain_hints (2026-12-08). The two
+    # mean the same here, but only `@>` can use the GIN index on each array, and
+    # every count and list on a domain page goes through this WHERE: written as
+    # `%(d)s = ANY(domains)`, each of the page's ~15 queries read all of iai_item
+    # (235 MB heap), which pg_stat_statements showed as the shared database's
+    # heaviest reads (39 calls each of a dozen of them in 58 min, 2026-12-08,
+    # ~1.17M blocks per query). EXPLAIN with `@>` on 'finance': a bitmap scan of
+    # iai_item_domains_idx (~4,300 rows), not a sequential scan.
     if scope in bar:
         return (
-            "verdict = 'kept' AND %(d)s = ANY(domains) "
+            "verdict = 'kept' AND domains @> ARRAY[%(d)s]::text[] "
             f"AND NOT ('domain_from_terms:' || %(d)s = ANY(flags)) AND {bar[scope]}",
             {"d": key},
         )
@@ -695,7 +703,7 @@ def _scope_where(key: str, scope: str) -> tuple[str, dict]:
     # is a post not readable (drop_stage 'unread', iai-5), which was never read.
     return (
         "verdict = 'dropped' AND drop_stage NOT IN ('pending', 'unread') "
-        "AND %(d)s = ANY(domain_hints)",
+        "AND domain_hints @> ARRAY[%(d)s]::text[]",
         {"d": key},
     )
 
@@ -989,7 +997,8 @@ def industry_ai_domain_view(
     if key in domains:
         found = int(
             conn.execute(
-                "SELECT count(*) FROM iai_item WHERE %(d)s = ANY(domain_hints)", {"d": key}
+                "SELECT count(*) FROM iai_item WHERE domain_hints @> ARRAY[%(d)s]::text[]",
+                {"d": key},
             ).fetchone()[0]
         )
     storage = _filtered_storage(conn, "keyword", contract)
