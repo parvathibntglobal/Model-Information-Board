@@ -74,6 +74,52 @@ class Cancelled:
     nightly: bool  # a start the guard counts as the night's run (not a hand test)
     worked_since: datetime | None  # the window start checked; None = not checked
     worked: bool | None  # did a run of the workflow do real work since then?
+    # The run doing this report, when it is the same workflow, a night's start, created
+    # after the cancelled one, and nothing has done the work yet: it is about to (#722
+    # follow-up, Parvathi). None otherwise.
+    taken_up_by: int | None = None
+
+
+@dataclass(frozen=True)
+class Current:
+    """The run this step runs in, read from GitHub (`current_run`)."""
+
+    run_id: int
+    workflow: str  # its workflow file, e.g. scheduled-fetches.yml
+    nightly: bool  # a start the guard counts as the night's run (not a hand test)
+    created: datetime
+
+
+def current_run(gh, entries, env=os.environ) -> Current | None:
+    """The run this step is in, from GITHUB_RUN_ID and GITHUB_WORKFLOW_REF.
+
+    Both are always set inside Actions. Outside it (a hand run, a test) there is no
+    current run, and None only takes away the "about to do it" wording: a cancelled
+    night is then reported as not done, never as done (the safe side).
+
+    A FAILED READ OF THIS RUN IS NONE TOO, AND SAYS SO (#730 review, Parvathi,
+    2026-12-08). This call comes before everything else, so letting it raise would
+    post no report at all that night: a silence the step did not have before
+    (rule 4). The report then goes out with the plain "did not happen" wording, and
+    the warning names why."""
+    run_id, ref = env.get("GITHUB_RUN_ID", ""), env.get("GITHUB_WORKFLOW_REF", "")
+    if not run_id.isdigit() or not ref:
+        return None
+    # "owner/repo/.github/workflows/<file>@refs/heads/main"
+    file = Path(ref.split("@")[0]).name
+    try:
+        r = gh.get(f"/repos/{gh.repo}/actions/runs/{run_id}")
+        entry = entries.get(file)
+        return Current(
+            run_id=int(run_id),
+            workflow=file,
+            nightly=entry is not None and ng.counted_start(entry, r),
+            created=_when(r["created_at"]),
+        )
+    except Exception as e:  # noqa: BLE001 - named in the warning; the safe wording follows
+        print(f"::warning::could not read this run ({run_id}) from GitHub: {e!r}; a cancelled "
+              "run is reported as not done tonight, without naming a rerun")
+        return None
 
 
 def parse_config(raw) -> Config:
@@ -135,8 +181,15 @@ def _stamp(t: datetime) -> str:
     return t.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def find_cancelled(gh, members: list[str], since: datetime, entries) -> list[Cancelled]:
-    """Runs of `members` created since `since`, cancelled before any job started."""
+def find_cancelled(
+    gh, members: list[str], since: datetime, entries, current: Current | None = None
+) -> list[Cancelled]:
+    """Runs of `members` created since `since`, cancelled before any job started.
+
+    `current` is the run doing this report. When it is the cancelled run's own
+    workflow, a night's start, and newer, it is likeliest the run that replaced it
+    (someone rerunning with `slot: nightly` while the original waited), and it has not
+    reached its main job yet, so the real-work check cannot see it."""
     did_real_work = ng.real_work_checker(gh)
     found: list[Cancelled] = []
     for file in members:
@@ -161,6 +214,16 @@ def find_cancelled(gh, members: list[str], since: datetime, entries) -> list[Can
                     ng.window_start(entry, created) if r.get("event") == "schedule" else created
                 )
                 worked = did_real_work(entry, worked_since)
+            taken_up_by = None
+            if (
+                worked is False
+                and current is not None
+                and current.workflow == file
+                and current.nightly
+                and current.run_id != int(r["id"])
+                and current.created > created
+            ):
+                taken_up_by = current.run_id
             found.append(
                 Cancelled(
                     run_id=int(r["id"]),
@@ -173,6 +236,7 @@ def find_cancelled(gh, members: list[str], since: datetime, entries) -> list[Can
                     nightly=nightly,
                     worked_since=worked_since,
                     worked=worked,
+                    taken_up_by=taken_up_by,
                 )
             )
     return sorted(found, key=lambda c: c.created)
@@ -208,6 +272,15 @@ def _line(c: Cancelled) -> str:
         tail = (
             f"A run of `{c.workflow}` has done real work since "
             f"{c.worked_since:%Y-%m-%d %H:%M}Z, so this one was a duplicate."
+        )
+    elif c.taken_up_by is not None:
+        # Not "this run is doing it": the step runs before the guard, and the guard
+        # can still stand the run down (a workflow it waits for is running).
+        tail = (
+            f"No run of `{c.workflow}` had done real work since "
+            f"{c.worked_since:%Y-%m-%d %H:%M}Z. Run {c.taken_up_by}, which started after "
+            "it and is posting this, is about to do that work unless its guard stands "
+            "it down; that run's guard job says which."
         )
     else:
         tail = (
@@ -251,11 +324,13 @@ class GitHub(ng.GitHub):
             return json.loads(r.read())
 
 
-def run(gh, cfg: Config, issue: int, now: datetime, entries) -> tuple[list[Cancelled], str]:
+def run(
+    gh, cfg: Config, issue: int, now: datetime, entries, current: Current | None = None
+) -> tuple[list[Cancelled], str]:
     """Post any not-yet-reported cancellations; returns (posted, what to print)."""
     since = now - timedelta(days=cfg.lookback_days)
     members = group_members(cfg.group)
-    found = find_cancelled(gh, members, since, entries)
+    found = find_cancelled(gh, members, since, entries, current)
     seen = reported_ids(gh, issue, since)
     new = [c for c in found if c.run_id not in seen]
     scope = (
@@ -275,7 +350,10 @@ def main() -> int:
             f"SCHEDULER_ISSUE must be an issue number, not {issue_raw!r}; refusing to guess"
         )
     gh = GitHub(os.environ.get("GH_TOKEN", ""), os.environ.get("GITHUB_REPOSITORY", ""))
-    posted, said = run(gh, load_config(), int(issue_raw), datetime.now(UTC), ng.load_contract())
+    entries = ng.load_contract()
+    posted, said = run(
+        gh, load_config(), int(issue_raw), datetime.now(UTC), entries, current_run(gh, entries)
+    )
     for c in posted:
         print(f"::warning::{c.title} (run {c.run_id}) was cancelled before it started")
     print(said)

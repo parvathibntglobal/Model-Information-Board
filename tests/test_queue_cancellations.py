@@ -44,10 +44,14 @@ class FakeGitHub:
         self.runs = runs
         self.comments = [{"body": b} for b in comments]
         self.posted = []
+        self.current_runs = {}  # run id -> the run as /actions/runs/{id} returns it
 
     def get(self, path):
         if "/issues/" in path:
             return self.comments
+        if "/actions/runs/" in path and "/jobs" not in path:
+            rid = int(path.split("/runs/")[1].split("/")[0])
+            return self.current_runs[rid]
         if "/jobs" in path:
             rid = int(path.split("/runs/")[1].split("/")[0])
             jobs = next(r[5] for r in self.runs if r[0] == rid)
@@ -75,10 +79,10 @@ class FakeGitHub:
         self.posted.append((path, payload["body"]))
 
 
-def _found(runs):
+def _found(runs, current=None):
     gh = FakeGitHub(runs)
     since = datetime(2026, 12, 1, tzinfo=UTC)
-    return q.find_cancelled(gh, ["scheduled-fetches.yml"], since, ng.load_contract())
+    return q.find_cancelled(gh, ["scheduled-fetches.yml"], since, ng.load_contract(), current)
 
 
 # ── the contract ────────────────────────────────────────────────────────────
@@ -170,6 +174,77 @@ def test_the_comment_says_github_does_not_give_the_reason():
     text = q.compose("arxiv-requests", [c])
     assert "by hand looks the same" in text
     assert q.MARKER.format(1) in text
+
+
+# ── the run that replaced it (#722 follow-up) ───────────────────────────────
+
+WAITING = [(1, "scheduled-fetches.yml", "schedule", "2026-12-05T09:00:00Z", "cancelled", [])]
+
+
+def _current(workflow="scheduled-fetches.yml", nightly=True, created="2026-12-05T10:00:00Z"):
+    return q.Current(run_id=9, workflow=workflow, nightly=nightly,
+                     created=datetime.fromisoformat(created.replace("Z", "+00:00")))
+
+
+def test_a_nightly_rerun_of_the_same_workflow_is_named_as_about_to_do_the_work():
+    """Parvathi's follow-up: someone reruns with `slot: nightly` while the original
+    waits, and the rerun's own guard job posts the report before its fetch. It must
+    not say the work did not happen, and it must not promise it either: the guard
+    can still stand the run down."""
+    c = _found(WAITING, current=_current())[0]
+    assert c.worked is False and c.taken_up_by == 9
+    text = q.compose("arxiv-requests", [c])
+    assert "Run 9" in text and "about to do that work unless its guard stands it down" in text
+    assert "did not happen" not in text
+
+
+@pytest.mark.parametrize(
+    "current, why",
+    [
+        (None, "outside Actions there is no current run"),
+        (_current(workflow="topic-harvest.yml"), "a different workflow does not do this work"),
+        (_current(nightly=False), "a hand-started test does not do the night's work"),
+        (_current(created="2026-12-05T08:00:00Z"), "an older run did not replace it"),
+    ],
+)
+def test_anything_else_still_says_the_work_did_not_happen(current, why):
+    c = _found(WAITING, current=current)[0]
+    assert c.taken_up_by is None, why
+    assert "did not happen" in q.compose("arxiv-requests", [c]), why
+
+
+def test_a_duplicate_stays_a_duplicate_whoever_reports_it():
+    later = "2026-12-05T09:30:00Z"
+    c = _found(
+        [*WAITING, (2, "scheduled-fetches.yml", "workflow_run", later, "success", JOB_DONE)],
+        current=_current(),
+    )[0]
+    assert c.worked is True and c.taken_up_by is None
+
+
+def test_the_current_run_is_read_from_the_actions_environment():
+    gh = FakeGitHub([])
+    gh.current_runs[9] = {"id": 9, "event": "workflow_dispatch",
+                          "display_title": "Scheduled fetches (nightly)",
+                          "created_at": "2026-12-05T10:00:00Z"}
+    env = {"GITHUB_RUN_ID": "9", "GITHUB_WORKFLOW_REF":
+           "o/r/.github/workflows/scheduled-fetches.yml@refs/heads/main"}
+    cur = q.current_run(gh, ng.load_contract(), env)
+    assert cur == _current()
+    gh.current_runs[9]["display_title"] = "Scheduled fetches"  # a plain hand test
+    assert q.current_run(gh, ng.load_contract(), env).nightly is False
+    assert q.current_run(gh, ng.load_contract(), {}) is None
+
+
+def test_a_failed_read_of_the_current_run_still_posts_the_safe_report(capsys):
+    # #730 review: the read of this run comes first, so a raise there would post no
+    # report that night (rule 4). It falls back to None, says why, and the cancelled
+    # run is reported with the plain "did not happen" wording.
+    gh = FakeGitHub([])  # no current_runs entry: the read raises KeyError
+    env = {"GITHUB_RUN_ID": "9", "GITHUB_WORKFLOW_REF":
+           "o/r/.github/workflows/scheduled-fetches.yml@refs/heads/main"}
+    assert q.current_run(gh, ng.load_contract(), env) is None
+    assert "::warning::could not read this run (9)" in capsys.readouterr().out
 
 
 # ── posted once ─────────────────────────────────────────────────────────────
