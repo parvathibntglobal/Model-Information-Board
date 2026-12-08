@@ -26,12 +26,26 @@ migration is seen on the next load.
 At most `MAX_ENTRIES` views are kept, the least recently read dropped first: each
 combination of a domain's tab, filters, order and page is its own view.
 
+AND AT MOST `MAX_TOTAL_BYTES` IN ALL (2026-12-08, Parvathi): 256 views had no size
+limit, on a web service whose memory is most of its bill. An answer's size is its
+JSON as sent, counted once when it is stored; least recently read go first until
+both limits hold. An answer larger than `MAX_BODY_BYTES` is sent and not kept, and
+that is logged, because a page not kept is worked out again on every visit. The two
+limits are `industry_ai_cache` in contract/page_cache.yaml, beside the public
+cache's own (#727). THE JSON SIZE IS NOT THE MEMORY HELD: the same answer as Python
+objects takes several times more, so these limits bound what is kept, not the
+process's memory exactly. Measured 2026-12-08 against the shared database, by
+building each view once: the largest answer was `trends-state` at 3,805,186 bytes,
+then `news-stories-full` at 2,799,222 and the default `news-stories` at 750,711; a
+domain's Kept page was 45-48 KB (3 domains), the summary 14 KB.
+
 Every answer says when it was counted (`counted_at`, UTC), and the page shows it,
 so a kept answer never reads as live (rule 11).
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
@@ -40,14 +54,21 @@ from collections.abc import Callable, Hashable
 from datetime import UTC, datetime
 from typing import Any
 
+from judge import page_cache
+
 log = logging.getLogger(__name__)
 
 TTL_SECONDS = 600
 MAX_AGE_SECONDS = 3600
 MAX_ENTRIES = 256
+#: From contract/page_cache.yaml `industry_ai_cache`; no default in code (rule 12).
+MAX_TOTAL_BYTES, MAX_BODY_BYTES = page_cache.industry_ai_limits()
 
 #: key -> (worked out at, monotonic; the answer)
 _entries: OrderedDict[Hashable, tuple[float, dict]] = OrderedDict()
+#: key -> the kept answer's size in JSON bytes; `_bytes` is their sum.
+_sizes: dict[Hashable, int] = {}
+_bytes = 0
 _refreshing: set[Hashable] = set()
 _lock = threading.Lock()
 
@@ -58,14 +79,44 @@ def _work(build: Callable[[], dict]) -> dict:
     return answer
 
 
+def _size(answer: dict) -> int:
+    """The answer's size as sent: its JSON, in UTF-8 bytes. `default=str` because a
+    route's answer may hold a date that FastAPI, not json, would serialise."""
+    return len(json.dumps(answer, default=str).encode("utf-8"))
+
+
+def _drop(key: Hashable) -> None:
+    """Forget one kept answer and its bytes. The caller holds `_lock`."""
+    global _bytes
+    _entries.pop(key, None)
+    _bytes -= _sizes.pop(key, 0)
+
+
 def _store(key: Hashable, answer: dict) -> None:
+    global _bytes
     if answer.get("reason"):
         return
+    size = _size(answer)
     with _lock:
+        if size > MAX_BODY_BYTES:
+            # Not kept, and an older answer for this view is forgotten too, so the
+            # page never keeps showing a count the newer one replaced.
+            _drop(key)
+            log.warning("industry-ai: %r is %s bytes, over max_body_bytes %s; sent, not kept",
+                        key, size, MAX_BODY_BYTES)
+            return
+        _drop(key)
         _entries[key] = (time.monotonic(), answer)
-        _entries.move_to_end(key)
-        while len(_entries) > MAX_ENTRIES:
-            _entries.popitem(last=False)
+        _sizes[key] = size
+        _bytes += size
+        while _entries and (len(_entries) > MAX_ENTRIES or _bytes > MAX_TOTAL_BYTES):
+            _drop(next(iter(_entries)))
+
+
+def size() -> tuple[int, int]:
+    """(answers kept, JSON bytes kept) - for a health line or a test."""
+    with _lock:
+        return len(_entries), _bytes
 
 
 def _refresh(key: Hashable, build: Callable[[], dict]) -> None:
@@ -118,8 +169,11 @@ def cached(key: Hashable, build: Callable[[], dict]) -> dict[str, Any]:
 
 def clear() -> None:
     """Forget every kept answer (tests; and after a write, if one ever runs here)."""
+    global _bytes
     with _lock:
         _entries.clear()
+        _sizes.clear()
+        _bytes = 0
 
 
 def forget(prefix: Hashable) -> None:
@@ -129,4 +183,4 @@ def forget(prefix: Hashable) -> None:
     them takes seconds, and nothing they show has changed."""
     with _lock:
         for key in [k for k in _entries if isinstance(k, tuple) and k[:1] == (prefix,)]:
-            del _entries[key]
+            _drop(key)

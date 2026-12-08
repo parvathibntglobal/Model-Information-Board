@@ -95,6 +95,60 @@ def test_at_most_max_entries_are_kept_least_recently_read_first(monkeypatch):
     assert cache.cached(("b",), lambda: {"v": "b2"})["v"] == "b2"
 
 
+def test_the_byte_limits_come_from_the_contract():
+    from judge import page_cache
+
+    assert page_cache.industry_ai_limits() == (cache.MAX_TOTAL_BYTES, cache.MAX_BODY_BYTES)
+
+
+def test_at_most_max_total_bytes_are_kept_least_recently_read_first(monkeypatch):
+    """2026-12-08 (Parvathi): 256 answers had no size limit."""
+    one = cache._size({"v": "x" * 100, "counted_at": "2026-12-08T00:00:00+00:00"})
+    monkeypatch.setattr(cache, "MAX_TOTAL_BYTES", 2 * one)
+    cache.cached(("a",), lambda: {"v": "x" * 100})
+    cache.cached(("b",), lambda: {"v": "x" * 100})
+    assert cache.size() == (2, 2 * one)
+    cache.cached(("a",), lambda: {"v": "new"})  # read: now the most recent
+    cache.cached(("c",), lambda: {"v": "x" * 100})  # over the total: drops b
+    assert cache.size() == (2, 2 * one)
+    assert cache.cached(("a",), lambda: {"v": "new"})["v"] == "x" * 100
+    assert cache.cached(("b",), lambda: {"v": "b2"})["v"] == "b2", "b was dropped"
+
+
+def test_an_answer_over_max_body_bytes_is_sent_and_not_kept(monkeypatch, caplog):
+    monkeypatch.setattr(cache, "MAX_BODY_BYTES", 50)
+    calls = []
+
+    def big():
+        calls.append(1)
+        return {"v": "x" * 100}
+
+    assert cache.cached(("big",), big)["v"] == "x" * 100, "sent"
+    cache.cached(("big",), big)
+    assert calls == [1, 1], "not kept, so worked out again"
+    assert cache.size() == (0, 0)
+    assert "over max_body_bytes" in caplog.text, "said, never silent"
+
+
+def test_a_view_that_grows_too_big_forgets_its_older_answer(monkeypatch):
+    """A newer answer that is not kept must not leave the older one on the page."""
+    cache.cached(("v",), lambda: {"v": "small"})
+    monkeypatch.setattr(cache, "TTL_SECONDS", 0)
+    monkeypatch.setattr(cache, "MAX_BODY_BYTES", 50)
+    cache._refresh(("v",), lambda: {"v": "x" * 100})
+    assert cache.size() == (0, 0)
+
+
+def test_forget_and_clear_give_back_their_bytes():
+    cache.cached(("industry-blogs", "a"), lambda: {"v": 1})
+    cache.cached(("summary",), lambda: {"v": 1})
+    kept_summary = cache._sizes[("summary",)]
+    cache.forget("industry-blogs")
+    assert cache.size() == (1, kept_summary)
+    cache.clear()
+    assert cache.size() == (0, 0)
+
+
 def test_an_answer_older_than_max_age_is_recounted_while_the_visitor_waits(monkeypatch):
     cache.cached(("summary",), lambda: {"v": 1})
     monkeypatch.setattr(cache, "MAX_AGE_SECONDS", 0)
