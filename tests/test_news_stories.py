@@ -217,6 +217,41 @@ def _match(story, posts, **kw):
                           n_posts=max(len(posts), 10000), r=r | kw)
 
 
+def test_a_post_cut_to_the_signatures_words_matches_exactly_as_the_whole_post():
+    """2026-12-08: `stories_view` keeps, per post, only the words and pairs some
+    story's signature holds (the memory fix: whole posts' pairs were most of a
+    1 GB peak). `match_posts` only reads a post through a signature, so the
+    strong / loose / naming tiers must be the same either way."""
+    r = ns.rules()
+    stop = r["stop_words"]
+    story = [_item("Anthropic launches Claude Ship to review pull requests", src="a"),
+             _item("Claude Ship reviews pull requests and approves fixes", src="b", hours=1)]
+    texts = ["Tried Claude Ship today: it reviews pull requests in our repo",
+             "Claude Ship approves fixes nobody asked for",
+             "Pull requests pile up while we review by hand",
+             "Our team reviews code by hand",
+             "A ship arrived in the harbour today"]
+    titles = [it["title"] for it in story]
+    df_titles = _df(*titles)
+    ns.group(story, df_titles=df_titles, r=r)
+    df_pairs = Counter(p for t in titles for p in ns.pairs(ns.words(t), stop))
+    sig_w, sig_p = ns.signature(story, stop, df_titles, df_pairs, r)
+
+    def run(posts):
+        return ns.match_posts(
+            story, posts, sig_words=sig_w, sig_pairs=sig_p, df_titles=df_titles,
+            df_posts=Counter(w for p in posts for w in p["_words"]),
+            df_post_pairs=Counter(x for p in posts for x in p["_pairs"]),
+            n_posts=10000, r=r)
+
+    whole = [_post(t) | {"id": i} for i, t in enumerate(texts)]
+    cut = [p | {"_words": p["_words"] & sig_w, "_pairs": p["_pairs"] & sig_p} for p in whole]
+    assert any(len(p["_words"]) > len(q["_words"]) for p, q in zip(whole, cut, strict=True))
+    ids = [[p["id"] for p in tier] for tier in run(whole)]
+    assert ids == [[p["id"] for p in tier] for tier in run(cut)]
+    assert ids[0], "the case exercises a strong match"
+
+
 def test_a_post_using_two_of_the_storys_shared_phrases_is_shown():
     story = [_item("Anthropic launches Claude Ship to review pull requests", src="a"),
              _item("Claude Ship reviews pull requests and approves fixes", src="b", hours=1)]
