@@ -679,6 +679,20 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
     # An undated headline is placed by when we first saw it and grouped on
     # that - it says so on the page (rule 6), it is never treated as fresh.
     stories = group(items, df_titles=df_titles, r=r)
+    # EACH STORY'S SIGNATURE, BEFORE ANY POST IS READ (2026-12-08). A signature is
+    # worked out from headlines alone, and a post is only ever compared with
+    # signatures: `match_posts` reads a post's words and pairs through
+    # `sig_words & p["_words"]` and `sig_pairs & p["_pairs"]`, and the post counts
+    # `df_posts` / `df_post_pairs` only for words and pairs in a signature. So a
+    # post keeps just the words and pairs some signature holds, and every count and
+    # match is the same as keeping all of them. What it saves: measured 2026-12-08
+    # with tracemalloc on the 7-day view (17,212 posts, shared database), every
+    # post's pairs held 1,546,620 strings (1,115,101 distinct) and its words
+    # 1,606,037 - about 380 MB of a 615 MB peak, with the counters over them; the
+    # 30-day view peaked at 1,042 MB. That peak is what the web app's memory kept.
+    sigs = [signature(s, stop, df_titles, df_title_pairs, r) for s in stories]
+    wanted_words = set().union(*(w for w, _ in sigs))
+    wanted_pairs = set().union(*(p for _, p in sigs))
 
     # Community posts: kept, text still held, from the window's start (less the
     # lead allowance) to now. Read once; matched per story.
@@ -691,7 +705,10 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
         posts.append({
             "id": row[0], "platform": row[1], "external_id": row[2], "url": row[3],
             "title": row[4], "at": row[6], "domains": list(row[7] or []),
-            "flags": list(row[8] or []), "_words": set(order), "_pairs": pairs(order, stop),
+            "flags": list(row[8] or []),
+            # Only what a signature can use (see `sigs` above).
+            "_words": wanted_words.intersection(order),
+            "_pairs": pairs(order, stop) & wanted_pairs,
             # NOT SCANNED FOR EVERY MODEL NAME HERE (2026-11-30): running the
             # whole name pattern over every post made a cold 30-day view take
             # ~150 s. A post is checked for ONE model, when a story needs it
@@ -734,13 +751,12 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
         (named,)).fetchall()} if named else set()
 
     out_stories = []
-    for s in stories:
+    for s, (sig_w, sig_p) in zip(stories, sigs, strict=True):
         lead = s[0]
         models = list(dict.fromkeys(m for it in s for m in it["all_models"]))[: r["max_models"]]
         broke = lead["at"] - timedelta(hours=c["before_hours"])
         reports = _reports_since(conn, models, broke)
         eng_total = {k: sum(reports.get(m, {}).get(k, 0) for m in models) for k in _SIDES}
-        sig_w, sig_p = signature(s, stop, df_titles, df_title_pairs, r)
         about, loose, naming = match_posts(s, near(lead["at"]), sig_words=sig_w, sig_pairs=sig_p,
                                     df_titles=df_titles, df_posts=df_posts,
                                     df_post_pairs=df_post_pairs, n_posts=len(posts), r=r,
