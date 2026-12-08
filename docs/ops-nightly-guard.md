@@ -31,6 +31,15 @@ A run you start by hand from the Actions tab is never stopped.
 - **With `slot` set to `nightly`, it stands in for the night's run.** Use this when a night's run failed. For the agent fetch, which has no cron since 2026-11-25, it is how every real run is started. Its run name ends in "(nightly)", it counts as that night's run, and its finish starts the next workflow.
 - **Its finish starts the model fetch even if the models already ran today.** A chained start counts from the creation of the run that finished, not from 04:00. So if the agent run failed, the models chained after it, and you then rerun the agents with `slot: nightly`, the models and the evidence feed run a second time. Little is due on that second pass, so the cost is small. If the models already ran and you only want the agents, leave `slot` empty. (Parvathi, #631 review, 2026-11-13.)
 
+## A run cancelled before it started
+
+The agent fetch, the model fetch and the topic harvest all ask arXiv, whose terms allow one connection at a time, so they share one concurrency group (`arxiv-requests`) and run one after another. GitHub keeps only **one waiting run** per group: a newly queued run cancels the one already waiting. The cancelled run never starts, so its own summary never posts. It can go either way:
+
+- a topic harvest waiting behind a fetch is cancelled when a model fetch queues, and that day has no topic harvest;
+- a late model fetch waiting behind a long agent fetch is cancelled when the 19:00 topic harvest queues, and that **night** has no blog, forum or model fetch.
+
+So the guard job of each of the three runs a step first, "Report runs cancelled before they started" (`scripts/queue_cancellations.py`). It posts to the model summary issue (`SCHEDULER_ISSUE`, #505) every run of the group from the last 7 days that ended cancelled with no job started, once each. The post says whether a later run of that workflow did its real work anyway (a cancelled duplicate), or did not (a lost night: rerun it with `slot: nightly`). GitHub does not say why a waiting run was cancelled, so a person cancelling a waiting run by hand looks the same. The step can never stop a run: if it fails, it shows as a warning and the guard runs as usual. (Parvathi, #722 review, 2026-12-07.)
+
 ## How to tell it's working
 
 - Each run's first job, **guard**, says why it ran or why it stood down.

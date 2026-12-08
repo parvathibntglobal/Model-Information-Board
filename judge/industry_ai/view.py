@@ -102,6 +102,47 @@ def _count_by(conn, column: str, where: str = f"verdict = 'kept' AND {KEYWORD_AR
     return out
 
 
+#: FILTERED-OUT ROWS ARE DELETED (contract `retention.delete_dropped`, anooj
+#: 2026-12-05). Each run records what it deleted in `iai_run.counts.deleted`, as
+#: {agent: {"stage:reason": n}} with agent `keyword` or `watch` (collect/industry_ai/
+#: store.py ARM_OF_ROW, the same split as KEYWORD_ARM and WATCH_ARM).
+_DELETED_RUNS = "status = 'ok' AND counts ? 'deleted'"
+
+
+def _filtered_storage(conn, arm: str, contract: dict) -> dict[str, Any]:
+    """Whether this agent's filtered-out posts are stored, and if not, since when and
+    what the latest run deleted. Read by the pages beside every filtered-out figure,
+    so a list that holds only the kept stages never reads as nothing filtered out
+    (rules 4, 6).
+
+      deleting      the contract deletes them (`retention.delete_dropped`)
+      kept_stages   the dropped stages that stay stored
+      since         when the first run that deleted any started (None: none has yet,
+                    and every filtered-out row is still stored)
+      last          the latest such run: when it finished, and what it deleted of
+                    THIS agent's posts, by stage and reason"""
+    ret = contract["retention"]
+    first = conn.execute(f"SELECT min(started_at) FROM iai_run WHERE {_DELETED_RUNS}").fetchone()[0]
+    last = conn.execute(
+        f"SELECT id, finished_at, counts -> 'deleted' -> %s FROM iai_run WHERE {_DELETED_RUNS} "
+        "ORDER BY started_at DESC LIMIT 1", (arm,)
+    ).fetchone()
+    return {
+        "deleting": bool(ret["delete_dropped"]),
+        "kept_stages": list(ret["keep_dropped_stages"]),
+        "since": first.isoformat() if first else None,
+        "last": None if last is None else {
+            "finished_at": last[1].isoformat() if last[1] else None,
+            # An agent the run deleted nothing of has no key: 0, said as 0.
+            "deleted": sum((last[2] or {}).values()),
+            "by_reason": [
+                {"stage": k.split(":", 1)[0], "reason": k.split(":", 1)[1], "items": int(n)}
+                for k, n in sorted((last[2] or {}).items(), key=lambda kv: -kv[1])
+            ],
+        },
+    }
+
+
 def industry_ai_view(conn) -> dict[str, Any]:
     contract = _contract()
     try:
@@ -152,6 +193,12 @@ def industry_ai_view(conn) -> dict[str, Any]:
             "SELECT d, count(*) FROM iai_item, unnest(domain_hints) AS d GROUP BY 1"
         ).fetchall()
     }
+    storage = _filtered_storage(conn, "keyword", contract)
+    if storage["since"]:
+        # "Found by its searches" counted stored rows; once filtered-out rows are
+        # deleted it would count only what was kept, and read as everything found.
+        # Not shown, and `filtered_storage` says why (rule 6).
+        found = {}
     # SAVED BUT NOT YET LABELLED IS NOT "FILTERED OUT" (#663 review, Parvathi). The store
     # inserts every new row as verdict 'dropped', drop_stage 'pending', and labelling
     # overwrites both. A run whose labelling failed leaves its harvest in that state:
@@ -239,6 +286,9 @@ def industry_ai_view(conn) -> dict[str, Any]:
         "collected": int(total),
         "kept": int(kept),
         "dropped": dropped,
+        # Whether filtered-out posts are still stored (since 2026-12-05 they are
+        # deleted): read by web/src/industry-ai/posts.jsx `FilteredNotStored`.
+        "filtered_storage": storage,
         # Saved, waiting to be labelled (a run's labelling failed): read by
         # web/src/routes/IndustryAI.jsx, the totals row and its note.
         "pending": int(pending),
@@ -352,6 +402,10 @@ def industry_ai_info() -> dict[str, Any]:
             # Whether a "not readable" post (#676) is cleared with the dropped ones.
             "unread": (c.get("retention") or {}).get("unread"),
             "kept_domains": list((c.get("retention") or {}).get("kept_domains") or []),
+            # Whether filtered-out rows are deleted, and which dropped stages stay
+            # (anooj, 2026-12-05). Read by web/src/components/IndustryAIInfo.jsx.
+            "delete_dropped": c["retention"]["delete_dropped"],
+            "keep_dropped_stages": list(c["retention"]["keep_dropped_stages"]),
         },
         # A domain's page shows each post's text up to this many characters (#665),
         # so the Info view can say so without writing the number (#668 review, 3).
@@ -938,6 +992,9 @@ def industry_ai_domain_view(
                 "SELECT count(*) FROM iai_item WHERE %(d)s = ANY(domain_hints)", {"d": key}
             ).fetchone()[0]
         )
+    storage = _filtered_storage(conn, "keyword", contract)
+    if storage["since"]:
+        found = None  # stored rows only, once filtered-out rows are deleted (rule 6)
 
     if sort == "useful":
         params = {**params, "useful_points": _useful_points(contract)}
@@ -965,6 +1022,8 @@ def industry_ai_domain_view(
         "group_names": {gk: (g or {}).get("name", gk) for gk, g in (d.get("groups") or {}).items()},
         "domain_terms": list(d.get("domain_terms") or []),
         "found": found,
+        # Read by web/src/industry-ai/posts.jsx `FilteredNotStored` (2026-12-05).
+        "filtered_storage": storage,
         "scopes": sizes,
         "below_bar": below_bar,
         "unplaced": unplaced,
@@ -1157,17 +1216,29 @@ def ai_watch_view(conn) -> dict[str, Any]:
         # `flag_by_account` below.
         f"count(*) FILTER (WHERE verdict = 'kept' AND flags && {review})"
     )
+    # WITH THE DELETED ONES (#720 review, point 5, 2026-12-07): once filtered-out rows
+    # are deleted (`retention.delete_dropped`), a source's found and filtered would
+    # count only what is still stored, and these yields decide which sources are
+    # pruned. So a deleted post counts here from its `iai_dropped` row (no text, no
+    # flags), unless a search found it again and it is stored again.
+    rows = (
+        "(SELECT platform, url, query_keys, created_at, verdict, drop_stage, flags "
+        "FROM iai_item UNION ALL "
+        "SELECT d.platform, d.url, d.query_keys, d.created_at, 'dropped', d.drop_stage, "
+        "'{}'::text[] FROM iai_dropped d "
+        "WHERE NOT EXISTS (SELECT 1 FROM iai_item i WHERE i.id = d.id)) AS found_rows"
+    )
     by_key = {
         r[0]: r[1:]
         for r in conn.execute(
-            f"SELECT qk_w, {tally} FROM iai_item, unnest(query_keys) AS qk_w "
+            f"SELECT qk_w, {tally} FROM {rows}, unnest(query_keys) AS qk_w "
             "WHERE left(qk_w, 6) = 'watch:' AND left(qk_w, 8) <> 'watch:x:' GROUP BY 1"
         ).fetchall()
     }
     by_account = {
         r[0]: r[1:]
         for r in conn.execute(
-            f"SELECT {_X_HANDLE_SQL}, {tally} FROM iai_item WHERE platform = 'x' "
+            f"SELECT {_X_HANDLE_SQL}, {tally} FROM {rows} WHERE platform = 'x' "
             "AND EXISTS (SELECT 1 FROM unnest(query_keys) AS k WHERE left(k, 8) = 'watch:x:') "
             "GROUP BY 1"
         ).fetchall()
@@ -1259,6 +1330,8 @@ def ai_watch_view(conn) -> dict[str, Any]:
         "general_by_type": general_by_type,
         "by_platform": by_platform,
         "dropped": dropped,
+        # Read by web/src/industry-ai/posts.jsx `FilteredNotStored` (2026-12-05).
+        "filtered_storage": _filtered_storage(conn, "watch", c),
         # The industries watched posts name, each a count of kept posts; a post naming
         # two is counted under both, so these do not add up to `mentions`.
         "mentioned": [

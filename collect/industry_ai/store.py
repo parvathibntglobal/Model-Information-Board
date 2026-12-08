@@ -3,8 +3,13 @@
 APPEND, THEN LABEL. A harvested item is inserted once; when a later run finds it
 again only `last_seen_at`, its domain hints, query keys and engagement change.
 The LABEL columns are rewritten by every run and every `--relabel`, because they
-are the current rules' answer about a stored item, not evidence. No row is ever
-deleted - a dropped item stays, with its stage and reason.
+are the current rules' answer about a stored item, not evidence.
+
+FILTERED-OUT ROWS ARE DELETED (anooj, 2026-12-05; contract `retention`). Until then
+no row was ever deleted. Now, after labelling, `delete_dropped` removes every row
+labelled dropped except the stages the contract keeps (dedupe copies, "not
+readable"), and returns what it removed so the run can record it: the pages count
+filtered-out posts from those records, not from rows that are gone.
 """
 
 from __future__ import annotations
@@ -42,10 +47,17 @@ OCR_COLUMNS = ("ocr_text", "ocr_confidence", "ocr_status")
 #: `missing_columns`, so a run before 20261207T1200_iai_item_score_signals.sql refuses
 #: before any request rather than failing at the store.
 LABEL_COLUMNS = ("score_signals",)
+#: What `delete_dropped` keeps of a deleted row (#720 review, 2026-12-07): table
+#: `iai_dropped`, written in the statement that deletes. Checked by `missing_columns`.
+DROPPED_COLUMNS = (
+    "id", "platform", "url", "query_keys", "created_at", "drop_stage", "drop_reason", "arm",
+    "pipeline_version", "text_sha256", "first_deleted_at", "last_deleted_at", "times_deleted",
+)
 
 
 def missing_columns(conn) -> list[str]:
-    """The `_COLUMNS` this writer stores that `iai_item` does not have, in order.
+    """The `_COLUMNS` this writer stores that `iai_item` does not have, in order,
+    then any `iai_dropped` column missing, named `iai_dropped.<column>`.
 
     A RUN ASKS BEFORE IT SPENDS (#676 review, Parvathi, 2026-11-26). Since #663
     the store comes after the harvest, so a run started against a database
@@ -55,14 +67,15 @@ def missing_columns(conn) -> list[str]:
     reopens with every new column; this checks all of them, not only the
     newest. A missing table is all of them missing.
     """
-    have = {
-        r[0]
-        for r in conn.execute(
-            "SELECT column_name FROM information_schema.columns "
-            "WHERE table_schema = current_schema() AND table_name = 'iai_item'"
-        )
-    }
-    return [c for c in (*_COLUMNS, *OCR_COLUMNS, *LABEL_COLUMNS) if c not in have]
+    have: dict[str, set[str]] = {"iai_item": set(), "iai_dropped": set()}
+    for table, column in conn.execute(
+        "SELECT table_name, column_name FROM information_schema.columns "
+        "WHERE table_schema = current_schema() AND table_name IN ('iai_item', 'iai_dropped')"
+    ):
+        have[table].add(column)
+    item_columns = (*_COLUMNS, *OCR_COLUMNS, *LABEL_COLUMNS)
+    return ([c for c in item_columns if c not in have["iai_item"]]
+            + [f"iai_dropped.{c}" for c in DROPPED_COLUMNS if c not in have["iai_dropped"]])
 
 
 def start_run(
@@ -324,6 +337,66 @@ def clear_text(conn, retention: dict, *, now: datetime | None = None) -> int:
             "media_text = CASE WHEN media_text IS NULL THEN NULL ELSE '' END, "
             "text_cleared_at = %s WHERE id = ANY(%s)", (now, due))
     return len(due)
+
+
+#: Which agent found a row, as judge/industry_ai/view.py's KEYWORD_ARM and WATCH_ARM
+#: decide it (collect never imports judge, so the predicate is written here too;
+#: tests/test_industry_ai_keep_only_kept.py pins the two together). `none`: no query
+#: key at all, which neither page counts.
+_KEYWORD_FOUND = "EXISTS (SELECT 1 FROM unnest(query_keys) AS qk WHERE left(qk, 6) <> 'watch:')"
+_GENERAL_FLAG = "coalesce('general_ai' = ANY(flags), false)"
+ARM_OF_ROW = (
+    f"CASE WHEN {_KEYWORD_FOUND} AND NOT {_GENERAL_FLAG} THEN 'keyword' "
+    f"WHEN {_GENERAL_FLAG} OR cardinality(query_keys) > 0 THEN 'watch' ELSE 'none' END"
+)
+
+
+def delete_dropped(conn, retention: dict) -> dict[str, dict[str, int]] | None:
+    """Delete every row labelled dropped whose stage the contract does not keep
+    (`retention.delete_dropped`, `keep_dropped_stages`; anooj 2026-12-05). Returns
+    what went, as {agent: {"stage:reason": n}}, for the run's counts; None when
+    `delete_dropped` is false, so "deleted nothing" and "deletes nothing" differ
+    (rule 6).
+
+    A row saved but not labelled (`pending`, #663) is never deleted: nobody judged
+    it. Run AFTER the labels are written (they decide what goes) and after the
+    picture text is read (it reads this run's not-readable rows).
+
+    EVERY DELETED ROW LEAVES A ROW IN `iai_dropped`, WITHOUT ITS TEXT (#720 review,
+    Parvathi, 2026-12-07), in the same statement, so no row can go unrecorded: what
+    it was dropped for, the queries that found it, and a sha256 of its text. A post
+    deleted again updates its row. The text hash is NULL when retention had already
+    cleared the text: a hash of nothing would match every cleared post (rule 6)."""
+    if not retention["delete_dropped"]:
+        return None
+    rows = conn.execute(
+        "WITH gone AS ("
+        "  DELETE FROM iai_item WHERE verdict = 'dropped' AND drop_stage IS NOT NULL "
+        "  AND drop_stage <> 'pending' AND NOT (drop_stage = ANY(%(keep)s::text[])) "
+        "  RETURNING id, platform, url, query_keys, created_at, drop_stage, drop_reason, "
+        f"  {ARM_OF_ROW} AS arm, pipeline_version, "
+        "  CASE WHEN title = '' AND body = '' THEN NULL ELSE encode(sha256(convert_to("
+        "    title || E'\\n' || body, 'UTF8')), 'hex') END AS text_sha256"
+        ") "
+        "INSERT INTO iai_dropped AS d (id, platform, url, query_keys, created_at, drop_stage, "
+        "  drop_reason, arm, pipeline_version, text_sha256, first_deleted_at, last_deleted_at) "
+        "SELECT id, platform, url, query_keys, created_at, drop_stage, drop_reason, arm, "
+        "  pipeline_version, text_sha256, now(), now() FROM gone "
+        "ON CONFLICT (id) DO UPDATE SET platform = EXCLUDED.platform, url = EXCLUDED.url, "
+        "  query_keys = EXCLUDED.query_keys, created_at = EXCLUDED.created_at, "
+        "  drop_stage = EXCLUDED.drop_stage, drop_reason = EXCLUDED.drop_reason, "
+        "  arm = EXCLUDED.arm, pipeline_version = EXCLUDED.pipeline_version, "
+        "  text_sha256 = EXCLUDED.text_sha256, last_deleted_at = EXCLUDED.last_deleted_at, "
+        "  times_deleted = d.times_deleted + 1 "
+        "RETURNING drop_stage, drop_reason, arm",
+        {"keep": list(retention["keep_dropped_stages"])},
+    ).fetchall()
+    out: dict[str, dict[str, int]] = {}
+    for stage, reason, arm in rows:
+        by = out.setdefault(arm, {})
+        key = f"{stage}:{reason}"
+        by[key] = by.get(key, 0) + 1
+    return {arm: dict(sorted(by.items())) for arm, by in sorted(out.items())}
 
 
 def write_labels(conn, results: dict[str, Result], *, pipeline_version: str) -> int:

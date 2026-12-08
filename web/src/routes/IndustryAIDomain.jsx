@@ -8,7 +8,7 @@ import {
   Bars, KIND_LABEL, PLATFORM_LABEL, REASON_LABEL, STAGE_LABEL, TYPE_LABEL, countedAt, jumpTo, n,
 } from '../industry-ai/parts'
 import {
-  ENGAGEMENT_LABEL, Item, SORT_LABEL, flagLabel, queryLabel, shorten,
+  ENGAGEMENT_LABEL, FilteredNotStored, Item, SORT_LABEL, flagLabel, queryLabel, shorten,
 } from '../industry-ai/posts'
 import '../styles/industry-ai.css'
 
@@ -33,7 +33,7 @@ import '../styles/industry-ai.css'
 const SCOPE_LABEL = { kept: 'Kept', dropped: 'Filtered out' }
 const SCOPE_NOTE = {
   // The 80 of 262: Parvathi, #726 review; docs/measurements/iai-score-bar-2026-12-04.md section 6.
-  kept: 'Kept: found by this domain’s own searches, confirmed by its words, and at or above the show bar. Code decides this, not a person: in a blind check of 262 kept posts these pages showed on 2026-12-07, 80 were promotions or not about AI.',
+  kept: 'Kept: found by this domain’s own searches, confirmed by its words, and at or above the show bar. Code decides this, not a person: in a blind check of 262 kept posts from a local harvest of 6–7 December 2026, covering 10 of the 20 domains, 80 were promotions or not about AI.',
   dropped: 'Found by this domain’s searches and filtered out by the code rules, each with its reason.',
 }
 // KEPT POSTS BELOW THE SHOW BAR (anooj, 2026-12-07): no tab of their own. They stay
@@ -206,6 +206,10 @@ export default function IndustryAIDomain() {
             {scope === 'kept' && belowBarNote(data.below_bar)}
             {data.found != null && ` This domain's searches found ${n(data.found)} posts in all.`}
           </p>
+          {/* Where filtered-out posts are counted (2026-12-05: no longer stored). */}
+          {scope === 'dropped' && (
+            <FilteredNotStored s={data.filtered_storage} whose=" across every domain, not only this one" />
+          )}
 
           <div className="iai-figures">
             <div><b className="tnum">{n(data.matching)}</b><span>{active.length ? 'match the filters' : 'posts'}</span></div>
@@ -299,8 +303,10 @@ export default function IndustryAIDomain() {
               </details>
               {sort === 'useful' && (
                 <p className="dim iai-note">
-                  Most useful first: posts the show bar favours come first. In a blind check of 262 posts on 2026-12-07,
-                  35 of the 50 posts in the domains’ first fives were ones a reader wanted, against 18 of 50 newest first.
+                  Most useful first: posts the show bar favours come first. In a blind check of 262 posts from a local
+                  harvest of 6–7 December 2026 (10 of the 20 domains), 35 of the 50 posts in the domains’ first fives were
+                  ones a reader wanted, against 18 of 50 newest first. This order was chosen on those same posts, so the
+                  35 flatters it; the order before that choice had 33.
                   The bar favours news, research, tools, how-tos
                   and use cases, longer posts, posts with figures, link posts and Hacker News posts. Short posts and
                   posts that open with a question come lower. The bar’s point against Bluesky is left out of this order,
