@@ -65,7 +65,12 @@ These are the rules a helpful refactor will otherwise quietly violate.
    data or text word (chart, table, label, sign...), logo, brand, trademark,
    screenshot, or one of the listed AI vendors, models and platforms
    (`SCENE_REFUSED`), and only after every check passes does `--ingest` send
-   it. **Not checked:** real people, any other brand, and what the picture
+   it. Each picture also names its `anchor`, the phrase of its prompt that
+   shows the post's own subject (a terminal, a server rack, a robot arm);
+   code requires it in the prompt, and an anchor naming no word of
+   `anchor_terms` is a recorded style line, never a refusal (rule 8: that
+   list is unmeasured). Asked for by anooj on 2026-12-08 after the first 20
+   pictures were all metaphors. **Not checked:** real people, any other brand, and what the picture
    actually shows; the style asks the model for none of the first two, which
    is a request, not a check, so all three are the approver's job. Each call
    is a `spend_ledger` row, stage `blog`, under the block's own

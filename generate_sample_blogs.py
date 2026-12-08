@@ -1983,7 +1983,7 @@ def figure_illustrations(essay: dict) -> list[dict]:
 # picture. A model proposes the picture and decides nothing (rule 2); a person
 # sees every picture beside its post before approving it.
 PICTURE_KEYS = ("model", "endpoint", "resolution", "aspect_ratio", "per_post", "prompt_max_chars",
-                "max_bytes", "daily_budget_usd", "style")
+                "max_bytes", "daily_budget_usd", "style", "anchor_terms")
 PICTURE_RUN = "blog-picture:"
 
 
@@ -2042,6 +2042,22 @@ def picture_violations(essay: dict, n_sections: int, settings: dict | None) -> l
         if (m := SCENE_REFUSED.search(scene_shows(prompt))):
             v.append(f"pictures[{i}].prompt: shows {m.group(0)!r} - no digits, data, text, brands or products; "
                      "the style already forbids them, so do not list exclusions either")
+        # THE ANCHOR (2026-12-08): the literal thing from the post's subject the
+        # picture shows, copied from its prompt. Required, and in the prompt,
+        # so the writer has to name one; whether it is literal is a WEIGHT
+        # (anchor_terms, a style line), since that list is unmeasured (rule 8).
+        # Read by this check only; it is not sent and not stored (rule 9).
+        anchor = " ".join(str(p.get("anchor") or "").split())
+        if not anchor:
+            v.append(f"pictures[{i}].anchor: empty - name the thing from the post's own subject the picture shows")
+        elif len(anchor) > 80:
+            v.append(f"pictures[{i}].anchor: at most 80 characters")
+        elif anchor.lower() not in prompt.lower():
+            v.append(f"pictures[{i}].anchor: {anchor!r} is not in the prompt - copy it from the prompt")
+        elif not re.search(r"\b(?:" + "|".join(re.escape(t) for t in settings["anchor_terms"]) + r")s?\b",
+                           anchor, re.I):
+            v.append(f"pictures[{i}].anchor: names nothing from anchor_terms ({anchor!r}) - a metaphor? "
+                     "show the subject itself where it has a visible form")
         for k in ("alt", "caption"):
             if not str(p.get(k) or "").strip():
                 v.append(f"pictures[{i}].{k}: empty")
@@ -2947,6 +2963,7 @@ STYLE_RULES = (
     re.compile(r"^sections\[\d+\]: needs \d+ to \d+ paragraphs"),
     re.compile(r"^headings: "),
     re.compile(r": refers to its inputs"),
+    re.compile(r"^pictures\[\d+\]\.anchor: names nothing from anchor_terms"),   # a weight (rule 8)
 )
 
 
