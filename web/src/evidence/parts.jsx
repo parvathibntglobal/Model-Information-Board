@@ -79,13 +79,25 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
  * still rebuilds those from its reviewed drafts, which is a different payload.
  * Exported for the News page's community posts (routes/NewsStoryGroup.jsx),
  * which receive the same id-only shape from judge/news_stories.py `pointer`.
+ *
+ * THE SHORT REDDIT FORM DREW A BLANK BOX on the News page (anooj, 2026-12-08),
+ * so News pointers now also carry `url`, the post's full address, added when
+ * the page is served and never stored (judge/news_stories.py
+ * `with_reddit_addresses`; the Industry stories did the same in #705). It is
+ * used only when it is the full address of this very post id; anything else
+ * falls back to the short form.
  */
+const REDDIT_FULL = /^https:\/\/www\.reddit\.com\/r\/\w+\/comments\/([a-z0-9]+)\/[\w%./-]*$/i
+
 export function embedMarkup(s) {
   if (s.platform === 'reddit') {
     const post = String(s.post_id || '')
     const comment = s.comment_id == null ? '' : String(s.comment_id)
     if (!/^[a-z0-9]+$/i.test(post) || (comment && !/^[a-z0-9]+$/i.test(comment))) return ''
-    const u = `https://www.reddit.com/comments/${post}/${comment ? `_/${comment}/` : ''}`
+    const full = !comment && String(s.url || '').match(REDDIT_FULL)
+    const u = full && full[1].toLowerCase() === post.toLowerCase()
+      ? s.url
+      : `https://www.reddit.com/comments/${post}/${comment ? `_/${comment}/` : ''}`
     return `<blockquote class="reddit-embed-bq" style="height:316px"><a href="${esc(u)}">View this post on Reddit</a></blockquote>`
   }
   if (s.platform === 'x') {

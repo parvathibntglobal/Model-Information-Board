@@ -656,3 +656,59 @@ def test_an_approved_address_cannot_be_taken_twice(conn):
     b = nr.store(conn, again, PACK, writer="claude-code", now=NOW)
     with pytest.raises(nr.ReportError):
         nr.decide(conn, b["id"], decision="approve", by="anooj")
+
+
+# ── A REDDIT EMBED IS SERVED WITH ITS FULL ADDRESS (anooj, 2026-12-08) ────────
+# The short /comments/<id>/ form drew a blank box on the News page. The address
+# is looked up when the report is served and never stored with it.
+
+FULL = "https://www.reddit.com/r/LocalLLaMA/comments/abc/a_title_slug/"
+
+
+def _embed_pointers(report):
+    return [b["pointer"] for b in report["body"] if b.get("kind") == "embed"]
+
+
+def _iai(conn, url):
+    conn.execute("CREATE TABLE iai_item (id text, platform text, external_id text, url text)")
+    conn.execute("INSERT INTO iai_item VALUES ('reddit:abc', 'reddit', 't3_abc', %s)", (url,))
+
+
+def test_a_served_reddit_embed_carries_its_full_address_and_none_is_stored(conn):
+    _iai(conn, FULL)
+    row = nr.store(conn, GOOD, PACK, writer="claude-code", now=NOW)
+    assert "url" not in _embed_pointers(row["public"])[0]  # stored by id only
+    nr.decide(conn, row["id"], decision="approve", by="anooj")
+    assert _embed_pointers(nr.find(conn, GOOD["slug"]))[0]["url"] == FULL
+    assert _embed_pointers(nr.published(conn)["reports"][0])[0]["url"] == FULL
+    assert _embed_pointers(nr.for_review(conn)["reports"][0]["public"])[0]["url"] == FULL
+    (stored,) = conn.execute("SELECT public::text FROM news_report").fetchone()
+    assert "reddit.com/r/" not in stored
+
+
+def test_a_cited_reddit_source_gets_its_address_too_so_the_page_can_show_it(conn):
+    """A report citing six Reddit posts embedded one (anooj, 2026-12-08); the
+    Sources section offers the rest, so they need their addresses as well."""
+    _iai(conn, FULL)
+    report = {"body": [], "sources": [{"kind": "embed", "platform": "reddit", "post_id": "abc"},
+                                      {"kind": "link", "url": "https://e.x/a"}]}
+    nr._with_addresses(conn, [report])
+    assert report["sources"][0]["url"] == FULL
+    assert report["sources"][1] == {"kind": "link", "url": "https://e.x/a"}
+
+
+def test_an_address_for_another_post_or_of_another_shape_is_not_used(conn):
+    _iai(conn, "https://www.reddit.com/r/LocalLLaMA/comments/zzz/other/")  # another post's id
+    conn.execute("UPDATE iai_item SET external_id = 't3_abc'")
+    row = nr.store(conn, GOOD, PACK, writer="claude-code", now=NOW)
+    nr.decide(conn, row["id"], decision="approve", by="anooj")
+    assert "url" not in _embed_pointers(nr.find(conn, GOOD["slug"]))[0]
+    conn.execute("UPDATE iai_item SET url = 'https://evil.example/r/x/comments/abc/'")
+    assert "url" not in _embed_pointers(nr.find(conn, GOOD["slug"]))[0]
+
+
+def test_without_the_post_table_a_report_is_served_by_id_alone(conn):
+    row = nr.store(conn, GOOD, PACK, writer="claude-code", now=NOW)
+    nr.decide(conn, row["id"], decision="approve", by="anooj")
+    assert _embed_pointers(nr.find(conn, GOOD["slug"]))[0] == {
+        "kind": "embed", "platform": "reddit", "post_id": "abc"}

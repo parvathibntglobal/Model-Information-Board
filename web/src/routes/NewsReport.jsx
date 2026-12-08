@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { newsReport } from '../api'
 import { modelPagePath } from '../catalog/format'
-import { Credits, ReportBody, ReportPicture, reportPath } from '../news/reports'
+import { CitedPosts, Credits, ReportBody, ReportPicture, reportPath } from '../news/reports'
 import { shortDate } from '../news/stories'
 import { useHead } from '../seo/head'
 import { newsReportHead } from '../seo/pages'
@@ -67,6 +67,7 @@ export default function NewsReport() {
           <section className="rp-about">
             <h2 className="nx-rule"><span>Sources</span><em>{r.sources.length} used in this report</em></h2>
             <p className="rp-sources"><Credits list={r.sources} /></p>
+            <CitedPosts r={r} />
             {r.models.length > 0 && (
               <p className="nx-small">
                 Models in this report:{' '}

@@ -822,6 +822,7 @@ def for_review(conn, *, limit: int = 40) -> dict[str, Any]:
     for r in rows:
         pic = (r["public"] or {}).get("picture") or {}
         r["generated_picture"] = made.get(pic.get("id")) if pic.get("kind") == "generated" else None
+    _with_addresses(conn, [r["public"] for r in rows])
     return {"reports": rows, "picture_label": rules()["picture"]["label"]}
 
 
@@ -861,6 +862,18 @@ def decide(
     return _one(conn, report_id)
 
 
+def _with_addresses(conn, reports: list[dict[str, Any] | None]) -> None:
+    """Each Reddit embed in these reports' bodies, and each Reddit post in their
+    sources (the page can show those too), gets its post's full address, read
+    now and never stored (judge/news_stories.py `with_reddit_addresses`)."""
+    news_stories.with_reddit_addresses(conn, [
+        *(b.get("pointer")
+          for r in reports if r
+          for b in r.get("body") or [] if b.get("kind") == "embed"),
+        *(s for r in reports if r for s in r.get("sources") or [] if s.get("kind") == "embed"),
+    ])
+
+
 def _served(row: dict[str, Any]) -> dict[str, Any]:
     return {
         **row["public"],
@@ -876,8 +889,10 @@ def published(conn, *, limit: int = 30) -> dict[str, Any]:
         _SELECT + " WHERE status = 'approved' ORDER BY report_date DESC, created_at DESC LIMIT %s",
         (limit,),
     ).fetchall()
+    reports = [_served(_row(x)) for x in rows]
+    _with_addresses(conn, reports)
     return {
-        "reports": [_served(_row(x)) for x in rows],
+        "reports": reports,
         "picture_label": rules()["picture"]["label"],
     }
 
@@ -885,4 +900,8 @@ def published(conn, *, limit: int = 30) -> dict[str, Any]:
 def find(conn, slug: str) -> dict[str, Any] | None:
     """One approved report by its address, or None."""
     row = conn.execute(_SELECT + " WHERE slug = %s AND status = 'approved'", (slug,)).fetchone()
-    return _served(_row(row)) if row else None
+    if not row:
+        return None
+    report = _served(_row(row))
+    _with_addresses(conn, [report])
+    return report

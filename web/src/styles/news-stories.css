@@ -91,6 +91,7 @@
 .rp-quote p{margin:0 0 4px;font-family:var(--nx-serif);font-size:20px;line-height:1.5;font-style:italic;color:var(--text)}
 .rp-quote footer{font-size:var(--fs-xs)}
 .rp-embed{margin:0 0 var(--s3);max-width:560px}
+.rp-cited{margin:var(--s3) 0}
 .rp-linkcard{margin:0 0 var(--s3);padding:var(--s2) var(--s3);border:1px solid var(--border);border-radius:var(--r-sm);font-size:var(--fs-sm)}
 .rp-about{margin-top:var(--s6)}
 .rp-sources{display:flex;flex-wrap:wrap;gap:6px}

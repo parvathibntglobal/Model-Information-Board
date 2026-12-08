@@ -29,7 +29,11 @@
 #                          engineer's words reach a page only inside their
 #                          platform's embed or as our paraphrase
 #   max_quotes             quote blocks per report
-#   max_embeds             embedded posts per report
+#   max_embeds             embedded posts in a report's BODY. The Sources list
+#                          of cited posts, behind a click, is not counted: it
+#                          loads nothing until asked and shows only posts the
+#                          report already cites (#731 review, Parvathi,
+#                          2026-12-08)
 #   posts_read             AI Watch / Industry AI posts the pack reads, newest
 #                          first
 #   feed_models            models whose evidence feed the pack reads: those the
