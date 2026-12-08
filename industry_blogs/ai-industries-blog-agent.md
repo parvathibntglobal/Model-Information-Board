@@ -1,9 +1,9 @@
 # AI in Industries: blog writer agent — plan, rules and prompts
 
-**What this is.** A plan for the agent that will write the "AI in Industries" blogs on the Model Information Board. It covers one industry at a time: retail and e-commerce, healthcare and life sciences, and later finance and the others. The document sets out the agent's point of view, language, templates, headlines and hooks. It also gives the full pipeline from database to published page, and the prompts for the two agents: the **blog writer** and the **image generator**.
+**What this is.** A plan for the agent that will write the "AI in Industries" blogs on the Model Information Board. It covers one industry at a time: retail and e-commerce, healthcare and life sciences, and later finance and the others. The document sets out the agent's point of view, language, templates, headlines and hooks. It also gives the full pipeline from database to published page, and the prompt for the **blog writer**. Covers and figures are drawn by code, not by an image model (§10).
 
 
-**Status (updated 2026-12-04).** The agent is still a plan; nothing here calls a model automatically, and every agent run that calls a paid model needs a go-ahead first. What exists is the **manual version of the same pipeline**: stories are written by hand in Claude Code from the shared database's Industry AI posts, checked by scripts, stored `pending` in `industry_blog_post` and approved by a person in Admin. **56 stories across 8 industries are approved** (Retail 12, Healthcare 10, Finance 7, Hospitality 6, Marketing 6, Education & Research 6, Legal 5, Data & Analytics 4). Everything below that says "today" describes that manual process; everything else is the plan for automating it.
+**Status (updated 2026-12-08).** The agent is still a plan; nothing here calls a model automatically, and every agent run that calls a paid model needs a go-ahead first. What exists is the **manual version of the same pipeline**: stories are written by hand in Claude Code from the shared database's Industry AI posts, checked by scripts, stored `pending` in `industry_blog_post` and approved by a person in Admin. **56 stories across 8 industries are stored, pending approval, as of 2026-12-08** (all 56 were moved back to waiting that day; Retail 12, Healthcare 10, Finance 7, Hospitality 6, Marketing 6, Education & Research 6, Legal 5, Data & Analytics 4). Everything below that says "today" describes that manual process; everything else is the plan for automating it.
 
 **The writing standard is `industry_blogs/WRITING.md` in the repo.** It is the single source of the rules for prose, headlines, choosing posts and the final read, for the manual process and for this agent alike. It also holds **the story template** (every part a story has) and **the brief for the writer** (the instruction each story starts from today, and the agent's prompt later; §9 is the fuller plan for that prompt). Where this plan and WRITING.md differ, WRITING.md wins, and this plan should be corrected.
 
@@ -19,7 +19,7 @@
 
 ## 2. Lessons from writing 56 stories
 
-These lessons shape every rule below. The first block came from the 22 demo stories (Retail, Healthcare); the second from the 34 written and revised between 2026-12-02 and 2026-12-04 (Finance, Marketing, Hospitality, Data & Analytics, Legal, Education & Research, and the rewrite of the first 22).
+These lessons shape every rule below. Every count in this section is as of 2026-12-08. The first block came from the 22 demo stories (Retail, Healthcare); the second from the 34 written and revised between 2026-12-02 and 2026-12-04 (Finance, Marketing, Hospitality, Data & Analytics, Legal, Education & Research, and the rewrite of the first 22).
 
 | What we saw | What the agent must do |
 |---|---|
@@ -135,7 +135,7 @@ themes:                  # seeds for story spotting; the data decides which are 
   - hospital operations and robots
 ```
 
-**What exists today (manual).** The profile is three entries per industry in the builder's shared module (`kite_parts.py` in the session scratchpad): a display label, an advice line ("Nothing here is legal advice.") and the job named in the tool box ("legal work"). A new industry is added to all three before its first story. Moving these into `industries/<key>.yaml` is the agent's first build step.
+**What exists today (manual).** The profile is three entries per industry in the builder's shared module (`kite_parts.py`, kept in a session scratchpad on one machine and **not versioned or in this repo yet**, as of 2026-12-08): a display label, an advice line ("Nothing here is legal advice.") and the job named in the tool box ("legal work"). A new industry is added to all three before its first story. Moving these into `industries/<key>.yaml` is the agent's first build step.
 
 **The readers so far:**
 
@@ -575,7 +575,7 @@ The pack therefore also carries, per source: `quotes` (the attribution split), `
 17 Watch       dead embeds, deleted posts, corrections → back to review      code
 ```
 
-**Where a story lives:** in the shared database only. Story files are not committed to the public repo (decided 2026-12-04): a draft would be public before anyone approved it, and the repo and DB copies drift. The 29 Finance, Healthcare and Retail files already in the repo stay and are kept in step with the DB; no new ones are added. Drafts while writing by hand sit in the session scratchpad.
+**Where a story lives:** in the shared database only. Story files are not committed to the public repo (decided 2026-12-04): a draft would be public before anyone approved it, and the repo and DB copies drift. The 29 Finance, Healthcare and Retail files that were in the repo were removed on 2026-12-08 (each is in `industry_blog_post` with an identical doc); they remain in the repo's history, which #713 settled leaving as it is. No story file is added; a test fails if one is. Drafts while writing by hand sit in the session scratchpad.
 
 **Corrections to an approved story** are written into its row in place, keeping its state and approver (`sync_docs.py` today), and the change is announced to the team.
 
@@ -748,7 +748,7 @@ whole JSON again.
 
 ## 10. Covers and figures
 
-**Today: drawn by code, no image model.** Every story has a Kite-style cover: a flat SVG scene (people, a robot, the story's objects, at most 3 short labels) composed from a shared kit of parts (`kite_parts.py`: box, person, robot, chip, tick, cross, spark and so on), and one figure drawn as a dark Kite panel: a flow (4-5 steps), a two-column compare, a table or stat tiles. Each is rendered and looked at before the story is stored (§8, check 4): text fits its frame, nothing overlaps, colours carry meaning the right way round (the "don't" column is the red one).
+**Today: drawn by code, no image model.** Every story has a Kite-style cover: a flat SVG scene (people, a robot, the story's objects, at most 3 short labels) composed from a shared kit of parts (`kite_parts.py`, not in this repo yet (§4): box, person, robot, chip, tick, cross, spark and so on), and one figure drawn as a dark Kite panel: a flow (4-5 steps), a two-column compare, a table or stat tiles. Each is rendered and looked at before the story is stored (§8, check 4): text fits its frame, nothing overlaps, colours carry meaning the right way round (the "don't" column is the red one).
 
 **Why not an image model.** The covers need exact, legible labels, a consistent house style across 56 stories, and no real person, brand or misleading document; code gives all three at no cost. Generated pictures were tried for the News reports and switched off (CLAUDE.md, "Our reports"). An image model stays an option only for a later decision with its own spend line.
 
@@ -849,12 +849,12 @@ The agent's run report (§13) links here; the selection log, once stored in the 
 | 7 | Weekly volume | **Every format for every industry each week is a ceiling, not a target** (revised 2026-12-07): a format is written only where its required roles fill (§6.3, §6.5 step 7). |
 | 8 | More than one good story in a format | **Score, then write, merge or hold:** up to 2 per format per week. Third and later candidates are held, ranked by score, and take next week's slots before new candidates. An editor is alerted after a second held week. Nothing is dropped silently (§6.2.1). |
 | 9 | Writing standard | **`industry_blogs/WRITING.md`** is the single source for prose, headlines, choosing posts and the final read (2026-12-04). |
-| 10 | Where stories live | **Shared database only**; no new story files in the public repo (2026-12-04). Existing Finance, Healthcare and Retail files stay, kept in step. |
+| 10 | Where stories live | **Shared database only**; no story files in the public repo (2026-12-04). The Finance, Healthcare and Retail files were removed (revised 2026-12-08). |
 | 11 | Copy limit | **More than 5 consecutive words** shared with any source is refused, captions, title and dek included (was 8). |
 | 12 | Headline process | **Twelve options from different approaches, held against a quality bar** (not a score), accuracy never traded; at most one number (§5.3). **Any title score the agent computes from the bar is neither stored nor shown, and a person still picks the title** (rule 2; Anooj, #723 review, 2026-12-07). |
 | 13 | Source count on public cards | **Removed** (2026-12-04); shown on the signed-in Blogs tab instead (§11, §12). |
 | 14 | Selection logs | **One per story**, every candidate with a decision and a reason; scratchpad today, database with the agent (§6.2). |
-| 15 | This plan's home | **Outside the repo for now** (2026-12-04). The harvesting plan is `industry-ai-agent-plan.md`. |
+| 15 | This plan's home | **In the repo, beside WRITING.md** (revised 2026-12-08; it was outside the repo from 2026-12-04). The harvesting plan, still outside the repo, is `industry-ai-agent-plan.md`. |
 | 16 | Choosing posts | **Gates, then ranked signals, then roles** (2026-12-07): structural gates only; relevance, substance, first-hand, originality, author track record, relative engagement, freshness as weights; keyword richness counts distinct terms for relevance only; each format fills required roles (§6.1.1, §6.3). |
 | 17 | Setting the theme | **Code forms, qualifies, ranks and matches themes; a model may only propose a theme's name; a person approves the week's theme plan, with its evidence**, until acceptance is measured (§6.5, 2026-12-07). Coordination collapsed before counting; floors scaled to the pool; novelty by new development; no quota filling; an author cap. Embedding-based clustering only by a separate rule-2 decision. |
 

@@ -77,7 +77,9 @@ def test_no_story_file_is_committed():
     import subprocess
 
     out = subprocess.run(["git", "ls-files", "--", "industry_blogs"], cwd=ROOT,
-                         capture_output=True, text=True, check=True).stdout.split()
+                         capture_output=True, text=True, check=True).stdout.splitlines()
+    # An empty listing (a sparse checkout, a renamed folder) must not pass.
+    assert "industry_blogs/WRITING.md" in out, out
     stories = [p for p in out if p.endswith(".json")]
     assert stories == [], f"story files committed to the public repo: {stories}"
     assert {pathlib.PurePosixPath(p).name for p in out} <= {
