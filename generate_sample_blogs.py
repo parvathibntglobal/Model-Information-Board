@@ -1622,9 +1622,18 @@ def check(essay: dict, context: str, rules: dict | None = None, experiences: str
     if "visuals" in rules:
         v += visual_violations(essay, rules["visuals"], ctx_nums)
         if rules.get("figures"):
-            v += figure_violations(essay, len(essay.get("sections") or []), tuple(rules["figures"]))
+            n_sec = len(essay.get("sections") or [])
+            pics = essay.get("pictures")
+            if pics is not None:
+                v += picture_violations(essay, n_sec, picture_settings())
+            v += figure_violations(essay, n_sec, tuple(rules["figures"]),
+                                   picture_cover=isinstance(pics, list) and bool(pics))
         else:
             v += illustration_violations(essay, len(essay.get("sections") or []))
+    if essay.get("pictures") is not None and not ("visuals" in rules and rules.get("figures")):
+        # Drawn only for a format with `figures` (ingest), so anywhere else they
+        # would be silently dropped (#734 review).
+        v.append("pictures: this format takes no pictures - only a format with `figures` does")
     if seo:
         v += seo_violations(essay, seo)
     # FAQ QUESTIONS ALREADY ANSWERED ON THIS SUBJECT (2026-10-30): set by the planner.
@@ -1901,14 +1910,19 @@ def svg_problems(svg: str) -> tuple[list[str], str]:
     return sorted(set(out)), " ".join(w for w in words if w)
 
 
-def figure_violations(essay: dict, n_sections: int, span: tuple) -> list[str]:
+def figure_violations(essay: dict, n_sections: int, span: tuple, picture_cover: bool = False) -> list[str]:
     """One cover (section 0, cover true) and `span` figures in sections, at most
-    one per section; each loaded and clean (attach_figures did the loading)."""
+    one per section; each loaded and clean (attach_figures did the loading).
+    With `picture_cover` a generated picture opens the post, so no figure may
+    be the cover."""
     v: list[str] = []
     figs = [f for f in essay.get("figures") or [] if isinstance(f, dict)]
     covers = [f for f in figs if f.get("cover")]
     inner = [f for f in figs if not f.get("cover")]
-    if len(covers) != 1:
+    if picture_cover:
+        if covers:
+            v.append("figures: the cover is the first of `pictures`, so no figure may set cover: true")
+    elif len(covers) != 1:
         v.append(f"figures: exactly 1 cover (cover: true), has {len(covers)}")
     elif covers[0].get("section") != 0:
         v.append("figures: the cover's section must be 0")
@@ -1959,6 +1973,218 @@ def figure_illustrations(essay: dict) -> list[dict]:
         src = "data:image/svg+xml;base64," + base64.b64encode(f["_svg"].encode("utf-8")).decode("ascii")
         out.append({"section": f["section"], "src": src, "alt": f["alt"], "caption": f["caption"],
                     "model": FIGURE_MODEL, "cover": bool(f.get("cover")), "kind": "figure"})
+    return out
+
+
+# ── GENERATED PICTURES FOR A CLAUDE-CODE POST (2026-12-08) ───────────────────
+#
+# Settings and the reason are in blog_formats.yaml `pictures`. The writer
+# proposes a prompt; code checks it, sends it, records the spend and keeps the
+# picture. A model proposes the picture and decides nothing (rule 2); a person
+# sees every picture beside its post before approving it.
+PICTURE_KEYS = ("model", "endpoint", "resolution", "aspect_ratio", "per_post", "prompt_max_chars",
+                "max_bytes", "daily_budget_usd", "style")
+PICTURE_RUN = "blog-picture:"
+
+
+def picture_settings() -> dict | None:
+    """blog_formats.yaml `pictures`, or None when absent. A block missing a key
+    raises: no default stands in for a setting that decides spend (rule 12)."""
+    raw = (yaml.safe_load(FORMATS_FILE.read_text(encoding="utf-8")) or {}).get("pictures")
+    if raw is None:
+        return None
+    missing = [k for k in PICTURE_KEYS if k not in (raw or {})]
+    if missing:
+        raise BuildError(f"blog_formats.yaml pictures: missing {', '.join(missing)}")
+    if raw["endpoint"] != "images":
+        raise BuildError(f"blog_formats.yaml pictures.endpoint {raw['endpoint']!r}: only 'images' is built")
+    return raw
+
+
+def picture_violations(essay: dict, n_sections: int, settings: dict | None) -> list[str]:
+    """The essay's `pictures`: how many, where, and a prompt whose words for
+    what it SHOWS (scene_shows) carry none of SCENE_REFUSED: a digit, a data
+    or text word, logo/brand/trademark, screenshot, "photo of", or one of the
+    listed AI vendors, models and platforms. NOT CHECKED: real people, any
+    other brand, and what the picture actually shows - the approver's job."""
+    pics = essay.get("pictures")
+    if pics is None:
+        return []
+    if settings is None:
+        return ["pictures: blog_formats.yaml has no `pictures` block, so a post may not carry pictures"]
+    if not isinstance(pics, list) or not all(isinstance(p, dict) for p in pics):
+        return ["pictures: a list of {section, prompt, alt, caption, cover}"]
+    v: list[str] = []
+    if len(pics) != settings["per_post"]:
+        v.append(f"pictures: exactly {settings['per_post']}, has {len(pics)}")
+    covers = [i for i, p in enumerate(pics) if p.get("cover")]
+    if covers != [0]:
+        v.append("pictures: the first, and only the first, sets cover: true")
+    figure_secs = {f.get("section") for f in essay.get("figures") or [] if isinstance(f, dict)
+                   and not f.get("cover")}
+    inner_secs = []
+    for i, p in enumerate(pics):
+        sec = p.get("section")
+        if not isinstance(sec, int) or isinstance(sec, bool) or not 0 <= sec < max(1, n_sections):
+            v.append(f"pictures[{i}].section: must be a section index from 0 to {n_sections - 1}, not {sec!r}")
+        elif p.get("cover") and sec != 0:
+            v.append("pictures[0].section: the cover's section must be 0")
+        elif not p.get("cover"):
+            inner_secs.append(sec)
+            if sec in figure_secs:
+                v.append(f"pictures[{i}].section: section {sec} already has a figure - one picture per section")
+        prompt = " ".join(str(p.get("prompt") or "").split())
+        n = len(prompt.split())
+        if n < 15:
+            v.append(f"pictures[{i}].prompt: at least 15 words saying what the picture shows, has {n}")
+        if len(prompt) > settings["prompt_max_chars"]:
+            v.append(f"pictures[{i}].prompt: at most {settings['prompt_max_chars']} characters")
+        if (m := SCENE_REFUSED.search(scene_shows(prompt))):
+            v.append(f"pictures[{i}].prompt: shows {m.group(0)!r} - no digits, data, text, brands or products; "
+                     "the style already forbids them, so do not list exclusions either")
+        for k in ("alt", "caption"):
+            if not str(p.get(k) or "").strip():
+                v.append(f"pictures[{i}].{k}: empty")
+        if len(str(p.get("alt") or "")) > 125:
+            v.append(f"pictures[{i}].alt: at most 125 characters")
+    if len(set(inner_secs)) != len(inner_secs):
+        v.append("pictures: at most one picture per section besides the cover")
+    return v
+
+
+def slug_taken(conn, slug: str) -> str | None:
+    """Why the store would keep its own post under `slug` rather than this
+    one, or None. An approved or rejected post is never replaced
+    (judge/blog_store.store_drafts); a pending one is, by a newer draft."""
+    row = conn.execute("SELECT state, doc->>'title' FROM blog_post WHERE slug = %s", (slug,)).fetchone()
+    if row and row[0] in ("approved", "rejected"):
+        return f"slug {slug!r} is already {row[0]} in the store ({row[1]!r})"
+    return None
+
+
+def picture_spend_today(ledger_dsn: str | None) -> tuple[float, int, str]:
+    """(dollars, unpriced calls, where they were read) for today's blog pictures.
+
+    THE CAP IS THE BOARD'S, NOT ONE MACHINE'S (#734 review, point 1). With a
+    ledger database, every machine's rows are read from the `spend_ledger`
+    table and merged with this machine's file on the call id
+    (spend_ledger.read_everywhere), so a row not yet mirrored still counts.
+    A ledger database that was given and cannot be read RAISES: the cap would
+    otherwise shrink to this machine's share without saying so (rule 12).
+    Without one, only this machine's file is read, and the returned `where`
+    says so for the printed line."""
+    from judge import spend_ledger
+
+    if ledger_dsn:
+        calls, readable = spend_ledger.read_everywhere(dsn=ledger_dsn)
+        if not readable:
+            raise BuildError("the spend_ledger table cannot be read, so today's picture spend on other "
+                             "machines is unknown; no pictures until it can be read")
+        where = "every machine (the spend_ledger table and this machine's file)"
+    else:
+        calls = spend_ledger.read_all()
+        where = "THIS MACHINE'S FILE ONLY - no ledger database was given, so other machines are not counted"
+    start = spend_ledger.day_start()
+    calls = [c for c in calls if c.stage == "blog" and c.at >= start
+             and str(c.run_id or "").startswith(PICTURE_RUN)]
+    return sum(c.usd for c in calls), sum(1 for c in calls if c.unpriced), where
+
+
+def draw_pictures(post: dict, essay: dict, key: str, pack_dir: Path, ledger_dsn: str | None,
+                  post_fn=None) -> list[dict]:
+    """The essay's checked `pictures`, drawn, in the shape export_post places
+    pictures in. Raises BuildError - before anything is stored - when a
+    picture cannot be had, so a post is never stored missing one.
+
+    A PAID PICTURE IS KEPT before any check on it, as `pic-<hash>.png` in the
+    pack, the hash of model and sent prompt; the same prompt is never sent
+    twice. The size check runs after, on a new or a kept picture alike."""
+    import base64
+    import hashlib
+    import io
+
+    import httpx
+    from PIL import Image
+
+    from judge import spend_ledger
+
+    pics = essay.get("pictures") or []
+    if not pics:
+        return []
+    s = picture_settings()
+    if s is None:
+        raise BuildError("the essay has pictures but blog_formats.yaml has no `pictures` block")
+    E = env()
+    post_fn = post_fn or httpx.post
+    out = []
+    for i, p in enumerate(pics):
+        sent = f"{' '.join(str(p['prompt']).split())} {' '.join(s['style'].split())}"
+        kept = pack_dir / f"pic-{hashlib.sha256((s['model'] + '|' + sent).encode()).hexdigest()[:16]}.png"
+        if kept.is_file():
+            data = kept.read_bytes()
+        else:
+            spent, blind, where = picture_spend_today(ledger_dsn)
+            print(f"  [{key}] blog pictures today: ${spent:.4f} of ${s['daily_budget_usd']}, read from {where}",
+                  flush=True)
+            if blind:
+                raise BuildError(f"{blind} blog picture call(s) today came back unpriced, so the daily cap "
+                                 "cannot be checked; no more pictures today")
+            if spent >= s["daily_budget_usd"]:
+                raise BuildError(f"today's blog picture spend is ${spent:.4f}; the cap is ${s['daily_budget_usd']}")
+            api_key, base = E.get("OPENROUTER_API_KEY"), (E.get("OPENROUTER_BASE_URL") or "").rstrip("/")
+            if not api_key or not base:
+                raise BuildError("OPENROUTER_API_KEY and OPENROUTER_BASE_URL must both be set to draw pictures")
+            payload = {"model": s["model"], "prompt": sent, "aspect_ratio": s["aspect_ratio"],
+                       "resolution": s["resolution"], "n": 1, "response_format": "b64_json"}
+            try:
+                r = post_fn(f"{base}/images", headers={"Authorization": f"Bearer {api_key}"}, json=payload,
+                            timeout=240)
+            except httpx.HTTPError as e:
+                raise BuildError(f"[{key}] picture {i + 1}: the image model did not answer: "
+                                 f"{type(e).__name__}") from e
+            if r.status_code != 200:
+                raise BuildError(f"[{key}] picture {i + 1}: the image model answered {r.status_code}: "
+                                 f"{r.text[:300]}")
+            try:
+                body = r.json()
+            except ValueError:
+                body = None
+            if not isinstance(body, dict):
+                body = None
+            usage = (body or {}).get("usage") or {}
+            # Recorded the moment a reply exists: a reply without a picture was
+            # still billed, and an unreported cost is unpriced, never free. A
+            # 200 whose body is not a JSON object is recorded too, as unpriced.
+            call = spend_ledger.record(stage="blog", model=(body or {}).get("model") or s["model"],
+                                       input_tokens=int(usage.get("prompt_tokens") or 0),
+                                       output_tokens=int(usage.get("completion_tokens") or 0),
+                                       run_id=f"{PICTURE_RUN}{key}#{i}", reported=True,
+                                       reported_usd=usage.get("cost"), to_database=False)
+            if ledger_dsn:
+                mirrored = spend_ledger.append_to_database([call], dsn=ledger_dsn)
+                print(f"  [{key}] picture {i + 1} spend: {mirrored}", flush=True)
+            if body is None:
+                raise BuildError(f"[{key}] picture {i + 1}: the image model answered 200 with a body that is "
+                                 "not a JSON object; its call is recorded as unpriced")
+            try:
+                data = base64.b64decode(body["data"][0]["b64_json"], validate=True)
+            except (KeyError, IndexError, TypeError, ValueError) as e:
+                raise BuildError(f"[{key}] picture {i + 1}: the reply carried no picture "
+                                 f"(keys: {sorted(body)})") from e
+            # KEPT BEFORE ANY CHECK ON IT (#734 review, point 3): it is paid
+            # for, so a refusal below must not make a re-ingest pay again.
+            kept.write_bytes(data)
+            print(f"  [{key}] picture {i + 1} drawn by {s['model']} (${usage.get('cost') or 0:.4f}); "
+                  f"kept as {kept.name}", flush=True)
+        # Checked on a kept picture too, so one kept while over the limit is
+        # refused on every ingest without a new call, until max_bytes changes.
+        if len(data) > s["max_bytes"]:
+            raise BuildError(f"[{key}] picture {i + 1}: {len(data)} bytes, over max_bytes {s['max_bytes']}; "
+                             f"kept as {kept.name}, so raising max_bytes uses it without a new call")
+        img = Image.open(io.BytesIO(data)).convert("RGB")
+        out.append({"section": p["section"], "src": jpeg_data_url(img), "alt": p["alt"].strip(),
+                    "caption": p["caption"].strip(), "model": s["model"], "cover": bool(p.get("cover")),
+                    "kind": "illustration"})
     return out
 
 
@@ -4583,6 +4809,20 @@ def ingest(key: str, dsn: str) -> None:
           f"{(d / 'checks.txt').relative_to(ROOT)}", flush=True)
     if gate:
         raise BuildError(f"{key}: {len(gate)} blocking violation(s); fix essay.json and ingest again")
+    # A REVIEWED SLUG IS NEVER OVERWRITTEN (judge/blog_store), so the store
+    # would answer "already" and keep the old post. Asked BEFORE any picture is
+    # paid for: on 2026-12-08 two new posts drew $0.19 of pictures and then
+    # stored nothing, because their pack keys were the slugs of two approved
+    # October posts - packs are planned against this machine's files, not the
+    # store.
+    if essay.get("pictures"):
+        with psycopg.connect(dsn, connect_timeout=20) as conn:
+            if (why := slug_taken(conn, post_slug(post))):
+                raise BuildError(f"{key}: {why}; set a new post.file in pack.json and ingest again")
+    # PICTURES ARE DRAWN AFTER EVERY CHECK PASSES AND BEFORE ANYTHING IS STORED
+    # (2026-12-08): a failed picture stops the ingest, so no post is stored
+    # missing one, and no picture is paid for on a post that would be refused.
+    pictures = draw_pictures(post, essay, key, d, dsn) if rules.get("figures") else []
     rec = {"post": key, "requested_model": CLAUDE_WRITER,
            "started": datetime.now(UTC).isoformat(timespec="seconds"),
            "documents": [{k: x[k] for k in ("thread_context_id", "topic_item_id", "official_id", "source", "chars",
@@ -4596,7 +4836,7 @@ def ingest(key: str, dsn: str) -> None:
     save(rec)
     # THE PICTURE MODEL IS AN OPENROUTER CALL, paused with the rest; a format
     # that draws figures brings its own, checked above.
-    post["_illustrations"] = figure_illustrations(essay) if (rules.get("figures")) else []
+    post["_illustrations"] = pictures + figure_illustrations(essay) if (rules.get("figures")) else []
     existing = []
     for f in sorted(POSTS_OUT.glob("*.json")):
         try:
