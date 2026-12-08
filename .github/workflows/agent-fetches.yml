@@ -70,10 +70,18 @@ permissions:
 # every three seconds ... a single connection at a time" for "all of the machines
 # under your control as a whole", and the adapter's limiter is per process, so two of
 # these running at once would break it (contract/sources.yaml `arxiv-api-terms`).
-# One runs at a time; the next waits. WHAT IT COSTS: GitHub keeps one PENDING run per
-# group, and a newly queued run replaces it. So if a topic harvest is waiting behind a
-# fetch and another run queues (e.g. a nightly agent fetch's finish starting the model
-# fetch), the waiting topic harvest is cancelled and runs the next day.
+# One runs at a time; the next waits. WHAT IT COSTS, BOTH WAYS (#722 review): GitHub
+# keeps ONE waiting run per group, and a newly queued run cancels the one already
+# waiting. A cancelled run never starts, so its own summary never posts.
+#   - A topic harvest waiting behind a fetch is cancelled when a model fetch queues
+#     (e.g. a nightly agent fetch's finish starting it): that day has no topic harvest.
+#   - A model fetch waiting behind a long agent fetch (up to 355 min) is cancelled when
+#     the 19:00 topic harvest queues: that NIGHT has no blog, forum or model fetch, not
+#     only no arXiv.
+# Neither is silent: the guard job's "Report runs cancelled before they started" step
+# posts any such run to SCHEDULER_ISSUE (scripts/queue_cancellations.py,
+# contract/nightly_guard.yaml `queue_cancellations`). Rerun a lost night with
+# `slot: nightly`.
 concurrency:
   group: arxiv-requests
   cancel-in-progress: false
@@ -93,6 +101,14 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install pyyaml
+      # Never stops the run: a failure here is a warning, and the guard still runs.
+      # Posts to the MODEL summary issue (SCHEDULER_ISSUE), where a lost night is read.
+      - name: Report runs cancelled before they started
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULER_ISSUE: ${{ vars.SCHEDULER_ISSUE }}
+        run: python -m scripts.queue_cancellations
       - id: guard
         env:
           GH_TOKEN: ${{ github.token }}

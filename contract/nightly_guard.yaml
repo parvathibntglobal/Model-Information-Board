@@ -75,6 +75,21 @@
 # raises (rule 12).
 version: 1
 
+# A RUN CANCELLED BEFORE IT STARTED IS SAID, NOT SILENT (2026-12-08, anooj; #722
+# review, Parvathi). The workflows that ask arXiv share one concurrency group, and
+# GitHub keeps ONE waiting run per group: a newly queued run cancels the one already
+# waiting, which never starts, so its own summary never posts. A late model fetch
+# waiting behind a long agent fetch is cancelled that way when the 19:00 topic harvest
+# queues, and the night has no blog, forum or model fetch at all.
+# scripts/queue_cancellations.py runs in the guard job of every workflow whose
+# concurrency group is `group` (read from the workflows, not listed here), and posts
+# to SCHEDULER_ISSUE each run of the group cancelled with no job started in the last
+# `lookback_days`, once, saying whether a later run did that workflow's real work.
+# Both keys required, nothing defaulted (rule 12).
+queue_cancellations:
+  group: arxiv-requests
+  lookback_days: 7
+
 workflows:
   agent-fetches.yml:
     job: fetch
