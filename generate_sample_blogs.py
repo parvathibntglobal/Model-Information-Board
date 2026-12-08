@@ -646,7 +646,7 @@ SYSTEM = """You are a technical blogger writing for engineers who run language m
 You are given full engineering discussions — issue threads, forum threads, blog posts — written by practitioners. Read every one of them completely before writing. Work out the architecture each writer was building, what they tried, what broke, why it broke, what they changed, and what they concluded. Then synthesise that into one authoritative analysis of how things actually behave, and what an architect should do about it.
 
 VOICE
-- Write like a good tech blogger, not a report generator: conversational, confident and specific, with a point of view. Short sentences: most under 15 words, none over 30. One idea per sentence. Concrete nouns and verbs. Open sections with a hook - a concrete moment, the question the reader is asking, or a claim you are about to test. No throat-clearing ("It is worth noting", "In practice", "Ultimately", "When it comes to"), and never restate the heading. No bullet points inside paragraphs.
+- Write like a good tech blogger, not a report generator: conversational, confident and specific, with a point of view. Short sentences: most under 15 words; STRUCTURE below gives the hard limit. One idea per sentence. Concrete nouns and verbs. Open sections with a hook - a concrete moment, the question the reader is asking, or a claim you are about to test. No throat-clearing ("It is worth noting", "In practice", "Ultimately", "When it comes to"), and never restate the heading. No bullet points inside paragraphs.
 - Take positions. Say where you agree with what engineers report and where you do not, and why: "We agree with the engineer who wrote «...», but only for ...", or "We are not convinced by «...»: the failures point the other way." Every disagreement gives its reason from the evidence. Disagree with claims, never mock people.
 - Make every paragraph lively. Open many of them on a concrete moment - what a team ran, what broke, what they changed - rather than on a general claim. Vary the rhythm: put a short, punchy sentence of eight words or fewer beside the longer ones. Use active verbs and named actors (the model, the team, the harness). Prefer a fresh, exact word over the stock one; do not lean on "rather", "while" or "whether".
 - Do not recite list prices in prose: the page shows them in a rate card. Mention a price only where the argument turns on it, once.
@@ -715,7 +715,7 @@ TECHNICAL DEPTH (team ask, 2026-10-16: the first topic posts read too general)
 VOICE - live and human (team ask, 2026-10-16)
 - Write the way a sharp engineer talks to a colleague they respect: warm, direct, a little opinionated, never stiff. Contractions are fine. Ask the reader a real question now and then, and answer it. A short aside in parentheses is fine. Light humour is welcome when it lands; never force it.
 - Every post should sound like it was written by someone who finds this genuinely interesting. Show the surprise, the catch, the "wait, really?" moment in the source.
-- Short sentences: most under 15 words, none over 30. One idea per sentence. Give a concrete example before an abstraction. No throat-clearing ("It is worth noting", "In practice", "Ultimately", "When it comes to"), no corporate filler ("leverage", "robust solution", "game-changer"), and never restate the heading. No bullet points inside paragraphs.
+- Short sentences: most under 15 words; STRUCTURE below gives the hard limit. One idea per sentence. Give a concrete example before an abstraction. No throat-clearing ("It is worth noting", "In practice", "Ultimately", "When it comes to"), no corporate filler ("leverage", "robust solution", "game-changer"), and never restate the heading. No bullet points inside paragraphs.
 - Do not open two posts the same way. Vary the opening move: a concrete failure, a surprising number from a source, a question, a tiny scene.
 - Take positions. Say where you agree with a writer and where you do not, and why: "We agree with the writer who put it as «...», but only for ...". Disagree with claims, never mock people.
 - Vary the rhythm: put a short, punchy sentence of eight words or fewer beside the longer ones. Prefer a fresh, exact word over the stock one; do not lean on "rather", "while" or "whether".
@@ -779,7 +779,7 @@ VIDEOS
 - VIDEO REFERENCES are recorded conference talks, listed with their own title and description. You may point the reader to a talk by its id in `videos`, and describe it only with what its own title and description say. Never claim what the speaker said, showed or concluded beyond that.
 
 VOICE
-- Clear, direct and practical: short sentences, one action per sentence, the reason after the action. Most sentences under 15 words, none over 30.
+- Clear, direct and practical: short sentences, one action per sentence, the reason after the action. Most sentences under 15 words; STRUCTURE below gives the hard limit.
 - No throat-clearing, no hype, no marketing words. Never restate the heading.
 - Never refer to your inputs as a set ("the sources", "the documents", "the notebooks I was given"). Name an official source by what it is ("OpenAI's cookbook notebook on streaming", "the Python SDK's release notes for 2.3.0").
 - Never count people, reports or posts. No scores or ratings.
@@ -3785,6 +3785,26 @@ def load_formats() -> dict:
     return cfg
 
 
+def sentence_limits(fmt: dict) -> tuple[int, int | None]:
+    """The longest sentence a post may carry and the average it must keep, as
+    the checks apply them - so the prompt states one limit, not two.
+
+    TWO FILES SET A SENTENCE LIMIT AND THE PROMPT USED TO STATE ONLY ONE
+    (2026-12-08). blog_formats.yaml's `sentence_max` (30) was written into the
+    prompt; blog_rules.yaml's `sentence_max_words` (25) and
+    `sentence_average_words` (16) are checked in the reported style
+    (reported_violations) and reached the writer only in the newsroom rules
+    further down. The writers of the 2026-12-08 batch (49 posts) reported the
+    30/25 conflict over and over, each time at the cost of a check round. The
+    binding limit is the lower one; the average applies only where the
+    newsroom checks run."""
+    cap, avg = fmt["prose"]["sentence_max"], None
+    if newsroom_style() == "reported":
+        lim = newsroom()["limits"]
+        cap, avg = min(cap, lim["sentence_max_words"]), lim["sentence_average_words"]
+    return cap, avg
+
+
 def system_for(fmt: dict) -> str:
     """SYSTEM with its STRUCTURE section rebuilt for this format. Voice and
     grounding - everything above the STRUCTURE heading - are unchanged."""
@@ -3794,6 +3814,7 @@ def system_for(fmt: dict) -> str:
     clo, chi = b["code"]
     plo, phi = fmt["paragraphs"]["per_section"]
     pwlo, pwhi = fmt["paragraphs"]["words"]
+    cap, avg = sentence_limits(fmt)
     lines = [STRUCT_HEAD,
              f"- FORMAT: {fmt['name']}. {fmt['shape']}",
              f"- VOICE FOR THIS FORMAT: {fmt['voice']} This sets how paragraphs are built. The blogger voice "
@@ -3809,8 +3830,9 @@ def system_for(fmt: dict) -> str:
              f"- CLOSING: the last section is {fmt['closing']}. Do not end on choosing, selecting, routing or "
              "adopting a model; those decisions belong in the matrix, the tree and the decisions list.",
              f"- The tldr is one line of at most {fmt['prose']['lead_words_max']} words. Sentences have a median "
-             f"of at most {fmt['prose']['sentence_median_max']} words, and none runs over "
-             f"{fmt['prose']['sentence_max']}.",
+             f"of at most {fmt['prose']['sentence_median_max']} words"
+             + (f" and an average of at most {avg}" if avg else "")
+             + f", and none runs over {cap} - in the paragraphs, the FAQ answers, the dek and the tldr alike.",
              "- RHYTHM: in at least " + f"{int(fmt['prose']['short_sentence_paragraph_share_min'] * 100)}% of "
              f"paragraphs of three or more sentences, include one of {fmt['prose']['short_sentence_words']} words "
              "or fewer.",
@@ -3876,6 +3898,13 @@ def tool_for(fmt: dict) -> dict:
             params["required"].remove(field)
     if not fmt["blocks"]["code"][1]:
         params["properties"]["sections"]["items"]["properties"].pop("code")
+    # THE SCHEMA SAID "2 to 5" FOR EVERY FORMAT (until 2026-12-08), while
+    # system_for() states this format's range - [1, 3] for most topic formats
+    # - so a writer read two counts for one list.
+    vlo, vhi = fmt["blocks"]["visuals"]
+    params["properties"]["visuals"]["description"] = (
+        f"{vlo} to {vhi} tables, charts or diagrams for the WHOLE post - not one per section. "
+        "Only the sections that cannot do without one.")
     if fmt["blocks"].get("figures"):
         lo, hi = fmt["blocks"]["figures"]
         params["properties"].pop("illustrations", None)
