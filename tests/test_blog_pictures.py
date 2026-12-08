@@ -9,7 +9,11 @@ The writer proposes each picture as a prompt; code checks it, and only at
   * a drawn picture is a spend_ledger row, stage `blog`, at the reported cost,
     and is kept in the pack, so the same prompt is never paid for twice;
   * no call once today's picture spend reaches the cap, or once a call today
-    came back unpriced;
+    came back unpriced; the cap counts every machine's rows in the ledger
+    table, and refuses when that table was given and cannot be read;
+  * a paid picture over max_bytes is kept and refused, never paid for again,
+    and a 200 that is not JSON is still a spend row;
+  * pictures in a format without figures are refused, not silently dropped;
   * a block missing a setting raises rather than defaulting;
   * a slug the store holds as approved or rejected is found before any
     picture is paid for (the store would keep its own post).
@@ -20,6 +24,7 @@ from __future__ import annotations
 
 import base64
 import io
+from datetime import UTC, datetime
 
 import pytest
 
@@ -308,3 +313,68 @@ def test_no_call_after_an_unpriced_picture_today(drawing):
     with pytest.raises(g.BuildError, match="unpriced"):
         g.draw_pictures({"key": "k"}, _essay(), "k", pack, None, post_fn=post)
     assert sent == []
+
+
+# ── #734 review: the cap is the board's, a paid picture is never paid twice ──
+
+
+def _other_machine(usd):
+    return spend_ledger.Call(
+        at=datetime.now(UTC), stage="blog", model=SETTINGS["model"], input_tokens=0,
+        output_tokens=0, usd=usd, unmetered=True, machine="another-laptop",
+        run_id=g.PICTURE_RUN + "other#0",
+    )
+
+
+def test_another_machines_picture_spend_in_the_table_counts_toward_todays_cap(drawing, monkeypatch):
+    """Point 1: two people ingesting the same day share one cap."""
+    pack, post, sent = drawing
+    monkeypatch.setattr(spend_ledger, "read_database", lambda dsn=None: [_other_machine(0.2)])
+    with pytest.raises(g.BuildError, match="the cap is"):
+        g.draw_pictures({"key": "k"}, _essay(), "k", pack, "postgresql://fake", post_fn=post)
+    assert sent == []
+
+
+def test_without_a_ledger_database_only_this_machine_counts(drawing, monkeypatch, capsys):
+    pack, post, sent = drawing
+    monkeypatch.setattr(spend_ledger, "read_database", lambda dsn=None: [_other_machine(0.2)])
+    g.draw_pictures({"key": "k"}, _essay(), "k", pack, None, post_fn=post)
+    assert len(sent) == 2
+    assert "THIS MACHINE'S FILE ONLY" in capsys.readouterr().out
+
+
+def test_a_ledger_database_that_cannot_be_read_stops_the_call(drawing):
+    """Given but unreadable: the cap would shrink to one machine's share unseen."""
+    pack, post, sent = drawing  # the fixture's read_database answers None
+    with pytest.raises(g.BuildError, match="cannot be read"):
+        g.draw_pictures({"key": "k"}, _essay(), "k", pack, "postgresql://fake", post_fn=post)
+    assert sent == []
+
+
+def test_an_oversized_paid_picture_is_kept_and_never_paid_for_again(drawing, monkeypatch):
+    """Point 3: kept before the size check, refused after, on every ingest."""
+    pack, post, sent = drawing
+    monkeypatch.setattr(g, "picture_settings", lambda: dict(SETTINGS, max_bytes=10))
+    for _ in range(2):
+        with pytest.raises(g.BuildError, match="over max_bytes"):
+            g.draw_pictures({"key": "k"}, _essay(), "k", pack, None, post_fn=post)
+    assert len(sent) == 1 and len(list(pack.glob("pic-*.png"))) == 1
+
+
+class _NotJson(_Reply):
+    def json(self):
+        raise ValueError("not JSON")
+
+
+def test_a_200_that_is_not_json_is_still_a_spend_row(drawing):
+    pack, _post, sent = drawing
+    with pytest.raises(g.BuildError, match="not a JSON object"):
+        g.draw_pictures({"key": "k"}, _essay(), "k", pack, None,
+                        post_fn=lambda url, **kw: sent.append(url) or _NotJson(None))
+    calls = [c for c in spend_ledger.read_all() if c.stage == "blog"]
+    assert len(sent) == 1 and len(calls) == 1 and calls[0].unpriced
+
+
+def test_pictures_in_a_format_without_figures_are_refused_not_dropped():
+    v = g.check(_essay(), "", {})
+    assert any("this format takes no pictures" in x for x in v)

@@ -60,14 +60,18 @@ writer: claude-code
 # GENERATED PICTURES FOR A CLAUDE-CODE POST (2026-12-08, anooj: two FLUX
 # pictures per post, "related to the topic specifically", beside two figures
 # drawn by Claude Code). The writer proposes each picture as a PROMPT in the
-# essay's `pictures`; code checks it (no digits, data, text, brands, products or
-# real people - SCENE_REFUSED) and only then, at --ingest, sends it to `model`
-# with `style` appended. The first picture is the post's cover, so a post with
-# `pictures` draws no SVG cover. Every call is a spend_ledger row, stage
-# `blog`, at OpenRouter's reported cost, and no call is made once today's
-# recorded picture spend reaches `daily_budget_usd` (or once a call today came
-# back unpriced, since the cap can no longer be checked). A paid picture is
-# kept in the pack (`pic-<hash>.png`), so ingesting again never pays twice.
+# essay's `pictures`; code checks it (no digit, data or text word, logo, brand,
+# trademark, screenshot, or listed AI vendor, model or platform -
+# SCENE_REFUSED; real people and other brands are NOT checked, the approver's
+# job) and only then, at --ingest, sends it to `model` with `style` appended.
+# The first picture is the post's cover, so a post with `pictures` draws no SVG
+# cover. Every call is a spend_ledger row, stage `blog`, at OpenRouter's
+# reported cost, and no call is made once today's recorded picture spend, every
+# machine's, reaches `daily_budget_usd` (or once a call today came back
+# unpriced, since the cap can no longer be checked). The cap is checked BEFORE
+# each call, so a day can end up to one picture over it: a soft ceiling, not a
+# hard one. A paid picture is kept in the pack (`pic-<hash>.png`), so ingesting
+# again never pays twice.
 # FLUX 3 Image is served only by OpenRouter's /images endpoint: measured
 # 2026-12-08 for Our reports at about $0.048 a picture at 1K.
 # Absent: a post may not carry `pictures`. Present: every key is required.

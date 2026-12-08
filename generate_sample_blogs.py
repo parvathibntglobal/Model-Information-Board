@@ -1630,6 +1630,10 @@ def check(essay: dict, context: str, rules: dict | None = None, experiences: str
                                    picture_cover=isinstance(pics, list) and bool(pics))
         else:
             v += illustration_violations(essay, len(essay.get("sections") or []))
+    if essay.get("pictures") is not None and not ("visuals" in rules and rules.get("figures")):
+        # Drawn only for a format with `figures` (ingest), so anywhere else they
+        # would be silently dropped (#734 review).
+        v.append("pictures: this format takes no pictures - only a format with `figures` does")
     if seo:
         v += seo_violations(essay, seo)
     # FAQ QUESTIONS ALREADY ANSWERED ON THIS SUBJECT (2026-10-30): set by the planner.
@@ -1998,9 +2002,11 @@ def picture_settings() -> dict | None:
 
 
 def picture_violations(essay: dict, n_sections: int, settings: dict | None) -> list[str]:
-    """The essay's `pictures`: how many, where, and a prompt that depicts no
-    data, digit, text, brand, product or real person (SCENE_REFUSED, read on
-    what the prompt says it SHOWS - scene_shows)."""
+    """The essay's `pictures`: how many, where, and a prompt whose words for
+    what it SHOWS (scene_shows) carry none of SCENE_REFUSED: a digit, a data
+    or text word, logo/brand/trademark, screenshot, "photo of", or one of the
+    listed AI vendors, models and platforms. NOT CHECKED: real people, any
+    other brand, and what the picture actually shows - the approver's job."""
     pics = essay.get("pictures")
     if pics is None:
         return []
@@ -2056,15 +2062,32 @@ def slug_taken(conn, slug: str) -> str | None:
     return None
 
 
-def picture_spend_today() -> tuple[float, int]:
-    """(dollars, unpriced calls) recorded today for blog pictures, from this
-    machine's ledger - the same file draw_pictures records to."""
+def picture_spend_today(ledger_dsn: str | None) -> tuple[float, int, str]:
+    """(dollars, unpriced calls, where they were read) for today's blog pictures.
+
+    THE CAP IS THE BOARD'S, NOT ONE MACHINE'S (#734 review, point 1). With a
+    ledger database, every machine's rows are read from the `spend_ledger`
+    table and merged with this machine's file on the call id
+    (spend_ledger.read_everywhere), so a row not yet mirrored still counts.
+    A ledger database that was given and cannot be read RAISES: the cap would
+    otherwise shrink to this machine's share without saying so (rule 12).
+    Without one, only this machine's file is read, and the returned `where`
+    says so for the printed line."""
     from judge import spend_ledger
 
+    if ledger_dsn:
+        calls, readable = spend_ledger.read_everywhere(dsn=ledger_dsn)
+        if not readable:
+            raise BuildError("the spend_ledger table cannot be read, so today's picture spend on other "
+                             "machines is unknown; no pictures until it can be read")
+        where = "every machine (the spend_ledger table and this machine's file)"
+    else:
+        calls = spend_ledger.read_all()
+        where = "THIS MACHINE'S FILE ONLY - no ledger database was given, so other machines are not counted"
     start = spend_ledger.day_start()
-    calls = [c for c in spend_ledger.read_all() if c.stage == "blog" and c.at >= start
+    calls = [c for c in calls if c.stage == "blog" and c.at >= start
              and str(c.run_id or "").startswith(PICTURE_RUN)]
-    return sum(c.usd for c in calls), sum(1 for c in calls if getattr(c, "unpriced", False))
+    return sum(c.usd for c in calls), sum(1 for c in calls if c.unpriced), where
 
 
 def draw_pictures(post: dict, essay: dict, key: str, pack_dir: Path, ledger_dsn: str | None,
@@ -2073,9 +2096,9 @@ def draw_pictures(post: dict, essay: dict, key: str, pack_dir: Path, ledger_dsn:
     pictures in. Raises BuildError - before anything is stored - when a
     picture cannot be had, so a post is never stored missing one.
 
-    A PAID PICTURE IS KEPT before anything else can fail, as
-    `pic-<hash>.png` in the pack, the hash of model and sent prompt; the same
-    prompt is never sent twice."""
+    A PAID PICTURE IS KEPT before any check on it, as `pic-<hash>.png` in the
+    pack, the hash of model and sent prompt; the same prompt is never sent
+    twice. The size check runs after, on a new or a kept picture alike."""
     import base64
     import hashlib
     import io
@@ -2100,7 +2123,9 @@ def draw_pictures(post: dict, essay: dict, key: str, pack_dir: Path, ledger_dsn:
         if kept.is_file():
             data = kept.read_bytes()
         else:
-            spent, blind = picture_spend_today()
+            spent, blind, where = picture_spend_today(ledger_dsn)
+            print(f"  [{key}] blog pictures today: ${spent:.4f} of ${s['daily_budget_usd']}, read from {where}",
+                  flush=True)
             if blind:
                 raise BuildError(f"{blind} blog picture call(s) today came back unpriced, so the daily cap "
                                  "cannot be checked; no more pictures today")
@@ -2120,11 +2145,17 @@ def draw_pictures(post: dict, essay: dict, key: str, pack_dir: Path, ledger_dsn:
             if r.status_code != 200:
                 raise BuildError(f"[{key}] picture {i + 1}: the image model answered {r.status_code}: "
                                  f"{r.text[:300]}")
-            body = r.json()
-            usage = body.get("usage") or {}
+            try:
+                body = r.json()
+            except ValueError:
+                body = None
+            if not isinstance(body, dict):
+                body = None
+            usage = (body or {}).get("usage") or {}
             # Recorded the moment a reply exists: a reply without a picture was
-            # still billed, and an unreported cost is unpriced, never free.
-            call = spend_ledger.record(stage="blog", model=body.get("model") or s["model"],
+            # still billed, and an unreported cost is unpriced, never free. A
+            # 200 whose body is not a JSON object is recorded too, as unpriced.
+            call = spend_ledger.record(stage="blog", model=(body or {}).get("model") or s["model"],
                                        input_tokens=int(usage.get("prompt_tokens") or 0),
                                        output_tokens=int(usage.get("completion_tokens") or 0),
                                        run_id=f"{PICTURE_RUN}{key}#{i}", reported=True,
@@ -2132,16 +2163,24 @@ def draw_pictures(post: dict, essay: dict, key: str, pack_dir: Path, ledger_dsn:
             if ledger_dsn:
                 mirrored = spend_ledger.append_to_database([call], dsn=ledger_dsn)
                 print(f"  [{key}] picture {i + 1} spend: {mirrored}", flush=True)
+            if body is None:
+                raise BuildError(f"[{key}] picture {i + 1}: the image model answered 200 with a body that is "
+                                 "not a JSON object; its call is recorded as unpriced")
             try:
                 data = base64.b64decode(body["data"][0]["b64_json"], validate=True)
             except (KeyError, IndexError, TypeError, ValueError) as e:
                 raise BuildError(f"[{key}] picture {i + 1}: the reply carried no picture "
                                  f"(keys: {sorted(body)})") from e
-            if len(data) > s["max_bytes"]:
-                raise BuildError(f"[{key}] picture {i + 1}: {len(data)} bytes, over max_bytes {s['max_bytes']}")
+            # KEPT BEFORE ANY CHECK ON IT (#734 review, point 3): it is paid
+            # for, so a refusal below must not make a re-ingest pay again.
             kept.write_bytes(data)
             print(f"  [{key}] picture {i + 1} drawn by {s['model']} (${usage.get('cost') or 0:.4f}); "
                   f"kept as {kept.name}", flush=True)
+        # Checked on a kept picture too, so one kept while over the limit is
+        # refused on every ingest without a new call, until max_bytes changes.
+        if len(data) > s["max_bytes"]:
+            raise BuildError(f"[{key}] picture {i + 1}: {len(data)} bytes, over max_bytes {s['max_bytes']}; "
+                             f"kept as {kept.name}, so raising max_bytes uses it without a new call")
         img = Image.open(io.BytesIO(data)).convert("RGB")
         out.append({"section": p["section"], "src": jpeg_data_url(img), "alt": p["alt"].strip(),
                     "caption": p["caption"].strip(), "model": s["model"], "cover": bool(p.get("cover")),

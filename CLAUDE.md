@@ -61,12 +61,18 @@ These are the rules a helpful refactor will otherwise quietly violate.
    PR adding them, not in force until it merges):** a post written in Claude
    Code may carry two generated pictures (`blog_formats.yaml` `pictures`,
    FLUX 3 Image on OpenRouter's /images endpoint). The writer proposes each as
-   a prompt; code refuses one that shows a digit, data, text, brand, product
-   or real person, and only after every check passes does `--ingest` send it.
-   Each call is a `spend_ledger` row, stage `blog`, under the block's own
-   `daily_budget_usd`, and none is made after an unpriced call that day. The
-   page labels each picture "AI-generated illustration", and a person sees it
-   beside its post before approving. The picture decides nothing.
+   a prompt; code refuses one whose words for what it shows carry a digit, a
+   data or text word (chart, table, label, sign...), logo, brand, trademark,
+   screenshot, or one of the listed AI vendors, models and platforms
+   (`SCENE_REFUSED`), and only after every check passes does `--ingest` send
+   it. **Not checked:** real people, any other brand, and what the picture
+   actually shows; the style asks the model for none of the first two, which
+   is a request, not a check, so all three are the approver's job. Each call
+   is a `spend_ledger` row, stage `blog`, under the block's own
+   `daily_budget_usd`, read from every machine's rows in that table. None is
+   made after an unpriced call that day. The page labels each picture
+   "AI-generated illustration", and a person sees it beside its post before
+   approving. The picture decides nothing.
 
    **A fourth recorded caller, PROPOSED 2026-10-23 (#558, for Parvathi's
    review; not in force until that PR merges): the evidence feed,
