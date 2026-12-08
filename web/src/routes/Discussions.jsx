@@ -37,7 +37,8 @@ const GUIDE = [
   'Plain text. At most two links.',
 ]
 
-const fmtDay = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
+// UTC, as every other date on the site (web/src/dates.js; 2026-12-07).
+const fmtDay = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '')
 
 /**
  * REPLYING (2026-10-20): a box under a post, opened by its Reply button. A

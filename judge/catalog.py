@@ -497,8 +497,9 @@ def catalog_view(conn) -> dict[str, Any]:
         "listed": len(models),
         "aliases_left_out": aliases,
         "undated": len(models) - len(dated),
-        "polled_at": max(
-            r[0] for r in conn.execute("SELECT max(last_seen_at) FROM model_catalog")
-        ).isoformat(),
+        # None, not a crash, when no row records it (2026-12-07): `max()` of an
+        # empty table is NULL, and `.isoformat()` on it failed the whole page.
+        "polled_at": _iso(
+            conn.execute("SELECT max(last_seen_at) FROM model_catalog").fetchone()[0]),
         "source": "https://openrouter.ai/api/v1/models?output_modalities=all",
     }

@@ -58,7 +58,8 @@ def wired(monkeypatch, conn, test_dsn, tmp_path):
     monkeypatch.setattr(script, "_bot_check", lambda: (lambda item: False))
     items = {i.id: i for i in (_item("a1"), _item("a2"))}
     monkeypatch.setattr(harvest_mod, "harvest", lambda cfg, **kw: SimpleNamespace(
-        notes=[], requests={"reddit": 2}, quota={}, queries=[], items=items))
+        notes=[], requests={"reddit": 2}, quota={}, queries=[], items=items,
+        adapter_counts={}))
     return script
 
 

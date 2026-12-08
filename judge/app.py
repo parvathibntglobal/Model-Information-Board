@@ -185,6 +185,16 @@ app = FastAPI(
 )
 
 
+# THE PUBLIC PAGES, KEPT (2026-12-07, judge/page_cache.py and
+# contract/page_cache.yaml): an anonymous GET to a public read is answered from
+# memory for a few minutes. Installed HERE, before the CORS middleware below, so
+# CORS wraps it and a kept answer never carries one caller's allowed origin to
+# the next. Successful writes clear it (`_admin_cache_middleware`, below).
+from judge import page_cache  # noqa: E402
+
+page_cache.install(app)
+
+
 # ── CORS: off by default, and never `*` ───────────────────────────────────────
 #
 # THERE WAS NO CORS MIDDLEWARE HERE AT ALL, AND THAT WAS CORRECT UNTIL NOW.
@@ -256,8 +266,14 @@ async def _admin_cache_middleware(request: Request, call_next):
         response = await call_next(request)
     finally:
         admin_cache.RECOUNT.reset(token)
-    if request.method in _WRITES and response.status_code < 400:
+    # A 2xx only (#727 review): a write to a path with a trailing slash is a 307
+    # from the router before the gate runs, and must not empty the cache.
+    if request.method in _WRITES and 200 <= response.status_code < 300:
         admin_cache.clear()
+    # The public pages' cache too, except after the one public write
+    # (/discussions/posts), which changes no page (judge/page_cache.py).
+    if page_cache.clears_on_write(request.method, request.url.path, response.status_code):
+        page_cache.clear()
     return response
 
 
@@ -5000,6 +5016,40 @@ def industry_ai_info_page() -> dict:
     from judge.industry_ai.view import industry_ai_info
 
     return industry_ai_info()
+
+
+@app.get("/industry-ai/blogs")
+def industry_ai_blogs_page() -> dict:
+    """The "AI in industries" Blogs tab (2026-12-04, Parvathi): per industry, the
+    stories written and their states, the formats used and the posts they were
+    written from (judge/industry_blogs.py `stats`). Counts only. Signed-in only (not
+    a public read: judge/gate.py). Declared before `/industry-ai/{key}`, as Info is.
+
+    Kept under the blogs' cache keys, so an Admin decision forgets it like the public
+    pages; a story stored by scripts/industry_blogs.py shows within 10 minutes."""
+    import psycopg
+
+    from judge import industry_blogs
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        try:
+            with _conn() as conn:
+                return {**industry_blogs.stats(conn), "reason": None}
+        except psycopg.errors.UndefinedTable:
+            return {"domains": [], "formats": [], "reason": _NO_STORIES_TABLE}
+
+    return cache.cached((_BLOGS_KEY, "stats"), build)
+
+
+@app.get("/industry-ai/blogs/writing")
+def industry_ai_blogs_writing() -> dict:
+    """The writing standard for the AI in industries stories (industry_blogs/WRITING.md),
+    by section, for the Info view's "Stories written from these posts". Read from the
+    file on every call; no database read. Signed-in only (not a public read: judge/gate.py)."""
+    from judge import industry_blogs
+
+    return industry_blogs.writing_guide()
 
 
 @app.get("/industry-ai/{key}")

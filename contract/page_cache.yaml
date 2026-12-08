@@ -1,0 +1,125 @@
+# THE PUBLIC PAGES' CACHE (judge/page_cache.py; Parvathi, 2026-12-07).
+#
+# Every public read (judge/gate.py PUBLIC_READ_PATHS and PUBLIC_READ_PREFIXES)
+# is named here: either with how long one answer is kept, or as `skip` with the
+# reason it is not kept by this cache. tests/test_page_cache.py fails when the
+# gate gains a public read this file does not name, so a new public page cannot
+# ship without a decision about it. Nothing here has a default in code (rules 5
+# and 12): a missing key refuses to load.
+#
+# WHAT IS KEPT: an ANONYMOUS GET (no Authorization header) to a public read that
+# answers 200 with JSON. A signed-in request is always worked out live, so a
+# route that answers a signed-in caller differently (/compare, /news) never
+# hands a kept anonymous answer to the team, or the reverse.
+#
+# HOW LONG, per entry below:
+#   fresh_seconds     a kept answer younger than this is sent as it is
+#   max_age_seconds   older than `fresh_seconds`: still sent at once, and ONE
+#                     background recount replaces it; older than THIS, it is
+#                     recounted while the visitor waits, and only if that
+#                     recount fails is the old answer sent
+#   AND NEVER ACROSS UTC MIDNIGHT: an answer worked out on an earlier UTC day is
+#   recounted while the visitor waits, whatever its times, because some answers
+#   count days from the server's "today" (the launch verdict). One exception:
+#   while that first recount after midnight runs, other visitors get yesterday's
+#   answer, marked stale, rather than all waiting for the same recount.
+#
+# WHAT CLEARS IT: any write through the API that succeeds (a ruling, an approval,
+# a setting) empties the whole cache, except the one public write
+# (/discussions/posts), which stores a post as pending and changes no page. An
+# anonymous caller cannot force a recount: `X-Recount` is ignored here (Admin's
+# Refresh is signed in and never reaches this cache). Writes outside the API
+# (the nightly fetch, a harvest, a CLI command) show once `fresh_seconds` has
+# passed and a visit recounts the page.
+#
+# PER PROCESS. The cache lives in one process's memory, and a write clears only
+# the process that handled it. "A change shows on the next public load" holds
+# because the backend runs ONE uvicorn process (serve.py). Run more workers or
+# replicas and the others keep their answers until `fresh_seconds` passes.
+#
+# THE TIMES. The board's data changes when a scheduled job writes: the evidence
+# nightly, News and the feeds a few times a day, the registry every three days.
+# Five minutes fresh and an hour at most means a visitor never waits on a slow
+# read twice in a row, and never sees a page more than an hour behind a write
+# made outside the API. News is kept for less, because its harvest is the most
+# frequent. These are starting values, not measured ones: change them here.
+
+enabled: true
+
+# At most this many answers are kept, and at most this many bytes in all; the
+# least recently read go first. An answer larger than `max_body_bytes` is sent
+# and not kept.
+max_entries: 512
+max_total_bytes: 67108864    # 64 MiB: a starting cap, not measured (#727 review, point 4); raise it once a kept /reports' size is known
+max_body_bytes: 16777216     # 16 MiB
+
+# The times every `keep` entry uses unless it names its own.
+default:
+  fresh_seconds: 300
+  max_age_seconds: 3600
+
+# path -> `keep` (with the default times, or its own) or `skip: <reason>`.
+# A key ending in "/" is a prefix and covers every path under it, as in the gate.
+paths:
+  /reports: keep
+  /model-catalog: keep
+  /model-catalog/: keep
+  /faq: keep
+  /models: keep
+  /freshness: keep
+  /compare: keep
+  /discussions: keep
+  /glossary-terms: keep
+  /glossary-terms/: keep
+  /feed: keep
+  /feed/summary: keep
+  /feed/models: keep
+  /feed/recent: keep
+  /feed/overview: keep
+  /local-models: keep
+  /ai-benchmarks: keep
+  /ai-benchmarks/axes: keep
+  /guide-facts: keep
+  /watch: keep
+  /verdict: keep
+  /verdict/week: keep
+  /assistants: keep
+  /assistants/: keep
+  /news-edition: keep
+  /news-reports: keep
+  /news-reports/: keep
+  /news:
+    fresh_seconds: 120
+    max_age_seconds: 900
+  /news/:
+    fresh_seconds: 120
+    max_age_seconds: 900
+
+  # ALREADY KEPT BY THEIR OWN CACHE. A second layer here would only add its own
+  # delay on top of theirs; they are folded into this one in a later change.
+  /seo/indexable:
+    skip: kept by judge/app.py `_indexable_current` (one answer per process)
+  /blog-posts:
+    skip: kept by judge/admin_cache.py (`blog-posts`), for Admin and the public pages alike
+  /updates/published:
+    skip: kept by judge/updates.py `cached_published` (stale-while-revalidate, #592)
+  /updates/approved:
+    skip: kept by judge/updates.py `cached_approved` (stale-while-revalidate, #594)
+  /models-hub/jobs:
+    skip: kept by judge/industry_ai/cache.py
+  /news-stories:
+    skip: kept by judge/industry_ai/cache.py (grouping takes ~40 s, warmed at startup)
+  /news-stories/:
+    skip: kept by judge/industry_ai/cache.py
+  /community-trends:
+    skip: kept by judge/industry_ai/cache.py (`trends-state`)
+  /community-trends/:
+    skip: kept by judge/industry_ai/cache.py (`trends-state`)
+  /industry-blogs:
+    skip: kept by judge/industry_ai/cache.py; an Admin decision forgets it (`cache.forget`)
+  /industry-blogs/:
+    skip: kept by judge/industry_ai/cache.py; an Admin decision forgets it (`cache.forget`)
+
+  # NOT JSON.
+  /news-report-pictures/:
+    skip: a picture, not JSON; the browser keeps it by its own headers
