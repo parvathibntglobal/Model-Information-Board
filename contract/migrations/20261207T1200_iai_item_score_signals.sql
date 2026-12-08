@@ -1,0 +1,26 @@
+-- THE SIGNALS A KEPT POST'S ORDER IS COMPUTED FROM (anooj, 2026-12-07; iai-16,
+-- "most useful first").
+--
+--   score_signals  the names of the show bar's signals and the order's own signals that
+--                  the post showed when it was labelled (collect/industry_ai/score.py
+--                  `signals_of`, `order_signals_of`), e.g. {type_news,link_post,
+--                  use_case_story}. NULL = not scored: a dropped post, or one labelled
+--                  before iai-16 (rule 6: never read as "no signals"); '{}' = scored,
+--                  no signal.
+--
+-- THE SIGNALS, NEVER THE POINTS (rule 3). The points live in contract/industry_ai.yaml
+-- (`score.points`, `score.order_points`); judge/industry_ai/view.py sums them inside the
+-- ORDER BY of the Kept tab's "most useful first" and selects nothing of it. Storing the
+-- signals lets judge/ order without importing collect/ (tests/test_lane_boundary.py),
+-- and a post whose text retention clears keeps its place, since cleared rows are not
+-- relabelled.
+--
+-- WHO RUNS THIS MIGRATION: the person who merges the PR that adds it, on the shared
+-- database, straight after merge (the shared database returns on 9 Dec), with `db
+-- check` before and after, and announces it on that PR the same day. Until it has run,
+-- the Industry AI run refuses before any request (store.missing_columns checks this
+-- column). The first run after it fills the column for every kept post with its text.
+--
+-- No transaction control here: the runner owns the transaction.
+
+ALTER TABLE iai_item ADD COLUMN IF NOT EXISTS score_signals text[];

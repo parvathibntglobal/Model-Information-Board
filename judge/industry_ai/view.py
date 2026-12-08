@@ -10,11 +10,14 @@ with its denominator - items collected and items filtered out by reason - so
 
 Reads `iai_item` and `iai_run`, which collect/industry_ai/ writes; never
 imports collect/ (tests/test_lane_boundary.py), so the domain names and
-definitions are read from contract/industry_ai.yaml directly.
+definitions are read from contract/industry_ai.yaml directly. For the same reason
+"most useful first" orders by the signals the pipeline STORED (`score_signals`,
+iai-16) rather than recomputing them.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -630,6 +633,10 @@ SORTS = ("newest", "oldest", "engaged", "first_seen")
 #: AI Watch's lists add `in_turn` and open on it (2026-11-27, the AI Watch review,
 #: item 8): sources take turns, so a busy community cannot fill the first screens.
 WATCH_SORTS = ("in_turn", *SORTS)
+#: A domain page's Kept tab adds `useful`, "most useful first" (anooj, 2026-12-07;
+#: `_USEFUL_ORDER`). Not on Dropped, whose posts the bar never scored, nor on AI Watch,
+#: whose posts the blind pool that measured it held only in part.
+DOMAIN_SORTS = (*SORTS, "useful")
 
 #: The row kind, from the platform's own id and link (see above).
 _KIND = (
@@ -704,6 +711,20 @@ _ORDER = {
     "engaged": f"{_ENGAGED} DESC, created_at DESC NULLS LAST, id",
     "first_seen": "first_seen_at DESC, id",
 }
+#: MOST USEFUL FIRST (anooj, 2026-12-07; DOMAIN_SORTS, the Kept tab only). The points of
+#: the signals a post recorded when labelled (`score_signals`, iai-16), summed from
+#: `%(useful_points)s` (`_useful_points`: the contract's score.points and
+#: score.order_points) INSIDE the ORDER BY and selected nowhere: rule 3's first
+#: exception, the page says in words what it rewards. Newest first among equals. A post
+#: with no signals recorded (labelled before iai-16) cannot be placed, so it comes after
+#: every post that can, newest first, and the page says how many (rule 6) - never
+#: ranked as if it had scored nothing.
+_USEFUL_ORDER = (
+    "(score_signals IS NULL), "
+    "(SELECT coalesce(sum(p.v::int), 0) FROM unnest(score_signals) AS s(name) "
+    "JOIN jsonb_each_text(%(useful_points)s::jsonb) AS p(k, v) ON p.k = s.name) DESC, "
+    "created_at DESC NULLS LAST, id"
+)
 
 
 def _in_turn(w: str) -> tuple[str, str]:
@@ -739,6 +760,19 @@ def _in_turn(w: str) -> tuple[str, str]:
     return prefix, "JOIN turn ON turn.t_id = iai_item.id"
 
 
+def _useful_points(contract: dict) -> str:
+    """The points "most useful first" sums, as JSON for `_USEFUL_ORDER`: the show bar's
+    `score.points` less `score.order_leaves_out` (Bluesky's -1 until the platform points
+    are re-fitted, #726 review), and the order's `score.order_points`
+    (contract/industry_ai.yaml). All three are required there and checked by
+    collect/industry_ai/config.py `_score`, which every run and the suite load; it also
+    refuses a name in both mappings. A missing block raises here too (rule 12)."""
+    score = contract["score"]
+    left_out = set(score["order_leaves_out"])
+    bar = {k: v for k, v in score["points"].items() if k not in left_out}
+    return json.dumps({**bar, **score["order_points"]})
+
+
 def _items(conn, w: str, params: dict, *, sort: str, offset: int, limit: int,
            key: str | None) -> list[dict[str, Any]]:
     """A page of posts, each as both pages list it. `key` is the domain whose matched
@@ -750,6 +784,8 @@ def _items(conn, w: str, params: dict, *, sort: str, offset: int, limit: int,
     if sort == "in_turn":
         prefix, join = _in_turn(w)
         order = "turn.t_k, turn.t_platform"
+    elif sort == "useful":
+        prefix, join, order = "", "", _USEFUL_ORDER
     else:
         prefix, join, order = "", "", _ORDER[sort]
     rows = conn.execute(
@@ -829,8 +865,10 @@ def industry_ai_domain_view(
         raise DomainNotFound(key)
     if scope not in SCOPES:
         raise BadFilter(f"scope must be one of {', '.join(SCOPES)}")
-    if sort not in SORTS:
-        raise BadFilter(f"sort must be one of {', '.join(SORTS)}")
+    if sort not in DOMAIN_SORTS:
+        raise BadFilter(f"sort must be one of {', '.join(DOMAIN_SORTS)}")
+    if sort == "useful" and scope != "kept":
+        raise BadFilter("sort 'useful' orders the Kept tab only")
     if offset < 0 or not 1 <= limit <= PAGE_MAX:
         raise BadFilter(f"offset must be 0 or more, and limit 1 to {PAGE_MAX}")
     d = domains.get(key) or {}
@@ -958,7 +996,19 @@ def industry_ai_domain_view(
     if storage["since"]:
         found = None  # stored rows only, once filtered-out rows are deleted (rule 6)
 
+    if sort == "useful":
+        params = {**params, "useful_points": _useful_points(contract)}
     items = _items(conn, w, params, sort=sort, offset=offset, limit=limit, key=key)
+    # POSTS "MOST USEFUL FIRST" CANNOT PLACE (rule 6): matching posts with no signals
+    # recorded, labelled before iai-16. They come last on that order; the Kept tab's
+    # note says how many. Read by IndustryAIDomain.jsx, only under that order, so it is
+    # counted only there (#726 review: one query less on every other load); None under
+    # any other order means not counted, never zero.
+    unplaced = None
+    if sort == "useful":
+        unplaced = int(conn.execute(
+            f"SELECT count(*) FROM iai_item WHERE {w} AND score_signals IS NULL", params
+        ).fetchone()[0])
 
     def iso(t):
         return t.isoformat() if t else None
@@ -976,6 +1026,7 @@ def industry_ai_domain_view(
         "filtered_storage": storage,
         "scopes": sizes,
         "below_bar": below_bar,
+        "unplaced": unplaced,
         "matching": int(head[0]),
         "authors": int(head[1]),
         "undated": int(head[2]),

@@ -43,6 +43,10 @@ _COLUMNS = (
 #: Written by the picture-text reader, never by the upsert (#679 step 3): a re-found
 #: post must not bring a cleared picture text back. Checked by `missing_columns`.
 OCR_COLUMNS = ("ocr_text", "ocr_confidence", "ocr_status")
+#: Written by `write_labels` only, with the other labels (iai-16). Checked by
+#: `missing_columns`, so a run before 20261207T1200_iai_item_score_signals.sql refuses
+#: before any request rather than failing at the store.
+LABEL_COLUMNS = ("score_signals",)
 #: What `delete_dropped` keeps of a deleted row (#720 review, 2026-12-07): table
 #: `iai_dropped`, written in the statement that deletes. Checked by `missing_columns`.
 DROPPED_COLUMNS = (
@@ -69,7 +73,8 @@ def missing_columns(conn) -> list[str]:
         "WHERE table_schema = current_schema() AND table_name IN ('iai_item', 'iai_dropped')"
     ):
         have[table].add(column)
-    return ([c for c in (*_COLUMNS, *OCR_COLUMNS) if c not in have["iai_item"]]
+    item_columns = (*_COLUMNS, *OCR_COLUMNS, *LABEL_COLUMNS)
+    return ([c for c in item_columns if c not in have["iai_item"]]
             + [f"iai_dropped.{c}" for c in DROPPED_COLUMNS if c not in have["iai_dropped"]])
 
 
@@ -416,6 +421,7 @@ def write_labels(conn, results: dict[str, Result], *, pipeline_version: str) -> 
             r.canonical_of,
             r.share_count,
             r.canonical_url,
+            r.score_signals,
             pipeline_version,
             now,
             item_id,
@@ -429,7 +435,7 @@ def write_labels(conn, results: dict[str, Result], *, pipeline_version: str) -> 
                 "flags = %s, domains = %s, groups = %s, matched_terms = %s, ai_terms = %s, "
                 "content_type = %s, matched_pattern = %s, stage_guess = %s, "
                 "canonical_of = %s, share_count = %s, canonical_url = %s, "
-                "pipeline_version = %s, labelled_at = %s WHERE id = %s",
+                "score_signals = %s, pipeline_version = %s, labelled_at = %s WHERE id = %s",
                 params,
             )
     return len(params)

@@ -43,7 +43,7 @@ from collect.industry_ai.rules import (
     sieve,
     too_little_to_read,
 )
-from collect.industry_ai.score import below_bar, signals_of
+from collect.industry_ai.score import below_bar, order_signals_of, reader_text, signals_of
 
 
 @dataclass
@@ -65,6 +65,9 @@ class Result:
     canonical_of: str | None = None  # the item this one duplicates
     share_count: int = 0  # copies and shares deduped onto this one
     canonical_url: str | None = None
+    #: The show bar's and the "most useful first" order's signals (iai-16), names only;
+    #: None for a post that is not kept (rule 6: not scored, never "no signal").
+    score_signals: list[str] | None = None
 
 
 def _order(item: Item):
@@ -299,6 +302,14 @@ def evaluate(
                          words_under_60_skip=cfg.score["words_under_60_skip"])
         if below_bar(sig, cfg.score):
             r.flags = sorted(set(r.flags) | {"below_score_bar"})
+        # MOST USEFUL FIRST (iai-16, anooj 2026-12-07): the bar's signals and the
+        # order's own, STORED BY NAME so judge/ can order a Kept tab without importing
+        # this code. The points stay in the contract and are summed only where a list
+        # is sorted (rule 3). The order's patterns read what a reader sees: the words,
+        # and the video and picture text (`reader_text`).
+        osig = order_signals_of(reader_text(it.text, it.media_text, it.ocr_text),
+                                platform=it.platform, content_type=r.content_type)
+        r.score_signals = sorted(sig | osig)
 
     # HEAVY POSTERS (iai-7, the 2026-11-26 kept-post review): every kept post of an
     # account with at least `run.heavy_poster_min_posts` kept posts here. A flag, never
