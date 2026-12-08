@@ -154,11 +154,14 @@ def _byte_limits(raw: dict) -> tuple[int, int]:
 
 def industry_ai_limits(path: Path = CONTRACT) -> tuple[int, int]:
     """The byte limits judge/industry_ai/cache.py keeps its answers under:
-    (max_total_bytes, max_body_bytes). Checked with the rest of the file, so a
-    page_cache.yaml that loads here loads for this cache too."""
-    raw = _raw(path)
-    load(path)
-    return _byte_limits(raw)
+    (max_total_bytes, max_body_bytes).
+
+    ONLY ITS OWN BLOCK IS CHECKED HERE (#735 review, point 1). The Industry AI cache
+    reads this at import, so a mistake it checks stops the app at startup. A mistake
+    in the public cache's own settings (a bad `paths` entry, say) must not: that
+    breaks only anonymous public reads, lazily, and Admin stays up to look into it
+    (the `_middleware` comment). So each cache fails on its own settings."""
+    return _byte_limits(_raw(path))
 
 
 def load(path: Path = CONTRACT) -> Rules:
