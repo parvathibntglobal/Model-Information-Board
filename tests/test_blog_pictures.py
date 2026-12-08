@@ -10,7 +10,9 @@ The writer proposes each picture as a prompt; code checks it, and only at
     and is kept in the pack, so the same prompt is never paid for twice;
   * no call once today's picture spend reaches the cap, or once a call today
     came back unpriced;
-  * a block missing a setting raises rather than defaulting.
+  * a block missing a setting raises rather than defaulting;
+  * a slug the store holds as approved or rejected is found before any
+    picture is paid for (the store would keep its own post).
 No network, no database: the image endpoint is a fake and the ledger is temp.
 """
 
@@ -244,6 +246,34 @@ def test_drawing_records_blog_spend_keeps_the_picture_and_never_pays_twice(drawi
     assert len(list(pack.glob("pic-*.png"))) == 2
     g.draw_pictures({"key": "k"}, e, "k", pack, None, post_fn=post)
     assert len(sent) == 2  # kept pictures: no second call
+
+
+class _Conn:
+    def __init__(self, row):
+        self.row = row
+
+    def execute(self, sql, params):
+        assert params == ("a-slug",)
+        return self
+
+    def fetchone(self):
+        return self.row
+
+
+@pytest.mark.parametrize(
+    "row, taken",
+    [
+        (None, False),
+        (("pending", "Old draft"), False),
+        (("approved", "Published post"), True),
+        (("rejected", "Refused post"), True),
+    ],
+)
+def test_a_reviewed_slug_is_found_before_any_picture_is_paid_for(row, taken):
+    why = g.slug_taken(_Conn(row), "a-slug")
+    assert bool(why) is taken
+    if taken:
+        assert row[0] in why and row[1] in why
 
 
 def test_no_call_once_the_daily_cap_is_reached(drawing):

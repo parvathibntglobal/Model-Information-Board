@@ -2046,6 +2046,16 @@ def picture_violations(essay: dict, n_sections: int, settings: dict | None) -> l
     return v
 
 
+def slug_taken(conn, slug: str) -> str | None:
+    """Why the store would keep its own post under `slug` rather than this
+    one, or None. An approved or rejected post is never replaced
+    (judge/blog_store.store_drafts); a pending one is, by a newer draft."""
+    row = conn.execute("SELECT state, doc->>'title' FROM blog_post WHERE slug = %s", (slug,)).fetchone()
+    if row and row[0] in ("approved", "rejected"):
+        return f"slug {slug!r} is already {row[0]} in the store ({row[1]!r})"
+    return None
+
+
 def picture_spend_today() -> tuple[float, int]:
     """(dollars, unpriced calls) recorded today for blog pictures, from this
     machine's ledger - the same file draw_pictures records to."""
@@ -4731,6 +4741,16 @@ def ingest(key: str, dsn: str) -> None:
           f"{(d / 'checks.txt').relative_to(ROOT)}", flush=True)
     if gate:
         raise BuildError(f"{key}: {len(gate)} blocking violation(s); fix essay.json and ingest again")
+    # A REVIEWED SLUG IS NEVER OVERWRITTEN (judge/blog_store), so the store
+    # would answer "already" and keep the old post. Asked BEFORE any picture is
+    # paid for: on 2026-12-08 two new posts drew $0.19 of pictures and then
+    # stored nothing, because their pack keys were the slugs of two approved
+    # October posts - packs are planned against this machine's files, not the
+    # store.
+    if essay.get("pictures"):
+        with psycopg.connect(dsn, connect_timeout=20) as conn:
+            if (why := slug_taken(conn, post_slug(post))):
+                raise BuildError(f"{key}: {why}; set a new post.file in pack.json and ingest again")
     # PICTURES ARE DRAWN AFTER EVERY CHECK PASSES AND BEFORE ANYTHING IS STORED
     # (2026-12-08): a failed picture stops the ingest, so no post is stored
     # missing one, and no picture is paid for on a post that would be refused.
