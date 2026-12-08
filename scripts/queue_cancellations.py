@@ -95,20 +95,31 @@ def current_run(gh, entries, env=os.environ) -> Current | None:
 
     Both are always set inside Actions. Outside it (a hand run, a test) there is no
     current run, and None only takes away the "about to do it" wording: a cancelled
-    night is then reported as not done, never as done (the safe side)."""
+    night is then reported as not done, never as done (the safe side).
+
+    A FAILED READ OF THIS RUN IS NONE TOO, AND SAYS SO (#730 review, Parvathi,
+    2026-12-08). This call comes before everything else, so letting it raise would
+    post no report at all that night: a silence the step did not have before
+    (rule 4). The report then goes out with the plain "did not happen" wording, and
+    the warning names why."""
     run_id, ref = env.get("GITHUB_RUN_ID", ""), env.get("GITHUB_WORKFLOW_REF", "")
     if not run_id.isdigit() or not ref:
         return None
     # "owner/repo/.github/workflows/<file>@refs/heads/main"
     file = Path(ref.split("@")[0]).name
-    r = gh.get(f"/repos/{gh.repo}/actions/runs/{run_id}")
-    entry = entries.get(file)
-    return Current(
-        run_id=int(run_id),
-        workflow=file,
-        nightly=entry is not None and ng.counted_start(entry, r),
-        created=_when(r["created_at"]),
-    )
+    try:
+        r = gh.get(f"/repos/{gh.repo}/actions/runs/{run_id}")
+        entry = entries.get(file)
+        return Current(
+            run_id=int(run_id),
+            workflow=file,
+            nightly=entry is not None and ng.counted_start(entry, r),
+            created=_when(r["created_at"]),
+        )
+    except Exception as e:  # noqa: BLE001 - named in the warning; the safe wording follows
+        print(f"::warning::could not read this run ({run_id}) from GitHub: {e!r}; a cancelled "
+              "run is reported as not done tonight, without naming a rerun")
+        return None
 
 
 def parse_config(raw) -> Config:

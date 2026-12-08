@@ -236,6 +236,17 @@ def test_the_current_run_is_read_from_the_actions_environment():
     assert q.current_run(gh, ng.load_contract(), {}) is None
 
 
+def test_a_failed_read_of_the_current_run_still_posts_the_safe_report(capsys):
+    # #730 review: the read of this run comes first, so a raise there would post no
+    # report that night (rule 4). It falls back to None, says why, and the cancelled
+    # run is reported with the plain "did not happen" wording.
+    gh = FakeGitHub([])  # no current_runs entry: the read raises KeyError
+    env = {"GITHUB_RUN_ID": "9", "GITHUB_WORKFLOW_REF":
+           "o/r/.github/workflows/scheduled-fetches.yml@refs/heads/main"}
+    assert q.current_run(gh, ng.load_contract(), env) is None
+    assert "::warning::could not read this run (9)" in capsys.readouterr().out
+
+
 # ── posted once ─────────────────────────────────────────────────────────────
 
 
