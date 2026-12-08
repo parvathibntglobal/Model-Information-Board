@@ -7,7 +7,6 @@ stories, in their edition's order, with keep-reading cards that carry no body.
 from __future__ import annotations
 
 import copy
-import json
 import pathlib
 
 import psycopg
@@ -17,7 +16,6 @@ from judge import industry_blogs as ib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "contract" / "migrations" / "20261201T1000_industry_blog_post.sql"
-STORIES = ROOT / "industry_blogs"
 
 SVG = (
     '<svg viewBox="0 0 10 10" xmlns="http://www.w3.org/2000/svg">'
@@ -70,14 +68,22 @@ def test_a_complete_story_passes():
     ib.validate(story())
 
 
-def test_every_stored_story_file_passes():
-    files = sorted(STORIES.rglob("*.json"))
-    assert files, "the repo carries the hand-written stories"
-    known = ib.domains()
-    for f in files:
-        doc = json.loads(f.read_text(encoding="utf-8"))
-        assert f.stem == doc["slug"]
-        ib.validate(doc, known)
+def test_no_story_file_is_committed():
+    # THE STORIES LIVE IN THE DATABASE, NOT THE REPO (Parvathi, 2026-12-08): the
+    # finance, healthcare and retail story files were removed, and the repo is
+    # public, so a story is drafted elsewhere, checked by `validate` at ingest
+    # (scripts/industry_blogs.py), and stored in `industry_blog_post`. The folder
+    # keeps only the writing standard and the writer agent's plan.
+    import subprocess
+
+    out = subprocess.run(["git", "ls-files", "--", "industry_blogs"], cwd=ROOT,
+                         capture_output=True, text=True, check=True).stdout.splitlines()
+    # An empty listing (a sparse checkout, a renamed folder) must not pass.
+    assert "industry_blogs/WRITING.md" in out, out
+    stories = [p for p in out if p.endswith(".json")]
+    assert stories == [], f"story files committed to the public repo: {stories}"
+    assert {pathlib.PurePosixPath(p).name for p in out} <= {
+        "WRITING.md", "ai-industries-blog-agent.md"}, out
 
 
 def test_a_missing_field_is_refused_not_defaulted():
