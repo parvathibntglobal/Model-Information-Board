@@ -332,6 +332,45 @@ def test_a_served_reddit_post_gets_only_its_own_full_address():
     assert ns.reddit_address(None, "abc123") is None
 
 
+class _Rows:
+    """A stand-in connection: answers the table check, then the post lookup."""
+
+    def __init__(self, rows, documents=()):
+        self.rows, self.documents = rows, list(documents)
+
+    def execute(self, sql, params=None):
+        out = ([(True,)] if "to_regclass" in sql
+               else self.documents if "FROM document" in sql else self.rows)
+        return type("R", (), {"fetchone": lambda s: out[0], "fetchall": lambda s: out})()
+
+
+def test_every_pointer_to_one_reddit_post_gets_its_address():
+    """A report cites one post in its body AND its sources, and two reports can
+    cite the same post. Keyed by id alone, only the last pointer got the address
+    and the rest drew a blank box (19 of 21 on 2026-12-08)."""
+    full = "https://www.reddit.com/r/x/comments/abc123/slug/"
+    ptrs = [{"kind": "embed", "platform": "reddit", "post_id": "abc123"} for _ in range(3)]
+    gone = {"kind": "embed", "platform": "reddit", "post_id": "zzz999"}
+    ns.with_reddit_addresses(_Rows([("t3_abc123", full)]), [*ptrs, gone, None])
+    assert [p.get("url") for p in ptrs] == [full, full, full]
+    assert "url" not in gone   # a post no longer held keeps its id only
+
+
+def test_an_evidence_feed_post_gets_its_address_from_the_harvested_document():
+    """A report can cite a feed post, which is a `document`, not an Industry AI
+    post (2 of 66 embeds on 2026-12-08). The document's own address is used
+    only when it is the full address of exactly that post."""
+    full = "https://www.reddit.com/r/x/comments/def456/slug/"
+    feed = {"kind": "embed", "platform": "reddit", "post_id": "def456"}
+    other = {"kind": "embed", "platform": "reddit", "post_id": "ghi789"}
+    ns.with_reddit_addresses(
+        _Rows([], documents=[("t3_def456", full),
+                             ("t3_ghi789", "https://www.reddit.com/comments/ghi789/")]),
+        [feed, other])
+    assert feed["url"] == full
+    assert "url" not in other   # a short address is not a full one
+
+
 def test_a_reddit_comment_has_no_post_id_so_it_is_counted_not_shown():
     assert ns.pointer(_p("reddit", "t1_abc"), TERMS, may_show=lambda s: True) is None
 

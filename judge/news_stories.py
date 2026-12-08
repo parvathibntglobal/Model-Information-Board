@@ -307,23 +307,42 @@ def reddit_address(url: str | None, post_id: str) -> str | None:
 
 def with_reddit_addresses(conn, pointers: list[dict]) -> None:
     """Add `url`, the post's full address, to each Reddit embed pointer that
-    lacks one, IN PLACE, from the Industry AI post it came from. A post the
-    database no longer holds keeps its id only, and the page falls back to the
-    short address. Read-only; one query."""
-    want = {p["post_id"]: p for p in pointers
-            if p and p.get("kind") == "embed" and p.get("platform") == "reddit"
-            and p.get("post_id") and not p.get("url")}
+    lacks one, IN PLACE, from the Industry AI post it came from, else from the
+    harvested document (an evidence-feed post). A post the database no longer
+    holds keeps its id only, and the page falls back to the short address.
+    Read-only; at most two lookups."""
+    # One post is often cited more than once - in a report's body and again in
+    # its sources, or by two reports - so every pointer to it is kept. Keyed by
+    # id alone, only the last one got its address (19 of the 21 short addresses
+    # in the 30 published reports, 2026-12-08).
+    want: dict[str, list[dict]] = {}
+    for p in pointers:
+        if (p and p.get("kind") == "embed" and p.get("platform") == "reddit"
+                and p.get("post_id") and not p.get("url")):
+            want.setdefault(p["post_id"].lower(), []).append(p)
     if not want or not conn.execute("SELECT to_regclass('iai_item') IS NOT NULL").fetchone()[0]:
         return
     rows = conn.execute(
         "SELECT external_id, url FROM iai_item WHERE platform = 'reddit' AND external_id = ANY(%s)",
-        ([f"t3_{i}" for i in want],),
+        ([f"t3_{p['post_id']}" for ps in want.values() for p in ps],),
     ).fetchall()
+    _add_addresses(want, rows)
+    # A post a report cites from the evidence feed is a harvested `document`,
+    # not an Industry AI post (2 of 66 embeds in the 30 published reports,
+    # 2026-12-08). Asked only for the posts still without an address.
+    left = [p["post_id"] for ps in want.values() for p in ps if not p.get("url")]
+    if left and conn.execute("SELECT to_regclass('document') IS NOT NULL").fetchone()[0]:
+        _add_addresses(want, conn.execute(
+            "SELECT external_id, url FROM document WHERE external_id = ANY(%s)",
+            ([f"t3_{i}" for i in left],),
+        ).fetchall())
+
+
+def _add_addresses(want: dict[str, list[dict]], rows) -> None:
     for ext, url in rows:
-        post_id = ext[3:]
-        for key, p in want.items():
-            if key.lower() == post_id.lower() and not p.get("url"):
-                got = reddit_address(url, key)
+        for p in want.get(ext[3:].lower(), []):
+            if not p.get("url"):
+                got = reddit_address(url, p["post_id"])
                 if got:
                     p["url"] = got
 
