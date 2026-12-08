@@ -67,7 +67,25 @@ GOOD = {
     "default": {"fresh_seconds": 60, "max_age_seconds": 600},
     "paths": {"/faq": "keep", "/news": {"fresh_seconds": 10, "max_age_seconds": 20},
               "/news-stories": {"skip": "kept by its own cache"}},
+    "industry_ai_cache": {"max_total_bytes": 10_000, "max_body_bytes": 5_000},
 }
+
+
+def test_the_industry_ai_limits_load_from_the_same_file(tmp_path):
+    assert page_cache.industry_ai_limits(_write(tmp_path, GOOD)) == (10_000, 5_000)
+
+
+def test_each_cache_fails_only_on_its_own_settings(tmp_path):
+    """#735 review, point 1: the Industry AI cache reads its limits at import, so a
+    mistake in the PUBLIC cache's settings must not stop the app - it breaks only
+    public reads, and Admin stays up. A mistake in its own block still refuses."""
+    bad_paths = GOOD | {"paths": {"faq": "keep"}}
+    with pytest.raises(ValueError):
+        page_cache.load(_write(tmp_path, bad_paths))
+    assert page_cache.industry_ai_limits(_write(tmp_path, bad_paths)) == (10_000, 5_000)
+    bad_own = GOOD | {"industry_ai_cache": {"max_total_bytes": 10_000}}
+    with pytest.raises(ValueError):
+        page_cache.industry_ai_limits(_write(tmp_path, bad_own))
 
 
 def test_the_contract_loads_and_every_key_is_required(tmp_path):
@@ -87,6 +105,9 @@ def test_the_contract_loads_and_every_key_is_required(tmp_path):
     {"paths": {"/faq": {"skip": "no"}}},                               # a reason in one word
     {"paths": {"faq": "keep"}},                                        # not a path
     {"max_entries": 0},
+    {"industry_ai_cache": {"max_total_bytes": 10_000}},                # a limit missing
+    {"industry_ai_cache": {"max_total_bytes": 100, "max_body_bytes": 200}},  # body > total
+    {"industry_ai_cache": {"max_total_bytes": 0, "max_body_bytes": 0}},
 ])
 def test_a_malformed_contract_refuses_to_load(tmp_path, bad):
     with pytest.raises(ValueError):

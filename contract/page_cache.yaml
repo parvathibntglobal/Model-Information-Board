@@ -53,6 +53,18 @@ max_entries: 512
 max_total_bytes: 67108864    # 64 MiB: a starting cap, not measured (#727 review, point 4); raise it once a kept /reports' size is known
 max_body_bytes: 16777216     # 16 MiB
 
+# THE INDUSTRY AI CACHE'S LIMITS (judge/industry_ai/cache.py; Parvathi, 2026-12-08).
+# That cache keeps the AI in industries, AI Watch, community trends and News
+# stories answers, up to 256 of them, and had no size limit. The same two limits
+# as above, counted on each answer's JSON as sent: least recently read go first
+# until the total fits, and an answer over `max_body_bytes` is sent and not kept.
+# Measured 2026-12-08 against the shared database, building each view once: the
+# largest answer was trends-state at 3,805,186 bytes, then news-stories-full at
+# 2,799,222; a domain's Kept page 45-48 KB (3 domains). Starting values, not tuned.
+industry_ai_cache:
+  max_total_bytes: 67108864  # 64 MiB
+  max_body_bytes: 16777216   # 16 MiB
+
 # The times every `keep` entry uses unless it names its own.
 default:
   fresh_seconds: 300

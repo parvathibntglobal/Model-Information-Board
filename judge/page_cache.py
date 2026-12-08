@@ -126,13 +126,48 @@ def _times(where: str, raw: Any) -> Policy:
     return Policy(float(fresh), float(max_age))
 
 
+_NEED = {"enabled", "max_entries", "max_total_bytes", "max_body_bytes", "default", "paths",
+         "industry_ai_cache"}
+
+
+def _raw(path: Path) -> dict:
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict) or set(raw) != _NEED:
+        got = sorted(raw) if isinstance(raw, dict) else raw
+        raise ValueError(f"page_cache.yaml: needs exactly {sorted(_NEED)}, has {got}")
+    return raw
+
+
+def _byte_limits(raw: dict) -> tuple[int, int]:
+    """`industry_ai_cache`'s (max_total_bytes, max_body_bytes), checked."""
+    block = raw["industry_ai_cache"]
+    if not isinstance(block, dict) or set(block) != {"max_total_bytes", "max_body_bytes"}:
+        raise ValueError(
+            "page_cache.yaml industry_ai_cache: needs exactly max_total_bytes and max_body_bytes")
+    total, body = block["max_total_bytes"], block["max_body_bytes"]
+    if not all(isinstance(v, int) and not isinstance(v, bool) and v > 0 for v in (total, body)):
+        raise ValueError("page_cache.yaml industry_ai_cache: two positive whole numbers")
+    if body > total:
+        raise ValueError("page_cache.yaml industry_ai_cache: max_body_bytes <= max_total_bytes")
+    return total, body
+
+
+def industry_ai_limits(path: Path = CONTRACT) -> tuple[int, int]:
+    """The byte limits judge/industry_ai/cache.py keeps its answers under:
+    (max_total_bytes, max_body_bytes).
+
+    ONLY ITS OWN BLOCK IS CHECKED HERE (#735 review, point 1). The Industry AI cache
+    reads this at import, so a mistake it checks stops the app at startup. A mistake
+    in the public cache's own settings (a bad `paths` entry, say) must not: that
+    breaks only anonymous public reads, lazily, and Admin stays up to look into it
+    (the `_middleware` comment). So each cache fails on its own settings."""
+    return _byte_limits(_raw(path))
+
+
 def load(path: Path = CONTRACT) -> Rules:
     """The contract, checked. A missing or unknown key refuses to load (rule 12)."""
-    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    need = {"enabled", "max_entries", "max_total_bytes", "max_body_bytes", "default", "paths"}
-    if not isinstance(raw, dict) or set(raw) != need:
-        got = sorted(raw) if isinstance(raw, dict) else raw
-        raise ValueError(f"page_cache.yaml: needs exactly {sorted(need)}, has {got}")
+    raw = _raw(path)
+    _byte_limits(raw)
     if not isinstance(raw["enabled"], bool):
         raise ValueError("page_cache.yaml enabled: true or false")
     for key in ("max_entries", "max_total_bytes", "max_body_bytes"):
