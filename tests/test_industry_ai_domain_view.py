@@ -338,3 +338,19 @@ def test_most_useful_first_is_the_kept_tabs_alone(useful):
         _view(useful, scope="dropped", sort="useful")
     with pytest.raises(BadFilter, match="sort"):
         ai_watch_posts(useful, sort="useful")
+
+
+def test_a_domain_is_matched_with_contains_so_its_index_is_used():
+    """2026-12-08: `%(d)s = ANY(domains)` cannot use the GIN index, so every count on
+    a domain page read all of iai_item; `@>` reads the index. The tests above pin
+    that the rows are the same; this pins the form, because the slow one passes
+    them too."""
+    from pathlib import Path
+
+    src = (Path(__file__).resolve().parents[1] / "judge" / "industry_ai" / "view.py").read_text(
+        encoding="utf-8"
+    )
+    code = "\n".join(line for line in src.splitlines() if not line.lstrip().startswith("#"))
+    for column in ("domains", "domain_hints"):
+        assert f"= ANY({column})" not in code, column
+        assert f"{column} @> ARRAY[%(d)s]::text[]" in code, column

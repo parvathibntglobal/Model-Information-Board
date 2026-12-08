@@ -3026,6 +3026,10 @@ CREATE TABLE IF NOT EXISTS iai_item (
 
 CREATE INDEX IF NOT EXISTS iai_item_verdict_idx ON iai_item (verdict);
 CREATE INDEX IF NOT EXISTS iai_item_domains_idx ON iai_item USING gin (domains);
+-- Searched with `domain_hints @> ARRAY[...]` by a domain page's Filtered-out tab and
+-- its "found" count (judge/industry_ai/view.py); without it each read all of
+-- iai_item (2026-12-08). Migration 20261208T1200_iai_item_domain_hints_idx.sql.
+CREATE INDEX IF NOT EXISTS iai_item_domain_hints_idx ON iai_item USING gin (domain_hints);
 CREATE INDEX IF NOT EXISTS iai_item_created_idx ON iai_item (created_at);
 
 -- A DELETED FILTERED-OUT POST, WITHOUT ITS TEXT (#720 review, Parvathi,
