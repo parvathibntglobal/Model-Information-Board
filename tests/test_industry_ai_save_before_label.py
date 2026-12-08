@@ -149,6 +149,19 @@ def test_a_missing_table_is_every_column_missing(conn):
     assert store.missing_columns(conn) == [*store._COLUMNS, *store.OCR_COLUMNS]
 
 
+def test_a_relabel_never_deletes_and_a_harvest_does(wired, conn, monkeypatch):
+    """#720 review, point 2: a relabel tests a rules change against what is stored,
+    so a contract typo that over-drops must not delete posts in the same step."""
+    from collect.industry_ai import store
+
+    calls = []
+    monkeypatch.setattr(store, "delete_dropped", lambda c, r: calls.append(r) or None)
+    assert wired.main(["--domains", "marketing", "--platforms", "reddit"]) == 0
+    assert len(calls) == 1, "a harvest asks the store to delete"
+    assert wired.main(["--relabel"]) == 0
+    assert len(calls) == 1, "--relabel deleted"
+
+
 def test_a_clean_run_labels_and_records_its_times(wired, conn):
     assert wired.main(["--domains", "marketing", "--platforms", "reddit"]) == 0
     conn.rollback()

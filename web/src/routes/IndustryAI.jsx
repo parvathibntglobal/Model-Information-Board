@@ -9,6 +9,7 @@ import { useHead } from '../seo/head'
 import { PRIVATE } from '../seo/pages'
 import { fmtDayUtc } from '../dates'
 import { Bars, PLATFORM_LABEL, REASON_LABEL, STAGE_LABEL, TYPE_LABEL, countedAt, n } from '../industry-ai/parts'
+import { FilteredNotStored } from '../industry-ai/posts'
 import '../styles/industry-ai.css'
 
 /**
@@ -252,7 +253,10 @@ export default function IndustryAI() {
       {!showInfo && data && !data.reason && (
         <>
           <div className="iai-totals">
-            <div><b className="tnum">{n(data.collected)}</b><span>items collected</span></div>
+            {/* Once filtered-out posts are deleted (2026-12-05) this counts what is
+                stored, not everything ever collected. */}
+            <div><b className="tnum">{n(data.collected)}</b>
+              <span>{data.filtered_storage?.since ? 'items stored' : 'items collected'}</span></div>
             <div><b className="tnum">{n(data.kept)}</b><span>kept</span></div>
             <div><b className="tnum">{n(filtered)}</b><span>filtered out</span></div>
             {data.pending > 0 && (
@@ -274,6 +278,7 @@ export default function IndustryAI() {
           {data.collected === 0 && (
             <p className="dim">Nothing collected yet: no run has stored any item.</p>
           )}
+          <FilteredNotStored s={data.filtered_storage} />
 
           <div className="iai-tabbar" role="tablist" aria-label="What to show">
             {tabs.map((t) => (
@@ -307,8 +312,10 @@ export default function IndustryAI() {
             <section className="card iai-card" role="tabpanel">
               <h2>Filtered out, by reason</h2>
               <p className="dim iai-note">
-                Every post the rules removed, across all domains. Each domain&apos;s page lists its own, with the posts.
+                {data.filtered_storage?.since ? 'The filtered-out posts still stored' : 'Every post the rules removed'},
+                across all domains. Each domain&apos;s page lists its own, with the posts.
               </p>
+              <FilteredNotStored s={data.filtered_storage} />
               <Bars counts={sorted(Object.fromEntries(data.dropped.map((r) => [r.reason, r.items])))}
                     labels={REASON_LABEL} />
             </section>
