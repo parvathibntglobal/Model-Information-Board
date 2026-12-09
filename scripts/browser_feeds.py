@@ -14,6 +14,7 @@
     python scripts/browser_feeds.py judge  x clear <#> [<#> ...]    # take a verdict back
     python scripts/browser_feeds.py verdicts x      # which recorded signals go with useful
     python scripts/browser_feeds.py model-names     # re-read registry model names (read-only)
+    python scripts/browser_feeds.py trend  x        # the tier mix session by session (D)
     python scripts/browser_feeds.py pictures x [--session <session.json>]
         # read the text in an earlier session's pictures (a new session reads its own)
     python scripts/browser_feeds.py acted  x --bookmarked <n> --not-interested <n> --note "<what>"
@@ -46,6 +47,7 @@ from collect.browser_feeds import (  # noqa: E402
     review,
     sample,
     session,
+    trend,
     verdicts,
 )
 from collect.browser_feeds.relevance import RelevanceError  # noqa: E402
@@ -198,6 +200,10 @@ def cmd_pictures(cfg, root: Path, key: str, record_path: Path | None) -> None:
     print(f"  review page updated: {path}")
 
 
+def cmd_trend(root: Path, key: str) -> None:
+    print(f"{key}: tier mix by session (D)", *trend.report_lines(trend.rows(root, key)), sep="\n")
+
+
 def cmd_model_names(cfg) -> None:
     if not cfg.model_names_file:
         raise StateError("relevance.model_names_file is empty; name a file to write")
@@ -277,6 +283,8 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("verdicts")
     sp.add_argument("platform")
     sub.add_parser("model-names")
+    sp = sub.add_parser("trend")
+    sp.add_argument("platform")
     sp = sub.add_parser("pictures")
     sp.add_argument("platform")
     sp.add_argument("--session", type=Path, help="a session .json; the latest when left out")
@@ -315,6 +323,9 @@ def main(argv: list[str] | None = None) -> int:
             cmd_pictures(cfg, root, args.platform, args.session)
         elif args.cmd == "model-names":
             cmd_model_names(cfg)
+        elif args.cmd == "trend":
+            _platform(cfg, args.platform)
+            cmd_trend(root, args.platform)
         elif args.cmd == "verdicts":
             _platform(cfg, args.platform)
             cmd_verdicts(root, args.platform)

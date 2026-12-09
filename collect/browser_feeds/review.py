@@ -97,6 +97,44 @@ def tally(platform: str, recs: list[dict[str, Any]]) -> dict[str, AccountTally]:
     return out
 
 
+def _trend_rows(root: Path, platform: str) -> list[dict[str, Any]]:
+    from collect.browser_feeds import trend  # trend reads this module's records
+
+    return trend.rows(root, platform)
+
+
+def _trend_table(rows: list[dict[str, Any]]) -> str:
+    if not rows:
+        return '<p class="none">No labelled session yet.</p>'
+    tiers = ("1", "2", "3", "0", "maker")
+    body = []
+    for i, r in enumerate(rows):
+        n = r["organic"]
+        s = r["sample"]
+        s_txt = "-" if s is None else f"{s['useful']} of {s['judged']} judged ({s['drawn']} drawn)"
+        a = r["acted_before"]
+        done = (
+            "first session"
+            if i == 0
+            else "nothing recorded"
+            if a is None
+            else ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in a.items())
+        )
+        body.append(
+            f"<tr><td>{_e(r['session_id'])}{'' if r['same_labels_as_newest'] else ' *'}</td>"
+            f"<td class='n'>{n}</td>"
+            + "".join(f"<td class='n'>{r['tiers'][t]} of {n}</td>" for t in tiers)
+            + f"<td class='n'>{'-' if r['followed'] is None else r['followed']}</td>"
+            f"<td>{_e(s_txt)}</td>"
+            f"<td>{_e(done)}</td></tr>"
+        )
+    return (
+        "<table><tr><th>session</th><th>organic</th><th>tier 1</th><th>tier 2</th>"
+        "<th>tier 3</th><th>tier 0</th><th>maker</th><th>follows</th><th>sample: useful</th>"
+        f"<th>done by hand after the session before</th></tr>{''.join(body)}</table>"
+    )
+
+
 def _picture_cell(pic: dict | None) -> str | None:
     """What reading the post's first picture gave, in a few words; no words of it."""
     if pic is None:
@@ -214,6 +252,7 @@ def build(cfg: Config, plat: Platform, root: Path, session: dict[str, Any]) -> d
         "sample": [
             dict(r, drawn_tier=drawn[r["position"]]["tier"]) for r in every if r["in_sample"]
         ],
+        "trend": _trend_rows(root, plat.key),
         "pictures": session.get("pictures"),
         "picture_changes": [r for r in every if r["picture_changes"]],
         "sample_rule": smp["rule"],
@@ -435,6 +474,14 @@ Show more this session: {_e(_expanded_line(rv))}.</p>
 <p class="note">Everything here is done BY HAND, in this window, by you. The tool likes,
 bookmarks, follows and marks nothing. When you are done, close the window and record what you
 did with <code>acted</code>.</p>
+
+<h2>Is the feed moving? Every session so far</h2>
+<p class="note">Each tier is a count over that session's organic posts; the goal is a feed
+whose organic posts are all relevant, Tier 1 first. "Done by hand" is what you recorded
+with <code>acted</code> after the session before, which is what could have moved this one.
+The feed also moves on its own, so read several sessions, not one step. * = labelled under
+other rules than the newest session; reparse it before comparing.</p>
+{_trend_table(rv["trend"])}
 
 <h2>Text in pictures (shadow: changes no tier)</h2>
 <p class="note">{_e(_pictures_line(rv.get("pictures")))} The "picture" column says what

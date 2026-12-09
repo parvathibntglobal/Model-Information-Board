@@ -29,6 +29,7 @@ from collect.browser_feeds import (
     pictures,
     relevance,
     review,
+    trend,
     verdicts,
 )
 from collect.browser_feeds import sample as sample_mod
@@ -1236,3 +1237,42 @@ def test_an_authors_name_in_their_own_picture_does_not_make_a_maker(tmp_path, ru
     wb = rec["posts"][0]["picture"]["would_be"]
     assert wb["tier"] == tier and wb["changed"] is False
     assert wb["name_in_picture"]  # recorded, not applied
+
+
+# ── D: the trend ─────────────────────────────────────────────────────────
+
+
+def test_the_trend_lines_up_sessions_with_what_was_done_between(tmp_path, rules_cfg):
+    s1 = _session_rec(
+        tmp_path,
+        rules_cfg,
+        datetime(2026, 12, 9, 11, tzinfo=TZ),
+        [_xp("a", "100", _T1), _xp("b", "200", _T0), _xp("c", "300", _T0)],
+    )
+    review.record_actions(
+        tmp_path, "x", s1["session_id"], {"bookmarked": 1, "not_interested": 2}, None
+    )
+    s2 = _session_rec(
+        tmp_path,
+        rules_cfg,
+        datetime(2026, 12, 9, 16, tzinfo=TZ),
+        [_xp("a", "101", _T1), _xp("d", "201", _T1), _xp("brand", "301", _T0, promoted=True)],
+    )
+    s2["seed_accounts"] = ["@a", "@d"]
+    write_session_record(tmp_path, s2)
+    sample_mod.ensure(tmp_path, s2, feeds_config.Sample(size=2, min_per_tier=1, tiers=("1",)))
+    verdicts.record(tmp_path, "x", s2, [1], "useful", None, via="page")
+    rs = trend.rows(tmp_path, "x")
+    assert [r["organic"] for r in rs] == [3, 2]  # the ad is not organic
+    assert rs[0]["tiers"]["0"] == 2 and rs[1]["tiers"]["0"] == 0
+    assert rs[0]["acted_before"] is None and rs[0]["followed"] is None  # not recorded then
+    assert rs[1]["acted_before"] == {"bookmarked": 1, "not_interested": 2}
+    assert rs[1]["followed"] == 2
+    assert rs[1]["sample"] == {"drawn": 2, "judged": 1, "useful": 1}
+    assert all(r["same_labels_as_newest"] for r in rs)
+    s1["relevance"]["model_names"] = 999  # as if labelled with another names list
+    write_session_record(tmp_path, s1)
+    rs = trend.rows(tmp_path, "x")
+    assert rs[0]["same_labels_as_newest"] is False
+    text = "\n".join(trend.report_lines(rs))
+    assert "first session" in text and "reparse it" in text
