@@ -57,6 +57,7 @@ class Platform:
     enabled: bool
     account_label: str
     seed_list: str
+    maker_list: str
     feed_url: str
     login_url: str
     robots_url: str
@@ -83,6 +84,8 @@ class Config:
     halt_after_stops: int
     halt_window_days: int
     priority_types: tuple[str, ...]
+    maker_handle_min_chars: int
+    maker_handle_max_words: int
     clear_text_after_days: int
     review: Review
     platforms: dict[str, Platform]
@@ -179,6 +182,13 @@ def parse(raw: Any) -> Config:
         not priority or not all(isinstance(t, str) and t.strip() for t in priority)
     ):
         problems.append("relevance.priority_types: must be a non-empty list of content types")
+    mk = need(rel, "maker", dict, "relevance.") if rel is not None else None
+    maker_bounds = {}
+    for key in ("handle_min_chars", "handle_max_words"):
+        v = need(mk, key, int, "relevance.maker.") if mk is not None else None
+        if v is not None and v < 1:
+            problems.append(f"relevance.maker.{key}: must be at least 1, got {v}")
+        maker_bounds[key] = v
     ret = need(raw, "retention", dict, "")
     clear_after = need(ret, "clear_text_after_days", int, "retention.") if ret is not None else None
     if clear_after is not None and clear_after < 1:
@@ -196,7 +206,14 @@ def parse(raw: Any) -> Config:
         p_enabled = need(p, "enabled", bool, w)
         strs = {
             k: need(p, k, str, w)
-            for k in ("account_label", "seed_list", "feed_url", "login_url", "robots_url")
+            for k in (
+                "account_label",
+                "seed_list",
+                "maker_list",
+                "feed_url",
+                "login_url",
+                "robots_url",
+            )
         }
         for k in ("feed_url", "login_url", "robots_url"):
             if strs[k] is not None and not strs[k].startswith("https://"):
@@ -247,6 +264,7 @@ def parse(raw: Any) -> Config:
                 enabled=p_enabled,
                 account_label=strs["account_label"].strip(),
                 seed_list=strs["seed_list"].strip(),
+                maker_list=strs["maker_list"].strip(),
                 feed_url=strs["feed_url"],
                 login_url=strs["login_url"],
                 robots_url=strs["robots_url"],
@@ -274,6 +292,8 @@ def parse(raw: Any) -> Config:
         halt_after_stops=halt_after,
         halt_window_days=halt_window,
         priority_types=tuple(t.strip() for t in priority),
+        maker_handle_min_chars=maker_bounds["handle_min_chars"],
+        maker_handle_max_words=maker_bounds["handle_max_words"],
         clear_text_after_days=clear_after,
         review=review,
         platforms=platforms,

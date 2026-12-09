@@ -7,6 +7,7 @@
     python scripts/browser_feeds.py reparse <session.json>   # re-read posts and re-label relevance
     python scripts/browser_feeds.py review x [--session <session.json>]   # rebuild the review page
     python scripts/browser_feeds.py hand   x        # open the latest review IN THE ACCOUNT'S Chrome
+    python scripts/browser_feeds.py maker  x @handle   # rule an account a tool's/company's own
     python scripts/browser_feeds.py acted  x --bookmarked 2 --not-interested 5 --note "..."
         # record what a person did after the review; a count not given is not recorded
     python scripts/browser_feeds.py seed-move x "day 2" --draft <draft.txt>
@@ -119,6 +120,21 @@ def cmd_acted(root: Path, key: str, args) -> None:
         print("  and update the seed list to match (seed-move, or edit it by hand)")
 
 
+def cmd_maker(cfg, root: Path, key: str, handle: str, note: str | None) -> None:
+    plat = _platform(cfg, key)
+    added = review.add_maker(plat, handle, note)
+    print(f"{key}: {handle} {'added to' if added else 'already in'} {plat.maker_list}")
+    # Re-label every session that still has its words, so the counts follow the ruling.
+    for p in sorted((root / "sessions").glob(f"*/{key}-*.json")):
+        rec = json.loads(p.read_text(encoding="utf-8"))
+        if rec.get("text_cleared_at"):
+            print(f"  {rec['session_id']}: words cleared, labels left as they were")
+            continue
+        r = reparse(cfg, root, p)
+        print(f"  {r['session_id']}: Tier 1 {r['relevance']['tier1_of_organic']} organic posts")
+    cmd_review(cfg, root, key, None)
+
+
 def cmd_reparse(cfg, root: Path, record_path: Path) -> None:
     r = reparse(cfg, root, record_path)
     b, rel = r["before"], r["relevance"]
@@ -164,6 +180,10 @@ def main(argv: list[str] | None = None) -> int:
     for a in review.ACTIONS:
         sp.add_argument(f"--{a.replace('_', '-')}", dest=a, type=int, default=None)
     sp.add_argument("--note")
+    sp = sub.add_parser("maker")
+    sp.add_argument("platform")
+    sp.add_argument("handle", help="the account a person ruled a tool's or company's own")
+    sp.add_argument("--note")
     sp = sub.add_parser("seed-move")
     sp.add_argument("platform")
     sp.add_argument("group", help='the group header without "# ", e.g. "day 2"')
@@ -187,6 +207,8 @@ def main(argv: list[str] | None = None) -> int:
             cmd_review(cfg, root, args.platform, args.session)
         elif args.cmd == "hand":
             cmd_hand(cfg, root, args.platform)
+        elif args.cmd == "maker":
+            cmd_maker(cfg, root, args.platform, args.handle, args.note)
         elif args.cmd == "acted":
             _platform(cfg, args.platform)
             cmd_acted(root, args.platform, args)

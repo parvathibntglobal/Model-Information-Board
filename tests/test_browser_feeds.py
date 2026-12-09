@@ -382,9 +382,16 @@ def _post(pid, text, promoted=False):
     }
 
 
+_NO_MAKERS = relevance.Makers(frozenset(), "", False, 4, 3)
+
+
 @pytest.fixture(scope="module")
 def rules_cfg():
     return relevance.load_rules(_PRI)
+
+
+def _label(post, rules_cfg, makers=_NO_MAKERS):
+    return relevance.label_post(post, rules_cfg, _PRI, makers)
 
 
 def test_tiers_from_the_industry_ai_rules(rules_cfg):
@@ -395,14 +402,47 @@ def test_tiers_from_the_industry_ai_rules(rules_cfg):
         "0": "Hospital nurses strike over pay",
     }
     for tier, text in cases.items():
-        assert relevance.label_post(_post("1", text), rules_cfg, _PRI)["tier"] == tier, text
+        assert _label(_post("1", text), rules_cfg)["tier"] == tier, text
 
 
 def test_an_ad_and_an_unread_post_are_not_tiered(rules_cfg):
-    assert relevance.label_post(_post("1", "AI in hospitals", True), rules_cfg, _PRI) == {
-        "tier": "ad"
+    assert _label(_post("1", "AI in hospitals", True), rules_cfg) == {"tier": "ad"}
+    assert _label(_post("2", None), rules_cfg)["tier"] is None
+
+
+_TOOL_LAUNCH = "Our clinic triage tool is now live on Vals AI: an AI model for hospitals"
+
+
+def _by(handle, text):
+    return {**_post("9", text), "author": handle}
+
+
+def test_a_maker_posting_its_own_tool_is_not_tier_1(rules_cfg):
+    assert _label(_by("someone", _TOOL_LAUNCH), rules_cfg)["tier"] == "1"
+    lab = _label(_by("ValsAI", _TOOL_LAUNCH), rules_cfg)
+    assert lab["tier"] == "maker" and lab["ai_tier"] == "1"
+    assert lab["maker"] == {"by": "name", "match": "Vals AI"}
+
+
+def test_naming_another_account_or_a_short_handle_is_not_a_maker(rules_cfg):
+    mention = "Using @ValsAI and https://valsai.com an AI model for hospitals triage"
+    assert "maker" not in _label(_by("ValsAI", mention), rules_cfg)
+    assert "maker" not in _label(_by("xyz", "xyz: " + _TOOL_LAUNCH), rules_cfg)  # under 4
+    four_words = _by("abcd", "a b c d " + _TOOL_LAUNCH)  # split over 4 words, bound is 3
+    assert "maker" not in _label(four_words, rules_cfg)
+
+
+def test_the_kept_maker_list_rules_whatever_the_words(rules_cfg, tmp_path):
+    f = tmp_path / "makers.txt"
+    f.write_text("# ruled by hand\n@GoogleDeepMind  # a lab\n", encoding="utf-8")
+    makers = relevance.load_makers(str(f), 4, 3)
+    lab = _label(_by("googledeepmind", _T1), rules_cfg, makers)
+    assert lab["maker"] == {"by": "list"}
+    assert _label(_by("googledeepmind", "Hospital nurses strike"), rules_cfg, makers) == {
+        "tier": "0"  # not about AI: not a maker post either
     }
-    assert relevance.label_post(_post("2", None), rules_cfg, _PRI)["tier"] is None
+    absent = relevance.load_makers(str(tmp_path / "none.txt"), 4, 3)
+    assert absent.list_present is False and absent.accounts == frozenset()
 
 
 def test_the_summary_carries_its_denominators(rules_cfg):
@@ -412,7 +452,7 @@ def test_the_summary_carries_its_denominators(rules_cfg):
         _post("3", "AI for banks", promoted=True),
         _post("4", None),
     ]
-    s = relevance.label_all(posts, rules_cfg, _PRI)
+    s = relevance.label_all(posts, rules_cfg, _PRI, _NO_MAKERS)
     assert s["posts"] == 4 and s["organic"] == 2
     assert s["tier1_of_organic"] == "1 of 2"
     assert s["organic_ad_unknown"] == 1
@@ -450,7 +490,7 @@ def _record(root, rules_cfg, started, texts):
         "snapshots": [{"index": 0}],
         "posts": feed.posts,
     }
-    rec["relevance"] = relevance.label_all(feed.posts, rules_cfg, _PRI)
+    rec["relevance"] = relevance.label_all(feed.posts, rules_cfg, _PRI, _NO_MAKERS)
     data = feed.compact()
     rec.update(
         posts_file=write_session_file(root, rec, ".posts.html.gz", data).name,
@@ -541,7 +581,7 @@ def _session_rec(root, rules_cfg, started, posts):
         "started_at": started.isoformat(),
         "posts": posts,
     }
-    rec["relevance"] = relevance.label_all(posts, rules_cfg, _PRI)
+    rec["relevance"] = relevance.label_all(posts, rules_cfg, _PRI, _NO_MAKERS)
     write_session_record(root, rec)
     return rec
 
@@ -602,6 +642,45 @@ def test_the_review_page_carries_no_post_words_and_escapes(tmp_path, rules_cfg):
     assert review.write(
         tmp_path, rec, review.build(cfg, cfg.platforms["x"], tmp_path, rec)
     ).name == (f"{rec['session_id']}.review.html")
+
+
+def test_a_maker_post_is_listed_apart_and_never_bookmarked(tmp_path, rules_cfg):
+    cfg = _review_cfg(tmp_path)
+    posts = [_xp("ValsAI", "1", _TOOL_LAUNCH), _xp("doctor", "2", _T1)]
+    rec = {
+        "session_id": "x-20261209T110945",
+        "platform": "x",
+        "started_at": "2026-12-09T11:09:45+05:30",
+        "posts": posts,
+    }
+    for i, p in enumerate(posts, 1):
+        p["position"] = i
+    makers = relevance.makers_for(cfg, cfg.platforms["x"])
+    rec["relevance"] = relevance.label_all(posts, rules_cfg, _PRI, makers)
+    write_session_record(tmp_path, rec)
+    assert rec["relevance"]["tier1_of_organic"] == "1 of 2"
+    rv = review.build(cfg, cfg.platforms["x"], tmp_path, rec)
+    assert [r["account"] for r in rv["maker"]] == ["@valsai"]
+    assert [r["account"] for r in rv["bookmark"]] == ["@doctor"]
+    assert [r["account"] for r in rv["follow"]] == ["@doctor"]
+    assert "Vals AI" in review.render(rv)  # the matched words, so a person can check
+
+
+def test_add_maker_appends_once(tmp_path):
+    cfg = _review_cfg(tmp_path)
+    raw = _raw()
+    raw["platforms"]["x"].update(
+        {
+            "account_label": "t",
+            "seed_list": str(_SEED),
+            "maker_list": str(tmp_path / "m" / "makers.txt"),
+        }
+    )
+    plat = feeds_config.parse(raw).platforms["x"]
+    assert review.add_maker(plat, "@ValsAI", "tool account") is True
+    assert review.add_maker(plat, "valsai", None) is False
+    assert relevance.load_makers(plat.maker_list, 4, 3).accounts == frozenset({"@valsai"})
+    del cfg
 
 
 def test_review_config_is_strict():

@@ -54,6 +54,17 @@ relevance:
   # research (anooj, 2026-12-09). The target is a feed where Tier 1 fills the
   # organic posts; each session records "Tier 1: N of M organic".
   priority_types: [use_case, how_to, tool_or_product, research]
+  # A tool or company posting about ITS OWN product is not Tier 1; a person
+  # saying how they use the same tool is (anooj, 2026-12-09, from the session-1
+  # review). Such a post is tier "maker". Known two ways: the person-kept
+  # list (platforms.<p>.maker_list), or the author's handle spelled out in the
+  # post's words as 1 to handle_max_words consecutive words, case and spaces
+  # ignored (@ValsAI: "now live on Vals AI"). Handles shorter than
+  # handle_min_chars are not name-matched. The name match is UNMEASURED: a
+  # match is listed on the review page for a person to see, nothing is dropped.
+  maker:
+    handle_min_chars: 4
+    handle_max_words: 3
 
 review:
   # After each session a review page lists what a PERSON may do by hand to
@@ -99,6 +110,11 @@ platforms:
     # (rule 7), so a session refuses to run while either is empty.
     account_label: "@mibtesting"
     seed_list: "C:/Users/anooj/.mib-feeds/seed-x.txt"
+    # Accounts a person has ruled are a tool's or company's own (one per line,
+    # `#` comments), kept with `browser_feeds.py maker x @handle`. Their AI
+    # posts are tier "maker", never Tier 1. A file not created yet is "no
+    # list", and the session summary says so.
+    maker_list: "C:/Users/anooj/.mib-feeds/makers-x.txt"
     feed_url: https://x.com/home
     login_url: https://x.com/login
     robots_url: https://x.com/robots.txt
@@ -125,6 +141,7 @@ platforms:
     enabled: true
     account_label: ""
     seed_list: ""
+    maker_list: ""
     feed_url: https://www.reddit.com/
     login_url: https://www.reddit.com/login/
     robots_url: https://www.reddit.com/robots.txt
@@ -150,6 +167,7 @@ platforms:
     enabled: false
     account_label: ""
     seed_list: ""
+    maker_list: ""
     feed_url: https://www.instagram.com/
     login_url: https://www.instagram.com/accounts/login/
     robots_url: https://www.instagram.com/robots.txt

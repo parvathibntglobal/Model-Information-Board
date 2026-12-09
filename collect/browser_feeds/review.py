@@ -114,6 +114,8 @@ def build(cfg: Config, plat: Platform, root: Path, session: dict[str, Any]) -> d
                 "content_type": p["relevance"].get("content_type"),
                 "domains": p["relevance"].get("domains", []),
                 "ad_unknown": p.get("promoted") is None,
+                "maker": p["relevance"].get("maker"),
+                "ai_tier": p["relevance"].get("ai_tier"),
             }
             for p in session["posts"]
             if p.get("relevance", {}).get("tier") in tiers and p.get("promoted") is not True
@@ -171,6 +173,7 @@ def build(cfg: Config, plat: Platform, root: Path, session: dict[str, Any]) -> d
         },
         "bookmark": listed(rv.bookmark_tiers),
         "not_interested": listed(rv.not_interested_tiers),
+        "maker": listed(("maker",)),
         "follow": [row(t) for t in follow],
         "unfollow": [row(t) for t in unfollow],
         "followed_too_few_posts": [row(t) for t in too_few],
@@ -216,6 +219,22 @@ def _posts_table(rows: list[dict[str, Any]], empty: str) -> str:
     )
 
 
+def _maker_table(rows: list[dict[str, Any]]) -> str:
+    if not rows:
+        return '<p class="none">No maker post in this session.</p>'
+    body = "".join(
+        f'<tr><td class="n">{r["position"]}</td><td>{_link(r["url"], "open post")}</td>'
+        f"<td>{_e(r['account'])}</td><td>{_e(r['maker']['by'])}</td>"
+        f"<td>{_e(r['maker'].get('match', ''))}</td><td>{_e(r['ai_tier'])}</td>"
+        f"<td>{_e(r['content_type'])}</td></tr>"
+        for r in rows
+    )
+    return (
+        "<table><tr><th>#</th><th>post</th><th>account</th><th>known by</th>"
+        f"<th>matched words</th><th>would be tier</th><th>type</th></tr>{body}</table>"
+    )
+
+
 def _accounts_table(rows: list[dict[str, Any]], empty: str) -> str:
     if not rows:
         return f'<p class="none">{_e(empty)}</p>'
@@ -256,6 +275,16 @@ names, so some of these ARE about AI. Open each one first; mark it only if it is
 nor an industry you want. Leave anything you are unsure about.</p>
 {_posts_table(rv["not_interested"], "No post of these tiers in this session.")}
 
+<h2>From the tool's or company's own account (not Tier 1)</h2>
+<p class="note">An AI post by the maker of what it is about. "list" = an account you ruled a
+maker; "name" = its handle is spelled out in the post (unmeasured: check these). If a "name"
+one is a person, not a maker, tell Claude; to rule an account a maker, run
+<code>maker {_e(rv["platform"])} @handle</code>. Maker list:
+{_e(rel["maker_list"]["accounts"])} accounts{
+        "" if rel["maker_list"]["present"] else " (no list file yet)"
+    }.</p>
+{_maker_table(rv["maker"])}
+
 <h2>Follow candidates (not followed; at least {r["follow_min_tier1_posts"]} Tier 1 post,
 across all sessions)</h2>
 <p class="note">Counted over {b["sessions"]} session(s), {b["labelled_posts"]} labelled
@@ -290,9 +319,35 @@ def summary_lines(rv: dict[str, Any]) -> list[str]:
     b = rv["basis"]
     return [
         f"  review: {len(rv['bookmark'])} to bookmark, {len(rv['not_interested'])} to check for "
-        f"Not interested, {len(rv['follow'])} follow and {len(rv['unfollow'])} unfollow "
+        f"Not interested, {len(rv['maker'])} from makers, "
+        f"{len(rv['follow'])} follow and {len(rv['unfollow'])} unfollow "
         f"candidates (over {b['sessions']} sessions, {b['labelled_posts']} labelled posts)",
     ]
+
+
+def add_maker(plat: Platform, handle: str, note: str | None) -> bool:
+    """Rule an account a maker: append it to the platform's maker list.
+    Returns False when it is already there (compared as X compares handles)."""
+    from collect.browser_feeds.relevance import fold_account, load_makers
+
+    if not plat.maker_list:
+        raise StateError(f"platforms.{plat.key}.maker_list is empty")
+    acct = fold_account(handle)
+    if acct == "@":
+        raise StateError("no handle given")
+    if acct in load_makers(plat.maker_list, 1, 1).accounts:
+        return False
+    p = Path(plat.maker_list)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    head = (
+        ""
+        if p.is_file()
+        else "# Accounts ruled a tool's or company's own (browser_feeds.py maker)\n"
+    )
+    day = datetime.now().astimezone().date().isoformat()
+    with p.open("a", encoding="utf-8") as f:
+        f.write(f"{head}{acct}  # {day}{' ' + note if note else ''}\n")
+    return True
 
 
 # ── what a person did ────────────────────────────────────────────────────
