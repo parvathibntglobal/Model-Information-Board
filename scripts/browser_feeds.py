@@ -8,10 +8,11 @@
     python scripts/browser_feeds.py review x [--session <session.json>]   # rebuild the review page
     python scripts/browser_feeds.py hand   x        # open the latest review IN THE ACCOUNT'S Chrome
     python scripts/browser_feeds.py maker  x @handle   # rule an account a tool's/company's own
-    python scripts/browser_feeds.py judge  x useful 38 11   # your verdict, by the # on the page
-    python scripts/browser_feeds.py judge  x not_useful 25 --note "the tool's own launch"
+    python scripts/browser_feeds.py judge  x useful <#> [<#> ...]   # YOUR verdict, # on the page
+    python scripts/browser_feeds.py judge  x not_useful <#> [<#> ...] [--note "<why>"]
+    python scripts/browser_feeds.py judge  x clear <#> [<#> ...]    # take a verdict back
     python scripts/browser_feeds.py verdicts x      # which recorded signals go with useful
-    python scripts/browser_feeds.py acted  x --bookmarked 2 --not-interested 5 --note "..."
+    python scripts/browser_feeds.py acted  x --bookmarked <n> --not-interested <n> --note "<what>"
         # record what a person did after the review; a count not given is not recorded
     python scripts/browser_feeds.py seed-move x "day 2" --draft <draft.txt>
         # after following a draft group BY HAND: move it into the seed list (safe to re-run)
