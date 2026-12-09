@@ -3725,97 +3725,38 @@ def admin_outreach_check(thread_id: int, req: OutreachCheckRequest) -> dict:
 #
 # READ-ONLY view of the LATEST threads each Thread Radar fetcher wrote. No
 # database, no model call, nothing written. Signed in only, like every /admin
-# route. Older runs are not shown.
-#
-#   Reddit      web/src/kitepulse/thread_radar/run.py -> var/thread-radar/<run>/review.json
-#               the NEWEST run holding any Reddit thread (`--only x` writes none).
-#   X           web/src/kitepulse/thread_radar/try_reach.py
-#               -> var/thread-radar-reach/<run>/result.json
-#               every post the reach search found, best fit first as written;
-#               X is fetched by try_reach.py now, not run.py (2026-11-27).
-#   Hacker News web/src/kitepulse/thread_radar/try_hn.py -> var/thread-radar-hn/<run>/result.json
-#               stories, each with its candidate comments; a different shape,
-#               passed through as written.
-#
-# A platform with no run is null, and the page says "no run yet" (rule 4).
+# route. Older runs are not shown. The logic is
+# web/src/kitepulse/thread_radar/latest.py, shared with publish_snapshot.py:
+# a platform with no run under var/ (always, on live, where var/ is not
+# deployed) is read from the committed thread_radar/snapshot/latest.json.
+# A platform in neither is null, and the page says "no run yet" (rule 4).
 
-_THREAD_RADAR_DIR = _REPO_ROOT / "var" / "thread-radar"
-_THREAD_RADAR_HN_DIR = _REPO_ROOT / "var" / "thread-radar-hn"
-_THREAD_RADAR_REACH_DIR = _REPO_ROOT / "var" / "thread-radar-reach"
-_RUN_ID = re.compile(r"^\d{8}T\d{6}Z$")
+_KP_THREAD_RADAR_LATEST = _REPO_ROOT / "web" / "src" / "kitepulse" / "thread_radar" / "latest.py"
 
 
-def _radar_runs(folder: Path, name: str):
-    """(run id, parsed file) for each run folder holding `name`, newest first."""
-    if not folder.is_dir():
-        return
-    for d in sorted(folder.iterdir(), reverse=True):
-        path = d / name
-        if not (d.is_dir() and _RUN_ID.match(d.name) and path.is_file()):
-            continue
-        try:
-            yield d.name, json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as e:
-            raise HTTPException(
-                status_code=500,
-                detail=f"{name} in {folder.name}/{d.name} could not be read: {e}") from None
+def _thread_radar_latest():
+    """thread_radar/latest.py, loaded by file under its own module name, so the
+    generic name `latest` cannot shadow or be shadowed by anything on sys.path."""
+    mod = sys.modules.get("kp_thread_radar_latest")
+    if mod is None:
+        import importlib.util
 
-
-def _reach_check(check: dict | None) -> dict | None:
-    """One of the model's two X checks (the post; the post with its replies):
-    its state, the failures code found, and what the model answered."""
-    if not check:
-        return None
-    return {"state": check.get("state"), "check_failures": check.get("check_failures") or [],
-            **(check.get("arguments") or {})}
-
-
-def _reach_post(p: dict) -> dict:
-    """One post from try_reach.py's result.json, as the X tab shows it. A
-    null count stays null (rule 6); `fit` null means the model never rated it."""
-    m = p.get("model") or {}
-    eng = p.get("engagement") or {}
-    return {
-        "url": p.get("url"), "author": p.get("place"), "created": p.get("created"),
-        "text": p.get("text"), "status": p.get("status"), "drop_reason": p.get("drop_reason"),
-        "found_by": p.get("found_by_all") or [], "fit": p.get("fit"),
-        "fit_from": m.get("fit_from"), "note": m.get("note"),
-        "likes": eng.get("likes"), "replies": eng.get("replies", p.get("comments")),
-        "views": eng.get("views"),
-        "post_check": _reach_check(m.get("post_check")),
-        "conversation_check": _reach_check(m.get("conversation_check")),
-        "replies_read": p.get("replies") or [],
-    }
-
-
-def _reach_summary(result: dict) -> dict:
-    return {k: result.get(k) for k in (
-        "phrases", "min_faves", "min_replies", "x_calls", "model", "posts_unique",
-        "after_prefilter", "judged")}
+        spec = importlib.util.spec_from_file_location("kp_thread_radar_latest",
+                                                      _KP_THREAD_RADAR_LATEST)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+    return mod
 
 
 @app.get("/admin/thread-radar/latest")
 def admin_thread_radar_latest() -> dict:
     """The latest Reddit, X and Hacker News threads Thread Radar fetched."""
-    out: dict[str, dict | None] = {"reddit": None, "x": None, "hn": None}
-    for run_id, review in _radar_runs(_THREAD_RADAR_DIR, "review.json"):
-        threads = [t for t in review.get("threads") or [] if t.get("platform") == "reddit"]
-        if threads:
-            out["reddit"] = {
-                "run_id": run_id, "run_at": review.get("run_at"),
-                "model": review.get("model"),
-                "source": (review.get("sources") or {}).get("reddit"),
-                "how_ordered": review.get("how_ordered"), "threads": threads}
-            break
-    for run_id, result in _radar_runs(_THREAD_RADAR_REACH_DIR, "result.json"):
-        out["x"] = {"run_id": run_id, **_reach_summary(result),
-                    "posts": [_reach_post(p) for p in result.get("posts") or []]}
-        break
-    for run_id, result in _radar_runs(_THREAD_RADAR_HN_DIR, "result.json"):
-        out["hn"] = {"run_id": run_id, **{k: result.get(k) for k in (
-            "run_at", "days", "counts", "how_ordered", "stories", "research", "model")}}
-        break
-    return out
+    tr = _thread_radar_latest()
+    try:
+        return tr.load_latest(_REPO_ROOT)
+    except tr.RunUnreadable as e:
+        raise HTTPException(status_code=500, detail=str(e)) from None
 
 
 # THE CONTENT WORKSPACE (2026-11-17, anooj; branch feat/content-workspace):
