@@ -37,7 +37,7 @@ from datetime import datetime
 from pathlib import Path
 
 from collect.industry_ai import config as iai_config
-from collect.industry_ai import rules
+from collect.industry_ai import rules, score
 
 #: The query key a feed post carries into the lane's rules; the `watch:` prefix
 #: is what makes the lane treat it as found by a watch list, not by a keyword.
@@ -73,30 +73,40 @@ class Makers:
     list_present: bool
     handle_min_chars: int
     handle_max_words: int
+    general_words: frozenset[str]
 
 
-def load_makers(list_path: str, handle_min_chars: int, handle_max_words: int) -> Makers:
-    p = Path(list_path)
-    present = p.is_file()
-    accounts: set[str] = set()
-    if present:
-        for line in p.read_text(encoding="utf-8-sig").splitlines():
-            line = line.split("#", 1)[0].strip()
-            if line:
-                accounts.add(fold_account(line))
-    return Makers(frozenset(accounts), list_path, present, handle_min_chars, handle_max_words)
+def read_maker_list(list_path: str) -> tuple[frozenset[str], bool]:
+    """The listed accounts, folded, and whether the file exists at all."""
+    p = Path(list_path) if list_path else None
+    if p is None or not p.is_file():
+        return frozenset(), False
+    accounts = set()
+    for line in p.read_text(encoding="utf-8-sig").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line:
+            accounts.add(fold_account(line))
+    return frozenset(accounts), True
 
 
 def makers_for(cfg, plat) -> Makers:
     """The platform's Makers from the browser-feeds config and its maker list."""
-    return load_makers(plat.maker_list, cfg.maker_handle_min_chars, cfg.maker_handle_max_words)
+    accounts, present = read_maker_list(plat.maker_list)
+    return Makers(
+        accounts,
+        plat.maker_list,
+        present,
+        cfg.maker_handle_min_chars,
+        cfg.maker_handle_max_words,
+        frozenset(w.lower() for w in cfg.maker_general_words),
+    )
 
 
 _URL_OR_MENTION = re.compile(r"https?://\S+|@\w+")
 _WORD = re.compile(r"[A-Za-z0-9]+")
 
 
-def maker_of(post: dict, makers: Makers) -> dict | None:
+def maker_of(post: dict, makers: Makers, ai_terms: list[str]) -> dict | None:
     """Is this post from the account of what it is about? Two ways, both code:
 
     list    the author is on the person-kept maker list - a person's ruling;
@@ -108,6 +118,15 @@ def maker_of(post: dict, makers: Makers) -> dict | None:
             2026-12-09, so a match labels and lists the post, it drops nothing.
             Its known miss: a maker whose handle is not its product's name
             (a lab account posting about its model); the list covers those.
+
+    A name match that ALSO names another model, product or lab is NOT a maker
+    post (anooj, 2026-12-09): a leaderboard posting other models' scores is
+    reporting on them. "Another" = one of the post's AI terms that is not the
+    author's own name and is not made only of `general_words` ("AI model",
+    "coding agents"). Such a post gets `{"by": "name", "names_others": [...]}`
+    with `exempt` True, so the page can show why it stayed. When the word list
+    misses a concept, the post stays in its tier, which is the safe side. A
+    LISTED account has no exemption: the person ruled the account.
     """
     author = post.get("author")
     if not author:
@@ -115,15 +134,30 @@ def maker_of(post: dict, makers: Makers) -> dict | None:
     acct = fold_account(author)
     if acct in makers.accounts:
         return {"by": "list"}
-    key = re.sub(r"[^a-z0-9]", "", author.lower())
+    key = _fold(author)
     if len(key) < makers.handle_min_chars:
         return None
     words = _WORD.findall(_URL_OR_MENTION.sub(" ", post.get("text") or ""))
     for n in range(1, makers.handle_max_words + 1):
         for i in range(len(words) - n + 1):
             if "".join(words[i : i + n]).lower() == key:
-                return {"by": "name", "match": " ".join(words[i : i + n])}
+                hit = {"by": "name", "match": " ".join(words[i : i + n])}
+                others = [t for t in ai_terms if _names_another(t, key, makers.general_words)]
+                if others:
+                    return {**hit, "exempt": True, "names_others": others}
+                return hit
     return None
+
+
+def _fold(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def _names_another(term: str, own_key: str, general: frozenset[str]) -> bool:
+    if own_key in _fold(term) or _fold(term) in own_key:
+        return False  # the author's own name ("Higgsfield" from @higgsfield)
+    words = [w for w in re.split(r"[^a-z0-9]+", term.lower()) if w]
+    return bool(words) and not all(w in general for w in words)
 
 
 def load_rules(priority_types: tuple[str, ...]) -> iai_config.Config:
@@ -152,10 +186,57 @@ def label_post(
     """The relevance of one post, as a dict stored beside it."""
     out = _ai_label(post, cfg, priority)
     if out["tier"] in ("1", "2", "3"):
-        maker = maker_of(post, makers)
-        if maker is not None:
+        maker = maker_of(post, makers, out.get("ai_terms", []))
+        if maker is not None and maker.get("exempt"):
+            out = {**out, "maker_check": maker}  # named itself AND others: stays
+        elif maker is not None:
             out = {**out, "ai_tier": out["tier"], "tier": "maker", "maker": maker}
+    if out["tier"] not in ("ad", None):
+        out["detail"] = detail_of(post, out.get("content_type"))
     return out
+
+
+_FIGURE = re.compile(r"\d[\d,.]*%?")
+
+
+def post_format(post: dict) -> str | None:
+    """One word for what a reader meets first; None where media was not read."""
+    m = post.get("media")
+    if m is None:
+        return None
+    if m["videos"]:
+        return "video"
+    if m["photos"]:
+        return "photo"
+    if m["x_article"]:
+        return "x_article"
+    if m["card"]:
+        return "link"
+    return "text"
+
+
+def detail_of(post: dict, content_type: str | None) -> dict:
+    """What a person needs to judge "fresh and detailed" (the team's bar,
+    2026-12-09), RECORDED, never used to tier (rule 8: unmeasured):
+
+    words       of the text the feed showed; with `truncated` the post is
+                longer than this - the feed cut it at "Show more"
+    figures     numbers in the words (a measured claim has some)
+    signals     the Industry AI lane's own order signals over the same words
+                (use_case_story, reasoned_view, selling_pitch)
+    format      video / photo / x_article / link / text
+    """
+    text = post.get("text") or ""
+    return {
+        "words": len(text.split()),
+        "truncated": post.get("truncated"),
+        "figures": len(_FIGURE.findall(_URL_OR_MENTION.sub(" ", text))),
+        "signals": sorted(
+            score.order_signals_of(text, platform=post["platform"], content_type=content_type)
+        ),
+        "format": post_format(post),
+        "quoted": post.get("quoted"),
+    }
 
 
 def _ai_label(post: dict, cfg: iai_config.Config, priority: tuple[str, ...]) -> dict:
@@ -196,9 +277,16 @@ def _ai_label(post: dict, cfg: iai_config.Config, priority: tuple[str, ...]) -> 
 
 
 def label_all(
-    posts: list[dict], cfg: iai_config.Config, priority: tuple[str, ...], makers: Makers
+    posts: list[dict],
+    cfg: iai_config.Config,
+    priority: tuple[str, ...],
+    makers: Makers,
+    seen_at: datetime | None,
 ) -> dict:
     """Label every post in place; return the session's summary.
+
+    `seen_at` (the session's start) gives each post its `age_hours` when the
+    feed showed it; None leaves age out rather than guessing it.
 
     The summary is counts with their denominators (rule 7): Tier 1 "of the
     organic posts", where organic = every post the feed did not mark as an ad
@@ -207,9 +295,19 @@ def label_all(
     """
     for p in posts:
         p["relevance"] = label_post(p, cfg, priority, makers)
+        if seen_at is not None and p["relevance"].get("detail") is not None:
+            made = _when(p.get("created_at"))
+            p["relevance"]["detail"]["age_hours"] = (
+                round((seen_at - made).total_seconds() / 3600, 1) if made else None
+            )
     tiers = Counter(str(p["relevance"]["tier"]).lower() for p in posts)
     organic = sum(n for t, n in tiers.items() if t not in ("ad", "none"))
+    org = [p for p in posts if p["relevance"].get("detail") is not None]
     return {
+        "organic_formats": dict(
+            Counter(str(p["relevance"]["detail"]["format"]) for p in org).most_common()
+        ),
+        "organic_cut_short": f"{sum(1 for p in org if p.get('truncated'))} of {len(org)}",
         "rules": f"industry_ai {cfg.pipeline_version}",
         "priority_types": list(priority),
         "posts": len(posts),
@@ -227,6 +325,7 @@ def label_all(
         "maker_by": dict(
             Counter(p["relevance"]["maker"]["by"] for p in posts if p["relevance"].get("maker"))
         ),
+        "maker_exempt": sum(1 for p in posts if p["relevance"].get("maker_check")),
         "domains": dict(
             Counter(d for p in posts for d in p["relevance"].get("domains", [])).most_common()
         ),

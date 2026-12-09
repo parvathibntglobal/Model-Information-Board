@@ -116,9 +116,15 @@ def build(cfg: Config, plat: Platform, root: Path, session: dict[str, Any]) -> d
                 "ad_unknown": p.get("promoted") is None,
                 "maker": p["relevance"].get("maker"),
                 "ai_tier": p["relevance"].get("ai_tier"),
+                "maker_check": p["relevance"].get("maker_check"),
+                "detail": p["relevance"].get("detail"),
             }
             for p in session["posts"]
-            if p.get("relevance", {}).get("tier") in tiers and p.get("promoted") is not True
+            if p.get("promoted") is not True
+            and (
+                p.get("relevance", {}).get("tier") in tiers
+                or (tiers == ("exempt",) and p.get("relevance", {}).get("maker_check"))
+            )
         ]
 
     follow = sorted(
@@ -174,6 +180,7 @@ def build(cfg: Config, plat: Platform, root: Path, session: dict[str, Any]) -> d
         "bookmark": listed(rv.bookmark_tiers),
         "not_interested": listed(rv.not_interested_tiers),
         "maker": listed(("maker",)),
+        "maker_exempt": listed(("exempt",)),
         "follow": [row(t) for t in follow],
         "unfollow": [row(t) for t in unfollow],
         "followed_too_few_posts": [row(t) for t in too_few],
@@ -203,19 +210,60 @@ def _link(url: str | None, text: str) -> str:
     return f'<a href="{_e(url)}" target="_blank" rel="noreferrer">{_e(text)}</a>'
 
 
+def _formats(rel: dict) -> str:
+    f = rel.get("organic_formats")
+    if not f:
+        return "not read"
+    return ", ".join(f"{k} {v}" for k, v in f.items())
+
+
+def _detail_cells(d: dict | None) -> str:
+    """Format, words ("+" = cut at Show more), figures, age, the lane's signals."""
+    if d is None:
+        return "<td></td>" * 5
+    words = f"{d['words']}{'+' if d.get('truncated') else ''}"
+    age = d.get("age_hours")
+    age_s = "" if age is None else (f"{age:.0f} h" if age < 48 else f"{age / 24:.0f} d")
+    signals = ", ".join(s.replace("_", " ") for s in d.get("signals", []))
+    return (
+        f"<td>{_e(d.get('format'))}{' +quote' if d.get('quoted') else ''}</td>"
+        f"<td class='n'>{_e(words)}</td><td class='n'>{_e(d.get('figures'))}</td>"
+        f"<td class='n'>{_e(age_s)}</td><td>{_e(signals)}</td>"
+    )
+
+
+_DETAIL_HEAD = "<th>format</th><th>words</th><th>figures</th><th>age</th><th>signals</th>"
+
+
 def _posts_table(rows: list[dict[str, Any]], empty: str) -> str:
     if not rows:
         return f'<p class="none">{_e(empty)}</p>'
     body = "".join(
         f'<tr><td class="n">{r["position"]}</td><td>{_link(r["url"], "open post")}</td>'
         f"<td>{_e(r['account'])}</td><td>{_e(r['tier'])}</td><td>{_e(r['content_type'])}</td>"
-        f"<td>{_e(', '.join(r['domains']))}</td>"
+        f"<td>{_e(', '.join(r['domains']))}</td>{_detail_cells(r['detail'])}"
         f"<td>{'not marked either way' if r['ad_unknown'] else ''}</td></tr>"
         for r in rows
     )
     return (
         "<table><tr><th>#</th><th>post</th><th>account</th><th>tier</th><th>type</th>"
-        f"<th>sector</th><th>ad?</th></tr>{body}</table>"
+        f"<th>sector</th>{_DETAIL_HEAD}<th>ad?</th></tr>{body}</table>"
+    )
+
+
+def _exempt_table(rows: list[dict[str, Any]]) -> str:
+    if not rows:
+        return '<p class="none">None in this session.</p>'
+    body = "".join(
+        f'<tr><td class="n">{r["position"]}</td><td>{_link(r["url"], "open post")}</td>'
+        f"<td>{_e(r['account'])}</td><td>{_e(r['maker_check'].get('match'))}</td>"
+        f"<td>{_e(', '.join(r['maker_check'].get('names_others', [])))}</td>"
+        f"<td>{_e(r['tier'])}</td></tr>"
+        for r in rows
+    )
+    return (
+        "<table><tr><th>#</th><th>post</th><th>account</th><th>named itself</th>"
+        f"<th>and also named</th><th>tier kept</th></tr>{body}</table>"
     )
 
 
@@ -260,6 +308,9 @@ def render(rv: dict[str, Any]) -> str:
 <h1>Steering review: {_e(rv["session_id"])} ({_e(rv["account_label"])})</h1>
 <p class="note">This session: Tier 1 = {_e(rel["tier1_of_organic"])} organic posts
 ({_e(tiers)}). {_e(rel["organic_ad_unknown"])} organic posts had no ad marking either way.</p>
+<p class="note">Formats of the organic posts: {_e(_formats(rel))}. Cut short at "Show more"
+(judged on their opening lines only): {_e(rel.get("organic_cut_short", "not read"))}.
+In the tables, "words" with + means the post is longer than the feed showed.</p>
 <p class="note">Everything here is done BY HAND, in this window, by you. The tool likes,
 bookmarks, follows and marks nothing. When you are done, close the window and record what you
 did with <code>acted</code>.</p>
@@ -284,6 +335,9 @@ one is a person, not a maker, tell Claude; to rule an account a maker, run
         "" if rel["maker_list"]["present"] else " (no list file yet)"
     }.</p>
 {_maker_table(rv["maker"])}
+<p class="note">Named itself but ALSO other models or products, so kept in its tier (a
+leaderboard reporting others' scores):</p>
+{_exempt_table(rv["maker_exempt"])}
 
 <h2>Follow candidates (not followed; at least {r["follow_min_tier1_posts"]} Tier 1 post,
 across all sessions)</h2>
@@ -328,14 +382,14 @@ def summary_lines(rv: dict[str, Any]) -> list[str]:
 def add_maker(plat: Platform, handle: str, note: str | None) -> bool:
     """Rule an account a maker: append it to the platform's maker list.
     Returns False when it is already there (compared as X compares handles)."""
-    from collect.browser_feeds.relevance import fold_account, load_makers
+    from collect.browser_feeds.relevance import fold_account, read_maker_list
 
     if not plat.maker_list:
         raise StateError(f"platforms.{plat.key}.maker_list is empty")
     acct = fold_account(handle)
     if acct == "@":
         raise StateError("no handle given")
-    if acct in load_makers(plat.maker_list, 1, 1).accounts:
+    if acct in read_maker_list(plat.maker_list)[0]:
         return False
     p = Path(plat.maker_list)
     p.parent.mkdir(parents=True, exist_ok=True)

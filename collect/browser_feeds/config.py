@@ -86,6 +86,7 @@ class Config:
     priority_types: tuple[str, ...]
     maker_handle_min_chars: int
     maker_handle_max_words: int
+    maker_general_words: tuple[str, ...]
     clear_text_after_days: int
     review: Review
     platforms: dict[str, Platform]
@@ -189,6 +190,11 @@ def parse(raw: Any) -> Config:
         if v is not None and v < 1:
             problems.append(f"relevance.maker.{key}: must be at least 1, got {v}")
         maker_bounds[key] = v
+    general = need(mk, "general_words", list, "relevance.maker.") if mk is not None else None
+    if general is not None and (
+        not general or not all(isinstance(w, str) and w.strip() for w in general)
+    ):
+        problems.append("relevance.maker.general_words: must be a non-empty list of words")
     ret = need(raw, "retention", dict, "")
     clear_after = need(ret, "clear_text_after_days", int, "retention.") if ret is not None else None
     if clear_after is not None and clear_after < 1:
@@ -294,6 +300,7 @@ def parse(raw: Any) -> Config:
         priority_types=tuple(t.strip() for t in priority),
         maker_handle_min_chars=maker_bounds["handle_min_chars"],
         maker_handle_max_words=maker_bounds["handle_max_words"],
+        maker_general_words=tuple(w.strip().lower() for w in general),
         clear_text_after_days=clear_after,
         review=review,
         platforms=platforms,

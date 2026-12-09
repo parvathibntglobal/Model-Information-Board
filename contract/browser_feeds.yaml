@@ -62,9 +62,25 @@ relevance:
   # ignored (@ValsAI: "now live on Vals AI"). Handles shorter than
   # handle_min_chars are not name-matched. The name match is UNMEASURED: a
   # match is listed on the review page for a person to see, nothing is dropped.
+  #
+  # A name-matched post that ALSO names another model, product or lab stays in
+  # its tier (anooj, 2026-12-09: Higgsfield and Arena posting OTHER models'
+  # leaderboard scores are reporting, not selling). "Another" = an AI term the
+  # post names that is not the author's own name and is not made only of
+  # general_words. A concept this list misses ("RLHF") keeps a maker post in
+  # its tier, the safe side. A LISTED maker has no exemption.
   maker:
     handle_min_chars: 4
     handle_max_words: 3
+    general_words: [ai, artificial, intelligence, machine, learning, deep, generative, gen,
+      genai, llm, llms, large, small, language, model, models, agent, agents, agentic,
+      assistant, assistants, tool, tools, powered, based, driven, enabled, native, first,
+      neural, network, networks, net, computer, vision, nlp, rag, chatbot, chatbots, image,
+      images, video, videos, voice, speech, text, music, generation, generator, generated,
+      coding, code, prompt, prompting, engineering, engineer, open, source, weights,
+      multimodal, reasoning, inference, fine, tuning, tuned, training, startup, startups,
+      art, writing, written, assisted, local, frontier, foundation, to, the, of, and, a,
+      in, for, with]
 
 review:
   # After each session a review page lists what a PERSON may do by hand to

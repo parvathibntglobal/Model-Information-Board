@@ -15,7 +15,16 @@ re-reads it, so a parser or labelling change is re-run over kept posts
 `promoted` is True, False or None. None means the page did not say either way
 - never read as "not an ad" (rule 6). `text` is the post's own words as the
 feed showed them; X cuts a long post at "Show more", so a long post's text is
-its visible part.
+its visible part, and `truncated` says so (12 of the first session's 40).
+
+`media` is what the post carries besides words, read from X's own markers
+(checked on all 40 posts of the first session, 2026-12-09): a video is a
+`tweetPhoto` holding a `videoComponent` (or a `videoComponent` inside a link
+card); a photo is a `tweetPhoto` without one, counted once per picture; `card`
+is a link preview; `x_article` an X Article's cover. The counts include a
+QUOTED post's media - `quoted` says when one is there - because the page
+does not mark which media belongs to which. On Reddit `media`, `truncated`
+and `quoted` are None: not read yet (rule 6), never "none".
 
 Selectors checked on a live X home timeline on 2026-12-09 (session
 x-20261209T110945: every post element on all 24 snapshots read). Reddit's are
@@ -30,7 +39,7 @@ from dataclasses import asdict, dataclass
 
 from bs4 import BeautifulSoup, Tag
 
-PARSER_VERSION = "browser_feeds.parse/2"
+PARSER_VERSION = "browser_feeds.parse/3"
 
 _X_STATUS = re.compile(r"^/([A-Za-z0-9_]{1,15})/status/(\d+)")
 
@@ -58,9 +67,29 @@ class Post:
     text: str | None
     created_at: str | None
     lang: str | None
+    truncated: bool | None  # the feed cut the text at "Show more"
+    quoted: bool | None  # it quotes another post (whose media `media` includes)
+    media: dict | None  # {"photos", "videos", "card", "x_article"}
 
     def as_dict(self) -> dict:
         return asdict(self)
+
+
+def _x_media(art: Tag) -> dict:
+    photos: set[str] = set()
+    videos = 0
+    for ph in art.select('[data-testid="tweetPhoto"]'):
+        if ph.select_one('[data-testid="videoComponent"]') is not None:
+            continue  # a video's poster frame, counted below
+        img = ph.select_one("img")
+        photos.add(img.get("src") if img is not None and img.get("src") else f"#{len(photos)}")
+    videos = len(art.select('[data-testid="videoComponent"]'))
+    return {
+        "photos": len(photos),
+        "videos": videos,
+        "card": art.select_one('[data-testid="card.wrapper"]') is not None,
+        "x_article": art.select_one('[data-testid="article-cover-image"]') is not None,
+    }
 
 
 def _x_post(art: Tag) -> Post | None:
@@ -95,6 +124,11 @@ def _x_post(art: Tag) -> Post | None:
         text=body.get_text("") if body is not None else "",
         created_at=t.get("datetime") if t is not None else None,
         lang=None if (lang or "").lower() in _X_NO_LANGUAGE else lang,
+        truncated=art.select_one('[data-testid="tweet-text-show-more-link"]') is not None,
+        # A quoted post has its own name line, and its own text when it has words.
+        quoted=len(art.select('[data-testid="User-Name"]')) > 1
+        or len(art.select('[data-testid="tweetText"]')) > 1,
+        media=_x_media(art),
     )
 
 
@@ -122,6 +156,9 @@ def _reddit_post(el: Tag) -> Post | None:
         text="\n".join(x for x in (title, body) if x),
         created_at=el.get("created-timestamp"),
         lang=None,
+        truncated=None,
+        quoted=None,
+        media=None,
     )
 
 

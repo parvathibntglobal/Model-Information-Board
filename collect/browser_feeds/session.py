@@ -282,7 +282,9 @@ def run(
     record["ended_at"] = ended.isoformat()
     record["posts"] = feed.posts
     makers = relevance.makers_for(cfg, plat)
-    record["relevance"] = relevance.label_all(feed.posts, rules_cfg, cfg.priority_types, makers)
+    record["relevance"] = relevance.label_all(
+        feed.posts, rules_cfg, cfg.priority_types, makers, now
+    )
     if feed.posts:
         _keep(root, record, "posts", ".posts.html.gz", feed.compact())
     if outcome != "ok" and last_html is not None:

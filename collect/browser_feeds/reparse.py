@@ -78,7 +78,13 @@ def reparse(cfg: Config, root: Path, record_path: Path) -> dict[str, Any]:
         rec["converted_from_raw_store_at"] = datetime.now().astimezone().isoformat()
     rules_cfg = relevance.load_rules(cfg.priority_types)
     makers = relevance.makers_for(cfg, cfg.platforms[rec["platform"]])
-    rec["relevance"] = relevance.label_all(feed.posts, rules_cfg, cfg.priority_types, makers)
+    rec["relevance"] = relevance.label_all(
+        feed.posts,
+        rules_cfg,
+        cfg.priority_types,
+        makers,
+        datetime.fromisoformat(rec["started_at"]),
+    )
     rec["relabelled_at"] = datetime.now().astimezone().isoformat()
     write_session_record(root, rec)
     return {

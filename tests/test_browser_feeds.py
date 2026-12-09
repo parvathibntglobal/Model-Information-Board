@@ -269,6 +269,38 @@ def _x_post(handle, pid, *, ad=False, context=False, text=None, lang="en"):
     )
 
 
+def test_x_parser_reads_media_cut_text_and_quotes():
+    head = '<a href="/a/status/{pid}"><time datetime="2026-12-09T10:00:00Z">1h</time></a>'
+    name = '<div data-testid="User-Name">a</div>'
+    photo = '<div data-testid="tweetPhoto"><img src="https://pbs.twimg.com/media/{n}"></div>'
+    video = (
+        '<div data-testid="tweetPhoto"><div data-testid="videoComponent">'
+        '<img src="https://pbs.twimg.com/amplify_video_thumb/1"></div></div>'
+    )
+    card_video = '<div data-testid="card.wrapper"><div data-testid="videoComponent"></div></div>'
+    more = '<button data-testid="tweet-text-show-more-link">Show more</button>'
+    quote = '<div><div data-testid="User-Name">b</div><div data-testid="tweetText">q</div></div>'
+
+    def art(pid, *parts):
+        body = '<div data-testid="tweetText">words</div>'
+        inner = name + head.format(pid=pid) + body + "".join(parts)
+        return f'<article data-testid="tweet">{inner}</article>'
+
+    html = (
+        art("1", photo.format(n="p1"), photo.format(n="p2"), photo.format(n="p1"))
+        + art("2", video, more)
+        + art("3", card_video, quote)
+        + art("4")
+    )
+    p1, p2, p3, p4 = parse_x(html)
+    assert p1.media == {"photos": 2, "videos": 0, "card": False, "x_article": False}
+    assert p2.media["videos"] == 1 and p2.media["photos"] == 0 and p2.truncated is True
+    assert p3.media["videos"] == 1 and p3.media["card"] is True and p3.quoted is True
+    assert p4.truncated is False and p4.quoted is False
+    assert relevance.post_format(p4.as_dict()) == "text"
+    assert [relevance.post_format(p.as_dict()) for p in (p1, p2, p3)] == ["photo", "video", "video"]
+
+
 def test_x_parser_reads_text_time_and_language():
     html = _x_post("a", "1", text="Hello <b>there</b>") + _x_post("b", "2", text=":)", lang="zxx")
     html += _x_post("c", "3")  # a bare picture: no text element
@@ -382,7 +414,8 @@ def _post(pid, text, promoted=False):
     }
 
 
-_NO_MAKERS = relevance.Makers(frozenset(), "", False, 4, 3)
+_GENERAL = frozenset(feeds_config.load().maker_general_words)
+_NO_MAKERS = relevance.Makers(frozenset(), "", False, 4, 3, _GENERAL)
 
 
 @pytest.fixture(scope="module")
@@ -432,17 +465,27 @@ def test_naming_another_account_or_a_short_handle_is_not_a_maker(rules_cfg):
     assert "maker" not in _label(four_words, rules_cfg)
 
 
+def test_a_name_match_that_also_names_other_models_stays_in_its_tier(rules_cfg):
+    board = "Nano Banana 3 debuts at #1 on the Higgsfield Arena image leaderboard, tied with GPT"
+    lab = _label(_by("higgsfield", board), rules_cfg)
+    assert lab["tier"] != "maker" and "maker" not in lab
+    assert lab["maker_check"]["exempt"] is True
+    assert "Higgsfield" not in lab["maker_check"]["names_others"]  # its own name is not "other"
+    # General words alone ("AI model") are not another product: still the maker's own.
+    assert _label(_by("ValsAI", _TOOL_LAUNCH), rules_cfg)["tier"] == "maker"
+
+
 def test_the_kept_maker_list_rules_whatever_the_words(rules_cfg, tmp_path):
     f = tmp_path / "makers.txt"
     f.write_text("# ruled by hand\n@GoogleDeepMind  # a lab\n", encoding="utf-8")
-    makers = relevance.load_makers(str(f), 4, 3)
-    lab = _label(_by("googledeepmind", _T1), rules_cfg, makers)
-    assert lab["maker"] == {"by": "list"}
-    assert _label(_by("googledeepmind", "Hospital nurses strike"), rules_cfg, makers) == {
-        "tier": "0"  # not about AI: not a maker post either
-    }
-    absent = relevance.load_makers(str(tmp_path / "none.txt"), 4, 3)
-    assert absent.list_present is False and absent.accounts == frozenset()
+    accounts, present = relevance.read_maker_list(str(f))
+    makers = relevance.Makers(accounts, str(f), present, 4, 3, _GENERAL)
+    lab = _label(_by("googledeepmind", _T1 + " beats GPT and Claude"), rules_cfg, makers)
+    assert lab["maker"] == {"by": "list"}  # a listed maker has no exemption
+    zero = _label(_by("googledeepmind", "Hospital nurses strike"), rules_cfg, makers)
+    assert zero["tier"] == "0" and "maker" not in zero  # not about AI: not a maker post either
+    assert relevance.read_maker_list(str(tmp_path / "none.txt")) == (frozenset(), False)
+    assert relevance.read_maker_list("") == (frozenset(), False)
 
 
 def test_the_summary_carries_its_denominators(rules_cfg):
@@ -452,7 +495,7 @@ def test_the_summary_carries_its_denominators(rules_cfg):
         _post("3", "AI for banks", promoted=True),
         _post("4", None),
     ]
-    s = relevance.label_all(posts, rules_cfg, _PRI, _NO_MAKERS)
+    s = relevance.label_all(posts, rules_cfg, _PRI, _NO_MAKERS, None)
     assert s["posts"] == 4 and s["organic"] == 2
     assert s["tier1_of_organic"] == "1 of 2"
     assert s["organic_ad_unknown"] == 1
@@ -490,7 +533,7 @@ def _record(root, rules_cfg, started, texts):
         "snapshots": [{"index": 0}],
         "posts": feed.posts,
     }
-    rec["relevance"] = relevance.label_all(feed.posts, rules_cfg, _PRI, _NO_MAKERS)
+    rec["relevance"] = relevance.label_all(feed.posts, rules_cfg, _PRI, _NO_MAKERS, None)
     data = feed.compact()
     rec.update(
         posts_file=write_session_file(root, rec, ".posts.html.gz", data).name,
@@ -581,7 +624,7 @@ def _session_rec(root, rules_cfg, started, posts):
         "started_at": started.isoformat(),
         "posts": posts,
     }
-    rec["relevance"] = relevance.label_all(posts, rules_cfg, _PRI, _NO_MAKERS)
+    rec["relevance"] = relevance.label_all(posts, rules_cfg, _PRI, _NO_MAKERS, None)
     write_session_record(root, rec)
     return rec
 
@@ -656,7 +699,7 @@ def test_a_maker_post_is_listed_apart_and_never_bookmarked(tmp_path, rules_cfg):
     for i, p in enumerate(posts, 1):
         p["position"] = i
     makers = relevance.makers_for(cfg, cfg.platforms["x"])
-    rec["relevance"] = relevance.label_all(posts, rules_cfg, _PRI, makers)
+    rec["relevance"] = relevance.label_all(posts, rules_cfg, _PRI, makers, None)
     write_session_record(tmp_path, rec)
     assert rec["relevance"]["tier1_of_organic"] == "1 of 2"
     rv = review.build(cfg, cfg.platforms["x"], tmp_path, rec)
@@ -679,7 +722,7 @@ def test_add_maker_appends_once(tmp_path):
     plat = feeds_config.parse(raw).platforms["x"]
     assert review.add_maker(plat, "@ValsAI", "tool account") is True
     assert review.add_maker(plat, "valsai", None) is False
-    assert relevance.load_makers(plat.maker_list, 4, 3).accounts == frozenset({"@valsai"})
+    assert relevance.read_maker_list(plat.maker_list)[0] == frozenset({"@valsai"})
     del cfg
 
 
