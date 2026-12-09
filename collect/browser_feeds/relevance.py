@@ -230,6 +230,7 @@ def detail_of(post: dict, content_type: str | None) -> dict:
     return {
         "words": len(text.split()),
         "truncated": post.get("truncated"),
+        "expanded": post.get("expanded"),
         "figures": len(_FIGURE.findall(_URL_OR_MENTION.sub(" ", text))),
         "signals": sorted(
             score.order_signals_of(text, platform=post["platform"], content_type=content_type)

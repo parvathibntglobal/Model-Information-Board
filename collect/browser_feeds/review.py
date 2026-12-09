@@ -169,6 +169,7 @@ def build(cfg: Config, plat: Platform, root: Path, session: dict[str, Any]) -> d
         "account_label": plat.account_label,
         "made_at": datetime.now().astimezone().isoformat(),
         "relevance": session["relevance"],
+        "expand": session.get("expand"),
         "basis": {
             "sessions": len(recs),
             "labelled_posts": sum(t.posts for t in tallies.values()),
@@ -218,6 +219,17 @@ def _link(url: str | None, text: str) -> str:
     return f'<a href="{_e(url)}" target="_blank" rel="noreferrer">{_e(text)}</a>'
 
 
+def _expanded_line(rv: dict) -> str:
+    ex = rv.get("expand")
+    if not ex:
+        return "not used in this session"
+    skipped = ", ".join(f"{k} {v}" for k, v in ex["skipped"].items()) or "none"
+    return (
+        f"{ex['expanded']} expanded of {ex['clicked']} clicked, {len(ex['failed'])} failed; "
+        f"cut posts not clicked: {skipped}"
+    )
+
+
 def _formats(rel: dict) -> str:
     f = rel.get("organic_formats")
     if not f:
@@ -229,7 +241,9 @@ def _detail_cells(d: dict | None) -> str:
     """Format, words ("+" = cut at Show more), figures, age, the lane's signals."""
     if d is None:
         return "<td></td>" * 5
-    words = f"{d['words']}{'+' if d.get('truncated') else ''}"
+    words = (
+        f"{d['words']}{'+' if d.get('truncated') else ''}{' whole' if d.get('expanded') else ''}"
+    )
     age = d.get("age_hours")
     age_s = "" if age is None else (f"{age:.0f} h" if age < 48 else f"{age / 24:.0f} d")
     signals = ", ".join(s.replace("_", " ") for s in d.get("signals", []))
@@ -319,7 +333,9 @@ def render(rv: dict[str, Any]) -> str:
 ({_e(tiers)}). {_e(rel["organic_ad_unknown"])} organic posts had no ad marking either way.</p>
 <p class="note">Formats of the organic posts: {_e(_formats(rel))}. Cut short at "Show more"
 (judged on their opening lines only): {_e(rel.get("organic_cut_short", "not read"))}.
-In the tables, "words" with + means the post is longer than the feed showed.</p>
+In the tables, "words" with + means the post is longer than the feed showed; "whole"
+means the session clicked Show more and read all of it.
+Show more this session: {_e(_expanded_line(rv))}.</p>
 <p class="note">Everything here is done BY HAND, in this window, by you. The tool likes,
 bookmarks, follows and marks nothing. When you are done, close the window and record what you
 did with <code>acted</code>.</p>

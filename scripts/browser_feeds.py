@@ -199,7 +199,7 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--note")
     sp = sub.add_parser("judge")
     sp.add_argument("platform")
-    sp.add_argument("verdict", choices=verdicts.VERDICTS)
+    sp.add_argument("verdict", choices=(*verdicts.VERDICTS, verdicts.CLEAR))
     sp.add_argument("positions", nargs="+", type=int, help="the # of each post on the review page")
     sp.add_argument("--note")
     sp.add_argument("--session", type=Path, help="a session .json; the latest when left out")

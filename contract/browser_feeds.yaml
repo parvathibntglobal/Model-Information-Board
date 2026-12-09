@@ -143,6 +143,19 @@ platforms:
     # is only ever slower than this, never faster.
     pause_seconds: { min: 4, max: 9 }
     scroll_pixels: { min: 500, max: 900 }
+    # READ THE WHOLE POST (anooj, 2026-12-09). X cuts a long post at "Show
+    # more" (12 of the first session's 35 organic posts), and the detail the
+    # team wants is in the part cut off. "Show more" is a button that expands
+    # the post in place - no page load. The session clicks it for a NEW post
+    # whose preview is already one of these tiers, at most max_per_session times,
+    # with a pause either side. It is the one input besides scrolling. Tier 0
+    # is left out: the preview names no AI term, and most of those are not
+    # about AI. A post's tier is then set from its WHOLE text.
+    expand:
+      enabled: true
+      tiers: ["1", "2", "3"]
+      max_per_session: 8
+      pause_seconds: { min: 1.5, max: 3.5 }
     challenge:
       url_contains: ["/account/access", "/i/flow/login", "/login", "/account/suspended"]
       text_contains:
@@ -168,6 +181,13 @@ platforms:
     max_scrolls: 25
     pause_seconds: { min: 4, max: 9 }
     scroll_pixels: { min: 500, max: 900 }
+    # Off: Reddit's feed shows a post's title and a preview; whether a click
+    # expands in place is not checked on a live page yet.
+    expand:
+      enabled: false
+      tiers: ["1", "2", "3"]
+      max_per_session: 0
+      pause_seconds: { min: 1.5, max: 3.5 }
     challenge:
       url_contains: ["/login", "/account/suspended", "/verification"]
       text_contains:
@@ -194,6 +214,11 @@ platforms:
     max_scrolls: 15
     pause_seconds: { min: 6, max: 12 }
     scroll_pixels: { min: 500, max: 900 }
+    expand:
+      enabled: false
+      tiers: ["1", "2", "3"]
+      max_per_session: 0
+      pause_seconds: { min: 1.5, max: 3.5 }
     challenge:
       url_contains: ["/challenge", "/accounts/login", "/accounts/suspended"]
       text_contains:

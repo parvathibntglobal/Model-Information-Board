@@ -301,6 +301,34 @@ def test_x_parser_reads_media_cut_text_and_quotes():
     assert [relevance.post_format(p.as_dict()) for p in (p1, p2, p3)] == ["photo", "video", "video"]
 
 
+def test_an_expanded_post_replaces_its_preview_and_stays_whole_on_re_read():
+    more = '<button data-testid="tweet-text-show-more-link">Show more</button>'
+    cut = _x_post("a", "1", text="the start").replace("</article>", more + "</article>")
+    feed = Feed("x", 40)
+    feed.add_snapshot(cut + _x_post("b", "2", text="other"), 0)
+    assert feed.posts[0]["truncated"] is True and feed.posts[0]["expanded"] is False
+    whole = _x_post("a", "1", text="the start and the whole rest of it")
+    assert feed.replace_expanded("2", whole) is None  # not that post: nothing changes
+    new = feed.replace_expanded("1", whole.replace("</article>", more + "</article>"))
+    assert new["text"] == "the start and the whole rest of it"
+    assert new["expanded"] is True and new["truncated"] is False  # even if the button stayed
+    assert (new["position"], new["first_snapshot"]) == (1, 0)
+    again = Feed.from_compact("x", feed.compact(), 40)
+    assert again.posts == feed.posts
+
+
+def test_expand_is_refused_where_show_more_is_not_read():
+    raw = _raw()
+    raw["platforms"]["reddit"]["expand"]["enabled"] = True
+    raw["platforms"]["x"]["expand"]["tiers"] = ["1", "ad"]
+    with pytest.raises(feeds_config.ConfigError) as e:
+        feeds_config.parse(raw)
+    joined = " | ".join(e.value.problems)
+    assert "reddit.expand.enabled" in joined and "x.expand.tiers" in joined
+    x = feeds_config.load().platforms["x"].expand
+    assert x.enabled and x.pause_seconds.min > 0 and x.max_per_session >= 0
+
+
 def test_x_parser_reads_text_time_and_language():
     html = _x_post("a", "1", text="Hello <b>there</b>") + _x_post("b", "2", text=":)", lang="zxx")
     html += _x_post("c", "3")  # a bare picture: no text element
@@ -745,6 +773,9 @@ def test_a_verdict_is_recorded_by_position_and_a_typo_writes_nothing(tmp_path, r
     verdicts.record(tmp_path, "x", rec, [1], "useful", "changed my mind")
     got = verdicts.load(tmp_path, "x")
     assert got["100"]["verdict"] == "useful" and got["100"]["note"] == "changed my mind"
+    verdicts.record(tmp_path, "x", rec, [1], "clear", "not mine")
+    assert verdicts.load(tmp_path, "x") == {}  # taken back: not judged, history kept
+    assert len(verdicts.verdicts_path(tmp_path, "x").read_text(encoding="utf-8").splitlines()) == 3
 
 
 def test_measure_counts_useful_over_judged_per_signal(tmp_path, rules_cfg):

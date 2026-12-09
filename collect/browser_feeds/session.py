@@ -5,7 +5,9 @@ Playwright exactly as Playwright launches it. Playwright's own
 `--enable-automation` stays on, so `navigator.webdriver` is true and Chrome
 shows its "controlled by automated test software" bar: this collector does
 not hide what it is. The only inputs it sends are one mouse move to the
-middle of the window (so wheel events reach the feed) and wheel scrolls.
+middle of the window (so wheel events reach the feed), wheel scrolls, and -
+where `platforms.<p>.expand` allows it - a click on a cut post's "Show more"
+button, which expands the post in place (no page load), capped per session.
 
 Anything other than a clean session PAUSES the platform until a person
 resumes it: a challenge, a login wall, a page with no posts, an error.
@@ -22,13 +24,14 @@ import json
 import os
 import random
 import time
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from collect.browser_feeds import guard, relevance, review, robots
 from collect.browser_feeds.config import Config, Platform
-from collect.browser_feeds.parse import PARSER_VERSION, Feed
+from collect.browser_feeds.parse import PARSER_VERSION, SELECTORS, SHOW_MORE, Feed
 from collect.browser_feeds.state import (
     StateError,
     clear_old_text,
@@ -203,6 +206,7 @@ def run(
         return None
     # Loaded before the browser opens, so a rules problem costs no session.
     rules_cfg = relevance.load_rules(cfg.priority_types)
+    makers = relevance.makers_for(cfg, plat)
 
     session_id = f"{plat.key}-{now:%Y%m%dT%H%M%S}"
     record: dict[str, Any] = {
@@ -219,6 +223,11 @@ def run(
             "posts_per_session": plat.posts_per_session,
             "max_scrolls": plat.max_scrolls,
             "pause_seconds": [plat.pause_seconds.min, plat.pause_seconds.max],
+            "expand": {
+                "enabled": plat.expand.enabled,
+                "tiers": list(plat.expand.tiers),
+                "max_per_session": plat.expand.max_per_session,
+            },
         },
         "snapshots": [],
         "posts": [],
@@ -233,6 +242,7 @@ def run(
 
     feed = Feed(plat.key, plat.posts_per_session)
     outcome, stop_reason, last_html = "ok", None, None
+    expand_log = _ExpandLog()
     with browser_lock(root, f"run {session_id}", cfg.lock_wait_seconds), _playwright() as p:
         ctx, ua = open_context(p, cfg, root / "profiles" / plat.key)
         record["browser_user_agent"] = ua
@@ -258,7 +268,17 @@ def run(
                 if stop_reason:
                     outcome = "challenge"
                     break
-                snap["posts_added"] = feed.add_snapshot(last_html, i)
+                added = feed.add_snapshot(last_html, i)
+                snap["posts_added"] = added
+                if added and plat.expand.enabled:
+                    _expand_new(
+                        page,
+                        plat,
+                        feed,
+                        feed.posts[-added:],
+                        expand_log,
+                        (rules_cfg, cfg.priority_types, makers),
+                    )
                 if feed.full or i == plat.max_scrolls:
                     break
                 page.mouse.wheel(0, random.uniform(plat.scroll_pixels.min, plat.scroll_pixels.max))
@@ -281,7 +301,7 @@ def run(
     record["stop_reason"] = stop_reason
     record["ended_at"] = ended.isoformat()
     record["posts"] = feed.posts
-    makers = relevance.makers_for(cfg, plat)
+    record["expand"] = expand_log.as_dict()
     record["relevance"] = relevance.label_all(
         feed.posts, rules_cfg, cfg.priority_types, makers, now
     )
@@ -302,6 +322,11 @@ def run(
         f"snapshots -> {path}"
     )
     print(f"  Tier 1: {rel['tier1_of_organic']} organic posts; tiers {rel['tiers']}")
+    ex = record["expand"]
+    print(
+        f"  Show more: {ex['expanded']} expanded of {ex['clicked']} clicked; "
+        f"cut posts not clicked: {ex['skipped']}"
+    )
     if record["posts"]:
         rv = review.build(cfg, plat, root, record)
         page_path = review.write(root, record, rv)
@@ -319,6 +344,82 @@ def _keep(root: Path, record: dict[str, Any], name: str, suffix: str, data: byte
     record[f"{name}_file"] = p.name
     record[f"{name}_sha256"] = hashlib.sha256(data).hexdigest()
     record[f"{name}_bytes"] = len(data)
+
+
+class _ExpandLog:
+    """What the session did with "Show more", for the record (rule 7: every
+    cut post is accounted for - expanded, failed, or skipped and why)."""
+
+    def __init__(self) -> None:
+        self.clicked = 0
+        self.expanded: list[str] = []
+        self.failed: list[dict[str, str]] = []
+        self.skipped: Counter = Counter()
+        self.stopped: str | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "clicked": self.clicked,
+            "expanded": len(self.expanded),
+            "expanded_ids": self.expanded,
+            "failed": self.failed,
+            "skipped": dict(self.skipped),
+            "stopped": self.stopped,
+        }
+
+
+def _expand_new(page, plat: Platform, feed: Feed, new_posts, log: _ExpandLog, rules) -> None:
+    """Click "Show more" on the new cut posts whose PREVIEW is one of
+    `expand.tiers`, up to `expand.max_per_session` clicks in the session.
+
+    A post is labelled from its preview only to decide whether to click; its
+    tier on the record comes from the whole text, labelled after the session.
+    A click that leaves the feed (the page address changes) is gone back from
+    once, and no further click is made this session.
+    """
+    rules_cfg, priority, makers = rules
+    for post in new_posts:
+        if not post.get("truncated"):
+            continue
+        if log.stopped:
+            log.skipped["expanding stopped"] += 1
+            continue
+        if log.clicked >= plat.expand.max_per_session:
+            log.skipped["over the cap"] += 1
+            continue
+        tier = relevance.label_post(post, rules_cfg, priority, makers)["tier"]
+        if tier not in plat.expand.tiers:
+            log.skipped[f"tier {tier}"] += 1
+            continue
+        pid = post["post_id"]
+        art = page.locator(f'{SELECTORS[plat.key]}:has(a[href$="/status/{pid}"])').first
+        button = art.locator(SHOW_MORE[plat.key]).first
+        try:
+            if button.count() == 0:
+                log.skipped["button gone"] += 1
+                continue
+            page.wait_for_timeout(_ms(plat.expand.pause_seconds))
+            before = page.url
+            log.clicked += 1
+            button.click(timeout=5_000)
+            page.wait_for_timeout(_ms(plat.expand.pause_seconds))
+            if page.url != before:
+                log.stopped = f"a click left the feed for {page.url}; went back"
+                page.go_back(wait_until="domcontentloaded", timeout=30_000)
+                continue
+            new = feed.replace_expanded(pid, art.evaluate("el => el.outerHTML"))
+            if new is None:
+                log.failed.append({"post_id": pid, "why": "element after the click was not it"})
+            elif len(new["text"] or "") <= len(post["text"] or ""):
+                log.failed.append({"post_id": pid, "why": "text no longer after the click"})
+            else:
+                log.expanded.append(pid)
+        except Exception as exc:  # noqa: BLE001 - a failed click is recorded, the session goes on
+            log.failed.append({"post_id": pid, "why": f"{type(exc).__name__}: {exc}"[:200]})
+
+
+def _ms(span) -> int:
+    return int(1000 * random.uniform(span.min, span.max))
 
 
 def _draw_ms(plat: Platform) -> int:

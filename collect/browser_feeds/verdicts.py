@@ -29,6 +29,9 @@ from typing import Any
 from collect.browser_feeds.state import StateError
 
 VERDICTS = ("useful", "not_useful")
+#: Takes a post's verdict back: appended like a verdict, so the file keeps the
+#: history, and `load` then reads the post as not judged.
+CLEAR = "clear"
 
 
 def verdicts_path(root: Path, platform: str) -> Path:
@@ -45,8 +48,8 @@ def record(
 ) -> list[dict[str, Any]]:
     """Append one verdict per position of `session`. Refuses the whole call if
     any position is not in the session, so a typo writes nothing."""
-    if verdict not in VERDICTS:
-        raise StateError(f"verdict must be one of {VERDICTS}, got {verdict!r}")
+    if verdict not in (*VERDICTS, CLEAR):
+        raise StateError(f"verdict must be one of {(*VERDICTS, CLEAR)}, got {verdict!r}")
     if not positions:
         raise StateError("name at least one post by its # on the review page")
     by_pos = {p["position"]: p for p in session["posts"]}
@@ -76,7 +79,8 @@ def record(
 
 
 def load(root: Path, platform: str) -> dict[str, dict[str, Any]]:
-    """The latest verdict per post id."""
+    """The latest verdict per post id; a post whose latest entry is `clear` is
+    not judged."""
     p = verdicts_path(root, platform)
     out: dict[str, dict[str, Any]] = {}
     if not p.is_file():
@@ -84,7 +88,10 @@ def load(root: Path, platform: str) -> dict[str, dict[str, Any]]:
     for line in p.read_text(encoding="utf-8").splitlines():
         if line.strip():
             e = json.loads(line)
-            out[e["post_id"]] = e
+            if e["verdict"] == CLEAR:
+                out.pop(e["post_id"], None)
+            else:
+                out[e["post_id"]] = e
     return out
 
 

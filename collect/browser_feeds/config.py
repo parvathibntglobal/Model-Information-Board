@@ -70,6 +70,21 @@ class Platform:
     scroll_pixels: Span
     challenge_urls: tuple[str, ...]
     challenge_texts: tuple[str, ...]
+    expand: Expand
+
+
+@dataclass(frozen=True)
+class Expand:
+    """Clicking "Show more" on a cut post (platforms.<p>.expand)."""
+
+    enabled: bool
+    tiers: tuple[str, ...]
+    max_per_session: int
+    pause_seconds: Span
+
+
+#: Platforms whose "Show more" has been read on a live page (parse.SHOW_MORE).
+EXPANDABLE_PLATFORMS = frozenset({"x"})
 
 
 @dataclass(frozen=True)
@@ -260,6 +275,29 @@ def parse(raw: Any) -> Config:
                     problems.append(
                         f"{w}challenge.{name}: must be a non-empty list of non-empty strings"
                     )
+        ex = need(p, "expand", dict, w)
+        expand = None
+        if ex is not None:
+            ex_on = need(ex, "enabled", bool, f"{w}expand.")
+            ex_tiers = need(ex, "tiers", list, f"{w}expand.")
+            ex_max = need(ex, "max_per_session", int, f"{w}expand.")
+            ex_pause = span(ex, "pause_seconds", f"{w}expand.", positive=True)
+            if ex_tiers is not None and (
+                not ex_tiers or not all(t in REVIEW_TIERS for t in ex_tiers)
+            ):
+                problems.append(
+                    f"{w}expand.tiers: must be a non-empty list of quoted tiers from "
+                    f"{list(REVIEW_TIERS)}, got {ex_tiers!r}"
+                )
+            if ex_max is not None and ex_max < 0:
+                problems.append(f"{w}expand.max_per_session: must be 0 or more, got {ex_max}")
+            if ex_on and key not in EXPANDABLE_PLATFORMS:
+                problems.append(
+                    f"{w}expand.enabled: 'Show more' is not read for {key!r} yet "
+                    f"(have {sorted(EXPANDABLE_PLATFORMS)})"
+                )
+            if None not in (ex_on, ex_tiers, ex_max, ex_pause):
+                expand = Expand(ex_on, tuple(ex_tiers), ex_max, ex_pause)
         if p_enabled and key not in PARSED_PLATFORMS:
             problems.append(
                 f"{w}enabled: no parser exists for {key!r} (have {sorted(PARSED_PLATFORMS)})"
@@ -283,6 +321,7 @@ def parse(raw: Any) -> Config:
                 scroll_pixels=scroll,
                 challenge_urls=tuple(x.lower() for x in urls),
                 challenge_texts=tuple(x.lower() for x in texts),
+                expand=expand,
             )
 
     if problems:

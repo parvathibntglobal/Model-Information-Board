@@ -39,7 +39,7 @@ from dataclasses import asdict, dataclass
 
 from bs4 import BeautifulSoup, Tag
 
-PARSER_VERSION = "browser_feeds.parse/3"
+PARSER_VERSION = "browser_feeds.parse/4"
 
 _X_STATUS = re.compile(r"^/([A-Za-z0-9_]{1,15})/status/(\d+)")
 
@@ -52,6 +52,13 @@ SELECTORS = {
     "x": 'article[data-testid="tweet"]',
     "reddit": "shreddit-post, shreddit-ad-post",
 }
+
+#: X's "Show more" on a long post: a <button>, no link, so clicking it expands
+#: the post in place (read on all 12 cut posts of the first session).
+SHOW_MORE = {"x": '[data-testid="tweet-text-show-more-link"]'}
+
+#: Marks a kept element whose text the session expanded.
+EXPANDED_ATTR = "data-mib-expanded"
 
 
 @dataclass(frozen=True)
@@ -67,7 +74,8 @@ class Post:
     text: str | None
     created_at: str | None
     lang: str | None
-    truncated: bool | None  # the feed cut the text at "Show more"
+    truncated: bool | None  # the feed cut the text at "Show more" and it was not expanded
+    expanded: bool | None  # the session clicked "Show more", so `text` is the whole post
     quoted: bool | None  # it quotes another post (whose media `media` includes)
     media: dict | None  # {"photos", "videos", "card", "x_article"}
 
@@ -108,6 +116,9 @@ def _x_post(art: Tag) -> Post | None:
         return None
     author, pid = m.group(1), m.group(2)
     ad_label = any(s.get_text(strip=True) == "Ad" for s in art.find_all("span"))
+    # Set by Feed.replace on the element a session expanded, so a re-read of
+    # the kept copy knows the text is whole even if X left its button there.
+    expanded = art.get(EXPANDED_ATTR) == "1"
     body = art.select_one('[data-testid="tweetText"]')
     lang = body.get("lang") if body is not None else None
     return Post(
@@ -124,7 +135,9 @@ def _x_post(art: Tag) -> Post | None:
         text=body.get_text("") if body is not None else "",
         created_at=t.get("datetime") if t is not None else None,
         lang=None if (lang or "").lower() in _X_NO_LANGUAGE else lang,
-        truncated=art.select_one('[data-testid="tweet-text-show-more-link"]') is not None,
+        truncated=not expanded
+        and art.select_one('[data-testid="tweet-text-show-more-link"]') is not None,
+        expanded=expanded,
         # A quoted post has its own name line, and its own text when it has words.
         quoted=len(art.select('[data-testid="User-Name"]')) > 1
         or len(art.select('[data-testid="tweetText"]')) > 1,
@@ -157,6 +170,7 @@ def _reddit_post(el: Tag) -> Post | None:
         created_at=el.get("created-timestamp"),
         lang=None,
         truncated=None,
+        expanded=None,
         quoted=None,
         media=None,
     )
@@ -227,6 +241,35 @@ class Feed:
             self._kept.append((snapshot_index, str(el)))
             added += 1
         return added
+
+    def replace_expanded(self, post_id: str, element_html: str) -> dict | None:
+        """Swap in a post's element as it reads after "Show more" was clicked.
+
+        The element is marked expanded, re-parsed, and replaces both the post's
+        fields and its kept copy; position and first snapshot stay. Returns the
+        new post, or None (nothing changed) when the element is not that post.
+        """
+        soup = BeautifulSoup(element_html, "lxml")
+        el = soup.select_one(SELECTORS[self.platform])
+        if el is None:
+            return None
+        el[EXPANDED_ATTR] = "1"
+        post = _ELEMENT_PARSERS[self.platform](el)
+        if post is None or post.post_id != post_id:
+            return None
+        i = next((n for n, p in enumerate(self.posts) if p["post_id"] == post_id), None)
+        if i is None:
+            return None
+        old = self.posts[i]
+        self.posts[i] = {
+            "position": old["position"],
+            "first_snapshot": old["first_snapshot"],
+            **post.as_dict(),
+        }
+        for svg in el.find_all("svg"):
+            svg.decompose()
+        self._kept[i] = (self._kept[i][0], str(el))
+        return self.posts[i]
 
     def compact(self) -> bytes:
         """The kept copy: each post's element, grouped by the snapshot that first
