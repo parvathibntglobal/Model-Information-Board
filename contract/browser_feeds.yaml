@@ -63,6 +63,14 @@ relevance:
   # research (anooj, 2026-12-09). The target is a feed where Tier 1 fills the
   # organic posts; each session records "Tier 1: N of M organic".
   priority_types: [use_case, how_to, tool_or_product, research]
+  # REGISTRY MODEL NAMES AS AI TERMS, as the Industry AI lane adds them when it
+  # runs (anooj, 2026-12-09). Without them a post naming a model and no listed
+  # term was tier 0: 4 of session 1's 11 tier-0 posts were about AI. The feed
+  # touches no database while it runs, so `browser_feeds.py model-names` reads
+  # them once, read-only, into this file (collect/browser_feeds/model_names.py);
+  # refresh it before a run of sessions, since new models appear daily. A
+  # missing file refuses the run; "" would mean no names, on purpose.
+  model_names_file: "C:/Users/anooj/.mib-feeds/state/model-names.txt"
   # A tool or company posting about ITS OWN product is not Tier 1; a person
   # saying how they use the same tool is (anooj, 2026-12-09, from the session-1
   # review). Such a post is tier "maker". Known two ways: the person-kept

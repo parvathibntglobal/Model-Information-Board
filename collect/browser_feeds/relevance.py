@@ -30,12 +30,14 @@ it names, and a post naming none is General AI, not dropped.
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from collect.browser_feeds import model_names
 from collect.industry_ai import config as iai_config
 from collect.industry_ai import rules, score
 
@@ -160,7 +162,10 @@ def _names_another(term: str, own_key: str, general: frozenset[str]) -> bool:
     return bool(words) and not all(w in general for w in words)
 
 
-def load_rules(priority_types: tuple[str, ...]) -> iai_config.Config:
+def load_rules(priority_types: tuple[str, ...], model_names_file: str) -> iai_config.Config:
+    """The Industry AI rules, with the registry's model names added to the AI
+    terms as the lane adds them (model_names.py). `model_names_file` "" = none,
+    on purpose; a set path that is missing is refused."""
     cfg = iai_config.load()
     unknown = [t for t in priority_types if t not in cfg.type_order]
     if unknown:
@@ -168,7 +173,11 @@ def load_rules(priority_types: tuple[str, ...]) -> iai_config.Config:
             f"relevance.priority_types {unknown} are not content types of "
             f"contract/industry_ai.yaml (have {list(cfg.type_order)})"
         )
-    return cfg
+    try:
+        names, _ = model_names.read(model_names_file)
+    except model_names.ModelNamesError as e:
+        raise RelevanceError(str(e)) from e
+    return dataclasses.replace(cfg, extra_ai_terms=names)
 
 
 def _when(value: str | None) -> datetime | None:
@@ -318,6 +327,8 @@ def label_all(
         ),
         "tiers": {t: tiers.get(t, 0) for t in TIER_ORDER},
         "tier1_of_organic": f"{tiers.get('1', 0)} of {organic}",
+        # Registry model names added to the AI terms (model_names.py); 0 = none used.
+        "model_names": len(cfg.extra_ai_terms),
         "maker_list": {
             "path": makers.list_path,
             "present": makers.list_present,

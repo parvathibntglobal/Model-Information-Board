@@ -22,7 +22,15 @@ import pytest
 import yaml
 
 from collect.browser_feeds import config as feeds_config
-from collect.browser_feeds import guard, judge_page, pictures, relevance, review, verdicts
+from collect.browser_feeds import (
+    guard,
+    judge_page,
+    model_names,
+    pictures,
+    relevance,
+    review,
+    verdicts,
+)
 from collect.browser_feeds import sample as sample_mod
 from collect.browser_feeds.parse import PARSER_VERSION, Feed, parse_reddit, parse_x
 from collect.browser_feeds.reparse import reparse
@@ -42,7 +50,16 @@ TZ = timezone(timedelta(hours=5, minutes=30))
 
 
 def _raw() -> dict:
-    return yaml.safe_load(feeds_config.CONFIG_PATH.read_text(encoding="utf-8"))
+    """The contract, with no registry-names file: that file lives on one
+    machine, and the tests run on the contract's own terms."""
+    raw = yaml.safe_load(feeds_config.CONFIG_PATH.read_text(encoding="utf-8"))
+    raw["relevance"]["model_names_file"] = ""
+    return raw
+
+
+def test_the_contract_names_a_model_names_file():
+    raw = yaml.safe_load(feeds_config.CONFIG_PATH.read_text(encoding="utf-8"))
+    assert raw["relevance"]["model_names_file"].endswith("model-names.txt")
 
 
 _SEED = Path(tempfile.mkdtemp()) / "seed-x.txt"
@@ -463,7 +480,7 @@ _NO_MAKERS = relevance.Makers(frozenset(), "", False, 4, 3, _GENERAL)
 
 @pytest.fixture(scope="module")
 def rules_cfg():
-    return relevance.load_rules(_PRI)
+    return relevance.load_rules(_PRI, "")  # no registry names: the contract's terms only
 
 
 def _label(post, rules_cfg, makers=_NO_MAKERS):
@@ -548,7 +565,29 @@ def test_the_summary_carries_its_denominators(rules_cfg):
 
 def test_an_unknown_priority_type_is_refused():
     with pytest.raises(relevance.RelevanceError):
-        relevance.load_rules(("use_case", "gossip"))
+        relevance.load_rules(("use_case", "gossip"), "")
+
+
+def test_registry_names_follow_the_lanes_rule():
+    got = model_names.select(
+        ["Anthropic: Claude Opus 5.6", "Meta: Muse Ember 1.1", "xAI: Grok", "o3", "GPT-5.2"]
+    )
+    # a short name needs 4+ characters and a digit, after "Provider: "
+    assert got == ["Claude Opus 5.6", "GPT-5.2", "Muse Ember 1.1"]
+
+
+def test_registry_names_reach_the_ai_terms_and_a_missing_file_refuses(tmp_path):
+    p = tmp_path / "model-names.txt"
+    with pytest.raises(relevance.RelevanceError, match="model-names"):
+        relevance.load_rules(_PRI, str(p))
+    model_names.write(p, ["Muse Ember 1.1"], rows=3)
+    cfg = relevance.load_rules(_PRI, str(p))
+    post = _post("1", "Muse Ember 1.1 now writes our hospital's radiology reports")
+    assert _label(post, cfg)["tier"] != "0"
+    assert _label(post, relevance.load_rules(_PRI, ""))["tier"] == "0"
+    p.write_text("# header only\n", encoding="utf-8")
+    with pytest.raises(relevance.RelevanceError, match="no names"):
+        relevance.load_rules(_PRI, str(p))
 
 
 def test_priority_types_and_retention_are_required():

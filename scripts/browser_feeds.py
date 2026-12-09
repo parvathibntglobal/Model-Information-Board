@@ -13,6 +13,7 @@
     python scripts/browser_feeds.py judge  x not_useful <#> [<#> ...] [--note "<why>"]
     python scripts/browser_feeds.py judge  x clear <#> [<#> ...]    # take a verdict back
     python scripts/browser_feeds.py verdicts x      # which recorded signals go with useful
+    python scripts/browser_feeds.py model-names     # re-read registry model names (read-only)
     python scripts/browser_feeds.py pictures x [--session <session.json>]
         # read the text in an earlier session's pictures (a new session reads its own)
     python scripts/browser_feeds.py acted  x --bookmarked <n> --not-interested <n> --note "<what>"
@@ -39,6 +40,7 @@ from collect.browser_feeds import config as feeds_config  # noqa: E402
 from collect.browser_feeds import (  # noqa: E402
     guard,
     judge_page,
+    model_names,
     pictures,
     relevance,
     review,
@@ -57,6 +59,7 @@ from collect.browser_feeds.state import (  # noqa: E402
     session_record_paths,
     write_session_record,
 )
+from collect.config import settings  # noqa: E402
 
 
 def _platform(cfg, key: str):
@@ -186,13 +189,28 @@ def cmd_pictures(cfg, root: Path, key: str, record_path: Path | None) -> None:
         plat,
         rec,
         user_agent=session.board_user_agent(),
-        rules_cfg=relevance.load_rules(cfg.priority_types),
+        rules_cfg=relevance.load_rules(cfg.priority_types, cfg.model_names_file),
         makers=relevance.makers_for(cfg, plat),
     )
     write_session_record(root, rec)
     print(f"{rec['session_id']}:", *pictures.report_lines(rec["pictures"]), sep="\n")
     path = review.write(root, rec, review.build(cfg, plat, root, rec))
     print(f"  review page updated: {path}")
+
+
+def cmd_model_names(cfg) -> None:
+    if not cfg.model_names_file:
+        raise StateError("relevance.model_names_file is empty; name a file to write")
+    path = Path(cfg.model_names_file)
+    before = set(path.read_text(encoding="utf-8").splitlines()) if path.is_file() else set()
+    try:
+        names = model_names.refresh(settings().database_url, path)
+    except model_names.ModelNamesError as e:
+        raise StateError(str(e)) from e
+    added = sorted(set(names) - before)
+    print(f"{len(names)} registry model names -> {path} (read-only; {len(added)} new)")
+    if added:
+        print("  new:", ", ".join(added[:20]) + (" ..." if len(added) > 20 else ""))
 
 
 def cmd_verdicts(root: Path, key: str) -> None:
@@ -258,6 +276,7 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--session", type=Path, help="a session .json; the latest when left out")
     sp = sub.add_parser("verdicts")
     sp.add_argument("platform")
+    sub.add_parser("model-names")
     sp = sub.add_parser("pictures")
     sp.add_argument("platform")
     sp.add_argument("--session", type=Path, help="a session .json; the latest when left out")
@@ -294,6 +313,8 @@ def main(argv: list[str] | None = None) -> int:
             )
         elif args.cmd == "pictures":
             cmd_pictures(cfg, root, args.platform, args.session)
+        elif args.cmd == "model-names":
+            cmd_model_names(cfg)
         elif args.cmd == "verdicts":
             _platform(cfg, args.platform)
             cmd_verdicts(root, args.platform)

@@ -205,7 +205,7 @@ def run(
             print(f"  - {r}")
         return None
     # Loaded before the browser opens, so a rules problem costs no session.
-    rules_cfg = relevance.load_rules(cfg.priority_types)
+    rules_cfg = relevance.load_rules(cfg.priority_types, cfg.model_names_file)
     makers = relevance.makers_for(cfg, plat)
     if plat.pictures.enabled:
         pictures.check_reader(cfg)  # likewise: no session whose pictures cannot be read

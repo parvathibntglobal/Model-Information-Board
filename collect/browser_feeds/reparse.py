@@ -81,7 +81,7 @@ def reparse(cfg: Config, root: Path, record_path: Path) -> dict[str, Any]:
         for snap in rec["snapshots"]:
             snap.pop("ref", None)
         rec["converted_from_raw_store_at"] = datetime.now().astimezone().isoformat()
-    rules_cfg = relevance.load_rules(cfg.priority_types)
+    rules_cfg = relevance.load_rules(cfg.priority_types, cfg.model_names_file)
     makers = relevance.makers_for(cfg, cfg.platforms[rec["platform"]])
     rec["relevance"] = relevance.label_all(
         feed.posts,
