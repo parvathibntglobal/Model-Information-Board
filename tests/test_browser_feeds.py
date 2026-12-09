@@ -18,7 +18,7 @@ import pytest
 import yaml
 
 from collect.browser_feeds import config as feeds_config
-from collect.browser_feeds import guard, relevance, review
+from collect.browser_feeds import guard, relevance, review, verdicts
 from collect.browser_feeds.parse import PARSER_VERSION, Feed, parse_reddit, parse_x
 from collect.browser_feeds.reparse import reparse
 from collect.browser_feeds.seeds import SeedError, move_group
@@ -724,6 +724,61 @@ def test_add_maker_appends_once(tmp_path):
     assert review.add_maker(plat, "valsai", None) is False
     assert relevance.read_maker_list(plat.maker_list)[0] == frozenset({"@valsai"})
     del cfg
+
+
+# ── verdicts (useful / not useful) ───────────────────────────────────────
+
+
+def test_a_verdict_is_recorded_by_position_and_a_typo_writes_nothing(tmp_path, rules_cfg):
+    rec = _session_rec(
+        tmp_path,
+        rules_cfg,
+        datetime(2026, 12, 9, 11, tzinfo=TZ),
+        [_xp("a", "100", _T1), _xp("b", "200", _T0)],
+    )
+    with pytest.raises(StateError, match="no post \\[3\\]"):
+        verdicts.record(tmp_path, "x", rec, [1, 3], "useful", None)
+    assert not verdicts.verdicts_path(tmp_path, "x").exists()
+    with pytest.raises(StateError, match="verdict must be"):
+        verdicts.record(tmp_path, "x", rec, [1], "meh", None)
+    verdicts.record(tmp_path, "x", rec, [1], "not_useful", "first look")
+    verdicts.record(tmp_path, "x", rec, [1], "useful", "changed my mind")
+    got = verdicts.load(tmp_path, "x")
+    assert got["100"]["verdict"] == "useful" and got["100"]["note"] == "changed my mind"
+
+
+def test_measure_counts_useful_over_judged_per_signal(tmp_path, rules_cfg):
+    rec = _session_rec(
+        tmp_path,
+        rules_cfg,
+        datetime(2026, 12, 9, 11, tzinfo=TZ),
+        [_xp("a", "100", _T1), _xp("b", "200", _T0), _xp("c", "300", _T1)],
+    )
+    verdicts.record(tmp_path, "x", rec, [1], "useful", None)
+    verdicts.record(tmp_path, "x", rec, [2, 3], "not_useful", None)
+    with verdicts.verdicts_path(tmp_path, "x").open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"post_id": "gone", "verdict": "useful"}) + "\n")
+    m = verdicts.measure(review.records(tmp_path, "x"), verdicts.load(tmp_path, "x"))
+    assert m["judged"] == 3 and m["unmatched"] == ["gone"]
+    assert m["by_signal"]["tier"] == {
+        "0": {"useful": 0, "judged": 1},
+        "1": {"useful": 1, "judged": 2},
+    }
+    assert any("tier" in line for line in verdicts.report_lines(m))
+
+
+def test_the_review_page_lists_every_post_with_its_verdict(tmp_path, rules_cfg):
+    cfg = _review_cfg(tmp_path)
+    rec = _session_rec(
+        tmp_path,
+        rules_cfg,
+        datetime(2026, 12, 9, 11, tzinfo=TZ),
+        [_xp("a", "100", _T1), _xp("brand", "200", _T1, promoted=True)],
+    )
+    verdicts.record(tmp_path, "x", rec, [1], "useful", None)
+    rv = review.build(cfg, cfg.platforms["x"], tmp_path, rec)
+    assert [(r["position"], r["verdict"]) for r in rv["all_posts"]] == [(1, "useful"), (2, None)]
+    assert rv["judged_in_session"] == 1
 
 
 def test_review_config_is_strict():

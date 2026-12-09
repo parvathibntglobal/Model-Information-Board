@@ -8,6 +8,9 @@
     python scripts/browser_feeds.py review x [--session <session.json>]   # rebuild the review page
     python scripts/browser_feeds.py hand   x        # open the latest review IN THE ACCOUNT'S Chrome
     python scripts/browser_feeds.py maker  x @handle   # rule an account a tool's/company's own
+    python scripts/browser_feeds.py judge  x useful 38 11   # your verdict, by the # on the page
+    python scripts/browser_feeds.py judge  x not_useful 25 --note "the tool's own launch"
+    python scripts/browser_feeds.py verdicts x      # which recorded signals go with useful
     python scripts/browser_feeds.py acted  x --bookmarked 2 --not-interested 5 --note "..."
         # record what a person did after the review; a count not given is not recorded
     python scripts/browser_feeds.py seed-move x "day 2" --draft <draft.txt>
@@ -29,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from collect.browser_feeds import config as feeds_config  # noqa: E402
-from collect.browser_feeds import guard, review, session  # noqa: E402
+from collect.browser_feeds import guard, review, session, verdicts  # noqa: E402
 from collect.browser_feeds.relevance import RelevanceError  # noqa: E402
 from collect.browser_feeds.reparse import reparse  # noqa: E402
 from collect.browser_feeds.seeds import SeedError, move_group  # noqa: E402
@@ -135,6 +138,20 @@ def cmd_maker(cfg, root: Path, key: str, handle: str, note: str | None) -> None:
     cmd_review(cfg, root, key, None)
 
 
+def cmd_judge(cfg, root: Path, key: str, verdict: str, positions, note, record_path) -> None:
+    _platform(cfg, key)
+    rec = _session(root, key, record_path)
+    entries = verdicts.record(root, key, rec, positions, verdict, note)
+    print(f"{key}: {len(entries)} judged {verdict} in {rec['session_id']}: {positions}")
+    path = review.write(root, rec, review.build(cfg, _platform(cfg, key), root, rec))
+    print(f"  review page updated: {path}")
+
+
+def cmd_verdicts(root: Path, key: str) -> None:
+    m = verdicts.measure(review.records(root, key), verdicts.load(root, key))
+    print(f"{key}:", *verdicts.report_lines(m), sep="\n")
+
+
 def cmd_reparse(cfg, root: Path, record_path: Path) -> None:
     r = reparse(cfg, root, record_path)
     b, rel = r["before"], r["relevance"]
@@ -180,6 +197,14 @@ def main(argv: list[str] | None = None) -> int:
     for a in review.ACTIONS:
         sp.add_argument(f"--{a.replace('_', '-')}", dest=a, type=int, default=None)
     sp.add_argument("--note")
+    sp = sub.add_parser("judge")
+    sp.add_argument("platform")
+    sp.add_argument("verdict", choices=verdicts.VERDICTS)
+    sp.add_argument("positions", nargs="+", type=int, help="the # of each post on the review page")
+    sp.add_argument("--note")
+    sp.add_argument("--session", type=Path, help="a session .json; the latest when left out")
+    sp = sub.add_parser("verdicts")
+    sp.add_argument("platform")
     sp = sub.add_parser("maker")
     sp.add_argument("platform")
     sp.add_argument("handle", help="the account a person ruled a tool's or company's own")
@@ -207,6 +232,13 @@ def main(argv: list[str] | None = None) -> int:
             cmd_review(cfg, root, args.platform, args.session)
         elif args.cmd == "hand":
             cmd_hand(cfg, root, args.platform)
+        elif args.cmd == "judge":
+            cmd_judge(
+                cfg, root, args.platform, args.verdict, args.positions, args.note, args.session
+            )
+        elif args.cmd == "verdicts":
+            _platform(cfg, args.platform)
+            cmd_verdicts(root, args.platform)
         elif args.cmd == "maker":
             cmd_maker(cfg, root, args.platform, args.handle, args.note)
         elif args.cmd == "acted":

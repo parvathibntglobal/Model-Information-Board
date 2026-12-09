@@ -30,7 +30,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from collect.browser_feeds import guard
+from collect.browser_feeds import guard, verdicts
 from collect.browser_feeds.config import Config, Platform
 from collect.browser_feeds.state import StateError, write_session_file
 
@@ -103,8 +103,10 @@ def build(cfg: Config, plat: Platform, root: Path, session: dict[str, Any]) -> d
     recs = records(root, plat.key)
     follows = followed(plat)
     tallies = tally(plat.key, recs)
+    judged = verdicts.load(root, plat.key)
 
-    def listed(tiers: tuple[str, ...]) -> list[dict[str, Any]]:
+    def listed(tiers: tuple[str, ...] | None) -> list[dict[str, Any]]:
+        """Posts of these tiers; None = every post of the session, ads included."""
         return [
             {
                 "position": p["position"],
@@ -118,12 +120,16 @@ def build(cfg: Config, plat: Platform, root: Path, session: dict[str, Any]) -> d
                 "ai_tier": p["relevance"].get("ai_tier"),
                 "maker_check": p["relevance"].get("maker_check"),
                 "detail": p["relevance"].get("detail"),
+                "verdict": (judged.get(p["post_id"]) or {}).get("verdict"),
             }
             for p in session["posts"]
-            if p.get("promoted") is not True
-            and (
-                p.get("relevance", {}).get("tier") in tiers
-                or (tiers == ("exempt",) and p.get("relevance", {}).get("maker_check"))
+            if tiers is None
+            or (
+                p.get("promoted") is not True
+                and (
+                    p.get("relevance", {}).get("tier") in tiers
+                    or (tiers == ("exempt",) and p.get("relevance", {}).get("maker_check"))
+                )
             )
         ]
 
@@ -181,6 +187,8 @@ def build(cfg: Config, plat: Platform, root: Path, session: dict[str, Any]) -> d
         "not_interested": listed(rv.not_interested_tiers),
         "maker": listed(("maker",)),
         "maker_exempt": listed(("exempt",)),
+        "all_posts": listed(None),
+        "judged_in_session": sum(1 for p in session["posts"] if p["post_id"] in judged),
         "follow": [row(t) for t in follow],
         "unfollow": [row(t) for t in unfollow],
         "followed_too_few_posts": [row(t) for t in too_few],
@@ -242,12 +250,13 @@ def _posts_table(rows: list[dict[str, Any]], empty: str) -> str:
         f'<tr><td class="n">{r["position"]}</td><td>{_link(r["url"], "open post")}</td>'
         f"<td>{_e(r['account'])}</td><td>{_e(r['tier'])}</td><td>{_e(r['content_type'])}</td>"
         f"<td>{_e(', '.join(r['domains']))}</td>{_detail_cells(r['detail'])}"
-        f"<td>{'not marked either way' if r['ad_unknown'] else ''}</td></tr>"
+        f"<td>{'not marked either way' if r['ad_unknown'] else ''}</td>"
+        f"<td>{_e(r['verdict'])}</td></tr>"
         for r in rows
     )
     return (
         "<table><tr><th>#</th><th>post</th><th>account</th><th>tier</th><th>type</th>"
-        f"<th>sector</th>{_DETAIL_HEAD}<th>ad?</th></tr>{body}</table>"
+        f"<th>sector</th>{_DETAIL_HEAD}<th>ad?</th><th>your verdict</th></tr>{body}</table>"
     )
 
 
@@ -354,6 +363,16 @@ in the feed at all. An account that has not appeared is not judged.</p>
 
 <h2>Followed, too few posts to judge (under {r["unfollow_min_posts"]})</h2>
 {_accounts_table(rv["followed_too_few_posts"], "None.")}
+
+<h2>Every post in this session: judge any of them</h2>
+<p class="note">Is it fresh, really detailed and not AI junk - something an article could be
+built from? Judge by the post's number, in PowerShell:
+<code>judge {_e(rv["platform"])} useful 38 11</code> or
+<code>judge {_e(rv["platform"])} not_useful 25</code> (add <code>--note "why"</code> if it
+helps). Not useful covers junk and good posts we have no use for.
+Judged so far in this session: {rv["judged_in_session"]} of {len(rv["all_posts"])}.
+<code>verdicts {_e(rv["platform"])}</code> then counts which recorded signals go with useful.</p>
+{_posts_table(rv["all_posts"], "No posts.")}
 </body></html>
 """
 
