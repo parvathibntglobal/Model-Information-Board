@@ -32,6 +32,9 @@ VERDICTS = ("useful", "not_useful")
 #: Takes a post's verdict back: appended like a verdict, so the file keeps the
 #: history, and `load` then reads the post as not judged.
 CLEAR = "clear"
+#: Where a person gave the verdict: the `judge` command, or a button on the
+#: review page that `hand` serves (judge_page.py).
+VIA = ("command", "page")
 
 
 def verdicts_path(root: Path, platform: str) -> Path:
@@ -45,9 +48,14 @@ def record(
     positions: list[int],
     verdict: str,
     note: str | None,
+    *,
+    via: str,
 ) -> list[dict[str, Any]]:
     """Append one verdict per position of `session`. Refuses the whole call if
-    any position is not in the session, so a typo writes nothing."""
+    any position is not in the session, so a typo writes nothing. `via` says
+    where the person gave it: "command" (judge) or "page" (a button)."""
+    if via not in VIA:
+        raise StateError(f"via must be one of {VIA}, got {via!r}")
     if verdict not in (*VERDICTS, CLEAR):
         raise StateError(f"verdict must be one of {(*VERDICTS, CLEAR)}, got {verdict!r}")
     if not positions:
@@ -67,6 +75,7 @@ def record(
             "post_id": by_pos[n]["post_id"],
             "verdict": verdict,
             "note": note,
+            "via": via,
         }
         for n in positions
     ]

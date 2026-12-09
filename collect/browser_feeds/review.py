@@ -30,7 +30,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from collect.browser_feeds import guard, verdicts
+from collect.browser_feeds import guard, sample, verdicts
 from collect.browser_feeds.config import Config, Platform
 from collect.browser_feeds.state import StateError, write_session_file
 
@@ -153,6 +153,11 @@ def build(cfg: Config, plat: Platform, root: Path, session: dict[str, Any]) -> d
     too_few = sorted(
         (t for t in seen_followed if t.posts < rv.unfollow_min_posts), key=lambda t: t.account
     )
+    smp = sample.ensure(root, session, rv.sample)
+    drawn = {d["position"]: d for d in smp["drawn"]}
+    every = listed(None)
+    for row_ in every:
+        row_["in_sample"] = row_["position"] in drawn
 
     def row(t: AccountTally) -> dict[str, Any]:
         return {
@@ -188,7 +193,12 @@ def build(cfg: Config, plat: Platform, root: Path, session: dict[str, Any]) -> d
         "not_interested": listed(rv.not_interested_tiers),
         "maker": listed(("maker",)),
         "maker_exempt": listed(("exempt",)),
-        "all_posts": listed(None),
+        "all_posts": every,
+        "sample": [
+            dict(r, drawn_tier=drawn[r["position"]]["tier"]) for r in every if r["in_sample"]
+        ],
+        "sample_rule": smp["rule"],
+        "sample_population": smp["population"],
         "judged_in_session": sum(1 for p in session["posts"] if p["post_id"] in judged),
         "follow": [row(t) for t in follow],
         "unfollow": [row(t) for t in unfollow],
@@ -206,6 +216,7 @@ p.note{color:#57606a;margin:4px 0 10px}table{border-collapse:collapse;width:100%
 td,th{border-bottom:1px solid #d0d7de;padding:5px 8px;text-align:left;vertical-align:top}
 th{font-weight:600;color:#57606a}td.n{text-align:right;font-variant-numeric:tabular-nums}
 .none{color:#57606a;font-style:italic}
+td.j{white-space:nowrap}td.j button{margin-right:4px}td.j input{width:9em}
 """
 
 
@@ -257,7 +268,16 @@ def _detail_cells(d: dict | None) -> str:
 _DETAIL_HEAD = "<th>format</th><th>words</th><th>figures</th><th>age</th><th>signals</th>"
 
 
-def _posts_table(rows: list[dict[str, Any]], empty: str) -> str:
+def _judge_cell(position: int) -> str:
+    """Buttons for one post; shown only on the page `hand` serves (judge_page.py)."""
+    b = "".join(
+        f'<button type="button" data-p="{position}" data-v="{v}">{label}</button>'
+        for v, label in (("useful", "useful"), ("not_useful", "not useful"), ("clear", "clear"))
+    )
+    return f'<td class="j">{b}<input class="note" data-p="{position}" placeholder="note"></td>'
+
+
+def _posts_table(rows: list[dict[str, Any]], empty: str, buttons: bool = False) -> str:
     if not rows:
         return f'<p class="none">{_e(empty)}</p>'
     body = "".join(
@@ -265,13 +285,33 @@ def _posts_table(rows: list[dict[str, Any]], empty: str) -> str:
         f"<td>{_e(r['account'])}</td><td>{_e(r['tier'])}</td><td>{_e(r['content_type'])}</td>"
         f"<td>{_e(', '.join(r['domains']))}</td>{_detail_cells(r['detail'])}"
         f"<td>{'not marked either way' if r['ad_unknown'] else ''}</td>"
-        f"<td>{_e(r['verdict'])}</td></tr>"
+        f'<td class="v" data-p="{r["position"]}">{_e(r["verdict"])}</td>'
+        f"{_judge_cell(r['position']) if buttons else ''}</tr>"
         for r in rows
     )
     return (
         "<table><tr><th>#</th><th>post</th><th>account</th><th>tier</th><th>type</th>"
-        f"<th>sector</th>{_DETAIL_HEAD}<th>ad?</th><th>your verdict</th></tr>{body}</table>"
+        f"<th>sector</th>{_DETAIL_HEAD}<th>ad?</th><th>your verdict</th>"
+        f"{'<th>judge</th>' if buttons else ''}</tr>{body}</table>"
     )
+
+
+# Posts a verdict to the server that served the page; the token is in the
+# page's own path, so `verdict` (relative) reaches /<token>/verdict only.
+_JUDGE_JS = """
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('button[data-v]');
+  if (!b) return;
+  const p = b.dataset.p, note = document.querySelector('input.note[data-p="' + p + '"]');
+  const r = await fetch('verdict', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({position: Number(p), verdict: b.dataset.v,
+                          note: note && note.value ? note.value : null})});
+  const out = await r.json();
+  document.querySelectorAll('td.v[data-p="' + p + '"]').forEach(td => {
+    td.textContent = r.ok ? (out.verdict || '') : 'refused: ' + out.error;
+  });
+});
+"""
 
 
 def _exempt_table(rows: list[dict[str, Any]]) -> str:
@@ -322,9 +362,32 @@ def _accounts_table(rows: list[dict[str, Any]], empty: str) -> str:
     )
 
 
-def render(rv: dict[str, Any]) -> str:
+def _sample_note(rv: dict[str, Any], served: bool) -> str:
+    rule, pop = rv["sample_rule"], rv["sample_population"]
+    judged = sum(1 for r in rv["sample"] if r["verdict"])
+    tiers = ", ".join(f"tier {t}: {n}" for t, n in pop.items()) or "none"
+    how = (
+        "Click a verdict beside each post; it is saved at once. Add a note first if it helps."
+        if served
+        else f"To judge with buttons, open this page with <code>hand {_e(rv['platform'])}</code>."
+    )
+    return (
+        f"Drawn by chance, so these posts measure the tiers fairly: judge these first. "
+        f"{len(rv['sample'])} posts, at least {rule['min_per_tier']} from each tier the session "
+        f"has, the rest at random. Posts in each tier this session: {_e(tiers)}. "
+        f"Judged so far: {judged} of {len(rv['sample'])}. {how} "
+        "Useful = fresh, really detailed, not AI junk: something an article could be built "
+        "from. Not useful covers junk and good posts we have no use for."
+    )
+
+
+def render(rv: dict[str, Any], judge_token: str | None = None) -> str:
+    """The page. With `judge_token` (only judge_page.py passes one) it carries
+    verdict buttons that post to the local server; the file on disk has none."""
     rel, b, r = rv["relevance"], rv["basis"], rv["rules"]
     tiers = ", ".join(f"{k}: {v}" for k, v in rel["tiers"].items())
+    served = judge_token is not None
+    script = f"<script>{_JUDGE_JS}</script>" if served else ""
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Review {_e(rv["session_id"])}</title><style>{_CSS}</style></head><body>
@@ -339,6 +402,10 @@ Show more this session: {_e(_expanded_line(rv))}.</p>
 <p class="note">Everything here is done BY HAND, in this window, by you. The tool likes,
 bookmarks, follows and marks nothing. When you are done, close the window and record what you
 did with <code>acted</code>.</p>
+
+<h2>Judge this random sample ({len(rv["sample"])} posts)</h2>
+<p class="note">{_sample_note(rv, served)}</p>
+{_posts_table(rv["sample"], "No post this session could be drawn.", served)}
 
 <h2>Bookmark or like (tier {_e(", ".join(r["bookmark_tiers"]))}, this session)</h2>
 <p class="note">Only if the post is something you would want more of.</p>
@@ -380,15 +447,18 @@ in the feed at all. An account that has not appeared is not judged.</p>
 <h2>Followed, too few posts to judge (under {r["unfollow_min_posts"]})</h2>
 {_accounts_table(rv["followed_too_few_posts"], "None.")}
 
-<h2>Every post in this session: judge any of them</h2>
-<p class="note">Is it fresh, really detailed and not AI junk - something an article could be
-built from? Judge by the post's number, in PowerShell:
-<code>judge {_e(rv["platform"])} useful 38 11</code> or
-<code>judge {_e(rv["platform"])} not_useful 25</code> (add <code>--note "why"</code> if it
-helps). Not useful covers junk and good posts we have no use for.
+<h2>Every post in this session: judge any you would use</h2>
+<p class="note">Beyond the sample, judge a post you would build an article from, or one you
+want to rule out. These are kept, and counted apart from the sample. {
+        "Click a verdict beside the post."
+        if served
+        else "Judge with the buttons on the page <code>hand</code> opens, or by the post's # in "
+        "PowerShell: <code>judge " + _e(rv["platform"]) + " useful &lt;#&gt;</code>."
+    }
 Judged so far in this session: {rv["judged_in_session"]} of {len(rv["all_posts"])}.
 <code>verdicts {_e(rv["platform"])}</code> then counts which recorded signals go with useful.</p>
-{_posts_table(rv["all_posts"], "No posts.")}
+{_posts_table(rv["all_posts"], "No posts.", served)}
+{script}
 </body></html>
 """
 

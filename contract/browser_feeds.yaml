@@ -104,6 +104,23 @@ review:
   # gap above cannot make an account look irrelevant.
   unfollow_min_posts: 5
   unfollow_max_relevant_posts: 0
+  # A person cannot judge every post once sessions run unattended (anooj
+  # 2026-12-09: 40 a session is possible, 200 over three is not). So each
+  # session draws a RANDOM sample for a person to judge on the review page
+  # (collect/browser_feeds/sample.py). It is what measures the tiers: chosen
+  # by chance, not by the tiers it checks, so "useful in n of m drawn" says
+  # something about every post of that tier (rule 7: the tier's count beside
+  # it). Each tier present gets at least min_per_tier posts (all of them when
+  # it has fewer), so a rare Tier 1 is not missed; the rest are drawn from
+  # what is left. Per-tier counts are exact; an all-tier rate would need the
+  # tiers weighted and is not computed. The draw is seeded by the session id
+  # and written once beside the session, so it never changes after.
+  # Verdicts on posts outside the sample are still kept (a person's pick for
+  # an article) and are counted apart from it.
+  sample:
+    size: 15
+    min_per_tier: 2
+    tiers: ["1", "2", "3", "0", "maker", "filtered"]
 
 retention:
   # A post's words are kept this long, as in the Industry AI lane; then the

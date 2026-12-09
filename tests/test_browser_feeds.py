@@ -11,6 +11,9 @@ import gzip
 import hashlib
 import json
 import tempfile
+import urllib.error
+import urllib.request
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -18,7 +21,8 @@ import pytest
 import yaml
 
 from collect.browser_feeds import config as feeds_config
-from collect.browser_feeds import guard, relevance, review, verdicts
+from collect.browser_feeds import guard, judge_page, relevance, review, verdicts
+from collect.browser_feeds import sample as sample_mod
 from collect.browser_feeds.parse import PARSER_VERSION, Feed, parse_reddit, parse_x
 from collect.browser_feeds.reparse import reparse
 from collect.browser_feeds.seeds import SeedError, move_group
@@ -765,15 +769,15 @@ def test_a_verdict_is_recorded_by_position_and_a_typo_writes_nothing(tmp_path, r
         [_xp("a", "100", _T1), _xp("b", "200", _T0)],
     )
     with pytest.raises(StateError, match="no post \\[3\\]"):
-        verdicts.record(tmp_path, "x", rec, [1, 3], "useful", None)
+        verdicts.record(tmp_path, "x", rec, [1, 3], "useful", None, via="command")
     assert not verdicts.verdicts_path(tmp_path, "x").exists()
     with pytest.raises(StateError, match="verdict must be"):
-        verdicts.record(tmp_path, "x", rec, [1], "meh", None)
-    verdicts.record(tmp_path, "x", rec, [1], "not_useful", "first look")
-    verdicts.record(tmp_path, "x", rec, [1], "useful", "changed my mind")
+        verdicts.record(tmp_path, "x", rec, [1], "meh", None, via="command")
+    verdicts.record(tmp_path, "x", rec, [1], "not_useful", "first look", via="command")
+    verdicts.record(tmp_path, "x", rec, [1], "useful", "changed my mind", via="command")
     got = verdicts.load(tmp_path, "x")
     assert got["100"]["verdict"] == "useful" and got["100"]["note"] == "changed my mind"
-    verdicts.record(tmp_path, "x", rec, [1], "clear", "not mine")
+    verdicts.record(tmp_path, "x", rec, [1], "clear", "not mine", via="command")
     assert verdicts.load(tmp_path, "x") == {}  # taken back: not judged, history kept
     assert len(verdicts.verdicts_path(tmp_path, "x").read_text(encoding="utf-8").splitlines()) == 3
 
@@ -785,8 +789,8 @@ def test_measure_counts_useful_over_judged_per_signal(tmp_path, rules_cfg):
         datetime(2026, 12, 9, 11, tzinfo=TZ),
         [_xp("a", "100", _T1), _xp("b", "200", _T0), _xp("c", "300", _T1)],
     )
-    verdicts.record(tmp_path, "x", rec, [1], "useful", None)
-    verdicts.record(tmp_path, "x", rec, [2, 3], "not_useful", None)
+    verdicts.record(tmp_path, "x", rec, [1], "useful", None, via="command")
+    verdicts.record(tmp_path, "x", rec, [2, 3], "not_useful", None, via="command")
     with verdicts.verdicts_path(tmp_path, "x").open("a", encoding="utf-8") as f:
         f.write(json.dumps({"post_id": "gone", "verdict": "useful"}) + "\n")
     m = verdicts.measure(review.records(tmp_path, "x"), verdicts.load(tmp_path, "x"))
@@ -806,7 +810,7 @@ def test_the_review_page_lists_every_post_with_its_verdict(tmp_path, rules_cfg):
         datetime(2026, 12, 9, 11, tzinfo=TZ),
         [_xp("a", "100", _T1), _xp("brand", "200", _T1, promoted=True)],
     )
-    verdicts.record(tmp_path, "x", rec, [1], "useful", None)
+    verdicts.record(tmp_path, "x", rec, [1], "useful", None, via="command")
     rv = review.build(cfg, cfg.platforms["x"], tmp_path, rec)
     assert [(r["position"], r["verdict"]) for r in rv["all_posts"]] == [(1, "useful"), (2, None)]
     assert rv["judged_in_session"] == 1
@@ -903,3 +907,122 @@ def test_seed_move_group_name_is_not_a_loose_prefix(tmp_path):
     draft, seed = _seed_files(tmp_path)
     with pytest.raises(SeedError, match="no group"):
         move_group(draft, seed, "day")
+
+
+# ── the random sample and the verdict buttons ────────────────────────────
+
+
+def _tiered(tiers: str) -> list[dict]:
+    """Posts with only a position, an id and a tier: '1103' = tiers 1, 1, 0, 3."""
+    return [
+        {"position": i, "post_id": f"p{i}", "relevance": {"tier": t}}
+        for i, t in enumerate(tiers, 1)
+    ]
+
+
+def test_the_sample_takes_each_tier_floor_then_draws_the_rest():
+    rule = feeds_config.Sample(size=6, min_per_tier=2, tiers=("1", "2", "3", "0"))
+    posts = _tiered("1" + "3" * 20 + "0" * 10)
+    posts.append({"position": 99, "post_id": "ad", "relevance": {"tier": "3"}, "promoted": True})
+    got = sample_mod.draw(posts, rule, "x-20261209T110945")
+    assert len(got) == 6 and "ad" not in {d["post_id"] for d in got}
+    by = Counter(d["tier"] for d in got)
+    assert by["1"] == 1  # the only Tier 1 post is always drawn
+    assert by["3"] >= 2 and by["0"] >= 2
+    assert got == sample_mod.draw(posts, rule, "x-20261209T110945")  # same seed, same draw
+    assert got != sample_mod.draw(posts, rule, "x-20261210T090000")
+
+
+def test_a_small_session_is_drawn_whole():
+    rule = feeds_config.Sample(size=15, min_per_tier=2, tiers=("1", "0"))
+    assert [d["position"] for d in sample_mod.draw(_tiered("10302"), rule, "s")] == [1, 2, 4]
+
+
+def test_the_sample_is_written_once_and_measured_per_tier(tmp_path, rules_cfg):
+    rec = _session_rec(
+        tmp_path,
+        rules_cfg,
+        datetime(2026, 12, 9, 11, tzinfo=TZ),
+        [_xp("a", "100", _T1), _xp("b", "200", _T0), _xp("c", "300", _T0)],
+    )
+    rule = feeds_config.Sample(size=2, min_per_tier=1, tiers=("1", "0"))
+    first = sample_mod.ensure(tmp_path, rec, rule)
+    assert first["population"] == {"1": 1, "0": 2} and len(first["drawn"]) == 2
+    wider = feeds_config.Sample(size=3, min_per_tier=1, tiers=("1", "0"))
+    assert sample_mod.ensure(tmp_path, rec, wider) == first  # a later rule never redraws
+    drawn0 = next(d for d in first["drawn"] if d["tier"] == "0")
+    verdicts.record(tmp_path, "x", rec, [1], "useful", None, via="page")
+    verdicts.record(tmp_path, "x", rec, [drawn0["position"]], "not_useful", None, via="page")
+    m = sample_mod.measure(sample_mod.samples(tmp_path, "x"), verdicts.load(tmp_path, "x"))
+    assert m["by_tier"] == {
+        "1": {"in_tier": 1, "drawn": 1, "judged": 1, "useful": 1},
+        "0": {"in_tier": 2, "drawn": 1, "judged": 1, "useful": 0},
+    }
+    assert "do not add up" in " ".join(sample_mod.report_lines(m))
+
+
+def test_sample_config_is_strict():
+    raw = _raw()
+    raw["review"]["sample"] = {"size": 3, "min_per_tier": 2, "tiers": ["1", "0"]}
+    with pytest.raises(feeds_config.ConfigError, match="more than size"):
+        feeds_config.parse(raw)
+    raw["review"]["sample"] = {"size": 15, "min_per_tier": 2, "tiers": ["1", "ad"]}
+    with pytest.raises(feeds_config.ConfigError, match="review.sample.tiers"):
+        feeds_config.parse(raw)
+    del raw["review"]["sample"]
+    with pytest.raises(feeds_config.ConfigError, match="review.sample: missing"):
+        feeds_config.parse(raw)
+
+
+def test_a_verdict_needs_to_say_where_it_was_given(tmp_path, rules_cfg):
+    rec = _session_rec(
+        tmp_path, rules_cfg, datetime(2026, 12, 9, 11, tzinfo=TZ), [_xp("a", "100", _T1)]
+    )
+    with pytest.raises(StateError, match="via must be"):
+        verdicts.record(tmp_path, "x", rec, [1], "useful", None, via="model")
+
+
+def _post_json(url, body, headers):
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST")
+    for k, v in headers.items():
+        req.add_header(k, v)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+
+def test_the_judge_page_takes_a_verdict_only_from_itself(tmp_path, rules_cfg):
+    cfg = _review_cfg(tmp_path)
+    rec = _session_rec(
+        tmp_path,
+        rules_cfg,
+        datetime(2026, 12, 9, 11, tzinfo=TZ),
+        [_xp("a", "100", _T1), _xp("b", "200", _T0)],
+    )
+    static = review.render(review.build(cfg, cfg.platforms["x"], tmp_path, rec))
+    assert "data-v=" not in static and "<script>" not in static
+    with judge_page.serve(cfg, cfg.platforms["x"], tmp_path, rec) as url:
+        origin = "/".join(url.split("/", 3)[:3])
+        with urllib.request.urlopen(url, timeout=5) as r:
+            page = r.read().decode()
+        assert 'data-v="useful"' in page and "Judge this random sample" in page
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(origin + "/wrong-token/", timeout=5)
+        assert e.value.code == 404
+        ok_headers = {"Content-Type": "application/json", "Origin": origin}
+        body = {"position": 1, "verdict": "useful", "note": " detailed "}
+        assert _post_json(url + "verdict", body, {"Content-Type": "application/json"})[0] == 403
+        evil = {**ok_headers, "Origin": "https://example.com"}
+        assert _post_json(url + "verdict", body, evil)[0] == 403
+        rebound = {**ok_headers, "Host": "attacker.example:80"}
+        assert _post_json(url + "verdict", body, rebound)[0] == 404
+        assert _post_json(url + "verdict", {**body, "position": 9}, ok_headers)[0] == 400
+        assert verdicts.load(tmp_path, "x") == {}
+        assert _post_json(url + "verdict", body, ok_headers) == (
+            200,
+            {"position": 1, "verdict": "useful"},
+        )
+    got = verdicts.load(tmp_path, "x")["100"]
+    assert got["via"] == "page" and got["note"] == "detailed"

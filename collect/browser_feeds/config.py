@@ -111,6 +111,20 @@ class Config:
 REVIEW_TIERS = ("1", "2", "3", "0")
 
 
+#: The tiers a verdict sample may draw from: every label a person can judge.
+#: Ads and unlabelled posts are not the feed's choice of content, so never drawn.
+SAMPLE_TIERS = ("1", "2", "3", "0", "maker", "filtered")
+
+
+@dataclass(frozen=True)
+class Sample:
+    """A random draw of a session's posts for a person to judge (sample.py)."""
+
+    size: int
+    min_per_tier: int
+    tiers: tuple[str, ...]
+
+
 @dataclass(frozen=True)
 class Review:
     bookmark_tiers: tuple[str, ...]
@@ -118,6 +132,7 @@ class Review:
     follow_min_tier1_posts: int
     unfollow_min_posts: int
     unfollow_max_relevant_posts: int
+    sample: Sample
 
 
 def load(path: Path | None = None) -> Config:
@@ -376,10 +391,41 @@ def _review(rv: dict | None, problems: list[str], need) -> Review | None:
         if v is not None and v < floor:
             problems.append(f"{w}{key}: must be at least {floor}, got {v}")
         ints[key] = v
-    if None in tiers.values() or None in ints.values():
+    sample = _sample(need(rv, "sample", dict, w), problems, need)
+    if None in tiers.values() or None in ints.values() or sample is None:
         return None
     return Review(
         bookmark_tiers=tuple(tiers["bookmark_tiers"]),
         not_interested_tiers=tuple(tiers["not_interested_tiers"]),
+        sample=sample,
         **ints,
     )
+
+
+def _sample(s: dict | None, problems: list[str], need) -> Sample | None:
+    if s is None:
+        return None
+    w = "review.sample."
+    size = need(s, "size", int, w)
+    floor = need(s, "min_per_tier", int, w)
+    tiers = need(s, "tiers", list, w)
+    if size is not None and size < 1:
+        problems.append(f"{w}size: must be at least 1, got {size}")
+    if floor is not None and floor < 0:
+        problems.append(f"{w}min_per_tier: must be at least 0, got {floor}")
+    if tiers is not None and (
+        not tiers or len(set(tiers)) != len(tiers) or not all(t in SAMPLE_TIERS for t in tiers)
+    ):
+        problems.append(
+            f"{w}tiers: must be a non-empty list of distinct quoted tiers from "
+            f"{list(SAMPLE_TIERS)}, got {tiers!r}"
+        )
+        tiers = None
+    if None in (size, floor, tiers):
+        return None
+    if floor * len(tiers) > size:
+        problems.append(
+            f"{w}min_per_tier x tiers ({floor} x {len(tiers)}) is more than size {size}"
+        )
+        return None
+    return Sample(size=size, min_per_tier=floor, tiers=tuple(tiers))

@@ -6,7 +6,8 @@
     python scripts/browser_feeds.py resume x --note "checked the account, no warning"
     python scripts/browser_feeds.py reparse <session.json>   # re-read posts and re-label relevance
     python scripts/browser_feeds.py review x [--session <session.json>]   # rebuild the review page
-    python scripts/browser_feeds.py hand   x        # open the latest review IN THE ACCOUNT'S Chrome
+    python scripts/browser_feeds.py hand   x        # the latest review, with verdict buttons,
+        # IN THE ACCOUNT'S Chrome; judge the random sample there
     python scripts/browser_feeds.py maker  x @handle   # rule an account a tool's/company's own
     python scripts/browser_feeds.py judge  x useful <#> [<#> ...]   # YOUR verdict, # on the page
     python scripts/browser_feeds.py judge  x not_useful <#> [<#> ...] [--note "<why>"]
@@ -33,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from collect.browser_feeds import config as feeds_config  # noqa: E402
-from collect.browser_feeds import guard, review, session, verdicts  # noqa: E402
+from collect.browser_feeds import guard, judge_page, review, sample, session, verdicts  # noqa: E402
 from collect.browser_feeds.relevance import RelevanceError  # noqa: E402
 from collect.browser_feeds.reparse import reparse  # noqa: E402
 from collect.browser_feeds.seeds import SeedError, move_group  # noqa: E402
@@ -109,9 +110,17 @@ def cmd_review(cfg, root: Path, key: str, record_path: Path | None) -> Path:
 
 def cmd_hand(cfg, root: Path, key: str) -> None:
     # Rebuilt first, so the follow lists reflect the seed list as it is now.
-    path = cmd_review(cfg, root, key, None)
-    session.login(cfg, _platform(cfg, key), root, url=path.as_uri())
-    print(f'record what you did: browser_feeds.py acted {key} --bookmarked N ... --note "..."')
+    cmd_review(cfg, root, key, None)
+    plat = _platform(cfg, key)
+    rec = review.latest_session(root, key)
+    # Served on this machine while the window is open, so the verdict buttons work.
+    with judge_page.serve(cfg, plat, root, rec) as url:
+        session.login(cfg, plat, root, url=url)
+    print(
+        *sample.report_lines(sample.measure(sample.samples(root, key), verdicts.load(root, key))),
+        sep="\n",
+    )
+    print(f'record what you did: browser_feeds.py acted {key} --bookmarked <n> ... --note "<what>"')
 
 
 def cmd_acted(root: Path, key: str, args) -> None:
@@ -142,15 +151,20 @@ def cmd_maker(cfg, root: Path, key: str, handle: str, note: str | None) -> None:
 def cmd_judge(cfg, root: Path, key: str, verdict: str, positions, note, record_path) -> None:
     _platform(cfg, key)
     rec = _session(root, key, record_path)
-    entries = verdicts.record(root, key, rec, positions, verdict, note)
+    entries = verdicts.record(root, key, rec, positions, verdict, note, via="command")
     print(f"{key}: {len(entries)} judged {verdict} in {rec['session_id']}: {positions}")
     path = review.write(root, rec, review.build(cfg, _platform(cfg, key), root, rec))
     print(f"  review page updated: {path}")
 
 
 def cmd_verdicts(root: Path, key: str) -> None:
-    m = verdicts.measure(review.records(root, key), verdicts.load(root, key))
-    print(f"{key}:", *verdicts.report_lines(m), sep="\n")
+    judged = verdicts.load(root, key)
+    print(
+        f"{key}:", *sample.report_lines(sample.measure(sample.samples(root, key), judged)), sep="\n"
+    )
+    m = verdicts.measure(review.records(root, key), judged)
+    print("every verdict, sampled or picked by a person (not a fair measure of the tiers):")
+    print(*verdicts.report_lines(m), sep="\n")
 
 
 def cmd_reparse(cfg, root: Path, record_path: Path) -> None:
