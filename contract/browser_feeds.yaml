@@ -223,8 +223,12 @@ platforms:
 
   reddit:
     enabled: true
+    # The Reddit trial account's username, as u/name: a separate account made
+    # for this trial, never a person's own.
     account_label: ""
-    seed_list: ""
+    # Subreddits joined, as r/name. Grown by hand a group at a time from
+    # seed-reddit-draft.txt (the Industry AI lane's checked subreddits).
+    seed_list: "C:/Users/anooj/.mib-feeds/seed-reddit.txt"
     maker_list: ""
     feed_url: https://www.reddit.com/
     login_url: https://www.reddit.com/login/
