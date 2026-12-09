@@ -8,9 +8,28 @@ guard refuses does not open the browser.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from collect.browser_feeds.config import Config, Platform
 from collect.browser_feeds.state import PlatformState
+
+
+def seed_accounts(plat: Platform) -> list[str] | None:
+    """The accounts the seed list names, or None when the file is missing or empty.
+
+    Read at every session and stored in its record: the list grows while the
+    account is set up, and the feed it produced is "what X showed an account
+    following THESE", as of that session (rule 7).
+    """
+    p = Path(plat.seed_list)
+    if not plat.seed_list or not p.is_file():
+        return None
+    names = []
+    for line in p.read_text(encoding="utf-8-sig").splitlines():
+        s = line.split("#", 1)[0].strip()
+        if s:
+            names.append(s)
+    return names or None
 
 
 def refusals(cfg: Config, plat: Platform, st: PlatformState, now: datetime) -> list[str]:
@@ -28,6 +47,11 @@ def refusals(cfg: Config, plat: Platform, st: PlatformState, now: datetime) -> l
         out.append(
             f"platforms.{plat.key}.seed_list is empty: say what the account was set up to follow "
             "(rule 7)"
+        )
+    elif seed_accounts(plat) is None:
+        out.append(
+            f"seed list {plat.seed_list} is missing or names no account: one followed account "
+            "per line, # for comments"
         )
     if st.paused is not None:
         recent = st.stops_since(now - timedelta(days=cfg.halt_window_days))

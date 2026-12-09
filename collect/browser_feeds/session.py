@@ -193,6 +193,7 @@ def run(
         "platform": plat.key,
         "account_label": plat.account_label,
         "seed_list": plat.seed_list,
+        "seed_accounts": guard.seed_accounts(plat),
         "feed_url": plat.feed_url,
         "started_at": now.isoformat(),
         "parser_version": PARSER_VERSION,

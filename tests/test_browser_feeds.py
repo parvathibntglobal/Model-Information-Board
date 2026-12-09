@@ -7,7 +7,9 @@ on small hand-written pages shaped like the real ones (no real posts).
 from __future__ import annotations
 
 import copy
+import tempfile
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 import yaml
@@ -24,12 +26,29 @@ def _raw() -> dict:
     return yaml.safe_load(feeds_config.CONFIG_PATH.read_text(encoding="utf-8"))
 
 
+_SEED = Path(tempfile.mkdtemp()) / "seed-x.txt"
+_SEED.write_text("# follows\n@alpha\n@beta  # a comment\n\n", encoding="utf-8")
+
+
 def _cfg(**platform_overrides):
     raw = _raw()
     raw["platforms"]["x"].update(
-        {"account_label": "trial-x-1", "seed_list": "docs/seed.md", **platform_overrides}
+        {"account_label": "trial-x-1", "seed_list": str(_SEED), **platform_overrides}
     )
     return feeds_config.parse(raw)
+
+
+def test_seed_accounts_are_read_without_comments_or_blanks():
+    assert guard.seed_accounts(_cfg().platforms["x"]) == ["@alpha", "@beta"]
+
+
+def test_a_missing_or_empty_seed_file_refuses(tmp_path):
+    empty = tmp_path / "empty.txt"
+    empty.write_text("# nothing followed yet\n", encoding="utf-8")
+    for path in (tmp_path / "absent.txt", empty):
+        cfg = _cfg(seed_list=str(path))
+        out = guard.refusals(cfg, cfg.platforms["x"], PlatformState(), _at(10))
+        assert any("missing or names no account" in r for r in out)
 
 
 # ── config ───────────────────────────────────────────────────────────────
