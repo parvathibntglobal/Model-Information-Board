@@ -201,6 +201,8 @@ def test_challenge_detection_by_url_and_text():
 
 
 def test_data_dir_is_required_and_never_inside_a_repository(monkeypatch, tmp_path):
+    # Not the real .env: a developer's BROWSER_FEEDS_DIR there must not decide this.
+    monkeypatch.setattr("collect.config.settings", lambda: None)
     monkeypatch.delenv("BROWSER_FEEDS_DIR", raising=False)
     with pytest.raises(StateError, match="not set"):
         data_dir()
