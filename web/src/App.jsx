@@ -31,12 +31,6 @@ function CatalogMoved() {
   return <MovedTo path={rest ? `/ai-models/${rest}` : '/ai-models'} />
 }
 
-/** /reports/<anything> -> /reviews/<anything> (2026-10-21). */
-function ReportsMoved() {
-  const rest = useParams()['*'] || ''
-  return <MovedTo path={rest ? `/reviews/${rest}` : '/reviews'} />
-}
-
 function page(load) {
   return lazy(() => load().catch((err) => {
     let reloaded = false
@@ -60,10 +54,10 @@ const Login = page(() => import('./routes/Login'))
 const Board = page(() => import('./routes/Board'))
 const Blogs = page(() => import('./routes/Blogs'))
 const Glossary = page(() => import('./routes/Glossary'))
-const Tools = page(() => import('./routes/Tools'))
 const Methodology = page(() => import('./routes/Methodology'))
 const ModelPicker = page(() => import('./routes/ModelPicker'))
-const Reports = page(() => import('./routes/Reports'))
+const ReviewsMoved = page(() => import('./routes/ReviewsMoved'))
+const Assistants = page(() => import('./routes/Assistants'))
 const Catalog = page(() => import('./routes/Catalog'))
 const Evidence = page(() => import('./routes/Evidence'))
 const Discussions = page(() => import('./routes/Discussions'))
@@ -77,12 +71,21 @@ const BenchmarkCharts = page(() => import('./routes/BenchmarkCharts'))
 const ModelFinder = page(() => import('./routes/ModelFinder'))
 const Admin = page(() => import('./routes/Admin'))
 const BlogLogs = page(() => import('./routes/BlogLogs'))
+const ContentWorkspace = page(() => import('./routes/ContentWorkspace'))
 const Keywords = page(() => import('./routes/Keywords'))
 const PriceChanges = page(() => import('./routes/PriceChanges'))
+const IndustryAI = page(() => import('./routes/IndustryAI'))
+const IndustryAIDomain = page(() => import('./routes/IndustryAIDomain'))
+const AIWatch = page(() => import('./routes/AIWatch'))
 const News = page(() => import('./routes/News'))
 const NewsStory = page(() => import('./routes/NewsStory'))
 const Updates = page(() => import('./routes/Updates'))
 const AiUpdates = page(() => import('./routes/AiUpdates'))
+const NewsHub = page(() => import('./routes/NewsHub'))
+const NewsStoryGroup = page(() => import('./routes/NewsStoryGroup'))
+const NewsReport = page(() => import('./routes/NewsReport'))
+const ModelsHub = page(() => import('./routes/ModelsHub'))
+const CommunityTrends = page(() => import('./routes/CommunityTrends'))
 const KitePulse = page(() => import('./kitepulse/site-preview/KitePulseSite'))
 
 /** What a page shows while its chunk downloads: the skeleton the pages use for data. */
@@ -159,20 +162,30 @@ export default function App() {
           <Route path="/board/*" element={<Require session={session}><Board /></Require>} />
           <Route path="/blogs/*" element={<Blogs />} />
           <Route path="/glossary/*" element={<Glossary />} />
-          <Route path="/tools"       element={<Tools />} />
+          {/* 2026-11-30: the Tools page folded into the Models hub; the address
+              forwards to the hub's tools section, never a 404. */}
+          <Route path="/tools"       element={<MovedTo path="/ai-models#tools" />} />
           <Route path="/methodology" element={<Methodology />} />
           <Route path="/best-ai-model" element={<ModelPicker />} />
           <Route path="/best-ai-model/:job" element={<ModelPicker />} />
+          {/* 2026-12-01: one capability is a page too, as it was under /reviews. */}
+          <Route path="/best-ai-model/capability/:capability" element={<ModelPicker />} />
           <Route path="/alternatives/:model" element={<ModelPicker />} />
           {/* the tool was briefly "AI model finder" here; an old link still opens it */}
           <Route path="/ai-model-finder" element={<MovedTo path="/best-ai-model" />} />
-          <Route path="/reviews/*"   element={<Reports />} />
+          {/* AI MODEL REVIEWS, REMOVED 2026-12-01 (anooj): its data is on the
+              picker, each model's page and the evidence feed. Every old address,
+              and /reports before it, forwards there (routes/ReviewsMoved.jsx). */}
+          <Route path="/reviews/*"   element={<ReviewsMoved />} />
           {/* THE ADDRESSES THAT SAY WHAT PEOPLE SEARCH (2026-10-21): these pages
               were /reports, /model-picker and /model-finder; an old link still
               opens and moves to the same page. */}
-          <Route path="/reports/*"   element={<ReportsMoved />} />
+          <Route path="/reports/*"   element={<ReviewsMoved />} />
           <Route path="/model-picker" element={<MovedTo path="/best-ai-model" />} />
           <Route path="/model-finder" element={<MovedTo path="/ai-model-pricing" />} />
+          {/* 2026-11-30: /ai-models itself is the Models hub (Models, Tools and
+              Insights in one page); a type, a provider and a model stay Catalog's. */}
+          <Route path="/ai-models" element={<ModelsHub />} />
           <Route path="/ai-models/*" element={<Catalog />} />
           {/* The Models pages were /catalog until 2026-10-21; an old link moves to the same page. */}
           <Route path="/catalog/*"   element={<CatalogMoved />} />
@@ -180,12 +193,20 @@ export default function App() {
               reports behind every count, paraphrased, each with its source. */}
           <Route path="/evidence/*"  element={<Evidence />} />
           <Route path="/discussions" element={<Discussions />} />
+          {/* COMMUNITY TRENDS (2026-12-01, PROPOSED): public, counts of what the
+              AI communities we watch name; a term has its own address. */}
+          <Route path="/ai-community" element={<CommunityTrends />} />
+          <Route path="/ai-community/:key" element={<CommunityTrends />} />
           <Route path="/models"     element={<Require session={session}><Models /></Require>} />
           {/* BEFORE `/models/*`, and outside it. The comparison is entered from
               the models list. A model id contains a slash
               (`anthropic/claude-fable-5-1`), so the path names each model by
               the part after the provider instead - see the route below. */}
           <Route path="/compare"    element={<Compare />} />
+          {/* THE AI ASSISTANTS PAGE (2026-11-12, PROPOSED): public, counts only.
+              Top-level like /compare, because a canonical id contains a slash and
+              the rest of the address is that id. Quotes stay on /models/<id>. */}
+          <Route path="/ai-assistants/*" element={<Assistants />} />
           {/* THE READABLE ADDRESS (2026-10-20): /compare/grok-4.6-vs-gpt-6-sol,
               each model named by its own name, which is unique in the catalogue
               (compare/path.js). `?ids=` still opens and moves here. */}
@@ -203,13 +224,25 @@ export default function App() {
           <Route path="/benchmarks" element={<Require session={session}><Benchmarks /></Require>} />
           <Route path="/seo-keywords" element={<Require session={session}><Keywords /></Require>} />
           <Route path="/price-changes" element={<Require session={session}><PriceChanges /></Require>} />
+          <Route path="/ai-in-industries" element={<Require session={session}><IndustryAI /></Require>} />
+          <Route path="/ai-in-industries/:key" element={<Require session={session}><IndustryAIDomain /></Require>} />
+          <Route path="/ai-watch" element={<Require session={session}><AIWatch /></Require>} />
+          {/* 2026-11-24 (Parvathi): the news list is public as the "General AI news"
+              tab of AI updates; /news stays signed in, the same list plus what is
+              for the team - each source's last read and its error text. A story's
+              own page is public. */}
           <Route path="/news" element={<Require session={session}><News /></Require>} />
-          <Route path="/news/:id" element={<Require session={session}><NewsStory /></Require>} />
+          <Route path="/news/:id" element={<NewsStory />} />
           <Route path="/updates" element={<Require session={session}><Updates /></Require>} />
           {/* Public: the updates a person approved on /updates (2026-10-30). */}
           <Route path="/ai-news-headlines" element={<AiUpdates />} />
+          {/* 2026-11-29: the public News page, headlines grouped by event. */}
+          <Route path="/ai-news" element={<NewsHub />} />
+          <Route path="/ai-news/:key" element={<NewsStoryGroup />} />
+          <Route path="/ai-news/reports/:slug" element={<NewsReport />} />
           <Route path="/keywords" element={<MovedTo path="/seo-keywords" />} />
           <Route path="/admin/blog-logs"  element={<Require session={session}><BlogLogs /></Require>} />
+          <Route path="/admin/content" element={<Require session={session}><ContentWorkspace /></Require>} />
           {/* Signed in only: an internal preview of another product's site. */}
           <Route path="/kite-pulse/*" element={<Require session={session}><KitePulse /></Require>} />
 

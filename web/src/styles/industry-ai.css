@@ -1,0 +1,250 @@
+/* AI in industries: the summary (routes/IndustryAI.jsx, counts only) and one domain's page (routes/IndustryAIDomain.jsx, which lists posts). */
+
+.iai-h1{font-size:var(--fs-display);margin:0}
+.iai-lede{max-width:72ch;margin:0}
+.iai-note{font-size:var(--fs-xs);margin:0}
+.iai-error{color:var(--fail)}
+.iai-none{font-size:var(--fs-sm);margin:0}
+
+.iai-totals,.iai-figures{display:flex;flex-wrap:wrap;gap:var(--s5)}
+.iai-totals div,.iai-figures div{display:flex;flex-direction:column}
+.iai-totals b{font-size:var(--fs-h2)}
+.iai-figures b{font-size:var(--fs-h3)}
+.iai-totals span,.iai-figures span{font-size:var(--fs-xs);color:var(--text-2)}
+
+.iai-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:var(--gap)}
+.iai-card{padding:var(--card-pad);display:flex;flex-direction:column;gap:var(--s3)}
+.iai-card h2{font-size:var(--fs-h3);margin:0}
+.iai-card-head{display:flex;flex-direction:column;gap:var(--s1)}
+.iai-def{font-size:var(--fs-sm);margin:0}
+.iai-sub{font-size:var(--fs-label);font-family:var(--font-mono);color:var(--text-2);
+  text-transform:uppercase;margin:var(--s2) 0 0}
+.iai-stages{font-size:var(--fs-sm);margin:0}
+.iai-kind{font-size:var(--fs-sm);font-weight:400}
+
+.iai-bars{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--s1)}
+.iai-bars li{display:grid;grid-template-columns:9.5rem 1fr 3.5rem;align-items:center;gap:var(--s2);
+  font-size:var(--fs-sm)}
+.iai-bar-label{color:var(--text-2)}
+.iai-bar-track{height:8px;background:var(--surface-2);border-radius:var(--r-pill);overflow:hidden}
+.iai-bar{display:block;height:100%;background:var(--accent);border-radius:var(--r-pill)}
+.iai-bar-n{text-align:right;color:var(--text)}
+
+.iai-trend{display:flex;align-items:flex-end;gap:2px;height:48px}
+.iai-trend-col{flex:1;height:100%;display:flex;align-items:flex-end}
+.iai-trend-bar{display:block;width:100%;background:var(--accent);border-radius:var(--r-sm) var(--r-sm) 0 0}
+
+/* The Info view (components/IndustryAIInfo.jsx, 2026-11-24): the contract's
+   keywords, queries and settings, behind the Info button at the top right. */
+.iai-head-row{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--s3);flex-wrap:wrap}
+.iai-info-btn{flex:none}
+.iai-h2{font-size:var(--fs-h2);margin:0}
+
+.iai-steps{margin:0;padding-left:1.25rem;display:flex;flex-direction:column;gap:var(--s1);font-size:var(--fs-sm)}
+.iai-settings{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:var(--s3);margin:0}
+.iai-settings div{display:flex;flex-direction:column;gap:2px}
+.iai-settings dt{font-size:var(--fs-xs);color:var(--text-2)}
+.iai-settings dd{margin:0;font-weight:600}
+.iai-caps{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--s2)}
+.iai-caps li{display:flex;gap:var(--s2);align-items:baseline;padding:var(--s1) var(--s3);
+  border:1px solid var(--border);border-radius:var(--r-pill);font-size:var(--fs-sm);color:var(--text-2)}
+.iai-caps b{color:var(--text)}
+
+.iai-domains-head{display:flex;justify-content:space-between;align-items:center;gap:var(--s3);flex-wrap:wrap}
+.iai-domains-tools{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap}
+.iai-search{height:30px;min-width:220px;padding:0 12px;border-radius:var(--r-pill);
+  border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:var(--fs-sm)}
+.iai-search::placeholder{color:var(--text-3)}
+.iai-search:focus{outline:none;border-color:var(--border-strong)}
+
+.iai-domain{padding:0}
+.iai-domain > summary,.iai-patterns > summary{cursor:pointer;list-style:none}
+.iai-domain > summary::-webkit-details-marker,.iai-patterns > summary::-webkit-details-marker{display:none}
+.iai-domain > summary{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;padding:var(--s3) var(--card-pad)}
+.iai-domain > summary::before,.iai-patterns > summary::before{content:'▸';color:var(--text-3);font-size:var(--fs-xs)}
+.iai-domain[open] > summary::before,.iai-patterns[open] > summary::before{content:'▾'}
+.iai-patterns > summary{display:flex;align-items:center;gap:var(--s2)}
+.iai-domain-name{font-weight:600}
+.iai-domain-n{margin-left:auto;font-size:var(--fs-xs)}
+.iai-domain-body{display:flex;flex-direction:column;gap:var(--s2);padding:0 var(--card-pad) var(--card-pad)}
+.iai-tag{font-size:var(--fs-xs);font-family:var(--font-mono);padding:1px 8px;border-radius:var(--r-pill);
+  border:1px solid var(--border);color:var(--text-3)}
+.iai-tag-on{color:var(--pass);border-color:var(--pass);background:var(--pass-dim)}
+.iai-group{border-top:1px solid var(--border-soft);padding-top:var(--s3);margin-top:var(--s2);
+  display:flex;flex-direction:column;gap:var(--s2)}
+.iai-group-name{font-size:var(--fs-body);margin:0}
+
+.iai-chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.iai-chip{padding:2px 10px;border-radius:var(--r-pill);background:var(--surface-2);color:var(--text);
+  font-size:var(--fs-xs);line-height:1.6}
+.iai-chips-mono .iai-chip{font-family:var(--font-mono);color:var(--text-2);word-break:break-word}
+.iai-ambig{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:var(--fs-sm)}
+.iai-queries{margin:0;display:flex;flex-direction:column;gap:var(--s2)}
+.iai-queries dt{font-size:var(--fs-xs);color:var(--text-2);margin-bottom:4px}
+.iai-queries dd{margin:0}
+.iai-dd-note{display:block;font-weight:400;font-size:var(--fs-xs)}
+.iai-agents{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:var(--gap)}
+.iai-agent{border:1px solid var(--border);border-radius:var(--r-card);padding:var(--s4);
+  display:flex;flex-direction:column;gap:var(--s2);background:var(--surface-2)}
+.iai-agent-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s2)}
+.iai-agent-head h3{font-size:var(--fs-h3);margin:0}
+
+/* A list folded under its heading (IndustryAIInfo.jsx `Collapse`, 2026-11-24): the
+   heading keeps its look, with a caret; the list shows when it is opened. */
+.iai-collapse > summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;width:fit-content}
+.iai-collapse > summary::-webkit-details-marker{display:none}
+.iai-collapse > summary::before{content:'\25B8';color:var(--text-3);font-size:var(--fs-xs);font-family:var(--font-sans)}
+.iai-collapse[open] > summary::before{content:'\25BE'}
+.iai-collapse > summary:hover{color:var(--text)}
+.iai-collapse-body{display:flex;flex-direction:column;gap:var(--s2);padding:var(--s2) 0 var(--s1) 14px}
+.iai-q-label{font-size:var(--fs-xs);color:var(--text-2)}
+
+/* Plain-words lists on the Info view (2026-11-25): a term, then what it means. */
+.iai-words{display:grid;grid-template-columns:minmax(160px,max-content) 1fr;gap:8px var(--s3);margin:0}
+.iai-words > div{display:contents}
+.iai-words dt{font-weight:600;color:var(--text)}
+.iai-words dd{margin:0;color:var(--text-2)}
+/* One domain's page (routes/IndustryAIDomain.jsx): breakdowns as filters, then posts. */
+.iai-open{color:inherit;text-decoration:none}
+.iai-open:hover{color:var(--accent)}
+.iai-open-btn{align-self:flex-start;margin-top:var(--s2)}
+.iai-back{font-size:var(--fs-sm);text-decoration:none}
+.iai-tabs,.iai-active{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)}
+.iai-tab-on{border-color:var(--accent);color:var(--text)}
+.iai-pick{background:none;border:0;padding:0;font:inherit;text-align:left;cursor:pointer;color:var(--text-2)}
+.iai-pick:hover{color:var(--accent)}
+.iai-picked .iai-bar-label,.iai-picked.iai-trend-col .iai-trend-bar{color:var(--accent);outline:1px solid var(--accent)}
+.iai-picked .iai-bar-label{outline:0;font-weight:600}
+.iai-wide{grid-column:1/-1}
+.iai-trend-tall{height:96px}
+.iai-listbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3)}
+.iai-listbar h2{margin:0}
+.iai-search input{min-width:16rem;padding:var(--s1) var(--s2);border:1px solid var(--border);
+  border-radius:var(--r-control);background:var(--surface);color:var(--text);font:inherit}
+.iai-listbar select{padding:var(--s1);border:1px solid var(--border);border-radius:var(--r-control);
+  background:var(--surface);color:var(--text);font:inherit}
+.iai-items{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--s3)}
+.iai-item{padding:var(--card-pad);display:flex;flex-direction:column;gap:var(--s2)}
+.iai-item-meta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3);font-size:var(--fs-sm)}
+.iai-item-title{font-size:var(--fs-body);margin:0}
+.iai-item-text{margin:0;white-space:pre-line;overflow-wrap:anywhere;max-width:90ch}
+.iai-tags{display:flex;flex-wrap:wrap;gap:var(--s1)}
+.iai-tag{font-size:var(--fs-xs);padding:2px var(--s2);border:1px solid var(--border-soft);
+  border-radius:var(--r-pill);color:var(--text-2)}
+.iai-tag-term{border-color:var(--accent);color:var(--text)}
+.iai-tag-ai{border-color:var(--info);color:var(--info)}
+.iai-tag-flag{border-style:dashed}
+.iai-tag-drop{border-color:var(--fail);color:var(--fail)}
+.iai-item-links{display:flex;gap:var(--s4);font-size:var(--fs-sm)}
+.iai-pager{display:flex;gap:var(--s2)}
+.iai-note code{font-size:var(--fs-xs)}
+.iai-wide .iai-bars li{grid-template-columns:minmax(0,1fr) 14rem 3.5rem}
+
+/* The summary's cards (2026-11-24): the figures that matter; the rest is on the domain's page. */
+.iai-card-title{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)}
+.iai-card-title h2{margin:0}
+.iai-badge{font-size:var(--fs-xs);font-weight:400;padding:1px var(--s2);border:1px solid var(--border);
+  border-radius:var(--r-pill);color:var(--text-2)}
+.iai-badge-off{border-style:dashed;color:var(--text-3)}
+.iai-clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.iai-stages b{font-weight:600;color:var(--text)}
+.iai-controls{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)}
+.iai-check{display:inline-flex;align-items:center;gap:var(--s1);font-size:var(--fs-sm);color:var(--text-2);
+  margin-left:var(--s3)}
+.iai-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--s3)}
+.iai-tile{padding:var(--s3) var(--s4);display:flex;flex-direction:column;gap:var(--s1)}
+.iai-tile .iai-card-title{font-weight:600}
+.iai-grid .iai-tile{align-self:start}
+
+/* Tabs and clickable cards (2026-11-24): the whole card opens the domain's page. */
+.iai-tabbar{display:flex;flex-wrap:wrap;gap:var(--s1);border-bottom:1px solid var(--border)}
+.iai-tabbtn{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;
+  padding:var(--s2) var(--s3);font:inherit;font-size:var(--fs-sm);color:var(--text-2);cursor:pointer;
+  display:inline-flex;align-items:center;gap:var(--s2)}
+.iai-tabbtn:hover{color:var(--text)}
+.iai-tabbtn-on{color:var(--text);border-bottom-color:var(--accent);font-weight:600}
+.iai-tabn{font-size:var(--fs-xs);padding:0 var(--s2);border-radius:var(--r-pill);background:var(--surface-2);
+  color:var(--text-2);font-weight:400}
+.iai-card-link{color:inherit;text-decoration:none;cursor:pointer;
+  transition:border-color .15s var(--ease),box-shadow .15s var(--ease),transform .15s var(--ease)}
+.iai-card-link:hover{border-color:var(--border-strong);box-shadow:var(--shadow-lift);transform:translateY(-1px)}
+.iai-card-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.iai-go{margin-left:auto;color:var(--text-3);font-size:var(--fs-h3)}
+.iai-card-link:hover .iai-go{color:var(--accent)}
+
+/* Domain page (2026-11-24): view tabs, dropdown filters, folded sections and compact posts. */
+.iai-tabbar-sub{margin-top:var(--s2)}
+.iai-range{font-size:var(--fs-body)}
+.iai-filterbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--s3)}
+.iai-filter{display:flex;flex-direction:column;gap:2px;font-size:var(--fs-xs);color:var(--text-2)}
+.iai-filter select{max-width:12rem;padding:var(--s1) var(--s2);border:1px solid var(--border);
+  border-radius:var(--r-control);background:var(--surface);color:var(--text);font:inherit;font-size:var(--fs-sm)}
+.iai-filterbar .iai-search input{min-width:12rem;width:12rem}
+.iai-more>summary,.iai-details>summary{cursor:pointer;font-size:var(--fs-sm);color:var(--text-2);width:max-content}
+.iai-more>summary:hover,.iai-details>summary:hover{color:var(--text)}
+.iai-more[open]>summary{margin-bottom:var(--s2)}
+.iai-more-list{margin:0;padding-left:var(--s4);display:flex;flex-direction:column;gap:var(--s1);
+  font-size:var(--fs-sm);color:var(--text-2);max-width:100ch}
+.iai-folds{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:var(--s3);align-items:start}
+.iai-fold{padding:var(--s3) var(--s4)}
+.iai-fold>summary{cursor:pointer;display:flex;justify-content:space-between;align-items:baseline;gap:var(--s3);
+  font-weight:600}
+.iai-fold[open]>summary{margin-bottom:var(--s3)}
+.iai-fold .iai-bars li{grid-template-columns:minmax(0,1.4fr) minmax(5rem,1fr) 3.5rem}
+.iai-clamp3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.iai-item-foot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s4);font-size:var(--fs-sm)}
+.iai-dl{display:grid;grid-template-columns:10rem 1fr;gap:var(--s1) var(--s3);margin:var(--s2) 0 0;font-size:var(--fs-sm)}
+.iai-dl dt{color:var(--text-3)}
+.iai-dl dd{margin:0;color:var(--text-2);overflow-wrap:anywhere}
+.iai-tile{position:relative;padding-right:calc(var(--s4) + 1.5rem)}
+.iai-tile .iai-go{position:absolute;top:var(--s3);right:var(--s4);margin:0}
+
+/* A jump target (parts.jsx jumpTo): lands below the sticky nav, not under it. */
+.iai-anchor{scroll-margin-top:88px}
+
+/* AI Watch (2026-11-25): the Sources and People tables. */
+.iai-table-wrap{overflow-x:auto}
+.iai-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.iai-table th,.iai-table td{text-align:left;padding:var(--s1) var(--s2) var(--s1) 0;border-bottom:1px solid var(--border-soft);vertical-align:top}
+.iai-table thead th{font-size:var(--fs-label);font-family:var(--font-mono);color:var(--text-2);text-transform:uppercase;font-weight:normal}
+.iai-table .tnum{text-align:right}
+.iai-table tbody th{font-weight:normal}
+.iai-table tr.dim{color:var(--text-3)}
+.iai-table .iai-tag{margin-left:var(--s1)}
+/* The Blogs tab (2026-12-04): a count that opens "Posts by story" keeps the table's type. */
+.iai-table .linkish{font:inherit}
+/* Posts by story: a post name and a story title are links; underline them so they read as one. */
+.iai-table td a,.iai-card-title a{color:inherit;text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--border-strong)}
+.iai-table td a:hover,.iai-card-title a:hover{text-decoration-color:currentColor}
+/* The Info view's writing rules (2026-12-04), read from industry_blogs/WRITING.md. */
+.iai-md{padding:var(--s2) 0 var(--s3)}
+.iai-md-h{margin:var(--s2) 0 0;font-size:var(--fs-sm);font-weight:600}
+.iai-md-pre{margin:0;padding:var(--s3);background:var(--surface-2);border-radius:var(--r-sm);overflow-x:auto;font-size:var(--fs-xs);line-height:1.5;white-space:pre-wrap}
+.iai-md .iai-md-table td,.iai-md .iai-md-table th{font-size:var(--fs-xs)}
+.iai-md code{font-family:var(--font-mono);font-size:.92em}
+/* Info → Writing blogs (2026-12-07): written to be read, not scanned for settings. */
+.iai-blogsinfo{max-width:72rem;gap:var(--s6)}
+.iai-blogsinfo .iai-kicker{margin-bottom:var(--s1)}
+.iai-lede-lg{font-size:var(--fs-body);line-height:1.65;color:var(--text-2);max-width:62ch;margin:0}
+.iai-kicker{margin:0;font-family:var(--font-mono);font-size:var(--fs-label);font-weight:normal;color:var(--text-2);text-transform:uppercase;letter-spacing:.04em}
+.iai-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:var(--s3)}
+.iai-fact{padding:var(--s3) var(--s4);display:flex;flex-direction:column;gap:var(--s1)}
+.iai-fact p{margin:0;font-size:var(--fs-sm);line-height:1.55}
+.iai-fact .iai-go{float:right}
+.iai-flowcards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:var(--s3);counter-reset:none}
+.iai-flowcard{padding:var(--s4);display:flex;flex-direction:column;gap:var(--s1)}
+.iai-flowcard p{margin:0;font-size:var(--fs-sm);line-height:1.55}
+.iai-flowcard-n{display:inline-flex;align-items:center;justify-content:center;width:1.75rem;height:1.75rem;border-radius:var(--r-pill);
+  background:var(--surface-2);border:1px solid var(--border);font-size:var(--fs-sm);font-weight:600;margin-bottom:var(--s1)}
+.iai-rules{border-top:1px solid var(--border-soft)}
+.iai-rule{border-bottom:1px solid var(--border-soft)}
+.iai-rule>summary{list-style:none;cursor:pointer;display:flex;gap:var(--s3);align-items:baseline;padding:var(--s3) var(--s1)}
+.iai-rule>summary::-webkit-details-marker{display:none}
+.iai-rule>summary:hover{background:var(--surface-2)}
+.iai-rule[open]>summary{background:var(--surface-2)}
+.iai-rule-n{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-3);min-width:1.75rem}
+.iai-rule-head{display:flex;flex-direction:column;gap:2px}
+.iai-rule-head .dim{font-size:var(--fs-sm)}
+.iai-rule[open] .iai-rule-head .dim{display:none}
+.iai-prose{padding:var(--s2) var(--s1) var(--s4) calc(1.75rem + var(--s3) + var(--s1));max-width:78ch}
+.iai-prose .iai-def,.iai-prose li{line-height:1.65}

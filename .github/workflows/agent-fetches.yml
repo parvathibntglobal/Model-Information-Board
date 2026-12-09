@@ -1,15 +1,33 @@
-# The AGENT fetch, nightly (#609-#611; anooj 2026-11-09: "do this separately, not
-# with model fetch").
+# The AGENT fetch, STARTED BY HAND (#609-#611; anooj 2026-11-09: "do this separately,
+# not with model fetch"; manual only since 2026-11-25).
 #
 # Fetches the agents in contract/tracked_agents.yaml (Muse, Dots, Duet, ...) with
 # scripts/run_scheduled_fetches.py --list agents. The model fetch
-# (scheduled-fetches.yml, 20:30 UTC) never reads that list, and this never reads
-# tracked_models.yaml, so the two cannot mix.
+# (scheduled-fetches.yml, which follows this one) never reads that list, and this
+# never reads tracked_models.yaml, so the two cannot mix.
 #
-# WHEN: 15:00 UTC, a free slot. Test B (local database, 2026-11-09) took 6 to 21
-# minutes per agent on a first fetch, so ten agents fit well before the 17:23 job
-# and long before the 20:30 model fetch. Its own concurrency group: neither
-# workflow queues behind or cancels the other.
+# WHEN: ONLY WHEN A PERSON STARTS IT (anooj, 2026-11-25). No cron: Admin ->
+# Scheduler -> Model fetches links to this workflow's Run workflow button. It was
+# cron 04:00 UTC (2026-11-13, #631; was 15:00). A start with `slot: nightly` is a
+# real run: the scheduled model fetch stands down while it runs, and its finish
+# starts the model fetch - a second pass if the models already ran that day
+# (contract/nightly_guard.yaml). A start with `slot` empty is a test: it starts
+# nothing and holds nothing off.
+# Concurrency: the shared `arxiv-requests` group (see the block below).
+#
+# HOW LONG (2026-11-13). Test B (local database, 2026-11-09) took 6 to 21 minutes
+# per agent on a first fetch; on the hosted runner the first nights took 26 to 67
+# minutes each (fetch_log, 10 agent first fetches, median 26), and extraction (E5)
+# is most of it. At 200 minutes the job launched only 4 agents on 2026-11-12, cut
+# Hermes Agent off mid-fetch and never reached three more. The job now has what
+# the model fetch has: 355 minutes (GitHub-hosted jobs stop at 360), and new
+# agents launched until minute 320 of the fetch step. `--job-limit-minutes 345,
+# minus 10` (the runner keeps 10 minutes back itself) stops a still-running fetch
+# at about minute 335 of the step, about 338 of the job after setup (about 3
+# minutes; no feed steps precede this one), so roughly 17 minutes remain for the
+# summary before the 355 timeout. The `guard` job runs first as its own job, so
+# it does not count against the fetch job's 355. The public repository pays
+# nothing for the minutes.
 #
 # SPEND: the extraction cap (EXTRACTION_DAILY_BUDGET_USD) is ONE team-wide daily
 # figure, shared with the model fetch later the same UTC day. The run therefore
@@ -21,12 +39,18 @@
 # repo variable AGENT_SCHEDULER_ISSUE - required, never defaulted to the model
 # fetch's issue, so the two summaries stay apart.
 name: Agent fetches
+# "(nightly)" marks the night's run, so a test can be told from it
+# (contract/nightly_guard.yaml: `nightly_dispatch`).
+run-name: ${{ inputs.slot == 'nightly' && format('{0} (nightly)', github.workflow) || github.workflow }}
 
 on:
-  schedule:
-    - cron: "0 15 * * *"
+  # No `schedule` (anooj, 2026-11-25): started by hand only, from Admin's link.
   workflow_dispatch:
     inputs:
+      slot:
+        description: "Leave empty for a test. 'nightly' = this run stands in for the night's run"
+        required: false
+        default: ""
       max_models:
         description: "Run at most this many due agents (empty = all that fit)"
         required: false
@@ -39,19 +63,68 @@ on:
 permissions:
   contents: read
   issues: write
+  actions: read      # the nightly guard lists this workflow's runs
 
+# ONE GROUP FOR EVERY WORKFLOW THAT ASKS arXiv (topic-harvest, scheduled-fetches,
+# agent-fetches; anooj 2026-12-07). arXiv's API terms set "no more than one request
+# every three seconds ... a single connection at a time" for "all of the machines
+# under your control as a whole", and the adapter's limiter is per process, so two of
+# these running at once would break it (contract/sources.yaml `arxiv-api-terms`).
+# One runs at a time; the next waits. WHAT IT COSTS, BOTH WAYS (#722 review): GitHub
+# keeps ONE waiting run per group, and a newly queued run cancels the one already
+# waiting. A cancelled run never starts, so its own summary never posts.
+#   - A topic harvest waiting behind a fetch is cancelled when a model fetch queues
+#     (e.g. a nightly agent fetch's finish starting it): that day has no topic harvest.
+#   - A model fetch waiting behind a long agent fetch (up to 355 min) is cancelled when
+#     the 19:00 topic harvest queues: that NIGHT has no blog, forum or model fetch, not
+#     only no arXiv.
+# Neither is silent: the guard job's "Report runs cancelled before they started" step
+# posts any such run to SCHEDULER_ISSUE (scripts/queue_cancellations.py,
+# contract/nightly_guard.yaml `queue_cancellations`). Rerun a lost night with
+# `slot: nightly`.
 concurrency:
-  group: agent-fetches
+  group: arxiv-requests
   cancel-in-progress: false
 
 jobs:
-  fetch:
+  # ONCE A NIGHT, IN ORDER (contract/nightly_guard.yaml, scripts/nightly_guard.py).
+  # A `schedule` start (and, where listed, a chained `workflow_run` start) stands
+  # down here when this workflow already did real work tonight; see the contract.
+  guard:
     runs-on: ubuntu-latest
-    timeout-minutes: 200
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.guard.outputs.run }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - run: pip install pyyaml
+      # Never stops the run: a failure here is a warning, and the guard still runs.
+      # Posts to the MODEL summary issue (SCHEDULER_ISSUE), where a lost night is read.
+      - name: Report runs cancelled before they started
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULER_ISSUE: ${{ vars.SCHEDULER_ISSUE }}
+        run: python -m scripts.queue_cancellations
+      - id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/nightly_guard.py --workflow agent-fetches.yml
+
+  fetch:
+    needs: guard
+    if: needs.guard.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
     env:
       ENVIRONMENT: staging
       DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      # The extractor's hosts: contract/scheduler.yaml `extractor_provider` only,
+      # since 2026-11-26 (#677 review). EXTRACTOR_PROVIDER_* are ignored, with a warning.
       RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
       X_RAPIDAPI_KEY: ${{ secrets.X_RAPIDAPI_KEY }}
       REDDIT_PROVIDER: ${{ vars.REDDIT_PROVIDER }}
@@ -101,7 +174,7 @@ jobs:
       - name: Fetch the due agents
         if: ${{ !cancelled() && steps.gate.outputs.enabled == 'true' }}
         run: |
-          args="--list agents --job-limit-minutes 185 --deadline-minutes 165"
+          args="--list agents --job-limit-minutes 345 --deadline-minutes 320"
           [ -n "$MAX_MODELS" ] && args="$args --max-models $MAX_MODELS"
           [ -n "$SOURCES" ]    && args="$args --sources $SOURCES"
           python -m scripts.run_scheduled_fetches $args

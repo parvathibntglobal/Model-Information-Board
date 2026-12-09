@@ -12,6 +12,7 @@ import { nameIndex, nameKey, namePattern, shortName } from './modelnames.js'
 import { sourceName } from '../sourceName.js'
 import { isGuide, isMigrationGuide, isOfficialGuide } from '../blogs/guideKinds.js'
 import { currentTheme } from '../theme.js'
+import { fmtDayUtc } from '../dates.js'
 
 // ── ESCAPING, WHICH THIS FILE DID NOT HAVE ─────────────────────────────────
 // Every builder below returns an HTML STRING and BoardView renders it through
@@ -36,7 +37,8 @@ function freshLine() {
 // board payload carries per section and per model. Nothing when undated.
 function datesLine(updated, newest) {
   if (!updated) return ''
-  const day = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+  // UTC, as on every other page (web/src/dates.js).
+  const day = (iso) => fmtDayUtc(iso) || ''
   const tail = newest
     ? ` · newest report written <time datetime="${esc(newest)}">${day(newest)}</time>`
     : ''
@@ -1267,7 +1269,7 @@ function essayText(v){
 // URLs of the expected shape - anything else draws nothing. The platform's
 // script turns the blockquote into the post, with its author and date; a
 // deleted post disappears from the page with it. (embeds.js loads the scripts.)
-function embedBlock(v){
+export function embedBlock(v){
   if(!v) return '';
   const cap = `<figcaption>${v.caption ? `<span class="cap">${essayText(v.caption)}</span>` : ''}
     <span class="prov">Embedded from ${v.platform === 'x' ? 'X' : 'Reddit'}. The author, text and date are shown by

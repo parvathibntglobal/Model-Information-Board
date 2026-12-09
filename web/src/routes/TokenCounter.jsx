@@ -10,6 +10,7 @@ import { modelHref } from '../tokens/links'
 import { useHead } from '../seo/head'
 import { tokenCounter } from '../seo/pages'
 import { ENCODING, loadTokenizer, pieces } from '../tokens/tokenizer'
+import '../styles/models-pages.css'
 
 /**
  * THE TOKEN COUNTER (2026-10-12). Paste text, count its tokens in the browser,
@@ -103,17 +104,20 @@ export default function TokenCounter() {
   const verb = direction === 'output' ? 'generate' : 'send'
 
   return (
+    <div className="mx">
+      {/* THE MODELS PAGES' MASTHEAD (feat/models-pages, 2026-11-30). */}
+      <header className="mx-mast">
+        <div className="shell mx-mast-row">
+          <nav className="mx-trail" aria-label="Breadcrumb"><Link to="/ai-models">Models</Link> /</nav>
+          <h1 className="mx-name">LLM cost calculator &amp; token counter</h1>
+          <span className="mx-mast-meta">every model that publishes a per-token price · counted in your browser, your text never leaves the page</span>
+          <p className="mx-lede">
+            Count tokens and see the LLM API cost of a prompt or a document on every model that publishes a
+            per-token price. Counted in your browser; your text never leaves the page.
+          </p>
+        </div>
+      </header>
     <div className="shell section-tight stack stack-4">
-      <div className="stack stack-1">
-        <nav className="tc-trail label" aria-label="Breadcrumb">
-          <Link to="/tools">Tools</Link> <span aria-hidden="true">/</span> LLM cost calculator
-        </nav>
-        <h1 style={{ fontSize: 'var(--fs-display)' }}>LLM cost calculator &amp; token counter</h1>
-        <p className="tc-lead">
-          Count tokens and see the LLM API cost of a prompt or a document on every model that publishes a
-          per-token price. Counted in your browser; your text never leaves the page.
-        </p>
-      </div>
 
       {tokErr && (
         <Notice icon={<IconAlert />}>
@@ -324,6 +328,7 @@ export default function TokenCounter() {
           </>
         )}
       </section>
+    </div>
     </div>
   )
 }

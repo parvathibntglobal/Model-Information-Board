@@ -111,6 +111,31 @@ export function boardModelInSection(seg, item, modelKey, modelName, modified = n
   }
 }
 
+/**
+ * `/ai-assistants` and one assistant (2026-11-12, PROPOSED). Not on
+ * contract/indexing.yaml's `always` list, so noindex like every unlisted page.
+ * Names only, never a count (a number in a description is cached by whoever
+ * reads it and goes stale).
+ */
+export function assistantsPage(name = null, id = null) {
+  const crumb = { name: 'AI assistants', path: '/ai-assistants' }
+  if (!name) {
+    return {
+      title: fullTitle('AI Assistants: What People Report'),
+      description: 'AI assistants that work for you, with you, or code with you, and what people report about each one: counted by person, with the reports linked to their sources.',
+      canonical: '/ai-assistants',
+      breadcrumbs: [crumb],
+    }
+  }
+  const n = squash(name)
+  return {
+    title: fullTitle(`${n}: what people report`),
+    description: clip(`What people report about ${n}: the jobs it's used for, the problems reported, and the reports themselves.`),
+    canonical: `/ai-assistants/${String(id).split('/').map(encodeURIComponent).join('/')}`,
+    breadcrumbs: [crumb, { name: n, path: `/ai-assistants/${String(id).split('/').map(encodeURIComponent).join('/')}` }],
+  }
+}
+
 export function modelsIndex() {
   return {
     title: fullTitle('AI models compared'),
@@ -140,11 +165,17 @@ export function comparePage(ids, names) {
   const list = (names && names.length ? names : ids).map(squash).filter(Boolean)
   if (list.length < 2) {
     return { title: fullTitle('AI Model Comparison'), description: 'Put two or three AI models side by side on what engineers report about each.', canonical: '/compare',
-      app: { name: 'AI model comparison' }, breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'AI model comparison', path: '/compare' }] }
+      app: { name: 'AI model comparison' }, breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'AI model comparison', path: '/compare' }] }
   }
+  // THE TITLE SAYS WHAT THE PAGE COMPARES (2026-12-01, the llm-stats.com
+  // layout): "A vs B: Benchmarks, Price & Reviews" is what people search. The
+  // longest form that fits TITLE_MAX whole is used - never a clipped one.
+  const base = list.join(' vs ')
+  const title = [`${base}: Benchmarks, Price & Reviews`, `${base}: Benchmarks & Price`]
+    .find((t) => t.length <= TITLE_MAX) || fullTitle(base)
   return {
-    title: fullTitle(list.join(' vs ')),
-    description: clip(`${list.join(' vs ')}: what engineers report about each, side by side, by the jobs, capabilities and metrics they share.`),
+    title,
+    description: clip(`${base} compared side by side: list price per 1M tokens, context window, published benchmark scores and what engineers report about each. No winner picked.`),
     canonical: canonicalComparePath(ids),
   }
 }
@@ -162,7 +193,7 @@ export function tokenCounter() {
     title: fullTitle('LLM Cost Calculator & Token Counter'),
     description: 'Count the tokens in a prompt or an answer in your browser, then see what that text costs to send or generate on each AI model at its list price.',
     canonical: '/token-counter',
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'LLM cost calculator', path: '/token-counter' }],
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'LLM cost calculator', path: '/token-counter' }],
     app: { name: 'LLM cost calculator & token counter' },
   }
 }
@@ -177,7 +208,7 @@ export function localVram() {
     title: fullTitle('Can I Run It? Local LLM VRAM Calculator'),
     description: 'Pick your GPU or Mac and see which open models fit in its memory at 4-bit or 8-bit, from the measured size of each model file. Free, no sign-in.',
     canonical: '/local-llm-vram-calculator',
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'Can I run it?', path: '/local-llm-vram-calculator' }],
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Can I run it?', path: '/local-llm-vram-calculator' }],
     app: { name: 'Can I run it? Local LLM VRAM calculator' },
   }
 }
@@ -208,7 +239,7 @@ export function modelFinder() {
     title: fullTitle('AI Model Pricing & Specs Table'),
     description: "Every AI model's price per token, context window and features in one table: filter by tool calling, vision, structured output and prompt caching.",
     canonical: '/ai-model-pricing',
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'AI model pricing & specs table', path: '/ai-model-pricing' }],
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'AI model pricing & specs table', path: '/ai-model-pricing' }],
     app: { name: 'AI model pricing & specs table' },
   }
 }
@@ -224,7 +255,7 @@ export function modelPicker() {
     title: fullTitle('Best AI model picker: the best model for the job, or a cheaper alternative'),
     description: 'Find the best AI model for your job, or a cheaper alternative to the one you use, from what engineers reported working - beside what each model costs.',
     canonical: '/best-ai-model',
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'Best AI model picker', path: '/best-ai-model' }],
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Best AI model picker', path: '/best-ai-model' }],
     app: { name: 'Best AI model picker' },
   }
 }
@@ -239,9 +270,27 @@ export function pickerJob(job, items = []) {
     title: fullTitle(`Best AI model for ${name}: what engineers report working`),
     description: `The AI models engineers reported working for ${name}, counted from their public posts, beside what each one costs.`,
     canonical: `/best-ai-model/${job.id}`,
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'Best AI model picker', path: '/best-ai-model' },
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Best AI model picker', path: '/best-ai-model' },
       { name: job.label, path: `/best-ai-model/${job.id}` }],
     list: { name: `AI models reported working for ${name}`, items },
+  }
+}
+
+/**
+ * One capability in the picker (`/best-ai-model/capability/<slug>`, 2026-12-01):
+ * the indexed page each capability had at /reviews/capabilities/<slug> until
+ * /reviews was removed (Parvathi's #702 review; anooj chose to keep them pages).
+ */
+export function pickerCapability(cap, items = []) {
+  const name = inSentence(cap.label)
+  const path = `/best-ai-model/capability/${cap.id}`
+  return {
+    title: fullTitle(`Best AI model for ${name}: what engineers report`),
+    description: `The AI models engineers reported on for ${name}, counted from their public posts: how many said each worked or failed, beside what each costs.`,
+    canonical: path,
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Best AI model picker', path: '/best-ai-model' },
+      { name: cap.label, path }],
+    list: { name: `AI models engineers reported on for ${name}`, items },
   }
 }
 
@@ -255,7 +304,7 @@ export function pickerAlternatives(model, items = []) {
     title: fullTitle(`${model.label} alternatives: what engineers report working`),
     description: clip(`AI models engineers reported working on the same jobs and capabilities as ${model.label}, counted from their public posts, beside what each one costs.`),
     canonical: `/alternatives/${model.slug}`,
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'Best AI model picker', path: '/best-ai-model' },
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Best AI model picker', path: '/best-ai-model' },
       { name: `${model.label} alternatives`, path: `/alternatives/${model.slug}` }],
     list: { name: `Alternatives to ${model.label}`, items },
   }
@@ -271,7 +320,7 @@ export function pickerProviderAlternatives(provider, items = []) {
     title: fullTitle(`${provider.label} alternatives: AI models engineers report working`),
     description: clip(`The AI models from other providers that engineers reported working on the same jobs and capabilities as ${provider.label}'s models, counted from their public posts.`),
     canonical: `/alternatives/${provider.id}`,
-    breadcrumbs: [{ name: 'Tools', path: '/tools' }, { name: 'Best AI model picker', path: '/best-ai-model' },
+    breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Best AI model picker', path: '/best-ai-model' },
       { name: `${provider.label} alternatives`, path: `/alternatives/${provider.id}` }],
     list: { name: `Alternatives to ${provider.label}`, items },
   }
@@ -319,52 +368,8 @@ export function methodologyPage() {
   }
 }
 
-export function toolsIndex() {
-  return {
-    title: fullTitle('Free AI Model Tools: picker, specs, cost calculator'),
-    description: 'Find which AI models engineers reported working for your job, what each model advertises, and what your prompt would cost on each one.',
-    canonical: '/tools',
-  }
-}
-
-/**
- * `/reviews` and each of its pages: the hub, a section (`/reviews/jobs`) or one
- * item in it (`/reviews/jobs/coding-agent`). `item.name` is null until the data
- * has loaded, and the title then names the section alone.
- */
-/** "AI model reviews by job", "... by capability", "... by metric" (2026-10-20). */
-const REVIEW_NOUN = { jobs: 'job', capabilities: 'capability', metrics: 'metric' }
-
-const REVIEWS_CRUMB = { name: 'AI model reviews', path: '/reviews' }
-/** `items`: what the page ranks, in its order, as [{ name, path }] (structured data). */
-export function reportsIndex(section = null, item = null, items = []) {
-  if (!section) {
-    return {
-      title: fullTitle('AI Model Reviews: Ranked by Engineer Reports'),
-      description: 'What engineers report about each AI model, by job, capability and metric: counted, and shown only where at least five different people reported.',
-      canonical: '/reviews',
-      list: { name: 'AI models ranked by engineer reports', items },
-    }
-  }
-  const base = `/reviews/${section.key}`
-  if (item && item.name) {
-    return {
-      title: fullTitle(`${item.name}: AI model reviews from engineers`),
-      description: clip(`What engineers report about ${item.name}, counted by positive, negative and neutral reports, never quoted.`),
-      canonical: `${base}/${item.path}`,
-      breadcrumbs: [REVIEWS_CRUMB, { name: item.name, path: `${base}/${item.path}` }],
-    }
-  }
-  return {
-    title: fullTitle(section.key === 'models' ? 'AI Model Reviews: Ranked by Engineer Reports' : `AI model reviews by ${REVIEW_NOUN[section.key] || section.title.toLowerCase()}`),
-    description: clip(section.lede),
-    // /reviews/models IS /reviews - the hub opens on the Models section - so both
-    // name one canonical and search engines see one page, not two (2026-10-20).
-    canonical: section.key === 'models' ? '/reviews' : base,
-    breadcrumbs: [REVIEWS_CRUMB, ...(section.key === 'models' ? [] : [{ name: section.title, path: base }])],
-    list: { name: section.key === 'models' ? 'AI models ranked by engineer reports' : `AI model reviews by ${REVIEW_NOUN[section.key] || section.title.toLowerCase()}`, items },
-  }
-}
+// `/reviews` (AI model reviews) and its heads were here until 2026-12-01, when
+// the page was removed; every old address forwards (routes/ReviewsMoved.jsx).
 
 /**
  * `/evidence` and one model's feed (2026-10-21, PROPOSED). NOINDEX while the
@@ -390,6 +395,34 @@ export function evidenceHead(label = null, id = null) {
 }
 
 /**
+ * `/ai-community` (2026-12-01, anooj, feat/community-trends; PROPOSED): how many
+ * posts in the AI communities we watch named each AI tool, model or topic, day
+ * by day. Counts only on the list; `/ai-community/<key>` opens one term. Not on
+ * contract/indexing.yaml's `always` list, so noindex until that is decided.
+ */
+export function communityTrendsHead(key, row) {
+  const path = key ? `/ai-community/${encodeURIComponent(key)}` : '/ai-community'
+  const crumbs = [{ name: 'Home', path: '/' }, { name: 'Trending in AI communities', path: '/ai-community' }]
+  if (!key) {
+    return {
+      title: fullTitle('Trending in AI Communities: AI Tools, Models and Topics by Day'),
+      description: 'Which AI tools, models and topics the AI communities we follow are talking about: how many posts named each one, day by day, with the posts behind the counts.',
+      canonical: path,
+      breadcrumbs: crumbs,
+    }
+  }
+  const name = row ? row.label : 'A term'
+  return {
+    title: fullTitle(`${name}: posts in AI communities by day`),
+    description: row
+      ? `${row.recent} posts in the AI communities we follow named ${row.label} in the last complete days. Posts per day, and the posts behind the count.`
+      : 'How many posts in the AI communities we follow named this term, day by day.',
+    canonical: path,
+    breadcrumbs: [...crumbs, { name, path }],
+  }
+}
+
+/**
  * `/discussions` (2026-10-20): readers' own experience with AI models, by
  * topic. INDEXABLE NOW - the page carries its topics and their copy whether or
  * not any post has been approved yet, so it is never an empty result. Measured
@@ -407,15 +440,111 @@ export function discussionsIndex() {
 /**
  * `/ai-news-headlines` (2026-10-30, Parvathi; the address names what people search): short headlines on what changed in AI
  * models - launches, price changes, retirements, benchmark results - each one
- * approved by a person on /updates. Not on contract/indexing.yaml's `always`
- * list, so noindex until that is decided.
+ * approved by a person on /updates. Since 2026-11-24 (#661) it has two tabs,
+ * General AI news first, so the title and description name both. Not on
+ * contract/indexing.yaml's `always` list, so noindex until that is decided.
  */
+/**
+ * `/ai-news` (2026-11-29, anooj, feat/data-representation): the public News
+ * page - headlines grouped by event with who covered each one. Not on
+ * contract/indexing.yaml's `always` list, so noindex until that is decided.
+ */
+export function newsHub() {
+  return {
+    title: fullTitle('AI News: Stories, Who Covered Them and What Engineers Report'),
+    description: 'AI news grouped by event: how many labs, news sites and writers carried each story, what engineers report about the models it names, and the blindspots.',
+    canonical: '/ai-news',
+    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'News', path: '/ai-news' }],
+  }
+}
+
+/**
+ * `/ai-models` (2026-11-30, anooj, feat/data-representation): the Models hub -
+ * where Models, Tools and Insights meet. The canonical stays `/ai-models`, the
+ * address the catalogue index had.
+ */
+export function modelsHub() {
+  return {
+    title: fullTitle('AI Models Compared: Price, Benchmarks and What Engineers Report'),
+    description: 'Every AI model in one place: prices per million tokens, context windows, benchmark scores as their sources publish them, and what engineers report working or failing, by job.',
+    canonical: '/ai-models',
+    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'Models', path: '/ai-models' }],
+  }
+}
+
+/** One grouped story (`/ai-news/<key>`); the headline once loaded. */
+export function newsStoryGroupHead(story, key) {
+  const path = `/ai-news/${encodeURIComponent(key || '')}`
+  return {
+    title: fullTitle(story ? `${story.title} | AI news` : 'AI news'),
+    description: story
+      ? `${story.sources} ${story.sources === 1 ? 'source' : 'sources'} carried this story. Who covered it, and what engineers report about the models it names.`
+      : 'An AI news story, who covered it, and what engineers report.',
+    canonical: path,
+    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'News', path: '/ai-news' }, { name: story ? story.title : 'Story', path }],
+  }
+}
+
+export function newsReportHead(report, slug) {
+  const path = `/ai-news/reports/${encodeURIComponent(slug || '')}`
+  return {
+    title: fullTitle(report ? report.headline : 'AI news report'),
+    description: report ? report.standfirst : 'A report from what engineers and publishers say about AI models.',
+    canonical: path,
+    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'News', path: '/ai-news' }, { name: report ? report.headline : 'Report', path }],
+  }
+}
+
 export function aiUpdates() {
   return {
-    title: fullTitle('AI Updates: Launches, Price Changes & Retirements'),
-    description: 'What changed in AI models: new launches, price cuts and rises, retirements and benchmark results, in short news headlines.',
+    title: fullTitle('AI Model Updates: Launches, Price Changes & Retirements'),
+    description: 'What changed in AI models: launches, price cuts and rises, retirements and benchmark results, each approved by a person before it is listed.',
     canonical: '/ai-news-headlines',
     breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'AI updates', path: '/ai-news-headlines' }],
+  }
+}
+
+/**
+ * AI IN INDUSTRIES BLOGS (2026-12-01, PROPOSED): the hub, one industry's
+ * stories, one story. NOINDEX FOR NOW: the stories are the first hand-written
+ * ones and the pages are not in the sitemap or contract/indexing.yaml yet;
+ * opening them to search is the team's call, made there.
+ */
+export function industryBlogsHub() {
+  return {
+    title: fullTitle('AI in industries: stories'),
+    description: 'Stories on how AI is changing work in each industry, written from what people in it report.',
+    canonical: '/blogs/ai-in-industries',
+    noindex: true,
+  }
+}
+
+export function industryBlogsDomain(domain) {
+  const name = domain?.name || 'Industry'
+  const path = `/blogs/ai-in-industries/${encodeURIComponent(domain?.key || '')}`
+  return {
+    title: fullTitle(`AI ${name} Industry: stories`),
+    description: `Stories on how AI is changing ${name}, written from what people in the industry report.`,
+    canonical: path,
+    breadcrumbs: [{ name: 'Blogs', path: '/blogs' }, { name: 'AI in industries', path: '/blogs/ai-in-industries' }, { name, path }],
+    noindex: true,
+  }
+}
+
+export function industryBlogStory(post, domain) {
+  if (!post) return industryBlogsDomain(domain)
+  const path = `/blogs/ai-in-industries/${encodeURIComponent(post.domain)}/${encodeURIComponent(post.slug)}`
+  return {
+    title: fullTitle(`${post.title} ${post.accent}`.trim()),
+    description: clip(post.dek),
+    canonical: path,
+    breadcrumbs: [
+      { name: 'Blogs', path: '/blogs' },
+      { name: 'AI in industries', path: '/blogs/ai-in-industries' },
+      { name: domain?.name || post.domain, path: `/blogs/ai-in-industries/${encodeURIComponent(post.domain)}` },
+      { name: squash(post.title), path },
+    ],
+    noindex: true,
   }
 }
 
@@ -588,11 +717,15 @@ export const PRIVATE = {
   login: { title: fullTitle('Sign in'), noindex: true },
   admin: { title: fullTitle('Admin'), noindex: true },
   blogLogs: { title: fullTitle('Blog run logs'), noindex: true },
+  contentWorkspace: { title: fullTitle('Content workspace'), noindex: true },
   keywords: { title: fullTitle('SEO keywords'), noindex: true },
   benchmarks: { title: fullTitle('Benchmarks'), noindex: true },
   priceChanges: { title: fullTitle('Price changelog'), noindex: true },
   news: { title: fullTitle('AI news'), noindex: true },
   updates: { title: fullTitle('Updates'), noindex: true },
+  industryAi: { title: fullTitle('AI in industries'), noindex: true },
+  industryAiDomain: { title: fullTitle('AI in industries'), noindex: true },
+  aiWatch: { title: fullTitle('AI Watch'), noindex: true },
   notFound: { title: fullTitle('Page not found'), noindex: true },
 }
 

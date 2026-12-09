@@ -57,6 +57,23 @@ These are the rules a helpful refactor will otherwise quietly violate.
    blog run never spends the extraction budget. Admin -> API usage shows it by
    month; each Admin-started run is also summarised in `blog_generation_run`.
 
+   **Its pictures, PROPOSED 2026-12-08 (anooj; for Parvathi's review with the
+   PR adding them, not in force until it merges):** a post written in Claude
+   Code may carry two generated pictures (`blog_formats.yaml` `pictures`,
+   FLUX 3 Image on OpenRouter's /images endpoint). The writer proposes each as
+   a prompt; code refuses one whose words for what it shows carry a digit, a
+   data or text word (chart, table, label, sign...), logo, brand, trademark,
+   screenshot, or one of the listed AI vendors, models and platforms
+   (`SCENE_REFUSED`), and only after every check passes does `--ingest` send
+   it. **Not checked:** real people, any other brand, and what the picture
+   actually shows; the style asks the model for none of the first two, which
+   is a request, not a check, so all three are the approver's job. Each call
+   is a `spend_ledger` row, stage `blog`, under the block's own
+   `daily_budget_usd`, read from every machine's rows in that table. None is
+   made after an unpriced call that day. The page labels each picture
+   "AI-generated illustration", and a person sees it beside its post before
+   approving. The picture decides nothing.
+
    **A fourth recorded caller, PROPOSED 2026-10-23 (#558, for Parvathi's
    review; not in force until that PR merges): the evidence feed,
    `judge/feed/`, the first whose text reaches a page without a person reading
@@ -91,6 +108,188 @@ These are the rules a helpful refactor will otherwise quietly violate.
    `OUTREACH_DAILY_BUDGET_USD`, outside the extraction budget. The prompt is in
    `web/src/kitepulse/outreach/prompts/shortlist/`. The Reply Writer (step
    `draft`) is not covered by this entry.
+
+   **The content workspace's AI writer, PROPOSED 2026-11-19 (anooj; for
+   Parvathi's review with the content-workspace PR, not in force until it
+   merges):** `judge/content_workspace/writer.py` asks a model, by one forced
+   tool call, for the text of an X or LinkedIn post, and that text is a
+   PROPOSAL shown beside a person's draft in Admin -> Content workspace. Code
+   checks every attempt and stores a failing one as `refused` with its
+   reasons, never corrected: every number in digits must appear in the
+   material the model was given, every URL or bare domain must be one of its
+   links, and no handle may appear. A passing proposal reaches the draft only
+   when a person uses it (the draft is then marked AI-assisted), and posting
+   is always a person's act, by hand: the workspace posts nowhere. It decides
+   nothing the board computes. **Not checked:** faithfulness beyond numbers and
+   links; that is the person's job. Its calls are rows in `cw_writer_run`, a
+   table in the board's database since #640, under `writer.daily_budget_usd` in
+   `judge/content_workspace/config/workspace.yaml`, outside the extraction
+   budget. **It is OFF** (`writer.api_enabled: false`, anooj 2026-11-17): until
+   the team picks its model, proposals are written in Claude Code from exported
+   material and come back through `ingest`, which runs the same checks.
+   **Condition before `api_enabled` is set to true (Parvathi, #640 review,
+   2026-11-20):** each call must ALSO be written to `spend_ledger`. The writer
+   spends on the same OpenRouter key as the board, so its spend has to appear
+   in one place with the board's. `cw_writer_run` and its own daily budget
+   stay as they are.
+
+   **Reel transcription in the Industry AI lane, PROPOSED 2026-11-26 (anooj;
+   for Parvathi's review, not in force until the PR adding it merges; #679
+   step 2):**
+   whisper.cpp, a speech-to-text model whose decoder is a language model over
+   audio, writes down what a "not readable" reel says. It decides nothing:
+   code matches the AI and industry terms in the transcript exactly as it does
+   in a caption, and for its first week (shadow mode,
+   `transcribe.affects_labels: false`) no label depends on it at all. Its
+   known failure is words on music or silence that nobody said; `no_speech` is
+   recorded, and the shadow week's hand-check reads flagged posts against
+   their audio before any label may depend on a transcript. It runs on the
+   GitHub runner's CPU with a pinned model file, so it spends nothing and has
+   no `spend_ledger` stage. Not built yet: the media hosts' robots.txt leaves
+   only Reddit and Bluesky video (the fetch exception below). Argument:
+   `docs/proposals/iai-reel-transcription.md`.
+
+   **Picture text in the Industry AI lane, PROPOSED 2026-11-26 (anooj; for
+   Parvathi's review, not in force until the PR adding it merges; #679 step
+   3):** Tesseract OCR, whose character reader is a neural network (LSTM),
+   turns the text inside a "not readable" post's picture into characters. It
+   decides nothing: code matches the AI and industry terms in that text as it
+   does in a caption, and for its first week (shadow mode,
+   `ocr.affects_labels: false`) no label depends on it. Its known failure is
+   stray letters read from photos and art, which a short AI term such as `ai`
+   could match; words under `ocr.min_confidence` are dropped, and the shadow
+   week's hand-check reads flagged posts against their pictures before any
+   label may depend on picture text. It runs on the GitHub runner's CPU from a
+   pinned package, so it spends nothing and has no `spend_ledger` stage.
+   Argument: `docs/proposals/iai-picture-ocr.md`.
+
+   **The News editor-in-chief, PROPOSED 2026-11-30 (anooj; for Parvathi's
+   review with the feat/data-representation PR, not in force until it
+   merges):** a model reads the day's grouped stories, their candidate
+   community posts and the evidence feed's reports, and proposes an EDITION
+   for the public News page: a paragraph per story, the story order, merges of
+   two groups, headlines to split out of a group, posts to attach or detach,
+   and pairs of opposite views. Code checks every item at ingest
+   (`judge/news_edition.py`, `check`) and stores a failing one with its
+   reasons, never corrected: a paragraph runs the feed's paraphrase checks
+   (`judge/feed/checks.py`) against the story's own headlines and briefs;
+   order, merges and splits must name stories and headlines in the pack, and a
+   split never takes a story's lead headline; a post must be that story's
+   candidate and showable under `contract/publication.yaml`; a pair of feed
+   reports must carry opposite extractor polarities. A person approves the
+   edition item by item in Admin -> News edition and may strike any item; only
+   approved, unstruck, passing items reach `/ai-news`, and each paragraph is
+   labelled as editor-written and person-approved.
+
+   **IT IS THE FIRST CALLER WHERE A MODEL PROPOSES AN ORDER AND A GROUPING,**
+   and this rule says no model takes part in ranking or counting, so the
+   conditions are the point (Parvathi, #701 review, 2026-11-30): the order of
+   Most discussed is the editor's only when a person approved that item, and
+   the page then says "in our editor's order, approved by a person"; strike
+   it, or approve no edition, and code's order by how many sources carried each
+   story returns. A merge or a split changes what code COUNTS - the "N
+   sources" figure and the coverage strip are recounted over the approved
+   grouping, never written by the model - and the same strike returns code's
+   grouping. No score, weight or count is ever proposed by the model.
+
+   **Not checked:** faithfulness beyond numbers, copying and links, whether
+   merged or split headlines really are one event or two, and whether a pair
+   with a community post really disagrees (code cannot read that post's side,
+   so the item tells the approver to check). **Today it is Claude Code, run by hand** (`scripts/
+   news_edition.py export` / `ingest`), so it spends nothing on the board's
+   key; an API caller would need `spend_ledger` rows (stage `edition`) before
+   it runs. Daily. Argument: `docs/proposals/news-editor-agent.md`.
+
+   **Our reports, PROPOSED 2026-11-30 (anooj; for Parvathi's review with the
+   feat/data-representation PR, not in force until it merges):** a reporter
+   writes 3-5 journalistic reports a day for the News page's first column,
+   from everything the board holds - publishers' headlines and briefs, the
+   evidence feed's paraphrases and this board's counts, AI Watch / Industry AI
+   posts, approved AI updates and our published blogs (`judge/news_reports.py`
+   `export_pack`). Code checks every part at ingest (`check`): each paragraph
+   cites its sources and carries only numbers those sources carry (the feed's
+   `number_problem`, a dated record's date included); no written part copies
+   more than `max_copied_words` from a source's own words; no URL or handle,
+   and a domain-like name only when a cited source spells it so; a quote is an
+   exact substring of a publisher's brief or our own blog (rule 1) - an
+   engineer's words appear only as their platform's embed or our paraphrase,
+   and Reddit and X only as embeds by id; lengths and counts are within
+   `contract/news_reports.yaml`. A report with any failing part is stored as
+   refused, never corrected, and can never be approved. A person approves or
+   rejects each report in Admin -> News analysis; only approved reports are
+   public - shown to readers as **Analysis** (anooj, 2026-11-30) - and each
+   says under it how it was made. **Not checked:** faithfulness beyond numbers
+   and copying, and fairness - the approver's job. It decides nothing the
+   board computes. **The writing is Claude Code, run by hand**
+   (`scripts/news_reports.py export` / `ingest`), so the text spends nothing.
+
+   **Its pictures are real photographs or GENERATED ILLUSTRATIONS, and since
+   2026-12-03 a model may make them again** (see below). From 2026-11-30
+   (anooj: "Do not call openrouter models for generating pictures"; chose a
+   free photo library) they were photographs only. The reporter searches Unsplash's official API
+   (`scripts/news_reports.py photos`), looks at the candidates and names one
+   photo by id; `judge/news_report_photos.py` fetches it at ingest and shows it
+   as Unsplash's terms ask - hotlinked from Unsplash, credited "Photo by
+   <photographer> on Unsplash" with both linked and `utm_source` on each link,
+   its use recorded once through the photo's download_location, sponsored
+   results never offered, the board's identifying USER_AGENT on every request.
+   It is an official API, so it needs no scraping exception, and it spends
+   nothing. A photo that cannot be fetched refuses the report. Publisher
+   pictures (the News page's link-preview exception) remain allowed but the
+   reporter prefers photos, since some publisher images are illustrations.
+
+   **Generated pictures are ON again, recorded 2026-12-03 (#715; anooj: "this
+   time use a reasonable openrouter model for image generation, use cheap model
+   like Flux 3 image"). Parvathi approved it verbally the same day, as anooj
+   reported; she was not available to review the PR in writing, so it merged
+   after a second, independent review pass - her written review is still
+   welcome and any change it asks for is a follow-up.**
+   `picture.enabled: true`, `picture.model: black-forest-labs/flux-3-image`,
+   `picture.daily_budget_usd: 1` in `contract/news_reports.yaml`. The reporter
+   writes a scene prompt; code refuses one naming a company, product or model
+   (`picture.refuse_words` and every word of a model name in the pack) and
+   appends `picture.style` (a documentary photograph; no text, logos or
+   recognisable real people). The picture is kept in `news_report_picture`,
+   served only once its report is approved, labelled `picture.label` ("AI-
+   generated illustration") wherever it shows, and the approver sees it beside
+   its report and its prompt before approving. Each call is a `spend_ledger`
+   row of stage `report_picture` at OpenRouter's reported cost (unreported is
+   unpriced, never free), outside the extraction budget, and no call is made
+   once the day's recorded spend reaches the cap - or once any call that day
+   went unpriced, since the cap can no longer be checked. **Measured 2026-12-03, 11
+   calls to black-forest-labs/flux-3-image at `resolution: 1K`, 16:9
+   (1360x768 PNG): $0.048 each as OpenRouter reported, $0.528 in all** - 10
+   report pictures and 1 probe, so the $1 cap is about 20 pictures a day. An
+   image-only model is served only by `/api/v1/images` (`picture.endpoint:
+   images`); the first attempt at that batch went to chat/completions, which
+   answered 404 for all 10 calls (none billed) and stored the 10 reports as
+   refused. A photograph or the publisher's picture is still allowed per
+   piece; `picture.enabled: false` stops every new generation.
+
+   **The first model was dropped for its price.** From "Start phase 2, generate
+   pictures" (2026-11-30) until the instruction above, the same path ran on
+   bytedance-seed/seedream-5-0-pro. **Measured 2026-11-30, 3 calls: $0.09 each
+   as OpenRouter reported, $0.27 in all**, against the $0.003 its listing
+   showed. Those calls are `spend_ledger` rows of stage `report_picture`
+   (migration 20261130T1600, applied to the shared database 2026-11-30).
+
+   **AI in industries blogs, PROPOSED 2026-12-01 (Parvathi, #705; for Anooj's
+   review, not in force until it merges):** stories for Blogs -> AI in
+   industries, one industry each, are written by hand in Claude Code from the
+   Industry AI posts in the database, so a model writes public prose, as with
+   Our reports. Code checks each story at ingest (`judge/industry_blogs.py`
+   `validate`) and refuses it, never corrects it: every field present, a known
+   industry and format, the body exactly what an HTML allowlist keeps (nh3: no
+   script, handler or non-http link), X and Reddit only as embed blocks carrying
+   a fixed label, never a post's own words, the reference count equal to the
+   story's own list, and a cover that is well-formed SVG. A person approves each
+   story in Admin -> AI in industries blogs; only approved stories are public.
+   **Not checked:** numbers against their sources, copying from a source, and
+   faithfulness - the sources are stored only as links, so there is nothing to
+   check them against. Those are the approver's until the sources' text is
+   stored with each story, which must happen before the planned writer agent
+   exists. It decides nothing the board computes and spends nothing on the
+   board's key.
 
    The governing rule for anything added later:
    **an LLM may propose, it may never decide.**
@@ -175,6 +374,43 @@ These are the rules a helpful refactor will otherwise quietly violate.
    `board_entries.py` will find a score there and, reading only the first
    paragraph, report it as a violation - correctly.
 
+   **A second unshown score, PROPOSED 2026-12-04 (anooj; for Parvathi's review,
+   not in force until the PR adding it merges): the Industry AI show bar.** It
+   does not ORDER a list. It decides which kept posts a page SHOWS, so it is not
+   the first exception, and that exception's conditions are kept with one
+   change:
+
+   1. **The score is in no payload field and no column.**
+      `collect/industry_ai/score.py` adds a post's points, compares the sum with
+      `score.bar` and discards it. Only the flag `below_score_bar` is stored.
+   2. **The page says in words what the bar rewards** (news, research, tools,
+      how-tos, uses, longer posts, figures) and what counts against a post
+      (short posts, questions, heavy emoji), and names no points.
+   3. **Its points and bar live in `contract/industry_ai.yaml`** and have no
+      default in code.
+   4. **(The change.) A post under the bar is counted everywhere and listed
+      nowhere** (anooj, 2026-12-07). It stays stored; every count still
+      includes it, and the AI in industries pages say how many kept posts they
+      do not list, so the bar hides a post, never makes an absence (rule 4).
+   5. **No public page is gated by it until its points are checked out of
+      sample** (anooj, 2026-12-07, after Parvathi's #719 review). Community
+      trends, the News page's community posts and the Analysis writer's
+      material do not read the flag until a fresh pool, labelled before anyone
+      looks at scores, has checked the shipped points. The change that records
+      that check is what adds them.
+
+   It is a weight in rule 8's sense: it hides, it never drops. **The shipped
+   points are measured IN SAMPLE only:** fitted on 446 kept posts that anooj
+   labelled, they pass 80 of one stratified pool's 149, 50 of them wanted, and
+   that pool was among the 446. What was checked out of sample is a different
+   pair, points fitted on the other two pools at bar +1: 79 shown, 46 wanted,
+   about the same share as the type rule with more wanted posts shown. That is
+   evidence for the method, not for these points
+   (`docs/measurements/iai-score-bar-2026-12-04.md`). Condition 4 of the first
+   exception (order only within a stated group) does not carry over: the bar
+   reads type as one of its signals and decides what is shown, which is why
+   this is proposed for Parvathi's ruling rather than taken.
+
    **The second exception: ONE visible score, the category score on Compare.**
    Asked for by anooj on 2026-10-19: a comparison that listed every job,
    capability and metric with its counts was too long to compare on, and a
@@ -222,6 +458,13 @@ These are the rules a helpful refactor will otherwise quietly violate.
 
 5. **Config in versioned YAML, not code.** Thresholds, weights, half-lives, the
    capability list, alias variants and filter rules all live in `contract/`.
+
+   **One deliberate exception (Parvathi, #640 review, 2026-11-20):**
+   `judge/content_workspace/config/workspace.yaml` stays outside `contract/`.
+   It holds settings that only the signed-in content workspace reads (platform
+   rules, looks, topic recipes, the writer's switch and budget), and nothing on
+   the board reads them. It is still versioned YAML. A setting the board would
+   read does not belong there.
 
 6. **A missing value is never silently converted into a definite one.** Absent
    data stays absent through every layer that reads it. An unpublished
@@ -620,6 +863,73 @@ These are the rules a helpful refactor will otherwise quietly violate.
 
   `link_preview.enabled: false` in the contract switches it off as a whole.
 
+  **The third exception, PROPOSED 2026-11-26 (anooj; for Parvathi's review,
+  not in force until the PR adding it merges): a reel's audio in the Industry AI lane
+  (#679 step 2).** A video post with too few words to judge is "not readable"
+  (#676); its content is what is said. Its conditions are not settings:
+
+  1. Only media links the provider's own API response gave, for posts the run
+     itself labelled "not readable". Nothing is searched, crawled or
+     discovered.
+  2. No cookies, logins, API keys, browser, `yt-dlp` or page fetch; a plain
+     request with the identifying User-Agent, as above.
+  3. Audio only, the first `transcribe.max_seconds`. The video is never
+     saved; the audio goes to a temporary folder deleted in the same run
+     (`finally`), and never to the raw store, the database or an artifact.
+     Only the transcript is stored, cleared after
+     `retention.clear_text_after_days` even where the post's caption is kept
+     (a "not readable" post under `retention.unread: false`); `''` where there
+     was text.
+  4. At most `transcribe.max_per_run` posts a run. When more qualify, they are
+     taken in turn by platform, then by account within a platform, newest
+     first, so no platform or prolific account takes the cap every run. A post
+     over the cap is recorded as `over_cap`, never silently skipped.
+  5. `robots.txt` is always asked, once a run per media host, with the
+     identifying User-Agent, and for every host a redirect leads to as well;
+     there is no switch to turn it off. A refusal is recorded as `refused`,
+     and that platform's reels stay "not readable".
+
+  `transcribe.enabled: false` in the contract switches it off as a whole.
+
+  ⚠ **WHAT CONDITION 5 LEAVES, checked 2026-11-26:** Instagram's media CDN
+  (`*.fbcdn.net`, `*.cdninstagram.com`) and X's video host (`video.twimg.com`)
+  answer `User-agent: *` with `Disallow: /`; Reddit's `v.redd.it` allows, and
+  Bluesky's `video.bsky.app` has no robots.txt (404). So today this exception
+  reaches Reddit and Bluesky video only - 14 of the 90 short-caption videos in
+  the 25 Nov pages, and none of Instagram's, which the sample says carry the
+  most. The code is held until that changes or the team decides it is worth
+  building for those two; the conditions stand either way.
+
+  **The fourth exception, PROPOSED 2026-11-26 (anooj; for Parvathi's review,
+  not in force until the PR adding it merges): a "not readable" post's picture
+  in the Industry AI lane (#679 step 3).** A picture post with too few words to
+  judge is "not readable" (#676); its content is in the picture. Its conditions
+  are not settings:
+
+  1. Only picture links the provider's own API response gave, for posts the
+     run itself labelled "not readable". Nothing is searched, crawled or
+     discovered.
+  2. No cookies, logins, API keys, browser or page fetch; a plain request with
+     the identifying User-Agent, as above.
+  3. The first picture of a post only, at most `ocr.max_bytes`. It goes to a
+     temporary folder deleted in the same run (`finally`), and never to the raw
+     store, the database or an artifact. Only the text read from it is stored,
+     cleared after `retention.clear_text_after_days` even where the post's
+     caption is kept; `''` where there was text.
+  4. At most `ocr.max_per_run` posts a run. When more qualify, they are taken in
+     turn by platform, then by account within a platform, newest first. A post
+     over the cap is recorded as `over_cap`, never silently skipped.
+  5. `robots.txt` is always asked, once a run per picture host, with the
+     identifying User-Agent, and for every host a redirect leads to as well;
+     there is no switch to turn it off. A refusal is recorded as `refused`, and
+     that post stays "not readable".
+
+  `ocr.enabled: false` in the contract switches it off as a whole. What
+  condition 5 left on 2026-11-26: X's `pbs.twimg.com` and Reddit's `i.redd.it`
+  and `preview.redd.it` allow `*`, Bluesky's `cdn.bsky.app` has no robots.txt,
+  and Instagram's CDN refuses - 252 of the 265 short-caption picture posts in
+  the 25 Nov pages.
+
   Anything else that wants to scrape needs its own recorded exception here.
 - The evidence pipeline is a **nightly batch**. The answer path reads a
   materialised view and never touches the pipeline.
@@ -739,6 +1049,15 @@ These are the rules a helpful refactor will otherwise quietly violate.
 
   Say which scope a claim came from. "737 tests pass" and "CI is green" are
   different statements and only one of them is about the branch.
+
+- **EVERY PAGE GOES IN THE PRIVATE SITEMAP, IN THE SAME CHANGE** (the team,
+  2026-12-01). A new route, a new kind of generated content or a new page
+  family is added to `judge/internal_sitemap.py` (`ROUTES`, and `STATIC` or
+  `FAMILIES`) with its real change date, or excluded there with a reason. The
+  team reviews the site through `GET /api/internal-sitemap`; a page missing from
+  it is a page nobody approves. `tests/test_internal_sitemap.py` fails on a
+  route in `web/src/App.jsx` that `ROUTES` does not name. Not the public
+  `/sitemap.xml`, which is build-time and off while the site is closed.
 
 - Every derived row carries `pipeline_version`, so any scoring change is
   fully re-runnable and diffable.

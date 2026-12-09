@@ -214,7 +214,11 @@ def test_the_public_list_names_only_reads_that_were_checked():
         # 2026-10-21 (PROPOSED): the evidence feed - paraphrases, tags, dates and
         # sources, never a quote (tests/test_evidence_feed.py checks what it sends).
         # 2026-10-23: /feed/models - the seated model ids, nothing else.
-        "/feed", "/feed/summary", "/feed/models",
+        # 2026-11-30: /feed/recent - the same items across seated models, newest
+        # first (tests/test_evidence_feed.py TestTheNewestAcrossModels).
+        # 2026-12-01: /feed/overview - one model's counts by category, topic,
+        # platform and week (tests/test_evidence_feed.py TestTheOverview).
+        "/feed", "/feed/summary", "/feed/models", "/feed/recent", "/feed/overview",
         # 2026-10-23: the local VRAM tool - measured file sizes and header fields,
         # registry prices, contract constants; no source text
         "/local-models",
@@ -239,8 +243,78 @@ def test_the_public_list_names_only_reads_that_were_checked():
         # source, quotes only from shown sources (tests/test_verdict.py).
         "/verdict",
         "/verdict/week",
+        # 2026-11-12 (PROPOSED): the AI assistants page - counts only
+        # (tests/test_assistants_db.py checks what it sends).
+        "/assistants",
+        # 2026-11-24: the News page - headlines, the feeds' own briefs and picture
+        # links, sources and links out; an anonymous caller gets no fetch error
+        # text (test_an_anonymous_news_read_carries_no_fetch_error_text).
+        "/news",
+        # 2026-11-29 (PROPOSED): the public News page's stories - counts only on
+        # the list; the story (/news-stories/<key>) adds posts under the
+        # assistants page's rule (tests/test_news_stories.py checks the shapes).
+        "/news-stories",
+        # 2026-11-30 (PROPOSED): the Models hub - benchmark values across models
+        # as printed (with source, link, date), and the Reports page's job counts.
+        "/ai-benchmarks/axes", "/models-hub/jobs",
+        # 2026-11-30 (PROPOSED): the approved News edition only; drafts are /admin.
+        "/news-edition",
+        # 2026-11-30 (PROPOSED): Our reports, approved only; drafts are /admin.
+        "/news-reports",
+        # 2026-12-01 (PROPOSED): community trends - counts only on the list; a
+        # term (/community-trends/term/<key>) adds shown posts under the assistants
+        # page's rule (tests/test_community_trends.py checks the shapes).
+        "/community-trends",
+        # 2026-12-01 (PROPOSED): AI in industries blogs, approved only; drafts are /admin.
+        "/industry-blogs",
     } == gate.PUBLIC_READ_PATHS
-    assert gate.PUBLIC_READ_PREFIXES == ("/model-catalog/", "/glossary-terms/")
+    assert gate.PUBLIC_READ_PREFIXES == ("/model-catalog/", "/glossary-terms/", "/assistants/",
+                                         "/news/", "/news-stories/", "/news-reports/",
+                                         "/news-report-pictures/", "/community-trends/",
+                                         "/industry-blogs/")
+
+
+def test_an_anonymous_news_read_carries_no_fetch_error_text(monkeypatch):
+    """/news is public (2026-11-24). A source's last read keeps its outcome,
+    status and time for everyone; the fetcher's error text, our notes on each
+    publisher's terms and the labels to consider are for the team."""
+    from contextlib import contextmanager
+
+    import judge.app as app_mod
+    from judge import news
+
+    def view(conn, days=None):
+        failed = {"outcome": "failed", "http_status": 503,
+                  "at": "2026-11-24T00:00:00+00:00", "detail": "boom at host"}
+        return {
+            "items": [],
+            "population": {"sponsor_like_unlisted": {"Partner content": 2}},
+            "sources": [
+                {"key": "a", "terms": "they may ask us to stop", "last_read": failed},
+                {"key": "b", "terms": None, "last_read": None},
+            ],
+        }
+
+    @contextmanager
+    def no_conn():
+        yield None
+
+    monkeypatch.setattr(news, "news_view", view)
+    monkeypatch.setattr(app_mod, "_conn", no_conn)
+    monkeypatch.setenv("API_TOKEN", "s3cret")
+    anon = _client().get("/news").json()
+    assert anon["sources"][0]["last_read"] == {"outcome": "failed", "http_status": 503,
+                                               "at": "2026-11-24T00:00:00+00:00", "detail": None}
+    assert "boom" not in str(anon)
+    # Our notes on the publisher's terms and the labels to consider (#661 review).
+    assert anon["sources"][0]["terms"] is None
+    # Withheld reads as None, never as an empty "none found" (rule 6).
+    assert anon["population"]["sponsor_like_unlisted"] is None
+    assert "ask us to stop" not in str(anon) and "Partner content" not in str(anon)
+    signed = _client().get("/news", headers={"Authorization": "Bearer s3cret"}).json()
+    assert signed["sources"][0]["last_read"]["detail"] == "boom at host"
+    assert signed["sources"][0]["terms"] == "they may ask us to stop"
+    assert signed["population"]["sponsor_like_unlisted"] == {"Partner content": 2}
 
 
 def test_an_anonymous_comparison_carries_counts_and_no_words():

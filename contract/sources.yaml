@@ -88,9 +88,12 @@ review_marker: "REVIEW REQUIRED"
 #
 #  A PERSON'S STATEMENT, AS BEFORE. Each condition is something a person checks
 #  by looking; no process can. The checker (collect/adapters/basis.py) still
-#  refuses an absent, expired, unsigned or self-contradicting block, and every
-#  ruling below accepts only this basis - so a lapse stops all eight together,
-#  never one quietly.
+#  refuses an absent, unsigned or self-contradicting block, and every ruling
+#  below accepts only this basis - so a void undertaking stops all eight
+#  together, never one quietly. It has NO EXPIRY since 2026-11-12 (anooj):
+#  terms findings inform and never block, and a calendar lapse that halts all
+#  collection is a block. A `voided_by` condition, checked by a person, is what
+#  ends it.
 #
 #  WHAT THIS DOES NOT DO. It reads no terms document that was unread before;
 #  each ruling still records what was and was not read. Terms findings inform
@@ -101,8 +104,24 @@ review_marker: "REVIEW REQUIRED"
 use_basis_undertaking:
   asserts: public-derived-publication
   asserted_by: anooj
-  asserted_on: 2026-10-19
-  review_valid_days: 30
+  asserted_on: 2026-11-12
+  #: NO `review_valid_days` SINCE 2026-11-12 (anooj): the 30-day lapse is gone.
+  #: `asserted_on` stays, required, as the date of the latest assertion.
+  #: RE-ASSERTED 2026-11-12 BY anooj, six days before the 2026-11-18 lapse of the
+  #: 2026-10-19 assertion. Without it, collect/adapters/basis.py refuses every
+  #: source except GitHub from 2026-11-19 and all nightly collection stops. The
+  #: seven conditions below are re-stated as true on this date. RECORDED, not
+  #: hidden: on 2026-11-11 a #602 issue comment quoted eight short Reddit
+  #: board-entry quotes in this public repository. That is the first `voided_by`
+  #: line below. It was posted at 06:24Z and edited to paraphrases at 06:32Z,
+  #: eight minutes later. Its first revision was DELETED from the comment's edit
+  #: history on 2026-11-12 at 09:47:58Z by anoojntglobal-sudo (checked through the
+  #: GitHub API: the revision carries a deletedAt and no longer holds the text), so
+  #: from then the Reddit text is not reachable outside an official embed and the
+  #: condition holds (#623 review). Since then, every write-up
+  #: of Reddit- or X-derived data is checked for verbatim raw text before it is
+  #: posted.
+  #:
   #: RE-ASSERTED 2026-10-15 BY anooj, two days before the 2026-10-17 lapse, and
   #: CHECKED rather than re-dated. All five conditions below were true that day:
   #: every page still sits behind the sign-in, nobody outside the team holds an
@@ -167,13 +186,38 @@ terms_rulings:
   - id: blog-class-a-self-hosted
     class: A
     party: publisher
-    reviewed_on: 2026-09-21          # was 2026-08-14; re-read on adding nine feeds
+    # Read 2026-08-14; re-read 2026-09-21 on adding nine feeds (expires 2026-12-20);
+    # re-reviewed 2026-12-07 (summary, first paragraph).
+    reviewed_on: 2026-12-07
     reviewed_by: anooj
     basis: public-derived-publication
     review_valid_days: 90
     evidence_valid_days: 90
     fetch_articles: true
     summary: >-
+      RE-REVIEWED 2026-12-07 (anooj; the facts re-checked by Claude Code at
+      anooj's request, before the 2026-12-20 expiry, with nine feeds' evidence
+      lapsing on 17 and 20 Dec). RULING UNCHANGED, re-dated. What the ruling
+      rests on - a public feed served without login or payment, robots.txt
+      permitting the feed path and the article paths it links - was
+      re-measured for ALL SEVENTEEN feeds under it, not only the nine:
+      robots.txt read and applied by the board's own `RobotsGate`, the feed
+      fetched, and its newest article fetched, every redirect hop asked of
+      robots.txt first. All 17 feeds answered 200 and parsed; all 17 newest
+      articles were allowed and answered 200 to an anonymous request
+      (docs/measurements/terms-recheck-blogs-2026-12.json, and the script
+      beside it). Two robots.txt files differ from the record: eugeneyan.com
+      now has `User-agent: *` / `Allow: /` (was a lone Sitemap line), and
+      jxnl.co's 200 with no rule lines is now recorded as `rules`, the value
+      the gate observes. Neither disallows anything. swyx.io's Digital Garden
+      Terms of Service was re-read the same day and still says "You're
+      welcome to quote, with attribution and a link back here", "I don't waive
+      copyright for commercial purposes" and calls itself "not-legally-binding";
+      its robots.txt still carries `Content-signal: search=yes, ai-input=yes`.
+      STILL AS BEFORE: no other feed's terms document has been read, and
+      paywall_observed / login_required were not re-examined beyond the
+      anonymous 200.
+
       AMENDED 2026-10-19 (anooj; reviewed through the PR that carries it).
       The basis moves from internal-development-only to
       public-derived-publication (use_basis_undertaking, top of this file):
@@ -466,7 +510,8 @@ terms_rulings:
     class: B
     party: platform
     platform_host: medium.com
-    reviewed_on: 2026-08-14
+    # First read 2026-08-14 (expired 2026-11-12); re-reviewed 2026-11-13.
+    reviewed_on: 2026-11-13
     reviewed_by: anooj
     basis: public-derived-publication
     review_valid_days: 90
@@ -476,6 +521,24 @@ terms_rulings:
     fetch_articles: false
 
     summary: >-
+      RE-REVIEWED 2026-11-13 (anooj; the facts re-checked by Claude Code at
+      anooj's request, the day after this ruling expired and 5 Medium-served
+      feeds were refused). RULING UNCHANGED, re-dated: FEED ONLY. What the
+      ruling rests on was re-measured, not assumed: medium.com/robots.txt still
+      has 39 lines and 37 rule lines, `Disallow: /*/*source=` is still there
+      and, evaluated wildcard-aware, still refuses every sampled
+      /<publication>/<slug> article link on medium.com, while
+      netflixtechblog.com's /<slug> links still escape it; every feed path is
+      allowed and answered 200. STILL UNREAD, AS IN AUGUST: Medium's terms of
+      service. Its policy page answered 403 to an automated fetch on
+      2026-11-13, so reading it is left to anooj in a browser. The ruling never
+      rested on it ("sufficient to refuse, not to permit"), and feed-only stays
+      the narrowest reading. The article refusal is enforced twice: by
+      `fetch_articles: false`, and by the harvester's robots gate, which applies
+      RFC 9309 wildcards (collect/adapters/blog/robots.py `allows()` calls
+      rules.allowance_for, written 2026-08-14 for this `/*/*source=` rule, and
+      not the standard library's `can_fetch`, which ignores `*`).
+
       AMENDED 2026-10-19 (anooj; reviewed through the PR that carries it).
       The basis moves from internal-development-only to
       public-derived-publication (use_basis_undertaking, top of this file):
@@ -826,12 +889,29 @@ terms_rulings:
   - id: reddit-via-rapidapi
     party: platform
     platform_host: reddit.com
-    reviewed_on: 2026-08-18
+    # First read 2026-08-18; re-reviewed 2026-11-13 (summary, first paragraph).
+    reviewed_on: 2026-11-13
     reviewed_by: anooj
     basis: public-derived-publication
     review_valid_days: 90
     evidence_valid_days: 90
     summary: >-
+      RE-REVIEWED 2026-11-13 (anooj; the facts re-checked by Claude Code at
+      anooj's request, before the 2026-11-16 expiry). RULING UNCHANGED, re-dated.
+      What was checked, and what it showed: (1) the documents ruled on are the
+      ones in force - Reddit's Data API Terms read "Last Revised July 20, 2026"
+      and its Developer Terms "Last Revised March 24, 2026", both before the
+      2026-08-18 reading (fetched 2026-11-13, HTTP 200); (2) the route still
+      serves the official Data API's shape - the newest stored Reddit item
+      (fetched 2026-11-13 06:10Z) carries `t2_` author fullnames, `t1_`/`t3_`
+      ids and `subreddit_id`; (3) publication is unchanged - Reddit appears on
+      public pages only as the official embed (contract/publication.yaml
+      `embed_only`, also for the AI assistants page, #625). The accepted,
+      unresolved points recorded below (DAT 2.8, DT 4.1, DT 5.2, DAT 3.2) stay
+      accepted as they were: nothing about the collection route or our stored
+      copy changed. Not re-done: a legal review, which never happened and is
+      still the open risk this ruling records.
+
       AMENDED 2026-10-19 (anooj; reviewed through the PR that carries it).
       The basis moves from internal-development-only to
       public-derived-publication (use_basis_undertaking, top of this file):
@@ -1023,13 +1103,66 @@ terms_rulings:
   - id: arxiv-api-terms
     party: platform
     platform_host: arxiv.org
-    reviewed_on: 2026-09-08
+    # First read 2026-09-08 (expired 2026-12-07); re-reviewed 2026-12-07, this
+    # time WITH arXiv's terms read (summary, first paragraph).
+    reviewed_on: 2026-12-07
     reviewed_by: anooj
     basis: public-derived-publication
     review_valid_days: 90
     evidence_valid_days: 90
     fetch_articles: true
     summary: >-
+      RE-REVIEWED 2026-12-07, AND THE TERMS WERE READ (anooj; read by Claude
+      Code at anooj's request, the day this ruling expired). RULING UNCHANGED
+      IN SCOPE, re-dated, and two of the unresolved points below are now
+      answered by arXiv's own documents. READ 2026-12-07 (info.arxiv.org has
+      no robots.txt, HTTP 404; each page HTTP 200): "Terms of Use for arXiv
+      APIs" (info.arxiv.org/help/api/tou.html), the licence page
+      (info.arxiv.org/help/license/index.html) and the API user manual.
+      (1) THE API-VERSUS-ROBOTS QUESTION: the Terms of Use govern "the legacy
+      arXiv API" by name ("By using arXiv APIs, you are agreeing to the terms
+      and conditions outlined on this page"), and every request the user
+      manual documents is export.arxiv.org/api/query. So arXiv's published
+      terms, not its robots.txt, set the conditions for this path: "make no
+      more than one request every three seconds, and limit requests to a
+      single connection at a time". The adapter honours that WITHIN ONE
+      PROCESS (`MIN_INTERVAL_SECONDS = 3.0`, a per-process limiter). The terms
+      say the limits "apply to all of the machines under your control as a
+      whole", and two scheduled workflows ask arXiv: `topic-harvest.yml`
+      (`harvest_topics.py`) and `scheduled-fetches.yml` (`fetch_model.py`, stage
+      E2A), and so does the hand-started `agent-fetches.yml`. Until 2026-12-07
+      they were in different concurrency groups and could overlap. SINCE THEN
+      ALL THREE SHARE ONE GROUP, `arxiv-requests` (anooj), so one runs at a
+      time and the per-process limiter is the only one asking; a test pins
+      that every workflow running those scripts is in it. Its cost, said in
+      each workflow: GitHub keeps one pending run per group, so a waiting
+      topic harvest can be replaced by a later-queued fetch and run the next
+      day. arXiv HAS REFUSED US ONCE, AND THE TERMS SAY IT MAY:
+      they say arXiv "may further limit or block your access". From 2026-12-01
+      22:11Z to 2026-12-02 03:04Z every nightly E2A request answered HTTP 403
+      (22 of 22 stages; read from `fetch_log` by parvathi, #505, 2026-12-02),
+      after 54 `ok` and no error from 2026-11-28 to 2026-12-01 03:49Z, with no
+      commit touching the arXiv harvest or the User-Agent in between. It
+      mostly cleared by itself: 3 Dec had no E2A error, and 4 Dec had one E2A
+      error and one 429 in 28 runs. The cause was not found, and nothing was
+      changed for it. One HTTP 200 from a developer machine on 2026-12-07 shows
+      the API answers; it does not show the refusal cannot recur.
+      export.arxiv.org/robots.txt is still `Disallow: /` (re-read the same
+      day) and stays recorded as measured, not reinterpreted. (2) ABSTRACTS:
+      the Terms of Use define "descriptive metadata" as "title, abstract,
+      authors, identifiers, and classification terms", free to use under CC0
+      1.0, and the licence page says "A Creative Commons CC0 1.0 Universal
+      Public Domain Dedication will apply to all metadata". So quoting an
+      abstract is not a licence question. The e-prints themselves (PDFs,
+      source) are not ours to store or serve, and `fetch_articles` reaches
+      only the API, never them. (3) MUST NOT, and we do not: serve e-prints,
+      represent the board as endorsed by arXiv, circumvent the rate limit, or
+      use someone else's credentials. Also re-checked: the API still answers
+      the documented Atom feed (one request, no credential). STILL OPEN:
+      arXiv stays in contract/publication.yaml `withheld_from_public`; whether
+      to release it is a publication decision this re-review does not take.
+      Measurement: docs/measurements/terms-recheck-2026-12-07.json.
+
       AMENDED 2026-10-19 (anooj; reviewed through the PR that carries it).
       The basis moves from internal-development-only to
       public-derived-publication (use_basis_undertaking, top of this file):
@@ -1092,7 +1225,9 @@ terms_rulings:
       use_basis: [public-derived-publication]
     recorded_evidence:
       republication_claimed: [false]
-      terms_document_read: [false]
+      # [false] until 2026-12-07, when the API Terms of Use and the licence page
+      # were read (summary, first paragraph).
+      terms_document_read: [true]
       robots_api_host_disallows: [true]   # measured, and recorded as measured
 
   # ── X, via a RapidAPI scraper provider ───────────────────────────────────
@@ -1121,13 +1256,34 @@ terms_rulings:
   - id: x-via-rapidapi-scraper
     party: platform
     platform_host: x.com
-    reviewed_on: 2026-09-08
+    # First read 2026-09-08 (expires 2026-12-07); re-reviewed 2026-12-07.
+    reviewed_on: 2026-12-07
     reviewed_by: anooj
     basis: public-derived-publication
     review_valid_days: 90
     evidence_valid_days: 90
     fetch_articles: true
     summary: >-
+      RE-REVIEWED 2026-12-07 (anooj; the facts re-checked by Claude Code at
+      anooj's request; the gate has refused X since this source's evidence went
+      stale on 2026-12-06). RULING UNCHANGED, re-dated. What was checked:
+      (1) twitter241.p.rapidapi.com/robots.txt is still `User-agent: *` /
+      `Disallow: /` (HTTP 200, 2 lines), the same reading as September and as
+      reddit34's, and this ruling's precondition is still the access path, not
+      robots; (2) the provider is unchanged - `SCRAPER_PROVIDER` is still
+      `twitter241`, pinned by `scraper_provider` below. The route served 55
+      search pages on 2026-12-04, the last run before the lapse, and that day
+      the provider moved where a tweet's text, date, counts and media sit in
+      its response (read by the fix in #717). It is the same provider and the
+      same party, not a new route. NO X REQUEST WAS MADE FOR THIS RE-REVIEW,
+      because a request under a lapsed ruling is what the gate forbids;
+      (3) publication is unchanged: X is in contract/publication.yaml
+      `withheld_from_public` and `embed_only`, shown only as X's official
+      embed. STILL UNREAD, AS IN SEPTEMBER: X's Developer Agreement and Policy,
+      RapidAPI's terms and the provider's listing terms. The accepted points
+      below (ToS 4, DA IV.B) stay accepted as they were. Not re-done: a legal
+      review. Measurement: docs/measurements/terms-recheck-2026-12-07.json.
+
       AMENDED 2026-10-19 (anooj; reviewed through the PR that carries it).
       The basis moves from internal-development-only to
       public-derived-publication (use_basis_undertaking, top of this file):
@@ -1285,8 +1441,10 @@ terms_rulings:
   - id: devto-api-terms
     party: platform
     platform_host: dev.to
-    reviewed_on: 2026-09-09
-    reviewed_by: parvathi
+    # First ruled 2026-09-09 by parvathi (expires 2026-12-08); re-reviewed
+    # 2026-12-07 by anooj, for parvathi's review through the PR that carries it.
+    reviewed_on: 2026-12-07
+    reviewed_by: anooj
     basis: public-derived-publication
     review_valid_days: 90
     evidence_valid_days: 90
@@ -1302,9 +1460,22 @@ terms_rulings:
     recorded_evidence:
       republication_claimed: [false]
       terms_document_read: [false]
-      robots_checked: [false]
+      # [false] until 2026-12-07: robots.txt was first read that day (summary).
+      robots_checked: [true]
       legal_review_completed: [false]
     summary: |
+      RE-REVIEWED 2026-12-07 (anooj; the facts re-checked by Claude Code at
+      anooj's request, the day before this ruling expires). RULING UNCHANGED,
+      re-dated. What was checked: the adapter still calls the documented JSON
+      API (one request to /api/articles/search: HTTP 200, a JSON list, no
+      credential sent). ROBOTS.TXT WAS READ FOR THE FIRST TIME, so the gap
+      recorded below is closed: dev.to/robots.txt (HTTP 200, 19 lines, 18 rule
+      lines) disallows site paths such as /search?q=, /mod/ and /admin/, and
+      no rule touches /api/; evaluated for our User-Agent, /api/articles/search
+      and /api/articles are allowed. `robots_checked` moves to true. STILL
+      UNREAD, AS IN SEPTEMBER: dev.to's terms and the default article licence.
+      Measurement: docs/measurements/terms-recheck-2026-12-07.json.
+
       AMENDED 2026-10-19 (anooj; reviewed through the PR that carries it).
       The basis moves from internal-development-only to
       public-derived-publication (use_basis_undertaking, top of this file):
@@ -1346,8 +1517,10 @@ terms_rulings:
   - id: hackernews-algolia-terms
     party: platform
     platform_host: news.ycombinator.com
-    reviewed_on: 2026-09-09
-    reviewed_by: parvathi
+    # First ruled 2026-09-09 by parvathi (expires 2026-12-08); re-reviewed
+    # 2026-12-07 by anooj, for parvathi's review through the PR that carries it.
+    reviewed_on: 2026-12-07
+    reviewed_by: anooj
     basis: public-derived-publication
     review_valid_days: 90
     evidence_valid_days: 90
@@ -1366,6 +1539,18 @@ terms_rulings:
       credentials_issued_by_platform: [false]
       legal_review_completed: [false]
     summary: |
+      RE-REVIEWED 2026-12-07 (anooj; the facts re-checked by Claude Code at
+      anooj's request, the day before this ruling expires). RULING UNCHANGED,
+      re-dated. What was checked: the adapter still calls the documented
+      Algolia endpoint (one request to hn.algolia.com/api/v1/search: HTTP 200,
+      JSON with `hits`, no credential sent). robots.txt, read on both hosts:
+      hn.algolia.com serves none (HTTP 404), and news.ycombinator.com's (HTTP
+      200, 14 rule lines, `Crawl-delay: 30`) disallows action paths such as
+      /vote? and /reply? and allows /item. We fetch no news.ycombinator.com
+      page. STILL UNREAD, AS IN SEPTEMBER: Algolia's terms for the free HN
+      index, Y Combinator's, and any statement about comment licensing.
+      Measurement: docs/measurements/terms-recheck-2026-12-07.json.
+
       AMENDED 2026-10-19 (anooj; reviewed through the PR that carries it).
       The basis moves from internal-development-only to
       public-derived-publication (use_basis_undertaking, top of this file):
@@ -1699,6 +1884,151 @@ terms_rulings:
       RE-REVIEW REQUIRED BEFORE: any monetization, any use of the firehose or a
       PDS rather than the AppView search, or fetching bsky.app HTML.
 
+  # ── Instagram, the Industry AI observer only ─────────────────────────────
+  - id: instagram-via-rapidapi-scraper
+    party: platform
+    platform_host: instagram.com
+    reviewed_on: 2026-11-25
+    reviewed_by: anooj
+    basis: public-derived-publication
+    review_valid_days: 90
+    evidence_valid_days: 90
+    fetch_articles: false
+    live_preconditions:
+      access_path: [rapidapi-reseller]
+      instagram_provider: [instagram-looter2]
+      credential_present: [true]
+      use_basis: [public-derived-publication]
+    recorded_evidence:
+      republication_claimed: [false]
+      terms_document_read: [false]
+      credentials_issued_by_platform: [false]
+      legal_review_completed: [false]
+    summary: >-
+      PROPOSED 2026-11-25 (anooj: "for instagram we have a rapid api key, same as
+      reddit and X, so it should also go in with them"); for review on the PR that
+      carries it, like every ruling here. INHERITS `x-via-rapidapi-scraper`'s
+      position, and its open conditions with it.
+
+      THE ROUTE. A RapidAPI scraper provider selected by `INSTAGRAM_PROVIDER`
+      (`instagram-looter2` today), NOT Meta's Graph API - the reseller shape of
+      the Reddit and X arms. Two calls: `/id?username=` (used only to build the
+      watch list) and `/user-feeds2?id=&count=12` (a named account's newest
+      posts). Instagram HTML is never fetched by this repository.
+
+      WHAT IT IS FOR, AND THE LIMIT. The Industry AI OBSERVER only: the newest
+      posts of the accounts in contract/industry_ai.yaml `watch.instagram`, for
+      counts on the SIGNED-IN Industry AI page. Not board evidence, no keyword
+      search, and nothing reaches a public page: `instagram` is in
+      contract/publication.yaml `withheld_from_public` and
+      `derived_posts.embed_only`, so it is neither shown nor quoted, and the
+      board's platform count leaves it out.
+
+      WHY THE BASIS IS `public-derived-publication` THOUGH NOTHING IS PUBLISHED
+      (#667 review, 2026-11-25). A basis is not chosen per source: it is the
+      repository's one use undertaking (`use_basis_undertaking` at the top of
+      this file, asserting `public-derived-publication` since 2026-11-12), and
+      every run observes that one value (collect/adapters/basis.py
+      `observe_use_basis`). Reddit's and X's RapidAPI rulings name the same
+      basis. A narrower value such as `internal-development-only` would never be
+      observed, so this ruling would refuse every run. What Instagram's own use
+      is narrower than the basis is recorded above and enforced in
+      contract/publication.yaml: signed-in only, never shown or quoted.
+
+      WHAT WAS NOT READ, RECORDED RATHER THAN RESOLVED. Instagram's Terms of Use
+      restrict collecting content by automated means without Meta's permission;
+      they were not read in full for this ruling, nor were RapidAPI's terms or
+      the provider's listing terms - three documents, as on the X route.
+      Credentials are not issued by the platform (the condition Reddit's Data
+      API Terms 2.8 records as unresolved). Terms findings inform and never
+      block (this file's top); this paragraph is the record of that risk. The
+      official alternative is Meta's `business_discovery` (a Meta app, a
+      Business or Creator account, App Review) - not taken, a team decision.
+
+      PROVIDER RELIABILITY. The 2026-11-04..17 trial through this provider's
+      hashtag endpoint had captions on 4-5 Nov only; 6 Nov answered HTTP 500 and
+      9-17 Nov returned posts with no captions. On 2026-11-25 the account feed
+      returned 12 of 12 posts captioned. The adapter counts uncaptioned posts
+      per account rather than reading them as "nothing about AI".
+
+      RE-REVIEW REQUIRED BEFORE: any public display of Instagram posts, any use
+      as board evidence, keyword or hashtag search, or a provider swap (the
+      `instagram_provider` precondition refuses one).
+
+  # ── Unsplash, photographs for the News page's Analysis pieces ─────────────
+  # NOT A HARVEST SOURCE: no `sources:` entry names this ruling. Unsplash
+  # supplies the photograph a piece shows (judge/news_report_photos.py); no
+  # evidence is collected from it. Recorded because it is a new outside
+  # service on the public pages (Parvathi, #701 review, 2026-11-30).
+  - id: unsplash-api-terms
+    party: platform
+    platform_host: unsplash.com
+    reviewed_on: 2026-11-30
+    reviewed_by: "anooj (pages read by Claude Code on his instruction, 2026-11-30; his to confirm in #701)"
+    basis: public-derived-publication
+    review_valid_days: 90
+    evidence_valid_days: 90
+    fetch_articles: false
+    live_preconditions:
+      use_basis: [public-derived-publication]
+      access_path: [api]
+    recorded_evidence:
+      terms_document_read: [true]
+      robots_checked: [false]
+      legal_review_completed: [false]
+    summary: |
+      RULED 2026-11-30. Access is Unsplash's official API (api.unsplash.com)
+      with an access key held server-side in .env, never sent to a browser;
+      the photos themselves load from images.unsplash.com. Read on this date:
+      unsplash.com/api-terms and unsplash.com/license (no version or date
+      shown), the API Guidelines, the attribution guideline and the
+      triggering-a-download guideline (help.unsplash.com, dated July 27, 2026),
+      and the rate-limit section of unsplash.com/documentation.
+
+      WHAT THE TERMS REQUIRE, AND WHAT WE DO (judge/news_report_photos.py):
+        - Hotlinking (API Terms s.6, Guidelines #1; breaking it is a "material
+          breach"): the page shows the photo.urls address the API returned,
+          ixid parameter kept; no copy is stored.
+        - Attribution (Guidelines #3, API Terms s.9: "each time ... displays an
+          Image"): "Photo by <photographer> on Unsplash", the photographer's
+          Unsplash profile and Unsplash both linked, each link carrying
+          utm_source=model_information_board&utm_medium=referral. The License
+          page's "attribution not required" does not apply: API use is governed
+          by the API Terms.
+        - Download trigger (Guidelines #2): the photo's download_location is
+          called once, authorized, when the reporter chooses the photo for a
+          piece - the guideline's own example is choosing an image to include
+          in a blog post. Display alone does not trigger it.
+        - Rate limit: demo mode is 50 requests an hour (seen in the response
+          headers 2026-11-30); production approval raises it to 1,000 and is
+          granted only to apps that clearly meet the guidelines. Demo is enough
+          for 3-5 pieces a day (a search, then two calls per chosen photo).
+        - Not done, as the terms forbid: no Unsplash name or logo in our app's
+          name or icon; no selling photos; no replicating Unsplash's core
+          service (we show one photo per piece, never a gallery or search); the
+          key is not shared.
+
+      UNRESOLVED, DELIBERATELY RECORDED:
+        - API Terms s.12: use "in connection with any machine learning and/or
+          artificial intelligence purposes", and identification of natural
+          persons, need approval through unsplash.com/data, which was NOT read.
+          Our reporter is an AI (Claude Code) that looks at candidate
+          thumbnails to choose a photo; no photo trains a model and no person
+          is identified. Whether choosing counts as an AI purpose is
+          unanswered.
+        - The replicating-Unsplash guideline (help.unsplash.com article
+          2511257) and the hotlinking guideline's own article were not read;
+          the hotlinking rule above comes from API Terms s.6 and the
+          Guidelines page.
+        - Unsplash's robots.txt was not fetched: only the official API is used,
+          never a page.
+      Terms findings inform and never block (this file's top); nothing in
+      judge/ refuses a photo on this ruling.
+
+      RE-REVIEW REQUIRED BEFORE: applying for production rate limits, any use
+      of a photo other than one credited photo per piece, storing a copy of a
+      photo, or showing photos of identifiable people.
+
 
 sources:
 
@@ -1757,7 +2087,16 @@ sources:
     # conditions precisely because of that.
     terms_ruling: reddit-via-rapidapi
     terms_evidence:
-      checked_on: 2026-08-18
+      # 2026-11-13: the date these four facts were last checked, in the
+      # re-review recorded on `reddit-via-rapidapi` (#629): the route still
+      # serves the official Data API's shape (t2_ fullnames, t1_/t3_ ids,
+      # subreddit_id) through the reseller; Reddit is published only as its
+      # official embed; no Reddit-issued credentials (REDDIT_CLIENT_ID unset,
+      # REDDIT_PROVIDER reddit34, confirmed again 2026-11-17); no legal
+      # review. #629 re-dated the ruling and missed this date, so the gate
+      # refused Reddit from 2026-11-17 (evidence of 2026-08-18 + 90 days).
+      # First measured 2026-08-18.
+      checked_on: 2026-11-13
       official_api_proxy: true
       full_text_republished: false
       credentials_issued_by_reddit: false
@@ -1819,9 +2158,9 @@ sources:
     base_trust: 0.70
     provenance: seed
     # RULED 2026-09-08, INTERNAL DEVELOPMENT ONLY, on the same footing as
-    # `reddit`. See `arxiv-api-terms` above for the condition it rests on and,
-    # more importantly, for what it does NOT clear — no arXiv terms document
-    # has been read.
+    # `reddit`. See `arxiv-api-terms` above for the condition it rests on and
+    # for what it does NOT clear. No arXiv terms document was read until
+    # 2026-12-07; the API Terms of Use and the licence page were read that day.
     #
     # `base_trust` 0.70 IS THE LOWEST OF THE FIVE NEW PLATFORMS AND IT IS A
     # GUESS, like the other five weights in this file — nothing has calibrated
@@ -1833,10 +2172,13 @@ sources:
     # voice half. That is a structural ceiling, not a comment on rigour.
     terms_ruling: arxiv-api-terms
     terms_evidence:
-      checked_on: 2026-09-07
+      # Re-measured 2026-12-07: robots.txt on export.arxiv.org (still
+      # `Disallow: /`), the API (Atom, no credential), and the API Terms of Use
+      # and licence page, read for the first time.
+      checked_on: 2026-12-07
       access_path: api
       republication_claimed: false
-      terms_document_read: false
+      terms_document_read: true
       robots_api_host_disallows: true
     tos_notes: >-
       Ruling arxiv-api-terms, 2026-09-08. Access is the Atom API at
@@ -1853,8 +2195,10 @@ sources:
       publishes request-rate guidance for that same API. THE API-VERSUS-ROBOTS
       QUESTION IS UNRESOLVED and is recorded as such rather than resolved by
       the ruling; there is no precedent to inherit, because api.github.com
-      serves no robots.txt at all. No terms document has been read — arXiv's
-      API Terms of Use and its Licences page are the two to read.
+      serves no robots.txt at all. UPDATED 2026-12-07: arXiv's API Terms of Use
+      and its licence page were read. The Terms of Use govern the legacy API on
+      this host by name and set the rate above, and they put descriptive
+      metadata (title, abstract, authors) under CC0. See the ruling's summary.
 
   - id: x
     platform: x
@@ -1876,7 +2220,10 @@ sources:
     # is a weight nobody will fix.
     terms_ruling: x-via-rapidapi-scraper
     terms_evidence:
-      checked_on: 2026-09-07
+      # Re-measured 2026-12-07: robots.txt on the provider host, unchanged
+      # (`Disallow: /`); provider unchanged. The other fields are facts about
+      # what has NOT happened (no terms read, no legal review), unchanged.
+      checked_on: 2026-12-07
       access_path: rapidapi-reseller
       republication_claimed: false
       terms_document_read: false
@@ -1978,17 +2325,19 @@ sources:
     provenance: seed
     terms_ruling: devto-api-terms
     terms_evidence:
-      checked_on: 2026-09-09
+      # Re-measured 2026-12-07: the search endpoint (HTTP 200, JSON, no
+      # credential) and, for the first time, robots.txt (allows /api/).
+      checked_on: 2026-12-07
       access_path: api
       search_endpoint: "/articles/search"
       republication_claimed: false
       terms_document_read: false
-      robots_checked: false
+      robots_checked: true
       legal_review_completed: false
     tos_notes: >
-      Ruling devto-api-terms, 2026-09-09. Documented public JSON API; site HTML is
-      never fetched. NO terms document has been read and robots.txt has not been
-      checked - both recorded, neither resolved. Articles are user-authored under
+      Ruling devto-api-terms, 2026-09-09, re-reviewed 2026-12-07. Documented public
+      JSON API; site HTML is never fetched. NO terms document has been read.
+      robots.txt was first read 2026-12-07 and allows /api/. Articles are user-authored under
       per-post licences that have not been read. Internal development only; any
       external publication requires re-review first.
 
@@ -1999,7 +2348,10 @@ sources:
     provenance: seed
     terms_ruling: hackernews-algolia-terms
     terms_evidence:
-      checked_on: 2026-09-09
+      # Re-measured 2026-12-07: the Algolia endpoint (HTTP 200, JSON, no
+      # credential); robots.txt on hn.algolia.com (404, none) and on
+      # news.ycombinator.com (/item allowed; we fetch no page there).
+      checked_on: 2026-12-07
       access_path: api
       republication_claimed: false
       terms_document_read: false
@@ -2083,6 +2435,30 @@ sources:
       the platform with a link to the post. base_trust 0.60, as X: short
       social posts.
 
+  - id: instagram
+    platform: instagram
+    endpoint: https://instagram-looter2.p.rapidapi.com
+    base_trust: 0.60
+    provenance: seed
+    terms_ruling: instagram-via-rapidapi-scraper
+    terms_evidence:
+      checked_on: 2026-11-25
+      access_path: rapidapi-reseller
+      republication_claimed: false
+      terms_document_read: false
+      credentials_issued_by_platform: false
+      legal_review_completed: false
+    tos_notes: >-
+      Ruling instagram-via-rapidapi-scraper, proposed 2026-11-25. A RapidAPI
+      scraper provider selected by `INSTAGRAM_PROVIDER` (`instagram-looter2`
+      today), not Meta's Graph API; the Industry AI observer only, for the
+      signed-in page. Withheld from every public page and never quoted
+      (contract/publication.yaml). Instagram's Terms of Use restrict automated
+      collection and were not read in full; RapidAPI's and the provider's terms
+      were not read: recorded as the accepted risk, as on the X route. `endpoint`
+      records the provider the ruling was made for; the adapter derives the host
+      from `INSTAGRAM_PROVIDER`. base_trust 0.60, as X: short social posts.
+
 
 feeds:
 
@@ -2123,7 +2499,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-08-14
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-08-14, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_http: 200
       feed_path_allowed: true
@@ -2185,7 +2562,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-08-14
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-08-14, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_http: 200
       feed_path_allowed: true
@@ -2242,7 +2620,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-08-14
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): robots.txt still answers 200 with no rule lines; recorded as `rules`, the value the gate observes for any 200 (2026-11-13 wrote no-rules). paywall_observed / login_required carried from 2026-08-14, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_http: 200
       feed_path_allowed: true
@@ -2302,7 +2681,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-08-14
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-08-14, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_http: 200
       feed_path_allowed: true
@@ -2367,7 +2747,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-08-14
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-08-14, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_http: 200
       feed_path_allowed: true
@@ -2424,7 +2805,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-08-14
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-08-14, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_http: 200
       feed_path_allowed: true
@@ -2490,9 +2872,10 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-08-14
-      robots_status: no-rules
-      robots_http: 404
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-08-14, not re-examined.
+      checked_on: 2026-12-07
+      robots_status: rules
+      robots_http: 200
       feed_path_allowed: true
       robots_allows_article_path: true
       article_http: 200
@@ -2579,7 +2962,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-09-18
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-09-18, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_group_applies: true
       robots_http: 200
@@ -2664,16 +3048,14 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-09-18
-      #: ⚠ `rules` IS THE OBSERVABLE VALUE AND THE SUBSTANCE IS SILENCE.
-      #:   robots.txt is a single `Sitemap:` line with NO `User-agent` block,
-      #:   so no group applies to us and nothing is stated. The adapter calls
-      #:   any 200 `rules`, so that is what the live precondition will see and
-      #:   that is what is recorded. `robots_group_applies: false` carries the
-      #:   real fact. The 404 CAVEAT's reasoning applies unchanged: where
-      #:   robots is silent the class A reading does all of the work.
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): robots.txt now has a `User-agent: *` group with `Allow: /` (was a single Sitemap line), so robots_group_applies becomes true; still nothing disallowed. paywall_observed / login_required carried from 2026-09-18, not re-examined.
+      checked_on: 2026-12-07
+      #: Until 2026-12-07 robots.txt was a single `Sitemap:` line with no
+      #: group, recorded here as `rules` + `robots_group_applies: false`.
+      #: Since then it has `User-agent: *` / `Allow: /`, plus a group naming
+      #: AI crawlers that also allows `/`; we are allowed either way.
       robots_status: rules
-      robots_group_applies: false
+      robots_group_applies: true
       robots_http: 200
       feed_path_allowed: true
       robots_allows_article_path: true
@@ -2755,7 +3137,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-09-18
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-09-18, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_group_applies: true
       robots_http: 200
@@ -2844,7 +3227,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-09-21
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-09-21, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_group_applies: true
       robots_http: 200
@@ -2930,7 +3314,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-09-21
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-09-21, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_group_applies: true
       robots_http: 200
@@ -3018,7 +3403,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-09-21
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-09-21, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_group_applies: true
       robots_http: 200
@@ -3126,7 +3512,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-09-21
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-09-21, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_group_applies: true
       robots_http: 200
@@ -3217,7 +3604,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-09-21
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-09-21, not re-examined.
+      checked_on: 2026-12-07
       #: `rules` is the observable value; the BODY is a bare `Sitemap:` line
       #: with no `User-agent` group, so nothing is stated that applies to us.
       #: Same shape as eugeneyan.com - see the block comment above this
@@ -3321,7 +3709,8 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-09-21
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-09-21, not re-examined.
+      checked_on: 2026-12-07
       #: 404. THE SERVER ANSWERED AND THE ANSWER IS THAT THERE ARE NO RULES -
       #: a definite value, not a missing one. Second feed of the eighteen in
       #: this position after engineering.grab.com; see THE 404 CAVEAT.
@@ -3419,7 +3808,12 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-b-medium
     terms_evidence:
-      checked_on: 2026-08-14
+      # Re-measured 2026-11-13: robots.txt (39 lines, 37 rules, `/*/*source=`
+      # still present), the feed (HTTP 200, path allowed), and the article path
+      # re-evaluated wildcard-aware on 3 current feed links: still allowed, as
+      # below. article_http 403 is carried from 2026-08-14: the ruling is
+      # feed-only, so no article was requested.
+      checked_on: 2026-11-13
       robots_status: rules
       robots_http: 200
       feed_path_allowed: true
@@ -3509,7 +3903,12 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-b-medium
     terms_evidence:
-      checked_on: 2026-08-14
+      # Re-measured 2026-11-13: robots.txt (39 lines, 37 rules, `/*/*source=`
+      # still present), the feed (HTTP 200, path allowed), and the article path
+      # re-evaluated wildcard-aware on 2 current article links: both refused,
+      # as below. article_http 403 is carried from 2026-08-14: the ruling is
+      # feed-only, so no article was requested.
+      checked_on: 2026-11-13
       robots_status: rules
       robots_http: 200
       feed_path_allowed: true
@@ -3824,12 +4223,13 @@ feeds:
     provenance: seed
     terms_ruling: blog-class-a-self-hosted
     terms_evidence:
-      checked_on: 2026-10-26
+      # Re-measured 2026-12-07 (robots.txt through RobotsGate, the feed, its newest article: HTTP 200; docs/measurements/terms-recheck-blogs-2026-12.json): unchanged. paywall_observed / login_required carried from 2026-10-26, not re-examined.
+      checked_on: 2026-12-07
       robots_status: rules
       robots_http: 200
       feed_path_allowed: true
-      # Evaluated offline against the robots.txt fetched on 2026-10-26, for
-      # the newest entry's URL, with urllib.robotparser.
+      # Evaluated 2026-12-07 for the newest entry's URL with the board's
+      # RobotsGate (was urllib.robotparser, offline, 2026-10-26).
       robots_allows_article_path: true
       article_http: 200
       paywall_observed: false

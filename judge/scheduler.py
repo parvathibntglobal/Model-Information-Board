@@ -15,6 +15,7 @@ model, and posts `summarise_runs` to an issue. The runner is disabled by default
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import lru_cache
@@ -80,6 +81,47 @@ def policy() -> Policy:
     return Policy(**values)
 
 
+@lru_cache(maxsize=1)
+def extract_concurrency() -> int:
+    """contract/scheduler.yaml `extract_concurrency`: model calls in flight at
+    once in E5. Read apart from `policy()` so the Policy shape is unchanged.
+    Required, a positive integer; no default in code (rule 12)."""
+    from judge.config import _read
+
+    v = (_read("scheduler.yaml") or {}).get("extract_concurrency")
+    if not isinstance(v, int) or isinstance(v, bool) or v < 1:
+        raise SchedulerPolicyError(
+            f"contract/scheduler.yaml `extract_concurrency` must be a positive integer, not {v!r}"
+        )
+    return v
+
+
+@lru_cache(maxsize=1)
+def reddit_comments_max_post_age_days() -> int:
+    """contract/scheduler.yaml `reddit_comments_max_post_age_days`: a Reddit
+    search hit posted longer ago than this is stored without its comments
+    request on a refresh (scripts/fetch_model.py `harvest_reddit`). Read apart
+    from `policy()` so the Policy shape is unchanged. Required, a positive
+    integer no smaller than `extraction_window_days`, because a cutoff inside
+    the window would skip posts the extraction reads. No default in code
+    (rule 12)."""
+    from judge.config import _read
+
+    v = (_read("scheduler.yaml") or {}).get("reddit_comments_max_post_age_days")
+    if not isinstance(v, int) or isinstance(v, bool) or v < 1:
+        raise SchedulerPolicyError(
+            "contract/scheduler.yaml `reddit_comments_max_post_age_days` must be a "
+            f"positive integer, not {v!r}"
+        )
+    window = policy().extraction_window_days
+    if v < window:
+        raise SchedulerPolicyError(
+            f"contract/scheduler.yaml `reddit_comments_max_post_age_days` ({v}) is inside "
+            f"`extraction_window_days` ({window}): it would skip posts the extraction reads"
+        )
+    return v
+
+
 @dataclass(frozen=True)
 class DueModel:
     model_version_id: str
@@ -131,6 +173,31 @@ def rank_due(
     return due
 
 
+def take_turns(due: list[DueModel], group_of: dict[str, str],
+               turns: tuple[str, ...]) -> list[DueModel]:
+    """`due` reordered so the groups take turns: one from each, in `turns` order.
+
+    Within a group, `due`'s own order is kept, so it is still first fetches and
+    then the longest-stale. A group with nothing due is passed over, never waited
+    on. Nothing is added or dropped: the result is a permutation of `due`.
+
+    ⚠ AN AGENT WITH NO GROUP RAISES (rule 12). Dropping it would stop its fetch
+      in silence, and putting it last would give it a turn nobody chose.
+    """
+    queues: dict[str, list[DueModel]] = {g: [] for g in turns}
+    for d in due:
+        g = group_of.get(d.model_version_id)
+        if g not in queues:
+            raise ValueError(f"{d.display_name} has group {g!r}, not one of {list(turns)}")
+        queues[g].append(d)
+    out: list[DueModel] = []
+    while any(queues.values()):
+        for g in turns:
+            if queues[g]:
+                out.append(queues[g].pop(0))
+    return out
+
+
 #: End-record fields that carry NO host, quote or author - safe for a public
 #: issue. `detail` is deliberately NOT here: a write-guard refusal's detail names
 #: the database host, so the summary is built from structured fields only.
@@ -141,7 +208,177 @@ _SAFE_FIELDS = (
     # E6, counted (#608 review): counts only, no host. Without them a run that
     # sent every document back to `unvetted` looks like any other night.
     "e6_rejected", "e6_unvetted",
+    # True / false: which window the run's thread scan used, so the unreadable
+    # count can be said per window (#628 review). A flag, no host.
+    "first_fetch",
+    # Threads and verified quotes by OpenRouter PROVIDER (the company serving the
+    # extractor model, not a machine); `safe_record` keeps only its counted shape.
+    "threads_by_provider",
 )
+
+
+#: A thread whose final call's stream named no provider (`Completion.provider`
+#: None): counted under this, never dropped and never given a name (rule 6).
+PROVIDER_NOT_REPORTED = "not reported"
+
+#: What a provider name in a public summary may look like. OpenRouter's names
+#: are words ("Wafer", "Google AI Studio", "Novita"); anything else is shown as
+#: `PROVIDER_UNRECOGNISED`, so a stray string cannot reach the public issue.
+_PROVIDER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._()-]{0,39}")
+PROVIDER_UNRECOGNISED = "name not shown"
+
+
+def count_by_provider(threads) -> dict[str, dict[str, int]]:
+    """`{provider: {"threads": n, "verified": quotes}}` over `(upstreams,
+    verified)` pairs, one pair per thread read.
+
+    WHY (#671, 2026-11-25). From 14 Nov one provider, DeepInfra, answered "no
+    claim" to nearly every thread (14-24 Nov: 1,518 threads, 125 verified
+    quotes; the other providers, 2,351 threads, 5,453), and the nightly summary,
+    which gave totals only, showed nothing for 11 days.
+
+    A THREAD COUNTS UNDER ITS FINAL CALL'S PROVIDER. `upstreams` is one entry per
+    call: the first answer and at most one schema retry (judge/extract/runner.py
+    `_call_with_one_retry`). The retry's answer is the one whose quotes were
+    checked, so a thread that went to DeepInfra and was retried on Wafer is
+    Wafer's.
+
+    AND EVERY EARLIER CALL COUNTS AS `retried_from` UNDER ITS OWN PROVIDER (#677
+    review, Parvathi, 2026-11-26): a provider whose first answers start failing the
+    schema would otherwise show only as fewer threads, never as failures. A
+    provider that only failed first answers has a row with 0 threads. A thread
+    that failed BOTH calls is not read, so it is in none of these counts.
+    """
+    out: dict[str, dict[str, int]] = {}
+
+    def row(name):
+        return out.setdefault(name or PROVIDER_NOT_REPORTED,
+                              {"threads": 0, "verified": 0, "retried_from": 0})
+
+    for upstreams, verified in threads:
+        calls = list(upstreams or []) or [None]
+        final = row(calls[-1])
+        final["threads"] += 1
+        final["verified"] += int(verified or 0)
+        for earlier in calls[:-1]:
+            row(earlier)["retried_from"] += 1
+    return out
+
+
+#: The summary's line for `threads_by_provider`.
+PROVIDER_LINE = ("Threads read and quotes verified, by OpenRouter provider "
+                 "(each thread's final call):")
+
+
+def _provider_line(records: list[dict]) -> str | None:
+    """The night's threads and verified quotes per provider, summed over runs.
+
+    Counts only, side by side, so a provider whose threads return almost no
+    quotes stands out the night it starts (#671). No ratio is computed: the two
+    counts are the evidence. A run that read threads and did not report the
+    field (an older runner) is counted and said, never folded into a provider;
+    no run reported it, no line (rule 6).
+    """
+    totals: dict[str, dict[str, int]] = {}
+    retried: dict[str, int] = {}
+    unreported = retries_unreported = 0
+    for r in records:
+        by = r.get("threads_by_provider")
+        if not isinstance(by, dict):
+            if (r.get("threads_read") or 0) and not r.get("extract_skipped"):
+                unreported += 1
+            continue
+        # RETRIES ARE COUNTED ONLY WHERE A RUN REPORTED THEM. A run from before
+        # 2026-11-26 carries no `retried_from`; its absence is said, never read as 0.
+        if all("retried_from" in row for row in by.values()):
+            for name, row in by.items():
+                retried[name] = retried.get(name, 0) + row["retried_from"]
+        else:
+            retries_unreported += 1
+        for name, row in by.items():
+            t = totals.setdefault(name, {"threads": 0, "verified": 0})
+            t["threads"] += row["threads"]
+            t["verified"] += row["verified"]
+    if not totals:
+        return None
+    parts = [f"{name} {row['threads']:,} / {row['verified']:,}"
+             for name, row in sorted(totals.items(), key=lambda kv: (-kv[1]["threads"], kv[0]))
+             if row["threads"]]
+    line = f"{PROVIDER_LINE} {' · '.join(parts)} (threads / quotes)."
+    failed_first = {n: c for n, c in retried.items() if c}
+    if failed_first:
+        line += (f" {RETRIED_LINE} " + " · ".join(
+            f"{n} {c:,}" for n, c in sorted(failed_first.items(), key=lambda kv: (-kv[1], kv[0])))
+            + ".")
+    elif retried:
+        line += " No thread needed a retry."
+    if retries_unreported:
+        line += (f" {retries_unreported} run(s) did not report retries, so they are not in"
+                 " the retry counts.")
+    if unreported:
+        line += (f" {unreported} run(s) read threads and did not report their providers,"
+                 " so they are not in these counts.")
+    return line
+
+
+#: The second sentence of the provider line (#677 review).
+RETRIED_LINE = ("Threads retried after a first answer that failed the schema, by the "
+                "provider of that first answer:")
+
+
+#: The summary's one line for `threads_unreadable_here`; Admin -> Scheduler
+#: (`scheduler_status.parse_unreadable`) finds it by this prefix.
+UNREADABLE_LINE = "Unread threads this runner could not open, in the window each run scans:"
+
+
+def _unreadable_line(records: list[dict]) -> str | None:
+    """The night's `threads_unreadable_here`, said once and PER WINDOW.
+
+    WHAT IT COUNTS (#628 review, measured 2026-11-12). fetch_model scans every
+    unread thread in the run's window for the model's names, and counts those
+    the runner cannot open (their text is on another machine). It is nobody's
+    per-model figure. The window is what moves it:
+
+        first fetch   no window - every unread thread ever stored
+        refresh       threads with a post in the last `extraction_window_days`
+
+    On 2026-11-12 the model runner's first run (Gemini 4 Carbon, a first fetch)
+    reported 1,323 and its eleven refreshes 0, while the agent runner's six
+    first fetches reported 1,323 each through 08:14Z: the old threads were not
+    cleared, the refreshes never looked at them. A range across the two windows
+    would have read as drift and hidden that.
+
+    A run with no `first_fetch` (an older runner) is said as window not
+    recorded. No run reported it: no line, never a 0 (rule 6).
+    """
+    groups: dict[str, list[int]] = {}
+    for r in records:
+        n = r.get("threads_unreadable_here")
+        if not isinstance(n, int):
+            continue
+        key = {True: "first", False: "refresh"}.get(r.get("first_fetch"), "unknown")
+        groups.setdefault(key, []).append(n)
+    if not groups:
+        return None
+
+    def figure(ns: list[int]) -> str:
+        low, high = min(ns), max(ns)
+        span = f"{low:,}" if low == high else f"{low:,} to {high:,}"
+        return f"{span} ({len(ns)} run{'s' if len(ns) != 1 else ''})"
+
+    parts = []
+    if "first" in groups:
+        parts.append(f"first fetches, which scan every unread thread ever stored: "
+                     f"{figure(groups['first'])}")
+    if "refresh" in groups:
+        days = policy().extraction_window_days
+        parts.append(f"refreshes, which scan threads with a post in the last {days} days: "
+                     f"{figure(groups['refresh'])}")
+    if "unknown" in groups:
+        parts.append(f"window not recorded: {figure(groups['unknown'])}")
+    return (f"{UNREADABLE_LINE} {'; '.join(parts)}. These are not any one model's "
+            "threads: a thread that cannot be opened cannot be checked for a model's "
+            "name. They explain a low `Threads read`.")
 
 
 def summarise_runs(records: list[dict]) -> str:
@@ -156,9 +393,9 @@ def summarise_runs(records: list[dict]) -> str:
     lines = [f"**Scheduled fetch: {len(records)} model(s).** "
              "Counts only; no quotes, authors or hosts.", "",
              "| Model | Outcome | Docs appended | Threads read "
-             "| Quotes verified (count) | Unreadable here | Harvest errors "
+             "| Quotes verified (count) | Harvest errors "
              "| E6 rejected | E6 unvetted |",
-             "|---|---|---|---|---|---|---|---|---|"]
+             "|---|---|---|---|---|---|---|---|"]
 
     def cell(rec, key):
         v = rec.get(key)
@@ -180,9 +417,8 @@ def summarise_runs(records: list[dict]) -> str:
             # so this column read 0 for every model while each produced
             # hundreds of verified quotes.
             f"| {cell(rec, 'claims_verified')} "
-            # Threads this run could not read because their payloads are on
-            # another machine: a reason for a low count, not a count of zero.
-            f"| {cell(rec, 'threads_unreadable_here')} "
+            # NO "UNREADABLE HERE" COLUMN (2026-11-12, #610 review): that count
+            # is the whole corpus's, so it is one line under the table.
             f"| {', '.join(errored) if errored else '-'} "
             # E6 LAST, so a summary posted before these columns still parses.
             f"| {cell(rec, 'e6_rejected')} | {cell(rec, 'e6_unvetted')} |"
@@ -191,6 +427,16 @@ def summarise_runs(records: list[dict]) -> str:
     lines += ["", f"{ok} of {len(records)} ended ok. "
               "A model absent from this list was not due; a count shown as `-` was "
               "not reported by that run, which is not the same as zero."]
+    # UNREADABLE HERE IS NOT A MODEL'S COUNT, SO IT IS SAID ONCE, PER WINDOW
+    # (#610 review, then #628 review). In a per-model column the first agent
+    # night showed 1,323 on all six rows and read as six counts. See
+    # `_unreadable_line` for what moves it.
+    unreadable = _unreadable_line(records)
+    if unreadable:
+        lines += ["", unreadable]
+    providers = _provider_line(records)
+    if providers:
+        lines += ["", providers]
     # MEDIA'S SHARE OF THE NIGHT (#602 item 8), in counts only - no spend on a
     # public issue; each run's `cost_usd` stays in its own fetch log.
     # ONLY THE KINDS THAT ARE MEDIA (#618/#620 review, Parvathi). It counted
@@ -230,7 +476,49 @@ def safe_record(end_record: dict) -> dict:
     point: `summarise_runs` reads what this returns, so a `detail` can never
     reach the issue even if a caller passes a raw record."""
     out = {k: end_record[k] for k in _SAFE_FIELDS if k in end_record}
+    if "threads_by_provider" in out:
+        out["threads_by_provider"] = _safe_by_provider(out["threads_by_provider"])
+        if out["threads_by_provider"] is None:
+            del out["threads_by_provider"]
     for key in ("model", "model_version_id", "display_name"):
         if end_record.get(key):
             out[key] = end_record[key]
+    return out
+
+
+def _safe_by_provider(by) -> dict[str, dict[str, int]] | None:
+    """`threads_by_provider` in its counted shape only, or None.
+
+    The provider names come from OpenRouter's responses, so each is checked
+    against `_PROVIDER_NAME` before it can reach the public issue; one that
+    fails is merged under `PROVIDER_UNRECOGNISED`, its counts kept. A value that
+    is not `{name: {"threads": int, "verified": int}}` is dropped whole, and the
+    summary then counts that run as one that did not report it.
+
+    `retried_from` (since 2026-11-26) is kept when present and checked the same
+    way; a row without it is an older run's and stays without it (rule 6).
+    """
+    if not isinstance(by, dict):
+        return None
+
+    def count(n):
+        return isinstance(n, int) and not isinstance(n, bool) and n >= 0
+
+    out: dict[str, dict[str, int]] = {}
+    for name, row in by.items():
+        if not isinstance(row, dict):
+            return None
+        counts = (row.get("threads"), row.get("verified"))
+        if not all(count(n) for n in counts):
+            return None
+        if "retried_from" in row and not count(row["retried_from"]):
+            return None
+        ok = isinstance(name, str) and (name == PROVIDER_NOT_REPORTED
+                                        or _PROVIDER_NAME.fullmatch(name))
+        key = name if ok else PROVIDER_UNRECOGNISED
+        t = out.setdefault(key, {"threads": 0, "verified": 0})
+        t["threads"] += counts[0]
+        t["verified"] += counts[1]
+        if "retried_from" in row:
+            t["retried_from"] = t.get("retried_from", 0) + row["retried_from"]
     return out

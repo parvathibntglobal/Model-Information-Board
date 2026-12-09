@@ -13,8 +13,6 @@ export const fmtDate = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(
 
 /** The address of one model's page. Each id segment is encoded; the slash between them is kept. */
 export const modelPagePath = (id) => `/ai-models/${id.split('/').map(encodeURIComponent).join('/')}`
-/** Her reports page for a model (judge/reports.py): every job, capability and metric, counted. */
-export const reportsPath = (id) => `/reviews/models/${id.split('/').map(encodeURIComponent).join('/')}`
 
 /** A Reports kind to the board section the feed filters on: a job is `best_for`. */
 export const SECTION_OF_KIND = { job: 'best_for', capability: 'capability', metric: 'metric' }

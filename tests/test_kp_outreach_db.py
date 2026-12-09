@@ -38,7 +38,7 @@ def test_the_url_is_kite_pulses_own_with_no_fallback(monkeypatch):
 
 @pytest.mark.parametrize("same", [
     MIB,
-    "postgresql://other:pw@127.0.0.1/model_information_board_local",   # default port, IP
+    "postgresql://someone:pw@127.0.0.1/model_information_board_local",   # default port, IP
     "host=LOCALHOST port=5432 dbname=model_information_board_local",
 ])
 def test_a_url_naming_mibs_database_is_refused(same):
@@ -96,6 +96,26 @@ def test_an_applied_file_that_changed_stops_everything():
 def test_an_applied_file_that_is_gone_stops_everything():
     with pytest.raises(db.OutreachDbError, match="no longer in"):
         pending([B], {A.filename: "aaa"})
+
+
+def test_the_hash_ignores_line_endings_but_not_content(tmp_path):
+    # A Windows checkout (core.autocrlf=true) writes CRLF; git stores LF. Both
+    # are the same migration and must hash alike, or every applied file reads
+    # as edited after a branch switch.
+    lf = tmp_path / "lf"
+    crlf = tmp_path / "crlf"
+    lf.mkdir()
+    crlf.mkdir()
+    git_bytes = b"CREATE TABLE kp_outreach_a (\n  id int\n);\n"
+    (lf / "20260101T0000_a.sql").write_bytes(git_bytes)
+    (crlf / "20260101T0000_a.sql").write_bytes(git_bytes.replace(b"\n", b"\r\n"))
+    [m_lf], [m_crlf] = migrations(lf), migrations(crlf)
+    assert m_lf.sha256 == m_crlf.sha256
+    assert m_lf.sha256 == setup_db.hashlib.sha256(git_bytes).hexdigest()
+    edited = git_bytes.replace(b"_a", b"_b").replace(b"\n", b"\r\n")
+    (crlf / "20260101T0000_a.sql").write_bytes(edited)
+    [m_edit] = migrations(crlf)
+    assert m_edit.sha256 != m_lf.sha256
 
 
 def test_a_missing_database_is_created_only_on_a_local_host():

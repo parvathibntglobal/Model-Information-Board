@@ -30,7 +30,7 @@ const fmtDay = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeri
 
 /** The way on from the strip (2026-10-30): every approved update, on /ai-news-headlines. */
 function AllUpdates() {
-  return <Link to="/ai-news-headlines" className="ustrip-all">All updates →</Link>
+  return <Link to="/ai-news-headlines?tab=models" className="ustrip-all">All updates →</Link>
 }
 
 function lastSeen() {
@@ -64,7 +64,10 @@ function Item({ u, isNew, open, onOpen, hidden }) {
               onClick={() => onOpen(u.key)} title={open ? 'Hide the detail' : 'Show the detail'}>
         {u.headline}
       </button>
-      <time className="ustrip-when" dateTime={u.published_at}>{fmtDay(u.published_at)}</time>
+      {/* The update's own date, as /ai-news-headlines shows it - not when a person
+          published it to this strip (2026-12-07). None when the data could not be
+          read: no date then, rather than the publish date in its place. */}
+      {u.date && <time className="ustrip-when" dateTime={u.date}>{fmtDay(u.date)}</time>}
       <span className="ustrip-dot" aria-hidden="true">●</span>
     </span>
   )

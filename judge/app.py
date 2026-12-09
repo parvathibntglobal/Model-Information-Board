@@ -160,6 +160,12 @@ async def _lifespan(_app: FastAPI):
     # The public updates reads, built now so the first visitor does not wait
     # (in the background: startup is not held up, and a failure only logs).
     _warm_public_updates()
+    # The "AI in industries" pages, likewise (judge/industry_ai/cache.py).
+    _warm_industry_ai()
+    # The slowest Admin sections, likewise (judge/admin_cache.py).
+    _warm_admin()
+    # The public News page's stories, likewise (~40 s to group, 2026-11-29).
+    _warm_news_stories()
     yield
 
 
@@ -177,6 +183,16 @@ app = FastAPI(
     # is a visible exception instead of an invisible omission.
     dependencies=[Depends(require_token)],
 )
+
+
+# THE PUBLIC PAGES, KEPT (2026-12-07, judge/page_cache.py and
+# contract/page_cache.yaml): an anonymous GET to a public read is answered from
+# memory for a few minutes. Installed HERE, before the CORS middleware below, so
+# CORS wraps it and a kept answer never carries one caller's allowed origin to
+# the next. Successful writes clear it (`_admin_cache_middleware`, below).
+from judge import page_cache  # noqa: E402
+
+page_cache.install(app)
 
 
 # ── CORS: off by default, and never `*` ───────────────────────────────────────
@@ -231,8 +247,34 @@ if _ALLOWED_ORIGINS:
         # would be a login that succeeds and a board that 401s.
         allow_credentials=True,
         allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "X-Recount"],
     )
+
+
+# ADMIN SECTIONS, KEPT (2026-11-25, judge/admin_cache.py). Any write that succeeds
+# empties the cache, so a ruling, an added model or a saved setting shows on the
+# next read; `X-Recount: 1` (Admin's Refresh) works a section out afresh.
+from judge import admin_cache  # noqa: E402
+
+_WRITES = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+@app.middleware("http")
+async def _admin_cache_middleware(request: Request, call_next):
+    token = admin_cache.RECOUNT.set(request.headers.get("x-recount") == "1")
+    try:
+        response = await call_next(request)
+    finally:
+        admin_cache.RECOUNT.reset(token)
+    # A 2xx only (#727 review): a write to a path with a trailing slash is a 307
+    # from the router before the gate runs, and must not empty the cache.
+    if request.method in _WRITES and 200 <= response.status_code < 300:
+        admin_cache.clear()
+    # The public pages' cache too, except after the one public write
+    # (/discussions/posts), which changes no page (judge/page_cache.py).
+    if page_cache.clears_on_write(request.method, request.url.path, response.status_code):
+        page_cache.clear()
+    return response
 
 
 class AskRequest(BaseModel):
@@ -1616,6 +1658,20 @@ def model_roster(limit: int = DEFAULT_PAGE, offset: int = 0, tracked: bool = Fal
         # Hand-written entries plus new arrivals `auto_track` admits
         # (judge/tracked.py), read while the connection is open.
         listed = all_tracked(conn) if tracked else ()
+        # WHEN EACH TRACKED MODEL WAS LAST FETCHED, by the same rule and from
+        # the same log as a model page (judge/fetch_history.py), so Admin and
+        # the model page cannot disagree (2026-11-11). A read failure leaves
+        # it None, rendered as no date - never as "never fetched" (rule 12).
+        last_fetch = None
+        if tracked:
+            from judge import fetch_history
+            wanted = {w.registry for w in listed if w.registry}
+            try:
+                last_fetch = fetch_history.read_many(conn, [
+                    m["model_version_id"] for m in roster.models
+                    if m["model_version_id"] in wanted or m["canonical_id"] in wanted])
+            except Exception:
+                last_fetch = None
 
     models = roster.models
     summary = roster.summary
@@ -1646,8 +1702,13 @@ def model_roster(limit: int = DEFAULT_PAGE, offset: int = 0, tracked: bool = Fal
                 # Unconsumed (rule 9): intended reader is the models page, to
                 # mark new arrivals. Not in api_fields.yaml because the audit
                 # cannot see keys merged into a row - nor `tracked_kind` beside it.
+                # `last_fetch` (2026-11-11): read by Admin's model list
+                # (web/src/routes/Admin.jsx), the same summary `/models/{id}`
+                # carries. None when the log could not be read.
                 models.append({**found, "tracked_kind": want.kind,
-                               "auto_tracked": want.auto})
+                               "auto_tracked": want.auto,
+                               "last_fetch": (last_fetch or {}).get(found["model_version_id"])
+                               if last_fetch is not None else None})
                 continue
             # NOT IN THE REGISTRY, AND SHOWN ANYWAY. Dropping it would make the
             # page silently shorter than the list it is built from, and a
@@ -2445,6 +2506,310 @@ def _indexable_current() -> tuple[dict, str]:
         return _indexable_cache[1], _indexable_cache[2]
 
 
+#: On every answer of the internal sitemap, refusals included: no search engine
+#: indexes it and nothing between here and the caller keeps a copy.
+_INTERNAL_SITEMAP_HEADERS = {
+    "X-Robots-Tag": "noindex, nofollow",
+    "Cache-Control": "no-store, max-age=0",
+    # A browser opening the address with ?key= must not pass it on to a site
+    # the page links to.
+    "Referrer-Policy": "no-referrer",
+}
+
+
+class _RedactSitemapKey(logging.Filter):
+    """Replaces the value of a `key=` query parameter on the internal sitemap's
+    path with `***` in uvicorn's access log (2026-12-02: `?key=` is accepted so
+    the team can open the list in a browser). Railway's own proxy logs and the
+    browser's history are outside this process and still hold the address."""
+
+    _KEY = re.compile(r"(/api/internal-sitemap\?(?:[^ \"]*&)?key=)[^&\s\"]*")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple) and record.args:
+            record.args = tuple(self._KEY.sub(r"\1***", a) if isinstance(a, str) else a
+                                for a in record.args)
+        if isinstance(record.msg, str):
+            record.msg = self._KEY.sub(r"\1***", record.msg)
+        return True
+
+
+# On the logger, not a handler: uvicorn creates its handlers when it starts,
+# after this module is imported, and keeps a logger's existing filters.
+logging.getLogger("uvicorn.access").addFilter(_RedactSitemapKey())
+
+
+#: One build at a time per process (#706 review). A second read waits for the
+#: first and then builds afresh: it never shares the first's answer, and the two
+#: never write the change log at once.
+_internal_sitemap_lock = threading.Lock()
+
+
+@app.get("/api/internal-sitemap", include_in_schema=False)
+def internal_sitemap(key: str | None = None,
+                     x_internal_sitemap_key: str | None = Header(default=None)):
+    """The private sitemap: every page on the site and when it last changed
+    (2026-12-01, the team's rule; anooj). What is listed, and how "updated" is
+    worked out, is in judge/internal_sitemap.py. Not `/sitemap.xml`, and not in
+    the OpenAPI schema.
+
+    A GET THAT WRITES, on purpose: reading the list is what records each page's
+    fingerprints in `internal_sitemap_page`, so a change is dated the first time
+    a read sees it. Before that table is migrated, the list is still served with
+    the content's own recorded dates, and its header comment says so.
+
+    THE KEY, NOT THE BEARER. judge/gate.py exempts this path from the API token
+    (EXEMPT_PATHS) and the key is checked here instead, in constant time, from
+    the `X-Internal-Sitemap-Key` header or, so the team can open the list in a
+    browser, a `?key=` query parameter (2026-12-02, the team's request; this
+    reverses #706 review point 5, which removed it). The header is still the way
+    for anything automated. A key in the address reaches places this process
+    does not control - Railway's proxy logs and the browser's history - so our
+    own access log replaces it with *** (`_RedactSitemapKey`), every answer
+    carries `Referrer-Policy: no-referrer`, and the key should be rotated if it
+    leaks. What it opens is a list of addresses and dates, no page content. A
+    missing or wrong key is 401. An unset INTERNAL_SITEMAP_KEY or SITE_URL is 503
+    and names the setting: a default key would open the list to anyone who
+    guessed it, and a default site would print addresses nobody can open
+    (rule 12).
+
+    FRESH WHERE IT CAN BE. Blog posts, reports, the catalogue and the registry
+    are read on every request. Pages whose readers are kept for a few minutes
+    elsewhere (the indexable list, News stories, AI Watch, community trends,
+    benchmarks) are read through those caches, so a change there can take one
+    cache period to show.
+
+    SLOW, SO STREAMED: a build reads every page (timings in #706). See
+    `_internal_sitemap_stream`. The caller's timeout must allow the build.
+    """
+    import hmac
+
+    from fastapi.responses import StreamingResponse
+
+    expected = (os.getenv("INTERNAL_SITEMAP_KEY") or "").strip()
+    site = (os.getenv("SITE_URL") or "").strip().rstrip("/")
+    if not expected or not site:
+        missing = [n for n, v in (("INTERNAL_SITEMAP_KEY", expected), ("SITE_URL", site)) if not v]
+        raise HTTPException(status_code=503, headers=_INTERNAL_SITEMAP_HEADERS,
+                            detail=f"the internal sitemap is off: {', '.join(missing)} is not set")
+    if urlparse(site).scheme not in ("http", "https") or not urlparse(site).netloc:
+        raise HTTPException(status_code=503, headers=_INTERNAL_SITEMAP_HEADERS,
+                            detail="SITE_URL must be a full address, e.g. https://example.com")
+    supplied = (x_internal_sitemap_key or key or "").strip()
+    if not supplied or not hmac.compare_digest(supplied.encode(), expected.encode()):
+        raise HTTPException(status_code=401, headers=_INTERNAL_SITEMAP_HEADERS,
+                            detail="missing or invalid key: send it as X-Internal-Sitemap-Key, "
+                                   "or as ?key= in the address")
+
+    # STREAMED (#706 review): Railway's proxy closes a request that sends no
+    # data for 5 minutes, and allows 15 while data flows (docs.railway.com,
+    # public networking specs and limits, read 2026-12-01). The first build
+    # after a start took 224 s on the shared database, so the XML declaration
+    # goes out at once and a newline every _INTERNAL_SITEMAP_HEARTBEAT_S while
+    # the list is built - whitespace before the root element is valid XML. The
+    # status is sent first, so a build that fails part-way ends the body with
+    # a comment naming the failure and no <urlset>: a parse error, never a list
+    # that looks complete.
+    return StreamingResponse(_internal_sitemap_stream(site), media_type="application/xml",
+                             headers=_INTERNAL_SITEMAP_HEADERS)
+
+
+#: Seconds between the newlines that keep a building sitemap's connection open.
+_INTERNAL_SITEMAP_HEARTBEAT_S = 20.0
+
+
+def _internal_sitemap_stream(site: str):
+    from concurrent.futures import ThreadPoolExecutor
+    from concurrent.futures import TimeoutError as Pending
+
+    from judge import internal_sitemap as sitemap
+
+    yield '<?xml version="1.0" encoding="UTF-8"?>\n'
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="internal-sitemap") as pool:
+        job = pool.submit(_internal_sitemap_build, site)
+        while True:
+            try:
+                body = job.result(timeout=_INTERNAL_SITEMAP_HEARTBEAT_S)
+                break
+            except Pending:
+                yield "\n"
+            except Exception as exc:  # noqa: BLE001 - said in the body, logged in full
+                logging.getLogger(__name__).exception("internal sitemap: the build failed")
+                yield f"<!-- BUILD FAILED: {sitemap.failure(exc)} (details in the server log) -->\n"
+                return
+    # render() writes its own declaration; the stream already sent one.
+    yield body.split("\n", 1)[1]
+
+
+def _internal_sitemap_build(site: str) -> str:
+    """The whole sitemap, worked out and recorded; one build at a time."""
+    import psycopg
+
+    from judge import internal_sitemap as sitemap
+
+    with _internal_sitemap_lock:
+        code, endpoints = _internal_sitemap_code()
+        got = sitemap.collect(_internal_sitemap_read, _internal_sitemap_fetch, endpoints)
+        notes = [f"NOT READ THIS TIME - {name}: {why} (details in the server log)"
+                 for name, why in sorted(got.failed.items())]
+        if got.unread_families:
+            notes.append("families not read this time, their pages kept with their last dates: "
+                         + ", ".join(sorted(got.unread_families)))
+        if got.unread_paths:
+            notes.append(f"{len(got.unread_paths)} pages not read this time, kept with their "
+                         "last dates")
+        if code is None:
+            notes.append("page code not fingerprinted: web/src is not in this image, so a "
+                          "deploy that changes a page's look moves no date, and fixed pages "
+                          "are fingerprinted from nothing")
+            code = {}
+        dates: dict[str, dict] = {}
+        gone: list = []
+        gone_total = 0
+        try:
+            with _conn() as conn:
+                dates = sitemap.record(conn, got.pages, code)
+                gone, gone_total = sitemap.removed(conn, unread_families=got.unread_families,
+                                                   unread_paths=got.unread_paths)
+        except psycopg.errors.UndefinedTable:
+            notes.append(f"the change log ({sitemap.TABLE}) is not migrated on this database: "
+                         "<lastmod> is the content's own recorded date where it has one, and "
+                         "pages without one carry none")
+        new = sum(1 for d in dates.values() if d.get("new"))
+        if new:
+            # The first read after the migration lists every page for the first
+            # time (#706 review): their date is when this list first saw them.
+            notes.append(f"{new} pages listed for the first time on this read: for a page with "
+                         "no date of its own, <lastmod> is when this list first saw it, not a "
+                         "change - <mib:first-listed> equals <mib:content-updated> on those")
+    # What was not read is said in the header comment only: the response's
+    # headers have gone out before the build starts.
+    return sitemap.render(site, got.pages, dates, notes=notes, gone=gone, gone_total=gone_total,
+                          generated_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+
+
+#: (route -> code fingerprint, route -> API paths it reads), worked out once
+#: per process: the source cannot change under a running server. Both None when
+#: web/src is not in the image.
+_internal_sitemap_code_cache: list = []
+
+
+def _internal_sitemap_code() -> tuple[dict[str, str] | None, dict | None]:
+    if not _internal_sitemap_code_cache:
+        from judge import internal_sitemap as sitemap
+
+        web_src = Path(__file__).resolve().parents[1] / "web" / "src"
+        if (web_src / "App.jsx").is_file():
+            _internal_sitemap_code_cache.append(
+                (sitemap.code_fingerprints(web_src), sitemap.page_endpoints(web_src)))
+        else:
+            _internal_sitemap_code_cache.append((None, None))
+    return _internal_sitemap_code_cache[0]
+
+
+#: How many in-process API calls the internal sitemap makes at once.
+_INTERNAL_SITEMAP_CONCURRENCY = 4
+
+
+def _internal_sitemap_fetch(calls: list) -> dict:
+    """Make each `Fetch` against this app, in-process, as the page makes it:
+    anonymously for a public page, with the API token for a signed-in one. So a
+    fingerprint is of what that visitor is served, through the same gate and
+    caches. Answers: the JSON, NEEDS_PARAMETER for a 400 or 422 (the endpoint
+    needs a parameter the page supplies), or the exception - any other non-200
+    is a failure."""
+    import asyncio
+
+    import httpx
+
+    from judge import internal_sitemap as sitemap
+
+    token = (os.getenv("API_TOKEN") or "").strip()
+
+    async def run() -> dict:
+        out: dict = {}
+        limit = asyncio.Semaphore(_INTERNAL_SITEMAP_CONCURRENCY)
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://internal-sitemap",
+                                     timeout=None) as client:
+            async def one(call) -> None:
+                headers = ({"Authorization": f"Bearer {token}"}
+                           if call.access == sitemap.SIGNED_IN and token else {})
+                async with limit:
+                    try:
+                        r = await client.get(call.path, headers=headers)
+                        # 422 (a required parameter missing) or 400 (a handler
+                        # refusing an empty one, e.g. /verdict with no ids,
+                        # measured 2026-12-01): input a page supplies from a
+                        # visitor's choice, not a read the page makes on its own.
+                        if r.status_code in (400, 422):
+                            out[call] = sitemap.NEEDS_PARAMETER
+                        elif r.status_code != 200:
+                            out[call] = RuntimeError(f"HTTP {r.status_code} from {call.path}")
+                        else:
+                            out[call] = r.json()
+                    except Exception as exc:  # noqa: BLE001 - reported per page by the caller
+                        out[call] = exc
+
+            await asyncio.gather(*(one(c) for c in calls))
+        return out
+
+    return asyncio.run(run())
+
+
+def _internal_sitemap_read(name: str):
+    """One list read of the internal sitemap (judge/internal_sitemap.py names
+    them): which pages a family has, and the data some of them are built from.
+    A name this does not know raises, and is reported as not read."""
+    from judge import blog_store, news, news_reports, news_stories
+    from judge.assistants import assistants_view
+    from judge.catalog import catalog_view
+    from judge.feed import items
+    from judge.freshness import board_freshness
+    from judge.industry_ai import cache
+
+    def db(fn):
+        with _conn() as conn:
+            return fn(conn)
+
+    def stories_all() -> dict:
+        return cache.cached(("news-stories-full",), lambda: db(news_stories.full_view))
+
+    def news_reports_all() -> list:
+        with _reports_conn() as conn:
+            return news_reports.published(conn, limit=50_000)["reports"]
+
+    readers = {
+        "indexable": lambda: _indexable_current()[0]["paths"],
+        "reports": reports_page,
+        "catalogue": lambda: _catalogue_or_raise(db(catalog_view)),
+        "freshness": lambda: db(board_freshness),
+        "assistants": lambda: db(assistants_view),
+        # seated_keys gives each model "in both shapes", and one shape can be an
+        # alias rather than a registry id (anthropic/claude-fable-5-1, 2026-12-01):
+        # one page per model, at its canonical id.
+        "seated": lambda: db(lambda c: items.seated_keys(c) & {
+            r[0] for r in c.execute("SELECT canonical_id FROM model_version")}),
+        "blogs": lambda: db(blog_store.published),
+        "news_reports": news_reports_all,
+        "news_all": lambda: db(lambda c: news.news_view(
+            c, days=news._contract()["page"]["max_days"])),
+        "stories_all": stories_all,
+        "edition": news_edition_page,
+        "trends": community_trends_page,
+        "industry": industry_ai_page,
+    }
+    return readers[name]()
+
+
+def _catalogue_or_raise(view: dict) -> dict:
+    """catalog_view answers an unreadable or empty catalogue with `reason` and no
+    models; here that is a failed reader, said in the sitemap, not an empty list."""
+    if view.get("reason"):
+        raise RuntimeError(view["reason"])
+    return view
+
+
 @app.get("/freshness")
 def freshness_page() -> dict:
     """When the board last changed, and how new its evidence is - overall and
@@ -2465,6 +2830,44 @@ def reports_page() -> dict:
 
     with _conn() as conn:
         return reports_view(conn)
+
+
+@app.get("/assistants")
+def assistants_page() -> dict:
+    """The AI assistants page (PROPOSED, public): the grouping in
+    contract/assistant_groups.yaml, each assistant the registry holds as a card
+    of COUNTS, and a per-group comparison table. Counted over the PUBLIC view; the
+    list carries no quotes (each assistant's own page does). See
+    `judge/assistants.py`."""
+    from judge.assistants import assistants_view
+
+    with _conn() as conn:
+        view = assistants_view(conn)
+    return {"groups": view["groups"], "unclassified": view["unclassified"],
+            "unit_note": view["unit_note"],
+            # When the agents were last fetched (#669 review): Assistants.jsx AgentFetchLine.
+            "agent_fetch": view["agent_fetch"]}
+
+
+@app.get("/assistants/{ident:path}")
+def assistant_page(ident: str) -> dict:
+    """One assistant (canonical id or registry id): counts, and under each job
+    and problem the reports behind them by the publication rules - a verified
+    quote with platform and link, Reddit and X only as embed ids, withheld
+    sources counted and never shown. 404 for an id that is not an assistant in
+    the grouping file. See `judge/assistants.py`."""
+    from judge.assistants import assistant_detail
+
+    with _conn() as conn:
+        d = assistant_detail(conn, ident)
+    if d is None:
+        raise HTTPException(status_code=404, detail=f"{ident} is not an AI assistant on this page")
+    return {"assistant": d["assistant"], "group": d["group"], "tags": d["tags"],
+            "freshness": d["freshness"], "state": d["state"], "evidence": d["evidence"],
+            "best_for": d["best_for"], "problems": d["problems"],
+            "problems_min_people": d["problems_min_people"],
+            "capabilities": d["capabilities"], "guides": d["guides"],
+            "guides_note": d["guides_note"], "quotes_note": d["quotes_note"]}
 
 
 @app.get("/model-catalog")
@@ -2755,6 +3158,7 @@ def board_page() -> dict:
 
 
 @app.get("/coverage")
+@admin_cache.kept("coverage", fresh=120, max_age=900)
 def coverage_page() -> dict:
     """What the board does not know, and what it has not checked."""
     from judge.pages.coverage import CoveragePage
@@ -2783,6 +3187,7 @@ def coverage_page() -> dict:
 
 
 @app.get("/blog-posts")
+@admin_cache.kept("blog-posts", fresh=60, max_age=600)
 def blog_posts_page(include: str = "public") -> dict:
     """Blog posts, from the `blog_post` table (judge/blog_store.py).
 
@@ -2942,10 +3347,11 @@ def quiz_bank_review(req: QuizReviewRequest) -> dict:
 @app.get("/feed")
 def evidence_feed(model: str, section: str | None = None, slug: str | None = None,
                   category: str | None = None, polarity: str | None = None,
-                  page: int = 1) -> dict:
+                  written: str | None = None, page: int = 1) -> dict:
     """One page of a model's reports, newest posted first, narrowed the way the
     count the reader came from was. A public read (judge/gate.py): paraphrases,
-    tags, dates and sources only - never a quote."""
+    tags, dates and sources only - never a quote. `written=only|rest` (since
+    2026-12-01) lists the paraphrased reports or the others, both counted."""
     from judge.config import evidence_feed_settings
     from judge.feed import items
 
@@ -2953,7 +3359,8 @@ def evidence_feed(model: str, section: str | None = None, slug: str | None = Non
     try:
         with _conn() as conn:
             return items.feed(conn, model, section=section or None, slug=slug or None,
-                              category=category or None, polarity=polarity or None, page=page,
+                              category=category or None, polarity=polarity or None,
+                              written=written or None, page=page,
                               per_page=cfg["page"]["per_page"],
                               prompt_version=cfg["paraphrase"]["prompt_version"])
     except items.UnknownModel:
@@ -2962,6 +3369,34 @@ def evidence_feed(model: str, section: str | None = None, slug: str | None = Non
         return _not_seated(e)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
+
+
+@app.get("/feed/overview")
+def evidence_feed_overview(model: str, weeks: int, topics: int) -> dict:
+    """ONE MODEL'S FEED AT A GLANCE (judge/feed/items.py `overview`, 2026-12-01):
+    reports per category with their split and top topics, per platform, per
+    week, and how many are paraphrased - every figure a count over the feed's
+    own population. A public read under the same terms as /feed: counts and
+    names only, never a quote. `weeks` and `topics` are how much the page
+    draws, asked for by the page, never defaulted here (rule 12)."""
+    from judge.config import evidence_feed_settings
+    from judge.feed import items
+
+    if not (1 <= weeks <= 104 and 1 <= topics <= 20):
+        raise HTTPException(status_code=400, detail="weeks must be 1-104 and topics 1-20")
+    cfg = evidence_feed_settings()
+    try:
+        with _conn() as conn:
+            out = items.overview(conn, model, weeks=weeks, topics=topics,
+                                 prompt_version=cfg["paraphrase"]["prompt_version"])
+        # WHAT CODE CHECKED, read from the contract so the page states the
+        # rule it is held to rather than a number typed beside it (rule 11).
+        out["checks"] = {"max_copied_words": cfg["paraphrase"]["max_copied_words"]}
+        return out
+    except items.UnknownModel:
+        raise HTTPException(status_code=404, detail=f"{model} is not in the registry") from None
+    except items.NotSeated as e:
+        return _not_seated(e)
 
 
 def _not_seated(e: LookupError):
@@ -2975,6 +3410,24 @@ def _not_seated(e: LookupError):
                   f"not shown in the evidence feed.",
         "seated": False,
     })
+
+
+@app.get("/feed/recent")
+def evidence_feed_recent(page: int = 1) -> dict:
+    """The newest reports across every seated model, newest posted first
+    (judge/feed/items.py `recent`) - the Evidence page's stream since
+    2026-11-30. A public read under the same terms as /feed: paraphrases,
+    tags, dates and sources only, never a quote."""
+    from judge.config import evidence_feed_settings
+    from judge.feed import items
+
+    cfg = evidence_feed_settings()
+    try:
+        with _conn() as conn:
+            return items.recent(conn, page=page, per_page=cfg["page"]["per_page"],
+                                prompt_version=cfg["paraphrase"]["prompt_version"])
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
 
 
 @app.get("/feed/models")
@@ -3365,6 +3818,426 @@ def admin_thread_radar_latest() -> dict:
     return out
 
 
+# THE CONTENT WORKSPACE (2026-11-17, anooj; branch feat/content-workspace):
+# Admin -> Content workspace. Per-platform philosophy, research, rules and
+# recommendations people edit; coded topic suggestions read from the board;
+# drafts people write and the platform fit check. Signed in only (no path here
+# is in judge/gate.py's public lists). Its rows are cw_* tables in the BOARD'S
+# database (anooj, 2026-11-19; contract/migrations/
+# 20261119T1200_content_workspace.sql), reached through the same pooled
+# connection as every admin page. Nothing on the board reads a cw_* table.
+
+
+def _cw_conn():
+    """The workspace's connection: the board's pool, since 2026-11-19 one
+    database. A seam of its own only so a test can give the workspace a
+    connection while the board read (`_conn`) fails."""
+    return _conn()
+
+
+def _cw_call(action):
+    """Run one action on the board's pooled connection, mapping refusals. A
+    missing cw_* table means the workspace migration has not run here, and the
+    503 says which command runs it."""
+    import psycopg
+
+    from judge.content_workspace import db as cw_db
+    from judge.content_workspace import store as cw_store
+
+    try:
+        with _cw_conn() as conn:
+            return action(conn)
+    except cw_store.WorkspaceRequestError as e:
+        raise HTTPException(status_code=e.status, detail=str(e)) from None
+    except psycopg.errors.UndefinedTable as e:
+        raise HTTPException(status_code=503, detail=(
+            f"content workspace: {str(e).splitlines()[0]}. {cw_db.MIGRATE_HINT}")) from None
+    except psycopg.Error as e:
+        raise HTTPException(status_code=503, detail=(
+            f"content workspace database: {type(e).__name__}: {e}".rstrip())) from None
+
+
+@app.get("/admin/content/platforms")
+def admin_content_platforms() -> dict:
+    from judge.content_workspace import checks as cw_checks
+    from judge.content_workspace import settings as cw_settings
+    from judge.content_workspace import store as cw_store
+    from judge.content_workspace import templates
+
+    s = cw_settings.load()
+    t = templates.load()
+    return _cw_call(lambda conn: {
+        "platforms": cw_store.platforms(conn),
+        "sections": list(cw_settings.SECTIONS),
+        "checks": sorted(cw_checks.CHECKS),
+        "severities": list(cw_store.SEVERITIES),
+        "statuses": list(cw_store.DRAFT_STATUSES),
+        "topic_kinds": {k: {"label": v["label"], "signal": v["signal"]}
+                        for k, v in s["topic_kinds"].items()},
+        # Which platform/format pairs have a starting template (phase 3).
+        "templates": {k: sorted(v) for k, v in t.items()},
+    })
+
+
+@app.get("/admin/content/platforms/{key}")
+def admin_content_platform(key: str, archived: bool = False) -> dict:
+    from judge.content_workspace import store as cw_store
+
+    return _cw_call(lambda conn: {
+        "platform": cw_store.platform(conn, key),
+        "notes": cw_store.notes(conn, key, archived=archived),
+        "drafts": cw_store.drafts(conn, key),
+    })
+
+
+class ContentNoteCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    platform_key: str | None
+    section: str
+    body: str
+    source: str
+    source_type: str | None = None
+    topic: str | None = None
+    check_id: str | None = None
+    severity: str | None = None
+    params: dict | None = None
+    formats: list[str] | None = None
+
+
+class ContentNoteUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    body: str | None = None
+    topic: str | None = None
+    source: str | None = None
+    source_type: str | None = None
+    check_id: str | None = None
+    severity: str | None = None
+    params: dict | None = None
+    formats: list[str] | None = None
+    archived: bool | None = None
+
+
+@app.post("/admin/content/notes")
+def admin_content_note_create(req: ContentNoteCreate,
+                              authorization: str | None = Header(default=None)) -> dict:
+    from judge.content_workspace import store as cw_store
+
+    by = _signed_in_as(authorization)
+    fields = req.model_dump(exclude={"platform_key", "section", "body", "source"})
+    return _cw_call(lambda conn: cw_store.create_note(
+        conn, platform_key=req.platform_key, section=req.section, body=req.body,
+        source=req.source, by=by, **fields))
+
+
+@app.post("/admin/content/notes/{note_id}")
+def admin_content_note_update(note_id: int, req: ContentNoteUpdate,
+                              authorization: str | None = Header(default=None)) -> dict:
+    from judge.content_workspace import store as cw_store
+
+    by = _signed_in_as(authorization)
+    return _cw_call(lambda conn: cw_store.update_note(
+        conn, note_id, req.model_dump(exclude_unset=True), by))
+
+
+@app.get("/admin/content/notes/{note_id}/history")
+def admin_content_note_history(note_id: int) -> dict:
+    from judge.content_workspace import store as cw_store
+
+    return _cw_call(lambda conn: {"edits": cw_store.note_history(conn, note_id)})
+
+
+@app.get("/admin/content/platforms/{key}/suggestions")
+def admin_content_suggestions(key: str) -> dict:
+    """Topic suggestions from the board's data. Reads the board, writes nothing."""
+    from judge.content_workspace import recommend
+    from judge.content_workspace import settings as cw_settings
+    from judge.content_workspace import store as cw_store
+
+    p, own = _cw_call(lambda conn: (cw_store.platform(conn, key), cw_store.drafts(conn)))
+    s = cw_settings.load()
+    try:
+        with _conn() as board:
+            return recommend.suggestions(board, p, s, workspace_drafts=own)
+    except HTTPException as e:
+        if e.status_code != 503:
+            raise
+        # The board's database is not reachable from here: every board-backed
+        # kind says so, and kinds that need no board data still show.
+        return recommend.suggestions(None, p, s, workspace_drafts=own,
+                                     board_error=str(e.detail))
+
+
+class ContentDraftCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    platform_key: str
+    format: str
+    topic_kind: str | None = None
+    title: str | None = None
+    body: str = ""
+    first_comment: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    suggestion: dict | None = None
+    ai_assisted: bool = False
+
+
+class ContentDraftUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    format: str | None = None
+    topic_kind: str | None = None
+    title: str | None = None
+    body: str | None = None
+    first_comment: str | None = None
+    tags: list[str] | None = None
+    ai_assisted: bool | None = None
+    status: str | None = None
+    posted_url: str | None = None
+
+
+@app.post("/admin/content/drafts")
+def admin_content_draft_create(req: ContentDraftCreate,
+                               authorization: str | None = Header(default=None)) -> dict:
+    from judge.content_workspace import store as cw_store
+
+    by = _signed_in_as(authorization)
+    fields = req.model_dump(exclude={"platform_key"})
+    return _cw_call(lambda conn: cw_store.create_draft(conn, req.platform_key, fields, by))
+
+
+@app.post("/admin/content/drafts/{draft_id}")
+def admin_content_draft_update(draft_id: int, req: ContentDraftUpdate,
+                               authorization: str | None = Header(default=None)) -> dict:
+    from judge.content_workspace import store as cw_store
+
+    by = _signed_in_as(authorization)
+    changes = req.model_dump(exclude_unset=True)
+    for k in ("format", "body", "tags", "ai_assisted", "status"):
+        if k in changes and changes[k] is None:
+            raise HTTPException(status_code=400, detail=f"{k} cannot be emptied to null")
+    return _cw_call(lambda conn: cw_store.update_draft(conn, draft_id, changes, by))
+
+
+@app.post("/admin/content/drafts/{draft_id}/check")
+def admin_content_draft_check(draft_id: int,
+                              authorization: str | None = Header(default=None)) -> dict:
+    """The platform fit check on a saved draft, recorded as a check run.
+    Advisory: it blocks nothing (rule 8)."""
+    from judge.content_workspace import checks as cw_checks
+    from judge.content_workspace import settings as cw_settings
+    from judge.content_workspace import store as cw_store
+
+    by = _signed_in_as(authorization)
+    s = cw_settings.load()
+
+    def run(conn):
+        d = cw_store.draft(conn, draft_id)
+        rules = cw_store.notes(conn, d["platform_key"])["rule"]
+        return cw_store.record_check(conn, d, cw_checks.run(d, rules, s), by)
+
+    return _cw_call(run)
+
+
+# CONTENT WORKSPACE PHASE 2 (2026-11-17, uncommitted while it is tested): the
+# AI writer for platforms that allow one (X, LinkedIn). It PROPOSES; code
+# checks the proposal (judge/content_workspace/writer.py); a person uses and
+# edits it, or not. Spend is in the workspace database, not spend_ledger.
+
+
+# CONTENT WORKSPACE PHASE 3 (2026-11-17, uncommitted while it is tested):
+# coded starting templates (YouTube and Instagram have no AI writer), the
+# tracked link, and the results log a person fills from each platform's own
+# analytics. Nothing here fetches from a platform or calls a model.
+
+
+@app.get("/admin/content/drafts/{draft_id}/template")
+def admin_content_template(draft_id: int) -> dict:
+    """The draft's platform/format template filled from its suggestion. Not
+    saved: the page puts it in the editor for a person to finish."""
+    from judge.content_workspace import settings as cw_settings
+    from judge.content_workspace import store as cw_store
+    from judge.content_workspace import templates
+
+    def run(conn):
+        d = cw_store.draft(conn, draft_id)
+        return templates.fill(d, cw_store.platform(conn, d["platform_key"]), cw_settings.load())
+
+    return _cw_call(run)
+
+
+@app.get("/admin/content/drafts/{draft_id}/results")
+def admin_content_results(draft_id: int) -> dict:
+    from judge.content_workspace import results
+    from judge.content_workspace import settings as cw_settings
+
+    return _cw_call(lambda conn: results.view(conn, draft_id, cw_settings.load()))
+
+
+class ContentResultRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    metric: str
+    value: int
+    source: str
+    observed_at: datetime | None = None
+    note: str | None = None
+
+
+@app.post("/admin/content/drafts/{draft_id}/results")
+def admin_content_add_result(draft_id: int, req: ContentResultRequest,
+                             authorization: str | None = Header(default=None)) -> dict:
+    from judge.content_workspace import results
+    from judge.content_workspace import settings as cw_settings
+
+    by = _signed_in_as(authorization)
+    at = req.observed_at
+    if at is not None and at.tzinfo is None:
+        at = at.replace(tzinfo=UTC)
+    return _cw_call(lambda conn: results.add(
+        conn, draft_id, metric=req.metric, value=req.value, source=req.source,
+        observed_at=at, note=req.note, by=by, s=cw_settings.load()))
+
+
+class ContentTickRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    note_id: int
+    ticked: bool
+
+
+@app.post("/admin/content/drafts/{draft_id}/ticks")
+def admin_content_tick(draft_id: int, req: ContentTickRequest,
+                       authorization: str | None = Header(default=None)) -> dict:
+    """Save a person's tick on a rule checked by hand, against the draft's
+    content as it is now."""
+    from judge.content_workspace import store as cw_store
+
+    by = _signed_in_as(authorization)
+    return _cw_call(lambda conn: {"ticks": {str(k): v for k, v in cw_store.set_tick(
+        conn, draft_id, req.note_id, req.ticked, by).items()}})
+
+
+@app.get("/admin/content/platforms/{key}/results")
+def admin_content_platform_results(key: str) -> dict:
+    from judge.content_workspace import results
+    from judge.content_workspace import settings as cw_settings
+
+    return _cw_call(lambda conn: results.overview(conn, key, cw_settings.load()))
+
+
+@app.get("/admin/content/drafts/{draft_id}/media")
+def admin_content_media(draft_id: int) -> dict:
+    from judge.content_workspace import media
+
+    return _cw_call(lambda conn: {"media": media.listing(conn, draft_id)})
+
+
+@app.get("/admin/content/media/{media_id}")
+def admin_content_media_file(media_id: int):
+    """One media file's bytes, for a signed-in person only (no path here is
+    public: the workspace stays behind the login)."""
+    from fastapi.responses import Response
+
+    from judge.content_workspace import media
+
+    data, content_type, filename = _cw_call(lambda conn: media.fetch(conn, media_id))
+    return Response(content=data, media_type=content_type, headers={
+        "Content-Disposition": f'inline; filename="{filename}"',
+        "Cache-Control": "private, no-store"})
+
+
+@app.get("/admin/content/models")
+def admin_content_models(q: str = "") -> dict:
+    """Models on the board matching a name, for the trajectory picker. Reads only."""
+    from judge.content_workspace import recommend
+    from judge.content_workspace import settings as cw_settings
+
+    with _conn() as board:
+        return {"models": recommend.find_models(board, q, cw_settings.load())}
+
+
+@app.get("/admin/content/trajectory")
+def admin_content_trajectory(model: str, start: str | None = None,
+                             weeks: int | None = None) -> dict:
+    """A model week by week, with counts and paraphrased proof, as a topic
+    suggestion a draft can start from. Reads the board, writes nothing."""
+    from datetime import date as _date
+
+    from judge.content_workspace import recommend
+    from judge.content_workspace import settings as cw_settings
+
+    try:
+        begin = _date.fromisoformat(start) if start else None
+    except ValueError:
+        raise HTTPException(status_code=400, detail="start is a date, YYYY-MM-DD") from None
+    with _conn() as board:
+        try:
+            return recommend.trajectory(board, model, cw_settings.load(), start=begin,
+                                        weeks=weeks)
+        except recommend.TrajectoryRequestError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from None
+
+
+@app.get("/admin/content/capability-split")
+def admin_content_capability_split(model: str, start: str | None = None,
+                                   days: int | None = None) -> dict:
+    """A model's reports by capability and job over a span of days (topic
+    selection A): people for, against and neutral on each. Reads the board."""
+    from datetime import date as _date
+
+    from judge.content_workspace import recommend
+    from judge.content_workspace import settings as cw_settings
+
+    try:
+        begin = _date.fromisoformat(start) if start else None
+    except ValueError:
+        raise HTTPException(status_code=400, detail="start is a date, YYYY-MM-DD") from None
+    with _conn() as board:
+        try:
+            return recommend.capability_split(board, model, cw_settings.load(), start=begin,
+                                              days=days)
+        except recommend.TrajectoryRequestError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from None
+
+
+@app.get("/admin/content/writer")
+def admin_content_writer() -> dict:
+    from judge.content_workspace import settings as cw_settings
+    from judge.content_workspace import writer
+
+    return _cw_call(lambda conn: writer.status(conn, cw_settings.load()))
+
+
+@app.get("/admin/content/drafts/{draft_id}/proposals")
+def admin_content_proposals(draft_id: int) -> dict:
+    from judge.content_workspace import writer
+
+    return _cw_call(lambda conn: {"proposals": writer.runs(conn, draft_id)})
+
+
+class ContentProposeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    instructions: str | None = None
+
+
+@app.post("/admin/content/drafts/{draft_id}/propose")
+def admin_content_propose(draft_id: int, req: ContentProposeRequest,
+                          authorization: str | None = Header(default=None)) -> dict:
+    """One writer call. A failed or refused answer is a 200 with its state and
+    reasons (it was paid for and is recorded); only a refusal to call at all
+    (platform not allowed, budget spent) is an error."""
+    from judge.content_workspace import writer
+
+    by = _signed_in_as(authorization)
+    return _cw_call(lambda conn: writer.propose(conn, draft_id, instructions=req.instructions,
+                                                by=by))
+
+
+@app.post("/admin/content/proposals/{run_id}/use")
+def admin_content_use_proposal(run_id: int,
+                               authorization: str | None = Header(default=None)) -> dict:
+    from judge.content_workspace import writer
+
+    by = _signed_in_as(authorization)
+    return _cw_call(lambda conn: writer.use(conn, run_id, by))
+
+
 # THE BENCHMARKS PAGE (2026-10-22, Parvathi): signed in only (every route here
 # needs the token - none is in judge/gate.py's public lists). Published
 # benchmark results for the tracked text models, scraped by collect/benchmarks/
@@ -3407,6 +4280,41 @@ def ai_benchmarks(model: str | None = None) -> dict:
         benchmarks.refresh_charts_in_background()
         return kept
     return _bench(lambda b, conn: b.charts(conn, model))
+
+
+@app.get("/ai-benchmarks/axes")
+def ai_benchmark_axes() -> dict:
+    """The Models hub's scatter (2026-11-30): every charted benchmark across
+    models - each value as its source prints it, with source, link and date -
+    rearranged from the same kept copy /ai-benchmarks serves (judge/benchmarks.py
+    chart_axes). A public read (judge/gate.py). Nothing computed (rule 3)."""
+    from judge import benchmarks
+
+    if benchmarks.charts_kept(None) is None:
+        _bench(lambda b, conn: b.charts(conn, None))
+    else:
+        benchmarks.refresh_charts_in_background()
+    got = benchmarks.chart_axes()
+    if got is None:
+        raise HTTPException(status_code=503, detail="benchmarks not built yet")
+    return got
+
+
+@app.get("/models-hub/jobs")
+def models_hub_jobs() -> dict:
+    """The Models hub's "best for a job" (2026-11-30): the jobs most people
+    reported on, each with its first models in the board's own order and their
+    counts - cut from the Reports page's view (judge/models_hub.py). Counts only,
+    never quoted; public. Kept a few minutes (judge/industry_ai/cache.py)."""
+    from judge import models_hub
+    from judge.industry_ai import cache
+    from judge.reports import reports_view
+
+    def build() -> dict:
+        with _conn() as conn:
+            return models_hub.jobs_view(reports_view(conn), models_hub.rules())
+
+    return cache.cached(("models-hub-jobs",), build)
 
 
 @app.get("/benchmarks/changes")
@@ -3653,6 +4561,7 @@ def blog_posts_generate_log(lines: int = 400) -> dict:
 
 
 @app.get("/admin/scheduler")
+@admin_cache.kept("scheduler", fresh=120, max_age=900)
 def admin_scheduler() -> dict:
     """Admin -> Scheduler: how the scheduled fetches are set up (the workflow
     file and contract/scheduler.yaml), who is due next (the runner's own
@@ -3666,6 +4575,7 @@ def admin_scheduler() -> dict:
 
 
 @app.get("/admin/schedules")
+@admin_cache.kept("schedules", fresh=120, max_age=900)
 def admin_schedules() -> dict:
     """Admin -> Scheduler, under the nightly fetches: the GitHub Actions that
     feed AI benchmarks and AI updates - set-up, switch, next firing and recent
@@ -3677,6 +4587,7 @@ def admin_schedules() -> dict:
 
 
 @app.get("/admin/sections")
+@admin_cache.kept("sections", fresh=60, max_age=600)
 def admin_sections() -> dict:
     """Admin -> Board & content: what the public AI benchmarks and AI updates
     pages hold now, and the contract timing values behind them. Read-only; no
@@ -3710,19 +4621,703 @@ def admin_seo_keyword_plan() -> dict:
 
 
 @app.get("/news")
-def news_page(days: int | None = None) -> dict:
+def news_page(days: int | None = None, request: Request = None) -> dict:
     """The News page: fresh AI headlines from contract/news_sources.yaml, newest
     first, each with a code-written summary and the feed's own picture when it
     has one, and every source's last read (ok, refused, failed). Never evidence.
     Nothing is filtered server-side; the LLM badge travels on each item.
-    Signed-in only (not a public read: judge/gate.py). See judge/news.py."""
+    A public read since 2026-11-24 (judge/gate.py). For an anonymous caller,
+    what is for the team is removed: each last read's `detail` (the fetcher's
+    error text), each source's `terms` (our notes on the publisher's terms) and
+    `population.sponsor_like_unlisted` (labels to consider for the contract).
+    The outcome, HTTP status and time of each read stay (#661 review). See
+    judge/news.py."""
     from judge import news
 
     try:
         with _conn() as conn:
-            return news.news_view(conn, days=days)
+            out = news.news_view(conn, days=days)
     except news.NewsRequestError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if request is not None and getattr(request.state, "anonymous", False):
+        for s in out["sources"]:
+            s["terms"] = None
+            if s.get("last_read"):
+                s["last_read"]["detail"] = None
+        # None, not {}: withheld is not "none found" (rule 6; #661 review).
+        out["population"]["sponsor_like_unlisted"] = None
+    return out
+
+
+@app.get("/news-stories")
+def news_stories_page(days: int | None = None) -> dict:
+    """The public News page (/ai-news, 2026-11-29): headlines grouped by event,
+    each with how many sources carried it by kind, the board's engineer reports
+    on the models it names, and how many AI Watch / AI in Industries posts
+    discuss it - COUNTS, no post shown on this list. Grouped and matched by code
+    (judge/news_stories.py); kept a few minutes (judge/industry_ai/cache.py)."""
+    from judge import news_stories
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        with _conn() as conn:
+            return news_stories.stories_view(conn, days=days)
+
+    try:
+        return cache.cached(("news-stories", days), build)
+    except news_stories.StoriesRequestError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _warm_news_stories() -> None:
+    """Group the News page's default window, then the full window the story
+    pages read, in the background at startup, so the first visitor does not
+    wait ~40 s. One after the other. A failure only logs."""
+
+    def run() -> None:
+        from judge import news_stories
+        from judge.industry_ai import cache
+
+        try:
+            news_stories_page()
+
+            def full() -> dict:
+                with _conn() as conn:
+                    return news_stories.full_view(conn)
+
+            cache.cached(("news-stories-full",), full)
+        except Exception:  # noqa: BLE001 - warming is a courtesy; the page works it out on demand
+            log.exception("news stories: warming the cache failed")
+
+    threading.Thread(target=run, name="news-stories-warm", daemon=True).start()
+
+
+@contextmanager
+def _edition_conn():
+    """The News edition's database: NEWS_EDITION_DATABASE_URL when set (a local
+    preview database while news_edition is unmigrated on the shared one),
+    otherwise the board's own. Named here so the choice is in one place."""
+    url = os.environ.get("NEWS_EDITION_DATABASE_URL")
+    if not url:
+        with _conn() as conn:
+            yield conn
+        return
+    import psycopg
+
+    with psycopg.connect(url) as conn:
+        yield conn
+
+
+@app.get("/news-edition")
+def news_edition_page() -> dict:
+    """The approved News edition (2026-11-30, PROPOSED): only the items a person
+    approved and did not strike, each in its public form - paragraphs the
+    editor wrote and code checked, the order, merges, attached posts (Reddit /
+    X as embed ids) and pairs of opposite views. `{"edition": null}` when there
+    is none or the table is not there yet: the page keeps its code-built view.
+    See judge/news_edition.py."""
+    import psycopg
+
+    from judge import news_edition
+
+    try:
+        with _edition_conn() as conn:
+            return news_edition.latest_approved(conn)
+    except psycopg.errors.UndefinedTable:
+        return {"edition": None, "reason": "not migrated"}
+
+
+@app.get("/admin/news-edition")
+def admin_news_edition() -> dict:
+    """Admin -> News edition: the newest editions, every item with its check
+    result, the reviewer note and its public form. Signed in."""
+    from judge import news_edition
+
+    with _edition_conn() as conn:
+        return news_edition.for_review(conn)
+
+
+class _ApproveEdition(BaseModel):
+    struck: list[str] = []
+    by: str
+
+
+@app.post("/admin/news-edition/{edition_id}/approve")
+def admin_news_edition_approve(edition_id: str, body: _ApproveEdition) -> dict:
+    """Approve a proposed edition, striking any items (judge/news_edition.py
+    approve). Signed in; the approver's name is required."""
+    from judge import news_edition
+
+    try:
+        with _edition_conn() as conn:
+            got = news_edition.approve(conn, edition_id, struck=body.struck, by=body.by)
+            conn.commit()
+            return got
+    except news_edition.EditionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@contextmanager
+def _reports_conn():
+    """Our reports' database: NEWS_REPORTS_DATABASE_URL when set (a local
+    preview database while news_report is unmigrated on the shared one),
+    otherwise the board's own."""
+    url = os.environ.get("NEWS_REPORTS_DATABASE_URL")
+    if not url:
+        with _conn() as conn:
+            yield conn
+        return
+    import psycopg
+
+    with psycopg.connect(url) as conn:
+        yield conn
+
+
+@app.get("/news-reports")
+def news_reports_page() -> dict:
+    """Our reports (2026-11-30, PROPOSED): approved reports only, newest first,
+    in their public form - each paragraph with its sources, quotes from a
+    publisher or our own blog, posts as their platform allows (Reddit and X as
+    embed ids). `reports: []` with `reason` when the table is not there yet, so
+    the column says so rather than looking empty. See judge/news_reports.py."""
+    import psycopg
+
+    from judge import news_reports
+
+    try:
+        # THE NEWEST `page_max` ONLY (2026-12-02, anooj): the column shows the
+        # latest reports; older ones keep their own pages (/news-reports/{slug}).
+        with _reports_conn() as conn:
+            return news_reports.published(conn, limit=news_reports.rules()["page_max"])
+    except psycopg.errors.UndefinedTable:
+        return {"reports": [], "reason": "not migrated"}
+
+
+@app.get("/news-reports/{slug}")
+def news_report_page(slug: str) -> dict:
+    """One approved report by its address. 404 when there is none."""
+    from judge import news_reports
+
+    with _reports_conn() as conn:
+        got = news_reports.find(conn, slug)
+    if got is None:
+        raise HTTPException(status_code=404, detail="no approved report at this address")
+    return {"report": got, "picture_label": news_reports.rules()["picture"]["label"]}
+
+
+@app.get("/admin/news-reports")
+def admin_news_reports() -> dict:
+    """Admin -> Our reports: the newest reports of every status, each part with
+    its check result. Signed in."""
+    from judge import news_reports
+
+    with _reports_conn() as conn:
+        return news_reports.for_review(conn)
+
+
+class _DecideReport(BaseModel):
+    decision: str
+    by: str
+    note: str | None = None
+
+
+@app.post("/admin/news-reports/{report_id}/decide")
+def admin_news_report_decide(report_id: str, body: _DecideReport) -> dict:
+    """Approve or reject a proposed report (judge/news_reports.py decide).
+    Signed in; who decided is required."""
+    from judge import news_reports
+
+    try:
+        with _reports_conn() as conn:
+            got = news_reports.decide(conn, report_id, decision=body.decision, by=body.by,
+                                      note=body.note)
+            conn.commit()
+            return got
+    except news_reports.ReportError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _picture_response(pid: str, *, approved_only: bool):
+    from fastapi.responses import Response
+
+    from judge import news_report_pictures
+
+    with _reports_conn() as conn:
+        got = news_report_pictures.served(conn, pid, approved_only=approved_only)
+    if got is None:
+        raise HTTPException(status_code=404, detail="no picture at this address")
+    kind, data = got
+    # The id is a hash of the bytes, so a picture at an address never changes.
+    return Response(content=data, media_type=kind,
+                    headers={"Cache-Control": "public, max-age=31536000, immutable"
+                             if approved_only else "private, no-store"})
+
+
+@app.get("/news-report-pictures/{pid}")
+def news_report_picture(pid: str):
+    """A generated analysis picture (2026-11-30, PROPOSED), served only once a
+    report using it is approved (judge/news_report_pictures.py served)."""
+    return _picture_response(pid, approved_only=True)
+
+
+@app.get("/admin/news-report-pictures/{pid}")
+def admin_news_report_picture(pid: str):
+    """Any generated analysis picture, for the approver in Admin. Signed in."""
+    return _picture_response(pid, approved_only=False)
+
+
+# AI IN INDUSTRIES BLOGS (2026-12-01, PROPOSED with feat/industry-blogs): stories
+# about AI in one industry each, under Blogs -> AI in industries. Written by hand
+# for now and stored `pending` by scripts/industry_blogs.py; a person approves
+# each in Admin. See judge/industry_blogs.py. One database, the board's own:
+# a second one behind a public read could quietly serve the wrong stories.
+
+_NO_STORIES_TABLE = "The stories' table is not in this database yet."
+
+# KEPT (2026-12-01, Parvathi: "add cache for pages"). The public reads below are
+# kept in the page cache the AI in industries pages use (judge/industry_ai/cache.py:
+# fresh for 10 minutes, then sent at once while one background refresh replaces
+# it), under keys starting "industry-blogs". A decision in Admin forgets them, so
+# an approved story shows on the next load. A story stored or changed by
+# scripts/industry_blogs.py runs in another process and cannot clear this one's
+# cache: it shows within the cache's 10 minutes. An error (an unknown industry, no
+# such story) and an answer with a `reason` (no table yet) are never kept.
+_BLOGS_KEY = "industry-blogs"
+
+
+@app.get("/industry-blogs")
+def industry_blogs_index() -> dict:
+    """Every industry with its approved stories' count, in the contract's order.
+    `reason` when the table is not there yet, so the page says so rather than
+    showing every industry as empty (rule 4)."""
+    import psycopg
+
+    from judge import industry_blogs
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        try:
+            with _conn() as conn:
+                return {**industry_blogs.index(conn), "reason": None}
+        except psycopg.errors.UndefinedTable:
+            return {"domains": [], "reason": _NO_STORIES_TABLE}
+
+    return cache.cached((_BLOGS_KEY,), build)
+
+
+@app.get("/industry-blogs/{key}")
+def industry_blogs_domain(key: str) -> dict:
+    """One industry's approved stories, as cards. 404 for an unknown industry."""
+    import psycopg
+
+    from judge import industry_blogs
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        try:
+            with _conn() as conn:
+                got = industry_blogs.domain_view(conn, key)
+        except psycopg.errors.UndefinedTable:
+            return {"domain": None, "posts": [], "reason": _NO_STORIES_TABLE}
+        if got is None:
+            raise HTTPException(status_code=404, detail="no such industry")
+        return {**got, "reason": None}
+
+    return cache.cached((_BLOGS_KEY, key), build)
+
+
+def _industry_story(key: str, slug: str, *, include_drafts: bool) -> dict:
+    """One story, approved only unless `include_drafts`. 503 with the reason
+    when the table is not there yet, 404 when there is no such story."""
+    import psycopg
+
+    from judge import industry_blogs
+
+    try:
+        with _conn() as conn:
+            got = industry_blogs.find(conn, key, slug, include_drafts=include_drafts)
+    except psycopg.errors.UndefinedTable:
+        raise HTTPException(status_code=503, detail=_NO_STORIES_TABLE) from None
+    if got is None:
+        detail = "no stored story at this address" if include_drafts else (
+            "no approved story at this address")
+        raise HTTPException(status_code=404, detail=detail)
+    return got
+
+
+@app.get("/industry-blogs/{key}/{slug}")
+def industry_blogs_story(key: str, slug: str) -> dict:
+    """One approved story with its keep-reading cards. Kept (above); Admin's
+    preview, `/admin/industry-blogs/{key}/{slug}`, is never kept."""
+    from judge.industry_ai import cache
+
+    return cache.cached(
+        (_BLOGS_KEY, key, slug), lambda: _industry_story(key, slug, include_drafts=False)
+    )
+
+
+@app.get("/admin/industry-blogs")
+@admin_cache.kept("industry-blogs", fresh=60, max_age=600)
+def admin_industry_blogs() -> dict:
+    """Admin -> AI in industries blogs: every stored story with its state. Signed in."""
+    import psycopg
+
+    from judge import industry_blogs
+
+    try:
+        with _conn() as conn:
+            return {**industry_blogs.for_review(conn), "reason": None}
+    except psycopg.errors.UndefinedTable:
+        return {"posts": [], "reason": _NO_STORIES_TABLE}
+
+
+@app.get("/admin/industry-blogs/{key}/{slug}")
+def admin_industry_blog(key: str, slug: str) -> dict:
+    """One stored story in any state, for the reviewer's preview. Signed in."""
+    return _industry_story(key, slug, include_drafts=True)
+
+
+class _DecideIndustryBlog(BaseModel):
+    decision: str
+    by: str
+    note: str | None = None
+
+
+@app.post("/admin/industry-blogs/{slug}/decide")
+def admin_industry_blog_decide(slug: str, body: _DecideIndustryBlog) -> dict:
+    """Approve, reject or move back a stored story. Signed in; who decided is required."""
+    from judge import industry_blogs
+    from judge.industry_ai import cache
+
+    try:
+        with _conn() as conn:
+            got = industry_blogs.decide(conn, slug, body.decision, by=body.by, note=body.note)
+    except industry_blogs.DecisionRefused as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    # The public pages change with a decision: forget them (the Admin list is
+    # cleared by the write middleware, as every Admin section is).
+    cache.forget(_BLOGS_KEY)
+    return got
+
+
+@app.get("/news-stories/{key}")
+def news_story_group_page(key: str) -> dict:
+    """One story of the public News page: its headlines, coverage, engineer
+    reports, and the community posts a public page may show - a Reddit or X
+    post only as its official embed by id, any other source by its title with
+    credit and an https link, a held source not at all (contract/publication.yaml
+    `assistants_page`, applied in judge/news_stories.py `pointer`)."""
+    from judge import news_stories
+    from judge.industry_ai import cache
+
+    def build_full() -> dict:
+        with _conn() as conn:
+            return news_stories.full_view(conn)
+
+    # THE WARM 7-DAY GROUPING FIRST (2026-11-30): the News page keeps it warm,
+    # and nearly every story link comes from it. Only a story not in it waits
+    # for the 30-day grouping, which took 153 s cold while the machine was busy.
+    # One story can group a little differently in the two windows (a headline
+    # older than 7 days joins it in the 30-day one); the page says how many
+    # headlines it shows, either way.
+    try:
+        return news_stories.find_story(news_stories_page(), key)
+    except news_stories.StoryNotFound:
+        pass
+    view = cache.cached(("news-stories-full",), build_full)
+    try:
+        return news_stories.find_story(view, key)
+    except news_stories.StoryNotFound as exc:
+        raise HTTPException(status_code=404, detail="no such story") from exc
+
+
+@app.get("/industry-ai")
+def industry_ai_page() -> dict:
+    """The "AI in industries" page: how much data the Industry AI agent holds per
+    domain - kept items by content type, platform and month, distinct authors,
+    reach, and what was filtered out and why. COUNTS ONLY: no post text, link or
+    author leaves this route. Signed-in only (not a public read: judge/gate.py).
+    See judge/industry_ai/view.py and contract/industry_ai.yaml."""
+    from judge.industry_ai import cache
+    from judge.industry_ai.view import industry_ai_view
+
+    def build() -> dict:
+        with _conn() as conn:
+            return industry_ai_view(conn)
+
+    # Kept for a few minutes, never a wait on a refresh (judge/industry_ai/cache.py).
+    return cache.cached(("summary",), build)
+
+
+def _warm_admin() -> None:
+    """Work out the slowest Admin sections in the background at startup, so the
+    first person to open them does not wait (measured 2026-11-25 against the shared
+    database: keywords ~21 s, every blog draft ~16 s (the Admin page's own load),
+    usage ~13 s, schedules ~9 s, runs and board entries ~4 s). One after another,
+    not at once, to keep the database's load small.
+    A failure only logs; the section works itself out on demand."""
+
+    def run() -> None:
+        for name, route in (("keywords", admin_keywords), ("usage", admin_usage),
+                            ("usage billed", admin_usage_billed),
+                            ("schedules", admin_schedules), ("runs", admin_runs),
+                            ("board-entries", admin_board_entries),
+                            ("coverage", coverage_page),
+                            # Admin's own load asks for every draft (the Blogs count).
+                            ("blog drafts", lambda: blog_posts_page(include="all"))):
+            try:
+                route()
+            except Exception:  # noqa: BLE001 - warming is a courtesy
+                log.exception("admin cache: warming %s failed", name)
+
+    threading.Thread(target=run, name="admin-warm", daemon=True).start()
+
+
+def _warm_industry_ai() -> None:
+    """Work out the summary and each collecting domain's first view in the
+    background at startup, so the first visitor does not wait. A failure only logs."""
+
+    def run() -> None:
+        try:
+            summary = industry_ai_page()
+            for d in summary.get("domains", []):
+                if d.get("kept"):
+                    industry_ai_domain_page(d["key"])
+            # AI Watch (2026-11-25): its counts and the first page of each tab's posts.
+            ai_watch_page()
+            for scope in ("general", "kept", "mentions", "dropped", "unread"):
+                ai_watch_posts_page(scope=scope)
+            # The public community trends (2026-12-01): one count serves every view.
+            _trends_state()
+            # Blogs -> AI in industries (2026-12-01): the index and each industry
+            # that has a story (its stories are worked out when first read).
+            for d in industry_blogs_index().get("domains", []):
+                if d.get("stories"):
+                    industry_blogs_domain(d["key"])
+        except Exception:  # noqa: BLE001 - warming is a courtesy; the page works it out on demand
+            log.exception("industry-ai: warming the page cache failed")
+
+    threading.Thread(target=run, name="industry-ai-warm", daemon=True).start()
+
+
+@app.get("/industry-ai/info")
+def industry_ai_info_page() -> dict:
+    """The "AI in industries" Info view: what the agent searches for and how it
+    decides - every domain's keywords, ambiguous terms, exclusions and queries,
+    the AI terms, the run and watch settings and the filter patterns - read from
+    contract/industry_ai.yaml as it stands. No database read and no post data.
+    Signed-in only (not a public read: judge/gate.py).
+
+    DECLARED BEFORE `/industry-ai/{key}` ON PURPOSE: FastAPI takes the first
+    route that matches, so after it "info" would be read as a domain key."""
+    from judge.industry_ai.view import industry_ai_info
+
+    return industry_ai_info()
+
+
+@app.get("/industry-ai/blogs")
+def industry_ai_blogs_page() -> dict:
+    """The "AI in industries" Blogs tab (2026-12-04, Parvathi): per industry, the
+    stories written and their states, the formats used and the posts they were
+    written from (judge/industry_blogs.py `stats`). Counts only. Signed-in only (not
+    a public read: judge/gate.py). Declared before `/industry-ai/{key}`, as Info is.
+
+    Kept under the blogs' cache keys, so an Admin decision forgets it like the public
+    pages; a story stored by scripts/industry_blogs.py shows within 10 minutes."""
+    import psycopg
+
+    from judge import industry_blogs
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        try:
+            with _conn() as conn:
+                return {**industry_blogs.stats(conn), "reason": None}
+        except psycopg.errors.UndefinedTable:
+            return {"domains": [], "formats": [], "reason": _NO_STORIES_TABLE}
+
+    return cache.cached((_BLOGS_KEY, "stats"), build)
+
+
+@app.get("/industry-ai/blogs/writing")
+def industry_ai_blogs_writing() -> dict:
+    """The writing standard for the AI in industries stories (industry_blogs/WRITING.md),
+    by section, for the Info view's "Stories written from these posts". Read from the
+    file on every call; no database read. Signed-in only (not a public read: judge/gate.py)."""
+    from judge import industry_blogs
+
+    return industry_blogs.writing_guide()
+
+
+@app.get("/industry-ai/{key}")
+def industry_ai_domain_page(
+    key: str,
+    scope: str = "kept",
+    sort: str = "newest",
+    offset: int = 0,
+    limit: int = 25,
+    type: str | None = None,  # noqa: A002 - the page's own filter name
+    kind: str | None = None,
+    platform: str | None = None,
+    stage: str | None = None,
+    reason: str | None = None,
+    flag: str | None = None,
+    group: str | None = None,
+    term: str | None = None,
+    ai_term: str | None = None,
+    query: str | None = None,
+    month: str | None = None,
+    q: str | None = None,
+) -> dict:
+    """One domain of the "AI in industries" page, opened from its card: the same
+    counts, every breakdown the stored labels allow, and a page of its posts - an
+    EXCERPT of each with its link, author id, date, engagement and labels. Unlike
+    the summary above, this route DOES carry post text, so it stays signed-in only
+    (not a public read: judge/gate.py). See judge/industry_ai/view.py."""
+    from judge.industry_ai.view import BadFilter, DomainNotFound, industry_ai_domain_view
+
+    filters = {"type": type, "kind": kind, "platform": platform, "stage": stage,
+               "reason": reason, "flag": flag, "group": group, "term": term,
+               "ai_term": ai_term, "query": query, "month": month, "q": q}
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        with _conn() as conn:
+            return industry_ai_domain_view(conn, key, scope=scope, filters=filters,
+                                           sort=sort, offset=offset, limit=limit)
+
+    # One kept answer per view - domain, tab, filters, order and page - for a few
+    # minutes; a bad domain or filter raises and is never kept (judge/industry_ai/cache.py).
+    view = (key, scope, sort, offset, limit, tuple(sorted((k, v) for k, v in filters.items() if v)))
+    try:
+        return cache.cached(("domain", *view), build)
+    except DomainNotFound as exc:
+        raise HTTPException(status_code=404, detail=f"no domain '{exc}'") from exc
+    except BadFilter as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/ai-watch")
+def ai_watch_page() -> dict:
+    """The AI Watch page (2026-11-25): what the observer agent's watch lists hold -
+    the posts only they found, by type and platform, every watched source's yield,
+    mapped people, the industries the posts name, and what was filtered out.
+    COUNTS ONLY, as /industry-ai. Signed-in only (not a public read: judge/gate.py).
+    See judge/industry_ai/view.py ai_watch_view."""
+    from judge.industry_ai import cache
+    from judge.industry_ai.view import ai_watch_view
+
+    def build() -> dict:
+        with _conn() as conn:
+            return ai_watch_view(conn)
+
+    return cache.cached(("watch",), build)
+
+
+@app.get("/ai-watch/posts")
+def ai_watch_posts_page(
+    scope: str = "general",
+    sort: str = "in_turn",
+    offset: int = 0,
+    limit: int = 25,
+    type: str | None = None,  # noqa: A002 - the page's own filter name
+    platform: str | None = None,
+    kind: str | None = None,
+    reason: str | None = None,
+    domain: str | None = None,
+    source: str | None = None,
+    account: str | None = None,
+    person: str | None = None,
+    q: str | None = None,
+) -> dict:
+    """A page of the observer's posts - an EXCERPT of each with its link, as a
+    domain's page lists them. Carries post text, so signed-in only (judge/gate.py).
+    See judge/industry_ai/view.py ai_watch_posts."""
+    from judge.industry_ai import cache
+    from judge.industry_ai.view import BadFilter, ai_watch_posts
+
+    filters = {"type": type, "platform": platform, "kind": kind, "reason": reason,
+               "domain": domain, "source": source, "account": account, "person": person,
+               "q": q}
+
+    def build() -> dict:
+        with _conn() as conn:
+            return ai_watch_posts(conn, scope=scope, filters=filters, sort=sort,
+                                  offset=offset, limit=limit)
+
+    view = (scope, sort, offset, limit, tuple(sorted((k, v) for k, v in filters.items() if v)))
+    try:
+        return cache.cached(("watch-posts", *view), build)
+    except BadFilter as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _trends_state() -> dict:
+    """The community trends page's one count (judge/community_trends.py `compute`), kept like
+    the AI Watch pages (judge/industry_ai/cache.py). INTERNAL: it holds post ids and
+    titles, so no route returns it; each route below builds its public answer from it."""
+    from judge import community_trends
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        with _conn() as conn:
+            return community_trends.compute(conn)
+
+    return cache.cached(("trends-state",), build)
+
+
+@app.get("/community-trends")
+def community_trends_page() -> dict:
+    """The public community trends (2026-12-01, PROPOSED): how many AI Watch posts named
+    each AI tool, model or topic in the last complete days, with a daily line. COUNTS
+    ONLY - no post, text, link or platform, and no figure split by platform. A public
+    read (judge/gate.py). See judge/community_trends.py and contract/community_trends.yaml."""
+    from judge import community_trends
+
+    state = _trends_state()
+    return community_trends.list_view(state) | {"counted_at": state.get("counted_at")}
+
+
+@app.get("/community-trends/term/{key}")
+def community_trends_term(key: str) -> dict:
+    """One row of community trends: its daily line, how many posts it counted, how many passed
+    the show rule and may be shown, and up to `show.per_term` of them under the
+    publication rules (Reddit / X as embed ids; Instagram and Bluesky never; others
+    title + link). A public read (judge/gate.py, prefix)."""
+    from judge import community_trends
+
+    state = _trends_state()
+    try:
+        view = community_trends.term_view(state, key)
+    except community_trends.TermNotFound as exc:
+        raise HTTPException(status_code=404, detail="no such term") from exc
+    return view | {"counted_at": state.get("counted_at")}
+
+
+@app.get("/community-trends/model/{canonical_id:path}")
+def community_trends_model(canonical_id: str) -> dict:
+    """The line on a public model page: how many AI Watch posts named this model in the
+    last complete days, by the board's whole-name matcher. Counts only. A public read
+    (judge/gate.py, prefix)."""
+    from judge import community_trends
+
+    state = _trends_state()
+    view = community_trends.model_view(state, canonical_id)
+    return view | {"counted_at": state.get("counted_at")}
+
+
+@app.get("/admin/industry-ai")
+@admin_cache.kept("industry-ai", fresh=120, max_age=900)
+def admin_industry_ai() -> dict:
+    """Admin -> Board & content -> AI in industries: the state of the Industry AI
+    data - the rules versions the stored labels carry against the contract's, the
+    last runs with their requests against the caps, posts saved but not labelled,
+    and text retention. Counts and settings only. Signed-in (an /admin route).
+    See judge/industry_ai/view.py industry_ai_admin."""
+    from judge.industry_ai.view import industry_ai_admin
+
+    with _conn() as conn:
+        return industry_ai_admin(conn)
 
 
 @app.get("/news/{item_id}")
@@ -3730,7 +5325,8 @@ def news_story(item_id: str) -> dict:
     """One story's page: what its source gave (title, summary, picture), the
     models it names - matched by code on exact registry names, each with the
     site's own engineer counts - and related stories. Never evidence; no model
-    writes anything. Signed-in only. See judge/news.py story_view."""
+    writes anything. A public read since 2026-11-24 (judge/gate.py). See
+    judge/news.py story_view."""
     from judge import news
 
     try:
@@ -4095,6 +5691,7 @@ def changelog_page(days: int = 30) -> dict:
 
 
 @app.get("/admin/usage")
+@admin_cache.kept("usage", fresh=60, max_age=600)
 def admin_usage(hours: int = 24, days: int = 14) -> dict:
     """What we have spent today against the one shared daily cap.
 
@@ -5033,6 +6630,7 @@ def admin_models_propose(
 
 
 @app.get("/admin/usage/billed")
+@admin_cache.kept("usage-billed", fresh=120, max_age=900)
 def admin_usage_billed() -> dict:
     """Billed against estimated cost, per recent run (Admin -> API usage).
 
@@ -5046,6 +6644,7 @@ def admin_usage_billed() -> dict:
 
 
 @app.get("/admin/runs/lost-claims")
+@admin_cache.kept("lost-claims", fresh=60, max_age=600)
 def admin_runs_lost_claims() -> dict:
     """Claims each recent run lost to validation, by error (Admin -> Runs)."""
     from judge import admin_extras
@@ -5055,6 +6654,7 @@ def admin_runs_lost_claims() -> dict:
 
 
 @app.get("/admin/runs")
+@admin_cache.kept("runs", fresh=15, max_age=120)
 def admin_runs(limit: int = 60) -> dict:
     """Every fetch run this database has seen, newest first.
 
@@ -5296,6 +6896,7 @@ def _database_target(url: str | None) -> dict[str, object]:
 
 
 @app.get("/admin/database")
+@admin_cache.kept("database", fresh=30, max_age=300)
 def admin_database() -> dict:
     """Which database this is, what is in it, and whether its schema matches.
 
@@ -5964,6 +7565,7 @@ def _media_sources(doc: dict) -> dict:
 
 
 @app.get("/admin/sources")
+@admin_cache.kept("sources", fresh=300, max_age=1800)
 def admin_sources() -> dict:
     """Every platform the harvest reaches, and how it reaches it.
 
@@ -6197,6 +7799,7 @@ HELD_MODELS_SHOWN = 200
 
 
 @app.get("/admin/held-models")
+@admin_cache.kept("held-models", fresh=60, max_age=600)
 def admin_held_models() -> dict:
     """Models the board holds evidence about but has not seated (#602).
 
@@ -6254,6 +7857,8 @@ def admin_held_models() -> dict:
         return {"held": [], "filed": None, "seating_bar": bar, "bar_reason": bar_reason,
                 "names_total": None, "truncated": False,
                 "reason": f"held entries could not be read ({_safe_detail(exc)})"}
+    from judge.store.unresolved_entries import fold_surface, has_version
+
     held = []
     for surface, n, authors, docs, first, last, spellings, _total in rows:
         # None, not False, when the bar is unknown: "does not meet" would be a
@@ -6263,6 +7868,12 @@ def admin_held_models() -> dict:
         held.append({"surface": surface, "spellings": sorted(spellings or []),
                      "entries": int(n), "authors": int(authors),
                      "documents": int(docs), "meets_bar": meets,
+                     # RULE 10: no version number means a family, codename, company
+                     # or product (`Claude`, `Argon`, `codex`). It may pass the bar's
+                     # counts, but whether it names ONE model is a person's ruling,
+                     # so the panel shows it apart from the names to seat. On
+                     # 2026-11-20 these were 51 of the 112 names over the bar.
+                     "has_version": has_version(fold_surface(surface or "")),
                      "first_held": first.date().isoformat() if first else None,
                      "last_held": last.date().isoformat() if last else None})
     names_total = int(rows[0][7]) if rows else 0
@@ -6272,6 +7883,7 @@ def admin_held_models() -> dict:
 
 
 @app.get("/admin/keywords")
+@admin_cache.kept("keywords", fresh=600, max_age=6 * 3600)
 def admin_keywords() -> dict:
     """The search terms each platform is actually sent, per tracked model.
 
@@ -6601,6 +8213,7 @@ def _where_a_model_is_used() -> dict:
 
 
 @app.get("/admin/prompts")
+@admin_cache.kept("prompts", fresh=600, max_age=3600)
 def admin_prompts() -> dict:
     """Every prompt the LIVE PIPELINE sends a model, COMPOSED not copied.
 
@@ -6998,6 +8611,7 @@ def admin_discussed_models() -> dict:
 
 
 @app.get("/admin/board-entries")
+@admin_cache.kept("board-entries", fresh=60, max_age=600)
 def admin_board_entries() -> dict:
     """Discovered board sections awaiting consolidation, grouped by slug.
 

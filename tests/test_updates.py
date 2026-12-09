@@ -489,6 +489,10 @@ def test_a_completed_week_with_enough_launches_gets_a_round_up_held_for_approval
         roundup["detail"] == "The busiest makers were Acme (3) and Beta (1); "
         "2 of the new models read 1M+ tokens at once."
     )
+    # The round-up names EVERY model of the week, not `names_shown` and "N more"
+    # (2026-11-24): four launches, past the contract's three.
+    (names_first,) = [s for s in roundup["styles"] if s["id"] == "names"]
+    assert names_first["detail"] == "Launched: W0, W1, W2 and W."
     assert roundup["published"] is False, "a summary waits for a person"
     updates.review(conn, built_key(conn, roundup["key"]), action="approve", by="p@example.com")
     assert listed(conn, roundup["key"])["published"] is True
@@ -583,7 +587,10 @@ def test_the_home_strip_sends_only_published_words(registry):
     updates.review(registry, other, action="approve", by="p@example.com")  # approved, not published
     updates.review(registry, u, action="style", by="p@example.com", style="context")
     (item,) = updates.published(registry)["updates"]
-    assert set(item) == {"key", "kind", "label", "headline", "detail", "published_at", "verify"}
+    assert set(item) == {"key", "kind", "label", "headline", "detail", "published_at",
+                         "date", "verify"}
+    # The update's own date (2026-12-07), the one /ai-news-headlines shows.
+    assert item["date"] == u["date"]
     assert item["headline"] == "Acme launches Solo", "the published words, not the restyled ones"
     assert "parvathi" not in str(item), "no reviewer reaches the public strip"
     updates.review(registry, u, action="decline", by="p@example.com")
@@ -824,6 +831,8 @@ def test_the_ai_updates_page_lists_approved_updates_in_their_words_now(registry)
     # reaches the public page only through this line (#594 review).
     assert set(updates.approved(registry)) == {
         "updates",
+        # When the list was worked out (2026-12-07): the page's "List checked" line.
+        "built_at",
         "window_days",
         "benchmarks_unread",
         "updates_unread",

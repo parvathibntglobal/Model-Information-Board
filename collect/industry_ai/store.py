@@ -1,0 +1,441 @@
+"""The lane's only writer: `iai_item` and `iai_run`, and nothing else.
+
+APPEND, THEN LABEL. A harvested item is inserted once; when a later run finds it
+again only `last_seen_at`, its domain hints, query keys and engagement change.
+The LABEL columns are rewritten by every run and every `--relabel`, because they
+are the current rules' answer about a stored item, not evidence.
+
+FILTERED-OUT ROWS ARE DELETED (anooj, 2026-12-05; contract `retention`). Until then
+no row was ever deleted. Now, after labelling, `delete_dropped` removes every row
+labelled dropped except the stages the contract keeps (dedupe copies, "not
+readable"), and returns what it removed so the run can record it: the pages count
+filtered-out posts from those records, not from rows that are gone.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+
+from collect.industry_ai.pipeline import Result
+from collect.industry_ai.rules import Item
+
+_COLUMNS = (
+    "id",
+    "platform",
+    "external_id",
+    "url",
+    "title",
+    "body",
+    "created_at",
+    "author_id",
+    "lang",
+    "engagement",
+    "link",
+    "discovery_ref",
+    "domain_hints",
+    "query_keys",
+    "first_run_id",
+    "media_kind",
+    "media_text",
+    "media_text_from",
+)
+#: Written by the picture-text reader, never by the upsert (#679 step 3): a re-found
+#: post must not bring a cleared picture text back. Checked by `missing_columns`.
+OCR_COLUMNS = ("ocr_text", "ocr_confidence", "ocr_status")
+#: Written by `write_labels` only, with the other labels (iai-16). Checked by
+#: `missing_columns`, so a run before 20261207T1200_iai_item_score_signals.sql refuses
+#: before any request rather than failing at the store.
+LABEL_COLUMNS = ("score_signals",)
+#: What `delete_dropped` keeps of a deleted row (#720 review, 2026-12-07): table
+#: `iai_dropped`, written in the statement that deletes. Checked by `missing_columns`.
+DROPPED_COLUMNS = (
+    "id", "platform", "url", "query_keys", "created_at", "drop_stage", "drop_reason", "arm",
+    "pipeline_version", "text_sha256", "first_deleted_at", "last_deleted_at", "times_deleted",
+)
+
+
+def missing_columns(conn) -> list[str]:
+    """The `_COLUMNS` this writer stores that `iai_item` does not have, in order,
+    then any `iai_dropped` column missing, named `iai_dropped.<column>`.
+
+    A RUN ASKS BEFORE IT SPENDS (#676 review, Parvathi, 2026-11-26). Since #663
+    the store comes after the harvest, so a run started against a database
+    whose migration has not been applied spent its X, Reddit and Instagram
+    requests and then failed on the missing column. The writer ships as code
+    and the migration as a file someone runs (CLAUDE.md, #260), so the gap
+    reopens with every new column; this checks all of them, not only the
+    newest. A missing table is all of them missing.
+    """
+    have: dict[str, set[str]] = {"iai_item": set(), "iai_dropped": set()}
+    for table, column in conn.execute(
+        "SELECT table_name, column_name FROM information_schema.columns "
+        "WHERE table_schema = current_schema() AND table_name IN ('iai_item', 'iai_dropped')"
+    ):
+        have[table].add(column)
+    item_columns = (*_COLUMNS, *OCR_COLUMNS, *LABEL_COLUMNS)
+    return ([c for c in item_columns if c not in have["iai_item"]]
+            + [f"iai_dropped.{c}" for c in DROPPED_COLUMNS if c not in have["iai_dropped"]])
+
+
+def start_run(
+    conn, run_id: str, *, mode: str, domains: list[str], platforms: list[str], pipeline_version: str
+) -> None:
+    conn.execute(
+        "INSERT INTO iai_run (id, started_at, mode, status, domains, platforms, pipeline_version) "
+        "VALUES (%s, %s, %s, 'running', %s, %s, %s)",
+        (run_id, datetime.now(UTC), mode, domains, platforms, pipeline_version),
+    )
+
+
+def finish_run(
+    conn,
+    run_id: str,
+    *,
+    status: str,
+    requests: dict,
+    quota: dict,
+    queries: list[dict],
+    counts: dict,
+    detail: str | None,
+) -> None:
+    conn.execute(
+        "UPDATE iai_run SET finished_at = %s, status = %s, requests = %s, quota = %s, "
+        "queries = %s, counts = %s, detail = %s WHERE id = %s",
+        (
+            datetime.now(UTC),
+            status,
+            json.dumps(requests),
+            json.dumps(quota),
+            json.dumps(queries),
+            json.dumps(counts),
+            detail,
+            run_id,
+        ),
+    )
+
+
+#: A ROW STORED FROM A SHAPE THE ADAPTER COULD NOT READ, seen again readable: it
+#: has no date and this copy has one, and retention has not cleared it. On
+#: 2026-12-04 X moved the post's text and date (collect/adapters/x.py, module
+#: docstring) and that day's run stored 3,181 X posts undated, 1,686 with no text
+#: and every media kind as "none" or "link". Only the first insert writes those
+#: columns, so without this those rows kept their empty text for good; with it the
+#: next run that finds the post refills them, and that run's relabel judges the
+#: text. Never on a cleared row: a re-found post must not bring its words back.
+_STALE = ("(iai_item.created_at IS NULL AND EXCLUDED.created_at IS NOT NULL "
+          "AND iai_item.text_cleared_at IS NULL)")
+#: The columns a stale row takes from the readable copy.
+_REFILLED = ("title", "body", "created_at", "lang", "link")
+
+#: The upsert, one row's worth. Sent for every item in ONE batched `executemany`.
+_UPSERT = (
+    f"INSERT INTO iai_item ({', '.join(_COLUMNS)}, verdict, drop_stage, drop_reason, "
+    "pipeline_version) "
+    f"VALUES ({', '.join(f'%({c})s' for c in _COLUMNS)}, 'dropped', 'pending', "
+    "'not_labelled', '') "
+    "ON CONFLICT (id) DO UPDATE SET "
+    "  last_seen_at = now(), engagement = EXCLUDED.engagement, "
+    "  domain_hints = ARRAY(SELECT DISTINCT unnest(iai_item.domain_hints || "
+    "EXCLUDED.domain_hints) ORDER BY 1), "
+    "  query_keys = ARRAY(SELECT DISTINCT unnest(iai_item.query_keys || "
+    "EXCLUDED.query_keys) ORDER BY 1), "
+    + "".join(f"  {c} = CASE WHEN {_STALE} THEN EXCLUDED.{c} ELSE iai_item.{c} END, "
+              for c in _REFILLED)
+    # A row stored before media was recorded gets it the next time the post is seen;
+    # a recorded kind is never overwritten - except on a stale row, where it was
+    # read from the shape the adapter could not read.
+    + f"  media_kind = CASE WHEN {_STALE} THEN EXCLUDED.media_kind "
+    "    ELSE coalesce(iai_item.media_kind, EXCLUDED.media_kind) END, "
+    # The text that came with the media (#679 step 1): filled the same way, and NEVER
+    # on a row whose text retention cleared - a re-found post must not bring its
+    # words back (test_industry_ai_retention.py).
+    "  media_text = CASE WHEN iai_item.text_cleared_at IS NOT NULL THEN iai_item.media_text "
+    f"    WHEN {_STALE} THEN EXCLUDED.media_text "
+    "    ELSE coalesce(iai_item.media_text, EXCLUDED.media_text) END, "
+    "  media_text_from = CASE "
+    "    WHEN iai_item.text_cleared_at IS NOT NULL THEN iai_item.media_text_from "
+    f"    WHEN {_STALE} THEN EXCLUDED.media_text_from "
+    "    WHEN iai_item.media_text IS NOT NULL THEN iai_item.media_text_from "
+    "    ELSE EXCLUDED.media_text_from END "
+    "RETURNING (xmax = 0)"
+)
+
+
+def upsert_items(conn, items: list[Item], *, run_id: str) -> int:
+    """Insert new items; for known ones, widen hints and keys and refresh the
+    seen time and engagement. Returns how many were new.
+
+    ONE BATCHED `executemany`, NOT A STATEMENT PER ITEM (2026-11-24). The first real
+    run, from a GitHub runner to the shared database, stored and labelled one round
+    trip per item for over 30 minutes and ran up against the job's 45-minute limit.
+    psycopg sends an `executemany` in pipeline mode: the statements go out together
+    and the answers come back together, so the time no longer grows with the round
+    trip."""
+    rows = []
+    for it in items:
+        rows.append({
+            "id": it.id,
+            "platform": it.platform,
+            "external_id": it.external_id,
+            "url": it.url,
+            "title": it.title or "",
+            "body": it.body or "",
+            "created_at": it.created_at,
+            "author_id": it.author_id,
+            "lang": it.lang,
+            "engagement": json.dumps(it.engagement or {}),
+            "link": it.link,
+            "discovery_ref": it.discovery_ref,
+            "domain_hints": sorted(it.domain_hints),
+            "query_keys": sorted(it.query_keys),
+            "first_run_id": run_id,
+            "media_kind": it.media_kind,
+            "media_text": it.media_text or None,
+            "media_text_from": sorted(it.media_text_from) if it.media_text else None,
+        })
+    if not rows:
+        return 0
+    new = 0
+    with conn.cursor() as cur:
+        cur.executemany(_UPSERT, rows, returning=True)
+        while True:  # one result per row: true where the row was inserted, not updated
+            got = cur.fetchone()
+            new += bool(got and got[0])
+            if not cur.nextset():
+                break
+    return new
+
+
+def load_items(conn) -> list[Item]:
+    """Every stored item whose text is still held, for labelling over the whole
+    collection.
+
+    A row whose text RETENTION cleared (`text_cleared_at`) is left out: its empty
+    text would be re-judged ("no AI term") and the drop counts would shift, so it
+    keeps the labels it had. Its counts stay on the page, which reads `iai_item`."""
+    out = []
+    for r in conn.execute(
+        "SELECT id, platform, external_id, url, title, body, created_at, author_id, lang, "
+        "engagement, link, discovery_ref, domain_hints, query_keys, first_seen_at, media_kind, "
+        "media_text, media_text_from, ocr_text, ocr_confidence, ocr_status "
+        "FROM iai_item WHERE text_cleared_at IS NULL"
+    ).fetchall():
+        out.append(
+            Item(
+                id=r[0],
+                platform=r[1],
+                external_id=r[2],
+                url=r[3],
+                title=r[4],
+                body=r[5],
+                created_at=r[6],
+                author_id=r[7],
+                lang=r[8],
+                engagement=r[9] or {},
+                link=r[10],
+                discovery_ref=r[11],
+                domain_hints=set(r[12] or []),
+                query_keys=set(r[13] or []),
+                # The watch window is measured from first sight (pipeline.evaluate).
+                first_seen_at=r[14],
+                # A relabel judges "too little text to read" exactly as the run did.
+                media_kind=r[15],
+                # ...and matches terms on the same text (#679 step 1).
+                media_text=r[16] or None,
+                media_text_from=tuple(r[17] or ()),
+                # ...and sets the picture-text shadow flags from the stored read
+                # (#679 step 3), so a relabel keeps them. '' (cleared) reads as none.
+                ocr_text=r[18] or None,
+                ocr_confidence=tuple(r[19] or ()) if r[18] else (),
+                ocr_status=r[20],
+            )
+        )
+    return out
+
+
+def ocr_status_of(conn, ids: list[str]) -> dict[str, str | None]:
+    """Each stored id's `ocr_status` (None = not tried); ids not stored are absent."""
+    return dict(conn.execute(
+        "SELECT id, ocr_status FROM iai_item WHERE id = ANY(%s)", (ids,)).fetchall())
+
+
+def write_picture_reads(conn, reads: dict, flags: dict[str, list[str]]) -> int:
+    """Store each picture read (collect/industry_ai/ocr.py PictureRead) and add its
+    shadow flags to the row's flags. `over_cap` stores the status only. Returns rows."""
+    for item_id, read in reads.items():
+        has_text = read.status == "ok"
+        conn.execute(
+            "UPDATE iai_item SET ocr_status = %s, "
+            "ocr_text = CASE WHEN %s THEN %s ELSE ocr_text END, "
+            "ocr_confidence = CASE WHEN %s THEN %s::smallint[] ELSE ocr_confidence END, "
+            "flags = ARRAY(SELECT DISTINCT unnest(flags || %s::text[]) ORDER BY 1) "
+            "WHERE id = %s",
+            (read.status, has_text, read.text, has_text, list(read.confidence),
+             flags.get(item_id, []), item_id))
+    return len(reads)
+
+
+def clear_picture_text(conn, retention: dict, *, now: datetime | None = None) -> int:
+    """Empty `ocr_text` (and its confidences) on every row first stored more than
+    `clear_text_after_days` ago, WHATEVER ITS LABEL (CLAUDE.md fourth exception,
+    condition 3; #683): picture text is somebody's words. '' where there was text,
+    so "cleared" stays distinct from "not read" (NULL, rule 6). Returns how many."""
+    now = now or datetime.now(UTC)
+    cutoff = now - timedelta(days=int(retention["clear_text_after_days"]))
+    due = [r[0] for r in conn.execute(
+        "SELECT id FROM iai_item WHERE ocr_text <> '' AND first_seen_at < %s", (cutoff,)
+    ).fetchall()]
+    if due:
+        conn.execute("UPDATE iai_item SET ocr_text = '', ocr_confidence = '{}' "
+                     "WHERE id = ANY(%s)", (due,))
+    return len(due)
+
+
+#: Which rows `retention` clears, besides age and "not cleared yet". One string,
+#: read by `clear_text` and by Admin's "due at the next run" count
+#: (judge/industry_ai/view.py industry_ai_admin), so the two cannot disagree.
+#: Parameters: %(dropped)s, %(unread)s, %(kept)s.
+RETENTION_DUE = (
+    "(%(dropped)s AND verdict = 'dropped' "
+    " AND (drop_stage IS DISTINCT FROM 'unread' OR %(unread)s)) "
+    "OR (verdict = 'kept' AND domains && %(kept)s::text[])"
+)
+
+
+def clear_text(conn, retention: dict, *, now: datetime | None = None) -> int:
+    """Empty the title and body of every row `retention` says is due; return how many.
+
+    Due: first stored more than `clear_text_after_days` ago, text not cleared yet,
+    and either dropped (when `retention.dropped`) or kept under one of
+    `retention.kept_domains`. A "not readable" row (`drop_stage = 'unread'`) is a
+    dropped row too, and is cleared only when `retention.unread` says so (#676
+    review): the media plan's next step reads its alt or quoted text again. The
+    ROW stays - id, platform, dates, verdict, reason,
+    labels, flags - because the page's counts are counted from it. Run after
+    labelling, so a row is cleared with the labels its text earned.
+    """
+    now = now or datetime.now(UTC)
+    cutoff = now - timedelta(days=int(retention["clear_text_after_days"]))
+    # WHICH ROWS, THEN THE WRITE: a SELECT that READS first_seen_at, verdict and
+    # domains, and an UPDATE that writes only what it writes. One UPDATE with
+    # that WHERE read to scripts/audit_columns.py as a WRITE of first_seen_at,
+    # which the database sets and no code does (contract/column_states.yaml).
+    due = [r[0] for r in conn.execute(
+        "SELECT id FROM iai_item "
+        "WHERE text_cleared_at IS NULL AND first_seen_at < %(cutoff)s "
+        f"AND ({RETENTION_DUE})",
+        {"cutoff": cutoff, "dropped": bool(retention["dropped"]),
+         "unread": bool(retention["unread"]), "kept": list(retention["kept_domains"])},
+    ).fetchall()]
+    if due:
+        # The text that came with the media is someone's words too (an alt text, a
+        # quoted post): cleared with the title and body (#679 step 1). '' where there
+        # was text, so "cleared" stays distinct from "none found" (NULL, rule 6).
+        conn.execute(
+            "UPDATE iai_item SET title = '', body = '', "
+            "media_text = CASE WHEN media_text IS NULL THEN NULL ELSE '' END, "
+            "text_cleared_at = %s WHERE id = ANY(%s)", (now, due))
+    return len(due)
+
+
+#: Which agent found a row, as judge/industry_ai/view.py's KEYWORD_ARM and WATCH_ARM
+#: decide it (collect never imports judge, so the predicate is written here too;
+#: tests/test_industry_ai_keep_only_kept.py pins the two together). `none`: no query
+#: key at all, which neither page counts.
+_KEYWORD_FOUND = "EXISTS (SELECT 1 FROM unnest(query_keys) AS qk WHERE left(qk, 6) <> 'watch:')"
+_GENERAL_FLAG = "coalesce('general_ai' = ANY(flags), false)"
+ARM_OF_ROW = (
+    f"CASE WHEN {_KEYWORD_FOUND} AND NOT {_GENERAL_FLAG} THEN 'keyword' "
+    f"WHEN {_GENERAL_FLAG} OR cardinality(query_keys) > 0 THEN 'watch' ELSE 'none' END"
+)
+
+
+def delete_dropped(conn, retention: dict) -> dict[str, dict[str, int]] | None:
+    """Delete every row labelled dropped whose stage the contract does not keep
+    (`retention.delete_dropped`, `keep_dropped_stages`; anooj 2026-12-05). Returns
+    what went, as {agent: {"stage:reason": n}}, for the run's counts; None when
+    `delete_dropped` is false, so "deleted nothing" and "deletes nothing" differ
+    (rule 6).
+
+    A row saved but not labelled (`pending`, #663) is never deleted: nobody judged
+    it. Run AFTER the labels are written (they decide what goes) and after the
+    picture text is read (it reads this run's not-readable rows).
+
+    EVERY DELETED ROW LEAVES A ROW IN `iai_dropped`, WITHOUT ITS TEXT (#720 review,
+    Parvathi, 2026-12-07), in the same statement, so no row can go unrecorded: what
+    it was dropped for, the queries that found it, and a sha256 of its text. A post
+    deleted again updates its row. The text hash is NULL when retention had already
+    cleared the text: a hash of nothing would match every cleared post (rule 6)."""
+    if not retention["delete_dropped"]:
+        return None
+    rows = conn.execute(
+        "WITH gone AS ("
+        "  DELETE FROM iai_item WHERE verdict = 'dropped' AND drop_stage IS NOT NULL "
+        "  AND drop_stage <> 'pending' AND NOT (drop_stage = ANY(%(keep)s::text[])) "
+        "  RETURNING id, platform, url, query_keys, created_at, drop_stage, drop_reason, "
+        f"  {ARM_OF_ROW} AS arm, pipeline_version, "
+        "  CASE WHEN title = '' AND body = '' THEN NULL ELSE encode(sha256(convert_to("
+        "    title || E'\\n' || body, 'UTF8')), 'hex') END AS text_sha256"
+        ") "
+        "INSERT INTO iai_dropped AS d (id, platform, url, query_keys, created_at, drop_stage, "
+        "  drop_reason, arm, pipeline_version, text_sha256, first_deleted_at, last_deleted_at) "
+        "SELECT id, platform, url, query_keys, created_at, drop_stage, drop_reason, arm, "
+        "  pipeline_version, text_sha256, now(), now() FROM gone "
+        "ON CONFLICT (id) DO UPDATE SET platform = EXCLUDED.platform, url = EXCLUDED.url, "
+        "  query_keys = EXCLUDED.query_keys, created_at = EXCLUDED.created_at, "
+        "  drop_stage = EXCLUDED.drop_stage, drop_reason = EXCLUDED.drop_reason, "
+        "  arm = EXCLUDED.arm, pipeline_version = EXCLUDED.pipeline_version, "
+        "  text_sha256 = EXCLUDED.text_sha256, last_deleted_at = EXCLUDED.last_deleted_at, "
+        "  times_deleted = d.times_deleted + 1 "
+        "RETURNING drop_stage, drop_reason, arm",
+        {"keep": list(retention["keep_dropped_stages"])},
+    ).fetchall()
+    out: dict[str, dict[str, int]] = {}
+    for stage, reason, arm in rows:
+        by = out.setdefault(arm, {})
+        key = f"{stage}:{reason}"
+        by[key] = by.get(key, 0) + 1
+    return {arm: dict(sorted(by.items())) for arm, by in sorted(out.items())}
+
+
+def write_labels(conn, results: dict[str, Result], *, pipeline_version: str) -> int:
+    """The rules' current answer for every item. Returns rows written.
+
+    One batched `executemany`, like `upsert_items` (2026-11-24): every run re-labels
+    the whole collection, so a round trip per item grows with everything ever stored."""
+    now = datetime.now(UTC)
+    params = [
+        (
+            r.verdict,
+            r.stage,
+            r.reason,
+            r.flags,
+            r.domains,
+            r.groups,
+            json.dumps(r.matched_terms),
+            r.ai_terms,
+            r.content_type,
+            r.matched_pattern,
+            r.stage_guess,
+            r.canonical_of,
+            r.share_count,
+            r.canonical_url,
+            r.score_signals,
+            pipeline_version,
+            now,
+            item_id,
+        )
+        for item_id, r in results.items()
+    ]
+    if params:
+        with conn.cursor() as cur:
+            cur.executemany(
+                "UPDATE iai_item SET verdict = %s, drop_stage = %s, drop_reason = %s, "
+                "flags = %s, domains = %s, groups = %s, matched_terms = %s, ai_terms = %s, "
+                "content_type = %s, matched_pattern = %s, stage_guess = %s, "
+                "canonical_of = %s, share_count = %s, canonical_url = %s, "
+                "score_signals = %s, pipeline_version = %s, labelled_at = %s WHERE id = %s",
+                params,
+            )
+    return len(params)

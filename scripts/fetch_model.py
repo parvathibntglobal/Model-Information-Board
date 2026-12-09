@@ -36,7 +36,7 @@ import threading
 import time
 import traceback
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 # ⚠ REPO ROOT ON THE PATH BEFORE ANY FIRST-PARTY IMPORT. When this file is run
@@ -55,7 +55,7 @@ from collect.assemble import prose  # noqa: E402
 from judge import fetch_console  # noqa: E402
 from judge.extract.client import extractor_model  # noqa: E402
 from judge.pipeline import EXTRACT_ATTEMPTS  # noqa: E402
-from judge.scheduler import extract_enabled  # noqa: E402
+from judge.scheduler import count_by_provider, extract_enabled  # noqa: E402
 
 log = logging.getLogger(__name__)
 from collect.config import settings  # noqa: E402
@@ -1471,7 +1471,26 @@ def harvest_reddit(conn, prog: Progress, variants: list[str], *, max_searches: i
                detail=f"RapidAPI search for {len(queries)} variant(s), then comments "
                       f"for up to {max_threads} thread(s)")
 
-    inserted = hits = threads = errors = adult = unnamed = excluded = already = 0
+    # A STALE POST KEEPS ITS PLACE, NOT ITS COMMENTS REQUEST (2026-11-19, #610).
+    # The search ranks by relevance, so it returns months-old threads; their
+    # comments are fetched, stored, and then never read, because extraction
+    # takes only threads with a post inside `extraction_window_days`. On
+    # 2026-11-18 OpenClaw spent 4 of its 5 comment requests that way and its
+    # extraction read none of them.
+    #
+    # A search hit carries the POST's date, not its newest comment's, so the
+    # test is on the post, with a cutoff wider than the window. The cutoff and
+    # its measurement are in contract/scheduler.yaml.
+    #
+    # NOT ON A FIRST FETCH, which reads the backlog without the window
+    # (`FIRST_FETCH`), and an UNDATED post is not an old one (rule 6). Kept like
+    # an unnamed post: a recorded skip of a cost, never a drop of evidence (rule 8).
+    stale_after = None
+    if not FIRST_FETCH.get("window_off"):
+        from judge.scheduler import reddit_comments_max_post_age_days
+        stale_after = datetime.now(UTC) - timedelta(days=reddit_comments_max_post_age_days())
+
+    inserted = hits = threads = errors = adult = unnamed = excluded = already = stale = 0
     failures: list[str] = []
     q_remaining = q_limit = None  # latest RapidAPI quota header seen this fetch
     # NOT RUN IS NOT AN ERROR, which is what X already does (#327). A missing
@@ -1534,11 +1553,19 @@ def harvest_reddit(conn, prog: Progress, variants: list[str], *, max_searches: i
                 # being fetched, and only its listed subreddits (tracked_agents.yaml).
                 in_own_sub = (str(getattr(post, "subreddit", "")).casefold()
                               in AGENT_SUBREDDITS)
-                if not in_own_sub and not _names_a_variant(post.sieve_text, variants):
+                is_unnamed = not in_own_sub and not _names_a_variant(post.sieve_text, variants)
+                posted = getattr(post, "created_at", None)
+                is_stale = (not is_unnamed and stale_after is not None
+                            and posted is not None and posted < stale_after)
+                if is_unnamed or is_stale:
                     # THE POST IS KEPT, ITS COMMENTS ARE NOT FETCHED (Anooj's
                     # condition on #602): a recorded skip of a cost, never a
-                    # drop of evidence (rule 8). One payload, no request.
-                    unnamed += 1
+                    # drop of evidence (rule 8). One payload, no request, and
+                    # no comment slot used, so the slot goes to a fresher post.
+                    if is_unnamed:
+                        unnamed += 1
+                    else:
+                        stale += 1
                     blob = json.dumps(getattr(post, "raw", None) or {},
                                       ensure_ascii=False, sort_keys=True)
                     wrote = reddit_write(
@@ -1640,6 +1667,10 @@ def harvest_reddit(conn, prog: Progress, variants: list[str], *, max_searches: i
     if unnamed:
         detail += (f" — {unnamed} post(s) kept without their comments: the post does "
                    f"not name the model in any of its spellings")
+    if stale:
+        detail += (f" — {stale} post(s) kept without their comments: posted before "
+                   f"{stale_after:%Y-%m-%d}, older than the comments cutoff "
+                   f"(contract/scheduler.yaml reddit_comments_max_post_age_days)")
     if excluded:
         detail += (f" — {excluded} hit(s) from excluded subreddits not stored "
                    f"(contract/sources.yaml search_excluded)")
@@ -1649,7 +1680,7 @@ def harvest_reddit(conn, prog: Progress, variants: list[str], *, max_searches: i
     if errors:
         detail += f" — {errors} request(s) failed: " + "; ".join(failures[:3])
     prog.stage("E2R", "Harvest · Reddit", _harvest_verdict(errors, hits),
-               search_hits=hits, search_hits_unnamed=unnamed,
+               search_hits=hits, search_hits_unnamed=unnamed, search_hits_stale=stale,
                search_hits_excluded=excluded, threads_already_read=already,
                threads_fetched=threads, documents_inserted=inserted,
                http_errors=errors, adult_skipped=adult,
@@ -1928,15 +1959,28 @@ def harvest_x(conn, prog: Progress, variants: list[str], *, max_queries: int,
         detail += f" — {len(clubbed.dropped)} surface(s) did not fit: {list(clubbed.dropped)[:3]}"
     detail += f" — up to {X_PAGES_PER_MODEL} page(s) of 20"
     prog.stage("E2X", "Harvest · X", "running", queries=1, detail=detail)
-    inserted = posts = errors = 0
+    inserted = posts = errors = recovered = 0
     survived = pages = undated = 0
+    failures: list[str] = []  # causes that stood (`XRun.failures`)
+    recovered_causes: list[str] = []  # causes a retry got past (`XRun.recovered_failures`)
     q_remaining = q_limit = None  # latest RapidAPI quota header seen this fetch
-    from collect.adapters.queries.sieve import sieve as sieve_post
+    from collections import Counter
 
+    from collect.adapters.queries.sieve import sieve as sieve_post
+    from collect.adapters.x import shape_counts, shape_warnings
+
+    # THE SCHEMA-MOVE DETECTORS (#717 review, point 1). They lived only in the
+    # adapter's `counts()`, which this stage never called, so on 2026-12-04 X's
+    # documents were written undated and this line said nothing about why.
+    shape: Counter = Counter()
     entries = [e for e in load_queries().all_entries if not e.direction_from_extraction]
     for variant in [clubbed.query]:
         run = harvester.search(variant)
+        shape.update(shape_counts(run))
         errors += int(getattr(run, "http_errors", 0) or 0)
+        failures += list(getattr(run, "failures", None) or [])
+        recovered_causes += list(getattr(run, "recovered_failures", None) or [])
+        recovered += int(getattr(run, "recovered", 0) or 0)
         # THE X ARM SPENDS THE SHARED QUOTA, SO IT MUST ALSO RECORD IT. The
         # adapter has parsed these headers since it was written and nothing read
         # them, so an X-only fetch left the panel showing Reddit's older number
@@ -1988,17 +2032,40 @@ def harvest_x(conn, prog: Progress, variants: list[str], *, max_queries: int,
         # document's claims are skipped at E5 (2026-09-08 to 10-08, every one).
         detail += (f" — {undated} written with NO DATE (the platform date did not "
                    f"parse); their claims cannot reach the board")
+    shape_lines = shape_warnings(dict(shape)) if shape else []
+    if shape_lines:
+        detail += " — " + "; ".join(shape_lines)
     if errors:
         # THE ONE THE LOG GOT WRONG. `_get` catches every `httpx.HTTPError`,
         # DNS failures included, and returns None - so two searches that never
         # reached the gateway rendered as `ok · 0 post(s) seen`, directly under
         # the Reddit arm reporting the identical failure as an error.
-        detail += f" — {errors} request(s) failed before returning anything"
-    prog.stage("E2X", "Harvest · X", _harvest_verdict(errors, posts),
+        #
+        # AND IT NAMES THE CAUSE (2026-11-24). A bare count left 40 failed runs
+        # over 21-23 Nov undiagnosable. Causes that STOOD and causes a retry got
+        # past are named apart (#652 review), so a recovered 503 is said but
+        # never listed as a failure.
+        def named(causes: list[str]) -> str:
+            text = ", ".join(f"{c} x{n}" if n > 1 else c
+                             for c, n in Counter(causes).most_common())
+            return f" ({text})" if text else ""
+
+        parts = []
+        if errors - recovered:
+            parts.append(f"{errors - recovered} request(s) failed before returning "
+                         f"anything{named(failures)}")
+        if recovered:
+            parts.append(f"{recovered} recovered when tried once more"
+                         f"{named(recovered_causes)}")
+        detail += " — " + "; ".join(parts)
+    # A failure a retry recovered from is not a failed harvest: only the
+    # attempts that stayed failed decide the verdict.
+    prog.stage("E2X", "Harvest · X", _harvest_verdict(errors - recovered, posts),
                posts=posts, pages=pages, sieve_kept=survived, sieve_dropped=dropped,
                documents_inserted=inserted, documents_undated=undated or None,
                http_errors=errors,
                quota_remaining=q_remaining, quota_limit=q_limit,
+               **({f"x_{k}": n for k, n in shape.items() if n}),
                detail=detail)
     return inserted
 
@@ -2499,6 +2566,11 @@ def threads_naming_the_model(
         ).fetchone()
         counts["outside_window"], counts["undated"] = left
         counts["window_days"] = window
+    # END THE READS' TRANSACTION BEFORE THE PAYLOAD LOOP (2026-11-26): on a runner
+    # every `get_text` is a round trip to the shared raw store on its own connection,
+    # thousands of them, and this connection would sit idle in its transaction for all
+    # of it (the shared database closes one idle for 15 minutes, #678). Reads only.
+    conn.commit()
     naming = set()
     unreadable = 0
     for tc_id, ref in rows:
@@ -3541,7 +3613,11 @@ def extract_and_curate(conn, prog: Progress, *, release_date=None,
     _say(f"  LLM     {model_name}")
     _say(f"  sending {_n(total)} thread(s) - {_n(sum(posts_of.values()))} post(s), "
          f"{_n(sum(len(t.flattened_text) for t in threads))} chars")
-    _say("          one call per thread; tokens and cost are printed per call below")
+    from judge.scheduler import extract_concurrency
+
+    concurrency = extract_concurrency()
+    _say(f"          one call per thread, up to {concurrency} at once; tokens and cost "
+         "are printed per thread below, in thread order")
     _rule()
 
     def _on_thread(tc_id: str) -> None:
@@ -3768,11 +3844,23 @@ def extract_and_curate(conn, prog: Progress, *, release_date=None,
         # form would mislabel the searched model's own rows as `mentioned`.
         searched_model_version_id=_subject_ids(conn, prog.model_version_id),
     )
+    # END THE READS' TRANSACTION BEFORE THE FIRST MODEL CALL (2026-11-26). Everything
+    # above only reads, and the first statement after this is thread 0's store, which
+    # waits for its call: measured calls reach 917s and a call can be retried, so the
+    # transaction sat idle past the shared database's 15-minute
+    # idle_in_transaction_session_timeout (set 2026-11-26, #678) and the server closed
+    # it under the run. A failed or refused thread sends no statement, so after this
+    # commit no transaction is open while a call is waited on.
+    conn.commit()
     results = pipeline.run_all(
         threads, facts=facts, model_version_of=mvo, budget=budget,
         already_extracted=seen, driver=Driver("new-evidence"), resolve_surface=resolver,
         on_thread=_on_thread,
         on_result=_on_result,
+        # UP TO `extract_concurrency` MODEL CALLS AT ONCE (contract/scheduler.yaml,
+        # 2026-11-13): E5 was most of every fetch's time. Only the calls overlap;
+        # storing, the ledger and the commit below stay one thread at a time.
+        concurrency=concurrency,
         # COMMIT EACH THREAD AS IT LANDS. This batch used to commit once, after
         # every thread, so a run that was stopped or died at thread 20 of 24
         # discarded all 19 that had finished — measured E5 durations reach 13.8
@@ -3933,6 +4021,15 @@ def extract_and_curate(conn, prog: Progress, *, release_date=None,
         sent_chars=sum(len(t.flattened_text) for t in threads),
         claims_verified=verified,
         claims_stored=stored,
+        # BY OPENROUTER PROVIDER (#671): the same threads and quotes, split by who
+        # served each thread's final call, so a provider that stops returning
+        # quotes shows in the nightly summary the night it starts. Its threads sum
+        # to `threads_read`. `retried_from` counts each provider's first answers
+        # that failed the schema and were retried (#677 review). Read by
+        # judge/scheduler.py `_provider_line`.
+        threads_by_provider=count_by_provider(
+            (r.extraction.upstreams, len(r.extraction.verified)) for r in results
+        ) or None,
         # Board entries, the rows a model page reads, split by who they are
         # about. Only `entries_about_model` lands on this model's page.
         entries_stored=board_stored,

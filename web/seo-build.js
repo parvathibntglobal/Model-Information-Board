@@ -16,8 +16,10 @@
  * Kept in step with contract/indexing.yaml's `always` list.
  */
 export const STRUCTURAL_PATHS = [
-  '/', '/blogs', '/tools', '/best-ai-model', '/ai-model-pricing', '/token-counter', '/local-llm-vram-calculator',
-  '/ai-models', '/ai-models/latest', '/compare', '/reviews', '/reviews/jobs', '/reviews/capabilities', '/reviews/metrics',
+  // The Tools page left 2026-11-30: it forwards to the tools section of the Models hub.
+  // The four /reviews pages left 2026-12-01: AI model reviews was removed and they forward.
+  '/', '/blogs', '/best-ai-model', '/ai-model-pricing', '/token-counter', '/local-llm-vram-calculator',
+  '/ai-models', '/ai-models/latest', '/compare',
   '/glossary', '/methodology',
 ]
 
@@ -26,7 +28,7 @@ export const STRUCTURAL_PATHS = [
  * pages. /compare left this list on 2026-10-20 - it is a public tool now; a
  * comparison of named models stays noindex through its own head instead.
  */
-export const PRIVATE_PATHS = ['/admin', '/login', '/board', '/models', '/seo-keywords', '/keywords', '/benchmarks', '/price-changes', '/news', '/updates']
+export const PRIVATE_PATHS = ['/admin', '/login', '/board', '/models', '/seo-keywords', '/keywords', '/benchmarks', '/price-changes', '/news', '/updates', '/ai-in-industries', '/ai-watch']
 
 export function siteOf(siteUrl, publicSite) {
   const site = (siteUrl || '').trim().replace(/\/+$/, '')

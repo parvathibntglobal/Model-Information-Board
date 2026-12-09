@@ -1,0 +1,149 @@
+# COMMUNITY TRENDS (public page /ai-community, and the "named in the
+# communities we watch" line on each public model page).
+#
+# ⚠ PROPOSED 2026-12-01 by anooj, on branch feat/community-trends - NOT RATIFIED.
+#   contract/ gets two eyes: this file, the two public reads it opens
+#   (judge/gate.py) and the show rule below go to Parvathi with the branch.
+#
+# WHAT IT IS. AI Watch (the observer agent, docs/industry-ai-agent.md §4) keeps
+# about 700-900 posts a day from the communities, accounts and lists it watches,
+# and until now all of it sat behind the sign-in. The page shows, in public,
+# HOW MANY of those posts named each AI tool, model or topic, day by day - the
+# shape of Google Trends' "Trending now" (anooj, 2026-12-01).
+#
+# COUNTED AND SHOWN ARE TWO DIFFERENT THINGS (anooj, 2026-12-01: "only relevant
+# posts should be visible and rest can be included inside the count").
+#   counted  every kept AI Watch post, from every platform, Instagram included
+#            (contract/publication.yaml `totals_include_withheld`), never split
+#            by platform on the page.
+#   shown    a post that passes `show` below AND that the publication rules let
+#            a public page carry (`assistants_page`: Reddit / X as official
+#            embeds only; Instagram and Bluesky never; others title + link).
+#   The page prints both numbers and says in words why they differ (rule 4).
+#
+# NO MODEL DECIDES ANYTHING HERE (rule 2). The terms were matched by code when
+# the post was labelled (iai_item.ai_terms); a model row is counted by the board's
+# own whole-name matcher (judge/news.py `mentioned_models`), never by the term,
+# because the term matcher finds "GPT-5" inside "GPT-5.6" (measured 2026-12-01).
+#
+# THE SHOW RULE, MEASURED 2026-12-01 (rule 8). It decides only what is SHOWN, never
+# what is counted, so a wrong call hides a post rather than an absence. On
+# 2026-12-01 it passed 1,209 of 5,633 kept AI Watch posts (21%). Hand-labelled the
+# same day (docs/measurements/community-trends-show-rule-2026-12-01.md):
+#   - of 100 posts it passed, a reader wanted 57 (95% interval 47-66%); weighted
+#     to the AI Watch page's population, about 62%. AI Watch's X posts 6 of 20.
+#   - of 200 posts it hides by type (`discussion`), a reader wanted 42 (16-27%),
+#     most often real news the code typed as discussion.
+#   - the code's type agreed with the person's on 38 of the 100 shown posts
+#     (iai-12 types). The same 38 under either mapping of the person's labels:
+#     "not about using AI" and "tool review" kept as labels of their own (they
+#     agree with no code type), or folded into `discussion` and `tool_or_product`.
+# So the page keeps saying "posts that passed our filters", never "the relevant
+# posts": about four in ten shown posts fail a reader's test.
+#
+# Every key is required; absent raises (rule 6, rule 12). Read by
+# judge/community_trends.py `rules`.
+
+version: "0.1"
+status: proposed
+proposed_on: 2026-12-01
+proposed_by: anooj
+
+window:
+  # The "last N days" a row counts and orders by. A day counts only when an observer
+  # run started after it ended and no later than `watch.lookback_days`
+  # (contract/industry_ai.yaml) after it began (#703 review, point 2); any other
+  # day - the day collection began, the latest day, a gap left by missed runs - is
+  # null and its posts count nowhere. Fewer such days than this and the page says
+  # how many it has. A COVERED day is still not every post for the busiest sources:
+  # a subreddit or an HN list is read as its newest page each run, and on 1 Dec 2026
+  # 23 of 43 subreddits' pages reached back less than 24 h
+  # (docs/measurements/community-trends-collection-reach-2026-12-01.md); the page says
+  # so in words.
+  recent_days: 7
+  # The days the small trend line covers. A day before collection began is
+  # "not collected", never 0 (rule 6).
+  series_days: 30
+
+terms:
+  # A row needs at least this many posts in the recent window. Below it a term is
+  # not listed, and the page says how many terms fell under it - "too few", not
+  # "nobody" (rule 4).
+  min_posts: 5
+  # Not a topic: every post names AI, so a row for it measures the collection.
+  exclude: [ai, artificial intelligence]
+  # ONE NAME, TWO SPELLINGS, decided by a person (rule 10's boundary). Case and
+  # separators (space, hyphen, dot, underscore) are folded by code, so
+  # "AI-generated" / "AI generated" and "HuggingFace" / "Hugging Face" are already
+  # one row. These are the plural and singular forms of one identifier - never a
+  # synonym table; "tool calling" is NOT "function calling" here or anywhere.
+  same_as:
+    LLMs: LLM
+    local LLMs: local LLM
+    AI agents: AI agent
+    coding agents: coding agent
+    MCP servers: MCP server
+    AI tools: AI tool
+    chatbots: chatbot
+    language models: language model
+    frontier models: frontier model
+    reasoning models: reasoning model
+    diffusion models: diffusion model
+    neural networks: neural network
+
+show:
+  # How many shown posts a term's page lists. Platforms take turns, newest first
+  # within each; engagement never orders them (X's view counts swamp every other
+  # platform's figures, docs/industry-ai-agent.md §4).
+  per_term: 6
+  # A post filed under one of these is counted, never shown: people's own lives.
+  hide_domains: [personal]
+  # A post carrying any of these review flags is counted, never shown. The first
+  # five are the News page's `exclude_flags` (contract/news_sources.yaml); the
+  # rest are the lane's other review flags - collect/industry_ai/config.py
+  # FLAG_NAMES, plus `repeat_author` and `cross_post` (pipeline.py, dedupe) and
+  # `link_share` (rules.py) - each a reason a reader would not want the post.
+  # `generic_ai_only` (iai-14, anooj 2026-12-04): a post whose only AI words are
+  # generic ("AI", "machine learning"...) with no industry near them. On the
+  # 2026-12-04 labelling pool it hid none of the 10 posts this rule shows.
+  # NOT `below_score_bar` (iai-15's show bar), ON PURPOSE (anooj, 2026-12-07, #719
+  # review point 1): the bar's shipped points were checked only in sample, so it
+  # gates no public page until a fresh pool, labelled before anyone looks at
+  # scores, has checked it. Add it here, with `discussion` in `types`, in the
+  # change that records that check.
+  hide_flags: [low_engagement, heavy_poster, market_chatter, for_sale, github_tracking,
+               support_chatter, repeat_author, reply_fragment, weak_ai_long_post,
+               ai_far_from_industry, link_share, cross_post, generic_ai_only]
+  # Only these content types are shown. `discussion` - a question, an opinion,
+  # or a post no type pattern matched - is counted, never shown.
+  types: [how_to, use_case, tool_or_product, research, news]
+  # PLATFORMS HELD BACK FROM VIEW, on quality (anooj, 2026-12-01). Their posts
+  # are counted like any other; none is shown, and the page says so in words
+  # (rule 4). Not a publication ruling: publication.yaml still allows X as an
+  # embed, and this list only narrows what THIS page shows.
+  #
+  # x: of 20 AI Watch X posts the rule passed, a reader wanted 6 (30%), against
+  # 27 of 40 on Reddit and 7 of 10 on Hacker News
+  # (docs/measurements/community-trends-show-rule-2026-12-01.md).
+  #
+  # WHEN X COMES BACK - a measurement, not a date. Re-measure on whichever comes
+  # first: the first observer run after iai-13 relabels the collection (the
+  # type-label fix, shipped in the same PR as this file, #703; collect/industry_ai
+  # types decide what this rule shows), or 2026-12-29 (four weeks of watch-list
+  # changes). The measurement: a fresh, unlabelled sample of 40 AI
+  # Watch X posts that pass every other part of this rule, labelled by a person
+  # as before. X is shown again when at least 26 of the 40 are wanted (65%, about
+  # the rate Reddit and Hacker News reached here). Below that it stays held, and
+  # the next check follows the next type-label change. 40, not 20: at 20 the 95%
+  # interval spans about 40 points, too wide to tell 50% from 70%.
+  hide_platforms: [x]
+  # THE SHOW RULE'S LAST HAND CHECK, as a dated record (#703 review, point 5: no
+  # measured figure typed into the page). The term panel states it from here:
+  # "in a hand check of <checked> shown posts on <date>, readers wanted <wanted>".
+  # Replace the whole block when the rule is re-measured; never edit one number.
+  # (`date`, not `on`: YAML reads a bare `on:` key as the boolean true.)
+  measured:
+    date: "2026-12-01"
+    checked: 100
+    wanted: 57
+    record: docs/measurements/community-trends-show-rule-2026-12-01.md

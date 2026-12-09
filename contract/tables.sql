@@ -1045,6 +1045,21 @@ CREATE TABLE board_entry (
   ruling_target     text,               -- the slug a `merged` row folds into
   reviewed_at       timestamptz,
 
+  -- WHO IS SPEAKING, from the extractor's `model_ref.speaking`. Added by
+  -- 20261112T0900_board_entry_speaking.sql: the value was paid for on every
+  -- call and stored only on `claim`, which LEGACY_CELLS=off never writes.
+  -- NULL = not recorded (the row predates the column), never a speaker.
+  -- Never gates storage or display (rule 8). Named like the constraint the
+  -- migration's inline CHECK produces, so the two render identically.
+  -- LAST, where the migration's ADD COLUMN puts it on a migrated database
+  -- (#626 review: a positional copy between two databases that differed only
+  -- in column order once put values into the wrong columns).
+  speaking          text,
+  CONSTRAINT board_entry_speaking_check CHECK (speaking IN (
+                                    'own-experience',
+                                    'vendor-about-own-product',
+                                    'relayed-from-elsewhere')),
+
   CONSTRAINT board_entry_model_scope_ck
     CHECK (model_scope IS NULL OR model_scope IN ('searched', 'mentioned')),
   CONSTRAINT board_entry_section_ck
@@ -1625,7 +1640,9 @@ CREATE TABLE IF NOT EXISTS spend_ledger (
   -- drafter, outside the cap the same way (20261015T1400_quiz_question.sql).
   -- 'feed' is the evidence feed's paraphraser and summariser, outside the cap
   -- the same way (20261021T1000_evidence_feed.sql, PROPOSED).
-  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed'))
+  -- 'report_picture' is the News page's analysis pictures, outside the cap the
+  -- same way (20261130T1600_report_pictures.sql, PROPOSED).
+  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', 'report_picture'))
 );
 
 -- The two questions asked of this table: "what has today cost" (the shared cap)
@@ -2362,6 +2379,111 @@ CREATE TABLE IF NOT EXISTS news_fetch (
 
 CREATE INDEX IF NOT EXISTS news_fetch_source_idx ON news_fetch (source_key, fetched_at DESC);
 
+-- The News edition (2026-11-30, PROPOSED with feat/data-representation;
+-- migrations/20261130T1200_news_edition.sql). The editor-in-chief proposes,
+-- code checks each item at ingest, a person approves item by item; only
+-- approved, unstruck, passing items reach /ai-news. Writer and reader:
+-- judge/news_edition.py (store, approve, for_review, latest_approved).
+CREATE TABLE IF NOT EXISTS news_edition (
+  id               text PRIMARY KEY,
+  edition_date     date NOT NULL,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  writer           text NOT NULL,
+  window_from      timestamptz NOT NULL,
+  window_to        timestamptz NOT NULL,
+  status           text NOT NULL,
+  edition          jsonb NOT NULL,
+  items            jsonb NOT NULL,
+  struck           text[] NOT NULL DEFAULT '{}',
+  approved_by      text,
+  approved_at      timestamptz,
+  pipeline_version text NOT NULL,
+  CONSTRAINT news_edition_status_ck CHECK (status IN ('proposed', 'approved', 'refused')),
+  CONSTRAINT news_edition_approved_ck CHECK ((status = 'approved') = (approved_at IS NOT NULL))
+);
+
+CREATE INDEX IF NOT EXISTS news_edition_date_idx ON news_edition (edition_date DESC, created_at DESC);
+
+-- Our reports (2026-11-30, PROPOSED with feat/data-representation;
+-- migrations/20261130T1500_news_report.sql). The reporter proposes a report,
+-- code checks every part at ingest, a person approves or rejects it; only
+-- approved reports reach /ai-news. Writer and reader: judge/news_reports.py.
+CREATE TABLE IF NOT EXISTS news_report (
+  id               text PRIMARY KEY,
+  slug             text NOT NULL,
+  report_date      date NOT NULL,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  writer           text NOT NULL,
+  status           text NOT NULL,
+  report           jsonb NOT NULL,
+  checks           jsonb NOT NULL,
+  public           jsonb,
+  decided_by       text,
+  decided_at       timestamptz,
+  decision_note    text,
+  pipeline_version text NOT NULL,
+  CONSTRAINT news_report_status_ck CHECK (status IN ('proposed', 'approved', 'rejected', 'refused', 'withdrawn')),
+  CONSTRAINT news_report_decided_ck CHECK ((status IN ('approved', 'rejected')) = (decided_at IS NOT NULL)),
+  CONSTRAINT news_report_public_ck CHECK ((status = 'refused') = (public IS NULL))
+);
+
+CREATE INDEX IF NOT EXISTS news_report_date_idx ON news_report (report_date DESC, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS news_report_approved_slug_uq ON news_report (slug) WHERE status = 'approved';
+
+-- AI in industries blogs (2026-12-01, PROPOSED with feat/industry-blogs;
+-- migrations/20261201T1000_industry_blog_post.sql). One story per row, one
+-- industry per story; stored `pending` by scripts/industry_blogs.py ingest, and
+-- shown under Blogs -> AI in industries only once a person approves it in Admin.
+-- Writer and reader: judge/industry_blogs.py.
+CREATE TABLE IF NOT EXISTS industry_blog_post (
+  slug           text PRIMARY KEY,
+  domain         text NOT NULL,
+  status         text NOT NULL,
+  doc            jsonb NOT NULL,
+  writer         text NOT NULL,
+  stored_at      timestamptz NOT NULL DEFAULT now(),
+  decided_by     text,
+  decided_at     timestamptz,
+  decision_note  text,
+  CONSTRAINT industry_blog_post_status_ck CHECK (status IN ('pending', 'approved', 'rejected')),
+  CONSTRAINT industry_blog_post_decided_ck CHECK ((status IN ('approved', 'rejected')) = (decided_at IS NOT NULL))
+);
+
+CREATE INDEX IF NOT EXISTS industry_blog_post_domain_idx ON industry_blog_post (domain, status);
+
+-- The analysis pictures (2026-11-30, PROPOSED; migrations/20261130T1600_report_pictures.sql).
+-- Writer and reader: judge/news_report_pictures.py (generate, served, for_admin).
+CREATE TABLE IF NOT EXISTS news_report_picture (
+  id               text PRIMARY KEY,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  model            text NOT NULL,
+  prompt           text NOT NULL,
+  alt              text NOT NULL,
+  content_type     text NOT NULL,
+  width            integer NOT NULL,
+  height           integer NOT NULL,
+  bytes            bytea NOT NULL,
+  usd              numeric(16, 10),
+  pipeline_version text NOT NULL,
+  CONSTRAINT news_report_picture_type_ck CHECK (content_type IN ('image/png', 'image/jpeg', 'image/webp'))
+);
+
+-- THE PRIVATE SITEMAP'S CHANGE LOG (2026-12-01, PROPOSED;
+-- migrations/20261201T1200_internal_sitemap_page.sql). One row per page: a
+-- fingerprint of what it shows and of its code, and when each last changed.
+-- Writer and reader: judge/internal_sitemap.py (record, removed).
+CREATE TABLE IF NOT EXISTS internal_sitemap_page (
+  path                text PRIMARY KEY,
+  family              text NOT NULL,
+  content_fingerprint text NOT NULL,
+  code_fingerprint    text,
+  recorded_at         timestamptz,
+  first_listed_at     timestamptz NOT NULL DEFAULT now(),
+  content_changed_at  timestamptz NOT NULL,
+  code_changed_at     timestamptz,
+  last_listed_at      timestamptz NOT NULL DEFAULT now()
+);
+
 -- THE UPDATES PAGE'S DECISIONS (2026-10-29, PROPOSED,
 -- 20261029T1200_update_review.sql). An update is rebuilt from the registry on
 -- every read and never stored; what a person decides about it is, by its key.
@@ -2554,12 +2676,386 @@ CREATE TABLE unresolved_entry (
   attributed_at      timestamptz,
   attributed_to      text REFERENCES model_version(id),
   attributed_entry   text,
+  -- model_ref.speaking, carried onto board_entry.speaking on attribution
+  -- (20261112T0900_board_entry_speaking.sql). NULL = not recorded. LAST, where
+  -- the migration's ADD COLUMN puts it (#626 review).
+  speaking           text,
   CONSTRAINT unresolved_entry_section_ck
     CHECK (section IN ('best_for', 'capability', 'metric')),
   CONSTRAINT unresolved_entry_polarity_ck
     CHECK (polarity IN ('positive', 'negative', 'neutral')),
   CONSTRAINT unresolved_entry_attributed_ck
-    CHECK ((attributed_at IS NULL) = (attributed_to IS NULL))
+    CHECK ((attributed_at IS NULL) = (attributed_to IS NULL)),
+  CONSTRAINT unresolved_entry_speaking_check CHECK (speaking IN (
+                                    'own-experience',
+                                    'vendor-about-own-product',
+                                    'relayed-from-elsewhere'))
 );
 
 CREATE INDEX unresolved_entry_held_idx ON unresolved_entry (surface) WHERE attributed_at IS NULL;
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- THE CONTENT WORKSPACE (Admin -> Content workspace, /admin/content; anooj,
+-- 2026-11-19, 20261119T1200_content_workspace.sql). Not evidence: nothing on
+-- the board reads a cw_* table, and no cw_* table references a board table.
+-- ─────────────────────────────────────────────────────────────────────────
+
+CREATE TABLE cw_platform (
+    key               text PRIMARY KEY,
+    name              text NOT NULL,
+    sort_order        integer NOT NULL,
+    formats           text[] NOT NULL,
+    topic_kinds       text[] NOT NULL,
+    video_creation    boolean NOT NULL,
+    ai_writer_allowed boolean NOT NULL,
+    researched        boolean NOT NULL,
+    seeded_at         timestamptz NOT NULL DEFAULT now()
+);
+
+-- One philosophy point, research finding, rule or recommendation.
+-- platform_key NULL: applies to every platform.
+CREATE TABLE cw_note (
+    id           bigserial PRIMARY KEY,
+    platform_key text REFERENCES cw_platform (key),
+    section      text NOT NULL
+                 CHECK (section IN ('philosophy', 'research', 'rule', 'recommendation')),
+    seed_key     text UNIQUE,
+    topic        text,
+    source       text NOT NULL,
+    source_type  text,
+    body         text NOT NULL CHECK (btrim(body) <> ''),
+    -- Rules only: which coded check tests it, how a miss is shown, its
+    -- parameters (limits) and the formats it applies to (NULL = all).
+    check_id     text,
+    severity     text CHECK (severity IN ('fail', 'warn', 'manual')),
+    params       jsonb NOT NULL DEFAULT '{}'::jsonb,
+    formats      text[],
+    sort_order   integer NOT NULL DEFAULT 0,
+    archived     boolean NOT NULL DEFAULT false,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    created_by   text,
+    updated_at   timestamptz NOT NULL DEFAULT now(),
+    updated_by   text,
+    CONSTRAINT cw_note_rule_fields_ck CHECK (
+        (section = 'rule' AND check_id IS NOT NULL AND severity IS NOT NULL)
+        OR (section <> 'rule' AND check_id IS NULL AND severity IS NULL)
+    )
+);
+
+CREATE INDEX cw_note_platform_idx ON cw_note (platform_key, section);
+
+-- Every edit keeps what the note said before it.
+CREATE TABLE cw_note_edit (
+    id        bigserial PRIMARY KEY,
+    note_id   bigint NOT NULL REFERENCES cw_note (id),
+    before    jsonb NOT NULL,
+    after     jsonb NOT NULL,
+    edited_at timestamptz NOT NULL DEFAULT now(),
+    edited_by text
+);
+
+CREATE TABLE cw_draft (
+    id            bigserial PRIMARY KEY,
+    platform_key  text NOT NULL REFERENCES cw_platform (key),
+    format        text NOT NULL,
+    topic_kind    text,
+    title         text,
+    body          text NOT NULL DEFAULT '',
+    tags          text[] NOT NULL DEFAULT '{}',
+    -- The suggestion the draft started from: its evidence and board links.
+    suggestion    jsonb,
+    -- A person says whether an AI drafted any of it. Only X and LinkedIn
+    -- allow that; elsewhere the platform's rules decide what it means.
+    ai_assisted   boolean NOT NULL DEFAULT false,
+    status        text NOT NULL DEFAULT 'draft'
+                  CHECK (status IN ('draft', 'ready', 'posted', 'dropped')),
+    posted_url    text,
+    posted_at     timestamptz,
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    created_by    text,
+    updated_at    timestamptz NOT NULL DEFAULT now(),
+    updated_by    text,
+    -- The first comment (LinkedIn) or reply (X) that goes with a post: where
+    -- the link to the model page lives when the platform's rules keep links
+    -- out of the post itself. Checked with the post for links, handles, quotes.
+    first_comment text
+);
+
+CREATE INDEX cw_draft_platform_idx ON cw_draft (platform_key, status);
+
+-- One run of the platform fit check over one version of a draft.
+CREATE TABLE cw_check_run (
+    id          bigserial PRIMARY KEY,
+    draft_id    bigint NOT NULL REFERENCES cw_draft (id),
+    ran_at      timestamptz NOT NULL DEFAULT now(),
+    ran_by      text,
+    content_sha text NOT NULL,
+    results     jsonb NOT NULL,
+    counts      jsonb NOT NULL
+);
+
+CREATE INDEX cw_check_run_draft_idx ON cw_check_run (draft_id, ran_at DESC);
+
+-- The AI writer for platforms that allow one (cw_platform.ai_writer_allowed:
+-- X and LinkedIn). One row per model call. The model PROPOSES text; code
+-- checks it; a person chooses whether to use it and edits it. Spend lives
+-- here, not in spend_ledger (CLAUDE.md rule 2, the writer's entry).
+CREATE TABLE cw_writer_run (
+    id            bigserial PRIMARY KEY,
+    draft_id      bigint NOT NULL REFERENCES cw_draft (id),
+    platform_key  text NOT NULL REFERENCES cw_platform (key),
+    format        text NOT NULL,
+    instructions  text,
+    model_asked   text NOT NULL,
+    model_served  text,
+    input_tokens  integer,
+    output_tokens integer,
+    -- As OpenRouter reported it. NULL = not reported, never zero (rule 6).
+    cost_usd      numeric(16, 10),
+    -- proposed: passed the code checks. refused: failed them (reasons says
+    -- which). failed: no usable answer (an error, a substituted model).
+    state         text NOT NULL CHECK (state IN ('proposed', 'refused', 'failed')),
+    reasons       jsonb NOT NULL DEFAULT '[]'::jsonb,
+    proposal      jsonb,
+    fit           jsonb,
+    prompt_sha    text NOT NULL,
+    requested_by  text,
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    used_at       timestamptz,
+    used_by       text,
+    -- The draft's title and text before this proposal replaced them.
+    replaced      jsonb
+);
+
+CREATE INDEX cw_writer_run_draft_idx ON cw_writer_run (draft_id, created_at DESC);
+CREATE INDEX cw_writer_run_day_idx ON cw_writer_run (created_at);
+
+-- What a posted draft did, as the platform's own analytics showed it. One row
+-- per observation: a later reading is a new row, so the log keeps how a number
+-- moved. A metric nobody recorded has no row and reads as "not recorded",
+-- never as zero.
+CREATE TABLE cw_result (
+    id          bigserial PRIMARY KEY,
+    draft_id    bigint NOT NULL REFERENCES cw_draft (id),
+    metric      text NOT NULL,
+    value       bigint NOT NULL CHECK (value >= 0),
+    -- When the platform showed this number (it keeps changing after posting).
+    observed_at timestamptz NOT NULL,
+    -- Where the person read it ("LinkedIn post analytics", "YouTube Studio").
+    source      text NOT NULL CHECK (btrim(source) <> ''),
+    note        text,
+    recorded_at timestamptz NOT NULL DEFAULT now(),
+    recorded_by text
+);
+
+CREATE INDEX cw_result_draft_idx ON cw_result (draft_id, metric, observed_at DESC);
+
+-- A person's tick (or untick) of a hand-checked rule on a draft. Append-only:
+-- the latest row per (draft, rule) is the state. `content_sha` is what the
+-- draft said when it was ticked, so a tick made before an edit shows as such
+-- instead of silently vouching for text nobody re-read.
+CREATE TABLE cw_tick (
+    id          bigserial PRIMARY KEY,
+    draft_id    bigint NOT NULL REFERENCES cw_draft (id),
+    note_id     bigint NOT NULL REFERENCES cw_note (id),
+    ticked      boolean NOT NULL,
+    content_sha text NOT NULL,
+    at          timestamptz NOT NULL DEFAULT now(),
+    by_whom     text
+);
+
+CREATE INDEX cw_tick_draft_idx ON cw_tick (draft_id, note_id, at DESC);
+
+-- A media file made for a draft (a carousel PDF, a card or chart image), made
+-- outside the page and stored here so the page can show and download it.
+-- Internal: like everything in the workspace, served only to a signed-in person.
+CREATE TABLE cw_media (
+    id           bigserial PRIMARY KEY,
+    draft_id     bigint NOT NULL REFERENCES cw_draft (id),
+    kind         text NOT NULL CHECK (kind IN ('carousel_pdf', 'card_png', 'chart_png',
+                                                'cover_png', 'other')),
+    filename     text NOT NULL,
+    content_type text NOT NULL CHECK (content_type IN ('application/pdf', 'image/png')),
+    data         bytea NOT NULL,
+    size_bytes   integer NOT NULL,
+    width        integer,
+    height       integer,
+    pages        integer,
+    -- How it was made, e.g. "claude-code: field report generator".
+    made_with    text NOT NULL CHECK (btrim(made_with) <> ''),
+    -- The draft's content when the file was made (store.content_sha), so a
+    -- file made before the text changed shows as out of date.
+    content_sha  text NOT NULL,
+    note         text,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    created_by   text
+);
+
+CREATE INDEX cw_media_draft_idx ON cw_media (draft_id, created_at DESC);
+-- THE INDUSTRY AI AGENT (2026-11-20): a separate lane, data about AI in five
+-- industries; written by scripts/run_industry_ai.py, read by
+-- judge/industry_ai/view.py. Nothing in the evidence pipeline reads these.
+-- See contract/migrations/20261120T1000_industry_ai.sql.
+CREATE TABLE IF NOT EXISTS iai_run (
+  id              text PRIMARY KEY,
+  started_at      timestamptz NOT NULL,
+  finished_at     timestamptz,
+  -- harvest | relabel
+  mode            text NOT NULL,
+  -- running | ok | error
+  status          text NOT NULL,
+  domains         text[] NOT NULL,
+  platforms       text[] NOT NULL,
+  -- contract/industry_ai.yaml `pipeline_version` the run labelled with.
+  pipeline_version text NOT NULL,
+  -- Requests per platform, and RapidAPI quota as read from response headers.
+  requests        jsonb NOT NULL DEFAULT '{}',
+  quota           jsonb NOT NULL DEFAULT '{}',
+  -- One entry per query: key, domain, platform, query, requests, items,
+  -- status (ok | capped | error | skipped), detail.
+  queries         jsonb NOT NULL DEFAULT '[]',
+  -- The counts by stage, domain, type and platform after this run.
+  counts          jsonb NOT NULL DEFAULT '{}',
+  detail          text,
+  CONSTRAINT iai_run_mode_ck CHECK (mode IN ('harvest', 'relabel')),
+  CONSTRAINT iai_run_status_ck CHECK (status IN ('running', 'ok', 'error'))
+);
+
+CREATE TABLE IF NOT EXISTS iai_item (
+  -- '<platform>:<external_id>'.
+  id               text PRIMARY KEY,
+  -- reddit | x | github | hackernews | devto | bluesky | feeds
+  platform         text NOT NULL,
+  external_id      text NOT NULL,
+  url              text NOT NULL,
+  title            text NOT NULL DEFAULT '',
+  body             text NOT NULL DEFAULT '',
+  -- When it was posted. NULL when the platform does not say (rule 6).
+  created_at       timestamptz,
+  -- The platform's own stable author id; never shown.
+  author_id        text,
+  -- The platform's declared language, where it declares one.
+  lang             text,
+  engagement       jsonb NOT NULL DEFAULT '{}',
+  -- The article a post links to, when it links to one.
+  link             text,
+  -- The raw search page this item was read from (content-hash ref).
+  discovery_ref    text,
+  -- The domains whose queries found it, and the queries.
+  domain_hints     text[] NOT NULL DEFAULT '{}',
+  query_keys       text[] NOT NULL DEFAULT '{}',
+  first_seen_at    timestamptz NOT NULL DEFAULT now(),
+  last_seen_at     timestamptz NOT NULL DEFAULT now(),
+  first_run_id     text REFERENCES iai_run(id),
+  -- THE RULES' ANSWER, rewritten by every harvest and every `--relabel`.
+  verdict          text NOT NULL,
+  -- window | sieve | dedupe | filter, and why. NULL exactly when kept.
+  drop_stage       text,
+  drop_reason      text,
+  flags            text[] NOT NULL DEFAULT '{}',
+  -- Confirmed domains; EMPTY on a kept item means "domain unconfirmed".
+  domains          text[] NOT NULL DEFAULT '{}',
+  -- Within confirmed domains, the groups whose terms matched: '<domain>/<group>'.
+  groups           text[] NOT NULL DEFAULT '{}',
+  -- WHICH TERMS MATCHED, per domain: {"<domain>": {"terms": [...],
+  -- "groups": {"<group>": [...]}}}. The value a workflow keyword's count is
+  -- counted from (one post can count for several) - kept, not recomputed
+  -- (#644 review, point 2). Written for every item the sieve passed.
+  matched_terms    jsonb NOT NULL DEFAULT '{}',
+  -- The AI terms the item named.
+  ai_terms         text[] NOT NULL DEFAULT '{}',
+  content_type     text,
+  matched_pattern  text,
+  stage_guess      text,
+  canonical_of     text,
+  share_count      integer NOT NULL DEFAULT 0,
+  canonical_url    text,
+  pipeline_version text NOT NULL,
+  labelled_at      timestamptz NOT NULL DEFAULT now(),
+  -- When text retention emptied title and body (contract/industry_ai.yaml
+  -- `retention:`); NULL while the text is held. A cleared row is not re-labelled.
+  text_cleared_at  timestamptz,
+  -- What media the post carries, from the provider's own fields
+  -- (collect/industry_ai/media.py; 20261125T1600_iai_item_media_kind.sql). NULL = not
+  -- recorded, never 'none' (rule 6). A picture or video with too few words to judge is
+  -- stored as drop_stage 'unread' (contract/industry_ai.yaml unread_media_max_chars).
+  media_kind       text,
+  CONSTRAINT iai_item_media_kind_ck
+    CHECK (media_kind IS NULL OR media_kind IN ('none', 'image', 'gallery', 'video', 'link')),
+  -- Words the provider sent WITH the post that are not the author's own - alt text, a
+  -- quoted post, a Reddit crosspost's original - and which kinds they are
+  -- (collect/industry_ai/media.py; 20261126T0900_iai_item_media_text.sql, #679 step
+  -- 1). Matched for AI and industry terms, never shown as the author's words. NULL =
+  -- none found or not read; '' = cleared by retention with title and body.
+  media_text       text,
+  media_text_from  text[],
+  CONSTRAINT iai_item_media_text_from_ck
+    CHECK (media_text_from IS NULL
+           OR media_text_from <@ ARRAY['alt_text', 'quoted_post', 'crosspost_parent']::text[]),
+  -- TEXT READ FROM A "NOT READABLE" POST'S FIRST PICTURE, shadow mode
+  -- (collect/industry_ai/ocr.py; 20261126T1500_iai_item_picture_text.sql, #679 step 3;
+  -- CLAUDE.md's fourth fetch exception, #683). Every word Tesseract returned, space
+  -- separated, with each word's confidence (0-100) in the same order. NULL = not read;
+  -- '' = cleared after retention.clear_text_after_days whatever the label. Decides no
+  -- label: it sets the flags `picture_text_would_pass` / `picture_text_only_ai`.
+  ocr_text         text,
+  ocr_confidence   smallint[],
+  -- NULL = not tried (rule 6); never read as "no text".
+  ocr_status       text,
+  CONSTRAINT iai_item_ocr_status_ck
+    CHECK (ocr_status IS NULL
+           OR ocr_status IN ('ok', 'no_text', 'failed', 'too_large', 'over_cap', 'refused')),
+  -- THE SIGNALS A KEPT POST SHOWED WHEN LABELLED (iai-16, anooj 2026-12-07;
+  -- 20261207T1200_iai_item_score_signals.sql): the show bar's and the "most useful
+  -- first" order's (collect/industry_ai/score.py). The names, never the points (rule 3):
+  -- judge/industry_ai/view.py sums the contract's points inside an ORDER BY. NULL = not
+  -- scored (dropped, or labelled before iai-16); '{}' = scored, no signal.
+  score_signals    text[],
+  -- 'instagram' since 2026-11-25 (20261125T1200_iai_item_instagram.sql): the
+  -- observer's Instagram arm.
+  CONSTRAINT iai_item_platform_ck
+    CHECK (platform IN ('reddit', 'x', 'github', 'hackernews', 'devto', 'bluesky', 'feeds',
+                        'instagram')),
+  CONSTRAINT iai_item_verdict_ck CHECK (verdict IN ('kept', 'dropped')),
+  CONSTRAINT iai_item_drop_ck CHECK ((verdict = 'dropped') = (drop_reason IS NOT NULL)),
+  CONSTRAINT iai_item_type_ck CHECK (content_type IS NULL OR content_type IN
+    ('use_case', 'how_to', 'tool_or_product', 'research', 'news', 'discussion')),
+  CONSTRAINT iai_item_stage_ck CHECK (stage_guess IS NULL OR stage_guess IN
+    ('deployed', 'pilot', 'first_hand'))
+);
+
+CREATE INDEX IF NOT EXISTS iai_item_verdict_idx ON iai_item (verdict);
+CREATE INDEX IF NOT EXISTS iai_item_domains_idx ON iai_item USING gin (domains);
+-- Searched with `domain_hints @> ARRAY[...]` by a domain page's Filtered-out tab and
+-- its "found" count (judge/industry_ai/view.py); without it each read all of
+-- iai_item (2026-12-08). Migration 20261208T1200_iai_item_domain_hints_idx.sql.
+CREATE INDEX IF NOT EXISTS iai_item_domain_hints_idx ON iai_item USING gin (domain_hints);
+CREATE INDEX IF NOT EXISTS iai_item_created_idx ON iai_item (created_at);
+
+-- A DELETED FILTERED-OUT POST, WITHOUT ITS TEXT (#720 review, Parvathi,
+-- 2026-12-07): when `retention.delete_dropped` deletes a dropped row from
+-- iai_item, this keeps what it was dropped for, and nothing anyone wrote. One row
+-- per post, however often a search finds it again and a run deletes it again. It
+-- keeps the population countable after the rows are gone (rules 4, 7): a
+-- source's yield on AI Watch counts these with the stored rows. Written only by
+-- collect/industry_ai/store.py `delete_dropped`, in the statement that deletes.
+CREATE TABLE IF NOT EXISTS iai_dropped (
+  id               text PRIMARY KEY,
+  platform         text NOT NULL,
+  url              text NOT NULL,
+  query_keys       text[] NOT NULL DEFAULT '{}',
+  -- When it was posted. NULL when the platform did not say (rule 6).
+  created_at       timestamptz,
+  drop_stage       text NOT NULL,
+  drop_reason      text,
+  -- keyword | watch | none: which agent found it (store.ARM_OF_ROW).
+  arm              text NOT NULL,
+  -- The rules version that dropped it.
+  pipeline_version text NOT NULL,
+  -- sha256 of title and body, so a post found again can be recognised as the
+  -- same text without keeping the text. NULL when the text was already cleared.
+  text_sha256      text,
+  first_deleted_at timestamptz NOT NULL,
+  last_deleted_at  timestamptz NOT NULL,
+  times_deleted    integer NOT NULL DEFAULT 1
+);

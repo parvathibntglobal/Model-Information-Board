@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { newsFeed } from '../api'
 import { Badge } from '../components/ui'
+import PageLinks from '../components/PageLinks'
 import { GROUPS, Meta, Picture, StoryLink as Link, ago, full } from '../news/parts'
 import { useHead } from '../seo/head'
 import { PRIVATE } from '../seo/pages'
@@ -81,8 +82,13 @@ function readLine(s) {
   return { text: `failed${r.http_status ? ` (HTTP ${r.http_status})` : ''} · ${full(r.at)}`, tone: 'fail', why: r.detail }
 }
 
-export default function News() {
-  useHead(PRIVATE.news)
+/** `embedded` (2026-11-24, Parvathi): the public "General AI news" tab of AI
+ *  updates (/ai-news-headlines), which owns the page's title and head - so no
+ *  head and no heading here. It also leaves out what is for the team: the
+ *  sources' last reads and the unlisted-sponsor-label note. Those stay on /news,
+ *  which is signed in (the API removes the error text for an anonymous caller). */
+export default function News({ embedded = false }) {
+  useHead(embedded ? false : PRIVATE.news)
   const [days, setDays] = useState(7)
   const [group, setGroup] = useState('all')
   const [llmOnly, setLlmOnly] = useState(false)
@@ -124,16 +130,27 @@ export default function News() {
   const grid = rest.slice(6)
 
   return (
-    <div className="shell section-tight stack stack-4">
+    <div className={embedded ? 'stack stack-4 nw-embedded' : 'shell section-tight stack stack-4'}>
+      {/* Embedded, the tab's sentence under the tabs says this (AiUpdates.jsx). */}
+      {!embedded && (
       <header className="stack stack-1">
-        <span className="eyebrow">News</span>
-        <h1 className="nw-h1">AI news</h1>
+        <div className="page-head-row">
+          <div className="stack stack-1">
+            <span className="eyebrow">News</span>
+            <h1 className="nw-h1">AI news</h1>
+          </div>
+          {/* No Admin section holds the news. */}
+          <PageLinks links={[
+            { to: '/ai-news-headlines', label: 'Public page', title: 'AI updates → General AI news, the public page' },
+          ]} />
+        </div>
         <p className="muted nw-intro">
           Fresh headlines from AI labs, news sites, writers and release notes, each linking to its source.
           Summaries are the sources&apos; own words, cut to a few sentences by code. Pictures are the
           feed&apos;s, else the article&apos;s own link-preview picture, else a card naming the source.
         </p>
       </header>
+      )}
 
       <div className="nw-controls">
         <div className="lv-seg" role="group" aria-label="Which sources">
@@ -149,7 +166,7 @@ export default function News() {
         <label className="nw-check">
           <input type="checkbox" checked={llmOnly} onChange={(e) => setLlmOnly(e.target.checked)} /> LLM only
         </label>
-        <label className="nw-check" title="Stories the publisher itself labels sponsored, in its feed's categories or author. A sponsored story the publisher does not label is not caught.">
+        <label className="nw-check" title="Stories the publisher itself labels sponsored, in its feed's categories or author. A sponsored story the publisher does not label is not caught, and nor is a sponsor section inside a newsletter issue (Ben's Bites, The Rundown): their feeds print no label.">
           <input type="checkbox" checked={hideSponsored} onChange={(e) => setHideSponsored(e.target.checked)} /> Hide sponsored
         </label>
         <input className="lv-search" placeholder="Search headlines" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -171,7 +188,7 @@ export default function News() {
           </p>
           {/* #615 review: a label that looks sponsored but is not on the contract's list is
               reported here, never badged, so a new publisher label is seen rather than missed. */}
-          {Object.keys(data.population.sponsor_like_unlisted || {}).length > 0 && (
+          {!embedded && Object.keys(data.population.sponsor_like_unlisted || {}).length > 0 && (
             <p className="dim nw-count">
               Not badged, but labelled like sponsorship:{' '}
               {Object.entries(data.population.sponsor_like_unlisted).map(([label, n]) => `"${label}" (${n})`).join(', ')}.
@@ -203,6 +220,7 @@ export default function News() {
             </section>
           )}
 
+          {!embedded && (
           <details className="nw-sources">
             <summary>Sources and their last read</summary>
             <table className="nw-table">
@@ -222,6 +240,7 @@ export default function News() {
               </tbody>
             </table>
           </details>
+          )}
         </>
       )}
     </div>

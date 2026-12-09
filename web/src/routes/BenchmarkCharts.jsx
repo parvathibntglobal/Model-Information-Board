@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { aiBenchmarks, modelPath } from '../api'
+import BenchmarkBoards from '../models/BenchmarkBoards'
 import { useHead } from '../seo/head'
 import { aiBenchmarks as aiBenchmarksHead } from '../seo/pages'
 import '../styles/benchmark-charts.css'
@@ -479,8 +480,10 @@ export default function BenchmarkCharts() {
       setErr(null)
       setData(d)
       // No model, an unknown one, or an old ?model= link: settle on a model's address.
+      // With NO model asked for, the page is every benchmark (BenchmarkBoards,
+      // 2026-11-30); only an unknown model's address settles on the first one.
       if (d.model && params.has('model')) goTo(d.model.id, true)
-      else if (!d.model && d.models.length) goTo(d.models[0].id, true)
+      else if (wanted && !d.model && d.models.length) goTo(d.models[0].id, true)
     }).catch((e) => live && setErr(e))
     return () => { live = false }
     // `params` is read once per answer, to move an old ?model= link; it never re-asks.
@@ -530,21 +533,40 @@ export default function BenchmarkCharts() {
   const tracked = models.filter((m) => m.tracked)
   const others = models.filter((m) => !m.tracked)
 
+  const byModel = !!wanted
   return (
-    <div className="shell section-tight stack stack-3 bc-page">
-      <header className="stack stack-2">
-        <h1>AI model benchmarks</h1>
-        <p className="dim">
-          Pick a model to see its published benchmark scores and its position on each leaderboard. Every
-          value comes from a public leaderboard, exactly as that board prints it, with the board&apos;s name and date.
+    <div className="mx">
+    {/* THE MODELS PAGES' MASTHEAD (feat/models-pages, 2026-11-30), with the
+        page's two views: every benchmark (the root) and one model's. */}
+    <header className="mx-mast">
+      <div className="shell mx-mast-row">
+        <nav className="mx-trail" aria-label="Breadcrumb"><Link to="/ai-models">Models</Link> /</nav>
+        <h1 className="mx-name">{byModel && model ? `${model.label}: AI benchmarks` : 'AI model benchmarks'}</h1>
+        <span className="mx-mast-meta">
+          every value as a public leaderboard prints it, with the board&apos;s name, link and date · one board at a time
+          {data?.updated_at ? ` · updated ${fmtDay(data.updated_at)}` : ''}
+        </span>
+        <p className="mx-lede">
+          {byModel
+            ? 'One model’s published benchmark scores and its position on each leaderboard.'
+            : 'Every benchmark we follow, with each leaderboard’s tracked models in that board’s own order. Pick a model to see all of its scores together.'}
         </p>
-      </header>
+        <span className="mx-views" role="group" aria-label="View">
+          <Link to="/ai-benchmarks" className={`mx-chip${byModel ? '' : ' is-on'}`} aria-current={byModel ? undefined : 'page'}>By benchmark</Link>
+          <Link to={models.length ? `/ai-benchmarks/${modelPath((model || models[0]).id)}` : '/ai-benchmarks'}
+                className={`mx-chip${byModel ? ' is-on' : ''}`} aria-current={byModel ? 'page' : undefined}>By model</Link>
+        </span>
+      </div>
+    </header>
+    <div className="shell section-tight stack stack-3 bc-page">
 
-      {err && <p className="bc-error" role="alert">The charts can&apos;t be loaded right now. Please try again later.</p>}
-      {!err && !data && <p className="dim" aria-live="polite">Loading the charts…</p>}
-      {data && models.length === 0 && <p className="dim">No published benchmark scores yet.</p>}
+      {!byModel && <BenchmarkBoards />}
 
-      {model && (
+      {byModel && err && <p className="bc-error" role="alert">The charts can&apos;t be loaded right now. Please try again later.</p>}
+      {byModel && !err && !data && <p className="dim" aria-live="polite">Loading the charts…</p>}
+      {byModel && data && models.length === 0 && <p className="dim">No published benchmark scores yet.</p>}
+
+      {byModel && model && (
         <>
           <div className="bc-controls">
             <label className="bc-select">
@@ -565,7 +587,10 @@ export default function BenchmarkCharts() {
             <ul className="bc-stats">
               <li><strong className="tnum">{model.benchmarks_scored}</strong> {model.benchmarks_scored === 1 ? 'benchmark' : 'benchmarks'}</li>
               {model.series.length > 1 && <li><strong className="tnum">{model.series.length}</strong> variants</li>}
-              {data.last_run?.finished_at && <li>Updated <strong>{fmtDay(data.last_run.finished_at)}</strong></li>}
+              {/* The last run that CHANGED the table (`updated_at`), not the last
+                  attempt: a failed run no longer moves the date, and a run in
+                  progress no longer hides it (judge/benchmarks.py _last_update). */}
+              {data.updated_at && <li>Updated <strong>{fmtDay(data.updated_at)}</strong></li>}
             </ul>
             {/* The way down to the positions table, so it is not missed under the chart. */}
             <a href="#leaderboard-positions" className="bc-jump" onClick={jumpTo}>
@@ -613,6 +638,7 @@ export default function BenchmarkCharts() {
           )}
         </>
       )}
+    </div>
     </div>
   )
 }

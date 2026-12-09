@@ -5,8 +5,9 @@
   `SCHEDULER_ENABLED` is set to a truthy value, so turning it on is a person's
   decision, made on the repository variable. It was off while
   `contract/sources.yaml`'s undertaking described a basis that no longer held;
-  #535 re-asserted it on 2026-10-19 and it was switched on 2026-10-21. The
-  undertaking lapses 2026-11-18 unless re-asserted (docs/ops-scheduled-fetches.md).
+  #535 re-asserted it on 2026-10-19 and it was switched on 2026-10-21. It was
+  re-asserted again on 2026-11-12 and has had no expiry since
+  (docs/ops-scheduled-fetches.md).
 
   TWO INDEPENDENT GUARDS, so neither alone is load-bearing:
     - this switch (off), which stops the scheduler running at all;
@@ -142,6 +143,8 @@ def due_rows(conn, which: str = "models") -> list[dict]:
             "tracked": True,
             "in_window": bool(in_window),
             "last_success": last.get(mv_id),
+            # The agent run's turn-taking reads it; a model has none.
+            **({"group": m.group} if which == "agents" else {}),
         })
     return rows
 
@@ -168,16 +171,23 @@ def in_progress(conn, now: datetime) -> set[str]:
 
 
 def run_one(due, *, sources: str | None, development_write: bool,
-            timeout_s: float | None = None) -> dict:
+            timeout_s: float | None = None, budget_usd: float | None = None) -> dict:
     """Launch one `fetch_model` and return its host-free end record.
 
     A subprocess, not an import, so one model's crash cannot end the batch and
     each run gets a clean process - the same isolation the admin page's button
     uses. FETCH_MAX_THREADS carries the model's cap.
+
+    `budget_usd`, when given, replaces the child's EXTRACTION_DAILY_BUDGET_USD.
+    `Budget.from_env` reads it and checks it before EVERY call against today's
+    team-wide ledger total, so the fetch stops itself between threads at that
+    figure. The agent run passes its ceiling here; the model run passes nothing.
     """
     from judge import scheduler
 
     env = dict(os.environ, FETCH_MAX_THREADS=str(due.thread_cap), FETCH_QUIET="1")
+    if budget_usd is not None:
+        env["EXTRACTION_DAILY_BUDGET_USD"] = f"{budget_usd:.6f}"
     # THE RUNNER NAMES THE RUN, THE SAME WAY THE ADMIN BUTTON DOES (#494 fix,
     # 2026-10-05). This read the id back from the child's first stdout line,
     # and `fetch_model` stopped printing it (its own comment says nothing else
@@ -300,12 +310,20 @@ def main(argv: list[str] | None = None) -> int:
     missing = [r for r in rows if r.get("registry_row_missing")]
     rows = [r for r in rows if not r.get("registry_row_missing")]
     due = scheduler.rank_due(rows, datetime.now(UTC))
+    group_of = {}
+    if args.list == "agents":
+        # THE GROUPS TAKE TURNS (tracked_agents.yaml `run.group_turns`), so the
+        # deadline, the ceiling or --max-models cannot fall on one group alone.
+        # Before `--max-models`, which then keeps a share of every group.
+        group_of = {r["model_version_id"]: r["group"] for r in rows}
+        due = scheduler.take_turns(due, group_of, rule.group_turns)
     if args.max_models is not None:
         due = due[: args.max_models]
 
     print(f"due: {len(due)} model(s)")
     for d in due:
-        print(f"  {d.display_name}  [{d.reason}, cap {d.thread_cap}]")
+        group = f", {group_of[d.model_version_id]}" if group_of else ""
+        print(f"  {d.display_name}  [{d.reason}, cap {d.thread_cap}{group}]")
     for m in missing:
         print(f"  not due: {m['display_name']} is tracked as {m['registry']}, "
               "and no registry row has that id")
@@ -380,9 +398,10 @@ def main(argv: list[str] | None = None) -> int:
                   f"{len(due) - i} model(s) not run")
             break
         # THE AGENT RUN'S OWN CEILING: what has been spent SINCE THIS RUN STARTED
-        # (team-wide, so an Admin fetch meanwhile counts too - the safe side;
-        # checked before each launch, so one fetch can pass it by its own cost),
-        # so the agents cannot use up the shared daily cap before the model fetch.
+        # (team-wide, so an Admin fetch meanwhile counts too - the safe side), so
+        # the agents cannot use up the shared daily cap before the model fetch.
+        # Checked here before each launch, AND inside each fetch through the
+        # child's lowered budget (below), so a running fetch stops at it too.
         if extracting and run_ceiling is not None and spent - spent_at_start >= run_ceiling:
             for rest in due[i:]:
                 records.append({"model": rest.display_name,
@@ -394,8 +413,18 @@ def main(argv: list[str] | None = None) -> int:
         if args.job_limit_minutes is not None:
             left = args.job_limit_minutes - 10 - (time.monotonic() - started) / 60
             timeout_s = max(60.0, left * 60)
+        # THE CEILING HOLDS INSIDE A FETCH TOO (#618 review, Parvathi). Checked only
+        # before each launch, it let one fetch run past it to the team-wide daily
+        # cap - and an agent's FIRST fetch reads its whole backlog (Claude Code's
+        # is the largest), so one agent fetch could spend what the model fetch
+        # after it needs. The child's own cap is lowered to where this run's ceiling
+        # falls on today's ledger, never above the daily cap. The model run's
+        # children keep the daily cap exactly as before.
+        budget_usd = None
+        if extracting and run_ceiling is not None:
+            budget_usd = min(cap, spent_at_start + run_ceiling)
         result = run_one(d, sources=args.sources, development_write=args.development_write,
-                         timeout_s=timeout_s)
+                         timeout_s=timeout_s, budget_usd=budget_usd)
         end = result["_end"]
         if result.get("timed_out"):
             rec = {"status": "stopped at the job time limit; threads read so far are "

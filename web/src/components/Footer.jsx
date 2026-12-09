@@ -27,12 +27,19 @@ import { fmtDate, modelPagePath } from '../catalog/format'
 const BLOGS = [
   { t: 'Blog posts', to: '/blogs' },
   { t: 'Guides', to: '/blogs/guides' },
+  { t: 'AI in industries', to: '/blogs/ai-in-industries' },
   { t: 'AI glossary', to: '/glossary' },
+]
+
+// 2026-11-30: Tools and Insights folded into Models in the top menu; the footer
+// follows - News on its own, the Models hub, and its tools-and-insights column.
+const NEWS = [
+  { t: 'AI news', to: '/ai-news' },
 ]
 
 const INSIGHTS = [
   { t: 'AI benchmarks', to: '/ai-benchmarks' },
-  { t: 'AI updates', to: '/ai-news-headlines' },
+  { t: 'AI model updates', to: '/ai-news-headlines' },
 ]
 
 const COMMUNITY = [
@@ -50,12 +57,10 @@ const TOOLS = [
 ]
 
 const MODELS = [
-  { t: 'All models', to: '/ai-models' },
+  { t: 'Models hub', to: '/ai-models' },
+  { t: 'AI assistants', to: '/ai-assistants' },
   { t: 'Latest AI model releases', to: '/ai-models/latest' },
-  { t: 'AI model reviews', to: '/reviews' },
   { t: 'Evidence feed', to: '/evidence' },
-  { t: 'By job', to: '/reviews/jobs' },
-  { t: 'By capability', to: '/reviews/capabilities' },
 ]
 
 /** A footer column; an `href` (the FAQ's section anchor) is a plain link. */
@@ -104,9 +109,9 @@ export default function Footer() {
           </div>
 
           <Col title="Blogs" links={BLOGS} />
-          <Col title="Tools" links={TOOLS} />
-          <Col title="Insights" links={INSIGHTS} />
+          <Col title="News" links={NEWS} />
           <Col title="Models" links={MODELS} />
+          <Col title="Tools & insights" links={[...TOOLS, ...INSIGHTS]} />
 
           {popular?.top?.length > 0 && (
             <nav className="footer-col" aria-label="Most discussed models">

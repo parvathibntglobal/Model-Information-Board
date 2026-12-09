@@ -382,8 +382,12 @@ class TestTheSchemaSaysWhatItIsFor:
         # 'feed' - the evidence feed's paraphraser and summariser - was ADDED
         # 2026-10-21 by anooj (20261021T1000) and is PROPOSED with the rule-2
         # amendment in docs/proposals/evidence-feed.md.
+        # 'report_picture' - the News page's analysis pictures - was ADDED
+        # 2026-11-30 by anooj (20261130T1600) and is PROPOSED with the rule-2
+        # entry for Our reports in CLAUDE.md.
         assert (
-            "spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed'))"
+            "spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', "
+            "'report_picture'))"
             in self._tables()
         )
 

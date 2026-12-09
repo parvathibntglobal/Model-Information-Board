@@ -456,6 +456,7 @@ def table(conn) -> dict[str, Any]:
         "sections": sections,
         "rows": out_rows,
         "last_run": _last_run(conn),
+        "updated_at": _last_update(conn),
         # Attribution and licence live on the Sources tab only (2026-10-26);
         # `in_table` there marks the sources whose values the table shows.
         "sources": _sources_view(conn, sources, columns, used_sources),
@@ -555,6 +556,23 @@ def _sources_view(
             }
         )
     return out
+
+
+def _last_update(conn) -> str | None:
+    """When the table last CHANGED: the newest non-dry run that ended `ok` or
+    `partial` (a partial run still wrote the sources that answered).
+
+    WHY NOT `_last_run` (2026-11-11). The public "Updated <date>" read the latest
+    run whatever its status, so a run that ended `error` and wrote nothing still
+    moved the date, and while a run was in progress (`finished_at` NULL) the
+    date vanished instead of showing the last good one. `_last_run` stays as it
+    is: Admin wants the latest attempt, failed or not.
+    """
+    row = conn.execute(
+        "SELECT finished_at FROM bench_run WHERE NOT dry_run AND status IN ('ok', 'partial') "
+        "ORDER BY finished_at DESC LIMIT 1"
+    ).fetchone()
+    return _iso(row[0]) if row else None
 
 
 def _last_run(conn) -> dict[str, Any] | None:
@@ -804,6 +822,54 @@ def _serve_charts(built: dict[str, Any], model_id: str | None) -> dict[str, Any]
     }
 
 
+def chart_axes() -> dict[str, Any] | None:
+    """Every charted benchmark ACROSS models, for the Models hub's scatter
+    (2026-11-30, anooj; feat/data-representation). None until `charts` has
+    built the kept copy (judge/app.py builds it first).
+
+    THE SAME VALUES THE PAGE SHOWS, REARRANGED: per benchmark, each model's
+    shown figure as the source prints it, with the source's name, link and date
+    (the Benchmarks exception, condition 4). Only values `charts` marks as a bar
+    (`chart`: a percent score within 0-100), so the hub plots exactly what the
+    benchmarks page plots. Nothing is computed: no average, rank or blend
+    (rule 3). One value per model per benchmark: the first series that has it,
+    as `_build_charts` orders them (the model's base variant first)."""
+    kept = _charts_kept
+    if kept is None:
+        return None
+    axes: dict[str, dict[str, Any]] = {}
+    for m in kept.built["models"]:
+        seen: set[str] = set()
+        for s in m["series"]:
+            # THE BOARD'S OWN POSITION (2026-11-30): the `rank` value the same
+            # board printed for the same benchmark in the same series - its
+            # printed place and "out of", never a position we work out. One
+            # benchmark can be on two boards (6 of 21 on 2026-11-30), so a
+            # rank of ours across them would compare two harnesses.
+            printed = {
+                (r["benchmark"], r["source_label"]): r
+                for r in s["values"] if r.get("metric") == "rank"
+            }
+            for v in s["values"]:
+                if not v.get("chart") or v["key"] in seen or v.get("percent") is None:
+                    continue
+                seen.add(v["key"])
+                ax = axes.setdefault(v["key"], {
+                    "key": v["key"], "label": v["label"], "section": v["section_label"],
+                    "better": v["better"], "order": v["order"], "values": []})
+                rank = printed.get((v.get("benchmark"), v["source_label"]))
+                ax["values"].append({
+                    "id": m["id"], "label": m["label"], "display": v["display"],
+                    "percent": v["percent"], "source_label": v["source_label"],
+                    "url": v["url"], "source_date": v["source_date"],
+                    "collected_at": v["collected_at"],
+                    "board_rank": rank["display"] if rank else None,
+                    "board_out_of": rank["rank_out_of"] if rank else None})
+    listed = sorted(axes.values(), key=lambda a: (-len(a["values"]), a["order"]))
+    return {"axes": listed, "updated_at": kept.built.get("updated_at"),
+            "withheld_for_review": kept.built.get("withheld_for_review")}
+
+
 def charts(conn, model_id: str | None = None) -> dict[str, Any]:
     """The public AI benchmarks page (/ai-benchmarks, Parvathi, 2026-10-30).
 
@@ -991,6 +1057,9 @@ def _build_charts(conn) -> dict[str, Any]:
             if t["last_run"]
             else None
         ),
+        # The public "Updated <date>": the last run that changed the table, not
+        # the last attempt (`_last_update`). None until one has.
+        "updated_at": t.get("updated_at"),
     }
 
 

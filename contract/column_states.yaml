@@ -636,6 +636,19 @@ columns:
         say only "the worker model". NULL here beside a non-NULL
         model_version_id means the attribution was inferred from the document
         rather than read from the quote. Intended reader is the same page.
+    speaking:
+      known_gap: no page reads it yet; the intended reader is a count of first-hand reports beside each job and capability, not built, shown on the signed-in board first and on no public page until the extractor's accuracy on this field is measured (#626 review)
+      reviewed: true
+      state: write_only
+      why: >-
+        Added by 20261112T0900. The extractor's model_ref.speaking
+        (own-experience / vendor-about-own-product / relayed-from-elsewhere),
+        written by judge/store/board_entries.py store_entries. It was paid for
+        on every call and stored only on claim, which LEGACY_CELLS=off never
+        writes, so before this column it was produced and never consumed with
+        no declaration (rule 9). Declared write_only rather than left silent:
+        its reader is named and unbuilt. NULL means not recorded. Never a gate
+        (rule 8: the extractor's accuracy on it is unmeasured).
     basis:
       reviewed: true
       state: read
@@ -1075,6 +1088,393 @@ columns:
     subject:
       reviewed: false
       state: unwired
+  # THE CONTENT WORKSPACE (cw_*), moved into the board's database 2026-11-19.
+  # Not evidence: nothing on the board reads these. Read through column
+  # tuples in judge/content_workspace/ that the audit cannot see in f-strings.
+  cw_check_run:
+    id:
+      reviewed: false
+      state: read
+    draft_id:
+      reviewed: false
+      state: read
+    ran_at:
+      reviewed: false
+      state: read
+    ran_by:
+      reviewed: false
+      state: write_only
+    content_sha:
+      reviewed: false
+      state: read
+    results:
+      reviewed: false
+      state: read
+    counts:
+      reviewed: false
+      state: read
+  cw_draft:
+    id:
+      reviewed: false
+      state: read
+    platform_key:
+      reviewed: false
+      state: read
+    format:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py drafts() and draft() through DRAFT_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    topic_kind:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py drafts() and draft() through DRAFT_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    title:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py drafts() and draft() through DRAFT_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    body:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py drafts() and draft() through DRAFT_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    tags:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py drafts() and draft() through DRAFT_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    suggestion:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py drafts() and draft() through DRAFT_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    ai_assisted:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py drafts() and draft() through DRAFT_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    status:
+      reviewed: true
+      state: written_not_by_query
+      why: 'Written by judge/content_workspace/store.py update_draft(), an UPDATE whose SET list is built from DRAFT_FIELDS (posted_at = now() is appended when a draft becomes posted). Migration 20261119T1200.'
+    posted_url:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py drafts() and draft() through DRAFT_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API. Written by judge/content_workspace/store.py update_draft(), an UPDATE whose SET list is built from DRAFT_FIELDS (posted_at = now() is appended when a draft becomes posted). Migration 20261119T1200.'
+    posted_at:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py drafts() and draft() through DRAFT_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API. Written by judge/content_workspace/store.py update_draft(), an UPDATE whose SET list is built from DRAFT_FIELDS (posted_at = now() is appended when a draft becomes posted). Migration 20261119T1200.'
+    created_at:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py drafts() and draft() through DRAFT_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API. Filled by DEFAULT now(). Migration 20261119T1200.'
+    created_by:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py drafts() and draft() through DRAFT_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    updated_at:
+      reviewed: false
+      state: read
+    updated_by:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py drafts() and draft() through DRAFT_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    first_comment:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py drafts() and draft() through DRAFT_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+  cw_media:
+    id:
+      reviewed: true
+      state: defaulted
+      why: 'bigserial; no code writes it. Migration 20261119T1200.'
+    draft_id:
+      reviewed: false
+      state: read
+    kind:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/media.py listing() through COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    filename:
+      reviewed: false
+      state: read
+    content_type:
+      reviewed: false
+      state: read
+    data:
+      reviewed: false
+      state: read
+    size_bytes:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/media.py listing() through COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    width:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/media.py listing() through COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    height:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/media.py listing() through COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    pages:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/media.py listing() through COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    made_with:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/media.py listing() through COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    content_sha:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/media.py listing() through COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    note:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/media.py listing() through COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    created_at:
+      reviewed: true
+      state: defaulted
+      why: 'DEFAULT now(); no code writes it. Migration 20261119T1200.'
+    created_by:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/media.py listing() through COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+  cw_note:
+    id:
+      reviewed: false
+      state: read
+    platform_key:
+      reviewed: false
+      state: read
+    section:
+      reviewed: false
+      state: read
+    seed_key:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py notes() and note() through NOTE_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    topic:
+      reviewed: false
+      state: read
+    source:
+      reviewed: false
+      state: read
+    source_type:
+      reviewed: false
+      state: read
+    body:
+      reviewed: false
+      state: read
+    check_id:
+      reviewed: false
+      state: read
+    severity:
+      reviewed: false
+      state: read
+    params:
+      reviewed: false
+      state: read
+    formats:
+      reviewed: false
+      state: read
+    sort_order:
+      reviewed: false
+      state: read
+    archived:
+      reviewed: true
+      state: written_not_by_query
+      why: 'Written by judge/content_workspace/store.py update_note(), an UPDATE whose SET list is built from NOTE_FIELDS. Migration 20261119T1200.'
+    created_at:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py notes() and note() through NOTE_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API. Filled by DEFAULT now(). Migration 20261119T1200.'
+    created_by:
+      reviewed: false
+      state: read
+    updated_at:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py notes() and note() through NOTE_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    updated_by:
+      reviewed: false
+      state: read
+  cw_note_edit:
+    id:
+      reviewed: false
+      state: read
+    note_id:
+      reviewed: false
+      state: read
+    before:
+      reviewed: false
+      state: read
+    after:
+      reviewed: false
+      state: read
+    edited_at:
+      reviewed: false
+      state: read
+    edited_by:
+      reviewed: false
+      state: read
+  cw_platform:
+    key:
+      reviewed: false
+      state: read
+    name:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py platforms() through PLATFORM_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    sort_order:
+      reviewed: false
+      state: read
+    formats:
+      reviewed: false
+      state: read
+    topic_kinds:
+      reviewed: false
+      state: read
+    video_creation:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py platforms() through PLATFORM_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    ai_writer_allowed:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py platforms() through PLATFORM_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    researched:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/store.py platforms() through PLATFORM_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    seeded_at:
+      reviewed: true
+      state: defaulted
+      why: 'DEFAULT now(); nothing reads it yet. Migration 20261119T1200.'
+  cw_result:
+    id:
+      reviewed: true
+      state: defaulted
+      why: 'bigserial; no code writes it. Migration 20261119T1200.'
+    draft_id:
+      reviewed: false
+      state: read
+    metric:
+      reviewed: false
+      state: read
+    value:
+      reviewed: false
+      state: read
+    observed_at:
+      reviewed: false
+      state: read
+    source:
+      reviewed: false
+      state: read
+    note:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/results.py view() through RESULT_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    recorded_at:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/results.py view() through RESULT_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API. Filled by DEFAULT now(). Migration 20261119T1200.'
+    recorded_by:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/results.py view() through RESULT_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+  cw_tick:
+    id:
+      reviewed: false
+      state: read
+    draft_id:
+      reviewed: false
+      state: read
+    note_id:
+      reviewed: false
+      state: read
+    ticked:
+      reviewed: false
+      state: read
+    content_sha:
+      reviewed: false
+      state: read
+    at:
+      reviewed: false
+      state: read
+    by_whom:
+      reviewed: false
+      state: read
+  cw_writer_run:
+    id:
+      reviewed: false
+      state: read
+    draft_id:
+      reviewed: false
+      state: read
+    platform_key:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/writer.py runs() and use() through RUN_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    format:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/writer.py runs() and use() through RUN_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    instructions:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/writer.py runs() and use() through RUN_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    model_asked:
+      reviewed: false
+      state: read
+    model_served:
+      reviewed: false
+      state: read
+    input_tokens:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/writer.py runs() and use() through RUN_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    output_tokens:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/writer.py runs() and use() through RUN_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    cost_usd:
+      reviewed: false
+      state: read
+    state:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/writer.py runs() and use() through RUN_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    reasons:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/writer.py runs() and use() through RUN_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    proposal:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/writer.py runs() and use() through RUN_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    fit:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/writer.py runs() and use() through RUN_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    prompt_sha:
+      reviewed: false
+      state: write_only
+    requested_by:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/writer.py runs() and use() through RUN_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    created_at:
+      reviewed: true
+      state: defaulted
+      why: 'DEFAULT now(); no code writes it. Migration 20261119T1200.'
+    used_at:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/writer.py runs() and use() through RUN_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    used_by:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Read by judge/content_workspace/writer.py runs() and use() through RUN_COLUMNS (a column list the audit cannot see in an f-string) and returned in the workspace API at /admin/content. Migration 20261119T1200.'
+    replaced:
+      reviewed: false
+      state: write_only
   dedup_cluster:
     canonical_document_id:
       reviewed: true
@@ -1643,6 +2043,392 @@ columns:
       state: read
       why: every retrieval rate must be quoted with its truncation share beside it; the column already
         holds result-ceiling on 126 of 1,019 runs
+  iai_dropped:
+    arm:
+      reviewed: true
+      state: read
+      why: >-
+        Which agent found the deleted post (keyword | watch | none), written by collect/industry_ai/store.py delete_dropped (#720 review, 2026-12-07). Read by that statement's RETURNING, which counts what the run deleted by agent into iai_run.counts.deleted (read by the pages, judge/industry_ai/view.py _filtered_storage).
+    created_at:
+      reviewed: true
+      state: read
+      why: >-
+        When the deleted post was posted. Read by judge/industry_ai/view.py ai_watch_view (each source's newest post, with the stored rows).
+    drop_reason:
+      reviewed: true
+      state: read
+      why: >-
+        Why the deleted post was filtered out. Read by collect/industry_ai/store.py delete_dropped's RETURNING, into iai_run.counts.deleted by stage and reason (read by the pages). Also kept for measuring a filter's error rate over everything it dropped (#720 review point 1, rule 8); no reader for that yet.
+    drop_stage:
+      reviewed: true
+      state: read
+      why: >-
+        The stage that dropped the deleted post. Read by judge/industry_ai/view.py ai_watch_view (a source's filtered and not-readable counts include deleted posts, #720 review point 5).
+    first_deleted_at:
+      reviewed: true
+      state: read
+      why: >-
+        When a run first deleted the post. Its only read today is delete_dropped's own ON CONFLICT (store.py), which leaves it unchanged; NO CONSUMER YET. Intended reader: the start of a deleted population when a found figure is rebuilt from stored and deleted posts (#720 review point 3); the pages read the run records (iai_run.counts.deleted) for that today.
+    id:
+      reviewed: true
+      state: read
+      why: >-
+        The deleted post's id ('<platform>:<external_id>'). Read by judge/industry_ai/view.py ai_watch_view, which counts a deleted post only while it is not stored again.
+    last_deleted_at:
+      reviewed: true
+      state: read
+      why: >-
+        When a run last deleted the post (a post found again is deleted again). Its only read today is delete_dropped's own ON CONFLICT (store.py); NO CONSUMER YET. Intended reader as first_deleted_at.
+    pipeline_version:
+      reviewed: true
+      state: read
+      why: >-
+        The rules version that dropped the deleted post. Its only read today is delete_dropped's own ON CONFLICT (store.py); NO CONSUMER YET. Intended reader: comparing what a rules change would have kept among deleted posts (#720 review point 1).
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        Read by judge/industry_ai/view.py ai_watch_view (X accounts' yields, with the stored rows).
+    query_keys:
+      reviewed: true
+      state: read
+      why: >-
+        The queries that found the deleted post. Read by judge/industry_ai/view.py ai_watch_view: each watch source's found and filtered counts include deleted posts (#720 review point 5).
+    text_sha256:
+      reviewed: true
+      state: read
+      why: >-
+        sha256 of the deleted post's title and body, NULL when the text was already cleared. Its only read today is delete_dropped's own ON CONFLICT (store.py); NO CONSUMER YET. Intended reader: recognising a post found again as the same text, so a run's new-item count stops counting it twice (#720).
+    times_deleted:
+      reviewed: true
+      state: read
+      why: >-
+        How many runs deleted the post (found again, deleted again). Read only by delete_dropped's own ON CONFLICT (store.py), which adds one; NO CONSUMER YET. Intended reader as text_sha256.
+    url:
+      reviewed: true
+      state: read
+      why: >-
+        The deleted post's link. Read by judge/industry_ai/view.py ai_watch_view (the X account a post came from, _X_HANDLE_SQL).
+  iai_item:
+    ai_terms:
+      reviewed: true
+      state: read
+      why: >-
+        The AI terms an item named, written by store.write_labels. READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in), and counted there as the "AI terms that matched" breakdown and filter.
+    author_id:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/industry_ai/store.py; read by store.load_items (repeat-poster dedupe) and by judge/industry_ai/view.py (distinct authors per domain). Never shown.
+    body:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/industry_ai/store.py upsert_items; read back by store.load_items, so --relabel re-applies the contract's rules to stored items without a request.
+    canonical_of:
+      reviewed: true
+      state: read
+      why: >-
+        The item this one duplicates (stage 3 dedupe), written by store.write_labels. READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in), as "a copy of".
+    canonical_url:
+      reviewed: true
+      state: read
+      why: >-
+        The normalised article link used for cross-platform dedupe, written by store.write_labels. READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in), when it differs from the post's own link.
+    content_type:
+      reviewed: true
+      state: read_not_by_query
+      why: >-
+        Written by store.write_labels; read by judge/industry_ai/view.py _count_by(conn, 'content_type'), whose column name is an argument the audit cannot see.
+    created_at:
+      reviewed: true
+      state: read
+      why: >-
+        When the item was posted (NULL when the platform does not say, rule 6). Read by store.load_items (window) and judge/industry_ai/view.py (by month, undated count).
+    discovery_ref:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/industry_ai/store.py upsert_items; read back by store.load_items, so --relabel re-applies the contract's rules to stored items without a request. ⚠ SINCE 2026-11-24 (#656) THE REF NAMES A PAGE THAT IS NOT KEPT IN THE SHARED STORE: this lane's raw store is local only (scripts/run_industry_ai.py raw_store, remote=None), so a run on a GitHub runner leaves no page behind it. The ref still says which search page a post came from; it is not a key anyone can fetch.
+    domain_hints:
+      reviewed: true
+      state: read
+      why: >-
+        The domains whose queries found the item. Read by store.load_items (label confirms them) and judge/industry_ai/view.py (found per domain).
+    domains:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for the AI in industries page (kept items per confirmed domain; empty means domain unconfirmed).
+    drop_reason:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for the AI in industries page (filtered out, by reason).
+    drop_stage:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for the AI in industries page (filtered out, by stage).
+    engagement:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/industry_ai/store.py upsert_items; read back by store.load_items, so --relabel re-applies the contract's rules to stored items without a request.
+    external_id:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/industry_ai/store.py upsert_items; read back by store.load_items, so --relabel re-applies the contract's rules to stored items without a request.
+    first_run_id:
+      reviewed: true
+      state: read
+      why: >-
+        The run that first stored the item, written by store.upsert_items. Read since 2026-12-01 by judge/community_trends.py _RUNS_SQL (#703 review, point 2): a run that first stored a post only watch lists found counts as an observer run when deciding which days are fully collected, including runs cut off at the job's time limit before they were marked ok. The run log's per-run new-item list is still a possible second reader.
+    first_seen_at:
+      reviewed: true
+      state: defaulted
+      why: >-
+        DEFAULT now() on insert; when the agent first stored the item. READ by collect/industry_ai/store.py load_items (2026-11-20, #650 review point 1): pipeline.evaluate measures the observer's watch window from it, so a post found only by watch lists is kept if posted within watch.lookback_days of first sight, and a later --relabel never drops it for age. The page still dates items by when they were posted.
+    flags:
+      reviewed: true
+      state: read
+      why: >-
+        low_engagement, link_share, repeat_author, also_matches:<domain>, and (the observer, 2026-11-20) domain_from_terms:<domain> and general_ai flags, and (the people map, 2026-11-24) person:<key> and cross_post, written by store.write_labels. READ by judge/industry_ai/view.py `_BUCKETS`: `general_ai` puts a kept watched post with no domain in the "General AI" bucket, apart from "domain unconfirmed"; `person:<key>` makes a person mapped in contract/industry_ai.yaml watch.people ONE author in the page's author count. The other flags are for the team's sample check (docs/industry-ai-agent.md §7) and an Admin drill-down not built yet.
+    groups:
+      reviewed: true
+      state: read
+      why: >-
+        "<domain>/<group>" for the groups whose terms matched within a confirmed domain, written by store.write_labels; read by judge/industry_ai/view.py (kept items per group, #644 review point 3).
+    id:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/industry_ai/store.py upsert_items; read back by store.load_items, so --relabel re-applies the contract's rules to stored items without a request.
+    labelled_at:
+      reviewed: true
+      state: write_only
+      why: >-
+        When the rules last labelled the row, written by store.write_labels. No reader yet; pipeline_version says which rules.
+    lang:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/industry_ai/store.py upsert_items; read back by store.load_items, so --relabel re-applies the contract's rules to stored items without a request.
+    last_seen_at:
+      reviewed: true
+      state: read
+      why: >-
+        Refreshed when a later run finds the item again (store.upsert_items, ON CONFLICT ... last_seen_at = now()).
+    link:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/industry_ai/store.py upsert_items; read back by store.load_items, so --relabel re-applies the contract's rules to stored items without a request.
+    media_kind:
+      reviewed: true
+      state: read
+      why: >-
+        What media the post carries (collect/industry_ai/media.py), written by store.upsert_items and read back by store.load_items, so a relabel applies rules.too_little_to_read as the run did (a picture or video with too few words is drop_stage 'unread'). Also read by judge/industry_ai/view.py ai_watch_view: the "not readable" count by media kind (2026-11-25).
+    media_text:
+      reviewed: true
+      state: read
+      why: >-
+        Words sent with the post that are not the author's own - alt text, a quoted post, a Reddit crosspost's original (collect/industry_ai/media.py, #679 step 1). Written by store.upsert_items, read back by store.load_items; read by rules.judged_text for the AI and industry term matching (rules.sieve) and rules.too_little_to_read. Cleared by store.clear_text with title and body. Not shown on any page.
+    media_text_from:
+      reviewed: true
+      state: read
+      why: >-
+        Which kinds media_text holds (alt_text, quoted_post, crosspost_parent). Written by store.upsert_items, read back by store.load_items onto Item.media_text_from. Read by judge/industry_ai/view.py _items into each post's `media_text_from`, which web/src/industry-ai/posts.jsx MatchedInMedia shows on a post flagged terms_from_media_text ("matched partly on words that are not the author's own: the post it quotes"; #680 review, 2026-11-26). Also what lets a count say which kind of text recovered a post (#679 step 4).
+    ocr_text:
+      reviewed: true
+      state: read
+      why: >-
+        Text read from a "not readable" post's first picture, shadow mode (collect/industry_ai/ocr.py, #679 step 3; CLAUDE.md's fourth fetch exception, #683). Written by store.write_picture_reads, read back by store.load_items onto Item.ocr_text; read by rules.picture_text_flags (via pipeline.evaluate) to set picture_text_would_pass / picture_text_only_ai. Decides no label. Cleared by store.clear_picture_text after retention.clear_text_after_days whatever the label. Not shown on any page.
+    ocr_confidence:
+      reviewed: true
+      state: read
+      why: >-
+        Each ocr_text word's Tesseract confidence (0-100), in the same order. Written by store.write_picture_reads, read back by store.load_items; read by rules.picture_words, which keeps only words at or above the contract's ocr.min_confidence. Kept so that threshold can be set from the shadow week's hand-check without fetching a picture again.
+    ocr_status:
+      reviewed: true
+      state: read
+      why: >-
+        The outcome of one picture read: ok, no_text, failed, too_large, over_cap, refused (robots.txt); NULL = not tried. Written by store.write_picture_reads; read by store.ocr_status_of (which posts a run may try again) and by judge/industry_ai/view.py ai_watch_view (the "not readable" pictures counted by status, so "not tried" never reads as "no text").
+    score_signals:
+      reviewed: true
+      state: read
+      why: >-
+        The show bar's and the "most useful first" order's signals a kept post showed when labelled (iai-16, anooj 2026-12-07; collect/industry_ai/score.py signals_of, order_signals_of), names only, never points (rule 3). Written by store.write_labels from pipeline.evaluate. Read by judge/industry_ai/view.py `_USEFUL_ORDER`, which sums the contract's score.points and score.order_points inside the ORDER BY of a domain's Kept tab sorted "most useful first" and selects nothing of it. NULL = not scored (dropped, or labelled before iai-16): those posts come last on that order, and the page says so (rule 6).
+    matched_terms:
+      reviewed: true
+      state: read
+      why: >-
+        Which terms matched per domain and group, written by store.write_labels (#644 review, point 2). READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in): the domain's matched words on each post, and the "industry words that matched" breakdown and filter.
+    matched_pattern:
+      reviewed: true
+      state: read
+      why: >-
+        The contract pattern that decided the content type, written by store.write_labels. READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in), beside the content type.
+    pipeline_version:
+      reviewed: true
+      state: read
+      why: >-
+        contract/industry_ai.yaml pipeline_version that labelled the row; written by store.write_labels.
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for the AI in industries page (kept items per platform).
+    query_keys:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/industry_ai/store.py upsert_items; read back by store.load_items, so --relabel re-applies the contract's rules to stored items without a request.
+    share_count:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for the AI in industries page (reach: copies and shares deduped onto an item).
+    stage_guess:
+      reviewed: true
+      state: read_not_by_query
+      why: >-
+        Written by store.write_labels; read by judge/industry_ai/view.py _count_by(conn, 'stage_guess'), whose column name is an argument the audit cannot see.
+    text_cleared_at:
+      reviewed: true
+      state: read
+      why: >-
+        When text retention (contract/industry_ai.yaml `retention:`, anooj 2026-11-24) emptied this row's title and body; NULL while the text is held. Written by collect/industry_ai/store.py clear_text; READ by store.load_items (`WHERE text_cleared_at IS NULL`), so a cleared row is never re-labelled on empty text and keeps the labels its text earned.
+    title:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/industry_ai/store.py upsert_items; read back by store.load_items, so --relabel re-applies the contract's rules to stored items without a request.
+    url:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/industry_ai/store.py upsert_items; read back by store.load_items, so --relabel re-applies the contract's rules to stored items without a request.
+    verdict:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for the AI in industries page (kept or dropped).
+  iai_run:
+    counts:
+      reviewed: true
+      state: read
+      why: >-
+        The run's counts by stage, domain, type and platform, as printed in the run log and posted to INDUSTRY_AI_ISSUE. Read since 2026-12-05 (anooj: filtered-out rows are deleted after labelling): its `deleted` key, what the run deleted by agent, stage and reason, is read by judge/industry_ai/view.py `_filtered_storage` for the note beside every filtered-out figure. The rest is still history; the page computes live counts from iai_item.
+    detail:
+      reviewed: true
+      state: read
+      why: >-
+        A run's one-line outcome or error. Read by judge/industry_ai/view.py industry_ai_admin
+        (Admin -> AI in industries, the last runs, 2026-11-25, #668): an ok run's detail as
+        written; an error's only up to what the script wrote and the exception's type.
+    domains:
+      reviewed: true
+      state: write_only
+      why: >-
+        The domains a run covered. Intended reader: an Admin run list; none yet.
+    finished_at:
+      reviewed: true
+      state: read
+      why: >-
+        Read by judge/industry_ai/view.py (the last run's date).
+    id:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/industry_ai/store.py start_run; read by judge/industry_ai/view.py (the last run).
+    mode:
+      reviewed: true
+      state: read
+      why: >-
+        harvest or relabel; read by judge/industry_ai/view.py (the last run).
+    pipeline_version:
+      reviewed: true
+      state: read
+      why: >-
+        The rules version a run labelled with. Read by judge/industry_ai/view.py
+        industry_ai_admin (Admin -> AI in industries, the last runs, 2026-11-25, #668).
+    platforms:
+      reviewed: true
+      state: write_only
+      why: >-
+        The platforms a run covered. Intended reader: an Admin run list; none yet.
+    queries:
+      reviewed: true
+      state: read
+      why: >-
+        Per-query yield (requests, items, status) for the prune? review; printed in the run log.
+        Read by judge/industry_ai/view.py industry_ai_admin (2026-11-25, #668 review point 6):
+        the observer's queries (domain "watch") split a run's requests into the keyword
+        agent's and the observer's, each shown against its own cap. A query-yield view is
+        still to come.
+    quota:
+      reviewed: true
+      state: write_only
+      why: >-
+        RapidAPI quota as read from response headers during the run. Intended reader: an Admin run list; none yet.
+    requests:
+      reviewed: true
+      state: read
+      why: >-
+        Requests per platform; read by judge/industry_ai/view.py (the last run).
+    started_at:
+      reviewed: true
+      state: read
+      why: >-
+        Read by judge/industry_ai/view.py (the last run, and its order).
+    status:
+      reviewed: true
+      state: read
+      why: >-
+        running, ok or error; read by judge/industry_ai/view.py (the last run).
+  internal_sitemap_page:
+    # 2026-12-01 (PROPOSED, feat/internal-sitemap): the private sitemap's change
+    # log. Written and read by judge/internal_sitemap.py record() in one
+    # INSERT ... ON CONFLICT ... RETURNING; removed() reads the rows a read did
+    # not list. Migration 20261201T1200.
+    path:
+      reviewed: true
+      state: read
+      why: 'judge/internal_sitemap.py record() RETURNING and removed(): the page address, the <loc>.'
+    family:
+      reviewed: true
+      state: read
+      why: 'Written by record(); read by removed(), which names a dropped page''s family in the sitemap''s "no longer listed" lines.'
+    content_fingerprint:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Compared inside record()''s ON CONFLICT against the incoming fingerprint to decide whether content_changed_at moves. Never selected.'
+    code_fingerprint:
+      reviewed: true
+      state: read_not_by_query
+      why: 'Compared inside record()''s ON CONFLICT, as content_fingerprint, for code_changed_at.'
+    recorded_at:
+      reviewed: true
+      state: read
+      why: 'The content''s own date (a blog''s approval...), as last seen. record() reads the STORED value, t.recorded_at, in its ON CONFLICT: a recorded date that moved is a content change even when the data hashes the same, e.g. a re-approval of unchanged text (#706 review, point 7).'
+    first_listed_at:
+      reviewed: true
+      state: read
+      why: 'Set only by DEFAULT now() - the INSERT never names it, but the audit counts its mention in the same statement''s RETURNING as a write. Read by record() RETURNING as <mib:first-listed>.'
+    content_changed_at:
+      reviewed: true
+      state: read
+      why: 'record() RETURNING: <mib:content-updated>, and <lastmod> with code_changed_at.'
+    code_changed_at:
+      reviewed: true
+      state: read
+      why: 'record() RETURNING: <mib:code-updated>; NULL until a page''s code first changes.'
+    last_listed_at:
+      reviewed: true
+      state: read
+      why: 'judge/internal_sitemap.py removed(): pages a read no longer lists, in the sitemap''s header comment.'
   job_run:
     detail:
       reviewed: false
@@ -1831,8 +2617,9 @@ columns:
       state: read
       why: 'Written by collect/registry/events.py. Read by judge/updates.py LAUNCH_SQL (2026-10-29): the Updates page builds a launch headline from each new-model event. The release day when model_version.release_date is empty.'
     payload:
-      reviewed: false
-      state: write_only
+      reviewed: true
+      state: read
+      why: 'Written by collect/registry/events.py. Read by judge/content_workspace/media_specs.py evidence_board_rows (2026-11-19): the evidence board media spec builds its price table from the from/to price_in and price_out of each price-change event, refusing an event that lacks one (a missing price is not 0).'
     source_url:
       reviewed: false
       state: reserved
@@ -2008,6 +2795,206 @@ columns:
     updated_at:
       reviewed: false
       state: read
+  news_edition:
+    # 2026-11-30 (PROPOSED, feat/data-representation): the editor-in-chief's
+    # editions for the public News page. Written by judge/news_edition.py
+    # store()/approve(); read by its latest_approved() and for_review().
+    id:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: the edition key, read back by for_review() and approve(). Migration 20261130T1200.'
+    edition_date:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: orders editions, newest first. Migration 20261130T1200.'
+    created_at:
+      reviewed: true
+      state: defaulted
+      why: 'DEFAULT now(), never named by the INSERT. Read by judge/news_edition.py latest_approved() and for_review() to break a tie between two editions of one day. Migration 20261130T1200.'
+    writer:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: shown to the approver and on the page (who proposed it). Migration 20261130T1200.'
+    window_from:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: the window the edition covers, shown with it. Migration 20261130T1200.'
+    window_to:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: the window the edition covers, shown with it. Migration 20261130T1200.'
+    status:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: only approved editions reach the public read. Migration 20261130T1200.'
+    edition:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: what the editor proposed, as ingested. Migration 20261130T1200.'
+    items:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: every item with its check result and its public form. Migration 20261130T1200.'
+    struck:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: items the approver struck; never served. Migration 20261130T1200.'
+    approved_by:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: who approved it, shown in Admin. Migration 20261130T1200.'
+    approved_at:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: when it was approved, shown on the page. Migration 20261130T1200.'
+    pipeline_version:
+      reviewed: true
+      state: read
+      why: 'judge/news_edition.py: which check rules the edition passed, shown in Admin. Migration 20261130T1200.'
+  industry_blog_post:
+    # 2026-12-01 (PROPOSED, feat/industry-blogs): Blogs -> AI in industries.
+    # Written by judge/industry_blogs.py store()/decide(); read by its index(),
+    # domain_view(), find() and for_review().
+    slug:
+      reviewed: true
+      state: read
+      why: 'judge/industry_blogs.py: the story''s address under /blogs/ai-in-industries/, read by find() and decide(). Migration 20261201T1000.'
+    domain:
+      reviewed: true
+      state: read
+      why: 'judge/industry_blogs.py: the story''s industry, a contract/industry_ai.yaml domain; groups the stories in index() and domain_view(). Migration 20261201T1000.'
+    status:
+      reviewed: true
+      state: read
+      why: 'judge/industry_blogs.py: only approved stories reach the public reads; shown in Admin. Migration 20261201T1000.'
+    doc:
+      reviewed: true
+      state: read
+      why: 'judge/industry_blogs.py: the story as the page renders it, served by find() and as cards by domain_view(). Migration 20261201T1000.'
+    writer:
+      reviewed: true
+      state: read
+      why: 'judge/industry_blogs.py: who wrote the story, shown in Admin by for_review(). Migration 20261201T1000.'
+    stored_at:
+      reviewed: true
+      state: defaulted
+      why: 'DEFAULT now(), never named by the INSERT. Read by judge/industry_blogs.py to order the stories and shown in Admin. Migration 20261201T1000.'
+    decided_by:
+      reviewed: true
+      state: read
+      why: 'judge/industry_blogs.py: who approved or rejected the story, shown in Admin. Migration 20261201T1000.'
+    decided_at:
+      reviewed: true
+      state: read
+      why: 'judge/industry_blogs.py: when it was approved or rejected, shown in Admin. Migration 20261201T1000.'
+    decision_note:
+      reviewed: true
+      state: read
+      why: 'judge/industry_blogs.py: the reviewer''s reason, shown in Admin. Migration 20261201T1000.'
+  news_report:
+    # 2026-11-30 (PROPOSED, feat/data-representation): Our reports, the News
+    # page's third column. Written by judge/news_reports.py store()/decide();
+    # read by its published(), find() and for_review().
+    id:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: the report key, read back by for_review() and decide(). Migration 20261130T1500.'
+    slug:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: the report''s address on /ai-news/reports/, read by find(). Migration 20261130T1500.'
+    report_date:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: orders reports, newest first, and caps reports per day. Migration 20261130T1500.'
+    created_at:
+      reviewed: true
+      state: defaulted
+      why: 'DEFAULT now(), never named by the INSERT. Read by judge/news_reports.py to order two reports of one day. Migration 20261130T1500.'
+    writer:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: who proposed it, shown in Admin. Migration 20261130T1500.'
+    status:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: only approved reports reach the public read. Migration 20261130T1500.'
+    report:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: what the reporter wrote, as ingested, shown in Admin. Migration 20261130T1500.'
+    checks:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: every part with its check result, shown in Admin. Migration 20261130T1500.'
+    public:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: the report in the form the page renders, served once approved. Migration 20261130T1500.'
+    decided_by:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: who approved or rejected it, shown in Admin. Migration 20261130T1500.'
+    decided_at:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: when it was approved, shown on the report. Migration 20261130T1500.'
+    decision_note:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: the reviewer''s reason, shown in Admin. Migration 20261130T1500.'
+    pipeline_version:
+      reviewed: true
+      state: read
+      why: 'judge/news_reports.py: which check rules the report passed, shown in Admin. Migration 20261130T1500.'
+  news_report_picture:
+    # 2026-11-30 (PROPOSED, feat/data-representation): generated pictures for
+    # the News page's analysis. Written by judge/news_report_pictures.py
+    # generate(); read by its served() and for_admin().
+    id:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py: the picture''s address, a hash of its bytes. Migration 20261130T1600.'
+    created_at:
+      reviewed: true
+      state: defaulted
+      why: 'DEFAULT now(), never named by the INSERT. Shown in Admin beside the picture by for_admin(). Migration 20261130T1600.'
+    model:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): which image model made it, shown to the approver. Migration 20261130T1600.'
+    prompt:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): the prompt as sent, style included, shown to the approver. Migration 20261130T1600.'
+    alt:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): what the picture shows, for a reader who cannot see it. Migration 20261130T1600.'
+    content_type:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py served(): the type the picture is served as. Migration 20261130T1600.'
+    width:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): the size read from the bytes. Migration 20261130T1600.'
+    height:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): the size read from the bytes. Migration 20261130T1600.'
+    bytes:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py served(): the picture itself. Migration 20261130T1600.'
+    usd:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): OpenRouter''s reported cost, NULL when not reported (rule 6). Migration 20261130T1600.'
+    pipeline_version:
+      reviewed: true
+      state: read
+      why: 'judge/news_report_pictures.py for_admin(): which rules made it. Migration 20261130T1600.'
   news_fetch:
     detail:
       reviewed: true
@@ -3061,6 +4048,10 @@ columns:
       reviewed: true
       state: read
       why: "carried onto the board_entry the row becomes when its model is seated, by scripts/attribute_unresolved_entries.py"
+    speaking:
+      reviewed: true
+      state: read
+      why: "carried onto board_entry.speaking when the model is seated, by scripts/attribute_unresolved_entries.py (20261112T0900)"
     polarity:
       reviewed: true
       state: read

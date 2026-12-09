@@ -324,6 +324,9 @@ def local_models_view(conn) -> dict[str, Any]:
         by_model.setdefault(r[0], {})[r[1]] = r
     catalog = {r[0]: r for r in conn.execute(
         PRICES_SQL, ([m["openrouter"] for m in listed if m["openrouter"]],)).fetchall()}
+    # When the API prices beside each model were read (2026-12-07): the catalogue's
+    # last poll, as the pricing page states it. Read by VramCalculator.jsx.
+    prices_read = conn.execute("SELECT max(last_seen_at) FROM model_catalog").fetchone()[0]
 
     # Rule 9 (#559 review): only what the page reads. `files`, `original`,
     # `architecture` and a per-quant date had no reader and are not sent; the
@@ -364,4 +367,5 @@ def local_models_view(conn) -> dict[str, Any]:
         "models": models,
         "not_measured": not_measured,
         "measured_at": newest.isoformat() if newest else None,
+        "prices_read_at": prices_read.isoformat() if prices_read else None,
     }

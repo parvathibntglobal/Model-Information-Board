@@ -815,6 +815,13 @@ def _top_providers(providers: list[str], shown: int) -> str:
     return names([f"{who} ({n})" for who, n in top], shown)
 
 
+def next_roundup_day(today: date) -> date:
+    """The next day a week completes, so the next round-ups are built (UTC):
+    `_roundups` builds a week once its last day is before `today`. Shown on the
+    Updates page's Info tab (2026-11-24), so the page names no day itself."""
+    return today + timedelta(days=7 - today.weekday())
+
+
 def _roundups(
     launch_rows: list[tuple],
     price_moves: list[tuple[str, str, date, dict[str, Any]]],
@@ -850,8 +857,13 @@ def _roundups(
                             [split_name(m[2], m[1], m[3])[0] for m in launched],
                             rule["providers_shown"],
                         ),
+                        # EVERY MODEL OF THE WEEK, NAMED (2026-11-24, Parvathi): the
+                        # round-up is the week's record, so its "Launched:" line
+                        # lists them all rather than `names_shown` and "N more".
+                        # Grouped launch updates keep `names_shown`.
                         "names": names(
-                            [split_name(m[2], m[1], m[3])[1] for m in launched], r["names_shown"]
+                            [split_name(m[2], m[1], m[3])[1] for m in launched],
+                            len(launched),
                         ),
                     },
                     models=[m[1] for m in launched],
@@ -1068,9 +1080,12 @@ class Live:
     page. Benchmark keys are only known when the benchmarks data was readable;
     when it was not, a benchmark update is given the benefit of the doubt."""
 
-    def __init__(self, keys: set[str], benchmarks_known: bool):
+    def __init__(self, keys: set[str], benchmarks_known: bool,
+                 dates: dict[str, str | None] | None = None):
         self.keys = keys
         self.benchmarks_known = benchmarks_known
+        #: Each live update's own date (2026-12-07), for the home strip.
+        self.dates = dates or {}
 
     def __contains__(self, key_and_kind: tuple[str, str]) -> bool:
         key, kind = key_and_kind
@@ -1080,7 +1095,8 @@ class Live:
 def live_keys(conn, *, bench_conn=None, now: datetime | None = None) -> Live:
     r = rules()
     built = build(conn, bench_conn=bench_conn, days=r["max_window_days"], now=now)
-    return Live({u["key"] for u in built["updates"]}, bench_conn is not None)
+    dates = {u["key"]: u["date"] for u in built["updates"]}
+    return Live(set(dates), bench_conn is not None, dates)
 
 
 def _home(
@@ -1199,6 +1215,8 @@ def listing(
     return {
         **built,
         "home_days": r["home_days"],
+        # Read by Updates.jsx WhenUpdatesArrive.
+        "next_roundup_on": next_roundup_day(now.astimezone(UTC).date()).isoformat(),
         "saving": saving,
         "second_check_pct": r["second_check_pct"],
         "max_window_days": r["max_window_days"],
@@ -1616,8 +1634,15 @@ def published(conn, *, bench_conn=None, now: datetime | None = None) -> dict[str
         conn.rollback()
         rows, missing = [], True
         log.warning("updates: the update_review table is missing; the home strip is empty")
+    # Each update's OWN date (2026-12-07): the strip dated headlines by when a
+    # person published them to the home page, so a launch of 1 Dec published on
+    # 5 Dec read "5 Dec". None when the update is not in the built data (a
+    # benchmark update while the benchmarks could not be read): no date then,
+    # never the publish date in its place (rule 6).
+    dates: dict[str, str | None] = {}
     if rows:
         live = live_keys(conn, bench_conn=bench_conn, now=clock)
+        dates = live.dates
         rows = [row for row in rows if (row[0], row[1]) in live]
     rows = rows[: r["home_limit"]]
     out = {
@@ -1629,6 +1654,8 @@ def published(conn, *, bench_conn=None, now: datetime | None = None) -> dict[str
                 "headline": headline,
                 "detail": detail,
                 "published_at": at.astimezone(UTC).isoformat(),
+                # Read by web/src/components/UpdatesStrip.jsx, the headline's date.
+                "date": dates.get(key),
                 # A listed price can be the provider's change or only the
                 # router's: the strip says so on every price headline.
                 "verify": kind.startswith("price"),
@@ -1714,6 +1741,11 @@ def approved(conn, *, bench_conn=None, now: datetime | None = None) -> dict[str,
     unread = bench_conn is None
     out = {
         "updates": items,
+        # WHEN THIS LIST WAS WORKED OUT (2026-12-07): the answer is kept for
+        # `home_cache_seconds`, so the page says "checked" with this time rather
+        # than showing only the reader's date, which read as "issued today" on a
+        # kept list. Read by web/src/routes/AiUpdates.jsx (the dateline).
+        "built_at": clock.astimezone(UTC).isoformat(),
         "window_days": r["max_window_days"],
         "benchmarks_unread": unread,
         "updates_unread": missing,

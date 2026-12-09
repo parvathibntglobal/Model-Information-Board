@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { modelCatalog } from '../api'
 import ModelPage from '../catalog/ModelPage'
+import LatestReleases from '../models/LatestReleases'
 import { evidencePath, fmtCtx, fmtDate, fmtUnitUsd, fmtUsd, modelPagePath } from '../catalog/format'
 import FeedLink from '../components/FeedLink'
 import { MODEL_TYPES, typeLabel } from '../catalog/types'
@@ -84,34 +85,6 @@ function ModelCard({ m, providerName, showProvider = true }) {
           : <span className="cat-na">No engineer voices yet</span>}
         <span className="cat-open">Open →</span>
       </div>
-    </div>
-  )
-}
-
-/** New releases, grouped by the week each was listed (weeks start Monday, UTC). */
-function weekOf(iso) {
-  const d = new Date(`${iso}T00:00:00Z`)
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7))
-  return d.toISOString().slice(0, 10)
-}
-
-function NewReleases({ view, byId, names }) {
-  const groups = []
-  for (const id of view.new_releases) {
-    const m = byId[id]
-    if (!m) continue
-    const w = weekOf(m.listed_at)
-    if (!groups.length || groups[groups.length - 1].week !== w) groups.push({ week: w, models: [] })
-    groups[groups.length - 1].models.push(m)
-  }
-  return (
-    <div className="stack stack-4">
-      {groups.map((g) => (
-        <section key={g.week} className="stack stack-2">
-          <h2 className="cat-week">Week of {fmtDate(g.week)} <span>{g.models.length} {g.models.length === 1 ? 'model' : 'models'}</span></h2>
-          <div className="cat-grid">{g.models.map((m) => <ModelCard key={m.id} m={m} providerName={names[m.provider]} />)}</div>
-        </section>
-      ))}
     </div>
   )
 }
@@ -246,6 +219,17 @@ export default function Catalog() {
   const byId = useMemo(() => Object.fromEntries((view?.models || []).map((m) => [m.id, m])), [view])
 
   if (modelId) return <ModelPage id={modelId} />
+  // LATEST RELEASES HAS ITS OWN LAYOUT (2026-11-30, feat/models-pages): a
+  // masthead, charts and a table, not this page's template (models/LatestReleases).
+  if (isNew) {
+    if (view && !view.reason) return <LatestReleases view={view} byId={byId} names={names} />
+    return (
+      <div className="mx"><div className="shell mx-body">
+        {!view && !state.err && <div className="skel" style={{ height: 260 }} />}
+        {(state.err || view?.reason) && <p className="mx-empty">{state.err || view.reason}</p>}
+      </div></div>
+    )
+  }
   if (rest === 'new') return <Navigate to={`/ai-models/latest${sp.toString() ? `?${sp}` : ''}`} replace />
   if (oldType) {
     const keep = new URLSearchParams(sp)
@@ -271,7 +255,6 @@ export default function Catalog() {
           <Link to="/ai-models" className={!isNew ? 'on' : ''}>All models</Link>
           <Link to="/ai-models/latest" className={isNew ? 'on' : ''}>Latest AI model releases</Link>
           <Link to="/compare">AI model comparison</Link>
-          <Link to="/reviews">AI model reviews</Link>
           <Link to="/evidence">Evidence feed</Link>
         </nav>
       </div>
@@ -279,12 +262,12 @@ export default function Catalog() {
       {!view && !state.err && <div className="skel" style={{ height: 220 }} />}
       {state.err && <p className="cat-hint">{state.err}</p>}
       {view && view.reason && <p className="cat-hint">{view.reason}</p>}
-      {view && !view.reason && (isNew ? <NewReleases view={view} byId={byId} names={names} /> : <AllModels view={view} names={names} type={type} />)}
+      {view && !view.reason && <AllModels view={view} names={names} type={type} />}
 
       {view && !view.reason && (
         <p className="cat-source">
           Listed by <a href="https://openrouter.ai/models" target="_blank" rel="noreferrer">OpenRouter</a>,
-          read {fmtDate(view.polled_at.slice(0, 10))}: {view.listed} models from {view.providers.length} providers.
+          {view.polled_at ? <>read {fmtDate(view.polled_at.slice(0, 10))}</> : 'read date not recorded'}: {view.listed} models from {view.providers.length} providers.
           A type is the output OpenRouter lists for a model; prices are its list prices. Voices and reports
           count what engineers posted publicly, from every source this site reads.
           {view.aliases_left_out ? ` ${view.aliases_left_out} "latest" aliases are left out, each a pointer to a model listed under its own name.` : ''}

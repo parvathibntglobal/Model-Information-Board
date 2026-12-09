@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useFollowed } from '../follow/follow'
 import { approvedUpdates, modelPath } from '../api'
 import { useHead } from '../seo/head'
@@ -25,6 +25,10 @@ import '../styles/ai-updates.css'
  * headline about one model links to that model's page (a benchmark result to
  * its AI benchmarks page). The section lives in the address
  * (`?section=pricing`) so a view can be sent to somebody.
+ *
+ * ONE TAB AGAIN (2026-11-29, anooj): the "General AI news" tab (2026-11-24,
+ * Parvathi) moved to the News page, /ai-news, so a headline is on one page
+ * only. `?tab=news` redirects there; `?tab=models` and `?section=` still work.
  */
 
 /** The page's sections, each `of` the kinds it shows; the three price kinds read
@@ -94,7 +98,12 @@ function countdown(iso) {
   if (d === 1) return 'Tomorrow'
   return `In ${d} days`
 }
-const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+// UTC, the same clock as the cards' "Today / Yesterday" (`todayIso` above):
+// in the reader's timezone the header and the cards could name different days.
+const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+const checked = (iso) => `${new Date(iso).toLocaleString('en-GB', {
+  day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC',
+})} UTC`
 const inSection = (u, s) => !s.of || s.of.includes(u.kind)
 
 /** The Monday that starts a date's week (UTC), as an ISO date. */
@@ -179,8 +188,10 @@ function Glance({ items, onPick, unread }) {
   if (!counts.some((c) => c.n || c.unknown)) return null
   return (
     <section className="au-glance" aria-label="The last 7 days at a glance">
-      <h2 className="au-label">Last 7 days</h2>
+      {/* ONE SLIM ROW (2026-11-24, Parvathi): was four big tiles, mostly zeros.
+          A zero is greyed and not clickable; a count opens its section. */}
       <div className="au-glance-row">
+        <h2 className="au-label">Last 7 days</h2>
         {counts.map((c) => (
           <button key={c.section} type="button" className={`au-stat au-tone-${c.tone}`} disabled={!c.n && !c.unknown}
                   onClick={() => onPick(c.section)}>
@@ -220,6 +231,10 @@ function ComingUp({ items }) {
 export default function AiUpdates() {
   useHead(aiUpdates())
   const [params, setParams] = useSearchParams()
+  // GENERAL AI NEWS MOVED OUT (2026-11-29, anooj): it lives on the News page
+  // (/ai-news) only, so one headline is never on two pages. An old link to the
+  // news tab lands there.
+  const toNews = params.get('tab') === 'news'
   const section = SECTIONS.find((s) => s.key === params.get('section')) || SECTIONS[0]
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
@@ -268,17 +283,25 @@ export default function AiUpdates() {
     setParams(next, { replace: true })
   }
 
+  if (toNews) return <Navigate to="/ai-news" replace />
+
   return (
     <div className="shell section-tight au-page">
       <header className="au-masthead">
         <div className="au-mast-top">
           <div>
-            <p className="au-label">Insights</p>
-            <h1 className="au-title">AI updates</h1>
+            {/* THE TRAIL BACK (feat/models-pages, 2026-11-30): this page sits
+                in the Models menu, so it climbs to Models like its siblings. */}
+            <nav className="au-label" aria-label="Breadcrumb"><Link to="/ai-models">Models</Link> /</nav>
+            <h1 className="au-title">AI model updates</h1>
+            {/* When the list was last checked, not the reader's date (2026-12-07):
+                a kept list under today's date read as "issued today". */}
+            <p className="au-dateline">
+              {data?.built_at
+                ? <>List checked {checked(data.built_at)}</>
+                : today()}
+            </p>
           </div>
-          <p className="au-standfirst">
-            What changed in AI models: new launches, price moves, retirements and benchmark results.
-          </p>
         </div>
         <div className="au-bar">
           {data && all.length > 0 ? (
@@ -297,9 +320,10 @@ export default function AiUpdates() {
               Only my models<span className="au-section-n">{mineIds.length}</span>
             </button>
           )}
-          <p className="au-dateline">{today()}</p>
         </div>
       </header>
+
+      <div className="au-panel">
 
       {error && <p className="au-quiet" role="alert">The updates could not be loaded just now. Please try again in a minute.</p>}
       {!data && !error && <div className="skel au-skel" />}
@@ -356,6 +380,7 @@ export default function AiUpdates() {
           </footer>
         </>
       )}
+      </div>
     </div>
   )
 }

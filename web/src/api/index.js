@@ -46,6 +46,17 @@ const TOKEN = import.meta.env.VITE_API_TOKEN || ''
  */
 const bearer = () => sessionToken() || TOKEN
 
+// ADMIN'S REFRESH (2026-11-25, judge/admin_cache.py): for a few seconds after
+// `recountNext()`, every read asks the backend to work its answer out afresh
+// (`X-Recount: 1`) instead of sending the copy it kept. A few seconds, not one
+// request, because a section mounts and asks for several things at once.
+const RECOUNT_WINDOW_MS = 4000
+let recountUntil = 0
+export function recountNext() {
+  recountUntil = Date.now() + RECOUNT_WINDOW_MS
+  bust()
+}
+
 export class ApiError extends Error {
   constructor(message, status, body) {
     super(message)
@@ -72,6 +83,7 @@ async function request(path, { method = 'GET', body, signal } = {}) {
       headers: {
         ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...(bearer() ? { Authorization: `Bearer ${bearer()}` } : {}),
+        ...(method === 'GET' && Date.now() < recountUntil ? { 'X-Recount': '1' } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
     })
@@ -320,6 +332,11 @@ export const freshness = () => cached('freshness', () => request('/freshness'), 
 // THE REPORTS PAGE: the board's counts over the PUBLIC view, never a quote
 // (judge/reports.py). Cached like the board, which it is read from.
 export const reportsPage = () => cached('reports', () => request('/reports'), { ttl: BOARD_TTL_MS })
+// THE AI ASSISTANTS PAGE (judge/assistants.py, 2026-11-12, PROPOSED): the grouping
+// in contract/assistant_groups.yaml with each assistant's COUNTS, public, never a
+// quote. The detail is keyed by canonical id (it contains a slash).
+export const assistantsPage = () => cached('assistants', () => request('/assistants'), { ttl: BOARD_TTL_MS })
+export const assistantDetail = (id) => request(`/assistants/${String(id).split('/').map(encodeURIComponent).join('/')}`)
 // The Models pages: OpenRouter's whole list by provider and type (judge/catalog.py).
 // Reading the catalogue also tells comparison addresses which model names two
 // providers share (compare/path.js `markSharedNames`).
@@ -404,16 +421,23 @@ export const reviewQuizQuestion = (id, decision, note) =>
 // The two reads are public; the drafts and their review need a token.
 // NOT CACHED: this is the page that says "live", and a refetch on focus that
 // came back from a cache would say it falsely.
-export const evidenceFeed = (model, { section, slug, category, polarity, page } = {}) => {
+export const evidenceFeed = (model, { section, slug, category, polarity, written, page } = {}) => {
   const q = new URLSearchParams({ model })
   if (category) q.set('category', category)
   if (section) q.set('section', section)
   if (slug) q.set('slug', slug)
   if (polarity) q.set('polarity', polarity)
+  if (written) q.set('written', written)
   if (page && page > 1) q.set('page', String(page))
   return request(`/feed?${q}`)
 }
+// ONE MODEL'S FEED AT A GLANCE (2026-12-01): counts by category, topic, platform
+// and week. Cached briefly: it is the frame around the live list, not the list.
+export const evidenceOverview = (model, { weeks, topics }) => cached(`feed-overview:${model}:${weeks}:${topics}`,
+  () => request(`/feed/overview?${new URLSearchParams({ model, weeks: String(weeks), topics: String(topics) })}`), { ttl: BOARD_TTL_MS })
 export const evidenceSummary = (model) => request(`/feed/summary?${new URLSearchParams({ model })}`)
+// THE NEWEST REPORTS ACROSS EVERY SEATED MODEL (2026-11-30): /evidence's stream.
+export const evidenceRecent = (page = 1) => request(`/feed/recent${page > 1 ? `?page=${page}` : ''}`)
 // The models whose feed is shown (the models page's seated list), in both id
 // shapes. Cached like the board: it changes when a model is seated, not per view.
 export const feedModels = () => cached('feed-models', () => request('/feed/models'), { ttl: BOARD_TTL_MS })
@@ -458,6 +482,71 @@ export const outreachCheck = (id, text) =>
 // Read-only: the latest Reddit and X threads (run.py's review.json) and the
 // latest Hacker News stories (try_hn.py's result.json). Older runs not shown.
 export const threadRadarLatest = () => request('/admin/thread-radar/latest')
+
+
+// THE CONTENT WORKSPACE (judge/content_workspace/, 2026-11-17). Per-platform
+// notes people edit, coded topic suggestions read from the board, drafts and
+// the platform fit check. Its own database; nothing here posts anywhere.
+export const contentPlatforms = () => request('/admin/content/platforms')
+export const contentPlatform = (key, archived = false) =>
+  request(`/admin/content/platforms/${encodeURIComponent(key)}${archived ? '?archived=true' : ''}`)
+export const contentSuggestions = (key) =>
+  request(`/admin/content/platforms/${encodeURIComponent(key)}/suggestions`)
+export const contentNoteCreate = (note) =>
+  request('/admin/content/notes', { method: 'POST', body: note })
+export const contentNoteUpdate = (id, changes) =>
+  request(`/admin/content/notes/${id}`, { method: 'POST', body: changes })
+export const contentNoteHistory = (id) => request(`/admin/content/notes/${id}/history`)
+export const contentDraftCreate = (draft) =>
+  request('/admin/content/drafts', { method: 'POST', body: draft })
+export const contentDraftUpdate = (id, changes) =>
+  request(`/admin/content/drafts/${id}`, { method: 'POST', body: changes })
+// The platform fit check on a saved draft. Advisory: it blocks nothing.
+export const contentDraftCheck = (id) =>
+  request(`/admin/content/drafts/${id}/check`, { method: 'POST' })
+// A model week by week, with paraphrased proof, as a suggestion to draft from.
+export const contentModels = (q) => request(`/admin/content/models?q=${encodeURIComponent(q)}`)
+export const contentTrajectory = (model, { start = '', weeks = '' } = {}) => {
+  const q = new URLSearchParams({ model })
+  if (start) q.set('start', start)
+  if (weeks) q.set('weeks', String(weeks))
+  return request(`/admin/content/trajectory?${q}`)
+}
+// The same model's reports by capability and job over a span of days (topic selection A).
+export const contentCapabilitySplit = (model, { start = '', days = '' } = {}) => {
+  const q = new URLSearchParams({ model })
+  if (start) q.set('start', start)
+  if (days) q.set('days', String(days))
+  return request(`/admin/content/capability-split?${q}`)
+}
+// Phase 2: the AI writer (X and LinkedIn). It proposes; a person uses and edits.
+export const contentWriterStatus = () => request('/admin/content/writer')
+export const contentProposals = (draftId) => request(`/admin/content/drafts/${draftId}/proposals`)
+export const contentPropose = (draftId, instructions) =>
+  request(`/admin/content/drafts/${draftId}/propose`, { method: 'POST', body: { instructions: instructions || null } })
+export const contentUseProposal = (runId) =>
+  request(`/admin/content/proposals/${runId}/use`, { method: 'POST' })
+// Phase 3: a coded starting template, the tracked link and the results log.
+export const contentTemplate = (draftId) => request(`/admin/content/drafts/${draftId}/template`)
+export const contentResults = (draftId) => request(`/admin/content/drafts/${draftId}/results`)
+export const contentAddResult = (draftId, reading) =>
+  request(`/admin/content/drafts/${draftId}/results`, { method: 'POST', body: reading })
+// Saved ticks for rules checked by hand; the results overview per platform;
+// a draft's media files (made in Claude Code, stored in the workspace).
+export const contentTick = (draftId, noteId, ticked) =>
+  request(`/admin/content/drafts/${draftId}/ticks`, { method: 'POST', body: { note_id: noteId, ticked } })
+export const contentPlatformResults = (key) =>
+  request(`/admin/content/platforms/${encodeURIComponent(key)}/results`)
+export const contentMedia = (draftId) => request(`/admin/content/drafts/${draftId}/media`)
+// A media file's bytes, with the sign-in token (an <img src> cannot carry it:
+// the workspace stays behind the login, so its files do too).
+export const contentMediaBlob = async (mediaId) => {
+  const res = await fetch(`${BASE}/admin/content/media/${mediaId}`, {
+    headers: bearer() ? { Authorization: `Bearer ${bearer()}` } : {},
+  })
+  if (!res.ok) throw new ApiError(`media ${mediaId}: HTTP ${res.status}`, res.status, null)
+  return res.blob()
+}
 
 // THE BENCHMARKS PAGE (judge/benchmarks.py, 2026-10-22). Signed in: every call
 // carries the token. Values are the sources' own; the page formats, never computes.
@@ -667,8 +756,84 @@ export const adminSeoKeywordPlan = () => request('/admin/seo-keyword-plan')
 export const adminPriceChanges = (days) => request(`/admin/price-changes${days ? `?days=${days}` : ''}`)
 // The News page: fresh AI headlines (judge/news.py). Signed in.
 export const newsFeed = (days) => request(`/news${days ? `?days=${days}` : ''}`)
+// AI in industries: the Industry AI agent's counts per domain (judge/industry_ai/view.py). Signed in.
+export const industryAi = () => request('/industry-ai')
+// Its Info view: keywords, queries and settings from contract/industry_ai.yaml. Signed in.
+export const industryAiInfo = () => request('/industry-ai/info')
+// Its Blogs tab: stories written per industry, their states and the posts used (judge/industry_blogs.py stats). Signed in.
+export const industryAiBlogs = () => request('/industry-ai/blogs')
+// The writing standard (industry_blogs/WRITING.md), by section, read from the file. Signed in.
+export const industryAiBlogsWriting = () => request('/industry-ai/blogs/writing')
+export const adminIndustryAi = () => request('/admin/industry-ai')
+// One domain's page: its counts, breakdowns and posts (excerpts), filtered. Signed in.
+export const industryAiDomain = (key, opts = {}) => {
+  const q = new URLSearchParams()
+  Object.entries(opts).forEach(([k, v]) => { if (v !== '' && v != null) q.set(k, String(v)) })
+  return request(`/industry-ai/${encodeURIComponent(key)}?${q}`)
+}
+// AI Watch (2026-11-25): the observer agent's counts and posts (judge/industry_ai/view.py). Signed in.
+export const aiWatch = () => request('/ai-watch')
+export const aiWatchPosts = (opts = {}) => {
+  const q = new URLSearchParams(Object.entries(opts).filter(([, v]) => v !== '' && v != null))
+  return request(`/ai-watch/posts?${q}`)
+}
 // One story's page: what its source gave, the models it names, related stories.
 export const newsStory = (id) => request(`/news/${encodeURIComponent(id)}`)
+// THE MODELS HUB (/ai-models, 2026-11-30): benchmark values across models, as
+// their sources print them (judge/benchmarks.py chart_axes), and each job's
+// leading models in the board's order (judge/models_hub.py). Both public.
+export const benchmarkAxes = () => cached('benchmark-axes', () => request('/ai-benchmarks/axes'), { ttl: BOARD_TTL_MS })
+export const modelsHubJobs = () => cached('models-hub-jobs', () => request('/models-hub/jobs'), { ttl: BOARD_TTL_MS })
+// THE PUBLIC NEWS PAGE (/ai-news, 2026-11-29): headlines grouped by event, with
+// coverage by kind of source, engineer report counts and community post counts
+// (judge/news_stories.py). Public.
+export const newsStories = (days) => request(`/news-stories${days ? `?days=${days}` : ''}`)
+// One grouped story, with the community posts a public page may show.
+export const newsStoryGroup = (key) => request(`/news-stories/${encodeURIComponent(key)}`)
+// COMMUNITY TRENDS (/ai-community, 2026-12-01, PROPOSED; judge/community_trends.py):
+// how many AI Watch posts named each AI term or model, by day. Counts only on the
+// list; a term adds the posts that passed the show rule, a model its page's line.
+export const communityTrends = () => cached('community-trends', () => request('/community-trends'), { ttl: BOARD_TTL_MS })
+export const communityTrendsTerm = (key) => request(`/community-trends/term/${encodeURIComponent(key)}`)
+export const communityTrendsModel = (id) => request(`/community-trends/model/${modelPath(id)}`)
+// THE NEWS EDITION (2026-11-30, PROPOSED; judge/news_edition.py): the newest
+// edition a person approved, approved and unstruck items only. Public.
+export const newsEdition = () => request('/news-edition')
+// Admin -> News edition: the newest editions with every item's check result.
+export const adminNewsEditions = () => request('/admin/news-edition')
+export const approveNewsEdition = (id, struck, by) =>
+  request(`/admin/news-edition/${encodeURIComponent(id)}/approve`, { method: 'POST', body: { struck, by } })
+// OUR REPORTS (2026-11-30, PROPOSED; judge/news_reports.py): approved reports
+// only. Public.
+export const newsReports = () => request('/news-reports')
+export const newsReport = (slug) => request(`/news-reports/${encodeURIComponent(slug)}`)
+// Admin -> Our reports: every report with each part's check result.
+export const adminNewsReports = () => request('/admin/news-reports')
+export const decideNewsReport = (id, decision, by, note) =>
+  request(`/admin/news-reports/${encodeURIComponent(id)}/decide`, { method: 'POST', body: { decision, by, note } })
+// AI IN INDUSTRIES BLOGS (2026-12-01, PROPOSED; judge/industry_blogs.py): every
+// industry with its approved stories' count, one industry's stories as cards,
+// one story. Public: approved stories only.
+const ib = (s) => encodeURIComponent(s)
+export const industryBlogs = () => request('/industry-blogs')
+export const industryBlogDomain = (key) => request(`/industry-blogs/${ib(key)}`)
+export const industryBlogStory = (key, slug) => request(`/industry-blogs/${ib(key)}/${ib(slug)}`)
+// Admin -> AI in industries blogs: every stored story with its state, a story in
+// any state for the preview, and the decision (approve / reject / move_back).
+export const adminIndustryBlogs = () => request('/admin/industry-blogs')
+export const adminIndustryBlogStory = (key, slug) => request(`/admin/industry-blogs/${ib(key)}/${ib(slug)}`)
+export const decideIndustryBlog = (slug, decision, by, note) =>
+  request(`/admin/industry-blogs/${ib(slug)}/decide`, { method: 'POST', body: { decision, by, note } })
+// A generated analysis picture: the public address (served only once its
+// report is approved), and a draft's picture with the sign-in token for Admin.
+export const newsReportPictureUrl = (id) => `${BASE}/news-report-pictures/${encodeURIComponent(id)}`
+export const adminNewsReportPictureBlob = async (id) => {
+  const res = await fetch(`${BASE}/admin/news-report-pictures/${encodeURIComponent(id)}`, {
+    headers: bearer() ? { Authorization: `Bearer ${bearer()}` } : {},
+  })
+  if (!res.ok) throw new ApiError(`picture ${id}: HTTP ${res.status}`, res.status, null)
+  return res.blob()
+}
 /** One model's pulse for its page (judge/watch.py, GET /watch): new since the last look, weekly trend. */
 export const watchModels = (ids, since) => request(
   `/watch?ids=${encodeURIComponent(ids.join(','))}${since ? `&since=${encodeURIComponent(since)}` : ''}`)

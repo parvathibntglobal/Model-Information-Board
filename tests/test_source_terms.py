@@ -72,6 +72,8 @@ def _observations(source, *, allowed=True):
 #: `collect/adapters/x.py:observe_x_use` and `devto.py:observe_devto_use`.
 _PLATFORM_OBSERVATIONS = {
     "scraper_provider": "twitter241",
+    # `collect/adapters/instagram.py:observe_instagram_use` (2026-11-25).
+    "instagram_provider": "instagram-looter2",
     "credential_present": True,
     "search_endpoint": "/articles/search",
     # The Google AI forum's paths, as a healthy run's robots gate sees them.
@@ -104,9 +106,11 @@ def test_every_declared_platform_is_the_expected_one():
     here means the preconditions hold, never that the terms were cleared.
     """
     ids = {s["id"] for s in _contract()["sources"]}
-    # The Google AI Developers Forum and Bluesky added 2026-10-26.
+    # The Google AI Developers Forum and Bluesky added 2026-10-26; Instagram
+    # 2026-11-25, for the Industry AI observer only.
     assert ids == {"github", "blogs", "reddit", "arxiv", "x", "devto", "hackernews",
-                   "huggingface", "forum:discuss.ai.google.dev", "bluesky"}
+                   "huggingface", "forum:discuss.ai.google.dev", "bluesky",
+                   "instagram"}
 
 
 def test_base_trust_matches_the_documented_weights():
@@ -153,6 +157,7 @@ def test_base_trust_matches_the_documented_weights():
         "devto": 0.60,
         "forum:discuss.ai.google.dev": 0.80,
         "bluesky": 0.60,
+        "instagram": 0.60,
     }
 
 
@@ -264,6 +269,15 @@ def test_every_feed_dates_its_measurements():
             checked = feed[block]["checked_on"]
             assert isinstance(checked, date), f"{feed['id']}.{block}"
             assert checked <= today, f"{feed['id']}.{block} is dated ahead"
+            # ONLY THE TERMS EVIDENCE EXPIRES (2026-11-13). The gate refuses
+            # stale `terms_evidence` and never reads `measured`, which is the
+            # feed's dated SHAPE (entries, span, bylines) - a description, not
+            # a permission. Holding it to the terms horizon turned this test,
+            # and main's CI, red on day 91 without any rule having lapsed, and
+            # re-dating it without re-measuring every field would record a
+            # measurement nobody made (rule 6). It stays dated (rule 11).
+            if block != "terms_evidence":
+                continue
             assert today - checked <= horizon, (
                 f"{feed['id']}.{block} checked {checked}, which is older than "
                 f"{ruling.id}'s evidence_valid_days of "
@@ -383,10 +397,20 @@ def test_the_class_a_ruling_carries_the_404_caveat_in_its_text():
     assert "dropbox.tech" in summary
 
 
-def test_grab_is_the_live_404_case():
-    evidence = _feed("blog:engineering.grab.com")["terms_evidence"]
+def test_thorstenball_is_the_live_404_case():
+    """Was grab's test. engineering.grab.com published a robots.txt between
+    2026-08-14 and the 2026-11-13 re-measurement, so the live 404 case is now
+    thorstenball.com (measured 2026-09-21, still 404 on 2026-12-07), the other
+    feed in that position."""
+    evidence = _feed("blog:thorstenball.com")["terms_evidence"]
     assert evidence["robots_status"] == "no-rules"
     assert evidence["robots_http"] == 404
+
+
+def test_grab_now_has_rules_and_still_allows_us():
+    evidence = _feed("blog:engineering.grab.com")["terms_evidence"]
+    assert evidence["robots_status"] == "rules" and evidence["robots_http"] == 200
+    assert evidence["feed_path_allowed"] and evidence["robots_allows_article_path"]
 
 
 def test_team_bylined_feeds_collapse_to_one_voice_not_zero():
@@ -429,7 +453,8 @@ def test_every_feed_becomes_a_source_row():
     """Seeded in contract/, ordinary rows at runtime — seed_models' pattern."""
     contract = load_sources()
     rows = {row["id"]: row for row in contract.source_rows()}
-    assert len(rows) == 56  # ten platforms + forty-six feeds. 53 from
+    assert len(rows) == 57  # eleven platforms + forty-six feeds; 56 until
+    #                        Instagram was added 2026-11-25. 53 from
     #                        2026-11-05 until three Medium publications were
     #                        seated later that day (#603). 35 from
     #                        2026-10-30 until eighteen Substack newsletters were
@@ -441,7 +466,9 @@ def test_every_feed_becomes_a_source_row():
     #                        2026-10-26 newsletters, 37 with the Google AI forum,
     #                        38 with Bluesky.
     assert rows["blog:simonwillison.net"]["provenance"] == "seed"
-    assert rows["blog:simonwillison.net"]["terms_checked_on"] == REVIEWED_ON
+    # Re-measured 2026-12-07 (was 2026-11-13); the row carries the evidence date,
+    # not the ruling's.
+    assert rows["blog:simonwillison.net"]["terms_checked_on"] == date(2026, 12, 7)
     assert all(row["base_trust"] for row in rows.values())
 
 

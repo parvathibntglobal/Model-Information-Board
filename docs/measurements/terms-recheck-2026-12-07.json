@@ -1,0 +1,216 @@
+{
+ "fetched_at": "2026-12-07T04:28:32+00:00",
+ "robots": {
+  "export.arxiv.org": {
+   "http": 200,
+   "final_url_host": "export.arxiv.org",
+   "lines": 2,
+   "rule_lines": 2,
+   "star_group": [
+    "User-agent: *",
+    "Disallow: /"
+   ],
+   "allowed_for_our_agent": {
+    "/api/query": false
+   }
+  },
+  "arxiv.org": {
+   "http": 200,
+   "final_url_host": "arxiv.org",
+   "lines": 341,
+   "rule_lines": 326,
+   "star_group": [
+    "User-agent: *",
+    "Crawl-delay: 15",
+    "Allow: /archive",
+    "Allow: /year",
+    "Allow: /list",
+    "Allow: /abs",
+    "Allow: /pdf",
+    "Allow: /html",
+    "Allow: /catchup",
+    "Disallow: /user",
+    "Disallow: /e-print",
+    "Disallow: /src",
+    "Disallow: /ps",
+    "Disallow: /dvi",
+    "Disallow: /cookies",
+    "Disallow: /form",
+    "Disallow: /find",
+    "Disallow: /view",
+    "Disallow: /ftp",
+    "Disallow: /refs",
+    "Disallow: /cits",
+    "Disallow: /format",
+    "Disallow: /PS_cache",
+    "Disallow: /Stats",
+    "Disallow: /seek-and-destroy",
+    "Disallow: /IgnoreMe",
+    "Disallow: /oai2",
+    "Disallow: /auth",
+    "Disallow: /tb",
+    "Disallow: /tb-recent",
+    "Disallow: /trackback",
+    "Disallow: /prevnext",
+    "Disallow: /ct",
+    "Disallow: /api",
+    "Disallow: /search",
+    "Disallow: /set_author_id",
+    "Disallow: /show-email",
+    "User-agent: Googlebot",
+    "Allow: /archive",
+    "Allow: /year"
+   ],
+   "allowed_for_our_agent": {
+    "/abs/2401.00001": true,
+    "/api/query": false
+   }
+  },
+  "twitter241.p.rapidapi.com": {
+   "http": 200,
+   "final_url_host": "twitter241.p.rapidapi.com",
+   "lines": 2,
+   "rule_lines": 2,
+   "star_group": [
+    "User-agent: *",
+    "Disallow: /"
+   ],
+   "allowed_for_our_agent": {
+    "/search-v2": false
+   }
+  },
+  "dev.to": {
+   "http": 200,
+   "final_url_host": "dev.to",
+   "lines": 19,
+   "rule_lines": 18,
+   "star_group": [
+    "User-agent: *",
+    "Disallow: /*/actions_panel*",
+    "Disallow: /users/auth/twitter*",
+    "Disallow: /users/auth/github*",
+    "Disallow: /report-abuse?url=*",
+    "Disallow: /connect/@*",
+    "Disallow: /search?q=*",
+    "Disallow: /search/?q=*",
+    "Disallow: /search/feed_content?*",
+    "Disallow: /listings*?q=*",
+    "Disallow: /mod/*",
+    "Disallow: /mod?*",
+    "Disallow: /admin/*",
+    "Disallow: /reactions?*",
+    "Disallow: /async_info/base_data",
+    "Disallow: /ahoy/*",
+    "Disallow: /auth_pass/*",
+    "Sitemap: https://dev.to/sitemap-index.xml"
+   ],
+   "allowed_for_our_agent": {
+    "/api/articles/search": true,
+    "/api/articles": true
+   }
+  },
+  "hn.algolia.com": {
+   "http": 404,
+   "final_url_host": "hn.algolia.com",
+   "lines": 0,
+   "rule_lines": 0,
+   "star_group": [],
+   "allowed_for_our_agent": {
+    "/api/v1/search": null,
+    "/api/v1/search_by_date": null
+   }
+  },
+  "news.ycombinator.com": {
+   "http": 200,
+   "final_url_host": "news.ycombinator.com",
+   "lines": 14,
+   "rule_lines": 14,
+   "star_group": [
+    "User-Agent: *",
+    "Crawl-delay: 30",
+    "Disallow: /collapse?",
+    "Disallow: /context?",
+    "Disallow: /fave?",
+    "Disallow: /flag?",
+    "Disallow: /hide?",
+    "Disallow: /login",
+    "Disallow: /logout",
+    "Disallow: /r?",
+    "Disallow: /reply?",
+    "Disallow: /submitlink?",
+    "Disallow: /vote?",
+    "Disallow: /x?"
+   ],
+   "allowed_for_our_agent": {
+    "/item": true
+   }
+  }
+ },
+ "api": {
+  "arxiv": {
+   "http": 200,
+   "content_type": "application/atom+xml; charset=utf-8",
+   "atom_feed": true,
+   "has_entry": true
+  },
+  "devto": {
+   "http": 200,
+   "content_type": "application/json; charset=utf-8",
+   "json_list": true,
+   "first_keys": [
+    "ai_disclosure_label",
+    "ai_disclosure_level",
+    "body_markdown",
+    "canonical_url",
+    "collection_id",
+    "comments_count",
+    "cover_image",
+    "created_at",
+    "crossposted_at",
+    "description",
+    "edited_at",
+    "id",
+    "language",
+    "last_comment_at",
+    "organization",
+    "path",
+    "positive_reactions_count",
+    "public_reactions_count",
+    "published_at",
+    "published_timestamp",
+    "readable_publish_date",
+    "reading_time_minutes",
+    "slug",
+    "social_image",
+    "subforem_id",
+    "tag_list",
+    "tags",
+    "title",
+    "type_of",
+    "url",
+    "user"
+   ]
+  },
+  "hackernews": {
+   "http": 200,
+   "content_type": "application/json",
+   "has_hits": true,
+   "hit_keys": [
+    "_highlightResult",
+    "_tags",
+    "author",
+    "children",
+    "created_at",
+    "created_at_i",
+    "num_comments",
+    "objectID",
+    "points",
+    "story_id",
+    "title",
+    "updated_at",
+    "url"
+   ]
+  }
+ },
+ "credential_headers_sent": []
+}

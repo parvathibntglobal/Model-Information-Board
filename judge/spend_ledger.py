@@ -63,6 +63,7 @@ import json
 import logging
 import os
 import socket
+import threading
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -99,7 +100,12 @@ STAGE_QUIZ = "quiz"
 #: report and a person-approved summary per model. Outside the cap, at the cost
 #: OpenRouter reports, like the two above.
 STAGE_FEED = "feed"
-RECORDED_STAGES = (*STAGES, STAGE_BLOG, STAGE_QUIZ, STAGE_FEED)
+#: OUR REPORTS' PICTURES (2026-11-30, PROPOSED, judge/news_report_pictures.py):
+#: one generated picture per report that has no publisher picture, approved
+#: with its report. Outside the cap, at the cost OpenRouter reports, under
+#: contract/news_reports.yaml `picture.daily_budget_usd`.
+STAGE_REPORT_PICTURE = "report_picture"
+RECORDED_STAGES = (*STAGES, STAGE_BLOG, STAGE_QUIZ, STAGE_FEED, STAGE_REPORT_PICTURE)
 
 STAGE_LABELS = {
     STAGE_EXTRACT: "Extraction (E5) — one call per thread, nightly batch",
@@ -107,6 +113,9 @@ STAGE_LABELS = {
     STAGE_BLOG: "Blog drafts (generate_sample_blogs.py) — outside the daily cap",
     STAGE_QUIZ: "Quiz question drafts (judge/quiz_bank.py) — outside the daily cap",
     STAGE_FEED: "Evidence feed paraphrases and summaries (judge/feed/) — outside the daily cap",
+    STAGE_REPORT_PICTURE: (
+        "News analysis pictures (judge/news_report_pictures.py) — outside the daily cap"
+    ),
 }
 
 
@@ -342,6 +351,13 @@ _unmirrored_rows = 0
 #: a 30-second pause in which every call is skipped.
 _unmirrored_calls: list = []
 
+#: GUARDS THE MODULE STATE ABOVE AND THE TELEMETRY BACKOFF (2026-11-13, #632
+#: review). Extraction calls now record spend from up to `extract_concurrency`
+#: worker threads at once, and `_unmirrored_rows += n` and the backoff timestamp
+#: are read-modify-write: without this a lost increment under-reports the
+#: "N row(s) not mirrored" figure. The rows themselves were never at risk.
+_STATE_LOCK = threading.Lock()
+
 
 def unmirrored_count() -> int:
     return _unmirrored_rows
@@ -364,7 +380,8 @@ def flush_unmirrored(dsn: str | None = None) -> Mirrored:
     the caller says so; the rows are in the file either way.
     """
     global _unmirrored_rows
-    pending = list(_unmirrored_calls)
+    with _STATE_LOCK:
+        pending = list(_unmirrored_calls)
     if not pending:
         return Mirrored(MIRROR_NOTHING_TO_SEND, 0)
     reset_telemetry_backoff()
@@ -386,8 +403,9 @@ def flush_unmirrored(dsn: str | None = None) -> Mirrored:
         return Mirrored(MIRROR_FAILED, len(pending), 0, _describe(exc))
     finally:
         conn.close()
-    del _unmirrored_calls[: len(pending)]
-    _unmirrored_rows = max(0, _unmirrored_rows - len(pending))
+    with _STATE_LOCK:
+        del _unmirrored_calls[: len(pending)]
+        _unmirrored_rows = max(0, _unmirrored_rows - len(pending))
     return Mirrored(MIRROR_WRITTEN, len(pending), len(pending))
 
 
@@ -445,8 +463,9 @@ def append_to_database(calls: Iterable[Call], *, dsn: str | None = None) -> Mirr
             finally:
                 conn.close()
         if result.unmirrored:
-            _unmirrored_rows += result.unmirrored
-            _unmirrored_calls.extend(calls)
+            with _STATE_LOCK:
+                _unmirrored_rows += result.unmirrored
+                _unmirrored_calls.extend(calls)
             (log.error if result.status == MIRROR_FAILED else log.warning)(
                 "spend_ledger: %d row(s) NOT mirrored to the shared table "
                 "(%s: %s); %d so far in this process. They are in %s, and "
@@ -530,9 +549,11 @@ def _telemetry_connect(dsn: str | None, *, timeout: float = TELEMETRY_CONNECT_TI
     try:
         conn = psycopg.connect(url, connect_timeout=timeout)
     except Exception as exc:  # noqa: BLE001
-        _unreachable_until = time.monotonic() + TELEMETRY_RETRY_AFTER_SECONDS
-        _unreachable_reason = _describe(exc)
-        return None, MIRROR_FAILED, _unreachable_reason
+        reason = _describe(exc)
+        with _STATE_LOCK:
+            _unreachable_until = time.monotonic() + TELEMETRY_RETRY_AFTER_SECONDS
+            _unreachable_reason = reason
+        return None, MIRROR_FAILED, reason
     return conn, MIRROR_WRITTEN, None
 
 

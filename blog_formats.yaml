@@ -53,8 +53,42 @@
 #   openrouter    the original path: GEN_MODEL on OpenRouter writes and repairs.
 #
 # Required; anything else refuses (rule 12). The pictures need an OpenRouter
-# image model, so a claude-code post has none until that changes.
+# image model, so a claude-code post has none until that changes - except the
+# `pictures` below.
 writer: claude-code
+
+# GENERATED PICTURES FOR A CLAUDE-CODE POST (2026-12-08, anooj: two FLUX
+# pictures per post, "related to the topic specifically", beside two figures
+# drawn by Claude Code). The writer proposes each picture as a PROMPT in the
+# essay's `pictures`; code checks it (no digit, data or text word, logo, brand,
+# trademark, screenshot, or listed AI vendor, model or platform -
+# SCENE_REFUSED; real people and other brands are NOT checked, the approver's
+# job) and only then, at --ingest, sends it to `model` with `style` appended.
+# The first picture is the post's cover, so a post with `pictures` draws no SVG
+# cover. Every call is a spend_ledger row, stage `blog`, at OpenRouter's
+# reported cost, and no call is made once today's recorded picture spend, every
+# machine's, reaches `daily_budget_usd` (or once a call today came back
+# unpriced, since the cap can no longer be checked). The cap is checked BEFORE
+# each call, so a day can end up to one picture over it: a soft ceiling, not a
+# hard one. A paid picture is kept in the pack (`pic-<hash>.png`), so ingesting
+# again never pays twice.
+# FLUX 3 Image is served only by OpenRouter's /images endpoint: measured
+# 2026-12-08 for Our reports at about $0.048 a picture at 1K.
+# Absent: a post may not carry `pictures`. Present: every key is required.
+pictures:
+  model: black-forest-labs/flux-3-image
+  endpoint: images
+  resolution: "1K"
+  aspect_ratio: "16:9"
+  per_post: 2
+  prompt_max_chars: 600
+  max_bytes: 6000000
+  daily_budget_usd: 1.5
+  style: >-
+    Realistic editorial photograph or detailed physical scene for a technical
+    article, natural light, shallow depth of field. No text, letters, numbers,
+    logos, brand marks, charts or readable screens. No recognisable real people;
+    any people are anonymous, seen from behind or out of focus.
 
 # WHO A MODEL POST IS FOR (team, 2026-10-16): the thirty topic posts were
 # "impressive but very technical". Posts about the MODELS themselves - built

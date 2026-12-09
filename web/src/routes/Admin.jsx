@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { health, coveragePage, listModels, adminRuns, blogPosts, BoardUnreadable } from '../api'
+import { health, coveragePage, listModels, blogPosts, BoardUnreadable, recountNext } from '../api'
+import { agoDays } from '../dates'
 import { Badge, Notice, Reveal, Stat } from '../components/ui'
 import UsagePanel from '../components/UsagePanel'
 import BoardReview from '../components/BoardReview'
@@ -17,9 +18,13 @@ import FetchPanel from '../components/FetchPanel'
 import ModelProposal from '../components/ModelProposal'
 import SchedulerTabs from '../components/SchedulerTabs'
 import { AiBenchmarksPanel, AiUpdatesPanel } from '../components/PublicSectionPanels'
+import IndustryAiAdminPanel from '../components/IndustryAiAdminPanel'
 import BlogsPanel from '../components/BlogsPanel'
+import IndustryBlogsPanel from '../components/IndustryBlogsPanel'
 import QuizPanel from '../components/QuizPanel'
 import FeedSummaryPanel from '../components/FeedSummaryPanel'
+import NewsEditionPanel from '../components/NewsEditionPanel'
+import NewsReportsPanel from '../components/NewsReportsPanel'
 import DiscussionsPanel from '../components/DiscussionsPanel'
 import KitePulsePanel from '../kitepulse/admin/KitePulsePanel'
 import OutreachPanel from '../kitepulse/admin/OutreachPanel'
@@ -61,13 +66,9 @@ function useSurface(fn, deps = []) {
  * fetch-log history. Sweeping a model runs its evidence pipeline on demand and
  * appends new rows; the per-model history is served from the stored run logs.
  */
-/** "today", "1 day ago", "12 days ago" - the full time is on hover. */
-function agoShort(iso) {
-  const at = Date.parse(iso)
-  if (Number.isNaN(at)) return ''
-  const days = Math.floor((Date.now() - at) / 86400000)
-  return days <= 0 ? 'today' : days === 1 ? '1 day ago' : `${days} days ago`
-}
+/** "today", "1 day ago", "12 days ago" by UTC calendar day (web/src/dates.js) -
+ * the full time is on hover. */
+const agoShort = (iso) => agoDays(iso) || ''
 
 /* The Type filter's chips come from `web/src/kinds.js`, as on the Models page:
  * built from the kinds present, so a new kind gets a chip (#612 review). */
@@ -85,26 +86,13 @@ function CollectEvidence() {
     return () => { alive = false }
   }, [])
 
-  // LAST FETCHED, PER ROW, from the shared fetch log's latest 300 runs - one
-  // request, not one per model. A model with no completed run IN THAT WINDOW
-  // shows no date at all rather than "never" (rule 4): an older fetch may
-  // exist past the window. Failing to read the runs shows no dates either.
-  const [lastOk, setLastOk] = useState({})
-  useEffect(() => {
-    let alive = true
-    adminRuns(300)
-      .then((d) => {
-        const by = {}
-        for (const r of d.runs || []) {
-          if (r.status !== 'ok' || !r.model) continue
-          const at = r.last_at || r.started_at
-          if (at && (!by[r.model] || at > by[r.model])) by[r.model] = at
-        }
-        if (alive) setLastOk(by)
-      })
-      .catch(() => {})
-    return () => { alive = false }
-  }, [])
+  // LAST FETCHED, PER ROW: `m.last_fetch.succeeded.at`, which the roster
+  // carries from judge/fetch_history.py - the same rule and log as a model
+  // page (2026-11-11). It used to be worked out here from the newest 300 runs,
+  // so the two pages could disagree and an older last fetch showed no date.
+  // No successful fetch, or a log that could not be read, shows no date
+  // rather than "never" (rule 4).
+  const lastOk = (m) => m.last_fetch?.succeeded?.at || null
 
   return (
     // A CARD LIKE EVERY OTHER SECTION. It was bare text on the page
@@ -188,9 +176,9 @@ function CollectEvidence() {
             {m.canonical_id && <span className="n">{m.canonical_id}</span>}
             {/* The provider tag is gone: the name already starts with it
                 ("Anthropic: Claude Fable 5.1"), so it said the same thing twice. */}
-            {lastOk[m.display_name] && (
-              <span className="disc-when" title={lastOk[m.display_name]}>
-                fetched {agoShort(lastOk[m.display_name])}
+            {lastOk(m) && (
+              <span className="disc-when" title={lastOk(m)}>
+                fetched {agoShort(lastOk(m))}
               </span>
             )}
           </summary>
@@ -340,11 +328,35 @@ const SECTIONS = [
     blurb: 'The public updates page: decisions, the home page and the timing',
     render: () => <AiUpdatesPanel />,
   },
+  // AI IN INDUSTRIES (2026-11-25, Parvathi): a signed-in page, so not what a
+  // public page holds but the state of its data - labels against the
+  // contract's rules, posts waiting, the last runs and their requests.
+  {
+    id: 'ai-in-industries',
+    title: 'AI in industries',
+    blurb: 'The keyword agent’s data: rules version, runs and requests, posts waiting, text retention',
+    render: () => <IndustryAiAdminPanel agent="industry" />,
+  },
+  // AI WATCH (2026-11-25): the observer agent’s own section, as its page is its own.
+  {
+    id: 'ai-watch',
+    title: 'AI Watch',
+    blurb: 'The observer agent’s data: its switch, runs and requests against its caps, posts waiting',
+    render: () => <IndustryAiAdminPanel agent="watch" />,
+  },
   {
     id: 'blogs',
     title: 'Blogs',
     blurb: 'Drafts from the evidence, waiting for approval',
     render: () => <BlogsPanel />,
+  },
+  {
+    // 2026-12-01 (PROPOSED, feat/industry-blogs): stories for Blogs -> AI in
+    // industries, written by hand for now, approved here one by one.
+    id: 'industry-blogs',
+    title: 'AI in industries blogs',
+    blurb: 'Stories on AI in one industry each, for Blogs → AI in industries, approved here one by one (proposed)',
+    render: () => <IndustryBlogsPanel />,
   },
   {
     id: 'quiz',
@@ -357,6 +369,27 @@ const SECTIONS = [
     title: 'Feed summaries',
     blurb: 'Each model’s evidence summary, drafted by a model and approved here (proposed)',
     render: () => <FeedSummaryPanel />,
+  },
+  {
+    id: 'news-edition',
+    title: 'News edition',
+    blurb: 'The editor’s daily edition of the public News page, checked by code and approved here item by item (proposed)',
+    render: () => <NewsEditionPanel />,
+  },
+  {
+    id: 'news-reports',
+    title: 'News analysis',
+    blurb: 'Analysis for the News page’s first column, written from the board’s data with its pictures, checked by code and approved here one by one (proposed)',
+    render: () => <NewsReportsPanel />,
+  },
+  {
+    // A PAGE, NOT A PANEL (2026-11-17): eleven platforms with six tabs each
+    // need the width a panel does not have, as Blogs' logs did. Its rows are
+    // cw_* tables in the board's database (judge/content_workspace/).
+    id: 'content-workspace',
+    title: 'Content workspace',
+    blurb: 'Write and check posts for each social platform',
+    href: '/admin/content',
   },
   {
     id: 'discussions',
@@ -524,6 +557,7 @@ export default function Admin() {
   // back to the first tab. An unknown or absent `s` falls back to the first
   // section rather than rendering nothing.
   const [params, setParams] = useSearchParams()
+  const [recounts, setRecounts] = useState(0)
   const wanted = params.get('s')
   // No project named and no section that belongs to one: the project list.
   const project = OPENABLE.find((pr) => pr.id === params.get('p')) || (wanted && projectOf(wanted)) || null
@@ -669,7 +703,19 @@ export default function Admin() {
 
             `key` on the wrapper so React remounts rather than reconciling two
             different panels into one another's state. */}
-        <div className="adm-body" key={active.id}>
+        <div className="adm-body" key={`${active.id}:${recounts}`}>
+          {/* KEPT FOR A SHORT WHILE (2026-11-25, judge/admin_cache.py): the
+              backend keeps each section's answer briefly, so switching back is
+              instant. Any change made here clears it; Refresh works the open
+              section out afresh. */}
+          <div className="adm-kept">
+            <span className="dim">Sections open from a copy kept for a short while. Anything changed here shows at
+              once; a run or fetch shows within a few minutes, or on Refresh.</span>
+            <button type="button" className="btn btn-ghost adm-kept-btn"
+                    onClick={() => { recountNext(); setRecounts((n) => n + 1) }}>
+              ↻ Refresh this section
+            </button>
+          </div>
           <Reveal>{active.render({ hp, cov })}</Reveal>
         </div>
       </div>

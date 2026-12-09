@@ -54,6 +54,7 @@ main{flex:1}
   max-width:var(--maxw);margin:0 auto;padding-inline:var(--s3)}
 .brand{display:flex;align-items:center;gap:10px;font-family:var(--font-mono);
   font-size:var(--fs-label);font-weight:600;letter-spacing:.14em;text-transform:uppercase}
+.brand-text{white-space:nowrap}
 .brand-mark{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
   background:var(--surface-2);border:1px solid var(--border)}
 .brand-mark span{width:9px;height:9px;border-radius:50%;background:var(--text);display:block}
@@ -116,6 +117,38 @@ main{flex:1}
 .nav-signin-btn{display:inline-flex;align-items:center;gap:6px}
 .nav-signin .nav-menu-pop{min-width:240px}
 .nav-signin-go{justify-content:center;width:100%;margin-bottom:6px}
+/* THE TEAM'S PAGES, ONE COMPACT PANEL (Nav.jsx TeamPages, 2026-12-02): the
+   team's tools as a row of buttons, then two labelled columns. It was one
+   column 776px tall, past the bottom of a 720px window. Capped at the window
+   all the same, so no item can ever sit out of reach. */
+.nav-menu-pop.nav-team-pop{width:min(500px, calc(100vw - 24px));min-width:0;max-height:calc(100vh - 72px);overflow-y:auto}
+.nav-team{display:flex;flex-wrap:wrap;gap:6px;margin:4px 8px 6px;padding:0 6px}
+.nav-team-link{display:inline-flex;align-items:center;padding:6px 14px;border:1px solid var(--border);border-radius:var(--r-pill);
+  font-size:var(--fs-sm);font-weight:600;color:var(--text);background:var(--surface)}
+.nav-team-link:hover,.nav-team-link:focus-visible{border-color:var(--border-strong);background:var(--surface-2)}
+.nav-team-link.on{background:var(--text);border-color:var(--text);color:var(--bg)}
+.nav-team-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 4px;padding:4px 0;border-top:1px solid var(--border-soft)}
+.nav-team-col{display:flex;flex-direction:column;min-width:0}
+.nav-team-h{padding:8px 18px 2px;font-size:var(--fs-label);color:var(--text-3)}
+.nav-team-col .nav-menu-item{white-space:normal;margin-block:1px;padding-block:7px}
+.nav-team-col .nav-menu-desc{max-width:none}
+/* THE PHONE MENU (Nav.jsx PhoneMenu, 2026-12-02): shown only where the
+   section menus are hidden (max-width 760px, below). */
+.nav-phone{display:none}
+.nav-phone-btn{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid var(--border);
+  border-radius:var(--r-pill);background:var(--surface);color:var(--text);font:inherit;font-size:var(--fs-sm);cursor:pointer}
+.nav-phone-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.nav-phone-btn:focus-visible{outline:2px solid var(--text-2);outline-offset:2px}
+/* Absolute against the bar, never `fixed`: the bar's backdrop-filter makes it
+   the containing block for fixed children, so `top:64px; bottom:0` measured
+   0px tall (seen 2026-12-02). One window-height below the bar instead. */
+.nav-phone-panel{position:absolute;left:0;right:0;top:100%;height:calc(100dvh - 64px);z-index:70;overflow-y:auto;
+  padding:var(--s2) var(--s3) var(--s5);background:var(--bg);border-top:1px solid var(--border)}
+.nav-phone-group{display:flex;flex-direction:column;padding:6px 0;border-bottom:1px solid var(--border-soft)}
+.nav-phone-h{padding:8px 4px 2px;font-size:var(--fs-label);color:var(--text-3)}
+.nav-phone-item{padding:10px 4px;font-size:var(--fs-body);color:var(--text);text-decoration:none}
+.nav-phone-item.on{font-weight:700}
+.nav-phone-signout{background:none;border:0;font:inherit;font-size:var(--fs-body);text-align:left;cursor:pointer;color:var(--text-2)}
 
 /* ================================================================ buttons */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;
@@ -852,9 +885,20 @@ th.r,td.r{text-align:right}
 @media (max-width:760px){
   :root{--section-pad:56px;--card-pad:18px}
   .nav-links{display:none}
+  .nav-phone{display:flex}
+  /* with the links hidden nothing pushed these right, so the account panel
+     opened from mid-bar and ran off the left edge (2026-12-02) */
+  .nav-right{margin-left:auto}
   .g4,.g3,.g2{grid-template-columns:1fr}
   .adv{grid-template-columns:1fr}
   .frow{grid-template-columns:110px 1fr 72px;font-size:var(--fs-xs)}
+}
+/* THE WORDMARK NEVER WRAPS (2026-12-02): below 900px it wrapped to two or
+   three lines beside the section menus (761px, 820px), and on a 390px phone it
+   pushed Sign in off the edge. The mark alone stands for it there; the link
+   keeps its accessible name. */
+@media (max-width:900px){
+  .brand-text{display:none}
 }
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:.01ms!important;transition-duration:.01ms!important}
@@ -1735,6 +1779,7 @@ th.r,td.r{text-align:right}
 .st-basis{display:flex;gap:10px;align-items:flex-start;margin:0;max-width:80ch;font-size:var(--fs-xs);
   color:var(--text-2);line-height:1.55;padding:10px 14px;border:1px solid var(--border);border-radius:var(--r-sm);
   background:color-mix(in srgb,var(--info) 6%,var(--bg-elev))}
+.st-basis-lead{color:var(--text);font-weight:500}
 .st-i{flex:none;display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;
   background:var(--info);color:var(--bg);font:600 11px/1 var(--font-mono);margin-top:1px}
 .st-grid{--n:2}
@@ -1753,9 +1798,18 @@ th.r,td.r{text-align:right}
 .cs-cell{flex-direction:column;align-items:flex-start;gap:2px}
 .cs-score{font-family:var(--font-mono);font-size:var(--fs-h3);font-weight:600;color:var(--text);line-height:1.1}
 .cs-of{font-size:var(--fs-xs);font-weight:400;color:var(--text-3);margin-left:2px}
-.cs-counts{font-size:var(--fs-xs);color:var(--text-2)}
-.cs-few{font-size:var(--fs-sm);color:var(--text-2)}
-.cs-none{font-size:var(--fs-xs);color:var(--text-3);font-style:italic}
+/* Counts at body-small size. A linked count reads as a link (text colour, visible underline);
+   a zero and "both", which link nowhere, stay in the quieter --text-3. */
+.cs-counts{font-size:var(--fs-sm);color:var(--text-3)}
+.cs-counts .ev-open{color:var(--text);text-decoration-color:color-mix(in srgb,var(--text) 40%,transparent)}
+.cs-counts .ev-open:hover{text-decoration-color:var(--text)}
+.cs-sided{font-size:var(--fs-xs);color:var(--text-2)}
+/* Three states, three forms (rules 4 and 6): a score is a figure; "too few" is a filled, outlined
+   label that still opens its reports; "no reports" is an empty dashed outline. None of them a number. */
+.cs-few{display:inline-block;font-size:var(--fs-sm);font-weight:500;color:var(--text);padding:3px 10px;
+  border:1px solid var(--border-strong);border-radius:var(--r-sm);background:var(--bg-elev)}
+.cs-none{display:inline-block;font-size:var(--fs-sm);color:var(--text-2);padding:3px 10px;
+  border:1px dashed var(--border-strong);border-radius:var(--r-sm)}
 @media (max-width:800px){
   .h2h{grid-template-columns:1fr}
   .h2h-vs + .h2h-card{border-left:0;border-top:1px solid var(--border-soft)}
@@ -1777,6 +1831,9 @@ th.r,td.r{text-align:right}
   background:var(--border-soft);border:1px solid var(--border-soft);border-radius:var(--r-sm);overflow:hidden}
 .adm-plan-cell{display:flex;flex-direction:column;gap:6px;padding:12px 14px;background:var(--bg-elev)}
 .adm-plan-v{font-size:var(--fs-sm);color:var(--text-2)}
+/* Admin -> AI in industries (2026-11-25): requests used / cap, one platform each. */
+.iai-adm-req{display:inline-block;margin-right:12px;white-space:nowrap}
+.adm-plan-grid.iai-adm-four{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:640px){.adm-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* ================================================================ blog showcase
@@ -1872,29 +1929,33 @@ a.q-src:hover{color:var(--info);text-decoration:underline;text-underline-offset:
 .t-speech{--ty:var(--ty-speech)}.t-audio{--ty:var(--ty-audio)}
 .t-transcription{--ty:var(--ty-transcription)}.t-decisions{--ty:var(--ty-decisions)}
 
-.nav-mega .nav-menu-pop{left:50%;transform:translateX(-50%);min-width:0;width:min(640px, 92vw)}
-.nav-mega-in{display:grid;grid-template-columns:220px 1fr;gap:6px;padding:12px}
-.nav-mega-col{display:flex;flex-direction:column;gap:2px}
+/* THE MODELS MENU, COMPACT (2026-12-01): lead row, two columns of one-line
+   page links, a tool strip. Was a 900px, three-column panel with type tiles. */
+.nav-mega .nav-menu-pop{left:50%;transform:translateX(-50%);min-width:0;width:min(500px, 92vw)}
+.nav-mega-in{display:flex;flex-direction:column;gap:4px;padding:8px}
+.nav-mega-lead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;
+  border-radius:10px;color:var(--text);font-size:var(--fs-sm);font-weight:600;background:var(--surface)}
+.nav-mega-lead span:first-child{display:flex;flex-direction:column;gap:2px}
+.nav-mega-lead small{color:var(--text-3);font-size:var(--fs-xs);font-weight:400}
+.nav-mega-arrow{color:var(--text-3)}
+.nav-mega-lead:hover,.nav-mega-lead:focus-visible{background:var(--surface-2)}
+.nav-mega-lead:hover .nav-mega-arrow{color:var(--text)}
+.nav-mega-lead.on{background:var(--surface-2)}
+.nav-mega-pages{display:grid;grid-template-columns:1fr 1fr;gap:0 4px;padding:2px 0}
+.nav-mega-link{padding:8px 12px;border-radius:8px;color:var(--text-2);font-size:var(--fs-sm);white-space:nowrap}
+.nav-mega-link:hover,.nav-mega-link:focus-visible{background:var(--surface);color:var(--text)}
+.nav-mega-link.on{background:var(--surface-2);color:var(--text)}
+.nav-mega-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 4px 2px;
+  border-top:1px solid var(--border-soft)}
 .nav-mega-h{font:600 var(--fs-label) var(--font-mono);letter-spacing:.14em;text-transform:uppercase;
-  color:var(--text-3);padding:6px 10px 8px}
-.nav-mega-link{display:flex;flex-direction:column;gap:2px;padding:9px 10px;border-radius:10px;
-  color:var(--text);font-size:var(--fs-sm);border-left:2px solid transparent}
-.nav-mega-link small{color:var(--text-3);font-size:var(--fs-xs)}
-.nav-mega-link:hover,.nav-mega-link:focus-visible{background:var(--surface);border-left-color:var(--text-2)}
-.nav-mega-link.on{background:var(--surface-2);border-left-color:var(--text)}
-.nav-mega-types{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding-left:12px;border-left:1px solid var(--border-soft)}
-.nav-mega-types .nav-mega-h{grid-column:1 / -1}
-.nav-mega-tile{display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:10px;
-  background:var(--surface);border:1px solid var(--border-soft);color:var(--text);font-size:var(--fs-sm)}
-.nav-mega-tile i{flex:none;width:10px;height:10px;margin-top:4px;border-radius:50%;
-  background:var(--ty);box-shadow:0 0 0 3px var(--bg-elev),0 0 0 4px var(--ty)}
-.nav-mega-tile span{display:flex;flex-direction:column;gap:2px}
-.nav-mega-tile small{color:var(--text-3);font-size:var(--fs-xs)}
-.nav-mega-tile:hover,.nav-mega-tile:focus-visible{border-color:var(--ty);background:var(--surface-2)}
-.nav-mega-tile.on{border-color:var(--ty)}
-@media (max-width: 720px){
-  .nav-mega-in{grid-template-columns:1fr}
-  .nav-mega-types{padding-left:0;border-left:0}
+  color:var(--text-3);padding:0 6px 0 4px}
+.nav-mega-tool{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border-radius:999px;
+  border:1px solid var(--border-soft);color:var(--text-2);font-size:var(--fs-xs);white-space:nowrap}
+.nav-mega-tool svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nav-mega-tool:hover,.nav-mega-tool:focus-visible{color:var(--text);border-color:var(--text-3);background:var(--surface)}
+.nav-mega-tool.on{color:var(--text);border-color:var(--text);background:var(--surface-2)}
+@media (max-width: 480px){
+  .nav-mega-pages{grid-template-columns:1fr}
 }
 
 /* ── LANDING: three examples from Reports in the "LLM leaderboard
@@ -2169,3 +2230,29 @@ a.q-src:hover{color:var(--info);text-decoration:underline;text-underline-offset:
 .ev-open:hover{text-decoration-color:var(--text)}
 .ev-chiplink{text-decoration:none;border-radius:6px}
 .ev-chiplink:hover .badge{border-color:currentColor}
+
+/* THE AI ASSISTANTS PAGE (2026-11-12, PROPOSED; routes/Assistants.jsx). Counts
+   only, laid out with existing tokens. */
+.as-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--s2)}
+.as-card{display:flex;flex-direction:column;gap:var(--s1);color:inherit;text-decoration:none}
+.as-card-head{display:flex;justify-content:space-between;gap:var(--s1);align-items:baseline}
+.as-tags{display:flex;flex-wrap:wrap;gap:6px}
+.as-counts,.as-jobs,.as-empty{margin:0;font-size:var(--fs-sm)}
+.as-caption{caption-side:top;text-align:left;padding:10px 16px;font-size:var(--fs-xs)}
+.as-compare th,.as-compare td{vertical-align:top}
+.as-silent{margin:0;font-size:var(--fs-sm)}
+.as-quote{margin:0;padding-left:var(--s2);border-left:2px solid var(--border)}
+.as-omitted{margin:0;font-size:var(--fs-xs)}
+.as-support{margin-top:var(--s1)}
+
+/* TOP-RIGHT LINKS ON A SIGNED-IN PAGE (2026-11-25, components/PageLinks.jsx):
+   the page's title on the left, its public page and Admin section on the right. */
+.page-head-row{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--s3);flex-wrap:wrap}
+.page-links{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
+.page-link{font-size:var(--fs-xs)}
+.page-links-bar{display:flex;justify-content:flex-end;padding-top:var(--s3)}
+
+/* Admin: the kept-copy note and its Refresh button (2026-11-25, judge/admin_cache.py). */
+.adm-kept{display:flex;justify-content:space-between;align-items:center;gap:var(--s2);flex-wrap:wrap;
+  margin-bottom:var(--s2);font-size:var(--fs-xs)}
+.adm-kept-btn{font-size:var(--fs-xs)}

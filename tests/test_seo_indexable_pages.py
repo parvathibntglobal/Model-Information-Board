@@ -8,8 +8,9 @@ What is pinned:
      public evidence was one person. 816 section pages counted as 966.
   2. a page needs `min_voices` DISTINCT voices: one person twice is one voice;
   3. section pages and model pages appear at the PUBLIC paths the frontend
-     writes as their canonical (web/src/seo/pages.js) - /reviews/... and
-     /ai-models/... - never at the signed-in /board or /models (2026-10-20);
+     writes as their canonical (web/src/seo/pages.js) - /best-ai-model/<job>
+     and /ai-models/... - never at the signed-in /board or /models
+     (2026-10-20), and never at /reviews/..., removed 2026-12-01;
   4. structural pages are always listed, never-pages never are, and only
      approved blog posts count;
   5. a missing threshold raises instead of defaulting (rule 12).
@@ -35,7 +36,9 @@ def _fresh(monkeypatch):
     publication.withheld_sources.cache_clear()
 
 
-#: (document id, source, author, section slug)
+#: (document id, source, author, job slug). JOBS since 2026-12-01: a job's
+#: section page is the picker on it (/best-ai-model/<slug>); a capability has
+#: no page of its own since /reviews was removed, so it cannot show a path.
 DOCS = [
     # tool-use: two public voices -> indexable
     ("d1", "devto", "a1", "tool-use"),
@@ -56,7 +59,7 @@ _DOC = ("INSERT INTO document (id, source, external_id, url, text_ref, content_h
         "status, author_id) VALUES (%s, %s, %s, %s, %s, %s, 'kept', %s)")
 _ENTRY = ("INSERT INTO board_entry (id, section, slug, name, definition, model_version_id, "
           "document_id, quote, quote_verified, polarity, proposer_model, pipeline_version) "
-          "VALUES (%s, 'capability', %s, %s, 'Def.', 'mv_t', %s, %s, true, 'positive', "
+          "VALUES (%s, 'best_for', %s, %s, 'Def.', 'mv_t', %s, %s, true, 'positive', "
           "'m', 'v1')")
 _POST = "INSERT INTO blog_post (slug, state, doc, stored_at) VALUES (%s, %s, %s, now())"
 
@@ -94,36 +97,40 @@ class TestCountedOnThePublicView:
         monkeypatch.setenv("PUBLICATION_VIEW", "internal")
         paths = _paths(conn)
         # three voices internally, one publicly: NOT indexable
-        assert "/reviews/capabilities/long-context" not in paths
+        assert "/best-ai-model/long-context" not in paths
 
     def test_the_public_server_agrees(self, conn):
-        assert "/reviews/capabilities/long-context" not in _paths(conn)
+        assert "/best-ai-model/long-context" not in _paths(conn)
 
 
 class TestTheThreshold:
     def test_two_public_voices_is_indexable(self, conn):
         paths = _paths(conn)
-        assert paths["/reviews/capabilities/tool-use"]["voices"] == 2
+        assert paths["/best-ai-model/tool-use"]["voices"] == 2
 
     def test_no_drill_down_is_listed(self, conn):
         """One model inside one section has no public page; it is tallied, not listed."""
         paths = _paths(conn)
-        assert not any(p.count("/") > 3 and p.startswith("/reviews/capabilities/") for p in paths)
+        assert not any(p.count("/") > 2 and p.startswith("/best-ai-model/") for p in paths)
         assert seo.indexable_pages(conn)["tallies"]["model_in_section"]["indexable"] == 1
 
     def test_an_indexable_section_page_carries_its_lastmod(self, conn):
         """Every indexable section path carries when its newest public entry was
         added, for the sitemap's <lastmod>."""
-        assert _paths(conn)["/reviews/capabilities/tool-use"].get("lastmod")
+        assert _paths(conn)["/best-ai-model/tool-use"].get("lastmod")
 
     def test_one_person_twice_is_one_voice(self, conn):
-        assert "/reviews/capabilities/code-review" not in _paths(conn)
+        assert "/best-ai-model/code-review" not in _paths(conn)
 
-    def test_the_model_has_its_two_public_pages(self, conn):
+    def test_the_model_has_its_public_page(self, conn):
         # Public voices across the whole model: a1, a2, a3, a6 = 4.
         paths = _paths(conn)
         assert paths["/ai-models/acme/model-t"]["voices"] == 4
-        assert paths["/reviews/models/acme/model-t"]["voices"] == 4
+
+    def test_no_reviews_page_is_listed(self, conn):
+        """AI model reviews (/reviews) was removed 2026-12-01 and every address
+        under it forwards; a page that forwards is never listed."""
+        assert not any(p.startswith(("/reviews", "/reports")) for p in _paths(conn))
 
     def test_no_signed_in_page_is_listed(self, conn):
         """/board and /models are behind the sign-in since 2026-10-15."""
@@ -138,9 +145,10 @@ class TestTheThreshold:
 class TestTheLists:
     def test_structural_pages_always_and_never_pages_never(self, conn):
         paths = _paths(conn)
-        assert {"/", "/blogs", "/tools", "/ai-models", "/ai-models/latest", "/compare", "/reviews",
-                "/reviews/jobs", "/token-counter", "/best-ai-model",
-                "/ai-model-pricing"} <= set(paths)
+        # /tools left 2026-11-30: it forwards to the Models hub's tools section;
+        # the /reviews pages left 2026-12-01 the same way.
+        assert {"/", "/blogs", "/ai-models", "/ai-models/latest", "/compare",
+                "/token-counter", "/best-ai-model", "/ai-model-pricing"} <= set(paths)
         assert not {"/login", "/admin", "/board", "/models", "/seo-keywords"} & set(paths)
 
     def test_the_contract_lists_match_the_sitemap_lists(self):
@@ -277,20 +285,28 @@ def test_the_type_threshold_is_required(monkeypatch):
         seo.rules()
 
 
-def test_a_job_page_brings_its_picker_page_and_a_capability_does_not(conn, monkeypatch):
-    """A job section that is worth indexing is also listed as the picker on that
-    job (/best-ai-model/<slug>): the same evidence, asked as "which model". A
-    capability or metric has no picker page."""
+def test_a_job_or_capability_page_is_its_picker_page_and_a_metric_has_none(conn, monkeypatch):
+    """A job or capability section worth indexing is listed as the picker on it
+    (/best-ai-model/<slug>, /best-ai-model/capability/<slug>): the same evidence,
+    asked as "which model". A metric has no picker page, and since /reviews left
+    (2026-12-01; settled on #702's review) no page at all - it is tallied only."""
     from judge.store import board_entries
 
     sections = {"best_for": [{"slug": "coding-agent", "voices": 5, "models": []},
                              {"slug": "thin-job", "voices": 1, "models": []}],
-                "capability": [{"slug": "tool-use", "voices": 5, "models": []}]}
+                "capability": [{"slug": "tool-use", "voices": 5, "models": []},
+                               {"slug": "thin-cap", "voices": 1, "models": []}],
+                "metric": [{"slug": "latency", "voices": 5, "models": []}]}
     monkeypatch.setattr(board_entries, "board_sections", lambda c, hide_source=None: sections)
     paths = {p["path"] for p in seo.indexable_pages(conn)["paths"]}
-    assert {"/reviews/jobs/coding-agent", "/best-ai-model/coding-agent"} <= paths
-    assert "/best-ai-model/thin-job" not in paths and "/reviews/jobs/thin-job" not in paths
+    assert {"/best-ai-model/coding-agent", "/best-ai-model/capability/tool-use"} <= paths
+    assert "/best-ai-model/thin-job" not in paths
+    assert "/best-ai-model/capability/thin-cap" not in paths
     assert "/best-ai-model/tool-use" not in paths
+    # The glossary has its own /glossary/latency; no SECTION page names it.
+    assert not any(p.endswith("/latency") and not p.startswith("/glossary/") for p in paths)
+    assert not any(p.startswith("/reviews") for p in paths)
+    assert seo.indexable_pages(conn)["tallies"]["section"] == {"pages": 5, "indexable": 3}
 
 
 def test_an_indexable_model_brings_its_alternatives_page(conn):
@@ -303,12 +319,14 @@ def test_an_indexable_model_brings_its_alternatives_page(conn):
 
 def test_a_model_the_catalogue_does_not_list_has_no_ai_models_page(conn):
     """/ai-models/<id> is the catalogue's page, a 404 for anything it does not
-    list; such a model with reports keeps its reviews page and alternatives."""
+    list; such a model with reports keeps its alternatives in the picker (its
+    /reviews page went with /reviews, 2026-12-01)."""
     conn.execute("DELETE FROM model_catalog")
     conn.commit()
     paths = {p["path"] for p in seo.indexable_pages(conn)["paths"]}
     assert "/ai-models/acme/model-t" not in paths
-    assert {"/reviews/models/acme/model-t", "/alternatives/model-t"} <= paths
+    assert "/alternatives/model-t" in paths
+    assert not any(p.startswith("/reviews") for p in paths)
 
 
 def test_a_model_reported_only_on_metrics_has_no_alternatives_page(conn, monkeypatch):

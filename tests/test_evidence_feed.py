@@ -462,6 +462,45 @@ class TestParaphrases:
         assert texts["d1"] == "Reports an agent loop where tool use never failed."
         assert texts["d3"] is None  # not asked: listed, without text (rule 4)
 
+    def test_reports_are_counted_per_provider(self, conn):
+        """#671: who served each call, with what was sent and what passed, so a
+        provider that returns nothing shows beside one that works. The stand-in
+        sets the provider the way `llm.call_tool` does from OpenRouter's response."""
+        from judge.feed import llm
+
+        units = [u for u in paraphrase.pending(conn, "p1")[0] if u["document_id"] in ("d1", "d2")]
+        served = iter(["DeepInfra", "Wafer"])
+        inner = FakeModel(
+            {"paraphrases": []},  # the first provider returns nothing for either
+            {"paraphrases": [
+                {"id": "R1", "text": "Reports an agent loop where tool use never failed."},
+                {"id": "R2", "text": "Describes broken JSON arguments on version 4.1."},
+            ]},
+        )
+
+        def model(**kw):
+            llm._last["provider"] = next(served)
+            return inner(**kw)
+
+        report = paraphrase.run(conn, units, P_SETTINGS, call=model)
+        assert report["stored"] == 2
+        assert report["by_provider"] == {
+            "DeepInfra": {"calls": 1, "asked": 2, "passed": 0, "failed_calls": 0},
+            "Wafer": {"calls": 1, "asked": 2, "passed": 2, "failed_calls": 0},
+        }
+
+    def test_a_stand_in_that_names_no_provider_is_not_reported(self, conn):
+        """`run` forgets the provider before each call, so a call that does not go
+        through `call_tool` never inherits the previous one's (rule 6)."""
+        from judge.feed import llm
+
+        llm._last["provider"] = "Wafer"
+        units = [u for u in paraphrase.pending(conn, "p1")[0] if u["document_id"] == "d1"]
+        ok = {"paraphrases": [
+            {"id": "R1", "text": "Reports an agent loop where tool use never failed."}]}
+        report = paraphrase.run(conn, units, P_SETTINGS, call=FakeModel(ok))
+        assert list(report["by_provider"]) == ["not reported"]
+
     def test_refused_twice_is_counted_and_the_report_stays(self, conn):
         units = [u for u in paraphrase.pending(conn, "p1")[0] if u["document_id"] == "d2"]
         bad = {"paraphrases": [{"id": "R1", "text": "Broken JSON in 40% of calls."}]}
@@ -869,17 +908,20 @@ def test_the_public_payloads_carry_only_fields_with_a_reader(conn):
     Read by web/src/routes/Evidence.jsx and web/src/evidence/parts.jsx:
       item: id (list key), posted_at (Posted), polarity (PolarityChip), tags
       (section+slug as key, name shown), paraphrase, source (SourceLine).
-      feed: model.label/.canonical, filter.name, counts.*, paraphrased,
-      matching, page.pages, items.
+      feed: model.label/.canonical, filter.name, counts.*, paraphrased
+      (models/EvidencePreview.jsx), written.only/.rest (2026-12-01, the
+      written-up-first list in routes/Evidence.jsx), matching, page.pages, items.
       summary: paragraphs, cited, reports_used, reports_available,
       newest_report_at, reviewed_at, state, revised (2026-10-27: "last revised
       from newer reports"); reports_since.
-    DECLARED UNCONSUMED: model.key, filter.section/.slug/.category/.polarity,
-    page.page/.per_page - the request echoed back, so a response names what it
-    answers; no page reads them, none is costly, and none is a figure."""
+    DECLARED UNCONSUMED: model.key, filter.section/.slug/.category/.polarity/
+    .written, page.page/.per_page - the request echoed back, so a response
+    names what it answers; no page reads them, none is costly, and none is a
+    figure."""
     _paraphrase_all(conn)
     feed = _feed(conn)
-    assert set(feed) == {"model", "filter", "counts", "paraphrased", "matching", "page", "items"}
+    assert set(feed) == {"model", "filter", "counts", "paraphrased", "written", "matching", "page",
+                         "items"}
     assert set(feed["items"][0]) == {"id", "posted_at", "polarity", "tags", "paraphrase", "source"}
     assert all(set(t) == {"section", "slug", "name"} for i in feed["items"] for t in i["tags"])
     page = {"paragraphs": [{"text": "Tool selection is described as strong.", "cites": ["R1"]}]}
@@ -1063,6 +1105,157 @@ def test_a_held_source_is_withheld_even_where_the_feed_may_draw_on_it(conn, monk
     cited = summary.current(conn, "acme/text-a")["summary"]["cited"]["d2"]
     assert cited["paraphrase"] is None and cited["source"] == {"kind": "withheld"}
     assert publication.feed_hides("reddit") and not publication.feed_hides("devto")
+
+
+# ── the cross-model stream (/feed/recent, 2026-11-30) ─────────────────────────
+
+
+def _recent(conn, **kw):
+    return items.recent(conn, per_page=30, prompt_version="p1", **kw)
+
+
+class TestTheNewestAcrossModels:
+    """The Evidence page's stream: the same reports as one model's feed, by the
+    same rules, newest first - and the undated ones counted, not dropped."""
+
+    def test_the_same_reports_as_the_models_own_feed_newest_first(self, conn):
+        out = _recent(conn)
+        # d5 is declined; d4 has no date, so it is counted but not streamed.
+        assert [i["id"] for i in out["items"]] == ["d1", "d2", "d3", "d6"]
+        assert {i["model"]["canonical"] for i in out["items"]} == {"acme/text-a"}
+        assert out["dated"] == 4 and out["undated"] == 1 and out["models"] == 1
+        # Tags included, in order: both read model_entries, which orders its
+        # rows, so a tag filed under two spellings keeps the same one in both.
+        own = {i["id"]: i for i in _feed(conn)["items"]}
+        for i in out["items"]:
+            assert {k: v for k, v in i.items() if k != "model"} == own[i["id"]]
+
+    def test_no_quote_and_no_reddit_link(self, conn):
+        text = str(_recent(conn))
+        for quote in QUOTES.values():
+            assert quote.strip() not in text
+        for leak in LEAKS:
+            assert leak not in text
+
+    def test_an_unseated_model_is_not_in_the_stream(self, conn, monkeypatch):
+        monkeypatch.setattr(items, "_seated_names", lambda conn: [])
+        out = _recent(conn)
+        assert out["items"] == [] and out["dated"] == 0 and out["undated"] == 0
+
+    def test_a_source_left_out_of_totals_is_left_out_here(self, conn, monkeypatch):
+        monkeypatch.setattr(publication, "hidden_from_counts", lambda: ("reddit",))
+        assert [i["id"] for i in _recent(conn)["items"]] == ["d1", "d3", "d6"]
+
+    def test_pages(self, conn):
+        first = items.recent(conn, per_page=2, prompt_version="p1")
+        second = items.recent(conn, per_page=2, prompt_version="p1", page=2)
+        assert [i["id"] for i in first["items"]] == ["d1", "d2"]
+        assert [i["id"] for i in second["items"]] == ["d3", "d6"]
+        assert first["page"]["pages"] == 2
+        with pytest.raises(ValueError):
+            items.recent(conn, per_page=2, prompt_version="p1", page=0)
+
+
+def test_the_stream_is_a_public_read():
+    from judge.gate import PUBLIC_READ_PATHS
+
+    assert "/feed/recent" in PUBLIC_READ_PATHS
+
+
+class TestTheOverview:
+    """GET /feed/overview (judge/feed/items.py `overview`, 2026-12-01): one
+    model's feed at a glance. Every figure is a count over the feed's OWN
+    population, so each one opens exactly the reports it counts."""
+
+    def _o(self, conn):
+        return items.overview(conn, "acme/text-a", prompt_version="p1", weeks=26, topics=6)
+
+    def test_the_totals_are_the_feeds(self, conn):
+        o, feed = self._o(conn), _feed(conn)
+        assert o["reports"] == feed["counts"]["reports"] == 5
+        assert o["voices"] == feed["counts"]["voices"]
+        assert o["split"] == feed["counts"]["reports_by_polarity"]
+
+    def test_each_area_opens_the_reports_it_counts(self, conn):
+        for c in self._o(conn)["categories"]:
+            if not c["reports"]:
+                continue
+            out = _feed(conn, category=c["key"])
+            assert out["counts"]["reports"] == c["reports"], c["key"]
+            assert out["counts"]["reports_by_polarity"] == c["split"], c["key"]
+
+    def test_each_topic_opens_the_reports_it_counts(self, conn):
+        topics = [t for c in self._o(conn)["categories"] for t in c["topics"]]
+        assert topics
+        for t in topics:
+            out = _feed(conn, section=t["section"], slug=t["slug"])
+            assert out["counts"]["reports"] == t["reports"], t["slug"]
+
+    def test_platforms_weeks_and_the_undated_are_counted_not_dropped(self, conn):
+        o = self._o(conn)
+        assert sum(p["reports"] for p in o["platforms"]) == o["reports"]
+        assert len(o["weeks"]) == 26
+        # d4 has no date (rule 6): counted as undated, placed in no week.
+        assert o["undated"] == 1
+        assert o["earlier"] == 0
+        assert sum(w["reports"] for w in o["weeks"]) == o["reports"] - o["undated"]
+
+    def test_reports_before_the_weeks_shown_are_counted(self, conn):
+        """#704 review, point 2: with a window shorter than the reports' span,
+        the reports before it are `earlier`, so the bars, `earlier` and
+        `undated` add up to every report (rules 4 and 6). One week back from
+        the newest report (d1, Tue 2026-10-20) is the week of Mon 10-19: d1 and
+        d2 in it; d3 (Sun 10-18) and d6 (10-01) before it; d4 undated."""
+        o = items.overview(conn, "acme/text-a", prompt_version="p1", weeks=1, topics=6)
+        assert [w["reports"] for w in o["weeks"]] == [2]
+        assert o["earlier"] == 2 and o["undated"] == 1
+        assert sum(w["reports"] for w in o["weeks"]) + o["earlier"] + o["undated"] == o["reports"]
+
+    def test_paraphrased_counts_only_current_paraphrases(self, conn):
+        assert self._o(conn)["paraphrased"] == 0
+        _paraphrase_all(conn)
+        assert self._o(conn)["paraphrased"] == _feed(conn)["paraphrased"] == 5
+
+    def test_the_overview_carries_only_fields_with_a_reader(self, conn):
+        """Rule 9. Read by web/src/evidence/Overview.jsx: reports, voices, split
+        (Glance), paraphrased, categories[] key/name/reports/split/topics[]
+        section/slug/name/reports/split (CategoryMap, TopicRow), unfiled,
+        platforms[] source/name/reports/listed_without_text (SourceMix), weeks
+        (WeekBars), earlier, first_posted, last_posted, undated (Glance).
+        DECLARED UNCONSUMED: categories[].paraphrased - per area, for the
+        page's next step (a written-up share per card); model.key, as on /feed."""
+        o = self._o(conn)
+        assert set(o) == {"model", "reports", "voices", "split", "paraphrased", "categories",
+                          "unfiled", "platforms", "weeks", "earlier", "first_posted",
+                          "last_posted", "undated"}
+        assert set(o["categories"][0]) == {"key", "name", "reports", "split", "paraphrased",
+                                           "topics"}
+
+
+class TestWrittenUpFirst:
+    """`written=only|rest` (2026-12-01): the paraphrased reports, or the rest.
+    Neither hides anything - both counts come back on either list."""
+
+    def test_the_two_lists_are_the_whole_and_both_are_counted(self, conn):
+        _paraphrase_all(conn)
+        conn.execute("DELETE FROM feed_paraphrase WHERE document_id = 'd2'")
+        conn.commit()
+        only, rest = _feed(conn, written="only"), _feed(conn, written="rest")
+        assert {i["id"] for i in only["items"]} == {"d1", "d3", "d4", "d6"}
+        assert {i["id"] for i in rest["items"]} == {"d2"}
+        assert only["written"] == rest["written"] == {"only": 4, "rest": 1}
+        # The header's counts stay the whole population's on either list.
+        assert only["counts"] == rest["counts"] == _feed(conn)["counts"]
+
+    def test_a_polarity_narrows_both_counts(self, conn):
+        _paraphrase_all(conn)
+        out = _feed(conn, polarity="negative", written="only")
+        negative = out["counts"]["reports_by_polarity"]["negative"]
+        assert out["written"]["only"] + out["written"]["rest"] == negative
+
+    def test_an_unknown_value_is_refused(self, conn):
+        with pytest.raises(ValueError):
+            _feed(conn, written="some")
 
 
 def test_a_missing_held_list_refuses(monkeypatch):

@@ -152,6 +152,7 @@ from collect.adapters.documents import (
     WriteReport,
 )
 from collect.config import settings
+from collect.http import ANSWERED_STATUSES
 from collect.ids import stable_id
 from collect.limiter import HostLimiter
 from collect.rawstore import RAW, RawStore
@@ -347,6 +348,12 @@ class HnRun:
     #: fetch line can tell throttling from timeouts from refusals (#602), as
     #: the arXiv arm already does. `http_errors` stays the count.
     failures: list = field(default_factory=list)
+    #: Failed requests the provider ANSWERED about what was asked
+    #: (`collect.http.ANSWERED_STATUSES`): the account or query is wrong or gone,
+    #: the provider is up. Read by collect/industry_ai/harvest.py
+    #: `provider_failed` (#688 review), so a run of gone accounts does not stop
+    #: the watch list.
+    answered_errors: int = 0
 
     discovery_refs: list[str] = field(default_factory=list)
     comments: list[HnComment] = field(default_factory=list)
@@ -444,6 +451,8 @@ class HackerNewsHarvester:
         if response.status_code != 200:
             run.http_errors += 1
             run.failures.append(f"HTTP {response.status_code}")
+            if response.status_code in ANSWERED_STATUSES:
+                run.answered_errors += 1
             log.warning("hackernews: HTTP %s on %s %r", response.status_code, path, params)
             return None
         return response
@@ -502,7 +511,7 @@ class HackerNewsHarvester:
         return run
 
     def search_stories(self, query: str, *, since_ts: int, per_page: int = 20,
-                       run: HnRun | None = None) -> list[dict[str, Any]]:
+                       run: HnRun | None = None, tags: str = "story") -> list[dict[str, Any]]:
         """The newest STORIES matching `query` since `since_ts` (unix seconds).
 
         FOR THE BLOG'S TOPIC HARVEST (2026-10-18), not the model fetch. The
@@ -511,9 +520,14 @@ class HackerNewsHarvester:
         submission itself - what the field is linking to and discussing - so
         this asks for `tags=story`, newest first, one page. The page is stored
         before anything reads it, like every other call here.
+
+        `tags` is Algolia's own filter, `story` unless given: the Industry AI
+        observer reads a list (`show_hn`, `ask_hn`, `front_page`) or a watched
+        author (`(story,comment),author_<name>`) with an empty `query`
+        (2026-11-20; author tags checked that day: simonw 16,374 items).
         """
         run = run if run is not None else HnRun(query=query, started_at=self._clock())
-        params = {"query": query, "tags": "story", "hitsPerPage": per_page,
+        params = {"query": query, "tags": tags, "hitsPerPage": per_page,
                   "numericFilters": f"created_at_i>{int(since_ts)}"}
         response = self._get(SEARCH_BY_DATE_PATH, params, run)
         run.search_calls += 1

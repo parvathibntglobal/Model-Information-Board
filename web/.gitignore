@@ -25,3 +25,8 @@ dist-ssr
 
 # vite single-file build output
 dist-single
+
+# The paper fonts (Cabinet Grotesk, Switzer) are fetched at build by
+# fetch-fonts.js and never committed: their licence (ITF FFL v2.0, section 02)
+# forbids making the files available through a public repository.
+/src/assets/fonts/paper/

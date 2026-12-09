@@ -16,9 +16,11 @@ ratified into `contract/sources.yaml`.)
 from __future__ import annotations
 
 from datetime import date
+from pathlib import Path
 
 import psycopg
 import pytest
+import yaml
 
 from collect.adapters.basis import PUBLIC_DERIVED_PUBLICATION
 from collect.registry.assertions import TermsNotReviewedError, assert_terms_reviewed
@@ -30,6 +32,7 @@ from collect.registry.sources import (
 from tests.conftest import assert_disposable, assert_safe_target
 
 REVIEWED_ON = date(2026, 8, 14)
+SOURCES = Path(__file__).resolve().parents[1] / "contract" / "sources.yaml"
 
 
 @pytest.fixture
@@ -73,16 +76,17 @@ def test_every_source_row_lands(conn):
     # until ten newsletters were seated on 2026-10-26, 36 until the Google AI forum,
     # 37 until Bluesky, 38 until three *.substack.com feeds left 2026-10-30,
     # 35 until 18 Substack feeds were seated 2026-11-05, 16 manual (#599, #601),
-    # 53 until three Medium publications were seated later that day (#603).
-    assert (report.inserted, report.updated, report.unchanged) == (56, 0, 0)
+    # 53 until three Medium publications were seated later that day (#603),
+    # 56 until Instagram was added 2026-11-25.
+    assert (report.inserted, report.updated, report.unchanged) == (57, 0, 0)
 
     rows = _rows(conn)
-    assert len(rows) == 56
+    assert len(rows) == 57
     # THE SET, which the docstring says is the assertion that matters. A count
     # passes on a file that lost `reddit` and gained two others; this does not.
     assert {r["platform"] for r in rows.values()} == {
         "github", "blog", "reddit", "arxiv", "x",
-        "devto", "hackernews", "huggingface", "forum", "bluesky",
+        "devto", "hackernews", "huggingface", "forum", "bluesky", "instagram",
     }
     # 10 until the 2026-09-21 class A re-review, 19 until the 2026-10-26
     # newsletters; 29 = 28 feeds + umbrella; 26 until 18 Substack feeds were
@@ -101,7 +105,7 @@ def test_a_second_load_changes_nothing(conn):
     conn.commit()
 
     again = load_source_rows(conn)
-    assert (again.inserted, again.updated, again.unchanged) == (0, 0, 56)
+    assert (again.inserted, again.updated, again.unchanged) == (0, 0, 57)
     assert again.changed_columns == {}
 
 
@@ -114,8 +118,9 @@ def test_a_changed_ruling_shows_up_as_one_updated_row(conn):
     conn.commit()
 
     report = load_source_rows(conn)
-    # One updated, the other 55 unchanged (52 until three Medium feeds, #603).
-    assert (report.inserted, report.updated, report.unchanged) == (0, 1, 55)
+    # One updated, the other 56 unchanged (52 until three Medium feeds, #603;
+    # 55 until Instagram, 2026-11-25).
+    assert (report.inserted, report.updated, report.unchanged) == (0, 1, 56)
     assert report.changed_columns == {"blog:hamel.dev": ["tos_notes"]}
 
 
@@ -126,10 +131,13 @@ def test_the_evidence_blob_round_trips(conn):
     staleness check reads.
     """
     load_source_rows(conn)
-    row = _rows(conn)["blog:engineering.grab.com"]
+    # Was grab's row, until its 2026-11-13 re-measurement found a robots.txt.
+    # thorstenball.com is the other live 404 (test_source_terms.py says so too).
+    row = _rows(conn)["blog:thorstenball.com"]
 
-    assert row["terms_checked_on"] == REVIEWED_ON
-    assert row["terms_evidence"]["checked_on"] == "2026-08-14"
+    # Re-measured 2026-12-07 (was 2026-09-21); still no robots.txt.
+    assert row["terms_checked_on"] == date(2026, 12, 7)
+    assert row["terms_evidence"]["checked_on"] == "2026-12-07"
     assert row["terms_evidence"]["robots_status"] == "no-rules"
     assert row["terms_evidence"]["robots_http"] == 404
 
@@ -226,7 +234,14 @@ def test_every_platform_row_is_stored_with_its_ruling(conn):
 
     row = _rows(conn)["reddit"]
     assert row["terms_ruling"] == "reddit-via-rapidapi"
-    assert row["terms_checked_on"] == date(2026, 8, 18)
+    # The stored date is the contract's, round-tripped as a date. Read from
+    # the contract rather than pinned: this was pinned to 2026-08-18, the
+    # same stale date the contract carried until the 2026-11-13 re-check, so
+    # re-dating the evidence (which the gate demands every 90 days) broke it.
+    contract = yaml.safe_load(SOURCES.read_text(encoding="utf-8"))
+    reddit = next(s for s in contract["sources"] if s["id"] == "reddit")
+    assert isinstance(row["terms_checked_on"], date)
+    assert row["terms_checked_on"] == reddit["terms_evidence"]["checked_on"]
 
 
 def test_an_unruled_row_is_stored_with_nulls_and_reported(conn):

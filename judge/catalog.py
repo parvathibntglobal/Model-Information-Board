@@ -2,9 +2,10 @@
 
 Read from `model_catalog` (collect/registry/catalog.py), never from the evidence
 pipeline. What this adds is the link back to the evidence: each model says
-whether it is in our registry and whether engineers' reports on it can be read
-on the Models detail page (`/reviews/models/<id>`) - over the PUBLIC view,
-because that is the page the link opens (judge/reports.py).
+whether it is in our registry and how many engineers' reports on it can be read
+- over the PUBLIC view, the one judge/reports.py counts for its own page
+(`/ai-models/<id>`, which lists them since `/reviews/models/<id>` was removed,
+2026-12-01).
 
 WHAT IS LEFT OUT, AND SAID
   - `~` ids are OpenRouter's "latest" aliases (`~openai/gpt-sol-latest`), each a
@@ -496,8 +497,9 @@ def catalog_view(conn) -> dict[str, Any]:
         "listed": len(models),
         "aliases_left_out": aliases,
         "undated": len(models) - len(dated),
-        "polled_at": max(
-            r[0] for r in conn.execute("SELECT max(last_seen_at) FROM model_catalog")
-        ).isoformat(),
+        # None, not a crash, when no row records it (2026-12-07): `max()` of an
+        # empty table is NULL, and `.isoformat()` on it failed the whole page.
+        "polled_at": _iso(
+            conn.execute("SELECT max(last_seen_at) FROM model_catalog").fetchone()[0]),
         "source": "https://openrouter.ai/api/v1/models?output_modalities=all",
     }

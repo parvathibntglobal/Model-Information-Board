@@ -99,7 +99,12 @@ def auth_state() -> dict[str, object]:
 #: credential, so requiring one to reach it would be a closed loop. It is also
 #: the one unauthenticated route that can be brute-forced, which is why it is
 #: rate-limited separately.
-EXEMPT_PATHS = frozenset({"/health", "/auth/login"})
+#:
+#: `/api/internal-sitemap` (2026-12-01) checks a key of its own
+#: (INTERNAL_SITEMAP_KEY, judge/app.py `internal_sitemap`) and refuses without it,
+#: so the agent that reads it needs no API token. It lists page ADDRESSES and
+#: dates, public and signed-in, and no page content.
+EXEMPT_PATHS = frozenset({"/health", "/auth/login", "/api/internal-sitemap"})
 
 #: THE PUBLIC READS (2026-10-15, Parvathi): what the published pages - home,
 #: Models, the tools, Compare, Blogs, FAQ, the glossary - read, reachable WITHOUT a token so
@@ -130,8 +135,11 @@ PUBLIC_READ_PATHS = frozenset({
     # embed for Reddit and X, a link otherwise - and never a quote, under
     # contract/publication.yaml `evidence_feed`. Drafts (/feed/summaries)
     # still need a token. /feed/models (2026-10-23) is the seated ids the
-    # pages link into the feed for - model ids only.
-    "/feed", "/feed/summary", "/feed/models",
+    # pages link into the feed for - model ids only. /feed/recent
+    # (2026-11-30) is the same items across every seated model, newest first.
+    # /feed/overview (2026-12-01) is one model's counts per category, topic,
+    # platform and week, over the same reports - counts and names only.
+    "/feed", "/feed/summary", "/feed/models", "/feed/recent", "/feed/overview",
     # 2026-10-23: the local VRAM tool (judge/local_models.py) - file sizes and
     # header fields measured from Hugging Face, prices from our own registry,
     # and contract constants. No quote or text from any source.
@@ -168,10 +176,71 @@ PUBLIC_READ_PATHS = frozenset({
     # from sources a public page may show, as judge/verdict.py documents.
     "/verdict",
     "/verdict/week",
+    # 2026-11-12 (PROPOSED, anooj, feat/ai-assistants-page): the AI assistants
+    # page (judge/assistants.py) - COUNTS of people and reports from every
+    # source, per assistant and per comparison row; no quote, link, handle or
+    # platform name on this list endpoint. The detail (/assistants/<id>, in
+    # PUBLIC_READ_PREFIXES) adds the reports under the publication rules.
+    "/assistants",
+    # 2026-11-24 (Parvathi): the News page (judge/news.py news_view), public from
+    # now on - it has nothing to edit. Each story's title, the feed's own brief
+    # and picture link, its source and a link out; each source's last read. For
+    # an anonymous caller the last read's error text is removed
+    # (judge/app.py: news_page). /news/<id> is in PUBLIC_READ_PREFIXES.
+    "/news",
+    # 2026-11-29 (PROPOSED, anooj, feat/data-representation): the public News
+    # page's stories (judge/news_stories.py) - headlines grouped by event, counts
+    # of sources by kind, board report COUNTS for the models named, and a COUNT
+    # of matched AI Watch / AI in Industries posts. No post on this list.
+    # /news-stories/<key> (PUBLIC_READ_PREFIXES) adds the posts under the
+    # assistants page's rule: Reddit / X as embed ids, others title + link.
+    "/news-stories",
+    # 2026-11-30 (PROPOSED, anooj, feat/data-representation): the Models hub.
+    # /ai-benchmarks/axes rearranges /ai-benchmarks' own public values across
+    # models (each as printed, with source, link and date); /models-hub/jobs
+    # cuts the Reports page's counts (no quote, no platform name).
+    "/ai-benchmarks/axes", "/models-hub/jobs",
+    # 2026-11-30 (PROPOSED): the approved News edition (judge/news_edition.py
+    # latest_approved) - only items a person approved and did not strike, in
+    # their public forms: checked paragraphs, order, merges, posts as embed ids
+    # or links, pairs of opposite views. Drafts (/admin/news-edition) need a token.
+    "/news-edition",
+    # 2026-11-30 (PROPOSED): Our reports (judge/news_reports.py published) -
+    # approved reports only: checked paragraphs with their sources, quotes from
+    # a publisher's brief or our own blog, posts as embed ids or links. Drafts
+    # and refusals (/admin/news-reports) need a token.
+    "/news-reports",
+    # 2026-12-01 (PROPOSED, anooj, feat/community-trends): community trends
+    # (judge/community_trends.py list_view) - COUNTS of AI Watch posts naming each
+    # AI term or model, per day, every source counted, no platform split; no post,
+    # text, link or handle. /community-trends/<...> (PUBLIC_READ_PREFIXES) adds a
+    # term's shown posts under the assistants page's rule, and a model's line.
+    "/community-trends",
+    # 2026-12-01 (PROPOSED): Blogs -> AI in industries (judge/industry_blogs.py) -
+    # each industry's APPROVED stories only: reviewed text, a drawn cover, and X and
+    # Reddit posts as their platforms' embeds. Drafts (/admin/industry-blogs) need a token.
+    "/industry-blogs",
 })
 #: /glossary-terms/<slug> (2026-10-20): one glossary paragraph - reviewed copy
 #: from glossary.yaml, no quote, link or handle from any source.
-PUBLIC_READ_PREFIXES = ("/model-catalog/", "/glossary-terms/")
+#: /assistants/<canonical id> (2026-11-12, PROPOSED): one assistant's counts and
+#: the reports behind them under the publication rules - a verified quote only
+#: for a source the contract does not withhold, Reddit / X as embed ids, no text
+#: from any withheld source (judge/assistants.py `_treatment`).
+#: /news/<id> (2026-11-24, Parvathi): one story - what its source gave, the models
+#: it names with the site's own counts, related stories (judge/news.py story_view).
+#: /news-reports/<slug> (2026-11-30, PROPOSED): one approved report, as above.
+#: /news-report-pictures/<id> (2026-11-30, PROPOSED): a generated picture, served
+#: only once a report using it is approved; drafts' pictures are under /admin.
+#: /community-trends/term/<key> and /community-trends/model/<id> (2026-12-01,
+#: PROPOSED): one term's counts and up to `show.per_term` posts that passed the
+#: show rule - Reddit / X as embed ids, no Instagram or Bluesky, others title +
+#: link (judge/community_trends.py term_view) - and a model page's line, counts only.
+#: /industry-blogs/<industry>[/<slug>] (2026-12-01, PROPOSED): one industry's approved
+#: stories, or one approved story, as above.
+PUBLIC_READ_PREFIXES = ("/model-catalog/", "/glossary-terms/", "/assistants/", "/news/",
+                        "/news-stories/", "/news-reports/", "/news-report-pictures/",
+                        "/community-trends/", "/industry-blogs/")
 
 #: THE ONE PUBLIC WRITE (2026-10-20, Parvathi): a reader posting to the
 #: Discussions page. POST only, rate-limited per address (rate_limit_discussion),

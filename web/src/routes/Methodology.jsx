@@ -15,8 +15,10 @@ import { methodologyPage } from '../seo/pages'
  *   - what the code does NOT check              the same file: job and side are
  *     the model's choice, measured against a hand-labelled set
  *   - people and posts                          voices / reports (judge/reports.py)
- *   - 5 people by default, 3 or 10, 2 platforms routes/Reports.jsx (MINS, multi)
- *   - the words                                 routes/Reports.jsx `phrase`
+ *   - 3 people by default; any, 2, 5 or 10      routes/ModelPicker.jsx (DEFAULTS.minV;
+ *                                               the AI model reviews page that
+ *                                               offered 3/5/10 was removed 2026-12-01)
+ *   - the words                                 components/reportPicks.js `verdict`
  *   - the order inside a job                    judge/reports.py (groups, then
  *     the Wilson lower bound it never emits)
  *   - totals and withheld platforms             contract/publication.yaml
@@ -100,10 +102,11 @@ export default function Methodology() {
 
       <Section title="When a model is shown">
         <p style={{ margin: 0 }}>
-          A model appears for a job, capability or metric once at least <b>5 different people</b> have reported on
-          it. On the <Link to="/reviews">AI model reviews</Link> you can change that to 3 or 10 people, or ask for
-          reports from at least two platforms. Fewer reports is not a low score: it means not enough engineers
-          have written about that model for that job yet.
+          In the <Link to="/best-ai-model">best AI model picker</Link>, a model appears for a job or capability once
+          at least <b>3 different people</b> have reported on it; you can change that to 2, 5 or 10 people, or show
+          every model with any report. Each model&apos;s own page lists everything it was reported on. Fewer
+          reports is not a low score: it means not enough engineers have written about that model for that job
+          yet.
         </p>
       </Section>
 
