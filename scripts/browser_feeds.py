@@ -5,6 +5,8 @@
     python scripts/browser_feeds.py run    x        # one session, if the guard allows it
     python scripts/browser_feeds.py resume x --note "checked the account, no warning"
     python scripts/browser_feeds.py reparse <session.json>   # re-read posts from stored snapshots
+    python scripts/browser_feeds.py seed-move x "day 2" --draft <draft.txt>
+        # after following a draft group BY HAND: move it into the seed list (safe to re-run)
 
 Needs BROWSER_FEEDS_DIR (a folder outside any repository) and USER_AGENT.
 Nothing here is scheduled; every run is started by a person.
@@ -24,6 +26,7 @@ sys.path.insert(0, str(ROOT))
 from collect.browser_feeds import config as feeds_config  # noqa: E402
 from collect.browser_feeds import guard, session  # noqa: E402
 from collect.browser_feeds.parse import PARSER_VERSION, Feed  # noqa: E402
+from collect.browser_feeds.seeds import SeedError, move_group  # noqa: E402
 from collect.browser_feeds.state import StateError, data_dir, load_state, save_state  # noqa: E402
 from collect.rawstore import RawStore  # noqa: E402
 
@@ -106,6 +109,10 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--after-halt", action="store_true")
     sp = sub.add_parser("reparse")
     sp.add_argument("record", type=Path)
+    sp = sub.add_parser("seed-move")
+    sp.add_argument("platform")
+    sp.add_argument("group", help='the group header without "# ", e.g. "day 2"')
+    sp.add_argument("--draft", type=Path, required=True)
     args = ap.parse_args(argv)
 
     try:
@@ -121,6 +128,18 @@ def main(argv: list[str] | None = None) -> int:
             cmd_resume(cfg, root, args.platform, args.note, args.after_halt)
         elif args.cmd == "reparse":
             cmd_reparse(root, args.record)
+        elif args.cmd == "seed-move":
+            plat = _platform(cfg, args.platform)
+            if not plat.seed_list:
+                raise StateError(f"platforms.{plat.key}.seed_list is empty")
+            moved = move_group(args.draft, Path(plat.seed_list), args.group)
+            print(f"added {len(moved.added)} to {plat.seed_list}: {' '.join(moved.added) or '-'}")
+            if moved.already:
+                print(f"already there, not added again: {' '.join(moved.already)}")
+            print(f"seed list now names {len(guard.seed_accounts(plat) or [])} accounts")
+    except SeedError as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
     except feeds_config.ConfigError as e:
         print(
             "contract/browser_feeds.yaml has problems:", *e.problems, sep="\n  - ", file=sys.stderr

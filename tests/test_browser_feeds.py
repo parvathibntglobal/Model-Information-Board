@@ -17,6 +17,7 @@ import yaml
 from collect.browser_feeds import config as feeds_config
 from collect.browser_feeds import guard
 from collect.browser_feeds.parse import Feed, parse_reddit, parse_x
+from collect.browser_feeds.seeds import SeedError, move_group
 from collect.browser_feeds.state import PlatformState, StateError, data_dir
 
 TZ = timezone(timedelta(hours=5, minutes=30))
@@ -316,3 +317,61 @@ def test_config_parse_does_not_mutate_its_input():
     before = copy.deepcopy(raw)
     feeds_config.parse(raw)
     assert raw == before
+
+
+# ── seed-move ────────────────────────────────────────────────────────────
+
+_DRAFT = """# DRAFT, not yet followed
+# notes about the list
+
+# day 2 - researchers
+@karpathy
+@rasbt
+
+# day 3 - builders
+@simonw
+@rasbt
+"""
+
+
+def _seed_files(tmp_path):
+    draft, seed = tmp_path / "draft.txt", tmp_path / "seed.txt"
+    draft.write_text(_DRAFT, encoding="utf-8")
+    seed.write_text("# follows\n@ylecun\n", encoding="utf-8")
+    return draft, seed
+
+
+def test_seed_move_moves_one_group_and_keeps_the_rest(tmp_path):
+    draft, seed = _seed_files(tmp_path)
+    moved = move_group(draft, seed, "day 2")
+    assert moved.added == ["@karpathy", "@rasbt"] and moved.already == []
+    assert seed.read_text(encoding="utf-8") == "# follows\n@ylecun\n@karpathy\n@rasbt\n"
+    left = draft.read_text(encoding="utf-8")
+    assert "# day 2" not in left and "@karpathy" not in left
+    assert "# notes about the list" in left and "# day 3 - builders\n@simonw" in left
+
+
+def test_seed_move_run_twice_refuses_and_writes_nothing(tmp_path):
+    # Observation 0037: a repeated run on a missing header must stop, not read from the top.
+    draft, seed = _seed_files(tmp_path)
+    move_group(draft, seed, "day 2")
+    seed_before, draft_before = seed.read_text(encoding="utf-8"), draft.read_text(encoding="utf-8")
+    with pytest.raises(SeedError, match="no group '# day 2'.*already moved.*day 3 - builders"):
+        move_group(draft, seed, "day 2")
+    assert seed.read_text(encoding="utf-8") == seed_before
+    assert draft.read_text(encoding="utf-8") == draft_before
+
+
+def test_seed_move_never_adds_an_account_twice(tmp_path):
+    draft, seed = _seed_files(tmp_path)
+    move_group(draft, seed, "day 2")
+    moved = move_group(draft, seed, "day 3")
+    assert moved.added == ["@simonw"] and moved.already == ["@rasbt"]
+    accounts = [ln for ln in seed.read_text(encoding="utf-8").splitlines() if ln.startswith("@")]
+    assert len(accounts) == len(set(accounts)) == 4
+
+
+def test_seed_move_group_name_is_not_a_loose_prefix(tmp_path):
+    draft, seed = _seed_files(tmp_path)
+    with pytest.raises(SeedError, match="no group"):
+        move_group(draft, seed, "day")
