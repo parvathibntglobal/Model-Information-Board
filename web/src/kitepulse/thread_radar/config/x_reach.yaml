@@ -1,0 +1,112 @@
+# THREAD RADAR, X: the HIGH-REACH search (reach.py, try_reach.py). Separate
+# from the complaint search (x_keywords.yaml), which it does not change.
+#
+# The complaint search finds people who HAVE a problem; their posts are
+# small (median 6 likes over the 235 posts behind report.txt, 2026-11-25).
+# This search finds big DISCUSSIONS where the openings are in the replies,
+# like x.com/trq212/status/2122438326431154210 (7,599 likes, 592 replies).
+#
+# HOW A SEARCH IS BUILT (reach.query):
+#
+#     (<phrase> OR <phrase> ...) [(<context word> OR ...)] min_faves:N min_replies:N
+#         <engine.yaml x_flow.query_suffix> since:<max_thread_age_days ago>
+#
+# Topic and size, in that order. Probed 2026-11-26, one Top search each over
+# 30 days (var/thread-radar-probe/*-reach): these phrases with
+# min_faves:100 min_replies:20 returned 20 posts, every one with 157+ likes,
+# Thariq's first; the RapidAPI X search passes both operators through. A
+# 500-like floor on "agents" and tool names WITHOUT these phrases returned
+# launches, memes and bait and missed Thariq: the phrases choose relevance,
+# the floor only size. Nothing here has a default in code.
+#
+# FIELDS
+#   phrases            discussion words, not complaint words. Searched joined
+#                      by OR in one search (try_reach.py --each: one each).
+#   context_words      [] for none. Added as "(word OR ...)" when not empty.
+#                      Empty on purpose: Thariq's post names no tool.
+#   min_faves          X's minimum likes, in the query.
+#   min_replies        X's minimum replies, in the query.
+#   comments_per_post  replies read for each post before the model judges
+#                      it (one X call). On these posts the openings are in
+#                      the replies, so they are always read.
+
+#   run                limits for ONE try_reach.py run (reach.load_run):
+#     max_x_calls        X calls in all: searches, second pages, comment reads.
+#     model_budget_usd   model spend in all; the run stops judging at it.
+#     second_page        phrases that get ONE more page of 20. Each must be
+#                        one of `phrases`, written exactly the same.
+#
+# REVISED 2026-11-27 from the run var/thread-radar-reach/20261127T060800Z
+# (31 phrases, one search each, 272 posts returned, only the first 3 per
+# phrase judged). Picks are the 41 threads chosen by hand as usable for Kite
+# Pulse marketing; a thread found by two phrases counts under both (44 in
+# all). "N/M" below is picks / posts returned.
+#   DROPPED, 0 or 1 pick and the rest noise: "agents collaborate" 0/16
+#   (crypto), telemetry 1/21 (14 of 21 about one tool's telemetry row, a
+#   subject to avoid), "approve every" 0/6 (Grok guides), "token bill" 0/6,
+#   "permission prompts" 0/4, "AI bill" 0/3, "burning tokens" 0/3,
+#   "across the team" 0/3, "engineering leaders" 0/1, "AI ROI" 0/1.
+#   DROPPED, 0 posts over the floor in 30 days: "keeps breaking",
+#   "engineering managers", "nobody understands", "how do you use".
+
+phrases:
+  # KEPT: picks in the 2026-11-27 run
+  # plan-limits
+  - '("weekly limit" ("claude code" OR cursor OR codex OR copilot))'      # 8/17
+  - '("usage limit" ("claude code" OR cursor OR codex OR copilot))'       # 6/20
+  # agent-control
+  - '"dangerously-skip-permissions"'                                        # 6/8
+  - '("yolo mode" ("claude code" OR cursor OR codex OR copilot))'         # 1/1
+  # working-with-agents (the Office)
+  - '"agents in parallel"'                                                  # 5/20
+  - '"software factories"'                                                  # 3/20
+  - '"software factory"'                                                    # 2/20
+  - subagents                                                               # 2/20
+  # team-visibility
+  - '("AI adoption" ("claude code" OR cursor OR codex OR copilot OR "coding agent"))'  # 2/10
+  # session-history
+  - cleanupPeriodDays                                                       # 2/2
+  # secrets
+  - '(".env file" ("claude code" OR cursor OR codex OR copilot OR "coding agent"))'    # 1/2
+  # knowledge
+  - '"comprehension debt"'                                                  # 1/1
+  # KEPT BY CHOICE, 2026-11-27: the Office's own words, though the last run
+  # gave little ("managing agents" 1/9, mostly reposts of one quote;
+  # "workspace for agents" 0/0).
+  - '"workspace for agents"'
+  - '"managing agents"'
+  # WATCH: 1 pick each. Drop after the next run if still 1 or 0 with every
+  # post judged.
+  - '"parallel agents"'                                                     # 1/20
+  - '("multiple agents" ("claude code" OR cursor OR codex OR "coding agent"))'  # 1/17
+  - worktrees                                                               # 1/21
+  # NEW 2026-11-27, UNTESTED: words taken from the picks' own posts and
+  # replies on X. Judge them by picks / posts after the next run.
+  - '("approval prompts" ("claude code" OR cursor OR codex OR copilot))'
+  - '(("skip permissions" OR "bypass permissions") ("claude code" OR cursor OR codex OR copilot))'
+  - '("weekly quota" ("claude code" OR cursor OR codex OR copilot))'
+  - '(("5 hour limit" OR "5-hour limit") ("claude code" OR cursor OR codex OR copilot))'
+  - '"coordinating agents"'
+  - '("agents at once" ("claude code" OR cursor OR codex OR "coding agent"))'
+  - '(("session history" OR "deletes sessions") ("claude code" OR cursor OR codex))'
+  - '("token usage" ("claude code" OR cursor OR codex OR copilot))'
+context_words: []
+min_faves: 100
+min_replies: 20
+comments_per_post: 20
+run:
+  # 25 searches + 4 second pages = 29 search calls; the rest is comment
+  # reads, one per post whose step 1 names a feature or a problem (an
+  # ESTIMATE of about half of ~250 posts, from 272 returned on 2026-11-27).
+  # Posts are judged most replies first, so a cap cuts the smallest.
+  max_x_calls: 220
+  # Step 1 on every post + step 2 on about half. Step 2 measured $0.00058 a
+  # call on 2026-11-27 (66 calls); 0.50 is several times the estimate.
+  model_budget_usd: 0.50
+  # The four phrases with the most picks; 12 of the 44 pick hits sat at
+  # positions 11-20 of the first page, so page 2 may hold more.
+  second_page:
+    - '("weekly limit" ("claude code" OR cursor OR codex OR copilot))'
+    - '("usage limit" ("claude code" OR cursor OR codex OR copilot))'
+    - '"dangerously-skip-permissions"'
+    - '"agents in parallel"'

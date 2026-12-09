@@ -1,0 +1,177 @@
+# THREAD RADAR, HACKER NEWS (hn.py, try_hn.py). Phase 1, 2026-12-02: fetch
+# and check in code. Phase 2, 2026-12-09: the model orders the candidates
+# (hn_model.py, `model:` at the end). Separate from outreach/hackernews
+# (Thread Radar imports nothing from outreach/).
+#
+# On HN the story is usually a link (a release, news, an essay) and the need
+# is in a COMMENT, so a result is a comment to reply to, with its own link.
+# Replies are written by a person: HN's guidelines forbid generated or
+# AI-edited text (outreach/hackernews/config/communities.yaml).
+#
+# API: Algolia HN Search (hn.algolia.com/api/v1), official, no key, GET only.
+#   /search   relevance order, numericFilters on created_at_i / num_comments
+#   /items/ID one story with its whole comment tree
+#
+# Probed 2026-12-02 (var/thread-radar-probe/20261202T053109Z-hn, 54 searches,
+# 14 days, no model). What it showed, and what this file does about it:
+#   - Unquoted words match near-words: "Codex" returned "Advent of Code",
+#     "Nginx", "Codeberg". So every query here is a QUOTED phrase, optionally
+#     followed by a plain word that must also appear.
+#   - Bare "Anthropic", "Claude", "AI", "LLM" returned IPO, crypto, hiring and
+#     hardware threads: dropped.
+#   - Comment search found the needs; story search mostly found launches.
+#   - Comment phrases found 0 to 18 comments each in 14 days: HN is small.
+# Phrases marked "untested" were not in that probe.
+#
+# FIELDS
+#   days                    how far back a story or comment may be
+#   hits_per_query          results asked for per search (one page)
+#   min_story_comments      story and Ask HN searches only: X's num_comments
+#   comment_queries         topic -> queries searched in COMMENTS
+#   story_queries           searched in story titles/text (tags=story)
+#   ask_queries             searched in Ask HN posts (tags=ask_hn)
+#   max_tree_reads          stories whose whole comment tree is read (1 call
+#                           each), most matched comments first, then the
+#                           biggest. A story not read keeps its search hits only.
+#   tree_match_patterns     in a story whose tree was read, a comment that
+#                           matches one of these (regex, case-insensitive) is
+#                           also a candidate, found_by "tree". A candidate
+#                           filter, NOT measured yet (rule 8): every candidate
+#                           is still read by a person or, in phase 2, the model.
+#   skip_story_patterns     regex on the story title: its comments are not
+#                           candidates (listed under `skipped` with the reason)
+#   launch_story_patterns   regex on the story title: a launch. Its story goes
+#                           to `research` (competitors, ideas), never to replies.
+#   min_interval_seconds    between API calls
+
+days: 14
+hits_per_query: 50
+min_story_comments: 20
+min_interval_seconds: 1.0
+# Was 40; on 2026-12-02 83 stories had a candidate and 43 went unread,
+# among them "How many agents can you supervise and be productive?". Free API.
+max_tree_reads: 90
+
+# REVISED 2026-12-09 from the run var/thread-radar-hn/20261204T132457Z: all
+# 153 candidate comments read by hand for Kite Pulse outreach; 6 usable, 13
+# borderline, 11 a competitor's own tool, the rest noise. "N/M" below is
+# usable / candidates that query found in that run (a comment found by two
+# counts under both). One run, 14 days: a lead, not a measurement.
+#   DROPPED, many candidates and none usable:
+#     '"Codex" limits' 0/13, '"multiple agents"' 0/19, '"usage limit"' 0/5,
+#     '"usage limits" claude' 0/5: vendor news, plan comparisons, venting.
+#   Every usable one was a QUESTION or a WISH ("is there even a way...", "how
+#   you organized the agent sessions", "I just want another session later to
+#   know..."), so question-shaped queries are added, UNTESTED: judge them by
+#   usable / candidates after the next run.
+comment_queries:
+  plan-limits:
+    - '"weekly limit"'                       # 0/1
+    - '"5-hour limit"'                       # 1/7 ("easier to plan usage")
+  agent-control:
+    - '"dangerously-skip-permissions"'       # 0/2
+    - '"yolo mode"'                          # 0/2
+    - '"ask permission" claude'              # 0 found
+  office:
+    - '"parallel agents"'                    # 0/6
+    - '"keep track of" agents'               # 1/8
+    - 'babysitting agents'                   # 0/3
+    - '"how many agents"'                    # 0 found (2026-12-02: a gem, "How many agents can you supervise")
+    - '"supervise" agents'                   # 0/2
+    - '"how do you keep track"'              # UNTESTED 2026-12-09
+    - '"how do you manage" agents'           # UNTESTED 2026-12-09
+    # subagents: dropped 2026-12-02, 50 of 113 read in run 20261202T061804Z,
+    # mostly cache and harness talk, not a need.
+  session-history:
+    - '"session history"'                    # 0/5 (1 borderline)
+    - 'transcripts "Claude Code"'            # 1/2
+    - 'cleanupPeriodDays'                    # 0/1
+  secrets:
+    - '".env" agent'                         # 0/1
+  knowledge:
+    - '"nobody understands" code'            # 0/3 (1 borderline)
+  ai-spend:
+    - '"token bill"'                         # UNTESTED 2026-12-09
+    - '"is there a way" "Claude Code"'       # UNTESTED 2026-12-09
+  team-view:
+    - '"our team" "Claude Code"'             # UNTESTED 2026-12-09
+    # "Claude Code" alone: dropped 2026-12-02, 438 comments in 14 days and
+    # the 50 read were mostly passing mentions (run 20261202T061804Z).
+
+story_queries:
+  - '"Claude Code"'                          # 7 stories with 20+ comments
+  - '"coding agents"'                        # 3
+  - '"coding agent"'                         # 4
+  - '"AI agents"'                            # 10, mostly news
+  - '"agentic coding"'                       # 1
+
+ask_queries:
+  - '"agents"'
+  - '"Claude Code"'
+  - '"AI coding"'
+
+# Need words only. Dropped 2026-12-02 after run 20261202T061804Z (416
+# candidates, 262 from these patterns): "claude code" (97) and "codex" (95)
+# added passing mentions, "sub.?agents?" (25) cache and harness talk.
+# Dropped 2026-12-09 after run 20261204T132457Z (71 of 153 candidates from
+# these patterns), usable / candidates: '(weekly|usage|5.hour|rate) limits?'
+# 0/13 (vendor news, and "rate limits" on email APIs), 'transcripts?' 0/15
+# (1 borderline; proofs, podcasts), 'yolo' 0/6, '(session|chat) history' 0/6
+# (ChatGPT privacy). Kept: 'token (...)' 2/22 and '(multiple|...) sessions'
+# 1/9, which found usable comments no search did.
+tree_match_patterns:
+  - 'skip.permissions'
+  - '\bpermission (prompts?|requests?)\b'
+  - '\b(multiple|parallel|several|many) (agents|sessions)\b'
+  - '\.env\b'
+  - '\btoken (bills?|costs?|usage|spend)\b'
+
+skip_story_patterns:
+  - '^Ask HN: Who is hiring'
+  - '^Ask HN: Who wants to be hired'
+  - '^Ask HN: Freelancer'
+
+launch_story_patterns:
+  - '^Show HN:'
+  - '^Launch HN:'
+
+# THE MODEL STEP (hn_model.py, 2026-12-09). The model ORDERS the list and
+# hides nothing: every candidate stays on the page, judged or not, and says
+# which. Same judgement and the same checks in code as X (x_flow.check_post /
+# check_conversation), with HN's own prompts (prompts/hn_*.md).
+#
+# WHAT ONE CANDIDATE COSTS. HN's /items call (free) already read the whole
+# comment tree, so the model step fetches NOTHING more:
+#   step 1   one call: story title + the comment it replies to (cut to
+#            parent_max_chars) + the comment (cut to comment_max_chars)
+#   step 2   one more call, ONLY when step 1 says the replies would settle it
+#            (needs_comments) AND the comment has direct replies: the same,
+#            plus its first `replies_shown` direct replies, each cut to
+#            `reply_max_chars`. Replies of replies are never shown.
+# Which candidates are judged: in each story, the first
+# `max_judged_per_story` in the story's own order (search hits before tree
+# additions, then most direct replies); stories in the run's order; the run
+# stops at `max_judged_per_run` or `model_budget_usd`. Launches (research)
+# and skipped stories are not judged.
+#
+# ESTIMATE, not measured on HN: X's step 2 was $0.00058 a call on 2026-11-27
+# (66 calls). 120 step-1 calls + ~40 step-2 calls is about $0.09 at that
+# rate, so the budget below binds only if HN calls cost more than X's.
+model:
+  max_judged_per_story: 3
+  max_judged_per_run: 120
+  model_budget_usd: 0.15
+  comment_max_chars: 1500
+  parent_max_chars: 500
+  replies_shown: 10
+  reply_max_chars: 280
+  # Code sets the fit from the score: picked_min_score+ high,
+  # medium_min_score+ medium, below low. Same values as X (engine.yaml).
+  picked_min_score: 8
+  medium_min_score: 6
+  # Step 2: a story with this many comments is "busy".
+  busy_thread_comments: 50
+  evidence_max_words: 25
+  reason_max_words: 30
+  developer_problem_max_words: 15
+  developer_problems_max_items: 3

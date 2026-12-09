@@ -28,6 +28,7 @@ import NewsReportsPanel from '../components/NewsReportsPanel'
 import DiscussionsPanel from '../components/DiscussionsPanel'
 import KitePulsePanel from '../kitepulse/admin/KitePulsePanel'
 import OutreachPanel from '../kitepulse/admin/OutreachPanel'
+import ThreadRadarPanel from '../kitepulse/admin/ThreadRadarPanel'
 import { KITE_PULSE_OPEN } from '../kitepulse/shared/status'
 import { IconAlert, IconArrow, IconClock, IconFilter, IconGrid, IconHeart, IconSearch } from '../components/Icons'
 import { useHead } from '../seo/head'
@@ -458,6 +459,15 @@ const KITE_SECTIONS = [
     title: 'Outreach',
     blurb: 'Threads to answer by hand, with disclosure',
     render: () => <OutreachPanel />,
+  },
+  {
+    // Read-only: the review.json each thread_radar/run.py run wrote under
+    // var/thread-radar/. No database; nothing is stored or posted.
+    id: 'kite-thread-radar',
+    group: 'Outreach',
+    title: 'Thread Radar',
+    blurb: 'Threads a Thread Radar run kept, by run',
+    render: () => <ThreadRadarPanel />,
   },
 ]
 

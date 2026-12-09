@@ -1,0 +1,463 @@
+# THREAD RADAR: the problems Kite Pulse solves, and the words people use when
+# they have one. One entry per problem, numbered as in the team doc
+# "Kite Pulse: Problems We Solve and Core Features" (13 problems, checked
+# against the product code on 2026-11-23), plus 14, working with agents.
+#
+# REDDIT'S PHRASES (keywords.yaml until 2026-11-26, renamed to sit beside
+# x_keywords.yaml). The phrases here are searched on Reddit only. The topic
+# list itself (keys, titles, descriptions, examples, context words) is still
+# the ONE list both platforms use: X's model prompts read it, and
+# x_keywords.yaml must name exactly these topics.
+#
+# Written by a person, tuned by reading what each phrase finds. A phrase that
+# brings back mostly noise should be removed, not kept "for recall": every
+# thread it finds is one a person has to read.
+#
+# FIELDS
+#   title         the problem in a few words (shown in the review file)
+#   description   what the author of a useful thread is going through. The
+#                 model reads this to decide which problem a thread is about.
+#   example       one made-up post, in the words people use, that would be
+#                 worth reading first. The model is shown it, so every topic
+#                 has an example of a good thread, not only topic 14.
+#   phrases       what is SEARCHED for and then CHECKED in code. A thread
+#                 matches when every word of one phrase is in its text as a
+#                 whole word, any order, ignoring case, with an optional plain
+#                 ending ("limit" matches "limits"; "hit" does NOT match
+#                 "hitting"), within `phrase_window_extra_words` extra words.
+#                 Reddit and X both send one phrase per search.
+#   needs_context true: a match also needs one word from `context_words`
+#                 below, because the phrase alone is too general ("nobody
+#                 noticed" is about anything). false: every phrase already
+#                 names an AI coding tool.
+#
+# REWRITTEN 2026-11-24, after run 20261124T044416Z. In that run topics 4-13
+# had 0 or 1 kept threads each by keyword, and several of their phrases were
+# our own wording rather than a poster's ("knowledge lost left", "approve
+# commands phone", "Copilot paying off"). The new phrases are the ones people
+# write on Reddit and X: tool names (ccusage, --dangerously-skip-permissions,
+# yolo mode), and plain sentences ("left the company", "stuck for days").
+#
+# TUNED 2026-11-24 from run 20261124T061108Z (157 kept: 73 Reddit, 84 X).
+# Each phrase was scored twice, by the model's fit for the threads its SEARCH
+# kept and for the threads it MATCHED in the code check. The rating is the
+# model's, not a person's: one run, small numbers.
+#   Dropped: a phrase that kept or matched 4+ threads with none rated high or
+#     medium for its own topic; and searches that returned hundreds of posts
+#     and kept almost none ("who is working on what" 410 returned / 0 kept,
+#     "what everyone is working on" 409 / 1, "who to ask" 270 / 2).
+#     "nobody noticed" (12 matched) and "who to ask" (7) each matched one high
+#     thread, but it was about another topic, so they count as noise here.
+#   Added: only words from a thread rated high or medium in that run, each
+#     checked to match that thread's own post (marked "from:" below).
+#   Left alone: phrases never searched (their topic filled first or the calls
+#     ran out) or matching under 4 threads. They are not judged yet.
+# Topics 3, 5, 6, 7, 8, 9, 10 and 12 had no high or medium thread, so they
+# lost phrases and gained none; their remaining phrases are unjudged.
+#
+# TUNED 2026-11-26 from Reddit run 20261126T070243Z (107 search calls, 1,988
+# posts read, 48 kept; fit is the model's, one run, small numbers).
+#   Dropped: phrases whose search kept nothing or only low threads, or came
+#     back empty; and two near-duplicates whose posts another phrase already
+#     found ("ROI on AI spend": 4 of 4 shared with "AI ROI"; "new hire
+#     onboarding": 3 of 4 shared with "onboarding new developers").
+#   Added: Reddit wording only, nothing copied from X (x_keywords.yaml is
+#     tuned on X posts, which are shorter and worded differently). Candidates
+#     came from the titles of Reddit threads rated high or medium in the 15
+#     runs so far, and from how people phrase each problem on Reddit; 83 were
+#     probed the same day, one Reddit search each, same query, sort, time and
+#     subreddits as a run, then the same code check, NO model
+#     (var/thread-radar-probe/20261126T120517Z-reddit and T121123Z-reddit).
+#     A candidate was added when the posts passing the code check were mostly
+#     on its topic BY A PERSON'S READING OF THEIR TITLES, not by the model;
+#     each is marked "probe N/M": N on-topic titles of M that passed. That
+#     reading is a weight for the next run, not a judgement (rule 8).
+#   Left alone: the 28 phrases that run never searched (their topic was full
+#     before their turn) and every phrase that kept a high or medium thread.
+#   plan-limits now needs a context word, because its new phrases do not name
+#     a tool.
+#   late-problems, project-status and scattered-history: no probed wording
+#     found on-topic posts on Reddit ("spent hours" 0 of 10, "conversation
+#     history" 0 of 7: agent memory, not lost sessions). Each keeps one old
+#     phrase so the topic still loads; these topics are not worth more Reddit
+#     searches until someone finds wording that works.
+#
+# ADDED 2026-11-27, marked "untested 2026-11-27": words from the titles of
+# Reddit threads a person read as usable for Kite Pulse in runs
+# 20261126T070243Z and T123417Z, several of them dropped there as "topic
+# full" before the model saw them. Reddit wording only; not probed. Judge each
+# by the model's high/medium count for its search after the next run.
+#
+# REMOVED AFTER THE FIRST FULL RUN (2026-11-23, 59 kept): "who owns", "bus
+# factor", "only one person knows", "secret in prompt", "AI bill". With the
+# word "ai" as context they pulled in crypto, AI-ownership essays and
+# finance news, roughly half of what was kept.
+#
+# WHAT IS LEFT OUT ON PURPOSE (from the 2026-11-23 sales-doc corrections):
+#   - "going in circles": stuck detection catches repeated FAILURES, not an
+#     agent looping with steps that succeed.
+#   - "SSO", "single sign-on", "Okta login": Kite Pulse has user sync, not SSO.
+#   - "PR metrics", "delivery speed", "DORA": Kite Pulse does not measure them.
+#   - "Windsurf": not collected.
+#   - agent memory ("agent forgets", "lost context"): Kite Pulse does not give
+#     agents memory, so topic 9 is about PEOPLE losing know-how.
+
+context_words:
+  - claude
+  - cursor
+  - copilot
+  - codex
+  - devin
+  - gemini
+  - cline
+  - aider
+  - agent
+  - agents
+  - llm
+  - ai
+
+problems:
+  plan-limits:
+    number: 1
+    title: Plan limits hit by surprise
+    description: >-
+      The author keeps hitting the usage limit of an AI coding plan (Claude
+      Code, Codex, Cursor, Copilot) mid-task, cannot see how much is left, or
+      wants to plan work around the limit.
+    example: >-
+      "Hit my Claude Max weekly limit on Wednesday again. Is there any way to
+      see how much I have left before I start a big refactor? How do you pace
+      it across the week?"
+    needs_context: true
+    phrases:
+      - claude weekly limit
+      - claude usage limit
+      - 5 hour limit
+      - codex limit
+      - cursor usage limit
+      - claude limit reset
+      - track claude usage
+      - ccusage
+      # from: "Is there an official API to programmatically retrieve Copilot
+      # Business AI Credits usage" (r/GithubCopilot, high)
+      - copilot credits usage
+      - weekly quota                 # probe 4/9: quota rollover, quota burned while stuck
+      - usage limits                 # probe 3/4: "Why Claude Code can cost you 2x to 10x of usage limits"
+      - limit will reset             # probe 1/1: "Claude usage limit reached. Your limit will reset at 3:30 PM"
+      - usage remaining              # untested 2026-11-27: "OpenAI Pro at $136/month, 0 credits, 0% usage remaining" (r/codex, 38 comments)
+
+  ai-spend:
+    number: 2
+    title: AI spend is a black box
+    description: >-
+      The author cannot see what AI coding tools cost, per developer, project,
+      tool or model; the bill grew; or they suspect shared seats or wasted
+      tokens.
+    example: >-
+      "Our API bill for Claude Code tripled this month and I can't tell which
+      dev or which project burned it. How are other teams tracking token spend
+      per engineer?"
+    needs_context: true
+    # dropped 2026-11-24: "cost per developer" (6 kept, all low), "burn
+    # tokens" (8 matched, all low), "api bill" (5 matched, all low)
+    # dropped 2026-11-26: "track token spend" and "spend per engineer" (25
+    # returned each, 0 kept)
+    phrases:
+      - claude code cost
+      - token usage team
+      # from: "who in my team is requesting credits?" (r/ClaudeAI, high)
+      - requesting credits
+      - how much are you spending    # probe 1/1: "...how much are you spending on AI these days?" (r/codex, 53 comments)
+      - token budget                 # untested 2026-11-27: "...my team of 100+ devs. We have a limited monthly token budget per developer" (r/AI_Agents)
+
+  agent-failing:
+    number: 3
+    title: Agents keep failing the same step
+    description: >-
+      The author's coding agent keeps retrying the same failing command, error
+      or tool call with no progress, and they find out late.
+    example: >-
+      "Came back after lunch and Claude Code had been retrying the same failing
+      test for 40 minutes. Is there a way to get pinged when an agent is stuck
+      on the same error?"
+    needs_context: true
+    # dropped 2026-11-24: "keeps retrying" (16 kept, all low), "keeps
+    # failing" (4 matched, all low)
+    # dropped 2026-11-26: "stuck on same error" (23 returned, 2 kept, both low)
+    phrases:
+      - agent stuck
+      - retry loop
+      - infinite loop
+      - tool calls failing
+      - stuck on thinking            # probe 1/1: Codex "stuck on Thinking for 14 hours", burned 15% of the weekly quota
+
+  team-visibility:
+    number: 4
+    title: Managers cannot see how the team uses AI
+    description: >-
+      A lead or manager wants to see how their team uses AI coding tools,
+      measure adoption, or judge whether the tools pay off, often across
+      several tools.
+    example: >-
+      "Leadership wants numbers on whether Copilot and Cursor are actually
+      being used by my team and if it's worth the seats. What do other
+      engineering managers use to measure AI adoption?"
+    needs_context: true
+    # dropped 2026-11-24: "measure AI adoption" (5 kept, all low)
+    # dropped 2026-11-26: "how is your team using" (253 returned, 0 kept),
+    # "copilot metrics" (none returned), "AI adoption metrics" (3 returned, 0
+    # kept; "AI adoption" below matches every post it would), "ROI on AI spend"
+    # (its 4 posts were all also found by "AI ROI")
+    phrases:
+      - AI mandate
+      - AI ROI
+      - is copilot worth it
+      # from: "How do we handle productivity metrics?" (r/ExperiencedDevs,
+      # high, 155 replies), its title and the reply the model quoted. Kept
+      # although 20261126T070243Z kept nothing from its 34 posts: it is the
+      # phrase behind this topic's one high thread so far.
+      - productivity metrics
+      - leadership wants             # probe 3/6: "Leadership wants PRs per engineer as the AI productivity number"
+      - AI productivity              # probe 1/1: "New dev resists using AI and his productivity is concerning" (r/EngineeringManagers, 1,260 comments)
+      - measure the impact           # probe 2/2: "What AI use cases actually delivered real value in your company?"
+
+  scattered-history:
+    number: 5
+    title: History is scattered across tools
+    description: >-
+      The author has lost or cannot find past AI coding sessions: each tool
+      keeps its own logs, or a tool deleted old sessions.
+    example: >-
+      "I know I solved this exact bug with Claude Code two weeks ago but the
+      session is gone and I also use Cursor, so I don't even know which tool
+      it was in. How do you keep your AI chat history?"
+    needs_context: false
+    # dropped 2026-11-24: "claude code history" (6 kept, all low), "claude
+    # resume session" (4 kept, all low)
+    # dropped 2026-11-26, 0 kept each: "AI chat history" (104 returned),
+    # "codex session history" (79), "export claude code chats" (49), "lost
+    # conversation claude" (32)
+    phrases:
+      - cursor chat history
+
+  late-problems:
+    number: 6
+    title: Problems surface weeks late
+    description: >-
+      The same failure or blocker hits several people on the team, or someone
+      was blocked for days, and nobody noticed in time.
+    example: >-
+      "Found out at the retro that two devs were stuck for days on the same
+      agent setup error and nobody noticed. How do you catch blockers early
+      when everyone works with AI tools?"
+    needs_context: true
+    # dropped 2026-11-24: "nobody noticed" (12 matched, 11 low; the one high
+    # was a topic-14 thread)
+    # dropped 2026-11-26, nothing above low: "blocked for days" (202 returned,
+    # 4 low), "stuck for days" (124, 0 kept), "wasted a week" (54, 1 low),
+    # "found out too late" (14, 2 low), "same issue teammates" (8, 0 kept)
+    # No Reddit wording probed on 2026-11-26 found on-topic posts ("spent
+    # hours", "spent days", "for weeks", "nobody told me", ...). "found out
+    # too late" stays only because a topic must have a phrase: it was the
+    # least noisy of the five (14 returned).
+    phrases:
+      - found out too late
+
+  project-status:
+    number: 7
+    title: Project status is guesswork
+    description: >-
+      A lead cannot tell which projects are active, who works on what, or how
+      healthy a project is, in a team that codes with AI tools.
+    example: >-
+      "With everyone shipping with Claude and Codex, standups no longer tell me
+      what's actually moving. How do you know who is working on what and which
+      projects are stalled?"
+    needs_context: true
+    # dropped 2026-11-24: "who is working on what" (410 returned, 0 kept) and
+    # "what everyone is working on" (409 returned, 1 kept): everyday phrases
+    # dropped 2026-11-26: "standup updates" (1 returned, 0 kept), "track
+    # progress projects" (50, 0 kept)
+    phrases:
+      - project status update
+
+  own-habits:
+    number: 8
+    title: Developers cannot see their own AI habits
+    description: >-
+      A developer wants to know whether they use AI coding tools well, where
+      their time goes, or how to improve their own way of working with them.
+    example: >-
+      "I use Claude Code all day but I honestly can't tell if I'm faster or
+      just busier. Is there a way to see how I actually use it so I can improve
+      my workflow?"
+    needs_context: true
+    # dropped 2026-11-24: "improve my workflow" (4 matched, all low). Kept
+    # "claude code workflow" (12 matched, 11 low) because its search kept one
+    # high thread; it is the next to go if the next run is the same.
+    # dropped 2026-11-26: "too reliant on AI" (none returned), "using it
+    # wrong" and "getting worse at coding" (25 returned each, 0 kept)
+    phrases:
+      - claude code workflow
+      - more productive              # probe 2/3: "Claude Code makes me 10x more productive, but mentally exhausted. Anyone else?"
+      - mentally exhausted           # untested 2026-11-27: the same thread (111 comments)
+
+  knowledge-loss:
+    number: 9
+    title: Knowledge leaves with people
+    description: >-
+      A fix or know-how was lost: the team solved something before and nobody
+      remembers how, or only one person knows a module, or someone left. This
+      is about PEOPLE losing know-how, not an agent's memory.
+    example: >-
+      "The dev who set up our Claude Code agents and prompts left the company
+      and now nobody remembers how half of it works. How do you keep that
+      tribal knowledge from walking out the door?"
+    needs_context: true
+    # dropped 2026-11-24: "tribal knowledge" (9 kept, all low) and
+    # "institutional knowledge" (5 matched, all low): both brought agent-memory
+    # products and industry essays
+    # dropped 2026-11-26: "left the company" (48 returned, 2 low), "knowledge
+    # silo" (4, 0 kept). Kept the two whose one thread each got an answer
+    # that failed the code checks: their fit is unknown, not low.
+    phrases:
+      - nobody remembers how
+      - solved this before
+      - nobody understands           # probe 2/2: "A year after the 100% AI mandate nobody understands our code"
+      - understand the codebase      # probe 1/3: "Technical Debt (Black Box Apps) solved by future Claude?"
+
+  who-knows-what:
+    number: 10
+    title: Nobody knows who knows what
+    description: >-
+      People cannot find who owns or knows an area; a new joiner spends days
+      asking around.
+    example: >-
+      "New hire on my team spent their first week asking around about who
+      knows the billing service. Even with AI tools reading the codebase, how
+      do you find who to ask?"
+    needs_context: true
+    # dropped 2026-11-24: "who to ask" (270 returned, 7 matched, 6 low; the
+    # one high was an ai-spend thread)
+    # dropped 2026-11-26: "new hire onboarding" (4 returned, 3 of them also
+    # found by "onboarding new developers"), "onboarding new developers" (13, 0
+    # kept), "who knows this codebase" (23, 0 kept), "unfamiliar codebase" (6,
+    # 3 low)
+    # Probed 2026-11-26 with nothing on topic: "ramp up", "new team member",
+    # "new to the codebase", "who wrote this", "knowledge transfer".
+    phrases:
+      - take ownership               # probe 2/3: "How do you take ownership of an entirely AI-generated codebase..."
+
+  secrets-leak:
+    number: 11
+    title: Secrets leak through AI sessions
+    description: >-
+      An API key or secret ended up in an AI coding session or was committed by
+      an agent, and the author worries about rotating or catching it.
+    example: >-
+      "Just noticed Claude Code read my .env file and the agent committed an
+      API key to the repo. How do teams stop secrets ending up in AI sessions?"
+    needs_context: true
+    # dropped 2026-11-24: "leaked API key" (5 kept, all low), "exposed API
+    # key" (4 kept, all low), "rotate keys" (5 matched, all low): security
+    # tool lists and news
+    # dropped 2026-11-26: "committed API key" (61 returned, 1 low), "secrets in
+    # git" (82, 1 low)
+    phrases:
+      - read my env file
+      - env file                     # probe 7/10 shown of 13: "How do you organize secrets and credentials when building with agents?"
+      - every secret                 # untested 2026-11-27: "Asked Claude Code to find every secret on my laptop and it found 63" (r/ClaudeCode, 50 comments)
+
+  surveillance-fear:
+    number: 12
+    title: Teams fear surveillance and losing control
+    description: >-
+      The author objects to or worries about tracking tools, vendors seeing
+      their code, or who can see their data, when AI coding use is measured.
+      Rarely a thread on its own; usually the objection inside one, often in
+      the replies.
+    example: >-
+      "Our company now tracks how much each of us uses Copilot and Claude. Who
+      can see my prompts? Is any of this self hosted, or is our code going to
+      another vendor?"
+    needs_context: true
+    # dropped 2026-11-24: "self hosted alternative" (7 kept, all low): people
+    # presenting their own self-hosted apps
+    # dropped 2026-11-26: "tracking developers" (162 returned, 1 low),
+    # "monitoring developers" (52, 0 kept), "bossware" (none returned), "train
+    # on our code" (35, 0 kept), "who can see my prompts" (25, 0 kept).
+    # Probed with nothing on topic: "employer tracking", "being tracked",
+    # "data retention", "security team", "banned AI", "not allowed to use".
+    phrases:
+      - privacy concerns             # probe 2/6: "My company denied a Claude Team plan over privacy concerns" (120 comments)
+
+  agent-control:
+    number: 13
+    title: I can't control or review what my agent does
+    description: >-
+      The author wants to approve risky agent commands, see the agent's plan
+      before it builds, or review what it changed before commit.
+    example: >-
+      "I run Claude Code with --dangerously-skip-permissions because the
+      prompts are endless, but yesterday it deleted my local database. How do
+      you approve the risky commands without babysitting every one?"
+    needs_context: true
+    # dropped 2026-11-24: "permission prompts" (6 matched, all low)
+    phrases:
+      - dangerously skip permissions
+      - yolo mode
+      - approve from phone
+      - review every diff
+      - deleted my database
+      - ran without asking
+      # from: "How do you handle Claude Code approvals when you're away from
+      # your computer?" (r/ClaudeAI, high, 80 replies)
+      - away from computer
+      # from: "How often has a coding agent done something you had to undo?"
+      # (r/ClaudeAI, high)
+      - had to undo
+      - sandboxing                   # probe 1/1: "How come so few people seems to bother sandboxing Claude/LLMs?" (377 comments)
+      - approval                     # untested 2026-11-27: "How do you handle Claude Code approvals when you're away from your computer?" (matches "approvals")
+      - stop asking                  # untested 2026-11-27: "I cannot make my Claude stop asking for bash commands can anyone help me?" (dropped as topic full)
+
+  # NOT ONE OF THE DOC'S 13 PROBLEMS. Added 2026-11-23 from the thread the
+  # user named as ideal (x.com/trq212/status/2122438326431154210: "how to
+  # build a workspace where agents can collaborate with you", 593 replies).
+  # Its replies state needs Kite Pulse meets (steer an agent halfway through,
+  # see what agents are doing) without any pain keyword from problems 1-13.
+  # The team doc does not list it yet.
+  working-with-agents:
+    number: 14
+    title: How to work alongside AI agents
+    description: >-
+      People discuss or ask how to work WITH their AI coding agents day to
+      day: a workspace where they see what each agent is doing, run several
+      agents at once, step in and steer one halfway, or collaborate with them
+      as a team. Kite Pulse's Office shows every agent live, and its agent
+      control lets people approve, review and leave notes for agents.
+    example: >-
+      "I run 6 Claude Code agents in parallel worktrees. Building is fine, but
+      keeping track of what each one is doing is breaking me. How do you
+      manage this?"
+    needs_context: true
+    phrases:
+      - agents collaborate
+      - multiple agents
+      - parallel agents
+      - what my agents are doing
+      - steer the agent
+      - manage coding agents
+      - agent workspace
+      # from: "I run 8 AI coding agents in parallel... How do you manage
+      # this?" (r/vibecoding, high, 83 replies): "How do you track multiple
+      # agents without work quietly stalling"
+      - track multiple agents
+      # from: "Is Claude Desktop being redesigned by Claude without human
+      # supervision?" (r/ClaudeAI, high): "working, finished, or waiting for
+      # input"
+      - waiting for input
+      - multi-agent workflow         # probe 4/9: "Anyone actually have a reliable multi-agent coding setup that doesn't require constant babysitting?"
+      - managing multiple agents     # probe 1/1: "Anyone else shifting from AI-assisted development to managing multiple AI agents and projects?"
+      - babysitting                  # probe 5/10 shown of 19: "Struggling with managing multiple Claude Code sessions, any advice?"
+      - agents in parallel           # untested 2026-11-27: "I run 8 AI coding agents in parallel..." (83) and "...running many (50+) agents in parallel" (82), both dropped as topic full
+      - multiple sessions            # untested 2026-11-27: the "multiple Claude Code sessions" thread above

@@ -478,6 +478,12 @@ export const outreachReopen = (id) =>
 export const outreachCheck = (id, text) =>
   request(`/admin/outreach/threads/${id}/check`, { method: 'POST', body: { text } })
 
+// KITE PULSE THREAD RADAR (web/src/kitepulse/thread_radar/, 2026-12-09).
+// Read-only: the latest Reddit and X threads (run.py's review.json) and the
+// latest Hacker News stories (try_hn.py's result.json). Older runs not shown.
+export const threadRadarLatest = () => request('/admin/thread-radar/latest')
+
+
 // THE CONTENT WORKSPACE (judge/content_workspace/, 2026-11-17). Per-platform
 // notes people edit, coded topic suggestions read from the board, drafts and
 // the platform fit check. Its own database; nothing here posts anywhere.
