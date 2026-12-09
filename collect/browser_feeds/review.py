@@ -1,0 +1,328 @@
+"""What a PERSON may do by hand to steer the feed, after each session.
+
+Three lists, from the relevance labels already on the session records:
+
+- posts to bookmark or like: this session's posts in `review.bookmark_tiers`;
+- posts to mark "Not interested in this post": this session's posts in
+  `review.not_interested_tiers`, never an ad;
+- accounts to follow or unfollow, counted across EVERY kept session of the
+  platform, each with the number of posts it was judged on.
+
+The tool acts on none of it. The page is opened in the trial account's own
+Chrome (`hand`), a person decides each item, and `acted` records what they
+did, so the trend can be read against it.
+
+The page carries links, accounts and labels only, never a post's words, so it
+outlives the 30-day clearing of the text with nothing to clear.
+
+An account is the thing a person follows: `@handle` on X (compared without
+case, as X compares handles), `r/name` on Reddit. Accounts are matched against
+the seed list, which IS the list of accounts followed.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from collect.browser_feeds import guard
+from collect.browser_feeds.config import Config, Platform
+from collect.browser_feeds.state import StateError, write_session_file
+
+RELEVANT = ("1", "2")
+
+
+def account_of(platform: str, post: dict) -> str | None:
+    """The followable account behind a post, folded the way the platform folds it."""
+    if platform == "x":
+        return f"@{post['author'].lower()}" if post.get("author") else None
+    if platform == "reddit":
+        return post["community"].lower() if post.get("community") else None
+    raise StateError(f"no account rule for {platform!r}")
+
+
+def followed(plat: Platform) -> set[str]:
+    return {a.lower() for a in guard.seed_accounts(plat) or []}
+
+
+def records(root: Path, platform: str) -> list[dict[str, Any]]:
+    """Every kept session of the platform that carries labels, oldest first."""
+    out = []
+    for p in sorted((root / "sessions").glob(f"*/{platform}-*.json")):
+        rec = json.loads(p.read_text(encoding="utf-8"))
+        if rec.get("platform") == platform and rec.get("relevance"):
+            out.append(rec)
+    return out
+
+
+@dataclass
+class AccountTally:
+    account: str
+    posts: int = 0
+    tiers: Counter = field(default_factory=Counter)
+    sessions: set = field(default_factory=set)
+    example: str | None = None  # the link of its best-tier post, for a person to look at
+
+    @property
+    def relevant(self) -> int:
+        return sum(self.tiers[t] for t in RELEVANT)
+
+
+def tally(platform: str, recs: list[dict[str, Any]]) -> dict[str, AccountTally]:
+    """Per account: posts shown, by tier. Ads are left out: an advertiser is not
+    an account the feed chose for us, and following one steers nothing."""
+    out: dict[str, AccountTally] = {}
+    order = {"1": 0, "2": 1, "3": 2, "0": 3}
+    best: dict[str, int] = {}
+    for rec in recs:
+        for post in rec["posts"]:
+            tier = post.get("relevance", {}).get("tier")
+            if tier in (None, "ad", "filtered"):
+                continue
+            acct = account_of(platform, post)
+            if acct is None:
+                continue
+            t = out.setdefault(acct, AccountTally(acct))
+            t.posts += 1
+            t.tiers[tier] += 1
+            t.sessions.add(rec["session_id"])
+            if order.get(tier, 9) < best.get(acct, 99):
+                best[acct] = order.get(tier, 9)
+                t.example = post["url"]
+    return out
+
+
+def build(cfg: Config, plat: Platform, root: Path, session: dict[str, Any]) -> dict[str, Any]:
+    """The review for one session, as data."""
+    rv = cfg.review
+    recs = records(root, plat.key)
+    follows = followed(plat)
+    tallies = tally(plat.key, recs)
+
+    def listed(tiers: tuple[str, ...]) -> list[dict[str, Any]]:
+        return [
+            {
+                "position": p["position"],
+                "account": account_of(plat.key, p),
+                "url": p["url"],
+                "tier": p["relevance"]["tier"],
+                "content_type": p["relevance"].get("content_type"),
+                "domains": p["relevance"].get("domains", []),
+                "ad_unknown": p.get("promoted") is None,
+            }
+            for p in session["posts"]
+            if p.get("relevance", {}).get("tier") in tiers and p.get("promoted") is not True
+        ]
+
+    follow = sorted(
+        (
+            t
+            for a, t in tallies.items()
+            if a not in follows and t.tiers["1"] >= rv.follow_min_tier1_posts
+        ),
+        key=lambda t: (-t.tiers["1"], -t.tiers["2"], -len(t.sessions), t.account),
+    )
+    seen_followed = [t for a, t in tallies.items() if a in follows]
+    unfollow = sorted(
+        (
+            t
+            for t in seen_followed
+            if t.posts >= rv.unfollow_min_posts and t.relevant <= rv.unfollow_max_relevant_posts
+        ),
+        key=lambda t: (-t.posts, t.account),
+    )
+    too_few = sorted(
+        (t for t in seen_followed if t.posts < rv.unfollow_min_posts), key=lambda t: t.account
+    )
+
+    def row(t: AccountTally) -> dict[str, Any]:
+        return {
+            "account": t.account,
+            "posts": t.posts,
+            "sessions": len(t.sessions),
+            "tiers": {k: t.tiers.get(k, 0) for k in ("1", "2", "3", "0")},
+            "example": t.example,
+        }
+
+    return {
+        "session_id": session["session_id"],
+        "platform": plat.key,
+        "account_label": plat.account_label,
+        "made_at": datetime.now().astimezone().isoformat(),
+        "relevance": session["relevance"],
+        "basis": {
+            "sessions": len(recs),
+            "labelled_posts": sum(t.posts for t in tallies.values()),
+            "accounts_seen": len(tallies),
+            "followed": len(follows),
+            "followed_seen": len(seen_followed),
+        },
+        "rules": {
+            "bookmark_tiers": list(rv.bookmark_tiers),
+            "not_interested_tiers": list(rv.not_interested_tiers),
+            "follow_min_tier1_posts": rv.follow_min_tier1_posts,
+            "unfollow_min_posts": rv.unfollow_min_posts,
+            "unfollow_max_relevant_posts": rv.unfollow_max_relevant_posts,
+        },
+        "bookmark": listed(rv.bookmark_tiers),
+        "not_interested": listed(rv.not_interested_tiers),
+        "follow": [row(t) for t in follow],
+        "unfollow": [row(t) for t in unfollow],
+        "followed_too_few_posts": [row(t) for t in too_few],
+    }
+
+
+# ── the page ─────────────────────────────────────────────────────────────
+
+_CSS = """
+body{font:15px/1.45 system-ui,sans-serif;max-width:980px;margin:24px auto;padding:0 16px;
+color:#1f2328;background:#fff}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:28px 0 6px}
+p.note{color:#57606a;margin:4px 0 10px}table{border-collapse:collapse;width:100%}
+td,th{border-bottom:1px solid #d0d7de;padding:5px 8px;text-align:left;vertical-align:top}
+th{font-weight:600;color:#57606a}td.n{text-align:right;font-variant-numeric:tabular-nums}
+.none{color:#57606a;font-style:italic}
+"""
+
+
+def _e(v: Any) -> str:
+    return html.escape("" if v is None else str(v))
+
+
+def _link(url: str | None, text: str) -> str:
+    if not url:
+        return _e(text)
+    return f'<a href="{_e(url)}" target="_blank" rel="noreferrer">{_e(text)}</a>'
+
+
+def _posts_table(rows: list[dict[str, Any]], empty: str) -> str:
+    if not rows:
+        return f'<p class="none">{_e(empty)}</p>'
+    body = "".join(
+        f'<tr><td class="n">{r["position"]}</td><td>{_link(r["url"], "open post")}</td>'
+        f"<td>{_e(r['account'])}</td><td>{_e(r['tier'])}</td><td>{_e(r['content_type'])}</td>"
+        f"<td>{_e(', '.join(r['domains']))}</td>"
+        f"<td>{'not marked either way' if r['ad_unknown'] else ''}</td></tr>"
+        for r in rows
+    )
+    return (
+        "<table><tr><th>#</th><th>post</th><th>account</th><th>tier</th><th>type</th>"
+        f"<th>sector</th><th>ad?</th></tr>{body}</table>"
+    )
+
+
+def _accounts_table(rows: list[dict[str, Any]], empty: str) -> str:
+    if not rows:
+        return f'<p class="none">{_e(empty)}</p>'
+    body = "".join(
+        f"<tr><td>{_e(r['account'])}</td><td class='n'>{r['posts']}</td>"
+        f"<td class='n'>{r['sessions']}</td>"
+        + "".join(f"<td class='n'>{r['tiers'][k]}</td>" for k in ("1", "2", "3", "0"))
+        + f"<td>{_link(r['example'], 'a post')}</td></tr>"
+        for r in rows
+    )
+    return (
+        "<table><tr><th>account</th><th>posts</th><th>sessions</th><th>tier 1</th>"
+        f"<th>tier 2</th><th>tier 3</th><th>tier 0</th><th>look at</th></tr>{body}</table>"
+    )
+
+
+def render(rv: dict[str, Any]) -> str:
+    rel, b, r = rv["relevance"], rv["basis"], rv["rules"]
+    tiers = ", ".join(f"{k}: {v}" for k, v in rel["tiers"].items())
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Review {_e(rv["session_id"])}</title><style>{_CSS}</style></head><body>
+<h1>Steering review: {_e(rv["session_id"])} ({_e(rv["account_label"])})</h1>
+<p class="note">This session: Tier 1 = {_e(rel["tier1_of_organic"])} organic posts
+({_e(tiers)}). {_e(rel["organic_ad_unknown"])} organic posts had no ad marking either way.</p>
+<p class="note">Everything here is done BY HAND, in this window, by you. The tool likes,
+bookmarks, follows and marks nothing. When you are done, close the window and record what you
+did with <code>acted</code>.</p>
+
+<h2>Bookmark or like (tier {_e(", ".join(r["bookmark_tiers"]))}, this session)</h2>
+<p class="note">Only if the post is something you would want more of.</p>
+{_posts_table(rv["bookmark"], "No post of these tiers in this session.")}
+
+<h2>"Not interested in this post" (tier {_e(", ".join(r["not_interested_tiers"]))},
+this session)</h2>
+<p class="note">Tier 0 means the Industry AI term list found no AI term. It misses model
+names, so some of these ARE about AI. Open each one first; mark it only if it is neither AI
+nor an industry you want. Leave anything you are unsure about.</p>
+{_posts_table(rv["not_interested"], "No post of these tiers in this session.")}
+
+<h2>Follow candidates (not followed; at least {r["follow_min_tier1_posts"]} Tier 1 post,
+across all sessions)</h2>
+<p class="note">Counted over {b["sessions"]} session(s), {b["labelled_posts"]} labelled
+organic posts from {b["accounts_seen"]} accounts. Look at the account before following;
+after following, move it into the seed list with <code>seed-move</code> or add it by hand.</p>
+{_accounts_table(rv["follow"], "No account qualifies yet.")}
+
+<h2>Unfollow candidates (followed; at least {r["unfollow_min_posts"]} posts shown, at most
+{r["unfollow_max_relevant_posts"]} of them Tier 1 or 2)</h2>
+<p class="note">{b["followed"]} accounts followed; {b["followed_seen"]} of them have appeared
+in the feed at all. An account that has not appeared is not judged.</p>
+{_accounts_table(rv["unfollow"], "No followed account qualifies yet.")}
+
+<h2>Followed, too few posts to judge (under {r["unfollow_min_posts"]})</h2>
+{_accounts_table(rv["followed_too_few_posts"], "None.")}
+</body></html>
+"""
+
+
+def write(root: Path, session: dict[str, Any], rv: dict[str, Any]) -> Path:
+    return write_session_file(root, session, ".review.html", render(rv).encode("utf-8"))
+
+
+def latest_session(root: Path, platform: str) -> dict[str, Any]:
+    recs = records(root, platform)
+    if not recs:
+        raise StateError(f"no labelled {platform} session yet; run one first")
+    return recs[-1]
+
+
+def summary_lines(rv: dict[str, Any]) -> list[str]:
+    b = rv["basis"]
+    return [
+        f"  review: {len(rv['bookmark'])} to bookmark, {len(rv['not_interested'])} to check for "
+        f"Not interested, {len(rv['follow'])} follow and {len(rv['unfollow'])} unfollow "
+        f"candidates (over {b['sessions']} sessions, {b['labelled_posts']} labelled posts)",
+    ]
+
+
+# ── what a person did ────────────────────────────────────────────────────
+
+ACTIONS = ("bookmarked", "liked", "not_interested", "followed", "unfollowed")
+
+
+def actions_path(root: Path, platform: str) -> Path:
+    return root / "state" / f"{platform}-actions.jsonl"
+
+
+def record_actions(
+    root: Path, platform: str, session_id: str, counts: dict[str, int | None], note: str | None
+) -> dict[str, Any]:
+    """Append what a person did after a review. A count not given is not
+    recorded, never written as 0: "did not say" is not "did none"."""
+    given = {k: v for k, v in counts.items() if v is not None}
+    if not given:
+        raise StateError(f"say what you did: one or more of {', '.join(ACTIONS)}")
+    bad = {k: v for k, v in given.items() if k not in ACTIONS or v < 0}
+    if bad:
+        raise StateError(f"not counts of {ACTIONS}: {bad}")
+    entry = {
+        "at": datetime.now().astimezone().isoformat(),
+        "after_session": session_id,
+        **given,
+        "note": note,
+    }
+    p = actions_path(root, platform)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    return entry

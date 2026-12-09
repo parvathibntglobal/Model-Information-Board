@@ -18,7 +18,7 @@ import pytest
 import yaml
 
 from collect.browser_feeds import config as feeds_config
-from collect.browser_feeds import guard, relevance
+from collect.browser_feeds import guard, relevance, review
 from collect.browser_feeds.parse import PARSER_VERSION, Feed, parse_reddit, parse_x
 from collect.browser_feeds.reparse import reparse
 from collect.browser_feeds.seeds import SeedError, move_group
@@ -516,6 +516,120 @@ def test_reparse_converts_a_raw_store_record_once(tmp_path):
     assert all("ref" not in s for s in rec["snapshots"])
     assert [x["first_snapshot"] for x in rec["posts"]] == [0, 1]
     assert not reparse(_cfg(), tmp_path, p)["converted"]  # second time reads the kept copy
+
+
+# ── review (step C) ──────────────────────────────────────────────────────
+
+_T1 = "How our hospital uses an AI model to triage radiology scans for patients"
+_T0 = "Hospital nurses strike over pay"
+
+
+def _xp(handle, pid, text, promoted=False):
+    return {
+        **_post(pid, text, promoted),
+        "author": handle,
+        "url": f"https://x.com/{handle}/status/{pid}",
+    }
+
+
+def _session_rec(root, rules_cfg, started, posts):
+    for i, p in enumerate(posts, 1):
+        p["position"] = i
+    rec = {
+        "session_id": f"x-{started:%Y%m%dT%H%M%S}",
+        "platform": "x",
+        "started_at": started.isoformat(),
+        "posts": posts,
+    }
+    rec["relevance"] = relevance.label_all(posts, rules_cfg, _PRI)
+    write_session_record(root, rec)
+    return rec
+
+
+def _review_cfg(tmp_path, **review_overrides):
+    seed = tmp_path / "seed.txt"
+    seed.write_text("@Followed_Quiet\n@followed_rare\n@never_seen\n", encoding="utf-8")
+    raw = _raw()
+    raw["platforms"]["x"].update({"account_label": "trial-x-1", "seed_list": str(seed)})
+    raw["review"].update(review_overrides)
+    return feeds_config.parse(raw)
+
+
+def test_review_lists_follow_unfollow_and_not_interested(tmp_path, rules_cfg):
+    cfg = _review_cfg(tmp_path, unfollow_min_posts=3)
+    _session_rec(
+        tmp_path,
+        rules_cfg,
+        datetime(2026, 12, 9, 11, tzinfo=TZ),
+        [_xp("followed_quiet", str(i), _T0) for i in range(2)] + [_xp("Sector_AI", "10", _T1)],
+    )
+    rec = _session_rec(
+        tmp_path,
+        rules_cfg,
+        datetime(2026, 12, 9, 16, tzinfo=TZ),
+        [
+            _xp("FOLLOWED_QUIET", "3", _T0),  # handles compare without case, as X does
+            _xp("followed_rare", "4", _T0),
+            _xp("sector_ai", "11", _T1),
+            _xp("brand", "12", _T1, promoted=True),  # an ad is never a candidate
+            _xp("brand", "13", _T0, promoted=True),
+        ],
+    )
+    rv = review.build(cfg, cfg.platforms["x"], tmp_path, rec)
+    assert [r["account"] for r in rv["follow"]] == ["@sector_ai"]
+    assert rv["follow"][0]["tiers"]["1"] == 2 and rv["follow"][0]["sessions"] == 2
+    assert [r["account"] for r in rv["unfollow"]] == ["@followed_quiet"]
+    assert [r["account"] for r in rv["followed_too_few_posts"]] == ["@followed_rare"]
+    assert [r["url"] for r in rv["bookmark"]] == ["https://x.com/sector_ai/status/11"]
+    assert [r["position"] for r in rv["not_interested"]] == [1, 2]  # not the ad
+    assert rv["basis"] == {
+        "sessions": 2,
+        "labelled_posts": 6,
+        "accounts_seen": 3,
+        "followed": 3,
+        "followed_seen": 2,
+    }
+
+
+def test_the_review_page_carries_no_post_words_and_escapes(tmp_path, rules_cfg):
+    cfg = _review_cfg(tmp_path)
+    rec = _session_rec(
+        tmp_path, rules_cfg, datetime(2026, 12, 9, 11, tzinfo=TZ), [_xp("a<b", "1", _T1)]
+    )
+    page = review.render(review.build(cfg, cfg.platforms["x"], tmp_path, rec))
+    assert "radiology" not in page
+    assert "@a&lt;b" in page and "@a<b" not in page
+    assert review.write(
+        tmp_path, rec, review.build(cfg, cfg.platforms["x"], tmp_path, rec)
+    ).name == (f"{rec['session_id']}.review.html")
+
+
+def test_review_config_is_strict():
+    raw = _raw()
+    raw["review"]["bookmark_tiers"] = [1]  # unquoted: an int, not a tier
+    raw["review"]["not_interested_tiers"] = ["0", "1"]
+    del raw["review"]["unfollow_min_posts"]
+    with pytest.raises(feeds_config.ConfigError) as e:
+        feeds_config.parse(raw)
+    joined = " | ".join(e.value.problems)
+    assert "review.bookmark_tiers" in joined and "review.unfollow_min_posts: missing" in joined
+    raw = _raw()
+    raw["review"]["not_interested_tiers"] = ["1"]
+    with pytest.raises(feeds_config.ConfigError, match="in both"):
+        feeds_config.parse(raw)
+
+
+def test_acted_records_only_what_was_said(tmp_path):
+    with pytest.raises(StateError, match="say what you did"):
+        review.record_actions(tmp_path, "x", "x-1", dict.fromkeys(review.ACTIONS), None)
+    with pytest.raises(StateError, match="not counts"):
+        review.record_actions(tmp_path, "x", "x-1", {"liked": -1}, None)
+    entry = review.record_actions(
+        tmp_path, "x", "x-1", {"bookmarked": 2, "liked": None, "not_interested": 0}, "n"
+    )
+    assert "liked" not in entry and entry["not_interested"] == 0
+    lines = review.actions_path(tmp_path, "x").read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1 and json.loads(lines[0])["bookmarked"] == 2
 
 
 def test_config_parse_does_not_mutate_its_input():

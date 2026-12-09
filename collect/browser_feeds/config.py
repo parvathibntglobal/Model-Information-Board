@@ -84,7 +84,21 @@ class Config:
     halt_window_days: int
     priority_types: tuple[str, ...]
     clear_text_after_days: int
+    review: Review
     platforms: dict[str, Platform]
+
+
+# The tiers a review list may name; "ad" and unread posts are never listed.
+REVIEW_TIERS = ("1", "2", "3", "0")
+
+
+@dataclass(frozen=True)
+class Review:
+    bookmark_tiers: tuple[str, ...]
+    not_interested_tiers: tuple[str, ...]
+    follow_min_tier1_posts: int
+    unfollow_min_posts: int
+    unfollow_max_relevant_posts: int
 
 
 def load(path: Path | None = None) -> Config:
@@ -169,6 +183,7 @@ def parse(raw: Any) -> Config:
     clear_after = need(ret, "clear_text_after_days", int, "retention.") if ret is not None else None
     if clear_after is not None and clear_after < 1:
         problems.append(f"retention.clear_text_after_days: must be at least 1, got {clear_after}")
+    review = _review(need(raw, "review", dict, ""), problems, need)
 
     platforms: dict[str, Platform] = {}
     plats = need(raw, "platforms", dict, "")
@@ -260,5 +275,45 @@ def parse(raw: Any) -> Config:
         halt_window_days=halt_window,
         priority_types=tuple(t.strip() for t in priority),
         clear_text_after_days=clear_after,
+        review=review,
         platforms=platforms,
+    )
+
+
+def _review(rv: dict | None, problems: list[str], need) -> Review | None:
+    """The `review:` block; `need` is parse()'s strict key reader."""
+    if rv is None:
+        return None
+    w = "review."
+    tiers = {}
+    for key in ("bookmark_tiers", "not_interested_tiers"):
+        v = need(rv, key, list, w)
+        if v is not None and (not v or not all(t in REVIEW_TIERS for t in v)):
+            problems.append(
+                f"{w}{key}: must be a non-empty list of quoted tiers from {list(REVIEW_TIERS)}, "
+                f"got {v!r}"
+            )
+        tiers[key] = v
+    if tiers["bookmark_tiers"] and tiers["not_interested_tiers"]:
+        both = set(tiers["bookmark_tiers"]) & set(tiers["not_interested_tiers"])
+        if both:
+            problems.append(
+                f"review: tiers {sorted(both)} are in both bookmark_tiers and not_interested_tiers"
+            )
+    ints = {}
+    for key, floor in (
+        ("follow_min_tier1_posts", 1),
+        ("unfollow_min_posts", 1),
+        ("unfollow_max_relevant_posts", 0),
+    ):
+        v = need(rv, key, int, w)
+        if v is not None and v < floor:
+            problems.append(f"{w}{key}: must be at least {floor}, got {v}")
+        ints[key] = v
+    if None in tiers.values() or None in ints.values():
+        return None
+    return Review(
+        bookmark_tiers=tuple(tiers["bookmark_tiers"]),
+        not_interested_tiers=tuple(tiers["not_interested_tiers"]),
+        **ints,
     )

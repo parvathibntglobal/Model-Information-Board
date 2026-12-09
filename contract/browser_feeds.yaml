@@ -55,6 +55,29 @@ relevance:
   # organic posts; each session records "Tier 1: N of M organic".
   priority_types: [use_case, how_to, tool_or_product, research]
 
+review:
+  # After each session a review page lists what a PERSON may do by hand to
+  # steer the feed (collect/browser_feeds/review.py). The tool never likes,
+  # bookmarks, follows or marks anything itself: X's automation rules forbid
+  # automated engagement, and a person's judgement is the honest signal.
+  #
+  # Posts of these tiers are listed to bookmark or like.
+  bookmark_tiers: ["1"]
+  # Posts of these tiers are listed for "Not interested in this post". Tier 0
+  # means "no Industry AI term", NOT "not about AI": the term list misses
+  # model names (measured on session 1, 2026-12-09), so the page tells the
+  # person to open each one before marking it.
+  not_interested_tiers: ["0"]
+  # An account not followed is a follow candidate once this many of its posts,
+  # across all kept sessions, were Tier 1.
+  follow_min_tier1_posts: 1
+  # A followed account is an unfollow candidate once it has shown at least
+  # unfollow_min_posts posts and no more than unfollow_max_relevant_posts of
+  # them were Tier 1 or 2. Tier 0 against 3 plays no part, so the model-name
+  # gap above cannot make an account look irrelevant.
+  unfollow_min_posts: 5
+  unfollow_max_relevant_posts: 0
+
 retention:
   # A post's words are kept this long, as in the Industry AI lane; then the
   # session's kept copy of its posts is deleted and the record keeps ids,

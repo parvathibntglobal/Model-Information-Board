@@ -5,6 +5,10 @@
     python scripts/browser_feeds.py run    x        # one session, if the guard allows it
     python scripts/browser_feeds.py resume x --note "checked the account, no warning"
     python scripts/browser_feeds.py reparse <session.json>   # re-read posts and re-label relevance
+    python scripts/browser_feeds.py review x [--session <session.json>]   # rebuild the review page
+    python scripts/browser_feeds.py hand   x        # open the latest review IN THE ACCOUNT'S Chrome
+    python scripts/browser_feeds.py acted  x --bookmarked 2 --not-interested 5 --note "..."
+        # record what a person did after the review; a count not given is not recorded
     python scripts/browser_feeds.py seed-move x "day 2" --draft <draft.txt>
         # after following a draft group BY HAND: move it into the seed list (safe to re-run)
 
@@ -15,6 +19,7 @@ Nothing here is scheduled; every run is started by a person.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -23,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from collect.browser_feeds import config as feeds_config  # noqa: E402
-from collect.browser_feeds import guard, session  # noqa: E402
+from collect.browser_feeds import guard, review, session  # noqa: E402
 from collect.browser_feeds.relevance import RelevanceError  # noqa: E402
 from collect.browser_feeds.reparse import reparse  # noqa: E402
 from collect.browser_feeds.seeds import SeedError, move_group  # noqa: E402
@@ -77,6 +82,43 @@ def cmd_resume(cfg, root: Path, key: str, note: str, after_halt: bool) -> None:
     print(f"{key}: resumed")
 
 
+def _session(root: Path, key: str, record_path: Path | None) -> dict:
+    if record_path is None:
+        return review.latest_session(root, key)
+    rec = json.loads(record_path.read_text(encoding="utf-8"))
+    if rec.get("platform") != key or not rec.get("relevance"):
+        raise StateError(f"{record_path} is not a labelled {key} session")
+    return rec
+
+
+def cmd_review(cfg, root: Path, key: str, record_path: Path | None) -> Path:
+    plat = _platform(cfg, key)
+    rec = _session(root, key, record_path)
+    rv = review.build(cfg, plat, root, rec)
+    path = review.write(root, rec, rv)
+    print(f"{rec['session_id']}: Tier 1 {rec['relevance']['tier1_of_organic']} organic posts")
+    print(*review.summary_lines(rv), sep="\n")
+    print(f"  {path}")
+    return path
+
+
+def cmd_hand(cfg, root: Path, key: str) -> None:
+    # Rebuilt first, so the follow lists reflect the seed list as it is now.
+    path = cmd_review(cfg, root, key, None)
+    session.login(cfg, _platform(cfg, key), root, url=path.as_uri())
+    print(f'record what you did: browser_feeds.py acted {key} --bookmarked N ... --note "..."')
+
+
+def cmd_acted(root: Path, key: str, args) -> None:
+    rec = review.latest_session(root, key)
+    counts = {a: getattr(args, a) for a in review.ACTIONS}
+    entry = review.record_actions(root, key, rec["session_id"], counts, args.note)
+    done = ", ".join(f"{k} {v}" for k, v in entry.items() if k in review.ACTIONS)
+    print(f"{key}: recorded after {rec['session_id']}: {done}")
+    if entry.get("followed") or entry.get("unfollowed"):
+        print("  and update the seed list to match (seed-move, or edit it by hand)")
+
+
 def cmd_reparse(cfg, root: Path, record_path: Path) -> None:
     r = reparse(cfg, root, record_path)
     b, rel = r["before"], r["relevance"]
@@ -112,6 +154,16 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--after-halt", action="store_true")
     sp = sub.add_parser("reparse")
     sp.add_argument("record", type=Path)
+    sp = sub.add_parser("review")
+    sp.add_argument("platform")
+    sp.add_argument("--session", type=Path, help="a session .json; the latest when left out")
+    sp = sub.add_parser("hand")
+    sp.add_argument("platform")
+    sp = sub.add_parser("acted")
+    sp.add_argument("platform")
+    for a in review.ACTIONS:
+        sp.add_argument(f"--{a.replace('_', '-')}", dest=a, type=int, default=None)
+    sp.add_argument("--note")
     sp = sub.add_parser("seed-move")
     sp.add_argument("platform")
     sp.add_argument("group", help='the group header without "# ", e.g. "day 2"')
@@ -131,6 +183,13 @@ def main(argv: list[str] | None = None) -> int:
             cmd_resume(cfg, root, args.platform, args.note, args.after_halt)
         elif args.cmd == "reparse":
             cmd_reparse(cfg, root, args.record)
+        elif args.cmd == "review":
+            cmd_review(cfg, root, args.platform, args.session)
+        elif args.cmd == "hand":
+            cmd_hand(cfg, root, args.platform)
+        elif args.cmd == "acted":
+            _platform(cfg, args.platform)
+            cmd_acted(root, args.platform, args)
         elif args.cmd == "seed-move":
             plat = _platform(cfg, args.platform)
             if not plat.seed_list:

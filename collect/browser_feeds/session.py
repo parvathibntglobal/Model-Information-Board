@@ -26,7 +26,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from collect.browser_feeds import guard, relevance, robots
+from collect.browser_feeds import guard, relevance, review, robots
 from collect.browser_feeds.config import Config, Platform
 from collect.browser_feeds.parse import PARSER_VERSION, Feed
 from collect.browser_feeds.state import (
@@ -140,8 +140,12 @@ def _playwright():
 # ── commands ─────────────────────────────────────────────────────────────
 
 
-def login(cfg: Config, plat: Platform, root: Path) -> None:
+def login(cfg: Config, plat: Platform, root: Path, url: str | None = None) -> None:
     """Open the platform's profile at its login page for a PERSON to sign in.
+
+    With `url`, opens that instead: `hand` passes the session's review page,
+    so every link a person follows from it opens in the trial account, not in
+    their own browser.
 
     This is plain Chrome started as a program, NOT through Playwright: no
     automation flag, no driver, nothing scripted. A person is the only thing
@@ -165,16 +169,17 @@ def login(cfg: Config, plat: Platform, root: Path) -> None:
         raise StateError(f"browser.chrome_path {cfg.chrome_path!r} is not a file")
     with browser_lock(root, f"login {plat.key}", cfg.lock_wait_seconds):
         print(
-            f"Opening plain Chrome on the {plat.key} profile. Log in by hand (or check the "
-            "account), then close that Chrome window. This waits until you do."
+            f"Opening plain Chrome on the {plat.key} profile. Do what you came to do by hand "
+            "(log in, check the account, work through the review), then close that Chrome "
+            "window. This waits until you do."
         )
         # A separate --user-data-dir starts its own Chrome process, apart from
         # any Chrome already open, so waiting on it waits for this window.
         proc = subprocess.Popen(
-            [cfg.chrome_path, f"--user-data-dir={profile}", "--no-first-run", plat.login_url]
+            [cfg.chrome_path, f"--user-data-dir={profile}", "--no-first-run", url or plat.login_url]
         )
         proc.wait()
-        print(f"{plat.key}: login window closed")
+        print(f"{plat.key}: window closed")
 
 
 def run(
@@ -294,6 +299,12 @@ def run(
         f"snapshots -> {path}"
     )
     print(f"  Tier 1: {rel['tier1_of_organic']} organic posts; tiers {rel['tiers']}")
+    if record["posts"]:
+        rv = review.build(cfg, plat, root, record)
+        page_path = review.write(root, record, rv)
+        print(*review.summary_lines(rv), sep="\n")
+        print(f"  open it in the account's own Chrome: browser_feeds.py hand {plat.key}")
+        print(f"  ({page_path})")
     if stop_reason:
         print(f"  PAUSED: {stop_reason}")
     return record
