@@ -454,6 +454,11 @@ export const outreachReopen = (id) =>
 export const outreachCheck = (id, text) =>
   request(`/admin/outreach/threads/${id}/check`, { method: 'POST', body: { text } })
 
+// KITE PULSE THREAD RADAR (web/src/kitepulse/thread_radar/, 2026-12-09).
+// Read-only: the latest Reddit and X threads (run.py's review.json) and the
+// latest Hacker News stories (try_hn.py's result.json). Older runs not shown.
+export const threadRadarLatest = () => request('/admin/thread-radar/latest')
+
 // THE BENCHMARKS PAGE (judge/benchmarks.py, 2026-10-22). Signed in: every call
 // carries the token. Values are the sources' own; the page formats, never computes.
 export const benchmarksTable = () => request('/benchmarks/table')

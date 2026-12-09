@@ -1,0 +1,237 @@
+# THREAD RADAR: how much one run may fetch and spend. Every value here is
+# required; the engine has no default in code (CLAUDE.md rule 12).
+#
+# 2026-11-23, after the first full run: in that run 35 of the 59 kept threads
+# had no replies at all and the most any had was 21, while the thread the user
+# named as ideal had 593. So both platforms now ask for the most-engaged posts
+# rather than the newest, and busy threads have their replies read.
+
+# PER-TOPIC CAP (2026-11-24). Reddit keeps at most `max_per_problem`
+# (X has its own flow since later that day: see `x_flow` below)
+# threads for each of the 14 topics. In run 20261124T044416Z, with only a total
+# limit of 50, both platforms stopped after 23 and 28 search calls, before most
+# phrases were searched, and topic 14 took 43 of the 100 kept threads. A thread
+# that matches several topics counts under the topic whose search found it
+# when that topic matched, otherwise under the lowest-numbered matched topic
+# with room. When every topic it matched is full it is dropped as
+# "topic full", and a full topic's remaining searches are not sent.
+# `max_threads` is 14 x 6, so the per-topic cap is the limit that binds.
+# The cap was 10 at first, lowered to 6 the same day (2026-11-24).
+#
+# CAP LIFTED 2026-11-27 (max_per_problem = max_threads, so no topic fills).
+# The cap kept the FIRST 6 a topic found, not the best 6. In run
+# 20261126T123417Z (no model) it dropped 91 threads as "topic full" and
+# skipped 48 searches, among them "I run 8 AI coding agents in parallel"
+# (83 comments) and "How to manage merge conflicts, when running many (50+)
+# agents in parallel" (82), while a Blender post and a Riemann post kept their
+# slots; by a person's reading, 13 of its 64 kept threads were usable. Every
+# thread that passes the code check is now kept and the MODEL orders them
+# (run without --no-model): review.json holds all, model-picks.json the high
+# and medium ones, best first, then most comments. `max_calls` is the limit
+# that binds now.
+
+sources:
+  reddit:
+    # Keep at most this many threads that matched a phrase in code. 64 kept +
+    # 91 topic-full = 155 passed the check on 2026-11-26 (38 search calls).
+    max_threads: 250
+    max_per_problem: 250
+    # Stop after this many SEARCH calls even if fewer threads were kept.
+    # 25 posts a call. Uses the board's shared RAPIDAPI_KEY quota (999,926
+    # left on 2026-11-24). 70 phrases (reddit_keywords.yaml, after the additions
+    # of 2026-11-27; was 62, and 77 before 2026-11-26), so every phrase gets
+    # one search and some get a second page.
+    max_calls: 120
+    # Reddit search: TOP of the past `time`. The endpoint takes `time` only
+    # with TOP. Was NEW (newest first) until 2026-11-23.
+    sort: TOP
+    time: month
+    # Search only these subreddits: added to every query as
+    # "(subreddit:A OR subreddit:B ...)". Without it, TOP across all of Reddit
+    # kept piracy and iPod threads for "retry loop" (trial, 2026-11-23); with
+    # it, 25 of 25 results for "keeps retrying" came from these.
+    subreddits:
+      - ClaudeAI
+      - ClaudeCode
+      - cursor
+      - ChatGPTCoding
+      - codex
+      - GithubCopilot
+      - vibecoding
+      - ExperiencedDevs
+      - EngineeringManagers
+      - AI_Agents
+    # Not read from .env: there RAPIDAPI_HOST is set twice and the X line wins.
+    rapidapi_host: reddit34.p.rapidapi.com
+    key_env: RAPIDAPI_KEY
+  x:
+    # X has its own flow since 2026-11-24 (x_flow.py, config/x_keywords.yaml
+    # and `x_flow` below). Only the host and key are read from here.
+    # X_RAPIDAPI_KEY (twitter241, 98,886 left on 2026-11-24).
+    rapidapi_host: twitter241.p.rapidapi.com
+    key_env: X_RAPIDAPI_KEY
+
+# X FLOW (x_flow.py, second version 2026-11-24). One topic at a time:
+#   search   the topic's phrases (x_keywords.yaml), one search each
+#   step 1   the model reads the POST: is it about a Kite Pulse feature
+#            (kite_pulse_features.yaml)? Does the author have a problem?
+#            Neither -> stop, no comments read.
+#   comments the first `replies.first_batch` comments are read (1 X call);
+#            skipped when X reports 0
+#   step 2   the model reads post + comments: does anyone have one of the
+#            problems? Score 0-10; `picked_min_score`+ is picked
+#   deeper   a 6-7 the model says more comments would decide: up to
+#            `replies.max_total` comments, step 2 again
+#   stop     topic: `high_quality_per_topic` picked, `max_candidates_per_topic`
+#            judged, `max_searches_per_topic` searches; run:
+#            `max_api_calls_per_run` X calls, `max_candidates_per_run`
+#            judged, `model_budget_usd`.
+# No keyword decides anything; keywords only choose what X returns. Every
+# judged post is in review.json; every other post is in threads.jsonl with
+# the reason.
+#
+# Worst case, worked out 2026-11-24 (not measured): 14 x (8 searches + 15
+# comment reads) + 3 deeper reads = about 330 X calls, so
+# `max_api_calls_per_run` binds; model at most 210 x 2 calls plus 3, about
+# $0.20 at the $0.00045 a call of run 20261124T044416Z.
+x_flow:
+  # Added to every X search, then `since:` (max_thread_age_days ago). Replies
+  # are allowed and there is no reply minimum.
+  query_suffix: "lang:en -filter:retweets"
+  # Top: X's most engaged posts in the whole `since:` window first.
+  # Switched from Latest on 2026-11-24: in run 20261124T132746Z, Latest's
+  # first page of 20 covered about 1.5 days ("hit my weekly limit") and 4
+  # hours ("token bill") of the 30-day window, because a topic judges 15
+  # posts and never reaches page 2. Top was tried once before, in the
+  # 2026-11-23 full run, where 26 of its 32 kept X threads were promotion,
+  # tools, tutorials, news or ads; step 1 now stops those without reading
+  # comments, at one model call each.
+  search_type: Top
+  posts_per_search: 20
+  # EVERY PHRASE IS SEARCHED (2026-11-24). Only the first
+  # `max_judged_per_search` new posts of each search are judged (Top order:
+  # the most engaged first); the rest are listed in threads.jsonl as not
+  # judged. Before this, a topic judged 15 posts from its FIRST phrase and
+  # stopped: in run 20261124T133648Z plan-limits searched 1 of its 8 phrases.
+  # So `max_searches_per_topic` must be at least the longest phrase list (8,
+  # agent-control and plan-limits), and `max_candidates_per_topic` at least
+  # 8 x max_judged_per_search. A next page of a phrase runs only after every
+  # phrase, while searches are left.
+  max_judged_per_search: 3
+  max_searches_per_topic: 8
+  max_candidates_per_topic: 24
+  # Was 87 phrases x 3 = 261; 72 x 3 = 216 after the 2026-11-25 rewrite of
+  # x_keywords.yaml; 56 x 3 = 168 since that afternoon's phrase replacement
+  # (next pages can add more, up to max_searches_per_topic).
+  max_candidates_per_run: 270
+  high_quality_per_topic: 3
+  max_api_calls_per_run: 270
+  model_budget_usd: 0.30
+  # Step 2's score, 0-10. Code sets the fit from it: `picked_min_score`+ is
+  # high (picked), `medium_min_score`+ is medium, below is low.
+  picked_min_score: 8
+  medium_min_score: 6
+  # Step 2's prompt: a thread with this many comments (as X reports them) is
+  # "busy", and one commenter stating a problem there is enough for a pick.
+  # Added 2026-11-24 after Tariq's thread (593 comments, one commenter's
+  # need in the first 20) scored 7 without it.
+  busy_thread_comments: 50
+  # Words in an answer's `evidence` (an exact quote, checked in code) and
+  # `reason`.
+  evidence_max_words: 25
+  reason_max_words: 30
+  replies:
+    first_batch: 20
+    max_total: 50
+    max_chars_each: 280
+    # A conversation scoring from `deeper_min_score` up to (not including)
+    # picked_min_score, where the model says more replies would help
+    # and the platform has more, gets more replies read, up to `max_total`,
+    # and is rated again. At most `max_deeper_per_run` conversations a run.
+    deeper_min_score: 6
+    max_deeper_per_run: 3
+  # Words in each answer's `developer_problems` list item, and items.
+  developer_problem_max_words: 15
+  developer_problems_max_items: 3
+  # PREFILTER (prefilter.py, 2026-11-25): code checks before any model call.
+  # A post they drop is listed with the reason and never sent to the model.
+  # Measured 2026-11-25 by replaying these values over the 216 posts the model
+  # judged in the 13 try_one_phrase.py --topic runs behind report.txt, read as
+  # one run: 25 dropped (23 bait, 2 near copies), all 25 rated low, 0 of the
+  # 6 high and 32 medium among the 216 dropped. With bait off, near copies
+  # alone caught 13, every one sharing 100% of its 3-grams with an earlier post
+  # (the same text with other punctuation or emoji), at any overlap from 0.5
+  # to 0.9. One run of one day, Top order; re-measure when the patterns change.
+  prefilter:
+    # Regular expressions, case-insensitive, searched in the post's text.
+    # Hype openings of reposted listicles and "tricks" only. NOT the
+    # censored word alone: imryven's "I can't f*cking believe Claude Code
+    # deletes your session history" was rated medium. NOT "nobody is talking
+    # about" alone: a real complaint can open that way.
+    bait_patterns:
+      - '\bactual f\S*ing gold'               # "THIS IS ACTUAL F*CKING GOLD(MINE)"
+      - '\bthis is f\S*ing insane\b'
+      - '\bnobody is f\S*ing talking about\b'
+      - '^(holy|no) f\S*(ck|ing)\b'            # "HOLY F*CK.", "no f*cking way.."
+      - '\bare f\S*ing gold\b'                 # "these 15 repos are f*cking gold"
+      - "\\bso you don'?t have to\\b"         # "I PICKED 10 ... SO YOU DON'T HAVE TO"
+    # A post whose word 3-grams overlap an earlier post of the run by this
+    # much (Jaccard) is a near copy.
+    near_duplicate_min_overlap: 0.8
+    shingle_words: 3
+    # Posts one author may have judged in a run. 2 would have dropped
+    # yeemio's third post, rated medium, in the replay above; 3 dropped none.
+    max_posts_per_author: 3
+
+# Replies (Reddit). For a kept thread with at least `min_replies` replies (as
+# the platform reports them), one more call reads its replies, busiest threads
+# first, at most `max_fetches` calls per platform. These calls are on top of
+# `max_calls`. The model is shown the first `max_shown` replies, each cut to
+# `max_chars_each` characters, and may quote one of them back.
+# max_fetches was 15 until 2026-11-27; raised with the topic cap lifted, as
+# many more threads are kept and the model judges a thread better with its
+# replies (26 of the 64 kept on 2026-11-26 had 50+ comments).
+replies:
+  min_replies: 10
+  max_fetches: 40
+  max_shown: 20
+  max_chars_each: 280
+
+# In the review order, a post longer than this many characters sorts after
+# the shorter ones in its group. Nothing is dropped. In the 2026-11-23 full
+# run the 3 X threads the model picked averaged 136 characters and the 29 it
+# rated low averaged 1,596: long X posts were mostly marketing write-ups.
+# Only 3 picks, so a lead to test, not a measurement.
+long_post_chars: 1000
+
+# How close a phrase's words must be. A 3-word phrase with 2 here must sit
+# inside 5 consecutive words: "hit my claude weekly limit" matches
+# "claude weekly limit"; a long post with "claude" in line 1 and "limit" in
+# line 40 does not. 0 means the words stand together (in any order).
+phrase_window_extra_words: 2
+
+# A thread older than this is not kept.
+max_thread_age_days: 30
+
+# Seconds between API calls on one platform. Reddit's subscription is shared
+# with the board's sweep (429 arrives at the 32nd rapid call).
+min_interval_seconds: 3.0
+
+model:
+  # Through OpenRouter. $0.05 / M input, $0.20 / M output tokens on
+  # 2026-11-23 (OpenRouter /models). Change here, not in code.
+  name: deepseek/deepseek-v4.1-flash
+  # The answer is ~100 tokens. The first trial (2026-11-23, 6 calls) hit a
+  # 300 cap on 5 of 6 with reasoning on, cutting 2 answers off, so reasoning
+  # is switched off and the cap has headroom.
+  max_output_tokens: 600
+  reasoning: false
+  # The run stops calling the model once its reported spend reaches this.
+  # A call with no reported cost also stops it: an unpriced call is not free.
+  # The first full run spent $0.0185 on 59 threads; replies make each call
+  # longer. Run 20261124T044416Z spent $0.0446 on 100 threads with replies;
+  # at that rate the most a run can keep (168, at 6 per topic) is about
+  # $0.08. Was 0.15.
+  run_budget_usd: 0.30
+  # Characters of a thread's own text the model is shown (title + body).
+  max_input_chars: 3000

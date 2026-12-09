@@ -223,7 +223,7 @@ Source notes (each is an open item in section 11 until confirmed):
 
 | Source | API | Note |
 |---|---|---|
-| Reddit | RapidAPI `reddit34` `/getPostsBySubreddit?sort=new`, phrases matched in code | **Built 2026-11-10** (aloysiuspellissery), not the planned Data API. Uses MIB's `RAPIDAPI_KEY`, so it spends the board's monthly quota and shares its per-minute limit (paced at 20/min against MIB's 25; 429 at 32). The 2026-11-06 skip was for exactly this shared key; accepted rather than resolved. **Not search**: `/getSearchPosts` has no phrase operator (1 of 22 NEW and 0 of 22 TOP-week results held `claude code usage limit`, 2026-11-10) and takes `time` only with TOP. **Titles only**: neither endpoint sends `selftext`. First run, r/ClaudeCode: 650 posts in the week, 27 pages, 18 matched. Subreddits in `reddit/config/communities.yaml`, all `pending_review`. **Terms open**: MIB's `reddit-via-rapidapi` ruling covers internal development, not marketing; decision 2 below is still open. |
+| Reddit | RapidAPI `reddit34` `/getPostsBySubreddit?sort=new`, phrases matched in code | **Built 2026-11-10** (aloysiuspellissery), not the planned Data API. Uses MIB's `RAPIDAPI_KEY`, so it spends the board's monthly quota and shares its per-minute limit (paced at 20/min against MIB's 25; 429 at 32). The 2026-11-06 skip was for exactly this shared key; accepted rather than resolved. **Not search**: `/getSearchPosts` has no phrase operator (1 of 22 NEW and 0 of 22 TOP-week results held `claude code usage limit`, 2026-11-10) and takes `time` only with TOP. **Titles only**: neither endpoint sends `selftext`. First run, r/ClaudeCode: 650 posts in the week, 27 pages, 18 matched. Subreddits in `reddit/config/communities.yaml`, all `pending_review`. **Terms open**: MIB's `reddit-via-rapidapi` ruling covers internal development, not marketing. Decision 2 below chose RapidAPI only (2026-11-11), which settles the API but not this terms question. |
 | Hacker News | Algolia HN Search | Free, no key |
 | dev.to | Forem API `/api/articles?tag=<tag>&top=7&per_page=1000`, phrases matched in code | Free, no key. robots.txt disallows `/search?q=*` and the API has no text search, so each tag's week is listed (paged until a page is short) and title + description matched. Tags in `devto/config/tags.yaml`. Built 2026-11-06 |
 | GitHub Discussions | GraphQL `search(type: DISCUSSION)`, `"<phrase>" in:title,body created:>=<date>`, hits confirmed in code | Kite Pulse's own `KP_GITHUB_TOKEN` (fine-grained, public read-only), never MIB's `GITHUB_TOKEN`; GitHub counts a personal token's limit per account, so use a different account to keep MIB's budget separate. Quoted phrases: 73 vs 268 unquoted for `usage limit` in one week. Pages of 25 (100 with body text exceeded GitHub's resource limit). Built 2026-11-06 |
@@ -541,7 +541,7 @@ Cron plus the jobs table (stack decision; no workflow engine).
 
 | Phase | Runs | Model calls | Prerequisites |
 |---|---|---|---|
-| **1. Find** | Finder, code filters, daily list, minimal review screen (thread + Skip/Mark posted, no draft) | **none** | Migration merged and applied; source API access (Reddit approval); `communities.yaml` written by a person who has read each community's rules |
+| **1. Find** | Finder, code filters, minimal review screen (thread + Skip/Mark posted, no draft), which is the daily list (decision 8) | **none** | Migration merged and applied; source API access (Reddit via RapidAPI, decision 2); `communities.yaml` written by a person who has read each community's rules |
 | **2. Draft** | + Shortlister model step, Reply Writer, REPLY CHECK, full review screen | yes | **Rule-2 agreement for stage `outreach`** recorded in `CLAUDE.md`; `claims.yaml` built from MSoT §1 and reviewed by the product owner; spend stage added |
 | **3. Share & report** | + Article Sharer, Reporter with clicks | yes | Public Kite Pulse site live with analytics (SEO phase 3); article index non-empty |
 
@@ -569,14 +569,14 @@ the team actually replies to.
 | # | Decision | Who | Blocks |
 |---|---|---|---|
 | 1 | Rule-2 agreement for a new model stage `outreach` (propose-only, person approves, code checks, spend recorded) | Both MIB engineers | Phase 2 |
-| 2 | Reddit Data API: apply for commercial read access. **Still open**; the Finder was built 2026-11-10 on RapidAPI without it (section 5.1), so this now blocks relying on it, not building it | Product owner | Reddit in phase 1 |
+| 2 | ~~Reddit Data API: apply for commercial read access~~ Decided 2026-11-11 (aloysiuspellissery): **RapidAPI only**; no application for official access. The Reddit Finder therefore depends on an unofficial third-party reseller: if RapidAPI `reddit34` stops, changes its terms or its quota, the Reddit source stops with it. Whether MIB's `reddit-via-rapidapi` terms ruling covers marketing use is NOT settled by this (section 5.1). | — | — |
 | 3 | X API: pay for search access, or leave X out | Product owner | X source |
 | 4 | Who reviews and posts, from which accounts; list them in `pace.yaml: team_accounts` | Product owner | Phase 1 |
 | 5 | The first `communities.yaml`: which communities, each checked against its own self-promotion rules | Reviewer(s) | Phase 1 |
 | 6 | The approved-claims list (from MSoT §1) and the disclosure wording | Product owner | Phase 2 |
 | 6a | ~~Disclosure wording~~ Decided 2026-11-09 (aloysiuspellissery): every reply carries the line **`Disclosure: I work on Kite Pulse`**, matched by the REPLY CHECK with any trailing punctuation. The claims list is still open. | — | — |
 | 7 | ~~`OUTREACH_DAILY_BUDGET_USD` value~~ Decided 2026-11-09 (aloysiuspellissery): **$0.10 a day**. This equals the section 7 estimate (an extrapolation, not a measurement), so a busy day may reach it and leave threads waiting for the next day; revisit after the first week's measured spend. In `.env.example`; read by `common/spend.py:daily_budget`, no default. | — | — |
-| 8 | Phase-1 daily list delivery: email, Slack, or the admin screen only | Team | Phase 1 |
+| 8 | ~~Phase-1 daily list delivery: email, Slack, or the admin screen only~~ Decided 2026-11-11 (aloysiuspellissery): **the admin screen only**. Nothing is emailed or posted to Slack; the review screen is the daily list, opened when a person chooses. Revisit with the scheduler: until Finders run on a schedule, a pushed list would have nothing new to send. | — | — |
 | 9 | ~~Proposed migration (section 6) reviewed as a `contract/` change~~ Resolved 2026-11-09: outreach has its own database and migrations (section 6) | — | — |
 | 10 | ~~Where phase-2 model spend is recorded~~ Decided 2026-11-09 (aloysiuspellissery): outreach's own `kp_outreach_spend` table (`migrations/20261109T1800_kp_outreach_spend.sql`), cap checked by `common/spend.py`, read by `spend_report.py`. Not in MIB's `spend_ledger`, so not in Admin → API usage; this supersedes C2 and the `judge/spend_ledger.py` hook in section 4. | — | — |
 

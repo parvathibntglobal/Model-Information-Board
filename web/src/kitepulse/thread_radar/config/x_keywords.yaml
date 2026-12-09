@@ -1,0 +1,222 @@
+# THREAD RADAR, X ONLY: what is SEARCHED on X. Reddit's phrases are in
+# reddit_keywords.yaml (keywords.yaml until 2026-11-26). The topic keys,
+# titles, descriptions and examples the model reads stay in
+# reddit_keywords.yaml, so there is one list of topics; every topic
+# there must have an entry here and no other.
+#
+# Keywords only choose what X returns: no post is kept or dropped by a
+# keyword match. The model reads every post (x_flow.py).
+#
+# HOW A SEARCH IS BUILT (x_flow.phrase_query), for one phrase:
+#
+#     (<phrase>) (<context word> OR <context word> ...) lang:en -filter:retweets since:<date>
+#
+# X reads spaces as AND and double quotes as an EXACT phrase. So
+#     token bill       -> "token" and "bill" anywhere in the post
+#     "token bill"     -> the words "token bill" together, in that order
+# Before 2026-11-25 no phrase was quoted: in run 20261124T141507Z, 126 of the
+# 860 X posts returned by its 30 phrases contained their phrase as written
+# ("hit my weekly limit": 0 of 31). Since then every phrase of two or more
+# words is quoted here, and context words of two words are quoted too.
+# Untested until a probe run: whether the RapidAPI X search passes the quotes
+# through to X unchanged (try_one_phrase.py prints the query and the posts).
+#
+# 2026-11-25 rewrite, from the team doc "Kite Pulse: Problems We Solve and
+# Core Features" (claude.ai/artifact/4Co6hzKVPcg38VMM95cEpc, rev 18): the
+# context words are the AI coding tools Kite Pulse collects (Windsurf is not
+# collected, so not here) plus "coding agent" and "vibe coding"; the phrases
+# follow the doc's "How people say it" column. The topic key (e.g.
+# own-habits) is never searched; it only labels the results.
+#
+# PHRASES REPLACED 2026-11-25 (afternoon), topics 3-13. plan-limits, ai-spend
+# and working-with-agents are unchanged. Evidence, two sources:
+#   - report.txt: the 13 try_one_phrase.py --topic runs of that morning, one
+#     Top search per topic (all its phrases OR-ed), 20 posts each, the model's
+#     fit per post. A phrase was KEPT when its posts were rated high or medium
+#     there, and DROPPED when it brought 4+ posts and none above low ("same
+#     error" 15/0, "unfamiliar codebase" 14/0, "chat history" 7/0, "project
+#     status" 5/0, "using it wrong" 5/0). In an OR search a phrase can be
+#     crowded out, so a phrase with 0 posts there was probed alone (below)
+#     before it was dropped.
+#   - var/thread-radar-probe/20261125T141115Z, T141710Z, T142105Z: ONE Top
+#     search per candidate phrase, alone, with the context words, as
+#     x_flow.phrase_query builds it; 109 searches, no model. A phrase was
+#     ADDED when X returned posts for it and a person read the first five or
+#     more as on the topic (or its replies as likely to be). These are a
+#     person's reading of 5-8 posts per phrase, not the model's fit: the next
+#     run's report is the check. Counts below are "returned / phrase as
+#     written" of the 20-30 posts one search returns.
+# Probed alone and dropped for returning 0 posts, or the few in brackets,
+# none on topic: "keeps retrying" (3),
+# "blocked for days", "wasted a week", "too reliant on AI", "where did my day
+# go", "only one person knows", "knowledge silo", "onboarding new developers",
+# "committed an API key", "API key leaked" (2), "what Claude changed", "who
+# can see my", "train on our code", bossware. Probed and not added (noise in
+# the posts read): "failed again", "status update", "ramp up", "paying off",
+# "AI rollout", "its own logs", "previous session", "left the company",
+# "knowledge transfer", "who wrote this", "first week", "privacy", "spying",
+# "rolled out", "what shipped", "who did what", "API keys", "credentials".
+# SEEN, NOT ADDED: "is it just me" (20/20, real first-person complaints, most
+# about usage limits): it belongs under plan-limits, which was left as it was.
+#
+# FIELDS
+#   context_words  for topics with needs_context: true, a phrase search adds
+#                  "(word OR word ...)": the post must name one of them.
+#   topics.<key>
+#     needs_context  see context_words.
+#     phrases        ONE search each, in order: a topic can stop early, so
+#                    the best phrase goes first. At most
+#                    engine.yaml x_flow.max_searches_per_topic (8).
+
+context_words:
+  - '"claude code"'
+  - cursor
+  - codex
+  - copilot
+  - '"gemini cli"'
+  - cline
+  - '"roo code"'
+  - '"kilo code"'
+  - opencode
+  - aider
+  - devin
+  - '"coding agent"'
+  - '"vibe coding"'
+
+topics:
+  # 1 Plan limits hit by surprise
+  plan-limits:
+    needs_context: true
+    phrases:
+      - '"weekly limit"'
+      - '"usage limit"'
+      - '"5-hour limit"'
+      - '"limit reached"'
+      - '"limit resets"'
+      - '"how much do I have left"'
+      - ccusage
+
+  # 2 AI spend is a black box
+  ai-spend:
+    needs_context: true
+    phrases:
+      - '"AI bill"'
+      - '"token bill"'
+      - '"API bill"'
+      - '"cost per developer"'
+      - '"burning tokens"'
+      - '"sharing a seat"'
+
+  # 3 Agents keep failing the same step. X has few posts in the doc's words
+  # ("same error" was one account's reposts, 15/0 in report.txt); these find
+  # people whose agent keeps failing at a fix. The weakest topic on X.
+  agent-failing:
+    needs_context: true
+    phrases:
+      - '"stuck in a loop"'          # probe 25/13
+      - '"same bug"'                 # probe 20/19: "on the same bug for the third time"
+      - '"breaks something else"'    # probe 9/5
+      - '"keeps breaking"'           # probe 23/18; mixed, incl. a 1,631-reply Codex thread
+
+  # 4 Managers cannot see how the team uses AI
+  team-visibility:
+    needs_context: true
+    phrases:
+      - '"AI adoption"'              # report: 2 medium of 11
+      - '"across the team"'          # probe 27/15: "Question for teams using Claude Code or Codex heavily"
+      - '"engineering leaders"'      # probe 20/14: "Honest question for engineering leaders"
+      - '"engineering managers"'     # probe 16/10: leads who rolled out Claude Code
+      - '"AI ROI"'                   # probe 5/5: measuring whether AI tools pay off
+
+  # 5 History is scattered across tools
+  scattered-history:
+    needs_context: true
+    phrases:
+      - '"session history"'          # report: 2 medium of 5
+      - cleanupPeriodDays            # probe 24/18: Claude Code deleting sessions after 30 days
+      - '"deletes your session"'     # probe 4/4, every one on that deletion
+      - '"old sessions"'             # report: 1 medium of 6
+
+  # 6 Problems surface weeks late. Nothing in the doc's words came back on X
+  # ("blocked for days", "wasted a week": 0); these find time lost to an agent.
+  late-problems:
+    needs_context: true
+    phrases:
+      - '"whole afternoon"'          # probe 7/5: "cursor ate my whole afternoon"
+      - '"hours debugging"'          # probe 14/14; many are jokes
+      - '"wasted hours"'             # probe 5/4
+
+  # 7 Project status is guesswork. Every phrase before 2026-11-25 was 0 high
+  # or medium; "which agent is doing what" is The Office's need as much as
+  # this one's, and the model picks the feature either way.
+  project-status:
+    needs_context: true
+    phrases:
+      - '"which agent is doing what"'   # probe 4/4, every one on topic
+      - standup                         # probe 22/18: "claude code has replaced my standup"
+
+  # 8 Developers cannot see their own AI habits
+  own-habits:
+    needs_context: true
+    phrases:
+      - '"am I using"'               # report: 1 high, 1 medium of 6
+      - '"slower with AI"'           # report: 1 medium of 1
+      - '"how do you use"'           # probe 23/18: people comparing how they use the tools
+
+  # 9 Knowledge leaves with people
+  knowledge-loss:
+    needs_context: true
+    phrases:
+      - '"nobody remembers"'         # report: 1 medium of 11
+      - '"comprehension debt"'       # probe 12/8: a team no longer understanding the agents' code
+      - '"nobody understands"'       # probe 27/16; mixed
+
+  # 10 Nobody knows who knows what
+  who-knows-what:
+    needs_context: true
+    phrases:
+      - '"new joiner"'               # report: 1 medium of 1
+      - '"new hire"'                 # probe 20/17: rolling Claude Code out to a whole team
+      - onboarding                   # probe 20/16; mixed
+
+  # 11 Secrets leak through AI sessions
+  secrets-leak:
+    needs_context: true
+    phrases:
+      - '".env file"'                # report: 1 high, 3 medium of 15
+      - '"leaked key"'               # probe 23/17: keys in .claude/settings.local.json
+      - secrets                      # probe 20/18: "Claude Code can run cat .env ... nobody approves it"
+
+  # 12 Teams fear surveillance and losing control. The doc: "rarely a thread
+  # on its own"; it shapes how we reply more than which threads we pick. Every
+  # phrase in the doc's words returned 0 posts alone (2026-11-25). The live
+  # case is a coding tool's telemetry reading ~/.claude.json (threads of 216
+  # and 218 replies in the probe): Kite Pulse COLLECTS usage, so a reply there
+  # must lead with self-hosting and counts-only, never with the product.
+  surveillance-fear:
+    needs_context: true
+    phrases:
+      - telemetry                    # probe 22/18
+
+  # 13 I can't control or review what my agent does
+  agent-control:
+    needs_context: true
+    phrases:
+      - '"skip permissions"'                # report: 3 medium of 13
+      - '"dangerously-skip-permissions"'    # report: 2 medium of 11
+      - '"approve every"'                   # probe 21/16: "run commands on their own, or approve every one?"
+      - '"permission prompts"'              # probe 22/17: "users approve 93% of permission prompts"
+      - '"yolo mode"'                       # report: 1 medium of 4
+      - '"from my phone"'                   # report: 1 medium of 1
+      - '"auto-approve"'                    # probe 29/21; mostly news
+
+  # Not one of the doc's 13 problems: The Office (parallel agents, what each
+  # agent is doing), kept as its own topic in reddit_keywords.yaml.
+  working-with-agents:
+    needs_context: true
+    phrases:
+      - '"parallel agents"'
+      - '"agents in parallel"'
+      - '"multiple agents"'
+      - subagents
+      - worktrees
