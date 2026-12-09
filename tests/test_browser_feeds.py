@@ -41,6 +41,17 @@ def test_the_shipped_contract_loads():
     assert cfg.robots_on_disallow in {"record", "stop"}
 
 
+def test_locale_and_time_zone_are_required_and_not_empty():
+    raw = _raw()
+    del raw["browser"]["timezone_id"]
+    raw["browser"]["locale"] = "  "
+    with pytest.raises(feeds_config.ConfigError) as e:
+        feeds_config.parse(raw)
+    joined = " | ".join(e.value.problems)
+    assert "browser.timezone_id: missing" in joined
+    assert "browser.locale: must not be empty" in joined
+
+
 def test_a_missing_key_is_an_error_not_a_default():
     raw = _raw()
     del raw["platforms"]["x"]["min_gap_minutes"]

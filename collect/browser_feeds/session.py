@@ -90,7 +90,7 @@ def board_user_agent() -> str:
     return ua
 
 
-def _launch(p, profile: Path, user_agent: str | None):
+def _launch(p, cfg: Config, profile: Path, user_agent: str | None):
     profile.mkdir(parents=True, exist_ok=True)
     return p.chromium.launch_persistent_context(
         user_data_dir=str(profile),
@@ -98,6 +98,9 @@ def _launch(p, profile: Path, user_agent: str | None):
         headless=False,
         user_agent=user_agent,
         viewport=VIEWPORT,
+        # Where the machine and the account really are (contract: browser.*).
+        locale=cfg.locale,
+        timezone_id=cfg.timezone_id,
         accept_downloads=False,
     )
 
@@ -109,15 +112,15 @@ def open_context(p, cfg: Config, profile: Path):
     launch), never typed in, and the board's is appended to it.
     """
     if not cfg.identify_user_agent:
-        return _launch(p, profile, None), None
-    probe = _launch(p, profile, None)
+        return _launch(p, cfg, profile, None), None
+    probe = _launch(p, cfg, profile, None)
     try:
         page = probe.pages[0] if probe.pages else probe.new_page()
         base = page.evaluate("navigator.userAgent")
     finally:
         probe.close()
     ua = f"{base} {board_user_agent()}"
-    return _launch(p, profile, ua), ua
+    return _launch(p, cfg, profile, ua), ua
 
 
 def _playwright():
@@ -174,6 +177,7 @@ def run(
         "feed_url": plat.feed_url,
         "started_at": now.isoformat(),
         "parser_version": PARSER_VERSION,
+        "browser": {"locale": cfg.locale, "timezone_id": cfg.timezone_id},
         "limits": {
             "posts_per_session": plat.posts_per_session,
             "max_scrolls": plat.max_scrolls,

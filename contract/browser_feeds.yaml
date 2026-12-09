@@ -26,6 +26,14 @@ user_agent:
   # read from the installed Chrome, never invented.
   identify: true
 
+browser:
+  # The language and time zone the browser reports. TRUTHFUL VALUES ONLY:
+  # where the machine running it and the account really are. As in the team's
+  # YouTube collectors (en-IN / Asia/Kolkata). Changing them to look like
+  # somewhere else would be disguise, which this file does not do.
+  locale: en-IN
+  timezone_id: Asia/Kolkata
+
 robots:
   # robots.txt is ALWAYS asked, once per session, and its answer for the feed
   # URL is stored in the session record. This key says only what happens on a
