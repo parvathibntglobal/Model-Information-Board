@@ -140,19 +140,38 @@ def _playwright():
 def login(cfg: Config, plat: Platform, root: Path) -> None:
     """Open the platform's profile at its login page for a PERSON to sign in.
 
+    This is plain Chrome started as a program, NOT through Playwright: no
+    automation flag, no driver, nothing scripted. A person is the only thing
+    acting in it, which is what a login is. Found 2026-12-09: through
+    Playwright, X answered "we have restricted your login" and Google sign-in
+    "this browser is not secure", both because the window was automated -
+    true, and the right answer to an automated login.
+
+    Sessions (`run`) still go through Playwright with its automation flag on;
+    they reuse the login this saved in the profile.
+
     The tool never sees or stores a password. Close the window when done.
     Also how a person answers a challenge after a pause: open, look, fix by
     hand, close, then `resume`.
     """
-    with browser_lock(root, f"login {plat.key}", cfg.lock_wait_seconds), _playwright() as p:
-        ctx, _ = open_context(p, cfg, root / "profiles" / plat.key)
-        page = ctx.pages[0] if ctx.pages else ctx.new_page()
-        page.goto(plat.login_url)
+    import subprocess
+
+    profile = root / "profiles" / plat.key
+    profile.mkdir(parents=True, exist_ok=True)
+    if not Path(cfg.chrome_path).is_file():
+        raise StateError(f"browser.chrome_path {cfg.chrome_path!r} is not a file")
+    with browser_lock(root, f"login {plat.key}", cfg.lock_wait_seconds):
         print(
-            f"Log in to {plat.key} by hand in the browser window (or check the account), then "
-            "close the window."
+            f"Opening plain Chrome on the {plat.key} profile. Log in by hand (or check the "
+            "account), then close that Chrome window. This waits until you do."
         )
-        ctx.wait_for_event("close", timeout=0)
+        # A separate --user-data-dir starts its own Chrome process, apart from
+        # any Chrome already open, so waiting on it waits for this window.
+        proc = subprocess.Popen(
+            [cfg.chrome_path, f"--user-data-dir={profile}", "--no-first-run", plat.login_url]
+        )
+        proc.wait()
+        print(f"{plat.key}: login window closed")
 
 
 def run(

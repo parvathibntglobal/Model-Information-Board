@@ -33,6 +33,10 @@ browser:
   # somewhere else would be disguise, which this file does not do.
   locale: en-IN
   timezone_id: Asia/Kolkata
+  # Plain Chrome for `login`: a person signs in with no automation at all.
+  # Through Playwright, X restricted the login and Google called the browser
+  # not secure (2026-12-09). Sessions still run through Playwright.
+  chrome_path: "C:/Program Files/Google/Chrome/Application/chrome.exe"
 
 robots:
   # robots.txt is ALWAYS asked, once per session, and its answer for the feed
@@ -55,8 +59,8 @@ platforms:
     # Who the feed belongs to, and what that account was set up to follow.
     # The feed is "what X showed THIS account", never "what is trending"
     # (rule 7), so a session refuses to run while either is empty.
-    account_label: ""
-    seed_list: ""
+    account_label: "@mibtesting"
+    seed_list: "C:/Users/anooj/.mib-feeds/seed-x.txt"
     feed_url: https://x.com/home
     login_url: https://x.com/login
     robots_url: https://x.com/robots.txt

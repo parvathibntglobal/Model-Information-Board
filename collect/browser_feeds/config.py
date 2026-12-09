@@ -78,6 +78,7 @@ class Config:
     identify_user_agent: bool
     locale: str
     timezone_id: str
+    chrome_path: str
     robots_on_disallow: str
     halt_after_stops: int
     halt_window_days: int
@@ -127,11 +128,16 @@ def parse(raw: Any) -> Config:
     ua = need(raw, "user_agent", dict, "")
     identify = need(ua, "identify", bool, "user_agent.") if ua is not None else None
     browser = need(raw, "browser", dict, "")
-    locale = timezone_id = None
+    locale = timezone_id = chrome_path = None
     if browser is not None:
         locale = need(browser, "locale", str, "browser.")
         timezone_id = need(browser, "timezone_id", str, "browser.")
-        for name, v in (("browser.locale", locale), ("browser.timezone_id", timezone_id)):
+        chrome_path = need(browser, "chrome_path", str, "browser.")
+        for name, v in (
+            ("browser.locale", locale),
+            ("browser.timezone_id", timezone_id),
+            ("browser.chrome_path", chrome_path),
+        ):
             if v is not None and not v.strip():
                 problems.append(f"{name}: must not be empty")
     robots = need(raw, "robots", dict, "")
@@ -236,6 +242,7 @@ def parse(raw: Any) -> Config:
         identify_user_agent=identify,
         locale=locale.strip(),
         timezone_id=timezone_id.strip(),
+        chrome_path=chrome_path.strip(),
         robots_on_disallow=on_disallow,
         halt_after_stops=halt_after,
         halt_window_days=halt_window,
