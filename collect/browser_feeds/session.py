@@ -16,6 +16,8 @@ account, because platforms escalate from a challenge to a lock to a ban.
 from __future__ import annotations
 
 import contextlib
+import gzip
+import hashlib
 import json
 import os
 import random
@@ -24,17 +26,18 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from collect.browser_feeds import guard, robots
+from collect.browser_feeds import guard, relevance, robots
 from collect.browser_feeds.config import Config, Platform
 from collect.browser_feeds.parse import PARSER_VERSION, Feed
 from collect.browser_feeds.state import (
     StateError,
+    clear_old_text,
     load_state,
     save_state,
+    write_session_file,
     write_session_record,
 )
 from collect.config import settings
-from collect.rawstore import RawStore
 
 VIEWPORT = {"width": 1280, "height": 900}
 
@@ -177,8 +180,15 @@ def login(cfg: Config, plat: Platform, root: Path) -> None:
 def run(
     cfg: Config, plat: Platform, root: Path, *, now: datetime | None = None
 ) -> dict[str, Any] | None:
-    """One session. Returns its record, or None when the guard refused."""
+    """One session. Returns its record, or None when the guard refused.
+
+    Before anything else, sessions older than `retention.clear_text_after_days`
+    lose their words (state.clear_old_text), so retention runs whenever the
+    command does, refused or not.
+    """
     now = now or datetime.now().astimezone()
+    for sid in clear_old_text(root, cfg.clear_text_after_days, now):
+        print(f"retention: cleared the words of {sid}")
     st = load_state(plat.key, root)
     reasons = guard.refusals(cfg, plat, st, now)
     if reasons:
@@ -186,6 +196,8 @@ def run(
         for r in reasons:
             print(f"  - {r}")
         return None
+    # Loaded before the browser opens, so a rules problem costs no session.
+    rules_cfg = relevance.load_rules(cfg.priority_types)
 
     session_id = f"{plat.key}-{now:%Y%m%dT%H%M%S}"
     record: dict[str, Any] = {
@@ -214,9 +226,8 @@ def run(
         write_session_record(root, record)
         return record
 
-    store = RawStore(root / "raw", remote=None)
-    feed = Feed(plat.key)
-    outcome, stop_reason = "ok", None
+    feed = Feed(plat.key, plat.posts_per_session)
+    outcome, stop_reason, last_html = "ok", None, None
     with browser_lock(root, f"run {session_id}", cfg.lock_wait_seconds), _playwright() as p:
         ctx, ua = open_context(p, cfg, root / "profiles" / plat.key)
         record["browser_user_agent"] = ua
@@ -230,23 +241,20 @@ def run(
             page.wait_for_timeout(_draw_ms(plat))
             page.mouse.move(VIEWPORT["width"] / 2, VIEWPORT["height"] / 2)
             for i in range(plat.max_scrolls + 1):
-                html = page.content()
+                last_html = page.content()
                 text = page.inner_text("body")
-                snap = store.put(html)
-                record["snapshots"].append(
-                    {
-                        "index": i,
-                        "ref": snap.ref,
-                        "url": page.url,
-                        "at": datetime.now().astimezone().isoformat(),
-                    }
-                )
+                snap: dict[str, Any] = {
+                    "index": i,
+                    "url": page.url,
+                    "at": datetime.now().astimezone().isoformat(),
+                }
+                record["snapshots"].append(snap)
                 stop_reason = guard.challenge_reason(plat, page.url, text)
                 if stop_reason:
                     outcome = "challenge"
                     break
-                feed.add_snapshot(html, i)
-                if len(feed.posts) >= plat.posts_per_session or i == plat.max_scrolls:
+                snap["posts_added"] = feed.add_snapshot(last_html, i)
+                if feed.full or i == plat.max_scrolls:
                     break
                 page.mouse.wheel(0, random.uniform(plat.scroll_pixels.min, plat.scroll_pixels.max))
                 page.wait_for_timeout(_draw_ms(plat))
@@ -254,7 +262,7 @@ def run(
                 outcome = "no_posts"
                 stop_reason = (
                     "no posts parsed: logged out, a changed page or a broken parser; "
-                    "read the snapshots"
+                    "read the kept page"
                 )
         except Exception as exc:  # noqa: BLE001 - any failure is recorded and pauses
             outcome = "error"
@@ -267,19 +275,36 @@ def run(
     record["outcome"] = outcome
     record["stop_reason"] = stop_reason
     record["ended_at"] = ended.isoformat()
-    record["posts"] = feed.posts[: plat.posts_per_session]
+    record["posts"] = feed.posts
+    record["relevance"] = relevance.label_all(feed.posts, rules_cfg, cfg.priority_types)
+    if feed.posts:
+        _keep(root, record, "posts", ".posts.html.gz", feed.compact())
+    if outcome != "ok" and last_html is not None:
+        # The one page a person reads to see why the session stopped.
+        page_gz = gzip.compress(last_html.encode("utf-8"), mtime=0)
+        _keep(root, record, "page", ".page.html.gz", page_gz)
     st.sessions[-1]["outcome"] = outcome
     if outcome != "ok":
         st.stop(stop_reason, session_id, ended)
     save_state(plat.key, root, st)
     path = write_session_record(root, record)
+    rel = record["relevance"]
     print(
         f"{plat.key}: {outcome}, {len(record['posts'])} posts, {len(record['snapshots'])} "
         f"snapshots -> {path}"
     )
+    print(f"  Tier 1: {rel['tier1_of_organic']} organic posts; tiers {rel['tiers']}")
     if stop_reason:
         print(f"  PAUSED: {stop_reason}")
     return record
+
+
+def _keep(root: Path, record: dict[str, Any], name: str, suffix: str, data: bytes) -> None:
+    """Write one kept file and name it on the record with its hash and size."""
+    p = write_session_file(root, record, suffix, data)
+    record[f"{name}_file"] = p.name
+    record[f"{name}_sha256"] = hashlib.sha256(data).hexdigest()
+    record[f"{name}_bytes"] = len(data)
 
 
 def _draw_ms(plat: Platform) -> int:

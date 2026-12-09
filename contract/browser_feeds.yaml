@@ -46,6 +46,21 @@ robots:
   # means nothing runs.
   on_disallow: record
 
+relevance:
+  # Every post is labelled with the Industry AI lane's own rules
+  # (contract/industry_ai.yaml, run unchanged by collect/browser_feeds/relevance.py).
+  # TIER 1 = an AI term AND an industry's terms AND one of these content types -
+  # a post that connects an industry with AI as a use case, tips, a tool or
+  # research (anooj, 2026-12-09). The target is a feed where Tier 1 fills the
+  # organic posts; each session records "Tier 1: N of M organic".
+  priority_types: [use_case, how_to, tool_or_product, research]
+
+retention:
+  # A post's words are kept this long, as in the Industry AI lane; then the
+  # session's kept copy of its posts is deleted and the record keeps ids,
+  # positions and labels only. Cleared at the start of each `run`.
+  clear_text_after_days: 30
+
 stops:
   # A challenge, a login wall or a warning pauses that platform until a person
   # resumes it (`scripts/browser_feeds.py resume`). Never resumed by a timer.

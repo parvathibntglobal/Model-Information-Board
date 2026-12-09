@@ -82,6 +82,8 @@ class Config:
     robots_on_disallow: str
     halt_after_stops: int
     halt_window_days: int
+    priority_types: tuple[str, ...]
+    clear_text_after_days: int
     platforms: dict[str, Platform]
 
 
@@ -157,6 +159,16 @@ def parse(raw: Any) -> Config:
             problems.append(f"{name}: must be at least 1, got {v}")
     if lock_wait is not None and lock_wait < 0:
         problems.append(f"lock_wait_seconds: must be 0 or more, got {lock_wait}")
+    rel = need(raw, "relevance", dict, "")
+    priority = need(rel, "priority_types", list, "relevance.") if rel is not None else None
+    if priority is not None and (
+        not priority or not all(isinstance(t, str) and t.strip() for t in priority)
+    ):
+        problems.append("relevance.priority_types: must be a non-empty list of content types")
+    ret = need(raw, "retention", dict, "")
+    clear_after = need(ret, "clear_text_after_days", int, "retention.") if ret is not None else None
+    if clear_after is not None and clear_after < 1:
+        problems.append(f"retention.clear_text_after_days: must be at least 1, got {clear_after}")
 
     platforms: dict[str, Platform] = {}
     plats = need(raw, "platforms", dict, "")
@@ -246,5 +258,7 @@ def parse(raw: Any) -> Config:
         robots_on_disallow=on_disallow,
         halt_after_stops=halt_after,
         halt_window_days=halt_window,
+        priority_types=tuple(t.strip() for t in priority),
+        clear_text_after_days=clear_after,
         platforms=platforms,
     )

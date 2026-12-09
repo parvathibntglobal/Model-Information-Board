@@ -7,6 +7,9 @@ on small hand-written pages shaped like the real ones (no real posts).
 from __future__ import annotations
 
 import copy
+import gzip
+import hashlib
+import json
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -15,10 +18,18 @@ import pytest
 import yaml
 
 from collect.browser_feeds import config as feeds_config
-from collect.browser_feeds import guard
-from collect.browser_feeds.parse import Feed, parse_reddit, parse_x
+from collect.browser_feeds import guard, relevance
+from collect.browser_feeds.parse import PARSER_VERSION, Feed, parse_reddit, parse_x
+from collect.browser_feeds.reparse import reparse
 from collect.browser_feeds.seeds import SeedError, move_group
-from collect.browser_feeds.state import PlatformState, StateError, data_dir
+from collect.browser_feeds.state import (
+    PlatformState,
+    StateError,
+    clear_old_text,
+    data_dir,
+    write_session_file,
+    write_session_record,
+)
 
 TZ = timezone(timedelta(hours=5, minutes=30))
 
@@ -238,7 +249,7 @@ def test_data_dir_is_required_and_never_inside_a_repository(monkeypatch, tmp_pat
 # ── parsers ──────────────────────────────────────────────────────────────
 
 
-def _x_post(handle, pid, *, ad=False, context=False):
+def _x_post(handle, pid, *, ad=False, context=False, text=None, lang="en"):
     ts = (
         ""
         if ad
@@ -247,10 +258,25 @@ def _x_post(handle, pid, *, ad=False, context=False):
     other = f'<a href="/{handle}/status/{pid}/analytics">stats</a>' if ad else ""
     label = "<span>Ad</span>" if ad else ""
     ctx = '<div data-testid="socialContext">someone reposted</div>' if context else ""
+    body = (
+        f'<div data-testid="tweetText" lang="{lang}"><span>{text}</span></div>'
+        if text is not None
+        else ""
+    )
     return (
         f'<article data-testid="tweet">{ctx}<a href="/{handle}">{handle}</a>'
-        f"{ts}{other}{label}</article>"
+        f"{ts}{other}{label}{body}<svg><path d='M0 0'/></svg></article>"
     )
+
+
+def test_x_parser_reads_text_time_and_language():
+    html = _x_post("a", "1", text="Hello <b>there</b>") + _x_post("b", "2", text=":)", lang="zxx")
+    html += _x_post("c", "3")  # a bare picture: no text element
+    p1, p2, p3 = parse_x(html)
+    assert p1.text == "Hello there" and p1.lang == "en"
+    assert p1.created_at == "2026-12-09T10:00:00Z"
+    assert p2.lang is None  # X's "no language" code is not a language
+    assert p3.text == ""  # the page showed no words; None means "not read"
 
 
 def test_x_parser_reads_ids_authors_ads_and_context():
@@ -294,13 +320,22 @@ def test_reddit_parser_reads_posts_and_ad_posts():
     )
     posts = parse_reddit(html)
     assert [p.post_id for p in posts] == ["t3_abc", "t3_ad1"]
+    assert posts[0].text == ""
     assert posts[0].url == "https://www.reddit.com/r/LocalLLaMA/comments/abc/x/"
     assert posts[0].community == "r/LocalLLaMA" and posts[0].promoted is False
     assert posts[1].promoted is True
 
 
+def test_reddit_text_is_title_then_body():
+    html = (
+        '<shreddit-post id="t3_t" permalink="/r/a/comments/t/" post-title=" A title ">'
+        '<div slot="text-body"><p>first</p><p>second</p></div></shreddit-post>'
+    )
+    assert parse_reddit(html)[0].text == "A title\nfirst second"
+
+
 def test_feed_positions_are_first_seen_order_across_snapshots():
-    feed = Feed("x")
+    feed = Feed("x", 40)
     s0 = _x_post("a", "1") + _x_post("b", "2")
     s1 = _x_post("b", "2") + _x_post("c", "3")  # post 1 scrolled out of the page
     assert feed.add_snapshot(s0, 0) == 2
@@ -310,6 +345,177 @@ def test_feed_positions_are_first_seen_order_across_snapshots():
         (2, "2", 0),
         (3, "3", 1),
     ]
+
+
+def test_feed_stops_at_its_limit():
+    feed = Feed("x", 2)
+    assert feed.add_snapshot(_x_post("a", "1") + _x_post("b", "2") + _x_post("c", "3"), 0) == 2
+    assert feed.full and feed.add_snapshot(_x_post("d", "4"), 1) == 0
+    assert [p["post_id"] for p in feed.posts] == ["1", "2"]
+
+
+def test_the_kept_copy_reads_back_to_the_same_posts_and_is_deterministic():
+    feed = Feed("x", 40)
+    feed.add_snapshot(_x_post("a", "1", text="one") + _x_post("b", "2", text="two"), 0)
+    feed.add_snapshot(_x_post("b", "2", text="two") + _x_post("c", "3", text="three"), 3)
+    data = feed.compact()
+    assert data == feed.compact()  # no gzip timestamp
+    assert b"<svg" not in gzip.decompress(data)  # icons are not kept
+    again = Feed.from_compact("x", data, 40)
+    assert again.posts == feed.posts  # positions and first_snapshot included
+
+
+# ── relevance ────────────────────────────────────────────────────────────
+
+_PRI = ("use_case", "how_to", "tool_or_product", "research")
+
+
+def _post(pid, text, promoted=False):
+    return {
+        "platform": "x",
+        "post_id": pid,
+        "url": f"https://x.com/a/status/{pid}",
+        "text": text,
+        "created_at": "2026-12-09T10:00:00Z",
+        "lang": "en",
+        "promoted": promoted,
+    }
+
+
+@pytest.fixture(scope="module")
+def rules_cfg():
+    return relevance.load_rules(_PRI)
+
+
+def test_tiers_from_the_industry_ai_rules(rules_cfg):
+    cases = {
+        "1": "How our hospital uses an AI model to triage radiology scans for patients",
+        "2": "Opinion: the AI hype in healthcare is overblown",
+        "3": "AI is changing everything, what do you think about LLMs?",
+        "0": "Hospital nurses strike over pay",
+    }
+    for tier, text in cases.items():
+        assert relevance.label_post(_post("1", text), rules_cfg, _PRI)["tier"] == tier, text
+
+
+def test_an_ad_and_an_unread_post_are_not_tiered(rules_cfg):
+    assert relevance.label_post(_post("1", "AI in hospitals", True), rules_cfg, _PRI) == {
+        "tier": "ad"
+    }
+    assert relevance.label_post(_post("2", None), rules_cfg, _PRI)["tier"] is None
+
+
+def test_the_summary_carries_its_denominators(rules_cfg):
+    posts = [
+        _post("1", "How our hospital uses an AI model to triage radiology scans"),
+        _post("2", "Hospital nurses strike over pay", promoted=None),
+        _post("3", "AI for banks", promoted=True),
+        _post("4", None),
+    ]
+    s = relevance.label_all(posts, rules_cfg, _PRI)
+    assert s["posts"] == 4 and s["organic"] == 2
+    assert s["tier1_of_organic"] == "1 of 2"
+    assert s["organic_ad_unknown"] == 1
+    assert s["tiers"]["ad"] == 1 and s["tiers"]["none"] == 1
+    assert all("relevance" in p for p in posts)
+
+
+def test_an_unknown_priority_type_is_refused():
+    with pytest.raises(relevance.RelevanceError):
+        relevance.load_rules(("use_case", "gossip"))
+
+
+def test_priority_types_and_retention_are_required():
+    raw = _raw()
+    raw["relevance"]["priority_types"] = []
+    raw["retention"]["clear_text_after_days"] = 0
+    with pytest.raises(feeds_config.ConfigError) as e:
+        feeds_config.parse(raw)
+    joined = " | ".join(e.value.problems)
+    assert "relevance.priority_types" in joined and "clear_text_after_days" in joined
+
+
+# ── retention and reparse ────────────────────────────────────────────────
+
+
+def _record(root, rules_cfg, started, texts):
+    feed = Feed("x", 40)
+    feed.add_snapshot("".join(_x_post("a", str(i), text=t) for i, t in enumerate(texts)), 0)
+    rec = {
+        "session_id": f"x-{started:%Y%m%dT%H%M%S}",
+        "platform": "x",
+        "started_at": started.isoformat(),
+        "parser_version": "old",
+        "limits": {"posts_per_session": 40},
+        "snapshots": [{"index": 0}],
+        "posts": feed.posts,
+    }
+    rec["relevance"] = relevance.label_all(feed.posts, rules_cfg, _PRI)
+    data = feed.compact()
+    rec.update(
+        posts_file=write_session_file(root, rec, ".posts.html.gz", data).name,
+        posts_sha256=hashlib.sha256(data).hexdigest(),
+        posts_bytes=len(data),
+    )
+    return write_session_record(root, rec)
+
+
+def test_retention_clears_old_words_and_keeps_the_counts(tmp_path, rules_cfg):
+    now = datetime(2026, 12, 9, 12, tzinfo=TZ)
+    old = _record(tmp_path, rules_cfg, now - timedelta(days=31), ["AI model in hospitals"])
+    new = _record(tmp_path, rules_cfg, now - timedelta(days=2), ["AI model in hospitals"])
+    label = json.loads(old.read_text(encoding="utf-8"))["posts"][0]["relevance"]
+    assert label["tier"] not in (None, "0")
+    assert clear_old_text(tmp_path, 30, now) == [old.stem]
+    rec = json.loads(old.read_text(encoding="utf-8"))
+    assert rec["posts"][0]["text"] is None and rec["text_cleared_at"]
+    assert rec["posts"][0]["relevance"] == label  # labelled while the words were kept
+    assert not old.with_suffix(".posts.html.gz").exists()
+    assert new.with_suffix(".posts.html.gz").exists()
+    assert clear_old_text(tmp_path, 30, now) == []  # once only
+    with pytest.raises(StateError, match="words cleared"):
+        reparse(_cfg(), tmp_path, old)
+
+
+def test_reparse_reads_the_kept_copy_and_relabels(tmp_path, rules_cfg):
+    p = _record(tmp_path, rules_cfg, datetime(2026, 12, 9, 11, tzinfo=TZ), ["a", "b"])
+    r = reparse(_cfg(), tmp_path, p)
+    assert r["posts"] == 2 and not r["converted"]
+    rec = json.loads(p.read_text(encoding="utf-8"))
+    assert rec["parser_version"] == PARSER_VERSION and rec["relevance"]["tiers"]["0"] == 2
+
+
+def test_reparse_refuses_a_kept_copy_that_does_not_match_its_hash(tmp_path, rules_cfg):
+    p = _record(tmp_path, rules_cfg, datetime(2026, 12, 9, 11, tzinfo=TZ), ["a"])
+    p.with_suffix(".posts.html.gz").write_bytes(gzip.compress(b"<section></section>"))
+    with pytest.raises(StateError, match="does not match"):
+        reparse(_cfg(), tmp_path, p)
+
+
+def test_reparse_converts_a_raw_store_record_once(tmp_path):
+    from collect.rawstore import RawStore
+
+    store = RawStore(tmp_path / "raw", remote=None)
+    refs = [
+        store.put(_x_post("a", "1", text="one")).ref,
+        store.put(_x_post("a", "1", text="one") + _x_post("b", "2", text="two")).ref,
+    ]
+    rec = {
+        "session_id": "x-20261209T110945",
+        "platform": "x",
+        "started_at": "2026-12-09T11:09:45+05:30",
+        "parser_version": "browser_feeds.parse/1",
+        "limits": {"posts_per_session": 40},
+        "snapshots": [{"index": i, "ref": ref} for i, ref in enumerate(refs)],
+        "posts": [{"post_id": "1"}, {"post_id": "2"}],
+    }
+    p = write_session_record(tmp_path, rec)
+    r = reparse(_cfg(), tmp_path, p)
+    assert r["converted"] and r["posts"] == 2
+    rec = json.loads(p.read_text(encoding="utf-8"))
+    assert all("ref" not in s for s in rec["snapshots"])
+    assert [x["first_snapshot"] for x in rec["posts"]] == [0, 1]
+    assert not reparse(_cfg(), tmp_path, p)["converted"]  # second time reads the kept copy
 
 
 def test_config_parse_does_not_mutate_its_input():

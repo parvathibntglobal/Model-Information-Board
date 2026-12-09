@@ -4,7 +4,7 @@
     python scripts/browser_feeds.py login  x        # a person signs in; close the window when done
     python scripts/browser_feeds.py run    x        # one session, if the guard allows it
     python scripts/browser_feeds.py resume x --note "checked the account, no warning"
-    python scripts/browser_feeds.py reparse <session.json>   # re-read posts from stored snapshots
+    python scripts/browser_feeds.py reparse <session.json>   # re-read posts and re-label relevance
     python scripts/browser_feeds.py seed-move x "day 2" --draft <draft.txt>
         # after following a draft group BY HAND: move it into the seed list (safe to re-run)
 
@@ -15,7 +15,6 @@ Nothing here is scheduled; every run is started by a person.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -25,10 +24,10 @@ sys.path.insert(0, str(ROOT))
 
 from collect.browser_feeds import config as feeds_config  # noqa: E402
 from collect.browser_feeds import guard, session  # noqa: E402
-from collect.browser_feeds.parse import PARSER_VERSION, Feed  # noqa: E402
+from collect.browser_feeds.relevance import RelevanceError  # noqa: E402
+from collect.browser_feeds.reparse import reparse  # noqa: E402
 from collect.browser_feeds.seeds import SeedError, move_group  # noqa: E402
 from collect.browser_feeds.state import StateError, data_dir, load_state, save_state  # noqa: E402
-from collect.rawstore import RawStore  # noqa: E402
 
 
 def _platform(cfg, key: str):
@@ -78,20 +77,24 @@ def cmd_resume(cfg, root: Path, key: str, note: str, after_halt: bool) -> None:
     print(f"{key}: resumed")
 
 
-def cmd_reparse(root: Path, record_path: Path) -> None:
-    rec = json.loads(record_path.read_text(encoding="utf-8"))
-    store = RawStore(root / "raw", remote=None)
-    feed = Feed(rec["platform"])
-    for snap in rec["snapshots"]:
-        feed.add_snapshot(store.get(snap["ref"]).decode("utf-8"), snap["index"])
-    limit = rec["limits"]["posts_per_session"]
+def cmd_reparse(cfg, root: Path, record_path: Path) -> None:
+    r = reparse(cfg, root, record_path)
+    b, rel = r["before"], r["relevance"]
     print(
-        f"{record_path.name}: {len(rec['posts'])} posts at {rec['parser_version']}, "
-        f"{min(len(feed.posts), limit)} at {PARSER_VERSION}"
+        f"{r['session_id']}: {b['posts']} posts at {b['parser_version']}, "
+        f"{r['posts']} at {r['parser_version']}"
     )
-    rec["posts"] = feed.posts[:limit]
-    rec["parser_version"] = PARSER_VERSION
-    record_path.write_text(json.dumps(rec, indent=2, ensure_ascii=False), encoding="utf-8")
+    if r["converted"]:
+        print(
+            f"  converted from the raw store: kept copy is {r['posts_bytes']:,} bytes; "
+            "this record no longer reads raw/"
+        )
+    print(f"  relevance ({rel['rules']}, priority {', '.join(rel['priority_types'])})")
+    print(f"  Tier 1: {rel['tier1_of_organic']} organic posts")
+    print(f"  tiers: {rel['tiers']}")
+    print(f"  organic posts with no ad label either way: {rel['organic_ad_unknown']}")
+    if rel["domains"]:
+        print(f"  domains: {rel['domains']}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -127,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "resume":
             cmd_resume(cfg, root, args.platform, args.note, args.after_halt)
         elif args.cmd == "reparse":
-            cmd_reparse(root, args.record)
+            cmd_reparse(cfg, root, args.record)
         elif args.cmd == "seed-move":
             plat = _platform(cfg, args.platform)
             if not plat.seed_list:
@@ -145,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
             "contract/browser_feeds.yaml has problems:", *e.problems, sep="\n  - ", file=sys.stderr
         )
         return 2
-    except StateError as e:
+    except (StateError, RelevanceError) as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2
     return 0

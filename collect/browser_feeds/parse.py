@@ -1,29 +1,48 @@
-"""Posts out of a saved feed page. Runs on the raw snapshot, so a parser fix is
-re-run over stored pages (`scripts/browser_feeds.py reparse`), never re-fetched.
+"""Posts out of a feed page, and the small copy of them that is kept.
 
-Each parser returns the posts in DOM order. `Feed` turns a session's
-snapshots into one ranked list: a post's position is the order in which the
-feed FIRST showed it. Feeds drop posts from the page as they scroll away, so
-a post is kept from the snapshot that first held it.
+`Feed` folds a session's page snapshots into one ranked list: a post's position
+is the order in which the feed FIRST showed it. Feeds drop posts from the page
+as they scroll away, so a post is read from the snapshot that first held it.
+
+WHAT IS KEPT IS SMALL (anooj, 2026-12-09). Not the page: each post's own
+element, once, from the snapshot that first showed it, with its inline icon
+graphics (<svg>) removed, gzipped. Measured on the first X session: 24 full
+pages were 28.69 MB; the kept copy of its 41 posts is 0.052 MB, and re-reading
+it gives the same 41 posts. `Feed.compact()` writes it, `Feed.from_compact()`
+re-reads it, so a parser or labelling change is re-run over kept posts
+(`scripts/browser_feeds.py reparse`), never re-fetched.
 
 `promoted` is True, False or None. None means the page did not say either way
-- never read as "not an ad" (rule 6).
+- never read as "not an ad" (rule 6). `text` is the post's own words as the
+feed showed them; X cuts a long post at "Show more", so a long post's text is
+its visible part.
 
-The selectors are what the pages carried when this was written (2026-12-09)
-and NOT yet checked on a live logged-in page. `PARSER_VERSION` goes in every
-session record so rows from a changed parser can be told apart.
+Selectors checked on a live X home timeline on 2026-12-09 (session
+x-20261209T110945: every post element on all 24 snapshots read). Reddit's are
+not yet checked live. `PARSER_VERSION` goes in every session record.
 """
 
 from __future__ import annotations
 
+import gzip
 import re
 from dataclasses import asdict, dataclass
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 
-PARSER_VERSION = "browser_feeds.parse/1"
+PARSER_VERSION = "browser_feeds.parse/2"
 
 _X_STATUS = re.compile(r"^/([A-Za-z0-9_]{1,15})/status/(\d+)")
+
+#: X's codes for "no language": media only, emoji only, hashtags only, cashtags
+#: only, undetermined. Read as UNKNOWN, so the English check judges the words
+#: itself, never as a language that is not English.
+_X_NO_LANGUAGE = frozenset({"zxx", "qme", "qam", "qht", "qct", "und", "art"})
+
+SELECTORS = {
+    "x": 'article[data-testid="tweet"]',
+    "reddit": "shreddit-post, shreddit-ad-post",
+}
 
 
 @dataclass(frozen=True)
@@ -36,96 +55,158 @@ class Post:
     promoted: bool | None
     social_context: bool  # X: "reposted" / "liked" line above the post
     kind: str | None  # Reddit post-type; None elsewhere
+    text: str | None
+    created_at: str | None
+    lang: str | None
 
     def as_dict(self) -> dict:
         return asdict(self)
 
 
-def parse_x(html: str) -> list[Post]:
+def _x_post(art: Tag) -> Post | None:
+    # The post's own link is the one wrapping its timestamp. A promoted post
+    # carries no timestamp, so fall back to the first status link.
+    link = None
+    t = art.find("time")
+    if t is not None and t.find_parent("a") is not None:
+        link = t.find_parent("a")
+    if link is None:
+        link = next((a for a in art.find_all("a", href=True) if _X_STATUS.match(a["href"])), None)
+    if link is None:
+        return None
+    m = _X_STATUS.match(link["href"])
+    if m is None:
+        return None
+    author, pid = m.group(1), m.group(2)
+    ad_label = any(s.get_text(strip=True) == "Ad" for s in art.find_all("span"))
+    body = art.select_one('[data-testid="tweetText"]')
+    lang = body.get("lang") if body is not None else None
+    return Post(
+        platform="x",
+        post_id=pid,
+        url=f"https://x.com/{author}/status/{pid}",
+        author=author,
+        community=None,
+        promoted=True if ad_label else (False if t is not None else None),
+        social_context=art.select_one('[data-testid="socialContext"]') is not None,
+        kind=None,
+        # A post with no text element (a bare picture) has no words: '' is
+        # "the page showed none", None is reserved for "not read".
+        text=body.get_text("") if body is not None else "",
+        created_at=t.get("datetime") if t is not None else None,
+        lang=None if (lang or "").lower() in _X_NO_LANGUAGE else lang,
+    )
+
+
+def _reddit_post(el: Tag) -> Post | None:
+    is_ad = el.name == "shreddit-ad-post"
+    pid = el.get("id") or el.get("post-id")
+    permalink = el.get("permalink") or el.get("content-href")
+    if not pid or not permalink:
+        return None
+    url = permalink if permalink.startswith("http") else f"https://www.reddit.com{permalink}"
+    title = (el.get("post-title") or "").strip()
+    body_el = el.select_one('[slot="text-body"]')
+    body = body_el.get_text(" ", strip=True) if body_el is not None else ""
+    return Post(
+        platform="reddit",
+        post_id=pid,
+        url=url,
+        author=el.get("author"),
+        community=el.get("subreddit-prefixed-name"),
+        # Reddit's page marks an ad by its element, so both answers are read
+        # from the page, not inferred.
+        promoted=is_ad,
+        social_context=False,
+        kind=el.get("post-type"),
+        text="\n".join(x for x in (title, body) if x),
+        created_at=el.get("created-timestamp"),
+        lang=None,
+    )
+
+
+_ELEMENT_PARSERS = {"x": _x_post, "reddit": _reddit_post}
+
+
+def _posts(platform: str, html: str) -> list[tuple[Post, Tag]]:
     soup = BeautifulSoup(html, "lxml")
-    out: list[Post] = []
-    for art in soup.select('article[data-testid="tweet"]'):
-        # The post's own link is the one wrapping its timestamp. A promoted post
-        # carries no timestamp, so fall back to the first status link.
-        link = None
-        t = art.find("time")
-        if t is not None and t.find_parent("a") is not None:
-            link = t.find_parent("a")
-        if link is None:
-            link = next(
-                (a for a in art.find_all("a", href=True) if _X_STATUS.match(a["href"])), None
-            )
-        if link is None:
-            continue
-        m = _X_STATUS.match(link["href"])
-        if m is None:
-            continue
-        author, pid = m.group(1), m.group(2)
-        ad_label = any(s.get_text(strip=True) == "Ad" for s in art.find_all("span"))
-        promoted = True if ad_label else (False if t is not None else None)
-        out.append(
-            Post(
-                platform="x",
-                post_id=pid,
-                url=f"https://x.com/{author}/status/{pid}",
-                author=author,
-                community=None,
-                promoted=promoted,
-                social_context=art.select_one('[data-testid="socialContext"]') is not None,
-                kind=None,
-            )
-        )
+    out = []
+    for el in soup.select(SELECTORS[platform]):
+        p = _ELEMENT_PARSERS[platform](el)
+        if p is not None:
+            out.append((p, el))
     return out
+
+
+def parse_x(html: str) -> list[Post]:
+    return [p for p, _ in _posts("x", html)]
 
 
 def parse_reddit(html: str) -> list[Post]:
-    soup = BeautifulSoup(html, "lxml")
-    out: list[Post] = []
-    for el in soup.find_all(["shreddit-post", "shreddit-ad-post"]):
-        is_ad = el.name == "shreddit-ad-post"
-        pid = el.get("id") or el.get("post-id")
-        permalink = el.get("permalink") or el.get("content-href")
-        if not pid or not permalink:
-            continue
-        url = permalink if permalink.startswith("http") else f"https://www.reddit.com{permalink}"
-        out.append(
-            Post(
-                platform="reddit",
-                post_id=pid,
-                url=url,
-                author=el.get("author"),
-                community=el.get("subreddit-prefixed-name"),
-                # Reddit's page marks an ad by its element, so both answers are
-                # read from the page, not inferred.
-                promoted=is_ad,
-                social_context=False,
-                kind=el.get("post-type"),
-            )
-        )
-    return out
+    return [p for p, _ in _posts("reddit", html)]
 
 
 PARSERS = {"x": parse_x, "reddit": parse_reddit}
 
 
 class Feed:
-    """A session's posts in first-seen order."""
+    """A session's posts in first-seen order, and the small copy that is kept.
 
-    def __init__(self, platform: str):
+    Stops taking posts at `limit`, so the kept copy holds exactly the posts the
+    session record lists.
+    """
+
+    def __init__(self, platform: str, limit: int):
+        if platform not in _ELEMENT_PARSERS:
+            raise ValueError(f"no parser for {platform!r}")
         self.platform = platform
-        self._parse = PARSERS[platform]
+        self.limit = limit
         self.posts: list[dict] = []
         self._seen: set[str] = set()
+        self._kept: list[tuple[int, str]] = []
+
+    @property
+    def full(self) -> bool:
+        return len(self.posts) >= self.limit
 
     def add_snapshot(self, html: str, snapshot_index: int) -> int:
         """Fold one snapshot in; return how many posts it added."""
         added = 0
-        for p in self._parse(html):
-            if p.post_id in self._seen:
+        for post, el in _posts(self.platform, html):
+            if self.full:
+                break
+            if post.post_id in self._seen:
                 continue
-            self._seen.add(p.post_id)
+            self._seen.add(post.post_id)
             self.posts.append(
-                {"position": len(self.posts) + 1, "first_snapshot": snapshot_index, **p.as_dict()}
+                {
+                    "position": len(self.posts) + 1,
+                    "first_snapshot": snapshot_index,
+                    **post.as_dict(),
+                }
             )
+            for svg in el.find_all("svg"):
+                svg.decompose()
+            self._kept.append((snapshot_index, str(el)))
             added += 1
         return added
+
+    def compact(self) -> bytes:
+        """The kept copy: each post's element, grouped by the snapshot that first
+        showed it, gzipped with no timestamp so equal posts give equal bytes."""
+        sections: dict[int, list[str]] = {}
+        for idx, frag in self._kept:
+            sections.setdefault(idx, []).append(frag)
+        html = "\n".join(
+            f'<section data-snapshot="{i}">{"".join(frags)}</section>'
+            for i, frags in sections.items()
+        )
+        return gzip.compress(html.encode("utf-8"), mtime=0)
+
+    @classmethod
+    def from_compact(cls, platform: str, data: bytes, limit: int) -> Feed:
+        feed = cls(platform, limit)
+        soup = BeautifulSoup(gzip.decompress(data).decode("utf-8"), "lxml")
+        for sec in soup.select("section[data-snapshot]"):
+            feed.add_snapshot(str(sec), int(sec["data-snapshot"]))
+        return feed

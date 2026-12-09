@@ -2,9 +2,16 @@
 
     <dir>/profiles/<platform>/     the browser profile (the logged-in session)
     <dir>/state/<platform>.json    sessions, the pause, stops and resumes
-    <dir>/sessions/<date>/<id>.json  one record per session
-    <dir>/raw/                     page snapshots, content-hash addressed
+    <dir>/sessions/<date>/<id>.json           one record per session
+    <dir>/sessions/<date>/<id>.posts.html.gz  the kept copy of its posts (parse.py)
+    <dir>/sessions/<date>/<id>.page.html.gz   the last full page, ONLY when the
+                                              session did not end ok (to read why)
     <dir>/browser.lock             held while any browser is open
+
+Posts' words are kept `retention.clear_text_after_days`; `clear_old_text`
+then deletes the two .gz files and the words in the record, keeping ids,
+positions and labels. (Before 2026-12-09 15:00 sessions kept every full page
+under <dir>/raw/ - 28 MB a session; `reparse` converts such a record.)
 
 The directory holds a logged-in session, so it must never sit inside a
 repository: `data_dir()` refuses one that does.
@@ -132,9 +139,45 @@ def save_state(platform: str, root: Path, st: PlatformState) -> None:
     os.replace(tmp, p)
 
 
+def session_path(root: Path, record: dict[str, Any], suffix: str = ".json") -> Path:
+    """`suffix` is ".json", ".posts.html.gz" or ".page.html.gz"."""
+    return root / "sessions" / record["started_at"][:10] / f"{record['session_id']}{suffix}"
+
+
 def write_session_record(root: Path, record: dict[str, Any]) -> Path:
-    day = record["started_at"][:10]
-    p = root / "sessions" / day / f"{record['session_id']}.json"
+    p = session_path(root, record)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp = p.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, p)
     return p
+
+
+def write_session_file(root: Path, record: dict[str, Any], suffix: str, data: bytes) -> Path:
+    p = session_path(root, record, suffix)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(data)
+    return p
+
+
+def clear_old_text(root: Path, days: int, now: datetime) -> list[str]:
+    """Clear the words of every session older than `days`; return their ids.
+
+    Deletes the session's .gz files and sets each post's `text` to None, with
+    `text_cleared_at` on the record, so a cleared post reads as "words no
+    longer kept", never as a post that had none ('' is that).
+    """
+    cleared = []
+    cutoff = now - timedelta(days=days)
+    for p in sorted((root / "sessions").glob("*/*.json")):
+        rec = json.loads(p.read_text(encoding="utf-8"))
+        if rec.get("text_cleared_at") or datetime.fromisoformat(rec["started_at"]) >= cutoff:
+            continue
+        for suffix in (".posts.html.gz", ".page.html.gz"):
+            session_path(root, rec, suffix).unlink(missing_ok=True)
+        for post in rec.get("posts", []):
+            post["text"] = None
+        rec["text_cleared_at"] = now.isoformat()
+        write_session_record(root, rec)
+        cleared.append(rec["session_id"])
+    return cleared
