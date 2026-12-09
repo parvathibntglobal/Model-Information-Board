@@ -38,6 +38,15 @@ browser:
   # not secure (2026-12-09). Sessions still run through Playwright.
   chrome_path: "C:/Program Files/Google/Chrome/Application/chrome.exe"
 
+pictures:
+  # Tesseract, which reads the text in a post's picture (platforms.<p>.pictures).
+  # Its character reader is a neural network (LSTM); it decides nothing: code
+  # matches the Industry AI terms in what it read. Installed 2026-12-09 with
+  # winget (UB-Mannheim.TesseractOCR, Tesseract 5.4.0, English only). A run
+  # with pictures enabled refuses to start if this file is missing, so it
+  # never fetches pictures it cannot read.
+  tesseract_path: "C:/Program Files/Tesseract-OCR/tesseract.exe"
+
 robots:
   # robots.txt is ALWAYS asked, once per session, and its answer for the feed
   # URL is stored in the session record. This key says only what happens on a
@@ -173,6 +182,27 @@ platforms:
       tiers: ["1", "2", "3"]
       max_per_session: 8
       pause_seconds: { min: 1.5, max: 3.5 }
+    # READ THE TEXT IN PICTURES (anooj, 2026-12-09; step 2). 11 of the first
+    # session's 35 organic posts were photos, and a chart or a screenshot
+    # carries its detail in the picture. After the browser closes, the FIRST
+    # picture of each organic photo post is fetched by a plain request (the
+    # identifying User-Agent, robots.txt asked for every hop: pbs.twimg.com
+    # allowed every agent on 2026-12-09), read by Tesseract into a temporary
+    # folder deleted in the same step, and only the words are kept, cleared
+    # with the post's words after retention.clear_text_after_days. The link
+    # is the one the page gave, never rewritten for a larger size: the first
+    # session's were mostly "small" (680 px), so how much reads well is the
+    # first thing to measure. SHADOW: picture words change no tier. Each post
+    # records what its tier WOULD be with them (words under min_confidence
+    # left out), and a person checks those against the pictures before they
+    # may count (rule 8). At most max_per_session posts, in feed order; the
+    # rest are recorded as over_cap.
+    pictures:
+      enabled: true
+      max_per_session: 20
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
     challenge:
       url_contains: ["/account/access", "/i/flow/login", "/login", "/account/suspended"]
       text_contains:
@@ -205,6 +235,13 @@ platforms:
       tiers: ["1", "2", "3"]
       max_per_session: 0
       pause_seconds: { min: 1.5, max: 3.5 }
+    # Off: the Reddit parser keeps no picture links yet.
+    pictures:
+      enabled: false
+      max_per_session: 0
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
     challenge:
       url_contains: ["/login", "/account/suspended", "/verification"]
       text_contains:
@@ -236,6 +273,12 @@ platforms:
       tiers: ["1", "2", "3"]
       max_per_session: 0
       pause_seconds: { min: 1.5, max: 3.5 }
+    pictures:
+      enabled: false
+      max_per_session: 0
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
     challenge:
       url_contains: ["/challenge", "/accounts/login", "/accounts/suspended"]
       text_contains:

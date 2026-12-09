@@ -29,7 +29,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from collect.browser_feeds import guard, relevance, review, robots
+from collect.browser_feeds import guard, pictures, relevance, review, robots
 from collect.browser_feeds.config import Config, Platform
 from collect.browser_feeds.parse import PARSER_VERSION, SELECTORS, SHOW_MORE, Feed
 from collect.browser_feeds.state import (
@@ -207,6 +207,8 @@ def run(
     # Loaded before the browser opens, so a rules problem costs no session.
     rules_cfg = relevance.load_rules(cfg.priority_types)
     makers = relevance.makers_for(cfg, plat)
+    if plat.pictures.enabled:
+        pictures.check_reader(cfg)  # likewise: no session whose pictures cannot be read
 
     session_id = f"{plat.key}-{now:%Y%m%dT%H%M%S}"
     record: dict[str, Any] = {
@@ -305,6 +307,22 @@ def run(
     record["relevance"] = relevance.label_all(
         feed.posts, rules_cfg, cfg.priority_types, makers, now
     )
+    if plat.pictures.enabled and feed.posts:
+        # After the browser is closed: plain requests to the picture host only.
+        if outcome != "ok":
+            record["pictures"] = {"not_read": f"session ended {outcome}"}
+        else:
+            try:
+                pictures.read_with_board_client(
+                    cfg,
+                    plat,
+                    record,
+                    user_agent=board_user_agent(),
+                    rules_cfg=rules_cfg,
+                    makers=makers,
+                )
+            except Exception as exc:  # noqa: BLE001 - recorded; the session's posts stay
+                record["pictures"] = {"error": f"{type(exc).__name__}: {exc}"[:300]}
     if feed.posts:
         _keep(root, record, "posts", ".posts.html.gz", feed.compact())
     if outcome != "ok" and last_html is not None:
@@ -327,6 +345,11 @@ def run(
         f"  Show more: {ex['expanded']} expanded of {ex['clicked']} clicked; "
         f"cut posts not clicked: {ex['skipped']}"
     )
+    pic = record.get("pictures")
+    if pic and "status" in pic:
+        print(*pictures.report_lines(pic), sep="\n")
+    elif pic:
+        print(f"  pictures: {pic}")
     if record["posts"]:
         rv = review.build(cfg, plat, root, record)
         page_path = review.write(root, record, rv)

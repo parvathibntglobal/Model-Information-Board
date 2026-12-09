@@ -10,6 +10,7 @@ import copy
 import gzip
 import hashlib
 import json
+import sys
 import tempfile
 import urllib.error
 import urllib.request
@@ -21,7 +22,7 @@ import pytest
 import yaml
 
 from collect.browser_feeds import config as feeds_config
-from collect.browser_feeds import guard, judge_page, relevance, review, verdicts
+from collect.browser_feeds import guard, judge_page, pictures, relevance, review, verdicts
 from collect.browser_feeds import sample as sample_mod
 from collect.browser_feeds.parse import PARSER_VERSION, Feed, parse_reddit, parse_x
 from collect.browser_feeds.reparse import reparse
@@ -31,9 +32,11 @@ from collect.browser_feeds.state import (
     StateError,
     clear_old_text,
     data_dir,
+    session_record_paths,
     write_session_file,
     write_session_record,
 )
+from collect.industry_ai.ocr import PictureRead
 
 TZ = timezone(timedelta(hours=5, minutes=30))
 
@@ -297,7 +300,15 @@ def test_x_parser_reads_media_cut_text_and_quotes():
         + art("4")
     )
     p1, p2, p3, p4 = parse_x(html)
-    assert p1.media == {"photos": 2, "videos": 0, "card": False, "x_article": False}
+    assert p1.media == {
+        "photos": 2,
+        # in the page's order: the first is the one pictures.py reads
+        "photo_links": ["https://pbs.twimg.com/media/p1", "https://pbs.twimg.com/media/p2"],
+        "videos": 0,
+        "card": False,
+        "x_article": False,
+    }
+    assert p2.media["photo_links"] == []  # a video's poster frame is not a picture
     assert p2.media["videos"] == 1 and p2.media["photos"] == 0 and p2.truncated is True
     assert p3.media["videos"] == 1 and p3.media["card"] is True and p3.quoted is True
     assert p4.truncated is False and p4.quoted is False
@@ -1026,3 +1037,163 @@ def test_the_judge_page_takes_a_verdict_only_from_itself(tmp_path, rules_cfg):
         )
     got = verdicts.load(tmp_path, "x")["100"]
     assert got["via"] == "page" and got["note"] == "detailed"
+
+
+# ── text in pictures (shadow) ────────────────────────────────────────────
+
+_PIC_WORDS = "Our hospital AI model triages radiology scans for patients"
+
+
+def _pic_cfg(**pictures):
+    raw = _raw()
+    raw["pictures"]["tesseract_path"] = sys.executable  # any program that exists
+    raw["platforms"]["x"]["pictures"].update(pictures)
+    return feeds_config.parse(raw)
+
+
+def _photo(handle, pid, text, links):
+    media = {"photos": len(links), "photo_links": links, "videos": 0, "card": False}
+    return {**_xp(handle, pid, text), "media": {**media, "x_article": False}}
+
+
+def _fake_reader(calls):
+    def read(link, **kw):
+        calls.append((link, kw))
+        if "/blank?" in link:
+            return PictureRead("no_text")
+        words = _PIC_WORDS.split()
+        conf = tuple(40 if w == "Our" else 90 for w in words)
+        return PictureRead("ok", text=" ".join(words), confidence=conf)
+
+    return read
+
+
+def test_picture_words_are_recorded_and_change_no_tier(tmp_path, rules_cfg):
+    cfg = _pic_cfg(max_per_session=2)
+    rec = _session_rec(
+        tmp_path,
+        rules_cfg,
+        datetime(2026, 12, 9, 11, tzinfo=TZ),
+        [
+            _photo("a", "100", _T0, ["https://pbs.twimg.com/media/A?format=jpg&name=small", "x"]),
+            _photo("b", "200", _T0, ["https://pbs.twimg.com/media/blank?name=medium"]),
+            _photo("c", "300", _T0, ["https://pbs.twimg.com/media/C?name=small"]),
+            _xp("d", "400", _T0),  # no picture
+        ],
+    )
+    calls = []
+    s = pictures.read_session(
+        cfg,
+        cfg.platforms["x"],
+        rec,
+        client=None,
+        gate=None,
+        rules_cfg=rules_cfg,
+        makers=_NO_MAKERS,
+        reader=_fake_reader(calls),
+    )
+    assert [c[0].rsplit("/", 1)[1] for c in calls] == [
+        "A?format=jpg&name=small",
+        "blank?name=medium",
+    ]
+    assert calls[0][1]["tesseract"] == sys.executable
+    a, b, c, d = rec["posts"]
+    assert a["relevance"]["tier"] == "0"  # SHADOW: the tier is the caption's
+    assert a["picture"]["size"] == "small" and a["picture"]["would_be"]["changed"] is True
+    assert a["picture"]["would_be"]["kept_words"] == len(_PIC_WORDS.split()) - 1  # "Our" at 40
+    assert b["picture"]["status"] == "no_text" and b["picture"]["would_be"] is None
+    assert c["picture"]["status"] == "over_cap" and "picture" not in d
+    assert s["with_picture_link"] == 3 and s["status"] == {"ok": 1, "no_text": 1, "over_cap": 1}
+    assert s["would_change_tier"] == 1
+    # a second run reads only what may pass: the over_cap one
+    calls.clear()
+    pictures.read_session(
+        cfg,
+        cfg.platforms["x"],
+        rec,
+        client=None,
+        gate=None,
+        rules_cfg=rules_cfg,
+        makers=_NO_MAKERS,
+        reader=_fake_reader(calls),
+    )
+    assert [c[0].rsplit("/", 1)[1] for c in calls] == ["C?name=small"]
+
+
+def test_pictures_refuse_without_tesseract(tmp_path, rules_cfg):
+    cfg = _pic_cfg()
+    raw = _raw()
+    raw["pictures"]["tesseract_path"] = str(tmp_path / "no-tesseract.exe")
+    cfg = feeds_config.parse(raw)
+    rec = {
+        "posts": [
+            {**_photo("a", "1", _T0, ["https://pbs.twimg.com/media/A"]), "relevance": {"tier": "0"}}
+        ]
+    }
+    with pytest.raises(StateError, match="tesseract_path"):
+        pictures.read_session(
+            cfg,
+            cfg.platforms["x"],
+            rec,
+            client=None,
+            gate=None,
+            rules_cfg=rules_cfg,
+            makers=_NO_MAKERS,
+            reader=_fake_reader([]),
+        )
+    assert "picture" not in rec["posts"][0]
+
+
+def test_pictures_config_is_strict():
+    raw = _raw()
+    raw["platforms"]["reddit"]["pictures"]["enabled"] = True
+    raw["platforms"]["x"]["pictures"]["min_confidence"] = 101
+    with pytest.raises(feeds_config.ConfigError) as e:
+        feeds_config.parse(raw)
+    joined = " | ".join(e.value.problems)
+    assert "reddit.pictures.enabled" in joined and "min_confidence: must be 0-100" in joined
+
+
+def test_retention_clears_picture_words_and_skips_sample_files(tmp_path, rules_cfg):
+    rec = _session_rec(
+        tmp_path,
+        rules_cfg,
+        datetime(2026, 10, 1, 11, tzinfo=TZ),
+        [_photo("a", "100", _T0, ["https://pbs.twimg.com/media/A"])],
+    )
+    rec["posts"][0]["picture"] = {"status": "ok", "text": "words", "confidence": [90]}
+    write_session_record(tmp_path, rec)
+    sample_mod.ensure(tmp_path, rec, feeds_config.Sample(size=1, min_per_tier=0, tiers=("0",)))
+    assert clear_old_text(tmp_path, 30, datetime(2026, 12, 9, tzinfo=TZ)) == [rec["session_id"]]
+    kept = json.loads(next(p for p in session_record_paths(tmp_path, "x")).read_text("utf-8"))
+    assert kept["posts"][0]["picture"] == {"status": "ok", "text": None, "confidence": [90]}
+
+
+def test_an_authors_name_in_their_own_picture_does_not_make_a_maker(tmp_path, rules_cfg):
+    cfg = _pic_cfg()
+    rec = _session_rec(
+        tmp_path,
+        rules_cfg,
+        datetime(2026, 12, 9, 11, tzinfo=TZ),
+        [_photo("SamRivera", "100", _T1, ["https://pbs.twimg.com/media/T?name=small"])],
+    )
+    tier = rec["posts"][0]["relevance"]["tier"]
+    assert tier in ("1", "2", "3")
+
+    def thumbnail(link, **kw):
+        words = ["BEST", "AI", "MODEL", "SAM", "RIVERA"]
+        return PictureRead("ok", text=" ".join(words), confidence=tuple(90 for _ in words))
+
+    pictures.read_session(
+        cfg,
+        cfg.platforms["x"],
+        rec,
+        client=None,
+        gate=None,
+        rules_cfg=rules_cfg,
+        makers=_NO_MAKERS,
+        reader=thumbnail,
+    )
+    wb = rec["posts"][0]["picture"]["would_be"]
+    assert wb["tier"] == tier and wb["changed"] is False
+    assert wb["name_in_picture"]  # recorded, not applied

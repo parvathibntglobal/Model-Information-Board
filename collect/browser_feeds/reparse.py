@@ -20,7 +20,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from collect.browser_feeds import relevance
+from collect.browser_feeds import pictures, relevance
 from collect.browser_feeds.config import Config
 from collect.browser_feeds.parse import PARSER_VERSION, Feed
 from collect.browser_feeds.state import (
@@ -65,6 +65,11 @@ def reparse(cfg: Config, root: Path, record_path: Path) -> dict[str, Any]:
             raise StateError(f"{rec['session_id']}: posts listed but no kept copy to re-read")
         feed = Feed(rec["platform"], limit)
 
+    # A picture is read once (pictures.py); a re-read of the posts keeps it.
+    read = {p["post_id"]: p["picture"] for p in rec.get("posts", []) if p.get("picture")}
+    for p in feed.posts:
+        if p["post_id"] in read:
+            p["picture"] = read[p["post_id"]]
     rec["posts"] = feed.posts
     rec["parser_version"] = PARSER_VERSION
     if converted:
@@ -85,6 +90,14 @@ def reparse(cfg: Config, root: Path, record_path: Path) -> dict[str, Any]:
         makers,
         datetime.fromisoformat(rec["started_at"]),
     )
+    if read:
+        pictures.relabel(
+            rec,
+            rules_cfg,
+            cfg.priority_types,
+            makers,
+            cfg.platforms[rec["platform"]].pictures.min_confidence,
+        )
     rec["relabelled_at"] = datetime.now().astimezone().isoformat()
     write_session_record(root, rec)
     return {

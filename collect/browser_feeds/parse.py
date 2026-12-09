@@ -39,7 +39,7 @@ from dataclasses import asdict, dataclass
 
 from bs4 import BeautifulSoup, Tag
 
-PARSER_VERSION = "browser_feeds.parse/4"
+PARSER_VERSION = "browser_feeds.parse/5"
 
 _X_STATUS = re.compile(r"^/([A-Za-z0-9_]{1,15})/status/(\d+)")
 
@@ -77,23 +77,26 @@ class Post:
     truncated: bool | None  # the feed cut the text at "Show more" and it was not expanded
     expanded: bool | None  # the session clicked "Show more", so `text` is the whole post
     quoted: bool | None  # it quotes another post (whose media `media` includes)
-    media: dict | None  # {"photos", "videos", "card", "x_article"}
+    media: dict | None  # {"photos", "photo_links", "videos", "card", "x_article"}
 
     def as_dict(self) -> dict:
         return asdict(self)
 
 
 def _x_media(art: Tag) -> dict:
-    photos: set[str] = set()
+    photos: dict[str, None] = {}  # insertion-ordered: the page's own order
     videos = 0
     for ph in art.select('[data-testid="tweetPhoto"]'):
         if ph.select_one('[data-testid="videoComponent"]') is not None:
             continue  # a video's poster frame, counted below
         img = ph.select_one("img")
-        photos.add(img.get("src") if img is not None and img.get("src") else f"#{len(photos)}")
+        photos[img.get("src") if img is not None and img.get("src") else f"#{len(photos)}"] = None
     videos = len(art.select('[data-testid="videoComponent"]'))
     return {
         "photos": len(photos),
+        # The picture links exactly as the page gave them (pictures.py reads
+        # the first); never rewritten to ask for a larger size.
+        "photo_links": [s for s in photos if s.startswith("https://")],
         "videos": videos,
         "card": art.select_one('[data-testid="card.wrapper"]') is not None,
         "x_article": art.select_one('[data-testid="article-cover-image"]') is not None,

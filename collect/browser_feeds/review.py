@@ -32,7 +32,7 @@ from typing import Any
 
 from collect.browser_feeds import guard, sample, verdicts
 from collect.browser_feeds.config import Config, Platform
-from collect.browser_feeds.state import StateError, write_session_file
+from collect.browser_feeds.state import StateError, session_record_paths, write_session_file
 
 RELEVANT = ("1", "2")
 
@@ -53,7 +53,7 @@ def followed(plat: Platform) -> set[str]:
 def records(root: Path, platform: str) -> list[dict[str, Any]]:
     """Every kept session of the platform that carries labels, oldest first."""
     out = []
-    for p in sorted((root / "sessions").glob(f"*/{platform}-*.json")):
+    for p in session_record_paths(root, platform):
         rec = json.loads(p.read_text(encoding="utf-8"))
         if rec.get("platform") == platform and rec.get("relevance"):
             out.append(rec)
@@ -97,6 +97,19 @@ def tally(platform: str, recs: list[dict[str, Any]]) -> dict[str, AccountTally]:
     return out
 
 
+def _picture_cell(pic: dict | None) -> str | None:
+    """What reading the post's first picture gave, in a few words; no words of it."""
+    if pic is None:
+        return None
+    size = f" ({pic['size']})" if pic.get("size") else ""
+    wb = pic.get("would_be")
+    if pic["status"] != "ok":
+        return f"{pic['status']}{size}"
+    if not wb:
+        return f"no clear words{size}"
+    return f"{wb['kept_words']} words{size}; would be tier {wb['tier']}"
+
+
 def build(cfg: Config, plat: Platform, root: Path, session: dict[str, Any]) -> dict[str, Any]:
     """The review for one session, as data."""
     rv = cfg.review
@@ -121,6 +134,10 @@ def build(cfg: Config, plat: Platform, root: Path, session: dict[str, Any]) -> d
                 "maker_check": p["relevance"].get("maker_check"),
                 "detail": p["relevance"].get("detail"),
                 "verdict": (judged.get(p["post_id"]) or {}).get("verdict"),
+                "picture": _picture_cell(p.get("picture")),
+                "picture_changes": bool(
+                    ((p.get("picture") or {}).get("would_be") or {}).get("changed")
+                ),
             }
             for p in session["posts"]
             if tiers is None
@@ -197,6 +214,8 @@ def build(cfg: Config, plat: Platform, root: Path, session: dict[str, Any]) -> d
         "sample": [
             dict(r, drawn_tier=drawn[r["position"]]["tier"]) for r in every if r["in_sample"]
         ],
+        "pictures": session.get("pictures"),
+        "picture_changes": [r for r in every if r["picture_changes"]],
         "sample_rule": smp["rule"],
         "sample_population": smp["population"],
         "judged_in_session": sum(1 for p in session["posts"] if p["post_id"] in judged),
@@ -238,6 +257,19 @@ def _expanded_line(rv: dict) -> str:
     return (
         f"{ex['expanded']} expanded of {ex['clicked']} clicked, {len(ex['failed'])} failed; "
         f"cut posts not clicked: {skipped}"
+    )
+
+
+def _pictures_line(s: dict | None) -> str:
+    if not s:
+        return "Pictures were not read for this session."
+    if "status" not in s:
+        return f"Pictures not read: {s.get('not_read') or s.get('error')}."
+    st = ", ".join(f"{k} {v}" for k, v in s["status"].items()) or "none read"
+    return (
+        f"{s['with_picture_link']} of {s['organic_posts']} organic posts had a picture; read: "
+        f"{st}. With words at confidence {s['min_confidence']}+: {s['ok_with_kept_words']}; "
+        f"would change tier: {s['would_change_tier']}."
     )
 
 
@@ -285,13 +317,14 @@ def _posts_table(rows: list[dict[str, Any]], empty: str, buttons: bool = False) 
         f"<td>{_e(r['account'])}</td><td>{_e(r['tier'])}</td><td>{_e(r['content_type'])}</td>"
         f"<td>{_e(', '.join(r['domains']))}</td>{_detail_cells(r['detail'])}"
         f"<td>{'not marked either way' if r['ad_unknown'] else ''}</td>"
+        f"<td>{_e(r['picture'])}</td>"
         f'<td class="v" data-p="{r["position"]}">{_e(r["verdict"])}</td>'
         f"{_judge_cell(r['position']) if buttons else ''}</tr>"
         for r in rows
     )
     return (
         "<table><tr><th>#</th><th>post</th><th>account</th><th>tier</th><th>type</th>"
-        f"<th>sector</th>{_DETAIL_HEAD}<th>ad?</th><th>your verdict</th>"
+        f"<th>sector</th>{_DETAIL_HEAD}<th>ad?</th><th>picture</th><th>your verdict</th>"
         f"{'<th>judge</th>' if buttons else ''}</tr>{body}</table>"
     )
 
@@ -402,6 +435,13 @@ Show more this session: {_e(_expanded_line(rv))}.</p>
 <p class="note">Everything here is done BY HAND, in this window, by you. The tool likes,
 bookmarks, follows and marks nothing. When you are done, close the window and record what you
 did with <code>acted</code>.</p>
+
+<h2>Text in pictures (shadow: changes no tier)</h2>
+<p class="note">{_e(_pictures_line(rv.get("pictures")))} The "picture" column says what
+reading each post's first picture gave. Below: posts whose tier the picture's words WOULD
+change. Open each, look at the picture, and tell Claude whether the words read from it are
+really there; until enough are checked, picture words count for nothing.</p>
+{_posts_table(rv["picture_changes"], "No post's tier would change.", served)}
 
 <h2>Judge this random sample ({len(rv["sample"])} posts)</h2>
 <p class="note">{_sample_note(rv, served)}</p>

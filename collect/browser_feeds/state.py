@@ -160,6 +160,14 @@ def write_session_file(root: Path, record: dict[str, Any], suffix: str, data: by
     return p
 
 
+def session_record_paths(root: Path, platform: str | None = None) -> list[Path]:
+    """Every session record, `<platform>-<stamp>.json`, oldest first. A file
+    beside it with a second suffix (`.sample.json`) is not a record: a session
+    id has no dot, so the record's name has exactly one."""
+    pattern = f"*/{platform}-*.json" if platform else "*/*.json"
+    return sorted(p for p in (root / "sessions").glob(pattern) if p.name.count(".") == 1)
+
+
 def clear_old_text(root: Path, days: int, now: datetime) -> list[str]:
     """Clear the words of every session older than `days`; return their ids.
 
@@ -169,7 +177,7 @@ def clear_old_text(root: Path, days: int, now: datetime) -> list[str]:
     """
     cleared = []
     cutoff = now - timedelta(days=days)
-    for p in sorted((root / "sessions").glob("*/*.json")):
+    for p in session_record_paths(root):
         rec = json.loads(p.read_text(encoding="utf-8"))
         if rec.get("text_cleared_at") or datetime.fromisoformat(rec["started_at"]) >= cutoff:
             continue
@@ -177,6 +185,8 @@ def clear_old_text(root: Path, days: int, now: datetime) -> list[str]:
             session_path(root, rec, suffix).unlink(missing_ok=True)
         for post in rec.get("posts", []):
             post["text"] = None
+            if post.get("picture"):  # the picture's words go with the post's
+                post["picture"]["text"] = None
         rec["text_cleared_at"] = now.isoformat()
         write_session_record(root, rec)
         cleared.append(rec["session_id"])

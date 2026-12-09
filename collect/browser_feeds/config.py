@@ -71,6 +71,22 @@ class Platform:
     challenge_urls: tuple[str, ...]
     challenge_texts: tuple[str, ...]
     expand: Expand
+    pictures: Pictures
+
+
+@dataclass(frozen=True)
+class Pictures:
+    """Reading the text in a post's first picture (platforms.<p>.pictures)."""
+
+    enabled: bool
+    max_per_session: int
+    max_bytes: int
+    timeout_seconds: int
+    min_confidence: int
+
+
+#: Platforms whose parser keeps picture links (parse._x_media's photo_links).
+PICTURE_PLATFORMS = frozenset({"x"})
 
 
 @dataclass(frozen=True)
@@ -95,6 +111,7 @@ class Config:
     locale: str
     timezone_id: str
     chrome_path: str
+    tesseract_path: str
     robots_on_disallow: str
     halt_after_stops: int
     halt_window_days: int
@@ -230,6 +247,10 @@ def parse(raw: Any) -> Config:
     if clear_after is not None and clear_after < 1:
         problems.append(f"retention.clear_text_after_days: must be at least 1, got {clear_after}")
     review = _review(need(raw, "review", dict, ""), problems, need)
+    pics = need(raw, "pictures", dict, "")
+    tesseract = need(pics, "tesseract_path", str, "pictures.") if pics is not None else None
+    if tesseract is not None and not tesseract.strip():
+        problems.append("pictures.tesseract_path: must not be empty")
 
     platforms: dict[str, Platform] = {}
     plats = need(raw, "platforms", dict, "")
@@ -313,6 +334,7 @@ def parse(raw: Any) -> Config:
                 )
             if None not in (ex_on, ex_tiers, ex_max, ex_pause):
                 expand = Expand(ex_on, tuple(ex_tiers), ex_max, ex_pause)
+        pictures = _pictures(key, need(p, "pictures", dict, w), problems, need, w)
         if p_enabled and key not in PARSED_PLATFORMS:
             problems.append(
                 f"{w}enabled: no parser exists for {key!r} (have {sorted(PARSED_PLATFORMS)})"
@@ -337,6 +359,7 @@ def parse(raw: Any) -> Config:
                 challenge_urls=tuple(x.lower() for x in urls),
                 challenge_texts=tuple(x.lower() for x in texts),
                 expand=expand,
+                pictures=pictures,
             )
 
     if problems:
@@ -348,6 +371,7 @@ def parse(raw: Any) -> Config:
         locale=locale.strip(),
         timezone_id=timezone_id.strip(),
         chrome_path=chrome_path.strip(),
+        tesseract_path=tesseract.strip(),
         robots_on_disallow=on_disallow,
         halt_after_stops=halt_after,
         halt_window_days=halt_window,
@@ -400,6 +424,31 @@ def _review(rv: dict | None, problems: list[str], need) -> Review | None:
         sample=sample,
         **ints,
     )
+
+
+def _pictures(key: str, pc: dict | None, problems: list[str], need, w: str) -> Pictures | None:
+    if pc is None:
+        return None
+    w = f"{w}pictures."
+    on = need(pc, "enabled", bool, w)
+    ints = {
+        k: need(pc, k, int, w)
+        for k in ("max_per_session", "max_bytes", "timeout_seconds", "min_confidence")
+    }
+    for k, floor in (("max_per_session", 0), ("max_bytes", 1), ("timeout_seconds", 1)):
+        if ints[k] is not None and ints[k] < floor:
+            problems.append(f"{w}{k}: must be at least {floor}, got {ints[k]}")
+    mc = ints["min_confidence"]
+    if mc is not None and not 0 <= mc <= 100:
+        problems.append(f"{w}min_confidence: must be 0-100 (Tesseract's scale), got {mc}")
+    if on and key not in PICTURE_PLATFORMS:
+        problems.append(
+            f"{w}enabled: no picture links are read for {key!r} yet "
+            f"(have {sorted(PICTURE_PLATFORMS)})"
+        )
+    if on is None or None in ints.values():
+        return None
+    return Pictures(enabled=on, **ints)
 
 
 def _sample(s: dict | None, problems: list[str], need) -> Sample | None:

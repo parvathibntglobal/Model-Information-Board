@@ -13,6 +13,8 @@
     python scripts/browser_feeds.py judge  x not_useful <#> [<#> ...] [--note "<why>"]
     python scripts/browser_feeds.py judge  x clear <#> [<#> ...]    # take a verdict back
     python scripts/browser_feeds.py verdicts x      # which recorded signals go with useful
+    python scripts/browser_feeds.py pictures x [--session <session.json>]
+        # read the text in an earlier session's pictures (a new session reads its own)
     python scripts/browser_feeds.py acted  x --bookmarked <n> --not-interested <n> --note "<what>"
         # record what a person did after the review; a count not given is not recorded
     python scripts/browser_feeds.py seed-move x "day 2" --draft <draft.txt>
@@ -34,11 +36,27 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from collect.browser_feeds import config as feeds_config  # noqa: E402
-from collect.browser_feeds import guard, judge_page, review, sample, session, verdicts  # noqa: E402
+from collect.browser_feeds import (  # noqa: E402
+    guard,
+    judge_page,
+    pictures,
+    relevance,
+    review,
+    sample,
+    session,
+    verdicts,
+)
 from collect.browser_feeds.relevance import RelevanceError  # noqa: E402
 from collect.browser_feeds.reparse import reparse  # noqa: E402
 from collect.browser_feeds.seeds import SeedError, move_group  # noqa: E402
-from collect.browser_feeds.state import StateError, data_dir, load_state, save_state  # noqa: E402
+from collect.browser_feeds.state import (  # noqa: E402
+    StateError,
+    data_dir,
+    load_state,
+    save_state,
+    session_record_paths,
+    write_session_record,
+)
 
 
 def _platform(cfg, key: str):
@@ -138,7 +156,7 @@ def cmd_maker(cfg, root: Path, key: str, handle: str, note: str | None) -> None:
     added = review.add_maker(plat, handle, note)
     print(f"{key}: {handle} {'added to' if added else 'already in'} {plat.maker_list}")
     # Re-label every session that still has its words, so the counts follow the ruling.
-    for p in sorted((root / "sessions").glob(f"*/{key}-*.json")):
+    for p in session_record_paths(root, key):
         rec = json.loads(p.read_text(encoding="utf-8"))
         if rec.get("text_cleared_at"):
             print(f"  {rec['session_id']}: words cleared, labels left as they were")
@@ -154,6 +172,26 @@ def cmd_judge(cfg, root: Path, key: str, verdict: str, positions, note, record_p
     entries = verdicts.record(root, key, rec, positions, verdict, note, via="command")
     print(f"{key}: {len(entries)} judged {verdict} in {rec['session_id']}: {positions}")
     path = review.write(root, rec, review.build(cfg, _platform(cfg, key), root, rec))
+    print(f"  review page updated: {path}")
+
+
+def cmd_pictures(cfg, root: Path, key: str, record_path: Path | None) -> None:
+    """Read the pictures of a session already run (a new session reads its own)."""
+    plat = _platform(cfg, key)
+    rec = _session(root, key, record_path)
+    if rec.get("text_cleared_at"):
+        raise StateError(f"{rec['session_id']}: words cleared; pictures are not read for it")
+    pictures.read_with_board_client(
+        cfg,
+        plat,
+        rec,
+        user_agent=session.board_user_agent(),
+        rules_cfg=relevance.load_rules(cfg.priority_types),
+        makers=relevance.makers_for(cfg, plat),
+    )
+    write_session_record(root, rec)
+    print(f"{rec['session_id']}:", *pictures.report_lines(rec["pictures"]), sep="\n")
+    path = review.write(root, rec, review.build(cfg, plat, root, rec))
     print(f"  review page updated: {path}")
 
 
@@ -220,6 +258,9 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--session", type=Path, help="a session .json; the latest when left out")
     sp = sub.add_parser("verdicts")
     sp.add_argument("platform")
+    sp = sub.add_parser("pictures")
+    sp.add_argument("platform")
+    sp.add_argument("--session", type=Path, help="a session .json; the latest when left out")
     sp = sub.add_parser("maker")
     sp.add_argument("platform")
     sp.add_argument("handle", help="the account a person ruled a tool's or company's own")
@@ -251,6 +292,8 @@ def main(argv: list[str] | None = None) -> int:
             cmd_judge(
                 cfg, root, args.platform, args.verdict, args.positions, args.note, args.session
             )
+        elif args.cmd == "pictures":
+            cmd_pictures(cfg, root, args.platform, args.session)
         elif args.cmd == "verdicts":
             _platform(cfg, args.platform)
             cmd_verdicts(root, args.platform)
