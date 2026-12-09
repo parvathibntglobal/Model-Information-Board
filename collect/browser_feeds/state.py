@@ -27,6 +27,11 @@ class StateError(RuntimeError):
 
 
 def data_dir() -> Path:
+    # settings() is what loads .env; without it a value set only in .env reads
+    # as unset, because nothing else has loaded the file yet.
+    from collect.config import settings
+
+    settings()
     raw = os.getenv(ENV, "").strip()
     if not raw:
         raise StateError(
