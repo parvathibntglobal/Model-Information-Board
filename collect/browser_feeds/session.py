@@ -1,0 +1,263 @@
+"""The browser: one lock, one saved profile per platform, read-only.
+
+The browser is the installed Chrome, in a visible window, launched by
+Playwright exactly as Playwright launches it. Playwright's own
+`--enable-automation` stays on, so `navigator.webdriver` is true and Chrome
+shows its "controlled by automated test software" bar: this collector does
+not hide what it is. The only inputs it sends are one mouse move to the
+middle of the window (so wheel events reach the feed) and wheel scrolls.
+
+Anything other than a clean session PAUSES the platform until a person
+resumes it: a challenge, a login wall, a page with no posts, an error.
+Stopping wrongly costs one manual resume; going on wrongly can cost the
+account, because platforms escalate from a challenge to a lock to a ban.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import random
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from collect.browser_feeds import guard, robots
+from collect.browser_feeds.config import Config, Platform
+from collect.browser_feeds.parse import PARSER_VERSION, Feed
+from collect.browser_feeds.state import (
+    StateError,
+    load_state,
+    save_state,
+    write_session_record,
+)
+from collect.config import settings
+from collect.rawstore import RawStore
+
+VIEWPORT = {"width": 1280, "height": 900}
+
+
+# ── lock ─────────────────────────────────────────────────────────────────
+
+
+@contextlib.contextmanager
+def browser_lock(root: Path, holder: str, wait_seconds: int):
+    """One browser at a time across every platform and command."""
+    path = root / "browser.lock"
+    root.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + wait_seconds
+    while True:
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            if time.monotonic() >= deadline:
+                held = path.read_text(encoding="utf-8", errors="replace") if path.exists() else "?"
+                raise StateError(
+                    f"the browser lock is held: {held}. If no browser from this tool is open, "
+                    f"the last run died holding it; delete {path} by hand."
+                ) from None
+            time.sleep(5)
+    try:
+        os.write(
+            fd,
+            json.dumps(
+                {
+                    "holder": holder,
+                    "pid": os.getpid(),
+                    "at": datetime.now().astimezone().isoformat(),
+                }
+            ).encode(),
+        )
+        os.close(fd)
+        yield
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            path.unlink()
+
+
+# ── browser ──────────────────────────────────────────────────────────────
+
+
+def board_user_agent() -> str:
+    ua = settings().user_agent.strip()
+    if not ua:
+        raise StateError(
+            "USER_AGENT is not set (.env): the board's identifying User-Agent is required"
+        )
+    return ua
+
+
+def _launch(p, profile: Path, user_agent: str | None):
+    profile.mkdir(parents=True, exist_ok=True)
+    return p.chromium.launch_persistent_context(
+        user_data_dir=str(profile),
+        channel="chrome",
+        headless=False,
+        user_agent=user_agent,
+        viewport=VIEWPORT,
+        accept_downloads=False,
+    )
+
+
+def open_context(p, cfg: Config, profile: Path):
+    """Launch the platform's profile, with the identifying user agent if asked.
+
+    The browser's own user agent is read from the installed Chrome (one short
+    launch), never typed in, and the board's is appended to it.
+    """
+    if not cfg.identify_user_agent:
+        return _launch(p, profile, None), None
+    probe = _launch(p, profile, None)
+    try:
+        page = probe.pages[0] if probe.pages else probe.new_page()
+        base = page.evaluate("navigator.userAgent")
+    finally:
+        probe.close()
+    ua = f"{base} {board_user_agent()}"
+    return _launch(p, profile, ua), ua
+
+
+def _playwright():
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        raise StateError(
+            "playwright is not installed: pip install '.[benchmarks-browser]' "
+            "(the installed Chrome is used, so no browser download is needed)"
+        ) from None
+    return sync_playwright()
+
+
+# ── commands ─────────────────────────────────────────────────────────────
+
+
+def login(cfg: Config, plat: Platform, root: Path) -> None:
+    """Open the platform's profile at its login page for a PERSON to sign in.
+
+    The tool never sees or stores a password. Close the window when done.
+    Also how a person answers a challenge after a pause: open, look, fix by
+    hand, close, then `resume`.
+    """
+    with browser_lock(root, f"login {plat.key}", cfg.lock_wait_seconds), _playwright() as p:
+        ctx, _ = open_context(p, cfg, root / "profiles" / plat.key)
+        page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        page.goto(plat.login_url)
+        print(
+            f"Log in to {plat.key} by hand in the browser window (or check the account), then "
+            "close the window."
+        )
+        ctx.wait_for_event("close", timeout=0)
+
+
+def run(
+    cfg: Config, plat: Platform, root: Path, *, now: datetime | None = None
+) -> dict[str, Any] | None:
+    """One session. Returns its record, or None when the guard refused."""
+    now = now or datetime.now().astimezone()
+    st = load_state(plat.key, root)
+    reasons = guard.refusals(cfg, plat, st, now)
+    if reasons:
+        print(f"{plat.key}: not run")
+        for r in reasons:
+            print(f"  - {r}")
+        return None
+
+    session_id = f"{plat.key}-{now:%Y%m%dT%H%M%S}"
+    record: dict[str, Any] = {
+        "session_id": session_id,
+        "platform": plat.key,
+        "account_label": plat.account_label,
+        "seed_list": plat.seed_list,
+        "feed_url": plat.feed_url,
+        "started_at": now.isoformat(),
+        "parser_version": PARSER_VERSION,
+        "limits": {
+            "posts_per_session": plat.posts_per_session,
+            "max_scrolls": plat.max_scrolls,
+            "pause_seconds": [plat.pause_seconds.min, plat.pause_seconds.max],
+        },
+        "snapshots": [],
+        "posts": [],
+    }
+    record["robots"] = robots.ask(plat.feed_url, board_user_agent())
+    if not record["robots"]["allowed"] and cfg.robots_on_disallow == "stop":
+        record["outcome"] = "refused_by_robots"
+        record["ended_at"] = datetime.now().astimezone().isoformat()
+        print(f"{plat.key}: robots.txt disallows {plat.feed_url} and on_disallow is stop; not run")
+        write_session_record(root, record)
+        return record
+
+    store = RawStore(root / "raw", remote=None)
+    feed = Feed(plat.key)
+    outcome, stop_reason = "ok", None
+    with browser_lock(root, f"run {session_id}", cfg.lock_wait_seconds), _playwright() as p:
+        ctx, ua = open_context(p, cfg, root / "profiles" / plat.key)
+        record["browser_user_agent"] = ua
+        # Counted from the moment the browser opens, so a crash still uses a slot.
+        st.add_session(session_id, now, "running")
+        save_state(plat.key, root, st)
+        try:
+            page = ctx.pages[0] if ctx.pages else ctx.new_page()
+            resp = page.goto(plat.feed_url, wait_until="domcontentloaded", timeout=60_000)
+            record["http_status"] = resp.status if resp is not None else None
+            page.wait_for_timeout(_draw_ms(plat))
+            page.mouse.move(VIEWPORT["width"] / 2, VIEWPORT["height"] / 2)
+            for i in range(plat.max_scrolls + 1):
+                html = page.content()
+                text = page.inner_text("body")
+                snap = store.put(html)
+                record["snapshots"].append(
+                    {
+                        "index": i,
+                        "ref": snap.ref,
+                        "url": page.url,
+                        "at": datetime.now().astimezone().isoformat(),
+                    }
+                )
+                stop_reason = guard.challenge_reason(plat, page.url, text)
+                if stop_reason:
+                    outcome = "challenge"
+                    break
+                feed.add_snapshot(html, i)
+                if len(feed.posts) >= plat.posts_per_session or i == plat.max_scrolls:
+                    break
+                page.mouse.wheel(0, random.uniform(plat.scroll_pixels.min, plat.scroll_pixels.max))
+                page.wait_for_timeout(_draw_ms(plat))
+            if outcome == "ok" and not feed.posts:
+                outcome = "no_posts"
+                stop_reason = (
+                    "no posts parsed: logged out, a changed page or a broken parser; "
+                    "read the snapshots"
+                )
+        except Exception as exc:  # noqa: BLE001 - any failure is recorded and pauses
+            outcome = "error"
+            stop_reason = f"error: {type(exc).__name__}: {exc}"[:500]
+        finally:
+            with contextlib.suppress(Exception):
+                ctx.close()
+
+    ended = datetime.now().astimezone()
+    record["outcome"] = outcome
+    record["stop_reason"] = stop_reason
+    record["ended_at"] = ended.isoformat()
+    record["posts"] = feed.posts[: plat.posts_per_session]
+    st.sessions[-1]["outcome"] = outcome
+    if outcome != "ok":
+        st.stop(stop_reason, session_id, ended)
+    save_state(plat.key, root, st)
+    path = write_session_record(root, record)
+    print(
+        f"{plat.key}: {outcome}, {len(record['posts'])} posts, {len(record['snapshots'])} "
+        f"snapshots -> {path}"
+    )
+    if stop_reason:
+        print(f"  PAUSED: {stop_reason}")
+    return record
+
+
+def _draw_ms(plat: Platform) -> int:
+    """A reading pause. Never below the configured floor."""
+    return int(1000 * random.uniform(plat.pause_seconds.min, plat.pause_seconds.max))

@@ -1,0 +1,119 @@
+# Logged-in browser feeds: what each platform's ranked feed shows one account.
+# Read by collect/browser_feeds/config.py, strictly: a missing key is an error,
+# never a default in code (rule 12).
+#
+# LOCAL TRIAL on branch feat/feed-browser (anooj, 2026-12-09). NOT A RECORDED
+# EXCEPTION. CLAUDE.md's stack decisions say official APIs and public feeds
+# only, no scraping, robots.txt respected - and x.com, www.reddit.com and
+# www.instagram.com all answer `User-agent: *` with `Disallow: /` (read
+# 2026-12-09). Each session asks robots.txt again and records the answer
+# beside its posts. Before this leaves the branch it needs its own exception
+# in CLAUDE.md and Parvathi's review; until then it runs by hand only.
+#
+# WHAT IT DOES NOT DO, and there is no key to turn any of it on: hide the
+# automation flag, move the mouse at random, like / follow / watch to look
+# human, change the browser's fingerprint, rotate IPs, solve a challenge, or
+# use a second account. It reads, slowly, and stops when a platform objects.
+
+enabled: true # master switch: false stops every platform
+
+# Where the run waits for another session to release the one browser lock.
+lock_wait_seconds: 0 # 0 = refuse at once and name the holder
+
+user_agent:
+  # Append the board's USER_AGENT (with its contact URL) to the browser's own
+  # user agent, as CLAUDE.md asks of every fetch. The browser's own part is
+  # read from the installed Chrome, never invented.
+  identify: true
+
+robots:
+  # robots.txt is ALWAYS asked, once per session, and its answer for the feed
+  # URL is stored in the session record. This key says only what happens on a
+  # Disallow: `record` runs and keeps the answer beside the data; `stop`
+  # refuses the session. Every listed platform disallows today, so `stop`
+  # means nothing runs.
+  on_disallow: record
+
+stops:
+  # A challenge, a login wall or a warning pauses that platform until a person
+  # resumes it (`scripts/browser_feeds.py resume`). Never resumed by a timer.
+  # This many stops inside the window halts it: resume then needs --after-halt.
+  halt_after_stops: 2
+  halt_window_days: 7
+
+platforms:
+  x:
+    enabled: true
+    # Who the feed belongs to, and what that account was set up to follow.
+    # The feed is "what X showed THIS account", never "what is trending"
+    # (rule 7), so a session refuses to run while either is empty.
+    account_label: ""
+    seed_list: ""
+    feed_url: https://x.com/home
+    login_url: https://x.com/login
+    robots_url: https://x.com/robots.txt
+    sessions_per_day: 2
+    min_gap_minutes: 240
+    quiet_hours: { start: 0, end: 7 } # machine-local hours; no session starts inside
+    posts_per_session: 40
+    max_scrolls: 25
+    # Reading pause between scrolls. It varies, and `min` is a floor: the run
+    # is only ever slower than this, never faster.
+    pause_seconds: { min: 4, max: 9 }
+    scroll_pixels: { min: 500, max: 900 }
+    challenge:
+      url_contains: ["/account/access", "/i/flow/login", "/login", "/account/suspended"]
+      text_contains:
+        - "unusual activity"
+        - "verify your identity"
+        - "are you a robot"
+        - "your account is locked"
+        - "your account is suspended"
+        - "rate limit exceeded"
+
+  reddit:
+    enabled: true
+    account_label: ""
+    seed_list: ""
+    feed_url: https://www.reddit.com/
+    login_url: https://www.reddit.com/login/
+    robots_url: https://www.reddit.com/robots.txt
+    sessions_per_day: 2
+    min_gap_minutes: 240
+    quiet_hours: { start: 0, end: 7 }
+    posts_per_session: 40
+    max_scrolls: 25
+    pause_seconds: { min: 4, max: 9 }
+    scroll_pixels: { min: 500, max: 900 }
+    challenge:
+      url_contains: ["/login", "/account/suspended", "/verification"]
+      text_contains:
+        - "whoa there, pardner"
+        - "you've been blocked by network security"
+        - "are you a robot"
+        - "your account has been suspended"
+        - "too many requests"
+
+  instagram:
+    # Last, and off: Meta's sign-in checks are the likeliest to cost the
+    # account. No parser exists yet, so enabling it is refused at load.
+    enabled: false
+    account_label: ""
+    seed_list: ""
+    feed_url: https://www.instagram.com/
+    login_url: https://www.instagram.com/accounts/login/
+    robots_url: https://www.instagram.com/robots.txt
+    sessions_per_day: 1
+    min_gap_minutes: 480
+    quiet_hours: { start: 0, end: 7 }
+    posts_per_session: 20
+    max_scrolls: 15
+    pause_seconds: { min: 6, max: 12 }
+    scroll_pixels: { min: 500, max: 900 }
+    challenge:
+      url_contains: ["/challenge", "/accounts/login", "/accounts/suspended"]
+      text_contains:
+        - "we suspect automated behavior"
+        - "confirm it's you"
+        - "try again later"
+        - "your account has been suspended"

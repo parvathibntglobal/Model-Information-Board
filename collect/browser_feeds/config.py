@@ -1,0 +1,231 @@
+"""Load `contract/browser_feeds.yaml` and check all of it before anything runs.
+
+A bad file stops at setup with every problem listed. A missing key is an
+error, never a default in code (rule 12).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from collect.config import CONTRACT_DIR
+
+CONFIG_PATH = CONTRACT_DIR / "browser_feeds.yaml"
+
+#: Platforms with a parser in parse.py. Enabling any other is refused.
+PARSED_PLATFORMS = frozenset({"x", "reddit"})
+ON_DISALLOW = frozenset({"record", "stop"})
+
+
+class ConfigError(ValueError):
+    """The file failed a check. `problems` lists every one, not just the first."""
+
+    def __init__(self, problems: list[str]):
+        self.problems = problems
+        super().__init__("; ".join(problems))
+
+
+@dataclass(frozen=True)
+class Span:
+    min: float
+    max: float
+
+
+@dataclass(frozen=True)
+class QuietHours:
+    start: int
+    end: int
+
+    def contains(self, hour: int) -> bool:
+        """True when `hour` (0-23, machine-local) is inside the quiet window.
+
+        The window may wrap midnight (23 -> 6). start == end is refused at load,
+        because it reads equally as "never quiet" and "always quiet".
+        """
+        if self.start < self.end:
+            return self.start <= hour < self.end
+        return hour >= self.start or hour < self.end
+
+
+@dataclass(frozen=True)
+class Platform:
+    key: str
+    enabled: bool
+    account_label: str
+    seed_list: str
+    feed_url: str
+    login_url: str
+    robots_url: str
+    sessions_per_day: int
+    min_gap_minutes: int
+    quiet_hours: QuietHours
+    posts_per_session: int
+    max_scrolls: int
+    pause_seconds: Span
+    scroll_pixels: Span
+    challenge_urls: tuple[str, ...]
+    challenge_texts: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Config:
+    enabled: bool
+    lock_wait_seconds: int
+    identify_user_agent: bool
+    robots_on_disallow: str
+    halt_after_stops: int
+    halt_window_days: int
+    platforms: dict[str, Platform]
+
+
+def load(path: Path | None = None) -> Config:
+    raw = yaml.safe_load((path or CONFIG_PATH).read_text(encoding="utf-8"))
+    return parse(raw)
+
+
+def parse(raw: Any) -> Config:
+    problems: list[str] = []
+    if not isinstance(raw, dict):
+        raise ConfigError(["the file is not a mapping"])
+
+    def need(d: dict, key: str, kind: type | tuple[type, ...], where: str) -> Any:
+        if key not in d:
+            problems.append(f"{where}{key}: missing")
+            return None
+        v = d[key]
+        # bool is an int in Python; never accept True where a number is meant.
+        if kind in (int, float, (int, float)) and isinstance(v, bool):
+            problems.append(f"{where}{key}: expected a number, got {v!r}")
+            return None
+        if not isinstance(v, kind):
+            problems.append(f"{where}{key}: expected {getattr(kind, '__name__', kind)}, got {v!r}")
+            return None
+        return v
+
+    def span(d: dict, key: str, where: str, *, positive: bool) -> Span | None:
+        v = need(d, key, dict, where)
+        if v is None:
+            return None
+        lo = need(v, "min", (int, float), f"{where}{key}.")
+        hi = need(v, "max", (int, float), f"{where}{key}.")
+        if lo is None or hi is None:
+            return None
+        if positive and lo <= 0:
+            problems.append(f"{where}{key}.min: must be above 0, got {lo}")
+        if hi < lo:
+            problems.append(f"{where}{key}: max {hi} is below min {lo}")
+        return Span(float(lo), float(hi))
+
+    enabled = need(raw, "enabled", bool, "")
+    lock_wait = need(raw, "lock_wait_seconds", int, "")
+    ua = need(raw, "user_agent", dict, "")
+    identify = need(ua, "identify", bool, "user_agent.") if ua is not None else None
+    robots = need(raw, "robots", dict, "")
+    on_disallow = need(robots, "on_disallow", str, "robots.") if robots is not None else None
+    if on_disallow is not None and on_disallow not in ON_DISALLOW:
+        problems.append(
+            f"robots.on_disallow: expected one of {sorted(ON_DISALLOW)}, got {on_disallow!r}"
+        )
+    stops = need(raw, "stops", dict, "")
+    halt_after = need(stops, "halt_after_stops", int, "stops.") if stops is not None else None
+    halt_window = need(stops, "halt_window_days", int, "stops.") if stops is not None else None
+    for name, v in (
+        ("stops.halt_after_stops", halt_after),
+        ("stops.halt_window_days", halt_window),
+    ):
+        if v is not None and v < 1:
+            problems.append(f"{name}: must be at least 1, got {v}")
+    if lock_wait is not None and lock_wait < 0:
+        problems.append(f"lock_wait_seconds: must be 0 or more, got {lock_wait}")
+
+    platforms: dict[str, Platform] = {}
+    plats = need(raw, "platforms", dict, "")
+    for key, p in (plats or {}).items():
+        w = f"platforms.{key}."
+        if not isinstance(p, dict):
+            problems.append(f"{w[:-1]}: not a mapping")
+            continue
+        n_before = len(problems)
+        p_enabled = need(p, "enabled", bool, w)
+        strs = {
+            k: need(p, k, str, w)
+            for k in ("account_label", "seed_list", "feed_url", "login_url", "robots_url")
+        }
+        for k in ("feed_url", "login_url", "robots_url"):
+            if strs[k] is not None and not strs[k].startswith("https://"):
+                problems.append(f"{w}{k}: must be an https:// URL, got {strs[k]!r}")
+        ints = {
+            k: need(p, k, int, w)
+            for k in ("sessions_per_day", "min_gap_minutes", "posts_per_session", "max_scrolls")
+        }
+        for k, v in ints.items():
+            if v is not None and v < 1:
+                problems.append(f"{w}{k}: must be at least 1, got {v}")
+        qh = need(p, "quiet_hours", dict, w)
+        quiet = None
+        if qh is not None:
+            s = need(qh, "start", int, f"{w}quiet_hours.")
+            e = need(qh, "end", int, f"{w}quiet_hours.")
+            if s is not None and e is not None:
+                if not (0 <= s <= 23 and 0 <= e <= 23):
+                    problems.append(f"{w}quiet_hours: hours must be 0-23, got {s}-{e}")
+                elif s == e:
+                    problems.append(
+                        f"{w}quiet_hours: start == end ({s}) is ambiguous; remove the window by "
+                        "stating it"
+                    )
+                else:
+                    quiet = QuietHours(s, e)
+        pause = span(p, "pause_seconds", w, positive=True)
+        scroll = span(p, "scroll_pixels", w, positive=True)
+        ch = need(p, "challenge", dict, w)
+        urls = texts = None
+        if ch is not None:
+            urls = need(ch, "url_contains", list, f"{w}challenge.")
+            texts = need(ch, "text_contains", list, f"{w}challenge.")
+            for name, lst in (("url_contains", urls), ("text_contains", texts)):
+                if lst is not None and (
+                    not lst or not all(isinstance(x, str) and x.strip() for x in lst)
+                ):
+                    problems.append(
+                        f"{w}challenge.{name}: must be a non-empty list of non-empty strings"
+                    )
+        if p_enabled and key not in PARSED_PLATFORMS:
+            problems.append(
+                f"{w}enabled: no parser exists for {key!r} (have {sorted(PARSED_PLATFORMS)})"
+            )
+        if len(problems) == n_before:
+            platforms[key] = Platform(
+                key=key,
+                enabled=p_enabled,
+                account_label=strs["account_label"].strip(),
+                seed_list=strs["seed_list"].strip(),
+                feed_url=strs["feed_url"],
+                login_url=strs["login_url"],
+                robots_url=strs["robots_url"],
+                sessions_per_day=ints["sessions_per_day"],
+                min_gap_minutes=ints["min_gap_minutes"],
+                quiet_hours=quiet,
+                posts_per_session=ints["posts_per_session"],
+                max_scrolls=ints["max_scrolls"],
+                pause_seconds=pause,
+                scroll_pixels=scroll,
+                challenge_urls=tuple(x.lower() for x in urls),
+                challenge_texts=tuple(x.lower() for x in texts),
+            )
+
+    if problems:
+        raise ConfigError(problems)
+    return Config(
+        enabled=enabled,
+        lock_wait_seconds=lock_wait,
+        identify_user_agent=identify,
+        robots_on_disallow=on_disallow,
+        halt_after_stops=halt_after,
+        halt_window_days=halt_window,
+        platforms=platforms,
+    )
