@@ -43,6 +43,11 @@ def account_of(platform: str, post: dict) -> str | None:
         return f"@{post['author'].lower()}" if post.get("author") else None
     if platform == "reddit":
         return post["community"].lower() if post.get("community") else None
+    if platform == "dailydev":
+        # A source or squad is followed as such; a person by @username.
+        if post.get("community"):
+            return post["community"].lower()
+        return f"@{post['author'].lower()}" if post.get("author") else None
     raise StateError(f"no account rule for {platform!r}")
 
 

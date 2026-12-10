@@ -23,7 +23,9 @@
 # accounts are named below. Medium's 08:05/14:05/20:05 task was removed when
 # Medium was switched off (it blocks this browser; see its block). Its
 # substitutes are \MIB\browser-feeds-dailydev / devto / lesswrong at
-# 08:05/09:05/09:25, 14:05/15:05/15:25 and 20:05/21:05/21:25.
+# 08:05/09:05/09:25, 14:05/15:05/15:25 and 20:05/21:05/21:25. daily.dev's
+# task runs full sessions (`run`) since its parser landed, 2026-12-10; the
+# others capture until theirs exist.
 #
 # WHAT IT DOES NOT DO, and there is no key to turn any of it on: hide the
 # automation flag, move the mouse at random, like / follow / watch to look
@@ -175,6 +177,9 @@ virality:
     # Their Reddit engagement score (upvotes + 2 x comments); they sort by it and
     # set no tiers, so the X bars above are applied to it untested.
     reddit: { score: 1, comments: 2 }
+    # daily.dev (2026-12-10): Reddit's shape, upvotes + 2 x comments, applied to
+    # it untested. Impressions are printed rounded, so they are not a count here.
+    dailydev: { upvotes: 1, comments: 2 }
 
 junk:
   # The team's skip rules (ytvideocollection, read 2026-12-10) as FLAGS
@@ -813,7 +818,8 @@ platforms:
     # is opened. It also declares "Content-Signal: ai-train=no, search=yes,
     # ai-input=yes". Nothing here trains a model on what is read.
     enabled: true
-    capture_only: true
+    # Parsed since 2026-12-10 (parse.py, "DAILY.DEV"), so sessions `run`.
+    capture_only: false
     # The daily.dev trial account, signed in with the GitHub trial account
     # (2026-12-10 16:10, anooj).
     account_label: "@mibsocialtestingui"

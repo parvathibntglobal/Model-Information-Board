@@ -18,7 +18,7 @@ from collect.config import CONTRACT_DIR
 CONFIG_PATH = CONTRACT_DIR / "browser_feeds.yaml"
 
 #: Platforms with a parser in parse.py. Enabling any other is refused.
-PARSED_PLATFORMS = frozenset({"x", "reddit"})
+PARSED_PLATFORMS = frozenset({"x", "reddit", "dailydev"})
 ON_DISALLOW = frozenset({"record", "stop"})
 
 
@@ -186,6 +186,8 @@ VIRALITY_TIERS = ("breakout", "viral", "top_performer", "trending", "normal")
 ENGAGEMENT_COUNTS = {
     "x": ("replies", "reposts", "likes", "bookmarks", "views"),
     "reddit": ("score", "comments"),
+    # Impressions are printed rounded ("68K") and kept as text, so never weighed.
+    "dailydev": ("upvotes", "comments"),
 }
 
 

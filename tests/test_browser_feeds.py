@@ -41,7 +41,13 @@ from collect.browser_feeds import (
     virality,
 )
 from collect.browser_feeds import sample as sample_mod
-from collect.browser_feeds.parse import PARSER_VERSION, Feed, parse_reddit, parse_x
+from collect.browser_feeds.parse import (
+    PARSER_VERSION,
+    Feed,
+    parse_dailydev,
+    parse_reddit,
+    parse_x,
+)
 from collect.browser_feeds.reparse import reparse
 from collect.browser_feeds.seeds import SeedError, move_group
 from collect.browser_feeds.state import (
@@ -757,6 +763,77 @@ def test_reddit_old_layout_is_read_from_its_attributes():
     assert [p.kind for p in (p3, p4, p5)] == ["video", "link", "gallery"]
     assert p4.promoted is True and p1.promoted is False
     assert p3.truncated is None  # not a self post: nothing was cut
+
+
+def _dd_card(
+    pid,
+    *,
+    action="Read post",
+    by='<a href="https://daily.dev/sources/somepub"></a>',
+    summary="",
+    counts=("12", "3", "4.3K"),
+):
+    up, com, imp = counts
+
+    def count(what, shown):
+        lab = f'<label for="post-{pid}-{what}-btn"><span>{shown}</span></label>' if shown else ""
+        return f'<button aria-label="x" id="post-{pid}-{what}-btn"></button>{lab}'
+
+    return (
+        '<article data-feed-item="true">'
+        f'<a aria-label="A made-up title" href="/posts/a-title-{pid.lower()}"></a>'
+        f'{by}<a href="https://api.daily.dev/r/{pid}"><span>{action}</span></a>'
+        f"<h3>A made-up title</h3><div>#llm</div>"
+        f'<time datetime="2026-12-05T07:55:02.986Z">Dec 05</time>'
+        f"{f'<p>{summary}</p>' if summary else ''}"
+        f"{count('upvote', up)}{count('comment', com)}{count('impressions', imp)}</article>"
+    )
+
+
+def test_dailydev_reads_cards_ads_and_skips_the_happening_now_box():
+    zw = "\u200b"
+    ad = (
+        "<article><div>Buy our made-up tool</div>"
+        f"<span>P{zw}r</span><span>o{zw}m</span><span>oted {zw}by Ac</span><span>me</span>"
+        '<a href="https://api.daily.dev/v2/c?id=tracking"></a>'
+        "<span>Advertise here</span></article>"
+    )
+    box = (
+        "<article><div>Happening Now</div><div>A headline</div>"
+        "<time datetime='x'>1h</time></article>"
+    )
+    html = (
+        _dd_card("AbC123xyz", summary="A short summary of the article.")
+        + ad
+        + box
+        + _dd_card(
+            "ViD000aaa",
+            action="Watch video",
+            by='<a href="https://daily.dev/someone"></a>',
+            counts=("6", None, "68K"),
+        )
+    )
+    p1, p2, p3 = parse_dailydev(html)
+    assert (p1.post_id, p1.kind, p1.community, p1.author) == (
+        "AbC123xyz",
+        "article",
+        "sources/somepub",
+        None,
+    )
+    assert p1.url == "https://daily.dev/posts/a-title-abc123xyz"
+    assert p1.text == "A made-up title\nA short summary of the article."
+    assert p1.created_at == "2026-12-05T07:55:02.986Z" and p1.promoted is False
+    # A card: the article is elsewhere, so the words are a lower bound.
+    assert p1.truncated is True and p1.media["card"] is True and p1.media["photos"] == 0
+    # Rounded impressions stay as printed; they are never made a count.
+    assert p1.engagement == {"upvotes": 12, "comments": 3, "impressions_shown": "4.3K"}
+    # The ad: its label is broken into pieces and zero-width spaces.
+    assert p2.promoted is True and p2.author == "Acme" and p2.text == "Buy our made-up tool"
+    assert p2.post_id.startswith("ad-") and p2.url == "https://daily.dev/"  # never the click link
+    assert (p3.kind, p3.author, p3.media["videos"]) == ("video", "someone", 1)
+    assert p3.engagement["comments"] is None  # no label: not read, never 0
+    assert review.account_of("dailydev", p1.as_dict()) == "sources/somepub"
+    assert review.account_of("dailydev", p3.as_dict()) == "@someone"
 
 
 def test_reddit_text_is_title_then_body():

@@ -61,6 +61,21 @@ subreddit, permalink, time, score, comment count and an ad flag (read on all
 25 posts of that page). Its listing shows a self post's TITLE only - the body
 sits behind a collapsed "expando" - so such a post is `truncated` True, never
 a short post. The page has 25 posts and a "next" link; scrolling loads none.
+
+DAILY.DEV (written 2026-12-10 from the one signed-in page kept by
+dailydev-20261210T162514: 16 `article`s, all read). A post is an `article`
+marked `data-feed-item`: a link to the post with its title, the source
+(daily.dev/sources/<name>) or the person (daily.dev/<username>) who shared it,
+its topics, a machine time, and counts tied to its buttons by the post's own
+id (`post-<id>-upvote-btn`). A post is a CARD for an article or a video
+elsewhere, so its text is the title and, on the larger cards, a summary: the
+words are a lower bound, and `truncated` is True. Impressions are printed
+rounded ("68K"): kept as the page printed them in `impressions_shown`, never
+turned into a count (rule 3). A count whose label is absent is None (the page
+may hide a zero, unchecked). An ad (3 of 16) has no `data-feed-item`, carries
+"Advertise here" and a "Promoted by" line broken up with zero-width spaces;
+it is kept as promoted under "ad-" plus a hash of its words. The "Happening
+Now" box is an `article` too, and neither: it is skipped.
 """
 
 from __future__ import annotations
@@ -73,7 +88,7 @@ from dataclasses import asdict, dataclass
 
 from bs4 import BeautifulSoup, Tag
 
-PARSER_VERSION = "browser_feeds.parse/8"
+PARSER_VERSION = "browser_feeds.parse/9"  # 9: daily.dev cards and ads
 
 #: X's action bar names its counts: "13 replies, 40 reposts, 315 likes, 203
 #: bookmarks, 41501 views". A count of 0 is left out of the label (checked on all
@@ -100,7 +115,13 @@ SELECTORS = {
     "x": "article",
     # New layout, then the old layout's posts (see the module note).
     "reddit": 'shreddit-post, shreddit-ad-post, div.thing[data-type="link"]',
+    "dailydev": "article",
 }
+
+_DD_ID = re.compile(r"^post-(.+)-upvote-btn$")
+_DD_ZERO_WIDTH = re.compile("[\u200b\u200c\u200d\u2060\ufeff]")
+_DD_PERSON = re.compile(r"^https://daily\.dev/([A-Za-z0-9_-]+)$")
+_DD_SOURCE = re.compile(r"^https://daily\.dev/(sources|squads)/([A-Za-z0-9_.-]+)$")
 
 #: X's "Show more" on a long post: a <button>, no link, so clicking it expands
 #: the post in place (read on all 12 cut posts of the first session). In the
@@ -341,6 +362,101 @@ def _x_post(art: Tag) -> Post | None:
     )
 
 
+def _dd_count(art: Tag, pid: str, what: str) -> str | None:
+    label = art.select_one(f'label[for="post-{pid}-{what}-btn"]')
+    return label.get_text(strip=True) if label is not None else None
+
+
+def _dd_int(shown: str | None) -> int | None:
+    return int(shown) if shown is not None and shown.isdigit() else None
+
+
+def _dailydev_ad(art: Tag) -> Post | None:
+    # The label is split into single letters across elements, so it is read
+    # with every space and zero-width character taken out.
+    pieces = [_DD_ZERO_WIDTH.sub("", s).strip() for s in art.find_all(string=True)]
+    pieces = [s for s in pieces if s]
+    squashed = re.sub(r"\s+", "", "".join(pieces))
+    if "Advertisehere" not in squashed or "Promotedby" not in squashed:
+        return None  # the "Happening Now" box, or anything else that is not a post
+    title = pieces[0]
+    advertiser = squashed.split("Promotedby", 1)[1].split("Advertisehere", 1)[0]
+    return Post(
+        platform="dailydev",
+        post_id="ad-" + hashlib.sha1(f"{advertiser}\n{title}".encode()).hexdigest()[:16],
+        # Not the ad's own link: that is daily.dev's click-tracking address
+        # (api.daily.dev/v2/c?id=...), and opening it from a review page would
+        # count as a click on the ad.
+        url="https://daily.dev/",
+        author=advertiser or None,
+        community=None,
+        promoted=True,
+        social_context=False,
+        kind="ad",
+        text=title,
+        created_at=None,
+        lang=None,
+        truncated=None,
+        expanded=None,
+        quoted=None,
+        media=None,
+    )
+
+
+def _dailydev_post(art: Tag) -> Post | None:
+    """An `article` of daily.dev's feed (see the module note)."""
+    if art.get("data-feed-item") != "true":
+        return _dailydev_ad(art)
+    button = next((b for b in art.select("button[id]") if _DD_ID.match(b["id"])), None)
+    link = art.select_one('a[href^="/posts/"]')
+    if button is None or link is None:
+        return None
+    pid = _DD_ID.match(button["id"]).group(1)
+    h3 = art.select_one("h3")
+    title = h3.get_text(" ", strip=True) if h3 is not None else (link.get("aria-label") or "")
+    summary = art.select_one("p")
+    summary_text = summary.get_text(" ", strip=True) if summary is not None else ""
+    hrefs = [a["href"] for a in art.select("a[href]")]
+    person = next((m.group(1) for h in hrefs if (m := _DD_PERSON.match(h))), None)
+    place = next((f"{m.group(1)}/{m.group(2)}" for h in hrefs if (m := _DD_SOURCE.match(h))), None)
+    action = next(
+        (s.get_text(strip=True) for s in art.select("a[href] span") if s.get_text(strip=True)),
+        "",
+    )
+    kind = {"Watch video": "video", "Read post": "article"}.get(action, "post")
+    when = art.select_one("time[datetime]")
+    shown = {w: _dd_count(art, pid, w) for w in ("upvote", "comment", "impressions")}
+    return Post(
+        platform="dailydev",
+        post_id=pid,
+        url=f"https://daily.dev{link['href']}",
+        author=person,
+        # Where it was shared: a source (a publication daily.dev reads) or a squad.
+        community=place,
+        promoted=False,
+        social_context=False,
+        kind=kind,
+        text="\n".join(x for x in (title, summary_text) if x),
+        created_at=when["datetime"] if when is not None else None,
+        lang=None,
+        truncated=True,  # a card: the article or video itself is elsewhere
+        expanded=False,
+        quoted=False,
+        media={
+            "photos": 0,  # the card's cover image is not the post's own picture
+            "photo_links": [],
+            "videos": 1 if kind == "video" else 0,
+            "card": kind == "article",
+            "x_article": None,
+        },
+        engagement={
+            "upvotes": _dd_int(shown["upvote"]),
+            "comments": _dd_int(shown["comment"]),
+            "impressions_shown": shown["impressions"],
+        },
+    )
+
+
 def _old_reddit_kind(el: Tag) -> str:
     """The new layout's post-type word for an old-layout post."""
     domain = el.get("data-domain") or ""
@@ -430,7 +546,7 @@ def _reddit_post(el: Tag) -> Post | None:
     )
 
 
-_ELEMENT_PARSERS = {"x": _x_post, "reddit": _reddit_post}
+_ELEMENT_PARSERS = {"x": _x_post, "reddit": _reddit_post, "dailydev": _dailydev_post}
 
 
 def _posts(platform: str, html: str) -> list[tuple[Post, Tag]]:
@@ -453,7 +569,11 @@ def parse_reddit(html: str) -> list[Post]:
     return [p for p, _ in _posts("reddit", html)]
 
 
-PARSERS = {"x": parse_x, "reddit": parse_reddit}
+def parse_dailydev(html: str) -> list[Post]:
+    return [p for p, _ in _posts("dailydev", html)]
+
+
+PARSERS = {"x": parse_x, "reddit": parse_reddit, "dailydev": parse_dailydev}
 
 
 class Feed:
