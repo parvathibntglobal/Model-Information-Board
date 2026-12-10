@@ -103,6 +103,7 @@ class Jev:
     max_per_session: int
     max_cost_usd_per_session: float
     questions: dict
+    category_questions: dict  # asked in a second call; {} = not asked
 
 
 #: The question types Jev answers (TypeSafe: choice, noul, score); the shadow step
@@ -591,26 +592,16 @@ def _jev(j: dict | None, problems: list[str], need) -> Jev | None:
     if budget is not None and budget <= 0:
         problems.append(f"{w}max_cost_usd_per_session: must be above 0, got {budget}")
     qs = need(j, "questions", dict, w)
-    if qs is not None:
-        if not qs:
-            problems.append(f"{w}questions: must name at least one question")
-        for qid, q in qs.items():
-            qw = f"{w}questions.{qid}."
-            if not isinstance(q, dict):
-                problems.append(f"{qw[:-1]}: not a mapping")
-                continue
-            kind = need(q, "type", str, qw)
-            need(q, "instructions", str, qw)
-            crit = need(q, "criteria", dict, qw)
-            if kind is not None and kind not in JEV_TYPES:
-                problems.append(f"{qw}type: expected one of {list(JEV_TYPES)}, got {kind!r}")
-            if crit is not None and (
-                not crit or not all(isinstance(v, str) and v.strip() for v in crit.values())
-            ):
-                problems.append(f"{qw}criteria: must map each option to a non-empty description")
-            if kind == "noul" and crit is not None and set(crit) != {"true", "false"}:
-                problems.append(f"{qw}criteria: a noul question takes exactly 'true' and 'false'")
-    if on is None or None in strs.values() or None in (timeout, cap, budget, qs):
+    _jev_questions(qs, f"{w}questions", problems, need)
+    # A second set, asked in its own call and stored apart (`jev_category` on a
+    # post), so the frozen trial set and its pinned hash never change. Empty: off.
+    cats = need(j, "category_questions", dict, w)
+    if cats:
+        _jev_questions(cats, f"{w}category_questions", problems, need)
+        clash = sorted(set(cats) & set(qs or {}))
+        if clash:
+            problems.append(f"{w}category_questions: ids also in questions: {clash}")
+    if on is None or None in strs.values() or None in (timeout, cap, budget, qs, cats):
         return None
     return Jev(
         enabled=on,
@@ -622,7 +613,31 @@ def _jev(j: dict | None, problems: list[str], need) -> Jev | None:
         max_per_session=cap,
         max_cost_usd_per_session=float(budget),
         questions=qs,
+        category_questions=cats,
     )
+
+
+def _jev_questions(qs: dict | None, w: str, problems: list[str], need) -> None:
+    if qs is None:
+        return
+    if not qs:
+        problems.append(f"{w}: must name at least one question")
+    for qid, q in qs.items():
+        qw = f"{w}.{qid}."
+        if not isinstance(q, dict):
+            problems.append(f"{qw[:-1]}: not a mapping")
+            continue
+        kind = need(q, "type", str, qw)
+        need(q, "instructions", str, qw)
+        crit = need(q, "criteria", dict, qw)
+        if kind is not None and kind not in JEV_TYPES:
+            problems.append(f"{qw}type: expected one of {list(JEV_TYPES)}, got {kind!r}")
+        if crit is not None and (
+            not crit or not all(isinstance(v, str) and v.strip() for v in crit.values())
+        ):
+            problems.append(f"{qw}criteria: must map each option to a non-empty description")
+        if kind == "noul" and crit is not None and set(crit) != {"true", "false"}:
+            problems.append(f"{qw}criteria: a noul question takes exactly 'true' and 'false'")
 
 
 def _review(rv: dict | None, problems: list[str], need) -> Review | None:

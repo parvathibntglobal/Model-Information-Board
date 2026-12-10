@@ -104,6 +104,39 @@ jev:
         question: "Asks for help, advice or recommendations."
         selling: "Sells something, promotes a service or a money-making scheme, or recruits."
         not_ai: "Not about AI."
+  # The team's 17 X categories (ytvideocollection, migration
+  # 149_create_tweet_categorization_tables.sql, read 2026-12-10), asked in a
+  # SECOND call and stored apart as `jev_category`, so the frozen set above and
+  # its hash never change. Their names, in their order, unchanged; their seed
+  # gives no descriptions, so the descriptions are ours, written from the names.
+  # Their categoriser (prompts/x_tweet_categorization_*.md, gpt-4o-mini) gives 1
+  # to 3 categories, best first, and MUST give one even when none fits. Ours adds
+  # `none_of_these`, and keeps Jev's probability for every option, so their
+  # forced pick (the most likely category that is not none_of_these) and their
+  # "1 to 3" are both read from the same answer. `browser_feeds.py categories <p>`.
+  category_questions:
+    category:
+      type: choice
+      instructions: "Which ONE of these categories best fits the main subject of the post in `text`? Choose none_of_these when none fits."
+      criteria:
+        foundation_models_research: "Foundation Models and Applied Research: new or updated AI models, benchmarks, papers, model capabilities and how models are trained or evaluated."
+        hardware_infrastructure: "Silicon War: Hardware and Infrastructure: AI chips, GPUs, data centres, compute supply, cloud capacity and energy for AI."
+        venture_startups: "Venture Capital and Startup Movements: funding rounds, valuations, acquisitions, new AI startups and founders."
+        enterprise_big_tech: "Enterprise Integration and Big Tech Pivot: companies adopting AI in their work, big technology firms' AI strategy, products and reorganisations."
+        robotics_physical_ai: "Robotics, Automation and Physical AI: robots, self-driving vehicles, drones and AI acting in the physical world."
+        global_policy: "Global Policy and Ethical Frameworks: governments, laws, geopolitics, national AI strategies and international agreements."
+        open_source_dev_tools: "Open Source Progress and Developer Tools: open models and code, coding assistants, agents and frameworks, APIs and tools developers build with."
+        consumer_devices_interfaces: "Consumer Devices and Next Gen Interfaces: phones, wearables, smart glasses, assistants and new ways people interact with AI."
+        biopharma_health: "BioPharma and Health Intelligence: medicine, hospitals, drug discovery, biology and health care uses of AI."
+        fintech_finance: "Fintech, Quantum Finance and Digital Trust: banking, trading, payments, insurance, crypto and digital identity."
+        sustainable_green: "Sustainable Tech and Green Infrastructure: climate, energy efficiency, environmental impact and green technology."
+        synthetic_media_entertainment: "Synthetic Media and the New Entertainment Stack: AI images, video, music, voice, games, film and creators."
+        industrial_manufacturing: "Industrial AI and Smart Manufacturing: factories, supply chains, logistics, engineering and industrial operations."
+        cybersecurity: "Cybersecurity and Preemptive Defense: security threats, attacks, defences, AI safety exploits and fraud prevention."
+        retail_ecommerce: "Retail, E-commerce and Hyper-personalization: shopping, online stores, marketing, advertising and personalised recommendations."
+        agtech_farming: "AgTech and Autonomous Farming: agriculture, food production and farming technology."
+        ai_ethics_regulation: "AI Ethics and Regulatory Frameworks: bias, fairness, safety and alignment debates, compliance and the responsible use of AI."
+        none_of_these: "None of these fits: the post is not about AI or technology, or its subject is outside every category above (for example personal life, careers, education or general business advice)."
 
 virality:
   # Velocity tiers, adopted from the team's X pipeline (ytvideocollection,

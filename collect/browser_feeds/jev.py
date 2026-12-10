@@ -43,14 +43,32 @@ CUTOFFS = (0.5, 0.2)
 #: The trial's first run. Sessions that started after it are new to every cut-off.
 TRIAL_AT = "2026-12-10T10:13:21+05:30"
 RETRY = ("failed", "over_cap", "over_budget")
+#: Each question set, asked in its own call, and the field its answers go in (on
+#: the post, and its summary on the record). `jev` is the frozen trial set;
+#: `jev_category` the team's 17 categories (contract `jev.category_questions`).
+FIELDS = ("jev", "jev_category")
 
 
 class JevError(RuntimeError):
     """Jev cannot be asked at all (no key); raised before a session starts."""
 
 
-def questions_sha256(j: Jev) -> str:
-    return hashlib.sha256(json.dumps(j.questions, indent=2, sort_keys=True).encode()).hexdigest()
+def questions_for(j: Jev, field: str = "jev") -> dict:
+    if field == "jev":
+        return j.questions
+    if field == "jev_category":
+        return j.category_questions
+    raise ValueError(f"no Jev question set is stored as {field!r}")
+
+
+def fields_asked(j: Jev) -> tuple[str, ...]:
+    """The sets a session asks: the trial set always, the categories when listed."""
+    return tuple(f for f in FIELDS if questions_for(j, f))
+
+
+def questions_sha256(j: Jev, field: str = "jev") -> str:
+    qs = questions_for(j, field)
+    return hashlib.sha256(json.dumps(qs, indent=2, sort_keys=True).encode()).hexdigest()
 
 
 def api_key(j: Jev) -> str:
@@ -126,62 +144,79 @@ def checked(questions: dict, answers: Any) -> tuple[dict[str, Any], list[str]]:
                 conf = a.get("confidence")
                 if isinstance(conf, (int, float)) and not isinstance(conf, bool):
                     out[f"{qid}_confidence"] = float(conf)
+                # Every option's probability, when Jev gives them all as numbers
+                # from 0 to 1 for the question's own keys; otherwise none is kept
+                # (a partial set would read as zeros for the rest - rule 6).
+                probs = a.get("probabilities")
+                if (
+                    isinstance(probs, dict)
+                    and set(probs) == set(q["criteria"])
+                    and all(
+                        isinstance(x, (int, float)) and not isinstance(x, bool) and 0 <= x <= 1
+                        for x in probs.values()
+                    )
+                ):
+                    out[f"{qid}_probabilities"] = {k: float(x) for k, x in probs.items()}
     return out, problems
 
 
-def ask_session(cfg: Config, rec: dict[str, Any], *, client, key: str) -> dict[str, Any]:
-    """Ask Jev about each eligible post that has no answer yet (or a retryable one).
+def ask_session(
+    cfg: Config, rec: dict[str, Any], *, client, key: str, field: str = "jev"
+) -> dict[str, Any]:
+    """Ask Jev one question set about each eligible post that has no answer to it
+    yet (or a retryable one). Each set has its own cap and budget per session.
 
-    Writes `post["jev"]` and returns the session's summary (also put on the record)."""
+    Writes `post[field]` and returns the session's summary (also put on the record)."""
     j = cfg.jev
+    questions = questions_for(j, field)
     todo = [
-        p for p in eligible(rec["posts"]) if (p.get("jev") or {}).get("status") in (None, *RETRY)
+        p for p in eligible(rec["posts"]) if (p.get(field) or {}).get("status") in (None, *RETRY)
     ]
     cost, asked = 0.0, 0
     for p in todo:
         if asked >= j.max_per_session:
-            p["jev"] = {"status": "over_cap"}
+            p[field] = {"status": "over_cap"}
             continue
         if cost >= j.max_cost_usd_per_session:
-            p["jev"] = {"status": "over_budget"}
+            p[field] = {"status": "over_budget"}
             continue
         asked += 1
-        body = {"model": j.model, "state": state_of(p), "questions": j.questions}
+        body = {"model": j.model, "state": state_of(p), "questions": questions}
         try:
             r = client.post(j.endpoint, json=body, headers={"Authorization": f"Bearer {key}"})
         except httpx.HTTPError as exc:
-            p["jev"] = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"[:300]}
+            p[field] = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"[:300]}
             continue
         if r.status_code != 200:
-            p["jev"] = {"status": "failed", "http_status": r.status_code, "error": r.text[:300]}
+            p[field] = {"status": "failed", "http_status": r.status_code, "error": r.text[:300]}
             continue
         try:
             data = r.json()
         except ValueError:
-            p["jev"] = {"status": "failed", "error": "response is not JSON"}
+            p[field] = {"status": "failed", "error": "response is not JSON"}
             continue
         usage = data.get("usage") or {}
         c = usage.get("cost")
         c = float(c) if isinstance(c, (int, float)) and not isinstance(c, bool) else None
         cost += c or 0.0
-        answers, problems = checked(j.questions, data.get("answers"))
+        answers, problems = checked(questions, data.get("answers"))
         entry = {"build": data.get("model"), "cost_usd": c, "id": data.get("id")}
         if problems:
             entry |= {"status": "invalid", "problems": problems, "raw": data.get("answers")}
         else:
             entry |= {"status": "ok", **answers}
-        p["jev"] = entry
-    return summarise(cfg, rec)
+        p[field] = entry
+    return summarise(cfg, rec, field)
 
 
-def summarise(cfg: Config, rec: dict[str, Any]) -> dict[str, Any]:
+def summarise(cfg: Config, rec: dict[str, Any], field: str = "jev") -> dict[str, Any]:
     posts = eligible(rec["posts"])
-    status = Counter((p.get("jev") or {}).get("status", "not_asked") for p in posts)
-    costs = [(p.get("jev") or {}).get("cost_usd") for p in posts]
+    status = Counter((p.get(field) or {}).get("status", "not_asked") for p in posts)
+    costs = [(p.get(field) or {}).get("cost_usd") for p in posts]
     s = {
         "method": METHOD,
         "model": cfg.jev.model,
-        "questions_sha256": questions_sha256(cfg.jev),
+        "questions_sha256": questions_sha256(cfg.jev, field),
         "shadow": True,
         "eligible": len(posts),
         "status": dict(status),
@@ -189,28 +224,31 @@ def summarise(cfg: Config, rec: dict[str, Any]) -> dict[str, Any]:
         "cost_unknown": sum(
             1
             for p in posts
-            if (p.get("jev") or {}).get("status") in ("ok", "invalid")
-            and (p.get("jev") or {}).get("cost_usd") is None
+            if (p.get(field) or {}).get("status") in ("ok", "invalid")
+            and (p.get(field) or {}).get("cost_usd") is None
         ),
         "asked_at": datetime.now().astimezone().isoformat(),
     }
-    rec["jev"] = s
+    rec[field] = s
     return s
 
 
 def ask_with_client(cfg: Config, rec: dict[str, Any], *, user_agent: str) -> dict[str, Any]:
-    """ask_session with the board's identifying client (collect/http.build_client)."""
+    """Every question set the contract lists, with the board's identifying client
+    (collect/http.build_client). Returns each set's summary by field."""
     from collect.http import build_client
 
     key = api_key(cfg.jev)
     with build_client(user_agent=user_agent, timeout=cfg.jev.timeout_seconds) as client:
-        return ask_session(cfg, rec, client=client, key=key)
+        return {
+            f: ask_session(cfg, rec, client=client, key=key, field=f) for f in fields_asked(cfg.jev)
+        }
 
 
-def report_lines(s: dict[str, Any]) -> list[str]:
+def report_lines(s: dict[str, Any], label: str = "Jev") -> list[str]:
     st = ", ".join(f"{k} {v}" for k, v in sorted(s.get("status", {}).items())) or "none"
     line = (
-        f"  Jev (shadow, decides nothing): {s.get('eligible', 0)} organic posts; {st}; "
+        f"  {label} (shadow, decides nothing): {s.get('eligible', 0)} organic posts; {st}; "
         f"cost ${s.get('cost_usd', 0):.4f}"
     )
     if s.get("cost_unknown"):
@@ -286,4 +324,81 @@ def score_lines(groups: dict[str, dict[str, list]]) -> list[str]:
         "trial' tests it. The random sample over-draws rare tiers, so its rows are not a "
         "rate for the whole feed."
     )
+    return lines
+
+
+# ── the team's 17 categories (jev_category) against the verdicts ─────────
+
+NONE = "none_of_these"
+
+
+def forced_pick(answer: dict[str, Any]) -> str | None:
+    """The team's reading: their categoriser must name a category even when none
+    fits, so take the most likely category that is not none_of_these. Needs every
+    option's probability; without them there is no forced pick (never a guess)."""
+    if answer.get("category") != NONE:
+        return answer.get("category")
+    probs = answer.get("category_probabilities")
+    if not probs:
+        return None
+    rest = {k: v for k, v in probs.items() if k != NONE}
+    return max(rest, key=lambda k: rest[k]) if rest else None
+
+
+def category_scores(recs, judged, drawn) -> dict[str, dict[str, list]]:
+    """Per category, the verdicts of the judged organic posts Jev put there.
+
+    Keys: "all posts" (verdict None for an unjudged post), "all judged", "random
+    sample only" by Jev's own choice; "none_of_these, forced" the judged posts Jev
+    put in none_of_these, by the category the team's rule would have forced."""
+    out: dict[str, dict[str, list]] = {
+        "all posts": {},
+        "all judged": {},
+        "random sample only": {},
+        "none_of_these, forced": {},
+    }
+    for rec in recs:
+        sampled = drawn.get(rec.get("session_id", ""), set())
+        for p in eligible(rec.get("posts", [])):
+            a = p.get("jev_category") or {}
+            if a.get("status") != "ok":
+                continue
+            cat = a["category"]
+            v = (judged.get(p["post_id"]) or {}).get("verdict")
+            useful = v == "useful" if v in ("useful", "not_useful") else None
+            out["all posts"].setdefault(cat, []).append(useful)
+            if useful is None:
+                continue
+            out["all judged"].setdefault(cat, []).append(useful)
+            if p["post_id"] in sampled:
+                out["random sample only"].setdefault(cat, []).append(useful)
+            if cat == NONE:
+                forced = forced_pick(a) or "no probabilities"
+                out["none_of_these, forced"].setdefault(forced, []).append(useful)
+    return out
+
+
+def category_lines(groups: dict[str, dict[str, list]]) -> list[str]:
+    every = groups["all posts"]
+    if not every:
+        return ["Jev categories: no post has a category answer yet"]
+    judged, smp = groups["all judged"], groups["random sample only"]
+    lines = [
+        "the team's categories as Jev read them, against your verdicts (shadow):",
+        f"  {'category':<30} {'posts':>5}  {'all judged':>14}  {'sample only':>14}",
+    ]
+    for cat in sorted(every, key=lambda c: (-len(every[c]), c)):
+        j, s = judged.get(cat, []), smp.get(cat, [])
+        lines.append(
+            f"  {cat:<30} {len(every[cat]):>5}  "
+            f"{sum(j):>4} useful of {len(j):<3} {sum(s):>3} useful of {len(s):<3}"
+        )
+    forced = groups["none_of_these, forced"]
+    if forced:
+        lines.append(
+            "  judged posts Jev put in none_of_these, by the category the team's rule "
+            "(always pick one) would have forced:"
+        )
+        for cat, rows in sorted(forced.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+            lines.append(f"    {cat:<28} {sum(rows)} useful of {len(rows)}")
     return lines

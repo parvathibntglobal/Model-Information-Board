@@ -22,6 +22,7 @@
     python scripts/browser_feeds.py jev-scores x   # Jev against your verdicts; AFTER judging
     python scripts/browser_feeds.py virality x     # velocity tiers vs your verdicts; AFTER judging
     python scripts/browser_feeds.py junk x         # junk flags vs your verdicts; AFTER judging
+    python scripts/browser_feeds.py categories x   # the team's 17 categories vs your verdicts
     python scripts/browser_feeds.py trust x [--min-evaluated <n>]
         # account trust: follow / unfollow suggestions from verdicts and Jev (a person acts)
     python scripts/browser_feeds.py acted  x --bookmarked <n> --not-interested <n> --note "<what>"
@@ -222,7 +223,12 @@ def cmd_jev(cfg, root: Path, key: str, record_path: Path | None) -> None:
         raise StateError(f"{rec['session_id']}: words cleared; Jev cannot be asked about it")
     jev.ask_with_client(cfg, rec, user_agent=session.board_user_agent())
     write_session_record(root, rec)
-    print(f"{rec['session_id']}:", *jev.report_lines(rec["jev"]), sep="\n")
+    lines = [
+        line
+        for f in jev.fields_asked(cfg.jev)
+        for line in jev.report_lines(rec[f], "Jev" if f == "jev" else "Jev categories")
+    ]
+    print(f"{rec['session_id']}:", *lines, sep="\n")
 
 
 def cmd_jev_scores(root: Path, key: str) -> None:
@@ -230,6 +236,13 @@ def cmd_jev_scores(root: Path, key: str) -> None:
     drawn = {s["session_id"]: {d["post_id"] for d in s["drawn"]} for s in sample.samples(root, key)}
     groups = jev.scores(review.records(root, key), verdicts.load(root, key), drawn)
     print(f"{key}:", *jev.score_lines(groups), sep="\n")
+
+
+def cmd_categories(root: Path, key: str) -> None:
+    """The team's 17 categories, as Jev read them, against the verdicts."""
+    drawn = {s["session_id"]: {d["post_id"] for d in s["drawn"]} for s in sample.samples(root, key)}
+    groups = jev.category_scores(review.records(root, key), verdicts.load(root, key), drawn)
+    print(f"{key}:", *jev.category_lines(groups), sep="\n")
 
 
 def cmd_virality(root: Path, key: str) -> None:
@@ -368,6 +381,8 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("platform")
     sp = sub.add_parser("junk")
     sp.add_argument("platform")
+    sp = sub.add_parser("categories")
+    sp.add_argument("platform")
     sp = sub.add_parser("trust")
     sp.add_argument("platform")
     sp.add_argument("--min-evaluated", type=int, help="look below the contract's bar")
@@ -415,6 +430,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "junk":
             _platform(cfg, args.platform)
             cmd_junk(root, args.platform)
+        elif args.cmd == "categories":
+            _platform(cfg, args.platform)
+            cmd_categories(root, args.platform)
         elif args.cmd == "trust":
             cmd_trust(cfg, root, args.platform, args.min_evaluated)
         elif args.cmd == "model-names":

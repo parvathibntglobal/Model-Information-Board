@@ -1875,3 +1875,146 @@ def test_the_trust_config_refuses_crossed_or_out_of_range_rates():
     text = str(e.value)
     assert "demote_below must be under promote_above" in text
     assert "trust.jev_useful_at: must be between 0 and 1" in text
+
+
+# ── the team's 17 categories (jev_category) ──────────────────────────────
+
+_TEAM_CATEGORIES = [
+    "Foundation Models and Applied Research",
+    "Silicon War: Hardware and Infrastructure",
+    "Venture Capital and Startup Movements",
+    "Enterprise Integration and Big Tech Pivot",
+    "Robotics, Automation and Physical AI",
+    "Global Policy and Ethical Frameworks",
+    "Open Source Progress and Developer Tools",
+    "Consumer Devices and Next Gen Interfaces",
+    "BioPharma and Health Intelligence",
+    "Fintech, Quantum Finance and Digital Trust",
+    "Sustainable Tech and Green Infrastructure",
+    "Synthetic Media and the New Entertainment Stack",
+    "Industrial AI and Smart Manufacturing",
+    "Cybersecurity and Preemptive Defense",
+    "Retail, E-commerce and Hyper-personalization",
+    "AgTech and Autonomous Farming",
+    "AI Ethics and Regulatory Frameworks",
+]
+
+
+def _cat_answer(choice, probs=None):
+    a = {"type": "choice", "choice": choice, "confidence": 0.8}
+    if probs is not None:
+        a["probabilities"] = probs
+    return {"category": a}
+
+
+def _all_probs(**set_):
+    keys = feeds_config.load().jev.category_questions["category"]["criteria"]
+    return {k: set_.get(k, 0.0) for k in keys}
+
+
+def test_the_contract_asks_the_teams_17_categories_in_their_order_plus_none():
+    j = feeds_config.load().jev
+    crit = j.category_questions["category"]["criteria"]
+    descs = list(crit.values())
+    assert len(crit) == 18 and list(crit)[-1] == "none_of_these"
+    # Their names hold ": " themselves ("Silicon War: Hardware ..."), so match whole names.
+    assert all(d.startswith(f"{n}: ") for d, n in zip(descs[:17], _TEAM_CATEGORIES, strict=True))
+    assert jev.fields_asked(j) == ("jev", "jev_category")
+    assert jev.questions_sha256(j) == _TRIAL_QUESTIONS_SHA256  # the trial set is untouched
+
+
+def test_categories_are_their_own_call_and_leave_the_trial_answers_alone(rules_cfg):
+    cfg = _jev_cfg()
+    rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1), _xp("b", "2", _T0)])
+    trial = {"status": "ok", "useful": 0.7, "tier": "tier_1", "kind": "use_story"}
+    for p in rec["posts"]:
+        p["jev"] = dict(trial)
+    full = _all_probs(biopharma_health=0.8, none_of_these=0.2)
+    partial = {"biopharma_health": 0.9}
+    fake = _FakeJev(
+        _jev_ok(_cat_answer("biopharma_health", full)),
+        _jev_ok(_cat_answer("biopharma_health", partial)),
+    )
+    s = jev.ask_session(cfg, rec, client=fake, key="k", field="jev_category")
+    assert all(set(b["questions"]) == {"category"} for b in fake.bodies)
+    assert all(p["jev"] == trial for p in rec["posts"])
+    a, b = rec["posts"][0]["jev_category"], rec["posts"][1]["jev_category"]
+    assert a["status"] == "ok" and a["category"] == "biopharma_health"
+    assert a["category_probabilities"] == full
+    assert "category_probabilities" not in b  # a partial set is not kept (rule 6)
+    assert rec["jev_category"] is s and s["status"] == {"ok": 2}
+    assert s["questions_sha256"] == jev.questions_sha256(cfg.jev, "jev_category")
+
+
+def test_a_category_that_is_not_listed_is_stored_invalid(rules_cfg):
+    cfg = _jev_cfg()
+    rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1)])
+    fake = _FakeJev(_jev_ok(_cat_answer("space_travel")))
+    jev.ask_session(cfg, rec, client=fake, key="k", field="jev_category")
+    got = rec["posts"][0]["jev_category"]
+    assert got["status"] == "invalid" and "category" not in got
+    assert "space_travel" in got["problems"][0]
+
+
+def test_the_teams_forced_pick_reads_the_probabilities_never_guesses():
+    probs = _all_probs(none_of_these=0.6, fintech_finance=0.3, cybersecurity=0.1)
+    assert jev.forced_pick({"category": "cybersecurity"}) == "cybersecurity"
+    assert jev.forced_pick({"category": "none_of_these", "category_probabilities": probs}) == (
+        "fintech_finance"
+    )
+    assert jev.forced_pick({"category": "none_of_these"}) is None
+
+
+def test_category_scores_split_by_category_sample_and_forced_pick():
+    probs = _all_probs(none_of_these=0.7, retail_ecommerce=0.2)
+
+    def p(pid, cat, **extra):
+        return {
+            "post_id": pid,
+            "text": "words",
+            "promoted": False,
+            "relevance": {"tier": "3"},
+            "jev_category": {"status": "ok", "category": cat, **extra},
+        }
+
+    recs = [
+        {
+            "session_id": "s",
+            "posts": [
+                p("1", "biopharma_health"),
+                p("2", "biopharma_health"),
+                p("3", "none_of_these", category_probabilities=probs),
+                p("4", "cybersecurity"),  # not judged
+            ],
+        }
+    ]
+    judged = {k: {"verdict": v} for k, v in (("1", "useful"), ("2", "not_useful"), ("3", "useful"))}
+    g = jev.category_scores(recs, judged, {"s": {"1"}})
+    assert g["all posts"] == {
+        "biopharma_health": [True, False],
+        "none_of_these": [True],
+        "cybersecurity": [None],
+    }
+    assert g["all judged"] == {"biopharma_health": [True, False], "none_of_these": [True]}
+    assert g["random sample only"] == {"biopharma_health": [True]}
+    assert g["none_of_these, forced"] == {"retail_ecommerce": [True]}
+    text = "\n".join(jev.category_lines(g))
+    assert "retail_ecommerce             1 useful of 1" in text
+
+
+def test_the_category_questions_may_not_reuse_a_trial_question_id():
+    raw = _raw()
+    raw["jev"]["category_questions"]["useful"] = raw["jev"]["questions"]["useful"]
+    with pytest.raises(feeds_config.ConfigError) as e:
+        feeds_config.parse(raw)
+    assert "ids also in questions: ['useful']" in str(e.value)
+
+
+def test_reparse_keeps_the_category_answers(tmp_path, rules_cfg):
+    path = _record(tmp_path, rules_cfg, _SEEN, [_T1])
+    rec = json.loads(path.read_text(encoding="utf-8"))
+    rec["posts"][0]["jev_category"] = {"status": "ok", "category": "biopharma_health"}
+    path.write_text(json.dumps(rec), encoding="utf-8")
+    reparse(_cfg(), tmp_path, path)
+    after = json.loads(path.read_text(encoding="utf-8"))["posts"][0]
+    assert after["jev_category"]["category"] == "biopharma_health"

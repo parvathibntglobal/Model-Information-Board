@@ -369,11 +369,12 @@ def run(
         print(*pictures.report_lines(pic), sep="\n")
     elif pic:
         print(f"  pictures: {pic}")
-    jv = record.get("jev")
-    if jv and "status" in jv:
-        print(*jev.report_lines(jv), sep="\n")
-    elif jv:
-        print(f"  Jev: {jv}")
+    for f, label in (("jev", "Jev"), ("jev_category", "Jev categories")):
+        jv = record.get(f)
+        if jv and "status" in jv:
+            print(*jev.report_lines(jv, label), sep="\n")
+        elif jv:
+            print(f"  {label}: {jv}")
     print(*virality.report_lines(record.get("virality")), sep="\n")  # counts only
     print(*junk.report_lines(record.get("junk")), sep="\n")
     if record["posts"]:

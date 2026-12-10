@@ -20,7 +20,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from collect.browser_feeds import junk, pictures, relevance, virality
+from collect.browser_feeds import jev, junk, pictures, relevance, virality
 from collect.browser_feeds.config import Config
 from collect.browser_feeds.parse import PARSER_VERSION, Feed
 from collect.browser_feeds.state import (
@@ -68,12 +68,14 @@ def reparse(cfg: Config, root: Path, record_path: Path) -> dict[str, Any]:
     # A picture is read once (pictures.py); a re-read of the posts keeps it.
     read = {p["post_id"]: p["picture"] for p in rec.get("posts", []) if p.get("picture")}
     # So is Jev's answer (jev.py): a re-read never pays for the same question twice.
-    asked = {p["post_id"]: p["jev"] for p in rec.get("posts", []) if p.get("jev")}
+    # Each Jev question set's answer is kept the same way (jev.FIELDS).
+    asked = {f: {p["post_id"]: p[f] for p in rec.get("posts", []) if p.get(f)} for f in jev.FIELDS}
     for p in feed.posts:
         if p["post_id"] in read:
             p["picture"] = read[p["post_id"]]
-        if p["post_id"] in asked:
-            p["jev"] = asked[p["post_id"]]
+        for f, by_id in asked.items():
+            if p["post_id"] in by_id:
+                p[f] = by_id[p["post_id"]]
     rec["posts"] = feed.posts
     rec["parser_version"] = PARSER_VERSION
     if converted:
