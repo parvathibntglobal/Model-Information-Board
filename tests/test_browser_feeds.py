@@ -291,6 +291,11 @@ def test_the_new_platforms_capture_only_and_wait_for_a_named_account():
     assert list(cfg.platforms["medium"].feeds) == ["home"]
     assert list(cfg.platforms["quora"].feeds) == ["home"]
     gh = cfg.platforms["github"]
+    # Cloudflare's block page is a stop on every platform: Medium served it on
+    # all 3 pages of its first capture and the session read on.
+    block = "Attention Required! Sorry, you have been blocked You are unable to access"
+    for plat in cfg.platforms.values():
+        assert guard.challenge_reason(plat, plat.feed_url, block), plat.key
     # GitHub's / is a dashboard with no feed; the feed is its own page.
     assert list(gh.feeds) == ["feed"] and gh.feed_url == "https://github.com/feed"
     # Signed out, github.com/ stays at / and shows the landing page.

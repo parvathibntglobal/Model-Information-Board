@@ -463,6 +463,7 @@ platforms:
         - "your account is locked"
         - "your account is suspended"
         - "rate limit exceeded"
+        - "sorry, you have been blocked"
 
   reddit:
     enabled: true
@@ -509,6 +510,7 @@ platforms:
       url_contains: ["/login", "/account/suspended", "/verification"]
       text_contains:
         - "whoa there, pardner"
+        - "sorry, you have been blocked"
         - "you've been blocked by network security"
         - "are you a robot"
         - "your account has been suspended"
@@ -547,6 +549,7 @@ platforms:
       url_contains: ["/challenge", "/accounts/login", "/accounts/suspended"]
       text_contains:
         - "we suspect automated behavior"
+        - "sorry, you have been blocked"
         - "confirm it's you"
         - "try again later"
         - "your account has been suspended"
@@ -606,6 +609,8 @@ platforms:
       url_contains: ["/sign-in", "/account/login"]
       text_contains:
         - "verify you are human"
+        # Cloudflare's block page (medium-20261210T154542 met it on all 3 pages).
+        - "sorry, you have been blocked"
         - "unusual activity"
         - "too many requests"
         - "your account has been suspended"
@@ -666,6 +671,8 @@ platforms:
       url_contains: ["/m/signin", "/m/callback"]
       text_contains:
         - "verify you are human"
+        # Cloudflare's block page (medium-20261210T154542 met it on all 3 pages).
+        - "sorry, you have been blocked"
         - "unusual activity"
         - "too many requests"
         - "your account has been suspended"
@@ -719,6 +726,8 @@ platforms:
         # with the board's User-Agent) and is a stop: a person signs in again.
         - "sign up for github"
         - "verify you are human"
+        # Cloudflare's block page (medium-20261210T154542 met it on all 3 pages).
+        - "sorry, you have been blocked"
         - "too many requests"
         - "your account has been suspended"
         - "your account has been flagged"
@@ -761,6 +770,8 @@ platforms:
       url_contains: ["/login", "/challenge"]
       text_contains:
         - "verify you are human"
+        # Cloudflare's block page (medium-20261210T154542 met it on all 3 pages).
+        - "sorry, you have been blocked"
         - "unusual activity"
         - "too many requests"
         - "your account has been suspended"
