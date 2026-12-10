@@ -678,8 +678,11 @@ platforms:
     # it, which is the reason to read the page.
     enabled: true
     capture_only: true
-    account_label: ""
-    seed_list: ""
+    # The GitHub trial account (made 2026-12-10, anooj; created 10:00:48Z per
+    # GitHub's API).
+    account_label: "@mibsocialtesting-ui"
+    # People it follows, followed by hand; first written from GitHub's API.
+    seed_list: "C:/Users/anooj/.mib-feeds/seed-github.txt"
     maker_list: ""
     feed_url: https://github.com/
     feeds:
