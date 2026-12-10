@@ -800,10 +800,18 @@ platforms:
   # that before its parser is written.
 
   dailydev:
-    # "My Feed", ranked from the tags and sources the account follows. robots.txt
-    # (daily.dev's, which app.daily.dev redirects to) allows /. Signed out, the
-    # page reads "everything a developer needs. in one app." (fetched 2026-12-10):
-    # the first candidate for a signed-out stop phrase.
+    # "For you", ranked from the tags and sources the account follows.
+    #
+    # The app lives at daily.dev/, not app.daily.dev: the first capture
+    # (dailydev-20261210T162514) was sent there, signed in - "For you", the
+    # followed topics as tabs, the new-account checklist - and stopped as
+    # `left_feed` because this file named app.daily.dev. A wrong address here,
+    # not a sign-out, and it cost a stop.
+    #
+    # daily.dev/robots.txt (2026-12-10) answers every agent with Allow: / and
+    # refuses /join, /error, /callback, /helloworld, /welcome and /api/r/; none
+    # is opened. It also declares "Content-Signal: ai-train=no, search=yes,
+    # ai-input=yes". Nothing here trains a model on what is read.
     enabled: true
     capture_only: true
     # The daily.dev trial account, signed in with the GitHub trial account
@@ -812,11 +820,11 @@ platforms:
     # The topics it follows (51, a wide range picked by hand on 2026-12-10).
     seed_list: "C:/Users/anooj/.mib-feeds/seed-dailydev.txt"
     maker_list: ""
-    feed_url: https://app.daily.dev/
+    feed_url: https://daily.dev/
     feeds:
       home: {}
-    login_url: https://app.daily.dev/
-    robots_url: https://app.daily.dev/robots.txt
+    login_url: https://daily.dev/
+    robots_url: https://daily.dev/robots.txt
     sessions_per_day: 2
     min_gap_minutes: 240
     quiet_hours: { start: 0, end: 7 }
@@ -836,8 +844,12 @@ platforms:
       timeout_seconds: 30
       min_confidence: 60
     challenge:
-      url_contains: ["/onboarding", "/signup"]
+      url_contains: ["/onboarding", "/signup", "daily.dev/join"]
       text_contains:
+        # Signed out, daily.dev/ shows its landing page at the same address.
+        # This phrase is on that page (a plain request, 2026-12-10) and not on
+        # the signed-in one (dailydev-20261210T162514): one page each side.
+        - "everything a developer needs"
         - "verify you are human"
         - "sorry, you have been blocked"
         - "too many requests"
