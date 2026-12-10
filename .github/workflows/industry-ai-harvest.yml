@@ -126,6 +126,10 @@ jobs:
       INSTAGRAM_RAPIDAPI_KEY: ${{ secrets.INSTAGRAM_RAPIDAPI_KEY }}
       GITHUB_TOKEN: ${{ github.token }}
       GH_TOKEN: ${{ github.token }}
+      # STAGE 7, SHADOW (iai-17, contract `kind_read`): the observer run asks Jev, a
+      # decision model on OpenRouter, what kind each kept post is. Unset, every post
+      # is stored `failed` with that reason and nothing is spent.
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       INDUSTRY_AI_ENABLED: ${{ vars.INDUSTRY_AI_ENABLED }}
       INDUSTRY_AI_ISSUE: ${{ vars.INDUSTRY_AI_ISSUE }}
       # NO SHARED RAW STORE FOR THIS LANE (#656, anooj 2026-11-24): its search

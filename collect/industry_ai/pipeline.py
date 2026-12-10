@@ -15,8 +15,15 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
-from collect.industry_ai.config import FLAG_NAMES, Config
+from collect.industry_ai.config import (
+    CLUSTER_OF_PREFIX,
+    FLAG_NAMES,
+    LABEL_FLAGS,
+    Config,
+    flair_key,
+)
 from collect.industry_ai.rules import (
     MEDIA_TEXT_FLAG,
     PERSON_FLAG,
@@ -25,6 +32,7 @@ from collect.industry_ai.rules import (
     UNREAD_STAGE,
     WATCH_KEY_PREFIX,
     Item,
+    ai_only_in_hashtags,
     canonical_url,
     copy_text,
     cross_post_text,
@@ -32,7 +40,9 @@ from collect.industry_ai.rules import (
     is_article_link,
     is_watch_only,
     is_watched,
+    is_watched_account,
     label,
+    link_only,
     match_text,
     media_text_changed_filing,
     needed_media_text,
@@ -41,6 +51,7 @@ from collect.industry_ai.rules import (
     person_of,
     picture_text_flags,
     sieve,
+    term_places,
     too_little_to_read,
 )
 from collect.industry_ai.score import below_bar, order_signals_of, reader_text, signals_of
@@ -56,7 +67,8 @@ class Result:
     flags: list[str] = field(default_factory=list)
     domains: list[str] = field(default_factory=list)
     groups: list[str] = field(default_factory=list)  # "<domain>/<group>"
-    #: What matched, KEPT (#644 review, point 2): domain -> {"terms", "groups"}.
+    #: What matched, KEPT (#644 review, point 2): domain -> {"terms", "groups",
+    #: "where"}, and "_ai_terms" -> {"where"} for the AI terms (iai-17, `_with_places`).
     matched_terms: dict = field(default_factory=dict)
     ai_terms: list[str] = field(default_factory=list)
     content_type: str | None = None
@@ -68,6 +80,48 @@ class Result:
     #: The show bar's and the "most useful first" order's signals (iai-16), names only;
     #: None for a post that is not kept (rule 6: not scored, never "no signal").
     score_signals: list[str] | None = None
+
+
+#: The key `matched_terms` keeps the AI terms' places under (iai-17). Not a domain:
+#: domain keys are the contract's snake_case names, never starting with "_".
+AI_TERMS_KEY = "_ai_terms"
+
+
+def _with_places(item: Item, terms: dict[str, dict], ai: list[str], cfg: Config) -> dict:
+    """`matched_terms` as stored: the sieve's domain -> {"terms", "groups"}, each with
+    a "where" (term -> places, rules.term_places), plus the AI terms' places under
+    `AI_TERMS_KEY` (iai-17: "why the domain matched", for the blog side). A COPY: the
+    sieve's own dict goes on to `label`, which reads its keys as domains."""
+    names = [*ai] + [t for m in terms.values()
+                     for t in (*m["terms"], *(x for g in m["groups"].values() for x in g))]
+    where = term_places(item, names, cfg)
+    out = {d: {**m, "where": {t: where[t] for t in dict.fromkeys(
+        (*m["terms"], *(x for g in m["groups"].values() for x in g)))}}
+        for d, m in terms.items()}
+    if ai:
+        out[AI_TERMS_KEY] = {"where": {t: where[t] for t in dict.fromkeys(ai)}}
+    return out
+
+
+def _cluster_key(link: str | None, cluster: dict) -> str | None:
+    """Where a post's link leads, for `run.author_cluster` (iai-17): the host, or for a
+    `path_hosts` host the host and its first two path parts. None for no link, a social
+    host, a `skip_hosts` host, or a code host's link that names no repository."""
+    if not is_article_link(link):
+        return None
+    c = canonical_url(link)
+    parts = urlsplit(c)
+    host = parts.netloc
+
+    def on(hosts) -> bool:
+        return any(host == h or host.endswith("." + h) for h in hosts)
+
+    if on(cluster["skip_hosts"]):
+        return None
+    if on(cluster["path_hosts"]):
+        path = [p for p in parts.path.split("/") if p][:2]
+        return f"{host}/{'/'.join(path)}" if len(path) == 2 else None
+    return host
 
 
 def _order(item: Item):
@@ -204,32 +258,43 @@ def evaluate(
 ) -> tuple[dict[str, Result], dict]:
     """Every item's Result, and the counts by stage. Nothing is deleted.
 
-    THE WATCH WINDOW (#650 review, point 1): a post found ONLY by watch lists is kept
-    if it was posted within `watch.lookback_days` of when this lane first saw it
-    (`first_seen_at`; `now` for this run's fresh items). Reddit's newest page and
-    Bluesky's `from:` feed return posts of any age, so without this "the observer
-    reads the last week" would really mean "the newest page, up to a year back".
-    Measured from first sight, not from now, so a later `--relabel` never drops a
-    watched post just because time has passed. A post a keyword query also found
-    keeps the run window (`since`)."""
+    THE WATCH WINDOW (#650 review, point 1; iai-17): a post found ONLY by watch lists
+    is kept when it was under `watch.max_age_days` old WHEN FIRST SEEN (`first_seen_at`,
+    else `now` for a post seen in this run). Reddit's newest page and Bluesky's `from:`
+    feed return posts of any age, so without this "the observer reads the last 30
+    days" would really mean "the newest page, up to a year back". COUNTED FROM FIRST
+    SIGHT, NOT FROM TODAY (team review of iai-17, 2026-12-09): a stored fact, so a re-run
+    of the raw store gives the same answer on any later day. A post does not age out
+    here; a page that shows "the last 30 days" filters on the post's own date when it
+    reads. `max_age_days` replaced `watch.lookback_days` in this test (iai-17,
+    Parvathi): with 2 days, a one-off 30-day backfill was dropped on its first run. A
+    post a keyword query also found keeps the run window (`since`)."""
     now = now or datetime.now(UTC)
-    lookback = timedelta(days=int(cfg.watch["lookback_days"]))
+    max_age = timedelta(days=int(cfg.watch["max_age_days"]))
     results: dict[str, Result] = {it.id: Result(verdict="kept") for it in items}
     matched: dict[str, dict] = {}
     passed: list[Item] = []
 
     for it in items:  # stages 1-2
         r = results[it.id]
-        if outside_window(it, since):
-            r.verdict, r.stage, r.reason = "dropped", "window", "outside_window"
-            continue
+        # THE WATCH WINDOW IS ASKED FIRST for a watch-only post (2026-12-09): asked
+        # second, the first local run's 353 Bluesky posts older than the run window
+        # were all filed under `outside_window`, the keyword agent's reason. Both are
+        # still asked, so what is dropped is unchanged; only the reason is.
         if (is_watch_only(it) and it.created_at is not None
-                and it.created_at < (it.first_seen_at or now) - lookback):
+                and it.created_at < (it.first_seen_at or now) - max_age):
             # Its own reason, so the log says WHICH window dropped it.
             r.verdict, r.stage, r.reason = "dropped", "window", "outside_watch_window"
             continue
+        if outside_window(it, since):
+            r.verdict, r.stage, r.reason = "dropped", "window", "outside_window"
+            continue
         why, terms, ai = sieve(it, cfg)
         r.ai_terms, r.matched_terms = ai, terms
+        if why is None:
+            # WHERE EACH TERM STOOD (iai-17), only for a post the sieve passes: the
+            # rest are dropped on "which terms", never on "where".
+            r.matched_terms = _with_places(it, terms, ai, cfg)
         if why in UNREAD_INSTEAD_OF and too_little_to_read(it, cfg):
             # NOT READABLE, NOT FILTERED OUT (2026-11-25): its content is a picture or
             # a video and its few words cannot say what it is about (rules 4, 6).
@@ -255,6 +320,7 @@ def evaluate(
     _dedupe(passed, results, persons,
             cross_post_hours=int(cfg.watch["cross_post_hours"]))  # stage 4
 
+    all_ids = {it.id for it in items}
     weak_ai = set(cfg.run["weak_ai_terms"])
     generic_ai = {t.lower() for t in cfg.run["generic_ai_terms"]}
     long_post = int(cfg.run["long_post_words"])
@@ -294,6 +360,30 @@ def evaluate(
         if (r.ai_terms and {t.lower() for t in r.ai_terms} <= generic_ai
                 and (not r.domains or "ai_far_from_industry" in r.flags)):
             r.flags = sorted(set(r.flags) | {"generic_ai_only"})
+        # AI ONLY IN ITS HASHTAGS (iai-17, Parvathi 2026-12-09): "#AI" tagged onto a post
+        # about something else. A FLAG, NEVER A DROP (rule 8) until a blind pool says how
+        # many flagged posts a reader wants.
+        if r.ai_terms and ai_only_in_hashtags(it.text, cfg):
+            r.flags = sorted(set(r.flags) | {"ai_only_in_hashtags"})
+        # NO DATE (iai-17): said as a flag, so the blog side can never read the absence
+        # as "too old" or "new" (rule 6). The window keeps an undated post.
+        if it.created_at is None:
+            r.flags = sorted(set(r.flags) | {"undated"})
+        # A REPLY WHOSE PARENT IS NOT STORED (iai-17): it may make no sense alone
+        # ("@someone sound & graphic design mainly..."). "Stored" = among the posts this
+        # labelling read (`items`): a parent whose text retention cleared cannot be read
+        # beside it either. A row stored before iai-17 has no `reply_to` and is not
+        # flagged; a short X reply is still `reply_fragment`.
+        if it.reply_to and it.reply_to not in all_ids:
+            r.flags = sorted(set(r.flags) | {"reply_parent_missing"})
+        # A LINK AND ALMOST NOTHING ELSE (iai-17, `run.link_only`): a share with the
+        # author saying nothing. A FLAG, NEVER A DROP (rule 8).
+        if link_only(it, cfg):
+            r.flags = sorted(set(r.flags) | {"link_only"})
+        # THE SUBREDDIT'S OWN FLAIR, AS A LABEL (iai-17, contract `flair_labels`). An
+        # unlisted flair gives none (rule 6); `counts` lists them so the list can grow.
+        if it.flair and (flag := cfg.flair_labels.get(flair_key(it.flair))):
+            r.flags = sorted(set(r.flags) | {flag})
         # THE SHOW BAR (iai-15, anooj 2026-12-04): below `score.bar`, the post stays
         # kept and counted and the pages that represent the collection leave it out.
         # The points are never stored (collect/industry_ai/score.py, rule 3).
@@ -315,16 +405,64 @@ def evaluate(
     # account with at least `run.heavy_poster_min_posts` kept posts here. A flag, never
     # a drop: a news or company account is prolific without promoting, so the review
     # counts how many flagged accounts are promotions first (rule 8). A post a watch
-    # list found is neither counted nor flagged: those accounts were chosen.
+    # list of chosen ACCOUNTS found is neither counted nor flagged: those accounts were
+    # chosen. A post a watched COMMUNITY found (a subreddit, an HN list) is counted
+    # since iai-17 (Parvathi, 2026-12-09) - anyone posts there - but flagged under ITS
+    # OWN NAME, `heavy_poster_community`: Community trends (`show.hide_flags`) and the
+    # News page's community posts (`exclude_flags`) hide `heavy_poster`, and a prolific
+    # subreddit regular is not yet shown to be a promoter (rule 8). A page may add the
+    # new name once a hand check of its hits says so.
     floor = int(cfg.run["heavy_poster_min_posts"])
-    by_account: dict[tuple, list[str]] = {}
+    by_account: dict[tuple, list[Item]] = {}
     for it in passed:
-        if results[it.id].verdict == "kept" and it.author_id and not is_watched(it):
-            by_account.setdefault((it.platform, it.author_id), []).append(it.id)
-    for ids in by_account.values():
-        if len(ids) >= floor:
-            for i in ids:
-                results[i].flags = sorted(set(results[i].flags) | {"heavy_poster"})
+        if results[it.id].verdict == "kept" and it.author_id and not is_watched_account(it):
+            by_account.setdefault((it.platform, it.author_id), []).append(it)
+    for members in by_account.values():
+        if len(members) >= floor:
+            for m in members:
+                name = "heavy_poster_community" if is_watched(m) else "heavy_poster"
+                results[m.id].flags = sorted(set(results[m.id].flags) | {name})
+
+    # A WATCHED ACCOUNT'S BUSY DAY (iai-17, `run.busy_account_day_max`): the chosen
+    # accounts are exempt from `heavy_poster`, so one of them posting 20-63 kept posts a
+    # day (one X account, 2026-11-25 to 12-02, shared database) filled AI Watch. Past
+    # the cap, its other posts that day (UTC) carry `busy_account_day`: the ones over
+    # the show bar first, then the earliest, stay unflagged. A FLAG, NEVER A DROP (rule
+    # 8): a busy day can be a real news day. Undated posts are never counted (rule 6).
+    day_max = int(cfg.run["busy_account_day_max"])
+    by_day: dict[tuple, list[Item]] = {}
+    for it in passed:
+        if (results[it.id].verdict == "kept" and it.author_id and it.created_at is not None
+                and is_watched_account(it)):
+            day = it.created_at.astimezone(UTC).date()
+            by_day.setdefault((it.platform, it.author_id, day), []).append(it)
+    for members in by_day.values():
+        if len(members) > day_max:
+            ranked = sorted(members, key=lambda m: (
+                "below_score_bar" in results[m.id].flags, *_order(m)))
+            for m in ranked[day_max:]:
+                results[m.id].flags = sorted(set(results[m.id].flags) | {"busy_account_day"})
+
+    # ONE AUTHOR, ONE PRODUCT, MANY POSTS (iai-17, `run.author_cluster`): kept posts of
+    # one account whose links lead to one place form a cluster; the earliest is the
+    # lead, the rest point at it. FLAGS, NEVER A FOLD: two posts about one product
+    # by its maker can still say different things (collect/CLAUDE.md rule 3). A
+    # WATCHED ACCOUNT IS NEVER CLUSTERED: a chosen expert linking their own blog or
+    # project again and again is the reason they are watched, not a promotion.
+    cluster = cfg.run["author_cluster"]
+    by_product: dict[tuple, list[Item]] = {}
+    for it in passed:
+        if results[it.id].verdict == "kept" and it.author_id and not is_watched_account(it):
+            key = _cluster_key(it.link if it.platform != "feeds" else it.url, cluster)
+            if key:
+                by_product.setdefault((it.platform, it.author_id, key), []).append(it)
+    for members in by_product.values():
+        if len(members) >= int(cluster["min_posts"]):
+            head, *rest = sorted(members, key=_order)
+            results[head.id].flags = sorted(set(results[head.id].flags) | {"cluster_lead"})
+            for m in rest:
+                results[m.id].flags = sorted(set(results[m.id].flags)
+                                             | {f"{CLUSTER_OF_PREFIX}{head.id}"})
 
     # TEXT IN THE PICTURE, SHADOW MODE (#679 step 3): a "not readable" post keeps its
     # label; what its stored picture text would have decided rides as flags, set here
@@ -334,7 +472,20 @@ def evaluate(
         if r.stage == UNREAD_STAGE and it.ocr_text:
             r.flags = sorted(set(r.flags) | set(picture_text_flags(it, cfg)))
 
-    return results, counts(items, results)
+    out = counts(items, results)
+    out["flairs_unlisted"] = unlisted_flairs(items, results, cfg)
+    return results, out
+
+
+def unlisted_flairs(items: list[Item], results: dict[str, Result], cfg: Config,
+                    top: int = 25) -> dict[str, int]:
+    """The flairs on kept posts that `flair_labels` does not list, most frequent first
+    (iai-17): what the next edit to that list should read. Flair texts only - a
+    subreddit's labels, not anyone's words."""
+    c = Counter(it.flair for it in items
+                if it.flair and results[it.id].verdict == "kept"
+                and flair_key(it.flair) not in cfg.flair_labels)
+    return dict(c.most_common(top))
 
 
 def watch_sources(kept: list[str], by_id: dict[str, Item],
@@ -348,7 +499,7 @@ def watch_sources(kept: list[str], by_id: dict[str, Item],
     out: dict[str, dict] = {}
     for i in kept:
         it, r = by_id[i], results[i]
-        own = sorted(f for f in r.flags if f in FLAG_NAMES)
+        own = sorted(f for f in r.flags if f in FLAG_NAMES and f not in LABEL_FLAGS)
         for k in sorted(k for k in it.query_keys if k.startswith(WATCH_KEY_PREFIX)):
             c = out.setdefault(k, {"kept": 0, "flagged": 0, "flags": Counter()})
             c["kept"] += 1

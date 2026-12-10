@@ -39,6 +39,10 @@ _COLUMNS = (
     "media_kind",
     "media_text",
     "media_text_from",
+    # The post this one replies to (iai-17, 20261209T1200_iai_item_reply_to_flair.sql).
+    "reply_to",
+    # A Reddit post's flair (iai-17, same migration).
+    "flair",
 )
 #: Written by the picture-text reader, never by the upsert (#679 step 3): a re-found
 #: post must not bring a cleared picture text back. Checked by `missing_columns`.
@@ -136,6 +140,10 @@ _UPSERT = (
     "'not_labelled', '') "
     "ON CONFLICT (id) DO UPDATE SET "
     "  last_seen_at = now(), engagement = EXCLUDED.engagement, "
+    # A row stored before iai-17 learns what it replies to the next time it is seen.
+    "  reply_to = coalesce(iai_item.reply_to, EXCLUDED.reply_to), "
+    # A subreddit can re-flair a post: the newest flair wins, an absent one changes nothing.
+    "  flair = coalesce(EXCLUDED.flair, iai_item.flair), "
     "  domain_hints = ARRAY(SELECT DISTINCT unnest(iai_item.domain_hints || "
     "EXCLUDED.domain_hints) ORDER BY 1), "
     "  query_keys = ARRAY(SELECT DISTINCT unnest(iai_item.query_keys || "
@@ -193,6 +201,8 @@ def upsert_items(conn, items: list[Item], *, run_id: str) -> int:
             "media_kind": it.media_kind,
             "media_text": it.media_text or None,
             "media_text_from": sorted(it.media_text_from) if it.media_text else None,
+            "reply_to": it.reply_to,
+            "flair": it.flair,
         })
     if not rows:
         return 0
@@ -218,7 +228,7 @@ def load_items(conn) -> list[Item]:
     for r in conn.execute(
         "SELECT id, platform, external_id, url, title, body, created_at, author_id, lang, "
         "engagement, link, discovery_ref, domain_hints, query_keys, first_seen_at, media_kind, "
-        "media_text, media_text_from, ocr_text, ocr_confidence, ocr_status "
+        "media_text, media_text_from, ocr_text, ocr_confidence, ocr_status, reply_to, flair "
         "FROM iai_item WHERE text_cleared_at IS NULL"
     ).fetchall():
         out.append(
@@ -249,6 +259,9 @@ def load_items(conn) -> list[Item]:
                 ocr_text=r[18] or None,
                 ocr_confidence=tuple(r[19] or ()) if r[18] else (),
                 ocr_status=r[20],
+                # ...and flags a reply whose parent is not stored (iai-17).
+                reply_to=r[21],
+                flair=r[22],
             )
         )
     return out

@@ -212,7 +212,9 @@ AI_SEO = ("I used Claude to write our SEO content and ad copy for the launch, an
 def test_a_watched_post_older_than_the_lookback_is_dropped(cfg):
     """Reddit's newest page and Bluesky's from: feed return posts of any age."""
     it = watched(AI_SEO, key="watch:reddit:r/ChatGPTPro", platform="reddit")
-    it.created_at = NOW - timedelta(days=30)  # inside the run window, outside the watch's
+    # Inside the run window, outside the watch's: `watch.max_age_days` (31) since iai-17,
+    # which replaced `lookback_days` in this test (a 30-day backfill was dropped).
+    it.created_at = NOW - timedelta(days=cfg.watch["max_age_days"] + 9)
     r, c = one(cfg, it)
     assert r.verdict == "dropped" and r.stage == "window" and r.reason == "outside_watch_window"
     assert c["dropped"] == {"window:outside_watch_window": 1}

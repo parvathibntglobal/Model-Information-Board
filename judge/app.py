@@ -5056,6 +5056,18 @@ def industry_ai_info_page() -> dict:
     return industry_ai_info()
 
 
+@app.get("/industry-ai/kind-runs")
+def industry_ai_kind_runs() -> dict:
+    """Stage 7's run log for the Info view (iai-17, shadow): each observer run's
+    "kind of post" summary, the answers stored by state and kind, and the stage's
+    spend (judge/industry_ai/view.py `kind_read_runs`). Counts only. Signed-in only
+    (not a public read: judge/gate.py). Declared before `/industry-ai/{key}`."""
+    from judge.industry_ai.view import kind_read_runs
+
+    with _conn() as conn:
+        return kind_read_runs(conn)
+
+
 @app.get("/industry-ai/blogs")
 def industry_ai_blogs_page() -> dict:
     """The "AI in industries" Blogs tab (2026-12-04, Parvathi): per industry, the
@@ -5169,6 +5181,7 @@ def ai_watch_posts_page(
     source: str | None = None,
     account: str | None = None,
     person: str | None = None,
+    jev: str | None = None,
     q: str | None = None,
 ) -> dict:
     """A page of the observer's posts - an EXCERPT of each with its link, as a
@@ -5179,7 +5192,7 @@ def ai_watch_posts_page(
 
     filters = {"type": type, "platform": platform, "kind": kind, "reason": reason,
                "domain": domain, "source": source, "account": account, "person": person,
-               "q": q}
+               "jev": jev, "q": q}
 
     def build() -> dict:
         with _conn() as conn:

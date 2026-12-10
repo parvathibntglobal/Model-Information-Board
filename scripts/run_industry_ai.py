@@ -6,6 +6,9 @@
     python scripts/run_industry_ai.py               # harvest, label, store
     python scripts/run_industry_ai.py --relabel     # re-apply the rules to stored items;
                                                     # no network
+    python scripts/run_industry_ai.py --kind-read RUN_ID
+                                # stage 7 only, for a harvest run that saved posts but
+                                # never reached it: that run's new kept AI Watch posts
     ... --domains finance healthcare --platforms hackernews devto
 
 Everything tunable lives in contract/industry_ai.yaml. A separate lane: this
@@ -60,7 +63,102 @@ BOT_SOURCES = {
 
 
 def say(line: str = "") -> None:
-    print(line, flush=True)
+    """Print one log line. A CHARACTER THE OUTPUT CANNOT ENCODE IS ESCAPED, NEVER FATAL
+    (2026-12-09, the first local AI Watch run): a subreddit flair's emoji reached a
+    Windows file whose encoding has no emoji, and the run died before committing its
+    labels. Log lines carry third-party text (flairs, handles, query errors)."""
+    try:
+        print(line, flush=True)
+    except UnicodeEncodeError:
+        enc = sys.stdout.encoding or "ascii"
+        print(line.encode(enc, "backslashreplace").decode(enc), flush=True)
+
+
+def _say_kind_read(kinds: dict) -> None:
+    """Stage 7's summary, as a harvest run and `--kind-read` print it."""
+    if kinds["status"] == "off":
+        say("\nKind of post (shadow): off (kind_read.enabled is false)")
+        return
+    if kinds["status"] == "no_table":
+        say("\nKind of post (shadow): NOT RUN - table iai_kind_read is missing; "
+            "apply migration 20261209T1300_iai_kind_read.sql")
+        return
+    if kinds["status"] == "error":
+        say(f"\nKind of post (shadow): FAILED, the harvest goes on - {kinds['error']}")
+        return
+    states = ", ".join(f"{k} {v}" for k, v in kinds["states"].items())
+    tokens = kinds["input_tokens"]
+    say(f"\nKind of post (shadow; nothing depends on it): "
+        f"{kinds['candidates']} to ask ({kinds['retried']} asked before without an "
+        f"answer), {kinds['calls']} call(s) to "
+        f"{kinds['model']}: {states or 'nothing asked'}")
+    say(f"  spend ${kinds['usd']:.6f} as OpenRouter reported"
+        + (f" ({kinds['unpriced_calls']} call(s) unpriced, so a floor)"
+           if kinds["unpriced_calls"] else "")
+        + f"; input tokens {tokens if tokens is not None else 'not reported'}"
+        + (f", {kinds['cached_tokens']} from a cache" if kinds["cached_tokens"] else "")
+        + (f"; stopped: {kinds['stopped']}" if kinds["stopped"] else ""))
+
+
+def _kind_read_only(cfg, source_run: str) -> int:
+    """`--kind-read RUN_ID` (2026-12-09): stage 7 alone, for ONE finished harvest run that
+    saved posts but never reached stage 7 (the first local AI Watch run crashed so), over
+    the kept AI Watch posts THAT run harvested - stored or last seen in its window,
+    `started_at` to `finished_at` - without harvesting (and paying for) the lists again.
+    Never the backlog (Parvathi, 2026-12-09). Recorded as an `iai_run` row of mode `kind_read`
+    (migration 20261209T1400_iai_run_kind_read_mode.sql), so the Info view lists it."""
+    import psycopg
+
+    from collect.config import settings
+    from collect.industry_ai import store as iai_store
+    from judge.industry_ai import kind_read
+    from judge.writeguard import check as writeguard_check
+
+    dsn = settings().database_url
+    if not dsn:
+        raise SystemExit("DATABASE_URL is not set; nothing to read or write")
+    writeguard_check(dsn, command="run_industry_ai.py --kind-read")
+    run_id = f"iai-{datetime.now(UTC):%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:6]}"
+    with psycopg.connect(dsn, connect_timeout=20) as conn:
+        row = conn.execute("SELECT mode, started_at, finished_at FROM iai_run WHERE id = %s",
+                           (source_run,)).fetchone()
+        if row is None:
+            raise SystemExit(f"no run {source_run!r} in iai_run; nothing asked")
+        mode, since, until = row
+        if mode != "harvest" or until is None:
+            raise SystemExit(f"run {source_run!r} is a {mode} run"
+                             + ("" if until else " that has not finished")
+                             + ": --kind-read reads a finished harvest run's posts; "
+                               "nothing asked")
+        say(f"Industry AI agent | run {run_id} | stage 7 only (--kind-read) for run "
+            f"{source_run} | pipeline {cfg.pipeline_version}")
+        iai_store.start_run(conn, run_id, mode="kind_read", domains=[], platforms=[],
+                            pipeline_version=cfg.pipeline_version)
+        conn.commit()
+        try:
+            # ONE RUN'S POSTS ONLY: no retries of other runs' posts (`retry=False`); the
+            # scheduled runs ask those.
+            kinds = kind_read.run(conn, run_id=run_id, pipeline_version=cfg.pipeline_version,
+                                  since=since, until=until, retry=False)
+            kinds["for_run"] = source_run
+            _say_kind_read(kinds)
+            iai_store.finish_run(
+                conn, run_id, status="ok", requests={}, quota={}, queries=[],
+                counts={"kind_read": kinds},
+                detail=(f"stage 7 only, for run {source_run}: "
+                        f"{kinds.get('calls', 0)} call(s), "
+                        f"${kinds.get('usd') or 0:.6f}; {kinds['status']}"),
+            )
+            conn.commit()
+        except Exception as e:
+            conn.rollback()
+            iai_store.finish_run(conn, run_id, status="error", requests={}, quota={},
+                                 queries=[], counts={},
+                                 detail=f"stage 7 only: {type(e).__name__}: {e}"[:500])
+            conn.commit()
+            raise
+    say(f"\nrun {run_id} ok")
+    return 0
 
 
 def _registry_names(dsn: str | None) -> tuple[str, ...]:
@@ -166,6 +264,12 @@ def print_counts(counts: dict, cfg) -> None:
             )
             say(f"    groups: {groups}")
         say(f"    platforms: {plats or '-'}")
+    unlisted = counts.get("flairs_unlisted") or {}
+    if unlisted:
+        # Flairs on kept posts that contract `flair_labels` does not list (iai-17), so
+        # the list grows from what runs see. Flair texts only.
+        say("  Reddit flairs on kept posts not in flair_labels (most frequent first): "
+            + ", ".join(f"{f} {n}" for f, n in unlisted.items()))
     ws = counts.get("watch_sources") or {}
     if ws:
         # EACH WATCH SOURCE'S KEPT POSTS AND FLAGGED SHARE (2026-11-27, AI Watch review,
@@ -308,6 +412,11 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument(
         "--relabel", action="store_true", help="re-apply the rules to every stored item; no network"
     )
+    mode.add_argument(
+        "--kind-read", metavar="RUN_ID",
+        help="stage 7 only, for one finished harvest run: ask Jev about the kept AI Watch "
+             "posts that run harvested and nobody answered; no harvest",
+    )
     which = ap.add_mutually_exclusive_group()
     which.add_argument("--domains", nargs="+", help="default: every active domain in the contract")
     # THE ROTATION (2026-11-25): a scheduled run harvests one of `run.rotation`'s two
@@ -368,6 +477,8 @@ def main(argv: list[str] | None = None) -> int:
             f"domain(s) {inactive} are `active: false` in contract/industry_ai.yaml; "
             f"active: {active}"
         )
+    if args.kind_read:
+        return _kind_read_only(cfg, args.kind_read)
     # `run.enabled: false` REFUSES A HARVEST (#644 review, point 9). Plan, dry
     # run and relabel make no stored request, so they still run.
     harvesting = not (args.plan or args.dry_run or args.relabel)
@@ -477,9 +588,19 @@ def main(argv: list[str] | None = None) -> int:
         adapter_counts = got.adapter_counts
         queries = [q.__dict__ for q in got.queries]
         fresh = list(got.items.values())
+        # ONE LINE PER REFUSED PLATFORM, NOT PER QUERY (2026-12-09): a platform the
+        # terms gate refused printed the same reason once for each of its 200
+        # accounts. Same-reason skips are folded into a count; the queries are still
+        # each in `iai_run.queries`. Errors stay one line each: their details differ.
+        folded: dict[tuple, int] = {}
         for s in got.queries:
-            if s.status != "ok":
+            if s.status == "skipped":
+                folded[(s.domain, s.platform, s.detail)] = (
+                    folded.get((s.domain, s.platform, s.detail), 0) + 1)
+            elif s.status != "ok":
                 say(f"    [{s.status}] {s.domain}/{s.platform}: {s.query} - {s.detail}")
+        for (dom, plat, detail), count in folded.items():
+            say(f"    [skipped] {dom}/{plat}: {count} query(ies) - {detail}")
         watched = [s for s in got.queries if s.domain == "watch" and s.status == "ok"]
         if watched:
             # EVERY WATCH SOURCE'S YIELD, so a community or account that brings nothing
@@ -513,6 +634,11 @@ def main(argv: list[str] | None = None) -> int:
             pipeline_version=cfg.pipeline_version,
         )
         conn.commit()
+        # STAGE 7 READS THE POSTS THIS RUN HARVESTED (2026-12-09; 2026-12-10): those
+        # whose `last_seen_at` (now() at insert and at every re-sighting) is at or after
+        # this moment, read from the database's own clock before anything is stored.
+        kind_since = conn.execute("SELECT now()").fetchone()[0]
+        conn.commit()
         saved = None  # new items COMMITTED before labelling; None until then
         labelled = False  # labels COMMITTED before the picture text is read
         try:
@@ -544,6 +670,11 @@ def main(argv: list[str] | None = None) -> int:
             if adapter_counts:
                 counts["adapter_counts"] = adapter_counts
             iai_store.write_labels(conn, results, pipeline_version=cfg.pipeline_version)
+            # THE LABELS ARE COMMITTED BEFORE ANYTHING IS PRINTED (2026-12-09): a log
+            # line that failed to print rolled back 2,138 posts' labels on the first
+            # local AI Watch run. Printing is not part of the job.
+            conn.commit()
+            labelled = True
             label_s = time.perf_counter() - t_label
             # OVER ROWS WITH THEIR TEXT (#656 review): cleared rows are not loaded,
             # so these counts shrink as rows age while the page counts every row.
@@ -563,6 +694,32 @@ def main(argv: list[str] | None = None) -> int:
             if cfg.ocr["enabled"] and not args.relabel:
                 pictures = read_picture_text(conn, cfg, fresh, items, results, say)
                 conn.commit()
+            # STAGE 7, SHADOW (iai-17, contract `kind_read`): a decision model's "what
+            # kind of post" for kept AI Watch posts, stored in iai_kind_read. Nothing
+            # depends on it. Only on the observer's run, never on --relabel, and after
+            # the labels are committed: its calls are network work.
+            if watching and not args.relabel:
+                from judge.industry_ai import kind_read
+
+                # STAGE 7 CANNOT FAIL THE HARVEST (2026-12-10): it is shadow, and its
+                # posts and labels are committed by now. An error in it is recorded in
+                # this run's counts and log, and the run goes on to retention and its
+                # own record; answers it committed before the error are kept, and the
+                # posts it did not reach are asked by the next run.
+                try:
+                    kinds = kind_read.run(conn, run_id=run_id,
+                                          pipeline_version=cfg.pipeline_version,
+                                          since=kind_since)
+                except Exception as e:  # noqa: BLE001 - shadow stage; see above
+                    conn.rollback()
+                    kinds = {"run_id": run_id, "status": "error", "states": {},
+                             "since": kind_since.isoformat(),
+                             "error": f"{type(e).__name__}: {e}"[:500]}
+                    kind_read.write_log({**kinds, "finished_at": datetime.now(UTC).isoformat()})
+                # THE RUN LOG (2026-12-09): the summary rides in this run's counts, which
+                # the Info view lists; kind_read.run also appends it to the log file.
+                counts = {**counts, "kind_read": kinds}
+                _say_kind_read(kinds)
             r = cfg.retention
             # FILTERED-OUT ROWS ARE DELETED (contract `retention.delete_dropped`, anooj
             # 2026-12-05): after the labels (they decide what goes) and the picture text

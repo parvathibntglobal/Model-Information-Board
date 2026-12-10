@@ -40,6 +40,14 @@ class Item:
     #: The article a post links to, when it links to one (a Reddit link post,
     #: a Hacker News story, a URL in a tweet). Used for cross-platform dedupe.
     link: str | None = None
+    #: THE POST THIS ONE REPLIES TO, as an item id ('<platform>:<external_id>'), from
+    #: the provider's own field (iai-17): X `replied_to_id`, a Bluesky record's
+    #: `reply.parent`, a Hacker News comment's `parent_id`. None = not a reply, or not
+    #: recorded (a row stored before iai-17); never read as "not a reply" (rule 6).
+    reply_to: str | None = None
+    #: A REDDIT POST'S FLAIR as its subreddit set it (`link_flair_text`, iai-17). None
+    #: = no flair, or not recorded (stored before iai-17, or not Reddit).
+    flair: str | None = None
     discovery_ref: str | None = None
     domain_hints: set[str] = field(default_factory=set)
     query_keys: set[str] = field(default_factory=set)
@@ -317,6 +325,83 @@ def ai_near_industry(text: str, terms: list[str], cfg: Config) -> bool:
             if any_ai.search(span):
                 return True
     return not located
+
+
+#: Where in a post a term can be found (iai-17, `term_places`).
+TERM_PLACES = ("title", "body", "hashtag", "media")
+
+
+def term_places(item: Item, terms, cfg: Config) -> dict[str, list[str]]:
+    """WHERE EACH MATCHED TERM STANDS (iai-17; the blog review of 2026-12-09 found 13
+    of 140 posts filed by an accidental match): in the title, the body, a hashtag, or
+    the text that came with the post's media - in `TERM_PLACES` order. Read on the same
+    text the sieve read (`match_text`, the global exclusions out), cleaned once per post.
+
+    A TERM THAT CANNOT BE FOUND AGAIN - an ambiguous term matched by a spelling of its
+    own - gets an empty list, never a guessed place (rule 6)."""
+
+    def clean(s: str | None) -> str:
+        return remove(match_text(s or "", cfg), cfg.global_exclude)
+
+    title, body = clean(item.title), clean(item.body)
+    parts = {
+        "title": _HASHTAG.sub(" ", title),
+        "body": _HASHTAG.sub(" ", body),
+        "hashtag": " ".join(_HASHTAG.findall(f"{title} {body}")),
+        "media": clean(item.media_text),
+    }
+    return {t: [p for p in TERM_PLACES if parts[p] and term_pattern(t).search(parts[p])]
+            for t in dict.fromkeys(terms)}
+
+
+def ai_only_in_hashtags(text: str, cfg: Config) -> bool:
+    """Whether a post's OWN words name an AI term only inside hashtags (iai-17, flag
+    `ai_only_in_hashtags`): "#AI #ChatGPT" tagged onto a post about something else.
+    A flag, never a drop (rule 8): the 2026-12-04 pool's 20 kept posts "not about AI"
+    are what it is checked against.
+
+    False when the own words name no AI term at all (the term came with the post's
+    media, `terms_from_media_text`), when they have no hashtag, and when the contract
+    already strips hashtags before matching (`run.match_strip`)."""
+    own = match_text(text, cfg)
+    if not _HASHTAG.search(own) or not ai_terms_found(own, cfg):
+        return False
+    return not ai_terms_found(_HASHTAG.sub(" ", own), cfg)
+
+
+#: A word for `link_only`: letters, digits and apostrophes ("GPT 5", "it's").
+_OWN_WORD = re.compile(r"[A-Za-z0-9']+")
+
+
+def link_only(item: Item, cfg: Config) -> bool:
+    """A link and almost nothing else (iai-17, flag `link_only`, `run.link_only`): on a
+    listed platform, the post links to an article (not a social host, so not its own
+    picture or video) and has at most `max_words` words of its own
+    once links, @handles and #hashtags are out. "Neuralink and #AI Help ALS Patient
+    Speak Again by @esherifftv #MedTech https://..." is a share of someone else's
+    article with the author saying nothing. A flag, never a drop (rule 8).
+
+    Reddit and Hacker News are left out by the contract, not here: a link post there is
+    a title plus a link, which is how a headline is shared (measured on the shared
+    database, 2026-12-09: 78 of 6,423 kept Reddit watch posts and 27 of 420 HN ones had
+    a link and 8 words or fewer, and the ones read were headlines)."""
+    rule = cfg.run["link_only"]
+    if item.platform not in rule["platforms"]:
+        return False
+    text = item.text or ""
+    # NO TEXT IS NOT "NO WORDS" (rule 6): a row whose text retention cleared, or that
+    # never had any, says nothing about what its author wrote.
+    if not text.strip():
+        return False
+    # A LINK TO AN ARTICLE, NOT ANY LINK (2026-12-10): an X post's picture or video is
+    # a t.co link in its text too, and on the shared database 50 of the first 55 X
+    # posts this flagged were media posts with a caption. `item.link` holds the full
+    # URL the post links to (harvest.py `x_link`, `bluesky_link`); a social host - X's
+    # own t.co among them - is not an article, as for `link_share`.
+    if not is_article_link(item.link or first_link(text)):
+        return False
+    own = remove(text, [_URL, _HANDLE, _HASHTAG])
+    return len(_OWN_WORD.findall(own)) <= int(rule["max_words"])
 
 
 def ai_terms_found(text: str, cfg: Config) -> list[str]:
@@ -642,6 +727,19 @@ def cross_post_text(text: str) -> str | None:
     return key if len(key) >= CROSS_POST_MIN_CHARS else None
 
 
+#: Watch keys that name a chosen ACCOUNT, not a community or a list (iai-17): X and
+#: Instagram accounts, Bluesky `from:` handles, Hacker News authors. A subreddit or an
+#: HN list is a place anyone posts in, so its posters were not chosen.
+WATCH_ACCOUNT_KEYS = ("watch:x:", "watch:bluesky:", "watch:instagram:",
+                      "watch:hackernews:hn:author:")
+
+
+def is_watched_account(item: Item) -> bool:
+    """Found by a watch list of chosen ACCOUNTS (`WATCH_ACCOUNT_KEYS`), not only by a
+    watched community or list."""
+    return any(k.startswith(WATCH_ACCOUNT_KEYS) for k in item.query_keys)
+
+
 def is_watch_only(item: Item) -> bool:
     """Found by watch lists and by NO keyword query. Only these get the observer's own
     rules (the watch window, option A); a post a keyword query also found keeps the
@@ -821,6 +919,15 @@ def filter_reason(
     text = item.text
     bare = strip_links(text).strip()
     min_chars = int(cfg.run["min_text_chars"])
+
+    # REMOVED OR DELETED ON REDDIT (iai-17, Parvathi 2026-12-09): the body is Reddit's
+    # own marker (harvest._reddit_item writes it when `removed_by_category` is set).
+    # A DROP, not a flag: it is the community's moderators' or the author's verdict,
+    # not a check of ours, and the title alone - often long enough to pass
+    # `min_text_chars` - is all that is left. Rare in what is read (2 of 2,104 stored
+    # Reddit posts on 2026-12-09), since a newest page is read before moderators act.
+    if item.platform == "reddit" and item.body.strip() in ("[removed]", "[deleted]"):
+        return "removed_or_deleted", flags
 
     if len(bare) < min_chars:
         # A PURE LINK POST IS NOT DROPPED OUTRIGHT when it shares an article: it
