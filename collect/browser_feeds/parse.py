@@ -52,6 +52,15 @@ articles of that session (16 top-level; 8 nested inside another):
 - Counts come from the action bar's label as before; the label never names
   views (0 of 15 labels, up to 3,608 likes), so `views` is None, never 0.
   `x_article` is None: no X Article was among the 16, so its marker is unknown.
+
+REDDIT'S OLD LAYOUT (first seen 2026-12-10, session reddit-20261210T161301,
+the joined feed, which read 0 posts with the new layout's selector and halted
+Reddit). For a combined address, r/a+b+c, Reddit serves its old page while
+signed in: each post is a `div.thing` whose attributes carry its id, author,
+subreddit, permalink, time, score, comment count and an ad flag (read on all
+25 posts of that page). Its listing shows a self post's TITLE only - the body
+sits behind a collapsed "expando" - so such a post is `truncated` True, never
+a short post. The page has 25 posts and a "next" link; scrolling loads none.
 """
 
 from __future__ import annotations
@@ -64,7 +73,7 @@ from dataclasses import asdict, dataclass
 
 from bs4 import BeautifulSoup, Tag
 
-PARSER_VERSION = "browser_feeds.parse/7"
+PARSER_VERSION = "browser_feeds.parse/8"
 
 #: X's action bar names its counts: "13 replies, 40 reposts, 315 likes, 203
 #: bookmarks, 41501 views". A count of 0 is left out of the label (checked on all
@@ -89,7 +98,8 @@ _X_NO_LANGUAGE = frozenset({"zxx", "qme", "qam", "qht", "qct", "und", "art"})
 #: Every article; `_posts` reads the top-level ones only (see the module note).
 SELECTORS = {
     "x": "article",
-    "reddit": "shreddit-post, shreddit-ad-post",
+    # New layout, then the old layout's posts (see the module note).
+    "reddit": 'shreddit-post, shreddit-ad-post, div.thing[data-type="link"]',
 }
 
 #: X's "Show more" on a long post: a <button>, no link, so clicking it expands
@@ -331,7 +341,61 @@ def _x_post(art: Tag) -> Post | None:
     )
 
 
+def _old_reddit_kind(el: Tag) -> str:
+    """The new layout's post-type word for an old-layout post."""
+    domain = el.get("data-domain") or ""
+    if domain.startswith("self."):
+        return "text"
+    if el.get("data-is-gallery") == "true":
+        return "gallery"
+    if domain == "i.redd.it":
+        return "image"
+    if domain == "v.redd.it":
+        return "video"
+    return "link"
+
+
+def _old_reddit_post(el: Tag) -> Post | None:
+    """A `div.thing` of Reddit's old layout (see the module note)."""
+    pid = el.get("data-fullname")
+    permalink = el.get("data-permalink")
+    if not pid or not permalink:
+        return None
+    title_el = el.select_one("a.title")
+    title = title_el.get_text(" ", strip=True) if title_el is not None else ""
+    body_el = el.select_one(".expando .md")
+    body = body_el.get_text(" ", strip=True) if body_el is not None else ""
+    kind = _old_reddit_kind(el)
+    when = el.select_one("time[datetime]")
+    return Post(
+        platform="reddit",
+        post_id=pid,
+        url=f"https://www.reddit.com{permalink}",
+        author=el.get("data-author"),
+        community=el.get("data-subreddit-prefixed"),
+        # The page says it either way: data-promoted, and the `promoted` class.
+        promoted=el.get("data-promoted") == "true" or "promoted" in (el.get("class") or []),
+        social_context=False,
+        kind=kind,
+        text="\n".join(x for x in (title, body) if x),
+        created_at=when["datetime"] if when is not None else None,
+        lang=None,
+        # A self post's body is behind the collapsed expando: the title is
+        # all the listing shows, so the words are a lower bound.
+        truncated=True if kind == "text" and not body else None,
+        expanded=None,
+        quoted=None,
+        media=None,
+        engagement={
+            "score": _reddit_count(el, "data-score"),
+            "comments": _reddit_count(el, "data-comments-count"),
+        },
+    )
+
+
 def _reddit_post(el: Tag) -> Post | None:
+    if el.name == "div":
+        return _old_reddit_post(el)
     is_ad = el.name == "shreddit-ad-post"
     pid = el.get("id") or el.get("post-id")
     permalink = el.get("permalink") or el.get("content-href")

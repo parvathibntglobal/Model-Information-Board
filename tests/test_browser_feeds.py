@@ -720,6 +720,45 @@ def test_reddit_parser_reads_posts_and_ad_posts():
     assert posts[1].promoted is True
 
 
+def _old_thing(fullname, *, domain="self.LocalLLaMA", promoted="false", body=None, gallery="false"):
+    md = f'<div class="expando"><div class="md"><p>{body}</p></div></div>' if body else ""
+    collapsed = '<div class="expando" style="display: none"></div>' if not body else ""
+    return (
+        f'<div class="thing link" data-fullname="{fullname}" data-type="link" '
+        f'data-author="someone" data-subreddit-prefixed="r/LocalLLaMA" '
+        f'data-permalink="/r/LocalLLaMA/comments/{fullname[3:]}/a_title/" '
+        f'data-domain="{domain}" data-is-gallery="{gallery}" data-score="12" '
+        f'data-comments-count="3" data-promoted="{promoted}">'
+        f'<a class="title" href="/r/x">A made-up title</a>'
+        f'<p class="tagline">submitted <time datetime="2026-12-10T02:06:53+00:00">8h</time></p>'
+        f"{md}{collapsed}</div>"
+    )
+
+
+def test_reddit_old_layout_is_read_from_its_attributes():
+    # Reddit serves its old page for r/a+b+c (2026-12-10: 25 posts there, read
+    # as 0 by the new layout's selector, which halted Reddit).
+    html = (
+        _old_thing("t3_aa1")
+        + _old_thing("t3_aa2", body="the whole body")
+        + _old_thing("t3_aa3", domain="v.redd.it")
+        + _old_thing("t3_aa4", domain="example.com", promoted="true")
+        + _old_thing("t3_aa5", domain="reddit.com", gallery="true")
+        + '<div class="thing" data-type="comment" data-fullname="t1_c1"></div>'
+    )
+    p1, p2, p3, p4, p5 = parse_reddit(html)
+    assert (p1.post_id, p1.author, p1.community) == ("t3_aa1", "someone", "r/LocalLLaMA")
+    assert p1.url == "https://www.reddit.com/r/LocalLLaMA/comments/aa1/a_title/"
+    assert p1.created_at == "2026-12-10T02:06:53+00:00"
+    assert p1.engagement == {"score": 12, "comments": 3}
+    # A self post's body is behind the collapsed expando: title only, cut short.
+    assert p1.text == "A made-up title" and p1.kind == "text" and p1.truncated is True
+    assert p2.text == "A made-up title\nthe whole body" and p2.truncated is None
+    assert [p.kind for p in (p3, p4, p5)] == ["video", "link", "gallery"]
+    assert p4.promoted is True and p1.promoted is False
+    assert p3.truncated is None  # not a self post: nothing was cut
+
+
 def test_reddit_text_is_title_then_body():
     html = (
         '<shreddit-post id="t3_t" permalink="/r/a/comments/t/" post-title=" A title ">'
