@@ -47,6 +47,8 @@ ENDPOINT = "https://openrouter.ai/api/alpha/decisions"
 DATA = Path("C:/Users/anooj/.mib-feeds")
 ENV = Path("C:/Users/anooj/Model-Information-Board/.env")
 THRESHOLD = 0.5  # fixed before the run: noul >= 0.5 reads as "useful"
+JEV_AI = ("tier_1", "tier_2", "tier_3")  # Jev's answers that say "about AI"
+CODE_AI = ("1", "2", "3")  # code's tiers that say "about AI"
 
 QUESTIONS = {
     "useful": {
@@ -81,7 +83,8 @@ QUESTIONS = {
             ),
             "tier_2": (
                 "Connects AI with a specific industry or line of work, but as news, opinion, a "
-                "question, a discussion or market talk, not as a use case, tips, a tool or research."
+                "question, a discussion or market talk, not as a use case, tips, a tool or "
+                "research."
             ),
             "tier_3": (
                 "About AI (models, agents, AI tools, machine learning, automation with AI) but "
@@ -179,7 +182,9 @@ def cmd_run(limit: int | None) -> None:
     qtext = json.dumps(QUESTIONS, indent=2, sort_keys=True)
     (out_dir / "questions.json").write_text(qtext, encoding="utf-8")
     meta = {
-        "model": MODEL, "endpoint": ENDPOINT, "threshold": THRESHOLD,
+        "model": MODEL,
+        "endpoint": ENDPOINT,
+        "threshold": THRESHOLD,
         "questions_sha256": hashlib.sha256(qtext.encode()).hexdigest(),
         "started_at": datetime.now().astimezone().isoformat(),
         "sessions": [f.stem for f in _sessions()],
@@ -187,14 +192,20 @@ def cmd_run(limit: int | None) -> None:
     (out_dir / "run.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     posts = _posts()[:limit] if limit else _posts()
     cost, failed = 0.0, 0
-    with httpx.Client(timeout=60) as c, (out_dir / "answers.jsonl").open("w", encoding="utf-8") as w:
+    with (
+        httpx.Client(timeout=60) as c,
+        (out_dir / "answers.jsonl").open("w", encoding="utf-8") as w,
+    ):
         for i, p in enumerate(posts, 1):
             body = {"model": MODEL, "state": _state(p), "questions": QUESTIONS}
-            rec = {"post_id": p["post_id"], "session_id": p["session_id"], "platform": p["platform"]}
+            rec = {
+                "post_id": p["post_id"],
+                "session_id": p["session_id"],
+                "platform": p["platform"],
+            }
             for attempt in (1, 2):
                 try:
-                    r = c.post(ENDPOINT, json=body,
-                               headers={"Authorization": f"Bearer {key}"})
+                    r = c.post(ENDPOINT, json=body, headers={"Authorization": f"Bearer {key}"})
                     rec["http_status"] = r.status_code
                     if r.status_code == 200:
                         rec["response"] = r.json()
@@ -211,8 +222,11 @@ def cmd_run(limit: int | None) -> None:
                 failed += 1
             w.write(json.dumps(rec, ensure_ascii=False) + "\n")
             w.flush()
-            print(f"{i}/{len(posts)} {p['platform']} {rec.get('http_status')} "
-                  f"{'ok' if 'response' in rec else 'FAILED'}", flush=True)
+            print(
+                f"{i}/{len(posts)} {p['platform']} {rec.get('http_status')} "
+                f"{'ok' if 'response' in rec else 'FAILED'}",
+                flush=True,
+            )
     print(f"run folder: {out_dir}")
     print(f"posts sent: {len(posts)}; failed: {failed}; cost reported by OpenRouter: ${cost:.6f}")
 
@@ -249,41 +263,59 @@ def cmd_report(run_dir: Path) -> None:
     ok = {k: v for k, v in ans.items() if "response" in v}
     builds = Counter(v["response"].get("model") for v in ok.values())
     cost = sum(float((v["response"].get("usage") or {}).get("cost") or 0) for v in ok.values())
-    print(f"run {run_dir.name}: {len(ans)} posts sent, {len(ok)} answered, "
-          f"{len(ans) - len(ok)} failed; builds {dict(builds)}; cost ${cost:.6f}")
+    print(
+        f"run {run_dir.name}: {len(ans)} posts sent, {len(ok)} answered, "
+        f"{len(ans) - len(ok)} failed; builds {dict(builds)}; cost ${cost:.6f}"
+    )
 
     def a(pid: str, q: str):
         return ok[pid]["response"]["answers"].get(q, {})
 
     # 1. useful against the person's verdicts
-    judged = [pid for pid in ok if pid in verdicts and verdicts[pid]["verdict"] in ("useful", "not_useful")]
-    print(f"\n1. USEFUL: Jev (noul >= {th}) against anooj's verdicts, {len(judged)} judged organic "
-          f"posts answered (sample + picked by hand; ads left out)")
+    judged = [
+        pid
+        for pid in ok
+        if pid in verdicts and verdicts[pid]["verdict"] in ("useful", "not_useful")
+    ]
+    print(
+        f"\n1. USEFUL: Jev (noul >= {th}) against anooj's verdicts, {len(judged)} judged organic "
+        f"posts answered (sample + picked by hand; ads left out)"
+    )
     for plat in ("all", "x", "reddit"):
         ids = [pid for pid in judged if plat == "all" or ok[pid]["platform"] == plat]
         if not ids:
             continue
-        def score(pred) -> str:
+
+        def score(pred, ids=ids) -> str:
             tp = sum(1 for i in ids if pred(i) and verdicts[i]["verdict"] == "useful")
             fp = sum(1 for i in ids if pred(i) and verdicts[i]["verdict"] != "useful")
             fn = sum(1 for i in ids if not pred(i) and verdicts[i]["verdict"] == "useful")
             tn = len(ids) - tp - fp - fn
             called = tp + fp
-            return (f"right {tp + tn} of {len(ids)}; called useful {called}, of which useful {tp}; "
-                    f"found {tp} of {tp + fn} useful")
+            return (
+                f"right {tp + tn} of {len(ids)}; called useful {called}, of which useful {tp}; "
+                f"found {tp} of {tp + fn} useful"
+            )
+
         useful_n = sum(1 for i in ids if verdicts[i]["verdict"] == "useful")
         print(f"  {plat}: {useful_n} useful of {len(ids)} judged")
-        print(f"    Jev useful           {score(lambda i: (a(i, 'useful').get('noul') or 0) >= th)}")
+        print(
+            f"    Jev useful           {score(lambda i: (a(i, 'useful').get('noul') or 0) >= th)}"
+        )
         print(f"    Jev tier_1           {score(lambda i: a(i, 'tier').get('choice') == 'tier_1')}")
-        print(f"    Jev tier_1/2/3       {score(lambda i: a(i, 'tier').get('choice') in ('tier_1', 'tier_2', 'tier_3'))}")
+        print(f"    Jev tier_1/2/3       {score(lambda i: a(i, 'tier').get('choice') in JEV_AI)}")
         print(f"    code Tier 1          {score(lambda i: posts[i]['relevance']['tier'] == '1')}")
-        print(f"    code Tier 1/2/3      {score(lambda i: posts[i]['relevance']['tier'] in ('1', '2', '3'))}")
+        print(
+            f"    code Tier 1/2/3      {score(lambda i: posts[i]['relevance']['tier'] in CODE_AI)}"
+        )
         pos = [a(i, "useful").get("noul") for i in ids if verdicts[i]["verdict"] == "useful"]
         neg = [a(i, "useful").get("noul") for i in ids if verdicts[i]["verdict"] != "useful"]
         auc = _auc([x for x in pos if x is not None], [x for x in neg if x is not None])
         if auc is not None:
-            print(f"    ordering: a useful post has the higher Jev probability in {auc:.0%} of "
-                  f"useful/not-useful pairs ({len(pos)} x {len(neg)} pairs; 50% = chance)")
+            print(
+                f"    ordering: a useful post has the higher Jev probability in {auc:.0%} of "
+                f"useful/not-useful pairs ({len(pos)} x {len(neg)} pairs; 50% = chance)"
+            )
 
     # 2. tier by meaning against tier by terms, all answered organic posts
     rows = Counter()
@@ -292,9 +324,13 @@ def cmd_report(run_dir: Path) -> None:
             rows[(str(posts[pid]["relevance"]["tier"]), a(pid, "tier").get("choice") or "?")] += 1
     cols = ["tier_1", "tier_2", "tier_3", "maker", "junk", "none", "?"]
     print()
-    for line in _table(f"2. TIER: code's tier (rows) against Jev's (columns), all {sum(rows.values())} "
-                       "answered organic posts; agreement, not accuracy", rows, cols,
-                       ["1", "2", "3", "0", "maker", "filtered", "None"]):
+    for line in _table(
+        f"2. TIER: code's tier (rows) against Jev's (columns), all {sum(rows.values())} "
+        "answered organic posts; agreement, not accuracy",
+        rows,
+        cols,
+        ["1", "2", "3", "0", "maker", "filtered", "None"],
+    ):
         print(line)
 
     # 3. kind, with the verdicts beside it
@@ -307,8 +343,10 @@ def cmd_report(run_dir: Path) -> None:
     for k in QUESTIONS["kind"]["criteria"]:
         n = sum(kinds[(k, v)] for v in ("useful", "not_useful", "unjudged"))
         if n:
-            print(f"  {k:15} {n:3} posts: useful {kinds[(k, 'useful')]}, not useful "
-                  f"{kinds[(k, 'not_useful')]}, unjudged {kinds[(k, 'unjudged')]}")
+            print(
+                f"  {k:15} {n:3} posts: useful {kinds[(k, 'useful')]}, not useful "
+                f"{kinds[(k, 'not_useful')]}, unjudged {kinds[(k, 'unjudged')]}"
+            )
 
 
 def main() -> None:
