@@ -39,7 +39,20 @@ from dataclasses import asdict, dataclass
 
 from bs4 import BeautifulSoup, Tag
 
-PARSER_VERSION = "browser_feeds.parse/5"
+PARSER_VERSION = "browser_feeds.parse/6"
+
+#: X's action bar names its counts: "13 replies, 40 reposts, 315 likes, 203
+#: bookmarks, 41501 views". A count of 0 is left out of the label (checked on all
+#: 120 kept posts of 2026-12-09/10: the reply button then reads "0 Replies"), so
+#: inside a label that exists a missing metric is 0; no label at all is None.
+_X_COUNT = re.compile(r"(\d[\d,]*)\s+(repl(?:y|ies)|reposts?|likes?|bookmarks?|views?)\b")
+_X_METRIC = {
+    "repl": "replies",
+    "repo": "reposts",
+    "like": "likes",
+    "book": "bookmarks",
+    "view": "views",
+}
 
 _X_STATUS = re.compile(r"^/([A-Za-z0-9_]{1,15})/status/(\d+)")
 
@@ -78,6 +91,9 @@ class Post:
     expanded: bool | None  # the session clicked "Show more", so `text` is the whole post
     quoted: bool | None  # it quotes another post (whose media `media` includes)
     media: dict | None  # {"photos", "photo_links", "videos", "card", "x_article"}
+    # X: {"replies", "reposts", "likes", "bookmarks", "views"}; Reddit: {"score",
+    # "comments"}; a count the page did not give is None, never 0.
+    engagement: dict | None = None
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -101,6 +117,21 @@ def _x_media(art: Tag) -> dict:
         "card": art.select_one('[data-testid="card.wrapper"]') is not None,
         "x_article": art.select_one('[data-testid="article-cover-image"]') is not None,
     }
+
+
+def _x_engagement(art: Tag) -> dict | None:
+    groups = art.select('[role="group"][aria-label]')
+    if not groups:
+        return None
+    out = dict.fromkeys(_X_METRIC.values(), 0)
+    for n, word in _X_COUNT.findall(groups[-1]["aria-label"]):
+        out[_X_METRIC[word[:4]]] = int(n.replace(",", ""))
+    return out
+
+
+def _reddit_count(el: Tag, attr: str) -> int | None:
+    v = (el.get(attr) or "").strip()
+    return int(v) if re.fullmatch(r"-?\d+", v) else None
 
 
 def _x_post(art: Tag) -> Post | None:
@@ -145,6 +176,7 @@ def _x_post(art: Tag) -> Post | None:
         quoted=len(art.select('[data-testid="User-Name"]')) > 1
         or len(art.select('[data-testid="tweetText"]')) > 1,
         media=_x_media(art),
+        engagement=_x_engagement(art),
     )
 
 
@@ -176,6 +208,10 @@ def _reddit_post(el: Tag) -> Post | None:
         expanded=None,
         quoted=None,
         media=None,
+        engagement={
+            "score": _reddit_count(el, "score"),
+            "comments": _reddit_count(el, "comment-count"),
+        },
     )
 
 

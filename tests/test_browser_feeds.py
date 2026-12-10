@@ -1501,3 +1501,31 @@ def test_jev_scores_keep_the_trials_own_sessions_apart(rules_cfg):
     text = "\n".join(jev.score_lines(g))
     assert "after the trial, all judged: 1 useful of 3 judged" in text
     assert "Jev useful >= 0.2   called useful 2, of which useful 1; found 1 of 1 useful" in text
+
+
+# ── engagement counts (parser 6) ─────────────────────────────────────────
+
+
+def test_x_engagement_reads_the_action_bar_and_a_left_out_count_is_zero():
+    bar = '<div role="group" aria-label="17 reposts, 1,128 likes, 1 bookmark, 427351 views"></div>'
+    html = _x_post("a", "1", text="hi").replace("</article>", f"{bar}</article>")
+    (p,) = parse_x(html)
+    assert p.engagement == {
+        "replies": 0,  # X leaves a zero out of the label
+        "reposts": 17,
+        "likes": 1128,
+        "bookmarks": 1,
+        "views": 427351,
+    }
+    (q,) = parse_x(_x_post("a", "2", text="no bar"))
+    assert q.engagement is None  # no label: not read, never zeros
+
+
+def test_reddit_engagement_reads_score_and_comments_and_keeps_a_missing_one_missing():
+    (p,) = parse_reddit(
+        '<shreddit-post id="t3_e" permalink="/r/a/comments/e/" score="27" comment-count="18">'
+        "</shreddit-post>"
+    )
+    assert p.engagement == {"score": 27, "comments": 18}
+    (q,) = parse_reddit('<shreddit-post id="t3_f" permalink="/r/a/comments/f/"></shreddit-post>')
+    assert q.engagement == {"score": None, "comments": None}
