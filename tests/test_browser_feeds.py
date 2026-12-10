@@ -24,6 +24,7 @@ import yaml
 from collect.browser_feeds import config as feeds_config
 from collect.browser_feeds import (
     guard,
+    jev,
     judge_page,
     model_names,
     pictures,
@@ -1276,3 +1277,227 @@ def test_the_trend_lines_up_sessions_with_what_was_done_between(tmp_path, rules_
     assert rs[0]["same_labels_as_newest"] is False
     text = "\n".join(trend.report_lines(rs))
     assert "first session" in text and "reparse it" in text
+
+
+# ── Jev: shadow answers, checked by code, never shown before judging ─────
+
+#: The hash of the questions scripts/jev_trial.py asked on 2026-12-10 (runs
+#: jev-20261210T101321 and jev-pools-*). Pinned: an edit to the contract's questions
+#: is a new experiment, and must be made on purpose, with this line.
+_TRIAL_QUESTIONS_SHA256 = "3b721637c8f14ab3397551f7656d558f7eec650486d2775c75b79825afd9da33"
+
+
+def _ok_answers(useful=0.7, tier="tier_1", kind="use_story"):
+    return {
+        "useful": {"type": "noul", "noul": useful},
+        "tier": {"type": "choice", "choice": tier, "confidence": 0.9},
+        "kind": {"type": "choice", "choice": kind, "confidence": 1},
+    }
+
+
+class _JevResp:
+    def __init__(self, status, data):
+        self.status_code, self._data = status, data
+        self.text = json.dumps(data)
+
+    def json(self):
+        return self._data
+
+
+class _FakeJev:
+    """A client whose answers come from a list, one per call; an exception is raised."""
+
+    def __init__(self, *replies):
+        self.replies, self.bodies = list(replies), []
+
+    def post(self, url, json=None, headers=None):
+        self.bodies.append(json)
+        r = self.replies.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+
+def _jev_ok(answers=None, cost=0.00005):
+    return _JevResp(
+        200,
+        {
+            "model": "typesafe/jev-1.14-20261014",
+            "id": "gen-dec-1",
+            "answers": answers or _ok_answers(),
+            "usage": {"cost": cost},
+        },
+    )
+
+
+def _jev_cfg(**over):
+    raw = _raw()
+    raw["jev"].update(over)
+    return feeds_config.parse(raw)
+
+
+def _jev_rec(rules_cfg, posts):
+    for i, p in enumerate(posts, 1):
+        p["position"] = i
+    rec = {
+        "session_id": "x-20261210T120000",
+        "platform": "x",
+        "started_at": "2026-12-10T12:00:00+05:30",
+        "posts": posts,
+    }
+    rec["relevance"] = relevance.label_all(posts, rules_cfg, _PRI, _NO_MAKERS, None)
+    return rec
+
+
+def test_the_contract_asks_jev_the_trials_frozen_questions():
+    assert jev.questions_sha256(feeds_config.load().jev) == _TRIAL_QUESTIONS_SHA256
+
+
+def test_jev_config_refuses_what_jev_cannot_answer():
+    for over, says in (
+        ({"endpoint": "http://openrouter.ai/x"}, "jev.endpoint: must be an https://"),
+        ({"max_cost_usd_per_session": 0}, "jev.max_cost_usd_per_session: must be above 0"),
+        ({"max_per_session": True}, "jev.max_per_session: expected a number, got True"),
+    ):
+        with pytest.raises(feeds_config.ConfigError, match=says):
+            _jev_cfg(**over)
+    raw = _raw()
+    raw["jev"]["questions"]["useful"]["criteria"] = {"yes": "a", "no": "b"}
+    raw["jev"]["questions"]["kind"]["type"] = "score"
+    with pytest.raises(feeds_config.ConfigError) as e:
+        feeds_config.parse(raw)
+    assert "exactly 'true' and 'false'" in str(e.value)
+    assert "questions.kind.type: expected one of ['choice', 'noul']" in str(e.value)
+
+
+def test_jev_answers_go_on_the_posts_and_change_no_tier(rules_cfg):
+    cfg = _jev_cfg()
+    rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1), _xp("b", "2", _T0)])
+    tiers = [p["relevance"] for p in rec["posts"]]
+    fake = _FakeJev(_jev_ok(cost=0.00005), _jev_ok(_ok_answers(0.1, "none", "not_ai"), 0.00004))
+    s = jev.ask_session(cfg, rec, client=fake, key="k")
+    assert [p["relevance"] for p in rec["posts"]] == tiers  # shadow: nothing relabelled
+    assert rec["posts"][0]["jev"]["useful"] == 0.7 and rec["posts"][0]["jev"]["tier"] == "tier_1"
+    assert rec["posts"][1]["jev"]["kind"] == "not_ai"
+    assert s["status"] == {"ok": 2} and s["cost_usd"] == 0.00009 and s["shadow"] is True
+    assert s["questions_sha256"] == _TRIAL_QUESTIONS_SHA256
+    sent = fake.bodies[0]
+    assert sent["model"] == "typesafe/jev-1.14" and sent["state"]["author"] == "a"
+    assert "relevance" not in json.dumps(sent["state"])  # never the code's tier
+
+
+def test_an_answer_code_cannot_accept_is_stored_invalid_never_corrected(rules_cfg):
+    cfg = _jev_cfg()
+    rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1), _xp("b", "2", _T1)])
+    bad_tier = _ok_answers(tier="tier_9")
+    bad_noul = _ok_answers(useful=1.4)
+    jev.ask_session(cfg, rec, client=_FakeJev(_jev_ok(bad_tier), _jev_ok(bad_noul)), key="k")
+    a, b = rec["posts"][0]["jev"], rec["posts"][1]["jev"]
+    assert a["status"] == "invalid" and "tier" not in a and a["raw"] == bad_tier
+    assert any("tier_9" in x for x in a["problems"])
+    assert b["status"] == "invalid" and any("1.4" in x for x in b["problems"])
+
+
+def test_a_failed_call_is_failed_never_not_useful_and_is_asked_again(rules_cfg):
+    import httpx
+
+    cfg = _jev_cfg()
+    rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1), _xp("b", "2", _T1)])
+    s = jev.ask_session(
+        cfg, rec, client=_FakeJev(httpx.ConnectError("down"), _JevResp(500, {"e": 1})), key="k"
+    )
+    assert s["status"] == {"failed": 2}
+    assert all("useful" not in p["jev"] for p in rec["posts"])
+    fake = _FakeJev(_jev_ok(), _jev_ok())
+    assert jev.ask_session(cfg, rec, client=fake, key="k")["status"] == {"ok": 2}
+    again = _FakeJev()
+    jev.ask_session(cfg, rec, client=again, key="k")  # answered posts are not asked twice
+    assert again.bodies == []
+
+
+def test_jev_stops_at_its_cap_and_its_budget(rules_cfg):
+    posts = [_xp("a", str(i), _T1) for i in range(1, 5)]
+    capped = _jev_rec(rules_cfg, copy.deepcopy(posts))
+    s = jev.ask_session(_jev_cfg(max_per_session=1), capped, client=_FakeJev(_jev_ok()), key="k")
+    assert s["status"] == {"ok": 1, "over_cap": 3}
+    broke = _jev_rec(rules_cfg, copy.deepcopy(posts))
+    fake = _FakeJev(_jev_ok(cost=0.03), _jev_ok(cost=0.03))
+    s = jev.ask_session(_jev_cfg(max_cost_usd_per_session=0.05), broke, client=fake, key="k")
+    assert s["status"] == {"ok": 2, "over_budget": 2}
+
+
+def test_jev_is_never_asked_about_an_ad(rules_cfg):
+    rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1, promoted=True), _xp("b", "2", _T1)])
+    fake = _FakeJev(_jev_ok())
+    s = jev.ask_session(_jev_cfg(), rec, client=fake, key="k")
+    assert len(fake.bodies) == 1 and "jev" not in rec["posts"][0] and s["eligible"] == 1
+
+
+def test_the_review_page_never_shows_jev_so_judging_stays_blind(tmp_path, rules_cfg):
+    cfg = _review_cfg(tmp_path)
+    rec = _session_rec(
+        tmp_path,
+        rules_cfg,
+        datetime(2026, 12, 10, 12, tzinfo=TZ),
+        [_xp("a", "1", _T1), _xp("b", "2", _T0)],
+    )
+    rec["posts"][0]["jev"] = {
+        "status": "ok",
+        "useful": 0.8731,
+        "tier": "tier_1",
+        "kind": "use_story",
+    }
+    rec["jev"] = {"status": {"ok": 1}, "eligible": 2, "cost_usd": 0.00005}
+    page = review.render(review.build(cfg, cfg.platforms["x"], tmp_path, rec))
+    assert "0.8731" not in page and "use_story" not in page and "jev" not in page.lower()
+
+
+def test_reparse_keeps_jevs_answers(tmp_path, rules_cfg):
+    cfg = _cfg()
+    path = _record(tmp_path, rules_cfg, datetime(2026, 12, 10, 12, tzinfo=TZ), [_T1])
+    rec = json.loads(path.read_text(encoding="utf-8"))
+    rec["posts"][0]["jev"] = {"status": "ok", "useful": 0.6, "tier": "tier_1", "kind": "news"}
+    path.write_text(json.dumps(rec), encoding="utf-8")
+    reparse(cfg, tmp_path, path)
+    assert json.loads(path.read_text(encoding="utf-8"))["posts"][0]["jev"]["useful"] == 0.6
+
+
+def test_the_key_comes_from_the_environment_else_the_env_file(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_text('OTHER=1\nOPENROUTER_API_KEY="from-file"\n', encoding="utf-8")
+    j = _jev_cfg(env_file=str(env)).jev
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    assert jev.api_key(j) == "from-file"
+    monkeypatch.setenv("OPENROUTER_API_KEY", "from-env")
+    assert jev.api_key(j) == "from-env"
+    monkeypatch.delenv("OPENROUTER_API_KEY")
+    with pytest.raises(jev.JevError, match="not set"):
+        jev.api_key(_jev_cfg(env_file=str(tmp_path / "missing.env")).jev)
+
+
+def test_jev_scores_keep_the_trials_own_sessions_apart(rules_cfg):
+    def rec(sid, started, answers_useful):
+        r = _jev_rec(rules_cfg, [_xp("a", f"{sid}{i}", _T1) for i in range(len(answers_useful))])
+        r["session_id"], r["started_at"] = sid, started
+        for p, u in zip(r["posts"], answers_useful, strict=True):
+            p["jev"] = {"status": "ok", "useful": u, "tier": "tier_1", "kind": "news"}
+        return r
+
+    old = rec("x-old", "2026-12-09T15:12:31+05:30", [0.9, 0.1])
+    new = rec("x-new", "2026-12-10T15:00:00+05:30", [0.3, 0.6, 0.0])
+    judged = {
+        p["post_id"]: {"verdict": v}
+        for p, v in zip(
+            old["posts"] + new["posts"],
+            ["useful", "not_useful", "useful", "not_useful", "not_useful"],
+            strict=True,
+        )
+    }
+    drawn = {"x-new": {new["posts"][0]["post_id"]}}
+    g = jev.scores([old, new], judged, drawn)
+    assert len(g["trial sessions"]["all judged"]) == 2
+    assert len(g["after the trial"]["all judged"]) == 3
+    assert len(g["after the trial"]["random sample only"]) == 1
+    text = "\n".join(jev.score_lines(g))
+    assert "after the trial, all judged: 1 useful of 3 judged" in text
+    assert "Jev useful >= 0.2   called useful 2, of which useful 1; found 1 of 1 useful" in text

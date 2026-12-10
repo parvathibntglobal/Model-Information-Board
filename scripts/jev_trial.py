@@ -34,6 +34,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 import time
 from collections import Counter
@@ -175,9 +176,22 @@ def _state(p: dict) -> dict:
 
 
 def cmd_run(limit: int | None) -> None:
+    posts = _posts()[:limit] if limit else _posts()
+    items = [
+        (
+            {"post_id": p["post_id"], "session_id": p["session_id"], "platform": p["platform"]},
+            _state(p),
+        )
+        for p in posts
+    ]
+    _ask_all("jev", items, {"sessions": [f.stem for f in _sessions()]})
+
+
+def _ask_all(prefix: str, items: list[tuple[dict, dict]], extra: dict) -> Path:
+    """One Jev call per (record, state); every request and response kept, line by line."""
     key = _key()
     stamp = datetime.now().strftime("%Y%m%dT%H%M%S")
-    out_dir = DATA / "experiments" / f"jev-{stamp}"
+    out_dir = DATA / "experiments" / f"{prefix}-{stamp}"
     out_dir.mkdir(parents=True, exist_ok=False)
     qtext = json.dumps(QUESTIONS, indent=2, sort_keys=True)
     (out_dir / "questions.json").write_text(qtext, encoding="utf-8")
@@ -187,22 +201,17 @@ def cmd_run(limit: int | None) -> None:
         "threshold": THRESHOLD,
         "questions_sha256": hashlib.sha256(qtext.encode()).hexdigest(),
         "started_at": datetime.now().astimezone().isoformat(),
-        "sessions": [f.stem for f in _sessions()],
+        **extra,
     }
     (out_dir / "run.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    posts = _posts()[:limit] if limit else _posts()
     cost, failed = 0.0, 0
     with (
         httpx.Client(timeout=60) as c,
         (out_dir / "answers.jsonl").open("w", encoding="utf-8") as w,
     ):
-        for i, p in enumerate(posts, 1):
-            body = {"model": MODEL, "state": _state(p), "questions": QUESTIONS}
-            rec = {
-                "post_id": p["post_id"],
-                "session_id": p["session_id"],
-                "platform": p["platform"],
-            }
+        for i, (base, state) in enumerate(items, 1):
+            body = {"model": MODEL, "state": state, "questions": QUESTIONS}
+            rec = dict(base)
             for attempt in (1, 2):
                 try:
                     r = c.post(ENDPOINT, json=body, headers={"Authorization": f"Bearer {key}"})
@@ -223,12 +232,188 @@ def cmd_run(limit: int | None) -> None:
             w.write(json.dumps(rec, ensure_ascii=False) + "\n")
             w.flush()
             print(
-                f"{i}/{len(posts)} {p['platform']} {rec.get('http_status')} "
+                f"{i}/{len(items)} {rec.get('platform')} {rec.get('http_status')} "
                 f"{'ok' if 'response' in rec else 'FAILED'}",
                 flush=True,
             )
     print(f"run folder: {out_dir}")
-    print(f"posts sent: {len(posts)}; failed: {failed}; cost reported by OpenRouter: ${cost:.6f}")
+    print(f"posts sent: {len(items)}; failed: {failed}; cost reported by OpenRouter: ${cost:.6f}")
+    return out_dir
+
+
+#: The AI Watch pools anooj labelled by hand, oldest first; outside the repo (post text).
+#: How each was drawn decides what a rate on it means, so a figure is never pooled
+#: across them (docs/measurements/iai-score-bar-2026-12-04.md, "The populations").
+POOL_BASE = Path("C:/Users/anooj/.claude/mib-collection")
+POOLS = {
+    "2026-11-29": ("discussion_pool_200_LABELLED.xlsx", "posts the code typed discussion"),
+    "2026-12-01": ("shown_pool_100_LABELLED.xlsx", "posts community trends' show rule passed"),
+    "2026-12-04": ("collection_pool_200_LABELLED.xlsx", "stratified draw, 150 kept + 50 dropped"),
+    "2026-12-07": ("blind_pool_150_LABELLED.xlsx", "150 kept posts, stratified, labelled blind"),
+    "2026-12-07-useful": ("top25_useful_LABELLED.xlsx", "each domain's first 25 under 4 orders"),
+}
+TYPE_COLS = ("real type (pick)", "what is it? (pick)")
+WANT_COL = "would a reader want it? (yes/no)"
+SELL_COL = "selling something? (yes/no)"
+#: Fixed before the pool run: the cut-off chosen IN SAMPLE on the feed run of 10:13,
+#: which these pools test out of sample.
+FEED_CUTOFF = 0.2
+_FROM_LINK = (
+    ("author", re.compile(r"bsky\.app/profile/([^/?#]+)/")),
+    ("author", re.compile(r"(?:x|twitter)\.com/([^/?#]+)/status")),
+    ("author", re.compile(r"dev\.to/([^/?#]+)/")),
+    ("subreddit", re.compile(r"reddit\.com/r/([^/?#]+)")),
+)
+
+
+def _pool_rows() -> dict[str, list[dict]]:
+    """Each pool's labelled rows, by column name. Needs openpyxl (run with `py`)."""
+    import openpyxl
+
+    out = {}
+    for pool, (name, _) in POOLS.items():
+        ws = openpyxl.load_workbook(POOL_BASE / pool / name, read_only=True).worksheets[0]
+        rows = list(ws.iter_rows(values_only=True))
+        head = [str(h) if h is not None else "" for h in rows[0]]
+        out[pool] = [dict(zip(head, r, strict=False)) for r in rows[1:] if r and r[1] is not None]
+    return out
+
+
+def _type_of(row: dict) -> str | None:
+    for c in TYPE_COLS:
+        if row.get(c):
+            return str(row[c]).strip()
+    return None
+
+
+def _pool_state(row: dict) -> dict:
+    s = {"platform": row.get("platform"), "text": row.get("text") or ""}
+    link = str(row.get("link") or "")
+    for key, rx in _FROM_LINK:
+        m = rx.search(link)
+        if m and key not in s:
+            s[key] = m.group(1)
+    return s
+
+
+def cmd_pools(limit: int | None) -> None:
+    seen: dict[str, tuple[dict, dict]] = {}
+    for pool, rows in _pool_rows().items():
+        for row in rows:
+            pid = str(row["id"])
+            if pid in seen:
+                seen[pid][0]["pools"].append(pool)
+            elif (row.get("text") or "").strip():
+                seen[pid] = (
+                    {"post_id": pid, "platform": row.get("platform"), "pools": [pool]},
+                    _pool_state(row),
+                )
+    items = list(seen.values())[:limit] if limit else list(seen.values())
+    _ask_all("jev-pools", items, {"pools": {p: f"{n} - {why}" for p, (n, why) in POOLS.items()}})
+
+
+def _scored(ids: list[str], wanted: set[str], pred) -> str:
+    tp = sum(1 for i in ids if pred(i) and i in wanted)
+    called = sum(1 for i in ids if pred(i))
+    return (
+        f"called useful {called}, of which wanted {tp}; "
+        f"found {tp} of {sum(1 for i in ids if i in wanted)} wanted"
+    )
+
+
+def cmd_pools_report(run_dir: Path) -> None:
+    ans = {k: v for k, v in _answers(run_dir).items() if "response" in v}
+    allrecs = _answers(run_dir)
+    rows = _pool_rows()
+    cost = sum(float((v["response"].get("usage") or {}).get("cost") or 0) for v in ans.values())
+    print(
+        f"run {run_dir.name}: {len(allrecs)} distinct posts sent, {len(ans)} answered, "
+        f"{len(allrecs) - len(ans)} failed; cost ${cost:.6f}"
+    )
+
+    def a(pid: str, q: str) -> dict:
+        return ans[pid]["response"]["answers"].get(q, {})
+
+    def noul(pid: str) -> float:
+        return a(pid, "useful").get("noul") or 0
+
+    print(
+        f"\n1. WANTED: Jev's useful against anooj's 'would a reader want it?', per pool "
+        f"(never pooled: each was drawn differently). Cut-off {THRESHOLD} was fixed before "
+        f"any run; {FEED_CUTOFF} was chosen on the feed run, so it is out of sample here."
+    )
+    for pool, prow in rows.items():
+        ids = [str(r["id"]) for r in prow if str(r["id"]) in ans]
+        wanted = {str(r["id"]) for r in prow if str(r.get(WANT_COL) or "").lower() == "yes"}
+        missing = len(prow) - len(ids)
+        print(
+            f"  {pool} ({POOLS[pool][1]}): {len(wanted & set(ids))} wanted of {len(ids)} "
+            f"answered{f'; {missing} rows not answered' if missing else ''}"
+        )
+        print(
+            f"    Jev useful >= {THRESHOLD}   "
+            f"{_scored(ids, wanted, lambda i: noul(i) >= THRESHOLD)}"
+        )
+        print(
+            f"    Jev useful >= {FEED_CUTOFF}   "
+            f"{_scored(ids, wanted, lambda i: noul(i) >= FEED_CUTOFF)}"
+        )
+        print(
+            f"    Jev tier_1           "
+            f"{_scored(ids, wanted, lambda i: a(i, 'tier').get('choice') == 'tier_1')}"
+        )
+        auc = _auc([noul(i) for i in ids if i in wanted], [noul(i) for i in ids if i not in wanted])
+        if auc is not None:
+            print(
+                f"    ordering: a wanted post has the higher Jev probability in {auc:.0%} of "
+                f"wanted/not-wanted pairs (50% = chance)"
+            )
+
+    # 2. type: anooj's type (first pool's label) against Jev's kind, distinct posts
+    first: dict[str, dict] = {}
+    for prow in rows.values():
+        for r in prow:
+            first.setdefault(str(r["id"]), r)
+    tab = Counter()
+    for pid in ans:
+        if pid in first:
+            tab[(_type_of(first[pid]) or "?", a(pid, "kind").get("choice") or "?")] += 1
+    kinds = list(QUESTIONS["kind"]["criteria"])
+    types = sorted({t for t, _ in tab}, key=lambda t: -sum(tab[(t, k)] for k in kinds))
+    print(
+        f"\n2. TYPE: anooj's type (rows) against Jev's kind (columns), {sum(tab.values())} "
+        "distinct answered posts; a post in two pools counts once, with its first label"
+    )
+    print("  " + "".ljust(26) + "".join(k[:8].rjust(9) for k in kinds))
+    for t in types:
+        print("  " + t[:26].ljust(26) + "".join(str(tab[(t, k)]).rjust(9) for k in kinds))
+
+    # 3. the two kinds stage 7 most needs: selling, and not about AI
+    sell = [pid for pid in ans if pid in first and first[pid].get(SELL_COL) is not None]
+    s_yes = {pid for pid in sell if str(first[pid][SELL_COL]).lower() == "yes"}
+    j_sell = {
+        pid
+        for pid in sell
+        if a(pid, "kind").get("choice") == "selling" or a(pid, "tier").get("choice") == "junk"
+    }
+    print(
+        f"\n3. SELLING (pools that asked it; {len(sell)} posts, {len(s_yes)} labelled selling): "
+        f"Jev says selling or junk on {len(j_sell)}, "
+        f"of which labelled selling {len(j_sell & s_yes)}; "
+        f"finds {len(j_sell & s_yes)} of {len(s_yes)}"
+    )
+    typed = [pid for pid in ans if pid in first and _type_of(first[pid])]
+    n_yes = {pid for pid in typed if "not about" in (_type_of(first[pid]) or "")}
+    j_no = {
+        pid
+        for pid in typed
+        if a(pid, "kind").get("choice") == "not_ai" or a(pid, "tier").get("choice") == "none"
+    }
+    print(
+        f"   NOT ABOUT AI ({len(typed)} typed posts, {len(n_yes)} labelled 'not about using AI'): "
+        f"Jev says not about AI on {len(j_no)}, of which labelled so {len(j_no & n_yes)}; "
+        f"finds {len(j_no & n_yes)} of {len(n_yes)}"
+    )
 
 
 def _answers(run_dir: Path) -> dict[str, dict]:
@@ -356,9 +541,17 @@ def main() -> None:
     sp.add_argument("--limit", type=int)
     sp = sub.add_parser("report")
     sp.add_argument("run_dir", type=Path)
+    sp = sub.add_parser("pools")
+    sp.add_argument("--limit", type=int)
+    sp = sub.add_parser("pools-report")
+    sp.add_argument("run_dir", type=Path)
     args = ap.parse_args()
     if args.cmd == "run":
         cmd_run(args.limit)
+    elif args.cmd == "pools":
+        cmd_pools(args.limit)
+    elif args.cmd == "pools-report":
+        cmd_pools_report(args.run_dir)
     else:
         cmd_report(args.run_dir)
 

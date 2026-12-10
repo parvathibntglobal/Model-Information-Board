@@ -29,7 +29,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from collect.browser_feeds import guard, pictures, relevance, review, robots
+from collect.browser_feeds import guard, jev, pictures, relevance, review, robots
 from collect.browser_feeds.config import Config, Platform
 from collect.browser_feeds.parse import PARSER_VERSION, SELECTORS, SHOW_MORE, Feed
 from collect.browser_feeds.state import (
@@ -209,6 +209,7 @@ def run(
     makers = relevance.makers_for(cfg, plat)
     if plat.pictures.enabled:
         pictures.check_reader(cfg)  # likewise: no session whose pictures cannot be read
+    jev.check(cfg)  # and none whose posts Jev could not be asked about (no key)
 
     session_id = f"{plat.key}-{now:%Y%m%dT%H%M%S}"
     record: dict[str, Any] = {
@@ -323,6 +324,12 @@ def run(
                 )
             except Exception as exc:  # noqa: BLE001 - recorded; the session's posts stay
                 record["pictures"] = {"error": f"{type(exc).__name__}: {exc}"[:300]}
+    if cfg.jev.enabled and feed.posts:
+        # Shadow: Jev's answers go on the posts and decide nothing (jev.py).
+        try:
+            jev.ask_with_client(cfg, record, user_agent=board_user_agent())
+        except Exception as exc:  # noqa: BLE001 - recorded; the session's posts stay
+            record["jev"] = {"error": f"{type(exc).__name__}: {exc}"[:300]}
     if feed.posts:
         _keep(root, record, "posts", ".posts.html.gz", feed.compact())
     if outcome != "ok" and last_html is not None:
@@ -350,6 +357,11 @@ def run(
         print(*pictures.report_lines(pic), sep="\n")
     elif pic:
         print(f"  pictures: {pic}")
+    jv = record.get("jev")
+    if jv and "status" in jv:
+        print(*jev.report_lines(jv), sep="\n")
+    elif jv:
+        print(f"  Jev: {jv}")
     if record["posts"]:
         rv = review.build(cfg, plat, root, record)
         page_path = review.write(root, record, rv)

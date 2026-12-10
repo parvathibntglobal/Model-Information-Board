@@ -67,9 +67,13 @@ def reparse(cfg: Config, root: Path, record_path: Path) -> dict[str, Any]:
 
     # A picture is read once (pictures.py); a re-read of the posts keeps it.
     read = {p["post_id"]: p["picture"] for p in rec.get("posts", []) if p.get("picture")}
+    # So is Jev's answer (jev.py): a re-read never pays for the same question twice.
+    asked = {p["post_id"]: p["jev"] for p in rec.get("posts", []) if p.get("jev")}
     for p in feed.posts:
         if p["post_id"] in read:
             p["picture"] = read[p["post_id"]]
+        if p["post_id"] in asked:
+            p["jev"] = asked[p["post_id"]]
     rec["posts"] = feed.posts
     rec["parser_version"] = PARSER_VERSION
     if converted:

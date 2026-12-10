@@ -47,6 +47,64 @@ pictures:
   # never fetches pictures it cannot read.
   tesseract_path: "C:/Program Files/Tesseract-OCR/tesseract.exe"
 
+jev:
+  # TypeSafe Jev, a decision model, asked three questions about each organic post
+  # after the session closes the browser (collect/browser_feeds/jev.py). SHADOW
+  # (anooj, 2026-12-10): it changes no tier, no sample and no page, and the review
+  # page does NOT show its answers, so a person's verdicts stay blind to it. It is
+  # scored against those verdicts afterwards: `browser_feeds.py jev-scores <p>`.
+  # Rule 2: this is a model caller. It is local and off every page; before it
+  # reaches a PR it needs its own CLAUDE.md entry and Parvathi's review.
+  #
+  # Code checks every answer and stores a failing one as `invalid`, never
+  # corrected: `useful` must be a number 0-1, `tier` and `kind` one of the keys
+  # below. A failed call is `failed`, never read as "not useful" (rule 6).
+  enabled: true
+  model: "typesafe/jev-1.14" # build typesafe/jev-1.14-20261014 on 2026-12-10
+  endpoint: "https://openrouter.ai/api/alpha/decisions"
+  # The OpenRouter key: the environment variable, else this file's line for it.
+  key_env: "OPENROUTER_API_KEY"
+  env_file: "C:/Users/anooj/Model-Information-Board/.env"
+  timeout_seconds: 60
+  max_per_session: 40
+  # A session stops asking once OpenRouter's reported cost reaches this; the rest
+  # are recorded `over_budget`. Measured 2026-12-10: $0.0049 for 105 posts
+  # (1,250 input tokens a post on the first; output is free).
+  max_cost_usd_per_session: 0.05
+  # FROZEN: the questions the trial asked on 2026-12-10 (scripts/jev_trial.py,
+  # runs jev-20261210T101321 and jev-pools-*), sha256 3b721637c8f1... over their
+  # JSON. A test pins that hash, so an edit here is a new experiment, on purpose.
+  questions:
+    useful:
+      type: noul
+      instructions: "Would a reader who follows how AI is really used and built want to read this post? Judge `text`, written by `author` on `platform`."
+      criteria:
+        "true": "Substantive and specific: a real use case or first-hand experience with AI, a research result, a tool someone can use, practical tips or a how-to, measured results or figures, or a reasoned view with detail. An account reporting other models' benchmark scores counts."
+        "false": "Thin or not worth reading: vague hype or generic AI talk, very short with nothing specific, a company or tool promoting its own product, selling or money-making pitches, job seeking or hiring posts, ads, jokes or memes, or not about AI."
+    tier:
+      type: choice
+      instructions: "Which of these best describes the post in `text`?"
+      criteria:
+        tier_1: "Connects AI with a specific industry or line of work (for example medicine, law, finance, retail, education, manufacturing, marketing, design, software teams) AND is a real use case, practical tips or a how-to, a tool, or research."
+        tier_2: "Connects AI with a specific industry or line of work, but as news, opinion, a question, a discussion or market talk, not as a use case, tips, a tool or research."
+        tier_3: "About AI (models, agents, AI tools, machine learning, automation with AI) but names no specific industry or line of work."
+        maker: "A company, lab or tool account promoting its OWN product, launch or feature. A person describing how they use someone else's product is not this, and an account reporting other models' benchmark scores is not this."
+        junk: "A selling or money-making pitch, job seeking or hiring, spam, a giveaway, a referral link, or an ad."
+        none: "Not about AI at all."
+    kind:
+      type: choice
+      instructions: "What kind of post is `text`?"
+      criteria:
+        news: "Reports something that happened: a release, a deal, an event."
+        research: "A paper, study, benchmark or measured experiment."
+        tool_or_launch: "Presents a tool, product, model or feature someone can use."
+        how_to: "Teaches how to do something: steps, tips, a guide."
+        use_story: "Someone's real use of AI and what happened."
+        opinion: "An argument, view or prediction."
+        question: "Asks for help, advice or recommendations."
+        selling: "Sells something, promotes a service or a money-making scheme, or recruits."
+        not_ai: "Not about AI."
+
 robots:
   # robots.txt is ALWAYS asked, once per session, and its answer for the feed
   # URL is stored in the session record. This key says only what happens on a

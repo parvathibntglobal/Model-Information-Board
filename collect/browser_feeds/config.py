@@ -90,6 +90,26 @@ PICTURE_PLATFORMS = frozenset({"x"})
 
 
 @dataclass(frozen=True)
+class Jev:
+    """TypeSafe Jev's three shadow questions about each organic post (`jev:`, jev.py)."""
+
+    enabled: bool
+    model: str
+    endpoint: str
+    key_env: str
+    env_file: str
+    timeout_seconds: int
+    max_per_session: int
+    max_cost_usd_per_session: float
+    questions: dict
+
+
+#: The question types Jev answers (TypeSafe: choice, noul, score); the shadow step
+#: reads choice and noul only.
+JEV_TYPES = ("choice", "noul")
+
+
+@dataclass(frozen=True)
 class Expand:
     """Clicking "Show more" on a cut post (platforms.<p>.expand)."""
 
@@ -122,6 +142,7 @@ class Config:
     model_names_file: str
     clear_text_after_days: int
     review: Review
+    jev: Jev
     platforms: dict[str, Platform]
 
 
@@ -253,6 +274,7 @@ def parse(raw: Any) -> Config:
     tesseract = need(pics, "tesseract_path", str, "pictures.") if pics is not None else None
     if tesseract is not None and not tesseract.strip():
         problems.append("pictures.tesseract_path: must not be empty")
+    jev = _jev(need(raw, "jev", dict, ""), problems, need)
 
     platforms: dict[str, Platform] = {}
     plats = need(raw, "platforms", dict, "")
@@ -384,7 +406,63 @@ def parse(raw: Any) -> Config:
         model_names_file=names_file.strip(),
         clear_text_after_days=clear_after,
         review=review,
+        jev=jev,
         platforms=platforms,
+    )
+
+
+def _jev(j: dict | None, problems: list[str], need) -> Jev | None:
+    if j is None:
+        return None
+    w = "jev."
+    on = need(j, "enabled", bool, w)
+    strs = {k: need(j, k, str, w) for k in ("model", "endpoint", "key_env", "env_file")}
+    for k, v in strs.items():
+        if v is not None and not v.strip():
+            problems.append(f"{w}{k}: must not be empty")
+    if strs["endpoint"] and not strs["endpoint"].startswith("https://"):
+        problems.append(f"{w}endpoint: must be an https:// URL, got {strs['endpoint']!r}")
+    timeout = need(j, "timeout_seconds", int, w)
+    cap = need(j, "max_per_session", int, w)
+    budget = need(j, "max_cost_usd_per_session", (int, float), w)
+    if timeout is not None and timeout < 1:
+        problems.append(f"{w}timeout_seconds: must be at least 1, got {timeout}")
+    if cap is not None and cap < 0:
+        problems.append(f"{w}max_per_session: must be 0 or more, got {cap}")
+    if budget is not None and budget <= 0:
+        problems.append(f"{w}max_cost_usd_per_session: must be above 0, got {budget}")
+    qs = need(j, "questions", dict, w)
+    if qs is not None:
+        if not qs:
+            problems.append(f"{w}questions: must name at least one question")
+        for qid, q in qs.items():
+            qw = f"{w}questions.{qid}."
+            if not isinstance(q, dict):
+                problems.append(f"{qw[:-1]}: not a mapping")
+                continue
+            kind = need(q, "type", str, qw)
+            need(q, "instructions", str, qw)
+            crit = need(q, "criteria", dict, qw)
+            if kind is not None and kind not in JEV_TYPES:
+                problems.append(f"{qw}type: expected one of {list(JEV_TYPES)}, got {kind!r}")
+            if crit is not None and (
+                not crit or not all(isinstance(v, str) and v.strip() for v in crit.values())
+            ):
+                problems.append(f"{qw}criteria: must map each option to a non-empty description")
+            if kind == "noul" and crit is not None and set(crit) != {"true", "false"}:
+                problems.append(f"{qw}criteria: a noul question takes exactly 'true' and 'false'")
+    if on is None or None in strs.values() or None in (timeout, cap, budget, qs):
+        return None
+    return Jev(
+        enabled=on,
+        model=strs["model"].strip(),
+        endpoint=strs["endpoint"].strip(),
+        key_env=strs["key_env"].strip(),
+        env_file=strs["env_file"].strip(),
+        timeout_seconds=timeout,
+        max_per_session=cap,
+        max_cost_usd_per_session=float(budget),
+        questions=qs,
     )
 
 
