@@ -23,6 +23,8 @@
     python scripts/browser_feeds.py virality x     # velocity tiers vs your verdicts; AFTER judging
     python scripts/browser_feeds.py junk x         # junk flags vs your verdicts; AFTER judging
     python scripts/browser_feeds.py categories x   # the team's 17 categories vs your verdicts
+    python scripts/browser_feeds.py select x       # SELECTED / SKIPPED vs your verdicts;
+        # shows only sessions whose random sample is fully judged
     python scripts/browser_feeds.py trust x [--min-evaluated <n>]
         # account trust: follow / unfollow suggestions from verdicts and Jev (a person acts)
     python scripts/browser_feeds.py acted  x --bookmarked <n> --not-interested <n> --note "<what>"
@@ -48,6 +50,7 @@ sys.path.insert(0, str(ROOT))
 from collect.browser_feeds import config as feeds_config  # noqa: E402
 from collect.browser_feeds import (  # noqa: E402
     guard,
+    importance,
     jev,
     judge_page,
     junk,
@@ -238,6 +241,24 @@ def cmd_jev_scores(root: Path, key: str) -> None:
     print(f"{key}:", *jev.score_lines(groups), sep="\n")
 
 
+def cmd_select(cfg, root: Path, key: str) -> None:
+    """SELECTED / SKIPPED against the verdicts, only for sessions whose sample a
+    person has finished judging: a status seen before judging would anchor it."""
+    _platform(cfg, key)
+    drawn = {s["session_id"]: {d["post_id"] for d in s["drawn"]} for s in sample.samples(root, key)}
+    judged = verdicts.load(root, key)
+    recs = review.records(root, key)
+    rows = importance.score_all(key, recs, judged, cfg.importance)
+    done = {
+        r["session_id"]
+        for r in recs
+        if importance.sample_done(drawn.get(r["session_id"], set()), judged)
+    }
+    held = sorted({r["session_id"] for r in recs} - done)
+    shown = [r for r in rows if r["session_id"] in done]
+    print(f"{key}:", *importance.report_lines(shown, held, cfg.importance), sep="\n")
+
+
 def cmd_categories(root: Path, key: str) -> None:
     """The team's 17 categories, as Jev read them, against the verdicts."""
     drawn = {s["session_id"]: {d["post_id"] for d in s["drawn"]} for s in sample.samples(root, key)}
@@ -383,6 +404,8 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("platform")
     sp = sub.add_parser("categories")
     sp.add_argument("platform")
+    sp = sub.add_parser("select")
+    sp.add_argument("platform")
     sp = sub.add_parser("trust")
     sp.add_argument("platform")
     sp.add_argument("--min-evaluated", type=int, help="look below the contract's bar")
@@ -430,6 +453,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "junk":
             _platform(cfg, args.platform)
             cmd_junk(root, args.platform)
+        elif args.cmd == "select":
+            cmd_select(cfg, root, args.platform)
         elif args.cmd == "categories":
             _platform(cfg, args.platform)
             cmd_categories(root, args.platform)

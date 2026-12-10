@@ -25,6 +25,7 @@ import yaml
 from collect.browser_feeds import config as feeds_config
 from collect.browser_feeds import (
     guard,
+    importance,
     jev,
     judge_page,
     junk,
@@ -2018,3 +2019,103 @@ def test_reparse_keeps_the_category_answers(tmp_path, rules_cfg):
     reparse(_cfg(), tmp_path, path)
     after = json.loads(path.read_text(encoding="utf-8"))["posts"][0]
     assert after["jev_category"]["category"] == "biopharma_health"
+
+
+# ── SELECTED / SKIPPED (importance.py, the team's multi-signal composite) ─
+
+
+def _imp(**over):
+    return dataclasses.replace(_cfg().importance, **over)
+
+
+def test_a_missing_signal_is_left_out_never_counted_as_zero():
+    cfg = _imp()
+    sig = {"jev_useful": 6.0, "account": None, "category": None, "substance": 0.0, "virality": None}
+    d = importance.decide(sig, cfg)
+    # (0.40 x 6 + 0.15 x 0) / (0.40 + 0.15) = 4.36; as zeros it would be 2.4
+    assert d["composite"] == 4.36 and d["status"] == "SKIPPED"
+    assert d["missing"] == ["account", "category", "virality"]
+    sig_all = {**sig, "account": 10.0}
+    assert importance.decide(sig_all, cfg)["status"] == "SELECTED"  # account >= 7 overrides
+
+
+def test_no_jev_answer_is_unscored_not_skipped():
+    d = importance.decide(
+        {
+            "jev_useful": None,
+            "account": 10.0,
+            "category": 10.0,
+            "substance": 10.0,
+            "virality": 10.0,
+        },
+        _imp(),
+    )
+    assert d["status"] == "UNSCORED" and d["reason"] == "no Jev answer"
+
+
+def test_only_the_listed_signals_override_and_the_composite_selects_at_the_bar():
+    cfg = _imp()
+    low_jev = {"jev_useful": 2.0, "account": None, "category": None, "substance": 0.0}
+    assert importance.decide({**low_jev, "virality": 10.0}, cfg)["status"] == "SKIPPED"
+    exactly = {"jev_useful": 5.0, "account": 5.0, "category": 5.0, "substance": 5.0}
+    d = importance.decide({**exactly, "virality": 5.0}, cfg)
+    assert d["composite"] == 5.0 and d["status"] == "SELECTED"
+    assert d["reason"].startswith("composite 5")
+    assert importance.decide({**low_jev, "jev_useful": 7.0, "virality": None}, cfg)["reason"] == (
+        "jev_useful >= 7"
+    )
+
+
+def _imp_post(pid, author, *, useful=0.6, cat="biopharma_health", short=False):
+    return {
+        "post_id": pid,
+        "author": author,
+        "text": "words",
+        "promoted": False,
+        "relevance": {"tier": "3"},
+        "jev": {"status": "ok", "useful": useful},
+        "jev_category": {"status": "ok", "category": cat},
+        "junk": {"flags": ["short"] if short else []},
+        "virality": {"tier": "normal"},
+    }
+
+
+def test_the_record_signals_use_only_earlier_sessions():
+    first = {
+        "session_id": "x-1",
+        "started_at": "2026-12-09T10:00:00+05:30",
+        "posts": [_imp_post("1", "alpha"), _imp_post("2", "alpha")],
+    }
+    second = {
+        "session_id": "x-2",
+        "started_at": "2026-12-10T10:00:00+05:30",
+        "posts": [_imp_post("3", "alpha"), _imp_post("4", "alpha")],
+    }
+    judged = {k: {"verdict": "useful"} for k in ("1", "2", "3", "4")}
+    rows = importance.score_all("x", [second, first], judged, _imp())
+    by = {r["post_id"]: r for r in rows}
+    # Session 1 had no earlier verdicts: no account or category record, whatever came later.
+    assert {"account", "category"} <= set(by["1"]["missing"])
+    # Session 2 sees session 1's two useful verdicts, and never its own.
+    assert by["3"]["signals"]["account"] == 10.0 and by["3"]["signals"]["category"] == 10.0
+    assert by["3"]["status"] == "SELECTED"
+
+
+def test_a_session_is_shown_only_once_its_sample_is_judged():
+    judged = {"1": {"verdict": "useful"}, "2": {"verdict": "not_useful"}}
+    assert importance.sample_done({"1", "2"}, judged)
+    assert not importance.sample_done({"1", "2", "3"}, judged)
+    assert not importance.sample_done(set(), judged)  # no sample drawn: nothing to release
+
+
+def test_the_importance_config_refuses_bad_weights_and_unknown_overrides():
+    raw = _raw()
+    raw["importance"]["weights"]["jev_useful"] = 0.5  # now sums to 1.1
+    raw["importance"]["override_signals"].append("sentiment")
+    del raw["importance"]["virality_points"]["normal"]
+    with pytest.raises(feeds_config.ConfigError) as e:
+        feeds_config.parse(raw)
+    text = str(e.value)
+    assert "importance.weights: must sum to 1" in text
+    assert "importance.override_signals" in text
+    assert "importance.virality_points" in text

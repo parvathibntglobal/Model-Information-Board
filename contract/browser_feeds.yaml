@@ -230,6 +230,41 @@ trust:
   # fixed before any run on 2026-12-10). Theirs is their model's select/skip.
   jev_useful_at: 0.5
 
+importance:
+  # SELECTED / SKIPPED, the team's multi-signal composite (ytvideocollection,
+  # src/agents/multi_signal_selection_agent.py and
+  # prompts/multi_signal_selection_prompt.txt, read 2026-12-10), computed by
+  # code from our own signals (collect/browser_feeds/importance.py). Their rule,
+  # unchanged: SELECT when any override signal reaches override_at, or the
+  # weighted composite (0-10) reaches select_at; otherwise SKIP. A missing
+  # signal is left out and the rest re-weighted (theirs counts it as 0); a post
+  # with no Jev answer is UNSCORED. SHADOW: decides nothing, never on the review
+  # page; `browser_feeds.py select <p>` shows it once a session's sample is judged.
+  #
+  # Their weights are for signals we do not have. Ours were set on 2026-12-10
+  # AFTER reading the four kept sessions against the verdicts (in sample):
+  # Jev's useful score separated best (AUC 77-90%); an account's record on
+  # its other posts was strong where it existed (X: 13 useful of 14 above 0.70,
+  # 1 of 7 below 0.30); the category carried some signal (X enterprise 7 of 8,
+  # synthetic media 3 of 10); short posts were useful half as often (X 5 of 14
+  # against 42 of 60); velocity did not separate (X breakout 19 of 30, trending
+  # 21 of 27), so it carries the least.
+  weights:
+    jev_useful: 0.40
+    account: 0.20
+    category: 0.15
+    substance: 0.15
+    virality: 0.10
+  select_at: 5.0 # theirs: composite >= 5.0 of 10
+  override_at: 7 # theirs: any single signal >= 7
+  # Theirs lets ANY signal override; velocity did not separate here, and the
+  # substance and category signals are coarse, so only these two may.
+  override_signals: [jev_useful, account]
+  # An account's or a category's earlier verdicts count once there are this many.
+  record_min: 2
+  # Velocity tier to 0-10 (their virality signal is 0-10 too).
+  virality_points: { breakout: 10, viral: 8, top_performer: 7, trending: 5, normal: 2 }
+
 robots:
   # robots.txt is ALWAYS asked, once per session, and its answer for the feed
   # URL is stored in the session record. This key says only what happens on a

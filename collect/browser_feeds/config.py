@@ -142,6 +142,24 @@ class Trust:
     jev_useful_at: float
 
 
+@dataclass(frozen=True)
+class Importance:
+    """The team's multi-signal composite, from our signals (`importance:`, importance.py)."""
+
+    weights: dict  # signal -> weight
+    select_at: float
+    override_at: float
+    override_signals: tuple[str, ...]
+    record_min: int
+    virality_points: dict  # velocity tier -> 0-10
+
+
+#: importance.SIGNALS, here so the config can check the names without importing it.
+IMPORTANCE_SIGNALS = ("jev_useful", "account", "category", "substance", "virality")
+#: virality.TIERS, likewise.
+VIRALITY_TIERS = ("breakout", "viral", "top_performer", "trending", "normal")
+
+
 #: The counts each platform's parser gives (parse.Post.engagement).
 ENGAGEMENT_COUNTS = {
     "x": ("replies", "reposts", "likes", "bookmarks", "views"),
@@ -186,6 +204,7 @@ class Config:
     virality: Virality
     junk: Junk
     trust: Trust
+    importance: Importance
     platforms: dict[str, Platform]
 
 
@@ -321,6 +340,7 @@ def parse(raw: Any) -> Config:
     virality = _virality(need(raw, "virality", dict, ""), problems, need)
     junk = _junk(need(raw, "junk", dict, ""), problems, need)
     trust = _trust(need(raw, "trust", dict, ""), problems, need)
+    importance = _importance(need(raw, "importance", dict, ""), problems, need)
     for key in need(raw, "platforms", dict, "") or {}:
         if virality is not None and key in ENGAGEMENT_COUNTS and key not in virality.weights:
             problems.append(
@@ -461,7 +481,53 @@ def parse(raw: Any) -> Config:
         virality=virality,
         junk=junk,
         trust=trust,
+        importance=importance,
         platforms=platforms,
+    )
+
+
+def _number(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _importance(m: dict | None, problems: list[str], need) -> Importance | None:
+    if m is None:
+        return None
+    w = "importance."
+    weights = need(m, "weights", dict, w)
+    select_at = need(m, "select_at", (int, float), w)
+    override_at = need(m, "override_at", (int, float), w)
+    overrides = need(m, "override_signals", list, w)
+    record_min = need(m, "record_min", int, w)
+    points = need(m, "virality_points", dict, w)
+    if weights is not None:
+        if set(weights) != set(IMPORTANCE_SIGNALS):
+            problems.append(f"{w}weights: must weigh exactly {list(IMPORTANCE_SIGNALS)}")
+        if not all(_number(x) and x > 0 for x in weights.values()):
+            problems.append(f"{w}weights: every weight must be a number above 0")
+        elif abs(sum(weights.values()) - 1) > 1e-9:
+            problems.append(f"{w}weights: must sum to 1, got {sum(weights.values()):g}")
+    for k, v in (("select_at", select_at), ("override_at", override_at)):
+        if v is not None and not 0 < v <= 10:
+            problems.append(f"{w}{k}: must be above 0 and at most 10, got {v!r}")
+    if overrides is not None and not set(overrides) <= set(IMPORTANCE_SIGNALS):
+        problems.append(f"{w}override_signals: each must be one of {list(IMPORTANCE_SIGNALS)}")
+    if record_min is not None and record_min < 1:
+        problems.append(f"{w}record_min: must be at least 1, got {record_min}")
+    if points is not None and (
+        set(points) != set(VIRALITY_TIERS)
+        or not all(_number(x) and 0 <= x <= 10 for x in points.values())
+    ):
+        problems.append(f"{w}virality_points: must give each of {list(VIRALITY_TIERS)} 0-10")
+    if None in (weights, select_at, override_at, overrides, record_min, points):
+        return None
+    return Importance(
+        weights={k: float(x) for k, x in weights.items()},
+        select_at=float(select_at),
+        override_at=float(override_at),
+        override_signals=tuple(overrides),
+        record_min=record_min,
+        virality_points={k: float(x) for k, x in points.items()},
     )
 
 
