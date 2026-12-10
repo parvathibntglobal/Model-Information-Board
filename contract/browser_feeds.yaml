@@ -128,6 +128,59 @@ virality:
     # set no tiers, so the X bars above are applied to it untested.
     reddit: { score: 1, comments: 2 }
 
+junk:
+  # The team's skip rules (ytvideocollection, read 2026-12-10) as FLAGS
+  # (collect/browser_feeds/junk.py). SHADOW: on each post, off the review page,
+  # deciding nothing; scored against the verdicts with `browser_feeds.py junk <p>`.
+  # A flag becomes a drop only after that count says it is right (rule 8).
+  # The Industry AI lane's own filters (too short under 40 characters, spam,
+  # promo, hiring, sign-up ad) still tier a post `filtered`, unchanged.
+  #
+  # Their MIN_WORD_COUNT (src/x/reddit/tweet_generator.py). A post cut at
+  # "Show more" and not expanded is never `short`: its words are a lower bound.
+  min_words: 15
+  # Their SKIP_PATTERNS, unchanged, searched in a Reddit post's title and body
+  # separately (as theirs are); on X, in the text. Case ignored. NOTE: `job`,
+  # `position` and `career` at the start would flag a job SEEKER too, which the
+  # Industry AI lane chose to keep (contract/industry_ai.yaml, hiring_patterns).
+  patterns:
+    removed: '^\[(removed|deleted)\]$'
+    hiring_start: '^(hiring|job|position|career)'
+  # Their negative keywords live in their database, which this branch does not
+  # read, so these are OURS (2026-12-10), written from the kinds of post a
+  # person ruled out on this feed (selling or money-making, hiring or job
+  # seeking, giveaways and referrals, engagement bait), BEFORE reading any
+  # judged post's words for them. Whole words, case ignored; theirs match a
+  # substring, which finds "free" in "freeze".
+  negative_terms:
+    - passive income
+    - make money
+    - making money
+    - side hustle
+    - financial freedom
+    - income stream
+    - dm me
+    - link in bio
+    - comment below
+    - drop a comment
+    - follow me
+    - like and retweet
+    - retweet
+    - giveaway
+    - airdrop
+    - referral
+    - affiliate
+    - promo code
+    - discount
+    - limited time
+    - free trial
+    - presale
+    - memecoin
+    - 100x
+    - hiring
+    - open to work
+    - looking for a job
+
 robots:
   # robots.txt is ALWAYS asked, once per session, and its answer for the feed
   # URL is stored in the session record. This key says only what happens on a

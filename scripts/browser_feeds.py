@@ -21,6 +21,7 @@
         # ask Jev (shadow) about an earlier session's posts (a new session asks its own)
     python scripts/browser_feeds.py jev-scores x   # Jev against your verdicts; AFTER judging
     python scripts/browser_feeds.py virality x     # velocity tiers vs your verdicts; AFTER judging
+    python scripts/browser_feeds.py junk x         # junk flags vs your verdicts; AFTER judging
     python scripts/browser_feeds.py acted  x --bookmarked <n> --not-interested <n> --note "<what>"
         # record what a person did after the review; a count not given is not recorded
     python scripts/browser_feeds.py seed-move x "day 2" --draft <draft.txt>
@@ -46,6 +47,7 @@ from collect.browser_feeds import (  # noqa: E402
     guard,
     jev,
     judge_page,
+    junk,
     model_names,
     pictures,
     relevance,
@@ -237,6 +239,21 @@ def cmd_virality(root: Path, key: str) -> None:
     print(f"{key}:", *virality.score_lines(groups), sep="\n")
 
 
+def cmd_junk(root: Path, key: str) -> None:
+    """Junk flags against the verdicts; run it AFTER judging, never before."""
+    drawn = {s["session_id"]: {d["post_id"] for d in s["drawn"]} for s in sample.samples(root, key)}
+    recs = review.records(root, key)
+    judged = verdicts.load(root, key)
+    for rec in recs:
+        print(f"{rec['session_id']}:", *junk.report_lines(rec.get("junk")))
+    print(f"{key}:", *junk.score_lines(junk.scores(recs, judged, drawn)), sep="\n")
+    hits = junk.term_hits(recs, judged)
+    if hits:
+        print("  negative terms on judged posts (all judged):")
+        for t, rows in sorted(hits.items(), key=lambda kv: -len(kv[1])):
+            print(f"    {t:<20} {sum(rows)} useful of {len(rows)}")
+
+
 def cmd_trend(root: Path, key: str) -> None:
     print(f"{key}: tier mix by session (D)", *trend.report_lines(trend.rows(root, key)), sep="\n")
 
@@ -332,6 +349,8 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("platform")
     sp = sub.add_parser("virality")
     sp.add_argument("platform")
+    sp = sub.add_parser("junk")
+    sp.add_argument("platform")
     sp = sub.add_parser("maker")
     sp.add_argument("platform")
     sp.add_argument("handle", help="the account a person ruled a tool's or company's own")
@@ -373,6 +392,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "virality":
             _platform(cfg, args.platform)
             cmd_virality(root, args.platform)
+        elif args.cmd == "junk":
+            _platform(cfg, args.platform)
+            cmd_junk(root, args.platform)
         elif args.cmd == "model-names":
             cmd_model_names(cfg)
         elif args.cmd == "trend":

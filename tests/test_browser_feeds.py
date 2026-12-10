@@ -26,6 +26,7 @@ from collect.browser_feeds import (
     guard,
     jev,
     judge_page,
+    junk,
     model_names,
     pictures,
     relevance,
@@ -1666,3 +1667,114 @@ def test_virality_scores_split_by_tier_and_by_sample():
     text = "\n".join(virality.score_lines(groups))
     assert "viral          1 useful of 2" in text
     assert "unmeasured     1 useful of 1" in text
+
+
+# ── junk flags (junk.py, the team's skip rules) ──────────────────────────
+
+_LONG = " ".join(["word"] * 20)
+
+
+def _jp(pid, text, *, platform="x", **extra):
+    return {"platform": platform, "post_id": pid, "text": text, "promoted": False, **extra}
+
+
+def _flags(post):
+    junk.flag_all([post], _cfg().junk)
+    return post["junk"]["flags"]
+
+
+def test_short_is_the_teams_fifteen_words_unless_the_feed_cut_the_post():
+    assert _flags(_jp("1", "only fourteen words " + " ".join(["w"] * 11))) == ["short"]
+    assert _flags(_jp("2", " ".join(["w"] * 15))) == []
+    assert _flags(_jp("3", "cut short", truncated=True, expanded=False)) == []
+    assert _flags(_jp("4", "cut and opened", truncated=True, expanded=True)) == ["short"]
+
+
+def test_their_skip_patterns_read_a_reddit_title_and_body_apart():
+    assert _flags(_jp("1", f"[removed]\n{_LONG}", platform="reddit")) == ["removed"]
+    assert _flags(_jp("2", f"Position open for ML\n{_LONG}", platform="reddit")) == [
+        "hiring_start"
+    ]
+    assert _flags(_jp("3", f"A title\nCareer change into ML {_LONG}", platform="reddit")) == [
+        "hiring_start"
+    ]
+    # Not at the start of either part: no flag.
+    assert _flags(_jp("4", f"My new job uses AI\n{_LONG}", platform="reddit")) == []
+
+
+def test_negative_terms_match_whole_words_never_inside_one():
+    post = _jp("1", f"Join the giveaway and DM   me {_LONG}")
+    assert _flags(post) == ["negative"]
+    assert post["junk"]["negative_hits"] == ["dm me", "giveaway"]
+    # A substring rule finds "retweet" in "retweeted" and "discount" in "discounted".
+    assert _flags(_jp("2", f"She retweeted a discounted paper {_LONG}")) == []
+
+
+def test_a_post_with_no_text_is_not_flagged_and_ads_are_not_counted():
+    posts = [
+        _jp("1", None),
+        {**_jp("2", "short ad"), "promoted": True},
+        _jp("3", "short one"),
+    ]
+    summary = junk.flag_all(posts, _cfg().junk)
+    assert posts[0]["junk"] == {"flags": None, "missing": "text"}
+    assert posts[1]["junk"]["flags"] == ["short"]
+    assert summary["organic"] == 1 and summary["flagged"] == 1
+    assert summary["flags"] == {"short": 1}
+
+
+def test_the_junk_config_refuses_a_bad_regex_a_taken_name_and_a_twice_listed_term():
+    raw = _raw()
+    raw["junk"]["patterns"]["bad"] = "(unclosed"
+    raw["junk"]["patterns"]["short"] = "x"
+    raw["junk"]["negative_terms"].append("Giveaway")
+    with pytest.raises(feeds_config.ConfigError) as e:
+        feeds_config.parse(raw)
+    text = str(e.value)
+    assert "junk.patterns.bad: not a regex" in text
+    assert "junk.patterns.short" in text
+    assert "listed twice: ['giveaway']" in text
+
+
+def test_the_review_page_never_shows_junk_flags(tmp_path, rules_cfg):
+    cfg = _review_cfg(tmp_path)
+    rec = _session_rec(tmp_path, rules_cfg, _SEEN, [_xp("a", "1", _T1), _xp("b", "2", _T0)])
+    rec["posts"][0]["junk"] = {"flags": ["hiring_start"], "negative_hits": ["side hustle"]}
+    page = review.render(review.build(cfg, cfg.platforms["x"], tmp_path, rec))
+    assert "hiring_start" not in page and "side hustle" not in page.lower()
+
+
+def test_reparse_flags_junk(tmp_path, rules_cfg):
+    path = _record(tmp_path, rules_cfg, _SEEN, [_T1, _T0])
+    reparse(_cfg(), tmp_path, path)
+    rec = json.loads(path.read_text(encoding="utf-8"))
+    assert rec["junk"]["method"] == junk.METHOD
+    assert all("junk" in p for p in rec["posts"])
+
+
+def test_junk_scores_count_each_flag_and_the_unflagged():
+    recs = [
+        {
+            "session_id": "s",
+            "posts": [
+                {
+                    "post_id": "1",
+                    "junk": {"flags": ["short", "negative"], "negative_hits": ["dm me"]},
+                },
+                {"post_id": "2", "junk": {"flags": []}},
+                {"post_id": "3", "junk": {"flags": None, "missing": "text"}},
+            ],
+        }
+    ]
+    judged = {k: {"verdict": v} for k, v in (("1", "not_useful"), ("2", "useful"), ("3", "useful"))}
+    groups = junk.scores(recs, judged, {"s": {"2"}})
+    assert groups == {
+        "all judged": {
+            "short": [False],
+            "negative": [False],
+            "any flag": [False],
+            "no flag": [True],
+        },
+        "random sample only": {"no flag": [True]},
+    }
+    assert junk.term_hits(recs, judged) == {"dm me": [False]}

@@ -6,6 +6,7 @@ error, never a default in code (rule 12).
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -121,6 +122,15 @@ class Virality:
     weights: dict  # platform -> {engagement count -> weight}
 
 
+@dataclass(frozen=True)
+class Junk:
+    """The team's skip rules as shadow flags (`junk:`, junk.py)."""
+
+    min_words: int
+    patterns: dict  # flag name -> regex, searched in the title and the body
+    negative_terms: tuple[str, ...]
+
+
 #: The counts each platform's parser gives (parse.Post.engagement).
 ENGAGEMENT_COUNTS = {
     "x": ("replies", "reposts", "likes", "bookmarks", "views"),
@@ -163,6 +173,7 @@ class Config:
     review: Review
     jev: Jev
     virality: Virality
+    junk: Junk
     platforms: dict[str, Platform]
 
 
@@ -296,6 +307,7 @@ def parse(raw: Any) -> Config:
         problems.append("pictures.tesseract_path: must not be empty")
     jev = _jev(need(raw, "jev", dict, ""), problems, need)
     virality = _virality(need(raw, "virality", dict, ""), problems, need)
+    junk = _junk(need(raw, "junk", dict, ""), problems, need)
     for key in need(raw, "platforms", dict, "") or {}:
         if virality is not None and key in ENGAGEMENT_COUNTS and key not in virality.weights:
             problems.append(
@@ -434,7 +446,45 @@ def parse(raw: Any) -> Config:
         review=review,
         jev=jev,
         virality=virality,
+        junk=junk,
         platforms=platforms,
+    )
+
+
+#: Flag names junk.py sets itself; a pattern may not take one.
+JUNK_OWN_FLAGS = ("short", "negative")
+
+
+def _junk(j: dict | None, problems: list[str], need) -> Junk | None:
+    if j is None:
+        return None
+    w = "junk."
+    n = need(j, "min_words", int, w)
+    pats = need(j, "patterns", dict, w)
+    terms = need(j, "negative_terms", list, w)
+    if n is not None and n < 1:
+        problems.append(f"{w}min_words: must be at least 1, got {n}")
+    for name, rx in (pats or {}).items():
+        if name in JUNK_OWN_FLAGS or not re.fullmatch(r"[a-z_]+", str(name)):
+            problems.append(f"{w}patterns.{name}: a lower_case name, not {list(JUNK_OWN_FLAGS)}")
+        try:
+            re.compile(rx)
+        except (re.error, TypeError) as e:
+            problems.append(f"{w}patterns.{name}: not a regex ({e})")
+    if terms is not None:
+        bad = [t for t in terms if not isinstance(t, str) or not t.strip()]
+        if bad:
+            problems.append(f"{w}negative_terms: every term must be non-empty words")
+        folded = [t.strip().lower() for t in terms if isinstance(t, str)]
+        dupes = sorted({t for t in folded if folded.count(t) > 1})
+        if dupes:
+            problems.append(f"{w}negative_terms: listed twice: {dupes}")
+    if None in (n, pats, terms):
+        return None
+    return Junk(
+        min_words=n,
+        patterns=dict(pats),
+        negative_terms=tuple(t.strip() for t in terms if isinstance(t, str)),
     )
 
 

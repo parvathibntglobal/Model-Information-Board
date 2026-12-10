@@ -20,7 +20,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from collect.browser_feeds import pictures, relevance, virality
+from collect.browser_feeds import junk, pictures, relevance, virality
 from collect.browser_feeds.config import Config
 from collect.browser_feeds.parse import PARSER_VERSION, Feed
 from collect.browser_feeds.state import (
@@ -109,6 +109,7 @@ def reparse(cfg: Config, root: Path, record_path: Path) -> dict[str, Any]:
         rec["platform"],
         datetime.fromisoformat(rec["started_at"]),
     )
+    rec["junk"] = junk.flag_all(feed.posts, cfg.junk)
     rec["relabelled_at"] = datetime.now().astimezone().isoformat()
     write_session_record(root, rec)
     return {
