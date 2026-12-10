@@ -806,8 +806,11 @@ platforms:
     # the first candidate for a signed-out stop phrase.
     enabled: true
     capture_only: true
-    account_label: ""
-    seed_list: ""
+    # The daily.dev trial account, signed in with the GitHub trial account
+    # (2026-12-10 16:10, anooj).
+    account_label: "@mibsocialtestingui"
+    # The topics it follows (51, a wide range picked by hand on 2026-12-10).
+    seed_list: "C:/Users/anooj/.mib-feeds/seed-dailydev.txt"
     maker_list: ""
     feed_url: https://app.daily.dev/
     feeds:
