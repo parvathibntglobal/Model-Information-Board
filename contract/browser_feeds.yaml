@@ -684,9 +684,13 @@ platforms:
     # People it follows, followed by hand; first written from GitHub's API.
     seed_list: "C:/Users/anooj/.mib-feeds/seed-github.txt"
     maker_list: ""
-    feed_url: https://github.com/
+    # Not / : the first capture (github-20261210T154049, signed in) found that /
+    # is now the "Home" dashboard - for a new account a Copilot box, a
+    # getting-started checklist and a video playlist, no feed - and that the
+    # feed is its own tab, "Feed", at /feed (robots.txt allows it, 2026-12-10).
+    feed_url: https://github.com/feed
     feeds:
-      home: {}
+      feed: {}
     login_url: https://github.com/login
     robots_url: https://github.com/robots.txt
     sessions_per_day: 2

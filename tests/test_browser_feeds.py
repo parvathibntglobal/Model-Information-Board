@@ -287,9 +287,12 @@ def test_the_new_platforms_capture_only_and_wait_for_a_named_account():
     # account named, the guard refuses every capture too (rule 7).
     cfg = feeds_config.load()
     for key in ("medium", "github", "quora"):
-        plat = cfg.platforms[key]
-        assert plat.capture_only is True and list(plat.feeds) == ["home"]
+        assert cfg.platforms[key].capture_only is True
+    assert list(cfg.platforms["medium"].feeds) == ["home"]
+    assert list(cfg.platforms["quora"].feeds) == ["home"]
     gh = cfg.platforms["github"]
+    # GitHub's / is a dashboard with no feed; the feed is its own page.
+    assert list(gh.feeds) == ["feed"] and gh.feed_url == "https://github.com/feed"
     # Signed out, github.com/ stays at / and shows the landing page.
     assert guard.challenge_reason(gh, "https://github.com/", "... Sign up for GitHub ...")
     assert not guard.challenge_reason(gh, "https://github.com/", "a release of a model runtime")
