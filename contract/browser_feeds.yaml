@@ -18,6 +18,9 @@
 # below decides every one of them as it decides a run by hand: the third slot
 # exists only to catch up, since sessions_per_day caps each platform at 2.
 # Lifting a pause stays a person's step; nothing scheduled resumes anything.
+# Medium, GitHub and Quora (added the same day) are \MIB\browser-feeds-medium /
+# github / quora at 08:05/08:25/08:45, 14:05/14:25/14:45 and 20:05/20:25/20:45,
+# and are refused until their trial accounts are named below.
 #
 # WHAT IT DOES NOT DO, and there is no key to turn any of it on: hide the
 # automation flag, move the mouse at random, like / follow / watch to look
@@ -601,6 +604,151 @@ platforms:
       # Substack's sign-in page. A capture also stops when the page is no longer
       # at the feed's own address (signed out, /home goes to the landing page).
       url_contains: ["/sign-in", "/account/login"]
+      text_contains:
+        - "verify you are human"
+        - "unusual activity"
+        - "too many requests"
+        - "your account has been suspended"
+        - "your account has been disabled"
+
+  # ── Medium, GitHub, Quora: added 2026-12-10 (anooj: "we need more,
+  # algorithm-centric platforms where we can do browser control"). Chosen from
+  # a list whose robots.txt was read that day with the board's User-Agent:
+  # TikTok gave no answer from this machine (banned in India), Facebook and
+  # Pinterest answer `*` with Disallow: /, Tumblr disallows its dashboard,
+  # Threads disallows / and needs an Instagram account (not chosen).
+  #
+  # All three are CAPTURE ONLY, as Substack is: no parser until one is written
+  # from a captured signed-in page. Each has ONE feed, the platform's own pick,
+  # until a captured page shows what its other tabs are called and where they
+  # live (a guessed tab would let a record name a feed it did not read).
+  # account_label and seed_list stay empty until a person makes the trial
+  # account, so the guard refuses every run until then (rule 7).
+
+  medium:
+    # medium.com robots.txt (2026-12-10) leaves / to every agent: it refuses
+    # /m/, /me/, /r/, /trending, search and edit pages. A plain request for /
+    # with the board's User-Agent was refused 403 the same day, so the
+    # signed-out page has not been seen and is not in `challenge` below.
+    # Feed cards only: an article behind the paywall is never opened.
+    enabled: true
+    capture_only: true
+    account_label: ""
+    seed_list: ""
+    maker_list: ""
+    feed_url: https://medium.com/
+    feeds:
+      home: {}
+    login_url: https://medium.com/m/signin
+    robots_url: https://medium.com/robots.txt
+    sessions_per_day: 2
+    min_gap_minutes: 240
+    quiet_hours: { start: 0, end: 7 }
+    posts_per_session: 40
+    max_scrolls: 10
+    pause_seconds: { min: 4, max: 9 }
+    scroll_pixels: { min: 500, max: 900 }
+    expand:
+      enabled: false
+      tiers: ["1", "2", "3"]
+      max_per_session: 0
+      pause_seconds: { min: 1.5, max: 3.5 }
+    pictures:
+      enabled: false
+      max_per_session: 0
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
+    challenge:
+      url_contains: ["/m/signin", "/m/callback"]
+      text_contains:
+        - "verify you are human"
+        - "unusual activity"
+        - "too many requests"
+        - "your account has been suspended"
+        - "your account has been disabled"
+
+  github:
+    # The signed-in dashboard's feed (recommended repositories, releases,
+    # activity of followed people). github.com robots.txt (2026-12-10) leaves /
+    # to every agent. GitHub has an API, but the dashboard's ranking is not in
+    # it, which is the reason to read the page.
+    enabled: true
+    capture_only: true
+    account_label: ""
+    seed_list: ""
+    maker_list: ""
+    feed_url: https://github.com/
+    feeds:
+      home: {}
+    login_url: https://github.com/login
+    robots_url: https://github.com/robots.txt
+    sessions_per_day: 2
+    min_gap_minutes: 240
+    quiet_hours: { start: 0, end: 7 }
+    posts_per_session: 40
+    max_scrolls: 10
+    pause_seconds: { min: 4, max: 9 }
+    scroll_pixels: { min: 500, max: 900 }
+    expand:
+      enabled: false
+      tiers: ["1", "2", "3"]
+      max_per_session: 0
+      pause_seconds: { min: 1.5, max: 3.5 }
+    pictures:
+      enabled: false
+      max_per_session: 0
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
+    challenge:
+      url_contains: ["github.com/login", "/sessions/verified-device", "/account_verifications"]
+      text_contains:
+        # Signed out, / stays at / and shows the landing page, so the address
+        # cannot tell. This phrase is on that page (4 times, fetched 2026-12-10
+        # with the board's User-Agent) and is a stop: a person signs in again.
+        - "sign up for github"
+        - "verify you are human"
+        - "too many requests"
+        - "your account has been suspended"
+        - "your account has been flagged"
+
+  quora:
+    # The signed-in home feed. www.quora.com robots.txt (2026-12-10) answers
+    # every agent with Disallow: / and Allow: /$ - the home page, which is the
+    # feed, and nothing else; a question page is never opened. A plain request
+    # for / with the board's User-Agent was refused 403 the same day, so the
+    # signed-out page has not been seen and is not in `challenge` below.
+    enabled: true
+    capture_only: true
+    account_label: ""
+    seed_list: ""
+    maker_list: ""
+    feed_url: https://www.quora.com/
+    feeds:
+      home: {}
+    login_url: https://www.quora.com/
+    robots_url: https://www.quora.com/robots.txt
+    sessions_per_day: 2
+    min_gap_minutes: 240
+    quiet_hours: { start: 0, end: 7 }
+    posts_per_session: 40
+    max_scrolls: 10
+    pause_seconds: { min: 4, max: 9 }
+    scroll_pixels: { min: 500, max: 900 }
+    expand:
+      enabled: false
+      tiers: ["1", "2", "3"]
+      max_per_session: 0
+      pause_seconds: { min: 1.5, max: 3.5 }
+    pictures:
+      enabled: false
+      max_per_session: 0
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
+    challenge:
+      url_contains: ["/login", "/challenge"]
       text_contains:
         - "verify you are human"
         - "unusual activity"

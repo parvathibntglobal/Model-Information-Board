@@ -270,8 +270,29 @@ def test_retention_clears_a_capture_too(tmp_path):
 
 def test_the_shipped_contract_loads():
     cfg = feeds_config.load()
-    assert set(cfg.platforms) == {"x", "reddit", "instagram", "substack"}
+    assert set(cfg.platforms) == {
+        "x",
+        "reddit",
+        "instagram",
+        "substack",
+        "medium",
+        "github",
+        "quora",
+    }
     assert cfg.robots_on_disallow in {"record", "stop"}
+
+
+def test_the_new_platforms_capture_only_and_wait_for_a_named_account():
+    # Medium, GitHub and Quora have no parser, so `run` is refused; with no
+    # account named, the guard refuses every capture too (rule 7).
+    cfg = feeds_config.load()
+    for key in ("medium", "github", "quora"):
+        plat = cfg.platforms[key]
+        assert plat.capture_only is True and list(plat.feeds) == ["home"]
+    gh = cfg.platforms["github"]
+    # Signed out, github.com/ stays at / and shows the landing page.
+    assert guard.challenge_reason(gh, "https://github.com/", "... Sign up for GitHub ...")
+    assert not guard.challenge_reason(gh, "https://github.com/", "a release of a model runtime")
 
 
 def test_locale_and_time_zone_are_required_and_not_empty():
