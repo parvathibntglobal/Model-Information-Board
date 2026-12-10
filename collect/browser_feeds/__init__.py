@@ -11,7 +11,10 @@ to CLAUDE.md's "official APIs and public feeds only" - see the header of
     robots.py   asks robots.txt once per session and says what it answered
     session.py  the browser: one lock, one profile per platform, read-only
 
-Started only by `scripts/browser_feeds.py`. Nothing schedules it.
+Started only by `scripts/browser_feeds.py`: by hand, or from 2026-12-11 by
+Windows Task Scheduler on the trial machine through
+`scripts/browser_feeds_scheduled.cmd` (the contract file's header lists the
+slots). A scheduled run passes the same guard as a run by hand.
 
 Every session leaves a record whether or not it collected anything: what the
 guard said, what robots.txt said, each page snapshot's raw-store ref, and the

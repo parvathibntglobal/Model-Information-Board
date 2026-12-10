@@ -119,6 +119,15 @@ def _launch(p, cfg: Config, profile: Path, user_agent: str | None):
         locale=cfg.locale,
         timezone_id=cfg.timezone_id,
         accept_downloads=False,
+        # Scheduled sessions run while the screen may be locked or the window
+        # covered; Chrome then stops drawing and slows timers, and a feed that
+        # loads more posts as they scroll into view stops loading. These keep
+        # it drawing. They change nothing a site sees about who the browser is.
+        args=[
+            "--disable-backgrounding-occluded-windows",
+            "--disable-renderer-backgrounding",
+            "--disable-background-timer-throttling",
+        ],
     )
 
 

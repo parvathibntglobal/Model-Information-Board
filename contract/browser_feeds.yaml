@@ -8,7 +8,16 @@
 # www.instagram.com all answer `User-agent: *` with `Disallow: /` (read
 # 2026-12-09). Each session asks robots.txt again and records the answer
 # beside its posts. Before this leaves the branch it needs its own exception
-# in CLAUDE.md and Parvathi's review; until then it runs by hand only.
+# in CLAUDE.md and Parvathi's review; until then it runs on one machine only.
+#
+# SCHEDULED FROM 2026-12-11 (anooj, 2026-12-10: "start taking results from
+# tomorrow"). Windows Task Scheduler on that machine, tasks \MIB\browser-feeds-
+# x / reddit / substack, each at 07:05/07:25/07:45, 13:05/13:25/13:45 and
+# 19:05/19:25/19:45, waking the machine from sleep and catching up a slot
+# missed while it was off (scripts/browser_feeds_scheduled.cmd). The guard
+# below decides every one of them as it decides a run by hand: the third slot
+# exists only to catch up, since sessions_per_day caps each platform at 2.
+# Lifting a pause stays a person's step; nothing scheduled resumes anything.
 #
 # WHAT IT DOES NOT DO, and there is no key to turn any of it on: hide the
 # automation flag, move the mouse at random, like / follow / watch to look
