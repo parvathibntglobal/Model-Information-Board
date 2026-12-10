@@ -20,6 +20,7 @@
     python scripts/browser_feeds.py jev x [--session <session.json>]
         # ask Jev (shadow) about an earlier session's posts (a new session asks its own)
     python scripts/browser_feeds.py jev-scores x   # Jev against your verdicts; AFTER judging
+    python scripts/browser_feeds.py virality x     # velocity tiers vs your verdicts; AFTER judging
     python scripts/browser_feeds.py acted  x --bookmarked <n> --not-interested <n> --note "<what>"
         # record what a person did after the review; a count not given is not recorded
     python scripts/browser_feeds.py seed-move x "day 2" --draft <draft.txt>
@@ -53,6 +54,7 @@ from collect.browser_feeds import (  # noqa: E402
     session,
     trend,
     verdicts,
+    virality,
 )
 from collect.browser_feeds.relevance import RelevanceError  # noqa: E402
 from collect.browser_feeds.reparse import reparse  # noqa: E402
@@ -225,6 +227,16 @@ def cmd_jev_scores(root: Path, key: str) -> None:
     print(f"{key}:", *jev.score_lines(groups), sep="\n")
 
 
+def cmd_virality(root: Path, key: str) -> None:
+    """Velocity tiers against the verdicts; run it AFTER judging, never before."""
+    drawn = {s["session_id"]: {d["post_id"] for d in s["drawn"]} for s in sample.samples(root, key)}
+    recs = review.records(root, key)
+    for rec in recs:
+        print(f"{rec['session_id']}:", *virality.report_lines(rec.get("virality")))
+    groups = virality.scores(recs, verdicts.load(root, key), drawn)
+    print(f"{key}:", *virality.score_lines(groups), sep="\n")
+
+
 def cmd_trend(root: Path, key: str) -> None:
     print(f"{key}: tier mix by session (D)", *trend.report_lines(trend.rows(root, key)), sep="\n")
 
@@ -318,6 +330,8 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--session", type=Path, help="a session .json; the latest when left out")
     sp = sub.add_parser("jev-scores")
     sp.add_argument("platform")
+    sp = sub.add_parser("virality")
+    sp.add_argument("platform")
     sp = sub.add_parser("maker")
     sp.add_argument("platform")
     sp.add_argument("handle", help="the account a person ruled a tool's or company's own")
@@ -356,6 +370,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "jev-scores":
             _platform(cfg, args.platform)
             cmd_jev_scores(root, args.platform)
+        elif args.cmd == "virality":
+            _platform(cfg, args.platform)
+            cmd_virality(root, args.platform)
         elif args.cmd == "model-names":
             cmd_model_names(cfg)
         elif args.cmd == "trend":

@@ -105,6 +105,29 @@ jev:
         selling: "Sells something, promotes a service or a money-making scheme, or recruits."
         not_ai: "Not about AI."
 
+virality:
+  # Velocity tiers, adopted from the team's X pipeline (ytvideocollection,
+  # src/x/twitter/scheduler.py, read 2026-12-10; anooj: adopt their useful
+  # mechanisms on this local branch). collect/browser_feeds/virality.py:
+  #   velocity = sum(weight x count) / hours since posted (at least min_age_hours)
+  #   breakout >= breakout; viral >= viral; top_performer >= the session's own
+  #   top_performer_percentile of organic velocities (never below trending);
+  #   trending >= trending; else normal.
+  # SHADOW: it decides nothing and the review page does not show it, so
+  # verdicts stay blind. Scored against them: `browser_feeds.py virality <p>`.
+  # Their numbers, unchanged. Their X formula also weighs quotes 3 and their
+  # Reddit score weighs awards 5; neither count is on the feed, so neither is here.
+  min_age_hours: 0.5
+  breakout: 100
+  viral: 50
+  trending: 5
+  top_performer_percentile: 90
+  weights:
+    x: { likes: 1.5, reposts: 2, replies: 2.5 }
+    # Their Reddit engagement score (upvotes + 2 x comments); they sort by it and
+    # set no tiers, so the X bars above are applied to it untested.
+    reddit: { score: 1, comments: 2 }
+
 robots:
   # robots.txt is ALWAYS asked, once per session, and its answer for the feed
   # URL is stored in the session record. This key says only what happens on a

@@ -32,6 +32,7 @@ from collect.browser_feeds import (
     review,
     trend,
     verdicts,
+    virality,
 )
 from collect.browser_feeds import sample as sample_mod
 from collect.browser_feeds.parse import PARSER_VERSION, Feed, parse_reddit, parse_x
@@ -1529,3 +1530,139 @@ def test_reddit_engagement_reads_score_and_comments_and_keeps_a_missing_one_miss
     assert p.engagement == {"score": 27, "comments": 18}
     (q,) = parse_reddit('<shreddit-post id="t3_f" permalink="/r/a/comments/f/"></shreddit-post>')
     assert q.engagement == {"score": None, "comments": None}
+
+
+# ── velocity tiers (virality.py, the team's X rule) ──────────────────────
+
+_SEEN = datetime(2026, 12, 10, 12, tzinfo=TZ)
+
+
+def _vp(pid, *, hours=1.0, promoted=False, platform="reddit", **eng):
+    created = (_SEEN - timedelta(hours=hours)).isoformat() if hours is not None else None
+    return {
+        "platform": platform,
+        "post_id": pid,
+        "promoted": promoted,
+        "created_at": created,
+        "engagement": eng or None,
+    }
+
+
+def test_velocity_is_the_teams_x_formula_without_quotes():
+    cfg = _cfg().virality
+    (p,) = posts = [_vp("1", hours=2, platform="x", likes=100, reposts=10, replies=4)]
+    virality.label_all(posts, cfg, "x", _SEEN)
+    # 1.5 x 100 + 2 x 10 + 2.5 x 4 = 180, over 2 hours
+    assert p["virality"] == {
+        "weighted": 180.0,
+        "age_hours": 2.0,
+        "velocity": 90.0,
+        "tier": "viral",
+    }
+
+
+def test_a_new_post_is_aged_at_least_the_floor():
+    cfg = _cfg().virality
+    (p,) = posts = [_vp("1", hours=0.02, score=10, comments=0)]
+    virality.label_all(posts, cfg, "reddit", _SEEN)
+    assert p["virality"]["age_hours"] == cfg.min_age_hours == 0.5
+    assert p["virality"]["velocity"] == 20.0
+
+
+def test_tiers_from_breakout_to_normal_and_ads_do_not_move_the_bar():
+    cfg = _cfg().virality
+    organic = [3, 4, 6, 7, 8, 9, 10, 12, 15, 30]
+    posts = [_vp(str(v), score=v, comments=0) for v in organic]
+    posts += [_vp("b", score=120, comments=0), _vp("v", score=55, comments=0)]
+    posts.append(_vp("ad", promoted=True, score=1000, comments=0))
+    summary = virality.label_all(posts, cfg, "reddit", _SEEN)
+    tier = {p["post_id"]: p["virality"]["tier"] for p in posts}
+    # 12 organic velocities [3 .. 30, 55, 120]; the team's index int(0.9 x 11) = 9 -> 30.
+    # The ad's 1000 is not among them.
+    assert summary["top_performer_at"] == 30
+    assert tier["b"] == "breakout" and tier["v"] == "viral" and tier["ad"] == "breakout"
+    assert tier["30"] == "top_performer"
+    assert tier["15"] == tier["6"] == "trending"
+    assert tier["4"] == tier["3"] == "normal"
+    assert summary["tiers"] == {
+        "breakout": 2,
+        "viral": 1,
+        "top_performer": 1,
+        "trending": 7,
+        "normal": 2,
+    }
+
+
+def test_a_missing_time_or_count_is_unmeasured_never_a_zero_velocity():
+    cfg = _cfg().virality
+    posts = [
+        _vp("no-counts"),
+        _vp("no-score", score=None, comments=3),
+        _vp("no-time", hours=None, score=5, comments=1),
+    ]
+    summary = virality.label_all(posts, cfg, "reddit", _SEEN)
+    assert [p["virality"] for p in posts] == [
+        {"tier": None, "missing": "engagement"},
+        {"tier": None, "missing": "score"},
+        {"tier": None, "missing": "created_at"},
+    ]
+    assert summary["unmeasured"] == 3 and sum(summary["tiers"].values()) == 0
+
+
+def test_the_virality_config_refuses_bad_bars_and_unknown_counts():
+    raw = _raw()
+    raw["virality"]["viral"] = 200  # above breakout
+    raw["virality"]["weights"]["x"]["quotes"] = 3  # the feed gives no quote count
+    del raw["virality"]["weights"]["reddit"]
+    with pytest.raises(feeds_config.ConfigError) as e:
+        feeds_config.parse(raw)
+    text = str(e.value)
+    assert "breakout > viral > trending" in text
+    assert "weights.x.quotes" in text
+    assert "virality.weights.reddit: missing" in text
+
+
+def test_the_review_page_never_shows_counts_or_velocity(tmp_path, rules_cfg):
+    cfg = _review_cfg(tmp_path)
+    rec = _session_rec(tmp_path, rules_cfg, _SEEN, [_xp("a", "1", _T1), _xp("b", "2", _T0)])
+    rec["posts"][0]["engagement"] = {"replies": 0, "reposts": 0, "likes": 98765}
+    rec["posts"][0]["virality"] = {"velocity": 4321.5, "tier": "breakout"}
+    page = review.render(review.build(cfg, cfg.platforms["x"], tmp_path, rec))
+    assert "98765" not in page and "98,765" not in page and "4321" not in page
+    assert "breakout" not in page.lower() and "velocity" not in page.lower()
+
+
+def test_reparse_measures_velocity(tmp_path, rules_cfg):
+    path = _record(tmp_path, rules_cfg, _SEEN, [_T1, _T0])
+    reparse(_cfg(), tmp_path, path)
+    rec = json.loads(path.read_text(encoding="utf-8"))
+    assert rec["virality"]["method"] == virality.METHOD
+    assert all("virality" in p for p in rec["posts"])
+
+
+def test_virality_scores_split_by_tier_and_by_sample():
+    recs = [
+        {
+            "session_id": "s",
+            "posts": [
+                {"post_id": "1", "virality": {"tier": "viral"}},
+                {"post_id": "2", "virality": {"tier": "viral"}},
+                {"post_id": "3", "virality": {"tier": None, "missing": "created_at"}},
+                {"post_id": "4", "promoted": True, "virality": {"tier": "breakout"}},
+            ],
+        }
+    ]
+    judged = {
+        "1": {"verdict": "useful"},
+        "2": {"verdict": "not_useful"},
+        "3": {"verdict": "useful"},
+        "4": {"verdict": "useful"},
+    }
+    groups = virality.scores(recs, judged, {"s": {"1"}})
+    assert groups == {
+        "all judged": {"viral": [True, False], "unmeasured": [True]},
+        "random sample only": {"viral": [True]},
+    }
+    text = "\n".join(virality.score_lines(groups))
+    assert "viral          1 useful of 2" in text
+    assert "unmeasured     1 useful of 1" in text

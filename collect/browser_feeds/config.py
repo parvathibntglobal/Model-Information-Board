@@ -110,6 +110,25 @@ JEV_TYPES = ("choice", "noul")
 
 
 @dataclass(frozen=True)
+class Virality:
+    """Velocity tiers, the team's X rule (`virality:`, virality.py)."""
+
+    min_age_hours: float
+    breakout: float
+    viral: float
+    trending: float
+    top_performer_percentile: int
+    weights: dict  # platform -> {engagement count -> weight}
+
+
+#: The counts each platform's parser gives (parse.Post.engagement).
+ENGAGEMENT_COUNTS = {
+    "x": ("replies", "reposts", "likes", "bookmarks", "views"),
+    "reddit": ("score", "comments"),
+}
+
+
+@dataclass(frozen=True)
 class Expand:
     """Clicking "Show more" on a cut post (platforms.<p>.expand)."""
 
@@ -143,6 +162,7 @@ class Config:
     clear_text_after_days: int
     review: Review
     jev: Jev
+    virality: Virality
     platforms: dict[str, Platform]
 
 
@@ -275,6 +295,12 @@ def parse(raw: Any) -> Config:
     if tesseract is not None and not tesseract.strip():
         problems.append("pictures.tesseract_path: must not be empty")
     jev = _jev(need(raw, "jev", dict, ""), problems, need)
+    virality = _virality(need(raw, "virality", dict, ""), problems, need)
+    for key in need(raw, "platforms", dict, "") or {}:
+        if virality is not None and key in ENGAGEMENT_COUNTS and key not in virality.weights:
+            problems.append(
+                f"virality.weights.{key}: missing; its parser gives counts, so it needs weights"
+            )
 
     platforms: dict[str, Platform] = {}
     plats = need(raw, "platforms", dict, "")
@@ -407,7 +433,50 @@ def parse(raw: Any) -> Config:
         clear_text_after_days=clear_after,
         review=review,
         jev=jev,
+        virality=virality,
         platforms=platforms,
+    )
+
+
+def _virality(v: dict | None, problems: list[str], need) -> Virality | None:
+    if v is None:
+        return None
+    w = "virality."
+    nums = {
+        k: need(v, k, (int, float), w) for k in ("min_age_hours", "breakout", "viral", "trending")
+    }
+    pct = need(v, "top_performer_percentile", int, w)
+    weights = need(v, "weights", dict, w)
+    for k, n in nums.items():
+        if n is not None and (isinstance(n, bool) or n <= 0):
+            problems.append(f"{w}{k}: must be above 0, got {n!r}")
+    if None not in nums.values() and not (nums["breakout"] > nums["viral"] > nums["trending"]):
+        problems.append(f"{w}breakout > viral > trending must hold")
+    if pct is not None and not 1 <= pct <= 99:
+        problems.append(f"{w}top_performer_percentile: must be 1..99, got {pct}")
+    if weights is not None:
+        for plat, ws in weights.items():
+            known = ENGAGEMENT_COUNTS.get(plat)
+            if known is None:
+                problems.append(f"{w}weights.{plat}: no parser gives counts for it")
+                continue
+            if not isinstance(ws, dict) or not ws:
+                problems.append(f"{w}weights.{plat}: must map a count to a weight")
+                continue
+            for k, x in ws.items():
+                if k not in known:
+                    problems.append(f"{w}weights.{plat}.{k}: expected one of {list(known)}")
+                if isinstance(x, bool) or not isinstance(x, (int, float)) or x <= 0:
+                    problems.append(f"{w}weights.{plat}.{k}: must be a number above 0")
+    if None in nums.values() or pct is None or weights is None:
+        return None
+    return Virality(
+        min_age_hours=float(nums["min_age_hours"]),
+        breakout=float(nums["breakout"]),
+        viral=float(nums["viral"]),
+        trending=float(nums["trending"]),
+        top_performer_percentile=pct,
+        weights={p: {k: float(x) for k, x in ws.items()} for p, ws in weights.items()},
     )
 
 

@@ -29,7 +29,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from collect.browser_feeds import guard, jev, pictures, relevance, review, robots
+from collect.browser_feeds import guard, jev, pictures, relevance, review, robots, virality
 from collect.browser_feeds.config import Config, Platform
 from collect.browser_feeds.parse import PARSER_VERSION, SELECTORS, SHOW_MORE, Feed
 from collect.browser_feeds.state import (
@@ -308,6 +308,8 @@ def run(
     record["relevance"] = relevance.label_all(
         feed.posts, rules_cfg, cfg.priority_types, makers, now
     )
+    # Shadow, like Jev: on the posts, off the review page (virality.py).
+    record["virality"] = virality.label_all(feed.posts, cfg.virality, plat.key, now)
     if plat.pictures.enabled and feed.posts:
         # After the browser is closed: plain requests to the picture host only.
         if outcome != "ok":
@@ -362,6 +364,7 @@ def run(
         print(*jev.report_lines(jv), sep="\n")
     elif jv:
         print(f"  Jev: {jv}")
+    print(*virality.report_lines(record.get("virality")), sep="\n")  # counts only
     if record["posts"]:
         rv = review.build(cfg, plat, root, record)
         page_path = review.write(root, record, rv)
