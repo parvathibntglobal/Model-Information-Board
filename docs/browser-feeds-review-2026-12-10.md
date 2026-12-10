@@ -1,10 +1,15 @@
 # Browser feeds: review of the local branch, 2026-12-10
 
 Branch `feat/feed-browser`, worktree `C:/Users/anooj/mib-feed-browser`.
-34 commits, `ff028530` (2026-12-09 10:35) to `653fbcb9` (2026-12-10 15:01).
+47 commits, `ff028530` (2026-12-09 10:35) to `11cb40b0` (2026-12-10 16:34).
 Branched from `b1457e8e`; `origin/main` is now at `8ef371c4`, so a rebase
-comes before any PR. Not pushed, no PR. 27 files, 9,753 lines added, nothing
-outside the new package, its contract file, two scripts and one test file.
+comes before any PR. Not pushed, no PR. 29 files, 10,804 lines added, nothing
+outside the new package, its contract file, three scripts, one test file and
+this document.
+
+First written at 15:00 and updated at 16:45 the same day. The update covers
+the scheduled runs, the six platforms added after 15:00 (one of them already
+switched off), parsers 8 and 9, and what broke in that time.
 
 This is written for a reviewer who has not followed the work. It says what was
 built, why, what it measured, what broke, and which of the project's rules it
@@ -25,16 +30,41 @@ stops. A person then reviews the posts and steers the account by hand
 (follows, bookmarks, "Not interested"), so the feed can be measured as it
 moves toward the posts the board wants.
 
-| Platform | Account | Feeds | State on 2026-12-10 15:00 |
-| --- | --- | --- | --- |
-| X | @mibtesting | home ("For you" tab), following ("Following" tab) | paused: X changed its page (section 6) |
-| Reddit | u/mibsocialtesting | home, joined (`r/a+b+...` from the seed list) | allowed from 16:12; joined not yet run |
-| Substack | @modelboard | home, notes | capture only; paused after my handler bug (section 6) |
-| Instagram | none | none | disabled |
+| Platform | Account | Feeds | Read by | State on 2026-12-10 16:45 |
+| --- | --- | --- | --- | --- |
+| X | @mibtesting | home ("For you" tab), following ("Following" tab) | parser, both markups | paused: X changed its page (section 6); 1 stop of 2 |
+| Reddit | u/mibsocialtesting | home, joined (`r/a+b+...`, the 36 joined subreddits) | parser, new and old layout | resumed 16:20 after a halt; 2 stops in 7 days |
+| Substack | @modelboard | home, notes | capture only | paused after my handler bug (section 6); 1 stop of 2 |
+| daily.dev | @mibsocialtestingui | "For you" (one feed) | parser, since 16:34 | paused after my wrong address (section 6); 1 stop of 2 |
+| GitHub | @mibsocialtesting-ui | feed (`/feed`) | capture only | 1 capture, of the wrong page (section 6) |
+| dev.to | not named yet | home ("Relevant") | capture only | refused until its account is named |
+| LessWrong | not named yet | front page ("Recommended") | capture only | refused until its account is named |
+| Quora | not named yet | home | capture only | refused until its account is named; deferred |
+| Medium | @mibsocialtesting | home | none | **off**: it blocks this browser (section 6) |
+| Instagram | none | none | none | disabled |
 
 LinkedIn was ruled out (a new account needs a government ID), Bluesky the team
 is not interested in, YouTube already has the team's collector, and Instagram
-waits (anooj, 2026-12-10). Medium and Discord were asked about and not started.
+waits (anooj, 2026-12-10). Discord was asked about and not started.
+
+**How the six new platforms were chosen** (anooj, 2026-12-10: "we need more,
+algorithm-centric platforms where we can do browser control"). Each
+candidate's robots.txt was read that day with the board's User-Agent. Most
+were ruled out by what they said:
+
+| Ruled out | Why |
+| --- | --- |
+| TikTok | no answer from this machine (banned in India) |
+| Facebook, Pinterest | `Disallow: /` for every agent |
+| Tumblr | refuses its dashboard |
+| Threads | `Disallow: /`, and needs an Instagram account |
+| HackerNoon, Lobsters | robots.txt refuses them |
+| Product Hunt | answered a plain request 403 |
+
+anooj picked Medium, GitHub and Quora. Medium blocked the browser on its first
+capture and was switched off. anooj then picked daily.dev, dev.to and
+LessWrong in its place. Quora also answered a plain request 403, as Medium
+had, and was put off until later.
 
 ## 2. Decisions, with who made them
 
@@ -59,6 +89,18 @@ waits (anooj, 2026-12-10). Medium and Discord were asked about and not started.
   only. Section 7 lists what it stretches.
 - **Model and picture results stay local** (anooj, 2026-12-10). Jev's scores
   are not in this document for that reason.
+- **Scheduled from 2026-12-11** (anooj, 2026-12-10: "start taking results from
+  tomorrow, schedule runs when the system is off"). Windows Task Scheduler
+  wakes the machine from sleep and catches up a slot missed while it was off.
+  It wakes the machine on mains power only: anooj said no to waking it on
+  battery. Section 3 has the times.
+- **A refusal is final.** Medium's Cloudflare block was not worked around.
+  Getting past it would mean changing the User-Agent or hiding the
+  automation, which section 2's first rule forbids.
+- **A new platform captures before it is parsed.** A platform with no parser
+  runs `capture`, which saves the signed-in pages. Its parser is then written
+  from those pages, never from a guess at the markup. daily.dev is the first
+  to finish this step.
 
 ## 3. How a session runs
 
@@ -84,6 +126,41 @@ day, 240 minutes between starts, quiet hours, and a platform that met a
 challenge, an error or an empty page is **paused** until a person runs
 `resume <p> --note "..."`. Two stops in 7 days **halt** it. There is no
 override flag, and lifting a pause is a person's step, never the tool's.
+
+**A capture** (`capture <p>`, for a platform without a parser) passes the
+same guard, robots.txt check and lock, and scrolls the same way. It reads no
+posts. It saves each page, and the JSON responses the page loaded, to
+`<session>.capture.json.gz`. If the address leaves the feed it stops with
+`left_feed`, which is a stop like any other. `run` refuses a capture-only
+platform.
+
+**Challenge pages.** Each platform lists the addresses and phrases that mean a
+challenge or a lost sign-in. Cloudflare's "Sorry, you have been blocked"
+(section 6, Medium) is now a stop phrase on every platform. A signed-out phrase
+becomes a stop only once it has been checked against a signed-in page (rule 8).
+That is why dev.to and LessWrong have none yet.
+
+**The schedule** (`scripts/browser_feeds_scheduled.cmd`, tasks under `\MIB\`).
+Each platform has three slots a day. The guard decides each slot exactly as it
+decides a run by hand, so the third slot only catches up a missed one: the
+daily cap is still 2. Nothing scheduled ever resumes a pause. Logs go to
+`%USERPROFILE%\.mib-feeds\logs\<platform>.log`.
+
+| Task | Runs | Slots |
+| --- | --- | --- |
+| x | run | 07:05, 13:05, 19:05 |
+| reddit | run | 07:25, 13:25, 19:25 |
+| substack | capture | 07:45, 13:45, 19:45 |
+| dailydev | run (capture until 16:34) | 08:05, 14:05, 20:05 |
+| github | capture | 08:25, 14:25, 20:25 |
+| quora | capture | 08:45, 14:45, 20:45 |
+| devto | capture | 09:05, 15:05, 21:05 |
+| lesswrong | capture | 09:25, 15:25, 21:25 |
+
+The first slot is 2026-12-11 07:05; no task runs today. Medium's 08:05 task
+was deleted when Medium was switched off. Its slot went to daily.dev. A
+platform whose account is not named, or that is paused, is refused at each
+slot and the refusal is logged.
 
 **What is kept** (`state.py`), all under `BROWSER_FEEDS_DIR`, which must sit
 outside any repository (`data_dir()` refuses one inside):
@@ -151,11 +228,13 @@ throughout: an unmeasured check ships as a recorded field, never a gate.
 ## 5. What it measured
 
 Every figure is a count from the session records in `~/.mib-feeds`, read on
-2026-12-10 at 15:00.
+2026-12-10 at 15:00 and again at 16:45.
 
-**Sessions.** There were 8: 4 X, 2 Reddit, 1 Substack and 1 more X. 5 ended
-ok, 3 did not (section 6). X has met **0 challenges** in 4 sessions and
-Reddit **0** in 2.
+**Sessions.** There were 11 by 16:45: 4 X, 3 Reddit and 1 Substack, plus one
+capture each of GitHub, Medium and daily.dev. 4 ended ok (3 X, 1 Reddit), 1
+captured, and 6 did not (section 6). X has met **0 challenges** in 4
+sessions and Reddit **0** in 3. Medium met one on its first page. (The 15:00
+version of this line said 8 sessions and 5 ok. It was 7 and 4.)
 
 | Session | Feed | Outcome | Organic of posts | Tier 1 | Tier 0 |
 | --- | --- | --- | --- | --- | --- |
@@ -166,6 +245,13 @@ Reddit **0** in 2.
 | reddit-20261209T143437 | home | ok | 34 of 40 | 3 | 15 |
 | reddit-20261210T121245 | home | error at 33 posts | 28 of 33 | 0 | 12 |
 | substack-20261210T135806 | home | error before reading | - | - | - |
+| reddit-20261210T161301 | joined | no_posts (old layout; 25 on reparse, section 5) | - | - | - |
+| github-20261210T154049 | home (wrong page) | captured | capture | - | - |
+| medium-20261210T154542 | home | error: blocked | capture | - | - |
+| dailydev-20261210T162514 | For you | left_feed (wrong address) | capture | - | - |
+
+The last four rows ran after 15:00. Captures read no posts, so they have no
+tiers.
 
 Tier 1 on X went 1, 4, 5 over three home sessions while the seed list grew from
 2 accounts to 15. That is **three sessions of one feed**, and the feed also
@@ -215,6 +301,36 @@ kept Following page (16 top-level, 8 nested) read as 16 posts:
 
 The Following tab was confirmed selected on that page.
 
+**Reddit's old layout (parser 8).** The joined feed is one combined address,
+`r/a+b+...`, and for that address Reddit serves its old page even while
+signed in. The first joined session (reddit-20261210T161301) read 0 posts
+(section 6). The page it kept now reads as 25 posts from 6 of the 36
+subreddits:
+
+- 15 text, 4 link, 3 video, 3 image;
+- 0 ads;
+- all 25 with a machine time;
+- the 15 text posts marked cut, because the old listing shows a self post's
+  title only.
+
+That page holds 25 posts and a "next" link, and scrolling loads no more. **A
+joined session therefore reads at most 25 posts** until the parser follows
+"next", which it does not do.
+
+**daily.dev (parser 9).** The one signed-in page kept
+(dailydev-20261210T162514) has 16 articles. They read as 15 posts:
+
+- 6 article cards, 3 video cards and 3 other posts;
+- 3 ads, kept as promoted;
+- all 12 non-ad posts with a machine time and an upvote count.
+
+The 16th article is the "Happening Now" box, which is skipped. A post here is
+a card for something published elsewhere, so its words are a title and
+sometimes a summary, and every post is marked cut. Impressions are printed
+rounded ("68K"). They are kept as printed and never turned into a number
+(rule 3). Virality counts a comment as twice an upvote, the shape used for
+Reddit.
+
 ## 6. What broke
 
 - **X changed its page between 10:34 and 14:49 on 2026-12-10.** The Following
@@ -242,6 +358,43 @@ The Following tab was confirmed selected on that page.
   pasted block re-ran on a missing header (observation 0037). It now refuses
   a group that is not in the draft, by name, and never writes an account twice.
 
+After 15:00:
+
+- **Reddit's joined feed read 0 posts and halted Reddit** (16:13, its second
+  stop in 7 days). It was the old layout (section 5), not a sign-out. Parser 8
+  (`2b8f0fc9`) reads it. Reddit was resumed after the halt at 16:20.
+- **Reddit's resume note is a placeholder.** The resume at 16:20 recorded the
+  note `<what you checked>` word for word: the placeholder from the command I
+  gave, run unchanged. The guard accepts any note, so the record says a person
+  checked the account and does not say what they checked. The rule that help
+  text shows placeholders rather than runnable values assumed a placeholder
+  would fail to run. Inside quotes it runs. The resume itself stands; the note
+  needs to be written again, and section 8 asks whether `resume` should refuse
+  a note like this.
+- **Medium blocked the browser on its first capture** (medium-20261210T154542,
+  15:45). Cloudflare's "Sorry, you have been blocked" was on all 3 pages it
+  saved. No stop phrase matched it, so the session went on until its window
+  closed and it ended as an error (stop 1 of 2). The phrase is now a stop on
+  every platform (`09a3ffe0`). Medium is off (`aad3c0be`). It had refused a
+  plain request with the board's User-Agent (403) the same day, so the
+  block was consistent, not bad luck.
+- **GitHub's first capture read the wrong page** (github-20261210T154049). I
+  pointed it at `/`, which for a new account is now a "Home" page: a Copilot
+  box, a getting-started checklist and a video playlist, with no feed. The
+  feed is its own tab at `/feed` (`f6d215fd`; robots.txt allows it). The
+  session ended `captured` and cost a session slot but not a stop. anooj
+  pointed the problem out from a screenshot.
+- **daily.dev's first capture stopped on my wrong address** (16:25). The
+  contract named `app.daily.dev`; the app is at `daily.dev/`. The browser
+  landed there signed in, and the capture stopped as `left_feed`. That is a
+  stop (1 of 2) and a pause, caused by the contract, not by the platform
+  (`06af0764`). The page it kept is the one parser 9 was written from.
+- **My own scratch checks failed twice.** Python's robots.txt reader got a
+  403 for daily.dev's robots.txt with its default User-Agent and read that as
+  "everything refused"; the file itself allows `/`. Zero-width characters
+  pasted from daily.dev's ad labels also got into the source. They are written
+  as escapes now. Neither reached a session.
+
 ## 7. What it breaks in CLAUDE.md, and what it needs before any PR
 
 This is the part that needs a decision. **These are conflicts, not oversights.**
@@ -258,6 +411,20 @@ This is the part that needs a decision. **These are conflicts, not oversights.**
    the first that does not obey robots.txt**, so it needs its own entry,
    written by the team. Substack's `substack.com/home` is allowed by its
    robots.txt.
+
+   The six platforms added after 15:00 were chosen because their robots.txt
+   allows the feed page, so they sit closer to the existing exceptions. Two
+   things still stretch the rule:
+   - **dev.to** allows `/` but disallows `/search/feed_content?*`, the address
+     its own page script loads the feed's posts from. The browser requests it,
+     not this code, but it is still a disallowed path being read. The contract
+     says so.
+   - **daily.dev** declares `Content-Signal: ai-train=no, search=yes,
+     ai-input=yes`. Nothing here trains a model. Jev reading a post is model
+     input, which the signal allows.
+
+   Quora allows only its home page (`Allow: /$`), and no question page is
+   opened. LessWrong asks for `Crawl-Delay: 3`; the pauses are 4-9 seconds.
 2. **Rule 2, model callers.** Jev is a model asked about every post. It is in
    shadow, local and off every page, and it still needs its own recorded entry.
    Tesseract is the same kind of reader the picture-text exception already
@@ -272,11 +439,18 @@ This is the part that needs a decision. **These are conflicts, not oversights.**
 5. **Rule 8.** Every signal here is shadow. The verdict counts in section 5
    are the start of the measurement that could promote one. None has been
    promoted.
+6. **It now runs unattended.** Until 2026-12-10 every session was started by a
+   person at the machine. From 2026-12-11 the scheduled tasks start them, and
+   no one is watching. The guard's limits and the stop on a challenge page take
+   that person's place, which makes the stop phrases a gate (rule 8). Medium
+   showed what a missing phrase costs: a block page went unnoticed for a
+   whole session. Lifting a pause still needs a person.
 
 **Before a PR:** a CLAUDE.md exception agreed by the team, Parvathi's review,
-the Jev entry, a rebase onto `main`, and the full suite (not only
-`tests/test_browser_feeds.py` and `tests/test_lane_boundary.py`, which pass:
-1,268 tests on 2026-12-10).
+the Jev entry, a rebase onto `main`, and the full suite. Only
+`tests/test_browser_feeds.py` and `tests/test_lane_boundary.py` have been run
+on this branch: 1,271 tests passed at 16:45 on 2026-12-10. The full suite has
+not been run.
 
 ## 8. Open questions
 
@@ -290,7 +464,19 @@ the Jev entry, a rebase onto `main`, and the full suite (not only
 5. X's time is now text. Should an hour-rounded time be computed from the
    snapshot time and recorded as an estimate, so velocity works again? Today
    it records "missing".
-6. Substack needs a parser written from its first capture, once it has one.
+6. Substack, GitHub, dev.to, LessWrong and Quora each need a parser written
+   from their first signed-in capture. GitHub's first capture was the wrong
+   page, and the others have none yet.
+7. Should `resume` refuse a note that is still a placeholder (one in angle
+   brackets) or empty? Reddit's 16:20 note shows that accepting any text lets
+   a resume through with no record of what was checked.
+8. A joined Reddit session reads at most 25 posts, one old-layout page.
+   Should it follow "next" to reach `posts_per_session`, or is 25 enough?
+9. dev.to's feed loads from a path its robots.txt disallows (section 7).
+   Should dev.to stay in the trial?
+10. Quora answered a plain request 403, as Medium did before it blocked the
+    browser. Is it worth setting up an account before checking whether Quora
+    blocks this browser too?
 
 ## 9. Commits
 
@@ -329,4 +515,17 @@ f149de65  junk flags (shadow)
 110dc1b2  Substack trial account
 d9d3f161  capture handler fix
 653fbcb9  X's second markup (parser 7)
+d135cb57  this review
+9b10cda7  scheduled sessions from 2026-12-11
+0f3743a2  Medium, GitHub and Quora, capture only
+8c2d770c  Medium trial account
+98fd0252  GitHub trial account
+f6d215fd  GitHub's feed is /feed, not the dashboard
+09a3ffe0  Cloudflare's block page is a stop on every platform
+aad3c0be  Medium off; it blocks this browser
+39889960  daily.dev, dev.to and LessWrong in Medium's place
+cebfca81  daily.dev trial account
+2b8f0fc9  Reddit's old layout (parser 8)
+06af0764  daily.dev's app is at daily.dev/, not app.daily.dev
+11cb40b0  daily.dev parser (parser 9); daily.dev sessions run
 ```
