@@ -32,7 +32,12 @@ from typing import Any
 
 from collect.browser_feeds import guard, sample, verdicts
 from collect.browser_feeds.config import Config, Platform
-from collect.browser_feeds.state import StateError, session_record_paths, write_session_file
+from collect.browser_feeds.state import (
+    StateError,
+    person_note,
+    session_record_paths,
+    write_session_file,
+)
 
 RELEVANT = ("1", "2")
 
@@ -586,6 +591,7 @@ def add_maker(plat: Platform, handle: str, note: str | None) -> bool:
     acct = fold_account(handle)
     if acct == "@":
         raise StateError("no handle given")
+    note = person_note(note, required=False)
     if acct in read_maker_list(plat.maker_list)[0]:
         return False
     p = Path(plat.maker_list)
@@ -621,6 +627,7 @@ def record_actions(
     bad = {k: v for k, v in given.items() if k not in ACTIONS or v < 0}
     if bad:
         raise StateError(f"not counts of {ACTIONS}: {bad}")
+    note = person_note(note, required=False)
     entry = {
         "at": datetime.now().astimezone().isoformat(),
         "after_session": session_id,

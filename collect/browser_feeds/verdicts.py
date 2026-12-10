@@ -26,7 +26,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from collect.browser_feeds.state import StateError
+from collect.browser_feeds.state import StateError, person_note
 
 VERDICTS = ("useful", "not_useful")
 #: Takes a post's verdict back: appended like a verdict, so the file keeps the
@@ -60,6 +60,7 @@ def record(
         raise StateError(f"verdict must be one of {(*VERDICTS, CLEAR)}, got {verdict!r}")
     if not positions:
         raise StateError("name at least one post by its # on the review page")
+    note = person_note(note, required=False)
     by_pos = {p["position"]: p for p in session["posts"]}
     missing = [n for n in positions if n not in by_pos]
     if missing:

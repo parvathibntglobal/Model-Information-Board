@@ -368,9 +368,12 @@ After 15:00:
   gave, run unchanged. The guard accepts any note, so the record says a person
   checked the account and does not say what they checked. The rule that help
   text shows placeholders rather than runnable values assumed a placeholder
-  would fail to run. Inside quotes it runs. The resume itself stands; the note
-  needs to be written again, and section 8 asks whether `resume` should refuse
-  a note like this.
+  would fail to run. Inside quotes it runs. The resume itself stands. Its note
+  stays in the record as it is, since nothing here edits the state file by
+  hand. Since 17:05, `resume`, `judge`, `acted` and `maker` refuse an empty
+  note or one still holding a `<placeholder>`, by name, and write nothing
+  (`state.person_note`). The help keeps its placeholders, because running one
+  unchanged now fails.
 - **Medium blocked the browser on its first capture** (medium-20261210T154542,
   15:45). Cloudflare's "Sorry, you have been blocked" was on all 3 pages it
   saved. No stop phrase matched it, so the session went on until its window
@@ -449,7 +452,7 @@ This is the part that needs a decision. **These are conflicts, not oversights.**
 **Before a PR:** a CLAUDE.md exception agreed by the team, Parvathi's review,
 the Jev entry, a rebase onto `main`, and the full suite. Only
 `tests/test_browser_feeds.py` and `tests/test_lane_boundary.py` have been run
-on this branch: 1,271 tests passed at 16:45 on 2026-12-10. The full suite has
+on this branch: 1,272 tests passed at 17:05 on 2026-12-10. The full suite has
 not been run.
 
 ## 8. Open questions
@@ -467,16 +470,13 @@ not been run.
 6. Substack, GitHub, dev.to, LessWrong and Quora each need a parser written
    from their first signed-in capture. GitHub's first capture was the wrong
    page, and the others have none yet.
-7. Should `resume` refuse a note that is still a placeholder (one in angle
-   brackets) or empty? Reddit's 16:20 note shows that accepting any text lets
-   a resume through with no record of what was checked.
-8. A joined Reddit session reads at most 25 posts, one old-layout page.
+7. A joined Reddit session reads at most 25 posts, one old-layout page.
    Should it follow "next" to reach `posts_per_session`, or is 25 enough?
-9. dev.to's feed loads from a path its robots.txt disallows (section 7).
+8. dev.to's feed loads from a path its robots.txt disallows (section 7).
    Should dev.to stay in the trial?
-10. Quora answered a plain request 403, as Medium did before it blocked the
-    browser. Is it worth setting up an account before checking whether Quora
-    blocks this browser too?
+9. Quora answered a plain request 403, as Medium did before it blocked the
+   browser. Is it worth setting up an account before checking whether Quora
+   blocks this browser too?
 
 ## 9. Commits
 

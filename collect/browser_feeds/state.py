@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -31,6 +32,34 @@ ENV = "BROWSER_FEEDS_DIR"
 
 class StateError(RuntimeError):
     pass
+
+
+#: Help text shows a note's place as `<what you checked>`. Inside quotes a shell
+#: passes that through as ordinary text, so it is refused here: on 2026-12-10 a
+#: Reddit resume after a halt was recorded with the note "<what you checked>",
+#: the placeholder run unchanged, as the person's record of what they checked.
+_PLACEHOLDER = re.compile(r"<[A-Za-z#][^<>]*>")
+
+
+def person_note(note: str | None, *, required: bool) -> str | None:
+    """A note a person writes into a record of their own judgement (a resume, a
+    verdict, what they did, a maker ruling). Returns it stripped, or None when it
+    was optional and left out. Refuses an empty note given anyway and any note
+    still holding a `<placeholder>`, by name, so text copied from the help can
+    never be stored as the person's words."""
+    if note is None or not note.strip():
+        if required:
+            raise StateError("this needs a note: what the person saw and did")
+        if note is not None:
+            raise StateError("the note is empty: write what you saw and did, or leave --note out")
+        return None
+    found = _PLACEHOLDER.search(note)
+    if found:
+        raise StateError(
+            f"the note still holds the placeholder {found.group(0)!r}: "
+            "replace it with your own words"
+        )
+    return note.strip()
 
 
 def data_dir() -> Path:
@@ -90,8 +119,7 @@ class PlatformState:
     ) -> None:
         if self.paused is None:
             raise StateError("not paused; nothing to resume")
-        if not note.strip():
-            raise StateError("a resume needs a note: what the person saw and did")
+        note = person_note(note, required=True)
         recent = self.stops_since(at - timedelta(days=halt_window_days))
         if len(recent) >= halt_after and not after_halt:
             raise StateError(

@@ -6,7 +6,8 @@
         # allows it; the feed whose last session is oldest unless one is named
     python scripts/browser_feeds.py capture substack [--feed notes]   # a platform with no
         # parser yet: save the signed-in pages for one to be written from (same guard)
-    python scripts/browser_feeds.py resume x --note "checked the account, no warning"
+    python scripts/browser_feeds.py resume x --note "<what you checked>"   # your words;
+        # a note still holding a <placeholder> is refused (resume, judge, acted, maker)
     python scripts/browser_feeds.py reparse <session.json>   # re-read posts and re-label relevance
     python scripts/browser_feeds.py review x [--session <session.json>]   # rebuild the review page
     python scripts/browser_feeds.py hand   x        # the latest review, with verdict buttons,

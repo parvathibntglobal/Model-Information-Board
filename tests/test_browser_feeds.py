@@ -55,6 +55,7 @@ from collect.browser_feeds.state import (
     StateError,
     clear_old_text,
     data_dir,
+    person_note,
     session_record_paths,
     write_session_file,
     write_session_record,
@@ -1297,6 +1298,35 @@ def test_review_config_is_strict():
     raw["review"]["not_interested_tiers"] = ["1"]
     with pytest.raises(feeds_config.ConfigError, match="in both"):
         feeds_config.parse(raw)
+
+
+def test_a_note_still_holding_its_placeholder_is_refused_everywhere(tmp_path):
+    # 2026-12-10: a resume was recorded with the note "<what you checked>".
+    for text in ("<what you checked>", '  "<why>" ', "checked <the account> by hand"):
+        with pytest.raises(StateError, match="placeholder"):
+            person_note(text, required=True)
+    with pytest.raises(StateError, match="needs a note"):
+        person_note(None, required=True)
+    with pytest.raises(StateError, match="empty"):
+        person_note("   ", required=False)
+    assert person_note(None, required=False) is None
+    assert person_note(" saw no warning, score <3 is fine ", required=True) == (
+        "saw no warning, score <3 is fine"
+    )
+
+    st = PlatformState()
+    st.stop("challenge one", "x-1", _at(8))
+    with pytest.raises(StateError, match="placeholder"):
+        st.resume("<what you checked>", _at(9), halt_after=2, halt_window_days=7, after_halt=False)
+    assert st.paused is not None and st.resumes == []
+
+    session = {"session_id": "x-1", "posts": [{"position": 1, "post_id": "p1"}]}
+    with pytest.raises(StateError, match="placeholder"):
+        verdicts.record(tmp_path, "x", session, [1], "useful", "<why>", via="command")
+    assert not verdicts.verdicts_path(tmp_path, "x").exists()
+    with pytest.raises(StateError, match="placeholder"):
+        review.record_actions(tmp_path, "x", "x-1", {"bookmarked": 1}, "<what>")
+    assert not review.actions_path(tmp_path, "x").exists()
 
 
 def test_acted_records_only_what_was_said(tmp_path):
