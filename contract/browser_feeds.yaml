@@ -556,8 +556,8 @@ platforms:
     # Same guard as a session: it uses a slot, and a challenge pauses it.
     capture_only: true
     # The Substack trial account, as @handle: a separate account made for this
-    # trial, never a person's own. Empty until it is made.
-    account_label: ""
+    # trial, never a person's own (made 2026-12-10).
+    account_label: "@modelboard"
     # Publications the account subscribed to and writers it follows, one per
     # line, subscribed by hand.
     seed_list: "C:/Users/anooj/.mib-feeds/seed-substack.txt"

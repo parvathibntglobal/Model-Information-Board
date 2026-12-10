@@ -221,7 +221,9 @@ def test_run_refuses_a_capture_only_platform_before_anything_else(tmp_path, caps
 
 
 def test_capture_uses_the_guard_like_a_session(tmp_path, capsys):
-    cfg = feeds_config.parse(_raw())  # the trial account is not named yet
+    raw = _raw()
+    raw["platforms"]["substack"]["account_label"] = ""
+    cfg = feeds_config.parse(raw)
     assert session.capture(cfg, cfg.platforms["substack"], tmp_path) is None
     out = capsys.readouterr().out
     assert "not captured" in out and "account_label is empty" in out
