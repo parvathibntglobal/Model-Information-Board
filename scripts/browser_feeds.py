@@ -22,6 +22,8 @@
     python scripts/browser_feeds.py jev-scores x   # Jev against your verdicts; AFTER judging
     python scripts/browser_feeds.py virality x     # velocity tiers vs your verdicts; AFTER judging
     python scripts/browser_feeds.py junk x         # junk flags vs your verdicts; AFTER judging
+    python scripts/browser_feeds.py trust x [--min-evaluated <n>]
+        # account trust: follow / unfollow suggestions from verdicts and Jev (a person acts)
     python scripts/browser_feeds.py acted  x --bookmarked <n> --not-interested <n> --note "<what>"
         # record what a person did after the review; a count not given is not recorded
     python scripts/browser_feeds.py seed-move x "day 2" --draft <draft.txt>
@@ -55,6 +57,7 @@ from collect.browser_feeds import (  # noqa: E402
     sample,
     session,
     trend,
+    trust,
     verdicts,
     virality,
 )
@@ -239,6 +242,20 @@ def cmd_virality(root: Path, key: str) -> None:
     print(f"{key}:", *virality.score_lines(groups), sep="\n")
 
 
+def cmd_trust(cfg, root: Path, key: str, min_evaluated: int | None) -> None:
+    """Account trust from every kept session; it changes nothing."""
+    plat = _platform(cfg, key)
+    ev = trust.gather(
+        key, review.records(root, key), verdicts.load(root, key), review.followed(plat), cfg.trust
+    )
+    rows, used = trust.table(ev, cfg.trust, min_evaluated)
+    if min_evaluated is not None:
+        bar = cfg.trust.min_evaluated
+        print(f"(min_evaluated {min_evaluated} for this look; the contract says {bar})")
+    print(f"{key}:", *trust.table_lines(rows, used), sep="\n")
+    print(*trust.prior_lines(trust.prior_scores(ev, used)), sep="\n")
+
+
 def cmd_junk(root: Path, key: str) -> None:
     """Junk flags against the verdicts; run it AFTER judging, never before."""
     drawn = {s["session_id"]: {d["post_id"] for d in s["drawn"]} for s in sample.samples(root, key)}
@@ -351,6 +368,9 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("platform")
     sp = sub.add_parser("junk")
     sp.add_argument("platform")
+    sp = sub.add_parser("trust")
+    sp.add_argument("platform")
+    sp.add_argument("--min-evaluated", type=int, help="look below the contract's bar")
     sp = sub.add_parser("maker")
     sp.add_argument("platform")
     sp.add_argument("handle", help="the account a person ruled a tool's or company's own")
@@ -395,6 +415,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "junk":
             _platform(cfg, args.platform)
             cmd_junk(root, args.platform)
+        elif args.cmd == "trust":
+            cmd_trust(cfg, root, args.platform, args.min_evaluated)
         elif args.cmd == "model-names":
             cmd_model_names(cfg)
         elif args.cmd == "trend":

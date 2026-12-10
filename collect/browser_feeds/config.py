@@ -131,6 +131,16 @@ class Junk:
     negative_terms: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class Trust:
+    """The team's channel trust rule, per account (`trust:`, trust.py)."""
+
+    promote_above: float
+    demote_below: float
+    min_evaluated: int
+    jev_useful_at: float
+
+
 #: The counts each platform's parser gives (parse.Post.engagement).
 ENGAGEMENT_COUNTS = {
     "x": ("replies", "reposts", "likes", "bookmarks", "views"),
@@ -174,6 +184,7 @@ class Config:
     jev: Jev
     virality: Virality
     junk: Junk
+    trust: Trust
     platforms: dict[str, Platform]
 
 
@@ -308,6 +319,7 @@ def parse(raw: Any) -> Config:
     jev = _jev(need(raw, "jev", dict, ""), problems, need)
     virality = _virality(need(raw, "virality", dict, ""), problems, need)
     junk = _junk(need(raw, "junk", dict, ""), problems, need)
+    trust = _trust(need(raw, "trust", dict, ""), problems, need)
     for key in need(raw, "platforms", dict, "") or {}:
         if virality is not None and key in ENGAGEMENT_COUNTS and key not in virality.weights:
             problems.append(
@@ -447,7 +459,35 @@ def parse(raw: Any) -> Config:
         jev=jev,
         virality=virality,
         junk=junk,
+        trust=trust,
         platforms=platforms,
+    )
+
+
+def _trust(t: dict | None, problems: list[str], need) -> Trust | None:
+    if t is None:
+        return None
+    w = "trust."
+    rates = {
+        k: need(t, k, (int, float), w) for k in ("promote_above", "demote_below", "jev_useful_at")
+    }
+    n = need(t, "min_evaluated", int, w)
+    for k, v in rates.items():
+        if v is not None and (isinstance(v, bool) or not 0 < v < 1):
+            problems.append(f"{w}{k}: must be between 0 and 1, got {v!r}")
+    if None not in (rates["promote_above"], rates["demote_below"]) and not (
+        rates["demote_below"] < rates["promote_above"]
+    ):
+        problems.append(f"{w}demote_below must be under promote_above")
+    if n is not None and n < 1:
+        problems.append(f"{w}min_evaluated: must be at least 1, got {n}")
+    if None in rates.values() or n is None:
+        return None
+    return Trust(
+        promote_above=float(rates["promote_above"]),
+        demote_below=float(rates["demote_below"]),
+        min_evaluated=n,
+        jev_useful_at=float(rates["jev_useful_at"]),
     )
 
 

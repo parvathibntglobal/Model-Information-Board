@@ -7,6 +7,7 @@ on small hand-written pages shaped like the real ones (no real posts).
 from __future__ import annotations
 
 import copy
+import dataclasses
 import gzip
 import hashlib
 import json
@@ -32,6 +33,7 @@ from collect.browser_feeds import (
     relevance,
     review,
     trend,
+    trust,
     verdicts,
     virality,
 )
@@ -1692,9 +1694,7 @@ def test_short_is_the_teams_fifteen_words_unless_the_feed_cut_the_post():
 
 def test_their_skip_patterns_read_a_reddit_title_and_body_apart():
     assert _flags(_jp("1", f"[removed]\n{_LONG}", platform="reddit")) == ["removed"]
-    assert _flags(_jp("2", f"Position open for ML\n{_LONG}", platform="reddit")) == [
-        "hiring_start"
-    ]
+    assert _flags(_jp("2", f"Position open for ML\n{_LONG}", platform="reddit")) == ["hiring_start"]
     assert _flags(_jp("3", f"A title\nCareer change into ML {_LONG}", platform="reddit")) == [
         "hiring_start"
     ]
@@ -1778,3 +1778,100 @@ def test_junk_scores_count_each_flag_and_the_unflagged():
         "random sample only": {"no flag": [True]},
     }
     assert junk.term_hits(recs, judged) == {"dm me": [False]}
+
+
+# ── account trust (trust.py, the team's channel trust rule) ──────────────
+
+
+def _tr(**over):
+    return dataclasses.replace(_cfg().trust, **over)
+
+
+def test_trust_tags_are_the_teams_rule_with_followed_as_trusted():
+    cfg = _tr()
+    assert (cfg.promote_above, cfg.demote_below, cfg.min_evaluated) == (0.70, 0.30, 20)
+    rows = lambda k: [True] * k + [False] * (20 - k)  # noqa: E731
+    assert trust.tag(rows(5), True, cfg) == "demote"  # 0.25, followed
+    assert trust.tag(rows(5), False, cfg) == "steady"  # theirs leaves a low unknown alone
+    assert trust.tag(rows(15), False, cfg) == "promote"  # 0.75, not followed
+    assert trust.tag(rows(15), True, cfg) == "steady"
+    assert trust.tag(rows(14), False, cfg) == "steady"  # exactly 0.70: theirs is strictly above
+    assert trust.tag(rows(6), True, cfg) == "steady"  # exactly 0.30: strictly below
+    assert trust.tag([True] * 19, False, cfg) == "too_few"
+
+
+def _trust_rec():
+    def p(pid, author, *, promoted=False, jev_useful=None, status="ok"):
+        out = {"post_id": pid, "author": author, "promoted": promoted}
+        if jev_useful is not None:
+            out["jev"] = {"status": status, "useful": jev_useful}
+        return out
+
+    return {
+        "session_id": "s",
+        "posts": [
+            p("1", "Alpha", jev_useful=0.9),
+            p("2", "alpha", jev_useful=0.1),
+            p("3", "ALPHA"),
+            p("4", "beta"),
+            p("5", "alpha", promoted=True, jev_useful=0.9),
+            p("6", "beta", jev_useful=0.9, status="invalid"),
+        ],
+    }
+
+
+def test_trust_gathers_each_source_apart_and_leaves_ads_and_bad_answers_out():
+    judged = {
+        "1": {"verdict": "useful"},
+        "2": {"verdict": "useful"},
+        "3": {"verdict": "not_useful"},
+    }
+    ev = trust.gather("x", [_trust_rec()], judged, {"@beta"}, _tr())
+    a, b = ev["@alpha"], ev["@beta"]
+    assert (a.followed, a.seen, b.followed, b.seen) == (False, 3, True, 2)
+    assert a.rows == {"verdicts": [True, True, False], "jev": [True, False]}
+    assert b.rows == {"verdicts": [], "jev": []}  # an invalid Jev answer is no evidence
+    rows, used = trust.table(ev, _tr(), min_evaluated=3)
+    assert used.min_evaluated == 3
+    assert rows == [
+        {
+            "account": "@alpha",
+            "followed": False,
+            "seen": 3,
+            "verdicts": (2, 3),
+            "jev": (1, 2),
+            "tag_verdicts": "steady",
+            "tag_jev": "too_few",
+        }
+    ]  # @beta has no evidence, so no row
+
+
+def test_trust_prior_never_lets_a_post_rate_its_own_account():
+    judged = {
+        "1": {"verdict": "useful"},
+        "2": {"verdict": "useful"},
+        "3": {"verdict": "not_useful"},
+        "4": {"verdict": "useful"},
+    }
+    ev = trust.gather("x", [_trust_rec()], judged, set(), _tr())
+    assert trust.prior_scores(ev, _tr()) == {
+        # post 1: others [T, F] -> between; post 2 the same; post 3: others [T, T] -> above
+        "verdicts": {"between": [True, True], "above 0.7": [False], "no other evidence": [True]},
+        # post 1: Jev on others [F] -> below; post 2: [T] -> above; post 3: [T, F] -> between
+        "jev": {
+            "below 0.3": [True],
+            "above 0.7": [True],
+            "between": [False],
+            "no other evidence": [True],
+        },
+    }
+
+
+def test_the_trust_config_refuses_crossed_or_out_of_range_rates():
+    raw = _raw()
+    raw["trust"].update(promote_above=0.2, demote_below=0.4, jev_useful_at=1.5)
+    with pytest.raises(feeds_config.ConfigError) as e:
+        feeds_config.parse(raw)
+    text = str(e.value)
+    assert "demote_below must be under promote_above" in text
+    assert "trust.jev_useful_at: must be between 0 and 1" in text

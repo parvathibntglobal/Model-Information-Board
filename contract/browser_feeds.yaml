@@ -181,6 +181,22 @@ junk:
     - open to work
     - looking for a job
 
+trust:
+  # The team's channel trust rule (ytvideocollection,
+  # src/jobs/channel_trust_review_cron.py, read 2026-12-10), per account: an X
+  # handle, a Reddit community (collect/browser_feeds/trust.py). The followed
+  # accounts stand where their trusted channels stand: a followed account whose
+  # posts are rarely useful is a suggestion to unfollow, one not followed whose
+  # posts are mostly useful a suggestion to follow. A person acts, by hand.
+  # Recomputed from every kept session each time: `browser_feeds.py trust <p>`.
+  # Their numbers, unchanged:
+  promote_above: 0.70
+  demote_below: 0.30
+  min_evaluated: 20
+  # Jev reads a post as useful at this answer or above (the trial's cut-off,
+  # fixed before any run on 2026-12-10). Theirs is their model's select/skip.
+  jev_useful_at: 0.5
+
 robots:
   # robots.txt is ALWAYS asked, once per session, and its answer for the feed
   # URL is stored in the session record. This key says only what happens on a
