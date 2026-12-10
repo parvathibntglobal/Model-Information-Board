@@ -29,17 +29,42 @@ and `quoted` are None: not read yet (rule 6), never "none".
 Selectors checked on a live X home timeline on 2026-12-09 (session
 x-20261209T110945: every post element on all 24 snapshots read). Reddit's are
 not yet checked live. `PARSER_VERSION` goes in every session record.
+
+X'S SECOND MARKUP (first seen 2026-12-10, session x-20261210T144936, which
+read 0 posts with the selectors above). X rebuilt its web page: posts are plain
+`<article>` elements with no `data-testid`, and the page gives no machine time.
+Both markups are read, so the kept copies of earlier sessions re-read
+unchanged; an article with `data-testid="tweet"` is the first markup, any other
+the second. What the second markup gives and what it does not, read on all 24
+articles of that session (16 top-level; 8 nested inside another):
+
+- A repost is an outer article ("<name> reposted") holding the post's own
+  article; a quoted post is an article inside the post's. Only top-level
+  articles are read, and a repost is read from the article it holds
+  (`social_context` True). The quoted post's media is counted with the post's,
+  as in the first markup, so `media` means the same thing in both.
+- The time is TEXT ("7h", "Dec 9"), kept in `time_text`; `created_at` is None
+  (rule 6: an hour-rounded guess is not a time the page gave).
+- An ad carries no status link at all, only an "Ad from <domain>" line (2 of
+  the 16). It is kept as promoted, under `post_id` "ad-" plus a hash of its
+  author and text, with the advertiser's profile as `url`, since there is no
+  post address to give.
+- Counts come from the action bar's label as before; the label never names
+  views (0 of 15 labels, up to 3,608 likes), so `views` is None, never 0.
+  `x_article` is None: no X Article was among the 16, so its marker is unknown.
 """
 
 from __future__ import annotations
 
+import copy
 import gzip
+import hashlib
 import re
 from dataclasses import asdict, dataclass
 
 from bs4 import BeautifulSoup, Tag
 
-PARSER_VERSION = "browser_feeds.parse/6"
+PARSER_VERSION = "browser_feeds.parse/7"
 
 #: X's action bar names its counts: "13 replies, 40 reposts, 315 likes, 203
 #: bookmarks, 41501 views". A count of 0 is left out of the label (checked on all
@@ -61,14 +86,21 @@ _X_STATUS = re.compile(r"^/([A-Za-z0-9_]{1,15})/status/(\d+)")
 #: itself, never as a language that is not English.
 _X_NO_LANGUAGE = frozenset({"zxx", "qme", "qam", "qht", "qct", "und", "art"})
 
+#: Every article; `_posts` reads the top-level ones only (see the module note).
 SELECTORS = {
-    "x": 'article[data-testid="tweet"]',
+    "x": "article",
     "reddit": "shreddit-post, shreddit-ad-post",
 }
 
 #: X's "Show more" on a long post: a <button>, no link, so clicking it expands
-#: the post in place (read on all 12 cut posts of the first session).
-SHOW_MORE = {"x": '[data-testid="tweet-text-show-more-link"]'}
+#: the post in place (read on all 12 cut posts of the first session). In the
+#: second markup it is an unmarked <button> reading "Show more" at the end of
+#: the text (3 of the 24 articles of 2026-12-10). The second form is
+#: Playwright's text selector, for the session's click only.
+SHOW_MORE = {"x": '[data-testid="tweet-text-show-more-link"], button:text-is("Show more")'}
+
+_X_HANDLE = re.compile(r"^/([A-Za-z0-9_]{1,15})$")
+_X_AD_FROM = re.compile(r"^\s*Ad(?:\s+from\s+\S+)?\s*$")
 
 #: Marks a kept element whose text the session expanded.
 EXPANDED_ATTR = "data-mib-expanded"
@@ -94,6 +126,9 @@ class Post:
     # X: {"replies", "reposts", "likes", "bookmarks", "views"}; Reddit: {"score",
     # "comments"}; a count the page did not give is None, never 0.
     engagement: dict | None = None
+    # X's second markup: the time as the page printed it ("7h", "Dec 9"),
+    # relative to when the snapshot was taken. None where not read.
+    time_text: str | None = None
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -134,7 +169,123 @@ def _reddit_count(el: Tag, attr: str) -> int | None:
     return int(v) if re.fullmatch(r"-?\d+", v) else None
 
 
+def _own(el: Tag, art: Tag) -> bool:
+    """`el` belongs to `art` itself, not to an article nested inside it."""
+    return el.find_parent("article") is art
+
+
+def _x2_status(art: Tag) -> tuple[Tag | None, Tag | None]:
+    """The post's own status link, and the one printing its time (often the
+    same link; a media link to the same post has no text)."""
+    links = [a for a in art.find_all("a", href=True) if _X_STATUS.match(a["href"]) and _own(a, art)]
+    timed = next((a for a in links if a.get_text(strip=True)), None)
+    return (timed or (links[0] if links else None)), timed
+
+
+def _x2_media(art: Tag) -> dict:
+    photos: dict[str, None] = {}
+    card = False
+    for img in art.find_all("img"):
+        src = img.get("src") or ""
+        outer = img.find_parent("a", href=True)
+        external = outer is not None and outer["href"].startswith("http")
+        if "/card_img/" in src or (external and "/media/" in src):
+            card = True  # a link preview, the ad's product card included
+        elif src.startswith("https://pbs.twimg.com/media/"):
+            photos[src] = None
+    return {
+        "photos": len(photos),
+        "photo_links": list(photos),
+        "videos": len(art.find_all("video")),
+        "card": card,
+        "x_article": None,
+    }
+
+
+def _x2_engagement(art: Tag) -> dict | None:
+    labels = [
+        g["aria-label"]
+        for g in art.select('[role="group"][aria-label]')
+        if _own(g, art) and g["aria-label"] != "Seek slider"
+    ]
+    if not labels:
+        return None
+    out = {"replies": 0, "reposts": 0, "likes": 0, "bookmarks": 0, "views": None}
+    for n, word in _X_COUNT.findall(labels[-1]):
+        out[_X_METRIC[word[:4]]] = int(n.replace(",", ""))
+    return out
+
+
+def _x2_post(top: Tag) -> Post | None:
+    """A top-level article in X's second markup (see the module note)."""
+    art, reposted = top, False
+    link, timed = _x2_status(top)
+    if link is None:
+        inner = next((a for a in top.find_all("article") if a.find_parent("article") is top), None)
+        if inner is not None:
+            art, reposted = inner, True
+            link, timed = _x2_status(inner)
+    is_ad = any(
+        _X_AD_FROM.match(s) and s.find_parent("article") is art for s in art.find_all(string=True)
+    )
+    body = next((d for d in art.select("div[lang]") if _own(d, art)), None)
+    text = ""
+    lang = None
+    if body is not None:
+        words = copy.copy(body)
+        for b in words.find_all("button"):
+            b.decompose()  # "Show more" is a button inside the text
+        text = words.get_text("")
+        lang = body.get("lang")
+    if link is not None:
+        m = _X_STATUS.match(link["href"])
+        author, pid = m.group(1), m.group(2)
+        url = f"https://x.com/{author}/status/{pid}"
+    elif is_ad:
+        handle = next(
+            (
+                _X_HANDLE.match(a["href"])
+                for a in art.find_all("a", href=True)
+                if _X_HANDLE.match(a["href"])
+            ),
+            None,
+        )
+        if handle is None:
+            return None
+        author = handle.group(1)
+        pid = "ad-" + hashlib.sha1(f"{author}\n{text}".encode()).hexdigest()[:16]
+        url = f"https://x.com/{author}"
+    else:
+        return None
+    expanded = top.get(EXPANDED_ATTR) == "1"
+    show_more = any(
+        b.get_text(strip=True) == "Show more" and _own(b, art) for b in art.find_all("button")
+    )
+    return Post(
+        platform="x",
+        post_id=pid,
+        url=url,
+        author=author,
+        community=None,
+        # An ad prints "Ad from <domain>"; an organic post prints its time.
+        promoted=True if is_ad else (False if timed is not None else None),
+        social_context=reposted,
+        kind=None,
+        text=text,
+        created_at=None,
+        lang=None if (lang or "").lower() in _X_NO_LANGUAGE else lang,
+        truncated=not expanded and show_more,
+        expanded=expanded,
+        quoted=any(a.find_parent("article") is art for a in art.find_all("article")),
+        media=_x2_media(art),
+        engagement=_x2_engagement(art),
+        time_text=timed.get_text(strip=True) if timed is not None else None,
+    )
+
+
 def _x_post(art: Tag) -> Post | None:
+    if art.get("data-testid") != "tweet":
+        return _x2_post(art)
     # The post's own link is the one wrapping its timestamp. A promoted post
     # carries no timestamp, so fall back to the first status link.
     link = None
@@ -222,6 +373,8 @@ def _posts(platform: str, html: str) -> list[tuple[Post, Tag]]:
     soup = BeautifulSoup(html, "lxml")
     out = []
     for el in soup.select(SELECTORS[platform]):
+        if platform == "x" and el.find_parent("article") is not None:
+            continue  # a reposted or quoted post, read with the article holding it
         p = _ELEMENT_PARSERS[platform](el)
         if p is not None:
             out.append((p, el))

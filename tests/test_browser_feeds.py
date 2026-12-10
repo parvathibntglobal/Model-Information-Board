@@ -581,6 +581,98 @@ def test_x_quoted_post_does_not_replace_the_post_itself():
     assert parse_x(html)[0].post_id == "1"
 
 
+# X's second markup (2026-12-10): plain <article>s, time as text, nested
+# articles for reposts and quotes, and ads with no status link. Built from the
+# structure of that day's kept page, with invented words.
+
+
+def _x2(handle, pid, *, text="words", when="7h", bar=None, extra="", inner=""):
+    status = f'<a href="/{handle}/status/{pid}">{when}</a>' if pid else ""
+    body = f'<div dir="auto" lang="en"><span>{text}</span>{extra}</div>' if text is not None else ""
+    group = f'<div role="group" aria-label="{bar}"></div>' if bar else ""
+    return (
+        f'<article class="flex flex-col gap-1"><a href="/{handle}"><img alt="@{handle}" '
+        f'src="https://pbs.twimg.com/profile_images/1/a_normal.jpg"></a>'
+        f"{status}{body}{inner}{group}</article>"
+    )
+
+
+def test_x_second_markup_reads_a_post_its_time_text_and_no_machine_time():
+    (p,) = parse_x(_x2("alpha", "11", text="Hello <b>there</b>", bar="2 replies, 30 likes"))
+    assert (p.post_id, p.author, p.url) == ("11", "alpha", "https://x.com/alpha/status/11")
+    assert p.text == "Hello there" and p.lang == "en"
+    assert p.time_text == "7h" and p.created_at is None  # text only: no time is made up
+    assert p.promoted is False and p.social_context is False and p.quoted is False
+    # The label never names views in this markup: unknown, never 0.
+    assert p.engagement == {"replies": 2, "reposts": 0, "likes": 30, "bookmarks": 0, "views": None}
+    assert p.media["x_article"] is None  # its marker has not been seen
+
+
+def test_x_second_markup_a_repost_is_the_post_it_holds_once():
+    post = _x2("author", "22", bar="1 reply, 5 likes")
+    wrapper = f'<article><div><a href="/someone">Someone reposted</a></div>{post}</article>'
+    (p,) = parse_x(wrapper + _x2("other", "33"))[:1]
+    assert (p.post_id, p.author, p.social_context) == ("22", "author", True)
+    assert p.engagement["likes"] == 5
+    assert [q.post_id for q in parse_x(wrapper)] == ["22"]  # the nested article is not read twice
+
+
+def test_x_second_markup_a_quoted_post_is_marked_and_does_not_replace_the_post():
+    quoted = _x2("q", "2", text="quoted words", when="Dec 9")
+    html = _x2("outer", "1", bar="3 likes", inner=quoted)
+    (p,) = parse_x(html)
+    assert p.post_id == "1" and p.quoted is True and p.text == "words"
+    assert p.time_text == "7h"
+
+
+def test_x_second_markup_reads_show_more_media_and_the_seek_slider_is_not_counts():
+    more = '<button type="button" lang="en">Show more</button>'
+    media = (
+        '<img src="https://pbs.twimg.com/media/A1?format=jpg">'
+        '<img src="https://pbs.twimg.com/media/A1?format=jpg">'
+        '<video poster="https://pbs.twimg.com/amplify_video_thumb/9/img/v.jpg"></video>'
+        '<img alt="Video thumbnail" src="https://pbs.twimg.com/amplify_video_thumb/9/img/v.jpg">'
+        '<a href="https://t.co/x"><img src="https://pbs.twimg.com/card_img/5/c?format=jpg"></a>'
+        '<div role="group" aria-label="Seek slider"></div>'
+    )
+    (p,) = parse_x(_x2("a", "1", text="the start", extra=more, inner=media, bar="4 likes"))
+    assert p.text == "the start"  # the button's words are not the post's
+    assert p.truncated is True and p.expanded is False
+    assert p.media == {
+        "photos": 1,
+        "photo_links": ["https://pbs.twimg.com/media/A1?format=jpg"],
+        "videos": 1,
+        "card": True,
+        "x_article": None,
+    }
+    assert p.engagement["likes"] == 4
+    (q,) = parse_x(_x2("a", "2", inner='<div role="group" aria-label="Seek slider"></div>'))
+    assert q.engagement is None  # only a video's slider: no counts were read
+
+
+def test_x_second_markup_keeps_an_ad_under_a_stable_id():
+    label = '<a href="https://shop.example/p?utm_medium=paid"><div>Ad from shop.example</div></a>'
+    ad = _x2("brand", None, text="Buy the thing", inner=label, bar="5 likes")
+    (p,) = parse_x(ad)
+    assert p.promoted is True and p.author == "brand" and p.url == "https://x.com/brand"
+    assert p.post_id.startswith("ad-") and p.time_text is None
+    assert parse_x(ad)[0].post_id == p.post_id  # the same ad gives the same id
+    assert parse_x(_x2("brand", None, text="Another"))[:1] == []  # no link, no label: not a post
+
+
+def test_x_second_markup_survives_the_kept_copy_and_an_expand():
+    more = '<button type="button">Show more</button>'
+    cut = _x2("a", "1", text="the start", extra=more)
+    wrapper = f'<article><a href="/s">S reposted</a>{_x2("b", "2")}</article>'
+    feed = Feed("x", 40)
+    feed.add_snapshot(cut + wrapper, 0)
+    assert [p["post_id"] for p in feed.posts] == ["1", "2"]
+    new = feed.replace_expanded("1", _x2("a", "1", text="the start and the rest"))
+    assert new["text"] == "the start and the rest" and new["expanded"] is True
+    again = Feed.from_compact("x", feed.compact(), 40)
+    assert again.posts == feed.posts
+
+
 def test_reddit_parser_reads_posts_and_ad_posts():
     html = (
         '<shreddit-post id="t3_abc" permalink="/r/LocalLLaMA/comments/abc/x/" author="u1" '
