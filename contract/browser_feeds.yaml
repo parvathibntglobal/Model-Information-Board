@@ -384,6 +384,16 @@ platforms:
     # list", and the session summary says so.
     maker_list: "C:/Users/anooj/.mib-feeds/makers-x.txt"
     feed_url: https://x.com/home
+    # Two feeds of the same account, sharing its guard (anooj, 2026-12-10):
+    # `home` is X's own pick ("For you"); `following` shows only the followed
+    # accounts, so the follows decide it at once. Both are tabs of x.com/home,
+    # and X REMEMBERS the last tab chosen, so every session clicks its tab and
+    # checks it is selected before reading; a tab not found or not selected
+    # stops the session rather than reading the other feed (rule 12). `run x`
+    # takes the feed whose last session is oldest; `--feed` names one.
+    feeds:
+      home: { tab: "For you" }
+      following: { tab: "Following" }
     login_url: https://x.com/login
     robots_url: https://x.com/robots.txt
     sessions_per_day: 2
@@ -449,6 +459,13 @@ platforms:
     seed_list: "C:/Users/anooj/.mib-feeds/seed-reddit.txt"
     maker_list: ""
     feed_url: https://www.reddit.com/
+    # Two feeds of the same account, sharing its guard (anooj, 2026-12-10):
+    # `home` is Reddit's own pick; `joined` is ONE page of the communities in the
+    # seed list (r/a+b+c), built from it at each session, so it always matches
+    # what was joined and needs no second list kept by hand.
+    feeds:
+      home: {}
+      joined: { from_seed: "https://www.reddit.com/r/{communities}/" }
     login_url: https://www.reddit.com/login/
     robots_url: https://www.reddit.com/robots.txt
     sessions_per_day: 2

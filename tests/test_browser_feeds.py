@@ -24,6 +24,7 @@ import yaml
 
 from collect.browser_feeds import config as feeds_config
 from collect.browser_feeds import (
+    feeds,
     guard,
     importance,
     jev,
@@ -92,6 +93,99 @@ def test_a_missing_or_empty_seed_file_refuses(tmp_path):
         cfg = _cfg(seed_list=str(path))
         out = guard.refusals(cfg, cfg.platforms["x"], PlatformState(), _at(10))
         assert any("missing or names no account" in r for r in out)
+
+
+# ── feeds: which of an account's feeds a session reads ───────────────────
+
+
+def test_the_shipped_feeds_are_x_tabs_and_reddit_home_and_joined():
+    cfg = feeds_config.parse(_raw())
+    x, r = cfg.platforms["x"].feeds, cfg.platforms["reddit"].feeds
+    assert list(x) == ["home", "following"]
+    assert x["home"].tab == "For you" and x["following"].tab == "Following"
+    assert x["following"].url == cfg.platforms["x"].feed_url  # same page, other tab
+    assert list(r) == ["home", "joined"]
+    assert r["home"].from_seed is None and "{communities}" in r["joined"].from_seed
+
+
+def test_no_feeds_block_is_the_one_home_feed():
+    raw = _raw()
+    raw["platforms"]["x"].pop("feeds")
+    p = feeds_config.parse(raw).platforms["x"]
+    assert p.feeds == {"home": feeds_config.FeedSpec("home", p.feed_url)}
+
+
+def test_a_feed_that_cannot_be_read_on_its_platform_is_refused():
+    raw = _raw()
+    raw["platforms"]["reddit"]["feeds"] = {
+        "home": {"tab": "Best"},
+        "joined": {"from_seed": "https://www.reddit.com/r/all/"},
+        "Bad-Name": {"colour": "red"},
+    }
+    raw["platforms"]["x"]["feeds"] = {"lists": {"from_seed": "https://x.com/{communities}"}}
+    with pytest.raises(feeds_config.ConfigError) as e:
+        feeds_config.parse(raw)
+    joined = " | ".join(e.value.problems)
+    assert "reddit.feeds.home.tab: tabs are not read for 'reddit'" in joined
+    assert "reddit.feeds.joined.from_seed: must hold {communities}" in joined
+    assert "feeds.Bad-Name: unknown keys ['colour']" in joined
+    assert "feeds.Bad-Name: a feed name is lower_case letters" in joined
+    assert "x.feeds.lists.from_seed: a seed-built page is not read for 'x'" in joined
+
+
+def _reddit(tmp_path, seeds):
+    raw = _raw()
+    seed = tmp_path / "seed-reddit.txt"
+    seed.write_text(seeds, encoding="utf-8")
+    raw["platforms"]["reddit"]["seed_list"] = str(seed)
+    return feeds_config.parse(raw).platforms["reddit"]
+
+
+def test_the_joined_page_names_every_community_in_the_seed_list(tmp_path):
+    p = _reddit(tmp_path, "# joined\nr/LocalLLaMA\nMachineLearning  # bare name\n/r/ClaudeAI\n")
+    assert feeds.url_of(p, p.feeds["home"]) == "https://www.reddit.com/"
+    assert (
+        feeds.url_of(p, p.feeds["joined"])
+        == "https://www.reddit.com/r/LocalLLaMA+MachineLearning+ClaudeAI/"
+    )
+
+
+def test_a_seed_list_it_cannot_build_from_refuses_rather_than_reading_less(tmp_path):
+    empty = _reddit(tmp_path, "# nothing joined yet\n")
+    with pytest.raises(StateError, match="seed list, which is empty"):
+        feeds.url_of(empty, empty.feeds["joined"])
+    bad = _reddit(tmp_path, "r/LocalLLaMA\nr/a b\nhttps://reddit.com/r/x\n")
+    with pytest.raises(StateError, match="not community names"):
+        feeds.url_of(bad, bad.feeds["joined"])
+
+
+def _ran(root, plat, started, feed=None):
+    rec = {"session_id": f"{plat}-{started:%Y%m%dT%H%M%S}", "platform": plat}
+    rec["started_at"] = started.isoformat()
+    if feed:
+        rec["feed"] = feed
+    write_session_record(root, rec)
+
+
+def test_pick_takes_the_feed_run_longest_ago_and_counts_old_sessions_as_home(tmp_path):
+    x = _cfg().platforms["x"]
+    assert feeds.pick(tmp_path, x).name == "home"  # nothing run: the first feed
+    _ran(tmp_path, "x", datetime(2026, 12, 9, 10, tzinfo=TZ))  # before feeds existed
+    assert feeds.pick(tmp_path, x).name == "following"  # never run beats any run
+    _ran(tmp_path, "x", datetime(2026, 12, 9, 15, tzinfo=TZ), "following")
+    assert feeds.pick(tmp_path, x).name == "home"
+    _ran(tmp_path, "x", datetime(2026, 12, 10, 9, tzinfo=TZ), "home")
+    assert feeds.pick(tmp_path, x).name == "following"
+    assert feeds.last_started(tmp_path, x)["home"].startswith("2026-12-10T09")
+    _ran(tmp_path, "reddit", datetime(2026, 12, 11, 9, tzinfo=TZ), "following")
+    assert feeds.pick(tmp_path, x).name == "following"  # another platform's runs don't count
+
+
+def test_a_named_feed_overrides_the_turn_and_an_unknown_one_refuses(tmp_path):
+    x = _cfg().platforms["x"]
+    assert feeds.pick(tmp_path, x, "following").tab == "Following"
+    with pytest.raises(StateError, match="no feed 'joined'"):
+        feeds.pick(tmp_path, x, "joined")
 
 
 # ── config ───────────────────────────────────────────────────────────────
@@ -1265,11 +1359,13 @@ def test_the_trend_lines_up_sessions_with_what_was_done_between(tmp_path, rules_
         [_xp("a", "101", _T1), _xp("d", "201", _T1), _xp("brand", "301", _T0, promoted=True)],
     )
     s2["seed_accounts"] = ["@a", "@d"]
+    s2["feed"] = "following"
     write_session_record(tmp_path, s2)
     sample_mod.ensure(tmp_path, s2, feeds_config.Sample(size=2, min_per_tier=1, tiers=("1",)))
     verdicts.record(tmp_path, "x", s2, [1], "useful", None, via="page")
     rs = trend.rows(tmp_path, "x")
     assert [r["organic"] for r in rs] == [3, 2]  # the ad is not organic
+    assert [r["feed"] for r in rs] == ["home", "following"]  # no feed recorded = home
     assert rs[0]["tiers"]["0"] == 2 and rs[1]["tiers"]["0"] == 0
     assert rs[0]["acted_before"] is None and rs[0]["followed"] is None  # not recorded then
     assert rs[1]["acted_before"] == {"bookmarked": 1, "not_interested": 2}

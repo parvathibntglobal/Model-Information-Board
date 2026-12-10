@@ -7,7 +7,7 @@ error, never a default in code (rule 12).
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -73,6 +73,25 @@ class Platform:
     challenge_texts: tuple[str, ...]
     expand: Expand
     pictures: Pictures
+    # Named feeds of the same account (platforms.<p>.feeds); none listed = one
+    # feed, "home", at feed_url. Every feed shares the account's guard.
+    feeds: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class FeedSpec:
+    """One feed an account's sessions can read (platforms.<p>.feeds.<name>)."""
+
+    name: str
+    url: str  # where the page is opened
+    tab: str | None = None  # X: the timeline tab clicked and checked before reading
+    from_seed: str | None = None  # Reddit: a URL with {communities} from the seed list
+
+
+#: Platforms whose page has timeline tabs this branch has clicked on a live page.
+TAB_PLATFORMS = frozenset({"x"})
+#: Platforms whose seed list can build a combined community page.
+SEED_FEED_PLATFORMS = frozenset({"reddit"})
 
 
 @dataclass(frozen=True)
@@ -430,6 +449,7 @@ def parse(raw: Any) -> Config:
             if None not in (ex_on, ex_tiers, ex_max, ex_pause):
                 expand = Expand(ex_on, tuple(ex_tiers), ex_max, ex_pause)
         pictures = _pictures(key, need(p, "pictures", dict, w), problems, need, w)
+        feeds = _feeds(key, p.get("feeds"), strs["feed_url"], problems, w)
         if p_enabled and key not in PARSED_PLATFORMS:
             problems.append(
                 f"{w}enabled: no parser exists for {key!r} (have {sorted(PARSED_PLATFORMS)})"
@@ -455,6 +475,7 @@ def parse(raw: Any) -> Config:
                 challenge_texts=tuple(x.lower() for x in texts),
                 expand=expand,
                 pictures=pictures,
+                feeds=feeds,
             )
 
     if problems:
@@ -484,6 +505,44 @@ def parse(raw: Any) -> Config:
         importance=importance,
         platforms=platforms,
     )
+
+
+def _feeds(key: str, raw: Any, feed_url: str | None, problems: list[str], w: str) -> dict:
+    """`platforms.<p>.feeds`: absent = the one feed, home, at feed_url."""
+    if raw is None:
+        return {"home": FeedSpec("home", feed_url or "")}
+    if not isinstance(raw, dict) or not raw:
+        problems.append(f"{w}feeds: must map a feed name to its settings")
+        return {}
+    out = {}
+    for name, f in raw.items():
+        fw = f"{w}feeds.{name}."
+        f = f or {}
+        if not isinstance(f, dict):
+            problems.append(f"{fw[:-1]}: not a mapping")
+            continue
+        unknown = set(f) - {"url", "tab", "from_seed"}
+        if unknown:
+            problems.append(f"{fw[:-1]}: unknown keys {sorted(unknown)}")
+        if not re.fullmatch(r"[a-z_]+", str(name)):
+            problems.append(f"{fw[:-1]}: a feed name is lower_case letters")
+        url = f.get("url", feed_url)
+        tab, seed = f.get("tab"), f.get("from_seed")
+        if url is not None and not str(url).startswith("https://"):
+            problems.append(f"{fw}url: must be an https:// URL, got {url!r}")
+        if tab is not None and (not isinstance(tab, str) or not tab.strip()):
+            problems.append(f"{fw}tab: must name the tab as the page shows it")
+        if tab is not None and key not in TAB_PLATFORMS:
+            problems.append(f"{fw}tab: tabs are not read for {key!r}")
+        if seed is not None:
+            if key not in SEED_FEED_PLATFORMS:
+                problems.append(f"{fw}from_seed: a seed-built page is not read for {key!r}")
+            if not isinstance(seed, str) or not seed.startswith("https://"):
+                problems.append(f"{fw}from_seed: must be an https:// URL")
+            elif "{communities}" not in seed:
+                problems.append(f"{fw}from_seed: must hold {{communities}}")
+        out[name] = FeedSpec(name, seed or url or "", tab, seed)
+    return out
 
 
 def _number(v: Any) -> bool:

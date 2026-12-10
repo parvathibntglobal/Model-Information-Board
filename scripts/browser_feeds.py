@@ -2,7 +2,8 @@
 
     python scripts/browser_feeds.py status
     python scripts/browser_feeds.py login  x        # a person signs in; close the window when done
-    python scripts/browser_feeds.py run    x        # one session, if the guard allows it
+    python scripts/browser_feeds.py run    x [--feed following]   # one session, if the guard
+        # allows it; the feed whose last session is oldest unless one is named
     python scripts/browser_feeds.py resume x --note "checked the account, no warning"
     python scripts/browser_feeds.py reparse <session.json>   # re-read posts and re-label relevance
     python scripts/browser_feeds.py review x [--session <session.json>]   # rebuild the review page
@@ -49,6 +50,7 @@ sys.path.insert(0, str(ROOT))
 
 from collect.browser_feeds import config as feeds_config  # noqa: E402
 from collect.browser_feeds import (  # noqa: E402
+    feeds,
     guard,
     importance,
     jev,
@@ -106,6 +108,14 @@ def cmd_status(cfg, root: Path) -> None:
         )
         if last:
             print(f"  last: {last['id']} {last['outcome']}")
+        if plat.feeds and len(plat.feeds) > 1:
+            last_at = feeds.last_started(root, plat)
+            nxt = feeds.pick(root, plat).name
+            print(
+                "  feeds: "
+                + ", ".join(f"{n} (last {last_at.get(n, 'never')[:16]})" for n in plat.feeds)
+                + f"; next run reads {nxt}"
+            )
         reasons = guard.refusals(cfg, plat, st, now)
         print("  may run now" if not reasons else "  may NOT run now:")
         for r in reasons:
@@ -360,9 +370,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
-    for name in ("login", "run"):
-        sp = sub.add_parser(name)
-        sp.add_argument("platform")
+    sp = sub.add_parser("login")
+    sp.add_argument("platform")
+    sp = sub.add_parser("run")
+    sp.add_argument("platform")
+    sp.add_argument("--feed", help="a feed by name; left out, the one whose last session is oldest")
     sp = sub.add_parser("resume")
     sp.add_argument("platform")
     sp.add_argument("--note", required=True, help="what the person saw and did")
@@ -427,7 +439,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "login":
             session.login(cfg, _platform(cfg, args.platform), root)
         elif args.cmd == "run":
-            session.run(cfg, _platform(cfg, args.platform), root)
+            session.run(cfg, _platform(cfg, args.platform), root, feed_name=args.feed)
         elif args.cmd == "resume":
             cmd_resume(cfg, root, args.platform, args.note, args.after_halt)
         elif args.cmd == "reparse":

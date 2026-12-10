@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from collect.browser_feeds import (
+    feeds,
     guard,
     jev,
     junk,
@@ -194,8 +195,25 @@ def login(cfg: Config, plat: Platform, root: Path, url: str | None = None) -> No
         print(f"{plat.key}: window closed")
 
 
+def _select_tab(page, plat: Platform, tab: str) -> None:
+    """Click the feed's timeline tab and check it is selected; raise if not, so a
+    session never reads the other tab while its record names this one (rule 12)."""
+    loc = page.get_by_role("tab", name=tab, exact=True)
+    if loc.count() == 0:
+        raise RuntimeError(f"tab {tab!r} not found on the page")
+    loc.first.click()
+    page.wait_for_timeout(_draw_ms(plat))
+    if loc.first.get_attribute("aria-selected") != "true":
+        raise RuntimeError(f"tab {tab!r} clicked but not selected")
+
+
 def run(
-    cfg: Config, plat: Platform, root: Path, *, now: datetime | None = None
+    cfg: Config,
+    plat: Platform,
+    root: Path,
+    *,
+    now: datetime | None = None,
+    feed_name: str | None = None,
 ) -> dict[str, Any] | None:
     """One session. Returns its record, or None when the guard refused.
 
@@ -219,6 +237,9 @@ def run(
     if plat.pictures.enabled:
         pictures.check_reader(cfg)  # likewise: no session whose pictures cannot be read
     jev.check(cfg)  # and none whose posts Jev could not be asked about (no key)
+    # Which feed, and where: refused here, before the browser opens (feeds.py).
+    spec = feeds.pick(root, plat, feed_name)
+    feed_url = feeds.url_of(plat, spec)
 
     session_id = f"{plat.key}-{now:%Y%m%dT%H%M%S}"
     record: dict[str, Any] = {
@@ -227,7 +248,9 @@ def run(
         "account_label": plat.account_label,
         "seed_list": plat.seed_list,
         "seed_accounts": guard.seed_accounts(plat),
-        "feed_url": plat.feed_url,
+        "feed": spec.name,
+        "feed_url": feed_url,
+        "feed_tab": spec.tab,
         "started_at": now.isoformat(),
         "parser_version": PARSER_VERSION,
         "browser": {"locale": cfg.locale, "timezone_id": cfg.timezone_id},
@@ -244,11 +267,11 @@ def run(
         "snapshots": [],
         "posts": [],
     }
-    record["robots"] = robots.ask(plat.feed_url, board_user_agent())
+    record["robots"] = robots.ask(feed_url, board_user_agent())
     if not record["robots"]["allowed"] and cfg.robots_on_disallow == "stop":
         record["outcome"] = "refused_by_robots"
         record["ended_at"] = datetime.now().astimezone().isoformat()
-        print(f"{plat.key}: robots.txt disallows {plat.feed_url} and on_disallow is stop; not run")
+        print(f"{plat.key}: robots.txt disallows {feed_url} and on_disallow is stop; not run")
         write_session_record(root, record)
         return record
 
@@ -263,9 +286,11 @@ def run(
         save_state(plat.key, root, st)
         try:
             page = ctx.pages[0] if ctx.pages else ctx.new_page()
-            resp = page.goto(plat.feed_url, wait_until="domcontentloaded", timeout=60_000)
+            resp = page.goto(feed_url, wait_until="domcontentloaded", timeout=60_000)
             record["http_status"] = resp.status if resp is not None else None
             page.wait_for_timeout(_draw_ms(plat))
+            if spec.tab:
+                _select_tab(page, plat, spec.tab)
             page.mouse.move(VIEWPORT["width"] / 2, VIEWPORT["height"] / 2)
             for i in range(plat.max_scrolls + 1):
                 last_html = page.content()
@@ -355,7 +380,8 @@ def run(
     path = write_session_record(root, record)
     rel = record["relevance"]
     print(
-        f"{plat.key}: {outcome}, {len(record['posts'])} posts, {len(record['snapshots'])} "
+        f"{plat.key} ({record['feed']} feed): {outcome}, {len(record['posts'])} posts, "
+        f"{len(record['snapshots'])} "
         f"snapshots -> {path}"
     )
     print(f"  Tier 1: {rel['tier1_of_organic']} organic posts; tiers {rel['tiers']}")

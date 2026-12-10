@@ -80,6 +80,7 @@ def rows(root: Path, platform: str) -> list[dict[str, Any]]:
         out.append(
             {
                 "session_id": rec["session_id"],
+                "feed": rec.get("feed") or "home",  # sessions before feeds read home
                 "started_at": rec["started_at"],
                 "outcome": rec.get("outcome"),
                 "organic": rel["organic"],
@@ -98,7 +99,7 @@ def report_lines(rs: list[dict[str, Any]]) -> list[str]:
     if not rs:
         return ["no labelled session yet"]
     head = (
-        f"{'session':19} {'organic':>7}  "
+        f"{'session':22} {'feed':<9} {'organic':>7}  "
         + "  ".join(f"{'T' + t if t != 'maker' else 'maker':>6}" for t in TIERS)
         + f"  {'follows':>7}  {'sample useful':>13}  done by hand after the session before"
     )
@@ -118,7 +119,10 @@ def report_lines(rs: list[dict[str, Any]]) -> list[str]:
             else ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in a.items())
         )
         mark = "" if r["same_labels_as_newest"] else " *"
-        lines.append(f"{r['session_id']:19} {n:>7}  {cells}  {f:>7}  {s_txt:>13}  {a_txt}{mark}")
+        lines.append(
+            f"{r['session_id']:22} {r['feed']:<9} {n:>7}  {cells}  {f:>7}  {s_txt:>13}  "
+            f"{a_txt}{mark}"
+        )
     lines.append(
         "  Each tier is a count over that session's organic posts. 'follows' = accounts "
         "followed when it started ('-' = not recorded then)."
@@ -128,6 +132,17 @@ def report_lines(rs: list[dict[str, Any]]) -> list[str]:
             "  * labelled under other rules, parser or model names than the newest session: "
             "reparse it before comparing."
         )
+    by_feed: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
+    for r in rs:
+        if r["sample"]:
+            t = by_feed[r["feed"]]
+            t[0] += 1
+            t[1] += r["sample"]["useful"]
+            t[2] += r["sample"]["judged"]
+    if len(by_feed) > 1:
+        lines.append("  sample useful by feed (the comparison the feeds are for):")
+        for f, (n, u, j) in sorted(by_feed.items()):
+            lines.append(f"    {f:<9} {u} useful of {j} judged, over {n} sessions")
     lines.append(
         "  No trend is computed: the feed also moves on its own, so read several sessions, "
         "not one step."
