@@ -278,6 +278,9 @@ def test_the_shipped_contract_loads():
         "medium",
         "github",
         "quora",
+        "dailydev",
+        "devto",
+        "lesswrong",
     }
     assert cfg.robots_on_disallow in {"record", "stop"}
 

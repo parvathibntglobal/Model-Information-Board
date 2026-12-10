@@ -21,7 +21,9 @@
 # GitHub and Quora (added the same day) are \MIB\browser-feeds-github / quora
 # at 08:25/08:45, 14:25/14:45 and 20:25/20:45, refused until their trial
 # accounts are named below. Medium's 08:05/14:05/20:05 task was removed when
-# Medium was switched off (it blocks this browser; see its block).
+# Medium was switched off (it blocks this browser; see its block). Its
+# substitutes are \MIB\browser-feeds-dailydev / devto / lesswrong at
+# 08:05/09:05/09:25, 14:05/15:05/15:25 and 20:05/21:05/21:25.
 #
 # WHAT IT DOES NOT DO, and there is no key to turn any of it on: hide the
 # automation flag, move the mouse at random, like / follow / watch to look
@@ -783,3 +785,142 @@ platforms:
         - "too many requests"
         - "your account has been suspended"
         - "your account has been disabled"
+
+  # ── daily.dev, dev.to, LessWrong: Medium's substitutes, added 2026-12-10
+  # (anooj, from a list). Each ranks posts per signed-in account; each one's
+  # robots.txt allows its feed page; each answered a plain request with the
+  # board's User-Agent 200 the same day (Medium and Quora answered 403, and
+  # Medium's browser session then met Cloudflare's block page). CAPTURE ONLY,
+  # one feed each, refused until a trial account is named.
+  #
+  # All three show a feed when SIGNED OUT, at the same address, so a lost
+  # sign-in would capture the public feed without stopping. No signed-out
+  # phrase is a stop yet: a stop phrase is a gate, and none has been checked
+  # against a signed-in page (rule 8). The first capture of each is read for
+  # that before its parser is written.
+
+  dailydev:
+    # "My Feed", ranked from the tags and sources the account follows. robots.txt
+    # (daily.dev's, which app.daily.dev redirects to) allows /. Signed out, the
+    # page reads "everything a developer needs. in one app." (fetched 2026-12-10):
+    # the first candidate for a signed-out stop phrase.
+    enabled: true
+    capture_only: true
+    account_label: ""
+    seed_list: ""
+    maker_list: ""
+    feed_url: https://app.daily.dev/
+    feeds:
+      home: {}
+    login_url: https://app.daily.dev/
+    robots_url: https://app.daily.dev/robots.txt
+    sessions_per_day: 2
+    min_gap_minutes: 240
+    quiet_hours: { start: 0, end: 7 }
+    posts_per_session: 40
+    max_scrolls: 10
+    pause_seconds: { min: 4, max: 9 }
+    scroll_pixels: { min: 500, max: 900 }
+    expand:
+      enabled: false
+      tiers: ["1", "2", "3"]
+      max_per_session: 0
+      pause_seconds: { min: 1.5, max: 3.5 }
+    pictures:
+      enabled: false
+      max_per_session: 0
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
+    challenge:
+      url_contains: ["/onboarding", "/signup"]
+      text_contains:
+        - "verify you are human"
+        - "sorry, you have been blocked"
+        - "too many requests"
+        - "your account has been suspended"
+
+  devto:
+    # The home feed ("Relevant"), ranked from followed tags and people.
+    # robots.txt (2026-12-10) allows /, but DISALLOWS /search/feed_content?*,
+    # the address the page's own script loads the feed's posts from. The
+    # browser requests it, not this code, but it is a disallowed path read all
+    # the same, and is recorded here rather than left unsaid. Signed out, the
+    # page reads "we're a place where coders share, stay up-to-date and grow
+    # their careers" (fetched 2026-12-10): the candidate signed-out phrase.
+    enabled: true
+    capture_only: true
+    account_label: ""
+    seed_list: ""
+    maker_list: ""
+    feed_url: https://dev.to/
+    feeds:
+      home: {}
+    login_url: https://dev.to/enter
+    robots_url: https://dev.to/robots.txt
+    sessions_per_day: 2
+    min_gap_minutes: 240
+    quiet_hours: { start: 0, end: 7 }
+    posts_per_session: 40
+    max_scrolls: 10
+    pause_seconds: { min: 4, max: 9 }
+    scroll_pixels: { min: 500, max: 900 }
+    expand:
+      enabled: false
+      tiers: ["1", "2", "3"]
+      max_per_session: 0
+      pause_seconds: { min: 1.5, max: 3.5 }
+    pictures:
+      enabled: false
+      max_per_session: 0
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
+    challenge:
+      url_contains: ["dev.to/enter"]
+      text_contains:
+        - "verify you are human"
+        - "sorry, you have been blocked"
+        - "too many requests"
+        - "your account has been suspended"
+
+  lesswrong:
+    # The front page, whose "Recommended" list is picked per signed-in reader.
+    # robots.txt (2026-12-10) allows / and asks Crawl-Delay: 3; the pauses below
+    # are 4-9 s. It refuses /allPosts, which is never opened. Signing in is a
+    # dialog on the page, so its address cannot show a lost sign-in.
+    enabled: true
+    capture_only: true
+    account_label: ""
+    seed_list: ""
+    maker_list: ""
+    feed_url: https://www.lesswrong.com/
+    feeds:
+      home: {}
+    login_url: https://www.lesswrong.com/
+    robots_url: https://www.lesswrong.com/robots.txt
+    sessions_per_day: 2
+    min_gap_minutes: 240
+    quiet_hours: { start: 0, end: 7 }
+    posts_per_session: 40
+    max_scrolls: 10
+    pause_seconds: { min: 4, max: 9 }
+    scroll_pixels: { min: 500, max: 900 }
+    expand:
+      enabled: false
+      tiers: ["1", "2", "3"]
+      max_per_session: 0
+      pause_seconds: { min: 1.5, max: 3.5 }
+    pictures:
+      enabled: false
+      max_per_session: 0
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
+    challenge:
+      url_contains: ["/emailToken", "/resetPassword"]
+      text_contains:
+        - "verify you are human"
+        - "sorry, you have been blocked"
+        - "too many requests"
+        - "your account has been banned"
