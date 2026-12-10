@@ -512,9 +512,15 @@ def capture(
         st.add_session(session_id, now, "running")
         save_state(plat.key, root, st)
         seen = []
+
+        def _saw(response) -> None:
+            # A plain function: Playwright tags its handler with an attribute,
+            # which a built-in method such as `seen.append` cannot take.
+            seen.append(response)
+
         try:
             page = ctx.pages[0] if ctx.pages else ctx.new_page()
-            page.on("response", seen.append)
+            page.on("response", _saw)
             resp = page.goto(feed_url, wait_until="domcontentloaded", timeout=60_000)
             record["http_status"] = resp.status if resp is not None else None
             page.wait_for_timeout(_draw_ms(plat))
