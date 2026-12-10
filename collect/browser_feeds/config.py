@@ -76,6 +76,9 @@ class Platform:
     # Named feeds of the same account (platforms.<p>.feeds); none listed = one
     # feed, "home", at feed_url. Every feed shares the account's guard.
     feeds: dict = field(default_factory=dict)
+    # No parser yet: `run` is refused and `capture` saves the signed-in page for
+    # one to be written from (session.capture). Required in the contract.
+    capture_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -375,6 +378,7 @@ def parse(raw: Any) -> Config:
             continue
         n_before = len(problems)
         p_enabled = need(p, "enabled", bool, w)
+        capture_only = need(p, "capture_only", bool, w)
         strs = {
             k: need(p, k, str, w)
             for k in (
@@ -450,9 +454,10 @@ def parse(raw: Any) -> Config:
                 expand = Expand(ex_on, tuple(ex_tiers), ex_max, ex_pause)
         pictures = _pictures(key, need(p, "pictures", dict, w), problems, need, w)
         feeds = _feeds(key, p.get("feeds"), strs["feed_url"], problems, w)
-        if p_enabled and key not in PARSED_PLATFORMS:
+        if p_enabled and key not in PARSED_PLATFORMS and not capture_only:
             problems.append(
-                f"{w}enabled: no parser exists for {key!r} (have {sorted(PARSED_PLATFORMS)})"
+                f"{w}enabled: no parser exists for {key!r} (have {sorted(PARSED_PLATFORMS)}); "
+                "set capture_only: true to save its signed-in page for one to be written from"
             )
         if len(problems) == n_before:
             platforms[key] = Platform(
@@ -476,6 +481,7 @@ def parse(raw: Any) -> Config:
                 expand=expand,
                 pictures=pictures,
                 feeds=feeds,
+                capture_only=capture_only,
             )
 
     if problems:

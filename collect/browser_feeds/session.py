@@ -28,6 +28,7 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from collect.browser_feeds import (
     feeds,
@@ -224,6 +225,12 @@ def run(
     now = now or datetime.now().astimezone()
     for sid in clear_old_text(root, cfg.clear_text_after_days, now):
         print(f"retention: cleared the words of {sid}")
+    if plat.capture_only:
+        print(
+            f"{plat.key}: not run - capture_only: there is no parser yet. "
+            f"`capture {plat.key}` saves the signed-in page for one to be written from."
+        )
+        return None
     st = load_state(plat.key, root)
     reasons = guard.refusals(cfg, plat, st, now)
     if reasons:
@@ -409,6 +416,180 @@ def run(
         print(*review.summary_lines(rv), sep="\n")
         print(f"  open it in the account's own Chrome: browser_feeds.py hand {plat.key}")
         print(f"  ({page_path})")
+    if stop_reason:
+        print(f"  PAUSED: {stop_reason}")
+    return record
+
+
+#: Larger response bodies are listed in a capture but not kept.
+CAPTURE_MAX_BODY_BYTES = 5_000_000
+
+
+def same_page(url: str, feed_url: str) -> bool:
+    """Is `url` the feed's own page? Scheme, host and path, a trailing / aside;
+    the query and fragment may differ. Signed out, Substack sends /home to the
+    landing page, so a page that is no longer here is not the feed."""
+    a, b = urlsplit(url), urlsplit(feed_url)
+    return (a.scheme, a.netloc.lower(), a.path.rstrip("/")) == (
+        b.scheme,
+        b.netloc.lower(),
+        b.path.rstrip("/"),
+    )
+
+
+def _own_data(url: str, feed_url: str, resource_type: str, content_type: str) -> bool:
+    """A response the page's own app fetched as data from the feed's site."""
+    host, feed_host = urlsplit(url).netloc.lower(), urlsplit(feed_url).netloc.lower()
+    return (
+        resource_type in ("xhr", "fetch")
+        and "json" in content_type.lower()
+        and (host == feed_host or host.endswith("." + feed_host))
+    )
+
+
+def capture(
+    cfg: Config,
+    plat: Platform,
+    root: Path,
+    *,
+    now: datetime | None = None,
+    feed_name: str | None = None,
+) -> dict[str, Any] | None:
+    """Save what a signed-in feed IS, for a parser to be written from.
+
+    For a platform whose page has not been seen (platforms.<p>.capture_only),
+    so no parser is guessed at (rule 12). Exactly a session's discipline: the
+    guard, robots.txt, the lock, a slot used, and a challenge or a page that
+    leaves the feed pauses the platform. Its only inputs are a session's
+    (one mouse move, wheel scrolls, a feed's tab). It parses nothing: it keeps
+    each page as scrolled and the JSON the page's own app loaded from the
+    feed's site, in `<session>.capture.json.gz`, cleared with the words of a
+    session after retention.clear_text_after_days.
+    """
+    now = now or datetime.now().astimezone()
+    for sid in clear_old_text(root, cfg.clear_text_after_days, now):
+        print(f"retention: cleared the words of {sid}")
+    st = load_state(plat.key, root)
+    reasons = guard.refusals(cfg, plat, st, now)
+    if reasons:
+        print(f"{plat.key}: not captured")
+        for r in reasons:
+            print(f"  - {r}")
+        return None
+    spec = feeds.pick(root, plat, feed_name)
+    feed_url = feeds.url_of(plat, spec)
+    session_id = f"{plat.key}-{now:%Y%m%dT%H%M%S}"
+    record: dict[str, Any] = {
+        "session_id": session_id,
+        "kind": "capture",
+        "platform": plat.key,
+        "account_label": plat.account_label,
+        "seed_list": plat.seed_list,
+        "seed_accounts": guard.seed_accounts(plat),
+        "feed": spec.name,
+        "feed_url": feed_url,
+        "feed_tab": spec.tab,
+        "started_at": now.isoformat(),
+        "browser": {"locale": cfg.locale, "timezone_id": cfg.timezone_id},
+        "limits": {"max_scrolls": plat.max_scrolls},
+        "snapshots": [],
+        "posts": [],
+    }
+    record["robots"] = robots.ask(feed_url, board_user_agent())
+    if not record["robots"]["allowed"] and cfg.robots_on_disallow == "stop":
+        record["outcome"] = "refused_by_robots"
+        record["ended_at"] = datetime.now().astimezone().isoformat()
+        print(f"{plat.key}: robots.txt disallows {feed_url} and on_disallow is stop; not run")
+        write_session_record(root, record)
+        return record
+
+    pages: list[str] = []
+    kept: list[dict[str, Any]] = []
+    outcome, stop_reason = "captured", None
+    with browser_lock(root, f"capture {session_id}", cfg.lock_wait_seconds), _playwright() as p:
+        ctx, ua = open_context(p, cfg, root / "profiles" / plat.key)
+        record["browser_user_agent"] = ua
+        st.add_session(session_id, now, "running")
+        save_state(plat.key, root, st)
+        seen = []
+        try:
+            page = ctx.pages[0] if ctx.pages else ctx.new_page()
+            page.on("response", seen.append)
+            resp = page.goto(feed_url, wait_until="domcontentloaded", timeout=60_000)
+            record["http_status"] = resp.status if resp is not None else None
+            page.wait_for_timeout(_draw_ms(plat))
+            if spec.tab:
+                _select_tab(page, plat, spec.tab)
+            page.mouse.move(VIEWPORT["width"] / 2, VIEWPORT["height"] / 2)
+            for i in range(plat.max_scrolls + 1):
+                html = page.content()
+                pages.append(html)
+                snap: dict[str, Any] = {
+                    "index": i,
+                    "url": page.url,
+                    "at": datetime.now().astimezone().isoformat(),
+                    "bytes": len(html.encode("utf-8")),
+                }
+                record["snapshots"].append(snap)
+                stop_reason = guard.challenge_reason(plat, page.url, page.inner_text("body"))
+                if stop_reason:
+                    outcome = "challenge"
+                    break
+                if not same_page(page.url, feed_url):
+                    outcome = "left_feed"
+                    stop_reason = (
+                        f"the page is at {page.url}, not the feed {feed_url}: signed out, "
+                        "or the feed moved; read the kept page"
+                    )
+                    break
+                if i == plat.max_scrolls:
+                    break
+                page.mouse.wheel(0, random.uniform(plat.scroll_pixels.min, plat.scroll_pixels.max))
+                page.wait_for_timeout(_draw_ms(plat))
+            # Bodies are read while the page is still open, once scrolling is done.
+            for r in seen:
+                try:
+                    ctype = r.headers.get("content-type", "")
+                    if not _own_data(r.url, feed_url, r.request.resource_type, ctype):
+                        continue
+                    body = r.body()
+                    entry: dict[str, Any] = {
+                        "url": r.url,
+                        "status": r.status,
+                        "content_type": ctype,
+                        "bytes": len(body),
+                    }
+                    if len(body) <= CAPTURE_MAX_BODY_BYTES:
+                        entry["body"] = body.decode("utf-8", errors="replace")
+                    kept.append(entry)
+                except Exception as exc:  # noqa: BLE001 - listed, the capture goes on
+                    kept.append({"url": r.url, "error": f"{type(exc).__name__}: {exc}"[:200]})
+        except Exception as exc:  # noqa: BLE001 - any failure is recorded and pauses
+            outcome = "error"
+            stop_reason = f"error: {type(exc).__name__}: {exc}"[:500]
+        finally:
+            with contextlib.suppress(Exception):
+                ctx.close()
+
+    ended = datetime.now().astimezone()
+    record["outcome"] = outcome
+    record["stop_reason"] = stop_reason
+    record["ended_at"] = ended.isoformat()
+    record["responses"] = [
+        {k: v for k, v in e.items() if k != "body"} | {"kept": "body" in e} for e in kept
+    ]
+    if pages:
+        data = json.dumps({"pages": pages, "responses": kept}, ensure_ascii=False)
+        _keep(root, record, "capture", ".capture.json.gz", gzip.compress(data.encode(), mtime=0))
+    st.sessions[-1]["outcome"] = outcome
+    if outcome != "captured":
+        st.stop(stop_reason, session_id, ended)
+    save_state(plat.key, root, st)
+    path = write_session_record(root, record)
+    print(
+        f"{plat.key} ({spec.name} feed): {outcome}, {len(pages)} pages, "
+        f"{len(kept)} data responses from the feed's site -> {path}"
+    )
     if stop_reason:
         print(f"  PAUSED: {stop_reason}")
     return record

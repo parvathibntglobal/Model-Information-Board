@@ -181,7 +181,8 @@ def clear_old_text(root: Path, days: int, now: datetime) -> list[str]:
         rec = json.loads(p.read_text(encoding="utf-8"))
         if rec.get("text_cleared_at") or datetime.fromisoformat(rec["started_at"]) >= cutoff:
             continue
-        for suffix in (".posts.html.gz", ".page.html.gz"):
+        # A capture (session.capture) keeps whole pages and the app's data: words too.
+        for suffix in (".posts.html.gz", ".page.html.gz", ".capture.json.gz"):
             session_path(root, rec, suffix).unlink(missing_ok=True)
         for post in rec.get("posts", []):
             post["text"] = None

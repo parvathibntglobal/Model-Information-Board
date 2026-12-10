@@ -34,6 +34,7 @@ from collect.browser_feeds import (
     pictures,
     relevance,
     review,
+    session,
     trend,
     trust,
     verdicts,
@@ -188,12 +189,86 @@ def test_a_named_feed_overrides_the_turn_and_an_unknown_one_refuses(tmp_path):
         feeds.pick(tmp_path, x, "joined")
 
 
+# ── capture: a platform with no parser yet ───────────────────────────────
+
+
+def test_substack_is_capture_only_with_home_and_notes():
+    s = feeds_config.parse(_raw()).platforms["substack"]
+    assert s.enabled and s.capture_only
+    assert {n: f.url for n, f in s.feeds.items()} == {
+        "home": "https://substack.com/home",
+        "notes": "https://substack.com/notes",
+    }
+    assert not feeds_config.parse(_raw()).platforms["x"].capture_only
+
+
+def test_capture_only_is_required_and_is_what_lets_a_parserless_platform_be_enabled():
+    raw = _raw()
+    del raw["platforms"]["x"]["capture_only"]
+    raw["platforms"]["substack"]["capture_only"] = False
+    with pytest.raises(feeds_config.ConfigError) as e:
+        feeds_config.parse(raw)
+    joined = " | ".join(e.value.problems)
+    assert "platforms.x.capture_only: missing" in joined
+    assert "no parser exists for 'substack'" in joined and "capture_only: true" in joined
+
+
+def test_run_refuses_a_capture_only_platform_before_anything_else(tmp_path, capsys):
+    cfg = feeds_config.parse(_raw())
+    assert session.run(cfg, cfg.platforms["substack"], tmp_path) is None
+    assert "no parser yet" in capsys.readouterr().out
+    assert not (tmp_path / "state").exists()  # no slot used, no browser
+
+
+def test_capture_uses_the_guard_like_a_session(tmp_path, capsys):
+    cfg = feeds_config.parse(_raw())  # the trial account is not named yet
+    assert session.capture(cfg, cfg.platforms["substack"], tmp_path) is None
+    out = capsys.readouterr().out
+    assert "not captured" in out and "account_label is empty" in out
+
+
+@pytest.mark.parametrize(
+    ("url", "same"),
+    [
+        ("https://substack.com/home", True),
+        ("https://substack.com/home/?utm=x#top", True),
+        ("https://SUBSTACK.com/home", True),
+        ("https://substack.com/", False),  # signed out: the landing page
+        ("https://substack.com/sign-in?redirect=%2Fhome", False),
+        ("https://substack.com/home/post/p-1", False),
+        ("http://substack.com/home", False),
+    ],
+)
+def test_a_page_that_left_the_feed_is_not_the_feed(url, same):
+    assert session.same_page(url, "https://substack.com/home") is same
+
+
+def test_only_the_apps_own_data_from_the_feeds_site_is_kept():
+    feed = "https://substack.com/home"
+    own = session._own_data
+    assert own("https://substack.com/api/v1/reader/feed", feed, "fetch", "application/json")
+    assert own("https://pub.substack.com/api/v1/x", feed, "xhr", "application/json; charset=utf-8")
+    assert not own("https://substackcdn.com/a.json", feed, "fetch", "application/json")
+    assert not own("https://evilsubstack.com/api", feed, "fetch", "application/json")
+    assert not own("https://substack.com/img.png", feed, "fetch", "image/png")
+    assert not own("https://substack.com/home", feed, "document", "application/json")
+
+
+def test_retention_clears_a_capture_too(tmp_path):
+    now = datetime(2026, 12, 9, 12, tzinfo=TZ)
+    rec = {"session_id": "substack-20261101T100000", "platform": "substack", "posts": []}
+    rec["started_at"] = (now - timedelta(days=31)).isoformat()
+    p = write_session_record(tmp_path, rec)
+    cap = write_session_file(tmp_path, rec, ".capture.json.gz", b"pages")
+    assert clear_old_text(tmp_path, 30, now) == [p.stem] and not cap.exists()
+
+
 # ── config ───────────────────────────────────────────────────────────────
 
 
 def test_the_shipped_contract_loads():
     cfg = feeds_config.load()
-    assert set(cfg.platforms) == {"x", "reddit", "instagram"}
+    assert set(cfg.platforms) == {"x", "reddit", "instagram", "substack"}
     assert cfg.robots_on_disallow in {"record", "stop"}
 
 

@@ -373,6 +373,9 @@ stops:
 platforms:
   x:
     enabled: true
+    # true = no parser yet: `run` is refused and `capture` saves the signed-in
+    # page for one to be written from (see substack below).
+    capture_only: false
     # Who the feed belongs to, and what that account was set up to follow.
     # The feed is "what X showed THIS account", never "what is trending"
     # (rule 7), so a session refuses to run while either is empty.
@@ -451,6 +454,7 @@ platforms:
 
   reddit:
     enabled: true
+    capture_only: false
     # The Reddit trial account's username, as u/name: a separate account made
     # for this trial, never a person's own.
     account_label: "u/mibsocialtesting"
@@ -502,6 +506,7 @@ platforms:
     # Last, and off: Meta's sign-in checks are the likeliest to cost the
     # account. No parser exists yet, so enabling it is refused at load.
     enabled: false
+    capture_only: false
     account_label: ""
     seed_list: ""
     maker_list: ""
@@ -533,3 +538,63 @@ platforms:
         - "confirm it's you"
         - "try again later"
         - "your account has been suspended"
+
+  substack:
+    # Added 2026-12-10 (anooj): X and Reddit wait on their gap, and Substack is
+    # the first platform here whose robots.txt lets every agent read the
+    # signed-in feed pages (/home and /notes; read 2026-12-10, it refuses only
+    # single notes and inbox posts, private feeds, sign-in and subscribe). Long
+    # posts by people who use AI in their work: the "really detailed" content
+    # the team asked for.
+    enabled: true
+    # NO PARSER YET. The signed-in feed is built by Substack's app in the
+    # browser; signed out, /home and /notes both go to the landing page, so its
+    # markup has not been seen. Until a parser is written FROM A CAPTURED PAGE
+    # (rule 12: a guessed parser would read something, right or not), `run` is
+    # refused and `capture substack` saves what the signed-in feed is: every
+    # page as scrolled, and the JSON Substack's own app loaded from substack.com.
+    # Same guard as a session: it uses a slot, and a challenge pauses it.
+    capture_only: true
+    # The Substack trial account, as @handle: a separate account made for this
+    # trial, never a person's own. Empty until it is made.
+    account_label: ""
+    # Publications the account subscribed to and writers it follows, one per
+    # line, subscribed by hand.
+    seed_list: "C:/Users/anooj/.mib-feeds/seed-substack.txt"
+    maker_list: ""
+    feed_url: https://substack.com/home
+    # `home` is Substack's own pick for the account; `notes` its short-post feed.
+    feeds:
+      home: {}
+      notes: { url: "https://substack.com/notes" }
+    login_url: https://substack.com/sign-in
+    robots_url: https://substack.com/robots.txt
+    sessions_per_day: 2
+    min_gap_minutes: 240
+    quiet_hours: { start: 0, end: 7 }
+    posts_per_session: 40
+    # A capture scrolls this many times, saving the page each time.
+    max_scrolls: 10
+    pause_seconds: { min: 4, max: 9 }
+    scroll_pixels: { min: 500, max: 900 }
+    expand:
+      enabled: false
+      tiers: ["1", "2", "3"]
+      max_per_session: 0
+      pause_seconds: { min: 1.5, max: 3.5 }
+    pictures:
+      enabled: false
+      max_per_session: 0
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
+    challenge:
+      # Substack's sign-in page. A capture also stops when the page is no longer
+      # at the feed's own address (signed out, /home goes to the landing page).
+      url_contains: ["/sign-in", "/account/login"]
+      text_contains:
+        - "verify you are human"
+        - "unusual activity"
+        - "too many requests"
+        - "your account has been suspended"
+        - "your account has been disabled"

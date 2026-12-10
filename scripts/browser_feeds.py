@@ -4,6 +4,8 @@
     python scripts/browser_feeds.py login  x        # a person signs in; close the window when done
     python scripts/browser_feeds.py run    x [--feed following]   # one session, if the guard
         # allows it; the feed whose last session is oldest unless one is named
+    python scripts/browser_feeds.py capture substack [--feed notes]   # a platform with no
+        # parser yet: save the signed-in pages for one to be written from (same guard)
     python scripts/browser_feeds.py resume x --note "checked the account, no warning"
     python scripts/browser_feeds.py reparse <session.json>   # re-read posts and re-label relevance
     python scripts/browser_feeds.py review x [--session <session.json>]   # rebuild the review page
@@ -101,6 +103,8 @@ def cmd_status(cfg, root: Path) -> None:
             f"\n{key}: {'enabled' if plat.enabled else 'disabled'}, account "
             f"{plat.account_label or '(not named)'}"
         )
+        if plat.capture_only:
+            print(f"  capture only: no parser yet; `capture {key}`, not `run`")
         print(
             f"  sessions today {len(st.sessions_on(now.date()))}/{plat.sessions_per_day}; "
             f"all time {len(st.sessions)}; stops in {cfg.halt_window_days} days "
@@ -375,6 +379,9 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("run")
     sp.add_argument("platform")
     sp.add_argument("--feed", help="a feed by name; left out, the one whose last session is oldest")
+    sp = sub.add_parser("capture")
+    sp.add_argument("platform")
+    sp.add_argument("--feed", help="a feed by name; left out, the one whose last session is oldest")
     sp = sub.add_parser("resume")
     sp.add_argument("platform")
     sp.add_argument("--note", required=True, help="what the person saw and did")
@@ -440,6 +447,8 @@ def main(argv: list[str] | None = None) -> int:
             session.login(cfg, _platform(cfg, args.platform), root)
         elif args.cmd == "run":
             session.run(cfg, _platform(cfg, args.platform), root, feed_name=args.feed)
+        elif args.cmd == "capture":
+            session.capture(cfg, _platform(cfg, args.platform), root, feed_name=args.feed)
         elif args.cmd == "resume":
             cmd_resume(cfg, root, args.platform, args.note, args.after_halt)
         elif args.cmd == "reparse":
