@@ -633,8 +633,11 @@ platforms:
     # Feed cards only: an article behind the paywall is never opened.
     enabled: true
     capture_only: true
-    account_label: ""
-    seed_list: ""
+    # The Medium trial account (signed in 2026-12-10 15:26, anooj).
+    account_label: "@mibsocialtesting"
+    # Writers, publications and topics the account follows, one per line,
+    # followed by hand.
+    seed_list: "C:/Users/anooj/.mib-feeds/seed-medium.txt"
     maker_list: ""
     feed_url: https://medium.com/
     feeds:
