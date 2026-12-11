@@ -46,110 +46,7 @@ main{flex:1}
 .dim{color:var(--text-3)}
 .mono{font-family:var(--font-mono)}
 
-/* ================================================================ nav */
-.nav{position:sticky;top:0;z-index:60;backdrop-filter:blur(14px) saturate(140%);
-  background:color-mix(in srgb, var(--bg) 78%, transparent);
-  border-bottom:1px solid var(--border-soft)}
-.nav-in{height:64px;display:flex;align-items:center;gap:var(--s3);
-  max-width:var(--maxw);margin:0 auto;padding-inline:var(--s3)}
-.brand{display:flex;align-items:center;gap:10px;font-family:var(--font-mono);
-  font-size:var(--fs-label);font-weight:600;letter-spacing:.14em;text-transform:uppercase}
-.brand-text{white-space:nowrap}
-.brand-mark{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
-  background:var(--surface-2);border:1px solid var(--border)}
-.brand-mark span{width:9px;height:9px;border-radius:50%;background:var(--text);display:block}
-.nav-links{display:flex;gap:2px;margin-inline:auto}
-.nav-link{font-size:var(--fs-sm);color:var(--text-2);padding:7px 14px;border-radius:var(--r-pill);
-  transition:color .18s var(--ease), background .18s var(--ease)}
-.nav-link:hover{color:var(--text);background:var(--surface)}
-.nav-link.on{color:var(--text);background:var(--surface-2)}
-.nav-right{display:flex;align-items:center;gap:var(--s1)}
-/* The light / dark switch (ThemeToggle.jsx, 2026-10-28): a round icon button
-   in the top bar, beside the account controls. */
-.theme-toggle{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;
-  border-radius:var(--r-pill);border:1px solid var(--border);background:var(--surface);color:var(--text-2);
-  cursor:pointer;transition:color .15s,border-color .15s,background .15s}
-.theme-toggle:hover{color:var(--text);border-color:var(--line-strong);background:var(--surface-2)}
-.theme-toggle:focus-visible{outline:2px solid var(--text-2);outline-offset:2px}
-.nav-menu{position:relative;display:flex}
-.nav-menu-btn{display:inline-flex;align-items:center;gap:6px;background:none;border:0;cursor:pointer;font-family:inherit;line-height:inherit}
-.nav-menu.on .nav-menu-btn{color:var(--text);background:var(--surface-2)}
-.nav-caret{font-size:.7em;opacity:.7}
-/* padding-top bridges the gap, so moving the pointer down does not close it */
-.nav-menu-pop{position:absolute;top:100%;left:0;padding-top:6px;min-width:180px;
-  display:none;flex-direction:column;z-index:70}
-.nav-menu-pop::before{content:"";position:absolute;inset:6px 0 0;border-radius:var(--r-control);
-  background:var(--bg);border:1px solid var(--border);box-shadow:0 10px 30px rgb(0 0 0 / calc(.25 * var(--shadow-k)));z-index:-1}
-.nav-menu.end .nav-menu-pop{left:auto;right:0}
-/* ONE MENU AT A TIME (2026-10-30): a menu opens on hover, or on KEYBOARD focus
-   (:focus-visible) - not on the focus a mouse click leaves behind, which kept a
-   clicked menu open beside the hovered one. While the pointer is in the bar,
-   only the hovered menu shows. */
-.nav-menu:hover .nav-menu-pop,.nav-menu:has(:focus-visible) .nav-menu-pop{display:flex}
-.nav-in:hover .nav-menu:not(:hover) .nav-menu-pop{display:none}
-.nav-menu-item{font-size:var(--fs-sm);color:var(--text-2);padding:9px 14px;margin:2px 4px;border-radius:8px;white-space:nowrap}
-/* A menu whose items carry a line under the name is wider, so the line reads in one or two. */
-.nav-menu-pop:has(.nav-menu-desc){min-width:260px}
-.nav-menu-pop .nav-menu-item:first-child{margin-top:6px}
-.nav-menu-pop .nav-menu-item:last-child{margin-bottom:6px}
-.nav-menu-item:hover,.nav-menu-item:focus-visible{color:var(--text);background:var(--surface)}
-/* A line under a menu item's name (Nav.jsx `desc`, 2026-10-29). */
-.nav-menu-desc{display:block;margin-top:2px;font-size:var(--fs-xs);color:var(--text-3);white-space:normal;max-width:30ch}
-.nav-menu-item.on{color:var(--text);background:var(--surface-2)}
-/* The account menu (Nav.jsx AccountMenu, 2026-10-30): a round initial, then who
-   is signed in, the signed-in pages and Sign out. */
-.nav-account-btn{display:inline-flex;align-items:center;gap:6px;padding:3px 8px 3px 3px;border:1px solid var(--border);
-  border-radius:var(--r-pill);background:var(--surface);color:var(--text-2);cursor:pointer;font-family:inherit}
-.nav-account-btn:hover,.nav-account.on .nav-account-btn{color:var(--text);border-color:var(--line-strong)}
-.nav-account-btn:focus-visible{outline:2px solid var(--text-2);outline-offset:2px}
-.nav-avatar{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent);
-  color:var(--on-accent);font-size:var(--fs-xs);font-weight:700}
-.nav-account .nav-menu-pop{min-width:240px}
-.nav-account-who{display:flex;flex-direction:column;gap:2px;margin:6px 4px 4px;padding:10px 14px 12px;
-  border-bottom:1px solid var(--border-soft)}
-.nav-account-label{font-size:var(--fs-label);color:var(--text-3)}
-.nav-account-mail{font-size:var(--fs-sm);font-weight:600;color:var(--text);max-width:26ch;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.nav-signout{border:0;border-top:1px solid var(--border-soft);border-radius:0 0 8px 8px;background:none;
-  text-align:left;cursor:pointer;font-family:inherit;margin-top:4px;padding-top:12px}
-.nav-signout:hover{color:var(--fail)}
-/* Signed out: one "Sign in ▾" (Nav.jsx SignInMenu). */
-.nav-signin-btn{display:inline-flex;align-items:center;gap:6px}
-.nav-signin .nav-menu-pop{min-width:240px}
-.nav-signin-go{justify-content:center;width:100%;margin-bottom:6px}
-/* THE TEAM'S PAGES, ONE COMPACT PANEL (Nav.jsx TeamPages, 2026-12-02): the
-   team's tools as a row of buttons, then two labelled columns. It was one
-   column 776px tall, past the bottom of a 720px window. Capped at the window
-   all the same, so no item can ever sit out of reach. */
-.nav-menu-pop.nav-team-pop{width:min(500px, calc(100vw - 24px));min-width:0;max-height:calc(100vh - 72px);overflow-y:auto}
-.nav-team{display:flex;flex-wrap:wrap;gap:6px;margin:4px 8px 6px;padding:0 6px}
-.nav-team-link{display:inline-flex;align-items:center;padding:6px 14px;border:1px solid var(--border);border-radius:var(--r-pill);
-  font-size:var(--fs-sm);font-weight:600;color:var(--text);background:var(--surface)}
-.nav-team-link:hover,.nav-team-link:focus-visible{border-color:var(--line-strong);background:var(--surface-2)}
-.nav-team-link.on{background:var(--text);border-color:var(--text);color:var(--bg)}
-.nav-team-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 4px;padding:4px 0;border-top:1px solid var(--border-soft)}
-.nav-team-col{display:flex;flex-direction:column;min-width:0}
-.nav-team-h{padding:8px 18px 2px;font-size:var(--fs-label);color:var(--text-3)}
-.nav-team-col .nav-menu-item{white-space:normal;margin-block:1px;padding-block:7px}
-.nav-team-col .nav-menu-desc{max-width:none}
-/* THE PHONE MENU (Nav.jsx PhoneMenu, 2026-12-02): shown only where the
-   section menus are hidden (max-width 760px, below). */
-.nav-phone{display:none}
-.nav-phone-btn{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid var(--border);
-  border-radius:var(--r-pill);background:var(--surface);color:var(--text);font:inherit;font-size:var(--fs-sm);cursor:pointer}
-.nav-phone-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
-.nav-phone-btn:focus-visible{outline:2px solid var(--text-2);outline-offset:2px}
-/* Absolute against the bar, never `fixed`: the bar's backdrop-filter makes it
-   the containing block for fixed children, so `top:64px; bottom:0` measured
-   0px tall (seen 2026-12-02). One window-height below the bar instead. */
-.nav-phone-panel{position:absolute;left:0;right:0;top:100%;height:calc(100dvh - 64px);z-index:70;overflow-y:auto;
-  padding:var(--s2) var(--s3) var(--s5);background:var(--bg);border-top:1px solid var(--border)}
-.nav-phone-group{display:flex;flex-direction:column;padding:6px 0;border-bottom:1px solid var(--border-soft)}
-.nav-phone-h{padding:8px 4px 2px;font-size:var(--fs-label);color:var(--text-3)}
-.nav-phone-item{padding:10px 4px;font-size:var(--fs-body);color:var(--text);text-decoration:none}
-.nav-phone-item.on{font-weight:700}
-.nav-phone-signout{background:none;border:0;font:inherit;font-size:var(--fs-body);text-align:left;cursor:pointer;color:var(--text-2)}
-
+/* nav: the library masthead/footer (web/src/design), 2026-12-11 */
 /* ================================================================ buttons */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;
   height:38px;padding:0 18px;border-radius:var(--r-control);
@@ -838,29 +735,7 @@ th.r,td.r{text-align:right}
 .rv{opacity:0;transform:translateY(14px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
 .rv.in{opacity:1;transform:none}
 
-/* ================================================================ footer */
-.footer{border-top:1px solid var(--border-soft);margin-top:var(--s7);padding-block:var(--s5)}
-.footer-in{display:flex;justify-content:space-between;gap:var(--s3);flex-wrap:wrap;
-  font-size:var(--fs-xs);color:var(--text-3)}
-/* brand and tagline, then the link columns; the bottom line (.footer-in) sits
-   under a rule */
-.footer-grid{display:grid;grid-template-columns:minmax(270px,1.8fr) repeat(6,minmax(0,1fr));gap:var(--s3);
-  padding-bottom:var(--s4);margin-bottom:var(--s3);border-bottom:1px solid var(--border-soft)}
-.footer-brand p{margin-top:12px;font-size:var(--fs-sm);color:var(--text-2);line-height:1.55;max-width:36ch}
-.footer-brand .footer-promise{margin-top:10px;font-family:var(--font-mono);font-size:var(--fs-label);letter-spacing:.06em;text-transform:uppercase;color:var(--pass)}
-/* "Reports from", one line under the brand (2026-10-30): it was a column. */
-.footer-brand .brand{white-space:nowrap}
-.footer-brand .brand-mark{flex:none}
-.footer-brand .footer-from{margin-top:14px;font-size:var(--fs-xs);color:var(--text-3)}
-.footer-from .footer-h{display:block;margin-bottom:4px}
-.footer-col{display:flex;flex-direction:column;gap:8px;font-size:var(--fs-sm)}
-.footer-col a{color:var(--text-2);text-decoration:none}
-.footer-col a:hover{color:var(--text);text-decoration:underline;text-underline-offset:3px}
-.footer-col > span:not(.footer-h){color:var(--text-3)}
-.footer-h{font-family:var(--font-mono);font-size:var(--fs-label);letter-spacing:.1em;text-transform:uppercase;color:var(--text-3);margin-bottom:4px}
-@media (max-width:1100px){ .footer-grid{grid-template-columns:repeat(3,minmax(0,1fr))} .footer-brand{grid-column:1 / -1} }
-@media (max-width:900px){ .footer-grid{grid-template-columns:1fr 1fr} .footer-brand{grid-column:1 / -1} }
-
+/* footer: the library masthead/footer (web/src/design), 2026-12-11 */
 /* ================================================================ misc */
 .notice{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:var(--r-sm);
   border:1px solid var(--border);background:var(--surface-2);font-size:var(--fs-sm);color:var(--text-2)}
@@ -883,22 +758,10 @@ th.r,td.r{text-align:right}
   .mcard{grid-template-columns:1fr}
 }
 @media (max-width:760px){
-  :root{--section-pad:56px;--card-pad:18px}
-  .nav-links{display:none}
-  .nav-phone{display:flex}
-  /* with the links hidden nothing pushed these right, so the account panel
-     opened from mid-bar and ran off the left edge (2026-12-02) */
-  .nav-right{margin-left:auto}
+  :root{--section-pad:56px}
   .g4,.g3,.g2{grid-template-columns:1fr}
   .adv{grid-template-columns:1fr}
   .frow{grid-template-columns:110px 1fr 72px;font-size:var(--fs-xs)}
-}
-/* THE WORDMARK NEVER WRAPS (2026-12-02): below 900px it wrapped to two or
-   three lines beside the section menus (761px, 820px), and on a 390px phone it
-   pushed Sign in off the edge. The mark alone stands for it there; the link
-   keeps its accessible name. */
-@media (max-width:900px){
-  .brand-text{display:none}
 }
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:.01ms!important;transition-duration:.01ms!important}
@@ -1929,34 +1792,7 @@ a.q-src:hover{color:var(--info);text-decoration:underline;text-underline-offset:
 .t-speech{--ty:var(--ty-speech)}.t-audio{--ty:var(--ty-audio)}
 .t-transcription{--ty:var(--ty-transcription)}.t-decisions{--ty:var(--ty-decisions)}
 
-/* THE MODELS MENU, COMPACT (2026-12-01): lead row, two columns of one-line
-   page links, a tool strip. Was a 900px, three-column panel with type tiles. */
-.nav-mega .nav-menu-pop{left:50%;transform:translateX(-50%);min-width:0;width:min(500px, 92vw)}
-.nav-mega-in{display:flex;flex-direction:column;gap:4px;padding:8px}
-.nav-mega-lead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;
-  border-radius:10px;color:var(--text);font-size:var(--fs-sm);font-weight:600;background:var(--surface)}
-.nav-mega-lead span:first-child{display:flex;flex-direction:column;gap:2px}
-.nav-mega-lead small{color:var(--text-3);font-size:var(--fs-xs);font-weight:400}
-.nav-mega-arrow{color:var(--text-3)}
-.nav-mega-lead:hover,.nav-mega-lead:focus-visible{background:var(--surface-2)}
-.nav-mega-lead:hover .nav-mega-arrow{color:var(--text)}
-.nav-mega-lead.on{background:var(--surface-2)}
-.nav-mega-pages{display:grid;grid-template-columns:1fr 1fr;gap:0 4px;padding:2px 0}
-.nav-mega-link{padding:8px 12px;border-radius:8px;color:var(--text-2);font-size:var(--fs-sm);white-space:nowrap}
-.nav-mega-link:hover,.nav-mega-link:focus-visible{background:var(--surface);color:var(--text)}
-.nav-mega-link.on{background:var(--surface-2);color:var(--text)}
-.nav-mega-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 4px 2px;
-  border-top:1px solid var(--border-soft)}
-.nav-mega-h{font:600 var(--fs-label) var(--font-mono);letter-spacing:.14em;text-transform:uppercase;
-  color:var(--text-3);padding:0 6px 0 4px}
-.nav-mega-tool{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border-radius:999px;
-  border:1px solid var(--border-soft);color:var(--text-2);font-size:var(--fs-xs);white-space:nowrap}
-.nav-mega-tool svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.nav-mega-tool:hover,.nav-mega-tool:focus-visible{color:var(--text);border-color:var(--text-3);background:var(--surface)}
-.nav-mega-tool.on{color:var(--text);border-color:var(--text);background:var(--surface-2)}
-@media (max-width: 480px){
-  .nav-mega-pages{grid-template-columns:1fr}
-}
+/* The Models menu is the library mega-menu since 2026-12-11 (Nav.jsx). */
 
 /* ── LANDING: three examples from Reports in the "LLM leaderboard
    alternative" panel (counts, not quotes), 2026-10-15 ── */

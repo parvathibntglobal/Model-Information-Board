@@ -5,6 +5,7 @@ import Footer from './components/Footer'
 import Landing from './routes/Landing'
 import { getSession, signOut } from './auth'
 import NotFound from './components/NotFound'
+import { SvgDefs } from './design/kit/Art'
 
 /**
  * ROUTE-LEVEL CODE SPLITTING (SEO item 10, 2026-10-09). The whole app was one
@@ -146,9 +147,13 @@ export default function App() {
   return (
     <>
       <ScrollToTop />
+      {/* THE DESIGN LIBRARY'S PAGE FRAME (2026-12-11): a skip link first, the
+          SVG filters the paper art and data marks use, then the masthead. */}
+      <a className="tpl-skip" href="#main">Skip to the content</a>
+      <SvgDefs />
       {!onLogin && !onKitePulse && <Nav session={session} onSignOut={handleSignOut} />}
 
-      <main>
+      <main id="main" tabIndex={-1}>
         <Suspense fallback={PAGE_LOADING}>
         <Routes>
           {/* signing in returns you to the guarded page you asked for, or the

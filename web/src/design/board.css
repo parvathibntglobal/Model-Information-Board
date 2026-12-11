@@ -1,0 +1,25 @@
+/* =====================================================================
+   THE BOARD'S ADDITIONS ON THE DESIGN LIBRARY (2026-12-11).
+
+   Only what the board has and the library's templates do not: the team's
+   sign-in menu in the masthead, a fifth footer column read from the data.
+   Built from the library's tokens and patterns, prefixed `mb-` so a reader
+   can tell them from the library's `mib-` and `tpl-` classes. Nothing here
+   restyles a library component.
+   ===================================================================== */
+
+/* ---------- the team's menu (Sign in / the account) in the masthead ---------- */
+.mb-team-nav { display: flex; margin: 0; padding: 0; list-style: none; }
+@media (max-width: 1039px) { .mb-team-nav { display: none; } }   /* the contents sheet lists the team's pages */
+/* The last item in the row: its sheet opens to the left so it stays on screen. */
+.mib-megamenu.mb-megamenu--end { left: auto; right: 0; translate: 0 8px; }
+.mib-megamenu.mb-megamenu--end.is-open { translate: 0 0; }
+.mb-avatar {
+  display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--action); color: var(--text-on-action); font: 700 12px/1 var(--font-sans);
+}
+.mb-team-head { margin: 12px 0 2px 4px; }
+.mb-account-mail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- footer: the index takes the "Most discussed" column when it is read ---------- */
+.mib-footer__index.mb-footer-index { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }

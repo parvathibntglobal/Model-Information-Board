@@ -1,18 +1,22 @@
-// The site's light / dark theme (2026-10-28).
+// The site's edition: Day (light) or Night (dark) (2026-10-28; the design
+// library's Day / Night / Auto since 2026-12-11).
 //
 // index.html sets <html data-theme> before the first paint, from the visitor's
-// saved choice or their device's setting; the colours are tokens.css. This
-// module reads and changes it. Until the visitor chooses, the page follows the
-// device, including a change made while the page is open.
+// saved choice, else their device's setting, else the Day edition (the
+// library's default: a device that states no preference gets paper). The
+// colours are the design library's tokens (src/design/css/tokens.css). This
+// module reads and changes it. Until the visitor chooses ("Auto edition"), the
+// page follows the device, including a change made while the page is open.
 
 const KEY = 'mb-theme'
-const META = { light: '#F7F7F8', dark: '#0C0C0E' }
+// The browser chrome colour per edition: the library's page paper and navy.
+const META = { light: '#FAF3E7', dark: '#0E1020' }
 
 export const THEME_EVENT = 'mb-theme'
 
 export function currentTheme() {
-  if (typeof document === 'undefined') return 'dark' // no page (a build step): the original look
-  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'
+  if (typeof document === 'undefined') return 'light' // no page (a build step): the default edition
+  return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'
 }
 
 function chosen() {
@@ -22,6 +26,11 @@ function chosen() {
   } catch {
     return null // storage blocked: the device decides
   }
+}
+
+/** The device's edition: Night only when the device asks for dark. */
+function deviceTheme() {
+  return window.matchMedia?.('(prefers-color-scheme: dark)')?.matches ? 'dark' : 'light'
 }
 
 function apply(theme) {
@@ -41,13 +50,29 @@ export function setTheme(theme) {
   apply(theme)
 }
 
+/** 'light' or 'dark' when the visitor chose one, 'system' while the device
+ *  decides ("Auto edition"). */
+export function themeChoice() {
+  return chosen() || 'system'
+}
+
+/** Back to the device's setting: forget the choice and apply the device's. */
+export function clearTheme() {
+  try {
+    localStorage.removeItem(KEY)
+  } catch {
+    /* storage blocked: nothing was kept */
+  }
+  apply(deviceTheme())
+}
+
 /** Follow the device's setting while the visitor has not chosen. Returns the
  * function that stops following. */
 export function followDevice() {
-  const media = window.matchMedia?.('(prefers-color-scheme: light)')
+  const media = window.matchMedia?.('(prefers-color-scheme: dark)')
   if (!media) return () => {}
   const onChange = (e) => {
-    if (!chosen()) apply(e.matches ? 'light' : 'dark')
+    if (!chosen()) apply(e.matches ? 'dark' : 'light')
   }
   media.addEventListener('change', onChange)
   return () => media.removeEventListener('change', onChange)

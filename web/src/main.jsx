@@ -12,6 +12,7 @@ import './styles/picker.css'
 // v2 visual layer last of all, as the library loads it (src/design/README.md).
 import './design/index.css'
 import './design/css/theme-v2.css'
+import './design/board.css'
 import App from './App'
 
 /**
