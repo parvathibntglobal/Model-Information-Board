@@ -10,9 +10,14 @@ where `platforms.<p>.expand` allows it - a click on a cut post's "Show more"
 button, which expands the post in place (no page load), capped per session.
 
 Anything other than a clean session PAUSES the platform until a person
-resumes it: a challenge, a login wall, a page with no posts, an error.
+resumes it: a login wall, a page with no posts, an error.
 Stopping wrongly costs one manual resume; going on wrongly can cost the
 account, because platforms escalate from a challenge to a lock to a ban.
+
+A PLATFORM'S OBJECTION SWITCHES IT OFF (#743 review, condition 5): a block,
+suspension or verification page, a rate-limit message, or a 403 or 429 from the
+feed's own address (guard.objection). `resume` cannot lift that; only the team
+can, by listing the session in the contract's `stops.objections_cleared`.
 """
 
 from __future__ import annotations
@@ -96,6 +101,29 @@ def browser_lock(root: Path, holder: str, wait_seconds: int):
 
 
 # ── browser ──────────────────────────────────────────────────────────────
+
+
+class _Refused(Exception):
+    """The feed's own address answered 403 or 429: the platform refused us."""
+
+
+def _refused(record: dict[str, Any]) -> None:
+    status = record.get("http_status")
+    if status in guard.OBJECTION_HTTP:
+        raise _Refused(f"the feed address answered HTTP {status}")
+
+
+_STOPPED = {False: "PAUSED", True: "SWITCHED OFF (the platform objected)"}
+
+
+def _stop(cfg: Config, st, record: dict[str, Any], hit, outcome: str, ended: datetime) -> bool:
+    """Pause the platform, or switch it off when the platform objected. True if off."""
+    objected = outcome in ("challenge", "refused") and guard.objection(
+        cfg, hit, record.get("http_status")
+    )
+    record["objection"] = objected
+    st.stop(record["stop_reason"], record["session_id"], ended, objection=objected)
+    return objected
 
 
 def board_user_agent() -> str:
@@ -292,7 +320,7 @@ def run(
         return record
 
     feed = Feed(plat.key, plat.posts_per_session)
-    outcome, stop_reason, last_html = "ok", None, None
+    outcome, stop_reason, last_html, hit = "ok", None, None, None
     expand_log = _ExpandLog()
     with browser_lock(root, f"run {session_id}", cfg.lock_wait_seconds), _playwright() as p:
         ctx, ua = open_context(p, cfg, root / "profiles" / plat.key)
@@ -304,6 +332,8 @@ def run(
             page = ctx.pages[0] if ctx.pages else ctx.new_page()
             resp = page.goto(feed_url, wait_until="domcontentloaded", timeout=60_000)
             record["http_status"] = resp.status if resp is not None else None
+            last_html = page.content()
+            _refused(record)
             page.wait_for_timeout(_draw_ms(plat))
             if spec.tab:
                 _select_tab(page, plat, spec.tab)
@@ -317,9 +347,9 @@ def run(
                     "at": datetime.now().astimezone().isoformat(),
                 }
                 record["snapshots"].append(snap)
-                stop_reason = guard.challenge_reason(plat, page.url, text)
-                if stop_reason:
-                    outcome = "challenge"
+                hit = guard.challenge(plat, page.url, text)
+                if hit:
+                    outcome, stop_reason = "challenge", hit[0]
                     break
                 added = feed.add_snapshot(last_html, i)
                 snap["posts_added"] = added
@@ -342,6 +372,8 @@ def run(
                     "no posts parsed: logged out, a changed page or a broken parser; "
                     "read the kept page"
                 )
+        except _Refused as exc:
+            outcome, stop_reason = "refused", str(exc)
         except Exception as exc:  # noqa: BLE001 - any failure is recorded and pauses
             outcome = "error"
             stop_reason = f"error: {type(exc).__name__}: {exc}"[:500]
@@ -390,8 +422,7 @@ def run(
         page_gz = gzip.compress(last_html.encode("utf-8"), mtime=0)
         _keep(root, record, "page", ".page.html.gz", page_gz)
     st.sessions[-1]["outcome"] = outcome
-    if outcome != "ok":
-        st.stop(stop_reason, session_id, ended)
+    objected = outcome != "ok" and _stop(cfg, st, record, hit, outcome, ended)
     save_state(plat.key, root, st)
     path = write_session_record(root, record)
     rel = record["relevance"]
@@ -426,7 +457,7 @@ def run(
         print(f"  open it in the account's own Chrome: browser_feeds.py hand {plat.key}")
         print(f"  ({page_path})")
     if stop_reason:
-        print(f"  PAUSED: {stop_reason}")
+        print(f"  {_STOPPED[objected]}: {stop_reason}")
     return record
 
 
@@ -514,7 +545,7 @@ def capture(
 
     pages: list[str] = []
     kept: list[dict[str, Any]] = []
-    outcome, stop_reason = "captured", None
+    outcome, stop_reason, hit = "captured", None, None
     with browser_lock(root, f"capture {session_id}", cfg.lock_wait_seconds), _playwright() as p:
         ctx, ua = open_context(p, cfg, root / "profiles" / plat.key)
         record["browser_user_agent"] = ua
@@ -532,6 +563,9 @@ def capture(
             page.on("response", _saw)
             resp = page.goto(feed_url, wait_until="domcontentloaded", timeout=60_000)
             record["http_status"] = resp.status if resp is not None else None
+            if record["http_status"] in guard.OBJECTION_HTTP:
+                pages.append(page.content())
+            _refused(record)
             page.wait_for_timeout(_draw_ms(plat))
             if spec.tab:
                 _select_tab(page, plat, spec.tab)
@@ -546,9 +580,9 @@ def capture(
                     "bytes": len(html.encode("utf-8")),
                 }
                 record["snapshots"].append(snap)
-                stop_reason = guard.challenge_reason(plat, page.url, page.inner_text("body"))
-                if stop_reason:
-                    outcome = "challenge"
+                hit = guard.challenge(plat, page.url, page.inner_text("body"))
+                if hit:
+                    outcome, stop_reason = "challenge", hit[0]
                     break
                 if not same_page(page.url, feed_url):
                     outcome = "left_feed"
@@ -579,6 +613,8 @@ def capture(
                     kept.append(entry)
                 except Exception as exc:  # noqa: BLE001 - listed, the capture goes on
                     kept.append({"url": r.url, "error": f"{type(exc).__name__}: {exc}"[:200]})
+        except _Refused as exc:
+            outcome, stop_reason = "refused", str(exc)
         except Exception as exc:  # noqa: BLE001 - any failure is recorded and pauses
             outcome = "error"
             stop_reason = f"error: {type(exc).__name__}: {exc}"[:500]
@@ -597,8 +633,7 @@ def capture(
         data = json.dumps({"pages": pages, "responses": kept}, ensure_ascii=False)
         _keep(root, record, "capture", ".capture.json.gz", gzip.compress(data.encode(), mtime=0))
     st.sessions[-1]["outcome"] = outcome
-    if outcome != "captured":
-        st.stop(stop_reason, session_id, ended)
+    objected = outcome != "captured" and _stop(cfg, st, record, hit, outcome, ended)
     save_state(plat.key, root, st)
     path = write_session_record(root, record)
     print(
@@ -606,7 +641,7 @@ def capture(
         f"{len(kept)} data responses from the feed's site -> {path}"
     )
     if stop_reason:
-        print(f"  PAUSED: {stop_reason}")
+        print(f"  {_STOPPED[objected]}: {stop_reason}")
     return record
 
 

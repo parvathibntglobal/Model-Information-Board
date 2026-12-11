@@ -23,6 +23,8 @@
         # read the text in an earlier session's pictures (a new session reads its own)
     python scripts/browser_feeds.py jev x [--session <session.json>]
         # ask Jev (shadow) about an earlier session's posts (a new session asks its own)
+    python scripts/browser_feeds.py spend          # Jev's calls -> local spend_ledger rows
+        # (run and jev do this themselves; stage browser_feed, never twice)
     python scripts/browser_feeds.py jev-scores x   # Jev against your verdicts; AFTER judging
     python scripts/browser_feeds.py virality x     # velocity tiers vs your verdicts; AFTER judging
     python scripts/browser_feeds.py junk x         # junk flags vs your verdicts; AFTER judging
@@ -37,7 +39,9 @@
         # after following a draft group BY HAND: move it into the seed list (safe to re-run)
 
 Needs BROWSER_FEEDS_DIR (a folder outside any repository) and USER_AGENT.
-Nothing here is scheduled; every run is started by a person.
+`run` is also started by the machine's own scheduler (scripts/
+browser_feeds_scheduled.cmd); the guard decides each run either way, and every
+act that changes the account - sign-in, resume, follow, like - is a person's.
 """
 
 from __future__ import annotations
@@ -136,6 +140,7 @@ def cmd_resume(cfg, root: Path, key: str, note: str, after_halt: bool) -> None:
         halt_after=cfg.halt_after_stops,
         halt_window_days=cfg.halt_window_days,
         after_halt=after_halt,
+        objections_cleared=cfg.objections_cleared,
     )
     save_state(key, root, st)
     print(f"{key}: resumed")
@@ -247,6 +252,93 @@ def cmd_jev(cfg, root: Path, key: str, record_path: Path | None) -> None:
         for line in jev.report_lines(rec[f], "Jev" if f == "jev" else "Jev categories")
     ]
     print(f"{rec['session_id']}:", *lines, sep="\n")
+
+
+#: Jev answers that are a call OpenRouter answered, so one it billed. A `failed`
+#: entry got no answer; `over_cap` and `over_budget` were never sent.
+_BILLED = ("ok", "invalid")
+
+
+def _run_id(session_id: str, entry: dict) -> str:
+    """`<session id>/<OpenRouter's generation id>`: the session groups a run's
+    rows, the generation id keeps two calls apart. A row's id hashes the time,
+    the tokens and the run, and an answer from before 2026-12-11 carries no
+    time or tokens of its own - so 34 answers of one session would hash to one
+    id, and ON CONFLICT DO NOTHING would keep one of them (seen on the first
+    backfill: 680 rows, 21 ids)."""
+    gen = entry.get("id")
+    return f"{session_id}/{gen}" if gen else session_id
+
+
+def record_jev_spend(root: Path, paths: list[Path] | None = None) -> tuple[int, float, int]:
+    """Write a spend_ledger row, stage `browser_feed`, for every answered Jev call
+    in the session records that has none yet; mark each with `ledger_id`.
+
+    The LOCAL LEDGER FILE ONLY (`to_database=False`): until migration
+    20261211T1200 is applied the shared table's CHECK refuses the stage. After it
+    is, `python scripts/backfill_telemetry.py --apply` from this folder sends
+    them. Returns (rows written, their usd, rows with no reported cost).
+
+    The cost is OpenRouter's figure on the answer; an answer that carried none is
+    `unpriced`, never $0 (rule 6). A post asked again (a re-read cleared its
+    answer) keeps only the newest answer, so a call replaced before this ran is
+    not here: the ledger is a floor for those sessions, and they are named in
+    the #743 thread.
+    """
+    from judge import spend_ledger
+
+    # record() swallows a failed file write (telemetry must not kill a run), and
+    # an entry marked `ledger_id` is never sent again: so prove the file takes
+    # writes before marking anything.
+    target = spend_ledger.ledger_path()
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with open(target, "a", encoding="utf-8"):
+            pass
+    except OSError as exc:
+        raise StateError(f"the spend ledger {target} cannot be written: {exc}") from exc
+    rows, usd, unpriced = 0, 0.0, 0
+    for p in paths if paths is not None else session_record_paths(root):
+        rec = json.loads(p.read_text(encoding="utf-8"))
+        changed = False
+        for post in rec.get("posts", []):
+            for f in jev.FIELDS:
+                e = post.get(f)
+                if not e or e.get("status") not in _BILLED or e.get("ledger_id"):
+                    continue
+                summary = rec.get(f) or {}
+                # Answers before 2026-12-11 carry no time of their own: the
+                # session's last ask is the nearest recorded one.
+                at = e.get("at") or summary.get("asked_at") or rec["started_at"]
+                call = spend_ledger.record(
+                    stage=spend_ledger.STAGE_BROWSER_FEED,
+                    model=e.get("build") or summary.get("model") or "unknown",
+                    input_tokens=e.get("input_tokens") or 0,
+                    output_tokens=e.get("output_tokens") or 0,
+                    reported=True,
+                    reported_usd=e.get("cost_usd"),
+                    at=datetime.fromisoformat(at),
+                    run_id=_run_id(rec["session_id"], e),
+                    to_database=False,
+                )
+                e["ledger_id"] = call.id
+                changed = True
+                rows += 1
+                usd += call.usd
+                unpriced += call.unpriced
+        if changed:
+            write_session_record(root, rec)
+    return rows, usd, unpriced
+
+
+def cmd_spend(root: Path) -> None:
+    from judge import spend_ledger
+
+    rows, usd, unpriced = record_jev_spend(root)
+    line = f"Jev spend: {rows} new spend_ledger row(s), ${usd:.4f}"
+    if unpriced:
+        line += f", {unpriced} with no reported cost (unpriced, not free)"
+    print(f"{line} -> {spend_ledger.ledger_path().resolve()}")
 
 
 def cmd_jev_scores(root: Path, key: str) -> None:
@@ -416,6 +508,7 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("jev")
     sp.add_argument("platform")
     sp.add_argument("--session", type=Path, help="a session .json; the latest when left out")
+    sub.add_parser("spend")
     sp = sub.add_parser("jev-scores")
     sp.add_argument("platform")
     sp = sub.add_parser("virality")
@@ -447,7 +540,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "login":
             session.login(cfg, _platform(cfg, args.platform), root)
         elif args.cmd == "run":
-            session.run(cfg, _platform(cfg, args.platform), root, feed_name=args.feed)
+            try:
+                session.run(cfg, _platform(cfg, args.platform), root, feed_name=args.feed)
+            finally:  # a run that asked Jev and then failed still spent
+                cmd_spend(root)
+        elif args.cmd == "spend":
+            cmd_spend(root)
         elif args.cmd == "capture":
             session.capture(cfg, _platform(cfg, args.platform), root, feed_name=args.feed)
         elif args.cmd == "resume":
@@ -465,7 +563,10 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "pictures":
             cmd_pictures(cfg, root, args.platform, args.session)
         elif args.cmd == "jev":
-            cmd_jev(cfg, root, args.platform, args.session)
+            try:
+                cmd_jev(cfg, root, args.platform, args.session)
+            finally:
+                cmd_spend(root)
         elif args.cmd == "jev-scores":
             _platform(cfg, args.platform)
             cmd_jev_scores(root, args.platform)

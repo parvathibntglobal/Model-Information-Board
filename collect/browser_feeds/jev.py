@@ -16,9 +16,13 @@ Its cost is OpenRouter's own figure from each response (`usage.cost`), summed on
 the session record; a session stops asking at `max_cost_usd_per_session` and
 records the rest as `over_budget`, and past `max_per_session` as `over_cap`.
 
-Rule 2 also means this module is a model caller. It runs on one person's machine,
-reaches no page and writes no table; it needs its own CLAUDE.md entry and
-Parvathi's review before any PR.
+Rule 2 also means this module is a model caller (CLAUDE.md, "Jev on browser-feed
+posts", PROPOSED with #743). It runs on one person's machine and reaches no page.
+EVERY ANSWERED CALL IS A spend_ledger ROW, stage `browser_feed`, at the cost
+OpenRouter reported (#743 review, condition 4). This module may not import
+judge/ (the lane boundary), so `scripts/browser_feeds.py` writes the rows from
+the session records after each `run` and `jev`, and marks each entry with its
+row's id (`ledger_id`) so no call is recorded twice.
 """
 
 from __future__ import annotations
@@ -210,13 +214,26 @@ def ask_session(
         c = float(c) if isinstance(c, (int, float)) and not isinstance(c, bool) else None
         cost += c or 0.0
         answers, problems = checked(questions, data.get("answers"))
-        entry = {"build": data.get("model"), "cost_usd": c, "id": data.get("id")}
+        entry = {
+            "build": data.get("model"),
+            "cost_usd": c,
+            "id": data.get("id"),
+            # For its spend_ledger row (scripts/browser_feeds.py `spend`): when,
+            # and the tokens OpenRouter counted, None where it gave none.
+            "at": datetime.now().astimezone().isoformat(),
+            "input_tokens": _count(usage.get("prompt_tokens")),
+            "output_tokens": _count(usage.get("completion_tokens")),
+        }
         if problems:
             entry |= {"status": "invalid", "problems": problems, "raw": data.get("answers")}
         else:
             entry |= {"status": "ok", **answers}
         p[field] = entry
     return summarise(cfg, rec, field)
+
+
+def _count(v: Any) -> int | None:
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else None
 
 
 def summarise(cfg: Config, rec: dict[str, Any], field: str = "jev") -> dict[str, Any]:

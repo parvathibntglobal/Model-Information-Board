@@ -292,7 +292,8 @@ These are the rules a helpful refactor will otherwise quietly violate.
    board's key.
 
    **Jev on browser-feed posts, PROPOSED 2026-12-11 (anooj; for Parvathi's
-   review with the browser-feeds PR, not in force until it merges):**
+   review with #743, not in force until it merges; it already runs as part of
+   that local trial, see the fifth exception):**
    `collect/browser_feeds/jev.py` asks a decision model (`typesafe/jev-1.14`,
    OpenRouter's decisions endpoint) frozen questions about each organic post a
    browser-feed session read (the fifth exception below): would a reader want
@@ -308,16 +309,24 @@ These are the rules a helpful refactor will otherwise quietly violate.
    `jev.category_questions`, their hash on each session, a test pins it), and
    what Jev is shown is versioned on each session (`jev/3`: the post's text,
    author, community, media counts, a quoted post's words, a card's tags).
+   It reads every platform's posts, X's and Reddit's included: the team is not
+   concerned by those platforms' terms and directed this to go ahead
+   (2026-12-11), which answers the #725 condition for this lane.
    Its cost is OpenRouter's own figure per call, capped per session
    (`max_per_session`, `max_cost_usd_per_session`), on the board's OpenRouter
-   key, and **NOT a `spend_ledger` row today**: it runs on one machine and
-   writes no table, so its spend is on the session records only. **Conditions
-   before its answers order, filter or reach anything off that machine:** each
-   call is a `spend_ledger` row, as Parvathi required of the content writer
-   (#640), and it ships as a weight first (rule 8), promoted only on its
-   measured agreement with a person's verdicts. Those measurements stay local
-   until anooj publishes them. **Not checked:** whether an answer is right;
-   the verdicts measure that.
+   key, and **every answered call is a `spend_ledger` row, stage
+   `browser_feed`** (Parvathi, #743 review, the #640 condition), outside the
+   daily cap. The collector may not import `judge/`, so
+   `scripts/browser_feeds.py` writes the rows from the session records after
+   each `run` and `jev` (`spend` does it by hand) and marks each answer so no
+   call is recorded twice. They go to the local ledger file, and reach the
+   shared table through `scripts/backfill_telemetry.py --apply` once migration
+   20261211T1200 has run, as the report pictures' did. **Condition before its
+   answers order, filter or reach anything off that machine:** it ships as a
+   weight first (rule 8), promoted only on its measured agreement with a
+   person's verdicts. Those measurements stay local until anooj publishes
+   them. **Not checked:** whether an answer is right; the verdicts measure
+   that.
 
    The governing rule for anything added later:
    **an LLM may propose, it may never decide.**
@@ -959,17 +968,32 @@ These are the rules a helpful refactor will otherwise quietly violate.
   the 25 Nov pages.
 
   **The fifth exception, PROPOSED 2026-12-11 (anooj; for Parvathi's review with
-  the browser-feeds PR, not in force until it merges): a platform's RANKED FEED,
-  read through a logged-in browser (`collect/browser_feeds/`).** No API we hold
-  says what a platform's feed shows an account - what X's "For you" puts first,
-  what Reddit's home page surfaces - and that ranking is what the keyword
-  searches cannot see. One trial account per platform is opened in a real
-  browser on one machine and its feed is read the way a person reads it.
+  #743, not in force as a team rule until it merges): a platform's RANKED FEED,
+  read through a logged-in browser (`collect/browser_feeds/`).** **It already
+  runs, as a local trial on one machine,** from 2026-12-09 by hand and from
+  2026-12-11 on that machine's scheduler, under these same conditions.
+
+  No API we hold says what a platform's feed shows an account - what X's "For
+  you" puts first, what Reddit's home page surfaces - and that ranking is what
+  the keyword searches cannot see. An official route gives a platform's posts
+  (Reddit's API home listing, GitHub's received events, dev.to's and
+  LessWrong's APIs, a Substack publication's RSS), not the order and mix that
+  platform's ranking puts in front of this account, which is what this lane
+  studies; so every platform listed reads its signed-in feed page. One trial
+  account per platform is opened in a real browser on one machine and its feed
+  is read the way a person reads it.
+
   **It is the first exception with a login, and the first that does not obey
   robots.txt**: x.com and reddit.com answer `User-agent: *` with `Disallow: /`,
-  and their terms forbid automated access (anooj accepted that risk,
-  2026-12-09). That is why it is written out here. Its conditions are not
-  settings:
+  and their terms forbid automated access. anooj accepted that risk
+  (2026-12-09), and **the team is not concerned by those terms and directed
+  this work to go ahead** (2026-12-11). That is why it is written out here
+  rather than refused. The rules written for the model fetch - official APIs
+  only, and a claim as a verbatim quote checked by code (rule 1) - were not
+  written for a lane like this: this collection takes each post whole and
+  classifies it (anooj, 2026-12-11), and revising those rules for the lanes
+  other than the model fetch and its evidence feed is its own change. Its
+  conditions are not settings:
 
   1. Only the platforms and feed addresses in `contract/browser_feeds.yaml`;
      one trial account per platform, named there. A platform's first sessions
@@ -990,20 +1014,40 @@ These are the rules a helpful refactor will otherwise quietly violate.
      machine's real ones. There is no key that turns any of it on.
   4. A guard with no override paces it: at most 2 sessions a day per account,
      240 minutes between starts, quiet hours, one browser at a time. A
-     challenge page, a sign-out phrase, an error or an empty feed pauses the
-     platform; two stops in 7 days halt it; only a person lifts either, with a
-     note in their own words.
-  5. robots.txt is asked every session and its answer recorded beside the
-     posts (`robots.on_disallow: record`): a Disallow is recorded, not obeyed.
-     A block page or a 403 IS obeyed: a platform that blocks the browser is
-     switched off, never worked around (Medium, 2026-12-10).
+     sign-in page, an error or an empty feed pauses the platform; two stops in
+     7 days halt it; only a person lifts either, with a note in their own
+     words.
+  5. **A platform's objection ends it** (Parvathi, #743 review). A block,
+     suspension or verification page, a rate-limit message, or a 403 or 429
+     from the feed's own address SWITCHES THE PLATFORM OFF, and `resume`
+     cannot lift it: only the team can, by listing that session under
+     `stops.objections_cleared` in the contract, in a reviewed change naming
+     who agreed. Only a page listed in `stops.sign_in_url_contains` is a
+     sign-in rather than an objection; an unlisted one counts as an objection.
+     It is never worked around (Medium, 2026-12-10). robots.txt is asked every
+     session and its answer recorded beside the posts
+     (`robots.on_disallow: record`): a Disallow is recorded, not obeyed.
   6. Post text stays on that machine, outside any repository (`data_dir()`
      refuses one inside), and is deleted after `retention.clear_text_after_days`
      (30); the record keeps ids, positions and labels. Nothing reaches the
-     database, a page or a payload; a page that ever shows these posts does so
-     under `contract/publication.yaml`, as quote + attribution + link.
+     database, a page or a payload. **Nothing read this way reaches a reader
+     under this entry:** the feeds are for discovery (which accounts to
+     follow, which terms to search, what the platforms surface), and showing a
+     browser-read post on a page is a separate change, not this one.
   7. It runs from that machine's own scheduler, never from GitHub Actions or a
      hosted service.
+  8. **Steering has a stopping point.** The person's follows, likes and "Not
+     interested" are meant to move a feed toward posts that tie AI to an
+     industry. Before 2026-12-12, Tier 1 and Tier 2 together were 21 of 138
+     organic posts on X (4 home sessions, 2026-12-09 to 12-11) and 13 of 96 on
+     Reddit (3), as labelled at the time, mostly under earlier rules. Each
+     platform runs 20 more sessions from 2026-12-12. Steering works there if,
+     over its last 6 of those, Tier 1 and 2 together are at least twice their
+     share before 2026-12-12 - a platform with fewer than 4 sessions by then
+     takes its first 6 of the 20 instead - with every session counted under
+     the same rules (`reparse`, then `trend`). If it does not, the steering
+     acts stop on that platform and #743's thread says so. (Proposed by anooj,
+     2026-12-11.)
 
   A post's first picture may be read by Tesseract in shadow, under the fourth
   exception's conditions 2, 3 and 5 (a plain request, robots.txt asked for

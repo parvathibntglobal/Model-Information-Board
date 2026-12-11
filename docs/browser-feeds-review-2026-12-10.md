@@ -631,3 +631,39 @@ kept copy re-reads to the same 6 ids.
 **Re-reading every kept page at parsers 11 and 12** changed the text of no
 post outside the cases in section 6: X 120 of 120 earlier posts unchanged,
 Reddit 40 of 40, daily.dev 40 of 40.
+
+## 11. Parvathi's #743 review, 2026-12-11
+
+Her seven conditions and two smaller points, and what this branch did with
+each. The terms-related ones were answered by the team's direction: the team
+is not concerned by the platforms' terms and directed this work to go ahead.
+
+| # | Condition | What changed |
+| --- | --- | --- |
+| 1 | Official routes first; a closed list | The entry names the official routes and says why each misses what this lane studies: they give a platform's posts, not the order and mix its ranking shows this account. Every listed platform stays, Quora included. |
+| 2 | Nothing reaches a reader | Condition 6 now closes it: the feeds are for discovery, and showing a browser-read post on a page is a separate change. |
+| 3 | No X or Reddit text to Jev until the terms are read | Answered by the team's direction; Jev reads every platform's posts. |
+| 4 | Jev's spend in `spend_ledger` now | Built: stage `browser_feed`, migration 20261211T1200, `spend` (and after each `run` and `jev`). Local ledger file first; `backfill_telemetry.py --apply` sends the rows once the migration has run. |
+| 5 | A platform's objection ends it | Built: a block, suspension or verification page, a rate-limit message, or a 403 or 429 from the feed switches the platform off; `resume` refuses; only `stops.objections_cleared` in the contract (a reviewed change) turns it back on. A sign-in page still only pauses. |
+| 6 | Steering has a stopping point | Condition 8 of the entry: 20 sessions per platform from 2026-12-12; Tier 1 and 2 together at least twice their share before then, or the steering acts stop. |
+| 7 | Who accepted the risk | anooj (2026-12-09), on the team's direction (2026-12-11). |
+| - | It already runs while "not in force" | Both entries now say it runs as a local trial. |
+| - | Trial handles in a public contract | Intended (anooj kept them, 2026-12-11). |
+| - | CI Lint, F402 in `collect/benchmarks/parse.py` | Not changed here; its own small PR. |
+
+**Jev's spend backfilled.** `spend` wrote a row for every answered call
+still on a session record. The calls replaced when posts were asked again
+(4 X quoting posts and 34 daily.dev posts after the re-reads, and the
+Reddit repeat asked for a baseline, which was never put on a record) are not
+on any record; they were added from the kept copies of the records before
+those re-reads, so the ledger holds each call once. Over every session to
+the morning of 2026-12-11: 536 calls on the records and 144 replaced ones,
+**680 calls, $0.0328 as OpenRouter reported, none unpriced**, in the ledger
+file on that machine until the migration lets them reach the table.
+
+The first try at this wrote 680 rows with only 21 distinct ids: an answer from
+before that day carries no time or tokens of its own, so every answer of one
+session hashed to the same row id, and the table's ON CONFLICT DO NOTHING
+would have kept one per session. Each row's `run_id` is now
+`<session>/<OpenRouter's generation id>` (a test pins one id per call), and
+the file was rebuilt before anything was sent.
