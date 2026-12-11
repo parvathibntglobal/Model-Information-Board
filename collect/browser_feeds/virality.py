@@ -1,7 +1,6 @@
 """Velocity tiers: how fast a post is gathering engagement.
 
-Adopted from the team's X pipeline (ytvideocollection, src/x/twitter/scheduler.py,
-read 2026-12-10):
+Adopted from the X scheduler in the team's YouTube collector (read 2026-12-10):
 
     weighted  = sum of weight x count       (contract `virality.weights.<platform>`)
     age       = hours from the post's own time to the session's start,

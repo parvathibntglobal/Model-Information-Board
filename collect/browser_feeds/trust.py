@@ -1,7 +1,7 @@
 """Account trust: how often an account's posts are useful, and what that suggests.
 
-Adopted from the team's channel trust job (ytvideocollection,
-src/jobs/channel_trust_review_cron.py, read 2026-12-10):
+Adopted from the channel trust job in the team's YouTube collector (read
+2026-12-10):
 
     promote   a channel NOT already trusted, with at least `min_evaluated` videos
               evaluated and a selection rate ABOVE `promote_above` (0.70),

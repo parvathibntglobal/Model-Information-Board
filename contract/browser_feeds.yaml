@@ -128,8 +128,8 @@ jev:
         question: "Asks for help, advice or recommendations."
         selling: "Sells something, promotes a service or a money-making scheme, or recruits."
         not_ai: "Not about AI."
-  # The team's 17 X categories (ytvideocollection, migration
-  # 149_create_tweet_categorization_tables.sql, read 2026-12-10), asked in a
+  # The team's 17 X categories (from their YouTube collector's categorisation
+  # tables, read 2026-12-10), asked in a
   # SECOND call and stored apart as `jev_category`, so the frozen set above and
   # its hash never change. Their names, in their order, unchanged; their seed
   # gives no descriptions, so the descriptions are ours, written from the names.
@@ -163,8 +163,8 @@ jev:
         none_of_these: "None of these fits: the post is not about AI or technology, or its subject is outside every category above (for example personal life, careers, education or general business advice)."
 
 virality:
-  # Velocity tiers, adopted from the team's X pipeline (ytvideocollection,
-  # src/x/twitter/scheduler.py, read 2026-12-10; anooj: adopt their useful
+  # Velocity tiers, adopted from the X scheduler in the team's YouTube
+  # collector (read 2026-12-10; anooj: adopt their useful
   # mechanisms on this local branch). collect/browser_feeds/virality.py:
   #   velocity = sum(weight x count) / hours since posted (at least min_age_hours)
   #   breakout >= breakout; viral >= viral; top_performer >= the session's own
@@ -195,17 +195,17 @@ virality:
     github: { comments: 1 }
 
 junk:
-  # The team's skip rules (ytvideocollection, read 2026-12-10) as FLAGS
+  # The team's skip rules (their YouTube collector, read 2026-12-10) as FLAGS
   # (collect/browser_feeds/junk.py). SHADOW: on each post, off the review page,
   # deciding nothing; scored against the verdicts with `browser_feeds.py junk <p>`.
   # A flag becomes a drop only after that count says it is right (rule 8).
   # The Industry AI lane's own filters (too short under 40 characters, spam,
   # promo, hiring, sign-up ad) still tier a post `filtered`, unchanged.
   #
-  # Their MIN_WORD_COUNT (src/x/reddit/tweet_generator.py). A post cut at
+  # Their minimum word count (their Reddit step). A post cut at
   # "Show more" and not expanded is never `short`: its words are a lower bound.
   min_words: 15
-  # Their SKIP_PATTERNS, unchanged, searched in a Reddit post's title and body
+  # Their skip patterns, unchanged, searched in a Reddit post's title and body
   # separately (as theirs are); on X, in the text. Case ignored. NOTE: `job`,
   # `position` and `career` at the start would flag a job SEEKER too, which the
   # Industry AI lane chose to keep (contract/industry_ai.yaml, hiring_patterns).
@@ -248,8 +248,8 @@ junk:
     - looking for a job
 
 trust:
-  # The team's channel trust rule (ytvideocollection,
-  # src/jobs/channel_trust_review_cron.py, read 2026-12-10), per account: an X
+  # The channel trust rule of the team's YouTube collector (read
+  # 2026-12-10), per account: an X
   # handle, a Reddit community (collect/browser_feeds/trust.py). The followed
   # accounts stand where their trusted channels stand: a followed account whose
   # posts are rarely useful is a suggestion to unfollow, one not followed whose
@@ -264,9 +264,8 @@ trust:
   jev_useful_at: 0.5
 
 importance:
-  # SELECTED / SKIPPED, the team's multi-signal composite (ytvideocollection,
-  # src/agents/multi_signal_selection_agent.py and
-  # prompts/multi_signal_selection_prompt.txt, read 2026-12-10), computed by
+  # SELECTED / SKIPPED, the multi-signal composite of the team's YouTube
+  # collector (its selection step and prompt, read 2026-12-10), computed by
   # code from our own signals (collect/browser_feeds/importance.py). Their rule,
   # unchanged: SELECT when any override signal reaches override_at, or the
   # weighted composite (0-10) reaches select_at; otherwise SKIP. A missing
@@ -276,10 +275,10 @@ importance:
   #
   # Their weights are for signals we do not have. Ours were set on 2026-12-10
   # AFTER reading the four kept sessions against the verdicts (in sample):
-  # Jev's useful score separated best (AUC 77-90%); an account's record on
-  # its other posts was strong where it existed (X: 13 useful of 14 above 0.70,
-  # 1 of 7 below 0.30); the category carried some signal (X enterprise 7 of 8,
-  # synthetic media 3 of 10); short posts were useful half as often (X 5 of 14
+  # Jev's useful score separated best (its figures stay local until anooj
+  # publishes them, 2026-12-10); an account's record on its other posts was
+  # strong where it existed (X: 13 useful of 14 above 0.70, 1 of 7 below
+  # 0.30); the category carried some signal; short posts were useful half as often (X 5 of 14
   # against 42 of 60); velocity did not separate (X breakout 19 of 30, trending
   # 21 of 27), so it carries the least.
   weights:

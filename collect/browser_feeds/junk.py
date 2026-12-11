@@ -1,13 +1,13 @@
 """Junk flags: the team's skip rules, flagged and measured, never a drop.
 
-Adopted from the team's pipeline (ytvideocollection, read 2026-12-10):
+Adopted from the team's YouTube collector (read 2026-12-10):
 
-    short     fewer than `min_words` words (src/x/reddit/tweet_generator.py,
-              MIN_WORD_COUNT = 15, over title + selftext)
-    pattern   their SKIP_PATTERNS, each searched in the title and in the body
-              separately (same file): `[removed]`, `[deleted]`, and a title or
-              body that STARTS with hiring / job / position / career
-    negative  their negative keywords (src/keyword_monitoring_collector.py): a
+    short     fewer than `min_words` words (their Reddit step's minimum of
+              15, over title + selftext)
+    pattern   their skip patterns, each searched in the title and in the body
+              separately (the same step): `[removed]`, `[deleted]`, and a title
+              or body that STARTS with hiring / job / position / career
+    negative  their negative keywords (their keyword monitor): a
               term found in the text. Theirs live in a database table this
               branch cannot read, so the terms here are ours, written from the
               kinds of post a person has ruled out (contract `junk.negative_terms`).

@@ -1,8 +1,7 @@
 """SELECTED / SKIPPED: the team's multi-signal composite, from what we measured.
 
-Adopted from the team's multi-signal selection (ytvideocollection,
-src/agents/multi_signal_selection_agent.py and
-prompts/multi_signal_selection_prompt.txt, read 2026-12-10):
+Adopted from the multi-signal selection in the team's YouTube collector (its
+selection step and prompt, read 2026-12-10):
 
     each signal scored 0-10; composite = sum(weight x signal)
     SELECT if ANY override signal >= `override_at`, or composite >= `select_at`

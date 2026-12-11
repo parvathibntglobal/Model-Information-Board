@@ -1,21 +1,28 @@
-# Browser feeds: review of the local branch, 2026-12-10
+# Browser feeds: review of the local branch, 2026-12-10 (updated 2026-12-11)
 
-Branch `feat/feed-browser`, worktree `C:/Users/anooj/mib-feed-browser`.
-47 commits, `ff028530` (2026-12-09 10:35) to `11cb40b0` (2026-12-10 16:34).
-Branched from `b1457e8e`; `origin/main` is now at `8ef371c4`, so a rebase
-comes before any PR. Not pushed, no PR. 29 files, 10,804 lines added, nothing
-outside the new package, its contract file, three scripts, one test file and
-this document.
+Built on the local branch `feat/feed-browser` (worktree
+`C:/Users/anooj/mib-feed-browser`): 54 commits from `ff028530` (2026-12-09
+10:35) to `a42209c9` (2026-12-11 09:20), then `origin/main` merged in. **The PR
+carries that work as ONE commit** (anooj, 2026-12-11), because several of the
+local commit messages hold Jev's scores, which stay local (section 2). The
+commit ids below, and in section 9, are that local history: they name the
+change for whoever holds the branch, and do not exist on GitHub. Nothing
+outside the new package, its contract file, three scripts, one test file,
+this document and two PROPOSED entries in CLAUDE.md.
 
-First written at 15:00 and updated at 16:45 the same day. The update covers
-the scheduled runs, the six platforms added after 15:00 (one of them already
-switched off), parsers 8 and 9, and what broke in that time.
+First written at 15:00 on 2026-12-10 and updated at 16:45 that day: the
+scheduled runs, the six platforms added after 15:00 (one of them already
+switched off), parsers 8 and 9, and what broke in that time. **Updated again
+on 2026-12-11 at 09:45** for the first scheduled day: the morning slots moved,
+Substack and GitHub parsed, X's translated and quoted posts, daily.dev's tags,
+and what broke (section 6, "2026-12-11"). Section 10 is that day's summary.
 
 This is written for a reviewer who has not followed the work. It says what was
 built, why, what it measured, what broke, and which of the project's rules it
 breaks or stretches. **The last part is the reason for the review**: nothing
 here can reach `main` without a recorded exception in CLAUDE.md, and that
-exception is a team decision, not a code review.
+exception is a team decision, not a code review. The PR proposes the two
+entries (section 7); they are not in force until it merges.
 
 ## 1. What it is
 
@@ -99,8 +106,16 @@ had, and was put off until later.
   automation, which section 2's first rule forbids.
 - **A new platform captures before it is parsed.** A platform with no parser
   runs `capture`, which saves the signed-in pages. Its parser is then written
-  from those pages, never from a guess at the markup. daily.dev is the first
-  to finish this step.
+  from those pages, never from a guess at the markup. daily.dev was the first
+  to finish this step; Substack and GitHub followed on 2026-12-11.
+- **These feeds take the whole post and classify it** (anooj, 2026-12-11).
+  "A verbatim quote, checked by code" is the rule for the model fetch and its
+  evidence feed (rule 1), and does not apply here: a session keeps each post's
+  whole visible text, and the classifiers read all of it. What a page may show
+  is still CLAUDE.md's "quote + attribution + link", and nothing here reaches a
+  page.
+- **The morning slots run after 9 am** (anooj, 2026-12-11), after the laptop
+  slept through every scheduled slot of the first night (section 6).
 
 ## 3. How a session runs
 
@@ -146,21 +161,22 @@ decides a run by hand, so the third slot only catches up a missed one: the
 daily cap is still 2. Nothing scheduled ever resumes a pause. Logs go to
 `%USERPROFILE%\.mib-feeds\logs\<platform>.log`.
 
-| Task | Runs | Slots |
+| Task | Runs | Slots (from 2026-12-12) |
 | --- | --- | --- |
-| x | run | 07:05, 13:05, 19:05 |
-| reddit | run | 07:25, 13:25, 19:25 |
-| substack | capture | 07:45, 13:45, 19:45 |
-| dailydev | run (capture until 16:34) | 08:05, 14:05, 20:05 |
-| github | capture | 08:25, 14:25, 20:25 |
-| quora | capture | 08:45, 14:45, 20:45 |
-| devto | capture | 09:05, 15:05, 21:05 |
-| lesswrong | capture | 09:25, 15:25, 21:25 |
+| x | run | 09:01, 13:05, 19:05 |
+| reddit | run | 09:21, 13:25, 19:25 |
+| substack | run (capture until 2026-12-11) | 09:41, 13:45, 19:45 |
+| dailydev | run (capture until 2026-12-10 16:34) | 10:01, 14:05, 20:05 |
+| github | run (capture until 2026-12-11) | 10:21, 14:25, 20:25 |
+| quora | capture | 10:41, 14:45, 20:45 |
+| devto | capture | 11:01, 15:05, 21:05 |
+| lesswrong | capture | 11:21, 15:25, 21:25 |
 
-The first slot is 2026-12-11 07:05; no task runs today. Medium's 08:05 task
-was deleted when Medium was switched off. Its slot went to daily.dev. A
-platform whose account is not named, or that is paused, is refused at each
-slot and the refusal is logged.
+The morning slots were 07:05 to 09:25 for the first night; none ran (section
+6), and anooj moved them after 9 am. Each morning slot is 4 h 4 min before its
+afternoon one, so a late morning run still leaves the 240-minute gap. Medium's
+task was deleted when Medium was switched off. A platform whose account is not
+named, or that is paused, is refused at each slot and the refusal is logged.
 
 **What is kept** (`state.py`), all under `BROWSER_FEEDS_DIR`, which must sit
 outside any repository (`data_dir()` refuses one inside):
@@ -206,7 +222,9 @@ throughout: an unmeasured check ships as a recorded field, never a gate.
   endpoint is asked three frozen questions per organic post after the browser
   closes. Code checks every answer and stores a bad one as `invalid`. The
   review page never shows it, so judging stays blind. The cap is $0.05 a
-  session; it measured $0.0049 for 105 posts.
+  session; it measured $0.0049 for 105 posts. Since 2026-12-11 it is also
+  shown a quoting post's quoted words (`jev/2`) and a daily.dev card's tags
+  (`jev/3`); the method is recorded on each session.
 - **The team's mechanisms**, read from their collection repo on 2026-12-10 and
   each adapted where our data differs (the module notes say where):
   - velocity tiers (`virality.py`), the X tier rule;
@@ -398,6 +416,36 @@ After 15:00:
   pasted from daily.dev's ad labels also got into the source. They are written
   as escapes now. Neither reached a session.
 
+On 2026-12-11:
+
+- **No scheduled slot ran on the first night.** The laptop uses Modern
+  Standby and slept with its lid closed from 23:31 to 08:29; every task still
+  read "has not yet run". Wake-to-run did not wake it. The morning's sessions
+  were run by hand (08:34-08:42), and anooj moved the morning slots after 9 am.
+- **Substack HALTED on my guessed address.** The contract named `/home` and
+  `/notes`, neither read from a signed-in page. The guard picked `notes`;
+  signed in, `substack.com/notes` redirects to `substack.com/`, and the capture
+  stopped as `left_feed`, Substack's second stop in 7 days. It was not signed
+  out. The feed is now `substack.com/` alone (`44615a24`), and anooj lifted the
+  halt. It is the third guessed address in two days (GitHub's `/`, daily.dev's
+  `app.daily.dev`), each costing a slot or a stop.
+- **X's translated posts were read as empty.** X shows a translation ("Translated
+  from German") in an element without the `lang` attribute, the only one the
+  parser read. 4 of that morning's 32 organic X posts had no text, so they were
+  tier 0 and Jev was not asked about them; I first called them videos with no
+  caption, without opening the kept page. Parser 11 (`7af9f429`) reads them,
+  and the session was re-read: 2 of the 4 moved to tier 3.
+- **A quoting post was judged without what it quotes.** The parser recorded
+  that a quote was there and not its words: 20 of 138 organic X posts over
+  four sessions. Parser 11 keeps them (`quoted_post`); re-reading the four kept
+  X pages left all 120 earlier posts' text unchanged.
+- **daily.dev's tags were dropped.** 30 of the morning's 34 organic cards are
+  a title alone, and the tags were most of the rest. Parser 12 (`a42209c9`)
+  keeps them. Reddit's cards were checked the same way and drop only buttons.
+- **A test started a real browser.** Once Substack had a parser, a test that
+  used Substack as the "no parser" example launched Playwright and hung to the
+  timeout. Those tests now use dev.to.
+
 ## 7. What it breaks in CLAUDE.md, and what it needs before any PR
 
 This is the part that needs a decision. **These are conflicts, not oversights.**
@@ -449,11 +497,13 @@ This is the part that needs a decision. **These are conflicts, not oversights.**
    showed what a missing phrase costs: a block page went unnoticed for a
    whole session. Lifting a pause still needs a person.
 
-**Before a PR:** a CLAUDE.md exception agreed by the team, Parvathi's review,
-the Jev entry, a rebase onto `main`, and the full suite. Only
-`tests/test_browser_feeds.py` and `tests/test_lane_boundary.py` have been run
-on this branch: 1,272 tests passed at 17:05 on 2026-12-10. The full suite has
-not been run.
+**Before a PR** (2026-12-10): a CLAUDE.md exception agreed by the team,
+Parvathi's review, the Jev entry, a rebase onto `main`, and the full suite.
+**Where each stands on 2026-12-11:** the work has been reviewed by the
+teammate (anooj); the exception and the Jev entry are in the PR as PROPOSED
+entries in CLAUDE.md, in force only when it merges; `origin/main` was merged
+in rather than rebased onto, so the local commit ids above stay valid; and the
+full suite's result is in the PR description.
 
 ## 8. Open questions
 
@@ -467,9 +517,9 @@ not been run.
 5. X's time is now text. Should an hour-rounded time be computed from the
    snapshot time and recorded as an estimate, so velocity works again? Today
    it records "missing".
-6. Substack, GitHub, dev.to, LessWrong and Quora each need a parser written
-   from their first signed-in capture. GitHub's first capture was the wrong
-   page, and the others have none yet.
+6. dev.to, LessWrong and Quora each need a parser written from their first
+   signed-in capture; none has an account named yet. (Substack and GitHub were
+   parsed on 2026-12-11.)
 7. A joined Reddit session reads at most 25 posts, one old-layout page.
    Should it follow "next" to reach `posts_per_session`, or is 25 enough?
 8. dev.to's feed loads from a path its robots.txt disallows (section 7).
@@ -477,6 +527,15 @@ not been run.
 9. Quora answered a plain request 403, as Medium did before it blocked the
    browser. Is it worth setting up an account before checking whether Quora
    blocks this browser too?
+10. daily.dev's tags now reach Jev but not the tiers: the relevance rules read
+    a post's text only, so a title-only card tagged `#claude-code` stays tier 0.
+    Should the rules read tags too? That is a contract change.
+11. Should a feed address that has never been seen on a signed-in page have a
+    first `left_feed` that does not count as a stop, so a wrong address costs a
+    slot and not a halt (section 6, 2026-12-11)?
+12. Rounded counts ("10K" on Substack, "50K" on daily.dev) are kept as text and
+    are no number. Substack's own feed data, loaded by the page, holds the
+    exact counts and full texts. Should a session keep that data?
 
 ## 9. Commits
 
@@ -528,4 +587,47 @@ cebfca81  daily.dev trial account
 2b8f0fc9  Reddit's old layout (parser 8)
 06af0764  daily.dev's app is at daily.dev/, not app.daily.dev
 11cb40b0  daily.dev parser (parser 9); daily.dev sessions run
+ad5bc578  this review, updated for the afternoon
+a1e20181  refuse an empty or placeholder note
+5a166e2e  morning slots after 9 am
+44615a24  Substack's feed is substack.com/, one feed
+4cf40cee  Substack and GitHub parsers (parser 10); both run
+7af9f429  X's translated posts and quoted posts' words (parser 11)
+a42209c9  daily.dev's tags and "Must-read" label (parser 12)
 ```
+
+## 10. 2026-12-11, the first scheduled day
+
+The morning's sessions, run by hand because no slot ran (section 6). Counts
+are from the session records after the re-reads at parsers 11 and 12.
+
+| Session | Outcome | Organic of posts | Tier 1 | Tier 0 |
+| --- | --- | --- | --- | --- |
+| x-20261211T083428 | ok | 32 of 40 | 2 | 9 |
+| reddit-20261211T083736 | ok | 34 of 40 | 3 | 12 |
+| substack-20261211T083937 | left_feed: halted (section 6) | - | - | - |
+| dailydev-20261211T083945 | ok | 34 of 40 | 0 | 15 |
+| github-20261211T084114 | captured: 11 pages of `/feed`, 6 cards | capture | - | - |
+
+X, Reddit and daily.dev each met **0 challenges**. Jev answered every organic
+post of the three (its scores stay local). The midday sessions were set to
+start at 12:34, once the 240-minute gap allowed, and are the first full runs
+of Substack and GitHub.
+
+**Substack (parser 10)**, written from the morning's kept page: notes,
+publication posts and chats; the "people to follow" box is skipped. 6 items.
+Where a count is printed in full it matches the page's own feed data; "10K"
+and "2K" are rounded and kept as text. The Comment number is every reply at
+any depth (4 of 4 against the feed data's `descendants_count`). Pictures:
+counting `c_limit` images gave 7 of 7 and 1 of 1. Substack's own "AI-assisted"
+label is kept. The time is a title ("25 Nov 2026, 9:43 am") with no offset, so
+`created_at` is None.
+
+**GitHub (parser 10)**, from the same morning: each `/feed` card by its own
+data (`data-hydro-view`: card type and resource id), nested trending cards
+read apart. 6 cards: 4 merged pull requests, 2 trending repositories; the
+kept copy re-reads to the same 6 ids.
+
+**Re-reading every kept page at parsers 11 and 12** changed the text of no
+post outside the cases in section 6: X 120 of 120 earlier posts unchanged,
+Reddit 40 of 40, daily.dev 40 of 40.
