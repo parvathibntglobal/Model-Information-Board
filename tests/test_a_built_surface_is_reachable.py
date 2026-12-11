@@ -183,7 +183,12 @@ class TestEveryAdminEndpointHasAWayIn:
         }
         callers = list(COMPONENTS.glob("*.jsx"))
         callers += list((ROOT / "web" / "src" / "routes").glob("*.jsx"))
-        used = "\n".join(p.read_text(encoding="utf-8") for p in callers)
+        # Kite Pulse keeps its admin panels in its own folder, mounted from
+        # Admin.jsx (ThreadRadarPanel, OutreachPanel). #740's
+        # `threadRadarLatest` is called from there and failed here until
+        # this line: the caller existed, this test did not look for it.
+        callers += list((ROOT / "web" / "src" / "kitepulse").rglob("*.jsx"))
+        used ="\n".join(p.read_text(encoding="utf-8") for p in callers)
         orphans = sorted(f for f in admin_fns if f not in used)
         assert not orphans, (
             f"admin client functions no component calls: {orphans}"

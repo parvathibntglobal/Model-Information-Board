@@ -3721,6 +3721,44 @@ def admin_outreach_check(thread_id: int, req: OutreachCheckRequest) -> dict:
     return _kp_call(lambda kp, conn: kp.check_reply(conn, thread_id, req.text))
 
 
+# ── Admin -> Kite Pulse -> Thread Radar (2026-12-09) ─────────────────────────
+#
+# READ-ONLY view of the LATEST threads each Thread Radar fetcher wrote. No
+# database, no model call, nothing written. Signed in only, like every /admin
+# route. Older runs are not shown. The logic is
+# web/src/kitepulse/thread_radar/latest.py, shared with publish_snapshot.py:
+# a platform with no run under var/ (always, on live, where var/ is not
+# deployed) is read from the committed thread_radar/snapshot/latest.json.
+# A platform in neither is null, and the page says "no run yet" (rule 4).
+
+_KP_THREAD_RADAR_LATEST = _REPO_ROOT / "web" / "src" / "kitepulse" / "thread_radar" / "latest.py"
+
+
+def _thread_radar_latest():
+    """thread_radar/latest.py, loaded by file under its own module name, so the
+    generic name `latest` cannot shadow or be shadowed by anything on sys.path."""
+    mod = sys.modules.get("kp_thread_radar_latest")
+    if mod is None:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("kp_thread_radar_latest",
+                                                      _KP_THREAD_RADAR_LATEST)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+    return mod
+
+
+@app.get("/admin/thread-radar/latest")
+def admin_thread_radar_latest() -> dict:
+    """The latest Reddit, X and Hacker News threads Thread Radar fetched."""
+    tr = _thread_radar_latest()
+    try:
+        return tr.load_latest(_REPO_ROOT)
+    except tr.RunUnreadable as e:
+        raise HTTPException(status_code=500, detail=str(e)) from None
+
+
 # THE CONTENT WORKSPACE (2026-11-17, anooj; branch feat/content-workspace):
 # Admin -> Content workspace. Per-platform philosophy, research, rules and
 # recommendations people edit; coded topic suggestions read from the board;

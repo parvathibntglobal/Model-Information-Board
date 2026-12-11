@@ -1,0 +1,151 @@
+# THREAD RADAR, X: what Kite Pulse does, as the model is told it. Step 1 of
+# the X flow asks "is this post ABOUT one of these features?"; a post that is
+# has its first comments read.
+#
+# Copied from the team doc "Kite Pulse: Problems We Solve and Core Features"
+# (claude.ai/artifact/4Co6hzKVPcg38VMM95cEpc, rev 18, read 2026-11-24): its
+# "Core features" table, regrouped by what people would talk about, and its
+# "Say with care" list. When the doc changes, change this file.
+#
+# FIELDS
+#   name           shown to the model
+#   does           what Kite Pulse gives, in the doc's words
+#   discussed_as   how a post on X about this subject might read. Examples
+#                  for the model, NOT keywords: nothing is matched against them.
+
+features:
+  office:
+    name: The Office (one live view of every agent)
+    does: >-
+      A live office of every AI coding agent on the team: 3D, map and list
+      views, sub-agents on the desk, agents running in parallel, what each
+      agent is doing or waiting on, plan headroom beside it, a wall view.
+    discussed_as: >-
+      a workspace or dashboard for working with agents; running several agents
+      in parallel; keeping track of what each agent is doing or which one is
+      waiting on you; collaborating with agents as a team.
+
+  agent-control:
+    name: Agent control (approve, review, steer)
+    does: >-
+      Tool-call approvals from the console, the Office, Slack, Teams or
+      WhatsApp; plan review with comments back to the agent; change review
+      before commit; shared tasks with notes to the agent; a guided task flow.
+    discussed_as: >-
+      permissions and approvals for agent commands, yolo or skip-permissions
+      mode, approving from a phone, reviewing what an agent changed, seeing
+      the plan before it builds, stepping in to steer an agent mid-task.
+
+  plan-limits:
+    name: Plan limits
+    does: >-
+      Plan headroom for Claude Code, Codex and Devin, per person and across
+      the team, worst first (Copilot: plan name only); a "limit reached"
+      notice (Claude only today); a plan usage report up to two years.
+    discussed_as: >-
+      usage limits on Claude Code, Codex, Cursor or Copilot plans: weekly or
+      5-hour limits, how much is left, when it resets, limit changes.
+
+  ai-spend:
+    name: AI spend
+    does: >-
+      Tokens and estimated cost by person, project, tool and model; budgets
+      with alerts at 80% and 100%; seat prices; shared accounts flagged. Cost
+      is an estimate from list prices.
+    discussed_as: >-
+      what AI coding costs: token usage, API bills, cost per developer, per
+      task or per model, pricing changes, seats.
+
+  work-problems:
+    name: Stuck agents and team blockers
+    does: >-
+      Flags an agent when the same command, error or tool fails 3 or more
+      times with no progress and notifies after 30 minutes; groups failing
+      commands and retries across the team; a Blocker Board of recurring
+      causes of lost time.
+    discussed_as: >-
+      an agent failing the same step again and again; the same error hitting
+      several people on a team; people blocked for days.
+
+  team-view:
+    name: Team view across AI tools
+    does: >-
+      One view across 14 AI coding tools: who works on what, active time,
+      sessions and friction, without surveys; agents in parallel; AI
+      collaboration; scheduled reports by email.
+    discussed_as: >-
+      measuring how a team uses AI coding tools, AI adoption, whether the
+      tools pay off, a team using several tools at once.
+
+  session-history:
+    name: Session history across tools
+    does: >-
+      All tools' sessions in one timeline on the team's own server, with
+      session playback; sessions kept from install onwards, even after the
+      tool deletes them.
+    discussed_as: >-
+      lost or deleted AI coding sessions or chat history, finding an old
+      session, history spread across several tools.
+
+  projects:
+    name: Project status
+    does: Every project with health, contributors and last activity.
+    discussed_as: which projects are active, who is working on what.
+
+  personal-insights:
+    name: A developer's own AI habits
+    does: >-
+      A personal scorecard with a Top 3 to try, working style, work patterns,
+      My Day and session playback; prompt statistics stay private.
+    discussed_as: >-
+      whether someone uses AI coding tools well, where their day went, their
+      own habits with Claude Code or Cursor.
+
+  knowledge:
+    name: Team knowledge
+    does: >-
+      A capability map with owners and bus factor, departure reports, draft
+      skills from past sessions, knowledge records.
+    discussed_as: >-
+      know-how leaving with people, only one person knowing a module, a fix
+      nobody remembers.
+
+  org-brain:
+    name: Organizational Brain and Kip
+    does: >-
+      A graph of people and projects, shared documents, chat with sources,
+      asking a teammate's agent; the Kip assistant answers questions about
+      the team's data.
+    discussed_as: who knows what on a team, onboarding a new developer.
+
+  secrets:
+    name: Secrets in AI sessions
+    does: >-
+      A key that shows up in an AI session is masked before upload and the
+      developer and admins are alerted to rotate it; a leaked-credentials
+      scan. It does not scan git history or block a commit.
+    discussed_as: >-
+      an agent reading a .env file, an API key pasted into or printed by an
+      AI coding tool.
+
+  privacy:
+    name: Self-hosted and private
+    does: >-
+      Self-hosted; counts-only mode keeps conversations on the computer;
+      consent before sync, roles, audit log, retention, self-hosted AI models.
+    discussed_as: >-
+      who can see developers' AI sessions, AI coding data going to a vendor,
+      self-hosting telemetry. Rarely a thread on its own: usually the
+      objection inside one.
+
+# From the doc's "Say with care". A post or comment that needs one of these is
+# not a match, however close it sounds.
+does_not:
+  - change a vendor's limits or prices, make models smarter, or give agents memory
+  - single sign-on login (it has user sync only)
+  - measure pull requests or delivery speed
+  - scan git history for keys or block a commit
+  - collect Windsurf
+  - catch an agent going in circles with steps that succeed (only repeated failures)
+  - send limit notices for Codex or Devin (Claude only)
+  - give an exact bill (cost is an estimate from list prices)
