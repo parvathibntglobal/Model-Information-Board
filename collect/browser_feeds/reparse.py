@@ -1,15 +1,18 @@
-"""Re-read a stored session: its posts from the kept copy, then their relevance.
+"""Re-read a stored session: its posts from the kept copy, then their selection.
 
 A session's posts are re-read from `<id>.posts.html.gz` at the current
-PARSER_VERSION, and re-labelled with the current Industry AI rules. A record
+PARSER_VERSION, and selected again (selection.py): Round 1 at the current
+keywords, and Round 3 from the replies already written for the current
+prompt version (a post with no reply goes to the fallback, and its request is
+written). Until 2026-12-11 this re-labelled with the Industry AI tiers. A record
 from before the kept copy existed (snapshot `ref`s into the raw store, the
 first session of 2026-12-09) is converted once: its snapshots are folded into
 a Feed, the compact copy is written, and the refs are dropped, after which the
 raw-store copies are no longer read by this record.
 
-A record whose words were cleared by retention is refused: re-labelling it
-would read no text and turn every tier into "none", replacing what was
-labelled while the words were kept.
+A record whose words were cleared by retention is refused: re-selecting it
+would read no text and SKIP every post, replacing what was decided while
+the words were kept.
 """
 
 from __future__ import annotations
@@ -20,7 +23,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from collect.browser_feeds import jev, junk, pictures, relevance, virality
+from collect.browser_feeds import jev, junk, selection, virality
 from collect.browser_feeds.config import Config
 from collect.browser_feeds.parse import PARSER_VERSION, Feed
 from collect.browser_feeds.state import (
@@ -41,8 +44,9 @@ def _legacy_feed(root: Path, rec: dict[str, Any], limit: int) -> Feed:
     return feed
 
 
-def reparse(cfg: Config, root: Path, record_path: Path) -> dict[str, Any]:
-    """Re-read and re-label one session in place; return a short report."""
+def reparse(cfg: Config, root: Path, record_path: Path, inputs: dict) -> dict[str, Any]:
+    """Re-read and re-select one session in place; return a short report.
+    `inputs` is selection.load_inputs(cfg), read once by the caller."""
     rec = json.loads(record_path.read_text(encoding="utf-8"))
     if rec.get("text_cleared_at"):
         raise StateError(
@@ -87,24 +91,11 @@ def reparse(cfg: Config, root: Path, record_path: Path) -> dict[str, Any]:
         for snap in rec["snapshots"]:
             snap.pop("ref", None)
         rec["converted_from_raw_store_at"] = datetime.now().astimezone().isoformat()
-    rules_cfg = relevance.load_rules(cfg.priority_types, cfg.model_names_file)
-    makers = relevance.makers_for(cfg, cfg.platforms[rec["platform"]])
-    rec["relevance"] = relevance.label_all(
-        feed.posts,
-        rules_cfg,
-        cfg.priority_types,
-        makers,
-        datetime.fromisoformat(rec["started_at"]),
-    )
-    if read:
-        pictures.relabel(
-            rec,
-            rules_cfg,
-            cfg.priority_types,
-            makers,
-            cfg.platforms[rec["platform"]].pictures.min_confidence,
-        )
-    # Counts come from the kept copy, so a re-read measures them again.
+    # The tier labels' summary described the posts just replaced; the posts'
+    # own tier labels went with them. Selection labels them below.
+    rec.pop("relevance", None)
+    # Counts come from the kept copy, so a re-read measures them again; selection
+    # reads the virality tier, so it runs first.
     rec["virality"] = virality.label_all(
         feed.posts,
         cfg.virality,
@@ -112,8 +103,12 @@ def reparse(cfg: Config, root: Path, record_path: Path) -> dict[str, Any]:
         datetime.fromisoformat(rec["started_at"]),
     )
     rec["junk"] = junk.flag_all(feed.posts, cfg.junk)
+    # Selection also recomputes what each kept picture's words would change.
+    others = selection.select_records(cfg, root, [rec], inputs)
     rec["relabelled_at"] = datetime.now().astimezone().isoformat()
     write_session_record(root, rec)
+    for other in others:  # a duplicate of one of its posts, SKIPPED in an earlier session
+        write_session_record(root, other)
     return {
         "session_id": rec["session_id"],
         "before": before,
@@ -121,5 +116,6 @@ def reparse(cfg: Config, root: Path, record_path: Path) -> dict[str, Any]:
         "parser_version": PARSER_VERSION,
         "converted": converted,
         "posts_bytes": rec.get("posts_bytes"),
-        "relevance": rec["relevance"],
+        "selection": rec["selection"],
+        "duplicates_in_other_sessions": [o["session_id"] for o in others],
     }

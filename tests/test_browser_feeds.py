@@ -24,16 +24,17 @@ import yaml
 
 from collect.browser_feeds import config as feeds_config
 from collect.browser_feeds import (
+    detail,
     feeds,
     guard,
-    importance,
     jev,
     judge_page,
     junk,
+    makers,
     model_names,
     pictures,
-    relevance,
     review,
+    selection,
     session,
     trend,
     trust,
@@ -69,17 +70,32 @@ from collect.industry_ai.ocr import PictureRead
 TZ = timezone(timedelta(hours=5, minutes=30))
 
 
+#: Selection writes its Round 3 requests here in tests, never in the real folder.
+_EXCHANGE = Path(tempfile.mkdtemp()) / "exchange"
+
+#: The lane inputs, as selection.load_inputs gives them, without the database
+#: or the state file (test_browser_feeds_selection.py pins selection itself).
+INPUTS = {
+    "interests": {"developers", "design"},
+    "keywords": {"radiology triage"},
+    "read_at": "t",
+    "model_terms": set(),
+    "model_names": {"names": 0, "terms": 0, "read": None},
+}
+
+
 def _raw() -> dict:
     """The contract, with no registry-names file: that file lives on one
     machine, and the tests run on the contract's own terms."""
     raw = yaml.safe_load(feeds_config.CONFIG_PATH.read_text(encoding="utf-8"))
-    raw["relevance"]["model_names_file"] = ""
+    raw["selection"]["model_names_file"] = ""
+    raw["selection"]["exchange_dir"] = str(_EXCHANGE)
     return raw
 
 
 def test_the_contract_names_a_model_names_file():
     raw = yaml.safe_load(feeds_config.CONFIG_PATH.read_text(encoding="utf-8"))
-    assert raw["relevance"]["model_names_file"].endswith("model-names.txt")
+    assert raw["selection"]["model_names_file"].endswith("model-names.txt")
 
 
 _SEED = Path(tempfile.mkdtemp()) / "seed-x.txt"
@@ -272,7 +288,8 @@ def test_retention_clears_a_capture_too(tmp_path):
     rec["started_at"] = (now - timedelta(days=31)).isoformat()
     p = write_session_record(tmp_path, rec)
     cap = write_session_file(tmp_path, rec, ".capture.json.gz", b"pages")
-    assert clear_old_text(tmp_path, 30, now) == [p.stem] and not cap.exists()
+    assert clear_old_text(tmp_path, 30, now, exchange_dir=str(_EXCHANGE)) == [p.stem]
+    assert not cap.exists()
 
 
 # ── config ───────────────────────────────────────────────────────────────
@@ -639,8 +656,8 @@ def test_x_parser_reads_media_cut_text_and_quotes():
     assert p2.media["videos"] == 1 and p2.media["photos"] == 0 and p2.truncated is True
     assert p3.media["videos"] == 1 and p3.media["card"] is True and p3.quoted is True
     assert p4.truncated is False and p4.quoted is False
-    assert relevance.post_format(p4.as_dict()) == "text"
-    assert [relevance.post_format(p.as_dict()) for p in (p1, p2, p3)] == ["photo", "video", "video"]
+    assert detail.post_format(p4.as_dict()) == "text"
+    assert [detail.post_format(p.as_dict()) for p in (p1, p2, p3)] == ["photo", "video", "video"]
 
 
 def test_an_expanded_post_replaces_its_preview_and_stays_whole_on_re_read():
@@ -662,11 +679,11 @@ def test_an_expanded_post_replaces_its_preview_and_stays_whole_on_re_read():
 def test_expand_is_refused_where_show_more_is_not_read():
     raw = _raw()
     raw["platforms"]["reddit"]["expand"]["enabled"] = True
-    raw["platforms"]["x"]["expand"]["tiers"] = ["1", "ad"]
+    raw["platforms"]["x"]["expand"]["tiers"] = ["1", "2"]  # removed with the tiers
     with pytest.raises(feeds_config.ConfigError) as e:
         feeds_config.parse(raw)
     joined = " | ".join(e.value.problems)
-    assert "reddit.expand.enabled" in joined and "x.expand.tiers" in joined
+    assert "reddit.expand.enabled" in joined and "x.expand.tiers: removed" in joined
     x = feeds_config.load().platforms["x"].expand
     assert x.enabled and x.pause_seconds.min > 0 and x.max_per_session >= 0
 
@@ -1176,9 +1193,7 @@ def test_the_kept_copy_reads_back_to_the_same_posts_and_is_deterministic():
     assert again.posts == feed.posts  # positions and first_snapshot included
 
 
-# ── relevance ────────────────────────────────────────────────────────────
-
-_PRI = ("use_case", "how_to", "tool_or_product", "research")
+# ── selection in the feed, makers, detail ────────────────────────────────
 
 
 def _post(pid, text, promoted=False):
@@ -1193,98 +1208,59 @@ def _post(pid, text, promoted=False):
     }
 
 
-_GENERAL = frozenset(feeds_config.load().maker_general_words)
-_NO_MAKERS = relevance.Makers(frozenset(), "", False, 4, 3, _GENERAL)
-
-
-@pytest.fixture(scope="module")
-def rules_cfg():
-    return relevance.load_rules(_PRI, "")  # no registry names: the contract's terms only
-
-
-def _label(post, rules_cfg, makers=_NO_MAKERS):
-    return relevance.label_post(post, rules_cfg, _PRI, makers)
-
-
-def test_tiers_from_the_industry_ai_rules(rules_cfg):
-    cases = {
-        "1": "How our hospital uses an AI model to triage radiology scans for patients",
-        "2": "Opinion: the AI hype in healthcare is overblown",
-        "3": "AI is changing everything, what do you think about LLMs?",
-        "0": "Hospital nurses strike over pay",
-    }
-    for tier, text in cases.items():
-        assert _label(_post("1", text), rules_cfg)["tier"] == tier, text
-
-
-def test_an_ad_and_an_unread_post_are_not_tiered(rules_cfg):
-    assert _label(_post("1", "AI in hospitals", True), rules_cfg) == {"tier": "ad"}
-    assert _label(_post("2", None), rules_cfg)["tier"] is None
-
-
-_TOOL_LAUNCH = "Our clinic triage tool is now live on Vals AI: an AI model for hospitals"
-
-
 def _by(handle, text):
     return {**_post("9", text), "author": handle}
 
 
-def test_a_maker_posting_its_own_tool_is_not_tier_1(rules_cfg):
-    assert _label(_by("someone", _TOOL_LAUNCH), rules_cfg)["tier"] == "1"
-    lab = _label(_by("ValsAI", _TOOL_LAUNCH), rules_cfg)
-    assert lab["tier"] == "maker" and lab["ai_tier"] == "1"
-    assert lab["maker"] == {"by": "name", "match": "Vals AI"}
-
-
-def test_naming_another_account_or_a_short_handle_is_not_a_maker(rules_cfg):
-    mention = "Using @ValsAI and https://valsai.com an AI model for hospitals triage"
-    assert "maker" not in _label(_by("ValsAI", mention), rules_cfg)
-    assert "maker" not in _label(_by("xyz", "xyz: " + _TOOL_LAUNCH), rules_cfg)  # under 4
-    four_words = _by("abcd", "a b c d " + _TOOL_LAUNCH)  # split over 4 words, bound is 3
-    assert "maker" not in _label(four_words, rules_cfg)
-
-
-def test_a_name_match_that_also_names_other_models_stays_in_its_tier(rules_cfg):
-    board = "Nano Banana 3 debuts at #1 on the Higgsfield Arena image leaderboard, tied with GPT"
-    lab = _label(_by("higgsfield", board), rules_cfg)
-    assert lab["tier"] != "maker" and "maker" not in lab
-    assert lab["maker_check"]["exempt"] is True
-    assert "Higgsfield" not in lab["maker_check"]["names_others"]  # its own name is not "other"
-    # General words alone ("AI model") are not another product: still the maker's own.
-    assert _label(_by("ValsAI", _TOOL_LAUNCH), rules_cfg)["tier"] == "maker"
-
-
-def test_the_kept_maker_list_rules_whatever_the_words(rules_cfg, tmp_path):
+def test_the_kept_maker_list_reads_handles_as_x_compares_them(tmp_path):
     f = tmp_path / "makers.txt"
     f.write_text("# ruled by hand\n@GoogleDeepMind  # a lab\n", encoding="utf-8")
-    accounts, present = relevance.read_maker_list(str(f))
-    makers = relevance.Makers(accounts, str(f), present, 4, 3, _GENERAL)
-    lab = _label(_by("googledeepmind", _T1 + " beats GPT and Claude"), rules_cfg, makers)
-    assert lab["maker"] == {"by": "list"}  # a listed maker has no exemption
-    zero = _label(_by("googledeepmind", "Hospital nurses strike"), rules_cfg, makers)
-    assert zero["tier"] == "0" and "maker" not in zero  # not about AI: not a maker post either
-    assert relevance.read_maker_list(str(tmp_path / "none.txt")) == (frozenset(), False)
-    assert relevance.read_maker_list("") == (frozenset(), False)
+    assert makers.read_maker_list(str(f)) == (frozenset({"@googledeepmind"}), True)
+    assert makers.read_maker_list(str(tmp_path / "none.txt")) == (frozenset(), False)
+    assert makers.read_maker_list("") == (frozenset(), False)
 
 
-def test_the_summary_carries_its_denominators(rules_cfg):
-    posts = [
-        _post("1", "How our hospital uses an AI model to triage radiology scans"),
-        _post("2", "Hospital nurses strike over pay", promoted=None),
-        _post("3", "AI for banks", promoted=True),
-        _post("4", None),
-    ]
-    s = relevance.label_all(posts, rules_cfg, _PRI, _NO_MAKERS, None)
-    assert s["posts"] == 4 and s["organic"] == 2
-    assert s["tier1_of_organic"] == "1 of 2"
-    assert s["organic_ad_unknown"] == 1
-    assert s["tiers"]["ad"] == 1 and s["tiers"]["none"] == 1
-    assert all("relevance" in p for p in posts)
+def test_a_listed_makers_post_is_read_as_promotional(tmp_path):
+    f = tmp_path / "makers.txt"
+    f.write_text("@ValsAI\n", encoding="utf-8")
+    raw = _raw()
+    raw["platforms"]["x"]["maker_list"] = str(f)
+    cfg = feeds_config.parse(raw)
+    rec = {
+        "session_id": "x-20261211T090000",
+        "platform": "x",
+        "started_at": "2026-12-11T09:00:00+05:30",
+        "posts": [_by("ValsAI", _T1), {**_by("doctor", _T1), "post_id": "8"}],
+    }
+    selection.select_records(cfg, tmp_path, [rec], INPUTS)
+    types = [p["selection"]["channel_type"] for p in rec["posts"]]
+    assert types == ["official_company", None]
 
 
-def test_an_unknown_priority_type_is_refused():
-    with pytest.raises(relevance.RelevanceError):
-        relevance.load_rules(("use_case", "gossip"), "")
+def test_selection_labels_every_organic_post_and_gives_it_its_detail(tmp_path):
+    cfg = _cfg()
+    rec = {
+        "session_id": "x-20261211T090000",
+        "platform": "x",
+        "started_at": "2026-12-11T09:00:00+05:30",
+        "posts": [
+            _post("1", "How our hospital uses an AI model for radiology triage: 3 of 4 scans"),
+            _post("2", "Hospital nurses strike over pay", promoted=None),
+            _post("3", "AI for banks", promoted=True),
+            _post("4", None),
+        ],
+    }
+    others = selection.select_records(cfg, tmp_path, [rec], INPUTS)
+    assert others == []
+    s = rec["selection"]
+    assert s["organic"] == 3 and s["selected"] + s["skipped"] == 3  # the ad is not organic
+    assert "selection" not in rec["posts"][2]
+    assert selection.status_of(rec["posts"][0]) in ("SELECTED", "SKIPPED")
+    d = rec["posts"][0]["detail"]
+    assert d["figures"] == 2 and d["words"] == 14
+    assert d["age_hours"] == 41.5  # 2026-12-09 10:00Z to 2026-12-11 03:30Z
+    assert "detail" not in rec["posts"][3]  # no text read: nothing to measure
+    assert detail.of({"relevance": {"detail": {"words": 3}}}) == {"words": 3}  # older records
 
 
 def test_registry_names_follow_the_lanes_rule():
@@ -1295,34 +1271,36 @@ def test_registry_names_follow_the_lanes_rule():
     assert got == ["Claude Opus 5.6", "GPT-5.2", "Muse Ember 1.1"]
 
 
-def test_registry_names_reach_the_ai_terms_and_a_missing_file_refuses(tmp_path):
+def test_registry_names_reach_round_1_and_a_missing_file_refuses(tmp_path):
     p = tmp_path / "model-names.txt"
-    with pytest.raises(relevance.RelevanceError, match="model-names"):
-        relevance.load_rules(_PRI, str(p))
-    model_names.write(p, ["Muse Ember 1.1"], rows=3)
-    cfg = relevance.load_rules(_PRI, str(p))
-    post = _post("1", "Muse Ember 1.1 now writes our hospital's radiology reports")
-    assert _label(post, cfg)["tier"] != "0"
-    assert _label(post, relevance.load_rules(_PRI, ""))["tier"] == "0"
-    p.write_text("# header only\n", encoding="utf-8")
-    with pytest.raises(relevance.RelevanceError, match="no names"):
-        relevance.load_rules(_PRI, str(p))
-
-
-def test_priority_types_and_retention_are_required():
     raw = _raw()
-    raw["relevance"]["priority_types"] = []
+    raw["selection"]["model_names_file"] = str(p)
+    cfg = feeds_config.parse(raw)
+    with pytest.raises(model_names.ModelNamesError, match="model-names"):
+        selection.with_model_names(INPUTS, cfg)
+    model_names.write(p, ["Muse Ember 1.1"], rows=3)
+    got = selection.with_model_names(INPUTS, cfg)
+    assert got["model_names"]["names"] == 1 and got["model_terms"]
+    assert got["model_terms"] <= selection.round1_terms(got)
+    p.write_text("# header only\n", encoding="utf-8")
+    with pytest.raises(model_names.ModelNamesError, match="no names"):
+        selection.with_model_names(INPUTS, cfg)
+
+
+def test_the_tier_sections_are_refused_and_retention_is_required():
+    raw = _raw()
+    raw["relevance"] = {"priority_types": ["use_case"]}
     raw["retention"]["clear_text_after_days"] = 0
     with pytest.raises(feeds_config.ConfigError) as e:
         feeds_config.parse(raw)
     joined = " | ".join(e.value.problems)
-    assert "relevance.priority_types" in joined and "clear_text_after_days" in joined
+    assert "removed with the tiers" in joined and "clear_text_after_days" in joined
 
 
 # ── retention and reparse ────────────────────────────────────────────────
 
 
-def _record(root, rules_cfg, started, texts):
+def _record(root, started, texts, exchange=_EXCHANGE):
     feed = Feed("x", 40)
     feed.add_snapshot("".join(_x_post("a", str(i), text=t) for i, t in enumerate(texts)), 0)
     rec = {
@@ -1334,7 +1312,11 @@ def _record(root, rules_cfg, started, texts):
         "snapshots": [{"index": 0}],
         "posts": feed.posts,
     }
-    rec["relevance"] = relevance.label_all(feed.posts, rules_cfg, _PRI, _NO_MAKERS, None)
+    cfg = _cfg()
+    cfg = dataclasses.replace(
+        cfg, selection=dataclasses.replace(cfg.selection, exchange_dir=str(exchange))
+    )
+    selection.select_session(rec, cfg, INPUTS, set())
     data = feed.compact()
     rec.update(
         posts_file=write_session_file(root, rec, ".posts.html.gz", data).name,
@@ -1344,36 +1326,47 @@ def _record(root, rules_cfg, started, texts):
     return write_session_record(root, rec)
 
 
-def test_retention_clears_old_words_and_keeps_the_counts(tmp_path, rules_cfg):
+def test_retention_clears_old_words_and_selections_words_and_keeps_the_status(tmp_path):
     now = datetime(2026, 12, 9, 12, tzinfo=TZ)
-    old = _record(tmp_path, rules_cfg, now - timedelta(days=31), ["AI model in hospitals"])
-    new = _record(tmp_path, rules_cfg, now - timedelta(days=2), ["AI model in hospitals"])
-    label = json.loads(old.read_text(encoding="utf-8"))["posts"][0]["relevance"]
-    assert label["tier"] not in (None, "0")
-    assert clear_old_text(tmp_path, 30, now) == [old.stem]
+    ex = tmp_path / "exchange"
+    old = _record(tmp_path, now - timedelta(days=31), ["AI model in hospitals"], ex)
+    new = _record(tmp_path, now - timedelta(days=2), ["AI model in hospitals"], ex)
+    label = json.loads(old.read_text(encoding="utf-8"))["posts"][0]["selection"]
+    assert label["status"] in ("SELECTED", "SKIPPED") and label["reason"]
+    assert (ex / old.stem).is_dir()  # its Round 3 request carries the post's words
+    assert clear_old_text(tmp_path, 30, now, exchange_dir=str(ex)) == [old.stem]
     rec = json.loads(old.read_text(encoding="utf-8"))
     assert rec["posts"][0]["text"] is None and rec["text_cleared_at"]
-    assert rec["posts"][0]["relevance"] == label  # labelled while the words were kept
+    kept = rec["posts"][0]["selection"]
+    assert kept["reason"] is None and kept["rationale"] is None  # may restate the post
+    assert {k: v for k, v in kept.items() if k not in ("reason", "rationale")} == {
+        k: v for k, v in label.items() if k not in ("reason", "rationale")
+    }  # decided while the words were kept
+    assert not (ex / old.stem).exists() and (ex / new.stem).is_dir()
     assert not old.with_suffix(".posts.html.gz").exists()
     assert new.with_suffix(".posts.html.gz").exists()
-    assert clear_old_text(tmp_path, 30, now) == []  # once only
+    assert clear_old_text(tmp_path, 30, now, exchange_dir=str(ex)) == []  # once only
     with pytest.raises(StateError, match="words cleared"):
-        reparse(_cfg(), tmp_path, old)
+        reparse(_cfg(), tmp_path, old, INPUTS)
 
 
-def test_reparse_reads_the_kept_copy_and_relabels(tmp_path, rules_cfg):
-    p = _record(tmp_path, rules_cfg, datetime(2026, 12, 9, 11, tzinfo=TZ), ["a", "b"])
-    r = reparse(_cfg(), tmp_path, p)
-    assert r["posts"] == 2 and not r["converted"]
+def test_reparse_reads_the_kept_copy_and_selects_again(tmp_path):
+    p = _record(tmp_path, datetime(2026, 12, 9, 11, tzinfo=TZ), ["a", "b"])
+    before = json.loads(p.read_text(encoding="utf-8"))
+    before["relevance"] = {"tiers": {"0": 2}}  # a session labelled with the tiers
+    write_session_record(tmp_path, before)
+    r = reparse(_cfg(), tmp_path, p, INPUTS)
+    assert r["posts"] == 2 and not r["converted"] and r["duplicates_in_other_sessions"] == []
     rec = json.loads(p.read_text(encoding="utf-8"))
-    assert rec["parser_version"] == PARSER_VERSION and rec["relevance"]["tiers"]["0"] == 2
+    assert rec["parser_version"] == PARSER_VERSION and "relevance" not in rec
+    assert rec["selection"]["organic"] == 2 and rec["selection"]["skipped"] == 2
 
 
-def test_reparse_refuses_a_kept_copy_that_does_not_match_its_hash(tmp_path, rules_cfg):
-    p = _record(tmp_path, rules_cfg, datetime(2026, 12, 9, 11, tzinfo=TZ), ["a"])
+def test_reparse_refuses_a_kept_copy_that_does_not_match_its_hash(tmp_path):
+    p = _record(tmp_path, datetime(2026, 12, 9, 11, tzinfo=TZ), ["a"])
     p.with_suffix(".posts.html.gz").write_bytes(gzip.compress(b"<section></section>"))
     with pytest.raises(StateError, match="does not match"):
-        reparse(_cfg(), tmp_path, p)
+        reparse(_cfg(), tmp_path, p, INPUTS)
 
 
 def test_reparse_converts_a_raw_store_record_once(tmp_path):
@@ -1394,12 +1387,12 @@ def test_reparse_converts_a_raw_store_record_once(tmp_path):
         "posts": [{"post_id": "1"}, {"post_id": "2"}],
     }
     p = write_session_record(tmp_path, rec)
-    r = reparse(_cfg(), tmp_path, p)
+    r = reparse(_cfg(), tmp_path, p, INPUTS)
     assert r["converted"] and r["posts"] == 2
     rec = json.loads(p.read_text(encoding="utf-8"))
     assert all("ref" not in s for s in rec["snapshots"])
     assert [x["first_snapshot"] for x in rec["posts"]] == [0, 1]
-    assert not reparse(_cfg(), tmp_path, p)["converted"]  # second time reads the kept copy
+    assert not reparse(_cfg(), tmp_path, p, INPUTS)["converted"]  # second time: the kept copy
 
 
 # ── review (step C) ──────────────────────────────────────────────────────
@@ -1416,7 +1409,41 @@ def _xp(handle, pid, text, promoted=False):
     }
 
 
-def _session_rec(root, rules_cfg, started, posts):
+def _label(rec, makers_=frozenset()):
+    """Selection's labels, set by hand so a review test tests the review: _T0 and
+    unread posts SKIPPED, every other organic post SELECTED (importance 70), as a
+    model's reply would give them; an account in `makers_` is a maker's."""
+    org = [p for p in rec["posts"] if selection.organic(p)]
+    for p in org:
+        st = "SKIPPED" if p.get("text") in (None, _T0) else "SELECTED"
+        p["selection"] = {
+            "status": st,
+            "importance": 70.0 if st == "SELECTED" else 20.0,
+            "reason": "r",
+            "rationale": "x",
+            "round1": {"score": 0.6, "status": st},
+            "answered_by": "model",
+            "breakdown": {},
+            "trust_tag": "unknown",
+            "channel_type": (
+                "official_company" if review.account_of("x", p) in makers_ else None
+            ),
+        }
+    sel = sum(1 for p in org if p["selection"]["status"] == "SELECTED")
+    rec["selection"] = {
+        "method": selection.METHOD,
+        "prompt_sha256": selection.prompt_version(),
+        "model_names": {"names": 0, "terms": 0, "read": None},
+        "organic": len(org),
+        "selected": sel,
+        "skipped": len(org) - sel,
+        "by": {"model": len(org)},
+        "requests": {"written": 1, "answered": 1, "waiting": 0},
+    }
+    detail.label(rec)
+
+
+def _session_rec(root, started, posts, makers_=frozenset()):
     for i, p in enumerate(posts, 1):
         p["position"] = i
     rec = {
@@ -1425,7 +1452,7 @@ def _session_rec(root, rules_cfg, started, posts):
         "started_at": started.isoformat(),
         "posts": posts,
     }
-    rec["relevance"] = relevance.label_all(posts, rules_cfg, _PRI, _NO_MAKERS, None)
+    _label(rec, makers_)
     write_session_record(root, rec)
     return rec
 
@@ -1439,17 +1466,15 @@ def _review_cfg(tmp_path, **review_overrides):
     return feeds_config.parse(raw)
 
 
-def test_review_lists_follow_unfollow_and_not_interested(tmp_path, rules_cfg):
+def test_review_lists_follow_unfollow_and_not_interested(tmp_path):
     cfg = _review_cfg(tmp_path, unfollow_min_posts=3)
     _session_rec(
         tmp_path,
-        rules_cfg,
         datetime(2026, 12, 9, 11, tzinfo=TZ),
         [_xp("followed_quiet", str(i), _T0) for i in range(2)] + [_xp("Sector_AI", "10", _T1)],
     )
     rec = _session_rec(
         tmp_path,
-        rules_cfg,
         datetime(2026, 12, 9, 16, tzinfo=TZ),
         [
             _xp("FOLLOWED_QUIET", "3", _T0),  # handles compare without case, as X does
@@ -1461,7 +1486,7 @@ def test_review_lists_follow_unfollow_and_not_interested(tmp_path, rules_cfg):
     )
     rv = review.build(cfg, cfg.platforms["x"], tmp_path, rec)
     assert [r["account"] for r in rv["follow"]] == ["@sector_ai"]
-    assert rv["follow"][0]["tiers"]["1"] == 2 and rv["follow"][0]["sessions"] == 2
+    assert rv["follow"][0]["selected"] == 2 and rv["follow"][0]["sessions"] == 2
     assert [r["account"] for r in rv["unfollow"]] == ["@followed_quiet"]
     assert [r["account"] for r in rv["followed_too_few_posts"]] == ["@followed_rare"]
     assert [r["url"] for r in rv["bookmark"]] == ["https://x.com/sector_ai/status/11"]
@@ -1475,10 +1500,10 @@ def test_review_lists_follow_unfollow_and_not_interested(tmp_path, rules_cfg):
     }
 
 
-def test_the_review_page_carries_no_post_words_and_escapes(tmp_path, rules_cfg):
+def test_the_review_page_carries_no_post_words_and_escapes(tmp_path):
     cfg = _review_cfg(tmp_path)
     rec = _session_rec(
-        tmp_path, rules_cfg, datetime(2026, 12, 9, 11, tzinfo=TZ), [_xp("a<b", "1", _T1)]
+        tmp_path, datetime(2026, 12, 9, 11, tzinfo=TZ), [_xp("a<b", "1", _T1)]
     )
     page = review.render(review.build(cfg, cfg.platforms["x"], tmp_path, rec))
     assert "radiology" not in page
@@ -1488,26 +1513,32 @@ def test_the_review_page_carries_no_post_words_and_escapes(tmp_path, rules_cfg):
     ).name == (f"{rec['session_id']}.review.html")
 
 
-def test_a_maker_post_is_listed_apart_and_never_bookmarked(tmp_path, rules_cfg):
-    cfg = _review_cfg(tmp_path)
-    posts = [_xp("ValsAI", "1", _TOOL_LAUNCH), _xp("doctor", "2", _T1)]
-    rec = {
-        "session_id": "x-20261209T110945",
-        "platform": "x",
-        "started_at": "2026-12-09T11:09:45+05:30",
-        "posts": posts,
-    }
-    for i, p in enumerate(posts, 1):
-        p["position"] = i
-    makers = relevance.makers_for(cfg, cfg.platforms["x"])
-    rec["relevance"] = relevance.label_all(posts, rules_cfg, _PRI, makers, None)
-    write_session_record(tmp_path, rec)
-    assert rec["relevance"]["tier1_of_organic"] == "1 of 2"
+def test_a_maker_post_is_listed_apart_and_never_bookmarked_or_followed(tmp_path):
+    cfg = _review_cfg(tmp_path, follow_min_selected_posts=1)
+    rec = _session_rec(
+        tmp_path,
+        datetime(2026, 12, 9, 11, tzinfo=TZ),
+        [_xp("ValsAI", "1", _T1), _xp("doctor", "2", _T1)],
+        makers_=frozenset({"@valsai"}),
+    )
     rv = review.build(cfg, cfg.platforms["x"], tmp_path, rec)
     assert [r["account"] for r in rv["maker"]] == ["@valsai"]
-    assert [r["account"] for r in rv["bookmark"]] == ["@doctor"]
+    assert [r["account"] for r in rv["bookmark"]] == ["@doctor"]  # though both are SELECTED
     assert [r["account"] for r in rv["follow"]] == ["@doctor"]
-    assert "Vals AI" in review.render(rv)  # the matched words, so a person can check
+
+
+def test_the_bookmark_list_is_the_most_important_selected_posts(tmp_path):
+    cfg = _review_cfg(tmp_path, bookmark_max=2)
+    rec = _session_rec(
+        tmp_path,
+        datetime(2026, 12, 9, 11, tzinfo=TZ),
+        [_xp("a", str(i), _T1) for i in range(1, 5)],
+    )
+    for p, imp in zip(rec["posts"], (40.0, 90.0, 60.0, 90.0), strict=True):
+        p["selection"]["importance"] = imp
+    rv = review.build(cfg, cfg.platforms["x"], tmp_path, rec)
+    assert [r["position"] for r in rv["bookmark"]] == [2, 4]  # ties by position
+    assert rv["selected_total"] == 4
 
 
 def test_add_maker_appends_once(tmp_path):
@@ -1523,17 +1554,16 @@ def test_add_maker_appends_once(tmp_path):
     plat = feeds_config.parse(raw).platforms["x"]
     assert review.add_maker(plat, "@ValsAI", "tool account") is True
     assert review.add_maker(plat, "valsai", None) is False
-    assert relevance.read_maker_list(plat.maker_list)[0] == frozenset({"@valsai"})
+    assert makers.read_maker_list(plat.maker_list)[0] == frozenset({"@valsai"})
     del cfg
 
 
 # ── verdicts (useful / not useful) ───────────────────────────────────────
 
 
-def test_a_verdict_is_recorded_by_position_and_a_typo_writes_nothing(tmp_path, rules_cfg):
+def test_a_verdict_is_recorded_by_position_and_a_typo_writes_nothing(tmp_path):
     rec = _session_rec(
         tmp_path,
-        rules_cfg,
         datetime(2026, 12, 9, 11, tzinfo=TZ),
         [_xp("a", "100", _T1), _xp("b", "200", _T0)],
     )
@@ -1551,10 +1581,9 @@ def test_a_verdict_is_recorded_by_position_and_a_typo_writes_nothing(tmp_path, r
     assert len(verdicts.verdicts_path(tmp_path, "x").read_text(encoding="utf-8").splitlines()) == 3
 
 
-def test_measure_counts_useful_over_judged_per_signal(tmp_path, rules_cfg):
+def test_measure_counts_useful_over_judged_per_signal(tmp_path):
     rec = _session_rec(
         tmp_path,
-        rules_cfg,
         datetime(2026, 12, 9, 11, tzinfo=TZ),
         [_xp("a", "100", _T1), _xp("b", "200", _T0), _xp("c", "300", _T1)],
     )
@@ -1564,18 +1593,18 @@ def test_measure_counts_useful_over_judged_per_signal(tmp_path, rules_cfg):
         f.write(json.dumps({"post_id": "gone", "verdict": "useful"}) + "\n")
     m = verdicts.measure(review.records(tmp_path, "x"), verdicts.load(tmp_path, "x"))
     assert m["judged"] == 3 and m["unmatched"] == ["gone"]
-    assert m["by_signal"]["tier"] == {
-        "0": {"useful": 0, "judged": 1},
-        "1": {"useful": 1, "judged": 2},
+    assert m["by_signal"]["status"] == {
+        "SELECTED": {"useful": 1, "judged": 2},
+        "SKIPPED": {"useful": 0, "judged": 1},
     }
-    assert any("tier" in line for line in verdicts.report_lines(m))
+    assert m["by_signal"]["decided_by"] == {"model": {"useful": 1, "judged": 3}}
+    assert any("status" in line for line in verdicts.report_lines(m))
 
 
-def test_the_review_page_lists_every_post_with_its_verdict(tmp_path, rules_cfg):
+def test_the_review_page_lists_every_post_with_its_verdict(tmp_path):
     cfg = _review_cfg(tmp_path)
     rec = _session_rec(
         tmp_path,
-        rules_cfg,
         datetime(2026, 12, 9, 11, tzinfo=TZ),
         [_xp("a", "100", _T1), _xp("brand", "200", _T1, promoted=True)],
     )
@@ -1587,17 +1616,15 @@ def test_the_review_page_lists_every_post_with_its_verdict(tmp_path, rules_cfg):
 
 def test_review_config_is_strict():
     raw = _raw()
-    raw["review"]["bookmark_tiers"] = [1]  # unquoted: an int, not a tier
-    raw["review"]["not_interested_tiers"] = ["0", "1"]
+    raw["review"]["bookmark_tiers"] = ["1"]  # a contract from before 12-11
+    raw["review"]["follow_min_selected_posts"] = 0
     del raw["review"]["unfollow_min_posts"]
     with pytest.raises(feeds_config.ConfigError) as e:
         feeds_config.parse(raw)
     joined = " | ".join(e.value.problems)
-    assert "review.bookmark_tiers" in joined and "review.unfollow_min_posts: missing" in joined
-    raw = _raw()
-    raw["review"]["not_interested_tiers"] = ["1"]
-    with pytest.raises(feeds_config.ConfigError, match="in both"):
-        feeds_config.parse(raw)
+    assert "review.bookmark_tiers: removed with the tiers" in joined
+    assert "review.unfollow_min_posts: missing" in joined
+    assert "review.follow_min_selected_posts: must be at least 1" in joined
 
 
 def test_a_note_still_holding_its_placeholder_is_refused_everywhere(tmp_path):
@@ -1710,71 +1737,83 @@ def test_seed_move_group_name_is_not_a_loose_prefix(tmp_path):
 # ── the random sample and the verdict buttons ────────────────────────────
 
 
-def _tiered(tiers: str) -> list[dict]:
-    """Posts with only a position, an id and a tier: '1103' = tiers 1, 1, 0, 3."""
-    return [
-        {"position": i, "post_id": f"p{i}", "relevance": {"tier": t}}
-        for i, t in enumerate(tiers, 1)
-    ]
+def _posts(n: int) -> list[dict]:
+    """Organic posts with only a position, an id and text."""
+    return [{"position": i, "post_id": f"p{i}", "text": "t"} for i in range(1, n + 1)]
 
 
-def test_the_sample_takes_each_tier_floor_then_draws_the_rest():
-    rule = feeds_config.Sample(size=6, min_per_tier=2, tiers=("1", "2", "3", "0"))
-    posts = _tiered("1" + "3" * 20 + "0" * 10)
-    posts.append({"position": 99, "post_id": "ad", "relevance": {"tier": "3"}, "promoted": True})
+def test_the_sample_is_an_equal_chance_draw_of_organic_posts_with_text():
+    rule = feeds_config.Sample(size=6)
+    posts = _posts(30)
+    posts.append({"position": 98, "post_id": "ad", "text": "t", "promoted": True})
+    posts.append({"position": 99, "post_id": "unread", "text": None})
     got = sample_mod.draw(posts, rule, "x-20261209T110945")
-    assert len(got) == 6 and "ad" not in {d["post_id"] for d in got}
-    by = Counter(d["tier"] for d in got)
-    assert by["1"] == 1  # the only Tier 1 post is always drawn
-    assert by["3"] >= 2 and by["0"] >= 2
+    assert len(got) == 6 and not {"ad", "unread"} & {d["post_id"] for d in got}
     assert got == sample_mod.draw(posts, rule, "x-20261209T110945")  # same seed, same draw
     assert got != sample_mod.draw(posts, rule, "x-20261210T090000")
+    assert [d["position"] for d in got] == sorted(d["position"] for d in got)
+    # each post equally likely: over many seeds, no position is drawn far more than another
+    seen = Counter(
+        d["position"] for s in range(600) for d in sample_mod.draw(_posts(30), rule, str(s))
+    )
+    assert len(seen) == 30 and max(seen.values()) < 2 * min(seen.values())
 
 
 def test_a_small_session_is_drawn_whole():
-    rule = feeds_config.Sample(size=15, min_per_tier=2, tiers=("1", "0"))
-    assert [d["position"] for d in sample_mod.draw(_tiered("10302"), rule, "s")] == [1, 2, 4]
+    got = sample_mod.draw(_posts(4), feeds_config.Sample(size=15), "s")
+    assert [d["position"] for d in got] == [1, 2, 3, 4]
 
 
-def test_the_sample_is_written_once_and_measured_per_tier(tmp_path, rules_cfg):
+def test_the_sample_is_written_once_and_measured_by_each_posts_status_now(tmp_path):
     rec = _session_rec(
         tmp_path,
-        rules_cfg,
         datetime(2026, 12, 9, 11, tzinfo=TZ),
         [_xp("a", "100", _T1), _xp("b", "200", _T0), _xp("c", "300", _T0)],
     )
-    rule = feeds_config.Sample(size=2, min_per_tier=1, tiers=("1", "0"))
-    first = sample_mod.ensure(tmp_path, rec, rule)
-    assert first["population"] == {"1": 1, "0": 2} and len(first["drawn"]) == 2
-    wider = feeds_config.Sample(size=3, min_per_tier=1, tiers=("1", "0"))
+    first = sample_mod.ensure(tmp_path, rec, feeds_config.Sample(size=3))
+    assert first["method"] == sample_mod.METHOD and first["pool"] == 3
+    assert "status" not in json.dumps(first)  # the draw does not see the labels
+    wider = feeds_config.Sample(size=5)
     assert sample_mod.ensure(tmp_path, rec, wider) == first  # a later rule never redraws
-    drawn0 = next(d for d in first["drawn"] if d["tier"] == "0")
     verdicts.record(tmp_path, "x", rec, [1], "useful", None, via="page")
-    verdicts.record(tmp_path, "x", rec, [drawn0["position"]], "not_useful", None, via="page")
-    m = sample_mod.measure(sample_mod.samples(tmp_path, "x"), verdicts.load(tmp_path, "x"))
-    assert m["by_tier"] == {
-        "1": {"in_tier": 1, "drawn": 1, "judged": 1, "useful": 1},
-        "0": {"in_tier": 2, "drawn": 1, "judged": 1, "useful": 0},
+    verdicts.record(tmp_path, "x", rec, [2], "not_useful", None, via="page")
+    old = {"session_id": "x-old", "platform": "x", "started_at": "2026-12-08T10:00:00+05:30"}
+    write_session_file(
+        tmp_path, old, sample_mod.SUFFIX, json.dumps({**old, "drawn": []}).encode()
+    )  # a sample drawn per tier, before 12-11
+    recs = review.records(tmp_path, "x")
+    m = sample_mod.measure(sample_mod.samples(tmp_path, "x"), verdicts.load(tmp_path, "x"), recs)
+    assert m["sessions"] == 1 and m["left_out_by_tier"] == 1
+    assert m["by_status"] == {
+        "SELECTED": {"with_status": 1, "drawn": 1, "judged": 1, "useful": 1},
+        "SKIPPED": {"with_status": 2, "drawn": 2, "judged": 1, "useful": 0},
     }
-    assert "do not add up" in " ".join(sample_mod.report_lines(m))
+    # a later Round 3 reply changes a status: the measure follows it
+    rec["posts"][1]["selection"]["status"] = "SELECTED"
+    write_session_record(tmp_path, rec)
+    recs = review.records(tmp_path, "x")
+    m = sample_mod.measure(sample_mod.samples(tmp_path, "x"), verdicts.load(tmp_path, "x"), recs)
+    assert m["by_status"]["SELECTED"] == {"with_status": 2, "drawn": 2, "judged": 2, "useful": 1}
+    text = " ".join(sample_mod.report_lines(m))
+    assert "1 earlier sample(s) drawn per tier are left out" in text
 
 
 def test_sample_config_is_strict():
     raw = _raw()
-    raw["review"]["sample"] = {"size": 3, "min_per_tier": 2, "tiers": ["1", "0"]}
-    with pytest.raises(feeds_config.ConfigError, match="more than size"):
+    raw["review"]["sample"] = {"size": 15, "min_per_tier": 2, "tiers": ["1", "0"]}
+    with pytest.raises(feeds_config.ConfigError, match="min_per_tier: removed with the tiers"):
         feeds_config.parse(raw)
-    raw["review"]["sample"] = {"size": 15, "min_per_tier": 2, "tiers": ["1", "ad"]}
-    with pytest.raises(feeds_config.ConfigError, match="review.sample.tiers"):
+    raw["review"]["sample"] = {"size": 0}
+    with pytest.raises(feeds_config.ConfigError, match="review.sample.size: must be at least 1"):
         feeds_config.parse(raw)
     del raw["review"]["sample"]
     with pytest.raises(feeds_config.ConfigError, match="review.sample: missing"):
         feeds_config.parse(raw)
 
 
-def test_a_verdict_needs_to_say_where_it_was_given(tmp_path, rules_cfg):
+def test_a_verdict_needs_to_say_where_it_was_given(tmp_path):
     rec = _session_rec(
-        tmp_path, rules_cfg, datetime(2026, 12, 9, 11, tzinfo=TZ), [_xp("a", "100", _T1)]
+        tmp_path, datetime(2026, 12, 9, 11, tzinfo=TZ), [_xp("a", "100", _T1)]
     )
     with pytest.raises(StateError, match="via must be"):
         verdicts.record(tmp_path, "x", rec, [1], "useful", None, via="model")
@@ -1791,11 +1830,10 @@ def _post_json(url, body, headers):
         return e.code, e.read()
 
 
-def test_the_judge_page_takes_a_verdict_only_from_itself(tmp_path, rules_cfg):
+def test_the_judge_page_takes_a_verdict_only_from_itself(tmp_path):
     cfg = _review_cfg(tmp_path)
     rec = _session_rec(
         tmp_path,
-        rules_cfg,
         datetime(2026, 12, 9, 11, tzinfo=TZ),
         [_xp("a", "100", _T1), _xp("b", "200", _T0)],
     )
@@ -1855,11 +1893,14 @@ def _fake_reader(calls):
     return read
 
 
-def test_picture_words_are_recorded_and_change_no_tier(tmp_path, rules_cfg):
+#: Round 1's keywords in the picture tests, as a session would pass them.
+_KW = selection.round1_terms(INPUTS)
+
+
+def test_picture_words_are_recorded_and_change_no_status(tmp_path):
     cfg = _pic_cfg(max_per_session=2)
     rec = _session_rec(
         tmp_path,
-        rules_cfg,
         datetime(2026, 12, 9, 11, tzinfo=TZ),
         [
             _photo("a", "100", _T0, ["https://pbs.twimg.com/media/A?format=jpg&name=small", "x"]),
@@ -1875,8 +1916,7 @@ def test_picture_words_are_recorded_and_change_no_tier(tmp_path, rules_cfg):
         rec,
         client=None,
         gate=None,
-        rules_cfg=rules_cfg,
-        makers=_NO_MAKERS,
+        keywords=_KW,
         reader=_fake_reader(calls),
     )
     assert [c[0].rsplit("/", 1)[1] for c in calls] == [
@@ -1885,13 +1925,15 @@ def test_picture_words_are_recorded_and_change_no_tier(tmp_path, rules_cfg):
     ]
     assert calls[0][1]["tesseract"] == sys.executable
     a, b, c, d = rec["posts"]
-    assert a["relevance"]["tier"] == "0"  # SHADOW: the tier is the caption's
-    assert a["picture"]["size"] == "small" and a["picture"]["would_be"]["changed"] is True
-    assert a["picture"]["would_be"]["kept_words"] == len(_PIC_WORDS.split()) - 1  # "Our" at 40
+    assert a["selection"]["status"] == "SKIPPED"  # SHADOW: the status is the caption's
+    wb = a["picture"]["would_be"]
+    assert a["picture"]["size"] == "small" and wb["changed"] is True
+    assert (wb["round1_caption_only"], wb["round1"]) == ("SKIPPED", "SELECTED")
+    assert wb["kept_words"] == len(_PIC_WORDS.split()) - 1  # "Our" at 40
     assert b["picture"]["status"] == "no_text" and b["picture"]["would_be"] is None
     assert c["picture"]["status"] == "over_cap" and "picture" not in d
     assert s["with_picture_link"] == 3 and s["status"] == {"ok": 1, "no_text": 1, "over_cap": 1}
-    assert s["would_change_tier"] == 1
+    assert s["would_change_round1"] == 1 and s["would_change"] == {"SKIPPED -> SELECTED": 1}
     # a second run reads only what may pass: the over_cap one
     calls.clear()
     pictures.read_session(
@@ -1900,23 +1942,18 @@ def test_picture_words_are_recorded_and_change_no_tier(tmp_path, rules_cfg):
         rec,
         client=None,
         gate=None,
-        rules_cfg=rules_cfg,
-        makers=_NO_MAKERS,
+        keywords=_KW,
         reader=_fake_reader(calls),
     )
     assert [c[0].rsplit("/", 1)[1] for c in calls] == ["C?name=small"]
 
 
-def test_pictures_refuse_without_tesseract(tmp_path, rules_cfg):
+def test_pictures_refuse_without_tesseract(tmp_path):
     cfg = _pic_cfg()
     raw = _raw()
     raw["pictures"]["tesseract_path"] = str(tmp_path / "no-tesseract.exe")
     cfg = feeds_config.parse(raw)
-    rec = {
-        "posts": [
-            {**_photo("a", "1", _T0, ["https://pbs.twimg.com/media/A"]), "relevance": {"tier": "0"}}
-        ]
-    }
+    rec = {"platform": "x", "posts": [_photo("a", "1", _T0, ["https://pbs.twimg.com/media/A"])]}
     with pytest.raises(StateError, match="tesseract_path"):
         pictures.read_session(
             cfg,
@@ -1924,8 +1961,7 @@ def test_pictures_refuse_without_tesseract(tmp_path, rules_cfg):
             rec,
             client=None,
             gate=None,
-            rules_cfg=rules_cfg,
-            makers=_NO_MAKERS,
+            keywords=_KW,
             reader=_fake_reader([]),
         )
     assert "picture" not in rec["posts"][0]
@@ -1941,58 +1977,75 @@ def test_pictures_config_is_strict():
     assert "reddit.pictures.enabled" in joined and "min_confidence: must be 0-100" in joined
 
 
-def test_retention_clears_picture_words_and_skips_sample_files(tmp_path, rules_cfg):
+def test_retention_clears_picture_words_and_skips_sample_files(tmp_path):
     rec = _session_rec(
         tmp_path,
-        rules_cfg,
         datetime(2026, 10, 1, 11, tzinfo=TZ),
         [_photo("a", "100", _T0, ["https://pbs.twimg.com/media/A"])],
     )
     rec["posts"][0]["picture"] = {"status": "ok", "text": "words", "confidence": [90]}
     write_session_record(tmp_path, rec)
-    sample_mod.ensure(tmp_path, rec, feeds_config.Sample(size=1, min_per_tier=0, tiers=("0",)))
-    assert clear_old_text(tmp_path, 30, datetime(2026, 12, 9, tzinfo=TZ)) == [rec["session_id"]]
+    sample_mod.ensure(tmp_path, rec, feeds_config.Sample(size=1))
+    cleared = clear_old_text(
+        tmp_path, 30, datetime(2026, 12, 9, tzinfo=TZ), exchange_dir=str(tmp_path / "ex")
+    )
+    assert cleared == [rec["session_id"]]
     kept = json.loads(next(p for p in session_record_paths(tmp_path, "x")).read_text("utf-8"))
     assert kept["posts"][0]["picture"] == {"status": "ok", "text": None, "confidence": [90]}
 
 
-def test_an_authors_name_in_their_own_picture_does_not_make_a_maker(tmp_path, rules_cfg):
+def test_selection_turns_a_tier_labelled_picture_into_round_1s(tmp_path):
+    # Pictures read before 2026-12-11 hold what the TIER would be; the review page
+    # read `round1` from them and failed on the first real session.
+    rec = {
+        "session_id": "x-20261210T090000",
+        "platform": "x",
+        "started_at": "2026-12-10T09:00:00+05:30",
+        "posts": [_photo("a", "1", _T0, ["https://pbs.twimg.com/media/A?name=small"])],
+    }
+    words = _PIC_WORDS.split()
+    rec["posts"][0]["picture"] = {
+        "status": "ok",
+        "size": "small",
+        "text": " ".join(words),
+        "confidence": [90] * len(words),
+        "would_be": {"tier": "1", "changed": True, "kept_words": len(words)},
+    }
+    cell = review._picture_cell(rec["posts"][0]["picture"])
+    assert "run select" in cell  # said, never shown as a Round 1 answer
+    selection.select_records(_cfg(), tmp_path, [rec], INPUTS)
+    wb = rec["posts"][0]["picture"]["would_be"]
+    assert (wb["round1_caption_only"], wb["round1"]) == ("SKIPPED", "SELECTED")
+    assert rec["pictures"]["would_change_round1"] == 1
+    assert "Round 1 would be SELECTED" in review._picture_cell(rec["posts"][0]["picture"])
+
+
+def test_picture_words_that_leave_round_1_as_it_was_change_nothing(tmp_path):
     cfg = _pic_cfg()
     rec = _session_rec(
         tmp_path,
-        rules_cfg,
         datetime(2026, 12, 9, 11, tzinfo=TZ),
-        [_photo("SamRivera", "100", _T1, ["https://pbs.twimg.com/media/T?name=small"])],
+        [_photo("SamRivera", "100", _T0, ["https://pbs.twimg.com/media/T?name=small"])],
     )
-    tier = rec["posts"][0]["relevance"]["tier"]
-    assert tier in ("1", "2", "3")
 
     def thumbnail(link, **kw):
-        words = ["BEST", "AI", "MODEL", "SAM", "RIVERA"]
+        words = ["SALE", "TODAY", "SAM", "RIVERA"]
         return PictureRead("ok", text=" ".join(words), confidence=tuple(90 for _ in words))
 
-    pictures.read_session(
-        cfg,
-        cfg.platforms["x"],
-        rec,
-        client=None,
-        gate=None,
-        rules_cfg=rules_cfg,
-        makers=_NO_MAKERS,
-        reader=thumbnail,
+    s = pictures.read_session(
+        cfg, cfg.platforms["x"], rec, client=None, gate=None, keywords=_KW, reader=thumbnail
     )
     wb = rec["posts"][0]["picture"]["would_be"]
-    assert wb["tier"] == tier and wb["changed"] is False
-    assert wb["name_in_picture"]  # recorded, not applied
+    assert wb["round1"] == wb["round1_caption_only"] == "SKIPPED" and wb["changed"] is False
+    assert s["would_change_round1"] == 0 and s["ok_with_kept_words"] == 1
 
 
 # ── D: the trend ─────────────────────────────────────────────────────────
 
 
-def test_the_trend_lines_up_sessions_with_what_was_done_between(tmp_path, rules_cfg):
+def test_the_trend_lines_up_sessions_with_what_was_done_between(tmp_path):
     s1 = _session_rec(
         tmp_path,
-        rules_cfg,
         datetime(2026, 12, 9, 11, tzinfo=TZ),
         [_xp("a", "100", _T1), _xp("b", "200", _T0), _xp("c", "300", _T0)],
     )
@@ -2001,25 +2054,24 @@ def test_the_trend_lines_up_sessions_with_what_was_done_between(tmp_path, rules_
     )
     s2 = _session_rec(
         tmp_path,
-        rules_cfg,
         datetime(2026, 12, 9, 16, tzinfo=TZ),
         [_xp("a", "101", _T1), _xp("d", "201", _T1), _xp("brand", "301", _T0, promoted=True)],
     )
     s2["seed_accounts"] = ["@a", "@d"]
     s2["feed"] = "following"
     write_session_record(tmp_path, s2)
-    sample_mod.ensure(tmp_path, s2, feeds_config.Sample(size=2, min_per_tier=1, tiers=("1",)))
+    sample_mod.ensure(tmp_path, s2, feeds_config.Sample(size=2))
     verdicts.record(tmp_path, "x", s2, [1], "useful", None, via="page")
     rs = trend.rows(tmp_path, "x")
     assert [r["organic"] for r in rs] == [3, 2]  # the ad is not organic
     assert [r["feed"] for r in rs] == ["home", "following"]  # no feed recorded = home
-    assert rs[0]["tiers"]["0"] == 2 and rs[1]["tiers"]["0"] == 0
+    assert [r["selected"] for r in rs] == [1, 2] and rs[0]["by"] == {"model": 3}
     assert rs[0]["acted_before"] is None and rs[0]["followed"] is None  # not recorded then
     assert rs[1]["acted_before"] == {"bookmarked": 1, "not_interested": 2}
     assert rs[1]["followed"] == 2
-    assert rs[1]["sample"] == {"drawn": 2, "judged": 1, "useful": 1}
+    assert rs[1]["sample"] == {"drawn": 2, "judged": 1, "useful": 1, "by_tier": False}
     assert all(r["same_labels_as_newest"] for r in rs)
-    s1["relevance"]["model_names"] = 999  # as if labelled with another names list
+    s1["selection"]["prompt_sha256"] = "0" * 16  # as if answered for another prompt
     write_session_record(tmp_path, s1)
     rs = trend.rows(tmp_path, "x")
     assert rs[0]["same_labels_as_newest"] is False
@@ -2084,7 +2136,7 @@ def _jev_cfg(**over):
     return feeds_config.parse(raw)
 
 
-def _jev_rec(rules_cfg, posts):
+def _jev_rec(posts):
     for i, p in enumerate(posts, 1):
         p["position"] = i
     rec = {
@@ -2093,7 +2145,7 @@ def _jev_rec(rules_cfg, posts):
         "started_at": "2026-12-10T12:00:00+05:30",
         "posts": posts,
     }
-    rec["relevance"] = relevance.label_all(posts, rules_cfg, _PRI, _NO_MAKERS, None)
+    _label(rec)
     return rec
 
 
@@ -2118,25 +2170,25 @@ def test_jev_config_refuses_what_jev_cannot_answer():
     assert "questions.kind.type: expected one of ['choice', 'noul']" in str(e.value)
 
 
-def test_jev_answers_go_on_the_posts_and_change_no_tier(rules_cfg):
+def test_jev_answers_go_on_the_posts_and_change_no_status():
     cfg = _jev_cfg()
-    rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1), _xp("b", "2", _T0)])
-    tiers = [p["relevance"] for p in rec["posts"]]
+    rec = _jev_rec([_xp("a", "1", _T1), _xp("b", "2", _T0)])
+    labels = copy.deepcopy([p["selection"] for p in rec["posts"]])
     fake = _FakeJev(_jev_ok(cost=0.00005), _jev_ok(_ok_answers(0.1, "none", "not_ai"), 0.00004))
     s = jev.ask_session(cfg, rec, client=fake, key="k")
-    assert [p["relevance"] for p in rec["posts"]] == tiers  # shadow: nothing relabelled
+    assert [p["selection"] for p in rec["posts"]] == labels  # shadow: nothing relabelled
     assert rec["posts"][0]["jev"]["useful"] == 0.7 and rec["posts"][0]["jev"]["tier"] == "tier_1"
     assert rec["posts"][1]["jev"]["kind"] == "not_ai"
     assert s["status"] == {"ok": 2} and s["cost_usd"] == 0.00009 and s["shadow"] is True
     assert s["questions_sha256"] == _TRIAL_QUESTIONS_SHA256
     sent = fake.bodies[0]
     assert sent["model"] == "typesafe/jev-1.14" and sent["state"]["author"] == "a"
-    assert "relevance" not in json.dumps(sent["state"])  # never the code's tier
+    assert "SELECTED" not in json.dumps(sent["state"])  # never selection's answer
 
 
-def test_an_answer_code_cannot_accept_is_stored_invalid_never_corrected(rules_cfg):
+def test_an_answer_code_cannot_accept_is_stored_invalid_never_corrected():
     cfg = _jev_cfg()
-    rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1), _xp("b", "2", _T1)])
+    rec = _jev_rec([_xp("a", "1", _T1), _xp("b", "2", _T1)])
     bad_tier = _ok_answers(tier="tier_9")
     bad_noul = _ok_answers(useful=1.4)
     jev.ask_session(cfg, rec, client=_FakeJev(_jev_ok(bad_tier), _jev_ok(bad_noul)), key="k")
@@ -2146,11 +2198,11 @@ def test_an_answer_code_cannot_accept_is_stored_invalid_never_corrected(rules_cf
     assert b["status"] == "invalid" and any("1.4" in x for x in b["problems"])
 
 
-def test_a_failed_call_is_failed_never_not_useful_and_is_asked_again(rules_cfg):
+def test_a_failed_call_is_failed_never_not_useful_and_is_asked_again():
     import httpx
 
     cfg = _jev_cfg()
-    rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1), _xp("b", "2", _T1)])
+    rec = _jev_rec([_xp("a", "1", _T1), _xp("b", "2", _T1)])
     s = jev.ask_session(
         cfg, rec, client=_FakeJev(httpx.ConnectError("down"), _JevResp(500, {"e": 1})), key="k"
     )
@@ -2163,12 +2215,12 @@ def test_a_failed_call_is_failed_never_not_useful_and_is_asked_again(rules_cfg):
     assert again.bodies == []
 
 
-def test_jev_stops_at_its_cap_and_its_budget(rules_cfg):
+def test_jev_stops_at_its_cap_and_its_budget():
     posts = [_xp("a", str(i), _T1) for i in range(1, 5)]
-    capped = _jev_rec(rules_cfg, copy.deepcopy(posts))
+    capped = _jev_rec(copy.deepcopy(posts))
     s = jev.ask_session(_jev_cfg(max_per_session=1), capped, client=_FakeJev(_jev_ok()), key="k")
     assert s["status"] == {"ok": 1, "over_cap": 3}
-    broke = _jev_rec(rules_cfg, copy.deepcopy(posts))
+    broke = _jev_rec(copy.deepcopy(posts))
     fake = _FakeJev(_jev_ok(cost=0.03), _jev_ok(cost=0.03))
     s = jev.ask_session(_jev_cfg(max_cost_usd_per_session=0.05), broke, client=fake, key="k")
     assert s["status"] == {"ok": 2, "over_budget": 2}
@@ -2185,7 +2237,7 @@ def _browser_feeds_script():
 
 
 def test_every_answered_jev_call_is_one_spend_ledger_row_never_two(
-    tmp_path, rules_cfg, monkeypatch
+    tmp_path, monkeypatch
 ):
     # #743 review, condition 4: Jev's spend shows beside the board's.
     import httpx
@@ -2197,7 +2249,7 @@ def test_every_answered_jev_call_is_one_spend_ledger_row_never_two(
     root = tmp_path / "feeds"
     cfg = _jev_cfg()
     posts = [_xp("a", "1", _T1), _xp("b", "2", _T1), _xp("c", "3", _T1), _xp("d", "4", _T1)]
-    rec = _jev_rec(rules_cfg, posts)
+    rec = _jev_rec(posts)
     with_tokens = _jev_ok(cost=0.00005)
     with_tokens._data["usage"] |= {"prompt_tokens": 410, "completion_tokens": 37}
     fake = _FakeJev(
@@ -2247,14 +2299,14 @@ def test_every_answered_jev_call_is_one_spend_ledger_row_never_two(
 
 
 def test_jev_spend_refuses_rather_than_marking_calls_it_could_not_write(
-    tmp_path, rules_cfg, monkeypatch
+    tmp_path, monkeypatch
 ):
     from judge import spend_ledger
 
     blocker = tmp_path / "not-a-folder"
     blocker.write_text("", encoding="utf-8")
     monkeypatch.setenv(spend_ledger.LEDGER_PATH_ENV, str(blocker / "spend-ledger.jsonl"))
-    rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1)])
+    rec = _jev_rec([_xp("a", "1", _T1)])
     jev.ask_session(_jev_cfg(), rec, client=_FakeJev(_jev_ok()), key="k")
     path = write_session_record(tmp_path / "feeds", rec)
     with pytest.raises(StateError, match="cannot be written"):
@@ -2263,7 +2315,7 @@ def test_jev_spend_refuses_rather_than_marking_calls_it_could_not_write(
 
 
 def test_jev_spend_the_table_did_not_get_is_said_and_kept_in_the_file(
-    tmp_path, rules_cfg, monkeypatch, capsys
+    tmp_path, monkeypatch, capsys
 ):
     # Under pytest the real mirror stands down (MIRROR_TEST_GUARD), which is the
     # same shape as an unset DATABASE_URL or an unreachable database: the rows
@@ -2272,7 +2324,7 @@ def test_jev_spend_the_table_did_not_get_is_said_and_kept_in_the_file(
 
     ledger = tmp_path / "var" / "spend-ledger.jsonl"
     monkeypatch.setenv(spend_ledger.LEDGER_PATH_ENV, str(ledger))
-    rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1)])
+    rec = _jev_rec([_xp("a", "1", _T1)])
     jev.ask_session(_jev_cfg(), rec, client=_FakeJev(_jev_ok(cost=0.00002)), key="k")
     write_session_record(tmp_path / "feeds", rec)
     _browser_feeds_script().cmd_spend(tmp_path / "feeds")
@@ -2282,7 +2334,7 @@ def test_jev_spend_the_table_did_not_get_is_said_and_kept_in_the_file(
 
 
 def test_jev_spend_takes_the_write_gate_before_the_shared_table(
-    tmp_path, rules_cfg, monkeypatch
+    tmp_path, monkeypatch
 ):
     # The development flag pointed at a database that is not this machine is
     # refused (judge.writeguard), and the refusal is reported, never raised:
@@ -2294,7 +2346,7 @@ def test_jev_spend_takes_the_write_gate_before_the_shared_table(
     monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@shared.example.com:5432/board")
     sent: list = []
     monkeypatch.setattr(spend_ledger, "append_to_database", lambda calls: sent.append(calls))
-    rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1)])
+    rec = _jev_rec([_xp("a", "1", _T1)])
     jev.ask_session(_jev_cfg(), rec, client=_FakeJev(_jev_ok(cost=0.00002)), key="k")
     write_session_record(tmp_path / "feeds", rec)
     spent = _browser_feeds_script().record_jev_spend(tmp_path / "feeds")
@@ -2304,18 +2356,17 @@ def test_jev_spend_takes_the_write_gate_before_the_shared_table(
     assert len(spend_ledger.read_all()) == 1
 
 
-def test_jev_is_never_asked_about_an_ad(rules_cfg):
-    rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1, promoted=True), _xp("b", "2", _T1)])
+def test_jev_is_never_asked_about_an_ad():
+    rec = _jev_rec([_xp("a", "1", _T1, promoted=True), _xp("b", "2", _T1)])
     fake = _FakeJev(_jev_ok())
     s = jev.ask_session(_jev_cfg(), rec, client=fake, key="k")
     assert len(fake.bodies) == 1 and "jev" not in rec["posts"][0] and s["eligible"] == 1
 
 
-def test_the_review_page_never_shows_jev_so_judging_stays_blind(tmp_path, rules_cfg):
+def test_the_review_page_never_shows_jev_so_judging_stays_blind(tmp_path):
     cfg = _review_cfg(tmp_path)
     rec = _session_rec(
         tmp_path,
-        rules_cfg,
         datetime(2026, 12, 10, 12, tzinfo=TZ),
         [_xp("a", "1", _T1), _xp("b", "2", _T0)],
     )
@@ -2330,13 +2381,13 @@ def test_the_review_page_never_shows_jev_so_judging_stays_blind(tmp_path, rules_
     assert "0.8731" not in page and "use_story" not in page and "jev" not in page.lower()
 
 
-def test_reparse_keeps_jevs_answers(tmp_path, rules_cfg):
+def test_reparse_keeps_jevs_answers(tmp_path):
     cfg = _cfg()
-    path = _record(tmp_path, rules_cfg, datetime(2026, 12, 10, 12, tzinfo=TZ), [_T1])
+    path = _record(tmp_path, datetime(2026, 12, 10, 12, tzinfo=TZ), [_T1])
     rec = json.loads(path.read_text(encoding="utf-8"))
     rec["posts"][0]["jev"] = {"status": "ok", "useful": 0.6, "tier": "tier_1", "kind": "news"}
     path.write_text(json.dumps(rec), encoding="utf-8")
-    reparse(cfg, tmp_path, path)
+    reparse(cfg, tmp_path, path, INPUTS)
     assert json.loads(path.read_text(encoding="utf-8"))["posts"][0]["jev"]["useful"] == 0.6
 
 
@@ -2353,9 +2404,9 @@ def test_the_key_comes_from_the_environment_else_the_env_file(tmp_path, monkeypa
         jev.api_key(_jev_cfg(env_file=str(tmp_path / "missing.env")).jev)
 
 
-def test_jev_scores_keep_the_trials_own_sessions_apart(rules_cfg):
+def test_jev_scores_keep_the_trials_own_sessions_apart():
     def rec(sid, started, answers_useful):
-        r = _jev_rec(rules_cfg, [_xp("a", f"{sid}{i}", _T1) for i in range(len(answers_useful))])
+        r = _jev_rec([_xp("a", f"{sid}{i}", _T1) for i in range(len(answers_useful))])
         r["session_id"], r["started_at"] = sid, started
         for p, u in zip(r["posts"], answers_useful, strict=True):
             p["jev"] = {"status": "ok", "useful": u, "tier": "tier_1", "kind": "news"}
@@ -2499,9 +2550,9 @@ def test_the_virality_config_refuses_bad_bars_and_unknown_counts():
     assert "virality.weights.reddit: missing" in text
 
 
-def test_the_review_page_never_shows_counts_or_velocity(tmp_path, rules_cfg):
+def test_the_review_page_never_shows_counts_or_velocity(tmp_path):
     cfg = _review_cfg(tmp_path)
-    rec = _session_rec(tmp_path, rules_cfg, _SEEN, [_xp("a", "1", _T1), _xp("b", "2", _T0)])
+    rec = _session_rec(tmp_path, _SEEN, [_xp("a", "1", _T1), _xp("b", "2", _T0)])
     rec["posts"][0]["engagement"] = {"replies": 0, "reposts": 0, "likes": 98765}
     rec["posts"][0]["virality"] = {"velocity": 4321.5, "tier": "breakout"}
     page = review.render(review.build(cfg, cfg.platforms["x"], tmp_path, rec))
@@ -2509,9 +2560,9 @@ def test_the_review_page_never_shows_counts_or_velocity(tmp_path, rules_cfg):
     assert "breakout" not in page.lower() and "velocity" not in page.lower()
 
 
-def test_reparse_measures_velocity(tmp_path, rules_cfg):
-    path = _record(tmp_path, rules_cfg, _SEEN, [_T1, _T0])
-    reparse(_cfg(), tmp_path, path)
+def test_reparse_measures_velocity(tmp_path):
+    path = _record(tmp_path, _SEEN, [_T1, _T0])
+    reparse(_cfg(), tmp_path, path, INPUTS)
     rec = json.loads(path.read_text(encoding="utf-8"))
     assert rec["virality"]["method"] == virality.METHOD
     assert all("virality" in p for p in rec["posts"])
@@ -2610,17 +2661,17 @@ def test_the_junk_config_refuses_a_bad_regex_a_taken_name_and_a_twice_listed_ter
     assert "listed twice: ['giveaway']" in text
 
 
-def test_the_review_page_never_shows_junk_flags(tmp_path, rules_cfg):
+def test_the_review_page_never_shows_junk_flags(tmp_path):
     cfg = _review_cfg(tmp_path)
-    rec = _session_rec(tmp_path, rules_cfg, _SEEN, [_xp("a", "1", _T1), _xp("b", "2", _T0)])
+    rec = _session_rec(tmp_path, _SEEN, [_xp("a", "1", _T1), _xp("b", "2", _T0)])
     rec["posts"][0]["junk"] = {"flags": ["hiring_start"], "negative_hits": ["side hustle"]}
     page = review.render(review.build(cfg, cfg.platforms["x"], tmp_path, rec))
     assert "hiring_start" not in page and "side hustle" not in page.lower()
 
 
-def test_reparse_flags_junk(tmp_path, rules_cfg):
-    path = _record(tmp_path, rules_cfg, _SEEN, [_T1, _T0])
-    reparse(_cfg(), tmp_path, path)
+def test_reparse_flags_junk(tmp_path):
+    path = _record(tmp_path, _SEEN, [_T1, _T0])
+    reparse(_cfg(), tmp_path, path, INPUTS)
     rec = json.loads(path.read_text(encoding="utf-8"))
     assert rec["junk"]["method"] == junk.METHOD
     assert all("junk" in p for p in rec["posts"])
@@ -2797,9 +2848,9 @@ def test_the_contract_asks_the_teams_17_categories_in_their_order_plus_none():
     assert jev.questions_sha256(j) == _TRIAL_QUESTIONS_SHA256  # the trial set is untouched
 
 
-def test_categories_are_their_own_call_and_leave_the_trial_answers_alone(rules_cfg):
+def test_categories_are_their_own_call_and_leave_the_trial_answers_alone():
     cfg = _jev_cfg()
-    rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1), _xp("b", "2", _T0)])
+    rec = _jev_rec([_xp("a", "1", _T1), _xp("b", "2", _T0)])
     trial = {"status": "ok", "useful": 0.7, "tier": "tier_1", "kind": "use_story"}
     for p in rec["posts"]:
         p["jev"] = dict(trial)
@@ -2820,9 +2871,9 @@ def test_categories_are_their_own_call_and_leave_the_trial_answers_alone(rules_c
     assert s["questions_sha256"] == jev.questions_sha256(cfg.jev, "jev_category")
 
 
-def test_a_category_that_is_not_listed_is_stored_invalid(rules_cfg):
+def test_a_category_that_is_not_listed_is_stored_invalid():
     cfg = _jev_cfg()
-    rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1)])
+    rec = _jev_rec([_xp("a", "1", _T1)])
     fake = _FakeJev(_jev_ok(_cat_answer("space_travel")))
     jev.ask_session(cfg, rec, client=fake, key="k", field="jev_category")
     got = rec["posts"][0]["jev_category"]
@@ -2847,7 +2898,6 @@ def test_category_scores_split_by_category_sample_and_forced_pick():
             "post_id": pid,
             "text": "words",
             "promoted": False,
-            "relevance": {"tier": "3"},
             "jev_category": {"status": "ok", "category": cat, **extra},
         }
 
@@ -2884,111 +2934,13 @@ def test_the_category_questions_may_not_reuse_a_trial_question_id():
     assert "ids also in questions: ['useful']" in str(e.value)
 
 
-def test_reparse_keeps_the_category_answers(tmp_path, rules_cfg):
-    path = _record(tmp_path, rules_cfg, _SEEN, [_T1])
+def test_reparse_keeps_the_category_answers(tmp_path):
+    path = _record(tmp_path, _SEEN, [_T1])
     rec = json.loads(path.read_text(encoding="utf-8"))
     rec["posts"][0]["jev_category"] = {"status": "ok", "category": "biopharma_health"}
     path.write_text(json.dumps(rec), encoding="utf-8")
-    reparse(_cfg(), tmp_path, path)
+    reparse(_cfg(), tmp_path, path, INPUTS)
     after = json.loads(path.read_text(encoding="utf-8"))["posts"][0]
     assert after["jev_category"]["category"] == "biopharma_health"
 
 
-# ── SELECTED / SKIPPED (importance.py, the team's multi-signal composite) ─
-
-
-def _imp(**over):
-    return dataclasses.replace(_cfg().importance, **over)
-
-
-def test_a_missing_signal_is_left_out_never_counted_as_zero():
-    cfg = _imp()
-    sig = {"jev_useful": 6.0, "account": None, "category": None, "substance": 0.0, "virality": None}
-    d = importance.decide(sig, cfg)
-    # (0.40 x 6 + 0.15 x 0) / (0.40 + 0.15) = 4.36; as zeros it would be 2.4
-    assert d["composite"] == 4.36 and d["status"] == "SKIPPED"
-    assert d["missing"] == ["account", "category", "virality"]
-    sig_all = {**sig, "account": 10.0}
-    assert importance.decide(sig_all, cfg)["status"] == "SELECTED"  # account >= 7 overrides
-
-
-def test_no_jev_answer_is_unscored_not_skipped():
-    d = importance.decide(
-        {
-            "jev_useful": None,
-            "account": 10.0,
-            "category": 10.0,
-            "substance": 10.0,
-            "virality": 10.0,
-        },
-        _imp(),
-    )
-    assert d["status"] == "UNSCORED" and d["reason"] == "no Jev answer"
-
-
-def test_only_the_listed_signals_override_and_the_composite_selects_at_the_bar():
-    cfg = _imp()
-    low_jev = {"jev_useful": 2.0, "account": None, "category": None, "substance": 0.0}
-    assert importance.decide({**low_jev, "virality": 10.0}, cfg)["status"] == "SKIPPED"
-    exactly = {"jev_useful": 5.0, "account": 5.0, "category": 5.0, "substance": 5.0}
-    d = importance.decide({**exactly, "virality": 5.0}, cfg)
-    assert d["composite"] == 5.0 and d["status"] == "SELECTED"
-    assert d["reason"].startswith("composite 5")
-    assert importance.decide({**low_jev, "jev_useful": 7.0, "virality": None}, cfg)["reason"] == (
-        "jev_useful >= 7"
-    )
-
-
-def _imp_post(pid, author, *, useful=0.6, cat="biopharma_health", short=False):
-    return {
-        "post_id": pid,
-        "author": author,
-        "text": "words",
-        "promoted": False,
-        "relevance": {"tier": "3"},
-        "jev": {"status": "ok", "useful": useful},
-        "jev_category": {"status": "ok", "category": cat},
-        "junk": {"flags": ["short"] if short else []},
-        "virality": {"tier": "normal"},
-    }
-
-
-def test_the_record_signals_use_only_earlier_sessions():
-    first = {
-        "session_id": "x-1",
-        "started_at": "2026-12-09T10:00:00+05:30",
-        "posts": [_imp_post("1", "alpha"), _imp_post("2", "alpha")],
-    }
-    second = {
-        "session_id": "x-2",
-        "started_at": "2026-12-10T10:00:00+05:30",
-        "posts": [_imp_post("3", "alpha"), _imp_post("4", "alpha")],
-    }
-    judged = {k: {"verdict": "useful"} for k in ("1", "2", "3", "4")}
-    rows = importance.score_all("x", [second, first], judged, _imp())
-    by = {r["post_id"]: r for r in rows}
-    # Session 1 had no earlier verdicts: no account or category record, whatever came later.
-    assert {"account", "category"} <= set(by["1"]["missing"])
-    # Session 2 sees session 1's two useful verdicts, and never its own.
-    assert by["3"]["signals"]["account"] == 10.0 and by["3"]["signals"]["category"] == 10.0
-    assert by["3"]["status"] == "SELECTED"
-
-
-def test_a_session_is_shown_only_once_its_sample_is_judged():
-    judged = {"1": {"verdict": "useful"}, "2": {"verdict": "not_useful"}}
-    assert importance.sample_done({"1", "2"}, judged)
-    assert not importance.sample_done({"1", "2", "3"}, judged)
-    assert not importance.sample_done(set(), judged)  # no sample drawn: nothing to release
-
-
-def test_the_importance_config_refuses_bad_weights_and_unknown_overrides():
-    raw = _raw()
-    raw["importance"]["weights"]["jev_useful"] = 0.5  # now sums to 1.1
-    raw["importance"]["override_signals"].append("sentiment")
-    del raw["importance"]["virality_points"]["normal"]
-    with pytest.raises(feeds_config.ConfigError) as e:
-        feeds_config.parse(raw)
-    text = str(e.value)
-    assert "importance.weights: must sum to 1" in text
-    assert "importance.override_signals" in text
-    assert "importance.virality_points" in text

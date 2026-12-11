@@ -263,40 +263,6 @@ trust:
   # fixed before any run on 2026-12-10). Theirs is their model's select/skip.
   jev_useful_at: 0.5
 
-importance:
-  # SELECTED / SKIPPED, the multi-signal composite of the team's YouTube
-  # collector (its selection step and prompt, read 2026-12-10), computed by
-  # code from our own signals (collect/browser_feeds/importance.py). Their rule,
-  # unchanged: SELECT when any override signal reaches override_at, or the
-  # weighted composite (0-10) reaches select_at; otherwise SKIP. A missing
-  # signal is left out and the rest re-weighted (theirs counts it as 0); a post
-  # with no Jev answer is UNSCORED. SHADOW: decides nothing, never on the review
-  # page; `browser_feeds.py select <p>` shows it once a session's sample is judged.
-  #
-  # Their weights are for signals we do not have. Ours were set on 2026-12-10
-  # AFTER reading the four kept sessions against the verdicts (in sample):
-  # Jev's useful score separated best (its figures stay local until anooj
-  # publishes them, 2026-12-10); an account's record on its other posts was
-  # strong where it existed (X: 13 useful of 14 above 0.70, 1 of 7 below
-  # 0.30); the category carried some signal; short posts were useful half as often (X 5 of 14
-  # against 42 of 60); velocity did not separate (X breakout 19 of 30, trending
-  # 21 of 27), so it carries the least.
-  weights:
-    jev_useful: 0.40
-    account: 0.20
-    category: 0.15
-    substance: 0.15
-    virality: 0.10
-  select_at: 5.0 # theirs: composite >= 5.0 of 10
-  override_at: 7 # theirs: any single signal >= 7
-  # Theirs lets ANY signal override; velocity did not separate here, and the
-  # substance and category signals are coarse, so only these two may.
-  override_signals: [jev_useful, account]
-  # An account's or a category's earlier verdicts count once there are this many.
-  record_min: 2
-  # Velocity tier to 0-10 (their virality signal is 0-10 too).
-  virality_points: { breakout: 10, viral: 8, top_performer: 7, trending: 5, normal: 2 }
-
 selection:
   # SELECTED / SKIPPED, THE YOUTUBE LANE'S SELECTION, ADOPTED WHOLE (anooj,
   # 2026-12-11: "start making our logic just like that, even with the
@@ -341,7 +307,7 @@ selection:
   # 10 to a post that only uses them (the copywriting post in the first run).
   round3_overturn_min_interest: 8
   # REGISTRY MODEL NAMES IN ROUND 1 (anooj, 2026-12-11). Round 1's keywords are
-  # the lane's library plus the names in relevance.model_names_file, each as the
+  # the lane's library plus the names in model_names_file (below), each as the
   # name without a bracketed tag ("Muse Ember 1.1 (free)" -> "muse ember 1.1")
   # and as its family-and-version stem ("Gemini 4 Neon" -> "gemini 4"); a name
   # that begins with one of these words is matched without it as well ("Claude
@@ -351,6 +317,13 @@ selection:
   # answers that selected a useful post naming a model the AI word list lacks
   # (Nano Banana 3 twice, Gemini 4 Neon, Muse Ember 1.1).
   model_names_drop_leading: [claude]
+  # The registry's model names (moved here from the removed relevance:
+  # section, 2026-12-11). The feed touches no database while it runs, so
+  # `browser_feeds.py model-names` reads them once, read-only, into this file
+  # (collect/browser_feeds/model_names.py); refresh it before a run of
+  # sessions, since new models appear daily. A missing file refuses the run;
+  # "" would mean no names, on purpose.
+  model_names_file: "C:/Users/anooj/.mib-feeds/state/model-names.txt"
   age_full_days: 7
   age_min_factor: 0.5
   retention_days: 60
@@ -399,89 +372,46 @@ robots:
   # means nothing runs.
   on_disallow: record
 
-relevance:
-  # Every post is labelled with the Industry AI lane's own rules
-  # (contract/industry_ai.yaml, run unchanged by collect/browser_feeds/relevance.py).
-  # TIER 1 = an AI term AND an industry's terms AND one of these content types -
-  # a post that connects an industry with AI as a use case, tips, a tool or
-  # research (anooj, 2026-12-09). The target is a feed where Tier 1 fills the
-  # organic posts; each session records "Tier 1: N of M organic".
-  priority_types: [use_case, how_to, tool_or_product, research]
-  # REGISTRY MODEL NAMES AS AI TERMS, as the Industry AI lane adds them when it
-  # runs (anooj, 2026-12-09). Without them a post naming a model and no listed
-  # term was tier 0: 4 of session 1's 11 tier-0 posts were about AI. The feed
-  # touches no database while it runs, so `browser_feeds.py model-names` reads
-  # them once, read-only, into this file (collect/browser_feeds/model_names.py);
-  # refresh it before a run of sessions, since new models appear daily. A
-  # missing file refuses the run; "" would mean no names, on purpose.
-  model_names_file: "C:/Users/anooj/.mib-feeds/state/model-names.txt"
-  # A tool or company posting about ITS OWN product is not Tier 1; a person
-  # saying how they use the same tool is (anooj, 2026-12-09, from the session-1
-  # review). Such a post is tier "maker". Known two ways: the person-kept
-  # list (platforms.<p>.maker_list), or the author's handle spelled out in the
-  # post's words as 1 to handle_max_words consecutive words, case and spaces
-  # ignored (@ValsAI: "now live on Vals AI"). Handles shorter than
-  # handle_min_chars are not name-matched. The name match is UNMEASURED: a
-  # match is listed on the review page for a person to see, nothing is dropped.
-  #
-  # A name-matched post that ALSO names another model, product or lab stays in
-  # its tier (anooj, 2026-12-09: Higgsfield and Arena posting OTHER models'
-  # leaderboard scores are reporting, not selling). "Another" = an AI term the
-  # post names that is not the author's own name and is not made only of
-  # general_words. A concept this list misses ("RLHF") keeps a maker post in
-  # its tier, the safe side. A LISTED maker has no exemption.
-  maker:
-    handle_min_chars: 4
-    handle_max_words: 3
-    general_words: [ai, artificial, intelligence, machine, learning, deep, generative, gen,
-      genai, llm, llms, large, small, language, model, models, agent, agents, agentic,
-      assistant, assistants, tool, tools, powered, based, driven, enabled, native, first,
-      neural, network, networks, net, computer, vision, nlp, rag, chatbot, chatbots, image,
-      images, video, videos, voice, speech, text, music, generation, generator, generated,
-      coding, code, prompt, prompting, engineering, engineer, open, source, weights,
-      multimodal, reasoning, inference, fine, tuning, tuned, training, startup, startups,
-      art, writing, written, assisted, local, frontier, foundation, to, the, of, and, a,
-      in, for, with]
-
 review:
   # After each session a review page lists what a PERSON may do by hand to
   # steer the feed (collect/browser_feeds/review.py). The tool never likes,
   # bookmarks, follows or marks anything itself: X's automation rules forbid
   # automated engagement, and a person's judgement is the honest signal.
   #
-  # Posts of these tiers are listed to bookmark or like.
-  bookmark_tiers: ["1"]
-  # Posts of these tiers are listed for "Not interested in this post". Tier 0
-  # means "no Industry AI term", NOT "not about AI": the term list misses
-  # model names (measured on session 1, 2026-12-09), so the page tells the
-  # person to open each one before marking it.
-  not_interested_tiers: ["0"]
+  # The lists read SELECTED / SKIPPED (selection:, since 2026-12-11; the
+  # Industry AI tiers they read before are gone). The numbers below were set
+  # that day WITHOUT a measurement: they choose what a person is shown, never
+  # what is kept, and the trend shows whether they steer anything.
+  #
+  # The SELECTED posts with the highest importance, at most this many, are
+  # listed to bookmark or like. (SELECTED is about half the organic posts, so
+  # all of them would be too many to act on.)
+  bookmark_max: 5
+  # Every SKIPPED organic post is listed for "Not interested in this post",
+  # with its reason; the page tells the person to open each one first.
   # An account not followed is a follow candidate once this many of its posts,
-  # across all kept sessions, were Tier 1.
-  follow_min_tier1_posts: 1
+  # across all kept sessions, were SELECTED.
+  follow_min_selected_posts: 2
   # A followed account is an unfollow candidate once it has shown at least
-  # unfollow_min_posts posts and no more than unfollow_max_relevant_posts of
-  # them were Tier 1 or 2. Tier 0 against 3 plays no part, so the model-name
-  # gap above cannot make an account look irrelevant.
+  # unfollow_min_posts posts and no more than unfollow_max_selected_posts of
+  # them were SELECTED.
   unfollow_min_posts: 5
-  unfollow_max_relevant_posts: 0
+  unfollow_max_selected_posts: 0
   # A person cannot judge every post once sessions run unattended (anooj
   # 2026-12-09: 40 a session is possible, 200 over three is not). So each
   # session draws a RANDOM sample for a person to judge on the review page
-  # (collect/browser_feeds/sample.py). It is what measures the tiers: chosen
-  # by chance, not by the tiers it checks, so "useful in n of m drawn" says
-  # something about every post of that tier (rule 7: the tier's count beside
-  # it). Each tier present gets at least min_per_tier posts (all of them when
-  # it has fewer), so a rare Tier 1 is not missed; the rest are drawn from
-  # what is left. Per-tier counts are exact; an all-tier rate would need the
-  # tiers weighted and is not computed. The draw is seeded by the session id
-  # and written once beside the session, so it never changes after.
-  # Verdicts on posts outside the sample are still kept (a person's pick for
-  # an article) and are counted apart from it.
+  # (collect/browser_feeds/sample.py). It is what measures the selection: an
+  # equal-chance draw of the session's organic posts, so the drawn posts of
+  # each status are an equal-chance draw of that status, and "useful in n of
+  # m judged" is a fair figure for it (rule 7: the status's count beside it).
+  # The sample table does not show the status, so it cannot steer a verdict.
+  # The draw is seeded by the session id and written once beside the session.
+  # Samples drawn before 2026-12-11 were drawn per TIER (rare tiers over-drawn)
+  # and are not an equal-chance draw of a status; the measure leaves them out
+  # and says how many. Verdicts on posts outside the sample are still kept (a
+  # person's pick for an article) and are counted apart from it.
   sample:
     size: 15
-    min_per_tier: 2
-    tiers: ["1", "2", "3", "0", "maker", "filtered"]
 
 retention:
   # A post's words are kept this long, as in the Industry AI lane; then the
@@ -534,9 +464,9 @@ platforms:
     account_label: "@mibtesting"
     seed_list: "C:/Users/anooj/.mib-feeds/seed-x.txt"
     # Accounts a person has ruled are a tool's or company's own (one per line,
-    # `#` comments), kept with `browser_feeds.py maker x @handle`. Their AI
-    # posts are tier "maker", never Tier 1. A file not created yet is "no
-    # list", and the session summary says so.
+    # `#` comments), kept with `browser_feeds.py maker x @handle`. Selection
+    # reads their posts as the team's official_company channel, "promotional"
+    # content. A file not created yet is "no list", and the review page says so.
     maker_list: "C:/Users/anooj/.mib-feeds/makers-x.txt"
     feed_url: https://x.com/home
     # Two feeds of the same account, sharing its guard (anooj, 2026-12-10):
@@ -564,13 +494,12 @@ platforms:
     # more" (12 of the first session's 35 organic posts), and the detail the
     # team wants is in the part cut off. "Show more" is a button that expands
     # the post in place - no page load. The session clicks it for a NEW post
-    # whose preview is already one of these tiers, at most max_per_session times,
-    # with a pause either side. It is the one input besides scrolling. Tier 0
-    # is left out: the preview names no AI term, and most of those are not
-    # about AI. A post's tier is then set from its WHOLE text.
+    # whose preview Round 1 (the lane's keyword pre-score, selection:) already
+    # SELECTs, at most max_per_session times, with a pause either side. It is
+    # the one input besides scrolling. A preview with no AI keyword or model
+    # name is left out. Selection then reads the WHOLE text.
     expand:
       enabled: true
-      tiers: ["1", "2", "3"]
       max_per_session: 8
       pause_seconds: { min: 1.5, max: 3.5 }
     # READ THE TEXT IN PICTURES (anooj, 2026-12-09; step 2). 11 of the first
@@ -636,7 +565,6 @@ platforms:
     # expands in place is not checked on a live page yet.
     expand:
       enabled: false
-      tiers: ["1", "2", "3"]
       max_per_session: 0
       pause_seconds: { min: 1.5, max: 3.5 }
     # Off: the Reddit parser keeps no picture links yet.
@@ -676,7 +604,6 @@ platforms:
     scroll_pixels: { min: 500, max: 900 }
     expand:
       enabled: false
-      tiers: ["1", "2", "3"]
       max_per_session: 0
       pause_seconds: { min: 1.5, max: 3.5 }
     pictures:
@@ -736,7 +663,6 @@ platforms:
     scroll_pixels: { min: 500, max: 900 }
     expand:
       enabled: false
-      tiers: ["1", "2", "3"]
       max_per_session: 0
       pause_seconds: { min: 1.5, max: 3.5 }
     pictures:
@@ -807,7 +733,6 @@ platforms:
     scroll_pixels: { min: 500, max: 900 }
     expand:
       enabled: false
-      tiers: ["1", "2", "3"]
       max_per_session: 0
       pause_seconds: { min: 1.5, max: 3.5 }
     pictures:
@@ -860,7 +785,6 @@ platforms:
     scroll_pixels: { min: 500, max: 900 }
     expand:
       enabled: false
-      tiers: ["1", "2", "3"]
       max_per_session: 0
       pause_seconds: { min: 1.5, max: 3.5 }
     pictures:
@@ -908,7 +832,6 @@ platforms:
     scroll_pixels: { min: 500, max: 900 }
     expand:
       enabled: false
-      tiers: ["1", "2", "3"]
       max_per_session: 0
       pause_seconds: { min: 1.5, max: 3.5 }
     pictures:
@@ -977,7 +900,6 @@ platforms:
     scroll_pixels: { min: 500, max: 900 }
     expand:
       enabled: false
-      tiers: ["1", "2", "3"]
       max_per_session: 0
       pause_seconds: { min: 1.5, max: 3.5 }
     pictures:
@@ -1025,7 +947,6 @@ platforms:
     scroll_pixels: { min: 500, max: 900 }
     expand:
       enabled: false
-      tiers: ["1", "2", "3"]
       max_per_session: 0
       pause_seconds: { min: 1.5, max: 3.5 }
     pictures:
@@ -1066,7 +987,6 @@ platforms:
     scroll_pixels: { min: 500, max: 900 }
     expand:
       enabled: false
-      tiers: ["1", "2", "3"]
       max_per_session: 0
       pause_seconds: { min: 1.5, max: 3.5 }
     pictures:

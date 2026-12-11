@@ -8,7 +8,7 @@
         # parser yet: save the signed-in pages for one to be written from (same guard)
     python scripts/browser_feeds.py resume x --note "<what you checked>"   # your words;
         # a note still holding a <placeholder> is refused (resume, judge, acted, maker)
-    python scripts/browser_feeds.py reparse <session.json>   # re-read posts and re-label relevance
+    python scripts/browser_feeds.py reparse <session.json>   # re-read posts and select again
     python scripts/browser_feeds.py review x [--session <session.json>]   # rebuild the review page
     python scripts/browser_feeds.py hand   x        # the latest review, with verdict buttons,
         # IN THE ACCOUNT'S Chrome; judge the random sample there
@@ -16,9 +16,10 @@
     python scripts/browser_feeds.py judge  x useful <#> [<#> ...]   # YOUR verdict, # on the page
     python scripts/browser_feeds.py judge  x not_useful <#> [<#> ...] [--note "<why>"]
     python scripts/browser_feeds.py judge  x clear <#> [<#> ...]    # take a verdict back
-    python scripts/browser_feeds.py verdicts x      # which recorded signals go with useful
+    python scripts/browser_feeds.py verdicts x      # the random sample: useful by SELECTED /
+        # SKIPPED; then which recorded signals go with useful
     python scripts/browser_feeds.py model-names     # re-read registry model names (read-only)
-    python scripts/browser_feeds.py trend  x        # the tier mix session by session (D)
+    python scripts/browser_feeds.py trend  x        # the SELECTED share session by session (D)
     python scripts/browser_feeds.py pictures x [--session <session.json>]
         # read the text in an earlier session's pictures (a new session reads its own)
     python scripts/browser_feeds.py jev x [--session <session.json>]
@@ -29,8 +30,11 @@
     python scripts/browser_feeds.py virality x     # velocity tiers vs your verdicts; AFTER judging
     python scripts/browser_feeds.py junk x         # junk flags vs your verdicts; AFTER judging
     python scripts/browser_feeds.py categories x   # the team's 17 categories vs your verdicts
-    python scripts/browser_feeds.py select x       # SELECTED / SKIPPED vs your verdicts;
-        # shows only sessions whose random sample is fully judged
+    python scripts/browser_feeds.py select x|all [--session <session.json>]
+        # run selection on kept sessions: writes the Round 3 requests with no reply yet,
+        # reads the replies there are (a new session selects its own)
+    python scripts/browser_feeds.py lane-inputs    # re-read the YouTube lane's interests and
+        # keywords (read-only) into the state file selection reads
     python scripts/browser_feeds.py trust x [--min-evaluated <n>]
         # account trust: follow / unfollow suggestions from verdicts and Jev (a person acts)
     python scripts/browser_feeds.py acted  x --bookmarked <n> --not-interested <n> --note "<what>"
@@ -61,13 +65,11 @@ from collect.browser_feeds import config as feeds_config  # noqa: E402
 from collect.browser_feeds import (  # noqa: E402
     feeds,
     guard,
-    importance,
     jev,
     judge_page,
     junk,
     model_names,
     pictures,
-    relevance,
     review,
     sample,
     selection,
@@ -77,7 +79,6 @@ from collect.browser_feeds import (  # noqa: E402
     verdicts,
     virality,
 )
-from collect.browser_feeds.relevance import RelevanceError  # noqa: E402
 from collect.browser_feeds.reparse import reparse  # noqa: E402
 from collect.browser_feeds.seeds import SeedError, move_group  # noqa: E402
 from collect.browser_feeds.state import (  # noqa: E402
@@ -153,8 +154,8 @@ def _session(root: Path, key: str, record_path: Path | None) -> dict:
     if record_path is None:
         return review.latest_session(root, key)
     rec = json.loads(record_path.read_text(encoding="utf-8"))
-    if rec.get("platform") != key or not rec.get("relevance"):
-        raise StateError(f"{record_path} is not a labelled {key} session")
+    if rec.get("platform") != key or not rec.get("selection"):
+        raise StateError(f"{record_path} is not a selected {key} session; run `select` on it")
     return rec
 
 
@@ -163,10 +164,15 @@ def cmd_review(cfg, root: Path, key: str, record_path: Path | None) -> Path:
     rec = _session(root, key, record_path)
     rv = review.build(cfg, plat, root, rec)
     path = review.write(root, rec, rv)
-    print(f"{rec['session_id']}: Tier 1 {rec['relevance']['tier1_of_organic']} organic posts")
+    print(f"{rec['session_id']}:", *selection.report_lines(rec["selection"]), sep="\n")
     print(*review.summary_lines(rv), sep="\n")
     print(f"  {path}")
     return path
+
+
+def _sample_lines(root: Path, key: str, judged: dict) -> list[str]:
+    m = sample.measure(sample.samples(root, key), judged, review.records(root, key))
+    return sample.report_lines(m)
 
 
 def cmd_hand(cfg, root: Path, key: str) -> None:
@@ -177,10 +183,7 @@ def cmd_hand(cfg, root: Path, key: str) -> None:
     # Served on this machine while the window is open, so the verdict buttons work.
     with judge_page.serve(cfg, plat, root, rec) as url:
         session.login(cfg, plat, root, url=url)
-    print(
-        *sample.report_lines(sample.measure(sample.samples(root, key), verdicts.load(root, key))),
-        sep="\n",
-    )
+    print(*_sample_lines(root, key, verdicts.load(root, key)), sep="\n")
     print(f'record what you did: browser_feeds.py acted {key} --bookmarked <n> ... --note "<what>"')
 
 
@@ -198,14 +201,17 @@ def cmd_maker(cfg, root: Path, key: str, handle: str, note: str | None) -> None:
     plat = _platform(cfg, key)
     added = review.add_maker(plat, handle, note)
     print(f"{key}: {handle} {'added to' if added else 'already in'} {plat.maker_list}")
-    # Re-label every session that still has its words, so the counts follow the ruling.
+    # Select again every session that still has its words: a maker's posts are
+    # read as promotional, so the statuses follow the ruling.
+    inputs = selection.load_inputs(cfg)
     for p in session_record_paths(root, key):
         rec = json.loads(p.read_text(encoding="utf-8"))
         if rec.get("text_cleared_at"):
             print(f"  {rec['session_id']}: words cleared, labels left as they were")
             continue
-        r = reparse(cfg, root, p)
-        print(f"  {r['session_id']}: Tier 1 {r['relevance']['tier1_of_organic']} organic posts")
+        r = reparse(cfg, root, p, inputs)
+        s = r["selection"]
+        print(f"  {r['session_id']}: SELECTED {s['selected']} of {s['organic']} organic posts")
     cmd_review(cfg, root, key, None)
 
 
@@ -229,8 +235,7 @@ def cmd_pictures(cfg, root: Path, key: str, record_path: Path | None) -> None:
         plat,
         rec,
         user_agent=session.board_user_agent(),
-        rules_cfg=relevance.load_rules(cfg.priority_types, cfg.model_names_file),
-        makers=relevance.makers_for(cfg, plat),
+        keywords=selection.round1_terms(selection.load_inputs(cfg)),
     )
     write_session_record(root, rec)
     print(f"{rec['session_id']}:", *pictures.report_lines(rec["pictures"]), sep="\n")
@@ -402,10 +407,7 @@ def cmd_lane_inputs(cfg) -> None:
 def cmd_select(cfg, root: Path, key: str, record_path: Path | None) -> None:
     """The YouTube lane's selection on kept sessions: writes the Round 3 requests
     that have no reply, reads the replies there are, then lane rule 3 over all."""
-    try:
-        inputs = selection.with_model_names(selection.load_lane_inputs(cfg.selection), cfg)
-    except model_names.ModelNamesError as e:
-        raise StateError(str(e)) from e
+    inputs = selection.load_inputs(cfg)
     if record_path:
         paths = [record_path]
     else:
@@ -416,40 +418,15 @@ def cmd_select(cfg, root: Path, key: str, record_path: Path | None) -> None:
         rec = json.loads(path.read_text(encoding="utf-8"))
         if not rec.get("posts") or rec.get("text_cleared_at"):
             continue
-        makers = relevance.makers_for(cfg, cfg.platforms[rec["platform"]]).accounts
-        selection.select_session(rec, cfg, inputs, set(makers))
         done.append(rec)
-    everything = {r["session_id"]: r for r in done}
-    for path in session_record_paths(root):
-        rec = json.loads(path.read_text(encoding="utf-8"))
-        if rec.get("selection") and rec["session_id"] not in everything:
-            everything[rec["session_id"]] = rec
-    selection.resolve_duplicates(list(everything.values()), cfg.selection)
+    # Every session, then lane rule 3 once over all of them.
+    others = selection.select_records(cfg, root, done, inputs)
     for rec in done:
         write_session_record(root, rec)
         print(rec["session_id"], *selection.report_lines(rec["selection"]), sep="\n")
-    others = [r for sid, r in everything.items() if r not in done]
     for rec in others:  # an earlier session whose post lost a duplicate group
         write_session_record(root, rec)
     print(f"{len(done)} session(s) selected; requests and replies in {cfg.selection.exchange_dir}")
-
-
-def cmd_importance(cfg, root: Path, key: str) -> None:
-    """SELECTED / SKIPPED against the verdicts, only for sessions whose sample a
-    person has finished judging: a status seen before judging would anchor it."""
-    _platform(cfg, key)
-    drawn = {s["session_id"]: {d["post_id"] for d in s["drawn"]} for s in sample.samples(root, key)}
-    judged = verdicts.load(root, key)
-    recs = review.records(root, key)
-    rows = importance.score_all(key, recs, judged, cfg.importance)
-    done = {
-        r["session_id"]
-        for r in recs
-        if importance.sample_done(drawn.get(r["session_id"], set()), judged)
-    }
-    held = sorted({r["session_id"] for r in recs} - done)
-    shown = [r for r in rows if r["session_id"] in done]
-    print(f"{key}:", *importance.report_lines(shown, held, cfg.importance), sep="\n")
 
 
 def cmd_categories(root: Path, key: str) -> None:
@@ -499,13 +476,15 @@ def cmd_junk(root: Path, key: str) -> None:
 
 
 def cmd_trend(root: Path, key: str) -> None:
-    print(f"{key}: tier mix by session (D)", *trend.report_lines(trend.rows(root, key)), sep="\n")
+    print(
+        f"{key}: SELECTED by session (D)", *trend.report_lines(trend.rows(root, key)), sep="\n"
+    )
 
 
 def cmd_model_names(cfg) -> None:
-    if not cfg.model_names_file:
-        raise StateError("relevance.model_names_file is empty; name a file to write")
-    path = Path(cfg.model_names_file)
+    if not cfg.selection.model_names_file:
+        raise StateError("selection.model_names_file is empty; name a file to write")
+    path = Path(cfg.selection.model_names_file)
     before = set(path.read_text(encoding="utf-8").splitlines()) if path.is_file() else set()
     try:
         names = model_names.refresh(settings().database_url, path)
@@ -519,17 +498,15 @@ def cmd_model_names(cfg) -> None:
 
 def cmd_verdicts(root: Path, key: str) -> None:
     judged = verdicts.load(root, key)
-    print(
-        f"{key}:", *sample.report_lines(sample.measure(sample.samples(root, key), judged)), sep="\n"
-    )
+    print(f"{key}:", *_sample_lines(root, key, judged), sep="\n")
     m = verdicts.measure(review.records(root, key), judged)
-    print("every verdict, sampled or picked by a person (not a fair measure of the tiers):")
+    print("every verdict, sampled or picked by a person (not a fair measure of selection):")
     print(*verdicts.report_lines(m), sep="\n")
 
 
 def cmd_reparse(cfg, root: Path, record_path: Path) -> None:
-    r = reparse(cfg, root, record_path)
-    b, rel = r["before"], r["relevance"]
+    r = reparse(cfg, root, record_path, selection.load_inputs(cfg))
+    b = r["before"]
     print(
         f"{r['session_id']}: {b['posts']} posts at {b['parser_version']}, "
         f"{r['posts']} at {r['parser_version']}"
@@ -539,12 +516,12 @@ def cmd_reparse(cfg, root: Path, record_path: Path) -> None:
             f"  converted from the raw store: kept copy is {r['posts_bytes']:,} bytes; "
             "this record no longer reads raw/"
         )
-    print(f"  relevance ({rel['rules']}, priority {', '.join(rel['priority_types'])})")
-    print(f"  Tier 1: {rel['tier1_of_organic']} organic posts")
-    print(f"  tiers: {rel['tiers']}")
-    print(f"  organic posts with no ad label either way: {rel['organic_ad_unknown']}")
-    if rel["domains"]:
-        print(f"  domains: {rel['domains']}")
+    print(*selection.report_lines(r["selection"]), sep="\n")
+    if r["duplicates_in_other_sessions"]:
+        print(
+            "  duplicates SKIPPED in earlier sessions: "
+            + ", ".join(r["duplicates_in_other_sessions"])
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -607,8 +584,6 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("platform", help="a platform, or all")
     sp.add_argument("--session", type=Path)
     sub.add_parser("lane-inputs")
-    sp = sub.add_parser("importance")
-    sp.add_argument("platform")
     sp = sub.add_parser("trust")
     sp.add_argument("platform")
     sp.add_argument("--min-evaluated", type=int, help="look below the contract's bar")
@@ -670,8 +645,6 @@ def main(argv: list[str] | None = None) -> int:
             cmd_select(cfg, root, args.platform, args.session)
         elif args.cmd == "lane-inputs":
             cmd_lane_inputs(cfg)
-        elif args.cmd == "importance":
-            cmd_importance(cfg, root, args.platform)
         elif args.cmd == "categories":
             _platform(cfg, args.platform)
             cmd_categories(root, args.platform)
@@ -707,7 +680,7 @@ def main(argv: list[str] | None = None) -> int:
             "contract/browser_feeds.yaml has problems:", *e.problems, sep="\n  - ", file=sys.stderr
         )
         return 2
-    except (StateError, RelevanceError, selection.LaneInputsMissing) as e:
+    except (StateError, selection.LaneInputsMissing) as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2
     return 0

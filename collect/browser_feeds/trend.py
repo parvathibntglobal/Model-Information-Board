@@ -1,23 +1,25 @@
-"""D: does steering move the feed? Each session's tier mix, in order, beside
-what a person did by hand after the session before it.
+"""D: does steering move the feed? Each session's SELECTED share, in order,
+beside what a person did by hand after the session before it.
 
-The goal (anooj, 2026-12-09) is a feed whose organic posts are all relevant,
-Tier 1 first. This reads what is already recorded and computes nothing new:
+The goal (anooj, 2026-12-09) is a feed whose organic posts are worth
+selecting. This reads what is already recorded and computes nothing new:
 
-- per session: organic posts, and how many of them were Tier 1, 2, 3, 0 and
-  maker, each over the organic count (rule 7);
+- per session: organic posts, and how many of them selection marked SELECTED,
+  over the organic count (rule 7), with who decided them (the model's reply,
+  the team's code-only fallback while a reply waits, or a trusted account);
 - the accounts followed when it started (`seed_accounts`, where recorded);
 - what the person recorded with `acted` after the session before it
   (bookmarked, not interested, followed...), since that is what could have
-  moved this session's mix;
+  moved this session;
 - the random sample's verdicts for that session: useful of judged.
 
-ROWS ARE COMPARABLE ONLY WHEN THE SAME RULES LABELLED THEM. A session keeps
-the labels of its last relabel, so a session labelled under other rules,
-another parser or another set of model names is marked, and `reparse` brings
-it level. No trend line, rate of change or score is computed: one feed, a
-handful of sessions, and an algorithm that also moves on its own (news, the
-time of day) - the counts are shown and a person reads them.
+ROWS ARE COMPARABLE ONLY WHEN THE SAME SELECTION LABELLED THEM: the same
+method, prompt version, parser and model names. A session labelled otherwise
+is marked, and `reparse` brings it level. A session decided partly by the
+fallback is not comparable with one the model answered either; the decided-by
+column shows it. No trend line, rate of change or score is computed: one
+feed, a handful of sessions, and an algorithm that also moves on its own
+(news, the time of day) - the counts are shown and a person reads them.
 """
 
 from __future__ import annotations
@@ -28,8 +30,6 @@ from pathlib import Path
 from typing import Any
 
 from collect.browser_feeds import review, sample, verdicts
-
-TIERS = ("1", "2", "3", "0", "maker")
 
 
 def _actions(root: Path, platform: str) -> dict[str, list[dict[str, Any]]]:
@@ -44,8 +44,13 @@ def _actions(root: Path, platform: str) -> dict[str, list[dict[str, Any]]]:
 
 
 def _labels(rec: dict[str, Any]) -> tuple:
-    rel = rec["relevance"]
-    return (rel.get("rules"), rec.get("parser_version"), rel.get("model_names"))
+    s = rec["selection"]
+    return (
+        s.get("method"),
+        s.get("prompt_sha256"),
+        rec.get("parser_version"),
+        (s.get("model_names") or {}).get("terms"),
+    )
 
 
 def rows(root: Path, platform: str) -> list[dict[str, Any]]:
@@ -59,8 +64,7 @@ def rows(root: Path, platform: str) -> list[dict[str, Any]]:
     out = []
     before: str | None = None
     for rec in recs:
-        rel = rec["relevance"]
-        tiers = rel["tiers"]
+        sel = rec["selection"]
         smp = drawn.get(rec["session_id"])
         sample_row = None
         if smp is not None:
@@ -69,6 +73,7 @@ def rows(root: Path, platform: str) -> list[dict[str, Any]]:
                 "drawn": len(v),
                 "judged": sum(1 for x in v if x),
                 "useful": sum(1 for x in v if x == "useful"),
+                "by_tier": smp.get("method") != sample.METHOD,
             }
         follows = rec.get("seed_accounts")
         after = acts.get(before, []) if before else []
@@ -83,8 +88,9 @@ def rows(root: Path, platform: str) -> list[dict[str, Any]]:
                 "feed": rec.get("feed") or "home",  # sessions before feeds read home
                 "started_at": rec["started_at"],
                 "outcome": rec.get("outcome"),
-                "organic": rel["organic"],
-                "tiers": {t: tiers.get(t, 0) for t in TIERS},
+                "organic": sel["organic"],
+                "selected": sel["selected"],
+                "by": dict(sel.get("by") or {}),
                 "followed": len(follows) if follows is not None else None,
                 "acted_before": dict(done) if after else None,
                 "sample": sample_row,
@@ -95,21 +101,26 @@ def rows(root: Path, platform: str) -> list[dict[str, Any]]:
     return out
 
 
+def by_text(by: dict[str, int]) -> str:
+    return ", ".join(f"{k} {v}" for k, v in sorted(by.items())) or "-"
+
+
 def report_lines(rs: list[dict[str, Any]]) -> list[str]:
     if not rs:
-        return ["no labelled session yet"]
+        return ["no selected session yet (run `select <platform>`)"]
     head = (
-        f"{'session':22} {'feed':<9} {'organic':>7}  "
-        + "  ".join(f"{'T' + t if t != 'maker' else 'maker':>6}" for t in TIERS)
-        + f"  {'follows':>7}  {'sample useful':>13}  done by hand after the session before"
+        f"{'session':22} {'feed':<9} {'SELECTED':>10}  {'follows':>7}  {'sample useful':>13}  "
+        "decided by; done by hand after the session before"
     )
     lines = [head]
     for r in rs:
         n = r["organic"]
-        cells = "  ".join(f"{r['tiers'][t]:>3}/{n:<2}" for t in TIERS)
         f = "-" if r["followed"] is None else str(r["followed"])
         s = r["sample"]
-        s_txt = "-" if s is None else f"{s['useful']} of {s['judged']} ({s['drawn']} drawn)"
+        s_txt = "-"
+        if s is not None:
+            s_txt = f"{s['useful']} of {s['judged']} ({s['drawn']} drawn)"
+            s_txt += " t" if s["by_tier"] else ""
         a = r["acted_before"]
         a_txt = (
             "first session"
@@ -119,18 +130,25 @@ def report_lines(rs: list[dict[str, Any]]) -> list[str]:
             else ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in a.items())
         )
         mark = "" if r["same_labels_as_newest"] else " *"
+        sel = f"{r['selected']}/{n}"
         lines.append(
-            f"{r['session_id']:22} {r['feed']:<9} {n:>7}  {cells}  {f:>7}  {s_txt:>13}  "
-            f"{a_txt}{mark}"
+            f"{r['session_id']:22} {r['feed']:<9} {sel:>10}  {f:>7}  {s_txt:>13}  "
+            f"{by_text(r['by'])}; {a_txt}{mark}"
         )
     lines.append(
-        "  Each tier is a count over that session's organic posts. 'follows' = accounts "
-        "followed when it started ('-' = not recorded then)."
+        "  SELECTED is a count over that session's organic posts. 'follows' = accounts "
+        "followed when it started ('-' = not recorded then). 'fallback' in decided-by = the "
+        "team's code-only composite, while that session's Round 3 replies wait."
     )
+    if any(r["sample"] and r["sample"]["by_tier"] for r in rs):
+        lines.append(
+            "  t = a sample drawn per Industry AI tier (before 2026-12-11), not an "
+            "equal-chance draw."
+        )
     if any(not r["same_labels_as_newest"] for r in rs):
         lines.append(
-            "  * labelled under other rules, parser or model names than the newest session: "
-            "reparse it before comparing."
+            "  * selected under another method, prompt, parser or model names than the newest "
+            "session: reparse it before comparing."
         )
     by_feed: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
     for r in rs:

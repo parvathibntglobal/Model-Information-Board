@@ -174,11 +174,27 @@ def model_name_terms(names: tuple[str, ...] | list[str], drop_leading: tuple) ->
     return {t for t in out if _model_form_ok(t)}
 
 
+def load_inputs(cfg: Config) -> dict:
+    """Everything selection reads besides the posts: the lane's interests and
+    keywords (state file) and the registry's model names. Refuses loudly when
+    either file is missing (LaneInputsMissing), so a session never runs on a
+    keyword list that silently lost its names."""
+    try:
+        return with_model_names(load_lane_inputs(cfg.selection), cfg)
+    except model_names.ModelNamesError as e:
+        raise LaneInputsMissing(str(e)) from e
+
+
+def round1_terms(inputs: dict) -> set[str]:
+    """Round 1's keywords: the lane's library plus the registry's model names."""
+    return inputs["keywords"] | inputs["model_terms"]
+
+
 def with_model_names(inputs: dict, cfg: Config) -> dict:
     """The lane inputs plus the registry's model names as Round 1 terms. A missing
     names file refuses (model_names.read); "" in the contract means none, and the
     summary says so."""
-    names, read_line = model_names.read(cfg.model_names_file)
+    names, read_line = model_names.read(cfg.selection.model_names_file)
     terms = model_name_terms(names, cfg.selection.model_names_drop_leading)
     return {
         **inputs,
@@ -355,7 +371,7 @@ def select_session(
     followed = {a.lower() for a in record.get("seed_accounts") or []}
     posts = [p for p in record.get("posts", []) if organic(p)]
     videos = {p["post_id"]: as_video(p, platform, sel, followed, makers) for p in posts}
-    keywords = inputs["keywords"] | inputs["model_terms"]
+    keywords = round1_terms(inputs)
     r1 = {pid: round1(v, keywords, sel) for pid, v in videos.items()}
     model_interest: dict[str, float] = {}  # the model's own userInterest, for PORT FIX #7
     results: dict[str, dict] = {}
@@ -624,6 +640,39 @@ def resolve_duplicates(records: list[dict], sel: Selection) -> list[dict]:
         rec["selection"]["selected"] = st.count("SELECTED")
         rec["selection"]["skipped"] = st.count("SKIPPED")
     return list(changed.values())
+
+
+def select_records(
+    cfg: Config, root: Path, recs: list[dict], inputs: dict, *, write: bool = True
+) -> list[dict]:
+    """Select each of `recs` in place, then lane rule 3 over EVERY kept session
+    (a duplicate may sit in an earlier one). Returns the OTHER records rule 3
+    changed; the caller writes them with its own."""
+    from collect.browser_feeds import detail, pictures
+    from collect.browser_feeds.makers import makers_for
+    from collect.browser_feeds.state import session_record_paths
+
+    for rec in recs:
+        detail.label(rec)
+        plat = cfg.platforms[rec["platform"]]
+        select_session(rec, cfg, inputs, set(makers_for(plat).accounts), write=write)
+        if any(p.get("picture") for p in rec.get("posts", [])):
+            # What the pictures' words would change is Round 1's, at these keywords.
+            pictures.relabel(rec, round1_terms(inputs), cfg.selection, plat.pictures.min_confidence)
+    everything = {r["session_id"]: r for r in recs}
+    for path in session_record_paths(root):
+        other = json.loads(path.read_text(encoding="utf-8"))
+        if other.get("selection") and other["session_id"] not in everything:
+            everything[other["session_id"]] = other
+    changed = resolve_duplicates(list(everything.values()), cfg.selection)
+    own = {r["session_id"] for r in recs}
+    return [r for r in changed if r["session_id"] not in own]
+
+
+def status_of(post: dict) -> str | None:
+    """A post's SELECTED / SKIPPED, or None when selection has not labelled it
+    (an ad, or a session from before selection that was never `select`ed)."""
+    return (post.get("selection") or {}).get("status")
 
 
 def report_lines(summary: dict | None) -> list[str]:
