@@ -221,6 +221,12 @@ class Config:
     robots_on_disallow: str
     halt_after_stops: int
     halt_window_days: int
+    #: A challenge address listed here is a sign-in page and pauses; every other
+    #: challenge, and a 403 or 429 from the feed, is the platform objecting and
+    #: switches the platform off (guard.objection, #743 review condition 5).
+    sign_in_url_contains: tuple[str, ...]
+    #: Session ids whose objection the team agreed to lift, in a reviewed change.
+    objections_cleared: tuple[str, ...]
     priority_types: tuple[str, ...]
     maker_handle_min_chars: int
     maker_handle_max_words: int
@@ -334,6 +340,12 @@ def parse(raw: Any) -> Config:
     ):
         if v is not None and v < 1:
             problems.append(f"{name}: must be at least 1, got {v}")
+    sign_in = need(stops, "sign_in_url_contains", list, "stops.") if stops is not None else None
+    if sign_in is not None and not all(isinstance(x, str) and x.strip() for x in sign_in):
+        problems.append("stops.sign_in_url_contains: must be a list of non-empty strings")
+    cleared = need(stops, "objections_cleared", list, "stops.") if stops is not None else None
+    if cleared is not None and not all(isinstance(x, str) and x.strip() for x in cleared):
+        problems.append("stops.objections_cleared: must be a list of session ids")
     if lock_wait is not None and lock_wait < 0:
         problems.append(f"lock_wait_seconds: must be 0 or more, got {lock_wait}")
     rel = need(raw, "relevance", dict, "")
@@ -503,6 +515,8 @@ def parse(raw: Any) -> Config:
         robots_on_disallow=on_disallow,
         halt_after_stops=halt_after,
         halt_window_days=halt_window,
+        sign_in_url_contains=tuple(x.strip().lower() for x in sign_in),
+        objections_cleared=tuple(x.strip() for x in cleared),
         priority_types=tuple(t.strip() for t in priority),
         maker_handle_min_chars=maker_bounds["handle_min_chars"],
         maker_handle_max_words=maker_bounds["handle_max_words"],

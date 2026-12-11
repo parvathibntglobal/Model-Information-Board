@@ -396,11 +396,37 @@ retention:
   clear_text_after_days: 30
 
 stops:
-  # A challenge, a login wall or a warning pauses that platform until a person
-  # resumes it (`scripts/browser_feeds.py resume`). Never resumed by a timer.
+  # A login wall, a page with no posts or an error pauses that platform until a
+  # person resumes it (`scripts/browser_feeds.py resume`). Never resumed by a
+  # timer. An objection does more: see sign_in_url_contains below.
   # This many stops inside the window halts it: resume then needs --after-halt.
   halt_after_stops: 2
   halt_window_days: 7
+  # A PLATFORM'S OBJECTION ENDS IT (Parvathi, #743 review, condition 5; anooj
+  # 2026-12-11). Every challenge PHRASE, every challenge ADDRESS not listed
+  # below, and a 403 or 429 from the feed's own address is the platform
+  # objecting: a block, a suspension, a verification, a rate limit. That
+  # SWITCHES THE PLATFORM OFF, and `resume` cannot lift it. Only the addresses
+  # listed here are a sign-in page, which pauses as before, because a sign-in
+  # expires on its own. An address nobody listed counts as an objection.
+  sign_in_url_contains:
+    - "/i/flow/login"
+    - "/login"
+    - "/accounts/login"
+    - "/account/login"
+    - "/sign-in"
+    - "/m/signin"
+    - "/m/callback"
+    - "/signup"
+    - "/onboarding"
+    - "daily.dev/join"
+    - "dev.to/enter"
+    - "/emailtoken"
+    - "/resetpassword"
+  # The team turns a platform back on by listing the session id that objected
+  # here, in a reviewed contract change, with who agreed and when. A person
+  # then resumes it as after any stop. Empty: no objection yet (2026-12-11).
+  objections_cleared: []
 
 platforms:
   x:

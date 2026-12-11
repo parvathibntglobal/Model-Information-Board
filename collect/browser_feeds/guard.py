@@ -53,7 +53,15 @@ def refusals(cfg: Config, plat: Platform, st: PlatformState, now: datetime) -> l
             f"seed list {plat.seed_list} is missing or names no account: one followed account "
             "per line, # for comments"
         )
-    if st.paused is not None:
+    off = switched_off(cfg, st)
+    if off is not None:
+        out.append(
+            f"SWITCHED OFF since {off['at']}: the platform objected ({off['reason']}, session "
+            f"{off['session_id']}). `resume` cannot lift this. Only the team turns it back on: "
+            "list that session id under stops.objections_cleared in "
+            "contract/browser_feeds.yaml, in a reviewed change naming who agreed, then `resume`"
+        )
+    elif st.paused is not None:
         recent = st.stops_since(now - timedelta(days=cfg.halt_window_days))
         halted = len(recent) >= cfg.halt_after_stops
         out.append(
@@ -79,8 +87,8 @@ def refusals(cfg: Config, plat: Platform, st: PlatformState, now: datetime) -> l
     return out
 
 
-def challenge_reason(plat: Platform, url: str, text: str) -> str | None:
-    """Name what looks like the platform objecting, or None.
+def challenge(plat: Platform, url: str, text: str) -> tuple[str, str, str] | None:
+    """What the page matched: (reason, "url" or "text", the fragment), or None.
 
     Matched on the configured fragments only, lowercased. A miss is not proof
     that all is well - the session record keeps every snapshot, so a person
@@ -89,8 +97,47 @@ def challenge_reason(plat: Platform, url: str, text: str) -> str | None:
     u, t = url.lower(), text.lower()
     for frag in plat.challenge_urls:
         if frag in u:
-            return f"url contains {frag!r} ({url})"
+            return f"url contains {frag!r} ({url})", "url", frag
     for frag in plat.challenge_texts:
         if frag in t:
-            return f"page says {frag!r}"
+            return f"page says {frag!r}", "text", frag
     return None
+
+
+def challenge_reason(plat: Platform, url: str, text: str) -> str | None:
+    """Name what looks like the platform objecting, or None."""
+    hit = challenge(plat, url, text)
+    return hit[0] if hit else None
+
+
+#: The feed address answering one of these is the platform refusing us.
+OBJECTION_HTTP = (403, 429)
+
+
+def objection(cfg: Config, hit: tuple[str, str, str] | None, http_status: int | None) -> bool:
+    """Is this stop the platform objecting? (#743 review condition 5.)
+
+    A 403 or 429 from the feed, any challenge phrase, and any challenge address
+    that `stops.sign_in_url_contains` does not name. Only a listed sign-in page
+    is not: a sign-in expires on its own. Fails closed - an address nobody
+    classified is an objection - because the cost of the two mistakes is not
+    equal: a sign-in read as an objection costs a contract change, an objection
+    read as a sign-in costs the account.
+    """
+    if http_status in OBJECTION_HTTP:
+        return True
+    if hit is None:
+        return False
+    _, kind, frag = hit
+    if kind == "text":
+        return True
+    return not any(s in frag for s in cfg.sign_in_url_contains)
+
+
+def switched_off(cfg: Config, st: PlatformState) -> dict | None:
+    """The objection that keeps this platform off, or None once the team listed
+    its session in `stops.objections_cleared`."""
+    off = st.switched_off
+    if off is None or off["session_id"] in cfg.objections_cleared:
+        return None
+    return off

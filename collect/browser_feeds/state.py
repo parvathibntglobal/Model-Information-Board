@@ -90,6 +90,9 @@ class PlatformState:
     paused: dict[str, Any] | None = None
     stops: list[dict[str, Any]] = field(default_factory=list)
     resumes: list[dict[str, Any]] = field(default_factory=list)
+    #: The platform objected (guard.objection): off until the team lists this
+    #: stop's session in the contract's stops.objections_cleared.
+    switched_off: dict[str, Any] | None = None
 
     # ── reads ────────────────────────────────────────────────────────────
 
@@ -109,14 +112,31 @@ class PlatformState:
             {"id": session_id, "started_at": started_at.isoformat(), "outcome": outcome}
         )
 
-    def stop(self, reason: str, session_id: str, at: datetime) -> None:
+    def stop(self, reason: str, session_id: str, at: datetime, *, objection: bool = False) -> None:
         entry = {"at": at.isoformat(), "reason": reason, "session_id": session_id}
+        if objection:
+            entry["objection"] = True
+            self.switched_off = entry
         self.paused = entry
         self.stops.append(entry)
 
     def resume(
-        self, note: str, at: datetime, *, halt_after: int, halt_window_days: int, after_halt: bool
+        self,
+        note: str,
+        at: datetime,
+        *,
+        halt_after: int,
+        halt_window_days: int,
+        after_halt: bool,
+        objections_cleared: tuple[str, ...] = (),
     ) -> None:
+        off = self.switched_off
+        if off is not None and off["session_id"] not in objections_cleared:
+            raise StateError(
+                f"SWITCHED OFF: the platform objected in {off['session_id']} ({off['reason']}). "
+                "resume cannot lift an objection; the team lists that session id under "
+                "stops.objections_cleared in contract/browser_feeds.yaml, in a reviewed change"
+            )
         if self.paused is None:
             raise StateError("not paused; nothing to resume")
         note = person_note(note, required=True)
@@ -126,7 +146,11 @@ class PlatformState:
                 f"HALTED: {len(recent)} stops in the last {halt_window_days} days "
                 f"(limit {halt_after}). Resume only after deciding to go on, with --after-halt."
             )
-        self.resumes.append({"at": at.isoformat(), "note": note.strip(), "after_halt": after_halt})
+        entry = {"at": at.isoformat(), "note": note.strip(), "after_halt": after_halt}
+        if off is not None:
+            entry["objection_cleared"] = off["session_id"]
+            self.switched_off = None
+        self.resumes.append(entry)
         self.paused = None
 
 
@@ -144,7 +168,13 @@ def load_state(platform: str, root: Path) -> PlatformState:
         return PlatformState()
     d = json.loads(p.read_text(encoding="utf-8"))
     return PlatformState(
-        sessions=d["sessions"], paused=d["paused"], stops=d["stops"], resumes=d["resumes"]
+        sessions=d["sessions"],
+        paused=d["paused"],
+        stops=d["stops"],
+        resumes=d["resumes"],
+        # Absent in a state written before 2026-12-11: no objection was recorded
+        # then, and none of the stops before it was one (each reason was read).
+        switched_off=d.get("switched_off"),
     )
 
 
@@ -159,6 +189,7 @@ def save_state(platform: str, root: Path, st: PlatformState) -> None:
                 "paused": st.paused,
                 "stops": st.stops,
                 "resumes": st.resumes,
+                "switched_off": st.switched_off,
             },
             indent=2,
         ),

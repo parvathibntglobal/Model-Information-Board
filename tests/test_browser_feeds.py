@@ -57,7 +57,9 @@ from collect.browser_feeds.state import (
     StateError,
     clear_old_text,
     data_dir,
+    load_state,
     person_note,
+    save_state,
     session_record_paths,
     write_session_file,
     write_session_record,
@@ -473,6 +475,94 @@ def test_challenge_detection_by_url_and_text():
         guard.challenge_reason(x, "https://x.com/home", "We noticed UNUSUAL ACTIVITY") is not None
     )
     assert guard.challenge_reason(x, "https://x.com/home", "an ordinary timeline") is None
+
+
+# ── a platform's objection ends it (#743 review, condition 5) ───────────
+
+
+def test_an_objection_is_any_phrase_any_unlisted_address_or_a_403_and_a_sign_in_is_not():
+    cfg = _cfg()
+    x, gh = cfg.platforms["x"], cfg.platforms["github"]
+
+    def objected(plat, url, text="", status=200):
+        return guard.objection(cfg, guard.challenge(plat, url, text), status)
+
+    assert objected(x, "https://x.com/account/suspended")
+    assert objected(x, "https://x.com/account/access")
+    assert objected(x, "https://x.com/home", "We noticed unusual activity")
+    assert objected(x, "https://x.com/home", "", status=403)
+    assert objected(x, "https://x.com/home", "", status=429)
+    assert objected(gh, "https://github.com/sessions/verified-device")
+    # Sign-in pages pause: a sign-in expires on its own.
+    assert not objected(x, "https://x.com/i/flow/login")
+    assert not objected(gh, "https://github.com/login?return_to=%2F")
+    assert not objected(x, "https://x.com/home", "an ordinary timeline")
+    # An address nobody classified fails closed.
+    raw = _raw()
+    raw["stops"]["sign_in_url_contains"] = []
+    bare = feeds_config.parse(raw)
+    assert guard.objection(bare, guard.challenge(x, "https://x.com/i/flow/login", ""), 200)
+
+
+def test_every_sign_in_address_is_one_some_platform_watches_for():
+    # A listed address no platform's challenge list holds can never match, so a
+    # typo there would silently leave a real sign-in page counted as objecting.
+    cfg = _cfg()
+    watched = {u for p in cfg.platforms.values() for u in p.challenge_urls}
+    for s in cfg.sign_in_url_contains:
+        assert any(s in u for u in watched), s
+
+
+def test_an_objection_switches_off_and_only_the_team_turns_it_back_on():
+    cfg = _cfg()
+    st = PlatformState()
+    st.add_session("x-1", _at(8), "challenge")
+    st.stop("page says 'your account is locked'", "x-1", _at(8, 5), objection=True)
+    out = guard.refusals(cfg, cfg.platforms["x"], st, _at(10, day=17))
+    assert any(r.startswith("SWITCHED OFF") for r in out)
+    assert not any(r.startswith("paused") for r in out)
+    with pytest.raises(StateError, match="resume cannot lift an objection"):
+        st.resume("checked it", _at(9, day=17), halt_after=2, halt_window_days=7, after_halt=True)
+    assert st.switched_off is not None and st.paused is not None
+
+    raw = _raw()
+    raw["stops"]["objections_cleared"] = ["x-1"]
+    raw["platforms"]["x"].update({"account_label": "trial-x-1", "seed_list": str(_SEED)})
+    agreed = feeds_config.parse(raw)
+    out = guard.refusals(agreed, agreed.platforms["x"], st, _at(10, day=17))
+    assert not any(r.startswith("SWITCHED OFF") for r in out)
+    assert any(r.startswith("paused since") for r in out)  # still a person's resume
+    st.resume(
+        "team agreed in the contract",
+        _at(9, day=17),
+        halt_after=2,
+        halt_window_days=7,
+        after_halt=False,
+        objections_cleared=agreed.objections_cleared,
+    )
+    assert st.switched_off is None and st.paused is None
+    assert st.resumes[-1]["objection_cleared"] == "x-1"
+
+
+def test_switched_off_survives_a_save_and_an_old_state_reads_as_never_objected(tmp_path):
+    st = PlatformState()
+    st.stop("the feed address answered HTTP 403", "x-1", _at(8), objection=True)
+    save_state("x", tmp_path, st)
+    assert load_state("x", tmp_path).switched_off["session_id"] == "x-1"
+    old = {"sessions": [], "paused": None, "stops": [], "resumes": []}
+    (tmp_path / "state" / "reddit.json").write_text(json.dumps(old), encoding="utf-8")
+    assert load_state("reddit", tmp_path).switched_off is None
+
+
+def test_the_stops_section_needs_its_sign_in_list_and_cleared_list():
+    raw = _raw()
+    del raw["stops"]["sign_in_url_contains"]
+    raw["stops"]["objections_cleared"] = [""]
+    with pytest.raises(feeds_config.ConfigError) as e:
+        feeds_config.parse(raw)
+    joined = "\n".join(e.value.problems)
+    assert "stops.sign_in_url_contains: missing" in joined
+    assert "stops.objections_cleared: must be a list of session ids" in joined
 
 
 def test_data_dir_is_required_and_never_inside_a_repository(monkeypatch, tmp_path):
@@ -2082,6 +2172,80 @@ def test_jev_stops_at_its_cap_and_its_budget(rules_cfg):
     fake = _FakeJev(_jev_ok(cost=0.03), _jev_ok(cost=0.03))
     s = jev.ask_session(_jev_cfg(max_cost_usd_per_session=0.05), broke, client=fake, key="k")
     assert s["status"] == {"ok": 2, "over_budget": 2}
+
+
+def _browser_feeds_script():
+    import importlib.util
+
+    path = Path(__file__).resolve().parents[1] / "scripts" / "browser_feeds.py"
+    spec = importlib.util.spec_from_file_location("_browser_feeds_script", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_every_answered_jev_call_is_one_spend_ledger_row_never_two(
+    tmp_path, rules_cfg, monkeypatch
+):
+    # #743 review, condition 4: Jev's spend shows beside the board's.
+    import httpx
+
+    from judge import spend_ledger
+
+    ledger = tmp_path / "var" / "spend-ledger.jsonl"
+    monkeypatch.setenv(spend_ledger.LEDGER_PATH_ENV, str(ledger))
+    root = tmp_path / "feeds"
+    cfg = _jev_cfg()
+    posts = [_xp("a", "1", _T1), _xp("b", "2", _T1), _xp("c", "3", _T1), _xp("d", "4", _T1)]
+    rec = _jev_rec(rules_cfg, posts)
+    with_tokens = _jev_ok(cost=0.00005)
+    with_tokens._data["usage"] |= {"prompt_tokens": 410, "completion_tokens": 37}
+    fake = _FakeJev(
+        with_tokens,
+        _jev_ok(cost=None),  # answered, but no reported cost
+        _jev_ok(_ok_answers(tier="tier_9"), 0.00004),  # invalid: still a billed call
+        httpx.ConnectError("down"),  # failed: no answer, no row
+    )
+    jev.ask_session(cfg, rec, client=fake, key="k", field="jev")
+    for i, p in enumerate(rec["posts"][1:], 2):
+        # Answered like the ones from before 2026-12-11: no time of their own, so
+        # only the generation id tells two of them apart.
+        p["jev"].pop("at", None)
+        p["jev"]["id"] = f"gen-dec-{i}"
+    path = write_session_record(root, rec)
+
+    script = _browser_feeds_script()
+    rows, usd, unpriced = script.record_jev_spend(root)
+    assert (rows, unpriced) == (3, 1) and usd == pytest.approx(0.00009)
+    calls = spend_ledger.read_all(ledger)
+    assert {c.stage for c in calls} == {"browser_feed"}
+    assert {c.run_id.split("/")[0] for c in calls} == {"x-20261210T120000"}
+    # One id per call even where the time and tokens are the same: an older
+    # answer carries neither, and the table keeps one row per id.
+    assert len({c.id for c in calls}) == 3
+    assert sorted((c.input_tokens, c.output_tokens) for c in calls)[-1] == (410, 37)
+    assert sum(c.unpriced for c in calls) == 1  # never read as free (rule 6)
+
+    kept = json.loads(path.read_text(encoding="utf-8"))
+    assert [bool(p["jev"].get("ledger_id")) for p in kept["posts"]] == [True, True, True, False]
+    assert script.record_jev_spend(root) == (0, 0.0, 0)  # run again: nothing twice
+    assert len(spend_ledger.read_all(ledger)) == 3
+
+
+def test_jev_spend_refuses_rather_than_marking_calls_it_could_not_write(
+    tmp_path, rules_cfg, monkeypatch
+):
+    from judge import spend_ledger
+
+    blocker = tmp_path / "not-a-folder"
+    blocker.write_text("", encoding="utf-8")
+    monkeypatch.setenv(spend_ledger.LEDGER_PATH_ENV, str(blocker / "spend-ledger.jsonl"))
+    rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1)])
+    jev.ask_session(_jev_cfg(), rec, client=_FakeJev(_jev_ok()), key="k")
+    path = write_session_record(tmp_path / "feeds", rec)
+    with pytest.raises(StateError, match="cannot be written"):
+        _browser_feeds_script().record_jev_spend(tmp_path / "feeds")
+    assert "ledger_id" not in json.loads(path.read_text(encoding="utf-8"))["posts"][0]["jev"]
 
 
 def test_jev_is_never_asked_about_an_ad(rules_cfg):
