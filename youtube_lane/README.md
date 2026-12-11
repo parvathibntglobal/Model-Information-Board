@@ -820,8 +820,8 @@ and all 50 were found. One video (49 min) passed the 30,000-character cut
 anooj approved 9 of those 10 and rejected 1 (the 49-minute one).
 
 The remaining 12 captioned SELECTED videos were then written the same way
-(36 by-hand calls) and are `pending`; 86 quoted passages, all found in the
-captions. Two passed the cut: a 31-minute interview-questions talk (the
+(36 by-hand calls); 86 quoted passages, all found in the captions. anooj
+approved all 12, so 23 articles are `completed` and 1 is `failed`. Two passed the cut: a 31-minute interview-questions talk (the
 article covers about 84% of its captions, and its text does not say so) and
 a 48-minute walkthrough (about 51%; its text says so). The review page flags
 both. Local
