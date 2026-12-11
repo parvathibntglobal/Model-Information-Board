@@ -1,16 +1,16 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
-  comparePage, listModels, fetchAll, fmtPrice, fmtTokens, BoardUnreadable, modelPath, modelCatalog,
+  comparePage, listModels, fetchAll, fmtPrice, BoardUnreadable, modelPath, modelCatalog,
   modelCatalogEntry, aiBenchmarks,
 } from '../api'
 import CompareLanding from '../compare/CompareLanding'
 import {
   Apart, Faq, Glance, Inputs, Marker, Related, Release, Section, SectionNav, SharedBenchmarks, Tear,
 } from '../compare/PairSections'
-import { apart, faq, lede, relatedTo, sharedBenchmarks } from '../compare/facts'
+import { apart, faq, lede, relatedTo, sharedBenchmarks, tokens } from '../compare/facts'
 import '../styles/compare.css'
-import { Badge, Unreadable } from '../components/ui'
+import { Unreadable } from '../components/ui'
 import { IconSearch } from '../components/Icons'
 // The design library's plate (design/Shell.jsx frames this page, 2026-12-11).
 import { Plate } from '../design/kit/Art'
@@ -615,34 +615,39 @@ function AddModel({ ids, roster, onLoad, onAdd }) {
  *   non-zero, which is why every count present is rendered whatever its size.
  */
 function Polarity({ split, open }) {
-  if (!split.total) return <span className="dim" style={{ fontSize: 11 }}>none</span>
-  const chips = [
-    ['positive', 'pass'],
-    ['negative', 'fail'],
-    ['neutral', 'mute'],
-    ['other', 'mute'],
+  if (!split.total) return <span className="mb-none">none</span>
+  // The library's legend keys, WITHOUT its bar: the proportional polarity bar
+  // left this page on 2026-09-25 (@parvathibntglobal), and a legend is the
+  // counts alone. Glyph and word as well as colour: three coloured numbers
+  // with no labels is identity by colour alone, and red/green is the pair
+  // most readers lose.
+  const keys = [
+    ['positive', 'working', '▲'],
+    ['negative', 'problems', '▼'],
+    ['neutral', 'neutral', '–'],
   ].filter(([k]) => split[k] > 0)
 
   return (
-    <span className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
-      {chips.map(([k, tone]) => {
-        const badge = (
-          <Badge key={k} tone={tone}>
-            <span className="tnum">{split[k]}</span>{' '}
-            {/* ⚠ THE WORD, NOT JUST THE COLOUR. Three coloured numbers with no
-                labels is identity by colour alone, and red/green is the pair
-                most readers lose. */}
-            {k === 'other' ? 'unlabelled' : k}
-          </Badge>
+    <ul className="mib-tribar__legend mb-polarity">
+      {keys.map(([k, tone, glyph]) => {
+        const body = (
+          <>
+            <span className="mib-tribar__glyph" aria-hidden="true">{glyph}</span>
+            <b>{split[k]}</b> {k}
+          </>
         )
-        // EACH CHIP OPENS ITS REPORTS (2026-10-21): the evidence feed, one side.
+        // EACH COUNT OPENS ITS REPORTS (2026-10-21): the evidence feed, one side.
         // These are ENTRIES; the feed lists the reports holding them and says both.
-        return open && k !== 'other' ? (
-          <FeedLink key={k} to={open(k)} className="ev-chiplink" fallback={badge}
-                title={`Open the reports behind these ${split[k]} ${k} entries`}>{badge}</FeedLink>
-        ) : badge
+        return (
+          <li key={k} className={`mib-tribar__key mib-tribar__key--${tone}`}>
+            {open ? (
+              <FeedLink to={open(k)} className="ev-chiplink" fallback={<span>{body}</span>}
+                    title={`Open the reports behind these ${split[k]} ${k} entries`}>{body}</FeedLink>
+            ) : body}
+          </li>
+        )
       })}
-    </span>
+    </ul>
   )
 }
 
@@ -668,28 +673,30 @@ function wilsonExample(p, n, z) {
  *  contract/category_scores.yaml), never typed here. */
 function HowToRead({ method }) {
   return (
-    <details className="cmp-how">
-      <summary>How to read this comparison</summary>
-      <ul>
-        <li>
-          Each category score, out of 100, sums up the reports engineers wrote about a model in that area. It is
-          the lower bound of a confidence interval on the share of reports calling the model working: few reports
-          score lower than the same share from many.
-          {method?.wilson_z != null && <> {wilsonExample(3, 3, method.wilson_z)} and {wilsonExample(20, 20, method.wilson_z)}.</>}
-        </li>
-        <li>
-          {method?.min_sided_reports != null
-            ? `Below ${method.min_sided_reports} reports that took a side, there is no score, only the counts.`
-            : 'With too few reports that took a side, there is no score, only the counts.'}
-          {' '}No reports at all is shown as no reports: nobody wrote about it, which is not a low score.
-        </li>
-        <li>Compare models within a category. A model&apos;s scores in different categories are not comparable.</li>
-        <li>A bigger number is more writing, not a better model: the counts on the cards track how widely a model
-          is used as much as how well it works.</li>
-        <li>Positive, negative and neutral say how each report was phrased, not whether it was right.</li>
-        <li>Price and specs are what each provider advertises, not measured here.</li>
-        <li>No overall winner is picked.</li>
-      </ul>
+    <details className="mib-details">
+      <summary><span>How to read this comparison</span></summary>
+      <div className="mib-details__body">
+        <ul>
+          <li>
+            Each category score, out of 100, sums up the reports engineers wrote about a model in that area. It is
+            the lower bound of a confidence interval on the share of reports calling the model working: few reports
+            score lower than the same share from many.
+            {method?.wilson_z != null && <> {wilsonExample(3, 3, method.wilson_z)} and {wilsonExample(20, 20, method.wilson_z)}.</>}
+          </li>
+          <li>
+            {method?.min_sided_reports != null
+              ? `Below ${method.min_sided_reports} reports that took a side, there is no score, only the counts.`
+              : 'With too few reports that took a side, there is no score, only the counts.'}
+            {' '}No reports at all is shown as no reports: nobody wrote about it, which is not a low score.
+          </li>
+          <li>Compare models within a category. A model&apos;s scores in different categories are not comparable.</li>
+          <li>A bigger number is more writing, not a better model: the counts on the cards track how widely a model
+            is used as much as how well it works.</li>
+          <li>Positive, negative and neutral say how each report was phrased, not whether it was right.</li>
+          <li>Price and specs are what each provider advertises, not measured here.</li>
+          <li>No overall winner is picked.</li>
+        </ul>
+      </div>
     </details>
   )
 }
@@ -703,34 +710,35 @@ const feedId = (m) => m.canonical_id || m.model_version_id
 /** One card per model: who it is and what was written about it, counted. */
 function HeadToHead({ models }) {
   return (
-    <div className="h2h" style={{ '--n': models.length }}>
+    <div className="tpl-voices mb-voices" style={{ '--n': models.length }}>
       {models.map((m, i) => {
         const pol = m.reported?.polarity || {}
         const platforms = (pol.platforms || []).length
         const split = { positive: pol.positive || 0, negative: pol.negative || 0, neutral: pol.neutral || 0,
                         other: 0, total: pol.entries || 0 }
         return (
-          <Fragment key={m.model_version_id}>
-            {i > 0 && <span className="h2h-vs" aria-hidden="true">vs</span>}
-            <div className="h2h-card">
-              <span className="label">{m.provider}</span>
-              <Link to={modelLink(m)} className="h2h-name">{m.display_name}</Link>
-              {m.canonical_id && <span className="mono dim h2h-id">{m.canonical_id}</span>}
-              {split.total ? (
-                <>
-                  <FeedLink to={evidencePath(feedId(m))} className="tnum h2h-n ev-open"
+          <section key={m.model_version_id} className="tpl-voices__col" aria-labelledby={`cp-vc-${i}`}>
+            <h3 className="tpl-voices__head" id={`cp-vc-${i}`}>
+              <Marker i={i} size="lg" />
+              <b><Link to={modelLink(m)}>{shortName(m.display_name)}</Link></b>
+              <small>{m.provider}{m.canonical_id && <> · {m.canonical_id}</>}</small>
+            </h3>
+            {split.total ? (
+              <>
+                <p className="mb-voices-n">
+                  <FeedLink to={evidencePath(feedId(m))} className="tnum ev-open"
                         title={`Read the ${pol.documents ?? split.total} posts behind these counts`}>
                     <b>{split.total}</b> {split.total === 1 ? 'entry' : 'entries'}
                     {pol.documents != null && <> · <b>{pol.documents}</b> {pol.documents === 1 ? 'post' : 'posts'}</>}
                     {platforms > 0 && <> · <b>{platforms}</b> {platforms === 1 ? 'platform' : 'platforms'}</>}
                   </FeedLink>
-                  <Polarity split={split} open={(k) => evidencePath(feedId(m), { polarity: k })} />
-                </>
-              ) : (
-                <span className="dim" style={{ fontSize: 'var(--fs-xs)' }}>Nobody has written about it yet.</span>
-              )}
-            </div>
-          </Fragment>
+                </p>
+                <Polarity split={split} open={(k) => evidencePath(feedId(m), { polarity: k })} />
+              </>
+            ) : (
+              <p className="tpl-caption">Nobody has written about it yet.</p>
+            )}
+          </section>
         )
       })}
     </div>
@@ -752,36 +760,43 @@ function HeadToHead({ models }) {
    ══════════════════════════════════════════════════════════════════════ */
 
 function AdvertisedBars({ models, rows, fmt, unit }) {
-  // ONE SCALE PER ROW (2026-12-01): input and output prices differ by ~5x, so a
-  // shared scale drew every input bar as a sliver. A row compares the models.
+  // ONE SCALE PER FIGURE (2026-12-01): input and output prices differ by ~5x,
+  // so a shared scale drew every input bar as a sliver. A figure compares the
+  // models on one fact, in the library's paired-bar figure (template T05).
   const topOf = (r) => {
     const values = models.map((m) => r.read(m.advertised || {})).filter((v) => v != null && v > 0)
     return values.length ? Math.max(...values) : 1
   }
+  const shown = (v) => (v == null ? 'not published' : v === 0 ? 'free' : fmt(v))
   return (
-    <div className="mx-cmp-rows">
-      {rows.map((r) => (
-        <div key={r.label} className="mx-cmp-row">
-          <span className="mx-cmp-label">{r.label}</span>
-          <ol className="mx-bars">
-            {models.map((m, i) => {
-              const top = topOf(r)
-              const v = r.read(m.advertised || {})
-              return (
-                <li key={m.model_version_id}>
-                  <span className="mx-bar-name">{shortName(m.display_name)}</span>
-                  <span className="mx-bar-track">
-                    {v > 0 && <i className={`mx-bar mx-s${i + 1}`} style={{ width: `${(v / top) * 100}%` }} />}
-                  </span>
-                  <span className="mx-bar-val tnum">{v == null ? <span className="mx-dim">not published</span> : v === 0 ? 'free' : fmt(v)}</span>
-                </li>
-              )
-            })}
-          </ol>
-        </div>
-      ))}
-      {unit && <p className="mx-chart-foot">{unit}</p>}
-    </div>
+    <>
+      <div className="tpl-pairs">
+        {rows.map((r) => {
+          const top = topOf(r)
+          return (
+            <figure key={r.label} className="tpl-pair"
+                    aria-label={`${r.label}: ${models.map((m) => `${shortName(m.display_name)} ${shown(r.read(m.advertised || {}))}`).join(', ')}`}>
+              <figcaption className="tpl-pair__title">{r.label}</figcaption>
+              <ol className="tpl-pair__list">
+                {models.map((m, i) => {
+                  const v = r.read(m.advertised || {})
+                  return (
+                    <li key={m.model_version_id} className="tpl-pair__row">
+                      <span className="tpl-pair__name"><Marker i={i} size="sm" />{shortName(m.display_name)}</span>
+                      <span className="tpl-pair__track" aria-hidden="true">
+                        {v > 0 && <span className={`tpl-pair__bar is-${'abc'[i]}`} style={{ '--_v': v / top }} />}
+                      </span>
+                      <span className="tpl-pair__val">{v == null ? <span className="mb-none">not published</span> : shown(v)}</span>
+                    </li>
+                  )
+                })}
+              </ol>
+            </figure>
+          )
+        })}
+      </div>
+      {unit && <p className="tpl-caption">{unit}</p>}
+    </>
   )
 }
 
@@ -790,19 +805,15 @@ function AdvertisedCharts({ models, only }) {
   // carries the heading and the "not measured here" line.
   if (only === 'price') {
     return (
-      <div className="mx-chart cp-chart">
-        <AdvertisedBars models={models} fmt={fmtPrice}
-                        rows={[{ label: 'Input', read: (a) => a.price_in }, { label: 'Output', read: (a) => a.price_out },
-                          { label: 'Cached input', read: (a) => a.price_cached_read }]} />
-      </div>
+      <AdvertisedBars models={models} fmt={fmtPrice}
+                      rows={[{ label: 'Input', read: (a) => a.price_in }, { label: 'Output', read: (a) => a.price_out },
+                        { label: 'Cached input', read: (a) => a.price_cached_read }]} />
     )
   }
   if (only === 'limits') {
     return (
-      <div className="mx-chart cp-chart">
-        <AdvertisedBars models={models} fmt={fmtTokens}
-                        rows={[{ label: 'Context window', read: (a) => a.context }, { label: 'Max output', read: (a) => a.max_output_tokens }]} />
-      </div>
+      <AdvertisedBars models={models} fmt={tokens}
+                      rows={[{ label: 'Context window', read: (a) => a.context }, { label: 'Max output', read: (a) => a.max_output_tokens }]} />
     )
   }
   return (
@@ -820,7 +831,7 @@ function AdvertisedCharts({ models, only }) {
           Context and output limits
           <span className="mx-chart-note">tokens, as each provider publishes them, not measured here</span>
         </h2>
-        <AdvertisedBars models={models} fmt={fmtTokens}
+        <AdvertisedBars models={models} fmt={tokens}
                         rows={[{ label: 'Context window', read: (a) => a.context }, { label: 'Max output', read: (a) => a.max_output_tokens }]} />
       </section>
     </div>
@@ -841,8 +852,8 @@ const SPEC_ROWS = [
   ['Input price', 'per 1M tokens', (a) => (a.price_in == null ? 'Not published' : fmtPrice(a.price_in))],
   ['Output price', 'per 1M tokens', (a) => (a.price_out == null ? 'Not published' : fmtPrice(a.price_out))],
   ['Cached input', 'per 1M tokens', (a) => (a.price_cached_read == null ? 'Not published' : fmtPrice(a.price_cached_read))],
-  ['Context window', 'tokens', (a) => (a.context == null ? 'Not published' : fmtTokens(a.context))],
-  ['Max output', 'tokens', (a) => (a.max_output_tokens == null ? 'Not published' : fmtTokens(a.max_output_tokens))],
+  ['Context window', 'tokens', (a) => (a.context == null ? 'Not published' : tokens(a.context))],
+  ['Max output', 'tokens', (a) => (a.max_output_tokens == null ? 'Not published' : tokens(a.max_output_tokens))],
   ['Tool calling', null, (a) => yesNo(a.tools)],
   ['Vision', null, (a) => yesNo(a.vision)],
   ['Structured output', null, (a) => yesNo(a.structured_output)],
@@ -856,14 +867,13 @@ function PriceAndSpecs({ models }) {
   const n = models.length
   return (
     <div className="stack stack-2" style={{ marginTop: 'var(--s4)' }}>
-      <span className="label">Price and specs</span>
-      <p className="st-basis">
-        <span className="st-i" aria-hidden="true">i</span>
-        <span>
+      <p className="mib-eyebrow">Price and specs</p>
+      <aside className="mib-callout mib-callout--note" role="note">
+        <p className="mib-callout__body">
           What each provider advertises, from the model registry: list prices per million tokens and the published
           limits and features. The provider&apos;s own figures, not measured here.
-        </span>
-      </p>
+        </p>
+      </aside>
       <div className="st-grid" style={{ '--n': n }}>
         <div className="st-tr st-th">
           <span>Spec</span>
@@ -967,21 +977,20 @@ function CategoryScores({ models, method }) {
   const of = (m, key) => (m.reported?.categories || []).find((c) => c.key === key)
   return (
     <div className="stack stack-2">
-      <span className="label">Score per category</span>
-      <p className="st-basis">
-        <span className="st-i" aria-hidden="true">i</span>
-        <span>
-          <span className="st-basis-lead">
+      <p className="mib-eyebrow">Score per category</p>
+      <aside className="mib-callout mib-callout--note" role="note">
+        <p className="mib-callout__body">
+          <b>
             Compare models along a row.
             A model&apos;s scores in different categories are not comparable with each other.
-          </span>{' '}
+          </b>{' '}
           Each score sums up what engineers reported about a model in that area on this board, out of 100: more reports
           saying it worked, against fewer saying it failed, scores higher, and a share drawn from few reports scores lower
           than the same share from many. It is not a benchmark. A report that says both counts as positive and as negative, and once among
           the reports that took a side.
           {method?.min_sided_reports != null && <> Below {method.min_sided_reports} reports that took a side there is no score, only the counts.</>}
-        </span>
-      </p>
+        </p>
+      </aside>
       <div className="st-grid" style={{ '--n': n }}>
         <div className="st-tr st-th">
           <span>Category</span>
