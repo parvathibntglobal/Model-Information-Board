@@ -1642,7 +1642,10 @@ CREATE TABLE IF NOT EXISTS spend_ledger (
   -- the same way (20261021T1000_evidence_feed.sql, PROPOSED).
   -- 'report_picture' is the News page's analysis pictures, outside the cap the
   -- same way (20261130T1600_report_pictures.sql, PROPOSED).
-  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', 'report_picture'))
+  -- 'browser_feed' is Jev's shadow answers on browser-feed posts, outside the
+  -- cap the same way (20261211T1200_spend_ledger_browser_feed_stage.sql,
+  -- PROPOSED with #743).
+  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', 'report_picture', 'browser_feed'))
 );
 
 -- The two questions asked of this table: "what has today cost" (the shared cap)
