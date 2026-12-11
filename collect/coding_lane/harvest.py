@@ -38,10 +38,11 @@ def clean(text: str | None, *, max_chars: int, is_html: bool = False) -> tuple[s
     """(text with its line breaks, whether it was cut). HTML is turned into lines first
     (`<p>`, `<br>`, list items, headings), then tags dropped and entities decoded.
     Leading spaces are kept (indented code is a signal); only trailing spaces and runs
-    of 3+ blank lines are folded."""
+    of 3+ blank lines are folded. NUL bytes are dropped: Postgres text refuses them, and
+    one GitHub issue body carrying one rolled back a whole 13,991-post write (2026-12-11)."""
     if not text:
         return "", False
-    t = text.replace("\r\n", "\n").replace("\r", "\n")
+    t = text.replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n")
     if is_html:
         t = _TAG.sub("", _BREAK.sub("\n", t))
     t = html.unescape(t)

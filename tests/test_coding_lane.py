@@ -231,6 +231,10 @@ def test_clean_cuts_and_says_so():
     assert clean(None, max_chars=4) == ("", False)
 
 
+def test_clean_drops_nul_bytes_postgres_refuses():
+    assert clean("a\x00b\x00", max_chars=100) == ("ab", False)
+
+
 # ── the harvest: what is not kept is counted ─────────────────────────────────
 
 
