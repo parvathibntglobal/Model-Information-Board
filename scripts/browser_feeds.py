@@ -1,0 +1,522 @@
+"""Logged-in browser feeds, by hand. LOCAL TRIAL - see contract/browser_feeds.yaml.
+
+    python scripts/browser_feeds.py status
+    python scripts/browser_feeds.py login  x        # a person signs in; close the window when done
+    python scripts/browser_feeds.py run    x [--feed following]   # one session, if the guard
+        # allows it; the feed whose last session is oldest unless one is named
+    python scripts/browser_feeds.py capture substack [--feed notes]   # a platform with no
+        # parser yet: save the signed-in pages for one to be written from (same guard)
+    python scripts/browser_feeds.py resume x --note "<what you checked>"   # your words;
+        # a note still holding a <placeholder> is refused (resume, judge, acted, maker)
+    python scripts/browser_feeds.py reparse <session.json>   # re-read posts and re-label relevance
+    python scripts/browser_feeds.py review x [--session <session.json>]   # rebuild the review page
+    python scripts/browser_feeds.py hand   x        # the latest review, with verdict buttons,
+        # IN THE ACCOUNT'S Chrome; judge the random sample there
+    python scripts/browser_feeds.py maker  x @handle   # rule an account a tool's/company's own
+    python scripts/browser_feeds.py judge  x useful <#> [<#> ...]   # YOUR verdict, # on the page
+    python scripts/browser_feeds.py judge  x not_useful <#> [<#> ...] [--note "<why>"]
+    python scripts/browser_feeds.py judge  x clear <#> [<#> ...]    # take a verdict back
+    python scripts/browser_feeds.py verdicts x      # which recorded signals go with useful
+    python scripts/browser_feeds.py model-names     # re-read registry model names (read-only)
+    python scripts/browser_feeds.py trend  x        # the tier mix session by session (D)
+    python scripts/browser_feeds.py pictures x [--session <session.json>]
+        # read the text in an earlier session's pictures (a new session reads its own)
+    python scripts/browser_feeds.py jev x [--session <session.json>]
+        # ask Jev (shadow) about an earlier session's posts (a new session asks its own)
+    python scripts/browser_feeds.py jev-scores x   # Jev against your verdicts; AFTER judging
+    python scripts/browser_feeds.py virality x     # velocity tiers vs your verdicts; AFTER judging
+    python scripts/browser_feeds.py junk x         # junk flags vs your verdicts; AFTER judging
+    python scripts/browser_feeds.py categories x   # the team's 17 categories vs your verdicts
+    python scripts/browser_feeds.py select x       # SELECTED / SKIPPED vs your verdicts;
+        # shows only sessions whose random sample is fully judged
+    python scripts/browser_feeds.py trust x [--min-evaluated <n>]
+        # account trust: follow / unfollow suggestions from verdicts and Jev (a person acts)
+    python scripts/browser_feeds.py acted  x --bookmarked <n> --not-interested <n> --note "<what>"
+        # record what a person did after the review; a count not given is not recorded
+    python scripts/browser_feeds.py seed-move x "day 2" --draft <draft.txt>
+        # after following a draft group BY HAND: move it into the seed list (safe to re-run)
+
+Needs BROWSER_FEEDS_DIR (a folder outside any repository) and USER_AGENT.
+Nothing here is scheduled; every run is started by a person.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from collect.browser_feeds import config as feeds_config  # noqa: E402
+from collect.browser_feeds import (  # noqa: E402
+    feeds,
+    guard,
+    importance,
+    jev,
+    judge_page,
+    junk,
+    model_names,
+    pictures,
+    relevance,
+    review,
+    sample,
+    session,
+    trend,
+    trust,
+    verdicts,
+    virality,
+)
+from collect.browser_feeds.relevance import RelevanceError  # noqa: E402
+from collect.browser_feeds.reparse import reparse  # noqa: E402
+from collect.browser_feeds.seeds import SeedError, move_group  # noqa: E402
+from collect.browser_feeds.state import (  # noqa: E402
+    StateError,
+    data_dir,
+    load_state,
+    save_state,
+    session_record_paths,
+    write_session_record,
+)
+from collect.config import settings  # noqa: E402
+
+
+def _platform(cfg, key: str):
+    if key not in cfg.platforms:
+        raise StateError(f"unknown platform {key!r}; have {sorted(cfg.platforms)}")
+    return cfg.platforms[key]
+
+
+def cmd_status(cfg, root: Path) -> None:
+    now = datetime.now().astimezone()
+    print(
+        f"master switch: {'on' if cfg.enabled else 'OFF'}   robots on disallow: "
+        f"{cfg.robots_on_disallow}   dir: {root}"
+    )
+    for key, plat in cfg.platforms.items():
+        st = load_state(key, root)
+        last = st.sessions[-1] if st.sessions else None
+        recent = st.stops_since(now - timedelta(days=cfg.halt_window_days))
+        print(
+            f"\n{key}: {'enabled' if plat.enabled else 'disabled'}, account "
+            f"{plat.account_label or '(not named)'}"
+        )
+        if plat.capture_only:
+            print(f"  capture only: no parser yet; `capture {key}`, not `run`")
+        print(
+            f"  sessions today {len(st.sessions_on(now.date()))}/{plat.sessions_per_day}; "
+            f"all time {len(st.sessions)}; stops in {cfg.halt_window_days} days "
+            f"{len(recent)}/{cfg.halt_after_stops}"
+        )
+        if last:
+            print(f"  last: {last['id']} {last['outcome']}")
+        if plat.feeds and len(plat.feeds) > 1:
+            last_at = feeds.last_started(root, plat)
+            nxt = feeds.pick(root, plat).name
+            print(
+                "  feeds: "
+                + ", ".join(f"{n} (last {last_at.get(n, 'never')[:16]})" for n in plat.feeds)
+                + f"; next run reads {nxt}"
+            )
+        reasons = guard.refusals(cfg, plat, st, now)
+        print("  may run now" if not reasons else "  may NOT run now:")
+        for r in reasons:
+            print(f"    - {r}")
+
+
+def cmd_resume(cfg, root: Path, key: str, note: str, after_halt: bool) -> None:
+    _platform(cfg, key)
+    st = load_state(key, root)
+    st.resume(
+        note,
+        datetime.now().astimezone(),
+        halt_after=cfg.halt_after_stops,
+        halt_window_days=cfg.halt_window_days,
+        after_halt=after_halt,
+    )
+    save_state(key, root, st)
+    print(f"{key}: resumed")
+
+
+def _session(root: Path, key: str, record_path: Path | None) -> dict:
+    if record_path is None:
+        return review.latest_session(root, key)
+    rec = json.loads(record_path.read_text(encoding="utf-8"))
+    if rec.get("platform") != key or not rec.get("relevance"):
+        raise StateError(f"{record_path} is not a labelled {key} session")
+    return rec
+
+
+def cmd_review(cfg, root: Path, key: str, record_path: Path | None) -> Path:
+    plat = _platform(cfg, key)
+    rec = _session(root, key, record_path)
+    rv = review.build(cfg, plat, root, rec)
+    path = review.write(root, rec, rv)
+    print(f"{rec['session_id']}: Tier 1 {rec['relevance']['tier1_of_organic']} organic posts")
+    print(*review.summary_lines(rv), sep="\n")
+    print(f"  {path}")
+    return path
+
+
+def cmd_hand(cfg, root: Path, key: str) -> None:
+    # Rebuilt first, so the follow lists reflect the seed list as it is now.
+    cmd_review(cfg, root, key, None)
+    plat = _platform(cfg, key)
+    rec = review.latest_session(root, key)
+    # Served on this machine while the window is open, so the verdict buttons work.
+    with judge_page.serve(cfg, plat, root, rec) as url:
+        session.login(cfg, plat, root, url=url)
+    print(
+        *sample.report_lines(sample.measure(sample.samples(root, key), verdicts.load(root, key))),
+        sep="\n",
+    )
+    print(f'record what you did: browser_feeds.py acted {key} --bookmarked <n> ... --note "<what>"')
+
+
+def cmd_acted(root: Path, key: str, args) -> None:
+    rec = review.latest_session(root, key)
+    counts = {a: getattr(args, a) for a in review.ACTIONS}
+    entry = review.record_actions(root, key, rec["session_id"], counts, args.note)
+    done = ", ".join(f"{k} {v}" for k, v in entry.items() if k in review.ACTIONS)
+    print(f"{key}: recorded after {rec['session_id']}: {done}")
+    if entry.get("followed") or entry.get("unfollowed"):
+        print("  and update the seed list to match (seed-move, or edit it by hand)")
+
+
+def cmd_maker(cfg, root: Path, key: str, handle: str, note: str | None) -> None:
+    plat = _platform(cfg, key)
+    added = review.add_maker(plat, handle, note)
+    print(f"{key}: {handle} {'added to' if added else 'already in'} {plat.maker_list}")
+    # Re-label every session that still has its words, so the counts follow the ruling.
+    for p in session_record_paths(root, key):
+        rec = json.loads(p.read_text(encoding="utf-8"))
+        if rec.get("text_cleared_at"):
+            print(f"  {rec['session_id']}: words cleared, labels left as they were")
+            continue
+        r = reparse(cfg, root, p)
+        print(f"  {r['session_id']}: Tier 1 {r['relevance']['tier1_of_organic']} organic posts")
+    cmd_review(cfg, root, key, None)
+
+
+def cmd_judge(cfg, root: Path, key: str, verdict: str, positions, note, record_path) -> None:
+    _platform(cfg, key)
+    rec = _session(root, key, record_path)
+    entries = verdicts.record(root, key, rec, positions, verdict, note, via="command")
+    print(f"{key}: {len(entries)} judged {verdict} in {rec['session_id']}: {positions}")
+    path = review.write(root, rec, review.build(cfg, _platform(cfg, key), root, rec))
+    print(f"  review page updated: {path}")
+
+
+def cmd_pictures(cfg, root: Path, key: str, record_path: Path | None) -> None:
+    """Read the pictures of a session already run (a new session reads its own)."""
+    plat = _platform(cfg, key)
+    rec = _session(root, key, record_path)
+    if rec.get("text_cleared_at"):
+        raise StateError(f"{rec['session_id']}: words cleared; pictures are not read for it")
+    pictures.read_with_board_client(
+        cfg,
+        plat,
+        rec,
+        user_agent=session.board_user_agent(),
+        rules_cfg=relevance.load_rules(cfg.priority_types, cfg.model_names_file),
+        makers=relevance.makers_for(cfg, plat),
+    )
+    write_session_record(root, rec)
+    print(f"{rec['session_id']}:", *pictures.report_lines(rec["pictures"]), sep="\n")
+    path = review.write(root, rec, review.build(cfg, plat, root, rec))
+    print(f"  review page updated: {path}")
+
+
+def cmd_jev(cfg, root: Path, key: str, record_path: Path | None) -> None:
+    """Ask Jev about an earlier session's posts (a new session asks its own). Posts
+    already answered are not asked again; failed and capped ones are."""
+    _platform(cfg, key)
+    if not cfg.jev.enabled:
+        raise StateError("jev.enabled is false in the contract")
+    rec = _session(root, key, record_path)
+    if rec.get("text_cleared_at"):
+        raise StateError(f"{rec['session_id']}: words cleared; Jev cannot be asked about it")
+    jev.ask_with_client(cfg, rec, user_agent=session.board_user_agent())
+    write_session_record(root, rec)
+    lines = [
+        line
+        for f in jev.fields_asked(cfg.jev)
+        for line in jev.report_lines(rec[f], "Jev" if f == "jev" else "Jev categories")
+    ]
+    print(f"{rec['session_id']}:", *lines, sep="\n")
+
+
+def cmd_jev_scores(root: Path, key: str) -> None:
+    """Jev's shadow answers against the verdicts; run it AFTER judging, never before."""
+    drawn = {s["session_id"]: {d["post_id"] for d in s["drawn"]} for s in sample.samples(root, key)}
+    groups = jev.scores(review.records(root, key), verdicts.load(root, key), drawn)
+    print(f"{key}:", *jev.score_lines(groups), sep="\n")
+
+
+def cmd_select(cfg, root: Path, key: str) -> None:
+    """SELECTED / SKIPPED against the verdicts, only for sessions whose sample a
+    person has finished judging: a status seen before judging would anchor it."""
+    _platform(cfg, key)
+    drawn = {s["session_id"]: {d["post_id"] for d in s["drawn"]} for s in sample.samples(root, key)}
+    judged = verdicts.load(root, key)
+    recs = review.records(root, key)
+    rows = importance.score_all(key, recs, judged, cfg.importance)
+    done = {
+        r["session_id"]
+        for r in recs
+        if importance.sample_done(drawn.get(r["session_id"], set()), judged)
+    }
+    held = sorted({r["session_id"] for r in recs} - done)
+    shown = [r for r in rows if r["session_id"] in done]
+    print(f"{key}:", *importance.report_lines(shown, held, cfg.importance), sep="\n")
+
+
+def cmd_categories(root: Path, key: str) -> None:
+    """The team's 17 categories, as Jev read them, against the verdicts."""
+    drawn = {s["session_id"]: {d["post_id"] for d in s["drawn"]} for s in sample.samples(root, key)}
+    groups = jev.category_scores(review.records(root, key), verdicts.load(root, key), drawn)
+    print(f"{key}:", *jev.category_lines(groups), sep="\n")
+
+
+def cmd_virality(root: Path, key: str) -> None:
+    """Velocity tiers against the verdicts; run it AFTER judging, never before."""
+    drawn = {s["session_id"]: {d["post_id"] for d in s["drawn"]} for s in sample.samples(root, key)}
+    recs = review.records(root, key)
+    for rec in recs:
+        print(f"{rec['session_id']}:", *virality.report_lines(rec.get("virality")))
+    groups = virality.scores(recs, verdicts.load(root, key), drawn)
+    print(f"{key}:", *virality.score_lines(groups), sep="\n")
+
+
+def cmd_trust(cfg, root: Path, key: str, min_evaluated: int | None) -> None:
+    """Account trust from every kept session; it changes nothing."""
+    plat = _platform(cfg, key)
+    ev = trust.gather(
+        key, review.records(root, key), verdicts.load(root, key), review.followed(plat), cfg.trust
+    )
+    rows, used = trust.table(ev, cfg.trust, min_evaluated)
+    if min_evaluated is not None:
+        bar = cfg.trust.min_evaluated
+        print(f"(min_evaluated {min_evaluated} for this look; the contract says {bar})")
+    print(f"{key}:", *trust.table_lines(rows, used), sep="\n")
+    print(*trust.prior_lines(trust.prior_scores(ev, used)), sep="\n")
+
+
+def cmd_junk(root: Path, key: str) -> None:
+    """Junk flags against the verdicts; run it AFTER judging, never before."""
+    drawn = {s["session_id"]: {d["post_id"] for d in s["drawn"]} for s in sample.samples(root, key)}
+    recs = review.records(root, key)
+    judged = verdicts.load(root, key)
+    for rec in recs:
+        print(f"{rec['session_id']}:", *junk.report_lines(rec.get("junk")))
+    print(f"{key}:", *junk.score_lines(junk.scores(recs, judged, drawn)), sep="\n")
+    hits = junk.term_hits(recs, judged)
+    if hits:
+        print("  negative terms on judged posts (all judged):")
+        for t, rows in sorted(hits.items(), key=lambda kv: -len(kv[1])):
+            print(f"    {t:<20} {sum(rows)} useful of {len(rows)}")
+
+
+def cmd_trend(root: Path, key: str) -> None:
+    print(f"{key}: tier mix by session (D)", *trend.report_lines(trend.rows(root, key)), sep="\n")
+
+
+def cmd_model_names(cfg) -> None:
+    if not cfg.model_names_file:
+        raise StateError("relevance.model_names_file is empty; name a file to write")
+    path = Path(cfg.model_names_file)
+    before = set(path.read_text(encoding="utf-8").splitlines()) if path.is_file() else set()
+    try:
+        names = model_names.refresh(settings().database_url, path)
+    except model_names.ModelNamesError as e:
+        raise StateError(str(e)) from e
+    added = sorted(set(names) - before)
+    print(f"{len(names)} registry model names -> {path} (read-only; {len(added)} new)")
+    if added:
+        print("  new:", ", ".join(added[:20]) + (" ..." if len(added) > 20 else ""))
+
+
+def cmd_verdicts(root: Path, key: str) -> None:
+    judged = verdicts.load(root, key)
+    print(
+        f"{key}:", *sample.report_lines(sample.measure(sample.samples(root, key), judged)), sep="\n"
+    )
+    m = verdicts.measure(review.records(root, key), judged)
+    print("every verdict, sampled or picked by a person (not a fair measure of the tiers):")
+    print(*verdicts.report_lines(m), sep="\n")
+
+
+def cmd_reparse(cfg, root: Path, record_path: Path) -> None:
+    r = reparse(cfg, root, record_path)
+    b, rel = r["before"], r["relevance"]
+    print(
+        f"{r['session_id']}: {b['posts']} posts at {b['parser_version']}, "
+        f"{r['posts']} at {r['parser_version']}"
+    )
+    if r["converted"]:
+        print(
+            f"  converted from the raw store: kept copy is {r['posts_bytes']:,} bytes; "
+            "this record no longer reads raw/"
+        )
+    print(f"  relevance ({rel['rules']}, priority {', '.join(rel['priority_types'])})")
+    print(f"  Tier 1: {rel['tier1_of_organic']} organic posts")
+    print(f"  tiers: {rel['tiers']}")
+    print(f"  organic posts with no ad label either way: {rel['organic_ad_unknown']}")
+    if rel["domains"]:
+        print(f"  domains: {rel['domains']}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("status")
+    sp = sub.add_parser("login")
+    sp.add_argument("platform")
+    sp = sub.add_parser("run")
+    sp.add_argument("platform")
+    sp.add_argument("--feed", help="a feed by name; left out, the one whose last session is oldest")
+    sp = sub.add_parser("capture")
+    sp.add_argument("platform")
+    sp.add_argument("--feed", help="a feed by name; left out, the one whose last session is oldest")
+    sp = sub.add_parser("resume")
+    sp.add_argument("platform")
+    sp.add_argument("--note", required=True, help="what the person saw and did")
+    sp.add_argument("--after-halt", action="store_true")
+    sp = sub.add_parser("reparse")
+    sp.add_argument("record", type=Path)
+    sp = sub.add_parser("review")
+    sp.add_argument("platform")
+    sp.add_argument("--session", type=Path, help="a session .json; the latest when left out")
+    sp = sub.add_parser("hand")
+    sp.add_argument("platform")
+    sp = sub.add_parser("acted")
+    sp.add_argument("platform")
+    for a in review.ACTIONS:
+        sp.add_argument(f"--{a.replace('_', '-')}", dest=a, type=int, default=None)
+    sp.add_argument("--note")
+    sp = sub.add_parser("judge")
+    sp.add_argument("platform")
+    sp.add_argument("verdict", choices=(*verdicts.VERDICTS, verdicts.CLEAR))
+    sp.add_argument("positions", nargs="+", type=int, help="the # of each post on the review page")
+    sp.add_argument("--note")
+    sp.add_argument("--session", type=Path, help="a session .json; the latest when left out")
+    sp = sub.add_parser("verdicts")
+    sp.add_argument("platform")
+    sub.add_parser("model-names")
+    sp = sub.add_parser("trend")
+    sp.add_argument("platform")
+    sp = sub.add_parser("pictures")
+    sp.add_argument("platform")
+    sp.add_argument("--session", type=Path, help="a session .json; the latest when left out")
+    sp = sub.add_parser("jev")
+    sp.add_argument("platform")
+    sp.add_argument("--session", type=Path, help="a session .json; the latest when left out")
+    sp = sub.add_parser("jev-scores")
+    sp.add_argument("platform")
+    sp = sub.add_parser("virality")
+    sp.add_argument("platform")
+    sp = sub.add_parser("junk")
+    sp.add_argument("platform")
+    sp = sub.add_parser("categories")
+    sp.add_argument("platform")
+    sp = sub.add_parser("select")
+    sp.add_argument("platform")
+    sp = sub.add_parser("trust")
+    sp.add_argument("platform")
+    sp.add_argument("--min-evaluated", type=int, help="look below the contract's bar")
+    sp = sub.add_parser("maker")
+    sp.add_argument("platform")
+    sp.add_argument("handle", help="the account a person ruled a tool's or company's own")
+    sp.add_argument("--note")
+    sp = sub.add_parser("seed-move")
+    sp.add_argument("platform")
+    sp.add_argument("group", help='the group header without "# ", e.g. "day 2"')
+    sp.add_argument("--draft", type=Path, required=True)
+    args = ap.parse_args(argv)
+
+    try:
+        cfg = feeds_config.load()
+        root = data_dir()
+        if args.cmd == "status":
+            cmd_status(cfg, root)
+        elif args.cmd == "login":
+            session.login(cfg, _platform(cfg, args.platform), root)
+        elif args.cmd == "run":
+            session.run(cfg, _platform(cfg, args.platform), root, feed_name=args.feed)
+        elif args.cmd == "capture":
+            session.capture(cfg, _platform(cfg, args.platform), root, feed_name=args.feed)
+        elif args.cmd == "resume":
+            cmd_resume(cfg, root, args.platform, args.note, args.after_halt)
+        elif args.cmd == "reparse":
+            cmd_reparse(cfg, root, args.record)
+        elif args.cmd == "review":
+            cmd_review(cfg, root, args.platform, args.session)
+        elif args.cmd == "hand":
+            cmd_hand(cfg, root, args.platform)
+        elif args.cmd == "judge":
+            cmd_judge(
+                cfg, root, args.platform, args.verdict, args.positions, args.note, args.session
+            )
+        elif args.cmd == "pictures":
+            cmd_pictures(cfg, root, args.platform, args.session)
+        elif args.cmd == "jev":
+            cmd_jev(cfg, root, args.platform, args.session)
+        elif args.cmd == "jev-scores":
+            _platform(cfg, args.platform)
+            cmd_jev_scores(root, args.platform)
+        elif args.cmd == "virality":
+            _platform(cfg, args.platform)
+            cmd_virality(root, args.platform)
+        elif args.cmd == "junk":
+            _platform(cfg, args.platform)
+            cmd_junk(root, args.platform)
+        elif args.cmd == "select":
+            cmd_select(cfg, root, args.platform)
+        elif args.cmd == "categories":
+            _platform(cfg, args.platform)
+            cmd_categories(root, args.platform)
+        elif args.cmd == "trust":
+            cmd_trust(cfg, root, args.platform, args.min_evaluated)
+        elif args.cmd == "model-names":
+            cmd_model_names(cfg)
+        elif args.cmd == "trend":
+            _platform(cfg, args.platform)
+            cmd_trend(root, args.platform)
+        elif args.cmd == "verdicts":
+            _platform(cfg, args.platform)
+            cmd_verdicts(root, args.platform)
+        elif args.cmd == "maker":
+            cmd_maker(cfg, root, args.platform, args.handle, args.note)
+        elif args.cmd == "acted":
+            _platform(cfg, args.platform)
+            cmd_acted(root, args.platform, args)
+        elif args.cmd == "seed-move":
+            plat = _platform(cfg, args.platform)
+            if not plat.seed_list:
+                raise StateError(f"platforms.{plat.key}.seed_list is empty")
+            moved = move_group(args.draft, Path(plat.seed_list), args.group)
+            print(f"added {len(moved.added)} to {plat.seed_list}: {' '.join(moved.added) or '-'}")
+            if moved.already:
+                print(f"already there, not added again: {' '.join(moved.already)}")
+            print(f"seed list now names {len(guard.seed_accounts(plat) or [])} accounts")
+    except SeedError as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
+    except feeds_config.ConfigError as e:
+        print(
+            "contract/browser_feeds.yaml has problems:", *e.problems, sep="\n  - ", file=sys.stderr
+        )
+        return 2
+    except (StateError, RelevanceError) as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

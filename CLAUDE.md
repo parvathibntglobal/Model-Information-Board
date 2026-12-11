@@ -291,6 +291,34 @@ These are the rules a helpful refactor will otherwise quietly violate.
    exists. It decides nothing the board computes and spends nothing on the
    board's key.
 
+   **Jev on browser-feed posts, PROPOSED 2026-12-11 (anooj; for Parvathi's
+   review with the browser-feeds PR, not in force until it merges):**
+   `collect/browser_feeds/jev.py` asks a decision model (`typesafe/jev-1.14`,
+   OpenRouter's decisions endpoint) frozen questions about each organic post a
+   browser-feed session read (the fifth exception below): would a reader want
+   it (a probability), which relevance tier by meaning, what kind of post, and
+   which of the team's 17 categories. **It is SHADOW, and decides nothing:** its
+   answers are stored on the session record on one machine and set no tier, no
+   sample, no review-page line, no page and no table. The review page never
+   shows them, so the person judging the sample is not anchored on them. Code
+   checks every answer - a probability from 0 to 1, a choice one of the
+   question's own keys - and stores a failing one as `invalid`, never
+   corrected; a failed call is `failed`, never read as "not useful" (rule 6).
+   The questions are frozen in `contract/browser_feeds.yaml` (`jev.questions`,
+   `jev.category_questions`, their hash on each session, a test pins it), and
+   what Jev is shown is versioned on each session (`jev/3`: the post's text,
+   author, community, media counts, a quoted post's words, a card's tags).
+   Its cost is OpenRouter's own figure per call, capped per session
+   (`max_per_session`, `max_cost_usd_per_session`), on the board's OpenRouter
+   key, and **NOT a `spend_ledger` row today**: it runs on one machine and
+   writes no table, so its spend is on the session records only. **Conditions
+   before its answers order, filter or reach anything off that machine:** each
+   call is a `spend_ledger` row, as Parvathi required of the content writer
+   (#640), and it ships as a weight first (rule 8), promoted only on its
+   measured agreement with a person's verdicts. Those measurements stay local
+   until anooj publishes them. **Not checked:** whether an answer is right;
+   the verdicts measure that.
+
    The governing rule for anything added later:
    **an LLM may propose, it may never decide.**
 
@@ -929,6 +957,58 @@ These are the rules a helpful refactor will otherwise quietly violate.
   and `preview.redd.it` allow `*`, Bluesky's `cdn.bsky.app` has no robots.txt,
   and Instagram's CDN refuses - 252 of the 265 short-caption picture posts in
   the 25 Nov pages.
+
+  **The fifth exception, PROPOSED 2026-12-11 (anooj; for Parvathi's review with
+  the browser-feeds PR, not in force until it merges): a platform's RANKED FEED,
+  read through a logged-in browser (`collect/browser_feeds/`).** No API we hold
+  says what a platform's feed shows an account - what X's "For you" puts first,
+  what Reddit's home page surfaces - and that ranking is what the keyword
+  searches cannot see. One trial account per platform is opened in a real
+  browser on one machine and its feed is read the way a person reads it.
+  **It is the first exception with a login, and the first that does not obey
+  robots.txt**: x.com and reddit.com answer `User-agent: *` with `Disallow: /`,
+  and their terms forbid automated access (anooj accepted that risk,
+  2026-12-09). That is why it is written out here. Its conditions are not
+  settings:
+
+  1. Only the platforms and feed addresses in `contract/browser_feeds.yaml`;
+     one trial account per platform, named there. A platform's first sessions
+     only `capture` its signed-in pages, and its parser is written from them,
+     never from a guess at the markup. Nothing is searched, crawled or
+     discovered, and no post's own page is opened ("Show more" is expanded in
+     place). Three addresses were guessed and each cost a slot or a stop
+     (2026-12-10/11); dev.to's, LessWrong's and Quora's have not yet been
+     seen on a signed-in page, and nothing in code enforces that they are.
+  2. A person signs in, in plain Chrome with no automation; the tool never sees
+     a password. A person does every act that changes the account (follow,
+     like, bookmark, "Not interested", join); the tool reads, and records what
+     the person did.
+  3. No disguise: no hidden automation flag, random mouse, engagement to look
+     human, fingerprint change, IP rotation, challenge solving or second
+     account. The User-Agent is the installed Chrome's own with the board's
+     identifying string appended, and the locale and time zone are the
+     machine's real ones. There is no key that turns any of it on.
+  4. A guard with no override paces it: at most 2 sessions a day per account,
+     240 minutes between starts, quiet hours, one browser at a time. A
+     challenge page, a sign-out phrase, an error or an empty feed pauses the
+     platform; two stops in 7 days halt it; only a person lifts either, with a
+     note in their own words.
+  5. robots.txt is asked every session and its answer recorded beside the
+     posts (`robots.on_disallow: record`): a Disallow is recorded, not obeyed.
+     A block page or a 403 IS obeyed: a platform that blocks the browser is
+     switched off, never worked around (Medium, 2026-12-10).
+  6. Post text stays on that machine, outside any repository (`data_dir()`
+     refuses one inside), and is deleted after `retention.clear_text_after_days`
+     (30); the record keeps ids, positions and labels. Nothing reaches the
+     database, a page or a payload; a page that ever shows these posts does so
+     under `contract/publication.yaml`, as quote + attribution + link.
+  7. It runs from that machine's own scheduler, never from GitHub Actions or a
+     hosted service.
+
+  A post's first picture may be read by Tesseract in shadow, under the fourth
+  exception's conditions 2, 3 and 5 (a plain request, robots.txt asked for
+  every host); it changes no tier. Its model caller, Jev, is the rule 2 entry.
+  `enabled: false` on a platform in the contract switches it off.
 
   Anything else that wants to scrape needs its own recorded exception here.
 - The evidence pipeline is a **nightly batch**. The answer path reads a

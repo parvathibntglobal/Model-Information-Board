@@ -1,0 +1,964 @@
+# Logged-in browser feeds: what each platform's ranked feed shows one account.
+# Read by collect/browser_feeds/config.py, strictly: a missing key is an error,
+# never a default in code (rule 12).
+#
+# LOCAL TRIAL on branch feat/feed-browser (anooj, 2026-12-09). NOT A RECORDED
+# EXCEPTION. CLAUDE.md's stack decisions say official APIs and public feeds
+# only, no scraping, robots.txt respected - and x.com, www.reddit.com and
+# www.instagram.com all answer `User-agent: *` with `Disallow: /` (read
+# 2026-12-09). Each session asks robots.txt again and records the answer
+# beside its posts. Before this leaves the branch it needs its own exception
+# in CLAUDE.md and Parvathi's review; until then it runs on one machine only.
+#
+# SCHEDULED FROM 2026-12-11 (anooj, 2026-12-10: "start taking results from
+# tomorrow"). Windows Task Scheduler on that machine, one task per platform
+# under \MIB\browser-feeds-<platform> (scripts/browser_feeds_scheduled.cmd),
+# asking to wake the machine and to catch up a slot missed while it was off.
+# The guard below decides every one of them as it decides a run by hand: the
+# third slot exists only to catch up, since sessions_per_day caps each
+# platform at 2. Lifting a pause stays a person's step; nothing scheduled
+# resumes anything.
+#
+#   x 09:01 13:05 19:05      reddit 09:21 13:25 19:25   substack 09:41 13:45 19:45
+#   dailydev 10:01 14:05 20:05   github 10:21 14:25 20:25   quora 10:41 14:45 20:45
+#   devto 11:01 15:05 21:05      lesswrong 11:21 15:25 21:25
+#
+# The morning slots were 07:05-09:25 until 2026-12-11. That morning the laptop
+# slept with its lid closed from 23:31 to 08:29 and woke for none of them
+# (Modern Standby; all eight tasks "has not yet run"), so they moved after
+# 9 am (anooj). Each sits 4 h 4 min before its afternoon slot, so a morning run
+# that starts a little late still leaves min_gap_minutes before the next.
+# Medium's task was removed when Medium was switched off (it blocks this
+# browser; see its block). X, Reddit, daily.dev, Substack and GitHub run full
+# sessions (`run`); daily.dev since its parser landed, 2026-12-10, Substack
+# and GitHub since theirs, 2026-12-11. The others capture until theirs exist,
+# and a platform whose account is not named is refused at every slot.
+#
+# WHAT IT DOES NOT DO, and there is no key to turn any of it on: hide the
+# automation flag, move the mouse at random, like / follow / watch to look
+# human, change the browser's fingerprint, rotate IPs, solve a challenge, or
+# use a second account. It reads, slowly, and stops when a platform objects.
+
+enabled: true # master switch: false stops every platform
+
+# Where the run waits for another session to release the one browser lock.
+lock_wait_seconds: 0 # 0 = refuse at once and name the holder
+
+user_agent:
+  # Append the board's USER_AGENT (with its contact URL) to the browser's own
+  # user agent, as CLAUDE.md asks of every fetch. The browser's own part is
+  # read from the installed Chrome, never invented.
+  identify: true
+
+browser:
+  # The language and time zone the browser reports. TRUTHFUL VALUES ONLY:
+  # where the machine running it and the account really are. As in the team's
+  # YouTube collectors (en-IN / Asia/Kolkata). Changing them to look like
+  # somewhere else would be disguise, which this file does not do.
+  locale: en-IN
+  timezone_id: Asia/Kolkata
+  # Plain Chrome for `login`: a person signs in with no automation at all.
+  # Through Playwright, X restricted the login and Google called the browser
+  # not secure (2026-12-09). Sessions still run through Playwright.
+  chrome_path: "C:/Program Files/Google/Chrome/Application/chrome.exe"
+
+pictures:
+  # Tesseract, which reads the text in a post's picture (platforms.<p>.pictures).
+  # Its character reader is a neural network (LSTM); it decides nothing: code
+  # matches the Industry AI terms in what it read. Installed 2026-12-09 with
+  # winget (UB-Mannheim.TesseractOCR, Tesseract 5.4.0, English only). A run
+  # with pictures enabled refuses to start if this file is missing, so it
+  # never fetches pictures it cannot read.
+  tesseract_path: "C:/Program Files/Tesseract-OCR/tesseract.exe"
+
+jev:
+  # TypeSafe Jev, a decision model, asked three questions about each organic post
+  # after the session closes the browser (collect/browser_feeds/jev.py). SHADOW
+  # (anooj, 2026-12-10): it changes no tier, no sample and no page, and the review
+  # page does NOT show its answers, so a person's verdicts stay blind to it. It is
+  # scored against those verdicts afterwards: `browser_feeds.py jev-scores <p>`.
+  # Rule 2: this is a model caller. It is local and off every page; before it
+  # reaches a PR it needs its own CLAUDE.md entry and Parvathi's review.
+  #
+  # Code checks every answer and stores a failing one as `invalid`, never
+  # corrected: `useful` must be a number 0-1, `tier` and `kind` one of the keys
+  # below. A failed call is `failed`, never read as "not useful" (rule 6).
+  enabled: true
+  model: "typesafe/jev-1.14" # build typesafe/jev-1.14-20261014 on 2026-12-10
+  endpoint: "https://openrouter.ai/api/alpha/decisions"
+  # The OpenRouter key: the environment variable, else this file's line for it.
+  key_env: "OPENROUTER_API_KEY"
+  env_file: "C:/Users/anooj/Model-Information-Board/.env"
+  timeout_seconds: 60
+  max_per_session: 40
+  # A session stops asking once OpenRouter's reported cost reaches this; the rest
+  # are recorded `over_budget`. Measured 2026-12-10: $0.0049 for 105 posts
+  # (1,250 input tokens a post on the first; output is free).
+  max_cost_usd_per_session: 0.05
+  # FROZEN: the questions the trial asked on 2026-12-10 (scripts/jev_trial.py,
+  # runs jev-20261210T101321 and jev-pools-*), sha256 3b721637c8f1... over their
+  # JSON. A test pins that hash, so an edit here is a new experiment, on purpose.
+  questions:
+    useful:
+      type: noul
+      instructions: "Would a reader who follows how AI is really used and built want to read this post? Judge `text`, written by `author` on `platform`."
+      criteria:
+        "true": "Substantive and specific: a real use case or first-hand experience with AI, a research result, a tool someone can use, practical tips or a how-to, measured results or figures, or a reasoned view with detail. An account reporting other models' benchmark scores counts."
+        "false": "Thin or not worth reading: vague hype or generic AI talk, very short with nothing specific, a company or tool promoting its own product, selling or money-making pitches, job seeking or hiring posts, ads, jokes or memes, or not about AI."
+    tier:
+      type: choice
+      instructions: "Which of these best describes the post in `text`?"
+      criteria:
+        tier_1: "Connects AI with a specific industry or line of work (for example medicine, law, finance, retail, education, manufacturing, marketing, design, software teams) AND is a real use case, practical tips or a how-to, a tool, or research."
+        tier_2: "Connects AI with a specific industry or line of work, but as news, opinion, a question, a discussion or market talk, not as a use case, tips, a tool or research."
+        tier_3: "About AI (models, agents, AI tools, machine learning, automation with AI) but names no specific industry or line of work."
+        maker: "A company, lab or tool account promoting its OWN product, launch or feature. A person describing how they use someone else's product is not this, and an account reporting other models' benchmark scores is not this."
+        junk: "A selling or money-making pitch, job seeking or hiring, spam, a giveaway, a referral link, or an ad."
+        none: "Not about AI at all."
+    kind:
+      type: choice
+      instructions: "What kind of post is `text`?"
+      criteria:
+        news: "Reports something that happened: a release, a deal, an event."
+        research: "A paper, study, benchmark or measured experiment."
+        tool_or_launch: "Presents a tool, product, model or feature someone can use."
+        how_to: "Teaches how to do something: steps, tips, a guide."
+        use_story: "Someone's real use of AI and what happened."
+        opinion: "An argument, view or prediction."
+        question: "Asks for help, advice or recommendations."
+        selling: "Sells something, promotes a service or a money-making scheme, or recruits."
+        not_ai: "Not about AI."
+  # The team's 17 X categories (from their YouTube collector's categorisation
+  # tables, read 2026-12-10), asked in a
+  # SECOND call and stored apart as `jev_category`, so the frozen set above and
+  # its hash never change. Their names, in their order, unchanged; their seed
+  # gives no descriptions, so the descriptions are ours, written from the names.
+  # Their categoriser (prompts/x_tweet_categorization_*.md, gpt-4o-mini) gives 1
+  # to 3 categories, best first, and MUST give one even when none fits. Ours adds
+  # `none_of_these`, and keeps Jev's probability for every option, so their
+  # forced pick (the most likely category that is not none_of_these) and their
+  # "1 to 3" are both read from the same answer. `browser_feeds.py categories <p>`.
+  category_questions:
+    category:
+      type: choice
+      instructions: "Which ONE of these categories best fits the main subject of the post in `text`? Choose none_of_these when none fits."
+      criteria:
+        foundation_models_research: "Foundation Models and Applied Research: new or updated AI models, benchmarks, papers, model capabilities and how models are trained or evaluated."
+        hardware_infrastructure: "Silicon War: Hardware and Infrastructure: AI chips, GPUs, data centres, compute supply, cloud capacity and energy for AI."
+        venture_startups: "Venture Capital and Startup Movements: funding rounds, valuations, acquisitions, new AI startups and founders."
+        enterprise_big_tech: "Enterprise Integration and Big Tech Pivot: companies adopting AI in their work, big technology firms' AI strategy, products and reorganisations."
+        robotics_physical_ai: "Robotics, Automation and Physical AI: robots, self-driving vehicles, drones and AI acting in the physical world."
+        global_policy: "Global Policy and Ethical Frameworks: governments, laws, geopolitics, national AI strategies and international agreements."
+        open_source_dev_tools: "Open Source Progress and Developer Tools: open models and code, coding assistants, agents and frameworks, APIs and tools developers build with."
+        consumer_devices_interfaces: "Consumer Devices and Next Gen Interfaces: phones, wearables, smart glasses, assistants and new ways people interact with AI."
+        biopharma_health: "BioPharma and Health Intelligence: medicine, hospitals, drug discovery, biology and health care uses of AI."
+        fintech_finance: "Fintech, Quantum Finance and Digital Trust: banking, trading, payments, insurance, crypto and digital identity."
+        sustainable_green: "Sustainable Tech and Green Infrastructure: climate, energy efficiency, environmental impact and green technology."
+        synthetic_media_entertainment: "Synthetic Media and the New Entertainment Stack: AI images, video, music, voice, games, film and creators."
+        industrial_manufacturing: "Industrial AI and Smart Manufacturing: factories, supply chains, logistics, engineering and industrial operations."
+        cybersecurity: "Cybersecurity and Preemptive Defense: security threats, attacks, defences, AI safety exploits and fraud prevention."
+        retail_ecommerce: "Retail, E-commerce and Hyper-personalization: shopping, online stores, marketing, advertising and personalised recommendations."
+        agtech_farming: "AgTech and Autonomous Farming: agriculture, food production and farming technology."
+        ai_ethics_regulation: "AI Ethics and Regulatory Frameworks: bias, fairness, safety and alignment debates, compliance and the responsible use of AI."
+        none_of_these: "None of these fits: the post is not about AI or technology, or its subject is outside every category above (for example personal life, careers, education or general business advice)."
+
+virality:
+  # Velocity tiers, adopted from the X scheduler in the team's YouTube
+  # collector (read 2026-12-10; anooj: adopt their useful
+  # mechanisms on this local branch). collect/browser_feeds/virality.py:
+  #   velocity = sum(weight x count) / hours since posted (at least min_age_hours)
+  #   breakout >= breakout; viral >= viral; top_performer >= the session's own
+  #   top_performer_percentile of organic velocities (never below trending);
+  #   trending >= trending; else normal.
+  # SHADOW: it decides nothing and the review page does not show it, so
+  # verdicts stay blind. Scored against them: `browser_feeds.py virality <p>`.
+  # Their numbers, unchanged. Their X formula also weighs quotes 3 and their
+  # Reddit score weighs awards 5; neither count is on the feed, so neither is here.
+  min_age_hours: 0.5
+  breakout: 100
+  viral: 50
+  trending: 5
+  top_performer_percentile: 90
+  weights:
+    x: { likes: 1.5, reposts: 2, replies: 2.5 }
+    # Their Reddit engagement score (upvotes + 2 x comments); they sort by it and
+    # set no tiers, so the X bars above are applied to it untested.
+    reddit: { score: 1, comments: 2 }
+    # daily.dev (2026-12-10): Reddit's shape, upvotes + 2 x comments, applied to
+    # it untested. Impressions are printed rounded, so they are not a count here.
+    dailydev: { upvotes: 1, comments: 2 }
+    # Substack (2026-12-11): likes as X's likes, a restack as a repost, every
+    # reply as a reply, untested. A rounded count ("10K") is missing, not 0.
+    substack: { likes: 1.5, restacks: 2, comments: 2.5 }
+    # GitHub (2026-12-11): comments only. Stars are a repository's lifetime
+    # count, not a reaction to the card, so they are not weighed.
+    github: { comments: 1 }
+
+junk:
+  # The team's skip rules (their YouTube collector, read 2026-12-10) as FLAGS
+  # (collect/browser_feeds/junk.py). SHADOW: on each post, off the review page,
+  # deciding nothing; scored against the verdicts with `browser_feeds.py junk <p>`.
+  # A flag becomes a drop only after that count says it is right (rule 8).
+  # The Industry AI lane's own filters (too short under 40 characters, spam,
+  # promo, hiring, sign-up ad) still tier a post `filtered`, unchanged.
+  #
+  # Their minimum word count (their Reddit step). A post cut at
+  # "Show more" and not expanded is never `short`: its words are a lower bound.
+  min_words: 15
+  # Their skip patterns, unchanged, searched in a Reddit post's title and body
+  # separately (as theirs are); on X, in the text. Case ignored. NOTE: `job`,
+  # `position` and `career` at the start would flag a job SEEKER too, which the
+  # Industry AI lane chose to keep (contract/industry_ai.yaml, hiring_patterns).
+  patterns:
+    removed: '^\[(removed|deleted)\]$'
+    hiring_start: '^(hiring|job|position|career)'
+  # Their negative keywords live in their database, which this branch does not
+  # read, so these are OURS (2026-12-10), written from the kinds of post a
+  # person ruled out on this feed (selling or money-making, hiring or job
+  # seeking, giveaways and referrals, engagement bait), BEFORE reading any
+  # judged post's words for them. Whole words, case ignored; theirs match a
+  # substring, which finds "free" in "freeze".
+  negative_terms:
+    - passive income
+    - make money
+    - making money
+    - side hustle
+    - financial freedom
+    - income stream
+    - dm me
+    - link in bio
+    - comment below
+    - drop a comment
+    - follow me
+    - like and retweet
+    - retweet
+    - giveaway
+    - airdrop
+    - referral
+    - affiliate
+    - promo code
+    - discount
+    - limited time
+    - free trial
+    - presale
+    - memecoin
+    - 100x
+    - hiring
+    - open to work
+    - looking for a job
+
+trust:
+  # The channel trust rule of the team's YouTube collector (read
+  # 2026-12-10), per account: an X
+  # handle, a Reddit community (collect/browser_feeds/trust.py). The followed
+  # accounts stand where their trusted channels stand: a followed account whose
+  # posts are rarely useful is a suggestion to unfollow, one not followed whose
+  # posts are mostly useful a suggestion to follow. A person acts, by hand.
+  # Recomputed from every kept session each time: `browser_feeds.py trust <p>`.
+  # Their numbers, unchanged:
+  promote_above: 0.70
+  demote_below: 0.30
+  min_evaluated: 20
+  # Jev reads a post as useful at this answer or above (the trial's cut-off,
+  # fixed before any run on 2026-12-10). Theirs is their model's select/skip.
+  jev_useful_at: 0.5
+
+importance:
+  # SELECTED / SKIPPED, the multi-signal composite of the team's YouTube
+  # collector (its selection step and prompt, read 2026-12-10), computed by
+  # code from our own signals (collect/browser_feeds/importance.py). Their rule,
+  # unchanged: SELECT when any override signal reaches override_at, or the
+  # weighted composite (0-10) reaches select_at; otherwise SKIP. A missing
+  # signal is left out and the rest re-weighted (theirs counts it as 0); a post
+  # with no Jev answer is UNSCORED. SHADOW: decides nothing, never on the review
+  # page; `browser_feeds.py select <p>` shows it once a session's sample is judged.
+  #
+  # Their weights are for signals we do not have. Ours were set on 2026-12-10
+  # AFTER reading the four kept sessions against the verdicts (in sample):
+  # Jev's useful score separated best (its figures stay local until anooj
+  # publishes them, 2026-12-10); an account's record on its other posts was
+  # strong where it existed (X: 13 useful of 14 above 0.70, 1 of 7 below
+  # 0.30); the category carried some signal; short posts were useful half as often (X 5 of 14
+  # against 42 of 60); velocity did not separate (X breakout 19 of 30, trending
+  # 21 of 27), so it carries the least.
+  weights:
+    jev_useful: 0.40
+    account: 0.20
+    category: 0.15
+    substance: 0.15
+    virality: 0.10
+  select_at: 5.0 # theirs: composite >= 5.0 of 10
+  override_at: 7 # theirs: any single signal >= 7
+  # Theirs lets ANY signal override; velocity did not separate here, and the
+  # substance and category signals are coarse, so only these two may.
+  override_signals: [jev_useful, account]
+  # An account's or a category's earlier verdicts count once there are this many.
+  record_min: 2
+  # Velocity tier to 0-10 (their virality signal is 0-10 too).
+  virality_points: { breakout: 10, viral: 8, top_performer: 7, trending: 5, normal: 2 }
+
+robots:
+  # robots.txt is ALWAYS asked, once per session, and its answer for the feed
+  # URL is stored in the session record. This key says only what happens on a
+  # Disallow: `record` runs and keeps the answer beside the data; `stop`
+  # refuses the session. Every listed platform disallows today, so `stop`
+  # means nothing runs.
+  on_disallow: record
+
+relevance:
+  # Every post is labelled with the Industry AI lane's own rules
+  # (contract/industry_ai.yaml, run unchanged by collect/browser_feeds/relevance.py).
+  # TIER 1 = an AI term AND an industry's terms AND one of these content types -
+  # a post that connects an industry with AI as a use case, tips, a tool or
+  # research (anooj, 2026-12-09). The target is a feed where Tier 1 fills the
+  # organic posts; each session records "Tier 1: N of M organic".
+  priority_types: [use_case, how_to, tool_or_product, research]
+  # REGISTRY MODEL NAMES AS AI TERMS, as the Industry AI lane adds them when it
+  # runs (anooj, 2026-12-09). Without them a post naming a model and no listed
+  # term was tier 0: 4 of session 1's 11 tier-0 posts were about AI. The feed
+  # touches no database while it runs, so `browser_feeds.py model-names` reads
+  # them once, read-only, into this file (collect/browser_feeds/model_names.py);
+  # refresh it before a run of sessions, since new models appear daily. A
+  # missing file refuses the run; "" would mean no names, on purpose.
+  model_names_file: "C:/Users/anooj/.mib-feeds/state/model-names.txt"
+  # A tool or company posting about ITS OWN product is not Tier 1; a person
+  # saying how they use the same tool is (anooj, 2026-12-09, from the session-1
+  # review). Such a post is tier "maker". Known two ways: the person-kept
+  # list (platforms.<p>.maker_list), or the author's handle spelled out in the
+  # post's words as 1 to handle_max_words consecutive words, case and spaces
+  # ignored (@ValsAI: "now live on Vals AI"). Handles shorter than
+  # handle_min_chars are not name-matched. The name match is UNMEASURED: a
+  # match is listed on the review page for a person to see, nothing is dropped.
+  #
+  # A name-matched post that ALSO names another model, product or lab stays in
+  # its tier (anooj, 2026-12-09: Higgsfield and Arena posting OTHER models'
+  # leaderboard scores are reporting, not selling). "Another" = an AI term the
+  # post names that is not the author's own name and is not made only of
+  # general_words. A concept this list misses ("RLHF") keeps a maker post in
+  # its tier, the safe side. A LISTED maker has no exemption.
+  maker:
+    handle_min_chars: 4
+    handle_max_words: 3
+    general_words: [ai, artificial, intelligence, machine, learning, deep, generative, gen,
+      genai, llm, llms, large, small, language, model, models, agent, agents, agentic,
+      assistant, assistants, tool, tools, powered, based, driven, enabled, native, first,
+      neural, network, networks, net, computer, vision, nlp, rag, chatbot, chatbots, image,
+      images, video, videos, voice, speech, text, music, generation, generator, generated,
+      coding, code, prompt, prompting, engineering, engineer, open, source, weights,
+      multimodal, reasoning, inference, fine, tuning, tuned, training, startup, startups,
+      art, writing, written, assisted, local, frontier, foundation, to, the, of, and, a,
+      in, for, with]
+
+review:
+  # After each session a review page lists what a PERSON may do by hand to
+  # steer the feed (collect/browser_feeds/review.py). The tool never likes,
+  # bookmarks, follows or marks anything itself: X's automation rules forbid
+  # automated engagement, and a person's judgement is the honest signal.
+  #
+  # Posts of these tiers are listed to bookmark or like.
+  bookmark_tiers: ["1"]
+  # Posts of these tiers are listed for "Not interested in this post". Tier 0
+  # means "no Industry AI term", NOT "not about AI": the term list misses
+  # model names (measured on session 1, 2026-12-09), so the page tells the
+  # person to open each one before marking it.
+  not_interested_tiers: ["0"]
+  # An account not followed is a follow candidate once this many of its posts,
+  # across all kept sessions, were Tier 1.
+  follow_min_tier1_posts: 1
+  # A followed account is an unfollow candidate once it has shown at least
+  # unfollow_min_posts posts and no more than unfollow_max_relevant_posts of
+  # them were Tier 1 or 2. Tier 0 against 3 plays no part, so the model-name
+  # gap above cannot make an account look irrelevant.
+  unfollow_min_posts: 5
+  unfollow_max_relevant_posts: 0
+  # A person cannot judge every post once sessions run unattended (anooj
+  # 2026-12-09: 40 a session is possible, 200 over three is not). So each
+  # session draws a RANDOM sample for a person to judge on the review page
+  # (collect/browser_feeds/sample.py). It is what measures the tiers: chosen
+  # by chance, not by the tiers it checks, so "useful in n of m drawn" says
+  # something about every post of that tier (rule 7: the tier's count beside
+  # it). Each tier present gets at least min_per_tier posts (all of them when
+  # it has fewer), so a rare Tier 1 is not missed; the rest are drawn from
+  # what is left. Per-tier counts are exact; an all-tier rate would need the
+  # tiers weighted and is not computed. The draw is seeded by the session id
+  # and written once beside the session, so it never changes after.
+  # Verdicts on posts outside the sample are still kept (a person's pick for
+  # an article) and are counted apart from it.
+  sample:
+    size: 15
+    min_per_tier: 2
+    tiers: ["1", "2", "3", "0", "maker", "filtered"]
+
+retention:
+  # A post's words are kept this long, as in the Industry AI lane; then the
+  # session's kept copy of its posts is deleted and the record keeps ids,
+  # positions and labels only. Cleared at the start of each `run`.
+  clear_text_after_days: 30
+
+stops:
+  # A challenge, a login wall or a warning pauses that platform until a person
+  # resumes it (`scripts/browser_feeds.py resume`). Never resumed by a timer.
+  # This many stops inside the window halts it: resume then needs --after-halt.
+  halt_after_stops: 2
+  halt_window_days: 7
+
+platforms:
+  x:
+    enabled: true
+    # true = no parser yet: `run` is refused and `capture` saves the signed-in
+    # page for one to be written from (see substack below).
+    capture_only: false
+    # Who the feed belongs to, and what that account was set up to follow.
+    # The feed is "what X showed THIS account", never "what is trending"
+    # (rule 7), so a session refuses to run while either is empty.
+    account_label: "@mibtesting"
+    seed_list: "C:/Users/anooj/.mib-feeds/seed-x.txt"
+    # Accounts a person has ruled are a tool's or company's own (one per line,
+    # `#` comments), kept with `browser_feeds.py maker x @handle`. Their AI
+    # posts are tier "maker", never Tier 1. A file not created yet is "no
+    # list", and the session summary says so.
+    maker_list: "C:/Users/anooj/.mib-feeds/makers-x.txt"
+    feed_url: https://x.com/home
+    # Two feeds of the same account, sharing its guard (anooj, 2026-12-10):
+    # `home` is X's own pick ("For you"); `following` shows only the followed
+    # accounts, so the follows decide it at once. Both are tabs of x.com/home,
+    # and X REMEMBERS the last tab chosen, so every session clicks its tab and
+    # checks it is selected before reading; a tab not found or not selected
+    # stops the session rather than reading the other feed (rule 12). `run x`
+    # takes the feed whose last session is oldest; `--feed` names one.
+    feeds:
+      home: { tab: "For you" }
+      following: { tab: "Following" }
+    login_url: https://x.com/login
+    robots_url: https://x.com/robots.txt
+    sessions_per_day: 2
+    min_gap_minutes: 240
+    quiet_hours: { start: 0, end: 7 } # machine-local hours; no session starts inside
+    posts_per_session: 40
+    max_scrolls: 25
+    # Reading pause between scrolls. It varies, and `min` is a floor: the run
+    # is only ever slower than this, never faster.
+    pause_seconds: { min: 4, max: 9 }
+    scroll_pixels: { min: 500, max: 900 }
+    # READ THE WHOLE POST (anooj, 2026-12-09). X cuts a long post at "Show
+    # more" (12 of the first session's 35 organic posts), and the detail the
+    # team wants is in the part cut off. "Show more" is a button that expands
+    # the post in place - no page load. The session clicks it for a NEW post
+    # whose preview is already one of these tiers, at most max_per_session times,
+    # with a pause either side. It is the one input besides scrolling. Tier 0
+    # is left out: the preview names no AI term, and most of those are not
+    # about AI. A post's tier is then set from its WHOLE text.
+    expand:
+      enabled: true
+      tiers: ["1", "2", "3"]
+      max_per_session: 8
+      pause_seconds: { min: 1.5, max: 3.5 }
+    # READ THE TEXT IN PICTURES (anooj, 2026-12-09; step 2). 11 of the first
+    # session's 35 organic posts were photos, and a chart or a screenshot
+    # carries its detail in the picture. After the browser closes, the FIRST
+    # picture of each organic photo post is fetched by a plain request (the
+    # identifying User-Agent, robots.txt asked for every hop: pbs.twimg.com
+    # allowed every agent on 2026-12-09), read by Tesseract into a temporary
+    # folder deleted in the same step, and only the words are kept, cleared
+    # with the post's words after retention.clear_text_after_days. The link
+    # is the one the page gave, never rewritten for a larger size: the first
+    # session's were mostly "small" (680 px), so how much reads well is the
+    # first thing to measure. SHADOW: picture words change no tier. Each post
+    # records what its tier WOULD be with them (words under min_confidence
+    # left out), and a person checks those against the pictures before they
+    # may count (rule 8). At most max_per_session posts, in feed order; the
+    # rest are recorded as over_cap.
+    pictures:
+      enabled: true
+      max_per_session: 20
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
+    challenge:
+      url_contains: ["/account/access", "/i/flow/login", "/login", "/account/suspended"]
+      text_contains:
+        - "unusual activity"
+        - "verify your identity"
+        - "are you a robot"
+        - "your account is locked"
+        - "your account is suspended"
+        - "rate limit exceeded"
+        - "sorry, you have been blocked"
+
+  reddit:
+    enabled: true
+    capture_only: false
+    # The Reddit trial account's username, as u/name: a separate account made
+    # for this trial, never a person's own.
+    account_label: "u/mibsocialtesting"
+    # Subreddits joined, as r/name. Grown by hand a group at a time from
+    # seed-reddit-draft.txt (the Industry AI lane's checked subreddits).
+    seed_list: "C:/Users/anooj/.mib-feeds/seed-reddit.txt"
+    maker_list: ""
+    feed_url: https://www.reddit.com/
+    # Two feeds of the same account, sharing its guard (anooj, 2026-12-10):
+    # `home` is Reddit's own pick; `joined` is ONE page of the communities in the
+    # seed list (r/a+b+c), built from it at each session, so it always matches
+    # what was joined and needs no second list kept by hand.
+    feeds:
+      home: {}
+      joined: { from_seed: "https://www.reddit.com/r/{communities}/" }
+    login_url: https://www.reddit.com/login/
+    robots_url: https://www.reddit.com/robots.txt
+    sessions_per_day: 2
+    min_gap_minutes: 240
+    quiet_hours: { start: 0, end: 7 }
+    posts_per_session: 40
+    max_scrolls: 25
+    pause_seconds: { min: 4, max: 9 }
+    scroll_pixels: { min: 500, max: 900 }
+    # Off: Reddit's feed shows a post's title and a preview; whether a click
+    # expands in place is not checked on a live page yet.
+    expand:
+      enabled: false
+      tiers: ["1", "2", "3"]
+      max_per_session: 0
+      pause_seconds: { min: 1.5, max: 3.5 }
+    # Off: the Reddit parser keeps no picture links yet.
+    pictures:
+      enabled: false
+      max_per_session: 0
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
+    challenge:
+      url_contains: ["/login", "/account/suspended", "/verification"]
+      text_contains:
+        - "whoa there, pardner"
+        - "sorry, you have been blocked"
+        - "you've been blocked by network security"
+        - "are you a robot"
+        - "your account has been suspended"
+        - "too many requests"
+
+  instagram:
+    # Last, and off: Meta's sign-in checks are the likeliest to cost the
+    # account. No parser exists yet, so enabling it is refused at load.
+    enabled: false
+    capture_only: false
+    account_label: ""
+    seed_list: ""
+    maker_list: ""
+    feed_url: https://www.instagram.com/
+    login_url: https://www.instagram.com/accounts/login/
+    robots_url: https://www.instagram.com/robots.txt
+    sessions_per_day: 1
+    min_gap_minutes: 480
+    quiet_hours: { start: 0, end: 7 }
+    posts_per_session: 20
+    max_scrolls: 15
+    pause_seconds: { min: 6, max: 12 }
+    scroll_pixels: { min: 500, max: 900 }
+    expand:
+      enabled: false
+      tiers: ["1", "2", "3"]
+      max_per_session: 0
+      pause_seconds: { min: 1.5, max: 3.5 }
+    pictures:
+      enabled: false
+      max_per_session: 0
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
+    challenge:
+      url_contains: ["/challenge", "/accounts/login", "/accounts/suspended"]
+      text_contains:
+        - "we suspect automated behavior"
+        - "sorry, you have been blocked"
+        - "confirm it's you"
+        - "try again later"
+        - "your account has been suspended"
+
+  substack:
+    # Added 2026-12-10 (anooj): X and Reddit wait on their gap, and Substack is
+    # the first platform here whose robots.txt lets every agent read the
+    # signed-in feed pages (/home and /notes; read 2026-12-10, it refuses only
+    # single notes and inbox posts, private feeds, sign-in and subscribe). Long
+    # posts by people who use AI in their work: the "really detailed" content
+    # the team asked for.
+    enabled: true
+    # Parsed since 2026-12-11 (parse.py, "SUBSTACK"), written from the signed-in
+    # page kept by substack-20261211T083937 and checked item by item against the
+    # feed data Substack's own app loaded with it, so sessions `run`.
+    capture_only: false
+    # The Substack trial account, as @handle: a separate account made for this
+    # trial, never a person's own (made 2026-12-10).
+    account_label: "@modelboard"
+    # Publications the account subscribed to and writers it follows, one per
+    # line, subscribed by hand.
+    seed_list: "C:/Users/anooj/.mib-feeds/seed-substack.txt"
+    maker_list: ""
+    # The signed-in feed is at substack.com/ ("For you", notes and posts mixed).
+    # Until 2026-12-11 this named /home, with a second feed `notes` at /notes,
+    # both written from robots.txt with no signed-in page seen. The first capture
+    # of `notes` (substack-20261211T083937) was sent from /notes to / while
+    # signed in (its own profile link, inbox and a "For you" feed on the page,
+    # no "sign in" text) and stopped as `left_feed`: a wrong address here, not a
+    # sign-out, and it was Substack's second stop in 7 days, so it halted. One
+    # feed until a captured page shows where any other tab lives.
+    feed_url: https://substack.com/
+    feeds:
+      home: {}
+    login_url: https://substack.com/sign-in
+    robots_url: https://substack.com/robots.txt
+    sessions_per_day: 2
+    min_gap_minutes: 240
+    quiet_hours: { start: 0, end: 7 }
+    posts_per_session: 40
+    # A capture scrolls this many times, saving the page each time.
+    max_scrolls: 10
+    pause_seconds: { min: 4, max: 9 }
+    scroll_pixels: { min: 500, max: 900 }
+    expand:
+      enabled: false
+      tiers: ["1", "2", "3"]
+      max_per_session: 0
+      pause_seconds: { min: 1.5, max: 3.5 }
+    pictures:
+      enabled: false
+      max_per_session: 0
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
+    challenge:
+      # Substack's sign-in page. A capture also stops when the page is no longer
+      # at the feed's own address (signed out, /home goes to the landing page).
+      url_contains: ["/sign-in", "/account/login"]
+      text_contains:
+        - "verify you are human"
+        # Cloudflare's block page (medium-20261210T154542 met it on all 3 pages).
+        - "sorry, you have been blocked"
+        - "unusual activity"
+        - "too many requests"
+        - "your account has been suspended"
+        - "your account has been disabled"
+
+  # ── Medium, GitHub, Quora: added 2026-12-10 (anooj: "we need more,
+  # algorithm-centric platforms where we can do browser control"). Chosen from
+  # a list whose robots.txt was read that day with the board's User-Agent:
+  # TikTok gave no answer from this machine (banned in India), Facebook and
+  # Pinterest answer `*` with Disallow: /, Tumblr disallows its dashboard,
+  # Threads disallows / and needs an Instagram account (not chosen).
+  #
+  # All three began CAPTURE ONLY (GitHub is parsed since 2026-12-11; Medium
+  # and Quora still are), as Substack began: no parser until one is written
+  # from a captured signed-in page. Each has ONE feed, the platform's own pick,
+  # until a captured page shows what its other tabs are called and where they
+  # live (a guessed tab would let a record name a feed it did not read).
+  # account_label and seed_list stay empty until a person makes the trial
+  # account, so the guard refuses every run until then (rule 7).
+
+  medium:
+    # medium.com robots.txt (2026-12-10) leaves / to every agent: it refuses
+    # /m/, /me/, /r/, /trending, search and edit pages. A plain request for /
+    # with the board's User-Agent was refused 403 the same day, so the
+    # signed-out page has not been seen and is not in `challenge` below.
+    # Feed cards only: an article behind the paywall is never opened.
+    #
+    # OFF (anooj, 2026-12-10). The first capture, medium-20261210T154542, met
+    # Cloudflare's "Sorry, you have been blocked" on all 3 pages: Medium refuses
+    # this browser, as it refused a plain request with the board's User-Agent
+    # the same day. Getting past it would mean hiding who the browser is, which
+    # this file never does, so a refusal is final. Its scheduled task is removed.
+    enabled: false
+    capture_only: true
+    # The Medium trial account (signed in 2026-12-10 15:26, anooj).
+    account_label: "@mibsocialtesting"
+    # Writers, publications and topics the account follows, one per line,
+    # followed by hand.
+    seed_list: "C:/Users/anooj/.mib-feeds/seed-medium.txt"
+    maker_list: ""
+    feed_url: https://medium.com/
+    feeds:
+      home: {}
+    login_url: https://medium.com/m/signin
+    robots_url: https://medium.com/robots.txt
+    sessions_per_day: 2
+    min_gap_minutes: 240
+    quiet_hours: { start: 0, end: 7 }
+    posts_per_session: 40
+    max_scrolls: 10
+    pause_seconds: { min: 4, max: 9 }
+    scroll_pixels: { min: 500, max: 900 }
+    expand:
+      enabled: false
+      tiers: ["1", "2", "3"]
+      max_per_session: 0
+      pause_seconds: { min: 1.5, max: 3.5 }
+    pictures:
+      enabled: false
+      max_per_session: 0
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
+    challenge:
+      url_contains: ["/m/signin", "/m/callback"]
+      text_contains:
+        - "verify you are human"
+        # Cloudflare's block page (medium-20261210T154542 met it on all 3 pages).
+        - "sorry, you have been blocked"
+        - "unusual activity"
+        - "too many requests"
+        - "your account has been suspended"
+        - "your account has been disabled"
+
+  github:
+    # The signed-in dashboard's feed (recommended repositories, releases,
+    # activity of followed people). github.com robots.txt (2026-12-10) leaves /
+    # to every agent. GitHub has an API, but the dashboard's ranking is not in
+    # it, which is the reason to read the page.
+    enabled: true
+    # Parsed since 2026-12-11 (parse.py, "GITHUB"), written from the /feed page
+    # kept by github-20261211T084114, so sessions `run`.
+    capture_only: false
+    # The GitHub trial account (made 2026-12-10, anooj; created 10:00:48Z per
+    # GitHub's API).
+    account_label: "@mibsocialtesting-ui"
+    # People it follows, followed by hand; first written from GitHub's API.
+    seed_list: "C:/Users/anooj/.mib-feeds/seed-github.txt"
+    maker_list: ""
+    # Not / : the first capture (github-20261210T154049, signed in) found that /
+    # is now the "Home" dashboard - for a new account a Copilot box, a
+    # getting-started checklist and a video playlist, no feed - and that the
+    # feed is its own tab, "Feed", at /feed (robots.txt allows it, 2026-12-10).
+    feed_url: https://github.com/feed
+    feeds:
+      feed: {}
+    login_url: https://github.com/login
+    robots_url: https://github.com/robots.txt
+    sessions_per_day: 2
+    min_gap_minutes: 240
+    quiet_hours: { start: 0, end: 7 }
+    posts_per_session: 40
+    max_scrolls: 10
+    pause_seconds: { min: 4, max: 9 }
+    scroll_pixels: { min: 500, max: 900 }
+    expand:
+      enabled: false
+      tiers: ["1", "2", "3"]
+      max_per_session: 0
+      pause_seconds: { min: 1.5, max: 3.5 }
+    pictures:
+      enabled: false
+      max_per_session: 0
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
+    challenge:
+      url_contains: ["github.com/login", "/sessions/verified-device", "/account_verifications"]
+      text_contains:
+        # Signed out, / stays at / and shows the landing page, so the address
+        # cannot tell. This phrase is on that page (4 times, fetched 2026-12-10
+        # with the board's User-Agent) and is a stop: a person signs in again.
+        - "sign up for github"
+        - "verify you are human"
+        # Cloudflare's block page (medium-20261210T154542 met it on all 3 pages).
+        - "sorry, you have been blocked"
+        - "too many requests"
+        - "your account has been suspended"
+        - "your account has been flagged"
+
+  quora:
+    # The signed-in home feed. www.quora.com robots.txt (2026-12-10) answers
+    # every agent with Disallow: / and Allow: /$ - the home page, which is the
+    # feed, and nothing else; a question page is never opened. A plain request
+    # for / with the board's User-Agent was refused 403 the same day, so the
+    # signed-out page has not been seen and is not in `challenge` below.
+    enabled: true
+    capture_only: true
+    account_label: ""
+    seed_list: ""
+    maker_list: ""
+    feed_url: https://www.quora.com/
+    feeds:
+      home: {}
+    login_url: https://www.quora.com/
+    robots_url: https://www.quora.com/robots.txt
+    sessions_per_day: 2
+    min_gap_minutes: 240
+    quiet_hours: { start: 0, end: 7 }
+    posts_per_session: 40
+    max_scrolls: 10
+    pause_seconds: { min: 4, max: 9 }
+    scroll_pixels: { min: 500, max: 900 }
+    expand:
+      enabled: false
+      tiers: ["1", "2", "3"]
+      max_per_session: 0
+      pause_seconds: { min: 1.5, max: 3.5 }
+    pictures:
+      enabled: false
+      max_per_session: 0
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
+    challenge:
+      url_contains: ["/login", "/challenge"]
+      text_contains:
+        - "verify you are human"
+        # Cloudflare's block page (medium-20261210T154542 met it on all 3 pages).
+        - "sorry, you have been blocked"
+        - "unusual activity"
+        - "too many requests"
+        - "your account has been suspended"
+        - "your account has been disabled"
+
+  # ── daily.dev, dev.to, LessWrong: Medium's substitutes, added 2026-12-10
+  # (anooj, from a list). Each ranks posts per signed-in account; each one's
+  # robots.txt allows its feed page; each answered a plain request with the
+  # board's User-Agent 200 the same day (Medium and Quora answered 403, and
+  # Medium's browser session then met Cloudflare's block page). CAPTURE ONLY,
+  # one feed each, refused until a trial account is named.
+  #
+  # All three show a feed when SIGNED OUT, at the same address, so a lost
+  # sign-in would capture the public feed without stopping. No signed-out
+  # phrase is a stop yet: a stop phrase is a gate, and none has been checked
+  # against a signed-in page (rule 8). The first capture of each is read for
+  # that before its parser is written.
+
+  dailydev:
+    # "For you", ranked from the tags and sources the account follows.
+    #
+    # The app lives at daily.dev/, not app.daily.dev: the first capture
+    # (dailydev-20261210T162514) was sent there, signed in - "For you", the
+    # followed topics as tabs, the new-account checklist - and stopped as
+    # `left_feed` because this file named app.daily.dev. A wrong address here,
+    # not a sign-out, and it cost a stop.
+    #
+    # daily.dev/robots.txt (2026-12-10) answers every agent with Allow: / and
+    # refuses /join, /error, /callback, /helloworld, /welcome and /api/r/; none
+    # is opened. It also declares "Content-Signal: ai-train=no, search=yes,
+    # ai-input=yes". Nothing here trains a model on what is read.
+    enabled: true
+    # Parsed since 2026-12-10 (parse.py, "DAILY.DEV"), so sessions `run`.
+    capture_only: false
+    # The daily.dev trial account, signed in with the GitHub trial account
+    # (2026-12-10 16:10, anooj).
+    account_label: "@mibsocialtestingui"
+    # The topics it follows (51, a wide range picked by hand on 2026-12-10).
+    seed_list: "C:/Users/anooj/.mib-feeds/seed-dailydev.txt"
+    maker_list: ""
+    feed_url: https://daily.dev/
+    feeds:
+      home: {}
+    login_url: https://daily.dev/
+    robots_url: https://daily.dev/robots.txt
+    sessions_per_day: 2
+    min_gap_minutes: 240
+    quiet_hours: { start: 0, end: 7 }
+    posts_per_session: 40
+    max_scrolls: 10
+    pause_seconds: { min: 4, max: 9 }
+    scroll_pixels: { min: 500, max: 900 }
+    expand:
+      enabled: false
+      tiers: ["1", "2", "3"]
+      max_per_session: 0
+      pause_seconds: { min: 1.5, max: 3.5 }
+    pictures:
+      enabled: false
+      max_per_session: 0
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
+    challenge:
+      url_contains: ["/onboarding", "/signup", "daily.dev/join"]
+      text_contains:
+        # Signed out, daily.dev/ shows its landing page at the same address.
+        # This phrase is on that page (a plain request, 2026-12-10) and not on
+        # the signed-in one (dailydev-20261210T162514): one page each side.
+        - "everything a developer needs"
+        - "verify you are human"
+        - "sorry, you have been blocked"
+        - "too many requests"
+        - "your account has been suspended"
+
+  devto:
+    # The home feed ("Relevant"), ranked from followed tags and people.
+    # robots.txt (2026-12-10) allows /, but DISALLOWS /search/feed_content?*,
+    # the address the page's own script loads the feed's posts from. The
+    # browser requests it, not this code, but it is a disallowed path read all
+    # the same, and is recorded here rather than left unsaid. Signed out, the
+    # page reads "we're a place where coders share, stay up-to-date and grow
+    # their careers" (fetched 2026-12-10): the candidate signed-out phrase.
+    enabled: true
+    capture_only: true
+    account_label: ""
+    seed_list: ""
+    maker_list: ""
+    feed_url: https://dev.to/
+    feeds:
+      home: {}
+    login_url: https://dev.to/enter
+    robots_url: https://dev.to/robots.txt
+    sessions_per_day: 2
+    min_gap_minutes: 240
+    quiet_hours: { start: 0, end: 7 }
+    posts_per_session: 40
+    max_scrolls: 10
+    pause_seconds: { min: 4, max: 9 }
+    scroll_pixels: { min: 500, max: 900 }
+    expand:
+      enabled: false
+      tiers: ["1", "2", "3"]
+      max_per_session: 0
+      pause_seconds: { min: 1.5, max: 3.5 }
+    pictures:
+      enabled: false
+      max_per_session: 0
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
+    challenge:
+      url_contains: ["dev.to/enter"]
+      text_contains:
+        - "verify you are human"
+        - "sorry, you have been blocked"
+        - "too many requests"
+        - "your account has been suspended"
+
+  lesswrong:
+    # The front page, whose "Recommended" list is picked per signed-in reader.
+    # robots.txt (2026-12-10) allows / and asks Crawl-Delay: 3; the pauses below
+    # are 4-9 s. It refuses /allPosts, which is never opened. Signing in is a
+    # dialog on the page, so its address cannot show a lost sign-in.
+    enabled: true
+    capture_only: true
+    account_label: ""
+    seed_list: ""
+    maker_list: ""
+    feed_url: https://www.lesswrong.com/
+    feeds:
+      home: {}
+    login_url: https://www.lesswrong.com/
+    robots_url: https://www.lesswrong.com/robots.txt
+    sessions_per_day: 2
+    min_gap_minutes: 240
+    quiet_hours: { start: 0, end: 7 }
+    posts_per_session: 40
+    max_scrolls: 10
+    pause_seconds: { min: 4, max: 9 }
+    scroll_pixels: { min: 500, max: 900 }
+    expand:
+      enabled: false
+      tiers: ["1", "2", "3"]
+      max_per_session: 0
+      pause_seconds: { min: 1.5, max: 3.5 }
+    pictures:
+      enabled: false
+      max_per_session: 0
+      max_bytes: 8000000
+      timeout_seconds: 30
+      min_confidence: 60
+    challenge:
+      url_contains: ["/emailToken", "/resetPassword"]
+      text_contains:
+        - "verify you are human"
+        - "sorry, you have been blocked"
+        - "too many requests"
+        - "your account has been banned"
