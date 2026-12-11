@@ -663,6 +663,68 @@ left 268 videos, none undated, the oldest uploaded 2026-10-19. The list as
 it was before the deletion is in
 `var/backfill_runs/20261211-older-than-60-before-delete.txt`.
 
+## Phase 4: after selection, on captions only (started 2026-12-11)
+
+anooj, 2026-12-11: OpenAI whisper-1 is the transcription engine, as in the
+team's code. Access comes from the team and is not here yet, so Phase 4 starts
+**without audio transcription** and adds it later.
+
+**What the team's code does after selection** (`src/transcribe_api.py`,
+`src/jobs/transcription_cron.py`; neither is ported):
+
+- Captions are fetched first (`src/agents/srt_fetcher.py`). That is enough
+  for a quick article (`source='srt'`).
+- Audio is then transcribed for every SELECTED video of 10 min to 3.5 h whose
+  `merged_text` is empty, captions or not. Captions replace the audio only
+  when the download fails (`SRT_FALLBACK_STARTED`).
+- The audio path: RapidAPI `/dl`, then a yt-dlp download with cookies, then
+  pyannote 3.1 diarization (CPU by default), then whisper-1 in 30 s pieces,
+  then enrichment, the article (`source='transcription'`), topics,
+  sponsorship and speakers.
+- There is no local-Whisper option and no provider switch.
+
+**Ported now** (copied unchanged unless marked):
+
+- `srt_fetcher`, `jobs/srt_backfill_cron` and `services/srt_storage`.
+- `ai_pis/module_9_3_external`, for its RapidAPI `/get_transcript` call.
+- `srt_article_generation_agent` and `article_generation_agent`.
+- `category_classifier` and `system_topic_classifier`.
+- The team's OpenRouter client and 5 prompt files.
+
+The article and the two classifiers call a model through `httpx`. With
+`LLM_BY_HAND=true` every such call is a by-hand request, as in Phase 3.
+Nothing in the port serves an article: the team's `user_articles` routes are
+not ported, so an article here is a stored draft.
+
+**Held, and how:**
+
+- **Caption tiers 2 and 3** (youtube-transcript-api against YouTube directly;
+  tier 3 with a signed-in account's cookies) run only when
+  `SRT_DIRECT_YOUTUBE` is true (LANE RULE in `srt_fetcher.py`). It defaults
+  to false, and the local `.env` sets false. A held tier is recorded as
+  `held`, and the reason then comes from the RapidAPI tier.
+  `tests/unit/test_srt_fetcher_lane.py`.
+- **Schedules:** the local `.env` sets `ENABLE_SRT_BACKFILL_HOURLY_CRON`,
+  `ENABLE_TRANSCRIPTION_CRON`, `ENABLE_ARTICLE_GENERATION_CRON` and
+  `ENABLE_SRT_BACKUP_DAILY_CRON` to false. These steps run by hand
+  (`port/run_job.py srt_backfill`).
+- **Caption files** go to `downloads/<id>.srt`, which is gitignored
+  (`youtube_lane/.gitignore`). They are YouTube's text and never go into
+  this repo. S3 is not configured, so `srt_storage` finds nothing there.
+- **The yt-dlp subtitle path** (`video_selection_agent.download_subtitle_for_video`)
+  stays unreachable: its only route runs through `ai_pis/module_9_5`, which is
+  not ported (`port/outbound_allowlist.txt`).
+
+**First run, 2026-12-11, captions only**
+(`SRT_BACKFILL_BATCH_SIZE=24 SRT_BACKFILL_GENERATE_ARTICLE=false SRT_BACKFILL_RUN_CLASSIFIERS=false`):
+
+- 24 of the 28 SELECTED videos qualified; the other 4 are under 10 minutes.
+- **All 24 got captions from RapidAPI**, with 0 failures, in 88 s (24 calls).
+- `video_texts.subtitle` was filled for all 24, averaging 22,285 characters.
+  The shortest, a 10-minute video, has 10,315.
+- The captions are YouTube's auto-generated text: punctuated, with filler
+  words, and overlapping timings. Two files were read against their titles.
+
 ## Run it locally
 
 ```bash

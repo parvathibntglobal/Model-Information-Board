@@ -1,0 +1,11 @@
+### 5. categories
+Classify each topic into 1-3 categories. Existing categories: [{category_names}]
+
+Rules (STRICT, apply to every topic):
+- Each topic MUST include at least ONE category from the existing list above. This is non-negotiable — pick the closest match even if the fit is only loose.
+- You MAY additionally suggest ONE new category (1-2 words max) per topic ONLY if that topic genuinely needs a new label AND you have already included at least one existing category. A new category can never be the only entry.
+- The new name MUST NOT overlap or be a synonym of any existing category above.
+- Do NOT use "General", "Other", or "Miscellaneous".
+- NEVER return an empty "categories" array for any topic. Always return at least one existing category per topic.
+
+Return as a JSON array field "categories" in each topic object, e.g. "categories": ["AI Research", "Finance"]
