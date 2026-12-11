@@ -830,6 +830,33 @@ the two articles lost were re-asked with the same request ids and saved,
 and article ids skip 54-83 because a restarted server skips cached
 sequence values.
 
+### Reading approved articles (anooj, 2026-12-11)
+
+The team's readers' routes are ported unchanged: `src/api/routes/user_articles.py`
+and `src/api/models/user_articles.py`, mounted in `src/internal_api.py`. Each
+query keeps the team's `va.status = 'completed'` filter, so only an approved
+article is served; `tests/unit/test_user_articles_serving.py` fails if a later
+copy drops it.
+
+| route | sign-in |
+| --- | --- |
+| `GET /api/v1/user-app/feeds/articles` (filters, `sort_by`, paging) | optional |
+| `GET /api/v1/user-app/feeds/articles/{id}` (full article) | required |
+| `GET /api/v1/user-app/feeds/articles/{id}/related` (three rails) | optional |
+
+Checked in-process against the local database on 2026-12-11 (23 completed, 1
+failed, 0 pending): the list returned 23, without the rejected article; the
+date, relevance, popularity and channel-score sorts and the system-topic
+filter answered; the detail returned the article for a signed-in user, 401 for
+a guest and 404 for the rejected one; related gave 3 from the same channel and
+6 with similar topics.
+
+**What is missing:** the team's readers' app is not in their repository, so
+these routes answer with JSON and nothing here renders a page. `topics` in the
+detail and the "same speakers" rail are empty, because topics and speakers come
+from the audio path. Locally `.env` has `API_AUTH_DISABLED=true`, and in that
+mode `sort_by=relevance` fails (private defect #44); with sign-in on it works.
+
 ## Run it locally
 
 ```bash

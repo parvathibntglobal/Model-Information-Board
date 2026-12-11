@@ -79,7 +79,7 @@ from src.api.routes.llm_usage import router as llm_usage_router
 # NOT PORTED YET: from src.api.routes.user_system_topics import router as user_system_topics_router
 # NOT PORTED YET: from src.api.routes.admin_system_topics import router as admin_system_topics_router
 # NOT PORTED YET: from src.api.routes.admin_categories import router as admin_categories_router
-# NOT PORTED YET: from src.api.routes.user_articles import router as user_articles_router
+from src.api.routes.user_articles import router as user_articles_router
 # NOT PORTED YET: from src.api.routes.article_chat import router as article_chat_router
 # NOT PORTED YET: from src.api.routes.article_engagement import router as article_engagement_router
 # NOT PORTED YET: from src.api.routes.notifications import router as notifications_router
@@ -1335,7 +1335,7 @@ app.include_router(admin_articles_router)
 # NOT PORTED YET: app.include_router(admin_observability_router)
 # NOT PORTED YET: app.include_router(article_engagement_router)
 # NOT PORTED YET: app.include_router(notifications_router)
-# NOT PORTED YET: app.include_router(user_articles_router)
+app.include_router(user_articles_router)
 # NOT PORTED YET: app.include_router(article_chat_router)
 # NOT PORTED YET: app.include_router(conversation_updates_router)
 # NOT PORTED YET: app.include_router(auto_play_router)
