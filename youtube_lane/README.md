@@ -483,6 +483,54 @@ LLM_BY_HAND_WAIT_SECONDS=1800 .venv/Scripts/python.exe port/run_job.py <job>
 no request leaving the machine (7 of 7 pass, 2026-12-11). It deletes its
 files and rows.
 
+### First selection run (2026-12-11)
+
+`port/selection_run.py` (ours) calls the job's own function,
+`run_multi_signal_selection`, with its `video_ids` argument on 12 unscored
+videos from each `feed_type`, ordered by md5 of the id. The job itself takes
+the newest videos first, so a small run would cover one or two collectors.
+The sample is written to `var/selection_runs/`.
+
+```bash
+LLM_BY_HAND_WAIT_SECONDS=1800 .venv/Scripts/python.exe port/selection_run.py 12
+```
+
+The first attempt was stopped before it saved anything: one of the three
+replies carried reasons that said "Skipped" on videos the prompt's
+any-signal rule selects. The RapidAPI view refresh had already run (60 of 60
+ok), so the rerun used `MULTI_SIGNAL_REFRESH_GROWTH=false`. Result, 60 videos
+answered by Claude Code in 3 calls (3 `llm_usage_log` rows, cost NULL):
+
+| feed_type | scored | selected | selected with AI relevance below 7 | skipped |
+| --- | --- | --- | --- | --- |
+| HISTORY_COLLECTION | 12 | 12 | 4 | 0 |
+| HOME | 12 | 9 | 5 | 3 |
+| KEYWORD | 12 | 12 | 0 | 0 |
+| NEW_TO_YOU | 12 | 11 | 3 | 1 |
+| SUBSCRIPTION | 12 | 6 | 0 | 6 |
+| all | 60 | 50 | 12 | 10 |
+
+Population: these 60 of the 342 stored videos (all collected 2026-12-11), one
+run. What it shows, before anyone reads the choices:
+
+- **The prompt's "SELECT if ANY single signal >= 7" counts every signal.**
+  12 of the 50 selections have AI relevance below 7: 5 on sentiment alone
+  (the prompt scores "thoughtful, educational, analytical" content 7-10, so
+  a 2010 lecture on power was selected), and 7 on popularity, user interest
+  or freshness (a business leader's clip, a trade deal, a personal-branding
+  course). The answers follow the prompt as written; whether that is the
+  team's intent is a question for them (team decision 4, the prompt retune).
+- **Most subscription rows reach the model with little to judge.** 136 of
+  the 186 stored subscription videos have their length in the title
+  ("... 10 minutes, 9 seconds") and 134 have no duration or upload date.
+  The collector's title comes from the card link's text. So the model scores
+  them on a title alone, and 6 of the 12 were skipped.
+- **The language field is not the video's language.** 47 of the 342 videos
+  say `ar` and 7 say `bn`; all 9 of them in this sample have English
+  titles. The value comes from the data provider. The prompt prefers
+  English, so it would count against them if it decided anything; here it
+  did not.
+
 ## Run it locally
 
 ```bash
