@@ -810,9 +810,13 @@ It never prints the password. Then it runs the team's
 `bootstrap_super_admin_account`. Every decision is appended to
 `var/article_review/decisions.jsonl` with the status it replaced.
 
-**State on 2026-12-11:** 2 articles, both `pending`, neither read by a
-person yet. No more articles are written until these two have been
-through it.
+**State on 2026-12-11:** articles 1 and 2 were approved by anooj (2 rows in
+`decisions.jsonl`). Then 10 more were written by hand in one run
+(`SRT_ARTICLE_BATCH_SIZE=10`, 30 by-hand calls: per video the article, the
+system-topic classifier and the category classifier). All 10 are `pending`.
+50 quoted passages were checked against the captions the writer was given,
+and all 50 were found. One video (49 min) passed the 30,000-character cut
+(private defect #43), so its article covers about the first 69% of it.
 
 ## Run it locally
 
