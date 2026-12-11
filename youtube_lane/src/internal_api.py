@@ -76,7 +76,7 @@ from src.api.routes.llm_usage import router as llm_usage_router
 # NOT PORTED YET: from src.api.routes.user_tasks import router as user_tasks_router
 # NOT PORTED YET: from src.api.routes.user_feeds import router as user_feeds_router
 # NOT PORTED YET: from src.api.routes.user_suggestions import router as user_suggestions_router
-# NOT PORTED YET: from src.api.routes.user_system_topics import router as user_system_topics_router
+from src.api.routes.user_system_topics import router as user_system_topics_router
 # NOT PORTED YET: from src.api.routes.admin_system_topics import router as admin_system_topics_router
 # NOT PORTED YET: from src.api.routes.admin_categories import router as admin_categories_router
 from src.api.routes.user_articles import router as user_articles_router
@@ -1325,7 +1325,7 @@ app.include_router(llm_usage_router)
 # NOT PORTED YET: app.include_router(user_feeds_router)
 # NOT PORTED YET: app.include_router(user_suggestions_router)
 # NOT PORTED YET: app.include_router(news_publisher_router)
-# NOT PORTED YET: app.include_router(user_system_topics_router)
+app.include_router(user_system_topics_router)
 # NOT PORTED YET: app.include_router(admin_system_topics_router)
 # NOT PORTED YET: app.include_router(admin_categories_router)
 # NOT PORTED YET: app.include_router(admin_monitors_router)

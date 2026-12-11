@@ -851,11 +851,50 @@ filter answered; the detail returned the article for a signed-in user, 401 for
 a guest and 404 for the rejected one; related gave 3 from the same channel and
 6 with similar topics.
 
-**What is missing:** the team's readers' app is not in their repository, so
-these routes answer with JSON and nothing here renders a page. `topics` in the
-detail and the "same speakers" rail are empty, because topics and speakers come
-from the audio path. Locally `.env` has `API_AUTH_DISABLED=true`, and in that
-mode `sort_by=relevance` fails (private defect #44); with sign-in on it works.
+Also ported: `src/api/routes/user_system_topics.py` and
+`src/api/models/system_topics.py` (unchanged; the eight topics the Reader's
+topic chips read), and one PORT FIX in `list_articles`: the category filter
+also matches `video_texts.categories_csv`, because the topics table holds no
+YouTube rows yet and the team's JOIN-only filter returned nothing for every
+category (private defect #45). Checked 2026-12-11: software 15, ai-research 9,
+startups 4, marketing 2, finance 0, software+startups 18, every card matching,
+the same as the `categories_csv` counts over the 23.
+
+**The team's readers' app is not in their repository**, so the page is ours:
+**Admin -> YouTube lane -> Reader** in the board's web app (`web/src/ytlane/`).
+It lists the approved articles with search, category and topic chips and five
+orders, and opens an article with its video (loaded on click, from
+youtube-nocookie), key takeaways, body and the three related rails. It reads
+these routes through the dev server's `/yt-lane` proxy and writes nothing.
+
+- Category chips come from the categories the approved articles carry,
+  counted, because the team's reader takes its list from `GET /user-app/feeds`,
+  in `user_app.py`, which is not ported (it imports their AI query modules).
+  A chip whose filter comes back empty says so as an error, not as "none".
+- "Trending" is the team's `relevance` sort as a guest gets it: views, reader
+  engagement and recency, weighted by channel trust. `popularity` is left out:
+  it orders exactly as `view_count` does.
+- `topics` in the detail and the "same speakers" rail are empty, because
+  topics and speakers come from the audio path; the rail says so.
+
+To run it:
+
+```bash
+# the lane API, READ ONLY (no scheduler), with sign-in on (defect #44)
+API_AUTH_DISABLED=false youtube_lane/.venv/Scripts/python.exe youtube_lane/port/serve_read_only.py 8010
+# the board's web app, with the lane's address (dev only; no default address)
+cd web && YT_LANE_URL=http://127.0.0.1:8010 npm run dev     # or YT_LANE_URL in the repo's .env
+# then /admin -> YouTube lane
+```
+
+⚠ **Plain `uvicorn src.internal_api:app` also starts the team's scheduler.**
+On 2026-12-11 a start made only to read articles registered 14 jobs (a
+five-minute pool watchdog meant to send ntfy alerts, an hourly monitoring job,
+weekly discovery through RapidAPI, ...), and the watchdog fired within a
+minute; its module is not ported, so it failed on import and sent nothing.
+`port/serve_read_only.py` removes the scheduler's startup hook and refuses to
+serve if it is not found; `tests/unit/test_reader_support.py` checks the hook
+is still where the launcher expects it.
 
 ## Run it locally
 
@@ -865,7 +904,8 @@ mode `sort_by=relevance` fails (private defect #44); with sign-in on it works.
 .venv/Scripts/python.exe -m pip install -r requirements-phase1.txt
 # .env (gitignored): POSTGRES_URL / DATABASE_URL = postgresql://postgres@localhost:5433/yt_lane_dev
 DATABASE_URL=postgresql://postgres@localhost:5433/yt_lane_dev .venv/Scripts/python.exe scripts/init_db.py
-API_AUTH_DISABLED=true .venv/Scripts/python.exe -m uvicorn src.internal_api:app --port 8010
+# the API without the team's scheduler (plain uvicorn runs their jobs: see "Reading approved articles")
+API_AUTH_DISABLED=false .venv/Scripts/python.exe port/serve_read_only.py 8010
 .venv/Scripts/python.exe port/phase1_check.py      # run records and cost logging, offline
 # tests: the team's tests/conftest.py, unchanged; integration tests need POSTGRES_URL
 # and delete their own 'test-' rows afterwards

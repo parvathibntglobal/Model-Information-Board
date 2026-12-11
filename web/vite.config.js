@@ -87,6 +87,12 @@ export default defineConfig(({ mode }) => {
   // keys as robots.txt and the sitemap. (Item 1 first read a separate
   // VITE_SITE_URL: two names for one address is how they drift apart.)
   const { site: canonicalSite, open: siteOpen } = siteOf(siteUrl, publicSite)
+  // THE YOUTUBE LANE'S API (youtube_lane/, its own FastAPI and database), read
+  // by Admin -> YouTube lane -> Reader. Dev only, and NO DEFAULT ADDRESS: with
+  // YT_LANE_URL unset there is no /yt-lane proxy, and the panel says so instead
+  // of reading the app's own index.html as an answer (rule 12). The address is
+  // not put in the bundle; only whether the proxy exists is.
+  const ytLaneUrl = env.YT_LANE_URL || process.env.YT_LANE_URL || ''
 
   return {
     plugins: [react(), seoFiles(siteUrl, publicSite, env.SEO_PATHS_FILE || process.env.SEO_PATHS_FILE),
@@ -100,6 +106,7 @@ export default defineConfig(({ mode }) => {
     define: {
       'import.meta.env.VITE_API_TOKEN': JSON.stringify(token),
       'import.meta.env.VITE_SITE_URL': JSON.stringify(siteOpen ? canonicalSite : ''),
+      'import.meta.env.VITE_YT_LANE_PROXY': JSON.stringify(ytLaneUrl ? '1' : ''),
     },
 
     server: {
@@ -109,6 +116,13 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           rewrite: (p) => p.replace(/^\/api/, ''),
         },
+        ...(ytLaneUrl ? {
+          '/yt-lane': {
+            target: ytLaneUrl,
+            changeOrigin: true,
+            rewrite: (p) => p.replace(/^\/yt-lane/, ''),
+          },
+        } : {}),
       },
     },
     build: process.env.SINGLE_FILE

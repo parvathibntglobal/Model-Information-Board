@@ -30,6 +30,7 @@ import KitePulsePanel from '../kitepulse/admin/KitePulsePanel'
 import OutreachPanel from '../kitepulse/admin/OutreachPanel'
 import ThreadRadarPanel from '../kitepulse/admin/ThreadRadarPanel'
 import { KITE_PULSE_OPEN } from '../kitepulse/shared/status'
+import ReaderPanel from '../ytlane/ReaderPanel'
 import { IconAlert, IconArrow, IconClock, IconFilter, IconGrid, IconHeart, IconSearch } from '../components/Icons'
 import { useHead } from '../seo/head'
 import { PRIVATE } from '../seo/pages'
@@ -214,7 +215,7 @@ function CollectEvidence() {
 // ONE ICON PER GROUP, the same ones the section headers use.
 const GROUP_ICONS = {
   Health: IconHeart, Evidence: IconFilter, 'Board & content': IconGrid, Operations: IconClock,
-  SEO: IconSearch, Outreach: IconArrow,
+  SEO: IconSearch, Outreach: IconArrow, Articles: IconGrid,
 }
 
 const SECTIONS = [
@@ -471,6 +472,19 @@ const KITE_SECTIONS = [
   },
 ]
 
+// THE YOUTUBE LANE (youtube_lane/, its own API and database): articles written
+// from long-form YouTube videos. Read from the lane's API through the dev
+// server's /yt-lane proxy (web/vite.config.js); nothing here writes.
+const YT_SECTIONS = [
+  {
+    id: 'yt-reader',
+    group: 'Articles',
+    title: 'Reader',
+    blurb: 'Approved articles as readers see them',
+    render: () => <ReaderPanel />,
+  },
+]
+
 /**
  * PROJECTS (2026-10-23): the admin runs separate products, and opening it shows
  * them. Each has its own sections; `?p=` names the project in the URL, `?s=`
@@ -496,6 +510,12 @@ const PROJECTS = [
     // LOCKED while its team works inside it (kitepulse/shared/status.js): the card
     // shows and cannot be opened, and no URL reaches its sections.
     locked: !KITE_PULSE_OPEN,
+  },
+  {
+    id: 'youtube-lane',
+    name: 'YouTube lane',
+    blurb: 'Articles written from long-form YouTube videos, as readers see them',
+    sections: YT_SECTIONS,
   },
 ]
 

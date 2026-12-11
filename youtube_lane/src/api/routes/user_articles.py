@@ -82,18 +82,28 @@ def list_articles(
             if category:
                 slugs = [c.strip() for c in category.split(",") if c.strip()]
                 if slugs:
-                    extra_joins.append(
-                        "JOIN topics t_cat_slug ON t_cat_slug.source_id = va.yt_video_id "
-                        "AND t_cat_slug.source = 'youtube'"
-                    )
-                    extra_joins.append(
-                        "JOIN topic_categories tc_slug ON tc_slug.topic_id = t_cat_slug.topic_id"
-                    )
-                    extra_joins.append(
-                        "JOIN feed_categories fc_slug ON fc_slug.id = tc_slug.category_id"
-                    )
+                    # PORT FIX (youtube_lane, 2026-12-11; private defect #45): the
+                    # team's filter matched categories only through topics ->
+                    # topic_categories, while every card shows the categories in
+                    # video_texts.categories_csv (the category classifier's output).
+                    # With no `topics` rows (caption-only articles), every category
+                    # returned nothing while cards said "Software". An article now
+                    # matches through either path; the team's path is kept as is.
                     placeholders = ",".join(["%s"] * len(slugs))
-                    where_clauses.append(f"fc_slug.slug IN ({placeholders})")
+                    where_clauses.append(
+                        "("
+                        " EXISTS (SELECT 1 FROM topics t_cat_slug"
+                        "   JOIN topic_categories tc_slug ON tc_slug.topic_id = t_cat_slug.topic_id"
+                        "   JOIN feed_categories fc_slug ON fc_slug.id = tc_slug.category_id"
+                        "   WHERE t_cat_slug.source_id = va.yt_video_id AND t_cat_slug.source = 'youtube'"
+                        f"    AND fc_slug.slug IN ({placeholders}))"
+                        " OR EXISTS (SELECT 1 FROM feed_categories fc_csv"
+                        f"   WHERE fc_csv.slug IN ({placeholders})"
+                        "    AND fc_csv.name = ANY(string_to_array("
+                        "      regexp_replace(COALESCE(vt.categories_csv, ''), '\\s*,\\s*', ',', 'g'), ',')))"
+                        ")"
+                    )
+                    params.extend(slugs)
                     params.extend(slugs)
 
             # Speaker filter (text-based)
