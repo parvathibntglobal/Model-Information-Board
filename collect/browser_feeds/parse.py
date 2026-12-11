@@ -82,7 +82,11 @@ turned into a count (rule 3). A count whose label is absent is None (the page
 may hide a zero, unchecked). An ad (3 of 16) has no `data-feed-item`, carries
 "Advertise here" and a "Promoted by" line broken up with zero-width spaces;
 it is kept as promoted under "ad-" plus a hash of its words. The "Happening
-Now" box is an `article` too, and neither: it is skipped.
+Now" box is an `article` too, and neither: it is skipped. Its topics are kept
+since 2026-12-11 (parse/12): `tags` as printed, `tags_more` the "+N" the card
+shows for those that did not fit; 30 of 34 organic cards that day were a
+title alone, so the tags were most of the rest. A "Must-read" chip (3 of 34)
+goes in `platform_labels`.
 
 SUBSTACK (written 2026-12-11 from the one signed-in page kept by
 substack-20261211T083937: 7 `[role=article]` items, each checked against the
@@ -131,7 +135,8 @@ from dataclasses import asdict, dataclass
 from bs4 import BeautifulSoup, Tag
 
 # 10: Substack and GitHub. 11: X's translated posts and quoted posts' words.
-PARSER_VERSION = "browser_feeds.parse/11"
+# 12: daily.dev's tags and its "Must-read" label.
+PARSER_VERSION = "browser_feeds.parse/12"
 
 #: X's action bar names its counts: "13 replies, 40 reposts, 315 likes, 203
 #: bookmarks, 41501 views". A count of 0 is left out of the label (checked on all
@@ -179,6 +184,10 @@ _DD_ID = re.compile(r"^post-(.+)-upvote-btn$")
 _DD_ZERO_WIDTH = re.compile("[\u200b\u200c\u200d\u2060\ufeff]")
 _DD_PERSON = re.compile(r"^https://daily\.dev/([A-Za-z0-9_-]+)$")
 _DD_SOURCE = re.compile(r"^https://daily\.dev/(sources|squads)/([A-Za-z0-9_.-]+)$")
+# A tag is a div whose own text is "#word" (2026-12-11: 1 to 4 on each of 34
+# cards); a card with more than fit shows "+N" for the rest.
+_DD_TAG = re.compile(r"^#[^\s#]+$")
+_DD_MORE_TAGS = re.compile(r"^\+\d+$")
 
 #: X's "Show more" on a long post: a <button>, no link, so clicking it expands
 #: the post in place (read on all 12 cut posts of the first session). In the
@@ -226,6 +235,10 @@ class Post:
     # None where the page did not give it and `text` '' where it showed no
     # words. None where `quoted` is not True.
     quoted_post: dict | None = None
+    # daily.dev: the topic tags the card shows, as printed ("#local-ai"), and
+    # how many more it says it hides ("+2"). None where not read.
+    tags: list[str] | None = None
+    tags_more: int | None = None
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -575,6 +588,14 @@ def _dailydev_post(art: Tag) -> Post | None:
     kind = {"Watch video": "video", "Read post": "article"}.get(action, "post")
     when = art.select_one("time[datetime]")
     shown = {w: _dd_count(art, pid, w) for w in ("upvote", "comment", "impressions")}
+    strings = [s.strip() for s in art.find_all(string=True)]
+    tags = [
+        s.strip()
+        for s in art.find_all(string=True)
+        if _DD_TAG.match(s.strip()) and s.parent is not None and s.parent.name == "div"
+    ]
+    more = sum(int(s[1:]) for s in strings if _DD_MORE_TAGS.match(s))
+    labels = [t for c in art.select('span[class*="chip"]') if (t := c.get_text(" ", strip=True))]
     return Post(
         platform="dailydev",
         post_id=pid,
@@ -603,6 +624,9 @@ def _dailydev_post(art: Tag) -> Post | None:
             "comments": _dd_int(shown["comment"]),
             "impressions_shown": shown["impressions"],
         },
+        platform_labels=list(dict.fromkeys(labels)),
+        tags=tags,
+        tags_more=more,
     )
 
 

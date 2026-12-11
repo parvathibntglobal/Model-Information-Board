@@ -36,7 +36,8 @@ import httpx
 from collect.browser_feeds.config import Config, Jev
 
 #: 2: a quoting post is shown with the quoted post's author and words.
-METHOD = "browser_feeds.jev/2"
+#: 3: a daily.dev post is shown with its tags.
+METHOD = "browser_feeds.jev/3"
 #: Cut-offs the scores report at: 0.5 fixed before the first trial; 0.2 chosen IN
 #: SAMPLE on the trial of 2026-12-10 10:13 (77 judged feed posts), so it is tested
 #: only on sessions after that trial.
@@ -121,6 +122,9 @@ def state_of(post: dict[str, Any]) -> dict[str, Any]:
         # The post it quotes, so a quote with a short comment is judged with
         # what it comments on (jev/2, 2026-12-11).
         s["quoted_post"] = {"author": q.get("author"), "text": q["text"]}
+    if post.get("tags"):
+        # daily.dev's topic tags: most of its cards are a title alone (jev/3).
+        s["tags"] = post["tags"]
     return s
 
 

@@ -983,6 +983,24 @@ def test_github_reads_pull_requests_and_nested_trending_cards():
     assert review.account_of("github", p2.as_dict()) == "@org1"
 
 
+def test_dailydev_keeps_tags_their_hidden_count_and_the_must_read_label():
+    # 2026-12-11's cards: tags are divs printing "#word", "+N" stands for those
+    # that did not fit, and "Must-read" is a chip.
+    card = _dd_card("TaG123abc").replace(
+        "<div>#llm</div>",
+        '<span class="breaking-news-chip-fill"><span></span>Must-read</span>'
+        "<div>#local-ai</div><div>#opencode</div><div>+2</div>",
+    )
+    (p,) = parse_dailydev(card)
+    assert p.tags == ["#local-ai", "#opencode"] and p.tags_more == 2
+    assert p.platform_labels == ["Must-read"]
+    assert jev.state_of(p.as_dict())["tags"] == ["#local-ai", "#opencode"]
+    (plain,) = parse_dailydev(_dd_card("NoMore123"))
+    assert plain.tags == ["#llm"] and plain.tags_more == 0 and plain.platform_labels == []
+    # Read on no other platform: absent, never "none".
+    assert parse_x(_x2("solo", "3"))[0].tags is None
+
+
 def test_dailydev_reads_cards_ads_and_skips_the_happening_now_box():
     zw = "\u200b"
     ad = (
