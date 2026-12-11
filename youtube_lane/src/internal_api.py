@@ -18,6 +18,9 @@ import random
 from yaml import safe_load
 
 import src.llm_call_monitor  # noqa: F401  — auto-intercept all LLM API calls
+# PORT NOTE (youtube_lane, phase 2): ours. With YT_DATA_SOURCE=official it answers
+# the team's RapidAPI requests from the YouTube Data API; otherwise it does nothing.
+import src.services.official_api_bridge  # noqa: F401
 
 # Import all route modules
 from src.api.routes.auth import router as auth_router
@@ -36,7 +39,7 @@ from src.api.routes.jobs import router as jobs_router
 from src.api.routes.agent_io_logs import router as agent_io_logs_router
 # NOT PORTED YET: from src.api.routes.podcasts import router as podcasts_router
 # NOT PORTED YET: from src.api.routes.keywords import router as keywords_router
-# NOT PORTED YET: from src.api.routes.relevance_keywords import router as relevance_keywords_router, candidate_router as candidate_keywords_router
+from src.api.routes.relevance_keywords import router as relevance_keywords_router, candidate_router as candidate_keywords_router
 # NOT PORTED YET: from src.api.routes.relevance_test import router as relevance_test_router
 # NOT PORTED YET: from src.api.routes.prompts import router as prompts_router
 # NOT PORTED YET: from src.api.routes.keyword_analytics import router as keyword_analytics_router
@@ -1266,8 +1269,8 @@ app.include_router(jobs_router)
 # NOT PORTED YET: app.include_router(users_router)  # Added users router
 # NOT PORTED YET: app.include_router(config_router)
 # NOT PORTED YET: app.include_router(keywords_router)
-# NOT PORTED YET: app.include_router(relevance_keywords_router)
-# NOT PORTED YET: app.include_router(candidate_keywords_router)
+app.include_router(relevance_keywords_router)
+app.include_router(candidate_keywords_router)
 # NOT PORTED YET: app.include_router(relevance_test_router)
 # NOT PORTED YET: app.include_router(prompts_router)
 app.include_router(agent_io_logs_router)

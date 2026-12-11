@@ -40,6 +40,48 @@ The five edited files are:
 - **`db/yt_video_collection_data`**: seeds the same rows with no credential
   values and no user row.
 
+## Phase 2: finding videos and channels (part 1, the API-driven jobs)
+
+These files are copied from the team unchanged:
+
+- `src/services/rapidapi_search_client.py`, which contains the `keywords` job
+- `src/services/rapidapi_channel_client.py`
+- `src/services/channel_id_resolver.py`
+- `src/storage.py`
+- `src/telemetry.py`, which writes the `ingestion_runs` rows
+- the three channel jobs: keyword discovery, related-channel discovery and the
+  weekly trust review
+- the keyword admin routes, `/api/v1/admin/relevance-keywords` and
+  `/candidate-keywords`
+
+**The data source is the only part that is ours:
+`src/services/official_api_bridge.py`.** With `YT_DATA_SOURCE=official` it
+answers the team's RapidAPI requests from the YouTube Data API v3, shaped like
+YT-API's responses. It patches `httpx` the same way their
+`llm_call_monitor.py` does, so their files stay unchanged. It works as follows:
+
+- `/search` (videos and channels) and `/channel/about` are bridged. Any other
+  path gets a 501.
+- A field the official API has no source for is left out, not invented.
+- Their `@handle` lookup fetches youtube.com pages with a browser User-Agent.
+  The bridge answers it from `channels.list(forHandle=)` instead, and refuses
+  any other direct page fetch.
+- Each official call writes one `rapidapi_call_log` row
+  (`pipeline='youtube_official'`) with its quota units.
+
+To switch back to RapidAPI, remove `YT_DATA_SOURCE` and set `RAPID_API_KEY`.
+
+Not yet in this phase:
+
+- Home, subscriptions and chip rotation need a signed-in YouTube browser
+  profile.
+- Keyword mining is a model call.
+- The admin channel, chip and analytics routes.
+
+`port/run_job.py <job>` runs a job through the scheduler's own dispatcher. The
+team's `/jobs/run-now` uses a different dispatcher that knows only 11 of the
+28 jobs (`port/compare_dispatchers.py`).
+
 ## Run it locally
 
 ```bash
