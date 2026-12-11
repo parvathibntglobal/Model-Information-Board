@@ -1651,7 +1651,10 @@ CREATE TABLE IF NOT EXISTS spend_ledger (
   -- 'site_picture' is the home page's illustrations, made once by hand on
   -- 2026-12-14 and recorded from their manifest, outside the cap the same way
   -- (20261216T1000_spend_ledger_site_picture_stage.sql, PROPOSED with #767).
-  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', 'report_picture', 'browser_feed', 'iai_kind', 'site_picture'))
+  -- 'iai_discovery' is account discovery's quality judge, outside the cap the
+  -- same way (20261216T1100_iai_account_discovery.sql, PROPOSED: added at the
+  -- end of whatever list the database holds).
+  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', 'report_picture', 'browser_feed', 'iai_kind', 'site_picture', 'iai_discovery'))
 );
 
 -- The two questions asked of this table: "what has today cost" (the shared cap)
@@ -3366,3 +3369,233 @@ CREATE UNIQUE INDEX IF NOT EXISTS lane_trust_decision_open_uq
 
 CREATE INDEX IF NOT EXISTS lane_trust_decision_target_idx
     ON lane_trust_decision (platform, target, decided_at DESC);
+
+-- ACCOUNT DISCOVERY (PROPOSED, 20261216T1100_iai_account_discovery.sql): keyword
+-- searches find accounts for AI Watch; no keyword post is stored.
+-- One row per discovery run: what it spent and what it found, the Admin log's index.
+CREATE TABLE IF NOT EXISTS iai_discovery_run (
+  id               text PRIMARY KEY,
+  started_at       timestamptz NOT NULL DEFAULT now(),
+  finished_at      timestamptz,
+  -- running | finished | failed (a --dry-run writes no row)
+  status           text NOT NULL,
+  pipeline_version text NOT NULL,
+  -- Requests per arm (x, x_explore, bluesky, x_lookup, bluesky_lookup).
+  requests         jsonb NOT NULL DEFAULT '{}'::jsonb,
+  -- Each query's yield and status, as the keyword agent's run record has them.
+  queries          jsonb NOT NULL DEFAULT '[]'::jsonb,
+  -- Counts by stage (posts returned, kept, candidates, looked up, labels...).
+  counts           jsonb NOT NULL DEFAULT '{}'::jsonb,
+  -- Notes, the X quota, the log file's name, an error when it failed.
+  detail           jsonb NOT NULL DEFAULT '{}'::jsonb,
+  CONSTRAINT iai_discovery_run_status_ck CHECK (status IN
+    ('running', 'finished', 'failed'))
+);
+
+-- One row per account a search found. INPUTS only: the score is computed where the
+-- Admin list is sorted and stored nowhere (rule 3). Labels never hide a row (rule 8).
+CREATE TABLE IF NOT EXISTS iai_candidate (
+  platform           text NOT NULL,
+  -- The provider's permanent id: X rest_id, Bluesky DID. Never the handle.
+  account_id         text NOT NULL,
+  handle             text,
+  -- The discovery domains whose searches found it.
+  domains            text[] NOT NULL DEFAULT '{}',
+  -- seen | looked_up | approved | rejected | retired
+  status             text NOT NULL DEFAULT 'seen',
+  -- Stage B and stage C labels (selling, one_product, low_relevance, emerging...).
+  labels             text[] NOT NULL DEFAULT '{}',
+  -- Stage C's counts per domain and per account (discovery.account_inputs).
+  inputs             jsonb,
+  -- When the account was made, from the provider's answer; NULL when not given (rule 6).
+  account_created_at timestamptz,
+  first_seen_run     text NOT NULL,
+  first_seen_at      timestamptz NOT NULL DEFAULT now(),
+  last_seen_run      text NOT NULL,
+  last_seen_at       timestamptz NOT NULL DEFAULT now(),
+  looked_up_at       timestamptz,
+  lookup_run         text,
+  -- ok | failed (a request was made); NULL = not looked up yet. A lookup that made no
+  -- request (the cap, a failing provider) leaves the row as it was.
+  lookup_status      text,
+  -- Up to lookup.max_sample_links links to its own posts, for the person deciding.
+  sample_links       text[] NOT NULL DEFAULT '{}',
+  -- When this machine last copied it to the shared database (`--publish`); NULL =
+  -- never. Added by 20261216T1130, so it is the table's last column.
+  published_at       timestamptz,
+  -- The candidate's current evidence points (stage 2), added by 20261216T1150.
+  points             real,
+  PRIMARY KEY (platform, account_id),
+  CONSTRAINT iai_candidate_platform_ck CHECK (platform IN ('x', 'bluesky', 'reddit', 'devto')),
+  CONSTRAINT iai_candidate_status_ck CHECK (status IN
+    ('seen', 'looked_up', 'approved', 'rejected', 'retired')),
+  CONSTRAINT iai_candidate_lookup_ck CHECK (lookup_status IS NULL OR lookup_status IN
+    ('ok', 'failed'))
+);
+CREATE INDEX IF NOT EXISTS iai_candidate_status_idx ON iai_candidate (status);
+
+-- What one run's searches returned for one account in one domain: the repeat test
+-- counts weeks across these rows. Kept for retention.sighting_weeks.
+CREATE TABLE IF NOT EXISTS iai_candidate_week (
+  run_id      text NOT NULL REFERENCES iai_discovery_run(id) ON DELETE CASCADE,
+  platform    text NOT NULL,
+  account_id  text NOT NULL,
+  domain      text NOT NULL,
+  -- The Monday of the run's week.
+  week        date NOT NULL,
+  returned    integer NOT NULL,
+  kept        integer NOT NULL,
+  priority    integer NOT NULL,
+  -- Kept posts in the author's own voice (20261216T1120; last, as ALTER adds it).
+  first_hand  integer NOT NULL DEFAULT 0,
+  -- Real-work and strong posts that week (20261216T1150, stage 2's evidence).
+  real_work   integer NOT NULL DEFAULT 0,
+  strong      integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (run_id, platform, account_id, domain),
+  FOREIGN KEY (platform, account_id) REFERENCES iai_candidate(platform, account_id)
+    ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS iai_candidate_week_acct_idx
+  ON iai_candidate_week (platform, account_id, week);
+
+-- An approved source AI Watch reads, beside the contract's own watch list.
+CREATE TABLE IF NOT EXISTS iai_source (
+  platform           text NOT NULL,
+  account_id         text NOT NULL,
+  handle             text NOT NULL,
+  domains            text[] NOT NULL DEFAULT '{}',
+  -- active | retired
+  status             text NOT NULL DEFAULT 'active',
+  approved_by        text NOT NULL,
+  approved_at        timestamptz NOT NULL DEFAULT now(),
+  -- The candidate's inputs and labels when it was approved, for the audit.
+  counts_at_approval jsonb,
+  PRIMARY KEY (platform, account_id),
+  CONSTRAINT iai_source_platform_ck CHECK (platform IN ('x', 'bluesky', 'reddit', 'devto')),
+  CONSTRAINT iai_source_status_ck CHECK (status IN ('active', 'retired'))
+);
+
+-- Every decision a person made, never updated or deleted: the audit trail.
+CREATE TABLE IF NOT EXISTS iai_source_event (
+  id          bigserial PRIMARY KEY,
+  platform    text NOT NULL,
+  account_id  text NOT NULL,
+  -- approve | reject | retire | reconsider
+  action      text NOT NULL,
+  by_whom     text NOT NULL,
+  at          timestamptz NOT NULL DEFAULT now(),
+  reason      text,
+  CONSTRAINT iai_source_event_action_ck CHECK (action IN
+    ('approve', 'reject', 'retire', 'reconsider'))
+);
+CREATE INDEX IF NOT EXISTS iai_source_event_acct_idx ON iai_source_event (platform, account_id);
+
+-- Accounts set aside, never candidates (20261216T1110_iai_discovery_set_aside.sql).
+CREATE TABLE IF NOT EXISTS iai_set_aside (
+  platform      text NOT NULL,
+  account_id    text NOT NULL,
+  handle        text,
+  -- The discovery domains whose searches found it.
+  domains       text[] NOT NULL DEFAULT '{}',
+  -- search (decided from what the searches returned) | lookup (from its own posts)
+  stage         text NOT NULL,
+  -- The set_aside labels that applied, e.g. {selling} or {automation, copying}.
+  reasons       text[] NOT NULL,
+  -- The counts the reasons were read from (search: returned, selling, kept per domain;
+  -- lookup: the account's stage C inputs).
+  counts        jsonb NOT NULL DEFAULT '{}'::jsonb,
+  run_id        text NOT NULL,
+  set_aside_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (platform, account_id),
+  CONSTRAINT iai_set_aside_platform_ck CHECK (platform IN ('x', 'bluesky', 'reddit', 'devto')),
+  CONSTRAINT iai_set_aside_stage_ck CHECK (stage IN ('search', 'profile', 'lookup', 'qualify', 'jev', 'judge')),
+  CONSTRAINT iai_set_aside_reasons_ck CHECK (cardinality(reasons) > 0)
+);
+CREATE INDEX IF NOT EXISTS iai_set_aside_at_idx ON iai_set_aside (set_aside_at);
+
+-- A WATCHED author: found by searches, its evidence points under the lookup threshold;
+-- a row a week (20261216T1120; evidence columns 20261216T1150).
+CREATE TABLE IF NOT EXISTS iai_sighting (
+  platform    text NOT NULL,
+  account_id  text NOT NULL,
+  week        date NOT NULL,
+  handle      text,
+  domains     text[] NOT NULL DEFAULT '{}',
+  kept        integer NOT NULL,
+  run_id      text NOT NULL,
+  real_work   integer NOT NULL DEFAULT 0,
+  strong      integer NOT NULL DEFAULT 0,
+  points      real NOT NULL DEFAULT 0,
+  -- The posts the week's points were counted from: each counts once a week.
+  post_ids    text[] NOT NULL DEFAULT '{}',
+  PRIMARY KEY (platform, account_id, week),
+  CONSTRAINT iai_sighting_platform_ck CHECK (platform IN ('x', 'bluesky', 'reddit', 'devto'))
+);
+CREATE INDEX IF NOT EXISTS iai_sighting_week_idx ON iai_sighting (week);
+
+-- An account or community a confirmed account points to, or a member of a Bluesky
+-- starter pack or list (20261216T1140). The lookup queue and "Mentioned by others".
+CREATE TABLE IF NOT EXISTS iai_referral (
+  platform        text NOT NULL,
+  account_id      text NOT NULL,
+  handle          text,
+  via             text NOT NULL,
+  ref             text NOT NULL,
+  by_platform     text NOT NULL,
+  by_account_id   text NOT NULL,
+  domains         text[] NOT NULL DEFAULT '{}',
+  run_id          text NOT NULL,
+  seen_at         timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (platform, account_id, via, ref),
+  CONSTRAINT iai_referral_via_ck CHECK (via IN
+    ('mention', 'reply', 'subreddit_link', 'starter_pack', 'list'))
+);
+CREATE INDEX IF NOT EXISTS iai_referral_acct_idx ON iai_referral (platform, account_id);
+
+-- The quality judge's latest answer per account (20261216T1150, stage 5).
+CREATE TABLE IF NOT EXISTS iai_discovery_rating (
+  platform     text NOT NULL,
+  account_id   text NOT NULL,
+  run_id       text NOT NULL,
+  state        text NOT NULL,
+  rating       integer,
+  category     text,
+  category_2   text,
+  quotes       jsonb NOT NULL DEFAULT '[]'::jsonb,
+  reason       text,
+  model        text,
+  usd          numeric,
+  detail       text,
+  rated_at     timestamptz NOT NULL DEFAULT now(),
+  -- No foreign key (2026-12-11): a rating outlives a set-aside account's candidate row.
+  PRIMARY KEY (platform, account_id),
+  CONSTRAINT iai_discovery_rating_state_ck CHECK (state IN
+    ('answered', 'refused', 'invalid', 'failed')),
+  CONSTRAINT iai_discovery_rating_rating_ck CHECK (rating IS NULL OR rating BETWEEN 1 AND 5),
+  CONSTRAINT iai_discovery_rating_answered_ck CHECK ((state = 'answered') = (rating IS NOT NULL))
+);
+
+-- Jev's answer to "what kind of post is this?" for a looked-up account's kept post.
+-- NO TEXT IS STORED (D1): the post id, the answer, and code's type beside it.
+-- A label for the person deciding; nothing filters on it (rule 8).
+CREATE TABLE IF NOT EXISTS iai_discovery_kind (
+  platform    text NOT NULL,
+  account_id  text NOT NULL,
+  post_id     text NOT NULL,
+  run_id      text NOT NULL,
+  -- answered | refusal | invalid | failed | over_cap | over_budget | stopped
+  state       text NOT NULL,
+  kind        text,
+  confidence  real,
+  model       text,
+  detail      text,
+  code_type   text,
+  read_at     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (platform, account_id, post_id),
+  -- Removed with its candidate (retention), never left behind.
+  FOREIGN KEY (platform, account_id) REFERENCES iai_candidate(platform, account_id)
+    ON DELETE CASCADE,
+  CONSTRAINT iai_discovery_kind_state_ck CHECK (state IN
+    ('answered', 'refusal', 'invalid', 'failed', 'over_cap', 'over_budget', 'stopped')),
+  CONSTRAINT iai_discovery_kind_kind_ck CHECK ((state = 'answered') = (kind IS NOT NULL))
+);

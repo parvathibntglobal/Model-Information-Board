@@ -87,6 +87,8 @@ const LINKS = [
 const SIGNED_IN_TEAM = [
   { to: '/admin', label: 'Admin', nofollow: true },
   { to: '/seo-keywords', label: 'SEO keywords', nofollow: true },
+  // Account discovery's approval list (PROPOSED, Parvathi 2026-12-11).
+  { to: '/discovered-accounts', label: 'Discovered accounts', nofollow: true },
 ]
 const SIGNED_IN_GROUPS = [
   { head: 'Data', items: [

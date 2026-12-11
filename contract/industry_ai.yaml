@@ -76,11 +76,16 @@ version: 1
 # iai-21 (2026-12-15, Parvathi; anooj's answers on #760): "no AI term" is a flag, not
 #        a drop, for watched subreddits and Instagram; Kimi, Kling, VRAM and "agent
 #        mode" are AI terms; "Show HN" no longer marks a maker's launch.
-pipeline_version: iai-21
+# iai-22: the author's-voice flag (voice_first_hand) reads more first-hand forms:
+#        "I'm building", "we've been testing", "I asked ChatGPT", "in my classroom"
+#        (account discovery, built 2026-12-11 as iai-18 on its branch, renumbered when
+#        the branch was brought onto main 2026-12-16). A flag, never a drop.
+pipeline_version: iai-22
 # WHAT EACH RULES VERSION CHANGED, one line each (#668, agreed by anooj 2026-11-25),
 # read by the AI in industries Info view so "Rules version iai-4" means something
 # on the page. Add a line whenever `pipeline_version` is bumped.
 versions:
+  iai-22: "account discovery (built 2026-12-11, renumbered from iai-18 on 2026-12-16): the author's-voice flag reads more first-hand forms - \"I'm building\", \"we've been testing\", \"I asked ChatGPT\", \"in my classroom\"; a flag, never a drop"
   iai-21: "2026-12-15: a post from a watched subreddit or Instagram account that names no AI term is kept and flagged no_ai_term instead of dropped (in run #40 about 50 of the 67 such Reddit drops were about AI; Hacker News, X and Bluesky keep the drop); Kimi, Kling, VRAM and \"agent mode\" count as AI terms; a post opening \"Show HN\" is no longer flagged a maker's launch for that alone; a Reddit flair is stored with its HTML entities read"
   iai-20: "2026-12-15: AI Watch is the only post pipeline, so a post a watch list found is labelled by AI Watch's rules even when an old keyword search also found it (the watch window, filing by its own terms, no show-bar flag) and is listed on AI Watch; until now such a post kept the keyword agent's labels, and 376 of them that named no industry reached AI Watch under those labels. A post dropped as spam, promo, hiring or a sign-up ad now records the pattern that dropped it"
   iai-19: "2026-12-14: a post only the watch lists found carries no show-bar flag (below_score_bar): the bar was fitted to sift keyword search results, and posts now come only from sources a person chose; its signals are still stored. Posts a keyword query found keep the bar"
@@ -1329,6 +1334,14 @@ flag_patterns:
     - '\b(I|we) (used|use|tried|tested|built|shipped|deployed|switched|replaced|automated|rolled out|have been using|started using)\b'
     - '\b(my|our) (team|company|clients?|students|patients|agency|firm|startup|workflow)\b'
     - '\bas an? (\w+ ){0,2}(designer|developer|engineer|teacher|nurse|doctor|lawyer|accountant|marketer|writer|researcher|founder|student|recruiter|analyst|physician|therapist|consultant|product manager)\b[,:]? (I|we|my)\b'
+    # WIDENED 2026-12-11 (Parvathi, account discovery: 2 of 49 looked-up accounts had one
+    # first-hand kept post). Present and perfect forms ("I'm building", "we've been
+    # testing"), asking or having a named assistant do a task, and "in my classroom".
+    # Checked on 6 first-hand and 6 not first-hand sample sentences (questions, third
+    # parties, plans): all 6 and none of the 6 matched. A flag, never a drop.
+    - '\b(I|we)(.?ve| have|.?m| am|.?re| are)( been| just| now)? (using|used|tried|testing|tested|building|built|asked|prompting|prompted|running|automating|automated)\b'
+    - '\bI (asked|had|got|made|wrote|generated|prompted|told) (ChatGPT|Claude|Gemini|Copilot|GPT|Perplexity|Cursor|an? AI|AI)\b'
+    - '\bin my (class|classes|classroom|practice|clinic|lab|course|shop|studio|day job|work|job|research|teaching)\b'
     unless:
     # A job advert's "join our team" is not someone speaking from their own work.
     - '\bjoin (our|my) team\b'

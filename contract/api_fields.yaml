@@ -658,10 +658,17 @@ fields:
     - /admin/prompts
     state: consumed
   qualified:
-    reviewed: false
+    reviewed: true
     routes:
     - /ask/recommend
-    state: no_consumer
+    - /admin/account-discovery
+    state: consumed
+    why: >-
+      Two fields share the name and the audit matches by name (2026-12-11, account
+      discovery). /admin/account-discovery's run counts carry `qualified` (accounts that
+      qualified in a run), read by web/src/components/AccountDiscoveryPanel.jsx. The
+      /ask/recommend field of the same name still has NO reader, as before; the name
+      match hides that, so it is said here.
   questions:
     reviewed: false
     routes:

@@ -158,6 +158,8 @@ ROUTES: dict[str, str] = {
     "/seo-keywords": excluded("an admin tool, not content"),
     "/price-changes": "static",
     "/ai-watch": "static",
+    "/discovered-accounts": excluded("a review tool: discovered accounts verified one by "
+                                     "one, not content (PROPOSED, 2026-12-11)"),
     "/news": "static",
     "/news/:id": "news_item",
     "/updates": excluded("Manage: the review tool for updates; approved ones are on "

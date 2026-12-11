@@ -2220,6 +2220,321 @@ columns:
       state: read
       why: every retrieval rate must be quoted with its truncation share beside it; the column already
         holds result-ceiling on 126 of 1,019 runs
+  iai_candidate:
+    points:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). The account's evidence points (search stage 2). Written by scripts/run_account_discovery.py write_sightings; read by its lookup_queue (the lookup order) and write_set_aside (search evidence kept with a set-aside row).
+    account_created_at:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view.
+    account_id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view, scripts/run_account_discovery.py (lookup queue, known accounts) and judge/industry_ai/discovery_view.py decide.
+    domains:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view.
+    first_seen_at:
+      reviewed: true
+      state: defaulted
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Set by its DEFAULT now(); read by accounts_view.
+    first_seen_run:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Read by write_sightings (its upsert keeps the earlier value).
+    handle:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view, scripts/run_account_discovery.py lookup_queue (the lookup searches by handle) and decide (the AI Watch source).
+    inputs:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view.
+    labels:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view.
+    last_seen_at:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view.
+    last_seen_run:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Read by retention (an expired published account's set-aside row); write_sightings (its upsert keeps the earlier value).
+    looked_up_at:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view.
+    lookup_run:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Read by write_lookups.
+    lookup_status:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view.
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view, scripts/run_account_discovery.py (lookup queue, known accounts) and judge/industry_ai/discovery_view.py decide.
+    published_at:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Written and read by scripts/run_account_discovery.py publish; read by judge/industry_ai/discovery_view.py accounts_view (the page says when an account was copied to the shared database).
+    sample_links:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view.
+    status:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view.
+  iai_candidate_week:
+    real_work:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Real-work posts that week. Written by scripts/run_account_discovery.py write_sightings; read by write_set_aside (search evidence kept with a set-aside row).
+    strong:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Strong posts that week (own voice, no promotion, figures or a how-to). Written by scripts/run_account_discovery.py write_sightings; read by write_set_aside.
+    account_id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by scripts/run_account_discovery.py lookup_queue (weeks seen, kept: the lookup order) and judge/industry_ai/discovery_view.py admin_view.
+    domain:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Written by scripts/run_account_discovery.py. Intended reader: weeks seen per domain in Admin; the list shows the account's total today.
+    first_hand:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Kept posts in the author's own voice. Read by scripts/run_account_discovery.py lookup_queue (real-work posts order the queue).
+    kept:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by scripts/run_account_discovery.py lookup_queue (weeks seen, kept: the lookup order) and judge/industry_ai/discovery_view.py admin_view.
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by scripts/run_account_discovery.py lookup_queue (weeks seen, kept: the lookup order) and judge/industry_ai/discovery_view.py admin_view.
+    priority:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Read by scripts/run_account_discovery.py lookup_queue (real-work posts order the queue).
+    returned:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Written by scripts/run_account_discovery.py. Intended reader: the share of an account's returned posts kept, per domain; not built.
+    run_id:
+      reviewed: true
+      state: read_not_by_query
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Read by publish through WEEK_COLS, a column list joined into the query (the audit reads literal SQL only), and copied with the week rows.
+    week:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by scripts/run_account_discovery.py lookup_queue (weeks seen, kept: the lookup order) and judge/industry_ai/discovery_view.py admin_view.
+  iai_discovery_kind:
+    account_id:
+      reviewed: true
+      state: reserved
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Jev's answers from discovery runs before the rework, kept as a record; discovery_kind.py was removed when the DeepSeek quality judge replaced Jev, so nothing writes or reads it.
+    code_type:
+      reviewed: true
+      state: reserved
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Jev's answers from discovery runs before the rework, kept as a record; discovery_kind.py was removed when the DeepSeek quality judge replaced Jev, so nothing writes or reads it.
+    confidence:
+      reviewed: true
+      state: reserved
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Jev's answers from discovery runs before the rework, kept as a record; discovery_kind.py was removed when the DeepSeek quality judge replaced Jev, so nothing writes or reads it.
+    detail:
+      reviewed: true
+      state: reserved
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Jev's answers from discovery runs before the rework, kept as a record; discovery_kind.py was removed when the DeepSeek quality judge replaced Jev, so nothing writes or reads it.
+    kind:
+      reviewed: true
+      state: reserved
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Jev's answers from discovery runs before the rework, kept as a record; discovery_kind.py was removed when the DeepSeek quality judge replaced Jev, so nothing writes or reads it.
+    model:
+      reviewed: true
+      state: reserved
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Jev's answers from discovery runs before the rework, kept as a record; discovery_kind.py was removed when the DeepSeek quality judge replaced Jev, so nothing writes or reads it.
+    platform:
+      reviewed: true
+      state: reserved
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Jev's answers from discovery runs before the rework, kept as a record; discovery_kind.py was removed when the DeepSeek quality judge replaced Jev, so nothing writes or reads it.
+    post_id:
+      reviewed: true
+      state: reserved
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Jev's answers from discovery runs before the rework, kept as a record; discovery_kind.py was removed when the DeepSeek quality judge replaced Jev, so nothing writes or reads it.
+    read_at:
+      reviewed: true
+      state: reserved
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Jev's answers from discovery runs before the rework, kept as a record; discovery_kind.py was removed when the DeepSeek quality judge replaced Jev, so nothing writes or reads it.
+    run_id:
+      reviewed: true
+      state: reserved
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Jev's answers from discovery runs before the rework, kept as a record; discovery_kind.py was removed when the DeepSeek quality judge replaced Jev, so nothing writes or reads it.
+    state:
+      reviewed: true
+      state: reserved
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Jev's answers from discovery runs before the rework, kept as a record; discovery_kind.py was removed when the DeepSeek quality judge replaced Jev, so nothing writes or reads it.
+  iai_discovery_rating:
+    account_id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Read by publish (a rating left with no account); retention (a rating left with no account).
+    category:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Written by judge/industry_ai/discovery_judge.py _write; copied by publish. Intended reader: the hand check of the judge against hand labels (rework fix 18, scripts/discovery_handcheck.py); the page reads the verdict from iai_candidate.inputs.
+    category_2:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Written by judge/industry_ai/discovery_judge.py _write; copied by publish. Intended reader: the hand check of the judge against hand labels (rework fix 18, scripts/discovery_handcheck.py); the page reads the verdict from iai_candidate.inputs.
+    detail:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Written by judge/industry_ai/discovery_judge.py _write; copied by publish. Intended reader: the hand check of the judge against hand labels (rework fix 18, scripts/discovery_handcheck.py); the page reads the verdict from iai_candidate.inputs.
+    model:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Written by judge/industry_ai/discovery_judge.py _write; copied by publish. Intended reader: the hand check of the judge against hand labels (rework fix 18, scripts/discovery_handcheck.py); the page reads the verdict from iai_candidate.inputs.
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Read by publish (a rating left with no account); retention (a rating left with no account).
+    quotes:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Written by judge/industry_ai/discovery_judge.py _write; copied by publish. Intended reader: the hand check of the judge against hand labels (rework fix 18, scripts/discovery_handcheck.py); the page reads the verdict from iai_candidate.inputs.
+    rated_at:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Written by judge/industry_ai/discovery_judge.py _write; copied by publish. Intended reader: the hand check of the judge against hand labels (rework fix 18, scripts/discovery_handcheck.py); the page reads the verdict from iai_candidate.inputs.
+    rating:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Written by judge/industry_ai/discovery_judge.py _write; copied by publish. Intended reader: the hand check of the judge against hand labels (rework fix 18, scripts/discovery_handcheck.py); the page reads the verdict from iai_candidate.inputs.
+    reason:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Written by judge/industry_ai/discovery_judge.py _write; copied by publish. Intended reader: the hand check of the judge against hand labels (rework fix 18, scripts/discovery_handcheck.py); the page reads the verdict from iai_candidate.inputs.
+    run_id:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Written by judge/industry_ai/discovery_judge.py _write; copied by publish. Intended reader: the hand check of the judge against hand labels (rework fix 18, scripts/discovery_handcheck.py); the page reads the verdict from iai_candidate.inputs.
+    state:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Written by judge/industry_ai/discovery_judge.py _write; copied by publish. Intended reader: the hand check of the judge against hand labels (rework fix 18, scripts/discovery_handcheck.py); the page reads the verdict from iai_candidate.inputs.
+    usd:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). Written by judge/industry_ai/discovery_judge.py _write; copied by publish. Intended reader: the hand check of the judge against hand labels (rework fix 18, scripts/discovery_handcheck.py); the page reads the verdict from iai_candidate.inputs.
+  iai_discovery_run:
+    counts:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view.
+    detail:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view.
+    finished_at:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view.
+    id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view (the runs list; the Log button asks /admin/account-discovery/log by it).
+    pipeline_version:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Written by scripts/run_account_discovery.py. Intended reader: a relabel that recomputes stage C when the contract changes; not built.
+    queries:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Read by retired_queries; runs_view (each query's yield).
+    requests:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view.
+    started_at:
+      reviewed: true
+      state: defaulted
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Set by its DEFAULT now(); read by runs_view; runs_view (each query's yield).
+    status:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view.
   iai_dropped:
     arm:
       reviewed: true
@@ -2641,6 +2956,240 @@ columns:
       state: read
       why: >-
         running, ok or error; read by judge/industry_ai/view.py (the last run).
+  iai_set_aside:
+    account_id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Read by scripts/run_account_discovery.py known_accounts (accounts to skip) and write_lookups (a qualifying account leaves the list).
+    counts:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Read by publish; publish (rows this machine published).
+    domains:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Read by requeue_floor_failures; retention (an expired published account's set-aside row).
+    handle:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Read by requeue_floor_failures; retention (an expired published account's set-aside row).
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Read by scripts/run_account_discovery.py known_accounts (accounts to skip).
+    reasons:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Read by judge/industry_ai/discovery_view.py runs_view (Admin: counts by reason).
+    run_id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Read by retention (an expired published account's set-aside row).
+    set_aside_at:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Read by scripts/run_account_discovery.py known_accounts (within retention; a not-qualified account's recheck) and retention.
+    stage:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Read by scripts/run_account_discovery.py known_accounts (junk or not qualified) and judge/industry_ai/discovery_view.py runs_view.
+  iai_referral:
+    account_id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Read by scripts/run_account_discovery.py promote_referred (which referred accounts join the queue), lookup_queue (referrals in the queue order) and judge/industry_ai/discovery_view.py accounts_view (Mentioned by others).
+    by_account_id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Read as distinct referrers by scripts/run_account_discovery.py promote_referred and lookup_queue, and judge/industry_ai/discovery_view.py accounts_view.
+    by_platform:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Read with by_account_id as distinct referrers (the same readers).
+    domains:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Read by scripts/run_account_discovery.py promote_referred (which referred accounts join the queue): the domains a referred account is queued for.
+    handle:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Read by scripts/run_account_discovery.py promote_referred (which referred accounts join the queue): the handle a referred account is looked up by.
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Read by scripts/run_account_discovery.py promote_referred (which referred accounts join the queue) and every reader of account_id.
+    ref:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Written by scripts/run_account_discovery.py write_referrals (part of the key: the post, pack or list). Intended reader: a referral's source shown beside Mentioned by others; not built.
+    run_id:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Written by scripts/run_account_discovery.py write_referrals. Intended reader: a run's referrals in Admin; not built.
+    seen_at:
+      reviewed: true
+      state: defaulted
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Set by its DEFAULT now(); not read yet. Intended reader: the snowball's age limit, not built.
+    via:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Read by scripts/run_account_discovery.py promote_referred (which referred accounts join the queue): a pack or list member needs one referrer, a mention or reply min_referrers.
+  iai_sighting:
+    post_ids:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, 20261216T1200). The posts a watched author's weekly points were counted from. Written by scripts/run_account_discovery.py write_sighted; read by week_post_ids, so each post counts once a week.
+    points:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, rework). The week's evidence points. Written by scripts/run_account_discovery.py write_sighted; read by carried_points (earlier weeks carry over).
+    real_work:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Read by write_sighted (its upsert keeps the week's earlier value).
+    strong:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Read by write_sighted (its upsert keeps the week's earlier value).
+    account_id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Read by scripts/run_account_discovery.py weeks_sighted (weeks before an author is queued) and judge/industry_ai/discovery_view.py runs_view (authors only sighted).
+    domains:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Read by write_sighted (its upsert keeps the week's earlier value).
+    handle:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Read by write_sighted (its upsert keeps the week's earlier value).
+    kept:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Read by write_sighted (its upsert keeps the week's earlier value).
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Read by scripts/run_account_discovery.py weeks_sighted and judge/industry_ai/discovery_view.py runs_view.
+    run_id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Read by write_sighted (its upsert keeps the week's earlier value).
+    week:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). Read by scripts/run_account_discovery.py weeks_sighted (distinct weeks) and retention.
+  iai_source:
+    account_id:
+      reviewed: true
+      state: unwired
+      known_gap: >-
+        No writer since 2026-12-11 (Parvathi: account discovery is not connected to AI Watch; whether verified accounts' posts are collected is decided later). The writer is that decision.
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Read by known_accounts, so an account AI Watch reads is not found again.
+    approved_at:
+      reviewed: true
+      state: reserved
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). No writer since 2026-12-11 (Parvathi: account discovery is not connected to AI Watch; whether to collect verified accounts' posts is decided later). Kept for that decision; nothing reads it.
+    approved_by:
+      reviewed: true
+      state: reserved
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). No writer since 2026-12-11 (Parvathi: account discovery is not connected to AI Watch; whether to collect verified accounts' posts is decided later). Kept for that decision; nothing reads it.
+    counts_at_approval:
+      reviewed: true
+      state: reserved
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). No writer since 2026-12-11 (Parvathi: account discovery is not connected to AI Watch; whether to collect verified accounts' posts is decided later). Kept for that decision; nothing reads it.
+    domains:
+      reviewed: true
+      state: reserved
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). No writer since 2026-12-11 (Parvathi: account discovery is not connected to AI Watch; whether to collect verified accounts' posts is decided later). Kept for that decision; nothing reads it.
+    handle:
+      reviewed: true
+      state: reserved
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). No writer since 2026-12-11 (Parvathi: account discovery is not connected to AI Watch; whether to collect verified accounts' posts is decided later). Kept for that decision; nothing reads it.
+    platform:
+      reviewed: true
+      state: unwired
+      known_gap: >-
+        No writer since 2026-12-11 (Parvathi: account discovery is not connected to AI Watch; whether verified accounts' posts are collected is decided later). The writer is that decision.
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11, recheck before commit). Read by known_accounts, so an account AI Watch reads is not found again.
+    status:
+      reviewed: true
+      state: reserved
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-11). No writer since 2026-12-11 (Parvathi: account discovery is not connected to AI Watch; whether to collect verified accounts' posts is decided later). Kept for that decision; nothing reads it.
+  iai_source_event:
+    account_id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view (the last decision on each account).
+    action:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view (the last decision on each account).
+    at:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view (the last decision on each account).
+    by_whom:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view (the last decision on each account).
+    id:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Generated. Events are read by account and time, never by id.
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view (the last decision on each account).
+    reason:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-10). Read by judge/industry_ai/discovery_view.py admin_view (the last decision on each account).
   iai_x_account:
     handle:
       reviewed: true

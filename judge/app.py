@@ -5676,6 +5676,78 @@ def admin_industry_ai_run_log(run_id: str) -> dict:
     if got is None:
         raise HTTPException(status_code=404, detail="no such AI Watch run")
     return got
+# ACCOUNT DISCOVERY (PROPOSED, feat/iai-account-discovery, Parvathi 2026-12-10):
+# keyword searches find accounts; a person approves each before AI Watch reads it.
+# Signed in (an /admin route). See judge/industry_ai/discovery_view.py.
+
+
+@app.get("/admin/account-discovery")
+def admin_account_discovery() -> dict:
+    """Admin -> Account discovery: the runs (each with its log), the account stats and
+    Jev's spend for this stage. The accounts themselves are on /discovered-accounts."""
+    from judge.industry_ai.discovery_view import runs_view
+
+    with _conn() as conn:
+        return runs_view(conn)
+
+
+@app.get("/admin/discovered-accounts")
+def admin_discovered_accounts() -> dict:
+    """The Discovered accounts page: candidates by group with their counts, labels and
+    trust score (PROPOSED rule-3 exception, CLAUDE.md), the set-aside list and the
+    approved sources. See judge/industry_ai/discovery_view.py accounts_view."""
+    from judge.industry_ai.discovery_view import accounts_view
+
+    with _conn() as conn:
+        return accounts_view(conn)
+
+
+@app.get("/admin/discovered-accounts/info")
+def admin_discovered_accounts_info() -> dict:
+    """The Discovered accounts page's Info view: the pipeline, its checks, the trust
+    score and Jev's question, read from the contract as it stands. No database."""
+    from judge.industry_ai.discovery_view import info
+
+    return info()
+
+
+@app.get("/admin/account-discovery/log")
+def admin_account_discovery_log(run_id: str) -> dict:
+    """One run's transcript, logs/discovery-<run_id>.log, from this machine's file, as
+    the model fetch's log is read. 404 when this machine has no such file."""
+    import re as _re
+
+    from logging_setup import logs_dir
+
+    if not _re.fullmatch(r"disc-\d{8}T\d{6}-[0-9a-f]{6}", run_id):
+        raise HTTPException(status_code=400, detail="not a discovery run id")
+    path = logs_dir() / f"discovery-{run_id}.log"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="no log file for this run on this machine")
+    return {"run_id": run_id, "lines": path.read_text(encoding="utf-8").splitlines()}
+
+
+class DiscoveryDecision(BaseModel):
+    platform: str
+    account_id: str
+    action: str
+    reason: str | None = None
+
+
+@app.post("/admin/account-discovery/decide")
+def admin_account_discovery_decide(req: DiscoveryDecision,
+                                   authorization: str | None = Header(default=None)) -> dict:
+    """Approve, reject, retire or reconsider one account. Every decision is an
+    `iai_source_event` row naming who made it; approve adds the AI Watch source."""
+    from judge.industry_ai.discovery_view import DecisionRefused, decide
+
+    by = _signed_in_email(authorization)
+    try:
+        with _conn() as conn:
+            return decide(conn, platform=req.platform, account_id=req.account_id,
+                          action=req.action, by=by, reason=(req.reason or "").strip() or None)
+    except DecisionRefused as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
 
 
 @app.get("/news/{item_id}")
