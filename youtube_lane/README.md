@@ -585,6 +585,35 @@ own on its architecture. These rules followed the labels.
 `tests/unit/test_lane_rules.py` (12 cases; no database).
 `port/lane_rules_dry_run.py` shows what rules 2 and retention would change.
 
+### Missing upload dates filled (2026-12-11)
+
+    .venv/Scripts/python.exe port/backfill_video_details.py [--limit N]
+
+The 154 undated videos were 134 from the subscriptions feed and 20 from
+keyword search. The feed's cards carry no date, and the search results kept
+none. The backfill uses the team's own mechanism: one RapidAPI `/video/info`
+call per video through `RapidAPIClient`, with their field mapping
+(`uploadDate` or `publishDate` to `published_at`, `lengthSeconds` to
+`duration_sec`, and `description` only where it is empty). It writes only
+empty fields. Counts are left to the growth refresh. A subscription title
+that is the API title plus the length text ("... 6 minutes, 10 seconds",
+team defect #32) is replaced by the API title, and any other difference is
+left alone.
+
+Run 2026-12-11: 154 calls, 154 dated, 0 failed. 134 durations and 134
+descriptions filled. 129 titles cleaned. 6 titles were left as they were:
+5 videos whose creators have renamed them since the feed was read, and 1
+keyword title stored with `&amp;`. One line per video is in
+`var/backfill_runs/` (not in git).
+
+Once dated, all 134 subscription videos were inside 60 days, because the
+24-hour window held. 17 of the 20 keyword videos were older than 60 days;
+the oldest was uploaded 2023-09-05. **Keyword search keeps results of any
+age.** `video_retention` then deleted those 17 (7 of them SELECTED), which
+left 268 videos, none undated, the oldest uploaded 2026-10-19. The list as
+it was before the deletion is in
+`var/backfill_runs/20261211-older-than-60-before-delete.txt`.
+
 ## Run it locally
 
 ```bash
