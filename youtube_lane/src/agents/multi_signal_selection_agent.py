@@ -40,6 +40,7 @@ logger = logging.getLogger("yt.multi_signal_selection")
 # ---------------------------------------------------------------------------
 
 CHUNK_SIZE = int(os.getenv("MULTI_SIGNAL_CHUNK_SIZE", "20"))
+ROUND3_OVERTURN_MIN_AI = 8  # PORT FIX #7: the team's strong_ai bar (src/scoring/importance.py)
 LLM_TIMEOUT = int(os.getenv("MULTI_SIGNAL_LLM_TIMEOUT", "90"))
 
 
@@ -407,6 +408,27 @@ def _persist_batch(batch: List[Dict[str, Any]]) -> int:
 PERSIST_BATCH_SIZE = 20  # commit every N videos to avoid long-held connections
 
 
+def keep_round1_skips(results: List[Dict[str, Any]], video_map: Dict[str, Dict[str, Any]]) -> int:
+    """PORT FIX #7: a video stored as SKIPPED keeps SKIPPED unless Round 3's
+    AI-relevance signal is at least ROUND3_OVERTURN_MIN_AI. Changes results in
+    place; returns how many were kept skipped."""
+    kept = 0
+    for r in results:
+        prior = (video_map.get(r.get("yt_video_id", ""), {}).get("status") or "").upper()
+        ai_sig = float((r.get("signals") or {}).get("ai_relevance") or 0)
+        if prior == "SKIPPED" and r.get("final_status") == "SELECTED" and ai_sig < ROUND3_OVERTURN_MIN_AI:
+            r["final_status"] = "SKIPPED"
+            r["reason"] = (
+                f"Kept skipped: the first selection skipped it, and its AI relevance "
+                f"({ai_sig:g}) is below {ROUND3_OVERTURN_MIN_AI}."
+            )
+            if isinstance(r.get("breakdown"), dict):
+                r["breakdown"]["round1_skip_kept"] = True
+            logger.info("ROUND3.keep_skip video=%s ai_relevance=%s", r.get("yt_video_id"), ai_sig)
+            kept += 1
+    return kept
+
+
 def persist_scores(results: List[Dict[str, Any]]) -> int:
     """
     Write importance scores + breakdown to the videos table.
@@ -733,6 +755,17 @@ def run_multi_signal_selection(
             result["final_status"] = result["status_recommendation"]
             result["rationale"] = result.get("reason", "")
             all_results.append(result)
+
+    # PORT FIX (team defect #7, anooj 2026-12-11: "fix both"): Round 3 may not
+    # overturn a first-round SKIPPED on popularity alone. The subscriptions
+    # collector passes every Round 1 video here, skipped ones included, and the
+    # status written below is Round 3's own (the model's answer, or the code's
+    # "any single signal >= 7" rule, where virality counts), so a popular video
+    # Round 1 judged not about AI could come back SELECTED. A video stored as
+    # SKIPPED stays SKIPPED unless its AI-relevance signal is at least 8, the
+    # team's own "very strong AI signal" bar (src/scoring/importance.py,
+    # strong_ai). The scores are still stored; only the status is kept.
+    keep_round1_skips(all_results, video_map)
 
     # 6. Persist
     if not dry_run:

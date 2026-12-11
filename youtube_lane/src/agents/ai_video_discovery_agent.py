@@ -2,10 +2,25 @@ from __future__ import annotations
 
 import logging
 import math
+import re  # PORT FIX #3
 import statistics
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set
+
+
+def _kw_in(keyword: str, text: str) -> bool:
+    """PORT FIX #3: the team's matching rule from src/scoring/user_interest.py.
+
+    A term of 4 characters or fewer must be a whole word (re \\b on both
+    sides); a longer term may appear inside a word, as before.
+    """
+    if not keyword:
+        return False
+    if len(keyword) <= 4:
+        return re.search(r"\b" + re.escape(keyword) + r"\b", text) is not None
+    return keyword in text
+
 
 AI_KEYWORDS = {
     "ai",
@@ -210,12 +225,17 @@ class AIVideoDiscoveryAgent:
         if not text.strip():
             return 0.0
         keywords = self.keywords or []
+        # PORT FIX (team defect #3, anooj 2026-12-11: "fix both"): the test was
+        # `keyword in text`, a substring test, so "ai" matched inside "said" and
+        # "ml" inside "html". _kw_in uses the team's own rule from
+        # src/scoring/user_interest.py: whole words for a term of 4 characters
+        # or fewer, substring for a longer one.
         alphas = [
-            1.0 if keyword in title_tokens else 0.65 if keyword in description_tokens else 0.0
+            1.0 if _kw_in(keyword, title_tokens) else 0.65 if _kw_in(keyword, description_tokens) else 0.0
             for keyword in keywords
         ]
         ai_matches = [
-            1.0 if keyword in text else 0.0
+            1.0 if _kw_in(keyword, text) else 0.0
             for keyword in AI_KEYWORDS
         ]
         combined = alphas + ai_matches

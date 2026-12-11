@@ -17,6 +17,11 @@ import re
 import random
 from yaml import safe_load
 
+# PORT NOTE (youtube_lane, phase 3): ours. With LLM_BY_HAND=true, OpenRouter
+# chat requests are answered by Claude Code by hand (anooj, 2026-12-11) and no
+# OpenRouter request leaves the machine. Imported BEFORE llm_call_monitor so
+# the team's monitor wraps it and logs each call to llm_usage_log.
+import src.services.llm_by_hand  # noqa: F401
 import src.llm_call_monitor  # noqa: F401  — auto-intercept all LLM API calls
 # PORT NOTE (youtube_lane, phase 2): ours. With YT_DATA_SOURCE=official it answers
 # the team's RapidAPI requests from the YouTube Data API; otherwise it does nothing.

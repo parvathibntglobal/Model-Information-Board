@@ -388,8 +388,9 @@ Home selection agent after each run (model batches of 20); the
 subscriptions collector calls the multi-signal agent inline (Round 3); the
 channel-history collector uses the Home agent's classifier; the
 `multi_signal_scoring` job (daily 22:30) and `POST
-/api/v1/admin/selection/run` start it by hand. Every model call goes to
-OpenRouter (`google/gemini-2.5-flash` by default). With no OpenRouter key,
+/api/v1/admin/selection/run` start it by hand. In the team's system every
+model call goes to OpenRouter (`google/gemini-2.5-flash` by default); here
+Claude Code answers by hand (below). With no OpenRouter key,
 the Home agent falls back to the collector's keyword pre-score and still
 writes SELECTED/SKIPPED.
 
@@ -413,6 +414,74 @@ fetches and `youtube-transcript-api`, and fails on any hit not reviewed in
 reason). `port/manifest.py` runs it on every regeneration. It exists
 because of port fix 5: the 2026-12-09 decision (no disguise) was enforced
 only by the bridge, which went off with the data-source switch.
+
+### Port fixes in this phase (numbering continues from Phase 2)
+
+6. **A short keyword matched inside other words** (team defect #3).
+   `_score_ai_relevance` in `src/agents/ai_video_discovery_agent.py` tested
+   `keyword in text`, so `ai` matched "s**ai**d", "J**ai**n" and "f**ai**l",
+   and `ml` matched "ht**ml**". The fix applies the team's own rule from
+   `src/scoring/user_interest.py`: a keyword of 4 characters or fewer must
+   match as a whole word; longer ones still match as a substring. Over the
+   342 stored videos (all sources, 2026-12-11), 35 move from pre-selected to
+   not and none the other way; the terms lost are `ai` 52 times, `gpt` 20,
+   `ml` 9 and `llm` 4. Reading all 35: most are plainly not about AI, and
+   about 8 are, but had matched only by accident (inside a name or another
+   word). Those 8 are a gap in the keyword list, not in the fix: this local
+   database holds 2 approved relevance keywords, against the team's library.
+7. **Round 3 overturned a Round 1 skip on popularity** (team defect #7). The
+   subscriptions collector passes every Round 1 video to the multi-signal
+   agent, and its final status replaced Round 1's, so a video Round 1
+   skipped as off-topic came back SELECTED when one signal, such as
+   virality, reached 7. `keep_round1_skips` in
+   `src/agents/multi_signal_selection_agent.py` now keeps a Round 1 SKIPPED
+   unless Round 3's AI relevance is at least 8, the team's own "strong AI"
+   bar (`src/scoring/importance.py`). A kept skip says so in its reason and
+   carries `round1_skip_kept` in its score breakdown.
+
+`tests/unit/test_selection_port_fixes.py` covers both (14 cases; no database).
+
+### The model is Claude Code, by hand (anooj, 2026-12-11)
+
+`src/services/llm_by_hand.py` (ours) replaces only the transport, as the
+keyword-mining runbook does: the team's agents build their request and parse
+the answer unchanged. `src/internal_api.py` imports it before the team's
+`llm_call_monitor`, so the monitor still logs every call.
+
+- `LLM_BY_HAND=true` in `.env`: no request to openrouter.ai leaves the
+  machine. Each chat request is written to
+  `var/llm_by_hand/<stamp>-<hash>.request.json` and `.prompt.txt`, and the
+  answer is whatever is written to `<stamp>-<hash>.reply.txt`, in the JSON
+  the prompt asks for.
+- `LLM_BY_HAND_WAIT_SECONDS` (default 0) is how long a call waits for that
+  reply. Set it only on a run someone is watching. With 0 the call is
+  answered 503 at once and the team's own fallback runs (the Home agent's
+  keyword pre-score), so a scheduled job never blocks.
+- Only model `claude-code-by-hand` is answered. Both agents read
+  `OPENROUTER_MODEL` from the `settings` table before the environment, and
+  the monitor records the model the request names, so that row is set to
+  `claude-code-by-hand` in this database (it was `google/gemini-2.5-flash`).
+  A request naming any other model is refused: answering it would log a
+  model that never answered.
+- `OPENROUTER_API_KEY=by-hand` is a placeholder and is refused even with the
+  switch off.
+- No tokens or cost are invented. Each reply carries an id
+  (`byhand-<stamp>-<hash>-<random>`), so the agent's `track_llm_usage` row
+  and the monitor's row merge into one `llm_usage_log` row, as they do for a
+  real OpenRouter reply. With an id, the tracker asks OpenRouter's
+  `/generation` endpoint for the cost; that request is answered 503 locally
+  (three tries, about 4 s), so `cost_usd` stays NULL.
+
+Run a selection with a watched wait:
+
+```bash
+LLM_BY_HAND_WAIT_SECONDS=1800 .venv/Scripts/python.exe port/run_job.py <job>
+# Claude Code reads var/llm_by_hand/*.prompt.txt and writes the matching *.reply.txt
+```
+
+`port/llm_by_hand_check.py` proves it end to end on a throwaway video, with
+no request leaving the machine (7 of 7 pass, 2026-12-11). It deletes its
+files and rows.
 
 ## Run it locally
 
