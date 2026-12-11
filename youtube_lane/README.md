@@ -493,6 +493,8 @@ The sample is written to `var/selection_runs/`.
 
 ```bash
 LLM_BY_HAND_WAIT_SECONDS=1800 .venv/Scripts/python.exe port/selection_run.py 12
+# a run's choices, for a person to read and mark (reader_verdict, reader_note):
+.venv/Scripts/python.exe port/export_choices.py var/selection_runs/<stamp>.json
 ```
 
 The first attempt was stopped before it saved anything: one of the three
