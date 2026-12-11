@@ -18,7 +18,7 @@
   border: 1px solid var(--border); border-radius: var(--r-control);
   font: inherit; font-size: var(--fs-sm);
 }
-.gl-search:focus { outline: none; border-color: var(--line-strong); }
+.gl-search:focus { outline: none; border-color: var(--border-strong); }
 .gl-chips { display: flex; flex-wrap: wrap; gap: var(--s1); }
 .gl-chip {
   padding: 5px 12px; border-radius: var(--r-pill);
@@ -26,7 +26,7 @@
   border: 1px solid var(--border); font: inherit; font-size: var(--fs-xs); cursor: pointer;
   transition: color .15s var(--ease), border-color .15s var(--ease), background .15s var(--ease);
 }
-.gl-chip:hover { color: var(--text); border-color: var(--line-strong); }
+.gl-chip:hover { color: var(--text); border-color: var(--border-strong); }
 .gl-chip.on { color: var(--bg); background: var(--text); border-color: var(--text); }
 
 .gl-az {
@@ -62,7 +62,7 @@
   color: var(--text); text-decoration: none;
   transition: border-color .15s var(--ease), background .15s var(--ease);
 }
-.gl-card:hover { border-color: var(--line-strong); background: var(--surface-2); }
+.gl-card:hover { border-color: var(--border-strong); background: var(--surface-2); }
 .gl-card h3 { margin: 0; font-size: var(--fs-h3); }
 .gl-card p { margin: 0; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.55; }
 .gl-num { font-family: var(--font-mono); font-size: var(--fs-label); color: var(--text-3); }

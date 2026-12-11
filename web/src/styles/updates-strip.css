@@ -44,7 +44,7 @@
 .ustrip-nav{flex:none;display:flex;align-items:center;gap:6px;padding:0 var(--s2)}
 .ustrip-arrow{width:28px;height:28px;border-radius:var(--r-pill);border:1px solid var(--border);background:var(--surface-2);
   color:var(--text-2);font-size:16px;line-height:1;cursor:pointer}
-.ustrip-arrow:hover{color:var(--text);border-color:var(--line-strong)}
+.ustrip-arrow:hover{color:var(--text);border-color:var(--border-strong)}
 .ustrip-arrow:focus-visible{outline:2px solid var(--text-2);outline-offset:2px}
 .ustrip-count{font-family:var(--font-mono);font-size:var(--fs-label);color:var(--text-3);min-width:3ch;text-align:center}
 

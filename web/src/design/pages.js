@@ -1,0 +1,18 @@
+// THE PAGES THAT WEAR THE DESIGN LIBRARY (anooj, 2026-12-11): Compare, a
+// model's profile, News and Blogs. Every other page keeps the board's own
+// look, header and footer. Kept apart from Shell.jsx so the first download
+// can ask the question without fetching the library's CSS.
+//
+// To add a page: add its path here. App.jsx then renders it inside
+// design/Shell.jsx, and the library's styles reach it (web/design-scope.js).
+
+const PREFIXES = ['/compare', '/blogs', '/ai-news']
+
+export function isDesignPage(pathname) {
+  if (PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return true
+  // A news story (routes/NewsStory.jsx). `/news` itself is the team's feed.
+  if (/^\/news\/[^/]+\/?$/.test(pathname)) return true
+  // A model's profile: /ai-models/<provider>/<model>. routes/Catalog.jsx reads
+  // a path with a slash in it as one model, and so does this.
+  return /^\/ai-models\/[^/]+\/./.test(pathname)
+}

@@ -33,7 +33,7 @@
   border:1px solid var(--border);border-radius:var(--r-pill);background:var(--bg);color:var(--text-2);
   font:inherit;font-size:var(--fs-xs);cursor:pointer}
 .ev-how span{color:var(--div-pos);font-weight:700}
-.ev-how:hover{color:var(--text);border-color:var(--line-strong)}
+.ev-how:hover{color:var(--text);border-color:var(--border-strong)}
 .ev-how-list{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-xs);color:var(--text-2);line-height:1.5}
 
 .ev-weeks{display:flex;flex-direction:column;gap:4px}
@@ -60,7 +60,7 @@
 .ev-area-grid{display:grid;grid-template-columns:repeat(4, minmax(0, 1fr));gap:var(--s2)}
 .ev-area{display:flex;flex-direction:column;gap:10px;padding:14px 16px;min-width:0;
   background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);transition:border-color .15s}
-.ev-area:hover{border-color:var(--line-strong)}
+.ev-area:hover{border-color:var(--border-strong)}
 .ev-area.on{border-color:var(--text);box-shadow:0 0 0 1px var(--text)}
 .ev-area.none{opacity:.6}
 .ev-area-btn{display:flex;flex-direction:column;gap:8px;padding:0;border:0;background:none;color:inherit;
@@ -72,7 +72,7 @@
 .ev-topic-mini{display:inline-flex;gap:5px;align-items:baseline;padding:3px 8px;border:1px solid var(--border-soft);
   border-radius:var(--r-pill);background:var(--bg);color:var(--text-2);font:inherit;font-size:var(--fs-xs);cursor:pointer}
 .ev-topic-mini span{color:var(--text-3)}
-.ev-topic-mini:hover{color:var(--text);border-color:var(--line-strong)}
+.ev-topic-mini:hover{color:var(--text);border-color:var(--border-strong)}
 .ev-areas-foot{margin:0;font-size:var(--fs-xs)}
 
 /* topics inside the chosen area */
@@ -83,7 +83,7 @@
   font-size:var(--fs-sm);text-align:left;cursor:pointer}
 .ev-topic .ev-bar{grid-column:1 / -1;margin-top:4px}
 .ev-topic-n{color:var(--text-3);font-size:var(--fs-xs);justify-self:end}
-.ev-topic:hover{border-color:var(--line-strong)}
+.ev-topic:hover{border-color:var(--border-strong)}
 .ev-topic.on{border-color:var(--text);background:var(--surface-2)}
 
 /* the list */
@@ -101,7 +101,7 @@
 .ev-listnote b{color:var(--text)}
 .ev-more{align-self:center}
 .ev-rest{display:flex;flex-direction:column;gap:2px;align-items:flex-start;padding:14px 18px;text-align:left;cursor:pointer;
-  border:1px dashed var(--line-strong);border-radius:var(--r-card);background:none;color:var(--text);font:inherit}
+  border:1px dashed var(--border-strong);border-radius:var(--r-card);background:none;color:var(--text);font:inherit}
 .ev-rest span{font-size:var(--fs-xs);color:var(--text-3)}
 .ev-rest:hover{background:var(--surface)}
 .ev-reststack{display:flex;flex-direction:column;gap:var(--s1)}
@@ -124,7 +124,7 @@
 .ev-item .ev-text{font-size:1.02rem;color:var(--text)}
 .ev-tags{display:flex;flex-wrap:wrap;gap:6px}
 .ev-tag-btn{background:none;font:inherit;font-size:var(--fs-xs);cursor:pointer}
-.ev-tag-btn:hover{color:var(--text);border-color:var(--line-strong)}
+.ev-tag-btn:hover{color:var(--text);border-color:var(--border-strong)}
 
 @media (max-width: 1100px){
   .ev-glance,.ev-area-grid{grid-template-columns:repeat(2, minmax(0, 1fr))}

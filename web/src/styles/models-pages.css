@@ -22,7 +22,7 @@
 .mx-filter{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .mx-filter-label{min-width:96px;font-size:var(--fs-xs);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
 .mx-chip{padding:2px 10px;border:1px solid var(--border);border-radius:var(--r-pill);background:var(--bg);font:inherit;font-size:var(--fs-sm);color:var(--text-2);cursor:pointer}
-.mx-chip:hover{border-color:var(--line-strong);color:var(--text)}
+.mx-chip:hover{border-color:var(--border-strong);color:var(--text)}
 .mx-chip.is-on{background:var(--text);border-color:var(--text);color:var(--bg)}
 .mx-num{display:inline-flex;align-items:center;gap:4px;font-size:var(--fs-sm);color:var(--text-2)}
 .mx-num input{width:76px;padding:2px 6px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--bg);font:inherit;color:var(--text)}
@@ -51,11 +51,11 @@
 /* A bar grows from a square baseline to a 4px rounded data end (dataviz mark spec, 2026-12-01). */
 .mx-bar{position:absolute;left:0;top:0;bottom:0;border-radius:0 4px 4px 0}
 .mx-bar.is-out{background:var(--accent);opacity:.8}
-.mx-bar.is-in{background:var(--line-strong);top:4px;bottom:4px}
+.mx-bar.is-in{background:var(--border-strong);top:4px;bottom:4px}
 .mx-bar-val{font-size:var(--fs-xs);white-space:nowrap}
 .mx-key{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px}
 .mx-key.is-out{background:var(--accent)}
-.mx-key.is-in{background:var(--line-strong)}
+.mx-key.is-in{background:var(--border-strong)}
 /* Stacked by output type. The type pills' own colours (--ty-*) are tuned as
    text and FAILED the dataviz validator as chart fills in both themes
    (2026-12-01: speech/audio and decisions/transcription too close, the dark

@@ -41,11 +41,11 @@
 .bc-legend{display:flex;flex-wrap:wrap;gap:6px}
 .bc-chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:var(--r-pill);
   border:1px solid var(--border);background:var(--surface);color:var(--text-3);font-size:var(--fs-xs);cursor:pointer}
-.bc-chip:hover:not(:disabled){border-color:var(--line-strong);color:var(--text)}
-.bc-chip.on{color:var(--text);border-color:var(--line-strong)}
+.bc-chip:hover:not(:disabled){border-color:var(--border-strong);color:var(--text)}
+.bc-chip.on{color:var(--text);border-color:var(--border-strong)}
 .bc-chip:disabled{opacity:.5;cursor:default}
 .bc-chip:focus-visible{outline:2px solid var(--text-2);outline-offset:1px}
-.bc-swatch{display:inline-block;width:10px;height:10px;border-radius:3px;border:1px solid var(--line-strong);flex:none}
+.bc-swatch{display:inline-block;width:10px;height:10px;border-radius:3px;border:1px solid var(--border-strong);flex:none}
 .bc-chip.on .bc-swatch{border-color:transparent}
 
 /* The plot: a y-axis, then the categories side by side. */
@@ -59,7 +59,7 @@
 .bc-area{position:relative}
 .bc-gridlines{position:absolute;left:0;right:0;top:0;height:var(--bc-plot-h);pointer-events:none}
 .bc-gridlines i{position:absolute;left:0;right:0;height:1px;background:var(--border-soft)}
-.bc-gridlines i.base{background:var(--line-strong)}
+.bc-gridlines i.base{background:var(--border-strong)}
 .bc-sections{display:flex;gap:14px}
 .bc-section{display:flex;flex-direction:column;min-width:0;flex-basis:0}
 .bc-clusters,.bc-xlabels{display:flex;gap:6px}
@@ -100,7 +100,7 @@
 /* "🏆 Leaderboard positions ↓" at the end of the model line (2026-10-30): the
    way down to the table, so it is not missed under the chart. */
 .bc-jump{margin-left:auto;display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 16px;
-  border:1px solid var(--line-strong);border-radius:var(--r-pill);background:var(--surface);
+  border:1px solid var(--border-strong);border-radius:var(--r-pill);background:var(--surface);
   color:var(--text);font-size:var(--fs-sm);font-weight:600;text-decoration:none;white-space:nowrap;
   box-shadow:var(--shadow-card);transition:transform .15s,box-shadow .15s,background .15s}
 .bc-jump:hover{background:var(--surface-2);box-shadow:var(--shadow-lift);transform:translateY(-1px)}
@@ -115,13 +115,13 @@
 .bc-lb-switch{display:inline-flex;gap:8px;align-items:center;height:32px;padding:0 12px;border-radius:var(--r-pill);
   border:1px solid var(--border);font-size:var(--fs-xs);color:var(--text-2);cursor:pointer}
 .bc-lb-switch input{accent-color:var(--text);margin:0}
-.bc-lb-switch:has(input:checked){color:var(--text);border-color:var(--line-strong)}
+.bc-lb-switch:has(input:checked){color:var(--text);border-color:var(--border-strong)}
 
 /* The category filter: a segmented row. */
 .bc-lb-cats{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .bc-cat{height:30px;padding:0 12px;border-radius:var(--r-pill);border:1px solid var(--border);background:transparent;
   color:var(--text-2);font-size:var(--fs-xs);cursor:pointer}
-.bc-cat:hover{color:var(--text);border-color:var(--line-strong)}
+.bc-cat:hover{color:var(--text);border-color:var(--border-strong)}
 .bc-cat.on{background:var(--text);color:var(--bg);border-color:var(--text)}
 .bc-cat:focus-visible{outline:2px solid var(--text-2);outline-offset:1px}
 .bc-lb-count{margin-left:auto}
@@ -146,7 +146,7 @@
 .bc-lb-badge{display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:30px;padding:0 8px;
   border-radius:var(--r-sm);border:1px solid var(--border);background:var(--surface-2);
   font-weight:600;color:var(--text);font-size:var(--fs-sm)}
-.bc-lb-badge.podium{border-color:var(--line-strong)}
+.bc-lb-badge.podium{border-color:var(--border-strong)}
 .bc-lb-badge.p1{background:var(--text);color:var(--bg);border-color:var(--text)}
 /* A move since the last read: the arrow and the earlier position, in the
    site's pass / fail tokens with an arrow and words, never colour alone. */
@@ -186,7 +186,7 @@
 .bc-lb-empty{padding:var(--s2) 12px}
 .bc-lb-more{align-self:center;height:34px;padding:0 18px;border-radius:var(--r-pill);border:1px solid var(--border);
   background:var(--surface);color:var(--text);font-size:var(--fs-xs);cursor:pointer}
-.bc-lb-more:hover{border-color:var(--line-strong)}
+.bc-lb-more:hover{border-color:var(--border-strong)}
 .bc-lb-more:focus-visible{outline:2px solid var(--text-2);outline-offset:2px}
 
 .bc-table-wrap{overflow-x:auto}

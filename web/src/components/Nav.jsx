@@ -1,386 +1,373 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { NavLink, Link, useLocation } from 'react-router-dom'
 import ThemeToggle from './ThemeToggle'
-import { Plate } from '../design/kit/Art'
-import blogsArt from '../design/art/menu-blogs.svg.html?raw'
-import modelsArt from '../design/art/menu-models.svg.html?raw'
 
-/**
- * THE SITE HEADER: THE DESIGN LIBRARY'S EDITION MASTHEAD (2026-12-11).
- *
- * Batch 01 components 1-3 and 5 (site header, mega-menu "contents sheet",
- * mobile nav sheet, edition switch), with the library's markup and classes
- * and the behaviour of its batch-01.js written in React: a menu opens on
- * click, on ArrowDown, and with hover intent on a fine pointer; it closes on
- * Escape, on a click outside, on focus leaving it, and on the next page.
- *
- * THE ENTRIES ARE THE BOARD'S, not the template's sample: the sections and
- * their order are Parvathi's (2026-10-30), the Models menu anooj's compact one
- * (2026-12-01), and the descriptions the menu's own hover titles. The
- * template's "186 terms" and "Signed-in area: not audited" are sample copy
- * and are not carried over (rule 11: a count in prose is a measurement).
- *
- * THE SIGN-IN SURFACES STAY (2026-10-15 / 2026-12-02): signed out, "Sign in"
- * opens the team's pages, each nofollow and behind /login; signed in, the
- * account's initial opens the same pages and Sign out.
- */
-
-const SECTIONS = [
+// THE PUBLIC SECTIONS, in the demo's order (model-information-board-home-demo.html,
+// 2026-10-14): what a reader browses. Every route still sits behind the sign-in
+// wall for now; which of these open to the public is decided later.
+//
+// THE ORDER (2026-10-30, Parvathi): Home, then the writing (Blogs), the tools,
+// what is moving (Insights), the catalogue (Models) and the community.
+// Discussions and the FAQ sit under one "Community" menu instead of two bare
+// links at the end.
+const LINKS = [
   { to: '/', label: 'Home', end: true },
-  { to: '/blogs', label: 'Blogs', num: '§1', art: blogsArt,
-    desc: 'Essays, guides and the glossary, written from engineers’ reports.',
-    lead: { to: '/blogs', label: 'All blog posts' },
-    items: [
-      { to: '/blogs', label: 'Blog posts', note: 'Long-form engineering essays' },
-      { to: '/blogs/guides', label: 'Guides', note: 'Migration, developer guides and tutorials' },
-      // 2026-12-01 (PROPOSED): stories about AI in one industry each.
-      { to: '/blogs/ai-in-industries', label: 'AI in industries', note: 'Stories of AI in one industry each' },
-      { to: '/glossary', label: 'AI glossary', note: 'The basics, a paragraph each' },
-    ] },
-  // NEWS (2026-11-29): headlines grouped by event, with who covered each one.
+  // BLOGS, A HOVER MENU (2026-10-20): the posts and the glossary - the
+  // short definitions a reader looks up for the basics.
+  { to: '/blogs', label: 'Blogs', items: [
+    { to: '/blogs', label: 'Blog posts' },
+    { to: '/blogs/guides', label: 'Guides' },
+    // 2026-12-01 (PROPOSED): stories about AI in one industry each.
+    { to: '/blogs/ai-in-industries', label: 'AI in industries' },
+    { to: '/glossary', label: 'AI glossary' },
+  ] },
+  // NEWS, A HOVER MENU (2026-11-29, anooj, feat/data-representation): the
+  // public News page - headlines grouped by event with who covered each one
+  // (routes/NewsHub.jsx). Its own menu beside Blogs and Insights.
   { to: '/ai-news', label: 'News' },
-  { to: '/ai-models', label: 'Models', num: '§3', art: modelsArt,
-    desc: 'Every listed model with its price, benchmarks and engineer reports.',
-    lead: { to: '/ai-models', label: 'Models hub' },
-    items: [
-      { to: '/ai-models/latest', label: 'Latest releases', note: 'The newest listings' },
-      { to: '/ai-model-pricing', label: 'Pricing & specs', note: 'Every listed model, filterable' },
-      { to: '/compare', label: 'Compare models', note: 'Up to three, side by side' },
-      { to: '/ai-benchmarks', label: 'Benchmarks', note: 'Scores as their sources publish them' },
-      // 2026-11-12 (PROPOSED): the registry's assistants, grouped by contract/assistant_groups.yaml.
-      { to: '/ai-assistants', label: 'AI assistants', note: 'Assistants that work for you, with you, or code with you' },
-      // THE EVIDENCE FEED (2026-10-21, PROPOSED): the reports behind a count.
-      { to: '/evidence', label: 'Evidence feed', note: 'The reports behind every count' },
-      { to: '/ai-news-headlines', label: 'Model updates', note: 'Launches, price moves and retirements' },
+  // MODELS, ONE COMPACT MENU (2026-12-01, anooj): "very congested, showing so
+  // many duplicate data". The hub on top, the pages as one-line links, the
+  // three tools as a strip at the foot. Gone: the "By type" tiles (the hub
+  // lists every type) and AI model reviews (/reviews, removed - its jobs and
+  // capabilities are the picker's, each model's reports its model page and the
+  // evidence feed's). Before: 2026-10-14 mega menu, Tools and Insights folded
+  // in on 2026-11-30. Every page listed here keeps its address.
+  { to: '/ai-models', label: 'Models', mega: {
+    lead: { to: '/ai-models', label: 'Models hub', note: 'Price, benchmarks and engineer reports in one place' },
+    // One line each; what a page holds is its hover title.
+    pages: [
+      { to: '/ai-models/latest', label: 'Latest releases', title: 'The newest listings' },
+      { to: '/ai-model-pricing', label: 'Pricing & specs', title: 'Every listed model, filterable' },
+      { to: '/compare', label: 'Compare models', title: 'Up to three, side by side' },
+      { to: '/ai-benchmarks', label: 'Benchmarks', title: 'Scores as their sources publish them' },
+      // 2026-11-12 (PROPOSED): the registry's assistants and coding builders,
+      // grouped by contract/assistant_groups.yaml; counts only.
+      { to: '/ai-assistants', label: 'AI assistants', title: 'Assistants that work for you, with you, or code with you' },
+      // THE EVIDENCE FEED (2026-10-21, PROPOSED): the reports behind a count, each
+      // in our own words with its source. Every count on these pages links in too.
+      { to: '/evidence', label: 'Evidence feed', title: 'The reports behind every count' },
+      { to: '/ai-news-headlines', label: 'Model updates', title: 'Launches, price moves and retirements' },
     ],
     tools: [
-      { to: '/best-ai-model', label: 'Model picker' },
-      { to: '/token-counter', label: 'Cost calculator' },
-      { to: '/local-llm-vram-calculator', label: 'VRAM calculator' },
-    ] },
-  { to: '/discussions', label: 'Community', num: '§4', narrow: true,
-    desc: 'Where engineers talk about models in real work.',
-    items: [
-      { to: '/discussions', label: 'Discussions', note: 'Model talk from real work' },
-      // COMMUNITY TRENDS (2026-12-01, PROPOSED): what the AI communities we watch are naming, by day.
-      { to: '/ai-community', label: 'Trending in AI communities', note: 'Posts per term, by day' },
-      // A SECTION of the landing page, so a plain anchor: the FAQPage data lives in its DOM.
-      { to: '/#faq', label: 'FAQ', note: 'Common questions, answered', anchor: true },
-      { to: '/methodology', label: 'How we count reports', note: 'The method behind every count' },
-    ] },
+      { to: '/best-ai-model', label: 'Model picker', icon: 'picker', title: 'The best AI model for a task, from engineer reports' },
+      { to: '/token-counter', label: 'Cost calculator', icon: 'cost', title: 'Tokens in and out, at listed prices' },
+      { to: '/local-llm-vram-calculator', label: 'VRAM calculator', icon: 'vram', title: 'Can I run it? Memory for an open-weights model' },
+    ],
+  } },
+  // COMMUNITY, A HOVER MENU (2026-10-30, Parvathi): the discussions and the FAQ.
+  // The FAQ is a SECTION of the landing page, not a route — same as the demo,
+  // where the nav links to #faq. Kept as an anchor so the answers are in the
+  // landing page's own DOM: that is where the FAQPage structured data belongs,
+  // and it is what an answer engine reads.
+  { to: '/discussions', label: 'Community', items: [
+    { to: '/discussions', label: 'Discussions' },
+    // COMMUNITY TRENDS (2026-12-01, PROPOSED): what the AI communities we
+    // watch are naming, by day (routes/CommunityTrends.jsx).
+    { to: '/ai-community', label: 'Trending in AI communities' },
+    { to: '/#faq', label: 'FAQ', anchor: true },
+    // In the menu as well as the footer, so it is one hover away on every page.
+    { to: '/methodology', label: 'How we count reports' },
+  ] },
 ]
 
-// BEHIND SIGN-IN (2026-10-15): the team's pages. Nofollow: each ends at a
-// sign-in wall that robots.txt disallows and the page marks noindex.
-const TEAM = [
-  { to: '/admin', label: 'Admin', note: 'The team’s console' },
-  { to: '/seo-keywords', label: 'SEO keywords' },
+// BEHIND "LOG IN": the full board, the model pages and the admin console - the
+// only pages that still need a sign-in (2026-10-15). Shown to everyone: a
+// visitor who picks one is taken to /login and brought back once signed in.
+// NOFOLLOW (2026-10-21): every public page carries these four links, and each
+// ends at a sign-in wall that robots.txt disallows and the page marks noindex;
+// telling crawlers not to follow them keeps their time on the public pages.
+//
+// GROUPED, IN TWO COLUMNS (2026-12-02, anooj: "the sign in dropdown is so long
+// and stuffed, that makes difficult to select options like admin"). Measured
+// before: one column of ten links, 776px tall - at 1280x720 Admin and Sign out
+// sat below the window, and at 1440x800 Sign out did. Now the team's tools lead
+// (Admin first), then two labelled columns, with Sign out at the foot.
+const SIGNED_IN_TEAM = [
+  { to: '/admin', label: 'Admin', nofollow: true },
+  { to: '/seo-keywords', label: 'SEO keywords', nofollow: true },
 ]
-const TEAM_GROUPS = [
+const SIGNED_IN_GROUPS = [
   { head: 'Data', items: [
-    { to: '/models', label: 'Models' },
-    { to: '/board', label: 'Board' },
-    { to: '/benchmarks', label: 'Benchmarks' },
-    { to: '/price-changes', label: 'Price changelog' },
+    { to: '/models', label: 'Models', nofollow: true },
+    { to: '/board', label: 'Board', nofollow: true },
+    { to: '/benchmarks', label: 'Benchmarks', nofollow: true },
+    { to: '/price-changes', label: 'Price changelog', nofollow: true },
   ] },
+  // A line under each, so a reader knows which to open (#585 review).
   { head: 'Feeds', items: [
-    { to: '/news', label: 'News', note: 'Each source’s last read and errors' },
-    { to: '/updates', label: 'Updates', note: 'Our registry, prices and benchmarks' },
-    { to: '/ai-in-industries', label: 'AI in industries', note: 'AI across industries and roles' },
-    { to: '/ai-watch', label: 'AI Watch', note: 'What the people we watch say' },
+    { to: '/news', label: 'News', desc: 'Each source’s last read and errors', nofollow: true },
+    { to: '/updates', label: 'Updates', desc: 'Our registry, prices and benchmarks', nofollow: true },
+    { to: '/ai-in-industries', label: 'AI in industries', desc: 'AI across industries and roles', nofollow: true },
+    { to: '/ai-watch', label: 'AI Watch', desc: 'What the people we watch say', nofollow: true },
   ] },
 ]
-const TEAM_ALL = [...TEAM, ...TEAM_GROUPS.flatMap((g) => g.items)]
+const SIGNED_IN = [...SIGNED_IN_TEAM, ...SIGNED_IN_GROUPS.flatMap((g) => g.items)]
 
-/** Whether `to` is the page being shown (a sub-page counts for its section). */
-function isHere(to, { pathname }, exact = false) {
-  if (to.includes('#')) return false
-  return pathname === to || (!exact && to !== '/' && pathname.startsWith(`${to}/`))
+/** Whether `to` (which may carry a query) is the page being shown. */
+function isHere(to, { pathname, search }) {
+  const [path, query] = to.split('?')
+  if (query) return pathname === path && new URLSearchParams(search).toString() === new URLSearchParams(query).toString()
+  return pathname === path || pathname.startsWith(`${path}/`)
 }
 
-const EDITION_DATE = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-const SHORT_DATE = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
-
-const Chevron = () => (
-  <svg className="mib-nav__chev" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5"
-       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m2 3.5 3 3 3-3" /></svg>
-)
-
-const FINE_POINTER = typeof window !== 'undefined' && window.matchMedia?.('(hover: hover) and (pointer: fine)')
-
-/** One numbered entry of a contents sheet. */
-function Entry({ item, loc, nofollow }) {
-  const here = isHere(item.to, loc, true)
-  const body = (
-    <>
-      <b><span className="mib-highlight--swipe">{item.label}</span></b>
-      {item.note && <span>{item.note}</span>}
-    </>
-  )
-  return (
-    <li>
-      {item.anchor
-        ? <a className="mib-megamenu__link" href={item.to}>{body}</a>
-        : <Link className="mib-megamenu__link" to={item.to} rel={nofollow ? 'nofollow' : undefined}
-                aria-current={here ? 'page' : undefined}>{body}</Link>}
-    </li>
-  )
+// The tool strip's marks: line icons in the text ink, so the label carries the meaning.
+const TOOL_ICON = {
+  picker: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /></>,
+  cost: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2" /></>,
+  vram: <><rect x="4" y="7" width="16" height="10" rx="1.5" /><path d="M8 7V4M12 7V4M16 7V4M8 20v-3M12 20v-3M16 20v-3" /></>,
 }
 
-/**
- * A NAV ITEM WITH A CONTENTS SHEET. `open` / `setOpen` live in the header so
- * only one sheet is open at a time.
- */
-function MenuItem({ id, label, current, open, setOpen, panelClass = '', children }) {
-  const ref = useRef(null)
-  const timer = useRef(0)
-  const panelId = `mm-${id}`
-  const hover = (want) => {
-    if (!FINE_POINTER?.matches) return
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => setOpen(want ? id : (o) => (o === id ? null : o)), want ? 90 : 180)
-  }
-  useEffect(() => () => clearTimeout(timer.current), [])
+/** THE MODELS MENU: the same hover/focus behaviour as `Menu`. The hub as a
+ *  lead row, the pages as one-line links in two columns, the tools as a strip.
+ *  `on` marks the page being shown, but not the hub on a sub-page of it. */
+function MegaMenu({ head, mega, loc, lit }) {
+  const here = (to) => (to === mega.lead.to ? loc.pathname === to : isHere(to, loc)) && !loc.search
   return (
-    <li className="mib-nav__item" ref={ref}
-        onMouseEnter={() => hover(true)} onMouseLeave={() => hover(false)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' && open) { setOpen(null); ref.current?.querySelector('button')?.focus() }
-        }}
-        onBlur={(e) => { if (e.relatedTarget && !ref.current?.contains(e.relatedTarget)) setOpen((o) => (o === id ? null : o)) }}>
-      <button type="button" className={`mib-nav__link${current ? ' is-current' : ''}`} aria-expanded={open}
-              aria-controls={panelId} onClick={() => setOpen(open ? null : id)}
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowDown') {
-                  e.preventDefault(); setOpen(id)
-                  requestAnimationFrame(() => document.getElementById(panelId)?.querySelector('a,button')?.focus())
-                }
-              }}>
-        {label}<Chevron />
-      </button>
-      <div id={panelId} className={`mib-megamenu mib-layered ${panelClass}${open ? ' is-open' : ''}`} hidden={!open}>
-        {children}
-      </div>
-    </li>
-  )
-}
-
-function SectionSheet({ s, loc }) {
-  return (
-    <>
-      <div className="mib-megamenu__head">
-        {s.art && <div aria-hidden="true"><Plate svg={s.art} tone="t3" small /></div>}
-        <div className="mib-megamenu__intro">
-          <p className="mib-eyebrow"><span className="mib-eyebrow__num">{s.num}</span>Contents</p>
-          <p className="mib-megamenu__title">{s.label}</p>
-          <p className="mib-megamenu__desc">{s.desc}</p>
-          {s.lead && (
-            <Link className="mib-link mib-link--marked mib-megamenu__featured" to={s.lead.to}>
-              <span className="mib-link__text">{s.lead.label}</span>
-              <span className="mib-link__arrow" aria-hidden="true">→</span>
-            </Link>
-          )}
-        </div>
-      </div>
-      <ol className="mib-megamenu__grid">
-        {s.items.map((i) => <Entry key={i.to} item={i} loc={loc} />)}
-      </ol>
-      {s.tools && (
-        <div className="mib-megamenu__tools">
-          <span className="mib-eyebrow">Tools</span>
-          {s.tools.map((t) => <Link key={t.to} className="mib-chip mib-chip--sm" to={t.to}>{t.label}</Link>)}
-        </div>
-      )}
-    </>
-  )
-}
-
-/** The team's pages as one contents sheet: shared by Sign in and the account. */
-function TeamSheet({ loc, email, onSignOut }) {
-  return (
-    <>
-      <div className="mib-megamenu__head">
-        <div className="mib-megamenu__intro">
-          <p className="mib-eyebrow"><span className="mib-eyebrow__num">§</span>{email ? 'Signed in' : 'The team'}</p>
-          {email
-            ? <p className="mib-megamenu__desc mb-account-mail" title={email}>{email}</p>
-            : <Link to="/login" rel="nofollow" className="mib-btn mib-btn--primary mib-btn--sm mib-megamenu__featured">Sign in</Link>}
-          {!email && <p className="mib-megamenu__desc">Then open the team’s pages:</p>}
-        </div>
-      </div>
-      <ol className="mib-megamenu__grid">
-        {TEAM.map((i) => <Entry key={i.to} item={i} loc={loc} nofollow />)}
-      </ol>
-      {TEAM_GROUPS.map((g) => (
-        <div key={g.head} role="group" aria-label={g.head}>
-          <p className="mib-eyebrow mb-team-head">{g.head}</p>
-          <ol className="mib-megamenu__grid">
-            {g.items.map((i) => <Entry key={i.to} item={i} loc={loc} nofollow />)}
-          </ol>
-        </div>
-      ))}
-      {email && (
-        <div className="mib-megamenu__tools">
-          <button type="button" className="mib-btn mib-btn--secondary mib-btn--sm" onClick={onSignOut}>Sign out</button>
-        </div>
-      )}
-    </>
-  )
-}
-
-/** THE CONTENTS SHEET ON A PHONE (component 3): a modal dialog under the
- *  masthead, focus kept inside it, closed by Escape, a choice or the next page. */
-function PhoneSheet({ open, setOpen, loc, session, onSignOut, today, toggleRef }) {
-  const ref = useRef(null)
-  useEffect(() => {
-    if (!open) return undefined
-    document.documentElement.classList.add('mib-scroll-lock')
-    requestAnimationFrame(() => ref.current?.querySelector('a,button')?.focus())
-    const onKey = (e) => {
-      if (e.key === 'Escape') { setOpen(false); toggleRef.current?.focus() }
-      if (e.key === 'Tab' && ref.current) {
-        const f = [toggleRef.current, ...ref.current.querySelectorAll('a[href],button')].filter(Boolean)
-        const i = f.indexOf(document.activeElement)
-        if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus() }
-        else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus() }
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      document.documentElement.classList.remove('mib-scroll-lock')
-    }
-  }, [open, setOpen, toggleRef])
-
-  const link = (i, nofollow) => (
-    <li key={i.to}>
-      {i.anchor
-        ? <a className="mib-sheet__link" href={i.to}>{i.label}{i.note && <small>{i.note}</small>}</a>
-        : <Link className="mib-sheet__link" to={i.to} rel={nofollow ? 'nofollow' : undefined}
-                aria-current={isHere(i.to, loc, true) ? 'page' : undefined}>
-            {i.label}{i.note && <small>{i.note}</small>}
-          </Link>}
-    </li>
-  )
-  return (
-    <div className={`mib-sheet${open ? ' is-open' : ''}`} id="mib-sheet" hidden={!open} role="dialog"
-         aria-modal="true" aria-label="Contents" ref={ref}>
-      <div className="mib-sheet__inner">
-        <div className="mib-sheet__edition mib-edition-line">
-          <span>Research edition · contents</span>
-          <time dateTime={today.toISOString().slice(0, 10)}>{SHORT_DATE.format(today)}</time>
-        </div>
-        <div className="mib-sheet__group">
-          <p className="mib-eyebrow"><span className="mib-eyebrow__num">§0</span>Front page</p>
-          <ul className="mib-sheet__list">
-            {link({ to: '/', label: 'Home', note: 'Today’s edition' })}
-            {link({ to: '/ai-news', label: 'News', note: 'Headlines grouped by event' })}
-          </ul>
-        </div>
-        {SECTIONS.filter((s) => s.items).map((s) => (
-          <div key={s.to} className="mib-sheet__group">
-            <p className="mib-eyebrow"><span className="mib-eyebrow__num">{s.num}</span>{s.label}</p>
-            <ul className="mib-sheet__list">
-              {s.lead && s.lead.to !== s.items[0].to && link({ to: s.lead.to, label: s.lead.label })}
-              {s.items.map((i) => link(i))}
-              {s.tools?.map((i) => link(i))}
-            </ul>
+    <div className={`nav-menu nav-mega${lit ? ' on' : ''}`}>
+      {head}
+      <div className="nav-menu-pop" role="menu">
+        <div className="nav-mega-in">
+          <Link to={mega.lead.to} role="menuitem" className={`nav-mega-lead${here(mega.lead.to) ? ' on' : ''}`}>
+            <span>{mega.lead.label}<small>{mega.lead.note}</small></span>
+            <span className="nav-mega-arrow" aria-hidden="true">→</span>
+          </Link>
+          <div className="nav-mega-pages">
+            {mega.pages.map((i) => (
+              <Link key={i.to} to={i.to} role="menuitem" title={i.title}
+                    className={`nav-mega-link${here(i.to) ? ' on' : ''}`}>{i.label}</Link>
+            ))}
           </div>
-        ))}
-        <div className="mib-sheet__group">
-          <p className="mib-eyebrow"><span className="mib-eyebrow__num">§</span>The team</p>
-          <ul className="mib-sheet__list">
-            {!session && link({ to: '/login', label: 'Sign in', note: 'For the team’s pages' }, true)}
-            {session && TEAM_ALL.map((i) => link(i, true))}
-          </ul>
-          {session && (
-            <div className="mib-sheet__foot">
-              <span className="mib-edition-line"><span>Signed in as {session.email}</span></span>
-              <button type="button" className="mib-btn mib-btn--secondary mib-btn--sm" onClick={onSignOut}>Sign out</button>
-            </div>
-          )}
+          <div className="nav-mega-tools">
+            <span className="nav-mega-h">Tools</span>
+            {mega.tools.map((i) => (
+              <Link key={i.to} to={i.to} role="menuitem" title={i.title}
+                    className={`nav-mega-tool${here(i.to) ? ' on' : ''}`}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">{TOOL_ICON[i.icon]}</svg>{i.label}
+              </Link>
+            ))}
+          </div>
         </div>
       </div>
     </div>
   )
 }
 
+/**
+ * A HOVER MENU. CSS opens it on :hover and :focus-within, so a keyboard reaches
+ * the items by tabbing, the same as a mouse. `head` is the label: a link to the
+ * section's own page, or (for Log in) a plain button.
+ */
+function Menu({ head, items, loc, lit, end }) {
+  return (
+    <div className={`nav-menu${lit ? ' on' : ''}${end ? ' end' : ''}`}>
+      {head}
+      <div className="nav-menu-pop" role="menu">
+        {items.map((i) => (i.anchor ? (
+          // A PLAIN ANCHOR (the FAQ): the browser needs a real href to jump to a
+          // section, and `/#faq` must not light up as the page being shown.
+          <a key={i.to} href={i.to} role="menuitem" className="nav-menu-item">{i.label}</a>
+        ) : (
+          <Link key={i.to} to={i.to} role="menuitem" rel={i.nofollow ? 'nofollow' : undefined}
+                className={`nav-menu-item${isHere(i.to, loc) ? ' on' : ''}`}>
+            {i.label}
+            {i.desc && <span className="nav-menu-desc">{i.desc}</span>}
+          </Link>
+        )))}
+      </div>
+    </div>
+  )
+}
+
+/** THE TEAM'S PAGES, as one compact panel: the team's tools as a row of
+ *  buttons, then the two labelled columns. Shared by the account menu and the
+ *  signed-out Sign in menu, so both stay the same height (2026-12-02). */
+function TeamPages({ loc }) {
+  return (
+    <>
+      <div className="nav-team">
+        {SIGNED_IN_TEAM.map((i) => (
+          <Link key={i.to} to={i.to} role="menuitem" rel="nofollow"
+                className={`nav-team-link${isHere(i.to, loc) ? ' on' : ''}`}>{i.label}</Link>
+        ))}
+      </div>
+      <div className="nav-team-cols">
+        {SIGNED_IN_GROUPS.map((g) => (
+          <div key={g.head} className="nav-team-col" role="group" aria-label={g.head}>
+            <span className="nav-team-h">{g.head}</span>
+            {g.items.map((i) => (
+              <Link key={i.to} to={i.to} role="menuitem" rel="nofollow"
+                    className={`nav-menu-item${isHere(i.to, loc) ? ' on' : ''}`}>
+                {i.label}
+                {i.desc && <span className="nav-menu-desc">{i.desc}</span>}
+              </Link>
+            ))}
+          </div>
+        ))}
+      </div>
+    </>
+  )
+}
+
+/**
+ * THE ACCOUNT MENU (2026-10-30, Parvathi): signed in, one round button with the
+ * account's initial stands where "Log in", the email and "Sign out" stood. It
+ * opens to who is signed in, the signed-in pages, and Sign out - so the top bar
+ * keeps one row of section menus at any screen width.
+ */
+function AccountMenu({ email, loc, onSignOut, caret }) {
+  const initial = (email || '?').trim().charAt(0).toUpperCase()
+  return (
+    <div className={`nav-menu end nav-account${SIGNED_IN.some((i) => isHere(i.to, loc)) ? ' on' : ''}`}>
+      <button type="button" className="nav-account-btn" aria-haspopup="true" aria-label={`Account: ${email}`}>
+        <span className="nav-avatar" aria-hidden="true">{initial}</span>{caret}
+      </button>
+      <div className="nav-menu-pop nav-team-pop" role="menu">
+        <div className="nav-account-who">
+          <span className="nav-account-label">Signed in as</span>
+          <span className="nav-account-mail" title={email}>{email}</span>
+        </div>
+        <TeamPages loc={loc} />
+        <button type="button" role="menuitem" className="nav-menu-item nav-signout" onClick={onSignOut}>
+          Sign out
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * SIGNED OUT, ONE CONTROL (2026-10-30, Parvathi): "Sign in ▾" replaces the
+ * separate "Log in ▾" menu and "Sign in" button. Clicking it signs in; hovering
+ * shows the Sign in action first, then the pages behind it - each still taken
+ * to /login and brought back once signed in (nofollow, as before).
+ */
+function SignInMenu({ loc, caret }) {
+  return (
+    <div className="nav-menu end nav-signin">
+      <Link to="/login" rel="nofollow" className="btn btn-primary nav-signin-btn" aria-haspopup="true">
+        Sign in {caret}
+      </Link>
+      <div className="nav-menu-pop nav-team-pop" role="menu">
+        <div className="nav-account-who">
+          <Link to="/login" rel="nofollow" role="menuitem" className="btn btn-primary nav-signin-go">Sign in</Link>
+          <span className="nav-account-label">Then open the team&apos;s pages:</span>
+        </div>
+        <TeamPages loc={loc} />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * THE PHONE MENU (2026-12-02). Below 760px the section menus are hidden
+ * (app.css), and until now nothing replaced them: on a phone the bar showed the
+ * logo, the theme switch and Sign in, with no way to Blogs, News, Models or
+ * Community. A tapped button opens every section and its pages; it closes on
+ * a choice, on Escape and on the next page. Hover menus need a pointer, so
+ * this one opens on a tap.
+ *
+ * SIGNED IN, IT ALSO LISTS THE TEAM'S PAGES (#711 review). The account menu
+ * opens on :hover, and a phone reaches that only where the browser fakes hover
+ * on a tap - not something to rely on for the way to Admin.
+ */
+function PhoneMenu({ loc, signedIn, onSignOut }) {
+  const [open, setOpen] = useState(false)
+  useEffect(() => { setOpen(false) }, [loc.pathname, loc.search, loc.hash])
+  useEffect(() => {
+    if (!open) return undefined
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+  const item = (i) => (i.anchor
+    ? <a key={i.to} href={i.to} className="nav-phone-item">{i.label}</a>
+    : <Link key={i.to} to={i.to} className={`nav-phone-item${isHere(i.to, loc) ? ' on' : ''}`}>{i.label}</Link>)
+  return (
+    <div className="nav-phone">
+      <button type="button" className="nav-phone-btn" aria-expanded={open} aria-controls="nav-phone-panel"
+              onClick={() => setOpen((o) => !o)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">{open
+          ? <path d="M6 6l12 12M18 6L6 18" />
+          : <path d="M4 7h16M4 12h16M4 17h16" />}</svg>
+        Menu
+      </button>
+      {open && (
+        <nav id="nav-phone-panel" className="nav-phone-panel" aria-label="Sections">
+          {signedIn && (
+            <div className="nav-phone-group">
+              <span className="nav-phone-h">Team</span>
+              {SIGNED_IN.map((i) => (
+                <Link key={i.to} to={i.to} rel="nofollow"
+                      className={`nav-phone-item${isHere(i.to, loc) ? ' on' : ''}`}>{i.label}</Link>
+              ))}
+              <button type="button" className="nav-phone-item nav-phone-signout" onClick={onSignOut}>Sign out</button>
+            </div>
+          )}
+          {LINKS.map((l) => {
+            const pages = l.mega ? [l.mega.lead, ...l.mega.pages, ...l.mega.tools] : l.items
+            return pages ? (
+              <div key={l.to} className="nav-phone-group">
+                <span className="nav-phone-h">{l.label}</span>
+                {pages.map(item)}
+              </div>
+            ) : <div key={l.to} className="nav-phone-group">{item(l)}</div>
+          })}
+        </nav>
+      )}
+    </div>
+  )
+}
+
 export default function Nav({ session, onSignOut }) {
   const loc = useLocation()
-  const [openId, setOpenId] = useState(null)
-  const [sheet, setSheet] = useState(false)
-  const navRef = useRef(null)
-  const toggleRef = useRef(null)
-  const [today] = useState(() => new Date())
-
-  // The next page closes whatever is open.
-  useEffect(() => { setOpenId(null); setSheet(false) }, [loc.pathname, loc.search, loc.hash])
-  // A click outside the open menu closes it.
-  useEffect(() => {
-    if (!openId) return undefined
-    const onDown = (e) => { if (!navRef.current?.contains(e.target)) setOpenId(null) }
-    document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
-  }, [openId])
-  const setOpen = useCallback((v) => setOpenId(v), [])
-
-  const signOut = () => { setOpenId(null); setSheet(false); onSignOut() }
+  const caret = <span className="nav-caret" aria-hidden="true">▾</span>
 
   return (
-    <header className="mib-header" ref={navRef}>
-      <div className="mib-header__line">
-        <div className="mib-edition-line">
-          <span>Model Information Board · a research edition on AI models</span>
-          <span><time dateTime={today.toISOString().slice(0, 10)}>{EDITION_DATE.format(today)}</time> · counted by person · updated daily</span>
-        </div>
-      </div>
-      <div className="mib-header__inner">
-        <Link className="mib-brand" to="/" aria-label="Model Information Board, home">
-          <span className="mib-brand__mark" aria-hidden="true" />
-          <span className="mib-brand__name">Model Information Board</span>
-          <span className="mib-brand__short" aria-hidden="true">MIB</span>
+    <header className="nav">
+      <div className="nav-in">
+        <Link to="/" className="brand" aria-label="Model Information Board home">
+          <span className="brand-mark"><span /></span>
+          <span className="brand-text">Model Information Board</span>
         </Link>
-        <nav className="mib-nav" aria-label="Main">
-          <ul className="mib-nav__list">
-            {SECTIONS.map((s) => (s.items ? (
-              <MenuItem key={s.to} id={s.label.toLowerCase()} label={s.label} open={openId === s.label.toLowerCase()}
-                        setOpen={setOpen} panelClass={s.narrow ? 'mib-megamenu--narrow' : ''}
-                        current={[s.lead, ...s.items, ...(s.tools || [])].some((i) => i && isHere(i.to, loc))}>
-                <SectionSheet s={s} loc={loc} />
-              </MenuItem>
+
+        <nav className="nav-links">
+          {LINKS.map((l) => (
+            l.anchor ? (
+              // A PLAIN ANCHOR, not a NavLink. `to="/#faq"` matches the route
+              // `/`, so NavLink would light up Home and FAQ at once — and the
+              // browser needs a real href to jump to a section anyway.
+              <a key={l.to} href={l.to} className="nav-link">{l.label}</a>
+            ) : l.mega ? (
+              <MegaMenu key={l.to} mega={l.mega} loc={loc}
+                        lit={[l.mega.lead, ...l.mega.pages, ...l.mega.tools].some((i) => isHere(i.to, loc))}
+                        head={<Link to={l.to} className="nav-link nav-menu-btn" aria-haspopup="true">{l.label} {caret}</Link>} />
+            ) : l.items ? (
+              <Menu key={l.to} items={l.items} loc={loc}
+                    lit={isHere(l.to, loc) || l.items.some((i) => isHere(i.to, loc))}
+                    head={<Link to={l.to} className="nav-link nav-menu-btn" aria-haspopup="true">{l.label} {caret}</Link>} />
             ) : (
-              <li key={s.to}>
-                <Link className="mib-nav__link" to={s.to} aria-current={isHere(s.to, loc, s.end) ? 'page' : undefined}>{s.label}</Link>
-              </li>
-            )))}
-          </ul>
+            <NavLink
+              key={l.to}
+              to={l.to}
+              end={l.end}
+              className={({ isActive }) => `nav-link${isActive ? ' on' : ''}`}
+            >
+              {l.label}
+            </NavLink>
+            )
+          ))}
         </nav>
-        <div className="mib-header__actions">
+
+        <div className="nav-right">
+          <PhoneMenu loc={loc} signedIn={Boolean(session)} onSignOut={onSignOut} />
           <ThemeToggle />
-          <ul className="mib-nav__list mb-team-nav">
-            <MenuItem id="team" open={openId === 'team'} setOpen={setOpen}
-                      panelClass="mib-megamenu--narrow mb-megamenu--end"
-                      current={TEAM_ALL.some((i) => isHere(i.to, loc))}
-                      label={session
-                        ? <span className="mb-avatar" aria-label={`Account: ${session.email}`}>{(session.email || '?').trim().charAt(0).toUpperCase()}</span>
-                        : 'Sign in'}>
-              <TeamSheet loc={loc} email={session?.email} onSignOut={signOut} />
-            </MenuItem>
-          </ul>
-          <button type="button" ref={toggleRef} className="mib-btn mib-btn--secondary mib-btn--sm mib-menu-btn"
-                  aria-controls="mib-sheet" aria-expanded={sheet} aria-label={sheet ? 'Close menu' : 'Open menu'}
-                  onClick={() => setSheet((o) => !o)}>
-            <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"
-                 strokeLinejoin="round" aria-hidden="true">
-              {sheet ? <path d="M4 4l10 10M14 4 4 14" /> : <path d="M3 5h12M3 9h12M3 13h8" />}
-            </svg>
-            <span>{sheet ? 'Close' : 'Menu'}</span>
-          </button>
+          {session ? (
+            <AccountMenu email={session.email} loc={loc} onSignOut={onSignOut} caret={caret} />
+          ) : (
+            <SignInMenu loc={loc} caret={caret} />
+          )}
         </div>
       </div>
-      <div className="mib-header__rule"><hr className="mib-edition-rule" /></div>
-      <PhoneSheet open={sheet} setOpen={setSheet} loc={loc} session={session} onSignOut={signOut}
-                  today={today} toggleRef={toggleRef} />
     </header>
   )
 }

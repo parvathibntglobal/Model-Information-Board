@@ -8,8 +8,26 @@ v1.0.0-rc; handover status of 10 Dec 2026, "revised: v2 visual sign-off").
 for structure and content; batches 04-06 (28 pages, Home included) are pending
 the designer's approval; the v2 visual layer (`css/theme-v2.css`, and
 `templates/batch-04/css/home-v2.css` for Home) is pending visual sign-off.
-anooj decided on 2026-12-11 to apply all public templates and the v2 layer
-now; a later sign-off change lands in these files.
+anooj decided on 2026-12-11 to apply the v2 layer now; a later sign-off change
+lands in these files.
+
+## Which pages wear it
+
+**Selected pages only** (anooj, 2026-12-11, narrowed from "everything public"
+the same day): Compare, a model's profile, News and Blogs. `pages.js` names
+their paths. Every other page keeps the board's own look, header and footer.
+
+- `App.jsx` renders those pages inside `Shell.jsx` (the library's masthead,
+  the page, the library's colophon footer), loaded lazily: the library's CSS
+  arrives with the first design page a reader opens, never with the rest of
+  the site.
+- `web/design-scope.js` (in the Vite config) rewrites every rule of every file
+  in this folder to apply only inside Shell's `.mib-scope` wrapper, because a
+  stylesheet a lazy chunk added stays in the document after the reader leaves
+  the page. It wraps with `:where()`, so each rule keeps its specificity. The
+  files on disk stay the library's.
+- The Day / Night edition is the board's own `data-theme` on `<html>`, so the
+  switch on a design page and the one on any other page are the same choice.
 
 ## What is copied, unchanged
 
@@ -39,9 +57,10 @@ library's `DESIGN-CONTRIBUTIONS.md`.
 
 ## Where the board differs from the library's tokens
 
-`src/styles/tokens.css` keeps the board's token names and points them at the
-library's semantic tokens. Two deliberate differences, both measured in
-`tests/test_ui_contrast.py`:
+Inside the design pages, `alias.css` keeps the board's token names and points
+them at the library's semantic tokens, so parts of those pages not yet rebuilt
+on the library's classes take its palette. Two deliberate differences, both
+measured in `tests/test_ui_contrast_design.py`:
 
 - the model-type text colours (`--ty-*`) stay the board's own: the library's
   series colours are chart fills and measured 3.2-4.4:1 as text on paper;

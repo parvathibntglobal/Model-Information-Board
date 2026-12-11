@@ -80,7 +80,7 @@
 .up-decline:not(:disabled):hover{color:var(--fail);border-color:color-mix(in srgb,var(--fail) 40%,var(--border))}
 .up-btn:disabled{opacity:.45;cursor:default;transform:none;box-shadow:none}
 .up-who{margin-left:auto}
-.up-btn.on{color:var(--text);border-color:var(--line-strong);background:var(--surface-2)}
+.up-btn.on{color:var(--text);border-color:var(--border-strong);background:var(--surface-2)}
 
 /* Manage: the style picker, every style worded in full. */
 .up-picker{display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid var(--border-soft)}
@@ -96,7 +96,7 @@
 .up-field{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-xs);color:var(--text-2)}
 .up-field input,.up-field textarea{font:inherit;font-size:var(--fs-sm);color:var(--text);background:var(--surface-2);
   border:1px solid var(--border);border-radius:var(--r-sm);padding:8px 10px;resize:vertical}
-.up-field input:focus,.up-field textarea:focus{outline:none;border-color:var(--line-strong)}
+.up-field input:focus,.up-field textarea:focus{outline:none;border-color:var(--border-strong)}
 .up-warn{padding:10px 12px;border:1px solid color-mix(in srgb,var(--warn) 32%,transparent);border-radius:var(--r-sm);
   background:var(--warn-dim);color:var(--text);font-size:var(--fs-sm)}
 .up-warn strong{color:var(--warn)}

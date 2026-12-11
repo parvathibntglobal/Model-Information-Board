@@ -10,7 +10,7 @@
 .kw-filters input[type=search],.kw-filters select{height:34px;border-radius:var(--r-sm);border:1px solid var(--border);
   background:var(--surface);color:var(--text);padding:0 10px;font:inherit;font-size:var(--fs-xs)}
 .kw-search input{width:280px}
-.kw-filters input:focus,.kw-filters select:focus{outline:none;border-color:var(--line-strong)}
+.kw-filters input:focus,.kw-filters select:focus{outline:none;border-color:var(--border-strong)}
 .kw-check{display:inline-flex;gap:6px;align-items:center;font-size:var(--fs-xs);color:var(--text-2)}
 .kw-count{margin-left:auto;font-size:var(--fs-xs);color:var(--text-3)}
 .kw-scroll{overflow:auto;max-height:70vh;border:1px solid var(--border);border-radius:var(--r-card)}
@@ -34,7 +34,7 @@
 .kw-table thead tr.kw-filter-row th:first-child{left:0;z-index:3}
 .kw-filter input,.kw-filter select{width:100%;min-width:90px;height:28px;box-sizing:border-box;border-radius:6px;border:1px solid var(--border);
   background:var(--bg);color:var(--text);padding:0 7px;font:inherit;font-size:11px}
-.kw-filter input:focus,.kw-filter select:focus{outline:none;border-color:var(--line-strong)}
+.kw-filter input:focus,.kw-filter select:focus{outline:none;border-color:var(--border-strong)}
 .kw-filter-on input,.kw-filter-on select{border-color:color-mix(in srgb,var(--info) 60%,transparent)}
 .kw-hint{font-size:var(--fs-xs)}
 .kw-clear{height:32px}
@@ -52,7 +52,7 @@
 .kw-filters-search input{height:34px;width:280px;border-radius:var(--r-sm);border:1px solid var(--border);
   background:var(--surface);color:var(--text);padding:0 10px;font:inherit;font-size:var(--fs-xs)}
 .kw-variant{color:var(--text-3)}
-.kw-linkbtn{all:unset;cursor:pointer;color:var(--text);text-decoration:underline dotted var(--line-strong);text-underline-offset:3px}
+.kw-linkbtn{all:unset;cursor:pointer;color:var(--text);text-decoration:underline dotted var(--border-strong);text-underline-offset:3px}
 .kw-linkbtn:hover,.kw-linkbtn:focus-visible{text-decoration-style:solid}
 .kw-new{font-size:10.5px;font-family:var(--font-mono);color:var(--warn)}
 .kw-target{font-size:var(--fs-sm);color:var(--text-2);text-align:right}

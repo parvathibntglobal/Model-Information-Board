@@ -5,7 +5,7 @@ import Footer from './components/Footer'
 import Landing from './routes/Landing'
 import { getSession, signOut } from './auth'
 import NotFound from './components/NotFound'
-import { SvgDefs } from './design/kit/Art'
+import { isDesignPage } from './design/pages'
 
 /**
  * ROUTE-LEVEL CODE SPLITTING (SEO item 10, 2026-10-09). The whole app was one
@@ -88,6 +88,19 @@ const NewsReport = page(() => import('./routes/NewsReport'))
 const ModelsHub = page(() => import('./routes/ModelsHub'))
 const CommunityTrends = page(() => import('./routes/CommunityTrends'))
 const KitePulse = page(() => import('./kitepulse/site-preview/KitePulseSite'))
+// THE DESIGN LIBRARY'S FRAME (2026-12-11): masthead, footer and the library's
+// CSS, for the pages design/pages.js names only.
+const DesignShell = page(() => import('./design/Shell'))
+
+/** The page's frame: the board's own <main>, or the design library's shell. */
+function Frame({ design, session, onSignOut, children }) {
+  if (!design) return <main>{children}</main>
+  return (
+    <Suspense fallback={<main>{PAGE_LOADING}</main>}>
+      <DesignShell session={session} onSignOut={onSignOut}>{children}</DesignShell>
+    </Suspense>
+  )
+}
 
 /** What a page shows while its chunk downloads: the skeleton the pages use for data. */
 const PAGE_LOADING = (
@@ -143,17 +156,15 @@ export default function App() {
   // own header and footer, and the board's nav above it would make it read as
   // a board page.
   const onKitePulse = loc.pathname === '/kite-pulse' || loc.pathname.startsWith('/kite-pulse/')
+  // THE DESIGN PAGES (design/pages.js) bring the library's header and footer.
+  const onDesign = isDesignPage(loc.pathname)
 
   return (
     <>
       <ScrollToTop />
-      {/* THE DESIGN LIBRARY'S PAGE FRAME (2026-12-11): a skip link first, the
-          SVG filters the paper art and data marks use, then the masthead. */}
-      <a className="tpl-skip" href="#main">Skip to the content</a>
-      <SvgDefs />
-      {!onLogin && !onKitePulse && <Nav session={session} onSignOut={handleSignOut} />}
+      {!onDesign && !onLogin && !onKitePulse && <Nav session={session} onSignOut={handleSignOut} />}
 
-      <main id="main" tabIndex={-1}>
+      <Frame design={onDesign} session={session} onSignOut={handleSignOut}>
         <Suspense fallback={PAGE_LOADING}>
         <Routes>
           {/* signing in returns you to the guarded page you asked for, or the
@@ -255,9 +266,9 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
         </Suspense>
-      </main>
+      </Frame>
 
-      {!onLogin && !onAdmin && !onKitePulse && <Footer />}
+      {!onDesign && !onLogin && !onAdmin && !onKitePulse && <Footer />}
       {/* HOVER PREVIEWS OFF (2026-10-19, anooj): components/HoverPreview.jsx
           is kept; mounting it here again turns them back on. */}
     </>

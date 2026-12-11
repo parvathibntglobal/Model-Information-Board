@@ -1,7 +1,7 @@
 /* Follow (follow/*.jsx, 2026-11-02, prototype): the button, the tag, and one
    model's pulse on its page. Tokens only. */
 
-.fl-on{border-color:var(--line-strong);color:var(--text)}
+.fl-on{border-color:var(--border-strong);color:var(--text)}
 .fl-tag{margin-left:8px;padding:1px 7px;border-radius:var(--r-pill);background:var(--surface-3);
   font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-2);vertical-align:middle}
 
@@ -16,11 +16,11 @@
   padding:4px 0;border:1px solid transparent;border-radius:var(--r-sm);background:none;font:inherit;cursor:pointer}
 .pl-bar:hover:not(:disabled){border-color:var(--border)}
 .pl-bar:disabled{cursor:default}
-.pl-bar.pl-on{border-color:var(--line-strong);background:var(--surface-2)}
+.pl-bar.pl-on{border-color:var(--border-strong);background:var(--surface-2)}
 .pl-bar-n{font-size:10px;color:var(--text-3);min-height:12px}
 .pl-bar-col{flex:1;width:100%;max-width:56px;display:flex;flex-direction:column;justify-content:flex-end;
   border-radius:4px;overflow:hidden;background:var(--surface-2)}
-.pl-bar-rest{display:block;background:var(--line-strong)}
+.pl-bar-rest{display:block;background:var(--border-strong)}
 .pl-bar-neg{display:block;background:var(--fail)}
 .pl-bar-pos{display:block;background:var(--pass)}
 .pl-bar-lab{font-size:10px;color:var(--text-3);white-space:nowrap}
@@ -57,7 +57,7 @@
 .lv-neg{color:var(--fail);font-weight:600}
 .lv-topics{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:var(--fs-xs);color:var(--text-2)}
 .lv-topics li{display:grid;grid-template-columns:1fr auto auto;gap:8px}
-.lv-q{margin:0;padding:8px 10px;border-left:3px solid var(--line-strong);background:var(--surface-2);border-radius:var(--r-sm)}
+.lv-q{margin:0;padding:8px 10px;border-left:3px solid var(--border-strong);background:var(--surface-2);border-radius:var(--r-sm)}
 .lv-q-neg{border-left-color:var(--fail)}
 .lv-q-pos{border-left-color:var(--pass)}
 .lv-q p{margin:0;font-size:var(--fs-xs);line-height:1.55;color:var(--text)}

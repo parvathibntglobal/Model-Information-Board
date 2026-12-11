@@ -22,7 +22,7 @@ ul,ol{margin:0;padding:0;list-style:none}
 *::-webkit-scrollbar{width:10px;height:10px}
 *::-webkit-scrollbar-track{background:var(--bg)}
 *::-webkit-scrollbar-thumb{background:var(--border);border-radius:99px;border:3px solid var(--bg)}
-*::-webkit-scrollbar-thumb:hover{background:var(--line-strong)}
+*::-webkit-scrollbar-thumb:hover{background:var(--border-strong)}
 
 /* ================================================================ layout */
 .shell{width:100%;max-width:var(--maxw);margin:0 auto;padding-inline:var(--s3)}
@@ -46,7 +46,110 @@ main{flex:1}
 .dim{color:var(--text-3)}
 .mono{font-family:var(--font-mono)}
 
-/* nav: the library masthead/footer (web/src/design), 2026-12-11 */
+/* ================================================================ nav */
+.nav{position:sticky;top:0;z-index:60;backdrop-filter:blur(14px) saturate(140%);
+  background:color-mix(in srgb, var(--bg) 78%, transparent);
+  border-bottom:1px solid var(--border-soft)}
+.nav-in{height:64px;display:flex;align-items:center;gap:var(--s3);
+  max-width:var(--maxw);margin:0 auto;padding-inline:var(--s3)}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--font-mono);
+  font-size:var(--fs-label);font-weight:600;letter-spacing:.14em;text-transform:uppercase}
+.brand-text{white-space:nowrap}
+.brand-mark{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+  background:var(--surface-2);border:1px solid var(--border)}
+.brand-mark span{width:9px;height:9px;border-radius:50%;background:var(--text);display:block}
+.nav-links{display:flex;gap:2px;margin-inline:auto}
+.nav-link{font-size:var(--fs-sm);color:var(--text-2);padding:7px 14px;border-radius:var(--r-pill);
+  transition:color .18s var(--ease), background .18s var(--ease)}
+.nav-link:hover{color:var(--text);background:var(--surface)}
+.nav-link.on{color:var(--text);background:var(--surface-2)}
+.nav-right{display:flex;align-items:center;gap:var(--s1)}
+/* The light / dark switch (ThemeToggle.jsx, 2026-10-28): a round icon button
+   in the top bar, beside the account controls. */
+.theme-toggle{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;
+  border-radius:var(--r-pill);border:1px solid var(--border);background:var(--surface);color:var(--text-2);
+  cursor:pointer;transition:color .15s,border-color .15s,background .15s}
+.theme-toggle:hover{color:var(--text);border-color:var(--border-strong);background:var(--surface-2)}
+.theme-toggle:focus-visible{outline:2px solid var(--text-2);outline-offset:2px}
+.nav-menu{position:relative;display:flex}
+.nav-menu-btn{display:inline-flex;align-items:center;gap:6px;background:none;border:0;cursor:pointer;font-family:inherit;line-height:inherit}
+.nav-menu.on .nav-menu-btn{color:var(--text);background:var(--surface-2)}
+.nav-caret{font-size:.7em;opacity:.7}
+/* padding-top bridges the gap, so moving the pointer down does not close it */
+.nav-menu-pop{position:absolute;top:100%;left:0;padding-top:6px;min-width:180px;
+  display:none;flex-direction:column;z-index:70}
+.nav-menu-pop::before{content:"";position:absolute;inset:6px 0 0;border-radius:var(--r-control);
+  background:var(--bg);border:1px solid var(--border);box-shadow:0 10px 30px rgb(0 0 0 / calc(.25 * var(--shadow-k)));z-index:-1}
+.nav-menu.end .nav-menu-pop{left:auto;right:0}
+/* ONE MENU AT A TIME (2026-10-30): a menu opens on hover, or on KEYBOARD focus
+   (:focus-visible) - not on the focus a mouse click leaves behind, which kept a
+   clicked menu open beside the hovered one. While the pointer is in the bar,
+   only the hovered menu shows. */
+.nav-menu:hover .nav-menu-pop,.nav-menu:has(:focus-visible) .nav-menu-pop{display:flex}
+.nav-in:hover .nav-menu:not(:hover) .nav-menu-pop{display:none}
+.nav-menu-item{font-size:var(--fs-sm);color:var(--text-2);padding:9px 14px;margin:2px 4px;border-radius:8px;white-space:nowrap}
+/* A menu whose items carry a line under the name is wider, so the line reads in one or two. */
+.nav-menu-pop:has(.nav-menu-desc){min-width:260px}
+.nav-menu-pop .nav-menu-item:first-child{margin-top:6px}
+.nav-menu-pop .nav-menu-item:last-child{margin-bottom:6px}
+.nav-menu-item:hover,.nav-menu-item:focus-visible{color:var(--text);background:var(--surface)}
+/* A line under a menu item's name (Nav.jsx `desc`, 2026-10-29). */
+.nav-menu-desc{display:block;margin-top:2px;font-size:var(--fs-xs);color:var(--text-3);white-space:normal;max-width:30ch}
+.nav-menu-item.on{color:var(--text);background:var(--surface-2)}
+/* The account menu (Nav.jsx AccountMenu, 2026-10-30): a round initial, then who
+   is signed in, the signed-in pages and Sign out. */
+.nav-account-btn{display:inline-flex;align-items:center;gap:6px;padding:3px 8px 3px 3px;border:1px solid var(--border);
+  border-radius:var(--r-pill);background:var(--surface);color:var(--text-2);cursor:pointer;font-family:inherit}
+.nav-account-btn:hover,.nav-account.on .nav-account-btn{color:var(--text);border-color:var(--border-strong)}
+.nav-account-btn:focus-visible{outline:2px solid var(--text-2);outline-offset:2px}
+.nav-avatar{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent);
+  color:var(--on-accent);font-size:var(--fs-xs);font-weight:700}
+.nav-account .nav-menu-pop{min-width:240px}
+.nav-account-who{display:flex;flex-direction:column;gap:2px;margin:6px 4px 4px;padding:10px 14px 12px;
+  border-bottom:1px solid var(--border-soft)}
+.nav-account-label{font-size:var(--fs-label);color:var(--text-3)}
+.nav-account-mail{font-size:var(--fs-sm);font-weight:600;color:var(--text);max-width:26ch;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-signout{border:0;border-top:1px solid var(--border-soft);border-radius:0 0 8px 8px;background:none;
+  text-align:left;cursor:pointer;font-family:inherit;margin-top:4px;padding-top:12px}
+.nav-signout:hover{color:var(--fail)}
+/* Signed out: one "Sign in ▾" (Nav.jsx SignInMenu). */
+.nav-signin-btn{display:inline-flex;align-items:center;gap:6px}
+.nav-signin .nav-menu-pop{min-width:240px}
+.nav-signin-go{justify-content:center;width:100%;margin-bottom:6px}
+/* THE TEAM'S PAGES, ONE COMPACT PANEL (Nav.jsx TeamPages, 2026-12-02): the
+   team's tools as a row of buttons, then two labelled columns. It was one
+   column 776px tall, past the bottom of a 720px window. Capped at the window
+   all the same, so no item can ever sit out of reach. */
+.nav-menu-pop.nav-team-pop{width:min(500px, calc(100vw - 24px));min-width:0;max-height:calc(100vh - 72px);overflow-y:auto}
+.nav-team{display:flex;flex-wrap:wrap;gap:6px;margin:4px 8px 6px;padding:0 6px}
+.nav-team-link{display:inline-flex;align-items:center;padding:6px 14px;border:1px solid var(--border);border-radius:var(--r-pill);
+  font-size:var(--fs-sm);font-weight:600;color:var(--text);background:var(--surface)}
+.nav-team-link:hover,.nav-team-link:focus-visible{border-color:var(--border-strong);background:var(--surface-2)}
+.nav-team-link.on{background:var(--text);border-color:var(--text);color:var(--bg)}
+.nav-team-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 4px;padding:4px 0;border-top:1px solid var(--border-soft)}
+.nav-team-col{display:flex;flex-direction:column;min-width:0}
+.nav-team-h{padding:8px 18px 2px;font-size:var(--fs-label);color:var(--text-3)}
+.nav-team-col .nav-menu-item{white-space:normal;margin-block:1px;padding-block:7px}
+.nav-team-col .nav-menu-desc{max-width:none}
+/* THE PHONE MENU (Nav.jsx PhoneMenu, 2026-12-02): shown only where the
+   section menus are hidden (max-width 760px, below). */
+.nav-phone{display:none}
+.nav-phone-btn{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid var(--border);
+  border-radius:var(--r-pill);background:var(--surface);color:var(--text);font:inherit;font-size:var(--fs-sm);cursor:pointer}
+.nav-phone-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.nav-phone-btn:focus-visible{outline:2px solid var(--text-2);outline-offset:2px}
+/* Absolute against the bar, never `fixed`: the bar's backdrop-filter makes it
+   the containing block for fixed children, so `top:64px; bottom:0` measured
+   0px tall (seen 2026-12-02). One window-height below the bar instead. */
+.nav-phone-panel{position:absolute;left:0;right:0;top:100%;height:calc(100dvh - 64px);z-index:70;overflow-y:auto;
+  padding:var(--s2) var(--s3) var(--s5);background:var(--bg);border-top:1px solid var(--border)}
+.nav-phone-group{display:flex;flex-direction:column;padding:6px 0;border-bottom:1px solid var(--border-soft)}
+.nav-phone-h{padding:8px 4px 2px;font-size:var(--fs-label);color:var(--text-3)}
+.nav-phone-item{padding:10px 4px;font-size:var(--fs-body);color:var(--text);text-decoration:none}
+.nav-phone-item.on{font-weight:700}
+.nav-phone-signout{background:none;border:0;font:inherit;font-size:var(--fs-body);text-align:left;cursor:pointer;color:var(--text-2)}
+
 /* ================================================================ buttons */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;
   height:38px;padding:0 18px;border-radius:var(--r-control);
@@ -55,7 +158,7 @@ main{flex:1}
 .btn-primary{background:var(--accent);color:var(--on-accent);font-weight:600}
 .btn-primary:hover{transform:translateY(-1px);box-shadow:0 6px 20px -6px rgb(var(--hi) / .28)}
 .btn-ghost{border-color:var(--border);color:var(--text-2);background:var(--surface)}
-.btn-ghost:hover{color:var(--text);border-color:var(--line-strong);background:var(--surface-2)}
+.btn-ghost:hover{color:var(--text);border-color:var(--border-strong);background:var(--surface-2)}
 .btn-quiet{color:var(--text-2);padding:0 10px}
 .btn-quiet:hover{color:var(--text)}
 .btn-lg{height:46px;padding:0 24px;font-size:var(--fs-body)}
@@ -65,7 +168,7 @@ main{flex:1}
 .card{background:var(--surface);border:1px solid var(--border);
   border-radius:var(--r-card);padding:var(--card-pad);box-shadow:var(--shadow-card)}
 .card-hover{transition:transform .22s var(--ease),border-color .22s var(--ease),box-shadow .22s var(--ease)}
-.card-hover:hover{transform:translateY(-3px);border-color:var(--line-strong);box-shadow:var(--shadow-lift)}
+.card-hover:hover{transform:translateY(-3px);border-color:var(--border-strong);box-shadow:var(--shadow-lift)}
 .card-flush{padding:0;overflow:hidden}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);
   padding:14px var(--card-pad);border-bottom:1px solid var(--border-soft)}
@@ -179,7 +282,7 @@ dialog.confirm::backdrop{background:rgba(8,8,10,.5)}
 .chip{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px;
   border-radius:var(--r-pill);border:1px solid var(--border);background:var(--surface);
   font-size:var(--fs-xs);color:var(--text-2);transition:all .16s var(--ease)}
-button.chip:hover{border-color:var(--line-strong);color:var(--text);background:var(--surface-2,var(--surface))}
+button.chip:hover{border-color:var(--border-strong);color:var(--text);background:var(--surface-2,var(--surface))}
 .chip .x{font-family:var(--font-mono);color:var(--text-3);font-size:11px}
 .chip-on{background:var(--text);color:var(--bg);border-color:var(--text);font-weight:600}
 /* a selected chip keeps its dark-on-light text when hovered; without this the
@@ -251,7 +354,7 @@ button.chip-on:hover{background:var(--text);color:var(--bg);border-color:var(--t
   background-size:26px 26px;
   -webkit-mask-image:radial-gradient(ellipse 78% 70% at 50% 45%, #000 40%, transparent 100%);
   mask-image:radial-gradient(ellipse 78% 70% at 50% 45%, #000 40%, transparent 100%)}
-.hero-corner{position:absolute;width:4px;height:4px;border-radius:50%;background:var(--line-strong);z-index:4}
+.hero-corner{position:absolute;width:4px;height:4px;border-radius:50%;background:var(--border-strong);z-index:4}
 .hero-corner.tl{top:12px;left:12px} .hero-corner.tr{top:12px;right:12px}
 .hero-corner.bl{bottom:12px;left:12px} .hero-corner.br{bottom:12px;right:12px}
 
@@ -302,24 +405,24 @@ button.chip-on:hover{background:var(--text);color:var(--bg);border-color:var(--t
 .hero-split .hero-copy{text-align:left;max-width:none}
 .hero-split .hero-copy h1{font-size:clamp(2.1rem,4.4vw,3.3rem);line-height:1.06}
 .hero-split .hero-sub{margin-inline:0;max-width:56ch}
-.hero-split .hero-sub a{color:var(--text);text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
+.hero-split .hero-sub a{color:var(--text);text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:3px}
 .hero-split .hero-cta{justify-content:flex-start}
 .hero-kicker{display:inline-flex;align-items:center;font-family:var(--font-mono);font-size:var(--fs-label);
   letter-spacing:.16em;text-transform:uppercase;color:var(--text);margin-bottom:var(--s3);
-  border:1px solid var(--line-strong);border-radius:var(--r-pill);padding:7px 16px;
+  border:1px solid var(--border-strong);border-radius:var(--r-pill);padding:7px 16px;
   background:color-mix(in srgb,var(--bg) 55%,transparent)}
 /* The landing's search box (components/SiteSearch.jsx), between the hero frame
    and the chips. The suggestion list floats over the page below it. */
 .site-search{position:relative;margin-top:var(--gap);z-index:30}
 .site-search-icon{position:absolute;left:18px;top:50%;width:18px;height:18px;transform:translateY(-50%);color:var(--text-3);pointer-events:none}
 .site-search input{width:100%;height:56px;padding:0 20px 0 50px;font:inherit;font-size:1rem;color:var(--text);
-  background:var(--bg-elev);border:1px solid var(--line-strong);border-radius:var(--r-pill);outline:none;
+  background:var(--bg-elev);border:1px solid var(--border-strong);border-radius:var(--r-pill);outline:none;
   transition:border-color .18s var(--ease),box-shadow .18s var(--ease)}
 .site-search input::placeholder{color:var(--text-3)}
-.site-search input:focus{border-color:color-mix(in srgb,var(--info) 60%,var(--line-strong));
+.site-search input:focus{border-color:color-mix(in srgb,var(--info) 60%,var(--border-strong));
   box-shadow:0 0 0 4px color-mix(in srgb,var(--info) 18%,transparent)}
 .site-search-list{position:absolute;left:0;right:0;top:calc(100% + 8px);margin:0;padding:6px;list-style:none;
-  background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--r-card);box-shadow:var(--shadow-lift)}
+  background:var(--surface);border:1px solid var(--border-strong);border-radius:var(--r-card);box-shadow:var(--shadow-lift)}
 .site-search-list li{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:12px;align-items:center;
   padding:10px 12px;border-radius:var(--r-sm);cursor:pointer;font-size:var(--fs-sm)}
 .site-search-list li.on{background:var(--surface-2)}
@@ -395,7 +498,7 @@ button.chip-on:hover{background:var(--text);color:var(--bg);border-color:var(--t
 /* The closing call to action (routes/Landing.jsx: ClosingCta). The line is a
    stack of three in one grid cell: the current one sits in place, the one
    before slides up and out, the rest wait below. */
-.closing{position:relative;overflow:hidden;text-align:center;padding:var(--s7) var(--s4);border:1px solid var(--line-strong);
+.closing{position:relative;overflow:hidden;text-align:center;padding:var(--s7) var(--s4);border:1px solid var(--border-strong);
   border-radius:var(--r-card);display:flex;flex-direction:column;align-items:center;gap:var(--s2);
   background:radial-gradient(700px 300px at 15% 0%,color-mix(in srgb,var(--info) 16%,transparent),transparent 70%),
              radial-gradient(700px 300px at 85% 100%,color-mix(in srgb,var(--pass) 14%,transparent),transparent 70%),
@@ -471,7 +574,7 @@ button.chip-on:hover{background:var(--text);color:var(--bg);border-color:var(--t
 /* Reacts like the board's section cards (.icard in board.css): stronger edge,
    lifted surface, 2px rise. :focus-within so a keyboard reaches the same
    state, and a tap on a touch screen lands on :hover. */
-.browse-card:hover,.browse-card:focus-within{border-color:var(--line-strong);background:var(--surface-2);transform:translateY(-2px)}
+.browse-card:hover,.browse-card:focus-within{border-color:var(--border-strong);background:var(--surface-2);transform:translateY(-2px)}
 /* DEFAULTS FOR THE PER-ELEMENT PROPERTIES. Each is set inline from the
    component (a card's tint, a tile's position, a column count); a default here
    means a rule never falls through to an undefined property if one is missing. */
@@ -502,7 +605,7 @@ button.chip-on:hover{background:var(--text);color:var(--bg);border-color:var(--t
    below 700px the panel's two parts stack. */
 .trust{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:var(--s4);align-items:start}
 /* one panel, two parts: the list and the entry share a border and a rule */
-.trust-panel{display:grid;grid-template-columns:180px minmax(0,1fr);height:100%;border:1px solid var(--line-strong);
+.trust-panel{display:grid;grid-template-columns:180px minmax(0,1fr);height:100%;border:1px solid var(--border-strong);
   border-radius:var(--r-card);overflow:hidden;background:var(--surface);transition:.18s var(--ease)}
 /* the same pointer response as the other landing boxes and the board's .icard */
 .trust-panel:hover,.trust-panel:focus-within{background:var(--surface-2);transform:translateY(-2px)}
@@ -528,7 +631,7 @@ button.chip-on:hover{background:var(--text);color:var(--bg);border-color:var(--t
 .gives li{position:relative;padding:6px 10px 6px 28px;font-size:.78rem;line-height:1.35;border-top:1px solid var(--border-soft)}
 .gives li:first-child{border-top:0}
 .gives li::before{content:"✓";position:absolute;left:10px;top:6px;color:var(--pass);font-weight:600}
-.entry{margin:0;border:1px solid var(--line-strong);border-radius:var(--r-card);background:var(--surface);
+.entry{margin:0;border:1px solid var(--border-strong);border-radius:var(--r-card);background:var(--surface);
   padding:14px 16px;position:relative;overflow:hidden}
 .entry::before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:var(--pass)}
 .entry-cap{font-family:var(--font-mono);font-size:var(--fs-label);letter-spacing:.1em;text-transform:uppercase;color:var(--text-3);margin-bottom:8px}
@@ -571,7 +674,7 @@ button.chip-on:hover{background:var(--text);color:var(--bg);border-color:var(--t
   background:var(--bg-elev);isolation:isolate;overflow:hidden;transition:.18s var(--ease)}
 /* the same pointer response as the Browse cards and the board's .icard:
    lifted surface, 2px rise, and here a brighter edge */
-.mc-box:hover,.mc-box:focus-within{--mc-edge:var(--line-strong);background:var(--surface-2);transform:translateY(-2px)}
+.mc-box:hover,.mc-box:focus-within{--mc-edge:var(--border-strong);background:var(--surface-2);transform:translateY(-2px)}
 .mc-box::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;z-index:-1;
   background:conic-gradient(from var(--mc-a),var(--mc-edge) 0deg,var(--mc-edge) 250deg,var(--mc-tint) 300deg,var(--mc-edge) 350deg);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;
@@ -679,12 +782,12 @@ button.chip-on:hover{background:var(--text);color:var(--bg);border-color:var(--t
 .example-btn{text-align:left;padding:12px 14px;border:1px solid var(--border);border-radius:var(--r-sm);
   background:var(--surface);font-size:var(--fs-xs);color:var(--text-2);line-height:1.5;
   transition:all .16s var(--ease)}
-.example-btn:hover{color:var(--text);border-color:var(--line-strong);background:var(--surface-2)}
+.example-btn:hover{color:var(--text);border-color:var(--border-strong);background:var(--surface-2)}
 
 .band{display:flex;flex-direction:column;gap:var(--s2)}
 
 .mcard{display:grid;grid-template-columns:1fr 300px;gap:var(--s3)}
-.mcard-quote{border-left:2px solid var(--line-strong);padding-left:14px;
+.mcard-quote{border-left:2px solid var(--border-strong);padding-left:14px;
   font-size:var(--fs-sm);line-height:1.6;color:var(--text-2);font-style:italic}
 .mcard-cite{display:block;font-style:normal;font-family:var(--font-mono);font-size:11px;
   color:var(--text-3);margin-top:6px;letter-spacing:.02em}
@@ -716,7 +819,7 @@ th.r,td.r{text-align:right}
 .filters{position:sticky;top:88px;display:flex;flex-direction:column;gap:var(--s3)}
 .fgroup{display:flex;flex-direction:column;gap:10px}
 .fopt{display:flex;align-items:center;gap:10px;font-size:var(--fs-sm);color:var(--text-2);cursor:pointer}
-.fopt input{appearance:none;width:15px;height:15px;border:1px solid var(--line-strong);border-radius:4px;
+.fopt input{appearance:none;width:15px;height:15px;border:1px solid var(--border-strong);border-radius:4px;
   background:var(--surface);display:grid;place-items:center;cursor:pointer;flex:none}
 .fopt input:checked{background:var(--text);border-color:var(--text)}
 .fopt input:checked::after{content:"";width:7px;height:7px;border-radius:2px;background:var(--bg)}
@@ -735,7 +838,29 @@ th.r,td.r{text-align:right}
 .rv{opacity:0;transform:translateY(14px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
 .rv.in{opacity:1;transform:none}
 
-/* footer: the library masthead/footer (web/src/design), 2026-12-11 */
+/* ================================================================ footer */
+.footer{border-top:1px solid var(--border-soft);margin-top:var(--s7);padding-block:var(--s5)}
+.footer-in{display:flex;justify-content:space-between;gap:var(--s3);flex-wrap:wrap;
+  font-size:var(--fs-xs);color:var(--text-3)}
+/* brand and tagline, then the link columns; the bottom line (.footer-in) sits
+   under a rule */
+.footer-grid{display:grid;grid-template-columns:minmax(270px,1.8fr) repeat(6,minmax(0,1fr));gap:var(--s3);
+  padding-bottom:var(--s4);margin-bottom:var(--s3);border-bottom:1px solid var(--border-soft)}
+.footer-brand p{margin-top:12px;font-size:var(--fs-sm);color:var(--text-2);line-height:1.55;max-width:36ch}
+.footer-brand .footer-promise{margin-top:10px;font-family:var(--font-mono);font-size:var(--fs-label);letter-spacing:.06em;text-transform:uppercase;color:var(--pass)}
+/* "Reports from", one line under the brand (2026-10-30): it was a column. */
+.footer-brand .brand{white-space:nowrap}
+.footer-brand .brand-mark{flex:none}
+.footer-brand .footer-from{margin-top:14px;font-size:var(--fs-xs);color:var(--text-3)}
+.footer-from .footer-h{display:block;margin-bottom:4px}
+.footer-col{display:flex;flex-direction:column;gap:8px;font-size:var(--fs-sm)}
+.footer-col a{color:var(--text-2);text-decoration:none}
+.footer-col a:hover{color:var(--text);text-decoration:underline;text-underline-offset:3px}
+.footer-col > span:not(.footer-h){color:var(--text-3)}
+.footer-h{font-family:var(--font-mono);font-size:var(--fs-label);letter-spacing:.1em;text-transform:uppercase;color:var(--text-3);margin-bottom:4px}
+@media (max-width:1100px){ .footer-grid{grid-template-columns:repeat(3,minmax(0,1fr))} .footer-brand{grid-column:1 / -1} }
+@media (max-width:900px){ .footer-grid{grid-template-columns:1fr 1fr} .footer-brand{grid-column:1 / -1} }
+
 /* ================================================================ misc */
 .notice{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:var(--r-sm);
   border:1px solid var(--border);background:var(--surface-2);font-size:var(--fs-sm);color:var(--text-2)}
@@ -758,10 +883,22 @@ th.r,td.r{text-align:right}
   .mcard{grid-template-columns:1fr}
 }
 @media (max-width:760px){
-  :root{--section-pad:56px}
+  :root{--section-pad:56px;--card-pad:18px}
+  .nav-links{display:none}
+  .nav-phone{display:flex}
+  /* with the links hidden nothing pushed these right, so the account panel
+     opened from mid-bar and ran off the left edge (2026-12-02) */
+  .nav-right{margin-left:auto}
   .g4,.g3,.g2{grid-template-columns:1fr}
   .adv{grid-template-columns:1fr}
   .frow{grid-template-columns:110px 1fr 72px;font-size:var(--fs-xs)}
+}
+/* THE WORDMARK NEVER WRAPS (2026-12-02): below 900px it wrapped to two or
+   three lines beside the section menus (761px, 820px), and on a 390px phone it
+   pushed Sign in off the edge. The mark alone stands for it there; the link
+   keeps its accessible name. */
+@media (max-width:900px){
+  .brand-text{display:none}
 }
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:.01ms!important;transition-duration:.01ms!important}
@@ -827,18 +964,18 @@ th.r,td.r{text-align:right}
 .orbit-node{position:absolute;transform:translate(-50%,-50%);animation:orbfade 7s var(--ease) infinite}
 .orbit-node-in{
   width:42px;height:42px;display:grid;place-items:center;border-radius:12px;
-  background:var(--surface-2);border:1px solid var(--line-strong);color:var(--text-2);
+  background:var(--surface-2);border:1px solid var(--border-strong);color:var(--text-2);
   box-shadow:0 8px 22px -12px rgb(0 0 0 / calc(.95 * var(--shadow-k))), inset 0 1px 0 rgb(var(--hi) / .07);
   animation:orbcounter 64s linear infinite;
   transition:border-color .2s var(--ease), color .2s var(--ease);
 }
-.orbit-node:hover .orbit-node-in{border-color:var(--line-strong);color:var(--text)}
+.orbit-node:hover .orbit-node-in{border-color:var(--border-strong);color:var(--text)}
 
 .orbit-core{
   position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
   width:92px;height:92px;border-radius:50%;display:grid;place-items:center;color:var(--text);
   background:radial-gradient(circle at 50% 32%, var(--orb-1), var(--orb-2) 72%);
-  border:1px solid var(--line-strong);
+  border:1px solid var(--border-strong);
   box-shadow:
     0 0 0 10px rgb(var(--hi) / .018),
     0 22px 60px -14px rgb(0 0 0 / calc(.95 * var(--shadow-k))),
@@ -876,7 +1013,7 @@ th.r,td.r{text-align:right}
   font-size:var(--fs-sm);transition:border-color .16s var(--ease), box-shadow .16s var(--ease);
 }
 .field input::placeholder{color:var(--text-3)}
-.field input:focus{outline:none;border-color:var(--line-strong);box-shadow:0 0 0 3px rgb(var(--hi) / .055)}
+.field input:focus{outline:none;border-color:var(--border-strong);box-shadow:0 0 0 3px rgb(var(--hi) / .055)}
 .field-wrap{position:relative;display:block}
 .field-wrap input{padding-right:70px}
 .field-toggle{
@@ -934,7 +1071,7 @@ th.r,td.r{text-align:right}
   background:var(--surface-2);color:var(--text-2);text-align:left;
   transition:all .16s var(--ease);
 }
-.caplink:hover{border-color:var(--line-strong);color:var(--text)}
+.caplink:hover{border-color:var(--border-strong);color:var(--text)}
 .caplink.on{border-color:var(--text-3);background:var(--surface-3);color:var(--text)}
 .caplink svg{flex:none;margin-top:3px;opacity:.5}
 
@@ -982,7 +1119,7 @@ th.r,td.r{text-align:right}
   border-radius:var(--r-control);background:var(--surface-2);border:1px solid var(--border);
   color:var(--text-3);transition:border-color .16s var(--ease);
 }
-.searchbar:focus-within{border-color:var(--line-strong)}
+.searchbar:focus-within{border-color:var(--border-strong)}
 .searchbar input{flex:1;background:none;border:0;color:var(--text);font-size:var(--fs-sm)}
 .searchbar input:focus{outline:none}
 .searchbar input::placeholder{color:var(--text-3)}
@@ -996,7 +1133,7 @@ th.r,td.r{text-align:right}
   background:var(--surface);border:1px solid var(--border-soft);
   transition:border-color .16s var(--ease),background .16s var(--ease);
 }
-.mrow:hover{border-color:var(--line-strong);background:var(--surface-2)}
+.mrow:hover{border-color:var(--border-strong);background:var(--surface-2)}
 
 /* The capability a reader arrived for, marked so it is findable in a list of
    twelve. A left rule and a lift rather than a background wash: the row already
@@ -1347,7 +1484,7 @@ th.r,td.r{text-align:right}
 .adm-projects{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--s3)}
 .adm-project{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;cursor:pointer;
   color:var(--text);font:inherit;transition:border-color .15s var(--ease)}
-.adm-project:hover,.adm-project:focus-visible{border-color:var(--line-strong)}
+.adm-project:hover,.adm-project:focus-visible{border-color:var(--border-strong)}
 .adm-project-locked,.adm-project-locked:hover{cursor:default;opacity:.55;border-color:var(--border)}
 .adm-project-name{font-size:var(--fs-h3);font-weight:600}
 .adm-project-meta{display:flex;align-items:center;gap:6px;margin-top:auto;font-size:var(--fs-sm);color:var(--text-2)}
@@ -1475,7 +1612,7 @@ th.r,td.r{text-align:right}
 .input::placeholder{ color:var(--text-3) }
 .input:focus{
   outline:none;
-  border-color:var(--line-strong);
+  border-color:var(--border-strong);
   box-shadow:0 0 0 3px rgb(var(--hi) / .055);
 }
 /* The suggestion list's own arrow, so it is visible that there is one. */
@@ -1621,7 +1758,7 @@ th.r,td.r{text-align:right}
   letter-spacing:.08em;text-transform:uppercase}
 .cmp-how ul{margin:10px 0 0 18px;line-height:1.7}
 .h2h{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:0;align-items:stretch;
-  border:1px solid var(--line-strong);border-radius:var(--r-card);overflow:hidden;
+  border:1px solid var(--border-strong);border-radius:var(--r-card);overflow:hidden;
   background:radial-gradient(600px 220px at 0% 0%,color-mix(in srgb,var(--info) 10%,transparent),transparent 70%),
              radial-gradient(600px 220px at 100% 100%,color-mix(in srgb,var(--warn) 9%,transparent),transparent 70%),var(--bg-elev)}
 .h2h > *{min-width:0}
@@ -1670,9 +1807,9 @@ th.r,td.r{text-align:right}
 /* Three states, three forms (rules 4 and 6): a score is a figure; "too few" is a filled, outlined
    label that still opens its reports; "no reports" is an empty dashed outline. None of them a number. */
 .cs-few{display:inline-block;font-size:var(--fs-sm);font-weight:500;color:var(--text);padding:3px 10px;
-  border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--bg-elev)}
+  border:1px solid var(--border-strong);border-radius:var(--r-sm);background:var(--bg-elev)}
 .cs-none{display:inline-block;font-size:var(--fs-sm);color:var(--text-2);padding:3px 10px;
-  border:1px dashed var(--line-strong);border-radius:var(--r-sm)}
+  border:1px dashed var(--border-strong);border-radius:var(--r-sm)}
 @media (max-width:800px){
   .h2h{grid-template-columns:1fr}
   .h2h-vs + .h2h-card{border-left:0;border-top:1px solid var(--border-soft)}
@@ -1732,7 +1869,7 @@ th.r,td.r{text-align:right}
 .bs-tags{display:flex;gap:6px;flex-wrap:wrap}
 .bs-tags span{font-size:10.5px;color:var(--text-2);border:1px solid var(--border);border-radius:999px;padding:2px 8px;background:var(--surface-2)}
 .bs-btn{position:absolute;top:50%;z-index:4;transform:translateY(-50%);width:42px;height:42px;border-radius:999px;
-  border:1px solid var(--line-strong);background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(6px);
+  border:1px solid var(--border-strong);background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(6px);
   color:var(--text);font-size:20px;line-height:1;cursor:pointer;box-shadow:0 10px 24px -12px rgb(0 0 0 / calc(.8 * var(--shadow-k)));transition:border-color .2s,background .2s}
 .bs-prev{left:-21px}
 .bs-next{right:-21px}
@@ -1743,7 +1880,7 @@ th.r,td.r{text-align:right}
 .bs .cv-lbl{font-family:var(--font-sans);font-size:12px;fill:var(--text-2)}
 .bs .cv-lbl.hl{fill:var(--text);font-weight:600}
 .bs .cv-val{font-family:var(--font-mono);font-size:11px;fill:var(--text-3)}
-.bs .cv-bar{fill:var(--line-strong)}
+.bs .cv-bar{fill:var(--border-strong)}
 .bs .cv-bar-hl{fill:var(--warn)}
 .bs .cv-ok{fill:var(--pass-dim);stroke:var(--pass);stroke-opacity:.5}
 .bs .cv-no{fill:var(--fail-dim);stroke:var(--fail);stroke-opacity:.5}
@@ -1755,7 +1892,7 @@ th.r,td.r{text-align:right}
 .bs .cv-sub{font-family:var(--font-mono);font-size:10.5px;fill:var(--text-2)}
 .bs .cv-vs{fill:var(--warn)}
 .bs .cv-vst{font-family:var(--font-mono);font-size:12px;font-weight:700;fill:var(--bg)}
-.bs .cv-link{stroke:var(--line-strong);stroke-width:1.5;stroke-dasharray:3 3}
+.bs .cv-link{stroke:var(--border-strong);stroke-width:1.5;stroke-dasharray:3 3}
 .bs .cv-route{fill:color-mix(in srgb,var(--warn) 12%,var(--surface));stroke:color-mix(in srgb,var(--warn) 45%,transparent)}
 .bs .cv-rt{font-family:var(--font-sans);font-size:11px;fill:var(--text)}
 .bs .cv-type{font-family:var(--font-sans);font-size:30px;font-weight:700;fill:var(--text)}
@@ -1786,13 +1923,40 @@ a.q-src:hover{color:var(--info);text-decoration:underline;text-underline-offset:
    One colour per OpenRouter output type, used by the nav's Models menu and
    the Models pages (catalog.css). Defined here because the nav loads with
    every page; `.t-<type>` sets --ty for whatever sits inside it. */
-/* The --ty-* values are in tokens.css since 2026-12-11 (the design library's
-   series colours, per edition). */
+:root{--ty-text:#8AB4FF;--ty-image:#F5A97F;--ty-video:#E78FD8;--ty-speech:#7DD8B5;
+  --ty-audio:#F2D479;--ty-transcription:#9FD3F5;--ty-decisions:#C3A6FF}
 .t-text{--ty:var(--ty-text)}.t-image{--ty:var(--ty-image)}.t-video{--ty:var(--ty-video)}
 .t-speech{--ty:var(--ty-speech)}.t-audio{--ty:var(--ty-audio)}
 .t-transcription{--ty:var(--ty-transcription)}.t-decisions{--ty:var(--ty-decisions)}
 
-/* The Models menu is the library mega-menu since 2026-12-11 (Nav.jsx). */
+/* THE MODELS MENU, COMPACT (2026-12-01): lead row, two columns of one-line
+   page links, a tool strip. Was a 900px, three-column panel with type tiles. */
+.nav-mega .nav-menu-pop{left:50%;transform:translateX(-50%);min-width:0;width:min(500px, 92vw)}
+.nav-mega-in{display:flex;flex-direction:column;gap:4px;padding:8px}
+.nav-mega-lead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;
+  border-radius:10px;color:var(--text);font-size:var(--fs-sm);font-weight:600;background:var(--surface)}
+.nav-mega-lead span:first-child{display:flex;flex-direction:column;gap:2px}
+.nav-mega-lead small{color:var(--text-3);font-size:var(--fs-xs);font-weight:400}
+.nav-mega-arrow{color:var(--text-3)}
+.nav-mega-lead:hover,.nav-mega-lead:focus-visible{background:var(--surface-2)}
+.nav-mega-lead:hover .nav-mega-arrow{color:var(--text)}
+.nav-mega-lead.on{background:var(--surface-2)}
+.nav-mega-pages{display:grid;grid-template-columns:1fr 1fr;gap:0 4px;padding:2px 0}
+.nav-mega-link{padding:8px 12px;border-radius:8px;color:var(--text-2);font-size:var(--fs-sm);white-space:nowrap}
+.nav-mega-link:hover,.nav-mega-link:focus-visible{background:var(--surface);color:var(--text)}
+.nav-mega-link.on{background:var(--surface-2);color:var(--text)}
+.nav-mega-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 4px 2px;
+  border-top:1px solid var(--border-soft)}
+.nav-mega-h{font:600 var(--fs-label) var(--font-mono);letter-spacing:.14em;text-transform:uppercase;
+  color:var(--text-3);padding:0 6px 0 4px}
+.nav-mega-tool{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border-radius:999px;
+  border:1px solid var(--border-soft);color:var(--text-2);font-size:var(--fs-xs);white-space:nowrap}
+.nav-mega-tool svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nav-mega-tool:hover,.nav-mega-tool:focus-visible{color:var(--text);border-color:var(--text-3);background:var(--surface)}
+.nav-mega-tool.on{color:var(--text);border-color:var(--text);background:var(--surface-2)}
+@media (max-width: 480px){
+  .nav-mega-pages{grid-template-columns:1fr}
+}
 
 /* ── LANDING: three examples from Reports in the "LLM leaderboard
    alternative" panel (counts, not quotes), 2026-10-15 ── */
@@ -1816,7 +1980,7 @@ a.q-src:hover{color:var(--info);text-decoration:underline;text-underline-offset:
 .hc-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:3px}
 .hc-v{font-family:var(--font-mono);font-size:var(--fs-label);color:var(--text-2)}
 .hc-bt{flex:1;min-height:0;width:100%;display:flex;align-items:flex-end;justify-content:center}
-.hc-b{width:70%;max-width:24px;border-radius:3px 3px 0 0;background:var(--line-strong)}
+.hc-b{width:70%;max-width:24px;border-radius:3px 3px 0 0;background:var(--border-strong)}
 .hc-pos .hc-b{background:var(--pass)}.hc-pos .hc-v{color:var(--pass)}
 .hc-neg .hc-b{background:var(--fail)}.hc-neg .hc-v{color:var(--fail)}
 .hc-neu .hc-b{background:var(--text-3)}
@@ -1844,7 +2008,7 @@ a.q-src:hover{color:var(--info);text-decoration:underline;text-underline-offset:
 @keyframes hc-rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .hc-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:4px}
 .hc-dots{display:inline-flex;gap:6px}
-.hc-dot{width:8px;height:8px;border-radius:50%;border:0;padding:0;cursor:pointer;background:var(--line-strong);transition:width .3s,background .3s}
+.hc-dot{width:8px;height:8px;border-radius:50%;border:0;padding:0;cursor:pointer;background:var(--border-strong);transition:width .3s,background .3s}
 .hc-dot-on{width:20px;border-radius:999px}
 .hc-dot-on.hc-dot-working{background:var(--pass)}
 .hc-dot-on.hc-dot-mixed{background:var(--warn)}
@@ -1865,8 +2029,8 @@ a.q-src:hover{color:var(--info);text-decoration:underline;text-underline-offset:
 .ts-tab{position:relative;overflow:hidden;display:flex;gap:14px;align-items:flex-start;text-align:left;width:100%;
   padding:16px 18px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);color:var(--text-2);
   cursor:pointer;font:inherit;transition:border-color .2s,background .2s,transform .2s}
-.ts-tab:hover{border-color:var(--line-strong)}
-.ts-tab-on{background:var(--surface-2);border-color:var(--line-strong);transform:translateX(6px)}
+.ts-tab:hover{border-color:var(--border-strong)}
+.ts-tab-on{background:var(--surface-2);border-color:var(--border-strong);transform:translateX(6px)}
 .ts-tab-ico{flex:0 0 34px;height:34px;display:grid;place-items:center;border-radius:var(--r-control);
   background:var(--surface-3);color:var(--text-3);font-family:var(--font-mono);font-size:1rem;transition:background .2s,color .2s}
 .ts-tab-on .ts-tab-ico{background:var(--pass-dim);color:var(--pass)}
@@ -1877,7 +2041,7 @@ a.q-src:hover{color:var(--info);text-decoration:underline;text-underline-offset:
   animation:ts-fill var(--ms) linear forwards}
 @keyframes ts-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 
-.ts-window{display:flex;flex-direction:column;min-height:330px;background:var(--bg-elev);border:1px solid var(--line-strong);
+.ts-window{display:flex;flex-direction:column;min-height:330px;background:var(--bg-elev);border:1px solid var(--border-strong);
   border-radius:var(--r-card);overflow:hidden;color:inherit;text-decoration:none;box-shadow:var(--shadow-card);transition:transform .2s,box-shadow .2s}
 .ts-window:hover{transform:translateY(-3px);box-shadow:var(--shadow-lift)}
 .ts-bar-top{display:flex;align-items:center;gap:6px;padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--border)}
@@ -1959,7 +2123,7 @@ a.q-src:hover{color:var(--info);text-decoration:underline;text-underline-offset:
 .ts-pk-go{margin-left:auto;padding:4px 12px;border-radius:var(--r-control);background:var(--pass);color:var(--bg);font-size:var(--fs-xs);font-weight:600;
   animation:ts-token .35s ease .15s both}
 .ts-pk-menu{position:absolute;z-index:2;left:0;right:0;top:calc(100% + 6px);list-style:none;margin:0;padding:6px;background:var(--surface-2);
-  border:1px solid var(--line-strong);border-radius:var(--r-control);box-shadow:var(--shadow-lift);animation:ts-drop .25s ease both}
+  border:1px solid var(--border-strong);border-radius:var(--r-control);box-shadow:var(--shadow-lift);animation:ts-drop .25s ease both}
 @keyframes ts-drop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 .ts-pk-menu li{display:flex;justify-content:space-between;padding:7px 10px;border-radius:var(--r-sm);font-size:var(--fs-sm);color:var(--text-2)}
 .ts-pk-menu li.ts-act{background:var(--surface-3);color:var(--text)}
@@ -2002,7 +2166,7 @@ a.q-src:hover{color:var(--info);text-decoration:underline;text-underline-offset:
 /* the closing buttons, each paired with a line of the swipe (2026-10-15): the
    one whose line is showing lights up in that line's colour, a bar filling
    under it until the next line arrives */
-.closing-btn{--c:var(--info);position:relative;overflow:hidden;background:var(--surface);border:1px solid var(--line-strong);color:var(--text-2);
+.closing-btn{--c:var(--info);position:relative;overflow:hidden;background:var(--surface);border:1px solid var(--border-strong);color:var(--text-2);
   transition:background .35s,border-color .35s,color .35s,transform .35s,box-shadow .35s}
 .closing-btn.l1{--c:var(--pass)}.closing-btn.l2{--c:var(--warn)}.closing-btn.l3{--c:color-mix(in srgb,var(--info) 55%,var(--fail))}
 .closing-btn.on{color:var(--text);border-color:var(--c);background:color-mix(in srgb,var(--c) 16%,var(--surface));transform:translateY(-2px);
@@ -2062,7 +2226,7 @@ a.q-src:hover{color:var(--info);text-decoration:underline;text-underline-offset:
 /* A COUNT THAT OPENS ITS REPORTS (2026-10-21, PROPOSED): the voices, splits and
    bars on Catalog, Compare and Reports link into the evidence feed, narrowed the
    way they were counted. Global, because those pages do not load evidence.css. */
-.ev-open{color:inherit;text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
+.ev-open{color:inherit;text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:3px}
 .ev-open:hover{text-decoration-color:var(--text)}
 .ev-chiplink{text-decoration:none;border-radius:6px}
 .ev-chiplink:hover .badge{border-color:currentColor}
@@ -2092,3 +2256,9 @@ a.q-src:hover{color:var(--info);text-decoration:underline;text-underline-offset:
 .adm-kept{display:flex;justify-content:space-between;align-items:center;gap:var(--s2);flex-wrap:wrap;
   margin-bottom:var(--s2);font-size:var(--fs-xs)}
 .adm-kept-btn{font-size:var(--fs-xs)}
+
+/* THE DESIGN PAGES' WRAPPER (design/Shell.jsx, 2026-12-11). The library's
+   own rules reach only what is inside it (web/design-scope.js turns its
+   `body` rule into this element's paper and type); this rule is the board's
+   and keeps a short page's paper down to the bottom of the window. */
+.mib-scope{min-height:100vh;display:flow-root}

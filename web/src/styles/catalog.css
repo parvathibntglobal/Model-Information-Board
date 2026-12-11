@@ -17,7 +17,7 @@
 .cat-bubble{display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:var(--r-pill);
   background:var(--surface);border:1px solid var(--border);color:var(--text-2);font:inherit;font-size:var(--fs-sm);
   cursor:pointer;transition:border-color .18s var(--ease), color .18s var(--ease), background .18s var(--ease)}
-.cat-bubble:hover{color:var(--text);border-color:var(--line-strong)}
+.cat-bubble:hover{color:var(--text);border-color:var(--border-strong)}
 .cat-bubble.on{color:var(--text);background:var(--surface-2);border-color:var(--text-2)}
 .cat-mono{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;
   background:var(--surface-3);color:var(--text);font:600 .72rem var(--font-mono);text-transform:uppercase}
@@ -60,11 +60,11 @@
 
 /* A card is a link to its model's page (2026-10-14). */
 a.cat-card{color:var(--text);text-decoration:none;transition:border-color .18s var(--ease), background .18s var(--ease)}
-a.cat-card:hover{border-color:var(--line-strong);background:var(--surface-2)}
+a.cat-card:hover{border-color:var(--border-strong);background:var(--surface-2)}
 /* The card as a box (2026-10-21): its model link stretched over it, and the
    voices count raised above that so it can open the evidence feed. */
 .cat-card-box{position:relative;color:var(--text);transition:border-color .18s var(--ease), background .18s var(--ease)}
-.cat-card-box:hover{border-color:var(--line-strong);background:var(--surface-2)}
+.cat-card-box:hover{border-color:var(--border-strong);background:var(--surface-2)}
 .cat-stretch{position:absolute;inset:0;border-radius:inherit;z-index:0}
 .cat-stretch:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 .cat-raised{position:relative;z-index:1}
@@ -142,7 +142,7 @@ a.cat-card:hover .cat-open{color:var(--text)}
 .mp2-newer{display:flex;flex-wrap:wrap;gap:8px}
 .mp2-newer a{font-size:var(--fs-sm);color:var(--text);padding:6px 12px;border:1px solid var(--border);
   border-radius:var(--r-pill);background:var(--surface)}
-.mp2-newer a:hover{border-color:var(--line-strong)}
+.mp2-newer a:hover{border-color:var(--border-strong)}
 .mp2-newer a span{color:var(--text-3);font-size:var(--fs-xs);margin-left:4px}
 
 .cat-tabs button{font:inherit;font-size:var(--fs-sm);color:var(--text-2);padding:7px 16px;border-radius:var(--r-pill);background:none;border:0;cursor:pointer}

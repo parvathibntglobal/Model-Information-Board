@@ -21,7 +21,7 @@
 .dc-topic{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--r-control);
   background:var(--bg-elev);color:inherit;text-decoration:none;text-align:left;font:inherit;cursor:pointer;transition:border-color .2s,transform .2s,background .2s}
 .dc-topic.dc-on{border-color:var(--pass);background:var(--pass-dim)}
-.dc-topic:hover,.dc-topic:focus-visible{border-color:var(--line-strong);transform:translateY(-2px)}
+.dc-topic:hover,.dc-topic:focus-visible{border-color:var(--border-strong);transform:translateY(-2px)}
 .dc-topic b{font-size:var(--fs-sm);font-weight:600;color:var(--text)}
 .dc-topic span{font-family:var(--font-mono);font-size:var(--fs-label);color:var(--text-3)}
 
@@ -40,7 +40,7 @@
 
 .dc-side{position:sticky;top:88px;display:flex;flex-direction:column;gap:var(--gap)}
 .dc-form{display:flex;flex-direction:column;gap:12px;padding:18px;background:var(--surface);
-  border:1px solid var(--line-strong);border-radius:var(--r-card);scroll-margin-top:90px}
+  border:1px solid var(--border-strong);border-radius:var(--r-card);scroll-margin-top:90px}
 .dc-form h2{margin:0;font-size:var(--fs-h3);font-weight:600}
 .dc-field{display:flex;flex-direction:column;gap:5px;font-size:var(--fs-sm)}
 .dc-field > span{font-weight:600;color:var(--text)}

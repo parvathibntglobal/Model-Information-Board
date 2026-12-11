@@ -70,7 +70,7 @@
 .lv-rails h3,.lv-next h3{font-size:var(--fs-sm);color:var(--text-2);margin-bottom:6px}
 .lv-rail{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;margin-top:6px;
   border:1px solid var(--border-soft);border-radius:var(--r-control);color:var(--text);font-size:var(--fs-sm)}
-.lv-rail:hover{border-color:var(--line-strong);background:var(--surface)}
+.lv-rail:hover{border-color:var(--border-strong);background:var(--surface)}
 .lv-foot{margin-top:var(--s4);padding-top:var(--s2);border-top:1px solid var(--border-soft);font-size:var(--fs-xs);color:var(--text-3)}
 .lv-foot p{max-width:80ch;margin:6px 0}
 
@@ -97,7 +97,7 @@
 .lv-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .lv-opts button{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:var(--r-control);
   padding:10px 12px;font-size:var(--fs-sm);text-align:left;cursor:pointer}
-.lv-opts button:hover:not(:disabled){border-color:var(--line-strong);background:var(--surface-2)}
+.lv-opts button:hover:not(:disabled){border-color:var(--border-strong);background:var(--surface-2)}
 .lv-opts button:disabled{cursor:default;opacity:.75}
 .lv-opts button.is-answer{opacity:1;border-color:var(--pass);background:var(--pass-dim)}
 .lv-opts button.is-picked{opacity:1;border-color:var(--fail);background:var(--fail-dim)}
@@ -111,7 +111,7 @@
 .lv-in-essay{padding:0 0 var(--s3)}
 .lv-tile{display:flex;flex-direction:column;gap:4px;padding:14px 16px;background:var(--surface);
   border:1px solid var(--border-soft);border-radius:var(--r-card);color:var(--text)}
-.lv-tile:hover{border-color:var(--line-strong);box-shadow:var(--shadow-lift)}
+.lv-tile:hover{border-color:var(--border-strong);box-shadow:var(--shadow-lift)}
 .lv-tile span:last-child{font-size:var(--fs-xs);color:var(--text-3)}
 .lv-next{padding-bottom:var(--s4)}
 
@@ -124,14 +124,14 @@
 .gl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
 .gl-card{display:flex;flex-direction:column;gap:4px;padding:12px 14px;background:var(--surface);
   border:1px solid var(--border-soft);border-radius:var(--r-control);color:var(--text)}
-.gl-card:hover{border-color:var(--line-strong)}
+.gl-card:hover{border-color:var(--border-strong)}
 .gl-sum{font-size:var(--fs-xs);color:var(--text-2);line-height:1.45}
 .gl-about{font-size:var(--fs-body);line-height:1.6;color:var(--text);max-width:70ch}
 .gl-related{margin-top:var(--s3)}
 .gl-related h3{font-size:var(--fs-sm);color:var(--text-2);margin-bottom:8px}
 .gl-chips{display:flex;flex-wrap:wrap;gap:8px}
 .gl-chips a{font-size:var(--fs-sm);color:var(--text);padding:5px 12px;border:1px solid var(--border);border-radius:var(--r-pill);background:var(--surface)}
-.gl-chips a:hover{border-color:var(--line-strong)}
+.gl-chips a:hover{border-color:var(--border-strong)}
 .is-table{border-top:1px solid var(--border-soft)}
 .is-tr{display:grid;grid-template-columns:minmax(0,2fr) 1.2fr 1.2fr 1fr 1fr;gap:10px;align-items:baseline;
   padding:10px 4px;font-size:var(--fs-sm)}
@@ -146,7 +146,7 @@
 .qa h2{font-size:var(--fs-h3);margin-bottom:8px}
 .qa-ad{font-size:var(--fs-sm);padding:8px 12px;border-radius:var(--r-control);border:1px solid var(--border-soft);margin:6px 0}
 .qa-yes{border-color:var(--pass);background:var(--pass-dim)}
-.qa-no{border-color:var(--line-strong);background:var(--surface)}
+.qa-no{border-color:var(--border-strong);background:var(--surface)}
 .qa-unknown{border-style:dashed;color:var(--text-2)}
 .qa-rep{font-size:var(--fs-sm);margin:8px 0}
 .qa-q-positive{border-left:3px solid var(--pass)}
@@ -170,7 +170,7 @@
 
 /* hover previews, anywhere on the site */
 .hp-card{position:fixed;z-index:60;width:320px;max-width:calc(100vw - 24px);padding:12px 14px;
-  background:var(--bg-elev);border:1px solid var(--line-strong);border-radius:var(--r-control);
+  background:var(--bg-elev);border:1px solid var(--border-strong);border-radius:var(--r-control);
   box-shadow:var(--shadow-lift);font-size:var(--fs-xs);color:var(--text-2);pointer-events:auto}
 .hp-title{display:block;font-size:var(--fs-sm);color:var(--text);margin-bottom:4px}
 .hp-meta{margin:4px 0;color:var(--text-3)}

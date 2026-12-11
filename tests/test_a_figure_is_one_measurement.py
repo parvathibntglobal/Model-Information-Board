@@ -84,8 +84,8 @@ class TestEveryColourNamesATokenThatExists:
         #   defects that were not there. A check whose failures are mostly
         #   false gets switched off, which is worse than not having it.
         defined: set[str] = set()
-        # The design library's stylesheets define tokens too (2026-12-11):
-        # tokens.css points the board's names at them (--bg: var(--bg-page)).
+        # The design library's stylesheets define tokens too (2026-12-11), and
+        # the design pages read them (src/design/alias.css: --bg: var(--bg-page)).
         for f in [*sorted(STYLES.glob("*.css")), *sorted(DESIGN.rglob("*.css"))]:
             defined |= set(re.findall(
                 r"(--[a-z0-9-]+)\s*:", _strip_css_comments(f.read_text(encoding="utf-8"))
@@ -161,17 +161,15 @@ class TestEveryColourNamesATokenThatExists:
                 "KNOWN_UNDEFINED so the set keeps meaning what it says"
             )
 
-    def test_the_tokens_this_board_has_change_with_the_edition(self):
-        # Pins the premise of the test above. Until 2026-12-11 the board was
-        # dark only, so a light literal fallback was invisible text. Since the
-        # design library (src/design/) the board has a paper Day edition and a
-        # navy Night edition, and its names point at the library's per-edition
-        # tokens - so ANY literal fallback is wrong in one of the two. If the
-        # names ever go back to literal colours, re-read this file.
+    def test_the_tokens_this_board_actually_has_are_the_dark_ones(self):
+        # Pins the premise of the test above. If the palette ever flips, the
+        # fallbacks that were wrong become right and this file should be
+        # re-read rather than silently keep passing. (The design pages'
+        # palette is src/design/alias.css, scoped to those pages; this pins
+        # the board's own.)
         tokens = _css("tokens.css")
-        assert re.search(r"--bg:\s*var\(--bg-page\)", tokens)
-        assert re.search(r"--text:\s*var\(--text-primary\)", tokens)
-        assert "#0C0C0E" not in _strip_css_comments(tokens)
+        assert "--bg:" in tokens and "#0C0C0E" in tokens
+        assert "--text:" in tokens and "#FFFFFF" in tokens
 
 
 class TestOneMeasurementIsOneRow:

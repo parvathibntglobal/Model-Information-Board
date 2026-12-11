@@ -27,7 +27,7 @@
   --nxp-display: 'Cabinet Grotesk', 'Switzer', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --nxp-text: 'Switzer', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --bg: #FAF3E7; --bg-elev: #FFFDF8; --surface: #FFFDF8; --surface-2: #F3ECDE; --surface-3: #EFE8DA;
-  --border: rgba(34, 30, 23, .14); --border-soft: rgba(34, 30, 23, .08); --line-strong: rgba(34, 30, 23, .24);
+  --border: rgba(34, 30, 23, .14); --border-soft: rgba(34, 30, 23, .08); --border-strong: rgba(34, 30, 23, .24);
   --text: #221E17; --text-2: #5F5748; --text-3: #6F6656;
   --accent: #2F5F46; --on-accent: #FAF3E7;
   --pass: #2F5F46; --pass-dim: #E5F0EC; --fail: #A8482F; --fail-dim: #FBE3D8;
@@ -42,7 +42,7 @@
 }
 :root:not([data-theme="light"]) .nx.nxp {
   --bg: #0C0C0E; --bg-elev: #131316; --surface: #18181B; --surface-2: #1D1D21; --surface-3: #26262B;
-  --border: rgba(255, 255, 255, .12); --border-soft: rgba(255, 255, 255, .07); --line-strong: rgba(255, 255, 255, .22);
+  --border: rgba(255, 255, 255, .12); --border-soft: rgba(255, 255, 255, .07); --border-strong: rgba(255, 255, 255, .22);
   --text: #F4F4F5; --text-2: #A1A1AA; --text-3: #8B8B94;
   --accent: #8FD0AA; --on-accent: #0C0C0E;
   --pass: #8FD0AA; --pass-dim: #16352A; --fail: #F08A64; --fail-dim: #37201A;
@@ -100,7 +100,7 @@
 .nxp-kinds { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 var(--s2) }
 .nxp-kinds button { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--border);
   border-radius: 999px; background: var(--surface); font: inherit; font-size: var(--fs-xs); color: var(--text-2); cursor: pointer }
-.nxp-kinds button:hover { border-color: var(--line-strong); color: var(--text) }
+.nxp-kinds button:hover { border-color: var(--border-strong); color: var(--text) }
 .nxp-kinds button.on { background: var(--text); border-color: var(--text); color: var(--bg) }
 .nxp-kinds i { width: 8px; height: 8px; border-radius: 2px; display: inline-block }
 

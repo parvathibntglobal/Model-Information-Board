@@ -15,7 +15,7 @@
 .tc-input{width:100%;min-height:260px;resize:vertical;box-sizing:border-box;
   background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:var(--r-sm);
   padding:var(--s2);font-family:var(--font-mono);font-size:var(--fs-sm);line-height:1.7}
-.tc-input:focus{outline:none;border-color:var(--line-strong)}
+.tc-input:focus{outline:none;border-color:var(--border-strong)}
 .tc-editor-foot{display:flex;gap:8px;flex-wrap:wrap}
 
 /* one colour per token, cycling four, so neighbours never match */
