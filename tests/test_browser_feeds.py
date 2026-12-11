@@ -199,13 +199,11 @@ def test_a_named_feed_overrides_the_turn_and_an_unknown_one_refuses(tmp_path):
 # ── capture: a platform with no parser yet ───────────────────────────────
 
 
-def test_substack_is_capture_only_with_home_and_notes():
+def test_substack_is_capture_only_with_its_one_seen_feed():
+    # /home and /notes were guessed; signed in, /notes went to / (2026-12-11).
     s = feeds_config.parse(_raw()).platforms["substack"]
     assert s.enabled and s.capture_only
-    assert {n: f.url for n, f in s.feeds.items()} == {
-        "home": "https://substack.com/home",
-        "notes": "https://substack.com/notes",
-    }
+    assert {n: f.url for n, f in s.feeds.items()} == {"home": "https://substack.com/"}
     assert not feeds_config.parse(_raw()).platforms["x"].capture_only
 
 

@@ -591,11 +591,17 @@ platforms:
     # line, subscribed by hand.
     seed_list: "C:/Users/anooj/.mib-feeds/seed-substack.txt"
     maker_list: ""
-    feed_url: https://substack.com/home
-    # `home` is Substack's own pick for the account; `notes` its short-post feed.
+    # The signed-in feed is at substack.com/ ("For you", notes and posts mixed).
+    # Until 2026-12-11 this named /home, with a second feed `notes` at /notes,
+    # both written from robots.txt with no signed-in page seen. The first capture
+    # of `notes` (substack-20261211T083937) was sent from /notes to / while
+    # signed in (its own profile link, inbox and a "For you" feed on the page,
+    # no "sign in" text) and stopped as `left_feed`: a wrong address here, not a
+    # sign-out, and it was Substack's second stop in 7 days, so it halted. One
+    # feed until a captured page shows where any other tab lives.
+    feed_url: https://substack.com/
     feeds:
       home: {}
-      notes: { url: "https://substack.com/notes" }
     login_url: https://substack.com/sign-in
     robots_url: https://substack.com/robots.txt
     sessions_per_day: 2
