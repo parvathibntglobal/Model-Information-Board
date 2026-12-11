@@ -995,11 +995,14 @@ These are the rules a helpful refactor will otherwise quietly violate.
   and their terms forbid automated access. anooj accepted that risk
   (2026-12-09), and **the team is not concerned by those terms and directed
   this work to go ahead** (2026-12-11). That is why it is written out here
-  rather than refused. The rules written for the model fetch - official APIs
-  only, and a claim as a verbatim quote checked by code (rule 1) - were not
-  written for a lane like this: this collection takes each post whole and
-  classifies it (anooj, 2026-12-11), and revising those rules for the lanes
-  other than the model fetch and its evidence feed is its own change. Its
+  rather than refused. anooj has proposed (2026-12-11) that rule 1 (a claim as
+  a verbatim quote checked by code), "official APIs only" and "quote +
+  attribution + link" bind only the model fetch and its evidence feed, since a
+  lane like this takes each post whole and classifies it. **That is a proposed
+  revision, not in force** (Parvathi, #743 review): it needs its own PR and
+  written argument, and until that merges those rules apply to every lane as
+  written. This entry relies on no revision: it is an exception, on its
+  conditions, and nothing it reads reaches a reader (condition 6). Its
   conditions are not settings:
 
   1. Only the platforms and feed addresses in `contract/browser_feeds.yaml`;
@@ -1047,14 +1050,21 @@ These are the rules a helpful refactor will otherwise quietly violate.
      interested" are meant to move a feed toward posts that tie AI to an
      industry. Before 2026-12-12, Tier 1 and Tier 2 together were 21 of 138
      organic posts on X (4 home sessions, 2026-12-09 to 12-11) and 13 of 96 on
-     Reddit (3), as labelled at the time, mostly under earlier rules. Each
-     platform runs 20 more sessions from 2026-12-12. Steering works there if,
-     over its last 6 of those, Tier 1 and 2 together are at least twice their
-     share before 2026-12-12 - a platform with fewer than 4 sessions by then
-     takes its first 6 of the 20 instead - with every session counted under
-     the same rules (`reparse`, then `trend`). If it does not, the steering
-     acts stop on that platform and #743's thread says so. (Proposed by anooj,
-     2026-12-11.)
+     Reddit (3 home sessions, 2026-12-09 to 12-11). Those are the counts after
+     every one of those sessions was re-read with `reparse` on 2026-12-11
+     under the rules, parser (`browser_feeds.parse/12`) and model names the
+     sessions from 2026-12-12 run under (Parvathi, #743 review); the re-read
+     changed no count. Each platform runs 20 more sessions from 2026-12-12.
+     Steering works there if, over its last 6 of those, Tier 1 and 2 together
+     are at least twice their share before 2026-12-12 - a platform with fewer
+     than 4 sessions by then takes its first 6 of the 20 instead - with every
+     session counted under the same rules (`reparse`, then `trend`); if the
+     rules change during the 20, the baseline is re-read with them too. If it
+     does not, the steering acts stop on that platform and #743's thread says
+     so. **The feeds also move on their own** (news, the time of day), and
+     there is no unsteered account to compare against: a doubling is the
+     evidence agreed to accept, not proof that the steering caused it.
+     (Proposed by anooj, 2026-12-11.)
 
   A post's first picture may be read by Tesseract in shadow, under the fourth
   exception's conditions 2, 3 and 5 (a plain request, robots.txt asked for
