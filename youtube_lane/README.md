@@ -370,6 +370,50 @@ Not yet in this phase:
 team's `/jobs/run-now` uses a different dispatcher that knows only 11 of the
 28 jobs (`port/compare_dispatchers.py`).
 
+## Phase 3: selection (started 2026-12-11)
+
+Copied unchanged: the three selection agents
+(`src/agents/home_recommendation_selection_agent.py`,
+`video_selection_agent.py`, `multi_signal_selection_agent.py`),
+`src/agents/tools/agent_io_logger.py`, `src/transcript_processor.py`,
+`src/scoring/` (virality, user interest, importance),
+`src/jobs/growth_tracker.py`, `src/jobs/multi_signal_scoring_job.py`, the
+routes `admin_selection`, `relevance_test` (the relevance test bench),
+`prompts` (the editable test prompt) and `multi_signal`, and the prompts
+`home_selection_prompt.txt`, `multi_signal_selection_prompt.txt` and
+`home_selection_test.txt`. The four routers are switched on.
+
+Where selection runs in the team's system: the Home collector calls the
+Home selection agent after each run (model batches of 20); the
+subscriptions collector calls the multi-signal agent inline (Round 3); the
+channel-history collector uses the Home agent's classifier; the
+`multi_signal_scoring` job (daily 22:30) and `POST
+/api/v1/admin/selection/run` start it by hand. Every model call goes to
+OpenRouter (`google/gemini-2.5-flash` by default). With no OpenRouter key,
+the Home agent falls back to the collector's keyword pre-score and still
+writes SELECTED/SKIPPED.
+
+Held, so nothing here downloads captions or audio:
+
+- After selecting, both agents fetch subtitles for each selected video
+  through `src/agents/srt_fetcher.py` (RapidAPI, then the watch page through
+  `youtube-transcript-api`, then the same with a cookies file). That file is
+  not ported, so its import fails inside the per-video `try` and is logged.
+  It is a Phase 4 decision.
+- `src/transcript_processor.py` imports the transcriber's `srt_utils` inside
+  a `try` with a fallback; the transcriber package is not ported.
+- `src/scoring/publish_date.py` is not copied: nothing in the team's repo
+  imports it, and it fetches watch pages with a browser User-Agent.
+- `ENABLE_MULTI_SIGNAL_SCORING_CRON=false` in `.env`, like the browser jobs.
+
+**Outbound check.** `port/outbound_check.py` scans `src/` for a browser
+User-Agent, yt-dlp, cookie files, `urllib` fetches, direct youtube.com page
+fetches and `youtube-transcript-api`, and fails on any hit not reviewed in
+`port/outbound_allowlist.txt` (held, unreached or allowed, each with its
+reason). `port/manifest.py` runs it on every regeneration. It exists
+because of port fix 5: the 2026-12-09 decision (no disguise) was enforced
+only by the bridge, which went off with the data-source switch.
+
 ## Run it locally
 
 ```bash

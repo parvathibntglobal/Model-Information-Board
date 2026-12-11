@@ -1,0 +1,9 @@
+# Reviewed hits of port/outbound_check.py: <path>|<pattern>|held|unreached|allowed|<reason>
+# A new hit without a line here fails the check. Reviewed 2026-12-11.
+src/services/channel_id_resolver.py|browser-ua|held|PORT FIX #22: _resolve_uncached returns _resolve_via_rapidapi(...) before the page-fetch strategies, so this code never runs
+src/services/channel_id_resolver.py|urllib-fetch|held|PORT FIX #22: same unreachable page-fetch strategy as browser-ua
+src/services/channel_id_resolver.py|yt-dlp-cli|held|PORT FIX #22: the yt-dlp strategies sit after the same early return; yt_dlp_bin is otherwise only stored on the instance
+src/services/rapidapi_channel_client.py|browser-ua|held|PORT FIX #22: _canonicalize_channel_id returns a handle before the youtube.com page fetch
+src/agents/video_selection_agent.py|yt-dlp-lib|unreached|download_subtitle_for_video (yt-dlp, watch page); its only caller is src/ai_pis/module_9_3_external.py, not ported. home_recommendation_selection_agent imports the name and never calls it. Phase 4 decision before porting a caller
+src/agents/video_selection_agent.py|cookies|unreached|same function: passes YT_COOKIES_FILE to yt-dlp; not called in the port
+src/subscription_feed_collector.py|cookies|unreached|_verify_youtube_login reads cookie NAMES from the local profile after the team's login subprocess; our authentication_recovery refuses that login and raises first. Sends nothing

@@ -74,3 +74,10 @@ print("\n".join(out[5:7]))
 for f, s, c in rows:
     if s != "IDENTICAL":
         print(f"  {s:9} {f} {c}")
+
+# Every regeneration also runs the outbound check (port/outbound_check.py):
+# an unreviewed disguise or direct YouTube fetch fails this script.
+sys.path.insert(0, str(here / "port"))
+import outbound_check  # noqa: E402
+
+sys.exit(outbound_check.main())

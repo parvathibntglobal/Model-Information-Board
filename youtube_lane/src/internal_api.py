@@ -44,8 +44,8 @@ from src.api.routes.agent_io_logs import router as agent_io_logs_router
 # NOT PORTED YET: from src.api.routes.podcasts import router as podcasts_router
 # NOT PORTED YET: from src.api.routes.keywords import router as keywords_router
 from src.api.routes.relevance_keywords import router as relevance_keywords_router, candidate_router as candidate_keywords_router
-# NOT PORTED YET: from src.api.routes.relevance_test import router as relevance_test_router
-# NOT PORTED YET: from src.api.routes.prompts import router as prompts_router
+from src.api.routes.relevance_test import router as relevance_test_router
+from src.api.routes.prompts import router as prompts_router
 # NOT PORTED YET: from src.api.routes.keyword_analytics import router as keyword_analytics_router
 # NOT PORTED YET: from src.api.routes.admin_channels import router as admin_channels_router
 # NOT PORTED YET: from src.api.routes.admin_videos import router as admin_videos_router
@@ -57,7 +57,7 @@ from src.api.routes.relevance_keywords import router as relevance_keywords_route
 # NOT PORTED YET: from src.api.routes.rapid_search import router as rapid_search_router
 from src.api.routes.channel_history import router as channel_history_router
 # NOT PORTED YET: from src.api.routes.newsboard import router as newsboard_router
-# NOT PORTED YET: from src.api.routes.admin_selection import router as admin_selection_router
+from src.api.routes.admin_selection import router as admin_selection_router
 # NOT PORTED YET: from src.api.routes.ai_pis import router as ai_pis_router
 # NOT PORTED YET: from src.api.routes.ai_pis_test import router as ai_pis_test_router
 # NOT PORTED YET: from src.api.routes.ai_pis_chat import router as ai_pis_chat_router
@@ -85,7 +85,7 @@ from src.api.routes.llm_usage import router as llm_usage_router
 # NOT PORTED YET: from src.api.routes.admin_logs import router as admin_logs_router
 # NOT PORTED YET: from src.api.routes.admin_observability import router as admin_observability_router
 # NOT PORTED YET: from src.api.routes.auto_play import router as auto_play_router
-# NOT PORTED YET: from src.api.routes.multi_signal import router as multi_signal_router
+from src.api.routes.multi_signal import router as multi_signal_router
 # NOT PORTED YET: from src.api.routes.chip_rotation import (
 # NOT PORTED YET:     config_router as chip_collection_config_router,
 # NOT PORTED YET:     candidate_router as candidate_chips_router,
@@ -1284,8 +1284,8 @@ app.include_router(jobs_router)
 # NOT PORTED YET: app.include_router(keywords_router)
 app.include_router(relevance_keywords_router)
 app.include_router(candidate_keywords_router)
-# NOT PORTED YET: app.include_router(relevance_test_router)
-# NOT PORTED YET: app.include_router(prompts_router)
+app.include_router(relevance_test_router)
+app.include_router(prompts_router)
 app.include_router(agent_io_logs_router)
 # NOT PORTED YET: app.include_router(podcasts_router)
 # NOT PORTED YET: app.include_router(admin_channels_router)
@@ -1300,7 +1300,7 @@ app.include_router(agent_io_logs_router)
 # NOT PORTED YET: app.include_router(keyword_analytics_router)
 app.include_router(channel_history_router)
 # NOT PORTED YET: app.include_router(newsboard_router)
-# NOT PORTED YET: app.include_router(admin_selection_router)
+app.include_router(admin_selection_router)
 # NOT PORTED YET: app.include_router(ai_pis_router)
 # NOT PORTED YET: app.include_router(ai_pis_test_router)
 # NOT PORTED YET: app.include_router(ai_pis_chat_router)
@@ -1330,7 +1330,7 @@ app.include_router(llm_usage_router)
 # NOT PORTED YET: app.include_router(chip_collection_config_router)
 # NOT PORTED YET: app.include_router(candidate_chips_router)
 # NOT PORTED YET: app.include_router(chip_rotation_router)
-# NOT PORTED YET: app.include_router(multi_signal_router)
+app.include_router(multi_signal_router)
 
 @app.get("/")
 def root():
