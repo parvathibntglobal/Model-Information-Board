@@ -52,6 +52,8 @@ for p in sorted(here.rglob("*")):
 
 mig = sum(1 for _ in (here / "db" / "migrations").glob("*.sql"))
 mig_edited = sum(1 for f, s, _ in rows if s == "EDITED" and f.startswith("db/migrations/"))
+mig_ours = sum(1 for f, s, _ in rows if s == "OURS" and f.startswith("db/migrations/"))
+mig_same = mig - mig_edited - mig_ours
 out = [
     "# Port manifest",
     "",
@@ -59,14 +61,14 @@ out = [
     "do not edit by hand.",
     "",
     f"IDENTICAL {counts['IDENTICAL']} files, EDITED {counts['EDITED']}, OURS {counts['OURS']}. "
-    f"db/migrations holds {mig} files: {mig - mig_edited} identical (not listed one by one), "
-    f"{mig_edited} edited (listed).",
+    f"db/migrations holds {mig} files: {mig_same} identical (not listed one by one), "
+    f"{mig_edited} edited and {mig_ours} ours (listed).",
     "",
     "| file | state | change |",
     "| --- | --- | --- |",
 ]
 out += [f"| `{f}` | {s} | {c} |" for f, s, c in rows]
-out.append(f"| `db/migrations/*.sql`, the other {mig - mig_edited} | IDENTICAL | |")
+out.append(f"| `db/migrations/*.sql`, the other {mig_same} | IDENTICAL | |")
 (here / "port" / "MANIFEST.md").write_text("\n".join(out) + "\n", encoding="utf-8")
 print("\n".join(out[5:7]))
 for f, s, c in rows:

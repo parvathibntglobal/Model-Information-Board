@@ -76,7 +76,7 @@ inactive. Setting `YT_DATA_SOURCE=official` again turns it back on.
 
 ### Port fixes (team code changed, each marked `PORT FIX` in the file)
 
-Three defects in the team's code that would hit any data source. Each fix is
+Defects in the team's code that would hit any data source. Each fix is
 the smallest change that follows a pattern the team already uses elsewhere.
 
 1. **Keyword videos had no publish date.** `_extract_search_videos` in
@@ -105,6 +105,24 @@ the smallest change that follows a pattern the team already uses elsewhere.
    `x-ratelimit-requests-*` headers, so `units_consumed` stays NULL (the X
    logger's rule when it cannot be derived); each row is one request, and
    `requests_remaining` tracks the plan.
+4. **Engagement tags measured the trend wrongly** (team defect #20). The
+   `videos` trigger from migration 064 treated a rewrite of an unchanged view
+   count as 0 views an hour, so the video became `declining`. Every Home video
+   was tagged `declining`, because enrichment and persistence write the count
+   twice in one run. A real change was divided by the 0.01-hour floor, so 100
+   views over a day read as `viral_trending`.
+   `db/migrations/177_fix_engagement_tag_trend.sql` now measures the trend
+   only between two real counts, over the time since the previous count was
+   recorded, and keeps the tag when nothing new was measured. The thresholds
+   are the team's.
+   `178_backfill_engagement_tags.sql` re-derives the stored tags with 064's
+   own views-per-hour backfill, and clears the tag on rows that have no
+   views-per-hour figure.
+   Test: `tests/integration/test_engagement_tag_trigger_db.py`, written to
+   fail on the old function (3 of 4 failed) and passing after 177 (4 of 4).
+   The selection's virality signal (Phase 3) reads this tag.
+
+The fixes for #18 and #19 are described under their collectors below.
 
 ### The YouTube browser profile (for Home, subscriptions, chips)
 
@@ -265,7 +283,17 @@ team's `/jobs/run-now` uses a different dispatcher that knows only 11 of the
 DATABASE_URL=postgresql://postgres@localhost:5433/yt_lane_dev .venv/Scripts/python.exe scripts/init_db.py
 API_AUTH_DISABLED=true .venv/Scripts/python.exe -m uvicorn src.internal_api:app --port 8010
 .venv/Scripts/python.exe port/phase1_check.py      # run records and cost logging, offline
+# tests: the team's tests/conftest.py, unchanged; integration tests need POSTGRES_URL
+# and delete their own 'test-' rows afterwards
+set -a; . ./.env; set +a; .venv/Scripts/python.exe -m pytest tests -m integration
 ```
+
+New migrations go in `db/migrations/` as the team's do: the next number after
+their last (176), a `-- Migration NNN:` header with the background, no
+`BEGIN`/`COMMIT` (as in their 173-176), applied by `scripts/init_db.py`, which
+records each file in `migration_history`. Ours say `PORT FIX` in the header.
+A migration that has been applied is never edited: a change goes in the next
+number.
 
 `API_AUTH_DISABLED` must be set in the shell, not only in `.env`.
 `src/api/utils.py` reads it when it is first imported, and that happens before

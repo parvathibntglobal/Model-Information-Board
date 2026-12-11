@@ -16,3 +16,4 @@ requests
 httpx>=0.22.0
 cryptography>=42.0.0
 playwright>=1.49  # the team's requirements.txt lists it unpinned; installed 1.66.0 on 2026-12-11
+pytest>=8  # ours: not in the team's requirements.txt, which has no test runner; runs tests/ with their conftest
