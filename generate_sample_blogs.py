@@ -1983,7 +1983,7 @@ def figure_illustrations(essay: dict) -> list[dict]:
 # picture. A model proposes the picture and decides nothing (rule 2); a person
 # sees every picture beside its post before approving it.
 PICTURE_KEYS = ("model", "endpoint", "resolution", "aspect_ratio", "per_post", "prompt_max_chars",
-                "max_bytes", "daily_budget_usd", "style")
+                "max_bytes", "daily_budget_usd", "style", "anchor_terms")
 PICTURE_RUN = "blog-picture:"
 
 
@@ -2013,7 +2013,7 @@ def picture_violations(essay: dict, n_sections: int, settings: dict | None) -> l
     if settings is None:
         return ["pictures: blog_formats.yaml has no `pictures` block, so a post may not carry pictures"]
     if not isinstance(pics, list) or not all(isinstance(p, dict) for p in pics):
-        return ["pictures: a list of {section, prompt, alt, caption, cover}"]
+        return ["pictures: a list of {section, cover, prompt, anchor, alt, caption}"]
     v: list[str] = []
     if len(pics) != settings["per_post"]:
         v.append(f"pictures: exactly {settings['per_post']}, has {len(pics)}")
@@ -2042,6 +2042,22 @@ def picture_violations(essay: dict, n_sections: int, settings: dict | None) -> l
         if (m := SCENE_REFUSED.search(scene_shows(prompt))):
             v.append(f"pictures[{i}].prompt: shows {m.group(0)!r} - no digits, data, text, brands or products; "
                      "the style already forbids them, so do not list exclusions either")
+        # THE ANCHOR (2026-12-08): the literal thing from the post's subject the
+        # picture shows, copied from its prompt. Required, and in the prompt,
+        # so the writer has to name one; whether it is literal is a WEIGHT
+        # (anchor_terms, a style line), since that list is unmeasured (rule 8).
+        # Read by this check only; it is not sent and not stored (rule 9).
+        anchor = " ".join(str(p.get("anchor") or "").split())
+        if not anchor:
+            v.append(f"pictures[{i}].anchor: empty - name the thing from the post's own subject the picture shows")
+        elif len(anchor) > 80:
+            v.append(f"pictures[{i}].anchor: at most 80 characters")
+        elif anchor.lower() not in prompt.lower():
+            v.append(f"pictures[{i}].anchor: {anchor!r} is not in the prompt - copy it from the prompt")
+        elif not re.search(r"\b(?:" + "|".join(re.escape(t) for t in settings["anchor_terms"]) + r")s?\b",
+                           anchor, re.I):
+            v.append(f"pictures[{i}].anchor: names nothing from anchor_terms ({anchor!r}) - a metaphor? "
+                     "show the subject itself where it has a visible form")
         for k in ("alt", "caption"):
             if not str(p.get(k) or "").strip():
                 v.append(f"pictures[{i}].{k}: empty")
@@ -2947,6 +2963,7 @@ STYLE_RULES = (
     re.compile(r"^sections\[\d+\]: needs \d+ to \d+ paragraphs"),
     re.compile(r"^headings: "),
     re.compile(r": refers to its inputs"),
+    re.compile(r"^pictures\[\d+\]\.anchor: names nothing from anchor_terms"),   # a weight (rule 8)
 )
 
 
@@ -4669,6 +4686,41 @@ def _jsonable(x):
     return x
 
 
+def picture_brief(settings: dict) -> str:
+    """What a writer needs to propose pictures that pass `picture_violations`,
+    for the pack's prompt.md. Parvathi, #739 review (2026-12-11): the `anchor`
+    field was described only outside the repo, so a writer meeting it first
+    would meet it as a refusal. Numbers and the style come from the settings,
+    so the brief cannot drift from the check."""
+    return "\n".join([
+        "## Pictures (optional)",
+        "",
+        "This format takes generated pictures. To add them, put `pictures` in essay.json beside",
+        f"`figures`: exactly {settings['per_post']}, each",
+        '`{"section": 0, "cover": true, "prompt": "...", "anchor": "...", "alt": "...", "caption": "..."}`.',
+        "",
+        "- The first, and only the first, is the cover: `cover: true`, section 0. Every other picture",
+        "  takes its own section, not one that already has a figure.",
+        f"- `prompt`: at least 15 words and at most {settings['prompt_max_chars']} characters saying what",
+        "  the picture shows. LITERAL BEFORE METAPHOR: show the post's own subject where it has a",
+        "  visible form (a screen, a terminal, a server rack, a robot). No digits, data or text words,",
+        "  logos, brands, products or AI vendor and model names, and do not list exclusions: the style",
+        "  below is appended by code and already forbids them.",
+        "- `anchor` (required): the literal thing from the post's subject that the picture shows,",
+        "  copied word for word from the prompt, at most 80 characters. Empty, or not in the prompt,",
+        "  refuses the post. One naming nothing from `anchor_terms` in blog_formats.yaml is recorded as",
+        '  a style line ("a metaphor?"); answer it by changing the scene, not the anchor.',
+        "- `alt`: at most 125 characters. `caption`: required.",
+        "",
+        "The style appended to every prompt:",
+        "",
+        "```text",
+        " ".join(str(settings["style"]).split()),
+        "```",
+        "",
+    ])
+
+
 def write_pack(post: dict, docs: list[dict], facts: list[dict]) -> Path:
     # THE HOUSE STYLE (blog_rules.yaml `style`): a reported post's pack carries
     # the newsroom rules in place of the quoting instructions, and its schema
@@ -4722,6 +4774,11 @@ def write_pack(post: dict, docs: list[dict], facts: list[dict]) -> Path:
         "```",
         "",
     ])
+    # Pictures are checked only for a format with `figures` (check()), so the
+    # brief describes them only there.
+    rules = post.get("rules") or {}
+    if "visuals" in rules and rules.get("figures") and (pics := picture_settings()):
+        prompt += "\n" + picture_brief(pics)
     (d / "prompt.md").write_text(prompt, encoding="utf-8")
     return d
 

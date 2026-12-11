@@ -2215,8 +2215,20 @@ def test_every_answered_jev_call_is_one_spend_ledger_row_never_two(
     path = write_session_record(root, rec)
 
     script = _browser_feeds_script()
-    rows, usd, unpriced = script.record_jev_spend(root)
+    sent: list = []
+
+    def mirror(calls):
+        calls = list(calls)
+        if not calls:
+            return spend_ledger.Mirrored(spend_ledger.MIRROR_NOTHING_TO_SEND, 0)
+        sent.append(calls)
+        return spend_ledger.Mirrored(spend_ledger.MIRROR_WRITTEN, len(calls), len(calls))
+
+    monkeypatch.setattr(spend_ledger, "append_to_database", mirror)
+    rows, usd, unpriced, mirrored = script.record_jev_spend(root)
     assert (rows, unpriced) == (3, 1) and usd == pytest.approx(0.00009)
+    # The shared table gets the same three, in one batch (2026-12-11).
+    assert len(sent) == 1 and mirrored.written == 3
     calls = spend_ledger.read_all(ledger)
     assert {c.stage for c in calls} == {"browser_feed"}
     assert {c.run_id.split("/")[0] for c in calls} == {"x-20261210T120000"}
@@ -2228,8 +2240,10 @@ def test_every_answered_jev_call_is_one_spend_ledger_row_never_two(
 
     kept = json.loads(path.read_text(encoding="utf-8"))
     assert [bool(p["jev"].get("ledger_id")) for p in kept["posts"]] == [True, True, True, False]
-    assert script.record_jev_spend(root) == (0, 0.0, 0)  # run again: nothing twice
+    again = script.record_jev_spend(root)  # run again: nothing twice
+    assert again[:3] == (0, 0.0, 0) and again.mirrored.status == spend_ledger.MIRROR_NOTHING_TO_SEND
     assert len(spend_ledger.read_all(ledger)) == 3
+    assert [c.id for c in sent[0]] == [c.id for c in calls]
 
 
 def test_jev_spend_refuses_rather_than_marking_calls_it_could_not_write(
@@ -2246,6 +2260,48 @@ def test_jev_spend_refuses_rather_than_marking_calls_it_could_not_write(
     with pytest.raises(StateError, match="cannot be written"):
         _browser_feeds_script().record_jev_spend(tmp_path / "feeds")
     assert "ledger_id" not in json.loads(path.read_text(encoding="utf-8"))["posts"][0]["jev"]
+
+
+def test_jev_spend_the_table_did_not_get_is_said_and_kept_in_the_file(
+    tmp_path, rules_cfg, monkeypatch, capsys
+):
+    # Under pytest the real mirror stands down (MIRROR_TEST_GUARD), which is the
+    # same shape as an unset DATABASE_URL or an unreachable database: the rows
+    # stay in the file and the run says so, never a silent "spent".
+    from judge import spend_ledger
+
+    ledger = tmp_path / "var" / "spend-ledger.jsonl"
+    monkeypatch.setenv(spend_ledger.LEDGER_PATH_ENV, str(ledger))
+    rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1)])
+    jev.ask_session(_jev_cfg(), rec, client=_FakeJev(_jev_ok(cost=0.00002)), key="k")
+    write_session_record(tmp_path / "feeds", rec)
+    _browser_feeds_script().cmd_spend(tmp_path / "feeds")
+    out = capsys.readouterr().out
+    assert "1 new spend_ledger row(s)" in out and "NOT sent" in out and "backfill_telemetry" in out
+    assert len(spend_ledger.read_all(ledger)) == 1
+
+
+def test_jev_spend_takes_the_write_gate_before_the_shared_table(
+    tmp_path, rules_cfg, monkeypatch
+):
+    # The development flag pointed at a database that is not this machine is
+    # refused (judge.writeguard), and the refusal is reported, never raised:
+    # the rows stay in the file for the backfill.
+    from judge import spend_ledger
+
+    monkeypatch.setenv(spend_ledger.LEDGER_PATH_ENV, str(tmp_path / "var" / "spend-ledger.jsonl"))
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@shared.example.com:5432/board")
+    sent: list = []
+    monkeypatch.setattr(spend_ledger, "append_to_database", lambda calls: sent.append(calls))
+    rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1)])
+    jev.ask_session(_jev_cfg(), rec, client=_FakeJev(_jev_ok(cost=0.00002)), key="k")
+    write_session_record(tmp_path / "feeds", rec)
+    spent = _browser_feeds_script().record_jev_spend(tmp_path / "feeds")
+    assert spent.rows == 1 and sent == []
+    assert spent.mirrored.status == spend_ledger.MIRROR_FAILED
+    assert spent.mirrored.reason.startswith("write gate:")
+    assert len(spend_ledger.read_all()) == 1
 
 
 def test_jev_is_never_asked_about_an_ad(rules_cfg):

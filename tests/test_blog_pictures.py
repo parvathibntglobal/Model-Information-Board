@@ -41,9 +41,15 @@ SETTINGS = {
     "max_bytes": 6_000_000,
     "daily_budget_usd": 0.1,
     "style": "Realistic editorial photograph.",
+    "anchor_terms": ["laptop", "terminal", "server", "robot"],
 }
 
 PROMPT = (
+    "A long wooden workbench in a quiet workshop at dusk, with an open laptop showing a terminal "
+    "of soft unreadable lines beside an open toolbox and a single desk lamp"
+)
+ANCHOR = "an open laptop showing a terminal"
+METAPHOR = (
     "A long wooden workbench in a quiet workshop at dusk, with dozens of small brass keys laid "
     "out in neat rows beside an open toolbox and a single desk lamp"
 )
@@ -59,14 +65,16 @@ def _essay(pictures=None, figures=None):
                 "section": 0,
                 "cover": True,
                 "prompt": PROMPT,
-                "alt": "Brass keys on a bench",
-                "caption": "Keys laid out in rows.",
+                "alt": "A laptop on a bench",
+                "caption": "The terminal beside the tools.",
+                "anchor": ANCHOR,
             },
             {
                 "section": 2,
                 "prompt": PROMPT + " seen from above",
-                "alt": "Keys from above",
+                "alt": "The laptop from above",
                 "caption": "The same bench from above.",
+                "anchor": ANCHOR,
             },
         ],
         "figures": figures
@@ -179,6 +187,52 @@ def test_an_exclusion_list_in_a_prompt_is_not_read_as_something_shown():
     assert g.picture_violations(e, 4, SETTINGS) == []
 
 
+def test_a_picture_must_name_an_anchor_copied_from_its_prompt():
+    e = _essay()
+    e["pictures"][0].pop("anchor")
+    e["pictures"][1]["anchor"] = "a server rack"
+    out = g.picture_violations(e, 4, SETTINGS)
+    assert any("pictures[0].anchor: empty" in x for x in out), out
+    assert any("pictures[1].anchor: 'a server rack' is not in the prompt" in x for x in out), out
+    assert not any(g.is_style(x) for x in out)
+
+
+def test_a_metaphor_anchor_is_a_style_line_not_a_refusal():
+    """Literal before metaphor (anooj, 2026-12-08). The term list is
+    unmeasured, so naming none of it is recorded, never blocking (rule 8)."""
+    e = _essay()
+    for p in e["pictures"]:
+        p["prompt"], p["anchor"] = METAPHOR, "dozens of small brass keys"
+    out = g.picture_violations(e, 4, SETTINGS)
+    assert len(out) == 2 and all("names nothing from anchor_terms" in x for x in out), out
+    assert all(g.is_style(x) for x in out)
+
+
+def test_the_repo_anchor_terms_hold_only_things_a_picture_can_show():
+    """Parvathi, #739 review (2026-12-11): a word with no visible form let a
+    metaphor pass as literal. Each anchor below names one of the removed words
+    and nothing else, so each is flagged."""
+    s = g.picture_settings()
+    removed = ("code", "codebase", "agent", "chat", "chatbot", "assistant", "network")
+    assert not set(removed) & set(s["anchor_terms"])
+    for anchor in ("a river of glowing code", "a friendly assistant", "a web of agents"):
+        e = _essay()
+        for p in e["pictures"]:
+            p["prompt"], p["anchor"] = f"{METAPHOR}, and {anchor} drifting above it", anchor
+        out = g.picture_violations(e, 4, s)
+        flagged = [x for x in out if "names nothing from anchor_terms" in x]
+        assert len(out) == 2 and flagged == out, (anchor, out)
+
+
+def test_an_anchor_term_matches_its_plural_and_not_inside_a_word():
+    e = _essay()
+    prompt = PROMPT + ", two robots and a terminally untidy shelf"
+    e["pictures"][0]["prompt"], e["pictures"][0]["anchor"] = prompt, "two robots"
+    e["pictures"][1]["prompt"], e["pictures"][1]["anchor"] = prompt, "a terminally untidy shelf"
+    out = g.picture_violations(e, 4, SETTINGS)
+    assert len(out) == 1 and out[0].startswith("pictures[1].anchor: names nothing"), out
+
+
 def test_pictures_without_a_settings_block_are_refused():
     assert any("no `pictures` block" in x for x in g.picture_violations(_essay(), 4, None))
 
@@ -194,6 +248,9 @@ def test_a_settings_block_missing_a_key_raises(tmp_path, monkeypatch):
 def test_the_repo_settings_block_loads():
     s = g.picture_settings()
     assert s is not None and s["endpoint"] == "images" and s["per_post"] == 2
+    assert "terminal" in s["anchor_terms"] and not g.SCENE_REFUSED.search(
+        "a terminal on a laptop screen"
+    )
 
 
 def _png() -> bytes:
@@ -320,8 +377,14 @@ def test_no_call_after_an_unpriced_picture_today(drawing):
 
 def _other_machine(usd):
     return spend_ledger.Call(
-        at=datetime.now(UTC), stage="blog", model=SETTINGS["model"], input_tokens=0,
-        output_tokens=0, usd=usd, unmetered=True, machine="another-laptop",
+        at=datetime.now(UTC),
+        stage="blog",
+        model=SETTINGS["model"],
+        input_tokens=0,
+        output_tokens=0,
+        usd=usd,
+        unmetered=True,
+        machine="another-laptop",
         run_id=g.PICTURE_RUN + "other#0",
     )
 
@@ -369,8 +432,14 @@ class _NotJson(_Reply):
 def test_a_200_that_is_not_json_is_still_a_spend_row(drawing):
     pack, _post, sent = drawing
     with pytest.raises(g.BuildError, match="not a JSON object"):
-        g.draw_pictures({"key": "k"}, _essay(), "k", pack, None,
-                        post_fn=lambda url, **kw: sent.append(url) or _NotJson(None))
+        g.draw_pictures(
+            {"key": "k"},
+            _essay(),
+            "k",
+            pack,
+            None,
+            post_fn=lambda url, **kw: sent.append(url) or _NotJson(None),
+        )
     calls = [c for c in spend_ledger.read_all() if c.stage == "blog"]
     assert len(sent) == 1 and len(calls) == 1 and calls[0].unpriced
 
@@ -378,3 +447,39 @@ def test_a_200_that_is_not_json_is_still_a_spend_row(drawing):
 def test_pictures_in_a_format_without_figures_are_refused_not_dropped():
     v = g.check(_essay(), "", {})
     assert any("this format takes no pictures" in x for x in v)
+
+
+def test_the_picture_brief_names_the_anchor_and_takes_its_numbers_from_the_settings():
+    """Parvathi, #739 review (2026-12-11): writers read the pack, so the pack says
+    what the check wants, from the same settings the check reads."""
+    brief = g.picture_brief(dict(SETTINGS, per_post=3, prompt_max_chars=512))
+    assert "`anchor` (required)" in brief and "anchor_terms" in brief
+    assert "exactly 3" in brief and "at most 512 characters" in brief
+    assert "Realistic editorial photograph." in brief
+
+
+def _pack_post(rules):
+    return {
+        "key": "k1",
+        "kicker": "Guide",
+        "plan": {"subject": "S", "plan_key": "p1"},
+        "system": "sys",
+        "rules": rules,
+        "tool": {"function": {"name": "write_post", "parameters": {"type": "object"}}},
+    }
+
+
+@pytest.mark.parametrize(
+    ("rules", "has_pictures"),
+    [({"visuals": {}, "figures": ["bar"]}, True), ({"visuals": {}}, False), ({}, False)],
+)
+def test_the_pack_describes_pictures_only_where_the_format_takes_them(
+    tmp_path, monkeypatch, rules, has_pictures
+):
+    monkeypatch.setattr(g, "PACKS", tmp_path)
+    monkeypatch.setattr(g, "newsroom_style", lambda: "quoted")
+    monkeypatch.setattr(g, "user_message", lambda post, docs, facts: "brief")
+    monkeypatch.setattr(g, "picture_settings", lambda: SETTINGS)
+    d = g.write_pack(_pack_post(rules), [], [])
+    text = (d / "prompt.md").read_text(encoding="utf-8")
+    assert ("## Pictures (optional)" in text) is has_pictures
