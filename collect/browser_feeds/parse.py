@@ -76,6 +76,40 @@ may hide a zero, unchecked). An ad (3 of 16) has no `data-feed-item`, carries
 "Advertise here" and a "Promoted by" line broken up with zero-width spaces;
 it is kept as promoted under "ad-" plus a hash of its words. The "Happening
 Now" box is an `article` too, and neither: it is skipped.
+
+SUBSTACK (written 2026-12-11 from the one signed-in page kept by
+substack-20261211T083937: 7 `[role=article]` items, each checked against the
+feed data Substack's own app loaded for the same page, `reader/feed`). An item
+says what it is in `aria-label`: "Note" (5), "Post" (1) or "Chat" (1); the
+"People to follow" box has none and is skipped. A note's id and address come
+from its own link (`/@<handle>/note/c-<id>`). A post's address is its
+publication's (`<host>/p/<slug>`), and that host is what the seed list names, so
+it is the post's `community`. A chat item has no address of its own: it is kept
+under "chat-" plus a hash of its author and words, with the chat's link as `url`.
+Counts are the Like, Comment and Restack buttons' numbers as printed; "10K" and
+"2K" are rounded (10,011 and 2,073 in the feed data), so a rounded count is kept
+as text in `<count>_shown` and is None as a number (rule 3). The Comment number
+is every reply at any depth (the feed data's `descendants_count`, 4 of 4: 362,
+1, 72, 99), not direct replies only. A button with no number is None: the feed
+data said 0 for the one such button, unchecked beyond it. A note cut at "See
+more" is `truncated`. The time is a title such as "25 Nov 2026, 9:43 am", in
+the browser's time zone (the record's `browser.timezone_id`), kept in
+`time_text`; `created_at` is None, since the page gives no offset. A content
+picture is served `c_limit` and an avatar or a cover `c_fill`: counting
+`c_limit` gave 7 of the feed data's 7 pictures and 1 of 1. "Fully AI-assisted
+text", Substack's own label on a post, is kept in `platform_labels`.
+
+GITHUB (written 2026-12-11 from github-20261211T084114, the signed-in /feed:
+6 `article` cards, the same on all 11 snapshots, since scrolling loaded none).
+Each card carries GitHub's own description of itself in `data-hydro-view`:
+its type (MERGED_PULL_REQUEST 4, TRENDING_REPOSITORY 2), the resource's type
+and id, and its position. The id is built from those, because the element ids
+repeat ("feed-item-0" twice). A trending card holds the next one inside it; each
+is read on its own, the outer without the inner's words. The time is the card's
+`relative-time` (an ISO time); a trending card has none and keeps None. Stars
+are read from the star link's label ("3935 stargazers"), exact; comments from a
+"4 comments" link, None where there is none. A pull request's body cut at "Read
+more" is `truncated`; a repository's description cut with "…" too.
 """
 
 from __future__ import annotations
@@ -83,12 +117,13 @@ from __future__ import annotations
 import copy
 import gzip
 import hashlib
+import json
 import re
 from dataclasses import asdict, dataclass
 
 from bs4 import BeautifulSoup, Tag
 
-PARSER_VERSION = "browser_feeds.parse/9"  # 9: daily.dev cards and ads
+PARSER_VERSION = "browser_feeds.parse/10"  # 10: Substack and GitHub
 
 #: X's action bar names its counts: "13 replies, 40 reposts, 315 likes, 203
 #: bookmarks, 41501 views". A count of 0 is left out of the label (checked on all
@@ -116,7 +151,21 @@ SELECTORS = {
     # New layout, then the old layout's posts (see the module note).
     "reddit": 'shreddit-post, shreddit-ad-post, div.thing[data-type="link"]',
     "dailydev": "article",
+    "substack": '[role="article"]',
+    "github": "article.js-feed-item-component",
 }
+
+#: Read only at the top level; a nested one is read with the item holding it.
+#: GitHub is not here: its trending card holds the next card, read on its own.
+_TOP_LEVEL_ONLY = {"x": {"name": "article"}, "substack": {"attrs": {"role": "article"}}}
+
+_SS_NOTE = re.compile(r"/@([A-Za-z0-9_.-]+)/note/(c-\d+)")
+_SS_PERSON = re.compile(r"^https://substack\.com/@([A-Za-z0-9_.-]+)$")
+_SS_POST = re.compile(r"^https://([A-Za-z0-9.-]+)/p/[^/?#]+")
+_SS_TIME = re.compile(r"^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{1,2}:\d{2} [ap]m$")
+_SS_KINDS = {"Note": "note", "Post": "post", "Chat": "chat"}
+_GH_STARS = re.compile(r"^(\d+) stargazers?$")
+_GH_COMMENTS = re.compile(r"^(\d+) comments?$")
 
 _DD_ID = re.compile(r"^post-(.+)-upvote-btn$")
 _DD_ZERO_WIDTH = re.compile("[\u200b\u200c\u200d\u2060\ufeff]")
@@ -160,6 +209,9 @@ class Post:
     # X's second markup: the time as the page printed it ("7h", "Dec 9"),
     # relative to when the snapshot was taken. None where not read.
     time_text: str | None = None
+    # Labels the platform itself printed on the post (Substack: "Fully
+    # AI-assisted text"). None where not read; [] where read and none shown.
+    platform_labels: list[str] | None = None
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -457,6 +509,209 @@ def _dailydev_post(art: Tag) -> Post | None:
     )
 
 
+def _ss_count(art: Tag, label: str) -> tuple[int | None, str | None]:
+    """A button's number: exact when printed in full, else None; and as shown."""
+    button = art.select_one(f'button[aria-label="{label}"]')
+    shown = button.get_text(strip=True) if button is not None else ""
+    digits = shown.replace(",", "")
+    return (int(digits) if digits.isdigit() else None), (shown or None)
+
+
+def _ss_body(body: Tag | None) -> tuple[str | None, bool]:
+    """A note's or chat's own words, and whether the feed cut them at "See more"."""
+    if body is None:
+        return None, False
+    b = copy.copy(body)
+    cut = False
+    for s in b.find_all(string=True):
+        if s.strip() == "See more":
+            cut = True
+            s.extract()
+    for card in b.select('[data-testid="feed-attachment-link"]'):
+        card.decompose()  # a link card: counted in `media`, not the note's words
+    paras = [p.get_text(" ", strip=True) for p in b.select("p")]
+    paras = [p for p in paras if p]
+    text = "\n".join(paras) if paras else b.get_text(" ", strip=True)
+    return text or None, cut
+
+
+def _substack_post(art: Tag) -> Post | None:
+    """A `[role=article]` item of Substack's feed (see the module note)."""
+    kind = _SS_KINDS.get(art.get("aria-label") or "")
+    if kind is None:
+        return None  # "People to follow", or anything else that is not a post
+    hrefs = [a.get("href", "") for a in art.select("a[href]")]
+    author = next((m.group(1) for h in hrefs if (m := _SS_PERSON.match(h))), None)
+    when = next((a["title"] for a in art.select("a[title]") if _SS_TIME.match(a["title"])), None)
+    community = None
+    if kind == "note":
+        m = next((m for h in hrefs if (m := _SS_NOTE.search(h))), None)
+        if m is None:
+            return None
+        pid, url = m.group(2), f"https://substack.com/@{m.group(1)}/note/{m.group(2)}"
+        text, cut = _ss_body(art.select_one('[class*="feedCommentBody-"]'))
+    elif kind == "post":
+        link = next((a for a in art.select("a[href]") if _SS_POST.match(a["href"])), None)
+        if link is None:
+            return None
+        url = pid = link["href"].split("?", 1)[0]
+        community = _SS_POST.match(url).group(1)  # the publication, as the seed list names it
+        # The link holds the publication's name, then the title, subtitle and
+        # the post's first lines: a preview, so the words are a lower bound.
+        text, cut = "\n".join(list(link.stripped_strings)[1:]) or None, True
+    else:
+        body = next(
+            (
+                e
+                for e in art.find_all(True)
+                if any(c.startswith("body-") for c in e.get("class") or [])
+            ),
+            None,
+        )
+        text, cut = _ss_body(body)
+        chat = art.select_one('a[href^="/chat/"]')
+        url = f"https://substack.com{chat['href']}" if chat is not None else "https://substack.com/"
+        pid = "chat-" + hashlib.sha1(f"{author}\n{text}".encode()).hexdigest()[:16]
+    photos = list(
+        dict.fromkeys(im["src"] for im in art.select("img[src]") if ",c_limit," in im["src"])
+    )
+    counts = {w: _ss_count(art, w.capitalize()) for w in ("like", "comment", "restack")}
+    labels = list(
+        dict.fromkeys(s for s in art.stripped_strings if "AI-assisted" in s or "AI-generated" in s)
+    )
+    return Post(
+        platform="substack",
+        post_id=pid,
+        url=url,
+        author=author,
+        community=community,
+        promoted=False,  # the page names every item's kind: note, post or chat
+        social_context=False,
+        kind=kind,
+        text=text,
+        created_at=None,
+        lang=None,
+        truncated=cut,
+        expanded=False,
+        quoted=None,
+        media={
+            "photos": len(photos),
+            "photo_links": photos,
+            "videos": len(art.select("video")),
+            "card": kind == "post"
+            or art.select_one('[data-testid="feed-attachment-link"]') is not None,
+            "x_article": None,
+        },
+        engagement={
+            "likes": counts["like"][0],
+            "comments": counts["comment"][0],
+            "restacks": counts["restack"][0],
+            "likes_shown": counts["like"][1],
+            "comments_shown": counts["comment"][1],
+            "restacks_shown": counts["restack"][1],
+        },
+        time_text=when,
+        platform_labels=labels,
+    )
+
+
+def _gh_payload(raw: str | None, *keys: str):
+    try:
+        out = json.loads(raw or "")
+        for k in keys:
+            out = out[k]
+        return out
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def _github_post(art: Tag) -> Post | None:
+    """An `article` card of GitHub's feed (see the module note)."""
+    card = _gh_payload(art.get("data-hydro-view"), "payload", "feed_card")
+    if not isinstance(card, dict) or not card.get("card_type") or card.get("resource_id") is None:
+        return None
+    own = copy.copy(art)
+    for inner in own.select("article"):
+        inner.decompose()  # a trending card holds the next card: read on its own
+    links: dict[str, Tag] = {}
+    for a in own.select("a[href][data-hydro-click]"):
+        target = _gh_payload(a["data-hydro-click"], "payload", "click_target")
+        if isinstance(target, str):
+            links.setdefault(target, a)
+    repo_link = links.get("repository_link")
+    repo = repo_link["href"].strip("/") if repo_link is not None else None
+    user_link = links.get("feed_user_link")
+    author = user_link.get_text(strip=True) if user_link is not None else None
+    if author is None and repo:
+        author = repo.split("/", 1)[0]  # a repository card: its owner
+    main = None
+    if repo:
+        main = next(
+            (
+                a
+                for a in own.select("a[href]")
+                if re.match(
+                    rf"^/{re.escape(repo)}/(pull|issues|releases|discussions|commit)/", a["href"]
+                )
+            ),
+            None,
+        )
+    body = own.select_one(".comment-body")
+    if main is not None:
+        url = f"https://github.com{main['href']}"
+        words = [main.get_text(" ", strip=True), body.get_text(" ", strip=True) if body else ""]
+        cut = any(a.get_text(strip=True) == "Read more" for a in own.select("a"))
+    else:
+        url = f"https://github.com/{repo}" if repo else "https://github.com/feed"
+        # The repository's description: a plain-text block, no link or button in it.
+        desc = next(
+            (
+                d
+                for d in own.select("div.pt-2 > div")
+                if d.get_text(strip=True) and d.find(["a", "button", "div", "section"]) is None
+            ),
+            None,
+        )
+        words = [repo or "", desc.get_text(" ", strip=True) if desc is not None else ""]
+        cut = words[1].endswith("…")
+    when = own.select_one("relative-time[datetime]")
+    stars = next(
+        (
+            int(m.group(1))
+            for a in own.select("a[aria-label]")
+            if (m := _GH_STARS.match(a["aria-label"]))
+        ),
+        None,
+    )
+    comments = next(
+        (
+            int(m.group(1))
+            for a in own.select("a")
+            if (m := _GH_COMMENTS.match(a.get_text(strip=True)))
+        ),
+        None,
+    )
+    kind = card["card_type"].lower()
+    return Post(
+        platform="github",
+        post_id=f"{kind}-{str(card.get('resource_type') or '').lower()}-{card['resource_id']}",
+        url=url,
+        author=author,
+        community=repo,
+        promoted=False,  # every card names its type in GitHub's own data
+        social_context=False,
+        kind=kind,
+        text="\n".join(w for w in words if w) or None,
+        created_at=when["datetime"] if when is not None else None,
+        lang=None,
+        truncated=cut,
+        expanded=False,
+        quoted=None,
+        media=None,
+        engagement={"stars": stars, "comments": comments},
+    )
+
+
 def _old_reddit_kind(el: Tag) -> str:
     """The new layout's post-type word for an old-layout post."""
     domain = el.get("data-domain") or ""
@@ -546,15 +801,22 @@ def _reddit_post(el: Tag) -> Post | None:
     )
 
 
-_ELEMENT_PARSERS = {"x": _x_post, "reddit": _reddit_post, "dailydev": _dailydev_post}
+_ELEMENT_PARSERS = {
+    "x": _x_post,
+    "reddit": _reddit_post,
+    "dailydev": _dailydev_post,
+    "substack": _substack_post,
+    "github": _github_post,
+}
 
 
 def _posts(platform: str, html: str) -> list[tuple[Post, Tag]]:
     soup = BeautifulSoup(html, "lxml")
     out = []
+    outer = _TOP_LEVEL_ONLY.get(platform)
     for el in soup.select(SELECTORS[platform]):
-        if platform == "x" and el.find_parent("article") is not None:
-            continue  # a reposted or quoted post, read with the article holding it
+        if outer is not None and el.find_parent(**outer) is not None:
+            continue  # a reposted or quoted post, read with the item holding it
         p = _ELEMENT_PARSERS[platform](el)
         if p is not None:
             out.append((p, el))
@@ -573,7 +835,21 @@ def parse_dailydev(html: str) -> list[Post]:
     return [p for p, _ in _posts("dailydev", html)]
 
 
-PARSERS = {"x": parse_x, "reddit": parse_reddit, "dailydev": parse_dailydev}
+def parse_substack(html: str) -> list[Post]:
+    return [p for p, _ in _posts("substack", html)]
+
+
+def parse_github(html: str) -> list[Post]:
+    return [p for p, _ in _posts("github", html)]
+
+
+PARSERS = {
+    "x": parse_x,
+    "reddit": parse_reddit,
+    "dailydev": parse_dailydev,
+    "substack": parse_substack,
+    "github": parse_github,
+}
 
 
 class Feed:

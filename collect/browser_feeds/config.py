@@ -18,7 +18,7 @@ from collect.config import CONTRACT_DIR
 CONFIG_PATH = CONTRACT_DIR / "browser_feeds.yaml"
 
 #: Platforms with a parser in parse.py. Enabling any other is refused.
-PARSED_PLATFORMS = frozenset({"x", "reddit", "dailydev"})
+PARSED_PLATFORMS = frozenset({"x", "reddit", "dailydev", "substack", "github"})
 ON_DISALLOW = frozenset({"record", "stop"})
 
 
@@ -188,6 +188,10 @@ ENGAGEMENT_COUNTS = {
     "reddit": ("score", "comments"),
     # Impressions are printed rounded ("68K") and kept as text, so never weighed.
     "dailydev": ("upvotes", "comments"),
+    # A rounded count ("10K") is None here and kept as text beside it.
+    "substack": ("likes", "comments", "restacks"),
+    # Stars are a repository's lifetime count, not a reaction to the card.
+    "github": ("stars", "comments"),
 }
 
 

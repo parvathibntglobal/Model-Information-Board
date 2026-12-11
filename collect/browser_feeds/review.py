@@ -53,6 +53,15 @@ def account_of(platform: str, post: dict) -> str | None:
         if post.get("community"):
             return post["community"].lower()
         return f"@{post['author'].lower()}" if post.get("author") else None
+    if platform == "substack":
+        # A post's publication, by its address, as the seed list names it; a
+        # note's or a chat's writer by @handle.
+        if post.get("community"):
+            return post["community"].lower()
+        return f"@{post['author'].lower()}" if post.get("author") else None
+    if platform == "github":
+        # The person, or a repository's owner, by @login (the seed list's form).
+        return f"@{post['author'].lower()}" if post.get("author") else None
     raise StateError(f"no account rule for {platform!r}")
 
 

@@ -29,9 +29,10 @@
 # 9 am (anooj). Each sits 4 h 4 min before its afternoon slot, so a morning run
 # that starts a little late still leaves min_gap_minutes before the next.
 # Medium's task was removed when Medium was switched off (it blocks this
-# browser; see its block). daily.dev's task runs full sessions (`run`) since
-# its parser landed, 2026-12-10; the others capture until theirs exist, and a
-# platform whose account is not named is refused at every slot.
+# browser; see its block). X, Reddit, daily.dev, Substack and GitHub run full
+# sessions (`run`); daily.dev since its parser landed, 2026-12-10, Substack
+# and GitHub since theirs, 2026-12-11. The others capture until theirs exist,
+# and a platform whose account is not named is refused at every slot.
 #
 # WHAT IT DOES NOT DO, and there is no key to turn any of it on: hide the
 # automation flag, move the mouse at random, like / follow / watch to look
@@ -186,6 +187,12 @@ virality:
     # daily.dev (2026-12-10): Reddit's shape, upvotes + 2 x comments, applied to
     # it untested. Impressions are printed rounded, so they are not a count here.
     dailydev: { upvotes: 1, comments: 2 }
+    # Substack (2026-12-11): likes as X's likes, a restack as a repost, every
+    # reply as a reply, untested. A rounded count ("10K") is missing, not 0.
+    substack: { likes: 1.5, restacks: 2, comments: 2.5 }
+    # GitHub (2026-12-11): comments only. Stars are a repository's lifetime
+    # count, not a reaction to the card, so they are not weighed.
+    github: { comments: 1 }
 
 junk:
   # The team's skip rules (ytvideocollection, read 2026-12-10) as FLAGS
@@ -576,14 +583,10 @@ platforms:
     # posts by people who use AI in their work: the "really detailed" content
     # the team asked for.
     enabled: true
-    # NO PARSER YET. The signed-in feed is built by Substack's app in the
-    # browser; signed out, /home and /notes both go to the landing page, so its
-    # markup has not been seen. Until a parser is written FROM A CAPTURED PAGE
-    # (rule 12: a guessed parser would read something, right or not), `run` is
-    # refused and `capture substack` saves what the signed-in feed is: every
-    # page as scrolled, and the JSON Substack's own app loaded from substack.com.
-    # Same guard as a session: it uses a slot, and a challenge pauses it.
-    capture_only: true
+    # Parsed since 2026-12-11 (parse.py, "SUBSTACK"), written from the signed-in
+    # page kept by substack-20261211T083937 and checked item by item against the
+    # feed data Substack's own app loaded with it, so sessions `run`.
+    capture_only: false
     # The Substack trial account, as @handle: a separate account made for this
     # trial, never a person's own (made 2026-12-10).
     account_label: "@modelboard"
@@ -643,7 +646,8 @@ platforms:
   # Pinterest answer `*` with Disallow: /, Tumblr disallows its dashboard,
   # Threads disallows / and needs an Instagram account (not chosen).
   #
-  # All three are CAPTURE ONLY, as Substack is: no parser until one is written
+  # All three began CAPTURE ONLY (GitHub is parsed since 2026-12-11; Medium
+  # and Quora still are), as Substack began: no parser until one is written
   # from a captured signed-in page. Each has ONE feed, the platform's own pick,
   # until a captured page shows what its other tabs are called and where they
   # live (a guessed tab would let a record name a feed it did not read).
@@ -710,7 +714,9 @@ platforms:
     # to every agent. GitHub has an API, but the dashboard's ranking is not in
     # it, which is the reason to read the page.
     enabled: true
-    capture_only: true
+    # Parsed since 2026-12-11 (parse.py, "GITHUB"), written from the /feed page
+    # kept by github-20261211T084114, so sessions `run`.
+    capture_only: false
     # The GitHub trial account (made 2026-12-10, anooj; created 10:00:48Z per
     # GitHub's API).
     account_label: "@mibsocialtesting-ui"

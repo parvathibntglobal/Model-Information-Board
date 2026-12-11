@@ -45,7 +45,9 @@ from collect.browser_feeds.parse import (
     PARSER_VERSION,
     Feed,
     parse_dailydev,
+    parse_github,
     parse_reddit,
+    parse_substack,
     parse_x,
 )
 from collect.browser_feeds.reparse import reparse
@@ -199,37 +201,38 @@ def test_a_named_feed_overrides_the_turn_and_an_unknown_one_refuses(tmp_path):
 # ── capture: a platform with no parser yet ───────────────────────────────
 
 
-def test_substack_is_capture_only_with_its_one_seen_feed():
+def test_substack_runs_its_one_seen_feed():
     # /home and /notes were guessed; signed in, /notes went to / (2026-12-11).
+    # Parsed since that day, so it runs; dev.to is the parserless example below.
     s = feeds_config.parse(_raw()).platforms["substack"]
-    assert s.enabled and s.capture_only
+    assert s.enabled and not s.capture_only
     assert {n: f.url for n, f in s.feeds.items()} == {"home": "https://substack.com/"}
-    assert not feeds_config.parse(_raw()).platforms["x"].capture_only
+    assert feeds_config.parse(_raw()).platforms["devto"].capture_only
 
 
 def test_capture_only_is_required_and_is_what_lets_a_parserless_platform_be_enabled():
     raw = _raw()
     del raw["platforms"]["x"]["capture_only"]
-    raw["platforms"]["substack"]["capture_only"] = False
+    raw["platforms"]["devto"]["capture_only"] = False
     with pytest.raises(feeds_config.ConfigError) as e:
         feeds_config.parse(raw)
     joined = " | ".join(e.value.problems)
     assert "platforms.x.capture_only: missing" in joined
-    assert "no parser exists for 'substack'" in joined and "capture_only: true" in joined
+    assert "no parser exists for 'devto'" in joined and "capture_only: true" in joined
 
 
 def test_run_refuses_a_capture_only_platform_before_anything_else(tmp_path, capsys):
     cfg = feeds_config.parse(_raw())
-    assert session.run(cfg, cfg.platforms["substack"], tmp_path) is None
+    assert session.run(cfg, cfg.platforms["devto"], tmp_path) is None
     assert "no parser yet" in capsys.readouterr().out
     assert not (tmp_path / "state").exists()  # no slot used, no browser
 
 
 def test_capture_uses_the_guard_like_a_session(tmp_path, capsys):
     raw = _raw()
-    raw["platforms"]["substack"]["account_label"] = ""
+    raw["platforms"]["devto"]["account_label"] = ""
     cfg = feeds_config.parse(raw)
-    assert session.capture(cfg, cfg.platforms["substack"], tmp_path) is None
+    assert session.capture(cfg, cfg.platforms["devto"], tmp_path) is None
     out = capsys.readouterr().out
     assert "not captured" in out and "account_label is empty" in out
 
@@ -291,11 +294,13 @@ def test_the_shipped_contract_loads():
 
 
 def test_the_new_platforms_capture_only_and_wait_for_a_named_account():
-    # Medium, GitHub and Quora have no parser, so `run` is refused; with no
-    # account named, the guard refuses every capture too (rule 7).
+    # Medium and Quora have no parser, so `run` is refused; with no account
+    # named, the guard refuses every capture too (rule 7). GitHub is parsed
+    # since 2026-12-11, and runs.
     cfg = feeds_config.load()
-    for key in ("medium", "github", "quora"):
+    for key in ("medium", "quora"):
         assert cfg.platforms[key].capture_only is True
+    assert cfg.platforms["github"].capture_only is False
     assert list(cfg.platforms["medium"].feeds) == ["home"]
     assert list(cfg.platforms["quora"].feeds) == ["home"]
     gh = cfg.platforms["github"]
@@ -787,6 +792,137 @@ def _dd_card(
         f"{f'<p>{summary}</p>' if summary else ''}"
         f"{count('upvote', up)}{count('comment', com)}{count('impressions', imp)}</article>"
     )
+
+
+def _ss_buttons(like="", comment="", restack=""):
+    return (
+        f'<button aria-label="Like">{like}</button><button aria-label="Comment">{comment}</button>'
+        f'<button aria-label="Restack">{restack}</button>'
+    )
+
+
+def test_substack_reads_notes_posts_and_chats_and_skips_suggestions():
+    # Made-up items in the shape of substack-20261211T083937's page.
+    note = (
+        '<div role="article" aria-label="Note">'
+        '<a href="https://substack.com/@someone">Some One</a>'
+        '<a href="/@someone/note/c-123" title="25 Nov 2026, 9:43 am">25 Nov</a>'
+        '<div class="feedCommentBody-AbC1"><p>First line</p><p>Second line</p>'
+        "<a>See more</a></div>"
+        '<img src="https://substackcdn.com/image/fetch/$s_!a!,w_36,h_36,c_fill,f_auto/x">'
+        '<img src="https://substackcdn.com/image/fetch/$s_!b!,w_800,c_limit,f_auto/y">'
+        + _ss_buttons("248", "10K", "")
+        + "</div>"
+    )
+    post = (
+        '<div role="article" aria-label="Post">'
+        '<a href="https://substack.com/@writer">Writer</a>'
+        '<a title="14 Oct 2026, 8:10 pm">14 Oct</a>'
+        '<a href="https://pub.substack.com/p/a-made-up-post?utm_source=x">'
+        "<div>A Publication</div><div>A made-up title</div><div>Its subtitle</div></a>"
+        "<button><div>Fully AI-assisted text</div></button>"
+        + _ss_buttons("12", "3", "1")
+        + "</div>"
+    )
+    people = '<div role="article"><a href="https://substack.com/@x">X</a> People to follow</div>'
+    chat = (
+        '<div role="article" aria-label="Chat"><a href="/chat/42">A chat</a>'
+        '<a href="https://substack.com/@host">Host</a>'
+        '<div class="body-Zz9"><div>Words of the chat post</div>'
+        "<button>See more</button></div></div>"
+    )
+    p1, p2, p3 = parse_substack(note + post + people + chat)
+    assert (p1.kind, p1.post_id, p1.author, p1.community) == ("note", "c-123", "someone", None)
+    assert p1.url == "https://substack.com/@someone/note/c-123"
+    assert p1.text == "First line\nSecond line" and p1.truncated is True
+    # The page's absolute time is kept as printed; no offset is guessed.
+    assert p1.time_text == "25 Nov 2026, 9:43 am" and p1.created_at is None
+    # A content picture is served c_limit, an avatar c_fill.
+    assert p1.media["photos"] == 1
+    # A rounded count is no number, and kept as printed; an empty one is None.
+    assert p1.engagement["likes"] == 248 and p1.engagement["comments"] is None
+    assert p1.engagement["comments_shown"] == "10K" and p1.engagement["restacks"] is None
+    assert (p2.kind, p2.community, p2.author) == ("post", "pub.substack.com", "writer")
+    assert p2.url == p2.post_id == "https://pub.substack.com/p/a-made-up-post"
+    assert p2.text == "A made-up title\nIts subtitle" and p2.truncated is True
+    assert p2.platform_labels == ["Fully AI-assisted text"] and p2.media["card"] is True
+    assert (
+        p3.kind == "chat"
+        and p3.post_id.startswith("chat-")
+        and p3.url == "https://substack.com/chat/42"
+    )
+    assert p3.text == "Words of the chat post" and p3.truncated is True
+    assert review.account_of("substack", p2.as_dict()) == "pub.substack.com"
+    assert review.account_of("substack", p1.as_dict()) == "@someone"
+
+
+def test_github_reads_pull_requests_and_nested_trending_cards():
+    def card(card_type, resource_type, rid, body):
+        view = json.dumps(
+            {
+                "payload": {
+                    "feed_card": {
+                        "card_type": card_type,
+                        "resource_type": resource_type,
+                        "resource_id": rid,
+                    }
+                }
+            }
+        )
+        return (
+            f"<article class=\"js-feed-item-component\" data-hydro-view='{view}'>{body}</article>"
+        )
+
+    def link(target, href, text=""):
+        click = json.dumps({"payload": {"click_target": target}})
+        return f"<a href=\"{href}\" data-hydro-click='{click}'>{text}</a>"
+
+    pr = card(
+        "MERGED_PULL_REQUEST",
+        "PULL_REQUEST",
+        5766838256,
+        link("feed_user_link", "/someone", "someone")
+        + link("repository_link", "/someone/tool", "someone/tool")
+        + '<relative-time datetime="2026-12-10T18:37:08-08:00"></relative-time>'
+        + '<a href="/someone/tool/pull/7">Make the thing better #7</a>'
+        + '<section class="comment-body">What changed, in words.</section>'
+        + '<a href="/someone/tool/pull/7">Read more</a>'
+        + '<a href="/someone/tool/pull/7">4 comments</a>',
+    )
+    inner = card(
+        "TRENDING_REPOSITORY",
+        "REPO",
+        2,
+        link("repository_link", "/org2/repo2", "org2/repo2")
+        + '<div class="pt-2"><div>Second description, cut…</div></div>'
+        + '<a href="/org2/repo2/stargazers" aria-label="21988 stargazers">22k</a>',
+    )
+    outer = card(
+        "TRENDING_REPOSITORY",
+        "REPO",
+        1,
+        link("repository_link", "/org1/repo1", "org1/repo1")
+        + '<div class="pt-2"><div>First description</div></div>'
+        + '<a href="/org1/repo1/stargazers" aria-label="3935 stargazers">3.9k</a>'
+        + inner,
+    )
+    p1, p2, p3 = parse_github(pr + outer)
+    assert p1.post_id == "merged_pull_request-pull_request-5766838256"
+    assert (p1.author, p1.community, p1.kind) == ("someone", "someone/tool", "merged_pull_request")
+    assert p1.url == "https://github.com/someone/tool/pull/7"
+    assert p1.text == "Make the thing better #7\nWhat changed, in words." and p1.truncated is True
+    assert p1.created_at == "2026-12-10T18:37:08-08:00"
+    assert p1.engagement == {"stars": None, "comments": 4}
+    # The outer trending card is read without the card it holds.
+    assert (p2.community, p2.author, p2.text) == (
+        "org1/repo1",
+        "org1",
+        "org1/repo1\nFirst description",
+    )
+    assert p2.engagement == {"stars": 3935, "comments": None} and p2.truncated is False
+    assert p2.created_at is None
+    assert (p3.community, p3.engagement["stars"], p3.truncated) == ("org2/repo2", 21988, True)
+    assert review.account_of("github", p2.as_dict()) == "@org1"
 
 
 def test_dailydev_reads_cards_ads_and_skips_the_happening_now_box():
