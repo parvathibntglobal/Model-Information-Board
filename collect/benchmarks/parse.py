@@ -324,9 +324,9 @@ def flatten(record: dict[str, Any], prefix: str = "", depth: int = 0) -> dict[st
             for item in value:
                 if not isinstance(item, dict):
                     continue
-                for field, tag in item.items():
+                for tag_key, tag in item.items():
                     if isinstance(tag, str) and tag:
-                        out.update(flatten(item, f"{name}[{field}={tag}].", depth + 1))
+                        out.update(flatten(item, f"{name}[{tag_key}={tag}].", depth + 1))
     return out
 
 
