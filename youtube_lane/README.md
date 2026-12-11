@@ -130,8 +130,7 @@ no model call), `src/browser_lock.py` and `src/services/rapidapi_client.py`
   Playwright, so a signed-out profile stops the run and a person signs in
   with `port/youtube_login.py`.
 
-Not ported, so they do nothing: `channel_actions` and `anti_detection`, the
-team's `youtube_login.py`, `services/audio_prefetch` (Phase 4; the
+Not ported, so they do nothing: `channel_actions`, the team's `youtube_login.py`, `services/audio_prefetch` (Phase 4; the
 collector's call to it is inside a try and is skipped), and
 `agents/home_recommendation_selection_agent` (Phase 3; its import error is
 logged after each run). **Porting audio_prefetch later switches on an audio
@@ -151,6 +150,53 @@ and duration from `/video/info`, 46 `rapidapi_call_log` rows, 46
 a team defect: enrichment inserts the rows before persistence decides what
 is new, so nothing is ever new (and the new-video channel scrape plans 0).
 Reported, not fixed.
+
+### Subscriptions feed and chip rotation
+
+Copied unchanged: `src/subscription_feed_collector.py` (the scheduler's
+collector), `src/chip_filtered_collector.py`, `src/jobs/chip_rotation_cron.py`
+and `scripts/sync_subscriptions.py` (imported, never called). Three marked
+edits:
+
+- `anti_detection.py` (both collectors use it): only the pacing is kept,
+  meaning delays between navigations, the per-hour navigation cap, and the
+  captcha and "unusual traffic" stop. The methods that imitate a person (random
+  mouse moves, scrolls, hovers, watching videos) are removed. No code calls them.
+- `subscription_collector.py`, the legacy fallback: launches with
+  `PLAYWRIGHT_CHANNEL` and without `--disable-blink-features=AutomationControlled`.
+- `internal_api.py`: the scheduler falls back to that legacy collector only
+  when the feed collector cannot be imported. Before the edit it fell back
+  after any failure, so a captcha stop led straight into a second browser run.
+
+Both jobs are off in the scheduler. Chip rotation also needs its own master
+switch, `CHIP_ROTATION_ENABLED` (default false). One manual run each:
+
+```bash
+SUBSCRIPTIONS_MAX_SCROLL_STEPS=1 SUBSCRIPTIONS_INITIAL_FULL_LIMIT=30 .venv/Scripts/python.exe port/run_job.py subscriptions
+CHIP_ROTATION_ENABLED=true CHIP_ROTATION_NO_JITTER=1 HOME_RECS_SCROLL_STEPS=1 .venv/Scripts/python.exe port/run_job.py chip_rotation
+```
+
+Runs on 2026-12-11:
+
+- **Subscriptions** (one page load of the feed, one scroll): 200 cards, 187
+  stored (13 had no channel id), 0 RapidAPI calls, SUCCESS. **Every new row
+  has age, duration and views stored as "Unknown"**, because YouTube has
+  renamed the card classes since the team wrote the parser: `yt-badge-shape__text`
+  is now `ytBadgeShapeText` and `yt-content-metadata-view-model__metadata-row`
+  is now `ytContentMetadataViewModelMetadataRow`. The text is also shorter:
+  "35k" with no "views", and "4 hr ago", which the age filter's
+  `hour|day|...` pattern does not match. As a result `published_at` is NULL
+  and the 24-hour filter lets every card through. A one-page probe confirmed
+  the page language is English (en-GB). Reported, not fixed. The
+  `SUBSCRIPTIONS_INITIAL_FULL_LIMIT=30` cap did not limit this run, and the 7
+  videos already stored from Home were relabelled `SUBSCRIPTION`.
+- **Chip rotation**: picked "New to you", clicked it, and confirmed the grid
+  changed (the collector's own check that at least 4 of the top 6 videos
+  differ). It collected 34 videos, each with a publish date and duration from
+  `/video/info` (34 calls), and recorded one `chip_rotation_runs` row with
+  status success. It also folded the 7 chips it saw into `candidate_chips`.
+  The "AI" chip waits for a later run, because the job enforces a 60-minute
+  gap between runs.
 
 ### Keyword mining: Claude Code is the model, by hand (anooj, 2026-12-11)
 

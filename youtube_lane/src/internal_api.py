@@ -245,10 +245,19 @@ def _run_job(job: str) -> Dict[str, Any]:
                 from src.subscription_collector import SubscriptionCollector
                 SubscriptionCollector().collect()
             else:
+                # PORT FIX: fall back only when the feed collector is unavailable
+                # (cannot be imported), as the team's comment says. Their
+                # `except Exception` also fell back after a run failure, a
+                # captcha / unusual-traffic stop included, starting the legacy
+                # collector, which visits every subscribed channel's page, on the
+                # same account straight after a block.
                 try:
                     from src.subscription_feed_collector import FeedSubscriptionCollector
+                except ImportError:
+                    FeedSubscriptionCollector = None  # type: ignore[assignment]
+                if FeedSubscriptionCollector is not None:
                     FeedSubscriptionCollector().collect()
-                except Exception:
+                else:
                     # Fallback to legacy when feed collector unavailable
                     from src.subscription_collector import SubscriptionCollector
                     SubscriptionCollector().collect()
