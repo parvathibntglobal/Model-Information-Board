@@ -327,3 +327,32 @@ def test_an_issue_already_stored_is_not_fetched_again(tmp_path, monkeypatch):
 
     assert fetched == ["o/r#2", "o/r#3"]
     assert run.already_stored == 1
+
+
+# ── a short page is not the last page (2026-12-11) ──────────────────────────
+
+
+def test_a_short_page_mid_stream_does_not_end_the_search(tmp_path):
+    # Measured: a 595-result query returned 99 items on page 5 and 95 on page 6.
+    first = [hit(n) for n in range(1, 100)]  # 99, short
+    second = [hit(n) for n in range(100, 103)]
+    rec = Recorder([ok(first, total=102), ok(second, total=102)])
+    h, _ = harvester(rec, tmp_path, max_pages=5)
+    run = QueryRun(request=request())
+    hits = h.search(run.request, run)
+    assert len(hits) == 102 and rec.calls == 2
+
+
+def test_reaching_the_reported_total_asks_no_further_page(tmp_path):
+    rec = Recorder([ok([hit(1), hit(2)], total=2)])
+    h, _ = harvester(rec, tmp_path, max_pages=5)
+    run = QueryRun(request=request())
+    assert len(h.search(run.request, run)) == 2 and rec.calls == 1
+
+
+def test_an_overstated_total_stops_on_the_empty_page(tmp_path):
+    rec = Recorder([ok([hit(1)], total=3), ok([], total=3)])
+    h, _ = harvester(rec, tmp_path, max_pages=5)
+    run = QueryRun(request=request())
+    assert len(h.search(run.request, run)) == 1 and rec.calls == 2
+    assert run.truncated_by == "query-budget"
