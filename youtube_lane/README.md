@@ -725,6 +725,36 @@ not ported, so an article here is a stored draft.
 - The captions are YouTube's auto-generated text: punctuated, with filler
   words, and overlapping timings. Two files were read against their titles.
 
+**Caption articles, 2026-12-11, two videos, by hand**
+(`LLM_BY_HAND_WAIT_SECONDS=1800 SRT_ARTICLE_BATCH_SIZE=2`; the job's
+articleless pass):
+
+- 6 model calls, all answered by Claude Code: per video, the article (team
+  prompt `article_generation_srt_prompt.md`), then the system-topic
+  classifier, then the category classifier. 6 `llm_usage_log` rows, model
+  `claude-code-by-hand`, cost NULL. 2 `video_articles` rows,
+  `source='srt'`, `status='completed'`. Each got 2 system topics
+  (`video_system_topic_mappings`) and 1 category (`video_texts.categories_csv`).
+- The writer sends the captions cut at 30,000 characters. The 49-minute
+  BharatGen interview therefore reached the writer only up to about its
+  midpoint, and its article covers that half.
+- **Every quoted passage was checked against the caption text the writer
+  was given before a reply went back** (9 quotes, 9 found; the check is a
+  scratch script, not lane code). The team's code checks no quote. Every
+  figure in the two articles is in the captions or the description.
+- Caption errors were not copied. "LlamaGraph" was left out. "Two cents
+  per second" was written as two cents a request, which the talk's own
+  figures (1 million requests, $20,000 a month) give. Domain-model names
+  that the captions spell inconsistently were described by their field.
+- **Open:** 25 of 268 videos (2 SELECTED) belong to a channel row with no
+  name and no handle, all from the Home feed, so their article has no
+  channel name. The team's system-topic prompt joins topic names with
+  commas, and one name, "Ideas, Opportunities & Money-Making", contains a
+  comma (private defect #42).
+- Nothing serves these articles. The team serves any `completed` article
+  with no approval step (private defect #38); here they stay drafts until
+  an approval step is decided.
+
 ## Run it locally
 
 ```bash
