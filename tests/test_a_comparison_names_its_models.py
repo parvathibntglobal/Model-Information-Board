@@ -229,7 +229,9 @@ class TestHowAReportWasPhrasedIsCountedSeparately:
 
     def _head_to_head(self):
         src = jsx(COMPARE)
-        return src[src.index("function HeadToHead"):src.index("function StickyNames")]
+        # Up to the next function. Was `StickyNames`, removed 2026-12-11 when
+        # the section strip took the models' letters (compare/PairSections.jsx).
+        return src[src.index("function HeadToHead"):src.index("function AdvertisedBars")]
 
     def test_the_three_counts_are_rendered(self):
         block = self._head_to_head()

@@ -23,3 +23,26 @@
 
 /* ---------- footer: the index takes the "Most discussed" column when it is read ---------- */
 .mib-footer__index.mb-footer-index { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+
+/* ---------- Compare (template T05), 2026-12-11 ---------- */
+/* A third model: the library's differ columns are built for two (A first,
+   B last). With three, B is the middle column and C the last. */
+.tpl-differs.mb-differs { grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); }
+.mb-differs .tpl-differs__col:nth-child(2) { background: color-mix(in srgb, var(--compare-b) 7%, var(--bg-page)); }
+.mb-differs .tpl-differs__col:nth-child(3) { background: color-mix(in srgb, var(--compare-c) 7%, var(--bg-page)); }
+@media (max-width: 760px) { .tpl-differs.mb-differs { grid-template-columns: minmax(0, 1fr); } }
+/* A value nobody published: said in words, quieter than a value. */
+.mb-none { font-style: italic; font-weight: 400; color: var(--text-tertiary); }
+/* The tables with models across the top (three models, and the per-fact tables). */
+.mb-pairtable { width: 100%; }
+.mb-pairtable thead th { vertical-align: bottom; }
+.mb-who-by, .mb-row-sub { display: block; margin-top: 2px; font: 400 12px/1.35 var(--font-sans); color: var(--text-secondary); }
+.mb-pairtable tbody th { font-weight: 600; }
+/* An FAQ question keeps its heading (a crawler reads it) and the summary's type. */
+.mb-faq-q { display: inline; margin: 0; font: inherit; color: inherit; }
+/* The template's versus header and "How they differ" sit in grids; a long
+   model name must wrap inside its column, not push the column wider. */
+.tpl-versus__main, .tpl-howdiffer { min-width: 0; }
+/* "How they differ" follows the versus header on this page; the template's
+   own header ends with 8px, which set it against the chips. */
+.tpl-versus + .tpl-cmp__top { margin-top: clamp(28px, 3.4vw, 48px); }

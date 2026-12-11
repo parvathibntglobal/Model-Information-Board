@@ -5,11 +5,16 @@ import {
   modelCatalogEntry, aiBenchmarks,
 } from '../api'
 import CompareLanding from '../compare/CompareLanding'
-import { Apart, Faq, Glance, Inputs, Related, Release, Section, SectionNav, SharedBenchmarks } from '../compare/PairSections'
+import {
+  Apart, Faq, Glance, Inputs, Marker, Related, Release, Section, SectionNav, SharedBenchmarks, Tear,
+} from '../compare/PairSections'
 import { apart, faq, lede, relatedTo, sharedBenchmarks } from '../compare/facts'
 import '../styles/compare.css'
-import { Badge, Notice, Unreadable } from '../components/ui'
-import { IconAlert, IconSearch } from '../components/Icons'
+import { Badge, Unreadable } from '../components/ui'
+import { IconSearch } from '../components/Icons'
+// The design library's plate (design/Shell.jsx frames this page, 2026-12-11).
+import { Plate } from '../design/kit/Art'
+import benchArt from '../design/art/compare-bench.svg.html?raw'
 import Freshness from '../components/Freshness'
 import { getSession } from '../auth'
 import { useHead } from '../seo/head'
@@ -152,17 +157,19 @@ export default function Compare() {
   const addModel = (id) => { if (!ids.includes(id)) setIds([...ids, id]) }
 
   if (pair && !named) {
-    return <div className="shell section-tight"><div className="skel" style={{ height: 320 }} /></div>
+    return <div className="tpl-cmp__body"><div className="skel" style={{ height: 320 }} /></div>
   }
   if (pair && named.unknown.length) {
     return (
-      <div className="shell section-tight stack stack-3">
-        <span className="eyebrow">AI model comparison</span>
-        <h1>Compare models side by side</h1>
-        <Notice icon={<IconAlert />}>
-          No listed model is called {named.unknown.map((m) => `“${m}”`).join(' or ')}.{' '}
-          <Link to="/compare">Pick the models to compare</Link>.
-        </Notice>
+      <div className="tpl-cmp__body">
+        <p className="mib-eyebrow mib-eyebrow--section">AI model comparison</p>
+        <h1 className="tpl-h2">Compare models side by side</h1>
+        <aside className="mib-callout mib-callout--note" role="note">
+          <p className="mib-callout__body">
+            No listed model is called {named.unknown.map((m) => `“${m}”`).join(' or ')}.{' '}
+            <Link to="/compare">Pick the models to compare</Link>.
+          </p>
+        </aside>
       </div>
     )
   }
@@ -177,21 +184,21 @@ export default function Compare() {
   if (state.unreadable) return <Unreadable detail={state.unreadable} />
   if (state.err) {
     return (
-      <div className="shell section-tight">
-        <Notice icon={<IconAlert />}>
-          <strong style={{ color: 'var(--text)' }}>That comparison could not be built.</strong>{' '}
-          {state.err}
-        </Notice>
+      <div className="tpl-cmp__body">
+        <aside className="mib-callout mib-callout--note" role="note">
+          <p className="mib-callout__label">That comparison could not be built</p>
+          <p className="mib-callout__body">{state.err}</p>
+        </aside>
         {!fromReports && (
-          <p style={{ marginTop: 'var(--s3)' }}>
-            <Link to="/ai-models" className="mb-link">← All models</Link>
+          <p className="tpl-caption">
+            <Link to="/ai-models">← All models</Link>
           </p>
         )}
       </div>
     )
   }
   if (!state.data) {
-    return <div className="shell section-tight"><div className="skel" style={{ height: 260 }} /></div>
+    return <div className="tpl-cmp__body"><div className="skel" style={{ height: 260 }} /></div>
   }
 
   // `unsourced` is deliberately not destructured — the payload still carries
@@ -240,79 +247,114 @@ export default function Compare() {
     { id: 'specs', label: 'All specs' },
     { id: 'faq', label: 'FAQ' },
   ]
+  const num = (id) => sections.findIndex((s) => s.id === id) + 1
+  const label = (id) => sections.find((s) => s.id === id)?.label
+  // PLATE 1's CAPTION counts people from each model's catalogue entry - the
+  // same `voices` the glance table shows - and names no model it could not read.
+  const counted = models.map((m, i) => (listings[i] ? `${listings[i].voices || 0} on ${names[i]}` : null)).filter(Boolean)
 
   return (
-    <div className="mx cp">
-      {/* THE PAIR'S HEADER (2026-12-01, after llm-stats.com): the names large,
-          who makes each, how fresh the data is. The names drop the vendor
-          prefix ("Anthropic: Claude Opus 5" -> "Claude Opus 5"): shorter, and
-          the form people search ("claude vs gpt"). */}
-      <header className="cp-pair-hero">
-        <div className="shell">
-          {/* THE TRAIL GOES BACK TO THE PICKER ONLY WHEN THE READER CAME FROM
-              THERE (`from`, not `fromReports`: that one is also true for every
-              signed-out visitor, who may have come from anywhere). Was Reviews,
-              removed 2026-12-01. */}
-          <nav className="mx-trail" aria-label="Breadcrumb">
-            <Link to="/ai-models">Models</Link> / {from === 'reports' && <><Link to="/best-ai-model">Model picker</Link> / </>}<Link to="/compare">Compare</Link> /
-          </nav>
-          <h1 className="cp-pair-h">
-            {names.map((n, i) => (
-              <Fragment key={models[i].model_version_id}>{i > 0 && <span className="cp-vs"> vs </span>}{n}</Fragment>
-            ))}
-          </h1>
-          <p className="cp-pair-by">
-            {models.map((m, i) => listings[i]?.provider_name || m.provider).join(' · ')} · engineer reports, published
-            benchmark scores and each provider&apos;s listing · no overall winner picked
-          </p>
-          <Freshness modelIds={models.map((m) => m.model_version_id)} />
-          <div className="cp-comparing">
-            <span className="mx-filter-label">Comparing</span>
-            <ChangeModels
-              ids={ids}
-              models={models}
-              roster={roster}
-              onLoad={() => fetchAll((l, o) => listModels(l, o))
-                .then((d) => setRoster(d.models))
-                .catch(() => setRoster([]))}
-              onAdd={addModel}
-              onDrop={dropModel}
-            />
+    // NOT `class="tpl-cmp"`, though template T05 puts it here: batch 03 uses
+    // the same name for its inline-flex "compare" toggle, which laid this
+    // whole page out as one row 2,641px wide (seen 2026-12-11). Batch 01 gives
+    // it no rule of its own we use. A design question for the library.
+    <article aria-labelledby="cp-title">
+      {/* THE PAIR'S HEADER (template T05's versus header, 2026-12-11): the
+          names large, each with its letter, who makes each, how fresh the
+          data is. The names drop the vendor prefix ("Anthropic: Claude Opus
+          5" -> "Claude Opus 5"): shorter, and the form people search. */}
+      <section className="tpl-versus" aria-labelledby="cp-title">
+        <div className="tpl-versus__inner">
+          <div className="tpl-versus__main">
+            {/* THE TRAIL GOES BACK TO THE PICKER ONLY WHEN THE READER CAME FROM
+                THERE (`from`, not `fromReports`: that one is also true for every
+                signed-out visitor, who may have come from anywhere). */}
+            <nav className="mib-breadcrumb" aria-label="Breadcrumb">
+              <ol>
+                <li><Link to="/ai-models">Models</Link></li>
+                {from === 'reports' && <li><Link to="/best-ai-model">Model picker</Link></li>}
+                <li><Link to="/compare">Compare</Link></li>
+                <li><span aria-current="page">{names.join(' vs ')}</span></li>
+              </ol>
+            </nav>
+            <h1 className="tpl-versus__title" id="cp-title">
+              {names.map((n, i) => (
+                <Fragment key={models[i].model_version_id}>
+                  {i > 0 && <span className="tpl-versus__vs">versus</span>}
+                  <span className={`tpl-versus__name is-${'abc'[i]}`}>
+                    <Marker i={i} size="lg" /><span className="mib-underline">{n}</span>
+                  </span>
+                </Fragment>
+              ))}
+            </h1>
+            <p className="tpl-versus__meta">
+              {models.map((m, i) => (
+                <span key={m.model_version_id}>
+                  {listings[i]?.provider_name || m.provider}
+                  {listings[i]?.listed_at ? ` · listed ${fmtDate(listings[i].listed_at.slice(0, 10))}` : ''}
+                </span>
+              ))}
+              <span>engineer reports, published benchmark scores and each provider&apos;s listing · no overall winner picked</span>
+            </p>
+            <Freshness modelIds={models.map((m) => m.model_version_id)} />
+            <div className="tpl-versus__chips">
+              <span className="mib-active__label">Comparing</span>
+              <PairChips ids={ids} models={models} onDrop={dropModel} />
+            </div>
           </div>
+          <aside className="tpl-versus__margin" aria-label="How to read this page">
+            <Plate svg={benchArt} tone="t2" small num="Plate 1"
+                   caption={counted.length ? `The bench. Engineers reporting: ${counted.join(', ')}.` : 'The bench.'} />
+            <p className="mib-note">
+              <span className="mib-note__label">Nothing is picked</span>
+              The models are set in parallel columns. The board marks where they differ and never names a winner.
+            </p>
+          </aside>
         </div>
-      </header>
+      </section>
 
-      <div className="shell cp-body">
-        {missing?.length > 0 && (
-          <Notice icon={<IconAlert />}>
-            <strong style={{ color: 'var(--text)' }}>
-              {missing.length} of the models asked for {missing.length === 1 ? 'is' : 'are'} not in
-              the registry
-            </strong>{' '}
-            — <span className="mono">{missing.join(', ')}</span>. Named rather than dropped: a
-            comparison quietly missing a column is a different comparison.
-          </Notice>
-        )}
+      {missing?.length > 0 && (
+        <div className="tpl-cmp__top">
+          <aside className="mib-callout mib-callout--note" role="note">
+            <p className="mib-callout__label">
+              {missing.length} of the models asked for {missing.length === 1 ? 'is' : 'are'} not in the registry
+            </p>
+            <p className="mib-callout__body">
+              <span className="mono">{missing.join(', ')}</span>. Named rather than dropped: a
+              comparison quietly missing a column is a different comparison.
+            </p>
+          </aside>
+        </div>
+      )}
 
-        {/* HOW THEY DIFFER, where the reference page asks "Which is better?":
+      <div className="tpl-cmp__top">
+        {/* HOW THEY DIFFER, where a reference page asks "Which is better?":
             facts with both values, never a verdict (compare/facts.js). */}
         <Apart lede={lede(models, listings)} apart={apart(models, listings)} />
+        <section className="tpl-pairpick" id="pick" aria-labelledby="cp-pick">
+          <p className="tpl-kicker" id="cp-pick">Add a model</p>
+          <AddModel
+            ids={ids}
+            roster={roster}
+            onLoad={() => fetchAll((l, o) => listModels(l, o))
+              .then((d) => setRoster(d.models))
+              .catch(() => setRoster([]))}
+            onAdd={addModel}
+          />
+        </section>
       </div>
 
-      <div className="cp-sticky">
-        <StickyNames models={models} />
-        <SectionNav sections={sections} />
-      </div>
+      <SectionNav sections={sections} names={names} />
 
-      <div className="shell cp-body">
-        <Section id="overview" title="At a glance"
+      <div className="tpl-cmp__body">
+        <Section id="overview" num={num('overview')} label={label('overview')} wide title="At a glance"
                  note="The figures most readers came for, side by side. Nothing is highlighted: compare along each row.">
           {extra ? <Glance models={models} listings={listings} now={now}
                            shared={shared || { rows: [], counts: models.map(() => '—') }} />
             : <div className="skel" style={{ height: 320 }} />}
         </Section>
 
-        <Section id="reports" title="What engineers report"
+        <Section id="reports" num={num('reports')} label={label('reports')} title="What engineers report"
                  note="Counted from what engineers wrote publicly, read by the extractor; each count opens the reports behind it.">
           {/* ⚠ NOBODY HAS WRITTEN ABOUT THESE: SAY IT ONCE AND STOP. This used to
                  render as a table row reading "nobody has discussed this" in every
@@ -320,14 +362,16 @@ export default function Compare() {
                  built for differences. A row where every cell is identical is a row
                  carrying no comparison, and three of them is not three facts. */}
           {!anyReports ? (
-            <p className="dim" style={{ fontSize: 'var(--fs-sm)', maxWidth: '76ch', lineHeight: 1.7 }}>
-              <strong style={{ color: 'var(--text)' }}>
+            <aside className="mib-callout mib-callout--note" role="note">
+              <p className="mib-callout__label">
                 Nobody has written about {models.length === 2 ? 'either' : 'any'} of these yet.
-              </strong>{' '}
-              So there is no score to show. That is an absence we found rather than a judgement
-              we made — a model here may be excellent and simply unwritten-about. What each
-              provider advertises is below; it is the provider&apos;s claim, not a finding.
-            </p>
+              </p>
+              <p className="mib-callout__body">
+                So there is no score to show. That is an absence we found rather than a judgement
+                we made — a model here may be excellent and simply unwritten-about. What each
+                provider advertises is below; it is the provider&apos;s claim, not a finding.
+              </p>
+            </aside>
           ) : (
             <div className="stack stack-3">
               <HeadToHead models={models} />
@@ -341,40 +385,44 @@ export default function Compare() {
           )}
         </Section>
 
-        <Section id="benchmarks" title="Published benchmark scores"
+        <Tear />
+
+        <Section id="benchmarks" num={num('benchmarks')} label={label('benchmarks')} wide title="Published benchmark scores"
                  note="The benchmarks every model here has a score on, from the same leaderboard, each as the leaderboard prints it.">
           {!extra ? <div className="skel" style={{ height: 200 }} />
             : shared ? <SharedBenchmarks models={models} listings={listings} shared={shared} />
-              : <p className="cp-fine">The benchmark scores could not be read just now. <Link to="/ai-benchmarks">AI benchmarks →</Link></p>}
+              : <p className="tpl-caption">The benchmark scores could not be read just now. <Link to="/ai-benchmarks">AI benchmarks →</Link></p>}
         </Section>
 
-        <Section id="price" title="Price per 1M tokens"
+        <Section id="price" num={num('price')} label={label('price')} title="Price per 1M tokens"
                  note="Each provider's list price, not measured here. What a job costs depends on the tokens it sends and gets back.">
           <AdvertisedCharts models={models} only="price" />
           {/* WHEN THE PRICES WERE READ (2026-12-07), as the pricing page says it:
               the catalogue's last poll, a UTC date. Nothing when it is not recorded. */}
           {extra?.catalog?.polled_at && (
-            <p className="cp-fine">Prices read <time dateTime={extra.catalog.polled_at}>{fmtDate(extra.catalog.polled_at.slice(0, 10))}</time>.</p>
+            <p className="tpl-caption">Prices read <time dateTime={extra.catalog.polled_at}>{fmtDate(extra.catalog.polled_at.slice(0, 10))}</time>.</p>
           )}
-          <p className="cp-fine">Work out a prompt&apos;s cost on each model: <Link to="/token-counter">LLM cost calculator →</Link></p>
+          <p className="tpl-caption">Work out a prompt&apos;s cost on each model: <Link to="/token-counter">LLM cost calculator →</Link></p>
         </Section>
 
-        <Section id="limits" title="Context window and maximum output"
+        <Section id="limits" num={num('limits')} label={label('limits')} title="Context window and maximum output"
                  note="Tokens, as each provider publishes them, not measured here.">
           <AdvertisedCharts models={models} only="limits" />
         </Section>
 
-        <Section id="inputs" title="Inputs and outputs"
+        <Section id="inputs" num={num('inputs')} label={label('inputs')} title="Inputs and outputs"
                  note="What each model takes in and gives back, from its listing.">
           {extra ? <Inputs models={models} listings={listings} /> : <div className="skel" style={{ height: 240 }} />}
         </Section>
 
-        <Section id="release" title="Release and knowledge cutoff"
+        <Section id="release" num={num('release')} label={label('release')} title="Release and knowledge cutoff"
                  note="When each model came out and when its training data ends, where the provider says.">
           {extra ? <Release models={models} listings={listings} now={now} /> : <div className="skel" style={{ height: 160 }} />}
         </Section>
 
-        <Section id="specs" title="Every listed spec">
+        <Tear />
+
+        <Section id="specs" num={num('specs')} label={label('specs')} wide title="Every listed spec">
           {/* ⚠ THE PROVIDER'S SPECIFICATION IS BACK, 2026-10-19, at the product
                  owner's request, in place of the metrics block. A spec sheet beside
                  counted reports reads as a finding, so the table carries its own
@@ -383,29 +431,32 @@ export default function Compare() {
           <PriceAndSpecs models={models} />
         </Section>
 
-        <Section id="faq" title={`${names.join(' vs ')}: common questions`}>
+        <Section id="faq" num={num('faq')} label={label('faq')} title={`${names.join(' vs ')}: common questions`}>
           <Faq items={faq(models, listings, shared)} />
         </Section>
 
         {catalogModels.length > 0 && (
-          <Section id="more" title="More comparisons">
-            <Related models={models} lists={related} />
-          </Section>
+          <>
+            <Tear />
+            <Section id="more" label="More" title="More comparisons">
+              <Related models={models} lists={related} />
+            </Section>
+          </>
         )}
 
         {/* ⚠ THE "WHAT IS NOT HERE" LIST IS GONE, 2026-09-23. It listed fields
                this board never collected (licence, benchmark standing, one-line
                blurb); rule 4 covers an absence we CAUSED, not one we never
                filled. `unsourced` is still in the payload with its reasons. */}
-        <p className="dim" style={{ fontSize: 'var(--fs-xs)' }}>
+        <p className="tpl-caption">
           {/* /reviews LEFT 2026-12-01: a comparison started from counts came from
               the picker; any other goes back to the models list. */}
           Change the selection above, or on {from === 'reports'
-            ? <>the <Link to="/best-ai-model" className="mb-link">model picker</Link></>
-            : <>the <Link to="/ai-models" className="mb-link">models list</Link></>}.
+            ? <>the <Link to="/best-ai-model">model picker</Link></>
+            : <>the <Link to="/ai-models">models list</Link></>}.
         </p>
       </div>
-    </div>
+    </article>
   )
 }
 
@@ -446,18 +497,51 @@ export default function Compare() {
 //:   over-claim is now silent again rather than fixed. It is the open section
 //:   question - see @anoojntglobal-sudo's #469, which groups by exactly this.
 
-function ChangeModels({ ids, models, roster, onLoad, onAdd, onDrop }) {
+function PairChips({ ids, models, onDrop }) {
+  const atCap = ids.length >= COMPARE_MAX
+  const atFloor = ids.length <= 2
+  return (
+    <>
+      <div className="mib-chip-group" role="list" aria-label="Models in this comparison">
+        {models.map((m, i) => (
+          <span key={m.model_version_id} className="mib-chip mib-chip--removable mib-chip--sm" role="listitem">
+            <Marker i={i} size="sm" />{shortName(m.display_name)}
+            <button
+              type="button"
+              className="mib-chip__remove"
+              onClick={() => onDrop(m)}
+              disabled={atFloor}
+              title={atFloor
+                ? 'A comparison needs two models. Add one before removing this.'
+                : `Remove ${m.display_name} from the comparison`}
+              aria-label={`Remove ${m.display_name}`}
+            >
+              ×
+            </button>
+          </span>
+        ))}
+      </div>
+      {atCap
+        ? <span className="tpl-caption" title="A comparison of more is a table, not a comparison.">{COMPARE_MAX} is the maximum</span>
+        : <a className="mib-btn mib-btn--quiet mib-btn--sm" href="#pick">+ Add a model</a>}
+    </>
+  )
+}
+
+/**
+ * ADD A MODEL, in the template's pick panel: search the registry and add one.
+ * The roster loads the first time the search is used ("open"), never before.
+ */
+function AddModel({ ids, roster, onLoad, onAdd }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const inputRef = useRef(null)
 
   useEffect(() => {
     if (open && !roster) onLoad()
-    if (open) inputRef.current?.focus()
   }, [open, roster, onLoad])
 
   const atCap = ids.length >= COMPARE_MAX
-  const atFloor = ids.length <= 2
 
   const matches = useMemo(() => {
     if (!roster) return []
@@ -470,78 +554,51 @@ function ChangeModels({ ids, models, roster, onLoad, onAdd, onDrop }) {
       .slice(0, 8)
   }, [roster, query, ids])
 
+  if (atCap) {
+    return (
+      <p className="tpl-caption">
+        Three models is the maximum — a comparison of more is a table, not a comparison. Remove one above to add another.
+      </p>
+    )
+  }
   return (
-    <div className="stack stack-2">
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        {models.map((m) => (
-          <span key={m.model_version_id} className="chip" style={{ gap: 6 }}>
-            {m.display_name}
-            <button
-              type="button"
-              onClick={() => onDrop(m)}
-              disabled={atFloor}
-              title={atFloor
-                ? 'A comparison needs two models. Add one before removing this.'
-                : `Remove ${m.display_name} from the comparison`}
-              aria-label={`Remove ${m.display_name}`}
-              style={{
-                background: 'none', border: 0, padding: 0, lineHeight: 1,
-                cursor: atFloor ? 'not-allowed' : 'pointer',
-                color: atFloor ? 'var(--text-3)' : 'var(--text-2)',
-              }}
-            >
-              ×
-            </button>
-          </span>
-        ))}
-        <button
-          type="button"
-          className="chip"
-          onClick={() => setOpen((v) => !v)}
-          disabled={atCap && !open}
-          title={atCap
-            ? `Three models is the maximum — a comparison of more is a table, not a comparison.`
-            : 'Add another model to this comparison'}
-        >
-          {open ? 'Done' : atCap ? `${COMPARE_MAX} is the maximum` : '+ Add a model'}
-        </button>
+    <div className="mib-picker">
+      <div className="mib-search mib-search--sm">
+        <IconSearch className="mib-search__icon" width={18} height={18} aria-hidden="true" />
+        <input
+          ref={inputRef}
+          className="mib-search__input"
+          type="search"
+          value={query}
+          placeholder="Name or provider"
+          aria-label="Find a model to add"
+          onFocus={() => setOpen(true)}
+          onChange={(e) => { setOpen(true); setQuery(e.target.value) }}
+        />
       </div>
-
-      {open && !atCap && (
-        <div className="stack stack-1" style={{ maxWidth: '46ch' }}>
-          <label className="searchbar" style={{ margin: 0 }}>
-            <IconSearch width={15} height={15} />
-            <input
-              ref={inputRef}
-              type="search"
-              value={query}
-              placeholder="Search the registry"
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
-          {!roster && <div className="skel" style={{ height: 80 }} />}
-          {roster && matches.length === 0 && (
-            <p className="dim" style={{ fontSize: 'var(--fs-xs)', margin: 0 }}>
-              {query.trim()
-                ? `No model in the registry matches "${query.trim()}".`
-                : 'Every model in the registry is already in this comparison.'}
-            </p>
-          )}
-          {roster && matches.map((m) => (
-            <button
-              key={m.model_version_id}
-              type="button"
-              className="chip"
-              style={{ justifyContent: 'flex-start', width: '100%' }}
-              onClick={() => { onAdd(m.canonical_id || m.model_version_id); setOpen(false); setQuery('') }}
-            >
-              {m.display_name}
-              <span className="dim mono" style={{ fontSize: 10, marginLeft: 6 }}>
-                {m.canonical_id}
-              </span>
-            </button>
+      {open && !roster && <div className="skel" style={{ height: 80, marginTop: 8 }} />}
+      {open && roster && matches.length === 0 && (
+        <p className="mib-picker__none">
+          {query.trim()
+            ? `No model in the registry matches "${query.trim()}".`
+            : 'Every model in the registry is already in this comparison.'}
+        </p>
+      )}
+      {open && roster && matches.length > 0 && (
+        <ul className="mib-picker__options" aria-label="Models">
+          {matches.map((m) => (
+            <li key={m.model_version_id}>
+              <button
+                type="button"
+                className="mib-picker__option"
+                onClick={() => { onAdd(m.canonical_id || m.model_version_id); setOpen(false); setQuery('') }}
+              >
+                {m.display_name}
+                <small> {m.canonical_id}</small>
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   )
@@ -682,19 +739,6 @@ function HeadToHead({ models }) {
 
 /** The model names with their colours, kept on screen beside the section bar
  *  while the tables scroll (2026-12-01: one sticky strip, names and sections). */
-function StickyNames({ models }) {
-  return (
-    <div className="shell cp-sticky-names" aria-hidden="true">
-      {models.map((m, i) => (
-        <Fragment key={m.model_version_id}>
-          {i > 0 && <span className="cp-vs">vs</span>}
-          <span className="cp-sticky-name"><i className={`cp-dot s${i + 1}`} />{shortName(m.display_name)}</span>
-        </Fragment>
-      ))}
-    </div>
-  )
-}
-
 /* ══════════════════════════════════════════════════════════════════════
    THE ADVERTISED FIGURES AS CHARTS (feat/models-pages, 2026-11-30, anooj:
    the Models pages laid out the way Artificial Analysis lays out model
