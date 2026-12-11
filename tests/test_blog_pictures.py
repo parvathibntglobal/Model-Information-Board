@@ -208,6 +208,22 @@ def test_a_metaphor_anchor_is_a_style_line_not_a_refusal():
     assert all(g.is_style(x) for x in out)
 
 
+def test_the_repo_anchor_terms_hold_only_things_a_picture_can_show():
+    """Parvathi, #739 review (2026-12-11): a word with no visible form let a
+    metaphor pass as literal. Each anchor below names one of the removed words
+    and nothing else, so each is flagged."""
+    s = g.picture_settings()
+    removed = ("code", "codebase", "agent", "chat", "chatbot", "assistant", "network")
+    assert not set(removed) & set(s["anchor_terms"])
+    for anchor in ("a river of glowing code", "a friendly assistant", "a web of agents"):
+        e = _essay()
+        for p in e["pictures"]:
+            p["prompt"], p["anchor"] = f"{METAPHOR}, and {anchor} drifting above it", anchor
+        out = g.picture_violations(e, 4, s)
+        flagged = [x for x in out if "names nothing from anchor_terms" in x]
+        assert len(out) == 2 and flagged == out, (anchor, out)
+
+
 def test_an_anchor_term_matches_its_plural_and_not_inside_a_word():
     e = _essay()
     prompt = PROMPT + ", two robots and a terminally untidy shelf"
@@ -431,3 +447,39 @@ def test_a_200_that_is_not_json_is_still_a_spend_row(drawing):
 def test_pictures_in_a_format_without_figures_are_refused_not_dropped():
     v = g.check(_essay(), "", {})
     assert any("this format takes no pictures" in x for x in v)
+
+
+def test_the_picture_brief_names_the_anchor_and_takes_its_numbers_from_the_settings():
+    """Parvathi, #739 review (2026-12-11): writers read the pack, so the pack says
+    what the check wants, from the same settings the check reads."""
+    brief = g.picture_brief(dict(SETTINGS, per_post=3, prompt_max_chars=512))
+    assert "`anchor` (required)" in brief and "anchor_terms" in brief
+    assert "exactly 3" in brief and "at most 512 characters" in brief
+    assert "Realistic editorial photograph." in brief
+
+
+def _pack_post(rules):
+    return {
+        "key": "k1",
+        "kicker": "Guide",
+        "plan": {"subject": "S", "plan_key": "p1"},
+        "system": "sys",
+        "rules": rules,
+        "tool": {"function": {"name": "write_post", "parameters": {"type": "object"}}},
+    }
+
+
+@pytest.mark.parametrize(
+    ("rules", "has_pictures"),
+    [({"visuals": {}, "figures": ["bar"]}, True), ({"visuals": {}}, False), ({}, False)],
+)
+def test_the_pack_describes_pictures_only_where_the_format_takes_them(
+    tmp_path, monkeypatch, rules, has_pictures
+):
+    monkeypatch.setattr(g, "PACKS", tmp_path)
+    monkeypatch.setattr(g, "newsroom_style", lambda: "quoted")
+    monkeypatch.setattr(g, "user_message", lambda post, docs, facts: "brief")
+    monkeypatch.setattr(g, "picture_settings", lambda: SETTINGS)
+    d = g.write_pack(_pack_post(rules), [], [])
+    text = (d / "prompt.md").read_text(encoding="utf-8")
+    assert ("## Pictures (optional)" in text) is has_pictures

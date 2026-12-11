@@ -324,9 +324,11 @@ These are the rules a helpful refactor will otherwise quietly violate.
    daily cap. The collector may not import `judge/`, so
    `scripts/browser_feeds.py` writes the rows from the session records after
    each `run` and `jev` (`spend` does it by hand) and marks each answer so no
-   call is recorded twice. They go to the local ledger file, and reach the
-   shared table through `scripts/backfill_telemetry.py --apply` once migration
-   20261211T1200 has run, as the report pictures' did. **Condition before its
+   call is recorded twice. They go to the local ledger file and then, as one
+   batch, to the shared table where `DATABASE_URL` is set (migration
+   20261211T1200, applied 2026-12-11); where it is not, or the database does
+   not answer, the run says so and `scripts/backfill_telemetry.py --apply`
+   sends them later. **Condition before its
    answers order, filter or reach anything off that machine:** it ships as a
    weight first (rule 8), promoted only on its measured agreement with a
    person's verdicts. Those measurements stay local until anooj publishes

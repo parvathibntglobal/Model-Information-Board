@@ -102,13 +102,16 @@ pictures:
   # none of these words is RECORDED as a style line ("a metaphor?"), never
   # refused: no error rate has been measured for this list (rule 8), and a
   # literal anchor can be a word it lacks.
+  # ONLY WORDS WITH A VISIBLE FORM (Parvathi, #739 review, 2026-12-11): code,
+  # codebase, agent, chat, chatbot, assistant and network were removed, because
+  # "a river of glowing code" or "a friendly assistant" named one and passed as
+  # literal - the metaphor this line exists to catch. A flag, never a refusal.
   anchor_terms: [computer, laptop, desktop, monitor, screen, display, terminal,
-    keyboard, code, codebase, editor, server, rack, data centre, data center,
-    datacenter, gpu, chip, processor, circuit board, cable, network, router,
+    keyboard, editor, server, rack, data centre, data center,
+    datacenter, gpu, chip, processor, circuit board, cable, router,
     phone, smartphone, tablet, headset, headphones, microphone, speaker,
     earbud, camera, webcam, robot, robotic, drone, sensor, developer,
-    engineer, programmer, operator, agent, chatbot, chat, assistant,
-    workstation, cluster]
+    engineer, programmer, operator, workstation, cluster]
 
 # WHO A MODEL POST IS FOR (team, 2026-10-16): the thirty topic posts were
 # "impressive but very technical". Posts about the MODELS themselves - built

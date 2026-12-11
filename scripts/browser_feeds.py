@@ -23,7 +23,7 @@
         # read the text in an earlier session's pictures (a new session reads its own)
     python scripts/browser_feeds.py jev x [--session <session.json>]
         # ask Jev (shadow) about an earlier session's posts (a new session asks its own)
-    python scripts/browser_feeds.py spend          # Jev's calls -> local spend_ledger rows
+    python scripts/browser_feeds.py spend          # Jev's calls -> spend_ledger rows
         # (run and jev do this themselves; stage browser_feed, never twice)
     python scripts/browser_feeds.py jev-scores x   # Jev against your verdicts; AFTER judging
     python scripts/browser_feeds.py virality x     # velocity tiers vs your verdicts; AFTER judging
@@ -51,6 +51,7 @@ import json
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any, NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -270,14 +271,25 @@ def _run_id(session_id: str, entry: dict) -> str:
     return f"{session_id}/{gen}" if gen else session_id
 
 
-def record_jev_spend(root: Path, paths: list[Path] | None = None) -> tuple[int, float, int]:
+class JevSpend(NamedTuple):
+    rows: int
+    usd: float
+    unpriced: int
+    mirrored: Any  # judge.spend_ledger.Mirrored: what the shared table got
+
+
+def record_jev_spend(root: Path, paths: list[Path] | None = None) -> JevSpend:
     """Write a spend_ledger row, stage `browser_feed`, for every answered Jev call
     in the session records that has none yet; mark each with `ledger_id`.
 
-    The LOCAL LEDGER FILE ONLY (`to_database=False`): until migration
-    20261211T1200 is applied the shared table's CHECK refuses the stage. After it
-    is, `python scripts/backfill_telemetry.py --apply` from this folder sends
-    them. Returns (rows written, their usd, rows with no reported cost).
+    The local ledger file first, then the whole batch to the shared table in one
+    `append_to_database` (migration 20261211T1200, applied 2026-12-11, lets the
+    table take the stage). That reads `DATABASE_URL` like every other stage's
+    mirror and never raises: where it is unset or the database does not answer,
+    `mirrored` says so and the rows stay in the file, where
+    `python scripts/backfill_telemetry.py --apply` from this folder sends them
+    (content ids, so nothing is counted twice). Returns the rows written, their
+    usd, the rows with no reported cost, and what the table got.
 
     The cost is OpenRouter's figure on the answer; an answer that carried none is
     `unpriced`, never $0 (rule 6). A post asked again (a re-read cleared its
@@ -298,6 +310,7 @@ def record_jev_spend(root: Path, paths: list[Path] | None = None) -> tuple[int, 
     except OSError as exc:
         raise StateError(f"the spend ledger {target} cannot be written: {exc}") from exc
     rows, usd, unpriced = 0, 0.0, 0
+    calls: list = []
     for p in paths if paths is not None else session_record_paths(root):
         rec = json.loads(p.read_text(encoding="utf-8"))
         changed = False
@@ -319,8 +332,9 @@ def record_jev_spend(root: Path, paths: list[Path] | None = None) -> tuple[int, 
                     reported_usd=e.get("cost_usd"),
                     at=datetime.fromisoformat(at),
                     run_id=_run_id(rec["session_id"], e),
-                    to_database=False,
+                    to_database=False,  # sent below, as one batch
                 )
+                calls.append(call)
                 e["ledger_id"] = call.id
                 changed = True
                 rows += 1
@@ -328,17 +342,25 @@ def record_jev_spend(root: Path, paths: list[Path] | None = None) -> tuple[int, 
                 unpriced += call.unpriced
         if changed:
             write_session_record(root, rec)
-    return rows, usd, unpriced
+    return JevSpend(rows, usd, unpriced, spend_ledger.append_to_database(calls))
 
 
 def cmd_spend(root: Path) -> None:
     from judge import spend_ledger
 
-    rows, usd, unpriced = record_jev_spend(root)
-    line = f"Jev spend: {rows} new spend_ledger row(s), ${usd:.4f}"
-    if unpriced:
-        line += f", {unpriced} with no reported cost (unpriced, not free)"
+    spent = record_jev_spend(root)
+    line = f"Jev spend: {spent.rows} new spend_ledger row(s), ${spent.usd:.4f}"
+    if spent.unpriced:
+        line += f", {spent.unpriced} with no reported cost (unpriced, not free)"
     print(f"{line} -> {spend_ledger.ledger_path().resolve()}")
+    m = spent.mirrored
+    if m.status == spend_ledger.MIRROR_WRITTEN:
+        print(f"  shared spend_ledger: {m.written} of {m.sent} written or already there")
+    elif m.status != spend_ledger.MIRROR_NOTHING_TO_SEND:
+        why = "DATABASE_URL is not set" if m.status == spend_ledger.MIRROR_NOT_CONFIGURED else (
+            f"{m.status}: {m.reason or 'no reason given'}")
+        print(f"  shared spend_ledger: NOT sent ({why}). The rows are in the file; "
+              "`python scripts/backfill_telemetry.py --apply` from this folder sends them.")
 
 
 def cmd_jev_scores(root: Path, key: str) -> None:
