@@ -59,3 +59,39 @@
 .tpl-cmpseg { min-inline-size: 0; min-width: 0; }
 /* Twelve matchups read as a grid on a wide page, one column on a phone. */
 .mib-related__list.mb-matchups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); column-gap: 32px; }
+
+/* NEWS HUB (T13, routes/NewsHub.jsx + news/hubParts.jsx). */
+/* The coverage strips nested in a story use the same series colours as
+   Fig. 1 (news/hubParts.jsx KIND_COLOUR), so one kind is one colour here. */
+.mb-news .nx-k-vendor { background: var(--series-1); }
+.mb-news .nx-k-press { background: var(--series-4); }
+.mb-news .nx-k-newsletter { background: var(--series-2); }
+.mb-news .nx-k-release { background: var(--series-3); }
+.mb-news .nx-k-other { background: var(--series-9); }
+/* What each column's order is, said under its heading (rule 3). */
+.mb-ncol-note { margin: -8px 0 16px; font: italic 400 13px/1.4 var(--font-sans); color: var(--text-secondary); }
+.mb-kicker { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 10px 0 6px; font: 500 12px/1.4 var(--font-mono); color: var(--text-tertiary); }
+.mb-kicker a { color: var(--text-secondary); font-weight: 700; text-decoration: none; }
+.mb-kicker a:hover { color: var(--text-action); text-decoration: underline; }
+.mb-kicker .nx-cov { margin-left: auto; }
+.mb-brief { margin: 8px 0 0; font: 400 14.5px/1.55 var(--font-sans); color: var(--text-secondary); }
+.tpl-nlist li.mb-story { display: block; font-weight: 400; }
+.tpl-nlist li.mb-story > a { display: block; font: 700 16px/1.3 var(--font-sans); }
+.mb-story .nxp-first { margin: 6px 0 0; font: 400 12.5px/1.4 var(--font-sans); color: var(--text-tertiary); }
+.mb-story .nxp-first b { color: var(--text-secondary); font-weight: 600; }
+.mb-story .nx-lines { margin-top: 10px; }
+.mb-in-story { grid-column: 1 / -1; font: 500 11.5px var(--font-mono); color: var(--text-secondary); }
+.tpl-ancard .rp-pic { margin: 0 0 10px; }
+.tpl-ancard .rp-pic figcaption { margin-top: 4px; font: 400 11.5px/1.35 var(--font-sans); color: var(--text-tertiary); }
+/* The bands below the columns. */
+.mb-band { margin-top: clamp(48px, 6vw, 80px); }
+.mb-band .tpl-chapter__head { margin-bottom: 20px; }
+.mb-spots, .mb-split-grid, .mb-earlier { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 28px clamp(24px, 3vw, 40px); align-items: start; }
+.mb-spots { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+.mb-spots .tpl-nlist li { grid-template-columns: minmax(0, 1fr); }
+.mb-split { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line-strong); }
+.mb-split .tpl-h3 { margin: 0; }
+.mb-news-foot { margin-top: clamp(40px, 5vw, 64px); max-width: 90ch; }
+/* A story's two sides stack in a column too narrow for two. */
+.mb-news .tpl-ncol .nx-two { grid-template-columns: minmax(0, 1fr); }
+.mb-more-analysis { margin-top: 18px; border-top: 1px solid var(--line-strong); }

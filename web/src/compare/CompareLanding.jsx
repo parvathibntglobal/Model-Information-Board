@@ -4,6 +4,7 @@ import { modelCatalog } from '../api'
 import { MODEL_TYPES } from '../catalog/types'
 import { modelPagePath } from '../catalog/format'
 import { Plate } from '../design/kit/Art'
+import { Eyebrow } from '../design/kit/Eyebrow'
 import balanceArt from '../design/art/compare-balance.svg.html?raw'
 import { comparePath } from './path'
 import { day, popularPairs, tokens, usd } from './facts'
@@ -42,15 +43,6 @@ const TOOLS = [
 ]
 
 const engineers = (n) => (n ? `${n} engineer${n === 1 ? '' : 's'} reporting` : 'no engineer reports yet')
-
-function Eyebrow({ num, label, count }) {
-  return (
-    <p className="mib-eyebrow mib-eyebrow--section">
-      <span className="mib-eyebrow__num">§{num}</span>{label}
-      {count != null && <><span className="mib-eyebrow__sep" aria-hidden="true">·</span><span className="mib-eyebrow__count">{count}</span></>}
-    </p>
-  )
-}
 
 /** One slot of the library's two-model picker (batch-02 `mib-picker`), its
  *  behaviour ported from batch-02.js: the card opens a search, the options

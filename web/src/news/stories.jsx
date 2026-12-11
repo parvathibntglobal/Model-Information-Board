@@ -119,7 +119,7 @@ export function Report({ r, side }) {
 }
 
 /** The lines nested under a cluster's lead, Techmeme-style. */
-function Lines({ story }) {
+export function Lines({ story }) {
   const others = story.headlines.slice(1)
   const seen = new Set([story.headlines[0].source_key])
   const outlets = others.filter((h) => !seen.has(h.source_key) && seen.add(h.source_key))
