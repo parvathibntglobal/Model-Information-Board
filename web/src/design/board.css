@@ -54,3 +54,8 @@
 .mb-polarity { font-size: 14px; gap: 4px 18px; }
 /* A third model's bar in the paired figures. */
 .tpl-pair__bar.is-c { background: var(--compare-c); }
+/* Compare launcher (T02): the model-type fieldset is min-content wide by
+   default, so its segmented control could not scroll on a phone. */
+.tpl-cmpseg { min-inline-size: 0; min-width: 0; }
+/* Twelve matchups read as a grid on a wide page, one column on a phone. */
+.mib-related__list.mb-matchups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); column-gap: 32px; }
