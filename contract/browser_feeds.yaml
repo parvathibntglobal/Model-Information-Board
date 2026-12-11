@@ -11,21 +11,27 @@
 # in CLAUDE.md and Parvathi's review; until then it runs on one machine only.
 #
 # SCHEDULED FROM 2026-12-11 (anooj, 2026-12-10: "start taking results from
-# tomorrow"). Windows Task Scheduler on that machine, tasks \MIB\browser-feeds-
-# x / reddit / substack, each at 07:05/07:25/07:45, 13:05/13:25/13:45 and
-# 19:05/19:25/19:45, waking the machine from sleep and catching up a slot
-# missed while it was off (scripts/browser_feeds_scheduled.cmd). The guard
-# below decides every one of them as it decides a run by hand: the third slot
-# exists only to catch up, since sessions_per_day caps each platform at 2.
-# Lifting a pause stays a person's step; nothing scheduled resumes anything.
-# GitHub and Quora (added the same day) are \MIB\browser-feeds-github / quora
-# at 08:25/08:45, 14:25/14:45 and 20:25/20:45, refused until their trial
-# accounts are named below. Medium's 08:05/14:05/20:05 task was removed when
-# Medium was switched off (it blocks this browser; see its block). Its
-# substitutes are \MIB\browser-feeds-dailydev / devto / lesswrong at
-# 08:05/09:05/09:25, 14:05/15:05/15:25 and 20:05/21:05/21:25. daily.dev's
-# task runs full sessions (`run`) since its parser landed, 2026-12-10; the
-# others capture until theirs exist.
+# tomorrow"). Windows Task Scheduler on that machine, one task per platform
+# under \MIB\browser-feeds-<platform> (scripts/browser_feeds_scheduled.cmd),
+# asking to wake the machine and to catch up a slot missed while it was off.
+# The guard below decides every one of them as it decides a run by hand: the
+# third slot exists only to catch up, since sessions_per_day caps each
+# platform at 2. Lifting a pause stays a person's step; nothing scheduled
+# resumes anything.
+#
+#   x 09:01 13:05 19:05      reddit 09:21 13:25 19:25   substack 09:41 13:45 19:45
+#   dailydev 10:01 14:05 20:05   github 10:21 14:25 20:25   quora 10:41 14:45 20:45
+#   devto 11:01 15:05 21:05      lesswrong 11:21 15:25 21:25
+#
+# The morning slots were 07:05-09:25 until 2026-12-11. That morning the laptop
+# slept with its lid closed from 23:31 to 08:29 and woke for none of them
+# (Modern Standby; all eight tasks "has not yet run"), so they moved after
+# 9 am (anooj). Each sits 4 h 4 min before its afternoon slot, so a morning run
+# that starts a little late still leaves min_gap_minutes before the next.
+# Medium's task was removed when Medium was switched off (it blocks this
+# browser; see its block). daily.dev's task runs full sessions (`run`) since
+# its parser landed, 2026-12-10; the others capture until theirs exist, and a
+# platform whose account is not named is refused at every slot.
 #
 # WHAT IT DOES NOT DO, and there is no key to turn any of it on: hide the
 # automation flag, move the mouse at random, like / follow / watch to look
