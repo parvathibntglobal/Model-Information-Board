@@ -598,6 +598,28 @@ own on its architecture. These rules followed the labels.
    0 undated.** 16 of the 40 were "1 year ago". So keyword search now
    brings in a handful of videos per run.
 
+   **The search's own date option, tried 2026-12-11** (`port/keyword_date_trial.py`,
+   10 calls in two runs, of which 3 were wasted on a wrong sort value; replies
+   in `var/keyword_date_trial/`). Three keywords: the two stored primary
+   keywords and "AI coding agents". Kept = passes the 60-day rule, out of the
+   videos returned:
+
+   | keyword | `upload_date=month` | `sort_by=date` | team's (`relevance`) |
+   | --- | --- | --- | --- |
+   | claude code workflow | 20 of 20 | 5 of 20 | 2 of 10 |
+   | system prompt engineering | 20 of 20 | 1 of 20 | 1 of 10 |
+   | AI coding agents | 20 of 20 | 10 of 20 | 12 of 20 |
+
+   `upload_date=month` returned the full page with the newest result at
+   "4 weeks ago" / "1 month ago", and every title read on topic (all 60 read
+   by hand). 58 distinct videos, of which 6 were already stored. `sort_by=date`
+   is not newest-first: 12 of its 20 "system prompt engineering" results were
+   "1 year ago". The sort values the API accepts are relevance, rating, date,
+   views and popularity. It answers a wrong value with HTTP 200 and an
+   `{"error": ...}` body, which the team's client reports as ok, with 0
+   videos. The collector is unchanged; adopting `upload_date=month` is
+   anooj's decision.
+
 `tests/unit/test_lane_rules.py` (14 cases; no database).
 `port/lane_rules_dry_run.py` shows what rules 2 and retention would change.
 
