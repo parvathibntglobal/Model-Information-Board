@@ -2281,6 +2281,29 @@ def test_jev_spend_the_table_did_not_get_is_said_and_kept_in_the_file(
     assert len(spend_ledger.read_all(ledger)) == 1
 
 
+def test_jev_spend_takes_the_write_gate_before_the_shared_table(
+    tmp_path, rules_cfg, monkeypatch
+):
+    # The development flag pointed at a database that is not this machine is
+    # refused (judge.writeguard), and the refusal is reported, never raised:
+    # the rows stay in the file for the backfill.
+    from judge import spend_ledger
+
+    monkeypatch.setenv(spend_ledger.LEDGER_PATH_ENV, str(tmp_path / "var" / "spend-ledger.jsonl"))
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@shared.example.com:5432/board")
+    sent: list = []
+    monkeypatch.setattr(spend_ledger, "append_to_database", lambda calls: sent.append(calls))
+    rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1)])
+    jev.ask_session(_jev_cfg(), rec, client=_FakeJev(_jev_ok(cost=0.00002)), key="k")
+    write_session_record(tmp_path / "feeds", rec)
+    spent = _browser_feeds_script().record_jev_spend(tmp_path / "feeds")
+    assert spent.rows == 1 and sent == []
+    assert spent.mirrored.status == spend_ledger.MIRROR_FAILED
+    assert spent.mirrored.reason.startswith("write gate:")
+    assert len(spend_ledger.read_all()) == 1
+
+
 def test_jev_is_never_asked_about_an_ad(rules_cfg):
     rec = _jev_rec(rules_cfg, [_xp("a", "1", _T1, promoted=True), _xp("b", "2", _T1)])
     fake = _FakeJev(_jev_ok())

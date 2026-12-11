@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -342,7 +343,25 @@ def record_jev_spend(root: Path, paths: list[Path] | None = None) -> JevSpend:
                 unpriced += call.unpriced
         if changed:
             write_session_record(root, rec)
-    return JevSpend(rows, usd, unpriced, spend_ledger.append_to_database(calls))
+    return JevSpend(rows, usd, unpriced, _mirror(calls))
+
+
+def _mirror(calls: list):
+    """The batch to the shared table, behind the write gate
+    (tests/test_every_write_path_takes_the_gate.py), as backfill_blog_spend.py
+    does before the same call. A refusal is reported, not raised: the money is
+    already spent and the rows are in the file, so it ends nothing."""
+    from judge import spend_ledger
+    from judge.writeguard import UnsafeWriteRefused
+    from judge.writeguard import check as writeguard_check
+
+    if calls:
+        try:
+            writeguard_check(os.environ.get("DATABASE_URL"), command="browser_feeds.py spend")
+        except UnsafeWriteRefused as exc:
+            return spend_ledger.Mirrored(spend_ledger.MIRROR_FAILED, len(calls), 0,
+                                         "write gate: " + str(exc).split("\n")[0])
+    return spend_ledger.append_to_database(calls)
 
 
 def cmd_spend(root: Path) -> None:
