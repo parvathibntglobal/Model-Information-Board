@@ -106,6 +106,27 @@ the smallest change that follows a pattern the team already uses elsewhere.
    logger's rule when it cannot be derived); each row is one request, and
    `requests_remaining` tracks the plan.
 
+### Keyword mining: Claude Code is the model, by hand (anooj, 2026-12-11)
+
+`src/jobs/keyword_performance_cron.py` and its two prompts are copied
+unchanged. The team's daily `keyword_mining` job sends up to 100 titles
+(YouTube `topics` titles and `SELECTED` video titles, both from the last 2
+days) to OpenRouter. `port/keyword_mining_by_hand.py` runs that same job and
+replaces only the model call:
+
+```bash
+.venv/Scripts/python.exe port/keyword_mining_by_hand.py export   # prompts -> var/keyword_mining/<id>.prompt.txt
+# Claude Code answers each in var/keyword_mining/<id>.reply.txt (one comma-separated line, as the prompt asks)
+.venv/Scripts/python.exe port/keyword_mining_by_hand.py ingest   # the team's parsing, filters and inserts
+.venv/Scripts/python.exe port/keyword_mining_by_hand.py status
+```
+
+`--ner` does the same for the weekly NER step. No model is called, so no
+`llm_usage_log` row is written. The scheduled job is untouched; with no
+OpenRouter key it skips, as the team's code does. **It has no input yet:**
+topics and `SELECTED` videos come from Phase 3. `port/keyword_mining_check.py`
+proves the round trip on throwaway rows (5 of 5 pass).
+
 `port/phase2_fix_check.py` checks all three offline, with no key and no
 network: a stub answers below `httpx` with YT-API-shaped responses, and the
 rows it creates are deleted.
