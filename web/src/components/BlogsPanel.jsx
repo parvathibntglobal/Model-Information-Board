@@ -449,6 +449,13 @@ export default function BlogsPanel() {
           takes it off again. A rejected post is never shown but is kept with its reason, so the planner does
           not write it again; it can be moved back to drafts.
         </p>
+        {/* Parvathi, #739 review (2026-12-11): screens are allowed in pictures
+            now, and 1 of the 10 in the third batch carried a laptop logo nobody
+            asked for. Code cannot see what a picture shows, so the approver does. */}
+        <p className="dim" style={{ fontSize: 'var(--fs-xs)', margin: 0, maxWidth: '78ch', lineHeight: 1.6 }}>
+          Before approving a post with pictures, look at each one: no logos or brand marks (check laptops,
+          phones and other devices first), no readable text or numbers, and no recognisable person.
+        </p>
       </div>
     </section>
   )

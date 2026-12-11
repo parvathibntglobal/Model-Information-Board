@@ -2013,7 +2013,7 @@ def picture_violations(essay: dict, n_sections: int, settings: dict | None) -> l
     if settings is None:
         return ["pictures: blog_formats.yaml has no `pictures` block, so a post may not carry pictures"]
     if not isinstance(pics, list) or not all(isinstance(p, dict) for p in pics):
-        return ["pictures: a list of {section, prompt, alt, caption, cover}"]
+        return ["pictures: a list of {section, cover, prompt, anchor, alt, caption}"]
     v: list[str] = []
     if len(pics) != settings["per_post"]:
         v.append(f"pictures: exactly {settings['per_post']}, has {len(pics)}")
@@ -4686,6 +4686,41 @@ def _jsonable(x):
     return x
 
 
+def picture_brief(settings: dict) -> str:
+    """What a writer needs to propose pictures that pass `picture_violations`,
+    for the pack's prompt.md. Parvathi, #739 review (2026-12-11): the `anchor`
+    field was described only outside the repo, so a writer meeting it first
+    would meet it as a refusal. Numbers and the style come from the settings,
+    so the brief cannot drift from the check."""
+    return "\n".join([
+        "## Pictures (optional)",
+        "",
+        "This format takes generated pictures. To add them, put `pictures` in essay.json beside",
+        f"`figures`: exactly {settings['per_post']}, each",
+        '`{"section": 0, "cover": true, "prompt": "...", "anchor": "...", "alt": "...", "caption": "..."}`.',
+        "",
+        "- The first, and only the first, is the cover: `cover: true`, section 0. Every other picture",
+        "  takes its own section, not one that already has a figure.",
+        f"- `prompt`: at least 15 words and at most {settings['prompt_max_chars']} characters saying what",
+        "  the picture shows. LITERAL BEFORE METAPHOR: show the post's own subject where it has a",
+        "  visible form (a screen, a terminal, a server rack, a robot). No digits, data or text words,",
+        "  logos, brands, products or AI vendor and model names, and do not list exclusions: the style",
+        "  below is appended by code and already forbids them.",
+        "- `anchor` (required): the literal thing from the post's subject that the picture shows,",
+        "  copied word for word from the prompt, at most 80 characters. Empty, or not in the prompt,",
+        "  refuses the post. One naming nothing from `anchor_terms` in blog_formats.yaml is recorded as",
+        '  a style line ("a metaphor?"); answer it by changing the scene, not the anchor.',
+        "- `alt`: at most 125 characters. `caption`: required.",
+        "",
+        "The style appended to every prompt:",
+        "",
+        "```text",
+        " ".join(str(settings["style"]).split()),
+        "```",
+        "",
+    ])
+
+
 def write_pack(post: dict, docs: list[dict], facts: list[dict]) -> Path:
     # THE HOUSE STYLE (blog_rules.yaml `style`): a reported post's pack carries
     # the newsroom rules in place of the quoting instructions, and its schema
@@ -4739,6 +4774,11 @@ def write_pack(post: dict, docs: list[dict], facts: list[dict]) -> Path:
         "```",
         "",
     ])
+    # Pictures are checked only for a format with `figures` (check()), so the
+    # brief describes them only there.
+    rules = post.get("rules") or {}
+    if "visuals" in rules and rules.get("figures") and (pics := picture_settings()):
+        prompt += "\n" + picture_brief(pics)
     (d / "prompt.md").write_text(prompt, encoding="utf-8")
     return d
 
