@@ -1,5 +1,8 @@
-"""Phase 0 of the coding lane, topic `system_prompts`: what we already hold, and a
-blind pool for anooj to label.
+"""Phase 0 of the coding lane: what we already hold, and a blind pool for anooj to label.
+
+THE 2026-12-11 RUN used topic `system_prompts` at commit 879fc7c1; the topic was
+widened and renamed `agent_instructions` the same day (anooj: "widen the topic"),
+so a re-run here reads the wider topic and is not comparable to that run.
 
 READ-ONLY over the shared database (`iai_item`, the only stored posts with whole
 bodies); it fetches nothing and writes no row. Outputs go OUTSIDE the repository,
@@ -144,7 +147,7 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     sys.stdout.reconfigure(encoding="utf-8")
     cfg = load()
-    topic = cfg.topics["system_prompts"]
+    topic = cfg.topics["agent_instructions"]
 
     url = dotenv_values(args.env)["RAILWAY_DATABASE_URL"]
     where = " OR ".join(

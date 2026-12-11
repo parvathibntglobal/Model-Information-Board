@@ -144,14 +144,22 @@ def _compiled(patterns: tuple[str, ...], flags: int = re.I) -> tuple[re.Pattern,
     return tuple(re.compile(p, flags) for p in patterns)
 
 
-def signals_of(title: str, body: str, platform: str, cfg: Config) -> set[str]:
-    """The signals a post shows. `title` and `body` are the post's own words."""
+def signals_of(title: str, body: str, platform: str, cfg: Config, *,
+               length_known: bool | None = None) -> set[str]:
+    """The signals a post shows. `title` and `body` are the post's own words.
+
+    `length_known`: whether `body` is the whole post. The lane's own fetch always says
+    (False for a dev.to description or a Hacker News link story whose article was not
+    fetched). None means the text came from Industry AI's store, where the contract's
+    `stored_length_unknown` platforms hold a description, not the post."""
     s = cfg.signals
     text = f"{title}\n{body}".strip()
     out: set[str] = set()
 
     words = word_count(text)
-    if platform in s["stored_length_unknown"]:
+    if length_known is None:
+        length_known = platform not in s["stored_length_unknown"]
+    if not length_known:
         out.add("length_unknown")  # rule 6: what we store is not the post's length
     elif words < s["words_floor"]:
         out.add("under_floor")

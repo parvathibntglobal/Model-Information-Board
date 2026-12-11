@@ -22,7 +22,38 @@ _TOP = {
     "platforms",
     "topics",
     "signals",
+    "run",
+    "order",
 }
+#: The groups a stored post can be listed in (collect/coding_lane/view.py), and the
+#: orders within a group the view implements. The contract must list every group once.
+ORDER_GROUPS = ("names_a_file", "general_term_with_platform")
+_WITHIN_GROUP = {"newest_first"}
+#: The platforms the fetch knows, and each one's required settings.
+FETCH_PLATFORMS = ("reddit", "x", "hackernews", "devto", "github", "bluesky", "arxiv",
+                   "feeds", "forum")
+_RUN = {"window_days", "body_max_chars", "max_requests", *FETCH_PLATFORMS}
+_RUN_PLATFORM = {
+    "reddit": {"sort", "pages", "search", "subreddits"},
+    "x": {"pages", "search", "suffix"},
+    "hackernews": {"per_page", "search"},
+    "devto": {"search", "max_fetch_per_query"},
+    "github": {"max_requests_per_query", "search", "discussions"},
+    "bluesky": {"search"},
+    # arXiv carries its OWN window (papers are few); `window_of` reads it.
+    "arxiv": {"window_days", "pages", "search"},
+    "feeds": {"ids"},
+    "forum": {"id", "pages", "max_fetch"},
+}
+
+
+def window_of(run: dict, platform: str) -> int:
+    """The window in days for a platform: its own when the contract requires one,
+    else the run's. Never a number from code (rule 12)."""
+    if "window_days" in _RUN_PLATFORM[platform]:
+        return int(run[platform]["window_days"])
+    return int(run["window_days"])
+_REDDIT_SORTS = {"NEW", "RELEVANCE", "TOP"}
 _PLATFORM = {"name", "group", "terms"}
 _PLATFORM_OPTIONAL = {"ambiguous"}
 _GROUPS = {"kite_pulse", "other"}
@@ -77,6 +108,10 @@ class Config:
     platforms: dict[str, Platform]
     topics: dict[str, Topic]
     signals: dict
+    #: contract `run:` - the fetch's settings, checked by `_run`.
+    run: dict
+    #: contract `order:` - how stored posts are listed, checked by `_order`.
+    order: dict
 
 
 def _keys(where: str, got: dict, required: set, optional: set = frozenset()) -> None:
@@ -147,7 +182,67 @@ def load(path: Path = CONTRACT) -> Config:
     if not isinstance(raw["ambiguous_window"], int) or raw["ambiguous_window"] < 1:
         raise ContractError("ambiguous_window: must be a positive whole number")
 
-    return Config(raw["pipeline_version"], raw["ambiguous_window"], platforms, topics, sig)
+    return Config(
+        raw["pipeline_version"], raw["ambiguous_window"], platforms, topics, sig,
+        _run(raw["run"]), _order(raw["order"]),
+    )
+
+
+def _order(order: dict) -> dict:
+    _keys("order", order, {"groups", "listed_last", "within_group"})
+    last = order["listed_last"]
+    if (not isinstance(last, list) or not set(last) <= set(FETCH_PLATFORMS)
+            or len(set(last)) != len(last)):
+        raise ContractError(f"order.listed_last: {last!r} must list fetch platforms "
+                            f"({FETCH_PLATFORMS}) once each, in order; [] for none")
+    groups = order["groups"]
+    if not isinstance(groups, list) or sorted(groups) != sorted(ORDER_GROUPS):
+        raise ContractError(f"order.groups: {groups!r} must list each of {ORDER_GROUPS} once")
+    if order["within_group"] not in _WITHIN_GROUP:
+        raise ContractError(
+            f"order.within_group: {order['within_group']!r} not in {sorted(_WITHIN_GROUP)}"
+        )
+    return order
+
+
+def _positive(where: str, value) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+        raise ContractError(f"{where}: must be a positive whole number")
+    return value
+
+
+def _run(run: dict) -> dict:
+    _keys("run", run, _RUN)
+    _positive("run.window_days", run["window_days"])
+    _positive("run.body_max_chars", run["body_max_chars"])
+    _keys("run.max_requests", run["max_requests"], set(FETCH_PLATFORMS))
+    for p in FETCH_PLATFORMS:
+        _positive(f"run.max_requests.{p}", run["max_requests"][p])
+        _keys(f"run.{p}", run[p], _RUN_PLATFORM[p])
+        if "search" in _RUN_PLATFORM[p]:
+            _words(f"run.{p}.search", run[p]["search"])
+    if run["reddit"]["sort"] not in _REDDIT_SORTS:
+        sort = run["reddit"]["sort"]
+        raise ContractError(f"run.reddit.sort: {sort!r} not in {sorted(_REDDIT_SORTS)}")
+    _positive("run.reddit.pages", run["reddit"]["pages"])
+    _words("run.reddit.subreddits", run["reddit"]["subreddits"])
+    _positive("run.x.pages", run["x"]["pages"])
+    if not isinstance(run["x"]["suffix"], str):
+        raise ContractError("run.x.suffix: must be a string (empty for none)")
+    _positive("run.hackernews.per_page", run["hackernews"]["per_page"])
+    _positive("run.devto.max_fetch_per_query", run["devto"]["max_fetch_per_query"])
+    _words("run.github.discussions", run["github"]["discussions"])
+    _positive("run.github.max_requests_per_query", run["github"]["max_requests_per_query"])
+    _positive("run.arxiv.window_days", run["arxiv"]["window_days"])
+    _positive("run.arxiv.pages", run["arxiv"]["pages"])
+    ids = run["feeds"]["ids"]
+    if ids != "all":
+        _words("run.feeds.ids", ids)
+    if not str(run["forum"]["id"]).startswith("forum:"):
+        raise ContractError(f"run.forum.id: {run['forum']['id']!r} is not a forum: source id")
+    _positive("run.forum.pages", run["forum"]["pages"])
+    _positive("run.forum.max_fetch", run["forum"]["max_fetch"])
+    return run
 
 
 def _compiles(where: str, pattern: str) -> None:

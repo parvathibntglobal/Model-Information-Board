@@ -25,7 +25,10 @@ version: 1
 status: proposed
 proposed_on: 2026-12-11
 proposed_by: anooj
-pipeline_version: coding-0
+# coding-0: phase 0 over Industry AI's stored posts, and the first local fetch.
+# coding-1 (2026-12-11): topic widened to agent_instructions; "save this" bait
+# needs its noun.
+pipeline_version: coding-1
 
 # ── PLATFORMS ───────────────────────────────────────────────────────────────
 # The AI coding platforms a post can be ABOUT. `group: kite_pulse` are the ten
@@ -69,16 +72,33 @@ platforms:
   continue_dev:  {name: Continue, group: other, terms: [continue.dev, continuedev]}
 
 # ── TOPICS ──────────────────────────────────────────────────────────────────
-# Phase 0 has ONE topic. `strong` terms decide alone: each is a file or phrase
-# that only exists in AI coding tools. `with_platform` terms are general LLM
-# vocabulary ("system prompt" is also a chatbot's) and count only in a post that
-# names a platform above. Every term is matched case-insensitively; a term that
-# starts with "." or contains "/" or ".md" is matched as a literal file name,
-# never inside a longer word (`MYCLAUDE.md` does not match `CLAUDE.md`).
+# ONE topic so far. `strong` terms decide alone: each is a file or phrase that
+# only exists in AI coding tools. `with_platform` terms are general vocabulary
+# ("system prompt" is also a chatbot's, "hooks" a React one) and count only in a
+# post that names a platform above. Every term is matched case-insensitively; a
+# term that starts with "." or contains "/" or ".md" is matched as a literal file
+# name, never inside a longer word (`MYCLAUDE.md` does not match `CLAUDE.md`).
+#
+# WIDENED 2026-12-11 (anooj, after the check-20 labels): the topic is how coding
+# agents are INSTRUCTED AND SET UP IN PRACTICE, not only writing about system
+# prompts. anooj labelled 16 of 20 checked posts as on topic, including a launch
+# of a parallel workspace manager and GitHub issues that only point agents at
+# AGENTS.md (real instruction files in use). So skills, subagents, hooks, slash
+# commands, settings, MCP configuration, plan mode, context engineering and a
+# platform's "setup" or "workflow" are in. Was `system_prompts`.
 topics:
-  system_prompts:
-    name: System prompts and instruction files
+  agent_instructions:
+    name: Instructing and setting up coding agents
     strong:
+      - SKILL.md
+      - .claude/skills
+      - .claude/agents
+      - .claude/commands
+      - .claude/settings.json
+      - .mcp.json
+      - .codex/config.toml
+      - .gemini/settings.json
+      - llms.txt
       - CLAUDE.md
       - AGENTS.md
       - GEMINI.md
@@ -111,6 +131,162 @@ topics:
       - prompt files
       - output style
       - output styles
+      # widened 2026-12-11 (above)
+      - skills
+      - agent skills
+      - subagent
+      - subagents
+      - sub-agents
+      - hooks
+      - slash command
+      - slash commands
+      - custom commands
+      - plan mode
+      - settings.json
+      - MCP server
+      - MCP servers
+      - context engineering
+      - context window
+      - spec-driven
+      - spec files
+      - custom agents
+      - custom modes
+      - permissions
+      - memory
+      - setup
+      - workflow
+
+# ── THE FETCH (phase 2, first run 2026-12-11, LOCAL DATABASE ONLY) ───────────
+# One run searches each platform with the queries below, keeps every post the
+# topic matcher files (no length floor: anooj's check-20 labels found 7 of 9
+# posts under 300 words substantial), and stores it WITH ITS LINE BREAKS. A post
+# the matcher does not file is counted in the run record and not stored.
+# Every request goes through the platform's adapter and its contract/sources.yaml
+# gate, as Industry AI's do.
+run:
+  # Posts older than this many days are counted and not stored.
+  window_days: 30
+  # Longest body kept, in characters; a longer one is cut and flagged
+  # `body_cut` (Industry AI keeps 8,000 and collapses line breaks).
+  body_max_chars: 60000
+  # Request caps per platform per run (a ceiling: a query stops at its pages).
+  max_requests: {reddit: 40, x: 24, hackernews: 20, devto: 80, github: 2100, bluesky: 10,
+                 arxiv: 8, feeds: 50, forum: 50}
+  reddit:
+    # NEW: the window is recent; RELEVANCE brought old posts (Industry AI, 2026-12-04).
+    sort: NEW
+    pages: 2
+    search:
+      - CLAUDE.md
+      - AGENTS.md
+      - cursor rules
+      - copilot instructions
+      - claude code skills
+      - claude code subagents
+      - claude code hooks
+      - system prompt claude code
+      - codex AGENTS.md
+      - context engineering coding
+    # Each subreddit's newest posts; the matcher decides what is kept.
+    subreddits: [ClaudeAI, ClaudeCode, cursor, GithubCopilot, codex, ChatGPTCoding, GeminiCLI]
+  x:
+    pages: 3
+    search:
+      - '"CLAUDE.md" OR "AGENTS.md" OR ".cursorrules" OR "cursor rules" OR "copilot-instructions"'
+      - '("system prompt" OR "custom instructions" OR "rules file") ("Claude Code" OR Codex OR Cursor OR Copilot OR "Gemini CLI")'
+      - '("skills" OR "subagents" OR "hooks" OR "slash commands" OR "plan mode") "Claude Code"'
+      - '("context engineering" OR "SKILL.md" OR "settings.json") ("Claude Code" OR Codex OR Cursor)'
+    # Appended to every X query.
+    suffix: "-filter:replies lang:en"
+  hackernews:
+    per_page: 30
+    search:
+      - CLAUDE.md
+      - AGENTS.md
+      - cursor rules
+      - claude code skills
+      - claude code subagents
+      - system prompt coding agent
+      - context engineering
+  devto:
+    # Each search's hits are filed by title + description + tags first; only a
+    # hit the matcher files costs an article request, whose body_markdown
+    # (line breaks kept) becomes the stored body.
+    search:
+      - claude code
+      - claude md
+      - agents md
+      - cursor rules
+      - copilot instructions
+      - context engineering
+      - claude code skills
+    max_fetch_per_query: 10
+  # ── "spread the coverage to all other platforms" (anooj, 2026-12-11) ───────
+  # Every platform with an adapter and a reviewed contract/sources.yaml row,
+  # except Instagram (its adapter follows accounts only; this lane takes posts)
+  # and Hugging Face (model repos and daily papers; arXiv carries the papers).
+  github:
+    # EVERY MATCH IN THE WINDOW, up to the caps (anooj, 2026-12-11: "we have to
+    # fetch more from git"). Measured that day over 30 days: "AGENTS.md" in:title
+    # 9,034 issues, "CLAUDE.md" 5,656, "SKILL.md" 2,448; discussions 1,346 over the
+    # five terms. GitHub returns at most 1,000 results per query (100 a page) and a
+    # discussion search 50 with no paging, so a query whose date range matches more
+    # is split in half by date until each part fits; a single day that still does
+    # not fit is read as far as it goes and flagged `truncated: day-ceiling`.
+    # The most requests one query (all its parts) may make:
+    max_requests_per_query: 150
+    # ISSUES, created inside the window (`is:issue created:` is added). A bare
+    # file name brings every repository that mentions it in passing, so the
+    # broad queries ask for it IN THE TITLE; the rest are scoped to the tools'
+    # own repositories, where an issue about a setup file is about the tool.
+    search:
+      - '"CLAUDE.md" in:title'
+      - '"AGENTS.md" in:title'
+      - '"SKILL.md" in:title'
+      - '"copilot-instructions" in:title'
+      - 'repo:anthropics/claude-code CLAUDE.md'
+      - 'repo:anthropics/claude-code skills'
+      - 'repo:anthropics/claude-code hooks'
+      - 'repo:openai/codex AGENTS.md'
+      - 'repo:google-gemini/gemini-cli GEMINI.md'
+    # DISCUSSIONS (GraphQL search), title or body, created inside the window.
+    discussions:
+      - '"CLAUDE.md"'
+      - '"AGENTS.md"'
+      - '"SKILL.md"'
+      - '"copilot-instructions"'
+      - '"cursor rules"'
+  bluesky:
+    # One page each, newest first.
+    search:
+      - CLAUDE.md
+      - AGENTS.md
+      - claude code skills
+      - cursor rules
+      - copilot instructions
+      - context engineering
+  arxiv:
+    # Papers are few and slow: their own window, newest submitted first.
+    window_days: 365
+    pages: 1
+    search:
+      - 'all:"AGENTS.md"'
+      - 'all:"CLAUDE.md"'
+      - 'all:"cursor rules"'
+      - 'all:"context engineering" AND all:agent'
+      - 'abs:"agentic coding" AND abs:instructions'
+  feeds:
+    # Every feed in contract/sources.yaml `feeds:` (46 on 2026-12-11), one request
+    # each, robots.txt asked by the blog fetcher. An entry's full content is
+    # kept when the feed carries it, else its summary (flag `article_not_fetched`).
+    ids: all
+  forum:
+    # The Google AI developers forum (Gemini CLI, Antigravity). Discourse has no
+    # search here: the newest topics are listed, each TITLE is filed by the
+    # matcher, and only a filed topic costs its two requests (meta + raw post).
+    id: forum:discuss.ai.google.dev
+    pages: 3
+    max_fetch: 20
 
 # ── SUBSTANCE SIGNALS (no points: phase 0 measures them) ────────────────────
 signals:
@@ -159,7 +335,10 @@ signals:
     - '\bcomment\s+(?-i:["“”'']?[A-Z]{2,}\b)'
     - '\b(drop|type)\s+(a|an|the)?\s*["“”'']?\w+["“”'']?\s+(below|in the comments)\b'
     - '\bfollow (me )?for more\b'
-    - '\bsave this (post|thread)?\b'
+    # The noun is REQUIRED: with it optional, "Save this as `tools/x.py`" in a
+    # tutorial was bait - 3 of the 4 hits on the first local fetch (2026-12-11,
+    # 227 stored posts), all once code blocks kept their lines.
+    - '\bsave this (post|thread)\b'
     - '\blink in (my )?bio\b'
     - '\bdm me\b'
     - '\brepost\b'
@@ -177,3 +356,25 @@ signals:
     - '\b\d{1,2}\s?% off\b'
   # A help request: opens with a question (Industry AI's opens_with_a_question).
   question_open: '^\s*(how|what|why|which|does|do|is|are|can|could|should|would|has|have|anyone|any|is there|has anyone|did|where|who)\b[^\n]{0,200}\?'
+
+# ── THE ORDER STORED POSTS ARE LISTED IN (anooj, 2026-12-11) ─────────────────
+# "Keep them for now and order file named posts first": the general words
+# (setup, workflow, memory, skills...) still file a post beside a platform name,
+# but such posts are listed AFTER every post that names an instruction or setup
+# file (a `strong` term). On the first local fetch, every file-named post read
+# was on topic, and about 1 of 6 general-word-only posts read was (n=6, read by
+# hand, not a measured rate).
+# Within a group: newest first by the platform's own date; a post whose platform
+# gave no date comes last and is listed as "date unknown" (rule 6). No score:
+# the order is the group, then the date, and the listing says so in words.
+order:
+  groups: [names_a_file, general_term_with_platform]
+  # Within each group, posts from these platforms come AFTER every other post,
+  # IN THIS ORDER: all Bluesky, then all GitHub. The lane is for long-form content.
+  # - bluesky (anooj, 2026-12-11: "list bluesky after the long post"): short posts,
+  #   median 36 words of 222 on the first fetch, half of the file-named group.
+  # - github (anooj, 2026-12-11: "Github after the long post of bluesky"): mostly
+  #   bug reports, feature requests and "add AGENTS.md" tasks, median 224 words of
+  #   719 issues; 902 of 1,447 stored posts on its first fetch.
+  listed_last: [bluesky, github]
+  within_group: newest_first

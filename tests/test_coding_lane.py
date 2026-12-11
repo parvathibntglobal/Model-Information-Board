@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+# allow-concurrent-pytest (this file uses no database)
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 import yaml
 
 from collect.coding_lane import config as cl_config
+from collect.coding_lane import harvest as harvest_mod
 from collect.coding_lane.config import ContractError, load
+from collect.coding_lane.harvest import Item, clean
 from collect.coding_lane.rules import SIGNALS, has_term, platforms_found, signals_of, topic_match
 
 CFG = load()
-TOPIC = CFG.topics["system_prompts"]
+TOPIC = CFG.topics["agent_instructions"]
 
 
 # ── the contract ─────────────────────────────────────────────────────────────
@@ -140,11 +144,282 @@ def test_bait_listicle_promo_and_a_reply_is_not_bait():
     assert "promo" in signals_of("", "use promo code at checkout", "x", CFG)
 
 
+def test_save_this_as_a_file_is_not_bait():
+    tutorial = "Save this as `scripts/check.py`, then run it."
+    assert "engagement_bait" not in signals_of("", tutorial, "devto", CFG)
+    assert "engagement_bait" in signals_of("", "Save this post for later!", "x", CFG)
+
+
 def test_first_hand_and_question_open():
     assert "first_hand" in signals_of(
         "", "We moved our rules into AGENTS.md and it helped", "reddit", CFG
     )
     assert "question_open" in signals_of("How do you structure CLAUDE.md?", "", "reddit", CFG)
+
+
+def test_a_full_body_is_measured_and_a_missing_one_is_not():
+    # The lane's own fetch says whether the body is the whole post (rule 6).
+    s = signals_of("t", "a few words", "devto", CFG, length_known=True)
+    assert "under_floor" in s and "length_unknown" not in s
+    s = signals_of("t", "", "hackernews", CFG, length_known=False)
+    assert "length_unknown" in s and "under_floor" not in s
+
+
+# ── the widened topic ────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("text", [
+    "My SKILL.md for release notes",
+    "agents live in .claude/agents/reviewer.md",
+    "set the server in .mcp.json",
+    "the .codex/config.toml sandbox setting",
+])
+def test_setup_files_file_a_post_alone(text):
+    assert topic_match(text, TOPIC, [])["matched"], text
+
+
+def test_setup_words_need_a_platform():
+    for text in ("my hooks run the tests", "plan mode first, then code"):
+        assert not topic_match(text, TOPIC, platforms_found(text, CFG))["matched"]
+        text = f"{text} in Claude Code"
+        assert topic_match(text, TOPIC, platforms_found(text, CFG))["matched"], text
+
+
+# ── the run settings ─────────────────────────────────────────────────────────
+
+
+def test_run_settings_load_for_every_fetch_platform():
+    assert set(CFG.run["max_requests"]) == set(cl_config.FETCH_PLATFORMS)
+    assert CFG.run["reddit"]["sort"] in {"RELEVANCE", "TOP", "NEW"}
+
+
+@pytest.mark.parametrize("path, value, match", [
+    (("run", "reddit", "sort"), "HOT", "sort"),
+    (("run", "max_requests", "x"), 0, "max_requests"),
+    (("run", "window_dayz"), 30, "window_dayz"),
+])
+def test_a_bad_run_setting_is_refused(tmp_path, path, value, match):
+    raw = yaml.safe_load(cl_config.CONTRACT.read_text(encoding="utf-8"))
+    node = raw
+    for k in path[:-1]:
+        node = node[k]
+    node[path[-1]] = value
+    p = tmp_path / "c.yaml"
+    p.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    with pytest.raises(ContractError, match=match):
+        load(p)
+
+
+# ── clean: line breaks kept ──────────────────────────────────────────────────
+
+
+def test_clean_keeps_line_breaks_and_indentation():
+    text, cut = clean("## Setup\r\n\r\n\r\n\r\n    npm test   \nend", max_chars=1000)
+    assert text == "## Setup\n\n    npm test\nend" and not cut
+
+
+def test_clean_turns_hn_html_into_lines():
+    text, _ = clean("First &amp; one<p>Second<p><pre><code>  x = 1\n</code></pre>",
+                    max_chars=1000, is_html=True)
+    assert text.split("\n")[0] == "First & one"
+    assert "Second" in text and "  x = 1" in text
+
+
+def test_clean_cuts_and_says_so():
+    text, cut = clean("abcdef", max_chars=4)
+    assert (text, cut) == ("abcd", True)
+    assert clean(None, max_chars=4) == ("", False)
+
+
+# ── the harvest: what is not kept is counted ─────────────────────────────────
+
+
+class _Contract:
+    platforms = [{"id": "hackernews"}]
+    feeds = []
+    rulings = None
+
+
+def _item(n, title, body, days_old=1):
+    return Item(id=f"hackernews:{n}", platform="hackernews", external_id=str(n),
+                url=f"u{n}", title=title, body=body,
+                created_at=datetime.now(UTC) - timedelta(days=days_old), author_id=None,
+                engagement={}, body_source="post")
+
+
+class _FakeRunner:
+    calls = 0
+
+    def __init__(self, *a):
+        pass
+
+    def run(self, query, cfg, topic):
+        _FakeRunner.calls += 1
+        return ([_item(1, "My AGENTS.md", "body"),
+                 _item(2, "unrelated", "nothing here"),
+                 _item(3, "Old CLAUDE.md post", "b", days_old=400)], 1, "", None)
+
+    def close(self):
+        pass
+
+
+def test_harvest_counts_what_it_does_not_keep_and_stops_at_the_cap(monkeypatch):
+    import dataclasses
+
+    monkeypatch.setitem(harvest_mod._RUNNERS, "hackernews", _FakeRunner)
+    run = dict(CFG.run, max_requests=dict(CFG.run["max_requests"], hackernews=2))
+    cfg = dataclasses.replace(CFG, run=run)
+    _FakeRunner.calls = 0
+    got = harvest_mod.harvest(cfg, topic="agent_instructions", platforms=["hackernews"],
+                              contract=_Contract(), store=None, client_factory=None,
+                              log=lambda s: None)
+    assert _FakeRunner.calls == 2 and got.requests["hackernews"] == 2
+    ran = [q for q in got.queries if q.status == "ok"]
+    assert all((q.got, q.kept, q.not_filed, q.outside_window) == (3, 1, 1, 1) for q in ran)
+    assert {q.status for q in got.queries} == {"ok", "capped"}
+    assert list(got.items) == ["hackernews:1"]
+    assert len(got.items["hackernews:1"].query_keys) == 2
+
+
+def test_the_plan_reaches_every_new_platform_within_its_cap():
+    from collect.coding_lane.config import window_of
+    from collect.registry.sources import load_sources
+
+    plan = harvest_mod.plan(CFG, ["github", "bluesky", "arxiv", "feeds", "forum"])
+    by = {}
+    for p, q in plan:
+        by.setdefault(p, []).append(q)
+    assert any(q.startswith("discussions:") for q in by["github"])
+    assert by["forum"] == [CFG.run["forum"]["id"]]
+    assert len(by["feeds"]) == len(load_sources().feeds)  # `ids: all`
+    for p, qs in by.items():
+        cost = sum(harvest_mod._cost(CFG, p, q) for q in qs)
+        assert cost <= CFG.run["max_requests"][p], (p, cost)
+    assert window_of(CFG.run, "arxiv") == CFG.run["arxiv"]["window_days"]
+    assert window_of(CFG.run, "reddit") == CFG.run["window_days"]
+
+
+class _FakeIssues:
+    """GitHub issue search by date range: 400 issues a day, ids `r#<day>-<n>`."""
+
+    PER_DAY = 400
+
+    def __init__(self, pages, asked):
+        self.pages, self.asked = pages, asked
+
+    def search(self, req, run):
+        import re as _re
+        from datetime import date as _date
+        from types import SimpleNamespace
+
+        lo, hi = (_date.fromisoformat(d) for d in
+                  _re.search(r"created:(\S+)\.\.(\S+)", req.query).groups())
+        days = [lo + timedelta(days=i) for i in range((hi - lo).days + 1)]
+        run.total_count = self.PER_DAY * len(days)
+        run.search_calls = self.pages
+        self.asked.append((lo, hi, run.total_count, self.pages))
+        ids = [f"{d}-{n}" for d in days for n in range(self.PER_DAY)]
+        return [SimpleNamespace(external_id=f"r#{i}") for i in ids[: self.pages * 100]]
+
+
+def _fake_github(asked):
+    gh = object.__new__(harvest_mod._GitHub)
+    gh._issues_h = lambda pages: _FakeIssues(pages, asked)
+    gh.since = datetime(2026, 12, 1, tzinfo=UTC)
+    return gh
+
+
+def test_github_splits_by_date_until_each_part_is_under_the_ceiling():
+    from datetime import date as _date
+
+    asked = []
+    st = harvest_mod._GhState(budget=1000)
+    _fake_github(asked)._issues("q", _date(2026, 12, 1), _date(2026, 12, 10), st)
+    assert st.matched == 4000  # what the whole window matched, said once
+    read = [a for a in asked if a[3] > 1]
+    assert all(total <= 1000 for _, _, total, _ in read)
+    assert len(st.hits) == 4000 and st.parts == len(read)
+    assert st.calls == sum(a[3] for a in asked)
+
+
+def test_github_stops_at_the_query_cap_and_says_so():
+    from datetime import date as _date
+
+    st = harvest_mod._GhState(budget=6)
+    _fake_github([])._issues("q", _date(2026, 12, 1), _date(2026, 12, 10), st)
+    assert "truncated: query cap" in st.notes and st.calls <= 6 + 4
+
+
+def test_the_run_script_refuses_a_remote_database():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "run_coding_lane", Path(__file__).resolve().parents[1] / "scripts" / "run_coding_lane.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.local_only("postgresql://u:p@localhost:5433/x")
+    with pytest.raises(SystemExit, match="not local"):
+        mod.local_only("postgresql://u:p@db.example.net:5432/x")
+
+
+# ── the order stored posts are listed in ─────────────────────────────────────
+
+
+def _row(i, strong, days_old, platform="reddit"):
+    when = None if days_old is None else datetime(2026, 12, 11, tzinfo=UTC) - timedelta(
+        days=days_old)
+    return {"id": i, "strong_terms": strong, "created_at": when, "platform": platform}
+
+
+def test_file_named_first_then_long_form_bluesky_github_then_newest_and_undated_last():
+    from collect.coding_lane.view import order_words, sort_key
+
+    assert CFG.order["listed_last"] == ["bluesky", "github"]
+    rows = [
+        _row("general-new", [], 0),
+        _row("file-github-newest", ["AGENTS.md"], 0, "github"),
+        _row("file-undated", ["CLAUDE.md"], None),
+        _row("file-bluesky-newest", ["AGENTS.md"], 0, "bluesky"),
+        _row("file-old", ["AGENTS.md"], 20),
+        _row("general-github", [], 0, "github"),
+        _row("general-bluesky", [], 0, "bluesky"),
+        _row("general-undated", [], None),
+        _row("file-new", ["SKILL.md"], 1, "devto"),
+        _row("general-old", [], 9),
+    ]
+    got = [r["id"] for r in sorted(rows, key=lambda r: sort_key(r, CFG))]
+    assert got == ["file-new", "file-old", "file-undated", "file-bluesky-newest",
+                   "file-github-newest", "general-new", "general-old", "general-undated",
+                   "general-bluesky", "general-github"]
+    assert "then bluesky, then github" in order_words(CFG)
+
+
+@pytest.mark.parametrize("order, match", [
+    ({"groups": ["names_a_file"], "listed_last": [], "within_group": "newest_first"},
+     "order.groups"),
+    ({"groups": ["names_a_file", "general_term_with_platform"], "listed_last": [],
+      "within_group": "score"}, "within_group"),
+    ({"groups": ["names_a_file", "general_term_with_platform"], "listed_last": ["tiktok"],
+      "within_group": "newest_first"}, "listed_last"),
+    ({"groups": ["names_a_file", "general_term_with_platform"],
+      "listed_last": ["github", "github"], "within_group": "newest_first"}, "listed_last"),
+])
+def test_a_bad_order_is_refused(tmp_path, order, match):
+    raw = yaml.safe_load(cl_config.CONTRACT.read_text(encoding="utf-8"))
+    raw["order"] = order
+    p = tmp_path / "c.yaml"
+    p.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    with pytest.raises(ContractError, match=match):
+        load(p)
+
+
+def test_the_export_refuses_a_folder_inside_the_repo():
+    from scripts.export_coding_lane import REPO, main
+
+    with pytest.raises(SystemExit, match="inside the repository"):
+        main(["--topic", "agent_instructions", "--dsn", "postgresql://u@localhost/x",
+              "--out", str(REPO / "tmp_export")])
+    assert not (REPO / "tmp_export").exists()
 
 
 def test_contract_path_is_the_repo_file():
