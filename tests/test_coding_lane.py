@@ -63,6 +63,11 @@ def test_term_known_match_and_non_match(term, hit, miss):
     assert not has_term(miss, term)
 
 
+def test_a_dot_look_alike_still_names_the_file():
+    assert has_term("start from your global CLAUDE․md", "CLAUDE.md")
+    assert has_term("edit AGENTS．md", "AGENTS.md")
+
+
 def test_every_strong_term_matches_itself_in_a_sentence():
     for t in TOPIC.strong:
         assert has_term(f"I edited {t} yesterday.", t), t

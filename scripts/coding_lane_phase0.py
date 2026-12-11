@@ -19,11 +19,14 @@ be read as one (rule 7).
 
 THE POOL is blind: no code label, signal, verdict or score is in the workbook;
 they are joined back by id after labelling. Drawn with md5(id || seed), so it is
-repeatable, stratified by platform x length band among matched posts, plus a
-near-miss stratum (a general term with no platform named) to check what the
-matcher leaves out.
+repeatable, stratified among matched posts by source platform x length band x
+whether a coding platform is named (`draw_pool`), plus a near-miss stratum (a
+general term with no platform named) to check what the matcher leaves out.
 
-    .venv\\Scripts\\python.exe scripts/coding_lane_phase0.py --out <dir> [--pool 120]
+Needs openpyxl, which the project venv lacks; the system `py` has it, psycopg,
+yaml and python-dotenv (as the Industry AI pool exports did):
+
+    py -3 scripts/coding_lane_phase0.py --out <dir> --pool 100
 """
 
 from __future__ import annotations
@@ -81,7 +84,7 @@ PREFILTER = (
     "output style",
 )
 TEXT_CUT = 6000
-NEAR_MISS_N = 20
+NEAR_MISS_N = 10
 
 KINDS = [
     "experience or setup write-up",
@@ -247,21 +250,26 @@ def main() -> None:
 
 
 def draw_pool(matched: list[dict], near: list[dict], n: int) -> tuple[list[dict], list[dict]]:
-    """Platform x band cells among matched posts, a floor of 3 each, the rest in
-    proportion to cell size; then NEAR_MISS_N near-misses. md5 order inside a cell."""
+    """Cells among matched posts: source platform x length band x whether a coding
+    platform is named. One post per cell, the rest in proportion to the SQUARE ROOT
+    of cell size, so a large cell (198 GitHub issues naming AGENTS.md and no coding
+    platform, most of them passing mentions) is measured without taking half the
+    pool. Each stratum's population is recorded, so a figure can be reweighted to
+    the whole. Then NEAR_MISS_N near-misses. md5 order inside a cell."""
     cells = defaultdict(list)
     for v in matched:
-        cells[(v["platform"], v["band"])].append(v)
-    floor = 3
+        named = "names a coding platform" if v["platforms"] else "names none"
+        cells[(v["platform"], v["band"], named)].append(v)
     sizes = {k: len(v) for k, v in cells.items()}
-    total = sum(sizes.values())
-    rest = max(0, n - floor * len(cells))
-    alloc = {k: min(sizes[k], floor + math.floor(rest * sizes[k] / total)) for k in cells}
-    for k in sorted(cells, key=lambda k: -sizes[k]):  # remainder to the largest cells with room
-        if sum(alloc.values()) >= n:
-            break
-        if alloc[k] < sizes[k]:
-            alloc[k] += 1
+    roots = {k: math.sqrt(s) for k, s in sizes.items()}
+    rest = max(0, n - len(cells))
+    alloc = {k: min(sizes[k], 1 + math.floor(rest * roots[k] / sum(roots.values()))) for k in cells}
+    while sum(alloc.values()) < n and any(alloc[k] < sizes[k] for k in cells):
+        for k in sorted(cells, key=lambda k: -roots[k]):  # remainder, largest roots first
+            if sum(alloc.values()) >= n:
+                break
+            if alloc[k] < sizes[k]:
+                alloc[k] += 1
     key = lambda v: hashlib.md5((v["id"] + SEED).encode()).hexdigest()  # noqa: E731
     picked, strata = [], []
     for k in sorted(cells):
@@ -272,6 +280,7 @@ def draw_pool(matched: list[dict], near: list[dict], n: int) -> tuple[list[dict]
                 "group": "matched",
                 "platform": k[0],
                 "band": k[1],
+                "coding_platform": k[2],
                 "population": sizes[k],
                 "sampled": len(take),
             }

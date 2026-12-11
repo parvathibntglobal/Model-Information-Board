@@ -37,8 +37,14 @@ def term_pattern(term: str) -> re.Pattern:
     return re.compile(r"(?<![\w-])" + r"[\s-]+".join(words) + r"(?![\w-])", re.I)
 
 
+#: Dot look-alikes people type so a platform will not turn "CLAUDE.md" into a link:
+#: ONE DOT LEADER, FULLWIDTH FULL STOP, HYPHENATION POINT. Seen 2026-12-11 on an X
+#: post that wrote "CLAUDE․md" (U+2024). One character for one, so offsets hold.
+_DOTS = str.maketrans({"․": ".", "．": ".", "‧": "."})
+
+
 def has_term(text: str, term: str) -> bool:
-    return term_pattern(term).search(text) is not None
+    return term_pattern(term).search(text.translate(_DOTS)) is not None
 
 
 _WORD = re.compile(r"\S+")
@@ -46,6 +52,7 @@ _WORD = re.compile(r"\S+")
 
 def _ambiguous_hit(text: str, word: str, context: tuple[str, ...], window: int) -> bool:
     """True when `word` occurs with one of `context` within `window` words of it."""
+    text = text.translate(_DOTS)
     spans = [m.span() for m in _WORD.finditer(text)]
     starts = [s for s, _ in spans]
     for m in term_pattern(word).finditer(text):
