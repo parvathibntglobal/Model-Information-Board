@@ -293,7 +293,9 @@ def payload_item(v: dict, pre: dict, keyword_score: float) -> dict:
 
 
 def prompt_text() -> str:
-    return PROMPT_PATH.read_text(encoding="utf-8").strip()
+    """LF line ends whatever the checkout gives (core.autocrlf), so the prompt's
+    version does not change with the machine that reads it."""
+    return PROMPT_PATH.read_text(encoding="utf-8").replace("\r\n", "\n").strip()
 
 
 def prompt_version() -> str:
