@@ -567,9 +567,12 @@ def report_lines(summary: dict | None) -> list[str]:
         return [f"  selection: not run ({summary['error']})"]
     req = summary["requests"]
     by = ", ".join(f"{k} {v}" for k, v in sorted(summary["by"].items()))
+    waiting = (
+        "; until then the team's code-only composite decides those posts" if req["waiting"] else ""
+    )
     return [
         f"  selection (the YouTube lane's): SELECTED {summary['selected']} of "
         f"{summary['organic']} organic posts, SKIPPED {summary['skipped']}; decided by: {by}",
-        f"  Round 3 requests: {req['answered']} answered, {req['waiting']} waiting for a reply;"
-        " until then the team's code-only composite decides those posts",
+        f"  Round 3 requests: {req['answered']} answered, {req['waiting']} waiting for a reply"
+        + waiting,
     ]
