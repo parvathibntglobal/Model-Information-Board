@@ -52,6 +52,13 @@ articles of that session (16 top-level; 8 nested inside another):
 - Counts come from the action bar's label as before; the label never names
   views (0 of 15 labels, up to 3,608 likes), so `views` is None, never 0.
   `x_article` is None: no X Article was among the 16, so its marker is unknown.
+- A post X translated (2026-12-11, 5 in x-20261211T083428: German, French,
+  Chinese, Japanese) has its English words in a `div[dir=auto]` WITHOUT `lang`,
+  after a "Translated from <language>" line. Read only by `div[lang]`, four of
+  them came out as '' and were taken for wordless videos. They are read now,
+  with `lang` None and X's line kept in `platform_labels`.
+- A quoting post keeps the quoted post's author, link and words in
+  `quoted_post` (both markups), so it is judged with what it comments on.
 
 REDDIT'S OLD LAYOUT (first seen 2026-12-10, session reddit-20261210T161301,
 the joined feed, which read 0 posts with the new layout's selector and halted
@@ -123,7 +130,8 @@ from dataclasses import asdict, dataclass
 
 from bs4 import BeautifulSoup, Tag
 
-PARSER_VERSION = "browser_feeds.parse/10"  # 10: Substack and GitHub
+# 10: Substack and GitHub. 11: X's translated posts and quoted posts' words.
+PARSER_VERSION = "browser_feeds.parse/11"
 
 #: X's action bar names its counts: "13 replies, 40 reposts, 315 likes, 203
 #: bookmarks, 41501 views". A count of 0 is left out of the label (checked on all
@@ -180,6 +188,8 @@ _DD_SOURCE = re.compile(r"^https://daily\.dev/(sources|squads)/([A-Za-z0-9_.-]+)
 SHOW_MORE = {"x": '[data-testid="tweet-text-show-more-link"], button:text-is("Show more")'}
 
 _X_HANDLE = re.compile(r"^/([A-Za-z0-9_]{1,15})$")
+_X_AT_HANDLE = re.compile(r"@([A-Za-z0-9_]{1,15})\b")
+_X_TRANSLATED = re.compile(r"^Translated from \S.*$")
 _X_AD_FROM = re.compile(r"^\s*Ad(?:\s+from\s+\S+)?\s*$")
 
 #: Marks a kept element whose text the session expanded.
@@ -212,6 +222,10 @@ class Post:
     # Labels the platform itself printed on the post (Substack: "Fully
     # AI-assisted text"). None where not read; [] where read and none shown.
     platform_labels: list[str] | None = None
+    # X: the post it quotes, {"author", "url", "text", "translated_from"}, each
+    # None where the page did not give it and `text` '' where it showed no
+    # words. None where `quoted` is not True.
+    quoted_post: dict | None = None
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -299,6 +313,65 @@ def _x2_engagement(art: Tag) -> dict | None:
     return out
 
 
+def _x2_body(art: Tag) -> tuple[Tag | None, str | None]:
+    """The article's own text element, and X's "Translated from <language>" line
+    when the page shows a translation. A post in its own language has its words
+    in a `div[lang]`; a translated one in the first `div[dir=auto]` after that
+    line holding a `span`, with no `lang` (2026-12-11: 5 of 5 translated posts,
+    the name lines being `div[dir=auto]` with no element inside)."""
+    body = next((d for d in art.select("div[lang]") if _own(d, art)), None)
+    if body is not None:
+        return body, None
+    line = next(
+        (s for s in art.find_all(string=True) if _X_TRANSLATED.match(s.strip()) and _own(s, art)),
+        None,
+    )
+    if line is None:
+        return None, None
+    body = next(
+        (
+            d
+            for d in line.parent.find_all_next("div", attrs={"dir": "auto"})
+            if _own(d, art) and d.find("span") is not None
+        ),
+        None,
+    )
+    return body, line.strip()
+
+
+def _x2_words(body: Tag | None) -> str:
+    if body is None:
+        return ""
+    words = copy.copy(body)
+    for b in words.find_all("button"):
+        b.decompose()  # "Show more" is a button inside the text
+    return words.get_text("")
+
+
+def _x2_quoted(art: Tag) -> dict | None:
+    """The post `art` quotes: an article nested inside it."""
+    q = next((a for a in art.find_all("article") if a.find_parent("article") is art), None)
+    if q is None:
+        return None
+    link, _ = _x2_status(q)
+    m = _X_STATUS.match(link["href"]) if link is not None else None
+    if m is not None:
+        author: str | None = m.group(1)
+    else:
+        handle = next(
+            (_X_HANDLE.match(a["href"]) for a in q.find_all("a", href=True) if _own(a, q)),
+            None,
+        )
+        author = handle.group(1) if handle else None
+    body, translated = _x2_body(q)
+    return {
+        "author": author,
+        "url": f"https://x.com/{m.group(1)}/status/{m.group(2)}" if m else None,
+        "text": _x2_words(body),
+        "translated_from": translated,
+    }
+
+
 def _x2_post(top: Tag) -> Post | None:
     """A top-level article in X's second markup (see the module note)."""
     art, reposted = top, False
@@ -311,15 +384,9 @@ def _x2_post(top: Tag) -> Post | None:
     is_ad = any(
         _X_AD_FROM.match(s) and s.find_parent("article") is art for s in art.find_all(string=True)
     )
-    body = next((d for d in art.select("div[lang]") if _own(d, art)), None)
-    text = ""
-    lang = None
-    if body is not None:
-        words = copy.copy(body)
-        for b in words.find_all("button"):
-            b.decompose()  # "Show more" is a button inside the text
-        text = words.get_text("")
-        lang = body.get("lang")
+    body, translated = _x2_body(art)
+    text = _x2_words(body)
+    lang = body.get("lang") if body is not None else None
     if link is not None:
         m = _X_STATUS.match(link["href"])
         author, pid = m.group(1), m.group(2)
@@ -363,6 +430,8 @@ def _x2_post(top: Tag) -> Post | None:
         media=_x2_media(art),
         engagement=_x2_engagement(art),
         time_text=timed.get_text(strip=True) if timed is not None else None,
+        platform_labels=[translated] if translated else [],
+        quoted_post=_x2_quoted(art),
     )
 
 
@@ -387,7 +456,35 @@ def _x_post(art: Tag) -> Post | None:
     # Set by Feed.replace on the element a session expanded, so a re-read of
     # the kept copy knows the text is whole even if X left its button there.
     expanded = art.get(EXPANDED_ATTR) == "1"
-    body = art.select_one('[data-testid="tweetText"]')
+    # A quoted post is a second name line followed by its own text, if any:
+    # text after that line is the quoted post's, never the post's own. Re-read
+    # 2026-12-11 over both 2026-12-09 sessions: all 80 posts kept the text they
+    # were recorded with, and 11 of the 13 quotes gave words (2 show none).
+    names = art.select('[data-testid="User-Name"]')
+    texts = art.select('[data-testid="tweetText"]')
+    quoted_post = None
+    if len(names) > 1:
+        order = {id(el): i for i, el in enumerate(art.descendants)}
+        split = order[id(names[1])]
+        own = [t for t in texts if order[id(t)] < split]
+        after = [t for t in texts if order[id(t)] > split]
+        body = own[0] if own else None
+        at = _X_AT_HANDLE.search(names[1].get_text(" "))
+        quoted_post = {
+            "author": at.group(1) if at else None,
+            "url": None,  # the first markup gives the quoted post no link
+            "text": after[0].get_text("") if after else "",
+            "translated_from": None,
+        }
+    else:
+        body = texts[0] if texts else None
+        if len(texts) > 1:
+            quoted_post = {
+                "author": None,
+                "url": None,
+                "text": texts[1].get_text(""),
+                "translated_from": None,
+            }
     lang = body.get("lang") if body is not None else None
     return Post(
         platform="x",
@@ -407,10 +504,10 @@ def _x_post(art: Tag) -> Post | None:
         and art.select_one('[data-testid="tweet-text-show-more-link"]') is not None,
         expanded=expanded,
         # A quoted post has its own name line, and its own text when it has words.
-        quoted=len(art.select('[data-testid="User-Name"]')) > 1
-        or len(art.select('[data-testid="tweetText"]')) > 1,
+        quoted=len(names) > 1 or len(texts) > 1,
         media=_x_media(art),
         engagement=_x_engagement(art),
+        quoted_post=quoted_post,
     )
 
 

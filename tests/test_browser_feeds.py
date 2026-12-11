@@ -665,6 +665,64 @@ def test_x_second_markup_a_quoted_post_is_marked_and_does_not_replace_the_post()
     (p,) = parse_x(html)
     assert p.post_id == "1" and p.quoted is True and p.text == "words"
     assert p.time_text == "7h"
+    # The quoted post's words are kept beside the post's own, and Jev sees both.
+    assert p.quoted_post == {
+        "author": "q",
+        "url": "https://x.com/q/status/2",
+        "text": "quoted words",
+        "translated_from": None,
+    }
+    assert jev.state_of(p.as_dict())["quoted_post"] == {"author": "q", "text": "quoted words"}
+    (plain,) = parse_x(_x2("solo", "3"))
+    assert plain.quoted_post is None and "quoted_post" not in jev.state_of(plain.as_dict())
+
+
+def _translated(handle, pid, words, language="French"):
+    # 2026-12-11: X's translation sits in a div[dir=auto] with no lang, after
+    # a "Translated from <language>" line; the name line is a bare div[dir=auto].
+    return (
+        f'<article><div dir="auto">Someone</div><a href="/{handle}">@{handle}</a>'
+        f'<a href="/{handle}/status/{pid}">7h</a>'
+        f"<div><span>Translated from {language}</span><button><span>Show original</span>"
+        f'</button></div><div dir="auto"><span>{words}</span></div></article>'
+    )
+
+
+def test_x_second_markup_reads_a_translated_post_and_says_it_is_one():
+    (p,) = parse_x(_translated("tr", "5", "Words X translated"))
+    assert p.text == "Words X translated" and p.lang is None
+    assert p.platform_labels == ["Translated from French"]
+    assert parse_x(_x2("plain", "6"))[0].platform_labels == []
+    # A translated quoted post is read the same way.
+    outer = _x2(
+        "outer", "7", text="my comment", inner=_translated("inner", "8", "Their words", "Japanese")
+    )
+    q = parse_x(outer)[0].quoted_post
+    assert q["text"] == "Their words" and q["translated_from"] == "Translated from Japanese"
+
+
+def test_x_first_markup_keeps_quoted_words_apart_from_the_post_own():
+    def name(display, handle, link=True):
+        a = f'<a href="/{handle}">@{handle}</a>' if link else f"<span>@{handle}</span>"
+        return f'<div data-testid="User-Name"><span>{display}</span>{a}</div>'
+
+    def words(t):
+        return f'<div data-testid="tweetText" lang="en">{t}</div>'
+
+    head = '<article data-testid="tweet"><a href="/me/status/1"><time datetime="x">1h</time></a>'
+    both = head + name("Me", "me") + words("mine") + name("You", "you", False) + words("yours")
+    p = parse_x(both + "</article>")[0]
+    assert p.text == "mine" and p.quoted is True
+    assert p.quoted_post == {
+        "author": "you",
+        "url": None,
+        "text": "yours",
+        "translated_from": None,
+    }
+    # A wordless post quoting one with words: the words are the quoted post's.
+    bare = head + name("Me", "me") + name("You", "you", False) + words("yours")
+    p = parse_x(bare + "</article>")[0]
+    assert p.text == "" and p.quoted_post["text"] == "yours"
 
 
 def test_x_second_markup_reads_show_more_media_and_the_seek_slider_is_not_counts():
