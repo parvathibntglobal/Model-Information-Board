@@ -99,3 +99,23 @@ def test_no_trusted_keeps_highest_then_earlier_upload():
     a, b = v("a", "c1", T, 70, days=5), v("b", "c2", T, 70, days=2)
     assert lr.pick_kept([a, b]) is a
     assert lr.pick_kept([a, v("c", "c3", T, 71)])["yt_video_id"] == "c"
+
+
+def test_keyword_search_drops_results_60_days_or_older_with_the_teams_parser():
+    from src.storage import PostgresStorage
+    texts = ["4 days ago", "1 month ago", "8 weeks ago", "2 months ago", "9 weeks ago",
+             "1 year ago", "Streamed 3 weeks ago", None, "sometime"]
+    items = [{"videoId": str(i), "publishedTimeText": t} for i, t in enumerate(texts)]
+    kept, too_old, undated = lr.fresh_search_items(items, PostgresStorage._parse_relative_time)
+    assert [k["publishedTimeText"] for k in kept] == [
+        "4 days ago", "1 month ago", "8 weeks ago", "Streamed 3 weeks ago", None, "sometime"]
+    assert (too_old, undated) == (3, 2)
+
+
+def test_keyword_age_limit_is_the_retention_setting(monkeypatch):
+    monkeypatch.setenv("VIDEO_RETENTION_DAYS", "30")
+    def parse(t):
+        return NOW - timedelta(days=int(t))
+    items = [{"publishedTimeText": "29"}, {"publishedTimeText": "30"}]
+    kept, too_old, _ = lr.fresh_search_items(items, parse, now=NOW)
+    assert [k["publishedTimeText"] for k in kept] == ["29"] and too_old == 1

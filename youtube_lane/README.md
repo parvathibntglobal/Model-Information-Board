@@ -582,7 +582,23 @@ own on its architecture. These rules followed the labels.
    `channel_type` in the team's system or ours; it is set by hand, as trust
    tags are (the team's admin routes), in the next phases.
 
-`tests/unit/test_lane_rules.py` (12 cases; no database).
+4. **Keyword search keeps only fresh results** (anooj, 2026-12-11, after
+   the date backfill below found keyword videos up to three years old).
+   `fresh_search_items` runs in `run_keywords_via_rapidapi` right after the
+   reply is read, before anything is stored or sent to the selector. A
+   result whose `publishedTimeText` ("2 months ago"), read by the team's
+   `_parse_relative_time`, is `VIDEO_RETENTION_DAYS` (60) or more whole days
+   old is dropped. The text is coarse and the parser counts a month as 30
+   days. "2 months ago" therefore reads as exactly 60 and is dropped, since
+   YouTube shows it only once a video is two months old. "8 weeks ago" (56)
+   is kept. A result with no readable time is kept. The run's counters gain
+   `too_old` and `undated_kept`.
+   **Replayed on the 9 search replies saved 2026-12-11 (48 distinct
+   videos, `sort_by=relevance` as the team sends it): 40 dropped, 8 kept,
+   0 undated.** 16 of the 40 were "1 year ago". So keyword search now
+   brings in a handful of videos per run.
+
+`tests/unit/test_lane_rules.py` (14 cases; no database).
 `port/lane_rules_dry_run.py` shows what rules 2 and retention would change.
 
 ### Missing upload dates filled (2026-12-11)

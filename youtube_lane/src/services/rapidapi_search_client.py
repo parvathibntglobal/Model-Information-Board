@@ -707,6 +707,20 @@ def run_keywords_via_rapidapi(max_per_keyword: int | None = None) -> dict[str, o
                 tracker.inc("found", len(vids))
             except Exception:
                 pass
+            # LANE RULE (ours, anooj 2026-12-11): keyword search returns videos of
+            # any age (17 of 20 dated keyword videos were over 60 days old). A
+            # result uploaded more than VIDEO_RETENTION_DAYS ago is dropped here,
+            # before it is stored or sent to the selector. No readable time: kept.
+            from src.agents.lane_rules import fresh_search_items
+            from src.storage import PostgresStorage as _PS
+            vids, _too_old, _undated = fresh_search_items(vids, _PS._parse_relative_time)
+            try:
+                tracker.inc("too_old", _too_old)
+                tracker.inc("undated_kept", _undated)
+                STEPS_LOGGER.info("job.keywords.term.age term=%s too_old=%d undated_kept=%d kept=%d",
+                                  term, _too_old, _undated, len(vids))
+            except Exception:
+                pass
 
             # Pre-fetch existing IDs
             ids = [v.get("videoId") for v in vids if isinstance(v, dict) and v.get("videoId")]

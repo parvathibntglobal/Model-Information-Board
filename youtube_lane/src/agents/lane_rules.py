@@ -113,6 +113,42 @@ def skip_news_channels(results: List[Dict[str, Any]], video_map: Dict[str, Dict[
     return skipped
 
 
+def fresh_search_items(
+    items: List[Dict[str, Any]],
+    parse_relative: Any,
+    now: Optional[datetime] = None,
+) -> Tuple[List[Dict[str, Any]], int, int]:
+    """Keyword search, before anything is stored (anooj 2026-12-11).
+
+    Drops a result whose upload time ("2 months ago", the search reply's
+    publishedTimeText, read by the team's PostgresStorage._parse_relative_time)
+    is VIDEO_RETENTION_DAYS or more, in whole days, before now. The text is
+    coarse and the parser counts a month as 30 days, so "2 months ago" reads
+    as exactly 60 days; YouTube shows it only once a video is two months old,
+    which is past 60 days, so it is dropped. "8 weeks ago" (56) is kept.
+    video_retention would delete a dropped one the next night anyway.
+    A result with no readable time is KEPT and counted, never treated as old
+    or new (the details backfill can date it).
+
+    Returns (kept, dropped_too_old, kept_undated).
+    """
+    now = now or datetime.now(timezone.utc)
+    limit = retention_days()
+    kept: List[Dict[str, Any]] = []
+    too_old = undated = 0
+    for it in items:
+        text = it.get("publishedTimeText") if isinstance(it, dict) else None
+        dt = parse_relative(text) if text else None
+        if dt is None:
+            undated += 1
+            kept.append(it)
+        elif round((now - dt).total_seconds() / 86400) >= limit:
+            too_old += 1
+        else:
+            kept.append(it)
+    return kept, too_old, undated
+
+
 # ---------------------------------------------------------------------------
 # 3. Duplicates across accounts
 # ---------------------------------------------------------------------------
