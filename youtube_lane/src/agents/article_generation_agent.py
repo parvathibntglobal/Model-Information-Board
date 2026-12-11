@@ -195,11 +195,20 @@ def _persist_article(conn, video_id: str, article: Dict[str, Any], *, source: st
                             while diarization is still in flight.
     Per-video uniqueness is enforced by the compound unique index
     ``(yt_video_id, source)`` introduced in migration 174.
+
+    LANE RULE (ours, anooj 2026-12-11: "add the approval step just like the
+    team does"): the team wrote 'completed', which every reader route serves
+    at once (user_articles.py filters on status = 'completed'). A new or
+    regenerated article is now written with ARTICLE_INITIAL_STATUS, default
+    'pending', which no reader route serves. A person approves it with the
+    team's own PATCH /admin/articles/{id} {"status": "completed"}. Regenerated
+    text goes back to 'pending' even if the old text was approved.
     """
+    initial_status = _initial_article_status()
     with conn.cursor() as cur:
         cur.execute("""
             INSERT INTO video_articles (yt_video_id, title, body, speaker_map, summary, key_takeaways, tags, speakers, status, source)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'completed', %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (yt_video_id, source) DO UPDATE SET
                 title = EXCLUDED.title,
                 body = EXCLUDED.body,
@@ -208,7 +217,7 @@ def _persist_article(conn, video_id: str, article: Dict[str, Any], *, source: st
                 key_takeaways = EXCLUDED.key_takeaways,
                 tags = EXCLUDED.tags,
                 speakers = EXCLUDED.speakers,
-                status = 'completed',
+                status = EXCLUDED.status,
                 updated_at = NOW()
         """, (
             video_id,
@@ -219,10 +228,28 @@ def _persist_article(conn, video_id: str, article: Dict[str, Any], *, source: st
             json.dumps(article.get("key_takeaways") or []),
             json.dumps(article.get("tags") or []),
             json.dumps(article.get("speakers") or []),
+            initial_status,
             source,
         ))
         conn.commit()
     return True
+
+
+def _initial_article_status() -> str:
+    """ARTICLE_INITIAL_STATUS (settings table, then env), default 'pending'.
+
+    Only 'pending' (approval needed) and 'completed' (the team's behaviour:
+    shown at once) are accepted; anything else raises rather than writing a
+    status the reader routes and the admin route do not know.
+    """
+    try:
+        raw = get_setting_value("ARTICLE_INITIAL_STATUS")
+    except Exception:
+        raw = None
+    value = (raw or os.getenv("ARTICLE_INITIAL_STATUS") or "pending").strip().lower()
+    if value not in {"pending", "completed"}:
+        raise ValueError(f"ARTICLE_INITIAL_STATUS={value!r}: must be 'pending' or 'completed'")
+    return value
 
 
 async def generate_article_for_video(video_id: str, *, refresh: bool = False) -> Dict[str, Any]:
@@ -246,8 +273,7 @@ async def generate_article_for_video(video_id: str, *, refresh: bool = False) ->
                     SELECT article_id FROM video_articles
                      WHERE yt_video_id = %s
                        AND source = 'transcription'
-                       AND status = 'completed'
-                    """,
+                    """,  # LANE RULE (approval step): an article of ANY status exists; a pending or rejected one is never rewritten here (refresh=True does)
                     (video_id,),
                 )
                 if cur.fetchone():

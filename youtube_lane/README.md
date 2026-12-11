@@ -752,8 +752,67 @@ articleless pass):
   commas, and one name, "Ideas, Opportunities & Money-Making", contains a
   comma (private defect #42).
 - Nothing serves these articles. The team serves any `completed` article
-  with no approval step (private defect #38); here they stay drafts until
-  an approval step is decided.
+  with no approval step (private defect #38). Both were set to `pending`
+  when the approval step below was added.
+
+### Approval before readers see an article (anooj, 2026-12-11)
+
+"Add the approval step just like the team does." What the team does (read
+in its code, not assumed):
+
+- The generator writes every article `status='completed'`, and the reader
+  route (`user_articles.py`, not ported) serves only `completed`. So an
+  article is public the moment it is written.
+- An admin can change that afterwards through
+  `PATCH /api/v1/admin/articles/{id}` (`status` is `completed`, `pending`
+  or `failed`; title and body can be edited too) or `DELETE`. That is
+  taking down after publishing, not approving before. The team repo has
+  no admin frontend for it.
+
+The lane keeps the team's field and route, and changes only the order:
+
+| | team | lane |
+| --- | --- | --- |
+| written as | `completed` (public) | `pending` (`ARTICLE_INITIAL_STATUS`; `completed` restores the team's behaviour, anything else is refused) |
+| approve | n/a | `PATCH {"status": "completed"}` |
+| reject | `PATCH {"status": "failed"}` or `DELETE`, after the fact | `PATCH {"status": "failed"}`: kept, never shown |
+| regenerated text | stays `completed` | back to `pending`, even if the old text was approved |
+
+The existence checks change with it (LANE RULE in each file): an article of
+**any** status counts as written, so one waiting for approval, or one
+rejected, is not written again on every run (`refresh=True` still
+rewrites). Before, a non-`completed` article would have been regenerated
+every 10 minutes. Files: `article_generation_agent.py` (`_persist_article`,
+`_initial_article_status`, the transcription check),
+`srt_article_generation_agent.py`, `srt_backfill_cron.py`
+(`_select_articleless_candidates`), and `metrics.py` (its "no article yet"
+count). Its "completed" count now means approved. The team's admin route
+(`admin_articles.py`) was copied unchanged and switched on in
+`internal_api.py`. Its `POST generate/{id}` still refuses only when a
+`completed` article exists. For a pending one it starts a run that skips
+the video, unless `refresh=true`.
+
+**The approver's side** is `port/article_review.py`. It calls the team's
+route in-process (FastAPI's TestClient: no server, no scheduler), signed
+in through `/api/v1/auth/admin/login` as a local admin, so the route's own
+admin check and validation run:
+
+```
+.venv/Scripts/python.exe port/article_review.py setup      # once: local admin in .env, team bootstrap
+.venv/Scripts/python.exe port/article_review.py pending    # lists them, writes var/article_review/<id>-<video>.md to read
+.venv/Scripts/python.exe port/article_review.py approve <id> --note "..."
+.venv/Scripts/python.exe port/article_review.py reject  <id> --note "..."
+```
+
+`setup` adds `INTERNAL_ADMIN_EMAIL=lane-admin@local` and a generated
+`INTERNAL_ADMIN_PASSWORD` to the gitignored `.env` when they are missing.
+It never prints the password. Then it runs the team's
+`bootstrap_super_admin_account`. Every decision is appended to
+`var/article_review/decisions.jsonl` with the status it replaced.
+
+**State on 2026-12-11:** 2 articles, both `pending`, neither read by a
+person yet. No more articles are written until these two have been
+through it.
 
 ## Run it locally
 

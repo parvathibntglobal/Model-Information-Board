@@ -254,8 +254,7 @@ async def generate_srt_article_for_video(video_id: str, *, refresh: bool = False
                 """
                 SELECT source FROM video_articles
                  WHERE yt_video_id = %s
-                   AND status = 'completed'
-                """,
+                """,  # LANE RULE (approval step): an article of ANY status exists; pending or rejected ones are not rewritten (refresh=True does)
                 (video_id,),
             )
             existing = {r["source"] for r in (cur.fetchall() or []) if r.get("source")}

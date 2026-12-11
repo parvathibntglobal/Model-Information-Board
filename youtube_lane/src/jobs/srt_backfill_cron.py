@@ -445,10 +445,12 @@ def _select_articleless_candidates(batch_size: int, lookback_days: int) -> List[
                          OR v.selection_status::text NOT IN ('SKIPPED','REJECTED')
                       )
                       AND v.created_at > NOW() - (%s || ' days')::interval
+                      -- LANE RULE (approval step, anooj 2026-12-11): an article of ANY
+                      -- status counts, so a pending one awaiting approval, or a
+                      -- rejected one, is not written again on every run.
                       AND NOT EXISTS (
                           SELECT 1 FROM video_articles va
                            WHERE va.yt_video_id = v.yt_video_id
-                             AND va.status = 'completed'
                       )
                     ORDER BY COALESCE(v.published_at, v.created_at) DESC NULLS LAST
                     LIMIT %s

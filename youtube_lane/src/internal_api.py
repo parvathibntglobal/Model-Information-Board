@@ -85,7 +85,7 @@ from src.api.routes.llm_usage import router as llm_usage_router
 # NOT PORTED YET: from src.api.routes.notifications import router as notifications_router
 # NOT PORTED YET: from src.api.routes.conversation_updates import router as conversation_updates_router
 # NOT PORTED YET: from src.api.routes.admin_monitors import router as admin_monitors_router
-# NOT PORTED YET: from src.api.routes.admin_articles import router as admin_articles_router
+from src.api.routes.admin_articles import router as admin_articles_router
 # NOT PORTED YET: from src.api.routes.admin_speakers import router as admin_speakers_router
 # NOT PORTED YET: from src.api.routes.admin_logs import router as admin_logs_router
 # NOT PORTED YET: from src.api.routes.admin_observability import router as admin_observability_router
@@ -1329,7 +1329,7 @@ app.include_router(llm_usage_router)
 # NOT PORTED YET: app.include_router(admin_system_topics_router)
 # NOT PORTED YET: app.include_router(admin_categories_router)
 # NOT PORTED YET: app.include_router(admin_monitors_router)
-# NOT PORTED YET: app.include_router(admin_articles_router)
+app.include_router(admin_articles_router)
 # NOT PORTED YET: app.include_router(admin_speakers_router)
 # NOT PORTED YET: app.include_router(admin_logs_router)
 # NOT PORTED YET: app.include_router(admin_observability_router)

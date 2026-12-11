@@ -464,7 +464,8 @@ def get_jobs_status(
                             FROM video_texts vt
                             LEFT JOIN video_articles va
                                    ON va.yt_video_id = vt.yt_video_id
-                                  AND va.status = 'completed'
+                            -- LANE RULE (approval step): an article of any status counts as
+                            -- written; one awaiting approval is not "no article yet".
                             WHERE COALESCE(vt.merged_text, '') <> ''
                               AND va.article_id IS NULL
                         """)
