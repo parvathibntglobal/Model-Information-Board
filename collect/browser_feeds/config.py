@@ -176,6 +176,39 @@ class Importance:
     virality_points: dict  # velocity tier -> 0-10
 
 
+@dataclass(frozen=True)
+class Selection:
+    """The YouTube lane's selection, adopted whole (`selection:`, selection.py)."""
+
+    chunk_size: int
+    round1_select_at: float
+    round3_overturn_min_ai: float
+    age_full_days: float
+    age_min_factor: float
+    retention_days: float
+    news_min_importance: float
+    duplicate_similarity: float
+    answered_by: str
+    exchange_dir: str
+    lane_inputs_file: str
+    lane_database_env: str
+    engagement: dict  # platform -> {views|likes|comments: [count names]}
+    engagement_tags: dict  # velocity tier -> the team's engagement tag
+    trusted_accounts: dict  # platform -> frozenset of accounts (review.account_of's form)
+    news_accounts: dict
+
+
+#: The team's engagement tags (src/scoring/virality.py), which selection may map to.
+TEAM_ENGAGEMENT_TAGS = (
+    "viral_trending",
+    "trending",
+    "rising",
+    "moderate",
+    "low_engagement",
+    "declining",
+)
+
+
 #: importance.SIGNALS, here so the config can check the names without importing it.
 IMPORTANCE_SIGNALS = ("jev_useful", "account", "category", "substance", "virality")
 #: virality.TIERS, likewise.
@@ -239,6 +272,7 @@ class Config:
     junk: Junk
     trust: Trust
     importance: Importance
+    selection: Selection
     platforms: dict[str, Platform]
 
 
@@ -381,6 +415,7 @@ def parse(raw: Any) -> Config:
     junk = _junk(need(raw, "junk", dict, ""), problems, need)
     trust = _trust(need(raw, "trust", dict, ""), problems, need)
     importance = _importance(need(raw, "importance", dict, ""), problems, need)
+    selection = _selection(need(raw, "selection", dict, ""), problems, need)
     for key in need(raw, "platforms", dict, "") or {}:
         if virality is not None and key in ENGAGEMENT_COUNTS and key not in virality.weights:
             problems.append(
@@ -529,8 +564,74 @@ def parse(raw: Any) -> Config:
         junk=junk,
         trust=trust,
         importance=importance,
+        selection=selection,
         platforms=platforms,
     )
+
+
+def _selection(s: dict | None, problems: list[str], need) -> Selection | None:
+    if s is None:
+        return None
+    w = "selection."
+    n = {k: need(s, k, int, w) for k in ("chunk_size",)}
+    f = {
+        k: need(s, k, (int, float), w)
+        for k in (
+            "round1_select_at", "round3_overturn_min_ai", "age_full_days", "age_min_factor",
+            "retention_days", "news_min_importance", "duplicate_similarity",
+        )
+    }
+    txt = {
+        k: need(s, k, str, w)
+        for k in ("answered_by", "exchange_dir", "lane_inputs_file", "lane_database_env")
+    }
+    eng = need(s, "engagement", dict, w)
+    tags = need(s, "engagement_tags", dict, w)
+    lists = {k: need(s, k, dict, w) for k in ("trusted_accounts", "news_accounts")}
+    if n["chunk_size"] is not None and n["chunk_size"] < 1:
+        problems.append(f"{w}chunk_size: must be at least 1")
+    for k in ("round1_select_at", "age_min_factor", "duplicate_similarity"):
+        if f[k] is not None and not 0 < f[k] <= 1:
+            problems.append(f"{w}{k}: must be above 0 and at most 1, got {f[k]!r}")
+    if None not in (f["age_full_days"], f["retention_days"]) and not (
+        0 <= f["age_full_days"] < f["retention_days"]
+    ):
+        problems.append(f"{w}age_full_days must be below retention_days")
+    if tags is not None and (
+        set(tags) != set(VIRALITY_TIERS) or not set(tags.values()) <= set(TEAM_ENGAGEMENT_TAGS)
+    ):
+        problems.append(
+            f"{w}engagement_tags: must map each of {list(VIRALITY_TIERS)} "
+            f"to one of {list(TEAM_ENGAGEMENT_TAGS)}"
+        )
+    if eng is not None:
+        for p, m in eng.items():
+            if not isinstance(m, dict) or set(m) != {"views", "likes", "comments"} or not all(
+                isinstance(v, list) and all(isinstance(x, str) for x in v) for v in m.values()
+            ):
+                problems.append(
+                    f"{w}engagement.{p}: must list count names for views, likes and comments"
+                )
+            elif not {x for v in m.values() for x in v} <= set(ENGAGEMENT_COUNTS.get(p, ())):
+                problems.append(f"{w}engagement.{p}: names a count the {p} parser does not give")
+    for k, v in lists.items():
+        if v is not None and not all(isinstance(x, list) for x in v.values()):
+            problems.append(f"{w}{k}: each platform must list accounts")
+    if None in (*n.values(), *f.values(), *txt.values(), eng, tags, *lists.values()):
+        return None
+    return Selection(
+        chunk_size=n["chunk_size"],
+        **{k: float(v) for k, v in f.items()},
+        **{k: v.strip() for k, v in txt.items()},
+        engagement=eng,
+        engagement_tags=dict(tags),
+        trusted_accounts=_folded(lists["trusted_accounts"]),
+        news_accounts=_folded(lists["news_accounts"]),
+    )
+
+
+def _folded(by_platform: dict) -> dict:
+    return {p: frozenset(str(a).lower() for a in v) for p, v in by_platform.items()}
 
 
 def _feeds(key: str, raw: Any, feed_url: str | None, problems: list[str], w: str) -> dict:

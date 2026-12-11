@@ -70,6 +70,7 @@ from collect.browser_feeds import (  # noqa: E402
     relevance,
     review,
     sample,
+    selection,
     session,
     trend,
     trust,
@@ -389,7 +390,48 @@ def cmd_jev_scores(root: Path, key: str) -> None:
     print(f"{key}:", *jev.score_lines(groups), sep="\n")
 
 
-def cmd_select(cfg, root: Path, key: str) -> None:
+def cmd_lane_inputs(cfg) -> None:
+    """The YouTube lane's interests and keyword library -> the state file (read-only)."""
+    got = selection.read_lane_inputs(cfg.selection)
+    print(
+        f"lane inputs: {len(got['interests'])} interests, {len(got['keywords'])} keywords "
+        f"-> {cfg.selection.lane_inputs_file}"
+    )
+
+
+def cmd_select(cfg, root: Path, key: str, record_path: Path | None) -> None:
+    """The YouTube lane's selection on kept sessions: writes the Round 3 requests
+    that have no reply, reads the replies there are, then lane rule 3 over all."""
+    inputs = selection.load_lane_inputs(cfg.selection)
+    if record_path:
+        paths = [record_path]
+    else:
+        keys = sorted(cfg.platforms) if key == "all" else [_platform(cfg, key).key]
+        paths = [p for k in keys for p in session_record_paths(root, k)]
+    done = []
+    for path in paths:
+        rec = json.loads(path.read_text(encoding="utf-8"))
+        if not rec.get("posts") or rec.get("text_cleared_at"):
+            continue
+        makers = relevance.makers_for(cfg, cfg.platforms[rec["platform"]]).accounts
+        selection.select_session(rec, cfg, inputs, set(makers))
+        done.append(rec)
+    everything = {r["session_id"]: r for r in done}
+    for path in session_record_paths(root):
+        rec = json.loads(path.read_text(encoding="utf-8"))
+        if rec.get("selection") and rec["session_id"] not in everything:
+            everything[rec["session_id"]] = rec
+    selection.resolve_duplicates(list(everything.values()), cfg.selection)
+    for rec in done:
+        write_session_record(root, rec)
+        print(rec["session_id"], *selection.report_lines(rec["selection"]), sep="\n")
+    others = [r for sid, r in everything.items() if r not in done]
+    for rec in others:  # an earlier session whose post lost a duplicate group
+        write_session_record(root, rec)
+    print(f"{len(done)} session(s) selected; requests and replies in {cfg.selection.exchange_dir}")
+
+
+def cmd_importance(cfg, root: Path, key: str) -> None:
     """SELECTED / SKIPPED against the verdicts, only for sessions whose sample a
     person has finished judging: a status seen before judging would anchor it."""
     _platform(cfg, key)
@@ -559,6 +601,10 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("categories")
     sp.add_argument("platform")
     sp = sub.add_parser("select")
+    sp.add_argument("platform", help="a platform, or all")
+    sp.add_argument("--session", type=Path)
+    sub.add_parser("lane-inputs")
+    sp = sub.add_parser("importance")
     sp.add_argument("platform")
     sp = sub.add_parser("trust")
     sp.add_argument("platform")
@@ -618,7 +664,11 @@ def main(argv: list[str] | None = None) -> int:
             _platform(cfg, args.platform)
             cmd_junk(root, args.platform)
         elif args.cmd == "select":
-            cmd_select(cfg, root, args.platform)
+            cmd_select(cfg, root, args.platform, args.session)
+        elif args.cmd == "lane-inputs":
+            cmd_lane_inputs(cfg)
+        elif args.cmd == "importance":
+            cmd_importance(cfg, root, args.platform)
         elif args.cmd == "categories":
             _platform(cfg, args.platform)
             cmd_categories(root, args.platform)
@@ -654,7 +704,7 @@ def main(argv: list[str] | None = None) -> int:
             "contract/browser_feeds.yaml has problems:", *e.problems, sep="\n  - ", file=sys.stderr
         )
         return 2
-    except (StateError, RelevanceError) as e:
+    except (StateError, RelevanceError, selection.LaneInputsMissing) as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2
     return 0

@@ -297,6 +297,79 @@ importance:
   # Velocity tier to 0-10 (their virality signal is 0-10 too).
   virality_points: { breakout: 10, viral: 8, top_performer: 7, trending: 5, normal: 2 }
 
+selection:
+  # SELECTED / SKIPPED, THE YOUTUBE LANE'S SELECTION, ADOPTED WHOLE (anooj,
+  # 2026-12-11: "start making our logic just like that, even with the
+  # filtering"; decided the same day: it replaces the Industry AI tiers, the
+  # MODEL'S ANSWER is the status, and Claude Code answers by hand). The lane is
+  # the team's multi-signal selection (repo ytvideocollection 0fac27b) as ported
+  # on feat/youtube-lane-build, PORT FIXes and lane rules included. The code is
+  # collect/browser_feeds/team_scoring.py (the team's functions, copied) and
+  # selection.py (posts in, the lane's steps out):
+  #
+  #   Round 1  the team's keyword pre-score (AI_KEYWORDS + the lane's keyword
+  #            library): SELECTED at round1_select_at or above, else SKIPPED.
+  #   trusted  a post from trusted_accounts is SELECTED without the model.
+  #   Round 3  the team's prompt (prompts/multi_signal_selection_prompt.txt),
+  #            chunk_size posts at a time, answered by Claude Code by hand: the
+  #            prompt goes to exchange_dir/<session>/<n>.prompt.txt, the answer
+  #            is read from <n>.reply.txt. Until a reply exists the team's
+  #            code-only composite decides (their fallback when the model fails).
+  #   merge    the team's: virality and user interest are max(model, code); the
+  #            composite is recomputed from the 7 signals at their weights;
+  #            breaking news and velocity are capped for older posts.
+  #   PORT FIX #7  a Round 1 SKIPPED stays SKIPPED unless AI relevance >= round3_overturn_min_ai.
+  #   lane rule 1  importance x age factor (1.0 to age_full_days, down to
+  #                age_min_factor at retention_days).
+  #   lane rule 2  a news_accounts post is SKIPPED below news_min_importance.
+  #   lane rule 3  SELECTED posts from different accounts whose first 200
+  #                characters are duplicate_similarity alike keep one: the
+  #                trusted account's, unless another scores strictly higher.
+  #
+  # Every number below is the lane's, unchanged.
+  chunk_size: 20
+  round1_select_at: 0.55
+  round3_overturn_min_ai: 8
+  age_full_days: 7
+  age_min_factor: 0.5
+  retention_days: 60
+  news_min_importance: 80
+  duplicate_similarity: 0.80
+  # The model the exchange is answered by; written on every answered post.
+  answered_by: claude-code-by-hand
+  exchange_dir: "C:/Users/anooj/.mib-feeds/selection"
+  # The lane's user interests (personas, user profiles, monitors) and keyword
+  # library, read read-only from the lane's database by
+  # `browser_feeds.py lane-inputs` into this file: a feed run touches no
+  # database. A missing file leaves selection undone, and the session says so.
+  lane_inputs_file: "C:/Users/anooj/.mib-feeds/state/lane-inputs.json"
+  lane_database_env: YT_LANE_DATABASE_URL
+  # OURS: what each platform's counts stand for in the team's video fields. A
+  # count the feed does not give is left out (Reddit and GitHub show no views,
+  # so the team's virality reads the engagement tag alone there, as it does
+  # for a video with no view data).
+  engagement:
+    x: { views: [views], likes: [likes], comments: [replies] }
+    reddit: { views: [], likes: [score], comments: [comments] }
+    substack: { views: [], likes: [likes], comments: [comments] }
+    dailydev: { views: [], likes: [upvotes], comments: [comments] }
+    github: { views: [], likes: [stars], comments: [comments] }
+  # OURS: our velocity tier (virality.py, from the team's X scheduler) as the
+  # team's engagement tag, which their virality and freshness scores read.
+  engagement_tags:
+    breakout: viral_trending
+    viral: viral_trending
+    top_performer: trending
+    trending: rising
+    normal: low_engagement
+  # Hand-kept, as the lane's channel trust tags and channel types are:
+  # trusted_accounts are auto-SELECTED (the lane's trusted channels);
+  # news_accounts are the lane's media_outlet channels. A followed account
+  # (the seed list) is "reliable"; a maker-list account is the team's
+  # official_company (contentOrigin "promotional"); any other is "unknown".
+  trusted_accounts: { x: [], reddit: [], substack: [], dailydev: [], github: [] }
+  news_accounts: { x: [], reddit: [], substack: [], dailydev: [], github: [] }
+
 robots:
   # robots.txt is ALWAYS asked, once per session, and its answer for the feed
   # URL is stored in the session record. This key says only what happens on a
