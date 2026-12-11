@@ -304,8 +304,8 @@ These are the rules a helpful refactor will otherwise quietly violate.
    browser-feed session read (the fifth exception below): would a reader want
    it (a probability), which relevance tier by meaning, what kind of post, and
    which of the team's 17 categories. **It is SHADOW, and decides nothing:** its
-   answers are stored on the session record on one machine and set no tier, no
-   sample, no review-page line, no page and no table. The review page never
+   answers are stored on the session record on one machine and set no status,
+   no sample, no review-page line, no page and no table. The review page never
    shows them, so the person judging the sample is not anchored on them. Code
    checks every answer - a probability from 0 to 1, a choice one of the
    question's own keys - and stores a failing one as `invalid`, never
@@ -334,6 +334,63 @@ These are the rules a helpful refactor will otherwise quietly violate.
    person's verdicts. Those measurements stay local until anooj publishes
    them. **Not checked:** whether an answer is right; the verdicts measure
    that.
+
+   **The browser-feed selection, PROPOSED 2026-12-11 (anooj; for Parvathi's
+   review, not in force until the PR adding it merges; it already runs in the
+   fifth exception's local trial): a model's answer is each browser-feed
+   post's status, SELECTED or SKIPPED.** `collect/browser_feeds/selection.py`
+   runs the YouTube lane's selection (the team's multi-signal selection as
+   that lane ported it, with its fixes and lane rules) over every organic post
+   a session read, so the two lanes run one logic and can later be joined. It
+   replaced this lane's code-only relevance tiers on 2026-12-11. Round 1 is
+   code (keywords: the lane's library plus registry model names, SELECTED at
+   `selection.round1_select_at`); a trusted account is selected by code; every
+   other post goes, 20 to a request, to Round 3, where the team's prompt
+   (`collect/browser_feeds/prompts/multi_signal_selection_prompt.txt`, with our
+   note on feeds and our industry note at its head) asks for seven 0-10
+   scores, a status and a reason per post. **The model's status is the post's
+   status**, as in the YouTube lane. Code then applies that lane's rules on
+   top of it, unchanged: PORT FIX #7 keeps a Round 1 skip unless the model's
+   AI relevance, or (ours) its user interest, is 8 or more; a news account
+   below `news_min_importance` is skipped; of near-duplicates (Jaccard 0.80 or
+   more) one is kept.
+
+   **THIS IS A MODEL TAKING PART IN FILTERING, WHICH THIS RULE FORBIDS, so the
+   conditions are the point:**
+
+   1. **SKIPPED removes nothing.** Every post stays on the session record with
+      its status, scores and reason; the status is a label, as the tiers it
+      replaced were. It chooses which posts the review page suggests a person
+      bookmark or mark "Not interested" and which accounts it suggests
+      following - a person does each act, or none (fifth exception, condition
+      2) - and what `trend` counts for condition 8. Nothing it decides reaches
+      a reader, a page, a table or a payload (fifth exception, condition 6).
+   2. **The person's measure does not lean on it.** The review page's sample
+      is drawn at equal chance from every eligible post, SELECTED or SKIPPED,
+      and hides each sampled post's status, so the person's verdicts measure
+      the status rather than inherit it (rule 8).
+   3. **Code checks every answer and corrects none.** A reply is read only
+      for the prompt version it answers. A decision whose status is not
+      SELECTED or SKIPPED, or whose seven scores are not integers from 0 to
+      10, is stored as invalid with its reasons, and that post takes the
+      team's code-only composite, recorded as decided by `fallback (invalid
+      answer)`; a post the reply leaves out takes it too. A status that breaks
+      the prompt's own rule (any signal 7 or more, or the composite 5.0 or
+      more, is SELECTED) is kept as answered - the team's lane takes the
+      model's status as it comes - and recorded, and each session's report
+      counts both kinds.
+   4. **Today the model is Claude Code, answering by hand** through files
+      (`selection/<session>/<prompt version>/NN.prompt.txt`, answered in
+      `NN.reply.txt`), so it spends nothing on the board's key; while a reply
+      waits, the code-only composite decides and the session says so. An API
+      caller would need `spend_ledger` rows (stage `browser_feed`) before it
+      runs. The exchange folder and every stored reason are deleted with the
+      posts' text after `retention.clear_text_after_days`, since a reason can
+      restate a post.
+
+   **Not checked:** whether a score or a status is right. The sample's
+   verdicts measure that, and stay on that machine until anooj publishes
+   them, as Jev's do.
 
    The governing rule for anything added later:
    **an LLM may propose, it may never decide.**
@@ -1048,27 +1105,36 @@ These are the rules a helpful refactor will otherwise quietly violate.
      hosted service.
   8. **Steering has a stopping point.** The person's follows, likes and "Not
      interested" are meant to move a feed toward posts that tie AI to an
-     industry. Before 2026-12-12, Tier 1 and Tier 2 together were 21 of 138
-     organic posts on X (4 home sessions, 2026-12-09 to 12-11) and 13 of 96 on
-     Reddit (3 home sessions, 2026-12-09 to 12-11). Those are the counts after
-     every one of those sessions was re-read with `reparse` on 2026-12-11
-     under the rules, parser (`browser_feeds.parse/12`) and model names the
-     sessions from 2026-12-12 run under (Parvathi, #743 review); the re-read
-     changed no count. Each platform runs 20 more sessions from 2026-12-12.
-     Steering works there if, over its last 6 of those, Tier 1 and 2 together
-     are at least twice their share before 2026-12-12 - a platform with fewer
-     than 4 sessions by then takes its first 6 of the 20 instead - with every
-     session counted under the same rules (`reparse`, then `trend`); if the
-     rules change during the 20, the baseline is re-read with them too. If it
-     does not, the steering acts stop on that platform and #743's thread says
-     so. **The feeds also move on their own** (news, the time of day), and
-     there is no unsteered account to compare against: a doubling is the
-     evidence agreed to accept, not proof that the steering caused it.
-     (Proposed by anooj, 2026-12-11.)
+     industry. That is counted as **industry posts**: posts SELECTED whose
+     own Round 3 user interest is `selection.round3_overturn_min_interest`
+     (8) or more, the score the prompt's industry note asks for such a post
+     (the rule 2 entry for the selection). Before 2026-12-12 they were 22 of
+     138 organic posts on X (4 home sessions, 2026-12-09 to 12-11) and 30 of
+     96 on Reddit (3 home sessions, same dates), every session selected on
+     2026-12-11 under parser `browser_feeds.parse/12`, prompt version
+     `69e132e45e901475` and the model names the sessions from 2026-12-12 run
+     under, with Round 3 answered by hand. Each platform runs 20 more home
+     sessions from 2026-12-12. Steering works there if, over its last 6 of
+     those, industry posts are at least twice their share before 2026-12-12 -
+     a platform with fewer than 4 sessions by then takes its first 6 of the 20
+     instead - with every session counted under the same rules (`reparse`,
+     then `trend`); if the rules, the prompt or whoever answers Round 3
+     changes during the 20, the baseline is re-read with them too. If it does
+     not, the steering acts stop on that platform and the PR's thread says so.
+     **The feeds also move on their own** (news, the time of day), and there
+     is no unsteered account to compare against: a doubling is the evidence
+     agreed to accept, not proof that the steering caused it. **And the count
+     rests on a model's score**, which no code checks for being right; the
+     sample's verdicts are what would show the 8s and the person disagreeing.
+     (Proposed by anooj, 2026-12-11. The first measure agreed, Tier 1 and
+     Tier 2 together - 21 of 138 on X and 13 of 96 on Reddit - went with the
+     tiers: SELECTED is 102 of 138 and 56 of 96 on the same sessions, and
+     cannot double.)
 
   A post's first picture may be read by Tesseract in shadow, under the fourth
   exception's conditions 2, 3 and 5 (a plain request, robots.txt asked for
-  every host); it changes no tier. Its model caller, Jev, is the rule 2 entry.
+  every host); it changes no status. Its model callers are rule 2 entries: the
+  selection, whose answer is each post's status, and Jev, in shadow.
   `enabled: false` on a platform in the contract switches it off.
 
   Anything else that wants to scrape needs its own recorded exception here.

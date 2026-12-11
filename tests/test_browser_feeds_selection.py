@@ -303,3 +303,100 @@ def test_a_selection_count_name_the_parser_does_not_give_is_refused():
     with pytest.raises(feeds_config.ConfigError) as e:
         feeds_config.parse(raw)
     assert any("engagement.reddit" in p for p in e.value.problems)
+
+
+# --- Rule 2's condition 3 (Phase C): code checks every answer and corrects none.
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"status": "MAYBE"},
+        {"scores": {"ai_relevance": 11}},
+        {"scores": {"ai_relevance": 7.5}},
+        {"scores": {"ai_relevance": True}},
+        {"scores": None},
+    ],
+)
+def test_an_answer_code_cannot_read_is_invalid_and_falls_back(cfg, bad):
+    rec = _record(_post("1", "Claude wrote the migration"))
+    d = _decision("1", "SELECTED", ai=9)
+    if "scores" in bad and bad["scores"] is not None:
+        d["scores"] = d["scores"] | bad["scores"]
+    else:
+        d |= bad
+    _reply(cfg, rec["session_id"], 1, [d])
+    out = selection.select_session(rec, cfg, INPUTS, set())
+    s = rec["posts"][0]["selection"]
+    assert s["answered_by"] == "fallback (invalid answer)"
+    assert s["breakdown"]["invalid"]  # the reasons, stored
+    assert "model_user_interest" not in s["breakdown"]
+    assert out["invalid_answers"] == 1
+
+
+def test_a_status_that_breaks_the_prompts_rule_is_kept_and_counted(cfg):
+    rec = _record(_post("1", "Claude wrote the migration"), _post("2", "Claude fixed the build"))
+    _reply(
+        cfg,
+        rec["session_id"],
+        1,
+        [_decision("1", "SKIPPED", ai=9), _decision("2", "SELECTED", ai=9)],
+    )
+    out = selection.select_session(rec, cfg, INPUTS, set())
+    got = {p["post_id"]: p["selection"] for p in rec["posts"]}
+    assert got["1"]["status"] == "SKIPPED"  # as answered: ai 9 alone gives SELECTED
+    assert got["1"]["breakdown"]["status_breaks_prompt_rule"] is True
+    assert "status_breaks_prompt_rule" not in got["2"]["breakdown"]
+    assert out["status_breaks_prompt_rule"] == 1
+
+
+def test_the_prompt_rule_is_the_prompts_own_sentences_and_weights():
+    text = selection.prompt_text()
+    assert "SELECT if ANY single signal >= 7" in text
+    assert "SELECT if composite weighted score >= 5.0 out of 10" in text
+    assert team.SELECT_SINGLE_SIGNAL_THRESHOLD == 7
+    assert selection.PROMPT_RULE_COMPOSITE == 5.0 * 10  # _composite's 0-100 scale
+    formula = (
+        "composite = 0.25*ai + 0.25*virality + 0.15*user_interest + 0.15*breaking_news"
+        " + 0.10*channel + 0.05*sentiment + 0.05*velocity"
+    )
+    assert formula in text
+    assert list(selection.TEAM_WEIGHTS.values()) == [0.25, 0.25, 0.15, 0.15, 0.10, 0.05, 0.05]
+    zero = dict.fromkeys(team.SIGNALS, 0)
+    assert selection.prompt_rule_status(zero | {"virality": 7}) == "SELECTED"
+    # 0.25*6 + 0.25*6 + 0.15*6 + 0.15*6 = 4.8, so 48 of 100: below the bar.
+    four = zero | dict.fromkeys(("ai_relevance", "virality", "user_interest", "breaking_news"), 6)
+    assert selection.prompt_rule_status(four) == "SKIPPED"
+    assert selection.prompt_rule_status(four | {"channel_quality": 2}) == "SELECTED"  # 50
+
+
+# --- Condition 8: industry posts.
+
+
+def test_an_industry_post_is_selected_with_the_models_own_interest_at_the_bar(cfg):
+    words = ["developers", "design", "copy", "sales", "growth"]  # 5 distinct: pre-score >= 8
+    rec = _record(
+        _post("1", "Claude wrote the migration for our design team"),
+        _post("2", "Claude fixed the build"),
+        _post("3", " ".join(words) + " Claude"),
+        _post("4", "Claude reviewed the deploy"),
+    )
+    _reply(
+        cfg,
+        rec["session_id"],
+        1,
+        [
+            _decision("1", "SELECTED", ai=9, user_interest=8),
+            _decision("2", "SELECTED", ai=9, user_interest=7),
+            # The code's pre-score is high here; the model's own is not: not counted.
+            _decision("3", "SELECTED", ai=9, user_interest=3),
+            _decision("4", "SKIPPED", ai=2, user_interest=9),
+        ],
+    )
+    out = selection.select_session(rec, cfg, INPUTS | {"interests": set(words)}, set())
+    got = {p["post_id"]: p["selection"] for p in rec["posts"]}
+    assert got["1"]["breakdown"]["model_user_interest"] == 8
+    assert got["3"]["signals"]["user_interest"] >= 8  # merged with the code's pre-score
+    assert out["industry"] == 1  # 2 is below the bar, 3 is high by code only, 4 SKIPPED
+    lines = selection.report_lines(out)
+    assert any("industry posts" in x and ": 1 of 4" in x for x in lines)

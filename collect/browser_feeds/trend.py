@@ -90,6 +90,8 @@ def rows(root: Path, platform: str) -> list[dict[str, Any]]:
                 "outcome": rec.get("outcome"),
                 "organic": sel["organic"],
                 "selected": sel["selected"],
+                # Condition 8's count; None on a session selected before it existed.
+                "industry": sel.get("industry"),
                 "by": dict(sel.get("by") or {}),
                 "followed": len(follows) if follows is not None else None,
                 "acted_before": dict(done) if after else None,
@@ -109,7 +111,8 @@ def report_lines(rs: list[dict[str, Any]]) -> list[str]:
     if not rs:
         return ["no selected session yet (run `select <platform>`)"]
     head = (
-        f"{'session':22} {'feed':<9} {'SELECTED':>10}  {'follows':>7}  {'sample useful':>13}  "
+        f"{'session':22} {'feed':<9} {'SELECTED':>10}  {'industry':>9}  {'follows':>7}  "
+        f"{'sample useful':>13}  "
         "decided by; done by hand after the session before"
     )
     lines = [head]
@@ -131,14 +134,20 @@ def report_lines(rs: list[dict[str, Any]]) -> list[str]:
         )
         mark = "" if r["same_labels_as_newest"] else " *"
         sel = f"{r['selected']}/{n}"
+        ind = "-" if r["industry"] is None else f"{r['industry']}/{n}"
         lines.append(
-            f"{r['session_id']:22} {r['feed']:<9} {sel:>10}  {f:>7}  {s_txt:>13}  "
+            f"{r['session_id']:22} {r['feed']:<9} {sel:>10}  {ind:>9}  {f:>7}  {s_txt:>13}  "
             f"{by_text(r['by'])}; {a_txt}{mark}"
         )
     lines.append(
         "  SELECTED is a count over that session's organic posts. 'follows' = accounts "
         "followed when it started ('-' = not recorded then). 'fallback' in decided-by = the "
         "team's code-only composite, while that session's Round 3 replies wait."
+    )
+    lines.append(
+        "  industry = SELECTED posts whose own Round 3 user interest is at the industry "
+        "note's bar (round3_overturn_min_interest): condition 8's count, read against the "
+        "share before 2026-12-12. '-' = selected before it was counted: reparse it."
     )
     if any(r["sample"] and r["sample"]["by_tier"] for r in rs):
         lines.append(

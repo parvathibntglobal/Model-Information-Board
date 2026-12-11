@@ -305,6 +305,9 @@ selection:
   # lets it through, as AI relevance at round3_overturn_min_ai does. The code's
   # user-interest pre-score is not read here: it counts persona words and gives
   # 10 to a post that only uses them (the copywriting post in the first run).
+  # Condition 8 (CLAUDE.md, the fifth exception) counts at the same bar: an
+  # "industry post" is SELECTED with the model's own userInterest at this value
+  # or more. Changing it changes that measure, so its baseline is re-read.
   round3_overturn_min_interest: 8
   # REGISTRY MODEL NAMES IN ROUND 1 (anooj, 2026-12-11). Round 1's keywords are
   # the lane's library plus the names in model_names_file (below), each as the

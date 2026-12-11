@@ -431,21 +431,35 @@ def select_session(
         by_id = {str(d.get("videoId", "")): d for d in decisions or []}
         for pid in chunk:
             d = by_id.get(pid)
-            if d is None:  # the team's step 5: not returned -> the code-only composite
+            problems = decision_problems(d) if d is not None else []
+            if d is None or problems:
+                # The team's step 5: not returned -> the code-only composite. Ours:
+                # an answer code cannot read takes the same path, stored as invalid
+                # with its reasons and never corrected (rule 2's condition 3).
                 v = dict(videos[pid], relevance_score=10 * r1[pid][0])
                 res = team.compute_importance_score(v, user_interests=inputs["interests"])
                 res["final_status"] = res["status_recommendation"]
                 res["rationale"] = res.get("reason", "")
                 res["answered_by"] = (
-                    "fallback" if decisions is None else "fallback (not in the reply)"
+                    "fallback"
+                    if decisions is None
+                    else "fallback (invalid answer)"
+                    if problems
+                    else "fallback (not in the reply)"
                 )
+                if problems:
+                    res.setdefault("breakdown", {})["invalid"] = problems
             else:
                 res = merge(d, videos[pid], pre[pid])
                 res["answered_by"] = sel.answered_by
-                try:
-                    model_interest[pid] = float((d.get("scores") or {}).get("user_interest") or 0)
-                except (TypeError, ValueError):
-                    model_interest[pid] = 0.0
+                model_interest[pid] = float(d["scores"]["user_interest"])
+                # The model's OWN user interest, before the merge takes the higher of
+                # it and the code's pre-score: the industry note's score (condition 8).
+                res["breakdown"]["model_user_interest"] = d["scores"]["user_interest"]
+                if d["status"] != prompt_rule_status(d["scores"]):
+                    # Kept as answered (the lane takes the model's status as it comes),
+                    # recorded and counted.
+                    res["breakdown"]["status_breaks_prompt_rule"] = True
             results[pid] = res
 
     # PORT FIX #7, then lane rules 1 and 2.
@@ -526,6 +540,20 @@ def select_session(
         "organic": len(posts),
         "selected": statuses.count("SELECTED"),
         "skipped": statuses.count("SKIPPED"),
+        # Condition 8's industry posts: SELECTED, and the model's own user
+        # interest at the industry note's bar. A post with no Round 3 answer
+        # (trusted, fallback) has no such score and is not counted.
+        "industry": sum(
+            1
+            for p in posts
+            if p["selection"]["status"] == "SELECTED"
+            and (p["selection"]["breakdown"].get("model_user_interest") or 0)
+            >= sel.round3_overturn_min_interest
+        ),
+        "invalid_answers": sum(1 for p in posts if "invalid" in p["selection"]["breakdown"]),
+        "status_breaks_prompt_rule": sum(
+            1 for p in posts if p["selection"]["breakdown"].get("status_breaks_prompt_rule")
+        ),
         "by": _count_by(posts),
         "requests": requests,
         "round1_skips_kept": kept_skips,
@@ -543,6 +571,38 @@ def _count_by(posts: list[dict]) -> dict[str, int]:
         k = p["selection"]["answered_by"]
         out[k] = out.get(k, 0) + 1
     return out
+
+
+# The prompt's own Selection Rules: "SELECT if ANY single signal >= 7" and "SELECT
+# if composite weighted score >= 5.0 out of 10" - 50 on _composite's 0-100 scale,
+# with the same weights. A test reads both sentences in the prompt, so the two
+# cannot drift apart.
+PROMPT_RULE_COMPOSITE = 50.0
+
+
+def decision_problems(decision: dict) -> list[str]:
+    """Why code cannot read this answer; [] when it can. Nothing is corrected:
+    the caller stores the reasons and the code-only composite decides the post."""
+    out = []
+    status = decision.get("status")
+    if status not in ("SELECTED", "SKIPPED"):
+        out.append(f"status {status!r} is not SELECTED or SKIPPED")
+    scores = decision.get("scores")
+    if not isinstance(scores, dict):
+        return out + ["no scores object"]
+    for k in team.SIGNALS:
+        v = scores.get(k)
+        if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 10:
+            out.append(f"{k} {v!r} is not an integer from 0 to 10")
+    return out
+
+
+def prompt_rule_status(scores: dict) -> str:
+    """The status the prompt's own rule gives these scores (they passed decision_problems)."""
+    s = {k: float(scores[k]) for k in team.SIGNALS}
+    if max(s.values()) >= team.SELECT_SINGLE_SIGNAL_THRESHOLD:
+        return "SELECTED"
+    return "SELECTED" if team._composite(s, TEAM_WEIGHTS) >= PROMPT_RULE_COMPOSITE else "SKIPPED"
 
 
 def merge(decision: dict, video: dict, pre: dict) -> dict:
@@ -691,6 +751,10 @@ def report_lines(summary: dict | None) -> list[str]:
         f"{summary['organic']} organic posts, SKIPPED {summary['skipped']}; decided by: {by}",
         f"  Round 3 requests: {req['answered']} answered, {req['waiting']} waiting for a reply"
         + waiting,
+        f"  industry posts (SELECTED, the model's own user interest at the industry note's "
+        f"bar): {summary.get('industry', '-')} of {summary['organic']}; answers code could not "
+        f"read: {summary.get('invalid_answers', '-')}; statuses that break the prompt's own "
+        f"rule, kept as answered: {summary.get('status_breaks_prompt_rule', '-')}",
         f"  Round 1 keywords include {mn['terms']} forms of {mn['names']} registry model names"
         + (f" ({mn['read']})" if mn.get("read") else " (no names file)"),
     ]
