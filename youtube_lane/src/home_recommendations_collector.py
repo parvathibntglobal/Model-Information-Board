@@ -441,6 +441,9 @@ class HomeRecommendationsCollector:
         self._last_home_run_marker = None
         # Reset per-run NEW-video tracker
         self._last_new_video_ids = set()
+        # PORT FIX (team defect #18): videos already in the DB before this run touched it; read
+        # before RapidAPI enrichment, which inserts every missing row. None = not read (old behaviour).
+        self._pre_run_existing_video_ids = None
 
         # Structured JSONL: run start
         try:
@@ -521,6 +524,19 @@ class HomeRecommendationsCollector:
                             self._ensure_logged_in(page)
                         # Proceed with collection after successful login
                         recommendations = self._collect_home_feed(page)
+                        # PORT FIX (team defect #18): enrichment below inserts a row for every video
+                        # it does not find, so _persist_recommendations, which decides NEW as "not
+                        # in the DB", found none (counters new 0, no new-channel scrape, no
+                        # auto_select_new stamp). Read which videos existed BEFORE enrichment.
+                        if self.postgres_url:
+                            try:
+                                _pre_ids = tuple(sorted({(r.video_id or "").strip() for r in recommendations} - {""}))
+                                self._pre_run_existing_video_ids = (
+                                    set(PostgresStorage(self.postgres_url).get_existing_video_ids(_pre_ids)) if _pre_ids else set()
+                                )
+                            except Exception as pre_exc:
+                                self._pre_run_existing_video_ids = None
+                                self.logger.warning("Could not read existing video ids before enrichment: %s", pre_exc)
                         # Enrich with RapidAPI metadata prior to selection for LLM context
                         try:
                             self._enrich_with_rapidapi_metadata(recommendations)
@@ -2701,6 +2717,14 @@ class HomeRecommendationsCollector:
                 except Exception:
                     self.logger.exception("Failed to upsert channel %s", channel_id)
 
+            # PORT FIX (team defect #18): NEW = not in the DB before this run (read in collect()
+            # before enrichment inserted rows). None when that read did not happen: the team's
+            # own "not in the DB now" is used, as before.
+            _pre_run_existing = getattr(self, "_pre_run_existing_video_ids", None)
+            new_before_run: Optional[Set[str]] = (
+                set(video_ids_for_lookup) - set(_pre_run_existing) if _pre_run_existing is not None else None
+            )
+
             # Plan channel About scraping only for channels whose videos are NEW to the system.
             # Defer actual scraping until after the Playwright context is closed to avoid profile lock conflicts.
             try:
@@ -2717,6 +2741,8 @@ class HomeRecommendationsCollector:
                             new_video_ids_for_scrape = set(video_ids_for_lookup) - set(existing_video_ids_pre)
                     except Exception:
                         new_video_ids_for_scrape = set()
+                    if new_before_run is not None:  # PORT FIX (team defect #18)
+                        new_video_ids_for_scrape = set(new_before_run)
 
                     # Map new videos -> channel ids
                     channels_to_scrape: Set[str] = set()
@@ -2793,6 +2819,8 @@ class HomeRecommendationsCollector:
                 existing_ids_for_counts = set(existing_video_ids_pre) if 'existing_video_ids_pre' in locals() and existing_video_ids_pre else set()
             except Exception:
                 existing_ids_for_counts = set()
+            if new_before_run is not None:  # PORT FIX (team defect #18)
+                existing_ids_for_counts = set(video_ids_for_lookup) - new_before_run
             # Surface existing count to run-level tracker via instance field
             try:
                 self._last_existing_count = len(existing_ids_for_counts)
@@ -2824,9 +2852,12 @@ class HomeRecommendationsCollector:
                     )
 
             missing_video_ids = video_ids_for_lookup - existing_video_ids
+            # PORT FIX (team defect #18): missing_video_ids still drives the placeholder insert
+            # below; NEW (status scope, tracker, auto-select, prefetch) is new_ids_this_run.
+            new_ids_this_run: Set[str] = set(new_before_run) if new_before_run is not None else set(missing_video_ids)
             # Track which videos were NEW to the system prior to upsert; used to scope AI_FILTERED status updates.
             try:
-                self._last_new_video_ids = set(missing_video_ids)
+                self._last_new_video_ids = set(new_ids_this_run)
             except Exception:
                 self._last_new_video_ids = set()
             if missing_video_ids:
@@ -2886,7 +2917,7 @@ class HomeRecommendationsCollector:
                     try:
                         surface_upper = str(self.SURFACE).upper()
                         if surface_upper == "HOME":
-                            allowed_ids = set(missing_video_ids or [])
+                            allowed_ids = set(new_ids_this_run or [])  # PORT FIX (team defect #18)
                             if allowed_ids:
                                 filtered_updates = [
                                     (vid, status, reason)
@@ -2940,7 +2971,7 @@ class HomeRecommendationsCollector:
             if status_updates and str(self.SURFACE).upper() == "HOME":
                 try:
                     # Restrict heuristic status updates to NEW videos only (those inserted this run)
-                    allowed_ids = set(missing_video_ids or [])
+                    allowed_ids = set(new_ids_this_run or [])  # PORT FIX (team defect #18)
                     filtered_updates = [
                         (vid, status, reason)
                         for (vid, status, reason) in status_updates

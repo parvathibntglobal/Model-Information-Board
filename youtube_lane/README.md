@@ -149,7 +149,17 @@ and duration from `/video/info`, 46 `rapidapi_call_log` rows, 46
 `home_run_items`, status SUCCESS. Its counters read `new 0`, wrong because of
 a team defect: enrichment inserts the rows before persistence decides what
 is new, so nothing is ever new (and the new-video channel scrape plans 0).
-Reported, not fixed.
+
+**Fixed (anooj, 2026-12-11), marked `PORT FIX (team defect #18)`:** `collect()`
+reads which videos are already stored *before* enrichment, and persistence
+uses that set for everything that means "new": the counters, the new-channel
+scrape, the auto-select stamp, the trust-policy status writes and the audio
+prefetch list (prefetch is not ported). The placeholder insert still uses the
+team's own "not in the DB now". If that early read fails, the team's
+behaviour returns. Second run, one scroll: counters new 24 / existing 15 over
+the 39 videos with a channel id. Of the run's 46 videos, `videos.created_at`
+puts 30 as created during the run. The now-working new-channel step made 24
+RapidAPI `/channel/about` calls (no browser).
 
 ### Subscriptions feed and chip rotation
 
@@ -187,7 +197,18 @@ Runs on 2026-12-11:
   "35k" with no "views", and "4 hr ago", which the age filter's
   `hour|day|...` pattern does not match. As a result `published_at` is NULL
   and the 24-hour filter lets every card through. A one-page probe confirmed
-  the page language is English (en-GB). Reported, not fixed. The
+  the page language is English (en-GB). **Fixed (anooj, 2026-12-11),
+  marked `PORT FIX (team defect #19)`:** the camelCase classes are
+  added beside the old ones. An age is read from the span's `aria-label`,
+  which keeps the full form ("3 hours ago"), so the team's parsers work
+  unchanged. A view count is stored as the visible text plus " views"
+  ("37k views"), which the team's `_parse_view_count` reads. A second probe
+  of 107 cards found only "N hr ago", "N day(s) ago" and "Streamed …", each
+  with a full-form `aria-label`. Second run: the 24-hour filter kept 50 of
+  199 cards. All 46 stored rows have `published_at`, `duration_sec` and
+  `view_count`, and none has a duration on the end of its title. The 140
+  rows from the first run that have aged out of the window keep "Unknown".
+  The
   `SUBSCRIPTIONS_INITIAL_FULL_LIMIT=30` cap did not limit this run, and the 7
   videos already stored from Home were relabelled `SUBSCRIPTION`.
 - **Chip rotation**: picked "New to you", clicked it, and confirmed the grid

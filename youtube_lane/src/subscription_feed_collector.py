@@ -1121,7 +1121,8 @@ class FeedSubscriptionCollector(SubscriptionCollector):
                             pass
                         # Badge/text-based detection on overlays
                         try:
-                            for _bn in card.query_selector_all(".yt-badge-shape__text, #time-status #text, .thumbnail-overlay-badge-shape .yt-badge-shape__text"):
+                            # PORT FIX (team defect #19): YouTube renamed .yt-badge-shape__text to .ytBadgeShapeText.
+                            for _bn in card.query_selector_all(".yt-badge-shape__text, .ytBadgeShapeText, #time-status #text, .thumbnail-overlay-badge-shape .yt-badge-shape__text"):
                                 try:
                                     _bt = (_bn.inner_text() or "").strip().lower()
                                 except Exception:
@@ -1151,7 +1152,19 @@ class FeedSubscriptionCollector(SubscriptionCollector):
                                     card_block_text = (card.inner_text() or "")
                                 except Exception:
                                     card_block_text = ""
-                            m_age = re.search(r"(\d+)\s+(second|minute|hour|day|week|month|year)s?\s+ago", card_block_text.lower())
+                            # PORT FIX (team defect #19): the visible age is now abbreviated ("3 hr ago"),
+                            # which this pattern does not match; each metadata span's aria-label still
+                            # carries the full form ("3 hours ago"), so those are searched first.
+                            _age_src = card_block_text
+                            try:
+                                _arias = [
+                                    (_s.get_attribute("aria-label") or "")
+                                    for _s in card.query_selector_all(".ytContentMetadataViewModelMetadataText[aria-label]")
+                                ]
+                                _age_src = " ".join(a for a in _arias if a) + " " + card_block_text
+                            except Exception:
+                                pass
+                            m_age = re.search(r"(\d+)\s+(second|minute|hour|day|week|month|year)s?\s+ago", _age_src.lower())
                             if m_age:
                                 qty = int(m_age.group(1))
                                 unit = m_age.group(2)
@@ -1195,7 +1208,12 @@ class FeedSubscriptionCollector(SubscriptionCollector):
                         title = ""
                         # NEW: Try yt-lockup-view-model title structure FIRST (current YouTube DOM)
                         try:
+                            # PORT FIX (team defect #19): camelCase class names added beside the old ones;
+                            # without them the title fell back to the link's aria-label ("<title> 44 minutes").
                             tnode = card.query_selector(
+                                "h3.ytLockupMetadataViewModelHeadingReset a span[role='text'], "
+                                "a.ytLockupMetadataViewModelTitle span[role='text'], "
+                                "a.ytLockupMetadataViewModelTitle, "
                                 "h3.yt-lockup-metadata-view-model__heading-reset a span[role='text'], "
                                 "h3.yt-lockup-metadata-view-model__heading-reset a, "
                                 ".yt-lockup-metadata-view-model__title span[role='text'], "
@@ -1273,7 +1291,8 @@ class FeedSubscriptionCollector(SubscriptionCollector):
                             title = video_id
 
                         # Duration
-                        duration_el = card.query_selector_all(".yt-badge-shape__text")
+                        # PORT FIX (team defect #19): .ytBadgeShapeText is the current class.
+                        duration_el = card.query_selector_all(".yt-badge-shape__text, .ytBadgeShapeText")
                         duration = duration_el[-1].inner_text().strip() if duration_el else ""
                         if not duration:
                             overlay = card.query_selector("span.ytd-thumbnail-overlay-time-status-renderer, span#text.ytd-thumbnail-overlay-time-status-renderer")
@@ -1384,8 +1403,14 @@ class FeedSubscriptionCollector(SubscriptionCollector):
                         views = "Unknown"
                         uploaded = "Unknown"
                         try:
+                            # PORT FIX (team defect #19): camelCase row/text classes added. The visible
+                            # text is now abbreviated ("36k", "3 hr ago"); the span's aria-label keeps the
+                            # full form ("36 thousand views", "3 hours ago"). An age is taken from the
+                            # aria-label, so storage._parse_relative_time reads it unchanged; a view count
+                            # is the visible text plus " views" ("36k views"), the form the team's
+                            # _parse_view_count reads (it has no "thousand").
                             meta_rows = card.query_selector_all(
-                                ".yt-content-metadata-view-model__metadata-row"
+                                ".yt-content-metadata-view-model__metadata-row, .ytContentMetadataViewModelMetadataRow"
                             )
                             if meta_rows and len(meta_rows) >= 1:
                                 # Usually: row[0] = channel name, row[1] = views + uploaded
@@ -1394,12 +1419,21 @@ class FeedSubscriptionCollector(SubscriptionCollector):
                                 for _row in meta_rows:
                                     try:
                                         for _span in _row.query_selector_all(
-                                            "span[role='text'], .yt-content-metadata-view-model__metadata-text"
+                                            "span[role='text'], .yt-content-metadata-view-model__metadata-text, .ytContentMetadataViewModelMetadataText"
                                         ):
                                             try:
                                                 _txt = (_span.inner_text() or "").strip()
                                             except Exception:
                                                 _txt = ""
+                                            try:
+                                                _aria = (_span.get_attribute("aria-label") or "").strip()
+                                            except Exception:
+                                                _aria = ""
+                                            _la = _aria.lower()
+                                            if _txt and _la.endswith(" ago"):
+                                                _txt = _aria
+                                            elif _txt and (_la.endswith(" views") or _la.endswith(" view")) and "view" not in _txt.lower():
+                                                _txt = _txt + (" views" if _la.endswith(" views") else " view")
                                             if _txt and _txt != "•":
                                                 _collected_texts.append(_txt)
                                     except Exception:
