@@ -1,4 +1,4 @@
-import logging  # PORT FIX #22: for the held-strategy warning below
+import logging  # PORT FIX #22: for _resolve_via_rapidapi's warnings
 import re
 import json
 import subprocess
@@ -31,6 +31,49 @@ def _normalize_handle(identifier: str) -> str:
     while s.startswith("@@"):
         s = s[1:]
     return s if s.startswith("@") else f"@{s}"
+
+
+def _handle_from_identifier(ident: str) -> Optional[str]:
+    """PORT FIX #22: '@x', 'x' or a youtube.com/@x URL -> '@x'; any other URL -> None."""
+    s = (ident or "").strip()
+    if "://" in s or "youtube.com" in s or "youtu.be" in s:
+        if "/@" not in s:
+            return None
+        s = "@" + s.split("/@", 1)[1].split("/")[0].split("?")[0]
+    h = _normalize_handle(s)
+    return h if len(h) > 1 else None
+
+
+def _resolve_via_rapidapi(ident: str, timeout_sec: float) -> Optional[str]:
+    """PORT FIX #22: handle -> UC id through the team's RapidAPI channel client.
+
+    Accepts the answer only when channelId is a UC id and channelHandle equals
+    the handle asked for (case-folded). Logs and returns None otherwise.
+    """
+    log = logging.getLogger(__name__)
+    handle = _handle_from_identifier(ident)
+    if not handle:
+        log.warning("channel_id_resolver.unresolved identifier=%s reason=not_a_handle", ident)
+        return None
+    from src.services.rapidapi_channel_client import get_channel_details_sync
+
+    res = get_channel_details_sync(handle, timeout_sec=timeout_sec)
+    data = res.get("data") if isinstance(res, dict) else None
+    if not (isinstance(res, dict) and res.get("ok") and isinstance(data, dict)):
+        log.warning(
+            "channel_id_resolver.unresolved identifier=%s reason=lookup_failed status=%s error=%s",
+            ident, (res or {}).get("status_code"), (res or {}).get("error"),
+        )
+        return None
+    uc = data.get("channelId")
+    got = str(data.get("channelHandle") or "")
+    if not is_uc_id(uc) or got.casefold() != handle.casefold():
+        log.warning(
+            "channel_id_resolver.unresolved identifier=%s reason=answer_mismatch asked=%s got_handle=%s got_id=%s",
+            ident, handle, got, uc,
+        )
+        return None
+    return uc
 
 
 class ChannelIdResolver:
@@ -86,20 +129,19 @@ class ChannelIdResolver:
         if is_uc_id(ident):
             return ident
 
-        # PORT FIX (team defect #22, 2026-12-11): the strategies below are HELD.
-        # Strategy 1 fetches youtube.com with a browser User-Agent (our
-        # 2026-12-09 decision: no disguise) and takes the FIRST UC-shaped
-        # string anywhere in the page, which is often not the channel's id:
-        # 50 of 192 channel ids our two subscriptions runs stored do not exist
-        # (checked against the official API, 2026-12-11). Strategies 2-3 run
-        # yt-dlp. Until a replacement is chosen, an identifier that is not
-        # already a UC id resolves to None, and the callers skip that channel
-        # rather than store a wrong id.
-        logging.getLogger(__name__).warning(
-            "channel_id_resolver.held identifier=%s (PORT FIX #22: page-fetch and yt-dlp strategies held)",
-            ident,
-        )
-        return None
+        # PORT FIX (team defect #22, 2026-12-11; anooj: "Yes please"): the
+        # strategies below are NOT USED. Strategy 1 fetches youtube.com with a
+        # browser User-Agent (our 2026-12-09 decision: no disguise) and takes
+        # the FIRST UC-shaped string anywhere in the page, which is often not
+        # the channel's id: 50 of 192 channel ids our two subscriptions runs
+        # stored do not exist (official API, 2026-12-11). Strategies 2-3 run
+        # yt-dlp. Instead the handle goes to the team's own RapidAPI client,
+        # /channel/about with forUsername (rapidapi_channel_client._params),
+        # whose answers were right for 24 of 24 handles in Home run 2. An
+        # answer is accepted only when it is a UC id AND its channelHandle is
+        # the handle asked for; anything else resolves to None, and the
+        # callers skip that channel rather than store a wrong id.
+        return _resolve_via_rapidapi(ident, timeout_sec)
 
         # Build a URL for @handle
         url = ident

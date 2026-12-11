@@ -15,7 +15,7 @@ import sys
 
 team = pathlib.Path(sys.argv[1])
 here = pathlib.Path(__file__).resolve().parent.parent
-SKIP_DIRS = {".venv", "logs", "podcast", "assets", "__pycache__", "port"}
+SKIP_DIRS = {".venv", "logs", "podcast", "assets", "__pycache__", "port", "var"}  # var/: gitignored run output
 SKIP_FILES = {".env", "README.md", "requirements-phase1.txt"}
 
 team_rev = subprocess.run(

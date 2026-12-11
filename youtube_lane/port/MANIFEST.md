@@ -69,7 +69,7 @@ IDENTICAL 251 files, EDITED 16, OURS 5. db/migrations holds 199 files: 196 ident
 | `src/openrouter_headers.py` | IDENTICAL |  |
 | `src/pipeline_logger.py` | IDENTICAL |  |
 | `src/security.py` | IDENTICAL |  |
-| `src/services/channel_id_resolver.py` | EDITED | 16 lines +/- |
+| `src/services/channel_id_resolver.py` | EDITED | 58 lines +/- |
 | `src/services/official_api_bridge.py` | OURS |  |
 | `src/services/rapidapi_channel_client.py` | EDITED | 10 lines +/- |
 | `src/services/rapidapi_client.py` | IDENTICAL |  |

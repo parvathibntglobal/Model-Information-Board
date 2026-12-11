@@ -136,14 +136,41 @@ the smallest change that follows a pattern the team already uses elsewhere.
    the 192 channel ids stored by then do not exist** (official API
    `channels.list`, 2026-12-11), all written by the two subscriptions runs.
    Some are fragments of other strings in the page.
-   Now: the resolver returns nothing for anything that is not already a
-   `UC…` id, so the callers skip that channel instead of storing a wrong id.
-   The channel client passes a handle straight to RapidAPI as `forUsername`,
-   which is the team's own path whenever its fetch fails (`_params`).
-   RapidAPI's `forUsername` answers in Home run 2 were right for 24 of 24
-   handles (each id exists and carries the handle asked for, official API).
-   **Open:** what the subscriptions resolver should use instead, and the
-   repair of the 50 rows.
+   Now (anooj, 2026-12-11: "Yes please"): neither page fetch nor yt-dlp
+   runs. The channel client passes a handle straight to RapidAPI as
+   `forUsername`, which is the team's own path whenever its fetch fails
+   (`_params`). The resolver sends a handle through that same client
+   (`_resolve_via_rapidapi`), and accepts the answer only when it is a `UC…`
+   id whose `channelHandle` is the handle asked for. Anything else resolves
+   to nothing, and the callers skip the channel. The check matters: for a
+   handle that does not exist, the team's client answers "ok" with the handle
+   itself as `channelId`. RapidAPI's `forUsername` answers in Home run 2 were
+   right for 24 of 24 handles (official API).
+
+   **Repair, `port/repair_channel_ids.py`** (dry run by default, `--apply` in
+   one transaction, plan saved under `var/repair_channel_ids/`):
+   - Step 1: the 50 ids the official API does not know were looked up by
+     the handle on the row or in their videos' channel link. 23 rows were
+     renamed in place (their videos follow by `ON UPDATE CASCADE`). For 24,
+     the real channel was already stored, so their videos were moved to it;
+     most channels had been stored under two different wrong ids, one per
+     run. 3 rows were left: 2 have no handle anywhere, and 1 row's handle
+     disagrees with its video's link. Only ids change; a stored handle can
+     itself be on the wrong row.
+   - Step 2 (`--videos`) covers the case an existence check cannot see:
+     the first match is sometimes a real channel's id, just not this one's.
+     26 subscription videos sat under Fireship or Lenny's Podcast. Each
+     subscription video's channel was compared with the official API's
+     answer; 6 missing channels were created as the collector creates them,
+     and the 26 videos were moved.
+   - Two videos the handle could not place were moved by hand to the
+     channel the official API names.
+   - Result: all 342 stored videos sit under the channel the official API
+     names for them. 27 channel rows that do not exist on YouTube remain,
+     with nothing pointing at them; deleting them is a separate decision.
+   It took 132 RapidAPI `/channel/about` calls, counted from the team's
+   per-call file: the dry run ran before the script imported our call
+   logger, so `rapidapi_call_log` does not hold them all.
 
 The fixes for #18 and #19 are described under their collectors below.
 
@@ -286,8 +313,8 @@ skipped, with its error logged, until its Phase 3 agent is ported.
 
 Run on 2026-12-11, two channels at `sample_size` 5: run 11, SUCCESS, 2
 `/channel/videos` calls. The first channel gave 30 videos. RapidAPI answered
-"This channel does not exist" for the second, whose stored id is one of the
-50 wrong ids above (port fix 5); the collector then used its 4 videos already
+"This channel does not exist" for the second, whose stored id was one of the
+50 wrong ids above (port fix 5, since repaired); the collector then used its 4 videos already
 in the database. That made 34 `channel_history_run_items` and 29 videos
 stored, all with publish date, duration and views. Two team defects, left as
 they are:
@@ -328,8 +355,9 @@ rows it creates are deleted.
 Not yet in this phase:
 
 - The admin channel, chip, keyword-analytics and RapidAPI routes.
-- Subscriptions runs wait for the open item under port fix 5 (no wrong
-  channel ids again), and the 50 wrong rows wait for their repair.
+- A subscriptions run with the new handle lookup (port fix 5) has not been
+  made yet.
+- The 27 leftover channel rows that do not exist on YouTube (port fix 5).
 
 `port/run_job.py <job>` runs a job through the scheduler's own dispatcher. The
 team's `/jobs/run-now` uses a different dispatcher that knows only 11 of the
