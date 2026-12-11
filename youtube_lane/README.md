@@ -106,6 +106,17 @@ the smallest change that follows a pattern the team already uses elsewhere.
    logger's rule when it cannot be derived); each row is one request, and
    `requests_remaining` tracks the plan.
 
+### The YouTube browser profile (for Home, subscriptions, chips)
+
+`PLAYWRIGHT_PERSISTENT_CONTEXT_DIR` (the team's setting) points at
+`C:/Users/anooj/.mib-yt/profile`, outside every repo. A person signs in there
+with `port/youtube_login.py`, which opens plain Chrome (no automation), as
+the board's feed-browser does for X and Reddit. The team's own
+`src/youtube_login.py` is not ported: it signs in through Playwright with
+the flag that hides automation, which we do not use. Runs must open the
+folder with the installed Chrome (`channel="chrome"`), because the bundled
+Chromium cannot read the saved login.
+
 ### Keyword mining: Claude Code is the model, by hand (anooj, 2026-12-11)
 
 `src/jobs/keyword_performance_cron.py` and its two prompts are copied
