@@ -1,0 +1,101 @@
+"""Our lane's selection rules (src/agents/lane_rules.py), anooj 2026-12-11. No database."""
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+import src.agents.lane_rules as lr
+
+NOW = datetime(2026, 12, 11, tzinfo=timezone.utc)
+
+
+@pytest.fixture(autouse=True)
+def _defaults(monkeypatch):
+    """Settings come from the defaults in lane_rules, never a database."""
+    import src.settings_provider as sp
+    monkeypatch.setattr(sp, "get_setting_value", lambda *a, **k: None)
+    for k in ("AGE_FULL_SCORE_DAYS", "AGE_MIN_FACTOR", "VIDEO_RETENTION_DAYS",
+              "NEWS_CHANNEL_MIN_IMPORTANCE", "DUPLICATE_TITLE_SIMILARITY"):
+        monkeypatch.delenv(k, raising=False)
+
+
+def ago(days):
+    return NOW - timedelta(days=days)
+
+
+# 1. Age factor --------------------------------------------------------------
+
+@pytest.mark.parametrize("days,factor", [(0, 1.0), (7, 1.0), (60, 0.5), (400, 0.5)])
+def test_age_factor_ends(days, factor):
+    assert lr.age_factor(ago(days), NOW) == (factor, days)
+
+
+def test_age_factor_falls_in_a_line_between():
+    f20, _ = lr.age_factor(ago(20), NOW)
+    f40, _ = lr.age_factor(ago(40), NOW)
+    assert 1.0 > f20 > f40 > 0.5
+    assert lr.age_factor(ago(33), NOW)[0] == pytest.approx(1 - 0.5 * 26 / 53, abs=1e-3)
+
+
+def test_unknown_upload_date_is_not_decayed():
+    assert lr.age_factor(None, NOW) == (None, None)
+    r = [{"yt_video_id": "a", "importance_score": 60, "breakdown": {}}]
+    assert lr.apply_age_decay(r, {"a": {"published_at": None}}) == 0
+    assert r[0]["importance_score"] == 60 and r[0]["breakdown"]["age_unknown"] is True
+
+
+def test_apply_age_decay_records_before_and_factor():
+    r = [{"yt_video_id": "a", "importance_score": 80, "breakdown": {}}]
+    lr.apply_age_decay(r, {"a": {"published_at": datetime.now(timezone.utc) - timedelta(days=60)}})
+    assert r[0]["importance_score"] == 40.0
+    assert r[0]["breakdown"]["importance_before_age"] == 80 and r[0]["breakdown"]["age_factor"] == 0.5
+
+
+# 2. News channels -----------------------------------------------------------
+
+def _res(score, status="SELECTED"):
+    return {"yt_video_id": "n", "importance_score": score, "final_status": status, "reason": "", "breakdown": {}}
+
+
+def test_news_channel_below_bar_is_skipped():
+    r = [_res(79.9)]
+    assert lr.skip_news_channels(r, {"n": {"channel_type": "media_outlet"}}) == 1
+    assert r[0]["final_status"] == "SKIPPED" and r[0]["reason"].startswith("Skipped: news channel")
+
+
+def test_news_channel_at_bar_stays_and_other_types_untouched():
+    r = [_res(80)]
+    assert lr.skip_news_channels(r, {"n": {"channel_type": "media_outlet"}}) == 0
+    r2 = [_res(10)]
+    assert lr.skip_news_channels(r2, {"n": {"channel_type": None}}) == 0
+    assert r2[0]["final_status"] == "SELECTED"
+
+
+# 3. Duplicates --------------------------------------------------------------
+
+def v(vid, ch, title, score, trust="unknown", days=1):
+    return {"yt_video_id": vid, "yt_channel_id": ch, "title": title, "importance_score": score,
+            "trust_tag": trust, "published_at": ago(days)}
+
+
+T = "Claude Code full course for beginners 2026"
+
+
+def test_alike_titles_from_two_channels_group_but_one_channel_does_not():
+    rows = [v("a", "c1", T, 50), v("b", "c2", T + "!", 50), v("c", "c1", T, 50), v("d", "c3", "Bitcoin price", 50)]
+    groups = lr.duplicate_groups(rows, 0.80)
+    assert len(groups) == 1 and {r["yt_video_id"] for r in groups[0]} == {"a", "b", "c"}
+    assert lr.duplicate_groups([v("a", "c1", T, 1), v("c", "c1", T, 1)], 0.80) == []
+
+
+def test_trusted_kept_unless_another_scores_strictly_higher():
+    t, o = v("t", "c1", T, 60, "trusted"), v("o", "c2", T, 60)
+    assert lr.pick_kept([t, o]) is t                         # equal score: trusted
+    o2 = v("o", "c2", T, 61)
+    assert lr.pick_kept([t, o2]) is o2                       # strictly higher: the other
+    assert lr.pick_kept([t, v("o", "c2", T, 59)]) is t
+
+
+def test_no_trusted_keeps_highest_then_earlier_upload():
+    a, b = v("a", "c1", T, 70, days=5), v("b", "c2", T, 70, days=2)
+    assert lr.pick_kept([a, b]) is a
+    assert lr.pick_kept([a, v("c", "c3", T, 71)])["yt_video_id"] == "c"

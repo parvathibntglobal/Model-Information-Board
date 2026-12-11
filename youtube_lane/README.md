@@ -533,6 +533,58 @@ run. What it shows, before anyone reads the choices:
   English, so it would count against them if it decided anything; here it
   did not.
 
+### The run, read by a person (anooj, 2026-12-11)
+
+59 of the 60 choices labelled on a review page (one left unlabelled):
+
+| feed_type | selected: right / wrong | skipped: right / missed |
+| --- | --- | --- |
+| HISTORY_COLLECTION | 12 / 0 | - |
+| HOME | 4 / 5 | 1 / 2 |
+| KEYWORD | 12 / 0 | - |
+| NEW_TO_YOU | 10 / 0 | 0 / 1 |
+| SUBSCRIPTION | 6 / 0 | 2 / 4 |
+| all | 44 / 5 | 3 / 7 |
+
+The 5 wrong selections are all Home: self-help and business talks and one
+news report. Notes on five old videos kept them "because the topic is
+genuine" while asking for fresh data. Four of the seven "missed" are not
+about AI, so what counts as relevant is wider than AI; that is still open.
+
+### Lane rules (ours, anooj 2026-12-11)
+
+The team's project is inactive, and the leads' instruction is to build our
+own on its architecture. These rules followed the labels.
+`src/agents/lane_rules.py` holds them; every number is a setting.
+
+1. **Fresh data.** The subscriptions collector keeps the team's own 24-hour
+   window (`SUBSCRIPTIONS_PUBLISH_WINDOW_HOURS`, unchanged). In selection, a
+   video's importance score is multiplied by an age factor: 1.0 up to 7 days
+   after upload, falling in a line to 0.5 at 60 days. `video_retention`
+   (`src/jobs/video_retention_job.py`, daily 03:45) deletes videos uploaded
+   more than 60 days ago; every table that points at a video deletes its
+   rows with it (20 tables, all `ON DELETE CASCADE`). A video with no upload
+   date is neither decayed nor deleted. First run, 2026-12-11: 57 deleted,
+   285 kept, 154 of them without an upload date.
+2. **Same content from two accounts.** Among SELECTED videos, titles from
+   different channels at least 0.80 alike (the team's own near-duplicate
+   measure and threshold, `src/ai_pis/module_9_2.py`) form a group. The
+   trusted account's video is kept; another account's is kept instead only
+   if its score is strictly higher. Without a trusted video, the highest
+   score is kept. The rest become SKIPPED, naming the kept video.
+   **Measured on the 342 stored videos (2026-12-11), titles are a weak
+   test.** One cross-channel pair reached 0.80, and it is two different
+   videos with one title template. One real re-post (a clip and a longer cut
+   of one talk, from two accounts, months apart) scored 0.62. So this catches
+   exact re-uploads only, until content can be compared (transcripts, Phase 4).
+3. **News channels.** A video from a channel whose `channel_type` is
+   `media_outlet` is SKIPPED unless its score is at least 80. No code sets
+   `channel_type` in the team's system or ours; it is set by hand, as trust
+   tags are (the team's admin routes), in the next phases.
+
+`tests/unit/test_lane_rules.py` (12 cases; no database).
+`port/lane_rules_dry_run.py` shows what rules 2 and retention would change.
+
 ## Run it locally
 
 ```bash

@@ -6,6 +6,9 @@ jobs:
   # Multi-signal scoring: cron sourced from MULTI_SIGNAL_SCORING_CRON env var.
   # Disable per-instance with ENABLE_MULTI_SIGNAL_SCORING_CRON=false.
   multi_signal_scoring: ${MULTI_SIGNAL_SCORING_CRON:-"30 22 * * *"}
+  # PORT NOTE (ours, anooj 2026-12-11): delete videos uploaded more than
+  # VIDEO_RETENTION_DAYS (60) days ago. Toggle with ENABLE_VIDEO_RETENTION_DAILY_CRON.
+  video_retention_daily: ${VIDEO_RETENTION_DAILY_CRON:-"45 3 * * *"}
   home_recs_daily: "15 4 * * *"
   # home_recs_daily: "*/5 * * * *"
   ai_filtered: ${AI_FILTERED_CRON:-"30 */4 * * *"}

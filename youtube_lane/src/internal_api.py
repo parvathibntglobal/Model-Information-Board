@@ -374,6 +374,12 @@ def _run_job(job: str) -> Dict[str, Any]:
             # _register_scheduled_jobs.
             from src.jobs.multi_signal_scoring_job import run_multi_signal_scoring_job  # type: ignore
             run_multi_signal_scoring_job()
+        elif j == "video_retention":
+            # PORT NOTE (ours, anooj 2026-12-11): delete videos uploaded more
+            # than VIDEO_RETENTION_DAYS (60) days ago; src/jobs/video_retention_job.py.
+            from src.jobs.video_retention_job import run_video_retention_job  # type: ignore
+            return {"ok": True, "source": "VIDEO_RETENTION", "status": "SUCCESS",
+                    "startedAt": started_at, **run_video_retention_job()}
         elif j == "pool_health_watchdog":
             # Read recent pool_health_snapshots, classify exhaustion / idle-in-tx
             # / pgbouncer waiters, fire ntfy + in-app alerts, auto-resolve cleared.
@@ -659,6 +665,7 @@ def _register_scheduled_jobs(scheduler: BackgroundScheduler, cfg: Dict[str, Any]
         "auto_play_daily": "auto_play",
         "chip_rotation_hourly": "chip_rotation",
         "multi_signal_scoring": "multi_signal_scoring",
+        "video_retention_daily": "video_retention",  # PORT NOTE (ours, 2026-12-11)
         "pool_health_watchdog": "pool_health_watchdog",
         "srt_backfill_hourly": "srt_backfill",
     }

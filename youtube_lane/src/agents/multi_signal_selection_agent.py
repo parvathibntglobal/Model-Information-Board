@@ -552,6 +552,9 @@ def run_multi_signal_selection(
 
     if auto_selected:
         logger.info("Auto-selected %d videos from trusted channels", len(auto_selected))
+        # LANE RULE 1 (ours): a trusted channel's old video scores lower too.
+        from src.agents.lane_rules import apply_age_decay
+        apply_age_decay(auto_selected, {v["yt_video_id"]: v for v in videos})
         if not dry_run:
             persist_scores(auto_selected)
 
@@ -767,9 +770,20 @@ def run_multi_signal_selection(
     # strong_ai). The scores are still stored; only the status is kept.
     keep_round1_skips(all_results, video_map)
 
+    # LANE RULES (ours, anooj 2026-12-11; src/agents/lane_rules.py): older
+    # videos score lower (deleted past 60 days by the retention job), and a
+    # news channel's video is skipped unless its score is very high.
+    from src.agents.lane_rules import apply_age_decay, skip_news_channels, run_duplicate_resolution
+    aged = apply_age_decay(all_results, video_map)
+    news_skipped = skip_news_channels(all_results, video_map)
+    logger.info("LANE_RULES age_lowered=%d news_skipped=%d", aged, news_skipped)
+
     # 6. Persist
     if not dry_run:
         persist_scores(all_results)
+        # LANE RULE 3: one video per same-content group across accounts.
+        dup = run_duplicate_resolution()
+        logger.info("LANE_RULES duplicates groups=%d dropped=%d", dup["groups"], dup["dropped"])
 
     selected = sum(1 for r in all_results if r.get("final_status") == "SELECTED")
     skipped = sum(1 for r in all_results if r.get("final_status") == "SKIPPED")
