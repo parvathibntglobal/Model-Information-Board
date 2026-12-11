@@ -4,7 +4,7 @@ After a session has labelled its posts and closed the browser, each organic post
 is sent to Jev once with the questions frozen in contract/browser_feeds.yaml
 (`jev.questions`): would a reader want it (noul), which tier by meaning (choice),
 what kind of post (choice). The answer goes on the post as `jev` and decides
-nothing: no tier, no sample, no page. The review page does not show it, so the
+nothing: no status, no sample, no page. The review page does not show it, so the
 person judging the sample is not anchored on it.
 
 CODE CHECKS EVERY ANSWER (rule 2: the model proposes, code checks). A noul must be
@@ -37,6 +37,7 @@ from typing import Any
 
 import httpx
 
+from collect.browser_feeds import selection
 from collect.browser_feeds.config import Config, Jev
 
 #: 2: a quoting post is shown with the quoted post's author and words.
@@ -99,19 +100,13 @@ def check(cfg: Config) -> None:
 
 
 def eligible(posts: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Organic posts with text and a tier: what the sample could draw, plus tier None
-    excluded (no text read). An ad is never asked about."""
-    return [
-        p
-        for p in posts
-        if p.get("promoted") is not True
-        and (p.get("text") or "").strip()
-        and (p.get("relevance") or {}).get("tier") not in (None, "ad")
-    ]
+    """Organic posts with words: what the sample could draw, less a post whose
+    text was read empty. An ad is never asked about."""
+    return [p for p in posts if selection.organic(p) and (p.get("text") or "").strip()]
 
 
 def state_of(post: dict[str, Any]) -> dict[str, Any]:
-    """What Jev is shown. Never a verdict, a note or the code's tier."""
+    """What Jev is shown. Never a verdict, a note or selection's status."""
     m = post.get("media") or {}
     s: dict[str, Any] = {
         "platform": post["platform"],
@@ -303,7 +298,7 @@ def scores(
             v = (judged.get(p["post_id"]) or {}).get("verdict")
             if a.get("status") != "ok" or v not in ("useful", "not_useful"):
                 continue
-            row = (a["useful"], a.get("tier"), p["relevance"]["tier"], v == "useful")
+            row = (a["useful"], a.get("tier"), selection.status_of(p), v == "useful")
             for scope in ("all judged", "random sample only"):
                 if scope == "random sample only" and p["post_id"] not in sampled:
                     continue
@@ -339,7 +334,7 @@ def score_lines(groups: dict[str, dict[str, list]]) -> list[str]:
             for c in CUTOFFS:
                 lines.append(f"    Jev useful >= {c:<4}  {_line(rows, lambda r, c=c: r[0] >= c)}")
             lines.append(f"    Jev tier_1         {_line(rows, lambda r: r[1] == 'tier_1')}")
-            lines.append(f"    code Tier 1        {_line(rows, lambda r: r[2] == '1')}")
+            lines.append(f"    SELECTED           {_line(rows, lambda r: r[2] == 'SELECTED')}")
             auc = _auc(rows)
             if auc is not None:
                 lines.append(
@@ -348,8 +343,10 @@ def score_lines(groups: dict[str, dict[str, list]]) -> list[str]:
                 )
     lines.append(
         "  'trial sessions' are the data the 0.2 cut-off was chosen on; only 'after the "
-        "trial' tests it. The random sample over-draws rare tiers, so its rows are not a "
-        "rate for the whole feed."
+        "trial' tests it. Samples drawn before 2026-12-11 over-draw rare tiers, so "
+        "'random sample only' is not a rate for the whole feed while they are in it. "
+        "SELECTED is selection's status now, so a session whose Round 3 replies wait counts "
+        "the fallback's answer."
     )
     return lines
 

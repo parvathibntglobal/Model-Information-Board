@@ -41,9 +41,9 @@ from collect.browser_feeds import (
     jev,
     junk,
     pictures,
-    relevance,
     review,
     robots,
+    selection,
     virality,
 )
 from collect.browser_feeds.config import Config, Platform
@@ -260,7 +260,9 @@ def run(
     command does, refused or not.
     """
     now = now or datetime.now().astimezone()
-    for sid in clear_old_text(root, cfg.clear_text_after_days, now):
+    for sid in clear_old_text(
+        root, cfg.clear_text_after_days, now, exchange_dir=cfg.selection.exchange_dir
+    ):
         print(f"retention: cleared the words of {sid}")
     if plat.capture_only:
         print(
@@ -275,9 +277,10 @@ def run(
         for r in reasons:
             print(f"  - {r}")
         return None
-    # Loaded before the browser opens, so a rules problem costs no session.
-    rules_cfg = relevance.load_rules(cfg.priority_types, cfg.model_names_file)
-    makers = relevance.makers_for(cfg, plat)
+    # Loaded before the browser opens, so a missing lane-inputs or model-names
+    # file costs no session (selection.load_inputs refuses loudly).
+    inputs = selection.load_inputs(cfg)
+    keywords = selection.round1_terms(inputs)
     if plat.pictures.enabled:
         pictures.check_reader(cfg)  # likewise: no session whose pictures cannot be read
     jev.check(cfg)  # and none whose posts Jev could not be asked about (no key)
@@ -304,7 +307,7 @@ def run(
             "pause_seconds": [plat.pause_seconds.min, plat.pause_seconds.max],
             "expand": {
                 "enabled": plat.expand.enabled,
-                "tiers": list(plat.expand.tiers),
+                "when": "round 1 SELECTED",
                 "max_per_session": plat.expand.max_per_session,
             },
         },
@@ -360,7 +363,7 @@ def run(
                         feed,
                         feed.posts[-added:],
                         expand_log,
-                        (rules_cfg, cfg.priority_types, makers),
+                        (keywords, cfg.selection),
                     )
                 if feed.full or i == plat.max_scrolls:
                     break
@@ -387,12 +390,14 @@ def run(
     record["ended_at"] = ended.isoformat()
     record["posts"] = feed.posts
     record["expand"] = expand_log.as_dict()
-    record["relevance"] = relevance.label_all(
-        feed.posts, rules_cfg, cfg.priority_types, makers, now
-    )
-    # Shadow, like Jev: on the posts, off the review page (virality.py).
+    # Shadow, like Jev: on the posts, off the review page (virality.py). Selection
+    # reads its velocity tier as the team's engagement tag, so it runs first.
     record["virality"] = virality.label_all(feed.posts, cfg.virality, plat.key, now)
     record["junk"] = junk.flag_all(feed.posts, cfg.junk)  # shadow too (junk.py)
+    # SELECTED / SKIPPED, the YouTube lane's selection (selection.py): Round 3
+    # requests are written for Claude Code to answer; until then the team's
+    # code-only composite decides. Lane rule 3 may change an earlier session.
+    duplicates_changed = selection.select_records(cfg, root, [record], inputs) if feed.posts else []
     if plat.pictures.enabled and feed.posts:
         # After the browser is closed: plain requests to the picture host only.
         if outcome != "ok":
@@ -404,8 +409,7 @@ def run(
                     plat,
                     record,
                     user_agent=board_user_agent(),
-                    rules_cfg=rules_cfg,
-                    makers=makers,
+                    keywords=keywords,
                 )
             except Exception as exc:  # noqa: BLE001 - recorded; the session's posts stay
                 record["pictures"] = {"error": f"{type(exc).__name__}: {exc}"[:300]}
@@ -425,13 +429,14 @@ def run(
     objected = outcome != "ok" and _stop(cfg, st, record, hit, outcome, ended)
     save_state(plat.key, root, st)
     path = write_session_record(root, record)
-    rel = record["relevance"]
+    for other in duplicates_changed:  # an earlier session whose post lost a duplicate group
+        write_session_record(root, other)
     print(
         f"{plat.key} ({record['feed']} feed): {outcome}, {len(record['posts'])} posts, "
         f"{len(record['snapshots'])} "
         f"snapshots -> {path}"
     )
-    print(f"  Tier 1: {rel['tier1_of_organic']} organic posts; tiers {rel['tiers']}")
+    print(*selection.report_lines(record.get("selection")), sep="\n")
     ex = record["expand"]
     print(
         f"  Show more: {ex['expanded']} expanded of {ex['clicked']} clicked; "
@@ -507,7 +512,9 @@ def capture(
     session after retention.clear_text_after_days.
     """
     now = now or datetime.now().astimezone()
-    for sid in clear_old_text(root, cfg.clear_text_after_days, now):
+    for sid in clear_old_text(
+        root, cfg.clear_text_after_days, now, exchange_dir=cfg.selection.exchange_dir
+    ):
         print(f"retention: cleared the words of {sid}")
     st = load_state(plat.key, root)
     reasons = guard.refusals(cfg, plat, st, now)
@@ -676,15 +683,15 @@ class _ExpandLog:
 
 
 def _expand_new(page, plat: Platform, feed: Feed, new_posts, log: _ExpandLog, rules) -> None:
-    """Click "Show more" on the new cut posts whose PREVIEW is one of
-    `expand.tiers`, up to `expand.max_per_session` clicks in the session.
+    """Click "Show more" on the new cut posts whose PREVIEW Round 1 SELECTs,
+    up to `expand.max_per_session` clicks in the session.
 
-    A post is labelled from its preview only to decide whether to click; its
-    tier on the record comes from the whole text, labelled after the session.
+    Round 1 reads the preview only to decide whether to click; the post's
+    selection on the record reads the whole text, after the session.
     A click that leaves the feed (the page address changes) is gone back from
     once, and no further click is made this session.
     """
-    rules_cfg, priority, makers = rules
+    keywords, sel = rules
     for post in new_posts:
         if not post.get("truncated"):
             continue
@@ -694,9 +701,9 @@ def _expand_new(page, plat: Platform, feed: Feed, new_posts, log: _ExpandLog, ru
         if log.clicked >= plat.expand.max_per_session:
             log.skipped["over the cap"] += 1
             continue
-        tier = relevance.label_post(post, rules_cfg, priority, makers)["tier"]
-        if tier not in plat.expand.tiers:
-            log.skipped[f"tier {tier}"] += 1
+        preview = selection.as_video(post, plat.key, sel, set(), set())
+        if selection.round1(preview, keywords, sel)[1] != "SELECTED":
+            log.skipped["round 1 SKIPPED"] += 1
             continue
         pid = post["post_id"]
         art = page.locator(f'{SELECTORS[plat.key]}:has(a[href$="/status/{pid}"])').first

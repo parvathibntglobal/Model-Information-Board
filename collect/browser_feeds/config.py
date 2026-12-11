@@ -165,20 +165,42 @@ class Trust:
 
 
 @dataclass(frozen=True)
-class Importance:
-    """The team's multi-signal composite, from our signals (`importance:`, importance.py)."""
+class Selection:
+    """The YouTube lane's selection, adopted whole (`selection:`, selection.py)."""
 
-    weights: dict  # signal -> weight
-    select_at: float
-    override_at: float
-    override_signals: tuple[str, ...]
-    record_min: int
-    virality_points: dict  # velocity tier -> 0-10
+    chunk_size: int
+    round1_select_at: float
+    round3_overturn_min_ai: float
+    round3_overturn_min_interest: float  # ours: the industry note's way past PORT FIX #7
+    age_full_days: float
+    age_min_factor: float
+    retention_days: float
+    news_min_importance: float
+    duplicate_similarity: float
+    answered_by: str
+    exchange_dir: str
+    lane_inputs_file: str
+    lane_database_env: str
+    engagement: dict  # platform -> {views|likes|comments: [count names]}
+    engagement_tags: dict  # velocity tier -> the team's engagement tag
+    trusted_accounts: dict  # platform -> frozenset of accounts (review.account_of's form)
+    news_accounts: dict
+    model_names_drop_leading: tuple  # words a model name is also matched without
+    model_names_file: str  # "" = no names, on purpose; a missing file refuses
 
 
-#: importance.SIGNALS, here so the config can check the names without importing it.
-IMPORTANCE_SIGNALS = ("jev_useful", "account", "category", "substance", "virality")
-#: virality.TIERS, likewise.
+#: The team's engagement tags (src/scoring/virality.py), which selection may map to.
+TEAM_ENGAGEMENT_TAGS = (
+    "viral_trending",
+    "trending",
+    "rising",
+    "moderate",
+    "low_engagement",
+    "declining",
+)
+
+
+#: virality.TIERS (velocity), here so the config can check the names without importing it.
 VIRALITY_TIERS = ("breakout", "viral", "top_performer", "trending", "normal")
 
 
@@ -197,10 +219,10 @@ ENGAGEMENT_COUNTS = {
 
 @dataclass(frozen=True)
 class Expand:
-    """Clicking "Show more" on a cut post (platforms.<p>.expand)."""
+    """Clicking "Show more" on a cut post whose preview Round 1 SELECTs
+    (platforms.<p>.expand)."""
 
     enabled: bool
-    tiers: tuple[str, ...]
     max_per_session: int
     pause_seconds: Span
 
@@ -227,46 +249,29 @@ class Config:
     sign_in_url_contains: tuple[str, ...]
     #: Session ids whose objection the team agreed to lift, in a reviewed change.
     objections_cleared: tuple[str, ...]
-    priority_types: tuple[str, ...]
-    maker_handle_min_chars: int
-    maker_handle_max_words: int
-    maker_general_words: tuple[str, ...]
-    model_names_file: str
     clear_text_after_days: int
     review: Review
     jev: Jev
     virality: Virality
     junk: Junk
     trust: Trust
-    importance: Importance
+    selection: Selection
     platforms: dict[str, Platform]
-
-
-# The tiers a review list may name; "ad" and unread posts are never listed.
-REVIEW_TIERS = ("1", "2", "3", "0")
-
-
-#: The tiers a verdict sample may draw from: every label a person can judge.
-#: Ads and unlabelled posts are not the feed's choice of content, so never drawn.
-SAMPLE_TIERS = ("1", "2", "3", "0", "maker", "filtered")
 
 
 @dataclass(frozen=True)
 class Sample:
-    """A random draw of a session's posts for a person to judge (sample.py)."""
+    """An equal-chance draw of a session's organic posts for a person to judge (sample.py)."""
 
     size: int
-    min_per_tier: int
-    tiers: tuple[str, ...]
 
 
 @dataclass(frozen=True)
 class Review:
-    bookmark_tiers: tuple[str, ...]
-    not_interested_tiers: tuple[str, ...]
-    follow_min_tier1_posts: int
+    bookmark_max: int  # SELECTED posts, highest importance first
+    follow_min_selected_posts: int
     unfollow_min_posts: int
-    unfollow_max_relevant_posts: int
+    unfollow_max_selected_posts: int
     sample: Sample
 
 
@@ -348,25 +353,11 @@ def parse(raw: Any) -> Config:
         problems.append("stops.objections_cleared: must be a list of session ids")
     if lock_wait is not None and lock_wait < 0:
         problems.append(f"lock_wait_seconds: must be 0 or more, got {lock_wait}")
-    rel = need(raw, "relevance", dict, "")
-    priority = need(rel, "priority_types", list, "relevance.") if rel is not None else None
-    if priority is not None and (
-        not priority or not all(isinstance(t, str) and t.strip() for t in priority)
-    ):
-        problems.append("relevance.priority_types: must be a non-empty list of content types")
-    mk = need(rel, "maker", dict, "relevance.") if rel is not None else None
-    maker_bounds = {}
-    for key in ("handle_min_chars", "handle_max_words"):
-        v = need(mk, key, int, "relevance.maker.") if mk is not None else None
-        if v is not None and v < 1:
-            problems.append(f"relevance.maker.{key}: must be at least 1, got {v}")
-        maker_bounds[key] = v
-    names_file = need(rel, "model_names_file", str, "relevance.") if rel is not None else None
-    general = need(mk, "general_words", list, "relevance.maker.") if mk is not None else None
-    if general is not None and (
-        not general or not all(isinstance(w, str) and w.strip() for w in general)
-    ):
-        problems.append("relevance.maker.general_words: must be a non-empty list of words")
+    if "relevance" in raw or "importance" in raw:
+        problems.append(
+            "relevance: and importance: were removed with the tiers (2026-12-11); "
+            "selection: replaces both"
+        )
     ret = need(raw, "retention", dict, "")
     clear_after = need(ret, "clear_text_after_days", int, "retention.") if ret is not None else None
     if clear_after is not None and clear_after < 1:
@@ -380,7 +371,7 @@ def parse(raw: Any) -> Config:
     virality = _virality(need(raw, "virality", dict, ""), problems, need)
     junk = _junk(need(raw, "junk", dict, ""), problems, need)
     trust = _trust(need(raw, "trust", dict, ""), problems, need)
-    importance = _importance(need(raw, "importance", dict, ""), problems, need)
+    selection = _selection(need(raw, "selection", dict, ""), problems, need)
     for key in need(raw, "platforms", dict, "") or {}:
         if virality is not None and key in ENGAGEMENT_COUNTS and key not in virality.weights:
             problems.append(
@@ -451,16 +442,10 @@ def parse(raw: Any) -> Config:
         expand = None
         if ex is not None:
             ex_on = need(ex, "enabled", bool, f"{w}expand.")
-            ex_tiers = need(ex, "tiers", list, f"{w}expand.")
             ex_max = need(ex, "max_per_session", int, f"{w}expand.")
             ex_pause = span(ex, "pause_seconds", f"{w}expand.", positive=True)
-            if ex_tiers is not None and (
-                not ex_tiers or not all(t in REVIEW_TIERS for t in ex_tiers)
-            ):
-                problems.append(
-                    f"{w}expand.tiers: must be a non-empty list of quoted tiers from "
-                    f"{list(REVIEW_TIERS)}, got {ex_tiers!r}"
-                )
+            if "tiers" in ex:
+                problems.append(f"{w}expand.tiers: removed; Round 1 decides what is expanded")
             if ex_max is not None and ex_max < 0:
                 problems.append(f"{w}expand.max_per_session: must be 0 or more, got {ex_max}")
             if ex_on and key not in EXPANDABLE_PLATFORMS:
@@ -468,8 +453,8 @@ def parse(raw: Any) -> Config:
                     f"{w}expand.enabled: 'Show more' is not read for {key!r} yet "
                     f"(have {sorted(EXPANDABLE_PLATFORMS)})"
                 )
-            if None not in (ex_on, ex_tiers, ex_max, ex_pause):
-                expand = Expand(ex_on, tuple(ex_tiers), ex_max, ex_pause)
+            if None not in (ex_on, ex_max, ex_pause):
+                expand = Expand(ex_on, ex_max, ex_pause)
         pictures = _pictures(key, need(p, "pictures", dict, w), problems, need, w)
         feeds = _feeds(key, p.get("feeds"), strs["feed_url"], problems, w)
         if p_enabled and key not in PARSED_PLATFORMS and not capture_only:
@@ -517,20 +502,107 @@ def parse(raw: Any) -> Config:
         halt_window_days=halt_window,
         sign_in_url_contains=tuple(x.strip().lower() for x in sign_in),
         objections_cleared=tuple(x.strip() for x in cleared),
-        priority_types=tuple(t.strip() for t in priority),
-        maker_handle_min_chars=maker_bounds["handle_min_chars"],
-        maker_handle_max_words=maker_bounds["handle_max_words"],
-        maker_general_words=tuple(w.strip().lower() for w in general),
-        model_names_file=names_file.strip(),
         clear_text_after_days=clear_after,
         review=review,
         jev=jev,
         virality=virality,
         junk=junk,
         trust=trust,
-        importance=importance,
+        selection=selection,
         platforms=platforms,
     )
+
+
+def _selection(s: dict | None, problems: list[str], need) -> Selection | None:
+    if s is None:
+        return None
+    w = "selection."
+    n = {k: need(s, k, int, w) for k in ("chunk_size",)}
+    f = {
+        k: need(s, k, (int, float), w)
+        for k in (
+            "round1_select_at",
+            "round3_overturn_min_ai",
+            "round3_overturn_min_interest",
+            "age_full_days",
+            "age_min_factor",
+            "retention_days",
+            "news_min_importance",
+            "duplicate_similarity",
+        )
+    }
+    drop = need(s, "model_names_drop_leading", list, w)
+    if drop is not None and not all(isinstance(x, str) and x.strip() for x in drop):
+        problems.append(f"{w}model_names_drop_leading: must list words")
+        drop = None
+    txt = {
+        k: need(s, k, str, w)
+        for k in ("answered_by", "exchange_dir", "lane_inputs_file", "lane_database_env")
+    }
+    # "" is a value here (no names, on purpose), so it is read apart from txt.
+    names_file = need(s, "model_names_file", str, w)
+    eng = need(s, "engagement", dict, w)
+    tags = need(s, "engagement_tags", dict, w)
+    lists = {k: need(s, k, dict, w) for k in ("trusted_accounts", "news_accounts")}
+    if n["chunk_size"] is not None and n["chunk_size"] < 1:
+        problems.append(f"{w}chunk_size: must be at least 1")
+    for k in ("round1_select_at", "age_min_factor", "duplicate_similarity"):
+        if f[k] is not None and not 0 < f[k] <= 1:
+            problems.append(f"{w}{k}: must be above 0 and at most 1, got {f[k]!r}")
+    if None not in (f["age_full_days"], f["retention_days"]) and not (
+        0 <= f["age_full_days"] < f["retention_days"]
+    ):
+        problems.append(f"{w}age_full_days must be below retention_days")
+    if tags is not None and (
+        set(tags) != set(VIRALITY_TIERS) or not set(tags.values()) <= set(TEAM_ENGAGEMENT_TAGS)
+    ):
+        problems.append(
+            f"{w}engagement_tags: must map each of {list(VIRALITY_TIERS)} "
+            f"to one of {list(TEAM_ENGAGEMENT_TAGS)}"
+        )
+    if eng is not None:
+        for p, m in eng.items():
+            if (
+                not isinstance(m, dict)
+                or set(m) != {"views", "likes", "comments"}
+                or not all(
+                    isinstance(v, list) and all(isinstance(x, str) for x in v) for v in m.values()
+                )
+            ):
+                problems.append(
+                    f"{w}engagement.{p}: must list count names for views, likes and comments"
+                )
+            elif not {x for v in m.values() for x in v} <= set(ENGAGEMENT_COUNTS.get(p, ())):
+                problems.append(f"{w}engagement.{p}: names a count the {p} parser does not give")
+    for k, v in lists.items():
+        if v is not None and not all(isinstance(x, list) for x in v.values()):
+            problems.append(f"{w}{k}: each platform must list accounts")
+    if None in (
+        *n.values(),
+        *f.values(),
+        *txt.values(),
+        eng,
+        tags,
+        *lists.values(),
+        drop,
+        names_file,
+    ):
+        return None
+    return Selection(
+        chunk_size=n["chunk_size"],
+        **{k: float(v) for k, v in f.items()},
+        **{k: v.strip() for k, v in txt.items()},
+        engagement=eng,
+        engagement_tags=dict(tags),
+        trusted_accounts=_folded(lists["trusted_accounts"]),
+        news_accounts=_folded(lists["news_accounts"]),
+        model_names_drop_leading=tuple(x.strip().lower() for x in drop),
+        model_names_file=names_file.strip(),
+    )
+
+
+def _folded(by_platform: dict) -> dict:
+    return {p: frozenset(str(a).lower() for a in v) for p, v in by_platform.items()}
 
 
 def _feeds(key: str, raw: Any, feed_url: str | None, problems: list[str], w: str) -> dict:
@@ -573,47 +645,6 @@ def _feeds(key: str, raw: Any, feed_url: str | None, problems: list[str], w: str
 
 def _number(v: Any) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
-
-
-def _importance(m: dict | None, problems: list[str], need) -> Importance | None:
-    if m is None:
-        return None
-    w = "importance."
-    weights = need(m, "weights", dict, w)
-    select_at = need(m, "select_at", (int, float), w)
-    override_at = need(m, "override_at", (int, float), w)
-    overrides = need(m, "override_signals", list, w)
-    record_min = need(m, "record_min", int, w)
-    points = need(m, "virality_points", dict, w)
-    if weights is not None:
-        if set(weights) != set(IMPORTANCE_SIGNALS):
-            problems.append(f"{w}weights: must weigh exactly {list(IMPORTANCE_SIGNALS)}")
-        if not all(_number(x) and x > 0 for x in weights.values()):
-            problems.append(f"{w}weights: every weight must be a number above 0")
-        elif abs(sum(weights.values()) - 1) > 1e-9:
-            problems.append(f"{w}weights: must sum to 1, got {sum(weights.values()):g}")
-    for k, v in (("select_at", select_at), ("override_at", override_at)):
-        if v is not None and not 0 < v <= 10:
-            problems.append(f"{w}{k}: must be above 0 and at most 10, got {v!r}")
-    if overrides is not None and not set(overrides) <= set(IMPORTANCE_SIGNALS):
-        problems.append(f"{w}override_signals: each must be one of {list(IMPORTANCE_SIGNALS)}")
-    if record_min is not None and record_min < 1:
-        problems.append(f"{w}record_min: must be at least 1, got {record_min}")
-    if points is not None and (
-        set(points) != set(VIRALITY_TIERS)
-        or not all(_number(x) and 0 <= x <= 10 for x in points.values())
-    ):
-        problems.append(f"{w}virality_points: must give each of {list(VIRALITY_TIERS)} 0-10")
-    if None in (weights, select_at, override_at, overrides, record_min, points):
-        return None
-    return Importance(
-        weights={k: float(x) for k, x in weights.items()},
-        select_at=float(select_at),
-        override_at=float(override_at),
-        override_signals=tuple(overrides),
-        record_min=record_min,
-        virality_points={k: float(x) for k, x in points.items()},
-    )
 
 
 def _trust(t: dict | None, problems: list[str], need) -> Trust | None:
@@ -796,40 +827,29 @@ def _review(rv: dict | None, problems: list[str], need) -> Review | None:
     if rv is None:
         return None
     w = "review."
-    tiers = {}
-    for key in ("bookmark_tiers", "not_interested_tiers"):
-        v = need(rv, key, list, w)
-        if v is not None and (not v or not all(t in REVIEW_TIERS for t in v)):
-            problems.append(
-                f"{w}{key}: must be a non-empty list of quoted tiers from {list(REVIEW_TIERS)}, "
-                f"got {v!r}"
-            )
-        tiers[key] = v
-    if tiers["bookmark_tiers"] and tiers["not_interested_tiers"]:
-        both = set(tiers["bookmark_tiers"]) & set(tiers["not_interested_tiers"])
-        if both:
-            problems.append(
-                f"review: tiers {sorted(both)} are in both bookmark_tiers and not_interested_tiers"
-            )
     ints = {}
     for key, floor in (
-        ("follow_min_tier1_posts", 1),
+        ("bookmark_max", 0),
+        ("follow_min_selected_posts", 1),
         ("unfollow_min_posts", 1),
-        ("unfollow_max_relevant_posts", 0),
+        ("unfollow_max_selected_posts", 0),
     ):
         v = need(rv, key, int, w)
         if v is not None and v < floor:
             problems.append(f"{w}{key}: must be at least {floor}, got {v}")
         ints[key] = v
+    for gone in (
+        "bookmark_tiers",
+        "not_interested_tiers",
+        "follow_min_tier1_posts",
+        "unfollow_max_relevant_posts",
+    ):
+        if gone in rv:
+            problems.append(f"{w}{gone}: removed with the tiers (SELECTED / SKIPPED since 12-11)")
     sample = _sample(need(rv, "sample", dict, w), problems, need)
-    if None in tiers.values() or None in ints.values() or sample is None:
+    if None in ints.values() or sample is None:
         return None
-    return Review(
-        bookmark_tiers=tuple(tiers["bookmark_tiers"]),
-        not_interested_tiers=tuple(tiers["not_interested_tiers"]),
-        sample=sample,
-        **ints,
-    )
+    return Review(sample=sample, **ints)
 
 
 def _pictures(key: str, pc: dict | None, problems: list[str], need, w: str) -> Pictures | None:
@@ -862,25 +882,11 @@ def _sample(s: dict | None, problems: list[str], need) -> Sample | None:
         return None
     w = "review.sample."
     size = need(s, "size", int, w)
-    floor = need(s, "min_per_tier", int, w)
-    tiers = need(s, "tiers", list, w)
     if size is not None and size < 1:
         problems.append(f"{w}size: must be at least 1, got {size}")
-    if floor is not None and floor < 0:
-        problems.append(f"{w}min_per_tier: must be at least 0, got {floor}")
-    if tiers is not None and (
-        not tiers or len(set(tiers)) != len(tiers) or not all(t in SAMPLE_TIERS for t in tiers)
-    ):
-        problems.append(
-            f"{w}tiers: must be a non-empty list of distinct quoted tiers from "
-            f"{list(SAMPLE_TIERS)}, got {tiers!r}"
-        )
-        tiers = None
-    if None in (size, floor, tiers):
+    for gone in ("min_per_tier", "tiers"):
+        if gone in s:
+            problems.append(f"{w}{gone}: removed with the tiers; the draw is equal-chance")
+    if size is None or size < 1:
         return None
-    if floor * len(tiers) > size:
-        problems.append(
-            f"{w}min_per_tier x tiers ({floor} x {len(tiers)}) is more than size {size}"
-        )
-        return None
-    return Sample(size=size, min_per_tier=floor, tiers=tuple(tiers))
+    return Sample(size=size)

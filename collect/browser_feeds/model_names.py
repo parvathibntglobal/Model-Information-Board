@@ -7,7 +7,7 @@ contract's terms only, so a post naming a model and no listed term was tier 0:
 those that named a model named one the list lacked.
 
 The feed touches no database while it runs. `refresh` reads the names ONCE,
-read-only, and writes them to `relevance.model_names_file`; every session reads
+read-only, and writes them to `selection.model_names_file`; every session reads
 that file. The file says when it was read and how many names it holds, and the
 session record carries the count, so a stale or empty list is visible rather
 than silent (rule 6). New models appear daily: refresh before a run of sessions.
@@ -80,7 +80,7 @@ def read(path_text: str) -> tuple[tuple[str, ...], str | None]:
     p = Path(path_text)
     if not p.is_file():
         raise ModelNamesError(
-            f"relevance.model_names_file {path_text!r} does not exist; "
+            f"selection.model_names_file {path_text!r} does not exist; "
             "run `browser_feeds.py model-names` first"
         )
     lines = p.read_text(encoding="utf-8").splitlines()

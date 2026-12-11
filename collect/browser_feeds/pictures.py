@@ -16,10 +16,12 @@ most `platforms.<p>.pictures.max_per_session`; the rest are `over_cap`):
    Industry AI lane's reader, so both lanes read pictures one way).
 
 The words go on the post as `picture`, beside its status, and are cleared with
-the post's words by retention. They change NO tier: what the tier WOULD be
-with the picture's words (each word under `min_confidence` left out) is
-recorded as `picture.would_be`, so a person can check those posts against
-their pictures before picture words may count (rule 8).
+the post's words by retention. They change NO selection: what Round 1 (the
+lane's keyword pre-score, selection.round1) WOULD say with the picture's words
+(each word under `min_confidence` left out) is recorded as `picture.would_be`,
+so a person can check those posts against their pictures before picture words
+may count (rule 8). Until 2026-12-11 this recorded the Industry AI tier the
+words would give; the tiers are gone.
 
 A picture is read once. A later run reads only posts with no `picture` yet,
 or whose read may pass (`failed`, `over_cap`).
@@ -27,7 +29,6 @@ or whose read may pass (`failed`, `over_cap`).
 
 from __future__ import annotations
 
-import copy
 import shutil
 from collections import Counter
 from datetime import datetime
@@ -35,7 +36,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from collect.browser_feeds import relevance
+from collect.browser_feeds import selection
 from collect.browser_feeds.config import Config, Platform
 from collect.browser_feeds.state import StateError
 from collect.industry_ai.ocr import PictureRead, read_one
@@ -55,8 +56,8 @@ def candidates(posts: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [
         p
         for p in posts
-        if p.get("promoted") is not True
-        and (p.get("relevance") or {}).get("tier") not in (None, "ad")
+        if selection.organic(p)
+        and p.get("text") is not None
         and first_link(p) is not None
         and (p.get("picture") is None or p["picture"]["status"] in RETRY)
     ]
@@ -77,55 +78,42 @@ def kept_words(picture: dict[str, Any], min_confidence: int) -> list[str]:
 
 
 def would_be(
-    post: dict[str, Any], rules_cfg, priority: tuple[str, ...], makers, min_confidence: int
+    post: dict[str, Any], platform: str, keywords: set[str], sel, min_confidence: int
 ) -> dict[str, Any] | None:
-    """The post's label if its words were caption + the picture's kept words.
-    None when the picture gave no kept word. Never written to `relevance`.
-
-    THE NAME MATCH READS THE CAPTION ONLY. A person's own name printed in
-    their picture (a thumbnail title, a watermark) is not the account naming
-    its own product: on 2026-12-09 it would have turned a person's video
-    thumbnail into a "maker" post. So a maker found by name in the picture's
-    words alone is not applied; `name_in_picture` records that it was there.
-    The kept maker list and the "names other models" exemption still apply."""
+    """Round 1 on caption + the picture's kept words, beside Round 1 on the
+    caption alone. None when the picture gave no kept word. Never written to
+    the post's `selection`."""
     pic = post.get("picture") or {}
     if pic.get("status") != "ok":
         return None
     words = kept_words(pic, min_confidence)
     if not words:
         return None
-    probe = copy.deepcopy(post)
-    probe["text"] = f"{post.get('text') or ''}\n{' '.join(words)}".strip()
-    label = relevance.label_post(probe, rules_cfg, priority, makers)
-    name_in_picture = None
-    caption_maker = post["relevance"].get("maker")
-    if label.get("tier") == "maker" and label["maker"].get("by") == "name" and not caption_maker:
-        name_in_picture = label["maker"].get("match")
-        label = {**label, "tier": label["ai_tier"]}
+    caption = selection.as_video(post, platform, sel, set(), set())
+    probe = dict(post, text=f"{post.get('text') or ''}\n{' '.join(words)}".strip())
+    with_picture = selection.as_video(probe, platform, sel, set(), set())
+    before = selection.round1(caption, keywords, sel)[1]
+    after = selection.round1(with_picture, keywords, sel)[1]
     return {
-        "tier": label.get("tier"),
-        "content_type": label.get("content_type"),
-        "domains": label.get("domains", []),
-        "changed": label.get("tier") != post["relevance"].get("tier"),
+        "round1": after,
+        "round1_caption_only": before,
+        "changed": after != before,
         "kept_words": len(words),
-        "name_in_picture": name_in_picture,
-        # The maker exemption: the picture names other models or products.
-        "names_others": (label.get("maker_check") or {}).get("names_others"),
     }
 
 
-def relabel(rec: dict[str, Any], rules_cfg, priority, makers, min_confidence: int) -> None:
+def relabel(rec: dict[str, Any], keywords: set[str], sel, min_confidence: int) -> None:
     """Recompute every post's `picture.would_be` and the session's summary; run
-    after any relabel, since a tier the picture would change may have moved."""
+    after the keywords change, since what the picture would change may have moved."""
     for p in rec["posts"]:
         if p.get("picture") is not None:
-            p["picture"]["would_be"] = would_be(p, rules_cfg, priority, makers, min_confidence)
+            p["picture"]["would_be"] = would_be(p, rec["platform"], keywords, sel, min_confidence)
     rec["pictures"] = summary(rec, min_confidence)
 
 
 def summary(rec: dict[str, Any], min_confidence: int) -> dict[str, Any]:
     """Counts with their denominators (rule 7)."""
-    organic = [p for p in rec["posts"] if p.get("promoted") is not True and p.get("relevance")]
+    organic = [p for p in rec["posts"] if selection.organic(p) and p.get("text") is not None]
     with_link = [p for p in organic if first_link(p)]
     read = [p for p in with_link if p.get("picture")]
     ok = [p for p in read if p["picture"]["status"] == "ok"]
@@ -138,10 +126,12 @@ def summary(rec: dict[str, Any], min_confidence: int) -> dict[str, Any]:
         "status": dict(Counter(p["picture"]["status"] for p in read)),
         "by_size": dict(Counter(p["picture"]["size"] or "unknown" for p in read)),
         "ok_with_kept_words": sum(1 for p in ok if (p["picture"].get("would_be") or {})),
-        "would_change_tier": len(changed),
+        "would_change_round1": len(changed),
         "would_change": dict(
             Counter(
-                f"{p['relevance']['tier']} -> {p['picture']['would_be']['tier']}" for p in changed
+                f"{p['picture']['would_be']['round1_caption_only']} -> "
+                f"{p['picture']['would_be']['round1']}"
+                for p in changed
             )
         ),
     }
@@ -165,8 +155,7 @@ def read_session(
     *,
     client,
     gate,
-    rules_cfg,
-    makers,
+    keywords: set[str],
     reader=read_one,
 ) -> dict[str, Any]:
     """Read the session's pictures in place and return its summary.
@@ -193,7 +182,7 @@ def read_session(
             tesseract=cfg.tesseract_path,
         )
         p["picture"] = _as_dict(r, link)
-    relabel(rec, rules_cfg, cfg.priority_types, makers, pc.min_confidence)
+    relabel(rec, keywords, cfg.selection, pc.min_confidence)
     return rec["pictures"]
 
 
@@ -204,7 +193,7 @@ def check_reader(cfg: Config) -> None:
 
 
 def read_with_board_client(
-    cfg: Config, plat: Platform, rec: dict[str, Any], *, user_agent: str, rules_cfg, makers
+    cfg: Config, plat: Platform, rec: dict[str, Any], *, user_agent: str, keywords: set[str]
 ) -> dict[str, Any]:
     """read_session with the board's identifying client and robots gate."""
     from collect.adapters.blog.robots import RobotsGate
@@ -212,9 +201,7 @@ def read_with_board_client(
 
     with build_client(user_agent=user_agent) as client:
         gate = RobotsGate(client, user_agent=user_agent)
-        return read_session(
-            cfg, plat, rec, client=client, gate=gate, rules_cfg=rules_cfg, makers=makers
-        )
+        return read_session(cfg, plat, rec, client=client, gate=gate, keywords=keywords)
 
 
 def report_lines(s: dict[str, Any]) -> list[str]:
@@ -225,5 +212,5 @@ def report_lines(s: dict[str, Any]) -> list[str]:
         f"pictures: {s['with_picture_link']} of {s['organic_posts']} organic posts had a picture "
         f"link; read: {st}; sizes: {sizes}",
         f"  with words at confidence {s['min_confidence']}+: {s['ok_with_kept_words']}; "
-        f"would change tier (SHADOW, not applied): {s['would_change_tier']} ({change})",
+        f"would change Round 1 (SHADOW, not applied): {s['would_change_round1']} ({change})",
     ]
