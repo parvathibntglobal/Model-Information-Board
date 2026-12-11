@@ -1,0 +1,53 @@
+playwright
+python-dotenv
+apscheduler
+PyYAML
+psycopg[binary]>=3.1
+psycopg_pool>=3.1
+fastapi
+python-multipart
+email-validator
+uvicorn
+passlib[bcrypt]
+
+boto3
+requests
+
+# Added for youtube_transcriber pipeline
+httpx>=0.22.0
+aiofiles>=23.2.1
+# pyannote.audio – v4 required for torch 2.9+ compatibility
+pyannote.audio>=4.0.0
+torch>=2.9.0
+torchaudio>=2.9.0
+torchcodec>=0.9.0
+numpy>=2.0
+pydub>=0.25.0
+elevenlabs
+hume
+yt-dlp>=2024.10.22
+youtube-transcript-api>=0.6.2
+
+cryptography>=42.0.0
+
+
+# NER and ML dependencies (for HF pipeline fallback used by [NERProcessor](src/ner_processor.py:16))
+--extra-index-url https://download.pytorch.org/whl/cpu
+transformers>=4.44.0
+
+huggingface_hub>=0.20,<1.0
+
+# X project dependencies (embedding, deduplication, article extraction)
+readability-lxml==0.8.1
+scikit-learn>=1.7.0
+faiss-cpu>=1.13.1
+beautifulsoup4>=4.14.0
+
+# News AI Publisher dependencies
+html2text>=2024.2.26
+structlog>=24.4.0
+openai>=1.40.0
+lxml>=5.3.0
+
+# Transactional email (password reset, notifications)
+sendgrid>=6.11.0

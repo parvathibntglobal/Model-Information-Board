@@ -1,0 +1,156 @@
+timezone: Asia/Kolkata
+
+jobs:
+  # subscriptions_frequent: ${SUBSCRIPTIONS_FREQUENT_CRON:-"30-59/5 16 * * *"}
+  subscriptions_daily: ${SUBSCRIPTIONS_DAILY_CRON:-"0 */6 * * *"}
+  # Multi-signal scoring: cron sourced from MULTI_SIGNAL_SCORING_CRON env var.
+  # Disable per-instance with ENABLE_MULTI_SIGNAL_SCORING_CRON=false.
+  multi_signal_scoring: ${MULTI_SIGNAL_SCORING_CRON:-"30 22 * * *"}
+  home_recs_daily: "15 4 * * *"
+  # home_recs_daily: "*/5 * * * *"
+  ai_filtered: ${AI_FILTERED_CRON:-"30 */4 * * *"}
+  # ai_filtered: ${AI_FILTERED_CRON:-"*/2 * * * *"}
+  new_to_you: ${NEW_TO_YOU_CRON:-"0 8,20 * * *"}
+  # Run the transcription pipeline once daily at 4 PM Asia/Kolkata
+  transcription_daily: ${TRANSCRIPTION_DAILY_CRON:-"0 16 * * *"}
+  # Daily recheck of live-flagged videos: re-queries RapidAPI and re-promotes
+  # rows once the broadcast ends. Toggle with ENABLE_LIVE_STATUS_RECHECK_CRON.
+  live_status_recheck_daily: ${LIVE_STATUS_RECHECK_DAILY_CRON:-"0 4 * * *"}
+  # Generate articles for videos whose transcription is complete but article is missing
+  article_generation_daily: ${ARTICLE_GENERATION_DAILY_CRON:-"30 */4 * * *"}
+  # Run the newsboard pipeline every day at 7 AM local time (Asia/Kolkata by default)
+  newsboard_daily: ${NEWSBOARD_DAILY_CRON:-"0 7 * * *"}
+
+  # Upload yesterday's logs to S3 at 5 AM daily and remove local copies on success
+  logs_backup_daily: ${LOGS_BACKUP_DAILY_CRON:-"10 1 * * *"}
+
+  # Upload yesterday's SRT files from downloads/ to S3 at 5 PM daily and remove local copies on success
+  srt_backup_daily: ${SRT_BACKUP_DAILY_CRON:-"0 17 * * *"}
+
+  # keywords_daily: "20 6 * * *"  # disabled — replaced by RapidAPI-based keyword search
+  # D1/D2: weekly keyword promote/demote + NER candidate mining (runs Sundays at 3 AM)
+  keyword_performance_weekly: ${KEYWORD_PERFORMANCE_WEEKLY_CRON:-"0 3 * * 0"}
+  # T4-4/D3: daily LLM keyword generation from fresh topic + video titles (runs daily at 2 AM)
+  keyword_mining_daily: ${KEYWORD_MINING_DAILY_CRON:-"0 2 * * *"}
+  # T3-6/7: weekly channel trust auto-promote/demote + score refresh (opt-in: set ENABLE_CHANNEL_TRUST_REVIEW_CRON=true)
+  channel_trust_review_weekly: ${CHANNEL_TRUST_REVIEW_WEEKLY_CRON:-"0 4 * * 0"}
+  # T4-1: weekly keyword→channel discovery via RapidAPI (opt-in: set ENABLE_KEYWORD_CHANNEL_DISCOVERY=1)
+  keyword_channel_discovery_weekly: ${KEYWORD_CHANNEL_DISCOVERY_WEEKLY_CRON:-"0 5 * * 0"}
+  # T4-2: weekly related-channel graph traversal from trusted channels (opt-in: set ENABLE_RELATED_CHANNEL_DISCOVERY=1)
+  related_channel_discovery_weekly: ${RELATED_CHANNEL_DISCOVERY_WEEKLY_CRON:-"0 6 * * 0"}
+  # T5-10: hourly check of active AI PIS monitoring jobs for new matching videos (opt-in: set ENABLE_MONITORING_JOBS_CRON=1)
+  monitoring_jobs_hourly: ${MONITORING_JOBS_HOURLY_CRON:-"0 * * * *"}
+  home_recs_partial: ${HOME_RECS_PARTIAL_CRON:-"0 */6 * * *"}
+  # keywords_partial: ${KEYWORD_PARTIAL_CRON:-"30 */6 * * *"}
+  thumbnails_backfill: "0 4 * * *"
+  # AI PIS: generate dashboard query suggestions per profile (daily at 6 AM, opt-in: AI_PIS_SUGGESTIONS_ENABLED=true)
+  suggestion_refresh: ${SUGGESTION_REFRESH_CRON:-"0 */6 * * *"}
+  # User monitors: check active monitors for new matching content (opt-in: ENABLE_USER_MONITORS_CRON=true)
+  user_monitors_check: ${USER_MONITORS_CHECK_CRON:-"15 */2 * * *"}
+  # Notifications: fan-out new_article + bookmark_activity daily at 8:30 AM
+  notifications_fanout_daily: ${NOTIFICATIONS_FANOUT_DAILY_CRON:-"30 8 * * *"}
+  # Notifications: prune old read (>7d) and stale unread (>90d) daily at 3:30 AM
+  notifications_cleanup_daily: ${NOTIFICATIONS_CLEANUP_DAILY_CRON:-"30 3 * * *"}
+  # Auto-play: play selected home-rec videos to train YouTube algorithm (opt-in: AUTO_PLAY_ENABLED=true)
+  auto_play_daily: ${AUTO_PLAY_DAILY_CRON:-"0 10,21 * * *"}
+  # Chip rotation: hourly orchestrator that picks one chip per wake-up from chip_collection_config.
+  # Master toggle: CHIP_ROTATION_ENABLED=true (default false). Per-cron gate: ENABLE_CHIP_ROTATION_HOURLY_CRON.
+  # When CHIP_ROTATION_ENABLED=true, set ENABLE_AI_FILTERED_CRON=false and ENABLE_NEW_TO_YOU_CRON=false to retire the legacy crons.
+  chip_rotation_hourly: ${CHIP_ROTATION_HOURLY_CRON:-"0 * * * *"}
+  # SRT backfill: paced cron that pulls SRT for recent rows (all feed_types)
+  # whose srt_path is still NULL — closes the AI_FILTERED / KEYWORD /
+  # HISTORY_COLLECTION / chip-auto-select coverage gaps that the synchronous
+  # selector path doesn't reach. Tunable via SRT_BACKFILL_BATCH_SIZE,
+  # SRT_BACKFILL_LOOKBACK_DAYS, SRT_BACKFILL_RUN_PROCESSOR. Disable with
+  # ENABLE_SRT_BACKFILL_HOURLY_CRON=false or SRT_BACKFILL_ENABLED=false.
+  # Default: every 10 min. Smaller + more frequent batches keep instantaneous
+  # YouTube rate-limit pressure low. See src/jobs/srt_backfill_cron.py batch
+  # defaults (3 per tick). Override via SRT_BACKFILL_HOURLY_CRON env var.
+  # NOTE: outer "..." quotes are required because expansion of "*/10 * * * *"
+  # would otherwise be parsed as a YAML alias (anchor reference) by safe_load.
+  srt_backfill_hourly: "${SRT_BACKFILL_HOURLY_CRON:-*/10 * * * *}"
+  # Pool health watchdog: classifies recent pool_health_snapshots and fires
+  # ntfy + in-app alerts on exhaustion / idle-in-tx / pgbouncer waiters.
+  # OFF BY DEFAULT — must be opted-in. Set ALL THREE to enable:
+  #     POOL_HEALTH_MONITORING_ENABLED=true       (master switch — required)
+  #     DB_POOL_SNAPSHOT_PERSIST_ENABLED=true     (lets sampler write snapshots)
+  #     DB_POOL_PGBOUNCER_ADMIN_ENABLED=true      (only if pgbouncer admin creds set)
+  # Per-cron gate (defaults true via the generic cron mechanism, but the
+  # master flag short-circuits the watchdog body when off):
+  #     ENABLE_POOL_HEALTH_WATCHDOG_CRON=false    (force-skip just the cron)
+  pool_health_watchdog: ${POOL_HEALTH_WATCHDOG_CRON:-"*/5 * * * *"}
+
+subscriptions:
+  refresh_interval_hours: ${SUBSCRIPTIONS_REFRESH_INTERVAL_HOURS:-20}
+  max_videos_per_channel: ${SUBSCRIPTIONS_MAX_VIDEOS_PER_CHANNEL:-120}
+  max_scroll_steps: ${SUBSCRIPTIONS_MAX_SCROLL_STEPS:-2}
+  initial_wait_ms: ${SUBSCRIPTIONS_INITIAL_WAIT_MS:-5000}
+  scroll_wait_ms: ${SUBSCRIPTIONS_SCROLL_WAIT_MS:-2000}
+  max_workers: ${SUBSCRIPTIONS_MAX_WORKERS:-2}
+  discovery_scroll_steps: ${SUBSCRIPTIONS_DISCOVERY_SCROLL_STEPS:-20}
+  discovery_wait_ms: ${SUBSCRIPTIONS_DISCOVERY_WAIT_MS:-1500}
+  known_video_cache_limit: ${SUBSCRIPTIONS_KNOWN_VIDEO_CACHE_LIMIT:-500}
+  initial_full_scrape_limit: ${SUBSCRIPTIONS_INITIAL_FULL_LIMIT:-20}
+  feed_video_limit: ${SUBSCRIPTIONS_FEED_VIDEO_LIMIT:-3}
+
+home_recommendations:
+  max_cards: ${HOME_RECS_MAX_CARDS:-3}
+  scroll_steps: ${HOME_RECS_SCROLL_STEPS:-15}
+  scroll_delay_ms: ${HOME_RECS_SCROLL_DELAY_MS:-1500}
+  initial_wait_ms: ${HOME_RECS_INITIAL_WAIT_MS:-4000}
+  humanize_delay_min_ms: ${HOME_RECS_HUMANIZE_MIN_MS:-350}
+  humanize_delay_max_ms: ${HOME_RECS_HUMANIZE_MAX_MS:-1250}
+  log_path: ${HOME_RECS_LOG_PATH:-logs/home_recommendations.log}
+  snapshot_path: ${HOME_RECS_SNAPSHOT_PATH:-logs/home_recommendations_snapshot.json}
+  screenshot_enabled: ${HOME_RECS_SCREENSHOT_ENABLED:-true}
+  screenshot_dir: ${HOME_RECS_SCREENSHOT_DIR:-logs/screenshots}
+
+ai_video_agent:
+  selection_threshold: ${AI_VIDEO_SELECTION_THRESHOLD:-0.55}
+  min_ai_threshold: ${AI_VIDEO_MIN_AI_THRESHOLD:-0.4}
+
+keyword_monitoring:
+  max_results_per_keyword: ${KEYWORD_MAX_RESULTS:-60}
+  scroll_steps: ${KEYWORD_SCROLL_STEPS:-10}
+  scroll_delay_ms: ${KEYWORD_SCROLL_DELAY_MS:-1500}
+  initial_wait_ms: ${KEYWORD_INITIAL_WAIT_MS:-3500}
+  humanize_delay_min_ms: ${KEYWORD_HUMANIZE_MIN_MS:-300}
+  humanize_delay_max_ms: ${KEYWORD_HUMANIZE_MAX_MS:-1100}
+  log_path: ${KEYWORD_LOG_PATH:-logs/keyword_monitoring.log}
+  snapshot_dir: ${KEYWORD_SNAPSHOT_DIR:-logs/keyword_snapshots}
+  search_filter_param: ${KEYWORD_SEARCH_SP:-CAI%253D}
+
+auto_play:
+  max_videos_per_run: ${AUTO_PLAY_MAX_VIDEOS:-3}
+  min_watch_pct: 40
+  max_watch_pct: 85
+  inter_video_delay_min_sec: 120
+  inter_video_delay_max_sec: 300
+
+anti_detection:
+  min_delay_ms: ${ANTI_DETECTION_MIN_DELAY_MS:-250}
+  max_delay_ms: ${ANTI_DETECTION_MAX_DELAY_MS:-1200}
+  max_requests_per_minute: ${ANTI_DETECTION_MAX_RPM:-20}
+  cooldown_after_block_ms: ${ANTI_DETECTION_COOLDOWN_MS:-60000}
+
+# keywords: section removed (T3-14 / E1) — keyword management now uses the
+# relevance_keywords DB table. Manage keywords via POST /api/v1/admin/relevance-keywords.
+# The old /api/v1/keywords route returns HTTP 410 Gone.
+# Migrated entries: "AI agents" (weight 1.0), "Dubai mobility" (weight 0.8).
+
+playwright:
+  persistent_context_dir: ${PLAYWRIGHT_PERSISTENT_CONTEXT_DIR:-data/yt_profile}
+  headless: ${PLAYWRIGHT_HEADLESS:-false}
+  navigation_timeout_ms: ${PLAYWRIGHT_NAVIGATION_TIMEOUT_MS:-45000}
+  locale: ${PLAYWRIGHT_LOCALE:-en-IN}
+  humanize:
+    min_delay_ms: 250
+    max_delay_ms: 1200
+  viewport:
+    width: ${PLAYWRIGHT_VIEWPORT_WIDTH:-1280}
+    height: ${PLAYWRIGHT_VIEWPORT_HEIGHT:-720}
+
+storage:
+  postgres_url: ${POSTGRES_URL}
+  s3_bucket: ${S3_BUCKET}
+  redis_url: ${REDIS_URL}
