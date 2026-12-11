@@ -48,6 +48,15 @@ A true channel that is not stored is created as the subscriptions collector
 creates one, through the team's PostgresStorage.upsert_channel with the id
 only and is_subscribed=True (its own connection, before the moves). The
 videos are then moved in one transaction.
+
+    .venv/Scripts/python.exe port/repair_channel_ids.py --delete-orphans [--apply]
+
+Third step (anooj, 2026-12-11: "yes delete them"): channel rows whose id the
+official API does not know AND that nothing references are deleted. Every
+referencing table is counted again first, including the two whose rows a
+channel delete would cascade away (keyword_channel_targets,
+credibility_review_queue); a row with any reference is kept and listed. The
+deleted rows are written whole to var/repair_channel_ids/ before the delete.
 """
 from __future__ import annotations
 
@@ -158,8 +167,47 @@ def repair_video_channels(apply: bool) -> None:
         json.dumps({"new_channels": new_channels, "moves": moves}, indent=1, ensure_ascii=False), encoding="utf-8")
 
 
+ALL_REFS = NOT_MOVED + [
+    ("videos", "yt_channel_id"),
+    ("channel_history_run_items", "yt_channel_id"),
+    ("channel_history_metrics_cache", "yt_channel_id"),
+]
+
+
+def delete_orphans(apply: bool) -> None:
+    with psycopg.connect(os.environ["POSTGRES_URL"]) as conn:
+        bad_ids, n_stored = _wrong_ids(conn)
+        orphans, kept = [], []
+        for bad in bad_ids:
+            refs = {f"{t}.{c}": conn.execute(f"select count(*) from {t} where {c}=%s", (bad,)).fetchone()[0] for t, c in ALL_REFS}
+            refs["monitoring_jobs.channel_ids"] = conn.execute(
+                "select count(*) from monitoring_jobs where channel_ids::text like %s", (f"%{bad}%",)).fetchone()[0]
+            (kept if any(refs.values()) else orphans).append((bad, {k: v for k, v in refs.items() if v}))
+        print(f"stored ids {n_stored}; not found by the official API {len(bad_ids)}; with no reference {len(orphans)}; kept {len(kept)}")
+        for bad, refs in kept:
+            print(f"  kept {bad} {refs}")
+        if not (apply and orphans):
+            return
+        ids = [b for b, _ in orphans]
+        with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+            rows = cur.execute("select * from channels where yt_channel_id = any(%s)", (ids,)).fetchall()
+        out = ROOT / "var" / "repair_channel_ids"
+        out.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        (out / f"{stamp}-deleted-channels.json").write_text(json.dumps(rows, indent=1, default=str), encoding="utf-8")
+        with conn.transaction():
+            n = conn.execute("delete from channels where yt_channel_id = any(%s)", (ids,)).rowcount
+            if n != len(ids):
+                raise SystemExit(f"deleted {n}, expected {len(ids)}; rolled back")
+        print(f"deleted {n} channel rows in one transaction; their rows are in var/repair_channel_ids/{stamp}-deleted-channels.json")
+
+
 def main() -> None:
     apply = "--apply" in sys.argv[1:]
+    if "--delete-orphans" in sys.argv[1:]:
+        sys.stdout.reconfigure(encoding="utf-8")
+        delete_orphans(apply)
+        return
     if "--videos" in sys.argv[1:]:
         sys.stdout.reconfigure(encoding="utf-8")
         repair_video_channels(apply)

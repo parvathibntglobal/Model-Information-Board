@@ -166,8 +166,17 @@ the smallest change that follows a pattern the team already uses elsewhere.
    - Two videos the handle could not place were moved by hand to the
      channel the official API names.
    - Result: all 342 stored videos sit under the channel the official API
-     names for them. 27 channel rows that do not exist on YouTube remain,
-     with nothing pointing at them; deleting them is a separate decision.
+     names for them. The 27 channel rows left that do not exist on YouTube,
+     with nothing pointing at them, were deleted by `--delete-orphans`
+     (anooj: "yes delete them"); their rows are kept in `var/`. All 171
+     stored channel ids now exist.
+   - Subscriptions run 3 (one scroll), with the new lookup: SUCCESS. 49
+     videos in the window, 45 stored, 4 skipped by the team's code because
+     their card had no channel link. 23 RapidAPI `forUsername` lookups, 0
+     lookups refused, 0 new channels. Afterwards every one of the 342 videos
+     still matches the official API's channel. A run now costs about one
+     RapidAPI call per distinct channel in the feed (the lookup is cached
+     only within a run).
    It took 132 RapidAPI `/channel/about` calls, counted from the team's
    per-call file: the dry run ran before the script imported our call
    logger, so `rapidapi_call_log` does not hold them all.
@@ -355,9 +364,7 @@ rows it creates are deleted.
 Not yet in this phase:
 
 - The admin channel, chip, keyword-analytics and RapidAPI routes.
-- A subscriptions run with the new handle lookup (port fix 5) has not been
-  made yet.
-- The 27 leftover channel rows that do not exist on YouTube (port fix 5).
+- Team defect #26: some channel rows carry another channel's handle.
 
 `port/run_job.py <job>` runs a job through the scheduler's own dispatcher. The
 team's `/jobs/run-now` uses a different dispatcher that knows only 11 of the
