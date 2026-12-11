@@ -22,12 +22,15 @@ The steps, in the lane's order (each names where the lane does it):
                model and code; breaking news and velocity are capped by age;
                the composite is recomputed from the 7 signals at their weights.
                The STATUS is the model's answer.
-    PORT FIX #7  a Round 1 SKIPPED stays SKIPPED below `round3_overturn_min_ai`.
+    PORT FIX #7  a Round 1 SKIPPED stays SKIPPED below `round3_overturn_min_ai`
+               (ours: unless the model's own userInterest reaches
+               `round3_overturn_min_interest`, the prompt's industry note).
     lane rules  1 age factor, 2 news accounts (here); 3 duplicates across
                accounts over every kept session (resolve_duplicates).
 
 What is ours, because a feed post is not a video: which count is "views",
-"likes" and "comments" per platform (contract `selection.engagement`); our
+"likes" and "comments" per platform (contract `selection.engagement`); the
+registry's model names among Round 1's keywords (`with_model_names`); our
 velocity tier as the team's engagement tag (`selection.engagement_tags`); a
 post's first 200 characters as its title and its first 400 as its description
 (the team cuts descriptions at 400); its account (review.account_of) as its
@@ -46,6 +49,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from collect.browser_feeds import model_names
 from collect.browser_feeds import team_scoring as team
 from collect.browser_feeds.config import Config, Selection
 
@@ -141,6 +145,46 @@ def load_lane_inputs(sel: Selection) -> dict[str, Any]:
         raise LaneInputsMissing(f"{path} is missing: run `browser_feeds.py lane-inputs`")
     raw = json.loads(path.read_text(encoding="utf-8"))
     return {**raw, "interests": set(raw["interests"]), "keywords": set(raw["keywords"])}
+
+
+_BRACKETED = re.compile(r"\s*\([^)]*\)")
+
+
+def _model_form_ok(term: str) -> bool:
+    """The lane's rule for a name (model_names.select): 4+ characters and a digit;
+    and a letter, so a bare version number is never a term."""
+    return len(term) >= 4 and any(c.isdigit() for c in term) and any(c.isalpha() for c in term)
+
+
+def model_name_terms(names: tuple[str, ...] | list[str], drop_leading: tuple) -> set[str]:
+    """Round 1 terms from registry model names (contract `model_names_drop_leading`):
+    the name without a bracketed tag, its family-and-version stem (the words up to
+    the first with a digit), and both without a leading word in `drop_leading`."""
+    out: set[str] = set()
+    for name in names:
+        words = " ".join(_BRACKETED.sub("", name).lower().split()).split()
+        forms = [words]
+        if len(words) > 1 and words[0] in drop_leading:
+            forms.append(words[1:])
+        for ws in forms:
+            out.add(" ".join(ws))
+            first_digit = next((i for i, w in enumerate(ws) if any(c.isdigit() for c in w)), None)
+            if first_digit is not None:
+                out.add(" ".join(ws[: first_digit + 1]))
+    return {t for t in out if _model_form_ok(t)}
+
+
+def with_model_names(inputs: dict, cfg: Config) -> dict:
+    """The lane inputs plus the registry's model names as Round 1 terms. A missing
+    names file refuses (model_names.read); "" in the contract means none, and the
+    summary says so."""
+    names, read_line = model_names.read(cfg.model_names_file)
+    terms = model_name_terms(names, cfg.selection.model_names_drop_leading)
+    return {
+        **inputs,
+        "model_terms": terms,
+        "model_names": {"names": len(names), "terms": len(terms), "read": read_line},
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -252,8 +296,15 @@ def prompt_text() -> str:
     return PROMPT_PATH.read_text(encoding="utf-8").strip()
 
 
+def prompt_version() -> str:
+    return hashlib.sha256(prompt_text().encode("utf-8")).hexdigest()[:16]
+
+
 def exchange_paths(sel: Selection, session_id: str, n: int) -> tuple[Path, Path]:
-    d = Path(sel.exchange_dir) / session_id
+    """One folder per prompt version: a reply answers the prompt it was written
+    for, so a changed prompt finds no reply and asks again (rule 6: an answer to
+    a different question is not this one's answer). Older folders stay as the record."""
+    d = Path(sel.exchange_dir) / session_id / prompt_version()
     return d / f"{n:02d}.prompt.txt", d / f"{n:02d}.reply.txt"
 
 
@@ -302,7 +353,9 @@ def select_session(
     followed = {a.lower() for a in record.get("seed_accounts") or []}
     posts = [p for p in record.get("posts", []) if organic(p)]
     videos = {p["post_id"]: as_video(p, platform, sel, followed, makers) for p in posts}
-    r1 = {pid: round1(v, inputs["keywords"], sel) for pid, v in videos.items()}
+    keywords = inputs["keywords"] | inputs["model_terms"]
+    r1 = {pid: round1(v, keywords, sel) for pid, v in videos.items()}
+    model_interest: dict[str, float] = {}  # the model's own userInterest, for PORT FIX #7
     results: dict[str, dict] = {}
 
     # 1b. Trusted accounts: SELECTED without the model.
@@ -371,27 +424,36 @@ def select_session(
             else:
                 res = merge(d, videos[pid], pre[pid])
                 res["answered_by"] = sel.answered_by
+                try:
+                    model_interest[pid] = float((d.get("scores") or {}).get("user_interest") or 0)
+                except (TypeError, ValueError):
+                    model_interest[pid] = 0.0
             results[pid] = res
 
     # PORT FIX #7, then lane rules 1 and 2.
-    kept_skips = 0
+    kept_skips = interest_overturns = 0
     for pid, res in results.items():
         ai = float((res.get("signals") or {}).get("ai_relevance") or 0)
+        ui = model_interest.get(pid, 0.0)
         if res["answered_by"] == "trusted":  # the lane applies PORT FIX #7 to Round 3 results only
             continue
-        if (
-            r1[pid][1] == "SKIPPED"
-            and res["final_status"] == "SELECTED"
-            and ai < sel.round3_overturn_min_ai
-        ):
-            res["final_status"] = "SKIPPED"
-            res["reason"] = (
-                "Skipped: the keyword pre-score skipped it, and Round 3's AI relevance "
-                f"{ai:g} is below {sel.round3_overturn_min_ai:g}. "
-                f"(Round 3 said: {res.get('reason', '')})"
-            )[:400]
-            res.setdefault("breakdown", {})["round1_skip_kept"] = True
-            kept_skips += 1
+        if r1[pid][1] != "SKIPPED" or res["final_status"] != "SELECTED":
+            continue
+        if ai >= sel.round3_overturn_min_ai:
+            continue
+        if ui >= sel.round3_overturn_min_interest:  # ours: the prompt's industry note
+            res.setdefault("breakdown", {})["round1_skip_overturned_by_interest"] = ui
+            interest_overturns += 1
+            continue
+        res["final_status"] = "SKIPPED"
+        res["reason"] = (
+            "Skipped: the keyword pre-score skipped it, and Round 3's AI relevance "
+            f"{ai:g} is below {sel.round3_overturn_min_ai:g} and its user interest "
+            f"{ui:g} below {sel.round3_overturn_min_interest:g}. "
+            f"(Round 3 said: {res.get('reason', '')})"
+        )[:400]
+        res.setdefault("breakdown", {})["round1_skip_kept"] = True
+        kept_skips += 1
     aged = news = 0
     for pid, res in results.items():
         v = videos[pid]
@@ -439,8 +501,9 @@ def select_session(
     statuses = [p["selection"]["status"] for p in posts]
     summary = {
         "method": METHOD,
-        "prompt_sha256": hashlib.sha256(prompt_text().encode("utf-8")).hexdigest()[:16],
+        "prompt_sha256": prompt_version(),
         "lane_inputs_read_at": inputs.get("read_at"),
+        "model_names": inputs["model_names"],
         "at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "organic": len(posts),
         "selected": statuses.count("SELECTED"),
@@ -448,6 +511,7 @@ def select_session(
         "by": _count_by(posts),
         "requests": requests,
         "round1_skips_kept": kept_skips,
+        "round1_skips_overturned_by_interest": interest_overturns,
         "age_lowered": aged,
         "news_skipped": news,
     }
@@ -566,6 +630,7 @@ def report_lines(summary: dict | None) -> list[str]:
     if "error" in summary:
         return [f"  selection: not run ({summary['error']})"]
     req = summary["requests"]
+    mn = summary["model_names"]
     by = ", ".join(f"{k} {v}" for k, v in sorted(summary["by"].items()))
     waiting = (
         "; until then the team's code-only composite decides those posts" if req["waiting"] else ""
@@ -575,4 +640,6 @@ def report_lines(summary: dict | None) -> list[str]:
         f"{summary['organic']} organic posts, SKIPPED {summary['skipped']}; decided by: {by}",
         f"  Round 3 requests: {req['answered']} answered, {req['waiting']} waiting for a reply"
         + waiting,
+        f"  Round 1 keywords include {mn['terms']} forms of {mn['names']} registry model names"
+        + (f" ({mn['read']})" if mn.get("read") else " (no names file)"),
     ]

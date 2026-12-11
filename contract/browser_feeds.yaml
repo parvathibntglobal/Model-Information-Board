@@ -318,7 +318,8 @@ selection:
   #   merge    the team's: virality and user interest are max(model, code); the
   #            composite is recomputed from the 7 signals at their weights;
   #            breaking news and velocity are capped for older posts.
-  #   PORT FIX #7  a Round 1 SKIPPED stays SKIPPED unless AI relevance >= round3_overturn_min_ai.
+  #   PORT FIX #7  a Round 1 SKIPPED stays SKIPPED unless AI relevance >= round3_overturn_min_ai
+  #                (or, ours, the model's userInterest >= round3_overturn_min_interest).
   #   lane rule 1  importance x age factor (1.0 to age_full_days, down to
   #                age_min_factor at retention_days).
   #   lane rule 2  a news_accounts post is SKIPPED below news_min_importance.
@@ -326,10 +327,30 @@ selection:
   #                characters are duplicate_similarity alike keep one: the
   #                trusted account's, unless another scores strictly higher.
   #
-  # Every number below is the lane's, unchanged.
+  # Every number below is the lane's, unchanged, except the two marked OURS.
   chunk_size: 20
   round1_select_at: 0.55
   round3_overturn_min_ai: 8
+  # OURS, NOT THE LANE'S (anooj, 2026-12-11: "add the industry line to the
+  # prompt"). The prompt's industry note asks for userInterest 8 or higher on a
+  # post about an industry's daily work that carries practitioner detail, even
+  # when it names no AI. Such a post has no AI word, so Round 1 skips it and
+  # PORT FIX #7 would keep the skip; the MODEL'S OWN userInterest at this value
+  # lets it through, as AI relevance at round3_overturn_min_ai does. The code's
+  # user-interest pre-score is not read here: it counts persona words and gives
+  # 10 to a post that only uses them (the copywriting post in the first run).
+  round3_overturn_min_interest: 8
+  # REGISTRY MODEL NAMES IN ROUND 1 (anooj, 2026-12-11). Round 1's keywords are
+  # the lane's library plus the names in relevance.model_names_file, each as the
+  # name without a bracketed tag ("Muse Ember 1.1 (free)" -> "muse ember 1.1")
+  # and as its family-and-version stem ("Gemini 4 Neon" -> "gemini 4"); a name
+  # that begins with one of these words is matched without it as well ("Claude
+  # Opus 5.5" -> "opus 5.5"). Every form keeps the lane's rule: 4 characters or
+  # more and a digit. Why: in the first Round 3 run (2026-12-11; the six judged
+  # sessions, 75 posts judged useful: X 48, Reddit 27) PORT FIX #7 overrode 4
+  # answers that selected a useful post naming a model the AI word list lacks
+  # (Nano Banana 3 twice, Gemini 4 Neon, Muse Ember 1.1).
+  model_names_drop_leading: [claude]
   age_full_days: 7
   age_min_factor: 0.5
   retention_days: 60

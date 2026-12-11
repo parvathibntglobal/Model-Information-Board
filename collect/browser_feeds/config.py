@@ -183,6 +183,7 @@ class Selection:
     chunk_size: int
     round1_select_at: float
     round3_overturn_min_ai: float
+    round3_overturn_min_interest: float  # ours: the industry note's way past PORT FIX #7
     age_full_days: float
     age_min_factor: float
     retention_days: float
@@ -196,6 +197,7 @@ class Selection:
     engagement_tags: dict  # velocity tier -> the team's engagement tag
     trusted_accounts: dict  # platform -> frozenset of accounts (review.account_of's form)
     news_accounts: dict
+    model_names_drop_leading: tuple  # words a model name is also matched without
 
 
 #: The team's engagement tags (src/scoring/virality.py), which selection may map to.
@@ -577,10 +579,15 @@ def _selection(s: dict | None, problems: list[str], need) -> Selection | None:
     f = {
         k: need(s, k, (int, float), w)
         for k in (
-            "round1_select_at", "round3_overturn_min_ai", "age_full_days", "age_min_factor",
-            "retention_days", "news_min_importance", "duplicate_similarity",
+            "round1_select_at", "round3_overturn_min_ai", "round3_overturn_min_interest",
+            "age_full_days", "age_min_factor", "retention_days", "news_min_importance",
+            "duplicate_similarity",
         )
     }
+    drop = need(s, "model_names_drop_leading", list, w)
+    if drop is not None and not all(isinstance(x, str) and x.strip() for x in drop):
+        problems.append(f"{w}model_names_drop_leading: must list words")
+        drop = None
     txt = {
         k: need(s, k, str, w)
         for k in ("answered_by", "exchange_dir", "lane_inputs_file", "lane_database_env")
@@ -617,7 +624,7 @@ def _selection(s: dict | None, problems: list[str], need) -> Selection | None:
     for k, v in lists.items():
         if v is not None and not all(isinstance(x, list) for x in v.values()):
             problems.append(f"{w}{k}: each platform must list accounts")
-    if None in (*n.values(), *f.values(), *txt.values(), eng, tags, *lists.values()):
+    if None in (*n.values(), *f.values(), *txt.values(), eng, tags, *lists.values(), drop):
         return None
     return Selection(
         chunk_size=n["chunk_size"],
@@ -627,6 +634,7 @@ def _selection(s: dict | None, problems: list[str], need) -> Selection | None:
         engagement_tags=dict(tags),
         trusted_accounts=_folded(lists["trusted_accounts"]),
         news_accounts=_folded(lists["news_accounts"]),
+        model_names_drop_leading=tuple(x.strip().lower() for x in drop),
     )
 
 

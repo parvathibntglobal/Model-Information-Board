@@ -402,7 +402,10 @@ def cmd_lane_inputs(cfg) -> None:
 def cmd_select(cfg, root: Path, key: str, record_path: Path | None) -> None:
     """The YouTube lane's selection on kept sessions: writes the Round 3 requests
     that have no reply, reads the replies there are, then lane rule 3 over all."""
-    inputs = selection.load_lane_inputs(cfg.selection)
+    try:
+        inputs = selection.with_model_names(selection.load_lane_inputs(cfg.selection), cfg)
+    except model_names.ModelNamesError as e:
+        raise StateError(str(e)) from e
     if record_path:
         paths = [record_path]
     else:

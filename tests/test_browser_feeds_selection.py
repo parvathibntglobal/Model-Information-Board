@@ -35,6 +35,8 @@ INPUTS = {
     "interests": {"developers", "design"},
     "keywords": {"claude code workflow"},
     "read_at": "t",
+    "model_terms": set(),
+    "model_names": {"names": 0, "terms": 0, "read": None},
 }
 
 
@@ -220,6 +222,79 @@ def test_the_prompt_is_the_teams_after_our_note():
     text = selection.prompt_text()
     assert text.startswith("NOTE FOR THIS RUN (ours, not the team's)")
     assert "SELECT if ANY single signal >= 7" in text
+    ours, team_part = text.split("You are a multi-signal video selection agent.", 1)
+    assert "INDUSTRY NOTE (ours" in ours and "INDUSTRY NOTE" not in team_part
+
+
+def test_the_contract_carries_our_two_additions():
+    s = feeds_config.load().selection
+    assert s.round3_overturn_min_interest == 8
+    assert s.model_names_drop_leading == ("claude",)
+
+
+def test_model_name_terms_strip_tags_keep_stems_and_drop_a_leading_vendor_word():
+    terms = selection.model_name_terms(
+        ["Muse Ember 1.1 (free)", "Gemini 4 Neon", "Claude Opus 5.5", "Nano Banana Pro", "GLM 5"],
+        ("claude",),
+    )
+    assert {"muse ember 1.1", "gemini 4 neon", "gemini 4", "claude opus 5.5", "opus 5.5"} <= terms
+    assert "nano banana pro" not in terms  # no digit: the lane's rule
+    assert "glm 5" in terms and "5" not in terms  # a bare version is never a term
+
+
+def test_round1_selects_a_post_that_names_a_registry_model(cfg):
+    v = selection.as_video(
+        _post("1", "Nano Banana 3 is an upgrade for web designers"),
+        "x",
+        cfg.selection,
+        set(),
+        set(),
+    )
+    terms = selection.model_name_terms(["Nano Banana 3"], ())
+    assert selection.round1(v, set(), cfg.selection)[1] == "SKIPPED"
+    assert selection.round1(v, terms, cfg.selection)[1] == "SELECTED"
+
+
+def test_port_fix_7_lets_a_round1_skip_through_on_the_models_user_interest(cfg):
+    rec = _record(
+        _post("1", "How do you make copy sound natural?"), _post("2", "Our bakery's new loaf")
+    )
+    _reply(
+        cfg,
+        rec["session_id"],
+        1,
+        [
+            _decision("1", "SELECTED", ai=2, user_interest=8),
+            _decision("2", "SELECTED", ai=2, user_interest=7),
+        ],
+    )
+    out = selection.select_session(rec, cfg, INPUTS, set())
+    got = {p["post_id"]: p["selection"] for p in rec["posts"]}
+    assert got["1"]["status"] == "SELECTED"
+    assert got["1"]["breakdown"]["round1_skip_overturned_by_interest"] == 8
+    assert got["2"]["status"] == "SKIPPED" and got["2"]["breakdown"]["round1_skip_kept"]
+    assert (out["round1_skips_overturned_by_interest"], out["round1_skips_kept"]) == (1, 1)
+
+
+def test_the_code_pre_score_of_user_interest_does_not_overturn(cfg):
+    words = ["developers", "design", "copy", "sales", "growth"]
+    rec = _record(_post("1", " ".join(words)))
+    _reply(cfg, rec["session_id"], 1, [_decision("1", "SELECTED", ai=2, virality=9)])
+    selection.select_session(rec, cfg, INPUTS | {"interests": set(words)}, set())
+    s = rec["posts"][0]["selection"]
+    assert s["signals"]["user_interest"] >= 8  # the code's persona-word count
+    assert s["status"] == "SKIPPED"
+
+
+def test_a_reply_to_an_older_prompt_is_not_read(cfg, tmp_path, monkeypatch):
+    rec = _record(_post("1", "Claude wrote the migration"))
+    _reply(cfg, rec["session_id"], 1, [_decision("1", "SKIPPED", ai=9)])
+    new = tmp_path / "prompt.txt"
+    new.write_text(selection.prompt_text() + "\nA changed line.", encoding="utf-8")
+    monkeypatch.setattr(selection, "PROMPT_PATH", new)
+    out = selection.select_session(rec, cfg, INPUTS, set())
+    assert out["requests"] == {"written": 1, "answered": 0, "waiting": 1}
+    assert rec["posts"][0]["selection"]["answered_by"] == "fallback"
 
 
 def test_a_selection_count_name_the_parser_does_not_give_is_refused():
