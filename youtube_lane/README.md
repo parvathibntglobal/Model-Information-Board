@@ -817,6 +817,18 @@ system-topic classifier and the category classifier). All 10 are `pending`.
 50 quoted passages were checked against the captions the writer was given,
 and all 50 were found. One video (49 min) passed the 30,000-character cut
 (private defect #43), so its article covers about the first 69% of it.
+anooj approved 9 of those 10 and rejected 1 (the 49-minute one).
+
+The remaining 12 captioned SELECTED videos were then written the same way
+(36 by-hand calls) and are `pending`; 86 quoted passages, all found in the
+captions. Two passed the cut: a 31-minute interview-questions talk (the
+article covers about 84% of its captions, and its text does not say so) and
+a 48-minute walkthrough (about 51%; its text says so). The review page flags
+both. Local
+Postgres went down twice mid-run when the session that started it ended;
+the two articles lost were re-asked with the same request ids and saved,
+and article ids skip 54-83 because a restarted server skips cached
+sequence values.
 
 ## Run it locally
 
