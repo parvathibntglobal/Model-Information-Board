@@ -217,6 +217,16 @@ def _canonicalize_channel_id(raw: str, timeout_sec: float = 10.0) -> str:
         except Exception:
             pass
 
+        # PORT FIX (team defect #22, 2026-12-11): the youtube.com page fetch
+        # below sends a browser User-Agent (our 2026-12-09 decision: no
+        # disguise), so a handle is returned as it is and get_channel_details
+        # sends it to RapidAPI as forUsername (_params, above) - the team's own
+        # path whenever this fetch fails. Checked 2026-12-11: RapidAPI's
+        # forUsername answers for 24 of 24 handles in Home run 2 exist and
+        # carry the handle asked for (official API, channels.list snippet).
+        if isinstance(s, str) and s.startswith("@"):
+            return s
+
         # Resolve @handle -> UC id via YouTube HTML (try a few stable pages)
         if isinstance(s, str) and s.startswith("@"):
             urls = [

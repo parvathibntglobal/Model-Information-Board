@@ -121,6 +121,29 @@ the smallest change that follows a pattern the team already uses elsewhere.
    Test: `tests/integration/test_engagement_tag_trigger_db.py`, written to
    fail on the old function (3 of 4 failed) and passing after 177 (4 of 4).
    The selection's virality signal (Phase 3) reads this tag.
+5. **A channel handle was resolved by fetching youtube.com with a browser
+   User-Agent** (team defect #22, found 2026-12-11). This happened in two
+   places. `src/services/channel_id_resolver.py`, used by both subscriptions
+   collectors, fetches `/@handle/about` and takes the first `UC…`-shaped
+   string anywhere in the page, then falls back to two `yt-dlp` runs. In
+   `src/services/rapidapi_channel_client.py` (`_canonicalize_channel_id`),
+   three youtube.com pages are fetched before `/channel/about`. Our bridge
+   refused these fetches only under `YT_DATA_SOURCE=official`, and the
+   resolver's `urllib` fetch never passed through it, so both went out during
+   the 2026-12-11 browser runs. We do not send a browser User-Agent
+   (decided 2026-12-09), and that decision was never written into the code,
+   so I missed these fetches when the data source changed. The cost: **50 of
+   the 192 channel ids stored by then do not exist** (official API
+   `channels.list`, 2026-12-11), all written by the two subscriptions runs.
+   Some are fragments of other strings in the page.
+   Now: the resolver returns nothing for anything that is not already a
+   `UC…` id, so the callers skip that channel instead of storing a wrong id.
+   The channel client passes a handle straight to RapidAPI as `forUsername`,
+   which is the team's own path whenever its fetch fails (`_params`).
+   RapidAPI's `forUsername` answers in Home run 2 were right for 24 of 24
+   handles (each id exists and carries the handle asked for, official API).
+   **Open:** what the subscriptions resolver should use instead, and the
+   repair of the 50 rows.
 
 The fixes for #18 and #19 are described under their collectors below.
 
@@ -237,6 +260,46 @@ Runs on 2026-12-11:
   The "AI" chip waits for a later run, because the job enforces a 60-minute
   gap between runs.
 
+### Channel history
+
+Copied unchanged: `src/channel_history_collector.py` and
+`src/api/routes/channel_history.py`. The router is switched on in
+`internal_api.py` (`port/gate_routers.py`). There is no scheduled job: a
+person starts it from the API.
+
+```bash
+# server running (see "Run it locally"), then:
+curl -X POST localhost:8010/api/v1/channel-history/collect -H 'content-type: application/json' \
+  -d '{"channel_ids": ["UC..."], "sample_size": 5}'
+```
+
+Always name `channel_ids`. Without them it runs over **every** channel in
+the database, at least one RapidAPI call each.
+
+For each channel it pages RapidAPI `/channel/videos` until it has
+`sample_size` videos. It keeps the **whole last page**, so `sample_size`
+works as a minimum: 5 asked gave 30 for one channel. The videos are stored
+with `feed_type='HISTORY_COLLECTION'`, and each is listed in
+`channel_history_run_items`. An `@handle` is sent to RapidAPI as
+`forUsername`, as in the channel client. The LLM classification step is
+skipped, with its error logged, until its Phase 3 agent is ported.
+
+Run on 2026-12-11, two channels at `sample_size` 5: run 11, SUCCESS, 2
+`/channel/videos` calls. The first channel gave 30 videos. RapidAPI answered
+"This channel does not exist" for the second, whose stored id is one of the
+50 wrong ids above (port fix 5); the collector then used its 4 videos already
+in the database. That made 34 `channel_history_run_items` and 29 videos
+stored, all with publish date, duration and views. Two team defects, left as
+they are:
+
+- `ingestion_runs.counters` reports `mapping_rows: 0` for that run, beside
+  34 item rows.
+- `docs/channel_history_api.md` describes a fixed total sample across
+  channels, but the code samples per channel.
+
+`docs/` holds the team's feature docs for what is ported so far, copied
+unchanged (one per feature, as in their repo).
+
 ### Keyword mining: Claude Code is the model, by hand (anooj, 2026-12-11)
 
 `src/jobs/keyword_performance_cron.py` and its two prompts are copied
@@ -264,10 +327,9 @@ rows it creates are deleted.
 
 Not yet in this phase:
 
-- Home, subscriptions and chip rotation need a signed-in YouTube browser
-  profile.
-- Keyword mining is a model call.
-- The admin channel, chip and analytics routes.
+- The admin channel, chip, keyword-analytics and RapidAPI routes.
+- Subscriptions runs wait for the open item under port fix 5 (no wrong
+  channel ids again), and the 50 wrong rows wait for their repair.
 
 `port/run_job.py <job>` runs a job through the scheduler's own dispatcher. The
 team's `/jobs/run-now` uses a different dispatcher that knows only 11 of the

@@ -1,3 +1,4 @@
+import logging  # PORT FIX #22: for the held-strategy warning below
 import re
 import json
 import subprocess
@@ -84,6 +85,21 @@ class ChannelIdResolver:
         # Already a UC id
         if is_uc_id(ident):
             return ident
+
+        # PORT FIX (team defect #22, 2026-12-11): the strategies below are HELD.
+        # Strategy 1 fetches youtube.com with a browser User-Agent (our
+        # 2026-12-09 decision: no disguise) and takes the FIRST UC-shaped
+        # string anywhere in the page, which is often not the channel's id:
+        # 50 of 192 channel ids our two subscriptions runs stored do not exist
+        # (checked against the official API, 2026-12-11). Strategies 2-3 run
+        # yt-dlp. Until a replacement is chosen, an identifier that is not
+        # already a UC id resolves to None, and the callers skip that channel
+        # rather than store a wrong id.
+        logging.getLogger(__name__).warning(
+            "channel_id_resolver.held identifier=%s (PORT FIX #22: page-fetch and yt-dlp strategies held)",
+            ident,
+        )
+        return None
 
         # Build a URL for @handle
         url = ident

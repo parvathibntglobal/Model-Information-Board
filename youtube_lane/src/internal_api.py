@@ -55,7 +55,7 @@ from src.api.routes.relevance_keywords import router as relevance_keywords_route
 # NOT PORTED YET: from src.api.routes.admin_query_suggestions import router as admin_query_suggestions_router
 # NOT PORTED YET: from src.api.routes.rapidapi import router as rapidapi_router
 # NOT PORTED YET: from src.api.routes.rapid_search import router as rapid_search_router
-# NOT PORTED YET: from src.api.routes.channel_history import router as channel_history_router
+from src.api.routes.channel_history import router as channel_history_router
 # NOT PORTED YET: from src.api.routes.newsboard import router as newsboard_router
 # NOT PORTED YET: from src.api.routes.admin_selection import router as admin_selection_router
 # NOT PORTED YET: from src.api.routes.ai_pis import router as ai_pis_router
@@ -1298,7 +1298,7 @@ app.include_router(agent_io_logs_router)
 # NOT PORTED YET: app.include_router(rapid_search_router)
 # NOT PORTED YET: app.include_router(transcribe_router)
 # NOT PORTED YET: app.include_router(keyword_analytics_router)
-# NOT PORTED YET: app.include_router(channel_history_router)
+app.include_router(channel_history_router)
 # NOT PORTED YET: app.include_router(newsboard_router)
 # NOT PORTED YET: app.include_router(admin_selection_router)
 # NOT PORTED YET: app.include_router(ai_pis_router)
