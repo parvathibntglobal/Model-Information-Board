@@ -672,6 +672,10 @@ def run_keywords_via_rapidapi(max_per_keyword: int | None = None) -> dict[str, o
                     "lengthText": _coerce_str(it.get("lengthText")),
                     "viewCount": _coerce_str(it.get("viewCount")),
                     "thumbnail": it.get("thumbnail") if isinstance(it.get("thumbnail"), list) else [],
+                    # PORT FIX: the job below reads v.get("publishedTimeText") to set
+                    # published_at, but this list never carried it, so every keyword
+                    # video was stored with published_at NULL. YT-API /search sends it.
+                    "publishedTimeText": it.get("publishedTimeText") if isinstance(it.get("publishedTimeText"), str) else None,
                 }
             )
         return out
@@ -761,7 +765,9 @@ def run_keywords_via_rapidapi(max_per_keyword: int | None = None) -> dict[str, o
 
                 if vid not in existing_set:
                     # Extract publishedTimeText for published_at parsing
-                    published_time_text = _coerce_str(v.get("publishedTimeText"))
+                    # PORT FIX: _coerce_str(None) returns the text "None", which was
+                    # stored in raw_payload; an absent value now stays None.
+                    published_time_text = _coerce_str(v.get("publishedTimeText")) if v.get("publishedTimeText") else None
                     raw_payload: dict[str, object] = {
                         "rapidapi": v,
                         "viewCountText": v.get("viewCount"),

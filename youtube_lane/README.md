@@ -42,7 +42,8 @@ The five edited files are:
 
 ## Phase 2: finding videos and channels (part 1, the API-driven jobs)
 
-These files are copied from the team unchanged:
+These files are copied from the team (three of them carry the fixes listed
+under "Port fixes" below; the rest are unchanged):
 
 - `src/services/rapidapi_search_client.py`, which contains the `keywords` job
 - `src/services/rapidapi_channel_client.py`
@@ -69,7 +70,45 @@ YT-API's responses. It patches `httpx` the same way their
 - Each official call writes one `rapidapi_call_log` row
   (`pipeline='youtube_official'`) with its quota units.
 
-To switch back to RapidAPI, remove `YT_DATA_SOURCE` and set `RAPID_API_KEY`.
+**Since 2026-12-11 the lane runs on RapidAPI** (`YT_DATA_SOURCE=rapid`,
+`RAPID_API_KEY`, `RAPIDAPI_HOST=yt-api.p.rapidapi.com`), and the bridge is
+inactive. Setting `YT_DATA_SOURCE=official` again turns it back on.
+
+### Port fixes (team code changed, each marked `PORT FIX` in the file)
+
+Three defects in the team's code that would hit any data source. Each fix is
+the smallest change that follows a pattern the team already uses elsewhere.
+
+1. **Keyword videos had no publish date.** `_extract_search_videos` in
+   `rapidapi_search_client.py` built its list without `publishedTimeText`, so
+   the job's own `PostgresStorage._parse_relative_time` step never ran and
+   every keyword video was stored with `published_at` NULL (20 of 20 on
+   2026-12-11). The list now carries it, and an absent value stays None
+   instead of becoming the text "None". The team's method, parsing the
+   relative text, is kept; YT-API also sends an exact `publishDate`, which
+   the job does not read.
+2. **Both channel-discovery jobs failed on every database call.** They used
+   `get_bg_connection()` as a plain function (`conn = _get_conn()` ...
+   `conn.close()`), but it is a context manager. Now `with _get_conn() as conn:`,
+   as `category_backfill_cron.py` and three other team jobs do. Keyword
+   discovery then linked 20 channels from 2 keywords.
+   **Not fixed:** related discovery's upsert names a `channels.notes` column
+   that no migration creates, so its write still fails, at DEBUG level. It
+   matters only once `featuredChannels` appears in a response, which it did
+   in none of the team's saved responses.
+3. **YouTube RapidAPI calls were not counted in the database.**
+   `src/services/yt_rapidapi_call_logger.py` (ours) writes one
+   `rapidapi_call_log` row per YT-API call (`pipeline='youtube_rapidapi'`)
+   with the same columns and header logic as the team's X logger,
+   `src/x/twitter/rapidapi_logger.py`. It hooks `httpx`, sync and async, so
+   their client files stay unchanged. On this plan RapidAPI sends only the
+   `x-ratelimit-requests-*` headers, so `units_consumed` stays NULL (the X
+   logger's rule when it cannot be derived); each row is one request, and
+   `requests_remaining` tracks the plan.
+
+`port/phase2_fix_check.py` checks all three offline, with no key and no
+network: a stub answers below `httpx` with YT-API-shaped responses, and the
+rows it creates are deleted.
 
 Not yet in this phase:
 
@@ -98,6 +137,6 @@ API_AUTH_DISABLED=true .venv/Scripts/python.exe -m uvicorn src.internal_api:app 
 `src/api/utils.py` reads it when it is first imported, and that happens before
 `internal_api.py` calls `load_dotenv()`. The team's code behaves the same way.
 
-Speech-to-text runs on local open-source Whisper until the team's keys
-arrive, and data comes from the official YouTube API as a backup until the
-RapidAPI key arrives. Both are phase 2 and 4 matters.
+Speech-to-text runs on local open-source Whisper until the team's Whisper key
+arrives (phase 4). Data comes from RapidAPI since 2026-12-11; the official
+YouTube API bridge stays as the backup.

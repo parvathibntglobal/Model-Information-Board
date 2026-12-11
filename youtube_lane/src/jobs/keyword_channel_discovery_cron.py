@@ -27,8 +27,11 @@ def _get_conn():
 
 def _load_active_keywords(limit: int = 30) -> List[Dict[str, Any]]:
     """Load active primary/secondary keywords for channel discovery."""
-    conn = _get_conn()
-    try:
+    # PORT FIX: get_bg_connection() is a context manager, so it is entered
+    # with `with`, as category_backfill_cron.py does. The original
+    # `conn = _get_conn()` ... `conn.close()` failed on every call
+    # ('_GeneratorContextManager' object has no attribute 'cursor'/'close').
+    with _get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -43,8 +46,6 @@ def _load_active_keywords(limit: int = 30) -> List[Dict[str, Any]]:
                 (limit,),
             )
             return cur.fetchall() or []
-    finally:
-        conn.close()
 
 
 def _search_channels_for_keyword(keyword: str) -> List[Dict[str, Any]]:
@@ -122,44 +123,44 @@ def _upsert_channel_and_link(
     Insert the channel into channels table (if not present) and create a
     keyword_channel_targets link. Returns True if a new link was created.
     """
-    conn = _get_conn()
-    try:
-        with conn.cursor() as cur:
-            # Upsert channel — do not overwrite existing data
-            cur.execute(
-                """
-                INSERT INTO channels (yt_channel_id, name, subscribers_est)
-                VALUES (%s, %s, %s)
-                ON CONFLICT (yt_channel_id) DO NOTHING
-                """,
-                (channel_id, title or channel_id, int(subscribers) if subscribers else None),
-            )
-
-            # Link keyword → channel in keyword_channel_targets
-            cur.execute(
-                """
-                INSERT INTO keyword_channel_targets (keyword_id, yt_channel_id)
-                VALUES (%s, %s)
-                ON CONFLICT DO NOTHING
-                """,
-                (keyword_id, channel_id),
-            )
-            linked = bool(cur.rowcount and cur.rowcount > 0)
-
-        conn.commit()
-        return linked
-    except Exception as exc:
-        logger.debug(
-            "_upsert_channel_and_link error keyword_id=%d channel=%r: %s",
-            keyword_id, channel_id, exc,
-        )
+    # PORT FIX: entered with `with` (see _load_active_keywords); the try moved
+    # inside it so the rollback runs before the connection returns to the pool.
+    with _get_conn() as conn:
         try:
-            conn.rollback()
-        except Exception:
-            pass
-        return False
-    finally:
-        conn.close()
+            with conn.cursor() as cur:
+                # Upsert channel — do not overwrite existing data
+                cur.execute(
+                    """
+                    INSERT INTO channels (yt_channel_id, name, subscribers_est)
+                    VALUES (%s, %s, %s)
+                    ON CONFLICT (yt_channel_id) DO NOTHING
+                    """,
+                    (channel_id, title or channel_id, int(subscribers) if subscribers else None),
+                )
+
+                # Link keyword → channel in keyword_channel_targets
+                cur.execute(
+                    """
+                    INSERT INTO keyword_channel_targets (keyword_id, yt_channel_id)
+                    VALUES (%s, %s)
+                    ON CONFLICT DO NOTHING
+                    """,
+                    (keyword_id, channel_id),
+                )
+                linked = bool(cur.rowcount and cur.rowcount > 0)
+
+            conn.commit()
+            return linked
+        except Exception as exc:
+            logger.debug(
+                "_upsert_channel_and_link error keyword_id=%d channel=%r: %s",
+                keyword_id, channel_id, exc,
+            )
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            return False
 
 
 def discover_channels_for_keywords() -> Dict[str, Any]:

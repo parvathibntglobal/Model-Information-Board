@@ -33,8 +33,11 @@ def _get_conn():
 
 def _load_trusted_channels(limit: int) -> List[Dict[str, Any]]:
     """Load trusted/reliable channels ordered by total_score DESC."""
-    conn = _get_conn()
-    try:
+    # PORT FIX: get_bg_connection() is a context manager, so it is entered
+    # with `with`, as category_backfill_cron.py does. The original
+    # `conn = _get_conn()` ... `conn.close()` failed on every call
+    # ('_GeneratorContextManager' object has no attribute 'cursor'/'close').
+    with _get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -48,8 +51,6 @@ def _load_trusted_channels(limit: int) -> List[Dict[str, Any]]:
                 (limit,),
             )
             return cur.fetchall() or []
-    finally:
-        conn.close()
 
 
 def _fetch_related_channels(yt_channel_id: str, per_channel_limit: int) -> List[Dict[str, Any]]:
@@ -99,32 +100,32 @@ def _upsert_channel(yt_channel_id: str, name: Optional[str], discovered_from: st
     Sets channel_type to 'unknown' (to be classified later) if not present.
     Avoids overwriting existing name or channel_type.
     """
-    conn = _get_conn()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO channels (yt_channel_id, name, is_subscribed, notes)
-                VALUES (%s, %s, FALSE, %s)
-                ON CONFLICT (yt_channel_id) DO UPDATE
-                    SET name = COALESCE(channels.name, EXCLUDED.name),
-                        updated_at = NOW()
-                """,
-                (
-                    yt_channel_id,
-                    name,
-                    f"Discovered via related-channel traversal from {discovered_from}",
-                ),
-            )
-        conn.commit()
-    except Exception as exc:
-        logger.debug("related_channel_discovery: upsert failed for channel=%s: %s", yt_channel_id, exc)
+    # PORT FIX: entered with `with` (see _load_trusted_channels); the try moved
+    # inside it so the rollback runs before the connection returns to the pool.
+    with _get_conn() as conn:
         try:
-            conn.rollback()
-        except Exception:
-            pass
-    finally:
-        conn.close()
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO channels (yt_channel_id, name, is_subscribed, notes)
+                    VALUES (%s, %s, FALSE, %s)
+                    ON CONFLICT (yt_channel_id) DO UPDATE
+                        SET name = COALESCE(channels.name, EXCLUDED.name),
+                            updated_at = NOW()
+                    """,
+                    (
+                        yt_channel_id,
+                        name,
+                        f"Discovered via related-channel traversal from {discovered_from}",
+                    ),
+                )
+            conn.commit()
+        except Exception as exc:
+            logger.debug("related_channel_discovery: upsert failed for channel=%s: %s", yt_channel_id, exc)
+            try:
+                conn.rollback()
+            except Exception:
+                pass
 
 
 # ---------------------------------------------------------------------------
@@ -157,16 +158,15 @@ def discover_related_channels() -> Dict[str, Any]:
     seen: set = set()
 
     # Pre-load known channel IDs to detect genuinely new ones
-    conn = _get_conn()
-    try:
-        with conn.cursor() as cur:
-            cur.execute("SELECT yt_channel_id FROM channels")
-            rows = cur.fetchall() or []
-            existing_ids = {r["yt_channel_id"] for r in rows}
-    except Exception:
-        existing_ids = set()
-    finally:
-        conn.close()
+    # PORT FIX: entered with `with` (see _load_trusted_channels).
+    with _get_conn() as conn:
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT yt_channel_id FROM channels")
+                rows = cur.fetchall() or []
+                existing_ids = {r["yt_channel_id"] for r in rows}
+        except Exception:
+            existing_ids = set()
 
     for source in trusted:
         src_id = source["yt_channel_id"]

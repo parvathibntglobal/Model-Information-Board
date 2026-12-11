@@ -21,6 +21,10 @@ import src.llm_call_monitor  # noqa: F401  — auto-intercept all LLM API calls
 # PORT NOTE (youtube_lane, phase 2): ours. With YT_DATA_SOURCE=official it answers
 # the team's RapidAPI requests from the YouTube Data API; otherwise it does nothing.
 import src.services.official_api_bridge  # noqa: F401
+# PORT NOTE (youtube_lane, phase 2): ours. When the lane is on RapidAPI, writes one
+# rapidapi_call_log row per YT-API call, as src/x/twitter/rapidapi_logger.py does
+# for X; with YT_DATA_SOURCE=official it does nothing (the bridge logs instead).
+import src.services.yt_rapidapi_call_logger  # noqa: F401
 
 # Import all route modules
 from src.api.routes.auth import router as auth_router
