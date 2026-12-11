@@ -117,6 +117,41 @@ the flag that hides automation, which we do not use. Runs must open the
 folder with the installed Chrome (`channel="chrome"`), because the bundled
 Chromium cannot read the saved login.
 
+### Home feed collector
+
+Copied unchanged: `src/agents/ai_video_discovery_agent.py` (keyword scoring,
+no model call), `src/browser_lock.py` and `src/services/rapidapi_client.py`
+(`/video/info`, one call per Home video). Three marked edits:
+
+- `home_recommendations_collector.py`: launches with `PLAYWRIGHT_CHANNEL`
+  (`chrome` here), and drops the unused `channel_actions` import, which
+  would pull in the team's `anti_detection`.
+- `authentication_recovery.py`: refuses instead of signing in through
+  Playwright, so a signed-out profile stops the run and a person signs in
+  with `port/youtube_login.py`.
+
+Not ported, so they do nothing: `channel_actions` and `anti_detection`, the
+team's `youtube_login.py`, `services/audio_prefetch` (Phase 4; the
+collector's call to it is inside a try and is skipped), and
+`agents/home_recommendation_selection_agent` (Phase 3; its import error is
+logged after each run). **Porting audio_prefetch later switches on an audio
+download for every Home video**, so that has to be a deliberate step.
+
+All seven browser jobs (home, home partial, subscriptions, AI-filtered,
+new-to-you, auto-play, chip rotation) are switched off in the scheduler by
+their `ENABLE_*_CRON=false` in `.env`. They run only by hand:
+
+```bash
+API_AUTH_DISABLED=true HOME_RECS_SCROLL_STEPS=1 .venv/Scripts/python.exe port/run_job.py home
+```
+
+First run, 2026-12-11, one scroll: 46 Home videos, each with a publish date
+and duration from `/video/info`, 46 `rapidapi_call_log` rows, 46
+`home_run_items`, status SUCCESS. Its counters read `new 0`, wrong because of
+a team defect: enrichment inserts the rows before persistence decides what
+is new, so nothing is ever new (and the new-video channel scrape plans 0).
+Reported, not fixed.
+
 ### Keyword mining: Claude Code is the model, by hand (anooj, 2026-12-11)
 
 `src/jobs/keyword_performance_cron.py` and its two prompts are copied
