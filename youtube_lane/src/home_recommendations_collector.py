@@ -35,8 +35,9 @@ try:
     # PORT NOTE: `from src.channel_actions import scrape_channel_details` removed
     # (here and below). Its only use in this file is commented out (the team
     # disabled Playwright channel scraping; _schedule_channel_scrape uses
-    # RapidAPI), and channel_actions imports src.anti_detection, which this
-    # lane does not port (no automation-hiding code, decided 2026-12-09).
+    # RapidAPI), and channel_actions is not ported: it calls the person-imitating
+    # anti_detection methods this lane removed (no automation-hiding code,
+    # decided 2026-12-09).
 except ModuleNotFoundError:
     from authentication_recovery import recover_authentication
     from agents.ai_video_discovery_agent import (  # type: ignore[assignment]

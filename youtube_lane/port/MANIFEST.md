@@ -43,7 +43,7 @@ IDENTICAL 240 files, EDITED 14, OURS 2. db/migrations holds 197 files: 196 ident
 | `src/crypto_utils.py` | IDENTICAL |  |
 | `src/db_pool.py` | IDENTICAL |  |
 | `src/exceptions.py` | IDENTICAL |  |
-| `src/home_recommendations_collector.py` | EDITED | 50 lines +/- |
+| `src/home_recommendations_collector.py` | EDITED | 51 lines +/- |
 | `src/internal_api.py` | EDITED | 244 lines +/- |
 | `src/jobs/_cron_run_recorder.py` | IDENTICAL |  |
 | `src/jobs/channel_trust_review_cron.py` | IDENTICAL |  |
