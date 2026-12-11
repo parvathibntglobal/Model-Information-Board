@@ -438,8 +438,12 @@ only by the bridge, which went off with the data-source switch.
    unless Round 3's AI relevance is at least 8, the team's own "strong AI"
    bar (`src/scoring/importance.py`). A kept skip says so in its reason and
    carries `round1_skip_kept` in its score breakdown.
+8. **A refused keyword search read as an empty one** (team defect #41).
+   `RapidAPISearchClient.search` returned ok for HTTP 200 with an
+   `{"error": ...}` body. It is a failure now (see lane rule 4, below).
 
-`tests/unit/test_selection_port_fixes.py` covers both (14 cases; no database).
+`tests/unit/test_selection_port_fixes.py` covers 6 and 7 (14 cases; no
+database); `tests/unit/test_search_client_lane.py` covers 8.
 
 ### The model is Claude Code, by hand (anooj, 2026-12-11)
 
@@ -617,8 +621,15 @@ own on its architecture. These rules followed the labels.
    "1 year ago". The sort values the API accepts are relevance, rating, date,
    views and popularity. It answers a wrong value with HTTP 200 and an
    `{"error": ...}` body, which the team's client reports as ok, with 0
-   videos. The collector is unchanged; adopting `upload_date=month` is
-   anooj's decision.
+   videos.
+
+   **Adopted (anooj, 2026-12-11).** `run_keywords_via_rapidapi` sends
+   `upload_date` from the setting `KEYWORDS_UPLOAD_DATE` (default `month`;
+   `none` sends nothing, as the team did). The 60-day filter stays behind
+   it. Channel discovery's searches are unchanged. PORT FIX 8 (defect #41):
+   a 200 reply whose body is `{"error": ...}` is now a failed search, not an
+   empty one. Tests: `tests/unit/test_search_client_lane.py`. The job itself
+   has not been run since.
 
 `tests/unit/test_lane_rules.py` (14 cases; no database).
 `port/lane_rules_dry_run.py` shows what rules 2 and retention would change.

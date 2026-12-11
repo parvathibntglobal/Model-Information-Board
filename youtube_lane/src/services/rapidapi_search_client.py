@@ -205,7 +205,13 @@ class RapidAPISearchClient:
         backoff_factor: Optional[float] = None,
         timeout_sec: Optional[float] = None,
         query_param_name: Optional[str] = None,
+        upload_date: Optional[str] = None,
     ) -> None:
+        # LANE RULE (ours, anooj 2026-12-11): YT-API /search's upload_date option
+        # (hour, today, week, month, year). None sends nothing, as the team did;
+        # only the keyword job passes it (KEYWORDS_UPLOAD_DATE), so channel
+        # discovery searches are unchanged.
+        self.upload_date = (upload_date or "").strip() or None
         # API key resolution: ctor param -> DB settings -> env
         self.api_key = (
             (api_key or "")
@@ -267,6 +273,8 @@ class RapidAPISearchClient:
         p = {self.query_param_name: keyword}
         p["type"] = "video"
         p["sort_by"] = "relevance"
+        if self.upload_date:
+            p["upload_date"] = self.upload_date
         if self.cgeo:
             p["cgeo"] = self.cgeo
         if continuation:
@@ -361,6 +369,13 @@ class RapidAPISearchClient:
                             })
                         except Exception:
                             pass
+                        # PORT FIX (defect #41): YT-API answers a refused request (an
+                        # invalid filter value) with HTTP 200 and {"error": ...}; that
+                        # was returned as ok with no videos, so a run looked empty, not
+                        # failed. It is a failure now, and is not retried.
+                        if isinstance(data, dict) and data.get("error"):
+                            return self._result(False, status_code=sc, data=None,
+                                                error=str(data.get("error"))[:300], keyword=keyword)
                         return self._result(True, status_code=sc, data=data, error=None, keyword=keyword)
 
                     # 429 handling with Retry-After if provided
@@ -577,7 +592,17 @@ def run_keywords_via_rapidapi(max_per_keyword: int | None = None) -> dict[str, o
     except Exception:
         _home_call_llm = None  # type: ignore
 
-    client = RapidAPISearchClient()
+    # LANE RULE (ours, anooj 2026-12-11): ask the search for recent uploads only.
+    # Tried on 3 keywords (README, Phase 2 lane rule 4): upload_date=month gave
+    # 20 of 20 results under 60 days; the team's relevance-only search gave 15
+    # of 40. Setting KEYWORDS_UPLOAD_DATE (settings table, then env); "none"
+    # sends no date option, as the team did. fresh_search_items still applies.
+    try:
+        from src.settings_provider import get_setting_value as _gsv
+        _ud = (_gsv("KEYWORDS_UPLOAD_DATE") or os.getenv("KEYWORDS_UPLOAD_DATE") or "month").strip().lower()
+    except Exception:
+        _ud = (os.getenv("KEYWORDS_UPLOAD_DATE") or "month").strip().lower()
+    client = RapidAPISearchClient(upload_date=None if _ud == "none" else _ud)
     storage = PostgresStorage(dsn)
 
     summary: dict[str, object] = {"keywords": [], "inserted": 0, "selected": 0, "updated": 0}
