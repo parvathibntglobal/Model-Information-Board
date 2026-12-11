@@ -1,0 +1,100 @@
+/* =====================================================================
+   BATCH 01 · GROUP B · PAGE STRUCTURE (v0.4: Marginalia redesign)
+   6 Page masthead, tool style → tool edition head (+ ranking form with kite-height figure)
+   7 Page masthead, serif → entity head (model page: title, plate, printed data box, margin notes)
+   8 Page masthead, news → news nameplate (+ article head)
+   10 Breadcrumb → § path · 11 Mono eyebrow / kicker → chapter kicker
+   Mastheads share one grid: a main column and an annotation margin (stacked under 860px of width).
+   ===================================================================== */
+
+/* ---------- 10 · § PATH (breadcrumb) ---------------------------------- */
+.mib-breadcrumb { min-width: 0; }
+.mib-breadcrumb ol { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; margin: 0; padding: 0; list-style: none; }
+.mib-breadcrumb li { display: inline-flex; align-items: center; min-width: 0; font: 600 11.5px/1.5 var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-breadcrumb li:first-child::before { content: "§"; margin-right: 8px; font-weight: 700; color: var(--text-primary); letter-spacing: 0; }
+.mib-breadcrumb li + li::before { content: "/"; margin: 0 9px; color: var(--mib-graphite); font-weight: 400; }
+.mib-breadcrumb a { color: var(--text-secondary); text-decoration: none; border-radius: 2px; }
+.mib-breadcrumb a:hover { color: var(--text-primary); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.mib-breadcrumb a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.mib-breadcrumb [aria-current="page"] { color: var(--text-primary); max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mib-breadcrumb__more {
+  height: 22px; padding: 0 7px; border: 0; border-radius: 3px; background: var(--bg-sunken); cursor: pointer;   /* v0.6: tonal, no dashed box */
+  font: 700 12px/1 var(--font-mono); color: var(--text-secondary);
+}
+.mib-breadcrumb__more:hover { color: var(--text-primary); background: var(--bg-hover); }
+.mib-breadcrumb__more:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+/* collapsed state (JS): middle crumbs hidden, "…" shown */
+.mib-breadcrumb [data-crumb-hidden] { display: none; }
+.mib-breadcrumb__more-item { display: none !important; }
+.mib-breadcrumb[data-collapsed] .mib-breadcrumb__more-item { display: inline-flex !important; }
+/* sentence-case variant, for article bylines and places where mono capitals are too loud */
+.mib-breadcrumb--sans li { font: 500 13px/1.5 var(--font-sans); letter-spacing: 0; text-transform: none; }
+
+/* ---------- 11 · CHAPTER KICKER (eyebrow) ----------------------------- */
+.mib-eyebrow {
+  display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0;
+  font: var(--type-label-weight) var(--type-label-size)/var(--type-label-lh) var(--type-label-family);
+  letter-spacing: var(--type-label-tracking); text-transform: uppercase; color: var(--text-secondary);
+}
+.mib-eyebrow__num { font-weight: 800; color: var(--text-primary); letter-spacing: 0; }
+.mib-eyebrow__sep { color: var(--mib-graphite); }
+.mib-eyebrow__count { color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.mib-eyebrow--strong { color: var(--text-primary); }
+.mib-eyebrow--ruled { display: flex; align-items: center; }
+.mib-eyebrow--ruled::after { content: ""; flex: 1; height: 1px; background: var(--line-strong); margin-left: 6px; }
+/* section head: a printed chapter opening, heavy rule above */
+.mib-eyebrow--section { display: flex; width: 100%; padding-top: 2px; color: var(--text-primary); }
+
+/* ---------- MASTHEAD BASE -------------------------------------------- */
+.mib-masthead { container: mib-masthead / inline-size; position: relative; color: var(--text-primary); }
+.mib-masthead__inner { max-width: var(--container-wide); margin: 0 auto; padding: clamp(28px, 4vw, 48px) var(--gutter) clamp(28px, 4vw, 40px); }
+.mib-masthead__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); gap: 0 clamp(32px, 5vw, 72px); align-items: start; }
+.mib-masthead__main { min-width: 0; display: grid; gap: 16px; align-content: start; }
+.mib-masthead__margin { min-width: 0; display: grid; gap: 22px; align-content: start; padding-top: 6px; }
+.mib-masthead__title { margin: 0; font: 800 clamp(2.4rem, 5vw, 3.8rem)/0.98 var(--font-display); letter-spacing: -0.03em; text-wrap: balance; }
+.mib-masthead__lead { margin: 0; max-width: 62ch; font: 400 clamp(1.05rem, 1.7vw, 1.3rem)/1.55 var(--font-sans); color: var(--text-primary); }
+.mib-masthead__lead--quiet { color: var(--text-secondary); }
+.mib-masthead__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.mib-masthead__by { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font: italic 400 clamp(1rem, 1.6vw, 1.2rem)/1.3 var(--font-sans); color: var(--text-secondary); }
+.mib-masthead__dateline { font: italic 400 var(--type-small-size)/1.4 var(--font-sans); color: var(--text-secondary); }
+.mib-masthead__dateline time { font-style: normal; font-weight: 600; color: var(--text-primary); }
+@container mib-masthead (max-width: 859px) {
+  .mib-masthead__grid { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .mib-masthead__margin { padding-top: 0; }
+  .mib-masthead__margin .mib-note { max-width: none; padding: 10px 12px; border-left: 0; background: color-mix(in srgb, var(--mib-graphite) 9%, transparent); border-radius: 4px; }
+  .mib-masthead__margin .mib-note::before, .mib-masthead__margin .mib-note::after { display: none; }
+}
+
+/* ---------- 6 · TOOL EDITION HEAD ------------------------------------ */
+/* Tool and data pages (pricing table, calculators, benchmarks): what the tool is, the printed facts
+   about its data, and the method note in the margin. The ranking form adds a kite-height figure. */
+.mib-masthead--tool .mib-masthead__inner { padding-bottom: 8px; }
+.mib-masthead--tool .mib-databox { margin-top: 6px; }
+.mib-masthead--tool .mib-databox__value { font-size: 22px; }
+
+/* ---------- 7 · ENTITY HEAD (model page) ------------------------------ */
+/* The model's name is set as large as a newspaper nameplate and underlined by hand; the lead
+   sentence carries the highlighter and the pencil circle; a plate shows the people behind the count. */
+.mib-masthead--catalogue .mib-masthead__title { font-size: clamp(3.2rem, 10vw, 8.4rem); line-height: .86; letter-spacing: -0.05em; }
+.mib-masthead--catalogue .mib-masthead__title .mib-underline::after { bottom: .02em; height: .14em; }
+.mib-masthead--catalogue .mib-masthead__lead { font-size: clamp(1.1rem, 2vw, 1.5rem); line-height: 1.5; }
+.mib-modality { --_c: var(--text-tertiary); display: inline-flex; align-items: center; gap: 6px; font: normal 700 10.5px/1 var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-modality::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--_c); }
+
+/* ---------- 8 · NEWS NAMEPLATE ---------------------------------------- */
+.mib-masthead--news .mib-masthead__inner { padding-top: 22px; padding-bottom: 0; }
+.mib-masthead__nameplate { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px 32px; padding: 18px 0 16px; border-top: 0; }
+.mib-masthead__nameplate-title { margin: 0; display: flex; align-items: center; gap: .18em; font: 800 clamp(3.2rem, 11vw, 8rem)/.85 var(--font-display); letter-spacing: -0.055em; }
+.mib-masthead__nameplate-title i { width: .2em; height: .2em; background: var(--action); transform: rotate(45deg) translateY(-.15em); border-radius: .03em; flex: none; }
+.mib-masthead__edition { display: grid; justify-items: end; gap: 6px; text-align: right; padding-bottom: 6px; }
+.mib-masthead__edition-no { font: 700 11px/1.2 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-masthead__news-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 12px 0 14px;  border-bottom: 4px double var(--text-primary); }
+.mib-masthead__standfirst { margin: 0; font: italic 400 var(--type-small-size)/1.5 var(--font-sans); color: var(--text-secondary); max-width: 60ch; }
+/* article head: a story inside today's edition */
+.mib-masthead--news.is-article .mib-masthead__inner { padding-top: 32px; padding-bottom: 28px; }
+.mib-masthead--news.is-article .mib-masthead__title { font-size: clamp(2.1rem, 4.4vw, 3.4rem); max-width: 22ch; }
+.mib-masthead__article-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 6px; }
+@container mib-masthead (max-width: 599px) {
+  .mib-masthead__nameplate { grid-template-columns: minmax(0, 1fr); }
+  .mib-masthead__edition { justify-items: start; text-align: left; }
+}

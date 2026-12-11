@@ -35,6 +35,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 DB = ROOT / "web" / "src" / "board" / "db.js"
 VIEWS = ROOT / "web" / "src" / "board" / "views.js"
 STYLES = ROOT / "web" / "src" / "styles"
+DESIGN = ROOT / "web" / "src" / "design"
 
 
 def _css(name: str) -> str:
@@ -83,11 +84,13 @@ class TestEveryColourNamesATokenThatExists:
         #   defects that were not there. A check whose failures are mostly
         #   false gets switched off, which is worse than not having it.
         defined: set[str] = set()
-        for f in sorted(STYLES.glob("*.css")):
+        # The design library's stylesheets define tokens too (2026-12-11):
+        # tokens.css points the board's names at them (--bg: var(--bg-page)).
+        for f in [*sorted(STYLES.glob("*.css")), *sorted(DESIGN.rglob("*.css"))]:
             defined |= set(re.findall(
                 r"(--[a-z0-9-]+)\s*:", _strip_css_comments(f.read_text(encoding="utf-8"))
             ))
-        assert "--text-2" in defined and "--s4" in defined, (
+        assert "--text-2" in defined and "--s4" in defined and "--bg-page" in defined, (
             "the definition scan is not finding tokens that plainly exist"
         )
 
@@ -147,7 +150,7 @@ class TestEveryColourNamesATokenThatExists:
         """A known-failure list that has quietly become correct is a lie in the
         other direction, and it stops the next reader trusting the set."""
         defined: set[str] = set()
-        for f in sorted(STYLES.glob("*.css")):
+        for f in [*sorted(STYLES.glob("*.css")), *sorted(DESIGN.rglob("*.css"))]:
             defined |= set(re.findall(
                 r"(--[a-z0-9-]+)\s*:", _strip_css_comments(f.read_text(encoding="utf-8"))
             ))
@@ -158,13 +161,17 @@ class TestEveryColourNamesATokenThatExists:
                 "KNOWN_UNDEFINED so the set keeps meaning what it says"
             )
 
-    def test_the_tokens_this_board_actually_has_are_the_dark_ones(self):
-        # Pins the premise of the test above. If the palette ever flips, the
-        # fallbacks that were wrong become right and this file should be
-        # re-read rather than silently keep passing.
+    def test_the_tokens_this_board_has_change_with_the_edition(self):
+        # Pins the premise of the test above. Until 2026-12-11 the board was
+        # dark only, so a light literal fallback was invisible text. Since the
+        # design library (src/design/) the board has a paper Day edition and a
+        # navy Night edition, and its names point at the library's per-edition
+        # tokens - so ANY literal fallback is wrong in one of the two. If the
+        # names ever go back to literal colours, re-read this file.
         tokens = _css("tokens.css")
-        assert "--bg:" in tokens and "#0C0C0E" in tokens
-        assert "--text:" in tokens and "#FFFFFF" in tokens
+        assert re.search(r"--bg:\s*var\(--bg-page\)", tokens)
+        assert re.search(r"--text:\s*var\(--text-primary\)", tokens)
+        assert "#0C0C0E" not in _strip_css_comments(tokens)
 
 
 class TestOneMeasurementIsOneRow:

@@ -1,0 +1,244 @@
+/* =====================================================================
+   BATCH 01 · GROUP C · BASIC UI (v0.4: Marginalia redesign)
+   12 Primary button (approved, unchanged) · 13 Secondary / outline button · 14 Text link with arrow
+   15 Chip / pill → printed tags · 16 Segmented control / tabs → printed option set + divider tabs
+   17 Search field → index search · 18 Select dropdown → ruled select
+   Behaviour hooks, ARIA and states are unchanged from v0.2; only the visual system changed.
+   .is-hover / .is-focus / .is-active: forced-state classes for documentation and testing ONLY.
+   ===================================================================== */
+
+.mib-sr-only {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ---------- 12 · 13 BUTTONS ---------------------------------------- */
+.mib-btn {
+  --_h: 40px; --_px: 16px; --_fs: var(--type-small-size);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: var(--_h); padding: 0 var(--_px);
+  font: 600 var(--_fs)/1 var(--font-sans);
+  border-radius: var(--radius-sm); border: 1px solid transparent;
+  text-decoration: none; white-space: nowrap; cursor: pointer; user-select: none;
+  transition: background-color var(--dur-fast) var(--ease-standard),
+              border-color var(--dur-fast) var(--ease-standard),
+              color var(--dur-fast) var(--ease-standard),
+              transform var(--dur-fast) var(--ease-standard),
+              box-shadow var(--dur-fast) var(--ease-standard);
+}
+.mib-btn svg { width: 16px; height: 16px; flex: none; }
+.mib-btn:focus-visible, .mib-btn.is-focus { outline: none; box-shadow: var(--focus-ring); }
+.mib-btn--sm { --_h: 32px; --_px: 12px; --_fs: var(--type-caption-size); }
+.mib-btn--lg { --_h: 48px; --_px: 22px; --_fs: var(--type-body-size); }
+.mib-btn--block { width: 100%; }
+.mib-btn--icon { --_px: 0; width: var(--_h); }
+
+/* 12 Primary: APPROVED, UNCHANGED (action green, Kite btn-p) */
+.mib-btn--primary { background: var(--action); border-color: var(--action); color: var(--text-on-action); box-shadow: var(--shadow-2); }
+.mib-btn--primary:hover, .mib-btn--primary.is-hover { background: var(--action-hover); border-color: var(--action-hover); transform: translateY(-1px); }
+.mib-btn--primary:active, .mib-btn--primary.is-active { transform: translateY(0); box-shadow: var(--shadow-1); }
+.mib-btn--primary:focus-visible, .mib-btn--primary.is-focus { box-shadow: var(--focus-ring), var(--shadow-2); }
+
+/* 13 Secondary: a paper sheet lying on the page: ink hairline, a 1px paper edge below,
+   soft contact shadow. Lifts on hover like a card picked up. */
+.mib-btn--secondary {
+  background: var(--bg-sheet); color: var(--text-primary); border-color: color-mix(in srgb, var(--text-primary) 38%, transparent);
+  box-shadow: 0 1px 0 var(--mib-paper-edge), 0 8px 14px -12px var(--ill-shade);
+}
+.mib-btn--secondary:hover, .mib-btn--secondary.is-hover { border-color: var(--text-primary); transform: translateY(-1px); box-shadow: 0 1px 0 var(--mib-paper-edge), 0 12px 18px -12px var(--ill-shade); }
+.mib-btn--secondary:active, .mib-btn--secondary.is-active { transform: translateY(0); background: var(--bg-hover); }
+.mib-btn--secondary:focus-visible, .mib-btn--secondary.is-focus { box-shadow: var(--focus-ring), 0 1px 0 var(--mib-paper-edge); }
+/* toggle buttons (Follow): pressed = ink frame + tick; the label swap is optional markup */
+.mib-btn--secondary[aria-pressed="true"] { border-color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--text-primary), 0 1px 0 var(--mib-paper-edge); }
+.mib-btn[aria-pressed] .mib-btn__on { display: none; }
+.mib-btn[aria-pressed="true"] .mib-btn__on { display: inline; }
+.mib-btn[aria-pressed="true"] .mib-btn__off { display: none; }
+/* floating: sits over a plate or illustration (Kite's white floating pill) */
+.mib-btn--float { border-color: transparent; border-radius: var(--radius-pill); box-shadow: 0 1px 0 var(--mib-paper-edge), 0 14px 24px -14px var(--ill-shade); }
+
+/* Quiet: text only; a pencil underline is drawn on hover */
+.mib-btn--quiet { position: relative; background: transparent; color: var(--text-secondary); }
+.mib-btn--quiet:hover, .mib-btn--quiet.is-hover { color: var(--text-primary); background: var(--bg-hover); }
+
+/* Disabled (all variants): never rely on opacity alone */
+.mib-btn:disabled, .mib-btn[aria-disabled="true"] {
+  background: var(--bg-sunken); border-color: var(--line-subtle); color: var(--text-tertiary);
+  box-shadow: none; transform: none; cursor: not-allowed;
+}
+
+/* ---------- 14 TEXT LINK ------------------------------------------- */
+/* Plain link: ink text with a printed hairline underline. Marked link: the ONE link that matters in a
+   section gets a hand-drawn underline in action green (Kite marks its key links by hand). */
+.mib-link {
+  display: inline-flex; align-items: baseline; gap: .35em; position: relative;
+  font: 600 var(--type-small-size)/1.4 var(--font-sans); color: var(--text-primary);
+  text-decoration: none; border-radius: 2px;
+}
+.mib-link__text { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, var(--text-primary) 35%, transparent); transition: text-decoration-color var(--dur-fast) var(--ease-standard); }
+.mib-link:hover .mib-link__text, .mib-link.is-hover .mib-link__text { text-decoration-color: var(--text-primary); }
+.mib-link__arrow { display: inline-block; transition: transform var(--dur-fast) var(--ease-standard); }
+.mib-link:hover .mib-link__arrow, .mib-link.is-hover .mib-link__arrow { transform: translateX(3px); }
+.mib-link:focus-visible, .mib-link.is-focus { outline: none; box-shadow: var(--focus-ring); }
+.mib-link--marked { color: var(--text-action); }
+.mib-link--marked .mib-link__text { text-decoration: none; position: relative; }
+.mib-link--marked .mib-link__text::after {
+  content: ""; position: absolute; left: -.05em; right: -.05em; bottom: -.38em; height: .45em; background: var(--action);
+  -webkit-mask: var(--mib-mark-underline) center / 100% 100% no-repeat; mask: var(--mib-mark-underline) center / 100% 100% no-repeat;
+}
+.mib-link--external .mib-link__arrow { font-size: .9em; }
+.mib-link--quiet { color: var(--text-secondary); font-weight: 500; }
+.mib-link--mono { font: 700 11px/1.4 var(--font-mono); letter-spacing: .07em; text-transform: uppercase; }
+@media (prefers-reduced-motion: reduce) { .mib-link__arrow { transition: none; } }
+
+/* ---------- 15 PRINTED TAGS (chips) ------------------------------- */
+/* Filters and tags look like small printed labels: square-ish, ink hairline, no pill.
+   Pressed filter = mustard highlighter fill + ink frame + tick (green stays for actions). */
+.mib-chip-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.mib-chip {
+  --_h: 30px;
+  display: inline-flex; align-items: center; gap: 6px; height: var(--_h); padding: 0 10px;
+  font: 600 var(--type-caption-size)/1 var(--font-sans); color: var(--text-primary); text-decoration: none; white-space: nowrap;
+  background: var(--bg-sunken); border: 1px solid transparent; border-radius: 3px;   /* v0.6: tonal label, no outline */
+  cursor: pointer; transition: border-color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard);
+}
+.mib-chip--sm { --_h: 26px; padding: 0 8px; font-size: 12px; }
+.mib-chip:hover, .mib-chip.is-hover { background: var(--bg-hover); }
+.mib-chip:focus-visible, .mib-chip.is-focus { outline: none; box-shadow: var(--focus-ring); }
+.mib-chip[aria-pressed="true"] { background: var(--mib-highlight); border-color: var(--text-primary); box-shadow: inset 0 0 0 .5px var(--text-primary); }
+.mib-chip[aria-pressed="true"]::before {
+  content: ""; width: 12px; height: 12px; background: var(--text-primary); flex: none;
+  -webkit-mask: var(--mib-mark-tick) center / 100% 100% no-repeat; mask: var(--mib-mark-tick) center / 100% 100% no-repeat;
+}
+.mib-chip:disabled, .mib-chip[aria-disabled="true"] { color: var(--text-tertiary); cursor: not-allowed; background: transparent; text-decoration: line-through 1px; }
+.mib-chip__count { font: 600 11px/1 var(--font-mono); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.mib-chip__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--_dot, var(--text-tertiary)); flex: none; }
+/* static tag: a printed label, mono capitals, not interactive */
+.mib-chip--tag { cursor: default; height: 24px; padding: 0 8px; background: transparent; font: 700 10.5px/1 var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-secondary); padding: 0 2px; }
+.mib-chip--tag:hover { background: transparent; }
+.mib-chip--removable { cursor: default; padding-right: 4px; }
+.mib-chip__remove {
+  display: grid; place-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 2px; background: transparent; cursor: pointer; color: var(--text-secondary); font-size: 0;
+}
+.mib-chip__remove::before { content: ""; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--mib-mark-cross) center / 100% 100% no-repeat; mask: var(--mib-mark-cross) center / 100% 100% no-repeat; }
+.mib-chip__remove:hover { color: var(--text-primary); background: var(--bg-hover); }
+.mib-chip__remove:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* ---------- 16 TABS → DIVIDER TABS ------------------------------- */
+/* In-panel switching only (page-level navigation uses the chapter rail, P6).
+   Tabs are paper dividers rising from a folder: the selected one is joined to the sheet below. */
+.mib-tabs { position: relative; min-width: 0; }
+.mib-tabs__list { display: flex; align-items: flex-end; gap: 3px; padding: 6px 4px 0; overflow-x: auto; scrollbar-width: none; }
+.mib-tabs__list::-webkit-scrollbar { display: none; }
+.mib-tab {
+  position: relative; flex: none; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; margin-bottom: -1px;
+  font: 600 var(--type-small-size)/1 var(--font-sans); color: var(--text-secondary); cursor: pointer;
+  background: var(--bg-sunken); border: 0; border-radius: 7px 7px 0 0;   /* v0.6: divider = darker paper tone, no outline, no top accent */
+  transition: color var(--dur-fast) var(--ease-standard), height var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard);
+}
+.mib-tab__num { font: 600 10.5px/1 var(--font-mono); color: var(--text-tertiary); }
+.mib-tab:hover, .mib-tab.is-hover { color: var(--text-primary); background: var(--bg-hover); }
+.mib-tab:focus-visible, .mib-tab.is-focus { outline: none; box-shadow: var(--focus-ring); z-index: 2; }
+.mib-tab[aria-selected="true"] {
+  height: 46px; color: var(--text-primary); background: var(--bg-sheet); z-index: 1;
+  box-shadow: 0 -1px 0 var(--mib-paper-edge), 0 -8px 14px -12px var(--ill-shade);
+}
+/* selected = the divider that is lifted and joined to the sheet, plus a hand-drawn ink underline under its label
+   (non-colour cue, ≥ 3:1); green is not used for this state */
+.mib-tab[aria-selected="true"] .mib-tab__label { position: relative; }
+.mib-tab[aria-selected="true"] .mib-tab__label::after { content: ""; position: absolute; left: -2px; right: -2px; bottom: -7px; height: 5px; background: var(--text-primary);
+  -webkit-mask: var(--mib-mark-underline) center / 100% 100% no-repeat; mask: var(--mib-mark-underline) center / 100% 100% no-repeat; }
+.mib-tab[aria-selected="true"] .mib-tab__num { color: var(--text-primary); }
+.mib-tab[aria-selected="true"]:focus-visible { box-shadow: var(--focus-ring); }
+.mib-tab:disabled, .mib-tab[aria-disabled="true"] { color: var(--text-tertiary); cursor: not-allowed; background: transparent; box-shadow: none; text-decoration: line-through 1px; }
+.mib-tab__count { font: 600 11px/1 var(--font-mono); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.mib-tabs__panel { position: relative; padding: 20px 22px 22px; background: var(--bg-sheet); border-radius: 0 6px 6px 6px; box-shadow: var(--mib-lift-1); }
+.mib-tabs__panel:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.mib-tabs__panel[hidden] { display: none; }
+.mib-tabs[data-overflow="end"]::after, .mib-tabs[data-overflow="both"]::after {
+  content: ""; position: absolute; right: 0; top: 0; width: 32px; height: 47px; pointer-events: none;
+  background: linear-gradient(to left, var(--bg-page), transparent);
+}
+
+/* ---------- 16 SEGMENTED → PRINTED OPTION SET ---------------------- */
+/* A ruled box of options; the chosen one is set in ink on paper with a small kite marker. */
+.mib-segmented {
+  display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; padding: 0; margin: 0;
+  border: 0; border-radius: 5px; background: var(--bg-sunken); padding: 2px;   /* v0.6: tonal track, no outline */
+}
+.mib-segmented::-webkit-scrollbar { display: none; }
+fieldset.mib-segmented { min-inline-size: 0; min-width: 0; } /* fieldsets default to min-content width and would refuse to scroll */
+.mib-segmented__opt { position: relative; flex: none; }
+.mib-segmented__opt span { border-radius: 4px; }
+.mib-segmented__opt input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.mib-segmented__opt span {
+  display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px;
+  font: 600 var(--type-caption-size)/1 var(--font-sans); color: var(--text-secondary); white-space: nowrap;
+}
+.mib-segmented__opt:hover span { color: var(--text-primary); background: var(--bg-hover); }
+.mib-segmented__opt input:checked + span { background: var(--bg-sheet); color: var(--text-primary); box-shadow: var(--mib-lift-1); }
+.mib-segmented__opt input:checked + span::before { content: ""; width: 6px; height: 6px; border-radius: 1px; background: var(--action); transform: rotate(45deg); }
+.mib-segmented__opt input:focus-visible + span { box-shadow: var(--focus-ring); position: relative; z-index: 1; }
+.mib-segmented__opt input:disabled + span { color: var(--text-tertiary); cursor: not-allowed; }
+.mib-segmented--sm .mib-segmented__opt span { height: 26px; padding: 0 10px; }
+
+/* ---------- FIELD FRAME (17, 18) ---------------------------------- */
+.mib-field { display: grid; gap: 6px; min-width: 0; }
+.mib-field__label { font: 700 10.5px/1.2 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-field__hint { font: italic 400 var(--type-caption-size)/1.4 var(--font-sans); color: var(--mib-graphite-text); }
+.mib-field__error { font: 600 var(--type-caption-size)/1.4 var(--font-sans); color: var(--danger); }
+
+/* ---------- 17 INDEX SEARCH --------------------------------------- */
+/* A ruled entry line, like an index card's search field: no box, an ink rule, a mono "Find" label.
+   Focus: the rule turns action green and thickens, plus the standard focus ring. */
+.mib-search {
+  position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; height: 44px; padding: 0 4px;
+  border-bottom: 1.5px solid var(--text-primary); border-radius: 4px 4px 0 0;
+  transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
+}
+.mib-search__icon { width: 18px; height: 18px; flex: none; color: var(--text-secondary); }
+.mib-search__label { flex: none; font: 700 10.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-search__input {
+  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; outline: none;
+  font: 400 16px/1 var(--font-sans); color: var(--text-primary);   /* 16px: no iOS zoom on focus */
+}
+.mib-search__input::placeholder { color: var(--text-tertiary); font-style: italic; }
+.mib-search__input::-webkit-search-cancel-button { display: none; }
+.mib-search:hover { border-bottom-color: var(--text-primary); background: color-mix(in srgb, var(--bg-hover) 60%, transparent); }
+.mib-search:focus-within, .mib-search.is-focus { border-bottom-color: var(--action); box-shadow: inset 0 -1.5px 0 var(--action), var(--focus-ring); }
+.mib-search__clear {
+  display: none; place-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 3px; background: transparent; cursor: pointer; color: var(--text-secondary); font-size: 0;
+}
+.mib-search__clear::before { content: ""; width: 12px; height: 12px; background: currentColor; -webkit-mask: var(--mib-mark-cross) center / 100% 100% no-repeat; mask: var(--mib-mark-cross) center / 100% 100% no-repeat; }
+.mib-search[data-filled] .mib-search__clear { display: grid; }
+.mib-search__clear:hover { color: var(--text-primary); background: var(--bg-hover); }
+.mib-search__clear:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.mib-search--sm { height: 36px; }
+.mib-search--sm .mib-search__input { font-size: 16px; }
+.mib-search--lg { height: 60px; border-bottom-width: 2px; }
+.mib-search--lg .mib-search__input { font: 400 22px/1 var(--font-sans); }
+.mib-search--lg .mib-search__icon { width: 22px; height: 22px; }
+/* drawer label (Reading Room element): the catalogue search sits in a wooden label holder */
+/* v0.6: the wooden rings are gone; the drawer front is a recessed paper tone (inset shade), the field a ruled line inside it */
+.mib-search--drawer { height: 48px; padding: 0 14px; border: 0; border-radius: 4px; background: var(--bg-sunken); box-shadow: inset 0 2px 3px -1px var(--ill-shade), inset 0 -1.5px 0 var(--text-primary); }
+.mib-search--drawer:focus-within { box-shadow: inset 0 2px 3px -1px var(--ill-shade), inset 0 -2px 0 var(--action), var(--focus-ring); }
+.mib-search__status { margin: 6px 0 0; font: 500 12px/1.3 var(--font-mono); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.mib-search__status:empty { display: none; }
+
+/* ---------- 18 RULED SELECT ---------------------------------------- */
+.mib-select { position: relative; display: block; min-width: 0; }
+.mib-select select {
+  appearance: none; -webkit-appearance: none; width: 100%; height: 44px; padding: 0 32px 0 4px; margin: 0;
+  font: 500 16px/1 var(--font-sans); color: var(--text-primary); cursor: pointer;
+  background: transparent; border: 0; border-bottom: 1.5px solid var(--text-primary); border-radius: 4px 4px 0 0;
+  transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
+}
+.mib-select select option { color: var(--text-primary); background: var(--bg-sheet); }
+.mib-select::after {
+  content: ""; position: absolute; right: 8px; top: 50%; width: 12px; height: 8px; margin-top: -4px; pointer-events: none; background: var(--text-secondary);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.mib-select select:hover { background: color-mix(in srgb, var(--bg-hover) 60%, transparent); }
+.mib-select select:focus-visible, .mib-select.is-focus select { outline: none; border-bottom-color: var(--action); box-shadow: inset 0 -1.5px 0 var(--action), var(--focus-ring); }
+.mib-select select:disabled { color: var(--text-tertiary); border-bottom-style: dashed; cursor: not-allowed; }
+.mib-select[data-invalid] select, .mib-select select[aria-invalid="true"] { border-bottom-color: var(--danger); box-shadow: inset 0 -1.5px 0 var(--danger); }
+.mib-select--sm select { height: 34px; font-size: 16px; }

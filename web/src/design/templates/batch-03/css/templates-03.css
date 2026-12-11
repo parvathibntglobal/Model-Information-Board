@@ -1,0 +1,545 @@
+/* =====================================================================
+   MIB × Kite · TEMPLATES · BATCH 03 (v0.9.0)
+   Page composition for T03 Models hub, T04 Model picker & results, T11 Guides hub, T12 Modality listing.
+   Loaded after templates/batch-01/css/templates.css and templates/batch-02/css/templates-02.css.
+
+   Rules (unchanged from batches 01–02)
+   - Composition only; components keep their own look. Prefix tpl-.
+   - Border policy v0.6: no outlines, no coloured edges, no boxed modules. Lines drawn here are functional only:
+     chart axes and the scatter frontier, the 1px hairline between job groups, form controls, the tab indicator.
+   - Tokens are read, never redefined. No new fonts, no new colours.
+   - Two small components are new and documented as candidates for the library: the donut statistic (tpl-donut)
+     and the docked compare tray (tpl-picker .mib-tray). See docs/TEMPLATE-LIBRARY-BATCH-03.md §7.
+   ===================================================================== */
+
+/* ---------- shared -------------------------------------------------- */
+.tpl-sec { min-width: 0; }
+.tpl-sec + .tpl-sec, .tpl-hub__leaders + .tpl-sec { margin-top: clamp(52px, 6.5vw, 84px); }
+.tpl-sec__head { margin-bottom: 24px; }
+.tpl-sec--tight .tpl-sec__head { margin-bottom: 14px; }
+.tpl-sec .tpl-h2 { max-width: 30ch; }
+
+/* ---------- T03 · catalogue masthead ---------------------------------- */
+.tpl-hubhead { max-width: var(--container-wide); margin: 0 auto; padding: 30px var(--gutter) 0; }
+.tpl-hubhead__inner { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 48px; align-items: end; }
+.tpl-hubhead__h1 { margin: 0; font: 800 clamp(3rem, 8vw, 6.2rem)/.92 var(--font-display); letter-spacing: -.045em; }
+.tpl-hubhead__meta { margin: 14px 0 0; font: 500 12px/1.5 var(--font-mono); color: var(--text-secondary); }
+.tpl-hub__figs { margin: 0; }
+.tpl-hubhead__note { grid-column: 1 / -1; margin: 0; max-width: 80ch; font: italic 400 13px/1.5 var(--font-sans); color: var(--mib-graphite-text); }
+.tpl-hubhead__note .tpl-sample-tag { margin: 0 8px 0 0; font-style: normal; }
+.tpl-hubhead__tabs { margin-top: 22px; }
+.tpl-modtabs .mib-chip__dot { margin-right: 6px; }
+.tpl-panelnote { margin: 0 0 18px; font: 500 11.5px/1.4 var(--font-mono); letter-spacing: .02em; color: var(--text-secondary); }
+
+/* three ranked lists (25 standings), one pattern shared with T02 */
+.tpl-ranks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px clamp(28px, 3.6vw, 52px); }
+.tpl-rank { min-width: 0; container: tpl-rank / inline-size; }
+.tpl-rank__title { margin: 0; font: 800 1.32rem/1.1 var(--font-display); letter-spacing: -.02em; }
+.tpl-rank__dek { margin: 6px 0 14px; font: 400 13px/1.45 var(--font-sans); color: var(--text-secondary); min-height: 2.9em; }
+.tpl-rank-empty { max-width: 64ch; padding: 18px 20px; border-radius: 4px; background: var(--bg-sunken); }
+.tpl-rank-empty p { margin: 0; font: 400 14px/1.55 var(--font-sans); color: var(--text-secondary); }
+.tpl-rank-empty__title { margin-bottom: 6px !important; font: 700 15px/1.3 var(--font-sans) !important; color: var(--text-primary) !important; }
+
+/* what changed */
+.tpl-changed__list { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px clamp(24px, 3vw, 44px); }
+.tpl-changed__list > li { margin: 0 !important; padding: 0 !important; background: none !important; }
+.tpl-changed__all { margin: 18px 0 0; text-align: right; }
+
+/* inline tools */
+.tpl-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px clamp(28px, 3.6vw, 52px); }
+.tpl-tool { min-width: 0; margin: 0; display: grid; gap: 12px; align-content: start; }
+.tpl-tool__title { margin: 0 0 2px; font: 800 1.32rem/1.1 var(--font-display); letter-spacing: -.02em; }
+.tpl-tool__nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tpl-tool__nums--2 { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+.tpl-tool__nums .mib-num { width: 100%; }
+.tpl-tool__out { margin: 4px 0 0; font: 400 14px/1.5 var(--font-sans); color: var(--text-secondary); }
+.tpl-tool__out b { font: 800 1.7rem/1.1 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text-primary); letter-spacing: -.02em; }
+.tpl-tool__note { margin: 0; font: 400 12.5px/1.5 var(--font-sans); color: var(--text-secondary); }
+.tpl-tool__list { margin: 0; padding: 0; list-style: none; counter-reset: tt; display: grid; gap: 8px; }
+.tpl-tool__list li { counter-increment: tt; display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 2px 8px; font: 400 13.5px/1.4 var(--font-sans); color: var(--text-secondary); }
+.tpl-tool__list li::before { content: counter(tt, decimal-leading-zero); font: 600 11px/1.6 var(--font-mono); color: var(--text-tertiary, var(--text-secondary)); }
+.tpl-tool__list b { color: var(--text-primary); font-weight: 700; }
+.tpl-verdict { display: inline-block; margin-right: 4px; font: 800 1.35rem/1.1 var(--font-display); letter-spacing: -.01em; }
+.tpl-verdict.is-no { color: var(--sentiment-problems-text); }
+.tpl-verdict.is-yes { color: var(--sentiment-working-text); }
+
+/* price against a benchmark */
+.tpl-boardsel { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 24px; margin-bottom: 18px; }
+.tpl-boardsel .mib-field { min-width: min(100%, 340px); }
+.tpl-boardsel__hint { margin: 0; font: 500 11.5px/1.4 var(--font-mono); color: var(--text-secondary); }
+.tpl-scatter[hidden] { display: none; }
+.tpl-scatter__body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 300px); gap: 24px clamp(24px, 3vw, 44px); align-items: start; }
+.tpl-scatter__plot { min-width: 0; }
+.tpl-scatter__plot svg { display: block; width: 100%; height: auto; }
+.tpl-scatter .tpl-frontier { fill: none; stroke: var(--text-primary); stroke-width: 1.4; stroke-dasharray: 5 4; }
+.tpl-scatter .dot { fill: var(--mib-graphite); opacity: .75; }
+.tpl-scatter .dot.is-frontier { fill: var(--bg-sheet); stroke: var(--text-primary); stroke-width: 2; opacity: 1; }
+.tpl-scatter .lab { font: 700 11.5px var(--font-sans); fill: var(--text-primary); paint-order: stroke; stroke: var(--bg-page); stroke-width: 3px; stroke-linejoin: round; }
+.tpl-key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 10px; padding: 0; list-style: none; font: 500 12px/1.4 var(--font-sans); color: var(--text-secondary); }
+.tpl-key li { display: inline-flex; align-items: center; gap: 7px; }
+.tpl-key__dot { width: 9px; height: 9px; border-radius: 50%; background: var(--mib-graphite); }
+.tpl-key__dot.is-frontier { background: var(--bg-sheet); box-shadow: inset 0 0 0 2px var(--text-primary); width: 11px; height: 11px; }
+.tpl-key__line { width: 22px; height: 0; border-top: 1.5px dashed var(--text-primary); }
+.tpl-top { min-width: 0; padding: 18px 18px 14px; border-radius: 4px; background: var(--bg-sheet); box-shadow: var(--mib-lift-1); }
+.tpl-top__title { margin: 0; font: 800 1.08rem/1.2 var(--font-display); letter-spacing: -.01em; }
+.tpl-top__dek { margin: 6px 0 12px; font: 400 12.5px/1.5 var(--font-sans); color: var(--text-secondary); }
+.tpl-top__list { margin: 0; padding: 0; list-style: none; display: grid; gap: 11px; }
+.tpl-top__list li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; }
+.tpl-top__rank { font: 600 11px var(--font-mono); color: var(--text-secondary); }
+.tpl-top__name a { font: 700 14px/1.3 var(--font-sans); color: var(--text-primary); text-decoration: none; }
+.tpl-top__name a:hover { text-decoration: underline; }
+.tpl-top__name small { display: block; margin-top: 2px; font: 400 11.5px/1.4 var(--font-sans); color: var(--text-secondary); }
+.tpl-top__val { font: 700 14px var(--font-sans); font-variant-numeric: tabular-nums; }
+.tpl-scatter__alt { display: none; }
+.tpl-front { margin: 0; padding: 0; list-style: none; counter-reset: fr; display: grid; gap: 8px; }
+.tpl-front li { counter-increment: fr; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; font: 400 13.5px/1.4 var(--font-sans); }
+.tpl-front li::before { content: counter(fr, decimal-leading-zero); font: 600 11px var(--font-mono); color: var(--text-secondary); }
+.tpl-front span { font-variant-numeric: tabular-nums; color: var(--text-secondary); white-space: nowrap; }
+
+/* ---------- T04 · model picker ----------------------------------------- */
+.tpl-mx--picker .tpl-mx__inner { grid-template-columns: minmax(0, 1fr); }
+.tpl-mx--picker .tpl-mx__title { font-size: clamp(2rem, 4.2vw, 3.2rem); }
+.tpl-updated { margin: 10px 0 0; font: 500 11.5px/1.5 var(--font-mono); color: var(--text-secondary); }
+.tpl-pickwrap { display: grid; gap: 30px; }
+
+/* search card: the one lifted sheet at the top of the page */
+.tpl-searchcard { margin: 0; padding: clamp(18px, 2.4vw, 26px); border-radius: 6px; background: var(--bg-sheet); box-shadow: var(--mib-lift-1); display: grid; gap: 14px; }
+.tpl-searchcard__by { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.tpl-searchcard__k { font: 600 13px var(--font-sans); color: var(--text-secondary); }
+.tpl-by .mib-chip__dot { background: var(--_dot); }
+.tpl-searchcard__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: stretch; }
+.tpl-searchcard__q .mib-search__input { font-size: 16px; min-height: 46px; }
+.tpl-searchcard__go { min-height: 46px; gap: 8px; padding-inline: 20px; white-space: nowrap; }
+.tpl-searchcard__go[aria-busy="true"] { cursor: progress; }   /* no fading: the label keeps its contrast */
+.tpl-searchcard__msg { margin: 0; font: 400 13px/1.5 var(--font-sans); color: var(--text-secondary); }
+.tpl-searchcard__msg:empty { display: none; }
+.tpl-searchcard__msg.is-error { color: var(--sentiment-problems-text); }
+.tpl-example { padding: 14px 16px; border-radius: 4px; background: var(--bg-sunken); }
+.tpl-example__k { margin: 0 0 8px; font: 600 10.5px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.tpl-example__s { margin: 0; font: 400 15px/2.1 var(--font-sans); }
+.tpl-tchip { display: inline-flex; align-items: baseline; gap: 6px; padding: 2px 9px 3px; border-radius: 999px; background: color-mix(in srgb, var(--_dot) 16%, var(--bg-sheet)); font-weight: 700; white-space: nowrap; }
+.tpl-tchip__k { font: 600 9.5px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); }
+.tpl-try { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.tpl-try__k { font: 600 13px var(--font-sans); color: var(--text-secondary); }
+.tpl-start { margin: 0; font: 400 15px/1.5 var(--font-sans); color: var(--text-secondary); }
+.tpl-method { margin: 0; padding: 26px 0 0; list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 28px; background: linear-gradient(var(--mib-hairline, color-mix(in srgb, var(--text-primary) 14%, transparent)), var(--mib-hairline, color-mix(in srgb, var(--text-primary) 14%, transparent))) top / 100% 1px no-repeat; }
+.tpl-method li { font: 400 13px/1.55 var(--font-sans); color: var(--text-secondary); }
+.tpl-method b { color: var(--text-primary); }
+.tpl-thin { padding: 1px 5px; border-radius: 3px; background: var(--status-upcoming-tint); color: var(--status-upcoming-text); font: 600 9.5px/1.4 var(--font-mono); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+
+/* two-column results: facet sidebar + results */
+.tpl-picker .mib-filters__title { font-size: 1.1rem; }
+.tpl-picker .mib-facet + .mib-facet, .tpl-picker .tpl-evlegend { margin-top: 18px; }
+.tpl-evlegend ul { margin: 8px 0; padding: 0; list-style: none; display: grid; gap: 4px; font: 400 13px/1.4 var(--font-sans); color: var(--text-secondary); }
+.tpl-evlegend ul span { display: inline-block; width: 18px; font-weight: 700; }
+.tpl-evlegend > p:last-child { margin: 0; font: 400 12px/1.5 var(--font-sans); color: var(--text-secondary); }
+.tpl-res__h2 { margin: 0; font: 800 clamp(1.5rem, 2.6vw, 2rem)/1.1 var(--font-display); letter-spacing: -.02em; }
+.tpl-res__ctx { margin: 6px 0 12px; font: 400 14px/1.5 var(--font-sans); color: var(--text-secondary); }
+.tpl-vf { margin-bottom: 18px; gap: 8px; }
+
+/* the short answer: a lightly tinted band, not a heavy card */
+.tpl-sa[hidden] { display: none; }
+.tpl-sa { margin: 18px 0 34px; padding: 18px clamp(16px, 2vw, 22px) 20px; border-radius: 6px; background: var(--bg-sunken); }
+.tpl-sa__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 14px; }
+.tpl-sa__title { margin: 0; font: 800 1.2rem/1.2 var(--font-display); letter-spacing: -.01em; }
+.tpl-sa__dek { margin: 0; font: 400 13px/1.45 var(--font-sans); color: var(--text-secondary); }
+.tpl-sa__list { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.tpl-sa__pick { min-width: 0; padding: 14px 16px 12px; border-radius: 4px; background: var(--bg-sheet); display: grid; gap: 6px; align-content: start; }
+.tpl-sa__rule { margin: 0; justify-self: start; max-width: 100%; padding: 2px 7px; border-radius: 2px; background: var(--text-primary); color: var(--bg-sheet); font: 700 10px/1.4 var(--font-mono); letter-spacing: .07em; text-transform: uppercase; }
+.tpl-sa__name { margin: 0; font: 800 1.12rem/1.2 var(--font-display); letter-spacing: -.01em; }
+.tpl-sa__name a { color: inherit; text-decoration: none; } .tpl-sa__name a:hover { text-decoration: underline; }
+.tpl-sa__line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin: 0; }
+.tpl-sa__ev { margin: 0; font: 400 12.5px/1.45 var(--font-sans); color: var(--text-secondary); }
+
+/* job groups: separated by space and one hairline, never boxed */
+.tpl-groups { display: grid; gap: 0; }
+.tpl-jg { min-width: 0; padding: 26px 0 30px; background: linear-gradient(color-mix(in srgb, var(--text-primary) 14%, transparent), color-mix(in srgb, var(--text-primary) 14%, transparent)) top / 100% 1px no-repeat; }
+.tpl-jg[hidden] { display: none; }
+.tpl-jg__head { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.tpl-jg__icon { width: 36px; height: 36px; border-radius: 4px; display: grid; place-items: center; background: var(--bg-sunken); color: var(--text-secondary); }
+.tpl-jg__icon svg { width: 20px; height: 20px; }
+.tpl-jg__title { margin: 0; font: 800 1.25rem/1.2 var(--font-display); letter-spacing: -.015em; }
+.tpl-jg__desc { margin: 3px 0 0; font: 400 13.5px/1.45 var(--font-sans); color: var(--text-secondary); }
+.tpl-jg__kind { font: 600 11px var(--font-mono); text-transform: uppercase; letter-spacing: .06em; }
+.tpl-jg__n { margin: 0; font: 500 12px var(--font-mono); color: var(--text-secondary); white-space: nowrap; }
+.tpl-jg__n b { font: 700 15px var(--font-sans); color: var(--text-primary); }
+.tpl-jg__rel { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 14px 0 0 48px; }
+.tpl-jg__k { font: 600 10.5px var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-secondary); }
+.tpl-jg__chips { display: contents; list-style: none; }
+.tpl-jg__chips li { display: inline-flex; }
+.tpl-jg__src { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 14px 0 0 48px; padding: 10px 14px; border-radius: 4px; background: var(--bg-sheet); }   /* paper, not the sunken wash: the tri-count colours keep 4.5:1 on it */
+.tpl-jg__srcname { font: 700 13.5px var(--font-sans); }
+.tpl-jg__srcst { font: 600 13px var(--font-sans); }
+.tpl-jg__srcst--working { color: var(--sentiment-working-text); } .tpl-jg__srcst--mixed { color: var(--sentiment-mixed-text); } .tpl-jg__srcst--problems { color: var(--sentiment-problems-text); }
+.tpl-jg__src .mib-tribar { margin: 0; min-width: 0; flex: 1 1 140px; }
+.tpl-jg__srcmeta { font: 400 12.5px var(--font-sans); color: var(--text-secondary); }
+.tpl-jg__sub { margin: 18px 0 0 48px; }
+.tpl-jg__sub[hidden] { display: none; }
+.tpl-jg__subhead { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
+.tpl-jg__subcount { font: 600 12px var(--font-mono); color: var(--text-secondary); }
+.tpl-picks { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 236px), 1fr)); gap: 14px; }
+.tpl-picks > li[data-filtered-out], .tpl-picks > li[data-page-out] { display: none; }
+.tpl-jg__sub .mib-showmore { margin-top: 12px; justify-content: flex-start; }
+
+/* the pick card: the shared model card (27) with a donut statistic */
+.tpl-pick { min-width: 0; height: 100%; padding: 14px 16px 12px; border-radius: 4px; background: var(--bg-sheet); box-shadow: var(--mib-lift-1); display: grid; gap: 6px; align-content: start; transition: box-shadow .16s var(--ease-standard); }
+.tpl-pick:hover { box-shadow: var(--mib-lift-2); }
+.tpl-pick:has(input[data-mib-compare-add]:checked) { box-shadow: 0 0 0 2px var(--action), var(--mib-lift-1); }
+.tpl-pick__top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+.tpl-pick__price { font: 400 11.5px var(--font-mono); color: var(--text-secondary); white-space: nowrap; }
+.tpl-pick__price b { font: 700 13.5px var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.tpl-pick__prov { margin: 0; font: 600 10.5px/1.3 var(--font-mono) !important; letter-spacing: .07em; text-transform: uppercase; color: var(--text-secondary); }
+.tpl-pick .mib-record__name { margin: 0; font-size: 1.12rem; }
+.tpl-pick__also { margin: 0; font: 400 12.5px/1.45 var(--font-sans); color: var(--text-secondary); }
+.tpl-pick__also a { color: var(--text-primary); }
+.tpl-pick__save { justify-self: start; margin: 2px 0 0; padding: 2px 8px; border-radius: 3px; font: 600 12px/1.5 var(--font-sans); font-variant-numeric: tabular-nums; }
+.tpl-pick__save.is-save { background: var(--sentiment-working-tint); color: var(--sentiment-working-text); }
+.tpl-pick__save.is-more { background: var(--bg-sunken); color: var(--text-secondary); }
+.tpl-pick__foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; padding-top: 8px; background: linear-gradient(90deg, var(--mib-graphite) 50%, transparent 50%) 0 0 / 6px 1px repeat-x; }
+.tpl-cmp { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font: 500 12.5px var(--font-sans); color: var(--text-secondary); }
+
+/* new component · donut statistic */
+.tpl-donut { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; margin: 4px 0 2px; padding: 4px 0; }   /* on the card's own paper: the tri-count colours need it (contrast) */
+.tpl-donut__ring { width: 56px; height: 56px; }
+.tpl-donut__track { fill: none; stroke: color-mix(in srgb, var(--text-primary) 10%, transparent); stroke-width: 7; }
+.tpl-donut__arc { fill: none; stroke-width: 7; }
+.tpl-donut__arc--working { stroke: var(--sentiment-working-fill); }
+.tpl-donut__arc--mixed { stroke: var(--sentiment-mixed-fill); }
+.tpl-donut__arc--problems { stroke: var(--sentiment-problems-fill); }
+.tpl-donut__n { font: 800 17px var(--font-sans); fill: var(--text-primary); font-variant-numeric: tabular-nums; }
+.tpl-donut__text { margin: 0; font: 400 12.5px/1.45 var(--font-sans); color: var(--text-secondary); }
+.tpl-donut__text b { color: var(--text-primary); font-weight: 700; }
+.tpl-donut__split { display: block; margin-top: 3px; }
+
+/* no results: a pencil sketch, not a box */
+.tpl-nores { display: grid; grid-template-columns: minmax(160px, 260px) minmax(0, 1fr); gap: 16px 30px; align-items: center; padding: 18px 0; }
+.tpl-nores[hidden] { display: none; }
+.tpl-nores__k { margin: 0; font: 600 10.5px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.tpl-nores__t { margin: 6px 0; font: 800 1.35rem/1.2 var(--font-display); letter-spacing: -.01em; }
+.tpl-nores__p { margin: 0 0 12px; max-width: 56ch; font: 400 14px/1.55 var(--font-sans); color: var(--text-secondary); }
+.tpl-nores__small { margin-top: 14px; font-size: 12.5px; font-style: italic; }
+.tpl-nores__a { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* docked compare tray (T04): a full-width bar on the page edge that reserves its own height, so no card is ever left under it */
+html:has(> body.tpl-p-picker) { scroll-padding-bottom: calc(var(--mib-tray-h, 0px) + 12px); }
+.tpl-p-picker main { padding-bottom: var(--mib-tray-h, 0px); }
+.tpl-picker .mib-tray-space { display: none; }
+
+/* loading */
+.tpl-loading { display: grid; gap: 18px; }
+.tpl-loading__eta { margin: 0; max-width: 72ch; font: 400 14px/1.55 var(--font-sans); color: var(--text-secondary); }
+.tpl-loading__note { margin: 0; font: italic 400 12.5px/1.5 var(--font-sans); color: var(--mib-graphite-text); }
+.tpl-skel-side { display: grid; gap: 22px; align-content: start; }
+.tpl-skel-k { margin: 0; font: 800 1.1rem var(--font-display); color: var(--text-secondary); }
+.tpl-skel-facet { display: grid; gap: 8px; }
+.tpl-skel-facet .mib-skel, .tpl-skel-pick .mib-skel, .tpl-jg--skel .mib-skel, .tpl-picker--skel .mib-results__main > .mib-skel { height: 9px; }
+.tpl-skel-pick .mib-skel--title, .tpl-picker--skel .mib-skel--title { height: 16px; }
+.tpl-res__h2--skel { color: var(--text-secondary); }
+.tpl-skel-pick { padding: 14px 16px; border-radius: 4px; background: var(--bg-sheet); box-shadow: var(--mib-lift-1); display: grid; gap: 10px; list-style: none; }
+.tpl-sa--skel .tpl-skel-pick { box-shadow: none; }
+.tpl-sa--skel .tpl-sa__title, .tpl-jg--skel .tpl-jg__title { color: var(--text-secondary); margin-bottom: 12px; }
+.tpl-skel-donut { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; align-items: center; }
+.tpl-skel-donut > span:last-child { display: grid; gap: 7px; }
+.tpl-skel-ring { width: 48px; height: 48px; border-radius: 50%; box-shadow: inset 0 0 0 7px color-mix(in srgb, var(--text-primary) 9%, transparent); }
+.tpl-jg--skel .tpl-picks { margin-top: 14px; }
+
+/* ---------- T11 · guides hub ------------------------------------------- */
+.tpl-ghead { max-width: var(--container-wide); margin: 0 auto; padding: 30px var(--gutter) 6px; }
+.tpl-ghead__h1 { margin: 18px 0 14px; font: 800 clamp(2.4rem, 5.4vw, 4.4rem)/1 var(--font-display); letter-spacing: -.035em; }
+.tpl-ghead__lead { margin: 0; max-width: 66ch; font: 400 clamp(1rem, .96rem + .25vw, 1.1rem)/1.62 var(--font-sans); color: var(--text-secondary); }
+.tpl-ghead__lead b { color: var(--text-primary); font-weight: 600; }
+.tpl-guides__tabs .mib-tab[aria-selected="true"] .mib-tab__label::after { background: var(--action); }     /* T11 mapping: action-green current-place indicator */
+.tpl-guides__bar { display: grid; grid-template-columns: minmax(0, 360px) minmax(160px, 220px) minmax(0, 1fr); gap: 12px 16px; align-items: end; margin: 22px 0 22px; }
+.tpl-guides__q .mib-search { width: 100%; }
+.tpl-guides__count { margin: 0; justify-self: end; padding-bottom: 8px; font: 500 11.5px var(--font-mono); color: var(--text-secondary); white-space: nowrap; }
+.tpl-guides__panel { outline-offset: 6px; }
+.tpl-guides__list { margin: 0; padding: 0; list-style: none; display: grid; gap: 22px; }
+.tpl-guides__list > li[hidden] { display: none; }
+.tpl-guides__none { margin: 8px 0 0; font: italic 400 14px/1.5 var(--font-sans); color: var(--text-secondary); }
+.tpl-guides__foot { margin: 34px 0 0; font: italic 400 12.5px/1.5 var(--font-sans); color: var(--mib-graphite-text); }
+.tpl-guide { position: relative; display: grid; grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); border-radius: 6px; overflow: hidden; background: var(--bg-sheet); box-shadow: var(--shadow-0, none); transition: box-shadow .18s var(--ease-standard), translate .18s var(--ease-standard); }
+.tpl-guide:hover, .tpl-guide:focus-within { box-shadow: var(--mib-lift-2); }
+.tpl-guide:focus-within { box-shadow: var(--focus-ring), var(--mib-lift-2); }
+.tpl-guide__art { background: var(--bg-sunken); display: grid; place-items: center; padding: 14px; }
+.tpl-guide__svg { width: 100%; height: auto; max-width: 420px; display: block; }
+.tpl-guide__body { padding: clamp(18px, 2.4vw, 28px); display: grid; gap: 8px; align-content: start; }
+.tpl-guide__kicker { margin: 0; font: 600 10.5px/1.5 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.tpl-guide__title { margin: 0; font: 800 clamp(1.25rem, 2vw, 1.6rem)/1.15 var(--font-display); letter-spacing: -.02em; text-wrap: balance; }
+.tpl-guide__title a { color: inherit; text-decoration: none; }
+.tpl-guide__title a::after { content: ""; position: absolute; inset: 0; }          /* the whole card is the link target */
+.tpl-guide__title a:focus-visible { outline: none; }
+.tpl-guide__dek { margin: 0; max-width: 60ch; font: 400 14.5px/1.55 var(--font-sans); color: var(--text-secondary); }
+.tpl-guide__meta { margin: 4px 0 0; font: 500 11.5px var(--font-mono); color: var(--text-secondary); }
+.ga-bg { fill: var(--bg-sheet); }
+.ga-title { font: 700 15px var(--font-display); fill: var(--text-primary); }
+.ga-box { fill: var(--bg-sunken); stroke: var(--mib-graphite); stroke-width: 1.2; }
+.ga-box--a { fill: color-mix(in srgb, var(--compare-a) 16%, var(--bg-sheet)); }
+.ga-box--b { fill: color-mix(in srgb, var(--compare-b) 16%, var(--bg-sheet)); }
+.ga-t { font: 700 13px var(--font-sans); fill: var(--text-primary); }
+.ga-ink { stroke: var(--mib-graphite); stroke-width: 1.5; fill: none; }
+.ga-arrow { fill: none; stroke: var(--mib-graphite); stroke-width: 1.4; }
+.ga-line { fill: none; stroke-width: 2.4; }
+.ga-line--a { stroke: var(--compare-a); } .ga-line--b { stroke: var(--compare-b); }
+.ga-mark { fill: none; stroke: var(--sentiment-problems-fill); stroke-width: 1.6; }
+.ga-note { font: italic 500 11px var(--font-sans); fill: var(--sentiment-problems-text); }
+.ga-code { fill: var(--bg-sunken); }
+.ga-ln { font: 500 10px var(--font-mono); fill: var(--text-secondary); }
+.ga-tok { fill: color-mix(in srgb, var(--text-primary) 22%, transparent); }
+.ga-tok--mark { fill: color-mix(in srgb, var(--mib-highlight, #F2D36B) 90%, transparent); }
+.ga-step { fill: var(--bg-sunken); stroke: var(--mib-graphite); stroke-width: 1.3; }
+
+/* ---------- T12 · modality listing ------------------------------------- */
+.tpl-lhead { max-width: var(--container-wide); margin: 0 auto; padding: 34px var(--gutter) 6px; }
+.tpl-pill { display: inline-block; margin: 0; padding: 4px 10px; border-radius: 999px; background: var(--text-primary); color: var(--bg-sheet); font: 700 10.5px/1.3 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; }
+.tpl-lhead__h1 { margin: 16px 0 10px; font: 800 clamp(2.4rem, 5.4vw, 4.2rem)/1 var(--font-display); letter-spacing: -.035em; }
+.tpl-lhead__lead { margin: 0 0 22px; max-width: 64ch; font: 400 clamp(1rem, .96rem + .25vw, 1.1rem)/1.6 var(--font-sans); color: var(--text-secondary); }
+.tpl-seglinks ul { display: inline-flex; flex-wrap: wrap; gap: 2px; margin: 0; padding: 3px; list-style: none; border-radius: 6px; background: var(--bg-sunken); max-width: 100%; }
+.tpl-seglinks__a { display: block; padding: 7px 12px; border-radius: 4px; font: 500 13.5px/1.2 var(--font-sans); color: var(--text-secondary); text-decoration: none; }
+.tpl-seglinks__a:hover { color: var(--text-primary); background: var(--bg-hover); }
+.tpl-seglinks__a[aria-current="page"] { background: var(--bg-sheet); color: var(--text-primary); font-weight: 700; box-shadow: var(--mib-lift-1); }
+.tpl-seglinks__a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.tpl-types { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 26px; padding: 0; list-style: none; }
+.tpl-type[aria-current="page"] { background: var(--text-primary); color: var(--bg-sheet); }
+.tpl-type[aria-current="page"] .mib-chip__count { color: inherit; opacity: .8; }
+.tpl-type.is-none { opacity: .55; cursor: default; }
+.tpl-provs__k { margin: 0 0 10px; font: 600 10.5px/1.4 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.tpl-provs__cloud { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 34px; padding: 0; list-style: none; }
+.tpl-prov__i { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; background: var(--bg-sunken); font: 700 9.5px/1 var(--font-mono); color: var(--text-secondary); }
+.tpl-prov[aria-pressed="true"] .tpl-prov__i { background: color-mix(in srgb, var(--bg-sheet) 25%, transparent); color: inherit; }
+.tpl-listing__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 6px; }
+.tpl-listing__h2 { margin: 0; font: 800 1.35rem/1.2 var(--font-display); letter-spacing: -.015em; }
+.tpl-listing__count { margin: 0; font: 500 12px var(--font-mono); color: var(--text-secondary); }
+.tpl-listing .mib-active { margin-bottom: 22px; }
+.tpl-listing__cards > li[data-filtered-out] { display: none; }
+.tpl-listed { margin-left: 10px; }
+.tpl-reads { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 0; font: 400 12.5px/1.4 var(--font-sans); color: var(--text-secondary); }
+.tpl-reads__pill { font: 700 10px var(--font-mono) !important; letter-spacing: .06em; }
+.tpl-thinsample { margin: 0 0 18px; max-width: 70ch; font: italic 400 13px/1.5 var(--font-sans); color: var(--mib-graphite-text); }
+
+/* ---------- responsive ------------------------------------------------- */
+@media (max-width: 1180px) {
+  .tpl-method { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1040px) {
+  .tpl-ranks, .tpl-tools { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .tpl-changed__list { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .tpl-scatter__body { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  .tpl-hubhead__inner { grid-template-columns: minmax(0, 1fr); }
+  .tpl-guide { grid-template-columns: minmax(0, 1fr); }               /* T11: diagram above the text */
+  .tpl-guides__bar { grid-template-columns: minmax(0, 1fr) minmax(140px, 200px); }
+  .tpl-guides__count { grid-column: 1 / -1; justify-self: start; padding: 0; }
+}
+@media (max-width: 720px) {
+  .tpl-ranks, .tpl-tools, .tpl-changed__list { grid-template-columns: minmax(0, 1fr); }
+  .tpl-rank__dek { min-height: 0; }
+  .tpl-sa__list { grid-template-columns: minmax(0, 1fr); }
+  .tpl-jg__rel, .tpl-jg__src, .tpl-jg__sub { margin-left: 0; }
+  .tpl-nores { grid-template-columns: minmax(0, 1fr); }
+  .tpl-nores__art { max-width: 240px; }
+}
+@media (max-width: 640px) {
+  /* T03: the scatter is replaced by its frontier list plus the "Highest on" list, not shrunk */
+  .tpl-scatter__plot, .tpl-scatter .tpl-key { display: none; }
+  .tpl-scatter__alt { display: block; margin-top: 18px; }
+  .tpl-tool__nums { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .tpl-tool__nums > :last-child:nth-child(3) { grid-column: 1 / -1; }
+  .tpl-searchcard__row { grid-template-columns: minmax(0, 1fr); }
+  .tpl-searchcard__go { justify-content: center; }
+  .tpl-method { grid-template-columns: minmax(0, 1fr); }
+  .tpl-jg__head { grid-template-columns: 36px minmax(0, 1fr); }
+  .tpl-jg__n { grid-column: 2; }
+  .tpl-guides__bar { grid-template-columns: minmax(0, 1fr); }
+  .tpl-hubhead__tabs .mib-tabs__list { scroll-padding-inline: 12px; }
+  /* T04: the compare tray docks to the bottom edge, full width, one line; the page reserves its height (see above) */
+  .tpl-picker .mib-tray { left: 0; right: 0; bottom: 0; translate: none; width: auto; border-radius: 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .tpl-picker .mib-tray__clip { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tpl-pick, .tpl-guide { transition: none; }
+}
+
+/* ---------- v0.9 layout fixes (page frame) ------------------------------ */
+.tpl-wrap { max-width: var(--container-wide); margin: 0 auto; padding: 0 var(--gutter) 88px; }
+.tpl-hubhead__inner { grid-template-columns: minmax(0, 1fr) minmax(0, 560px); align-items: end; }
+.tpl-hub__figs { align-self: end; }
+.tpl-modtabs { margin-top: 2px; }
+@media (max-width: 860px) { .tpl-hubhead__inner { grid-template-columns: minmax(0, 1fr); } }
+/* the standings component's own column parameter, set for a one-third column */
+.tpl-rank .mib-standings { --_cols: 1.8rem minmax(0, 1.3fr) minmax(70px, 1fr) 4.9rem; }
+/* The standings component switches to its stacked form only inside .mib-results__main (its container query).
+   A one-third column is just as narrow, so the same stacked form is applied here (documented as a shared-component note, VAL-74). */
+@container tpl-rank (max-width: 400px) {
+  .tpl-rank .mib-standings { --_cols: 2rem minmax(0, 1fr) 5rem; }
+  .tpl-rank .mib-standings__row { grid-template-areas: "rank name value" "rank track track"; row-gap: 5px; }
+  .tpl-rank .mib-standings__rank { grid-area: rank; align-self: start; padding-top: 2px; }
+  .tpl-rank .mib-standings__name { grid-area: name; } .tpl-rank .mib-standings__value { grid-area: value; } .tpl-rank .mib-standings__track { grid-area: track; }
+  .tpl-rank .mib-standings__axis { grid-template-columns: 2rem minmax(0, 1fr); }
+  .tpl-rank .mib-standings__axis span:first-child { grid-column: 1 / -1; padding-bottom: 4px; }
+  .tpl-rank .mib-standings__ticks { grid-column: 2; }
+}
+/* compare box with its word: the component's 26px hit area widened to include the label */
+.tpl-cmp.mib-compare-add { width: auto; height: 30px; display: inline-flex; gap: 7px; padding: 0 4px; }
+.tpl-cmp.mib-compare-add:has(input:focus-visible) { box-shadow: var(--focus-ring); }
+.tpl-cmp.mib-compare-add:has(input:checked) .tpl-cmp__t { color: var(--text-primary); font-weight: 600; }
+.tpl-cmp.mib-compare-add:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+/* pick cards: three across in a wide group, two in a mid one, one in a narrow one */
+.tpl-jg__sub { container: tpl-sub / inline-size; }
+.tpl-picks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container tpl-sub (max-width: 720px) { .tpl-picks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container tpl-sub (max-width: 400px) { .tpl-picks { grid-template-columns: minmax(0, 1fr); } }
+.tpl-sa { container: tpl-sa / inline-size; }
+@container tpl-sa (max-width: 600px) { .tpl-sa__list { grid-template-columns: minmax(0, 1fr); } }
+/* T11: the tab panel carries no sheet of its own; each guide card is the sheet */
+.tpl-guides__panel { padding: 0; background: none; box-shadow: none; border-radius: 0; }
+.tpl-guides__panel:focus-visible { box-shadow: var(--focus-ring); border-radius: 6px; }
+.tpl-sa__pick:has(input[data-mib-compare-add]:checked) { box-shadow: 0 0 0 2px var(--action); }
+
+/* ---------- showcase: new-pattern specimens ----------------------------- */
+.tpl-specs__lead { max-width: 74ch; margin: 0 0 22px; font: 400 15px/1.6 var(--font-sans); color: var(--text-secondary); }
+.tpl-specs__list { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 34px clamp(24px, 3vw, 44px); }
+.tpl-spec { min-width: 0; display: grid; gap: 10px; align-content: start; }
+.tpl-spec--wide { grid-column: 1 / -1; }
+.tpl-spec__no { margin: 0; font: 600 11px var(--font-mono); letter-spacing: .08em; color: var(--text-secondary); }
+.tpl-spec__title { margin: 0; font: 800 1.3rem/1.15 var(--font-display); letter-spacing: -.02em; }
+.tpl-spec__demo { min-width: 0; padding: 18px; border-radius: 6px; background: var(--bg-sheet); box-shadow: var(--mib-lift-1); }
+.tpl-spec__row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.tpl-spec__picks { grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)) !important; }
+.tpl-spec__why { margin: 0; max-width: 80ch; font: 400 13.5px/1.55 var(--font-sans); color: var(--text-secondary); }
+.tpl-spec__why b { color: var(--text-primary); }
+.tpl-spec__note { margin: 0; font: 400 14px/1.55 var(--font-sans); color: var(--text-secondary); }
+.tpl-spec .tpl-scatter { margin: 0; }
+@media (max-width: 860px) { .tpl-specs__list { grid-template-columns: minmax(0, 1fr); } }
+
+/* =====================================================================================================
+   v0.9.1 · Kite fidelity corrections (Task 04.4). Presentation only: every page keeps its sections,
+   order, content and behaviour. Uses existing primitives (annotation, paper, navigation, evidence) and
+   tokens; no new colour, font or token. Checklist: docs/KITE-FIDELITY-CHECKLIST.md.
+   ===================================================================================================== */
+
+/* S1–S4 · heads: the shared printed masthead, a finding-led lead in ink, and the margin column */
+.tpl-mx--hub .tpl-mx__lead, .tpl-mx--picker .tpl-mx__lead, .tpl-mx--guides .tpl-mx__lead, .tpl-mx--listing .tpl-mx__lead {
+  color: var(--text-primary); font-size: clamp(1.05rem, .95rem + .55vw, 1.3rem); line-height: 1.55; }
+.tpl-mx--hub .tpl-mx__title { font-size: clamp(3.2rem, 10vw, 8.4rem); line-height: .86; letter-spacing: -0.05em; }
+.tpl-mx--hub .tpl-mx__title .mib-underline::after { bottom: .02em; height: .14em; }
+.tpl-mx--hub .tpl-hub__figs { margin: 22px 0 12px; }
+.tpl-mx--picker .tpl-mx__inner { grid-template-columns: minmax(0, 1fr) minmax(220px, 290px); }   /* v0.9.0 had no margin here */
+@media (max-width: 860px) {
+  .tpl-mx--picker .tpl-mx__inner { grid-template-columns: minmax(0, 1fr); }
+  .tpl-mx__margin .mib-note { max-width: none; padding: 10px 14px; background: color-mix(in srgb, var(--mib-graphite) 9%, transparent); border-radius: 4px; }
+  .tpl-mx__margin .mib-note::before, .tpl-mx__margin .mib-note::after { display: none; }
+}
+
+/* S2 · a note beside a section head (T03-4, T03-5, T03-7); inline below 1100 px */
+.tpl-sec__head:has(> .mib-note) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 260px); gap: 0 clamp(40px, 6vw, 76px); align-items: end; }
+.tpl-sec__head > .mib-note { margin: 0 0 4px; }
+@media (max-width: 1099px) {
+  .tpl-sec__head:has(> .mib-note) { grid-template-columns: minmax(0, 1fr); }
+  .tpl-sec__head > .mib-note { max-width: none; margin-top: 12px; padding: 10px 14px; background: color-mix(in srgb, var(--mib-graphite) 9%, transparent); border-radius: 4px; }
+  .tpl-sec__head > .mib-note::before, .tpl-sec__head > .mib-note::after { display: none; }
+}
+
+/* S5 · the chapter rail as a strip (T03-3, T04-5) */
+.tpl-strip { margin: 0 0 clamp(28px, 4vw, 44px); }
+.tpl-picker .tpl-strip { margin: 4px 0 24px; }
+
+/* T03-5 · the "Highest on" list sits in the figure's margin, set on the page, not on a lifted sheet */
+.tpl-top { padding: 14px 0 0; border-radius: 0; box-shadow: none; background: linear-gradient(90deg, var(--mib-graphite) 50%, transparent 50%) 0 0 / 6px 1px repeat-x; }
+
+/* T04-1 · search: a printed form on the page (rules above and below), no lifted card.
+   "Search by" is the printed option set (component 16); each search type keeps its data colour dot. */
+.tpl-searchcard { padding: 18px 0 20px; border-radius: 0; box-shadow: none; background: linear-gradient(var(--line-strong), var(--line-strong)) 0 0 / 100% 2px no-repeat, linear-gradient(var(--line-subtle), var(--line-subtle)) 0 100% / 100% 1px no-repeat; }
+.tpl-byset { flex-wrap: wrap; }
+.tpl-by { position: relative; flex: none; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; margin: 0; border: 0; border-radius: 4px; background: transparent;
+  font: 600 var(--type-caption-size)/1 var(--font-sans); color: var(--text-secondary); cursor: pointer; white-space: nowrap; }
+.tpl-by .mib-chip__dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.tpl-by:hover { color: var(--text-primary); background: var(--bg-hover); }
+.tpl-by[aria-pressed="true"] { background: var(--bg-sheet); color: var(--text-primary); box-shadow: var(--mib-lift-1); }
+.tpl-by:focus-visible { outline: none; box-shadow: var(--focus-ring); z-index: 1; }
+
+/* T04-3 · the short answer's picks are index cards on the tinted band: flat paper, a ruled head line, the rule as a stamp */
+.tpl-sa__pick { border-radius: 2px; background-image: linear-gradient(color-mix(in srgb, var(--mib-graphite) 45%, transparent), color-mix(in srgb, var(--mib-graphite) 45%, transparent)); background-size: 100% 1px; background-position: 0 42px; background-repeat: no-repeat; }
+.tpl-sa__rule { padding: 0; background: none; color: inherit; margin-bottom: 8px; }
+.tpl-sa__rule .mib-stamp { white-space: normal; }
+/* pick cards: index cards resting on the page; a hover lift is the only elevation (feedback), the compare ring stays */
+.tpl-pick { border-radius: 2px; box-shadow: none; }
+.tpl-pick:hover { box-shadow: var(--mib-lift-1); }
+.tpl-pick:has(input[data-mib-compare-add]:checked) { box-shadow: 0 0 0 2px var(--action); }
+
+/* T04-4 · N1 report tally: the big numeral is the number of reports; the share strip and the tri-count carry the split */
+.tpl-tally { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; margin: 4px 0 2px; padding: 4px 0; }
+.tpl-tally__n { margin: 0; display: grid; justify-items: start; gap: 2px; }
+.tpl-tally__num { font: 800 2.1rem/.9 var(--font-display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.tpl-tally__n span { font: 600 10px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.tpl-tally__body { min-width: 0; display: grid; gap: 6px; }
+.tpl-tally__text { margin: 0; font: 400 12.5px/1.45 var(--font-sans); color: var(--text-secondary); }
+.tpl-tally__text b { color: var(--text-primary); font-weight: 700; }
+.tpl-tally__split { display: block; margin-top: 3px; }
+
+/* T04-5 · numbered result groups, and the cheapest saving noted in pencil */
+.tpl-jg__num { margin-right: 10px; font: 600 .8em var(--font-mono); color: var(--text-secondary); }
+.tpl-jg__sub > .mib-note--inline { margin: 0 0 12px; }
+
+/* T04-8 · N7 skeleton: the tally's outline (a numeral block and a bar), not a ring */
+.tpl-skel-tally { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; align-items: center; }
+.tpl-skel-tally > span:last-child { display: grid; gap: 7px; }
+.tpl-skel-num { width: 38px; height: 30px; border-radius: 3px; background: color-mix(in srgb, var(--text-primary) 9%, transparent); }
+.tpl-skel-pick .tpl-skel-bar, .tpl-spec__picks .tpl-skel-bar { width: 100%; height: 8px; }
+.tpl-skel-pick { border-radius: 2px; box-shadow: none; }
+
+/* T11-3 · N4 guide cards rest on the page, separated by a pencil rule; the diagram keeps its tinted paper.
+   Hover feedback is the highlighter swipe on the title (the whole card stays one link target). */
+.tpl-guide { border-radius: 0; background: transparent; box-shadow: none; }
+.tpl-guide:hover, .tpl-guide:focus-within { box-shadow: none; }
+.tpl-guide__art { border-radius: 4px; }
+.tpl-guides__list { gap: 0; }
+.tpl-guides__list > li + li { padding-top: 22px; margin-top: 22px; background: linear-gradient(90deg, var(--mib-graphite) 50%, transparent 50%) 0 0 / 6px 1px repeat-x; }
+.tpl-guide .mib-highlight--swipe { transition: background-size var(--dur-slow, .4s) var(--ease-standard); }
+.tpl-guide:is(:hover, :focus-within) .mib-highlight--swipe { background-size: 100% 100%; }
+.tpl-wrap.tpl-guides > .mib-eyebrow { margin-bottom: 14px; }
+/* T11-2 · diagram text that carries the guide's own content */
+.ga-code-t { font: 600 11.5px var(--font-mono); fill: var(--text-primary); }
+.ga-code-t--mark { fill: var(--text-primary); text-decoration: underline; }
+
+/* T12-1 / T12-3 · N5 view links and the type links: printed link rows, the current page marked by a pencil underline */
+.tpl-mx--listing .tpl-seglinks { margin-top: 18px; }
+.tpl-seglinks ul { display: flex; flex-wrap: wrap; gap: 6px 24px; padding: 0; border-radius: 0; background: none; }
+.tpl-seglinks__a { position: relative; padding: 4px 0; border-radius: 0; }
+.tpl-seglinks__a:hover { background: none; color: var(--text-primary); }
+.tpl-seglinks__a[aria-current="page"] { background: none; box-shadow: none; }
+.tpl-seglinks__a[aria-current="page"]::after, .tpl-types .tpl-type[aria-current="page"]::after { content: ""; position: absolute; left: -2px; right: -2px; bottom: -3px; height: 5px; background: var(--text-primary);
+  -webkit-mask: var(--mib-mark-underline) center / 100% 100% no-repeat; mask: var(--mib-mark-underline) center / 100% 100% no-repeat; }
+.tpl-types { gap: 6px 22px; }
+.tpl-types .tpl-type { position: relative; padding: 4px 0; border-radius: 0; background: none; box-shadow: none; }
+.tpl-types .tpl-type[aria-current="page"] { background: none; color: var(--text-primary); font-weight: 700; }
+.tpl-types .tpl-type[aria-current="page"] .mib-chip__count { opacity: 1; }
+/* T12-3 · the provider filter as a printed index: name, dotted leader, count; the chosen ones ticked in ink */
+.tpl-provs__cloud { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0 36px; }
+.tpl-provs__cloud .tpl-prov { display: flex; width: 100%; justify-content: flex-start; align-items: baseline; gap: 6px; padding: 7px 0; border-radius: 0; background: none; box-shadow: none; text-align: left; }
+.tpl-provs__cloud .tpl-prov .tpl-prov__i { display: none; }
+.tpl-provs__cloud .tpl-prov::after { content: ""; order: 2; flex: 1; height: 1px; align-self: end; margin-bottom: .4em; background: linear-gradient(90deg, var(--mib-graphite) 30%, transparent 30%) 0 0 / 4px 1px repeat-x; }
+.tpl-provs__cloud .tpl-prov .mib-chip__count { order: 3; }
+.tpl-provs__cloud .tpl-prov[aria-pressed="true"] { background: none; color: var(--text-primary); font-weight: 700; }
+.tpl-provs__cloud .tpl-prov[aria-pressed="true"]::before { content: "✓"; }
+.tpl-provs__cloud .tpl-prov:hover { background: none; text-decoration: underline; }
+/* T12-4 · a focal point: the three most reported as feature entries, each with its pencil note; Table 1 labelled and captioned */
+@container mib-records (min-width: 900px) {
+  .tpl-listing__cards > li.is-feature { grid-column: span 2; }
+  .tpl-listing__cards > li.is-feature .mib-record__name { font-size: 1.75rem; }
+}
+.tpl-listing__cards > li.is-feature > .mib-note--inline { margin-top: 10px; }
+.tpl-listing__head { display: block; }
+.tpl-tabno { display: block; margin-bottom: 4px; font: 600 10.5px/1.4 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.tpl-tabcap { margin: 24px 0 0; font: 400 12.5px/1.5 var(--font-sans); color: var(--text-secondary); }
+.tpl-tabcap b { margin-right: 8px; font: 700 11px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-primary); }
+/* T12-5 · a missing price is said in pencil, not left as a bare dash */
+.tpl-pencil { display: block; font: italic 400 11.5px/1.3 var(--font-sans); color: var(--mib-graphite-text); }
+/* the H1's pencil underline needs room above the meta line; a circled figure keeps clear of its neighbours */
+.tpl-mx--hub .tpl-mx__title, .tpl-mx--picker .tpl-mx__title, .tpl-mx--guides .tpl-mx__title, .tpl-mx--listing .tpl-mx__title { margin-bottom: 22px; }
+.tpl-mx--hub .tpl-mx__title { margin-bottom: 30px; }
+.tpl-mx__lead .mib-circle { margin: 0 .2em; }
+@media (max-width: 860px) { .tpl-mx--hub .tpl-mx__margin .mib-plate, .tpl-mx--picker .tpl-mx__margin .mib-plate, .tpl-mx--guides .tpl-mx__margin .mib-plate, .tpl-mx--listing .tpl-mx__margin .mib-plate { max-width: 300px; } }
+/* keyboard focus stays visible on everything restyled in v0.9.1 */
+.tpl-guide:focus-within { box-shadow: var(--focus-ring); border-radius: 4px; }
+.tpl-seglinks__a:focus-visible, .tpl-types .tpl-type:focus-visible, .tpl-provs__cloud .tpl-prov:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 3px; }

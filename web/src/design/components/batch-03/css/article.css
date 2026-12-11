@@ -1,0 +1,140 @@
+/* =====================================================================
+   BATCH 03 · Group B · Article and research content (v0.6 Marginalia, borderless)
+   6  Article title and introduction → extends Batch 01 masthead (component 8, article form): .mib-masthead--essay
+   7  Article section heading       → § numbered chapter heads inside the prose
+   8  Editorial body text           → .mib-prose: the reading column + its annotation margin (P1)
+   9  Pull quote                    → .mib-pullquote (column and margin forms)
+   10 Research callout (30 Info callout) → .mib-callout: research note, definition, disclosure
+   11 Source and attribution block  → .mib-attribution (uses Batch 02 39 sources + P8 footnotes)
+   12 Content section divider       → .mib-divider: dinkus, chapter break, torn transition (P5)
+   20 Article footer and further reading → .mib-article-foot (uses component 5 related content)
+   ===================================================================== */
+
+/* ---------- the article frame: reading column + annotation margin ---------------------------------- */
+.mib-article { --_measure: min(var(--container-prose), 68ch); max-width: var(--container-wide); margin: 0 auto; padding: 0 var(--gutter); container: mib-article / inline-size; }
+.mib-article__body { display: grid; grid-template-columns: minmax(0, var(--_measure)) minmax(0, 16rem); column-gap: clamp(28px, 4vw, 64px); row-gap: 2.4em; justify-content: center; counter-reset: mib-h2; padding-bottom: 3em; }
+.mib-article__body > * { grid-column: 1; min-width: 0; }
+.mib-article__body > .mib-wide { grid-column: 1 / -1; }
+.mib-article__body > .mib-aside { grid-column: 2; grid-row: span 3; align-self: start; }
+@container mib-article (max-width: 900px) {
+  .mib-article__body { grid-template-columns: minmax(0, var(--_measure)); }
+  .mib-article__body > .mib-aside { grid-column: 1; grid-row: auto; }
+}
+
+/* ---------- 6 the essay opening (extends component 8) ------------------------------------------ */
+.mib-masthead--essay .mib-masthead__inner { padding-top: 26px; padding-bottom: 12px; }
+.mib-essay__chapter { display: flex; align-items: baseline; gap: 14px; margin: 18px 0 6px; font: 700 10.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-essay__chapter b { font: 800 clamp(2.4rem, 1.8rem + 2vw, 3.6rem)/.8 var(--font-display); letter-spacing: -0.04em; color: var(--text-primary); text-transform: none; }
+.mib-masthead--essay .mib-masthead__title { font-size: clamp(2.3rem, 1.4rem + 3.6vw, 4.6rem); line-height: .96; letter-spacing: -0.04em; max-width: 18ch; overflow-wrap: break-word; hyphens: auto; }
+.mib-essay__standfirst { margin: 16px 0 0; font: 400 clamp(1.12rem, 1rem + .5vw, 1.42rem)/1.5 var(--font-sans); color: var(--text-primary); max-width: 46ch; }
+.mib-essay__byline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 18px; font: 400 14px/1.4 var(--font-sans); color: var(--text-secondary); }
+.mib-essay__byline b { color: var(--text-primary); font-weight: 600; }
+.mib-essay__byline .mib-mono { font: 600 11px/1.3 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+.mib-essay__contents { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; counter-reset: ec; }
+.mib-essay__contents a { display: grid; grid-template-columns: 2.4em minmax(0, 1fr); padding: 4px 4px; border-radius: 3px; font: 500 14px/1.35 var(--font-sans); color: var(--text-primary); text-decoration: none; }
+.mib-essay__contents a span { font: 600 11px/1.6 var(--font-mono); color: var(--text-tertiary); }
+.mib-essay__contents a:hover { background: var(--bg-hover); }
+.mib-essay__contents a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* ---------- 8 editorial body text --------------------------------------------------------------- */
+.mib-prose { font: 400 clamp(1.02rem, .97rem + .2vw, 1.12rem)/1.68 var(--font-sans); color: var(--text-primary); font-feature-settings: "kern", "liga"; hanging-punctuation: first; }
+.mib-prose > * { margin: 0; }
+.mib-prose > * + * { margin-top: 1.05em; }
+.mib-prose > :is(.mib-pullquote, .mib-callout, .mib-method, .mib-steps, .mib-techspec, .mib-code, .mib-figure, .mib-media, .mib-clipping, .mib-papers, .mib-empty) { margin-top: 1.8em; margin-bottom: 1.8em; }
+.mib-prose p { text-wrap: pretty; }
+.mib-prose > p.mib-prose__lead::first-letter { float: left; margin: .06em .1em 0 -.02em; font: 800 3.4em/.82 var(--font-display); letter-spacing: -0.03em; color: var(--text-primary); }
+.mib-prose a:not([class]) { color: var(--text-primary); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--text-action); }
+.mib-prose a:not([class]):hover { text-decoration-thickness: 2px; }
+.mib-prose a:not([class]):focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
+.mib-prose strong { font-weight: 650; }
+.mib-prose ul:not([class]), .mib-prose ol:not([class]) { padding-left: 1.3em; }
+.mib-prose :is(ul, ol):not([class]) > li + li { margin-top: .4em; }
+.mib-prose ul:not([class]) > li::marker { content: "◆  "; font-size: .62em; color: var(--text-tertiary); }
+.mib-prose code { padding: .08em .32em; border-radius: 3px; background: var(--bg-sunken); font: 500 .86em/1 var(--font-mono); }
+.mib-prose .mib-fn { margin-left: 1px; }
+.mib-prose .mib-annotated { margin-top: 1.05em; }
+.mib-prose .mib-annotated__row { grid-template-columns: minmax(0, 1fr) minmax(0, 15rem); }
+
+/* ---------- 7 article section heading ----------------------------------------------------------- */
+/* chapter numbers run through the whole article (counter on .mib-article__body), so wide blocks between prose runs do not restart them */
+.mib-prose--solo { counter-reset: mib-h2; }
+.mib-prose h2:not([class]) { counter-increment: mib-h2; margin-top: 2.2em; display: grid; gap: 6px; font: 800 clamp(1.5rem, 1.25rem + 1vw, 2.05rem)/1.1 var(--font-display); letter-spacing: -0.022em; scroll-margin-top: calc(var(--header-h) + 24px); text-wrap: balance; }
+.mib-prose h2:not([class])::before { content: "§" counter(mib-h2); font: 700 11px/1 var(--font-mono); letter-spacing: .08em; color: var(--text-secondary); }
+.mib-prose h2:not([class])[data-num]::before { content: attr(data-num); }
+.mib-prose h3:not([class]) { margin-top: 1.7em; font: 700 1.08rem/1.3 var(--font-sans); letter-spacing: -0.005em; }
+.mib-prose h3:not([class]) + p { margin-top: .35em; }
+.mib-prose .mib-h-anchor { margin-left: .35em; font: 600 .62em/1 var(--font-mono); color: var(--text-tertiary); text-decoration: none; opacity: 0; }
+.mib-prose h2:not([class]):hover .mib-h-anchor, .mib-prose .mib-h-anchor:focus-visible { opacity: 1; }
+.mib-prose .mib-h-anchor:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
+
+/* ---------- 9 pull quote ------------------------------------------------------------------------- */
+.mib-pullquote { position: relative; margin: 2em 0; padding: 0 0 0 clamp(36px, 5vw, 62px); }
+.mib-pullquote::before { content: ""; position: absolute; left: 0; top: .1em; width: clamp(28px, 4vw, 46px); height: clamp(24px, 3.4vw, 38px); background: var(--mib-graphite);
+  -webkit-mask: var(--mib-mark-quote) center / 100% 100% no-repeat; mask: var(--mib-mark-quote) center / 100% 100% no-repeat; }
+.mib-pullquote__text { margin: 0; font: 800 clamp(1.45rem, 1.15rem + 1.1vw, 2.15rem)/1.16 var(--font-display); letter-spacing: -0.02em; color: var(--text-primary); text-wrap: balance; }
+.mib-pullquote__cite { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 14px; font: 600 10.5px/1.4 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); font-style: normal; }
+.mib-pullquote__cite b { color: var(--text-primary); }
+/* the margin form: pulled out into the annotation margin, in pencil */
+.mib-pullquote--margin { margin: 0; padding: 0; }
+.mib-pullquote--margin::before { display: none; }
+.mib-pullquote--margin .mib-pullquote__text { font: italic 500 1.12rem/1.4 var(--font-sans); letter-spacing: 0; color: var(--mib-graphite-text); }
+.mib-pullquote--margin .mib-pullquote__text::before { content: "“"; } .mib-pullquote--margin .mib-pullquote__text::after { content: "”"; }
+/* the provider's claim: kept in pencil even when quoted large */
+.mib-pullquote--claim .mib-pullquote__text { color: var(--mib-graphite-text); font-weight: 600; font-style: italic; }
+
+/* ---------- 10 research callout (30 Info callout) ------------------------------------------------ */
+.mib-callout { position: relative; display: grid; gap: 6px; padding: 16px 20px 18px; border-radius: 3px; }
+.mib-callout__label { display: flex; align-items: center; gap: 8px; margin: 0; font: 700 10.5px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-callout__title { margin: 0; font: 700 1.05rem/1.3 var(--font-display); color: var(--text-primary); }
+.mib-callout__body { margin: 0; font: 400 15px/1.6 var(--font-sans); color: var(--text-primary); }
+.mib-callout__body + .mib-callout__body { margin-top: 4px; }
+/* note: a pencil wash, written by the editors */
+.mib-callout--note { background: color-mix(in srgb, var(--mib-graphite) 9%, transparent); }
+.mib-callout--note .mib-callout__label { color: var(--mib-graphite-text); }
+.mib-callout--note .mib-callout__label::before { content: "✎"; font-size: 13px; letter-spacing: 0; }
+.mib-callout--note .mib-callout__body { font-style: italic; color: var(--mib-graphite-text); }
+/* finding: the one printed conclusion of a section, lifted on a sheet, key phrase in marker */
+.mib-callout--finding { background: var(--bg-sheet); box-shadow: var(--mib-lift-1); }
+.mib-callout--finding .mib-callout__label::before { content: "✓"; display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: var(--text-primary); color: var(--bg-page); font-size: 9.5px; letter-spacing: 0; }
+/* definition: an index card for a term, with an index leader to its source */
+.mib-callout--term { background: var(--bg-sunken); }
+.mib-callout--term .mib-callout__title { font: 800 1.25rem/1.15 var(--font-display); }
+.mib-callout--term .mib-callout__title small { margin-left: 8px; font: italic 400 13px/1 var(--font-sans); color: var(--text-secondary); }
+/* disclosure: how something was made or counted; printed, with a § reference */
+.mib-callout--disclosure { padding-left: 0; padding-right: 0; }
+.mib-callout--disclosure .mib-callout__label::before { content: "§"; font-size: 12px; }
+
+/* ---------- 11 source and attribution block --------------------------------------------------------- */
+.mib-attribution { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 24px clamp(24px, 4vw, 56px); padding: 22px 24px 24px; background: var(--bg-sunken); border-radius: 3px; }
+.mib-attribution__who { display: grid; gap: 12px; align-content: start; margin: 0; }
+.mib-attribution__who div { display: grid; gap: 2px; }
+.mib-attribution__who dt { font: 700 10.5px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-attribution__who dd { margin: 0; font: 400 14.5px/1.45 var(--font-sans); color: var(--text-primary); }
+.mib-attribution__who dd small { display: block; font-size: 12.5px; color: var(--text-secondary); }
+.mib-attribution__sources h3, .mib-attribution__corrections h3 { margin: 0 0 8px; font: 700 10.5px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-attribution__corrections { grid-column: 1 / -1; }
+.mib-attribution__corrections ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font: italic 400 13.5px/1.5 var(--font-sans); color: var(--mib-graphite-text); }
+.mib-attribution__corrections time { font: 600 11px/1 var(--font-mono); font-style: normal; color: var(--text-secondary); margin-right: 8px; }
+@media (max-width: 720px) { .mib-attribution { grid-template-columns: minmax(0, 1fr); padding: 18px; } }
+
+/* ---------- 12 content section divider ------------------------------------------------------------- */
+.mib-divider { display: grid; place-items: center; margin: 2.4em 0; color: var(--text-tertiary); }
+.mib-divider--dinkus::before { content: "◆   ◆   ◆"; font: 400 9px/1 var(--font-sans); letter-spacing: .3em; white-space: pre; }   /* three kite markers: a pause, not a line */
+.mib-divider--chapter { place-items: start; gap: 4px; margin: 3em 0 1.4em; color: var(--text-primary); }
+.mib-divider--chapter span { font: 700 10.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-divider--chapter b { font: 800 clamp(2.6rem, 2rem + 2vw, 3.8rem)/.85 var(--font-display); letter-spacing: -0.04em; }
+.mib-divider--torn { display: block; height: 14px; margin: 3em calc(-1 * var(--gutter)); }
+
+/* ---------- 20 article footer and further reading ---------------------------------------------------- */
+.mib-article-foot { display: grid; gap: 30px; margin-top: 3em; }
+.mib-article-foot__end { display: flex; align-items: center; gap: 10px; margin: 0; font: 700 10.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-article-foot__end::before { content: ""; width: 9px; height: 9px; background: var(--text-primary); transform: rotate(45deg); border-radius: 1px; }
+.mib-article-foot__filed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.mib-article-foot__cite { display: grid; gap: 8px; padding: 16px 18px; background: var(--bg-sunken); border-radius: 3px; }
+.mib-article-foot__cite p { margin: 0; font: 500 13px/1.55 var(--font-mono); color: var(--text-primary); overflow-wrap: anywhere; }
+.mib-article-foot__cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 30px clamp(28px, 4vw, 56px); }
+@media (max-width: 760px) { .mib-article-foot__cols { grid-template-columns: minmax(0, 1fr); } }
+
+/* copy feedback shared by code, citations and identifiers */
+.mib-copy { display: inline-flex; align-items: center; gap: 6px; }
+.mib-copy__status { font: italic 400 12px/1.3 var(--font-sans); color: var(--mib-graphite-text); min-width: 4.5em; }

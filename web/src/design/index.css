@@ -1,0 +1,26 @@
+/* =====================================================================
+   THE DESIGN LIBRARY, IN ITS LOAD ORDER (2026-12-11).
+
+   The design team's Phase 01 handover (theme-component-library v1.0.0-rc,
+   handover status of 10 Dec 2026), applied to the whole public site. See
+   src/design/README.md for what was copied, what was changed and why.
+
+   Order is the library's (DEVELOPER-INTEGRATION-GUIDE.md section 2): theme,
+   primitives, the three component batches, then the template layers 01-07,
+   each assuming the ones before. theme-v2.css (the v2 visual treatment,
+   pending the designer's visual sign-off) is imported LAST, by main.jsx,
+   after the board's own stylesheets. The homepage's home-v2.css is imported
+   by the home route only.
+   ===================================================================== */
+@import url("css/theme.css");
+@import url("components/primitives/css/primitives.css");
+@import url("components/batch-01/css/batch-01.css");
+@import url("components/batch-02/css/batch-02.css");
+@import url("components/batch-03/css/batch-03.css");
+@import url("templates/batch-01/css/templates.css");
+@import url("templates/batch-02/css/templates-02.css");
+@import url("templates/batch-03/css/templates-03.css");
+@import url("templates/batch-04/css/templates-04.css");
+@import url("templates/batch-05/css/templates-05.css");
+@import url("templates/batch-06/css/templates-06.css");
+@import url("templates/batch-07/css/templates-07.css");

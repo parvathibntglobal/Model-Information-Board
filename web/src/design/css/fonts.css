@@ -1,0 +1,36 @@
+/* =====================================================================
+   FONT LOADING - the design library's faces, SELF-HOSTED (2026-12-11).
+
+   The library's own fonts.css imported the Fontshare and Google CSS APIs
+   (its "Strategy A"). The board already self-hosts the Fontshare faces:
+   web/fetch-fonts.js downloads them at build, pinned by sha256, into
+   src/assets/fonts/paper/ (git-ignored by licence; see that file). So this
+   is the library's "Strategy B", pointing at those files, and a reader's
+   browser never contacts Fontshare or Google.
+
+   Faces: Cabinet Grotesk 500/700/800, Switzer 400/500/600, JetBrains Mono
+   400/500/600 (OFL, from @fontsource). Switzer 400 italic is not loaded: the
+   fetch script keys files by family and weight and has no italic slot yet;
+   the browser draws an oblique 400 where the library asks for italic.
+   ===================================================================== */
+
+@font-face { font-family: 'Cabinet Grotesk'; src: url('../../assets/fonts/paper/cabinet-grotesk-500.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Cabinet Grotesk'; src: url('../../assets/fonts/paper/cabinet-grotesk-700.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Cabinet Grotesk'; src: url('../../assets/fonts/paper/cabinet-grotesk-800.woff2') format('woff2'); font-weight: 800; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Switzer'; src: url('../../assets/fonts/paper/switzer-400.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Switzer'; src: url('../../assets/fonts/paper/switzer-500.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Switzer'; src: url('../../assets/fonts/paper/switzer-600.woff2') format('woff2'); font-weight: 600; font-style: normal; font-display: swap; }
+
+@font-face {
+  font-family: 'JetBrains Mono'; font-style: normal; font-display: swap; font-weight: 500;
+  src: url('@fontsource/jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+/* JetBrains Mono 400 and 600 are declared in src/styles/fonts.css. */
+
+/* Verified 3 Dec 2026 by the design team with the Fontshare-served WOFF2 files:
+   Switzer digits share one width (tabular by default); Cabinet Grotesk digits
+   are proportional and `tabular-nums` has no effect, so never use Cabinet for
+   numbers that must align. */

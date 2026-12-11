@@ -1,0 +1,58 @@
+/* =====================================================================
+   BATCH 02 · Group D · 45 Empty / loading states (v0.5 Marginalia)
+   loading  → "the report is being assembled": a printed status line naming what is being read
+   skeleton → "galley proof": the real layout (column heads, rules) with unset type as grey bars
+   empty    → "an empty index drawer": a pencil-ruled card that says what is absent and why
+   error    → a clearly labelled technical error, in print, with the code and a retry action
+   Switch with MIB.setState(container, "ready|loading|empty|error") (batch-02.js).
+   ===================================================================== */
+[data-mib-states] > [data-mib-state][hidden] { display: none !important; }
+/* components that set their own display must still honour [hidden] (filtered-empty drawer, errors, folios) */
+.mib-empty[hidden], .mib-error[hidden], .mib-assembling[hidden], .mib-notice[hidden], [data-mib-filter-hide-empty][hidden] { display: none !important; }
+
+/* ---------- loading: the report is being assembled --------------------------------------------- */
+.mib-assembling { display: grid; gap: 10px; padding: 18px 0; }
+.mib-assembling__line { display: flex; align-items: baseline; gap: 10px; margin: 0; font: 500 14px/1.4 var(--font-sans); color: var(--text-primary); }
+.mib-assembling__line b { font: 700 10.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-assembling__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font: 400 13px/1.4 var(--font-sans); color: var(--text-secondary); }
+.mib-assembling__steps li { display: flex; gap: 8px; }
+.mib-assembling__steps li::before { content: "○"; width: 1em; color: var(--text-tertiary); }
+.mib-assembling__steps li[data-done]::before { content: "✓"; color: var(--text-primary); }
+.mib-assembling__steps li[data-done] { color: var(--text-primary); }
+.mib-assembling__steps li[data-now] { font-style: italic; color: var(--mib-graphite-text); }
+.mib-assembling__steps li[data-now]::before { content: "✎"; color: var(--mib-graphite-text); }
+/* a pencil line drawn once along the rule; no looping animation */
+.mib-assembling__rule { height: 2px; background: var(--line-subtle); position: relative; overflow: hidden; }
+.mib-assembling__rule::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--_p, 35%); background: var(--mib-graphite); transition: width var(--dur-slow) var(--ease-standard); }
+
+/* ---------- skeleton: galley proof ------------------------------------------------------------ */
+.mib-skel { display: block; height: 10px; border-radius: 1px; background: color-mix(in srgb, var(--text-primary) 9%, transparent); }
+.mib-skel--w40 { width: 40%; } .mib-skel--w60 { width: 60%; } .mib-skel--w80 { width: 80%; } .mib-skel--num { width: 3.4em; margin-left: auto; }
+.mib-skel--title { height: 18px; width: 55%; }
+.mib-skel-row td { padding-top: 13px; padding-bottom: 13px; }
+.mib-skel-row td .mib-skel + .mib-skel { margin-top: 6px; height: 7px; }
+.mib-galley { position: relative; }
+.mib-galley__mark { position: absolute; right: 0; top: -2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .mib-skel { background-image: linear-gradient(90deg, transparent 0, color-mix(in srgb, var(--bg-page) 70%, transparent) 50%, transparent 100%); background-size: 200% 100%; background-repeat: no-repeat; animation: mib-galley 1.6s var(--ease-standard) 3; }
+  @keyframes mib-galley { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+}
+
+/* ---------- empty: an empty index drawer ------------------------------------------------------- */
+.mib-empty { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 18px; align-items: start; padding: 20px 22px; border-radius: 3px; background: color-mix(in srgb, var(--mib-graphite) 7%, transparent); }   /* pencil-washed paper, no dashed frame */
+.mib-empty__art { grid-row: 1 / span 4; width: 54px; height: 44px; color: var(--mib-graphite); }
+.mib-empty__kicker { margin: 0; font: 700 10.5px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--mib-graphite-text); }
+.mib-empty__title { margin: 0; font: 700 18px/1.25 var(--font-display); letter-spacing: -0.01em; color: var(--text-primary); }
+.mib-empty__text { margin: 0; font: italic 400 14px/1.5 var(--font-sans); color: var(--mib-graphite-text); max-width: 58ch; }
+.mib-empty__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 8px; }
+.mib-empty--inline { padding: 14px 16px; }
+@container mib-results-main (max-width: 480px) { .mib-empty { grid-template-columns: minmax(0, 1fr); } .mib-empty__art { grid-row: auto; } }
+
+/* ---------- error: a clearly labelled technical error ------------------------------------------ */
+.mib-error { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; align-items: start; padding: 16px 18px; background: color-mix(in srgb, var(--danger) 6%, var(--bg-sheet)); border-radius: 3px; box-shadow: var(--mib-lift-1);   /* v0.6: labelled by its kicker, glyph and role=alert, not by a red frame */ }
+.mib-error__glyph { grid-row: 1 / span 4; display: inline-grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--danger); border-radius: 50%; color: var(--danger); font: 800 15px/1 var(--font-sans); }
+.mib-error__kicker { margin: 0; font: 700 10.5px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--danger); }
+.mib-error__title { margin: 0; font: 700 17px/1.3 var(--font-display); color: var(--text-primary); }
+.mib-error__text { margin: 0; font: 400 14px/1.5 var(--font-sans); color: var(--text-secondary); max-width: 62ch; }
+.mib-error__code { font: 500 12px/1.4 var(--font-mono); color: var(--text-secondary); }
+.mib-error__actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 8px; }

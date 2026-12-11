@@ -7,6 +7,11 @@ import './styles/board.css'
 import './styles/token-counter.css'
 import './styles/vram.css'
 import './styles/picker.css'
+// THE DESIGN LIBRARY (2026-12-11): after the board's own stylesheets, so its
+// element defaults and components win where both style the same thing; the
+// v2 visual layer last of all, as the library loads it (src/design/README.md).
+import './design/index.css'
+import './design/css/theme-v2.css'
 import App from './App'
 
 /**

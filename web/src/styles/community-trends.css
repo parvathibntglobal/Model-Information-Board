@@ -71,7 +71,7 @@
 .ct-col.is-on{opacity:.75}
 .ct-hit{fill:transparent;outline:none}
 .ct-hit:focus-visible{stroke:var(--text);stroke-width:1}
-.ct-tip{position:absolute;top:0;transform:translateX(-50%);pointer-events:none;background:var(--surface-3);border:1px solid var(--border-strong);
+.ct-tip{position:absolute;top:0;transform:translateX(-50%);pointer-events:none;background:var(--surface-3);border:1px solid var(--line-strong);
   border-radius:var(--r-sm);padding:4px 8px;font-size:var(--fs-xs);white-space:nowrap;display:flex;gap:8px;color:var(--text-2)}
 .ct-tip strong{color:var(--text)}
 .ct-table{margin-top:var(--s1);font-size:var(--fs-xs);color:var(--text-2)}

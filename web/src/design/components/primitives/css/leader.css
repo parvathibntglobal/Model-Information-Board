@@ -1,0 +1,18 @@
+/* =====================================================================
+   PRIMITIVES · P13 Index leader (added in v0.5 for Batch 02)
+   A printed dotted leader joining a label to its figure, as in a book index or a spec sheet:
+     Anthropic ........................ 12
+   Why it is a primitive: three Batch 02 components need the same typographic device (filter index
+   entries, the key-value spec sheet, ranked standings without bars) and none of P1–P12 provides it.
+   Markup:  <span class="mib-leader"><span class="mib-leader__label">…</span><span class="mib-leader__value">…</span></span>
+   The dots are drawn by CSS between the two parts; they are decorative and never read out.
+   ===================================================================== */
+.mib-leader { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.mib-leader__label { min-width: 0; flex: 0 1 auto; }
+.mib-leader::after {
+  content: ""; order: 1; flex: 1 1 12px; min-width: 12px; align-self: baseline; height: 1px; margin-bottom: .28em;
+  background: radial-gradient(circle, var(--mib-graphite) .9px, transparent 1.1px) left center / 5px 2px repeat-x;
+}
+.mib-leader__value { order: 2; flex: none; font-variant-numeric: tabular-nums; text-align: right; }
+.mib-leader--tight::after { flex-basis: 8px; min-width: 8px; }
+@media (forced-colors: active) { .mib-leader::after { background: none; border-bottom: 1px dotted CanvasText; } }

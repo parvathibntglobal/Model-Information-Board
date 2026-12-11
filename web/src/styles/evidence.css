@@ -12,11 +12,11 @@
 
 .ev-search{height:40px;padding:0 14px;max-width:420px;width:100%;font:inherit;color:var(--text);
   background:var(--surface);border:1px solid var(--border);border-radius:var(--r-control)}
-.ev-search:focus{outline:none;border-color:var(--border-strong)}
+.ev-search:focus{outline:none;border-color:var(--line-strong)}
 .ev-pick{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:var(--s1)}
 .ev-pick a{display:flex;flex-direction:column;gap:2px;padding:12px 14px;color:var(--text);text-decoration:none;
   background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card)}
-.ev-pick a:hover{border-color:var(--border-strong);background:var(--surface-2)}
+.ev-pick a:hover{border-color:var(--line-strong);background:var(--surface-2)}
 .ev-pick-name{font-weight:600}
 .ev-pick .ev-dim{font-size:var(--fs-sm)}
 

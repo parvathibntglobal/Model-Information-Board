@@ -1,0 +1,6 @@
+/* MIB × Kite theme — single entry point.
+   Usage: <link rel="stylesheet" href="css/theme.css">
+   Then set <html data-theme="light|dark"> (omit to follow the OS). */
+@import url("fonts.css");
+@import url("tokens.css");
+@import url("base.css");

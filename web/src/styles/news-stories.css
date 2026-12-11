@@ -42,12 +42,12 @@
 .nx-cluster.is-lead .nx-excerpt{font-size:17px}
 .nx-lines{margin-top:6px;display:grid;gap:4px;font-size:var(--fs-sm);color:var(--text-2)}
 .nx-lines p{margin:0;line-height:1.55}
-.nx-lines a{text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:2px}
+.nx-lines a{text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:2px}
 .nx-tag{display:inline-block;min-width:84px;font-size:var(--fs-xs);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
 .nx-community{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .nx-chip{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border:1px solid var(--border);border-radius:var(--r-pill);
   background:var(--surface);font:inherit;font-size:var(--fs-xs);color:var(--text-2);cursor:pointer;text-decoration:none}
-.nx-chip:hover{color:var(--text);border-color:var(--border-strong)}
+.nx-chip:hover{color:var(--text);border-color:var(--line-strong)}
 /* An X or Reddit embed draws itself at up to ~550px; give it the room, never
    clip it (2026-11-30: a 320px column cut the X post in half). */
 .nx-embed{flex-basis:100%;width:100%;max-width:560px;min-width:0;margin:8px 0}
@@ -110,7 +110,7 @@
 .nx-cluster.is-lead .nx-brief{font-size:17px}
 .nx-cite{font-family:var(--font-sans);font-size:var(--fs-xs);font-weight:600;color:var(--text-3);text-decoration:none;
   border:1px solid var(--border);border-radius:var(--r-pill);padding:0 6px;white-space:nowrap}
-.nx-cite:hover{color:var(--text);border-color:var(--border-strong)}
+.nx-cite:hover{color:var(--text);border-color:var(--line-strong)}
 
 /* Latest: a lead with its picture, then a feed with thumbnails. */
 .nx-latest-top{padding:var(--s3) 0;border-bottom:1px solid var(--border-soft)}
@@ -173,7 +173,7 @@
 /* The approved edition (judge/news_edition.py): the editor's paragraph is
    always marked, and pairs of opposite views sit in their own band. */
 .nx-editor{color:var(--text)}
-.nx-editor-tag{display:inline-block;margin-right:8px;padding:0 6px;border:1px solid var(--border-strong);border-radius:var(--r-pill);
+.nx-editor-tag{display:inline-block;margin-right:8px;padding:0 6px;border:1px solid var(--line-strong);border-radius:var(--r-pill);
   font-family:var(--font-sans);font-size:var(--fs-xs);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);vertical-align:2px}
 .nx-from{margin:var(--s2) 0 0}
 .nx-debates{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:var(--s4)}
