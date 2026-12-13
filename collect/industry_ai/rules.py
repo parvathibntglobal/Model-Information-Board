@@ -21,6 +21,9 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from collect.industry_ai.config import DEFAULT_TYPE, Config, Domain, Terms
 
+#: The key browser feeds give their posts (collect/browser_feeds/relevance.py
+#: FEED_QUERY_KEY, "watch:feed:{platform}"): AI Watch's own filing rules leave them be.
+FEED_KEY_PREFIX = "watch:feed:"
 #: What Reddit puts in place of a post its author or a moderator took away.
 REDDIT_GONE = ("[removed]", "[deleted]")
 
@@ -1059,7 +1062,12 @@ def label(item: Item, matched: dict[str, dict], cfg: Config) -> Verdict:
         # `run.term_filing_min_terms` different terms, one near an AI term; one word
         # filed 189 posts in a run, "a hobby visualiser" under engineering), flagged so
         # those can be counted or filtered apart. Naming none well enough: General AI.
-        domains = sorted(d for d in matched if _filed_by_terms(item.text, matched[d], cfg))
+        # BROWSER FEEDS KEEP ONE TERM (2026-12-13): `collect/browser_feeds` reuses these
+        # rules with a `watch:feed:` key, and its tiers (and condition 8's steering
+        # baseline) count industry filing; the two-term rule is AI Watch's, not theirs.
+        feed = any(k.startswith(FEED_KEY_PREFIX) for k in item.query_keys)
+        domains = sorted(d for d in matched
+                         if feed or _filed_by_terms(item.text, matched[d], cfg))
         flags = [f"domain_from_terms:{d}" for d in domains]
     else:
         # A keyword query found it (and maybe a watch list too): the keyword agent's
