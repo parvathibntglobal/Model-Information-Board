@@ -33,6 +33,7 @@ from collect.industry_ai.rules import (
     WATCH_KEY_PREFIX,
     Item,
     ai_only_in_hashtags,
+    ai_terms_found,
     canonical_url,
     copy_text,
     cross_post_text,
@@ -364,12 +365,16 @@ def evaluate(
         # AI NAMED ONLY AS THE TOOL THAT MADE IT (iai-18, 2026-12-11): "Made with
         # ChatGPT" under a picture. A FLAG, NEVER A DROP (rule 8); 18 posts the decision
         # model called "not about AI" in the 11 Dec AI Watch run were mostly these.
-        if r.ai_terms and made_with_only(it, cfg):
+        # The post's OWN words and their AI terms, read once for the two flags below
+        # (2026-12-13: each read them twice, doubling the sieve's cost per kept post).
+        own = match_text(it.text, cfg) if r.ai_terms else ""
+        own_terms = ai_terms_found(own, cfg) if r.ai_terms else []
+        if r.ai_terms and made_with_only(it, cfg, own=own, own_terms=own_terms):
             r.flags = sorted(set(r.flags) | {"made_with_only"})
         # AI ONLY IN ITS HASHTAGS (iai-17, Parvathi 2026-12-09): "#AI" tagged onto a post
         # about something else. A FLAG, NEVER A DROP (rule 8) until a blind pool says how
         # many flagged posts a reader wants.
-        if r.ai_terms and ai_only_in_hashtags(it.text, cfg):
+        if r.ai_terms and ai_only_in_hashtags(it.text, cfg, own=own, own_terms=own_terms):
             r.flags = sorted(set(r.flags) | {"ai_only_in_hashtags"})
         # NO DATE (iai-17): said as a flag, so the blog side can never read the absence
         # as "too old" or "new" (rule 6). The window keeps an undated post.

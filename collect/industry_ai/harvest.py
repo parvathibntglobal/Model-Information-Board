@@ -27,11 +27,17 @@ from typing import Any
 
 from collect.industry_ai import media
 from collect.industry_ai.config import PLATFORMS, WATCH_PLATFORMS, Config
-from collect.industry_ai.rules import Item, first_link
+from collect.industry_ai.rules import REDDIT_GONE, Item, first_link
 
 _TAG = re.compile(r"<[^>]+>")
 BODY_MAX = 8000
 
+
+
+def _skip_reason(e: Exception) -> str:
+    """Why a platform was skipped, on one line: the error's own words, folded and cut
+    to 400 characters, or its type when it has none."""
+    return " ".join(str(e).split())[:400] if str(e) else type(e).__name__
 
 def plain(text: str | None) -> str:
     if not text:
@@ -163,7 +169,6 @@ def _with_media_text(found: tuple[str | None, list[str]]) -> dict:
 
 
 #: What Reddit puts in place of a post's text once it is gone (iai-17).
-REDDIT_GONE = ("[removed]", "[deleted]")
 
 
 def _reddit_item(post) -> Item:
@@ -435,7 +440,7 @@ def harvest(
         except Exception as e:  # noqa: BLE001 - one refused platform must not stop the rest
             # THE WHOLE REASON, folded to one line (2026-12-09): the terms gate
             # puts its "why" after its first line, which alone ended in a colon.
-            reason = " ".join(str(e).split())[:400] if str(e) else type(e).__name__
+            reason = _skip_reason(e)
             out.notes.append(f"{platform}: skipped - {reason}")
             for d, q in wanted:
                 out.queries.append(
@@ -551,7 +556,7 @@ def _harvest_watch(cfg, out, platforms, rows, contract, store, client_factory, s
         except Exception as e:  # noqa: BLE001 - one refused platform must not stop the rest
             # THE WHOLE REASON, folded to one line (2026-12-09): the terms gate
             # puts its "why" after its first line, which alone ended in a colon.
-            reason = " ".join(str(e).split())[:400] if str(e) else type(e).__name__
+            reason = _skip_reason(e)
             out.notes.append(f"watch {platform}: skipped - {reason}")
             out.queries += [QueryStat(f"watch:{platform}:{q}", "watch", platform, q,
                                       status="skipped", detail=reason) for q in wanted]

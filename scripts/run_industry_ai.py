@@ -111,7 +111,6 @@ def _kind_read_only(cfg, source_run: str) -> int:
 
     from collect.config import settings
     from collect.industry_ai import store as iai_store
-    from judge.industry_ai import kind_read
     from judge.writeguard import check as writeguard_check
 
     dsn = settings().database_url
@@ -135,30 +134,44 @@ def _kind_read_only(cfg, source_run: str) -> int:
         iai_store.start_run(conn, run_id, mode="kind_read", domains=[], platforms=[],
                             pipeline_version=cfg.pipeline_version)
         conn.commit()
-        try:
-            # ONE RUN'S POSTS ONLY: no retries of other runs' posts (`retry=False`); the
-            # scheduled runs ask those.
-            kinds = kind_read.run(conn, run_id=run_id, pipeline_version=cfg.pipeline_version,
-                                  since=since, until=until, retry=False)
-            kinds["for_run"] = source_run
-            _say_kind_read(kinds)
-            iai_store.finish_run(
-                conn, run_id, status="ok", requests={}, quota={}, queries=[],
-                counts={"kind_read": kinds},
-                detail=(f"stage 7 only, for run {source_run}: "
-                        f"{kinds.get('calls', 0)} call(s), "
-                        f"${kinds.get('usd') or 0:.6f}; {kinds['status']}"),
-            )
-            conn.commit()
-        except Exception as e:
-            conn.rollback()
-            iai_store.finish_run(conn, run_id, status="error", requests={}, quota={},
-                                 queries=[], counts={},
-                                 detail=f"stage 7 only: {type(e).__name__}: {e}"[:500])
-            conn.commit()
-            raise
-    say(f"\nrun {run_id} ok")
-    return 0
+        # ONE RUN'S POSTS ONLY: no retries of other runs' posts (`retry=False`); the
+        # scheduled runs ask those.
+        kinds = _run_stage7(conn, run_id, cfg, since=since, until=until, retry=False)
+        kinds["for_run"] = source_run
+        _say_kind_read(kinds)
+        failed = kinds["status"] == "error"
+        iai_store.finish_run(
+            conn, run_id, status="error" if failed else "ok", requests={}, quota={},
+            queries=[], counts={"kind_read": kinds},
+            # Only the exception's TYPE is stored (`_run_stage7`): the Info view shows this.
+            detail=(f"stage 7 only, for run {source_run}: {kinds['error']}" if failed else
+                    f"stage 7 only, for run {source_run}: {kinds.get('calls', 0)} call(s), "
+                    f"${kinds.get('usd') or 0:.6f}; {kinds['status']}"),
+        )
+        conn.commit()
+    say(f"\nrun {run_id} {'error' if failed else 'ok'}")
+    return 1 if failed else 0
+
+
+def _run_stage7(conn, run_id: str, cfg, *, since, until=None, retry: bool = True) -> dict:
+    """STAGE 7, SHADOW (contract `kind_read`), for both callers: the harvest run and
+    `--kind-read`. IT CANNOT FAIL ITS CALLER: an error rolls back what was not
+    committed and is returned as the summary, with ONLY THE EXCEPTION'S TYPE (review
+    2026-12-11 and 2026-12-13): the run's counts and detail are shown on the Info view,
+    and an exception's text can carry a database host or a failing row. The full text
+    goes to this machine's log file only."""
+    from judge.industry_ai import kind_read
+
+    try:
+        return kind_read.run(conn, run_id=run_id, pipeline_version=cfg.pipeline_version,
+                             since=since, until=until, retry=retry)
+    except Exception as e:  # noqa: BLE001 - shadow stage; see above
+        conn.rollback()
+        kinds = {"run_id": run_id, "status": "error", "states": {},
+                 "since": since.isoformat(), "error": type(e).__name__}
+        kind_read.write_log({**kinds, "finished_at": datetime.now(UTC).isoformat(),
+                             "error_text": f"{type(e).__name__}: {e}"[:500]})
+        return kinds
 
 
 def _registry_names(dsn: str | None) -> tuple[str, ...]:
@@ -699,27 +712,12 @@ def main(argv: list[str] | None = None) -> int:
             # depends on it. Only on the observer's run, never on --relabel, and after
             # the labels are committed: its calls are network work.
             if watching and not args.relabel:
-                from judge.industry_ai import kind_read
-
                 # STAGE 7 CANNOT FAIL THE HARVEST (2026-12-10): it is shadow, and its
                 # posts and labels are committed by now. An error in it is recorded in
                 # this run's counts and log, and the run goes on to retention and its
                 # own record; answers it committed before the error are kept, and the
                 # posts it did not reach are asked by the next run.
-                try:
-                    kinds = kind_read.run(conn, run_id=run_id,
-                                          pipeline_version=cfg.pipeline_version,
-                                          since=kind_since)
-                except Exception as e:  # noqa: BLE001 - shadow stage; see above
-                    conn.rollback()
-                    # ONLY THE EXCEPTION'S TYPE reaches the run's counts, which the Info
-                    # view shows (review 2026-12-11): its text can carry a database host
-                    # or a failing row. The full text goes to this machine's log file.
-                    kinds = {"run_id": run_id, "status": "error", "states": {},
-                             "since": kind_since.isoformat(),
-                             "error": type(e).__name__}
-                    kind_read.write_log({**kinds, "finished_at": datetime.now(UTC).isoformat(),
-                                         "error_text": f"{type(e).__name__}: {e}"[:500]})
+                kinds = _run_stage7(conn, run_id, cfg, since=kind_since)
                 # THE RUN LOG (2026-12-09): the summary rides in this run's counts, which
                 # the Info view lists; kind_read.run also appends it to the log file.
                 counts = {**counts, "kind_read": kinds}

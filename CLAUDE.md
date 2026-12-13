@@ -335,6 +335,29 @@ These are the rules a helpful refactor will otherwise quietly violate.
    them. **Not checked:** whether an answer is right; the verdicts measure
    that.
 
+   **Jev on AI Watch posts, PROPOSED 2026-12-13 (Parvathi; for Anooj's review
+   with the feat/iai-watch-quality-filters PR, not in force until it merges):**
+   `judge/industry_ai/kind_read.py` asks a decision model (`typesafe/jev-1.14`,
+   OpenRouter's decisions endpoint) one frozen question about each kept AI Watch
+   post a run harvested: what kind of post it is (`contract/industry_ai.yaml`
+   `kind_read.kinds`), with a confidence. **It is SHADOW, and decides nothing:** the
+   answer is stored apart in `iai_kind_read` and sets no label, filter or page;
+   `kind_read.affects_labels: true` is refused by the contract check, and the hide
+   rule (selling at 0.9 or more) only LISTS posts under a "Jev says" filter for a
+   hand check. Code checks every answer - one of the listed kinds, from the model
+   asked for - and stores a failing one as `invalid`, never corrected; a failed call
+   is `failed`, never read as an answer (rule 6). What it is shown is the post's own
+   words and the text that came with its media, never picture text. Every call is a
+   `spend_ledger` row, stage `iai_kind`, at OpenRouter's reported cost, outside the
+   daily cap, under `kind_read.daily_budget_usd` read from every machine's rows; no
+   call is made once a call that day went unpriced or the shared table cannot be
+   read. **Measured 2026-12-09** on 195 hand-labelled posts drawn from staging
+   (`docs/measurements/iai-kind-read-2026-12-09.md`): its kind matched the hand
+   label on 134, and at 0.9 confidence or more on 68 of 78. **Condition before its
+   answers order, filter or hide anything:** that it ships as a weight first (rule
+   8), promoted only on measured agreement on a fresh pool. **Not checked:** whether
+   an answer is right; the pool measures that.
+
    The governing rule for anything added later:
    **an LLM may propose, it may never decide.**
 

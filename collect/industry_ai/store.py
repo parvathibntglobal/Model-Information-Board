@@ -413,10 +413,15 @@ def delete_dropped(conn, retention: dict) -> dict[str, dict[str, int]] | None:
 
 
 def write_labels(conn, results: dict[str, Result], *, pipeline_version: str) -> int:
-    """The rules' current answer for every item. Returns rows written.
+    """The rules' current answer for every item. Returns the items labelled.
 
     One batched `executemany`, like `upsert_items` (2026-11-24): every run re-labels
-    the whole collection, so a round trip per item grows with everything ever stored."""
+    the whole collection, so a round trip per item grows with everything ever stored.
+
+    ONLY A ROW WHOSE LABELS CHANGED IS WRITTEN (2026-12-13): the UPDATE compares the new
+    labels with the stored ones and skips an identical row, so a run that changes a few
+    hundred labels no longer rewrites ~134,000 rows. `labelled_at` therefore moves only
+    when a label did (no reader relies on it moving every run)."""
     now = datetime.now(UTC)
     params = [
         (
@@ -448,7 +453,13 @@ def write_labels(conn, results: dict[str, Result], *, pipeline_version: str) -> 
                 "flags = %s, domains = %s, groups = %s, matched_terms = %s, ai_terms = %s, "
                 "content_type = %s, matched_pattern = %s, stage_guess = %s, "
                 "canonical_of = %s, share_count = %s, canonical_url = %s, "
-                "score_signals = %s, pipeline_version = %s, labelled_at = %s WHERE id = %s",
-                params,
+                "score_signals = %s, pipeline_version = %s, labelled_at = %s WHERE id = %s "
+                "AND (verdict, drop_stage, drop_reason, flags, domains, groups, matched_terms, "
+                "ai_terms, content_type, matched_pattern, stage_guess, canonical_of, "
+                "share_count, canonical_url, score_signals, pipeline_version) "
+                "IS DISTINCT FROM (%s::text, %s::text, %s::text, %s::text[], %s::text[], "
+                "%s::text[], %s::jsonb, %s::text[], %s::text, %s::text, %s::text, %s::text, "
+                "%s::int, %s::text, %s::text[], %s::text)",
+                [(*p, *p[:16]) for p in params],
             )
     return len(params)

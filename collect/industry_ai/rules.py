@@ -21,6 +21,9 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from collect.industry_ai.config import DEFAULT_TYPE, Config, Domain, Terms
 
+#: What Reddit puts in place of a post its author or a moderator took away.
+REDDIT_GONE = ("[removed]", "[deleted]")
+
 # ── the item ─────────────────────────────────────────────────────────────────
 
 
@@ -314,13 +317,16 @@ def _credits(patterns: tuple[str, ...]) -> tuple[re.Pattern, ...]:
     return tuple(re.compile(p, re.I | re.M) for p in patterns)
 
 
-def made_with_only(item: Item, cfg: Config) -> bool:
+def made_with_only(item: Item, cfg: Config, *, own: str | None = None,
+                   own_terms: list[str] | None = None) -> bool:
     """AI NAMED ONLY AS THE TOOL THAT MADE IT (iai-18, 2026-12-11): the post's own
     words name an AI term, and none is left once its "made with" credits
     (`run.made_with_credit`) are taken out - "A vending machine that sells weather.
-    Made with ChatGPT". Read on the author's own words; a flag, never a drop."""
-    text = match_text(item.text, cfg)
-    if not ai_terms_found(text, cfg):
+    Made with ChatGPT". Read on the author's own words; a flag, never a drop.
+    `own` / `own_terms`: the post's own match text and its AI terms, when the caller
+    already has them (pipeline.evaluate reads them once for both flags)."""
+    text = match_text(item.text, cfg) if own is None else own
+    if not (ai_terms_found(text, cfg) if own_terms is None else own_terms):
         return False
     rest = remove(text, list(_credits(tuple(cfg.run["made_with_credit"]))))
     return not ai_terms_found(rest, cfg)
@@ -382,7 +388,8 @@ def term_places(item: Item, terms, cfg: Config) -> dict[str, list[str]]:
             for t in dict.fromkeys(terms)}
 
 
-def ai_only_in_hashtags(text: str, cfg: Config) -> bool:
+def ai_only_in_hashtags(text: str, cfg: Config, *, own: str | None = None,
+                        own_terms: list[str] | None = None) -> bool:
     """Whether a post's OWN words name an AI term only inside hashtags (iai-17, flag
     `ai_only_in_hashtags`): "#AI #ChatGPT" tagged onto a post about something else.
     A flag, never a drop (rule 8): the 2026-12-04 pool's 20 kept posts "not about AI"
@@ -390,9 +397,12 @@ def ai_only_in_hashtags(text: str, cfg: Config) -> bool:
 
     False when the own words name no AI term at all (the term came with the post's
     media, `terms_from_media_text`), when they have no hashtag, and when the contract
-    already strips hashtags before matching (`run.match_strip`)."""
-    own = match_text(text, cfg)
-    if not _HASHTAG.search(own) or not ai_terms_found(own, cfg):
+    already strips hashtags before matching (`run.match_strip`). `own` / `own_terms`:
+    as for `made_with_only`, read once by the caller."""
+    own = match_text(text, cfg) if own is None else own
+    if not _HASHTAG.search(own):
+        return False
+    if not (ai_terms_found(own, cfg) if own_terms is None else own_terms):
         return False
     return not ai_terms_found(_HASHTAG.sub(" ", own), cfg)
 
@@ -954,7 +964,7 @@ def filter_reason(
     # not a check of ours, and the title alone - often long enough to pass
     # `min_text_chars` - is all that is left. Rare in what is read (2 of 2,104 stored
     # Reddit posts on 2026-12-09), since a newest page is read before moderators act.
-    if item.platform == "reddit" and item.body.strip() in ("[removed]", "[deleted]"):
+    if item.platform == "reddit" and item.body.strip() in REDDIT_GONE:
         return "removed_or_deleted", flags
 
     if len(bare) < min_chars:

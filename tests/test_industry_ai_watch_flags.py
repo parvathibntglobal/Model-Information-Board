@@ -1,0 +1,162 @@
+"""AI Watch's iai-17 flags and helpers that had no test (review of 2026-12-13): the X
+post-id clock, the author-cluster key, `link_only`, a watched account's busy day, a
+busy community regular, a reply without its parent, and the cluster lead. Pure: no
+database, no network. Each is a flag, never a drop (rule 8), so every test also checks
+the post stays kept."""
+
+from __future__ import annotations
+
+import copy
+from datetime import UTC, datetime, timedelta
+
+import pytest
+import yaml
+
+from collect.industry_ai import config as iai_config
+from collect.industry_ai.config import CLUSTER_OF_PREFIX, CONTRACT
+from collect.industry_ai.harvest import _X_EPOCH_MS, x_id_time
+from collect.industry_ai.pipeline import _cluster_key, evaluate
+from collect.industry_ai.rules import Item, link_only
+
+NOW = datetime(2026, 12, 11, 12, tzinfo=UTC)
+SINCE = NOW - timedelta(days=365)
+AI_TEXT = "I used Claude to draft the weekly report for our team and it saved me an hour."
+#: Distinct posts by one author: near-copies are (rightly) dropped as repeats by dedupe.
+TOPICS = ["invoice matching", "contract review", "lesson plans", "unit tests", "sales emails",
+          "meeting notes", "SQL queries", "support replies", "release notes", "budget sheets",
+          "onboarding docs", "bug triage", "survey analysis", "grant writing"]
+
+
+def distinct(i):
+    t = TOPICS[i % len(TOPICS)]
+    return (f"Tried ChatGPT on {t} this week: it handled the {t} faster than my old "
+            f"process, though I still checked every {t} result by hand ({i}).")
+
+
+@pytest.fixture(scope="module")
+def cfg():
+    return iai_config.parse(copy.deepcopy(yaml.safe_load(CONTRACT.read_text(encoding="utf-8"))))
+
+
+def item(iid, *, text=AI_TEXT, key="watch:x:(from:karpathy)", platform="x", author="a1",
+         created=None, link=None, reply_to=None):
+    return Item(id=iid, platform=platform, external_id=iid.split(":", 1)[1],
+                url=f"https://e.x/{iid}", title="", body=text,
+                created_at=created or NOW - timedelta(hours=1), author_id=author,
+                engagement={"likes": 10}, domain_hints=set(), query_keys={key}, link=link,
+                reply_to=reply_to)
+
+
+def flags_of(cfg, items):
+    results, _ = evaluate(items, cfg, since=SINCE, now=NOW)
+    for it in items:
+        assert results[it.id].verdict == "kept", (it.id, results[it.id].reason)
+    return {it.id: results[it.id].flags for it in items}
+
+
+# ── the X post-id clock ──────────────────────────────────────────────────────
+
+
+def test_an_x_id_carries_its_creation_time():
+    when = datetime(2026, 12, 11, 9, 30, 15, 250000, tzinfo=UTC)
+    ms = int(when.timestamp() * 1000)
+    assert x_id_time(str((ms - _X_EPOCH_MS) << 22 | 12345)) == when
+
+
+@pytest.mark.parametrize("bad", [None, "", "abc", "12345", "-5"])
+def test_an_id_that_is_not_a_snowflake_has_no_time(bad):
+    assert x_id_time(bad) is None
+
+
+# ── the author-cluster key ───────────────────────────────────────────────────
+
+
+def test_a_code_host_link_is_keyed_by_its_repository(cfg):
+    c = cfg.run["author_cluster"]
+    a = _cluster_key("https://github.com/acme/tool/blob/main/README.md", c)
+    b = _cluster_key("https://github.com/acme/tool/issues/3", c)
+    assert a == b == "github.com/acme/tool"
+    assert _cluster_key("https://github.com/acme", c) is None        # names no repository
+
+
+def test_other_links_are_keyed_by_host_and_some_never(cfg):
+    c = cfg.run["author_cluster"]
+    assert _cluster_key("https://blog.example.com/a-post", c) == "blog.example.com"
+    assert _cluster_key("https://www.youtube.com/watch?v=x", c) is None    # skip host
+    assert _cluster_key("https://x.com/someone/status/1", c) is None       # social host
+    assert _cluster_key(None, c) is None
+
+
+# ── link_only ────────────────────────────────────────────────────────────────
+
+
+def test_a_link_with_a_few_words_is_link_only_on_listed_platforms(cfg):
+    share = "Great read on AI agents https://example.com/article"
+    assert link_only(item("x:1", text=share, link="https://example.com/article"), cfg)
+    long = AI_TEXT + " Here is the article https://example.com/article"
+    assert not link_only(item("x:2", text=long, link="https://example.com/article"), cfg)
+    # Reddit and HN share headlines this way: not listed in the contract.
+    assert not link_only(item("reddit:3", text=share, platform="reddit",
+                              link="https://example.com/article"), cfg)
+
+
+# ── a watched account's busy day ─────────────────────────────────────────────
+
+
+def test_past_the_daily_cap_a_watched_account_s_later_posts_are_flagged(cfg):
+    cap = int(cfg.run["busy_account_day_max"])
+    day = datetime(2026, 12, 10, 8, tzinfo=UTC)
+    posts = [item(f"x:b{i}", text=distinct(i), created=day + timedelta(minutes=i))
+             for i in range(cap + 2)]
+    fl = flags_of(cfg, posts)
+    busy = [p.id for p in posts if "busy_account_day" in fl[p.id]]
+    assert len(busy) == 2
+    # The earliest posts of the day stay unflagged (none here is below the show bar).
+    assert all("busy_account_day" not in fl[p.id] for p in posts[:cap])
+
+
+# ── busy posters: a community regular has its own name ───────────────────────
+
+
+def test_a_busy_community_regular_is_flagged_apart_from_a_heavy_poster(cfg):
+    floor = int(cfg.run["heavy_poster_min_posts"])
+    community = [item(f"reddit:c{i}", text=distinct(i), platform="reddit",
+                      key="watch:reddit:r/ChatGPT", author="regular") for i in range(floor)]
+    fl = flags_of(cfg, community)
+    assert all("heavy_poster_community" in fl[p.id] for p in community)
+    assert all("heavy_poster" not in fl[p.id] for p in community)
+
+
+def test_a_chosen_account_is_never_a_heavy_poster(cfg):
+    floor = int(cfg.run["heavy_poster_min_posts"])
+    chosen = [item(f"x:h{i}", text=distinct(i),
+                   created=NOW - timedelta(days=i + 1)) for i in range(floor)]
+    fl = flags_of(cfg, chosen)
+    assert not any({"heavy_poster", "heavy_poster_community"} & set(fl[p.id]) for p in chosen)
+
+
+# ── a reply without its parent ──────────────────────────────────────────────
+
+
+def test_a_reply_is_flagged_only_when_its_parent_is_not_stored(cfg):
+    parent = item("x:p1", author="b")
+    with_parent = item("x:r1", text=AI_TEXT + " Agreed.", reply_to="x:p1", author="c")
+    orphan = item("x:r2", text=AI_TEXT + " Same here.", reply_to="x:gone", author="d")
+    fl = flags_of(cfg, [parent, with_parent, orphan])
+    assert "reply_parent_missing" not in fl["x:r1"]
+    assert "reply_parent_missing" in fl["x:r2"]
+
+
+# ── one author, one product ──────────────────────────────────────────────────
+
+
+def test_one_author_linking_one_repository_is_a_cluster_with_a_lead(cfg):
+    n = int(cfg.run["author_cluster"]["min_posts"])
+    posts = [item(f"reddit:k{i}", text=distinct(i),
+                  platform="reddit", key="watch:reddit:r/LocalLLaMA", author="maker",
+                  created=NOW - timedelta(days=n - i),
+                  link=f"https://github.com/maker/tool/releases/v{i}") for i in range(n)]
+    fl = flags_of(cfg, posts)
+    assert "cluster_lead" in fl[posts[0].id]                       # the earliest
+    for p in posts[1:]:
+        assert f"{CLUSTER_OF_PREFIX}{posts[0].id}" in fl[p.id]
