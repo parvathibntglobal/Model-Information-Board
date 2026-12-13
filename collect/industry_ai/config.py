@@ -17,6 +17,7 @@ terms.
 
 from __future__ import annotations
 
+import html
 import re
 from dataclasses import dataclass, field
 from datetime import date
@@ -773,11 +774,14 @@ def parse(raw: dict) -> Config:
 
 
 def flair_key(text: str | None) -> str:
-    """A flair as compared (iai-17): lower case, emoji codes (":snoo:") and anything
-    but letters, digits, "&" and "/" out, spaces collapsed. "Help/Question 🙋" and
-    "help/question" are one flair."""
-    t = re.sub(r":[\w-]+:", " ", (text or "").lower())
-    return " ".join(re.sub(r"[^\w&/ ]+|_", " ", t).split())
+    """A flair as compared (iai-17): HTML entities read ("&amp;" is "&": Reddit sends
+    flair text escaped, iai-18), lower case, emoji codes (":snoo:") and anything but
+    letters, digits and "&" out - so "/", "|" and "-" all separate words the same way -
+    spaces collapsed. "Help/Question 🙋", "Help / Question" and "help | question" are
+    one flair (iai-18, 2026-12-13: 14 "Help / Question" and 19 "Question &amp; Advice"
+    flairs in one run matched nothing)."""
+    t = re.sub(r":[\w-]+:", " ", html.unescape(text or "").lower())
+    return " ".join(re.sub(r"[^\w&]+|_", " ", t).split())
 
 
 def _flair_labels(raw: Any) -> dict[str, str]:

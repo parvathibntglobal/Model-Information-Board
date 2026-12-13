@@ -268,8 +268,11 @@ run:
   # Midjourney") is flagged `made_with_only`: a picture or a story that a tool made,
   # not a post about AI. A flag, never a drop (rule 8).
   made_with_credit:
-  - '\b(made|created|generated|drawn|painted|animated|rendered|edited|done) (with|using|by|in|on) (the help of )?[\w .+-]{1,40}'
-  - '\b(via|using|with|by) [\w .+-]{1,30}\s*$'
+  # The credit names a TOOL, in at most three words - never the bare word "AI"
+  # - after a maker's verb ("done with" and "edited by" read as prose: "what have you
+  # done with Hermes Agent this week?")
+  # ("the wealth created by AI will be divided..." is about AI, 13 Dec run).
+  - '\b(made|created|generated|drawn|painted|animated|rendered) (with|using|by|in|on) (the help of )?(?!ai\b|an ai\b|artificial intelligence\b)[\w.+-]+(?: [\w.+-]+){0,2}'
   - '#(made|created|generated)with\w*'
   busy_account_day_max: 5
   # FLAG `link_only` (iai-17, Parvathi 2026-12-09): a post on one of `platforms` that
@@ -1233,8 +1236,9 @@ flag_patterns:
   question_post:
     platforms: all
     patterns:
-    - '\A[^\n]{3,200}\?\s*(\n|\Z)'
-    - '\A(?s:.{0,250}?)\b(how (do|can|should) (i|we|you)|is there (a|an|any)|are there any|does anyone|has anyone|anyone (know|tried|using|else|here)|any (tips|advice|recommendations|suggestions|ideas)|what (should|would|do) (i|you)|which (one|model|tool|app|plan)\b.{0,40}\?|can (someone|anyone)|need (some )?help|help me|eli5)\b'
+    # A short tag after the question mark ("...together? [P]") still ends the line.
+    - '\A[^\n]{3,200}\?\s*(\[[^\]\n]{1,20}\]\s*)?(\n|\Z)'
+    - '\A(?s:.{0,250}?)\b((what )?do (you|y.?all|people) think|how (do|can|should) (i|we|you)|is there (a|an|any)|are there any|does anyone|has anyone|anyone (know|tried|using|else|here)|any (tips|advice|recommendations|suggestions|ideas)|what (should|would|do) (i|you)|which (one|model|tool|app|plan)\b.{0,40}\?|can (someone|anyone)|need (some )?help|help me|eli5)\b'
     unless:
     - '\b(I|we)(.?ve| have)? (built|made|tested|measured|benchmarked|shipped|ran|migrated|replaced)\b'
   # SOLICITATION (iai-18, 2026-12-11): the post recruits partners, writers, brokers or
@@ -1300,11 +1304,15 @@ flag_patterns:
 # nothing about what a post is.
 flair_labels:
   flair_question: [Question, Help/question, Question about Claude models, Help, Questions,
-                   Help needed, Need help, Q&A, Support, Tech support]
+                   Help needed, Need help, Q&A, Support, Tech support,
+                   # iai-18 (2026-12-13 run): "/", "|" and "-" now compare alike, and
+                   # "&amp;" is read as "&"; these were unmatched in that run.
+                   Question & Advice, Question - Help, Question - Advice]
   flair_humor: [Humor, Humour, Funny, Meme, Memes, Shitpost, Joke]
   flair_promotion: [Self-promotion, Self promotion, Promotion, Promotional, Advertisement]
   flair_showcase: [Built with Claude, Showcase, Project, Show and tell, I built this,
-                   Project showcase]
+                   Project showcase, Showcase/Project, Showcase / Feedback,
+                   Workflow Included]
   flair_news: [News, LLM News, AI News, Industry news]
 
 # CONTENT TYPE: the first type in `type_order` with a matching pattern wins.

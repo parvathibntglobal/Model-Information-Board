@@ -11,6 +11,11 @@
 # variable INDUSTRY_AI_ENABLED is '1' - set after the first dry runs and the
 # sample check (docs/industry-ai-agent.md §13). Unset, a scheduled run says so and does nothing.
 #
+# THE KEYWORD RUN IS SWITCHED OFF (Parvathi, 2026-12-13, feat/iai-watch-quality-filters):
+# AI Watch reads the watch lists only; keywords no longer collect posts. The keyword
+# step below runs only when the repository variable INDUSTRY_AI_KEYWORD_ENABLED is '1',
+# which nobody sets: unset, it is skipped, and the observer run is the job's run.
+#
 # DAILY, IN TWO RUNS (2026-11-25). First the KEYWORD run: one of the contract's two
 # rotation groups of ten domains (`run.rotation`, `--group auto` = today's UTC day),
 # without the watch lists (`--no-watch`). Then the OBSERVER run (`--watch-only`), when
@@ -198,8 +203,9 @@ jobs:
             echo "ocr.enabled is not true: picture text is off, Tesseract not installed"
           fi
 
+      # OFF unless INDUSTRY_AI_KEYWORD_ENABLED is '1' (2026-12-13, see the header).
       - name: Keyword run - today's group (or the domains given), no watch lists
-        if: steps.gate.outputs.enabled == 'true'
+        if: steps.gate.outputs.enabled == 'true' && vars.INDUSTRY_AI_KEYWORD_ENABLED == '1'
         run: |
           args="--no-watch"
           if [ -n "$GROUP" ]; then args="$args --group $GROUP"

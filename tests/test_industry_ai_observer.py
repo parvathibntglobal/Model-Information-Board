@@ -448,3 +448,51 @@ def test_the_review_flags_fire(cfg, text, flag):
 def test_the_review_flags_stay_off(cfg, text, flag):
     r, _ = one(cfg, watched(text))
     assert flag not in r.flags
+
+
+# ── iai-18, the 13 Dec run's review ──────────────────────────────────────────
+
+
+@pytest.mark.parametrize("text, flag", [
+    ("Anyone wants to do an agentic AI project together with Claude? [P]", "question_post"),
+    ("Do you think AI will eventually figure out time travel? Curious what ChatGPT says.",
+     "question_post"),
+])
+def test_more_question_shapes_are_flagged(cfg, text, flag):
+    r, _ = one(cfg, watched(text))
+    assert flag in r.flags
+
+
+@pytest.mark.parametrize("text", [
+    # The 13 Dec run's false positives: an AI named mid-post, not as a credit.
+    "I am apparently using codex wrong.. How are you building all this with 10% usage?",
+    "Astra 6.3 access? is the access coming in waves? I had to use an older email with",
+    "Physics-Based Destruction Simulation by GPT-6.3 Astra\nstill in process of FPS optimization",
+])
+def test_an_ai_named_mid_post_is_not_a_made_with_credit(cfg, text):
+    r, _ = one(cfg, watched(text))
+    assert "made_with_only" not in r.flags
+
+
+@pytest.mark.parametrize("flair, flag", [
+    ("Question &amp; Advice", "flair_question"),   # Reddit sends flair text escaped
+    ("Help / Question", "flair_question"),         # "/", "|", "-" compare alike
+    ("Question | Help", "flair_question"),
+    ("Showcase/Project", "flair_showcase"),
+    ("Discussion :snoo_dealwithit:", None),        # not listed: no label
+])
+def test_flair_texts_compare_by_their_words(cfg, flair, flag):
+    from collect.industry_ai.config import flair_key
+    assert cfg.flair_labels.get(flair_key(flair)) == flag
+
+
+def test_ai_created_in_prose_is_not_a_credit(cfg):
+    r, _ = one(cfg, watched("I'm surprised we don't talk more about how the wealth created by AI "
+                            "will be divided among the AI labs and everyone else."))
+    assert "made_with_only" not in r.flags
+
+
+def test_done_with_a_tool_is_not_a_credit(cfg):
+    r, _ = one(cfg, watched("What have you done with Hermes Agent this week? Friday check-in: "
+                            "share what you've been working on with Claude."))
+    assert "made_with_only" not in r.flags
