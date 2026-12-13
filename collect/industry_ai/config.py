@@ -142,6 +142,9 @@ RUN_KEYS = {
     # iai-17 (2026-12-09): a watched account's busy day, and a post that is a link only.
     "busy_account_day_max",
     "link_only",
+    # iai-18 (2026-12-11): watch-only filing by terms, and the "made with" credit.
+    "term_filing_min_terms",
+    "made_with_credit",
 }
 #: Reddit's own search orders (collect/adapters/reddit.py SEARCH_SORTS).
 REDDIT_SEARCH_SORTS = ("RELEVANCE", "NEW", "TOP")
@@ -168,11 +171,13 @@ PATTERN_FLAGS = ("github_tracking", "market_chatter", "for_sale", "support_chatt
                  "generated_looking", "promo_maker_launch", "promo_referral", "promo_course",
                  "promo_reseller", "promo_sponsored", "promo_giveaway", "hiring_unconfirmed",
                  "list_post", "prompt_share", "voice_first_hand",
-                 "voice_second_hand")
+                 "voice_second_hand",
+                 # iai-18 (2026-12-11, the AI Watch run review).
+                 "question_post", "solicitation")
 FLAG_NAMES = (*PATTERN_FLAGS, "ai_far_from_industry", "reply_fragment", "heavy_poster",
               "weak_ai_long_post", "generic_ai_only", "below_score_bar", "ai_only_in_hashtags",
               "undated", "reply_parent_missing", "cluster_lead", "heavy_poster_community",
-              "link_only", "busy_account_day",
+              "link_only", "busy_account_day", "made_with_only",
               "flair_question",
               "flair_humor", "flair_promotion", "flair_showcase", "flair_news")
 #: DESCRIPTIVE LABELS, NOT REVIEW FLAGS (iai-17): they say what a post is, not that it
@@ -637,8 +642,16 @@ def parse(raw: dict) -> Config:
         _whole(_need(pages, k, "run.pages_per_query"), f"run.pages_per_query.{k}")
     for key in ("window_days", "min_text_chars", "context_window_words", "x_clubbed_min_keywords",
                 "unread_media_max_chars", "ai_near_industry_words", "reply_min_own_words",
-                "heavy_poster_min_posts", "long_post_words", "busy_account_day_max"):
+                "heavy_poster_min_posts", "long_post_words", "busy_account_day_max",
+                "term_filing_min_terms"):
         _whole(run[key], f"run.{key}")
+    # iai-18: each "made with" credit must compile, so a typo fails here, not mid-run.
+    for pat in _strings(run["made_with_credit"], "run.made_with_credit", allow_empty=False):
+        try:
+            re.compile(pat)
+        except re.error as e:
+            raise IndustryAIConfigError(
+                f"run.made_with_credit: {pat!r} is not a pattern: {e}") from None
     cluster = run["author_cluster"]
     _known(cluster, AUTHOR_CLUSTER_KEYS, "run.author_cluster")
     for key in sorted(AUTHOR_CLUSTER_KEYS):

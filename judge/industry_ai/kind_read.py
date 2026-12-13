@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import os
 import re
 import time
@@ -128,7 +129,9 @@ def load(path: Path | None = None) -> dict[str, Any]:
     if not block["endpoint"].startswith("https://"):
         raise KindReadConfigError("kind_read.endpoint must be an https URL")
     budget = block["daily_budget_usd"]
-    if isinstance(budget, bool) or not isinstance(budget, (int, float)) or budget <= 0:
+    # FINITE (review 2026-12-11): `.nan` passed `<= 0` and then no spend ever reached it.
+    if (isinstance(budget, bool) or not isinstance(budget, (int, float))
+            or not math.isfinite(budget) or budget <= 0):
         raise KindReadConfigError("kind_read.daily_budget_usd must be a positive number")
     for key in ("max_per_run", "max_chars", "timeout_seconds", "stop_after_failures",
                 "max_minutes", "retry_days"):
@@ -147,7 +150,7 @@ def load(path: Path | None = None) -> dict[str, Any]:
     if not isinstance(hide, dict) or set(hide) != _HIDE_KEYS:
         raise KindReadConfigError(f"kind_read.hide must name exactly {sorted(_HIDE_KEYS)}")
     if (not isinstance(hide["kinds"], list) or not hide["kinds"]
-            or any(k not in kinds for k in hide["kinds"])):
+            or any(not isinstance(k, str) or k not in kinds for k in hide["kinds"])):
         raise KindReadConfigError("kind_read.hide.kinds must list kinds from kind_read.kinds")
     floor = hide["min_confidence"]
     if isinstance(floor, bool) or not isinstance(floor, (int, float)) or not 0 < floor <= 1:
@@ -268,11 +271,18 @@ def ask(text: str, block: dict, *, run_id: str, post=httpx.post,
                   "cached_tokens": _int(details.get("cached_tokens"))
                   if isinstance(details, dict) else None}
         cost = _cost(usage)
+    # A SPEND ROW FOR EVERY CALL THAT MAY HAVE BEEN BILLED (review 2026-12-11): any
+    # answer carrying usage, and every HTTP 200 - with no usage it is UNPRICED (rule 6),
+    # so the cap counts it on every machine, not only in this run. Tokens come from the
+    # checked values: a malformed count ("12.0") is 0 here and never raises after the
+    # call was paid for.
+    if isinstance(usage, dict) or r.status_code == 200:
+        model = body.get("model") if isinstance(body, dict) else None
         call = spend_ledger.record(
             stage=spend_ledger.STAGE_IAI_KIND,
-            model=str(body.get("model") or block["model"]),
-            input_tokens=int(usage.get("input_tokens") or 0),
-            output_tokens=int(usage.get("output_tokens") or 0),
+            model=str(model or block["model"]),
+            input_tokens=tokens.get("input_tokens") or 0,
+            output_tokens=tokens.get("output_tokens") or 0,
             reported=True,
             reported_usd=cost,
             run_id=run_id,
@@ -304,17 +314,19 @@ def ask(text: str, block: dict, *, run_id: str, post=httpx.post,
     return Read(**tokens, state="answered", kind=choice, confidence=conf, model=served), cost
 
 
-def _today(now: datetime) -> tuple[float, int]:
-    """(dollars recorded today for this stage, calls today OpenRouter did not price),
-    over EVERY machine's rows: the shared table and this machine's file, merged
-    (`spend_ledger.read_everywhere`). The file alone starts empty on each fresh
-    GitHub runner, so a second run the same day would see $0 and spend the cap again."""
+def _today(now: datetime) -> tuple[float, int, bool]:
+    """(dollars recorded today for this stage, calls today OpenRouter did not price,
+    whether the shared table could be read), over EVERY machine's rows: the shared
+    table and this machine's file, merged (`spend_ledger.read_everywhere`). The file
+    alone starts empty on each fresh GitHub runner, so a second run the same day would
+    see $0 and spend the cap again: an unreadable table means the cap CANNOT BE
+    CHECKED, and `run` asks nothing (review 2026-12-11; it was read as $0)."""
     from judge import spend_ledger
 
     start = spend_ledger.day_start(now)
-    rows, _readable = spend_ledger.read_everywhere()
+    rows, readable = spend_ledger.read_everywhere()
     calls = [c for c in rows if c.stage == spend_ledger.STAGE_IAI_KIND and c.at >= start]
-    return sum(c.usd for c in calls), sum(1 for c in calls if c.unpriced)
+    return sum(c.usd for c in calls), sum(1 for c in calls if c.unpriced), readable
 
 
 def candidates(conn, *, since: datetime, until: datetime | None = None,
@@ -350,8 +362,20 @@ def candidates(conn, *, since: datetime, until: datetime | None = None,
     else:
         this_run = ("(i.last_seen_at >= %(since)s AND i.last_seen_at <= %(until)s "
                     "OR i.first_seen_at >= %(since)s AND i.first_seen_at <= %(until)s)")
-    retry = ("k.state IS NOT NULL AND i.first_seen_at >= %(retry_since)s"
-             if retry_since is not None else "false")
+    if retry_since is not None:
+        # A POST ASKED BEFORE WITHOUT AN ANSWER is asked again only while it is under
+        # `retry_days` old, even when a watched source keeps returning it (review
+        # 2026-12-11: it was asked, and billed, every run until the watch window
+        # dropped it).
+        this_run = f"({this_run} AND (k.state IS NULL OR i.first_seen_at >= %(retry_since)s))"
+        # A POST NEVER ASKED - stage 7 stopped part-way, was off, or had no table yet -
+        # is a retry too, under the same age limit (review 2026-12-11: it was asked
+        # only while still in its own run's window, so a crash lost every post after
+        # it). Only posts first stored after stage 7 first answered: never the backlog.
+        retry = ("i.first_seen_at >= %(retry_since)s AND (k.state IS NOT NULL OR "
+                 "i.first_seen_at >= (SELECT min(read_at) FROM iai_kind_read))")
+    else:
+        retry = "false"
     return conn.execute(
         "SELECT i.id, i.title, i.body, i.media_text, i.content_type, "
         f"NOT coalesce({this_run}, false) AS retry "
@@ -466,13 +490,16 @@ def run(conn, *, run_id: str, pipeline_version: str, since: datetime,
         if log:
             write_log({**summary, "finished_at": datetime.now(UTC).isoformat()})
         return summary
-    spent_before, unpriced = _today(now)
+    spent_before, unpriced, readable = _today(now)
+    budget_unreadable = (None if readable else
+                         "the shared spend table could not be read, so the cap cannot "
+                         "be checked")
     spent = spent_before
     counts = dict.fromkeys(STATES, 0)
     reads: list[Read] = []
     costs: list[float | None] = []
     pending: list = []
-    budget_stop = None
+    budget_stop = budget_unreadable
     halt = None
     failures_in_a_row = 0
     started = clock()

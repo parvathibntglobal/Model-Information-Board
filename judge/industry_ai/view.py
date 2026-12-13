@@ -58,7 +58,7 @@ WATCH_ARM = (f"({_GENERAL_FLAG} OR (cardinality(query_keys) > 0 AND NOT {_KEYWOR
 RUN_FLAGS = ("ai_far_from_industry", "reply_fragment", "heavy_poster", "weak_ai_long_post",
              "generic_ai_only", "below_score_bar", "ai_only_in_hashtags", "undated",
              "reply_parent_missing", "cluster_lead", "heavy_poster_community",
-             "link_only", "busy_account_day", "flair_question", "flair_humor",
+             "link_only", "busy_account_day", "made_with_only", "flair_question", "flair_humor",
              "flair_promotion", "flair_showcase", "flair_news")
 #: DESCRIPTIVE LABELS, NOT REVIEW FLAGS (iai-17; collect/industry_ai/config.py
 #: LABEL_FLAGS, copied since judge never imports collect): what a post is, not a sign
@@ -471,7 +471,12 @@ def _kind_read_info() -> dict[str, Any]:
     placeholder where the post goes. Contract only; no key, no post."""
     from judge.industry_ai import kind_read
 
-    block = kind_read.load()
+    # A BAD `kind_read` BLOCK takes down only this card, never the whole Info view
+    # (review 2026-12-11): the reason is shown in its place.
+    try:
+        block = kind_read.load()
+    except kind_read.KindReadConfigError as e:
+        return {"error": str(e)}
     return {
         "enabled": block["enabled"],
         "affects_labels": block["affects_labels"],
@@ -508,7 +513,11 @@ def kind_read_runs(conn) -> dict[str, Any]:
     Counts only - no post. `reason` says why there is nothing (rule 4)."""
     runs = [
         {"run_id": r[0], "started_at": r[1].isoformat() if r[1] else None, "run_status": r[2],
-         **(r[3] or {})}
+         **(r[3] or {}),
+         # Only an exception's TYPE is shown: a run stored before 2026-12-11 kept its
+         # text, which can carry a database host or a failing row (`_run_detail`).
+         **({"error": str((r[3] or {}).get("error")).split(":", 1)[0][:80]}
+            if (r[3] or {}).get("error") else {})}
         for r in conn.execute(
             "SELECT id, started_at, status, counts -> 'kind_read' FROM iai_run "
             "WHERE counts ? 'kind_read' ORDER BY started_at DESC LIMIT %s", (KIND_RUNS,)

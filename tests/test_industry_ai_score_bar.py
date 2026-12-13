@@ -170,9 +170,11 @@ def test_a_signal_in_both_point_lists_is_refused(raw, monkeypatch):
 def test_the_rules_version_moved_for_the_bar(raw):
     # iai-15 brought the bar; iai-16 (2026-12-07) records each kept post's signals for
     # "most useful first" (tests/test_industry_ai_useful_first.py); iai-17 (2026-12-09)
-    # the blog review's labels, AI Watch's filters and stage 7 in shadow.
+    # the blog review's labels, AI Watch's filters and stage 7 in shadow; iai-18
+    # (2026-12-11) the AI Watch run review's flags and filing by terms.
     assert "iai-15" in raw["versions"] and "iai-16" in raw["versions"]
-    assert raw["pipeline_version"] == "iai-17" and "iai-17" in raw["versions"]
+    assert "iai-17" in raw["versions"]
+    assert raw["pipeline_version"] == "iai-18" and "iai-18" in raw["versions"]
 
 
 # ── the pipeline ─────────────────────────────────────────────────────────────

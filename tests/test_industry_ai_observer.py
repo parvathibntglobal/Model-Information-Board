@@ -149,13 +149,26 @@ def test_a_watched_post_naming_no_industry_is_general_ai(cfg):
     assert "general" in c["domains"] and "unconfirmed" not in c["domains"]
 
 
-def test_a_watched_post_is_filed_under_every_domain_it_names(cfg):
+TWO_MARKETING = ("I used Claude to write our SEO content and ad copy for the launch, and it "
+                 "also helped with incident response notes for the security team.")
+
+
+def test_a_watched_post_is_filed_under_every_domain_it_names_well_enough(cfg):
+    # iai-18 (2026-12-11): two of an industry's terms, one near an AI term. Marketing is
+    # named twice; security once ("incident response"), which is not enough.
+    r, _ = one(cfg, watched(TWO_MARKETING))
+    assert r.verdict == "kept", r.reason
+    assert r.domains == ["marketing"]
+    assert "domain_from_terms:marketing" in r.flags
+    assert "general_ai" not in r.flags
+
+
+def test_a_watched_post_naming_an_industry_once_stays_general_ai(cfg):
     r, _ = one(cfg, watched("I used Claude to write our ad copy this week, and it also helped "
                             "with incident response notes for the security team."))
     assert r.verdict == "kept", r.reason
-    assert {"marketing", "security_it"} <= set(r.domains)
-    assert "domain_from_terms:marketing" in r.flags
-    assert "general_ai" not in r.flags
+    assert r.domains == [] and "general_ai" in r.flags
+    assert not any(f.startswith("domain_from_terms:") for f in r.flags)
 
 
 def test_a_keyword_post_with_no_industry_term_is_still_dropped(cfg):
@@ -189,8 +202,7 @@ def test_general_and_unconfirmed_are_counted_apart(cfg):
 def test_watched_posts_filed_by_terms_are_counted_apart_from_a_domains_own(cfg):
     """Option (a), anooj 2026-11-20: a domain's `kept` counts what its keyword queries
     found; a watched post filed there by its terms goes to `from_watch`, beside it."""
-    w = watched("I used Claude to write our ad copy this week, and it also helped with "
-                "incident response notes for the security team.", iid="x:w1")
+    w = watched(TWO_MARKETING, iid="x:w1")
     k = watched("I used ChatGPT to write our ad copy for the spring launch and it saved hours.",
                 key="iai:marketing:x:q", iid="x:k2")
     k.domain_hints = {"marketing"}
@@ -199,8 +211,9 @@ def test_watched_posts_filed_by_terms_are_counted_apart_from_a_domains_own(cfg):
     mk = c["domains"]["marketing"]
     assert mk["kept"] == 1 and mk["from_watch"] == 1  # the keyword post, and the watched one
     assert sum(mk["by_type"].values()) == 1  # breakdowns count the domain's own only
-    assert c["domains"]["security_it"] == {**c["domains"]["security_it"], "kept": 0,
-                                           "from_watch": 1}
+    # Named once, security is not filed (iai-18): nothing counted there.
+    sec = c["domains"].get("security_it", {})
+    assert sec.get("kept", 0) == 0 and sec.get("from_watch", 0) == 0
 
 
 # ── the watch window (#650 review, point 1) ──────────────────────────────────
@@ -373,8 +386,7 @@ def test_the_page_counts_watched_posts_apart_and_general_ai_on_its_own(conn, cfg
 
     store.start_run(conn, "iai-obs", mode="harvest", domains=["marketing"],
                     platforms=["x"], pipeline_version=cfg.pipeline_version)
-    w = watched("I used Claude to write our ad copy this week, and it also helped with "
-                "incident response notes for the security team.", iid="x:w1")
+    w = watched(TWO_MARKETING, iid="x:w1")
     k = watched("I used ChatGPT to write our ad copy for the spring launch and it saved hours.",
                 key="iai:marketing:x:q", iid="x:k2")
     k.domain_hints = {"marketing"}
@@ -400,5 +412,39 @@ def test_the_page_counts_watched_posts_apart_and_general_ai_on_its_own(conn, cfg
 
     watch = ai_watch_view(conn)
     assert (watch["kept"], watch["general"], watch["mentions"]) == (2, 1, 1)
-    assert {m["key"]: m["items"] for m in watch["mentioned"]} == {"marketing": 1,
-                                                                   "security_it": 1}
+    # Named once, security is not a mention (iai-18: two terms to be filed).
+    assert {m["key"]: m["items"] for m in watch["mentioned"]} == {"marketing": 1}
+
+
+
+# ── iai-18: the AI Watch run review's flags (2026-12-11) ─────────────────────
+
+
+@pytest.mark.parametrize("text, flag", [
+    ("How do I get my local agent to delegate to Claude instead of doing the work itself?",
+     "question_post"),
+    ("Is there a model agnostic harness for ChatGPT that isn't so expensive", "question_post"),
+    ("Write for us: Agentic AI guest posts wanted", "solicitation"),
+    ("Looking for a long-term intermediary for our AI training data archives", "solicitation"),
+    ("A vending machine that sells weather. Made with ChatGPT", "made_with_only"),
+])
+def test_the_review_flags_fire(cfg, text, flag):
+    r, _ = one(cfg, watched(text))
+    assert r.verdict == "kept", r.reason
+    assert flag in r.flags
+
+
+@pytest.mark.parametrize("text, flag", [
+    # Asks, but reports what the author built: not a question post.
+    ("Is this worth it? I built a RAG pipeline with Claude and measured a 40% drop in "
+     "support tickets.", "question_post"),
+    # Talks about ChatGPT, not only credits it.
+    ("ChatGPT made our support replies faster; made with ChatGPT is now on every ticket "
+     "and we measured the time saved.", "made_with_only"),
+    # A partner in an AI product's story is not recruiting.
+    ("We shipped Claude to our partner hospitals and measured the time saved on notes.",
+     "solicitation"),
+])
+def test_the_review_flags_stay_off(cfg, text, flag):
+    r, _ = one(cfg, watched(text))
+    assert flag not in r.flags

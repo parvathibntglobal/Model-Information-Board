@@ -43,6 +43,7 @@ from collect.industry_ai.rules import (
     is_watched_account,
     label,
     link_only,
+    made_with_only,
     match_text,
     media_text_changed_filing,
     needed_media_text,
@@ -360,6 +361,11 @@ def evaluate(
         if (r.ai_terms and {t.lower() for t in r.ai_terms} <= generic_ai
                 and (not r.domains or "ai_far_from_industry" in r.flags)):
             r.flags = sorted(set(r.flags) | {"generic_ai_only"})
+        # AI NAMED ONLY AS THE TOOL THAT MADE IT (iai-18, 2026-12-11): "Made with
+        # ChatGPT" under a picture. A FLAG, NEVER A DROP (rule 8); 18 posts the decision
+        # model called "not about AI" in the 11 Dec AI Watch run were mostly these.
+        if r.ai_terms and made_with_only(it, cfg):
+            r.flags = sorted(set(r.flags) | {"made_with_only"})
         # AI ONLY IN ITS HASHTAGS (iai-17, Parvathi 2026-12-09): "#AI" tagged onto a post
         # about something else. A FLAG, NEVER A DROP (rule 8) until a blind pool says how
         # many flagged posts a reader wants.

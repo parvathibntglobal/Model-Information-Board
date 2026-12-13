@@ -11,6 +11,7 @@ pipeline.py, across items], filter, label. Every drop names its reason.
 
 from __future__ import annotations
 
+import functools
 import re
 from bisect import bisect_right
 from dataclasses import dataclass, field
@@ -296,6 +297,33 @@ def _any_ai_pattern(terms: tuple[str, ...]) -> re.Pattern:
     """Every AI term as one alternation: "names ANY of them" in one search, the same
     answer as asking each `term_pattern` in turn."""
     return re.compile("|".join(term_pattern(t).pattern for t in terms), re.IGNORECASE)
+
+
+def _filed_by_terms(text: str, m: dict, cfg: Config) -> bool:
+    """A watch-only post names an industry WELL ENOUGH to be filed under it (iai-18):
+    at least `run.term_filing_min_terms` different terms of it (its own and its
+    groups'), and one of them near an AI term (`ai_near_industry`)."""
+    terms = sorted({t.lower() for t in [*m["terms"],
+                                        *(x for g in m["groups"].values() for x in g)]})
+    return (len(terms) >= int(cfg.run["term_filing_min_terms"])
+            and ai_near_industry(text, terms, cfg))
+
+
+@functools.lru_cache(maxsize=8)
+def _credits(patterns: tuple[str, ...]) -> tuple[re.Pattern, ...]:
+    return tuple(re.compile(p, re.I | re.M) for p in patterns)
+
+
+def made_with_only(item: Item, cfg: Config) -> bool:
+    """AI NAMED ONLY AS THE TOOL THAT MADE IT (iai-18, 2026-12-11): the post's own
+    words name an AI term, and none is left once its "made with" credits
+    (`run.made_with_credit`) are taken out - "A vending machine that sells weather.
+    Made with ChatGPT". Read on the author's own words; a flag, never a drop."""
+    text = match_text(item.text, cfg)
+    if not ai_terms_found(text, cfg):
+        return False
+    rest = remove(text, list(_credits(tuple(cfg.run["made_with_credit"]))))
+    return not ai_terms_found(rest, cfg)
 
 
 def ai_near_industry(text: str, terms: list[str], cfg: Config) -> bool:
@@ -1017,17 +1045,21 @@ def label(item: Item, matched: dict[str, dict], cfg: Config) -> Verdict:
     if is_watch_only(item):
         # A post ONLY watch lists found has no finding query to say its domain
         # (option A, anooj, 2026-11-20): it is filed under EVERY domain whose own
-        # terms it names, flagged so those can be counted or filtered apart.
-        domains = sorted(matched)
+        # terms it names WELL ENOUGH (iai-18, 2026-12-11: at least
+        # `run.term_filing_min_terms` different terms, one near an AI term; one word
+        # filed 189 posts in a run, "a hobby visualiser" under engineering), flagged so
+        # those can be counted or filtered apart. Naming none well enough: General AI.
+        domains = sorted(d for d in matched if _filed_by_terms(item.text, matched[d], cfg))
         flags = [f"domain_from_terms:{d}" for d in domains]
     else:
         # A keyword query found it (and maybe a watch list too): the keyword agent's
         # rule, the same label whether or not a watch list also found it (#650 review).
         domains = sorted(confirmed)
         flags = [f"also_matches:{d}" for d in sorted(matched) if d not in item.domain_hints]
-    if not matched and is_watched(item):
-        # Naming no industry at all, it is General AI - kept only because a watch list
-        # found it - a different absence from "domain unconfirmed" (rule 4).
+    if is_watched(item) and (not matched or (is_watch_only(item) and not domains)):
+        # Naming no industry at all (or, found only by watch lists, none well enough), it
+        # is General AI - kept only because a watch list found it - a different absence
+        # from "domain unconfirmed" (rule 4).
         flags.append("general_ai")
     groups = sorted(f"{d}/{g}" for d in domains for g in matched[d]["groups"])
     text = item.text

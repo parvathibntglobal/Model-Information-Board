@@ -712,10 +712,14 @@ def main(argv: list[str] | None = None) -> int:
                                           since=kind_since)
                 except Exception as e:  # noqa: BLE001 - shadow stage; see above
                     conn.rollback()
+                    # ONLY THE EXCEPTION'S TYPE reaches the run's counts, which the Info
+                    # view shows (review 2026-12-11): its text can carry a database host
+                    # or a failing row. The full text goes to this machine's log file.
                     kinds = {"run_id": run_id, "status": "error", "states": {},
                              "since": kind_since.isoformat(),
-                             "error": f"{type(e).__name__}: {e}"[:500]}
-                    kind_read.write_log({**kinds, "finished_at": datetime.now(UTC).isoformat()})
+                             "error": type(e).__name__}
+                    kind_read.write_log({**kinds, "finished_at": datetime.now(UTC).isoformat(),
+                                         "error_text": f"{type(e).__name__}: {e}"[:500]})
                 # THE RUN LOG (2026-12-09): the summary rides in this run's counts, which
                 # the Info view lists; kind_read.run also appends it to the log file.
                 counts = {**counts, "kind_read": kinds}

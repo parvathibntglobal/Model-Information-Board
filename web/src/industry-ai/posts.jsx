@@ -59,6 +59,10 @@ export const FLAG_LABEL = {
   hiring_unconfirmed: 'Maybe a job advert',
   list_post: 'List post',
   prompt_share: 'Prompt share',
+  // iai-18 (2026-12-11, the AI Watch run review).
+  question_post: 'A question',
+  solicitation: 'Recruiting or soliciting',
+  made_with_only: 'AI only as the tool that made it',
   voice_first_hand: 'First-hand voice',
   voice_second_hand: 'Second-hand voice',
   undated: 'No date',

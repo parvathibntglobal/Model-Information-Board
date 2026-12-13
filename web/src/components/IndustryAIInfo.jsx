@@ -246,6 +246,15 @@ function KindRead({ k, isWatch }) {
   }, [])
   const d = state.data
   const q = k.request?.questions?.kind || {}
+  if (k.error) {
+    // A bad `kind_read` block in the contract: said here, and nothing else of stage 7.
+    return (
+      <section className="card iai-card" id="iai-kind">
+        <h2>Kind of post (Jev)</h2>
+        <p className="dim">The contract&apos;s kind_read block could not be read: {k.error}</p>
+      </section>
+    )
+  }
   return (
     <section className="card iai-card" id="iai-kind">
       <div className="iai-agent-head">
@@ -424,8 +433,9 @@ function FilterWords({ info, isWatch }) {
             <>
               <div><dt>General AI</dt><dd>A watched post that names an AI term but no industry: general AI news and
                 opinion. Most of what the observer keeps.</dd></div>
-              <div><dt>Mentions an industry</dt><dd>A watched post that names an industry&apos;s keywords is filed under
-                every industry it names, and shown under Mentions.</dd></div>
+              <div><dt>Mentions an industry</dt><dd>A watched post that names an industry well enough is filed under
+                that industry and shown under Mentions: at least two of the industry&apos;s keywords, one of them near
+                an AI term. Naming it more loosely, the post stays General AI.</dd></div>
             </>
           ) : (
             <div><dt>Industry</dt><dd>Every industry whose keywords the post names. A post found by one
@@ -525,6 +535,14 @@ function FilterWords({ info, isWatch }) {
           <div><dt>{FLAG_LABEL.list_post}, {FLAG_LABEL.prompt_share.toLowerCase()}</dt><dd>A post that opens as a list
             (&ldquo;13 repositories that&hellip;&rdquo;, a top 10, a roadmap), or one that is mostly a pasted image or
             video prompt.</dd></div>
+          <div><dt>{FLAG_LABEL.question_post}</dt><dd>The post asks rather than reports: its title or first line
+            ends with a question mark, or it opens with &ldquo;how do I&rdquo;, &ldquo;is there a&rdquo;, &ldquo;does
+            anyone&rdquo;, &ldquo;any tips&rdquo;. Not on a post that also says what its author built, tested or
+            measured.</dd></div>
+          <div><dt>{FLAG_LABEL.solicitation}</dt><dd>The post recruits rather than shares: &ldquo;write for
+            us&rdquo;, looking for a partner, co-founder, broker, intermediary, investor or a team to build with.</dd></div>
+          <div><dt>{FLAG_LABEL.made_with_only}</dt><dd>The only AI the post names is the tool that made it
+            (&ldquo;Made with ChatGPT&rdquo; under a picture): a picture or a story, not a post about AI.</dd></div>
           <div><dt>{FLAG_LABEL.voice_first_hand}, {FLAG_LABEL.voice_second_hand.toLowerCase()}</dt><dd>First-hand: the author did
             it or speaks from their own work (&ldquo;I&apos;ve been in graphic design for 36 years&rdquo;). Second-hand:
             someone else did it (&ldquo;my daughter used&hellip;&rdquo;, &ldquo;someone built&hellip;&rdquo;), or a

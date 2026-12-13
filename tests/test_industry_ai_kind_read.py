@@ -60,6 +60,9 @@ def test_the_shipped_block_loads():
     ({"hide": {"kinds": ["no_such_kind"], "min_confidence": 0.9}}, "hide.kinds"),
     ({"hide": {"kinds": ["selling"], "min_confidence": 1.5}}, "min_confidence"),
     ({"endpoint": "http://openrouter.ai/x"}, "https"),
+    ({"daily_budget_usd": float("nan")}, "positive number"),
+    ({"daily_budget_usd": float("inf")}, "positive number"),
+    ({"hide": {"kinds": [["selling"]], "min_confidence": 0.9}}, "hide.kinds"),
 ])
 def test_a_wrong_block_is_refused(tmp_path, changes, words):
     with pytest.raises(kind_read.KindReadConfigError, match=words):
@@ -237,10 +240,14 @@ def test_retries_come_after_the_runs_own_posts_and_age_out(conn, run_start):
     _read(conn, "reddit:t3_stopped", "stopped", days_ago=3)
     _store(conn, "reddit:t3_too_old", [WATCH_KEY], seen_days_ago=10)
     _read(conn, "reddit:t3_too_old", "failed", days_ago=1)
-    _store(conn, "reddit:t3_never", [WATCH_KEY], seen_days_ago=3)  # never asked: backlog
+    # Stored before stage 7 first answered (3 days ago) and never asked: the backlog.
+    _store(conn, "reddit:t3_never", [WATCH_KEY], seen_days_ago=5)
+    # Stored after it and never asked (a run stopped part-way): asked again.
+    _store(conn, "reddit:t3_missed", [WATCH_KEY], seen_days_ago=2)
     rows = kind_read.candidates(conn, since=run_start, retry_since=NOW - timedelta(days=7))
-    assert [(r[0], r[5]) for r in rows] == [("reddit:t3_mine", False),
-                                            ("reddit:t3_stopped", True)]
+    assert sorted((r[0], r[5]) for r in rows) == [("reddit:t3_mine", False),
+                                                  ("reddit:t3_missed", True),
+                                                  ("reddit:t3_stopped", True)]
 
 
 def test_a_finished_runs_window_is_bounded(conn):
@@ -257,7 +264,7 @@ def quiet(monkeypatch):
     from judge import spend_ledger
 
     sent: list[list] = []
-    monkeypatch.setattr(kind_read, "_today", lambda now: (0.0, 0))
+    monkeypatch.setattr(kind_read, "_today", lambda now: (0.0, 0, True))
     monkeypatch.setattr(spend_ledger, "append_to_database", lambda calls: sent.append(calls))
     return sent
 
@@ -358,3 +365,59 @@ def test_switched_off_asks_and_writes_nothing(conn, quiet, run_start):
     s = kind_read.run(conn, run_id="r", pipeline_version="t", since=run_start,
                       block=_block(enabled=False), ask_one=None, log=False)
     assert s["status"] == "off" and _states(conn) == {}
+
+
+
+def test_a_billed_answer_with_no_usage_still_leaves_an_unpriced_row(ledger):
+    block = kind_read.load()
+    body = {"model": block["model"],
+            "answers": {kind_read.QUESTION: {"type": "choice", "choice": "news"}}}
+    read, cost = kind_read.ask("a post", block, run_id="r",
+                               post=lambda *a, **k: _Resp(200, body))
+    assert read.state == "answered" and cost is None
+    assert len(ledger) == 1 and ledger[0]["reported_usd"] is None
+
+
+def test_malformed_usage_never_raises_after_the_call_was_paid(ledger):
+    block = kind_read.load()
+    body = {"model": block["model"], "usage": {"input_tokens": "12.0", "cost": 0.00002},
+            "answers": {kind_read.QUESTION: {"type": "choice", "choice": "news"}}}
+    read, cost = kind_read.ask("a post", block, run_id="r",
+                               post=lambda *a, **k: _Resp(200, body))
+    assert read.state == "answered" and cost == 0.00002
+    assert ledger[0]["input_tokens"] == 0
+
+
+def test_an_unreadable_spend_table_asks_nothing(conn, quiet, run_start, monkeypatch):
+    _posts(conn, 3)
+    monkeypatch.setattr(kind_read, "_today", lambda now: (0.0, 0, False))
+    calls = []
+
+    def never(text, block, *, run_id, pending=None):
+        calls.append(1)
+        return kind_read.Read("answered", kind="news", model=block["model"]), 0.0
+
+    kind_read.run(conn, run_id="r", pipeline_version="t", since=run_start,
+                  ask_one=never, log=False)
+    assert not calls and _states(conn) == {"over_budget": 3}
+
+
+def test_a_failed_read_is_not_asked_again_once_too_old(conn, run_start):
+    _store(conn, "reddit:t3_old_fail", [WATCH_KEY], seen_days_ago=10)
+    _read(conn, "reddit:t3_old_fail", "failed", days_ago=1)
+    # Found again by this run's harvest, but older than retry_days: not asked.
+    conn.execute("UPDATE iai_item SET last_seen_at = now() WHERE id = 'reddit:t3_old_fail'")
+    rows = kind_read.candidates(conn, since=run_start, retry_since=NOW - timedelta(days=7))
+    assert _ids(rows) == []
+
+
+def test_an_answer_of_exactly_the_floor_is_listed(conn):
+    block = kind_read.load()
+    _store(conn, "reddit:t3_floor", [WATCH_KEY])
+    floor = float(block["hide"]["min_confidence"])
+    conn.execute("INSERT INTO iai_kind_read (item_id, state, kind, confidence, "
+                 "pipeline_version) VALUES ('reddit:t3_floor', 'answered', %s, %s, 't')",
+                 (block["hide"]["kinds"][0], floor))
+    pred, params = kind_read.would_hide_sql(block, "i.id")
+    hit = conn.execute(f"SELECT count(*) FROM iai_item i WHERE {pred}", params).fetchone()[0]
+    assert hit == 1
