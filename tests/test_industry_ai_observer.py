@@ -602,12 +602,13 @@ def test_a_row_stored_with_no_words_is_refilled_and_relabelled(conn, cfg):
     store.start_run(conn, "iai-st", mode="harvest", domains=[], platforms=["x"],
                     pipeline_version=cfg.pipeline_version)
     _x_row(conn, "x:st1", body="", created=NOW)
-    before = store.refreshed_fields(conn, ["x:st1"])
+    before = store.refreshed_fields(conn, ["x:st1"], low_engagement_max=0)
     _x_row(conn, "x:st1", body="Claude now drafts our hospital discharge notes.", created=NOW)
-    after = store.refreshed_fields(conn, ["x:st1"])
+    after = store.refreshed_fields(conn, ["x:st1"], low_engagement_max=0)
     assert conn.execute("SELECT body FROM iai_item WHERE id = 'x:st1'").fetchone()[0]
     assert store.changed_by_read(before, after) == {"x:st1"}
-    assert store.changed_by_read(after, store.refreshed_fields(conn, ["x:st1"])) == set()
+    again = store.refreshed_fields(conn, ["x:st1"], low_engagement_max=0)
+    assert store.changed_by_read(after, again) == set()
 
 
 def test_a_flair_taken_off_is_cleared_and_an_absent_one_kept(conn, cfg):
@@ -634,3 +635,26 @@ def test_the_harvest_tells_an_empty_flair_from_none_reported(raw, want):
     from collect.industry_ai.harvest import _reddit_item
 
     assert _reddit_item(_reddit_post(raw)).flair == want
+
+
+def test_engagement_counts_as_changed_only_when_low_engagement_flips(conn, cfg):
+    """#747 re-review, round 4: likes move on nearly every sighting; a re-seen post is
+    relabelled only when the `low_engagement` answer flips."""
+    from collect.industry_ai import store
+
+    store.start_run(conn, "iai-en", mode="harvest", domains=[], platforms=["x"],
+                    pipeline_version=cfg.pipeline_version)
+    floor = int(cfg.run["low_engagement_max"])
+
+    def sight(likes):
+        it = watched("Claude drafted our clinic's discharge notes.", iid="x:en1")
+        it.engagement = {"likes": likes}
+        before = store.refreshed_fields(conn, ["x:en1"], low_engagement_max=floor)
+        store.upsert_items(conn, [it], run_id="iai-en")
+        after = store.refreshed_fields(conn, ["x:en1"], low_engagement_max=floor)
+        return store.changed_by_read(before, after)
+
+    sight(floor)                                   # stored: low
+    assert sight(floor) == set()                   # still low: not changed
+    assert sight(floor + 5) == {"x:en1"}           # crossed: changed
+    assert sight(floor + 50) == set()              # more likes, still not low: not changed

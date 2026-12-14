@@ -743,10 +743,12 @@ def main(argv: list[str] | None = None) -> int:
             # WHAT THIS READ CHANGES ON ROWS ALREADY STORED (#747 re-review, point 1):
             # read before and after the upsert, so those rows are labelled too.
             seen_ids = [it.id for it in fresh]
-            before = iai_store.refreshed_fields(conn, seen_ids)
+            floor = int(cfg.run["low_engagement_max"])
+            before = iai_store.refreshed_fields(conn, seen_ids, low_engagement_max=floor)
             new = iai_store.upsert_items(conn, fresh, run_id=run_id) if fresh else 0
             changed = iai_store.changed_by_read(
-                before, iai_store.refreshed_fields(conn, list(before)))
+                before, iai_store.refreshed_fields(conn, list(before),
+                                                   low_engagement_max=floor))
             # THE HARVEST IS SAVED BEFORE ANYTHING IS LABELLED (#659 review): the
             # requests are spent by now, so a labelling failure must not roll the posts
             # back with it. A new row waits as verdict 'dropped' / drop_stage 'pending'
@@ -755,8 +757,9 @@ def main(argv: list[str] | None = None) -> int:
             saved = new
             store_s = time.perf_counter() - t_store
             items = iai_store.load_items(conn)
-            # ONLY THIS RUN'S NEW POSTS ARE LABELLED (2026-12-14, Parvathi): the rest
-            # are read to compare against, never re-judged. `--relabel` labels all.
+            # ONLY THIS RUN'S NEW POSTS ARE LABELLED (2026-12-14, Parvathi), with the
+            # older rows this run's read changed (`changed`); the rest are read to
+            # compare against, as stored, never re-judged. `--relabel` labels all.
             fresh_ids = (None if args.relabel
                          else iai_store.to_label(conn, kind_since) | changed)
             stored = None if args.relabel else iai_store.labels_of(conn)

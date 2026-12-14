@@ -18,7 +18,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 from collect.industry_ai.pipeline import Result
-from collect.industry_ai.rules import Item
+from collect.industry_ai.rules import Item, is_low_engagement
 
 _COLUMNS = (
     "id",
@@ -284,26 +284,36 @@ def load_items(conn) -> list[Item]:
 
 
 #: What a later sighting may change on a stored row (store._UPSERT) and the labels
-#: read: a refill of a stale row, Reddit's removal and flair, engagement, the parent.
+#: read: a refill of a stale row, Reddit's removal and flair, the parent - and
+#: engagement, compared only as the `low_engagement` answer (below).
 _REFRESHED = ("title", "body", "created_at", "lang", "link", "media_kind", "media_text",
-              "removed_by", "flair", "engagement", "reply_to")
+              "removed_by", "flair", "reply_to")
 
 
-def refreshed_fields(conn, ids: list[str]) -> dict[str, tuple]:
+def refreshed_fields(conn, ids: list[str], *, low_engagement_max: int) -> dict[str, tuple]:
     """For `changed_by_read`: those fields of the stored rows among `ids` that still
-    have their text."""
+    have their text.
+
+    ENGAGEMENT AS THE RULE READS IT (#747 re-review, round 4): likes and scores move
+    on nearly every sighting (6,273-9,550 older posts seen again per harvest on the
+    shared database, 14 Dec, anooj), so the raw counts would re-judge almost every
+    re-seen post. Only whether `rules.is_low_engagement` holds is compared: a post
+    quiet when first read (most are, being read off newest pages) loses the flag once
+    a later sighting finds it engaged, and nothing else re-judges it."""
     if not ids:
         return {}
-    return {r[0]: tuple(r[1:]) for r in conn.execute(
-        f"SELECT id, {', '.join(_REFRESHED)} FROM iai_item "
-        "WHERE id = ANY(%s) AND text_cleared_at IS NULL", (ids,))}
+    return {r[0]: (*r[1:-1], is_low_engagement(r[-1], low_engagement_max))
+            for r in conn.execute(
+                f"SELECT id, {', '.join(_REFRESHED)}, engagement FROM iai_item "
+                "WHERE id = ANY(%s) AND text_cleared_at IS NULL", (ids,))}
 
 
 def changed_by_read(before: dict[str, tuple], after: dict[str, tuple]) -> set[str]:
     """Rows stored before this run whose labelled fields THIS RUN'S READ changed
     (#747 re-review, point 1): a stale row refilled, a Reddit post removed or
-    restored, a new flair, new engagement, a parent learnt. Not backlog - this run
-    read them - so the run labels them with its new posts."""
+    restored, a new flair, engagement crossing the `low_engagement` line, a parent
+    learnt. Not backlog - this run read them - so the run labels them with its new
+    posts."""
     return {i for i, v in before.items() if i in after and after[i] != v}
 
 
@@ -320,7 +330,8 @@ def to_label(conn, since) -> set[str]:
     backlog): rows with their text STORED FIRST at or after `since` (the run's start,
     the database's clock), and rows a failed run left pending (saved, never labelled).
     An older post the run found again is not among them: its labels stay as stored,
-    and only an announced `--relabel` applies new rules to it."""
+    and only an announced `--relabel` applies new rules to it - unless this run's own
+    read changed what it is (`changed_by_read`, added by the caller)."""
     return {r[0] for r in conn.execute(
         "SELECT id FROM iai_item WHERE text_cleared_at IS NULL "
         "AND (first_seen_at >= %s OR drop_stage = 'pending')", (since,))}

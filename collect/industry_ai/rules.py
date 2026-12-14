@@ -1008,16 +1008,20 @@ def filter_reason(
     if _any(cfg.ads, text) and not _any(cfg.teach, text):
         return "signup_ad", flags
 
-    floor = cfg.run["low_engagement_max"]
-    signal = [
-        v
-        for k, v in (item.engagement or {}).items()
-        if k in ("score", "likes", "reactions", "points") and isinstance(v, int)
-    ]
-    if signal and max(signal) <= floor:
+    if is_low_engagement(item.engagement, int(cfg.run["low_engagement_max"])):
         flags.append("low_engagement")
     flags.extend(review_flags(item, cfg))
     return None, flags
+
+
+def is_low_engagement(engagement: dict | None, floor: int) -> bool:
+    """The `low_engagement` flag's test: the post's largest score, likes, reactions or
+    points is at most `floor` (`run.low_engagement_max`). No such count is not low
+    (rule 6). One function, read by the filter and by store.refreshed_fields, so a
+    re-seen post counts as changed exactly when this answer flips."""
+    signal = [v for k, v in (engagement or {}).items()
+              if k in ("score", "likes", "reactions", "points") and isinstance(v, int)]
+    return bool(signal) and max(signal) <= floor
 
 
 def review_flags(item: Item, cfg: Config) -> list[str]:
