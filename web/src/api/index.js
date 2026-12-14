@@ -820,6 +820,10 @@ const ib = (s) => encodeURIComponent(s)
 export const industryBlogs = () => request('/industry-blogs')
 export const industryBlogDomain = (key) => request(`/industry-blogs/${ib(key)}`)
 export const industryBlogStory = (key, slug) => request(`/industry-blogs/${ib(key)}/${ib(slug)}`)
+// BLOGS -> VIDEOS (2026-12-14, PROPOSED; judge/video_articles.py): the YouTube
+// lane's approved caption articles as copied into the board. Public.
+export const videoArticles = () => request('/video-articles')
+export const videoArticle = (id) => request(`/video-articles/${encodeURIComponent(id)}`)
 // Admin -> AI in industries blogs: every stored story with its state, a story in
 // any state for the preview, and the decision (approve / reject / move_back).
 export const adminIndustryBlogs = () => request('/admin/industry-blogs')

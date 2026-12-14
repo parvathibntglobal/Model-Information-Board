@@ -119,6 +119,10 @@ paths:
     skip: kept by judge/app.py `_indexable_current` (one answer per process)
   /blog-posts:
     skip: kept by judge/admin_cache.py (`blog-posts`), for Admin and the public pages alike
+  /video-articles:
+    skip: kept by judge/industry_ai/cache.py (`video-articles`), as judge/app.py reads it
+  /video-articles/:
+    skip: kept by judge/industry_ai/cache.py (`video-articles`, one entry per article)
   /updates/published:
     skip: kept by judge/updates.py `cached_published` (stale-while-revalidate, #592)
   /updates/approved:

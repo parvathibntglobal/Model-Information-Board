@@ -153,6 +153,7 @@ LISTS = {
                    "unclassified": [{"canonical_id": "acme/agent"}]},
     "seated": {"openai/gpt-x"},
     "blogs": [{"slug": "new-post", "published_at": "2026-12-01T09:15:00+00:00"}],
+    "video_articles": [{"article_id": 7, "first_published_at": "2026-12-14T11:00:00+00:00"}],
     "news_reports": [{"slug": "r1", "approved_at": "2026-12-01T06:00:00+00:00"}],
     "news_all": {"items": [{"id": "n1", "published_at": "2026-12-01T05:00:00+00:00"}]},
     "stories_all": {"stories": [{"key": "big-launch"}, {"key": "small-news"}]},
@@ -204,6 +205,8 @@ def test_collect_lists_each_page_once_from_every_family():
     assert by["/ai-in-industries/health"]["access"] == sm.SIGNED_IN
     assert by["/news"]["access"] == sm.SIGNED_IN and by["/ai-news"]["access"] == sm.PUBLIC
     assert by["/blogs/new-post"]["recorded"] == "2026-12-01T09:15:00Z"
+    assert by["/blogs/videos/7"]["access"] == sm.PUBLIC
+    assert by["/blogs/videos/7"]["recorded"] == "2026-12-14T11:00:00Z"
     # The catalogue keeps a model page the indexable list also names, so its
     # fingerprint covers the model's own page and prices, not only its evidence.
     assert by["/ai-models/openai/gpt-x"]["family"] == "catalogue"

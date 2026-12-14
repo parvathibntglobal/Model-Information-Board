@@ -3107,3 +3107,35 @@ CREATE TABLE IF NOT EXISTS iai_kind_read (
     ('answered', 'refusal', 'invalid', 'failed', 'over_cap', 'over_budget', 'stopped')),
   CONSTRAINT iai_kind_read_kind_ck CHECK ((state = 'answered') = (kind IS NOT NULL))
 );
+
+-- THE YOUTUBE LANE'S APPROVED VIDEO ARTICLES, COPIED FOR BLOGS -> VIDEOS
+-- (PROPOSED 2026-12-14, #749; migration 20261214T1500_yt_video_article.sql says
+-- what each column holds). Written only by scripts/sync_yt_video_articles.py, run
+-- by a person on the lane's machine; read by judge/video_articles.py.
+CREATE TABLE IF NOT EXISTS yt_video_article (
+    article_id          integer PRIMARY KEY,
+    yt_video_id         text NOT NULL CHECK (yt_video_id ~ '^[A-Za-z0-9_-]{11}$'),
+    title               text NOT NULL CHECK (title <> ''),
+    summary             text,
+    body                text NOT NULL CHECK (body <> ''),
+    key_takeaways       jsonb NOT NULL CHECK (jsonb_typeof(key_takeaways) = 'array'),
+    tags                jsonb NOT NULL CHECK (jsonb_typeof(tags) = 'array'),
+    categories          jsonb CHECK (categories IS NULL OR jsonb_typeof(categories) = 'array'),
+    topics              jsonb NOT NULL CHECK (jsonb_typeof(topics) = 'array'),
+    channel_name        text,
+    yt_channel_id       text CHECK (yt_channel_id IS NULL OR yt_channel_id ~ '^[A-Za-z0-9_-]+$'),
+    thumbnail_url       text,
+    video_published_at  timestamptz,
+    lane_updated_at     timestamptz NOT NULL,
+    first_published_at  timestamptz NOT NULL DEFAULT now(),
+    synced_at           timestamptz NOT NULL DEFAULT now(),
+    withdrawn_at        timestamptz,
+    withdrawn_reason    text CHECK (withdrawn_reason IN ('lane', 'superseded', 'not_eligible', 'person')),
+    withdrawn_note      text,
+    CHECK ((withdrawn_at IS NULL) = (withdrawn_reason IS NULL)),
+    CHECK ((withdrawn_reason IS NOT DISTINCT FROM 'person') = (btrim(coalesce(withdrawn_note, '')) <> ''))
+);
+
+CREATE INDEX IF NOT EXISTS yt_video_article_shown
+    ON yt_video_article (video_published_at DESC NULLS LAST)
+    WHERE withdrawn_at IS NULL;
