@@ -28,8 +28,22 @@
 #                  spends from the NEXT UTC day's extraction cap, before that day's
 #                  model fetch, at most `run.run_spend_ceiling_usd` a run
 #                  (contract/tracked_agents.yaml) - the same order as before
-#                  2026-11-25, when the agents ran first at 04:00.
-#   evidence feed  starts when the model fetch finishes, as before.
+#                  2026-11-25, when the agents ran first at 04:00. In figures
+#                  (#750 review; shared spend_ledger, stage `extract`): the cap
+#                  (EXTRACTION_DAILY_BUDGET_USD) is $2.00 a UTC day; the agent runs
+#                  of 2026-11-17..24 spent $0.00-$0.14 each (8 runs, extract rows on
+#                  the GitHub runner inside each run's window; the two fetches never
+#                  ran at once); the model fetch's extract days of 2026-11-30..12-13
+#                  were $0.17-$0.67. A night at both highs plus the full $0.40
+#                  ceiling is about $1.07, so the agents cannot starve the model fetch.
+#   evidence feed  starts when the model fetch finishes, as before, so it runs
+#                  BESIDE the agent fetch now (before 2026-11-25 it never did). They
+#                  share neither a Reddit plan nor a spend cap: the evidence feed
+#                  fetches nothing (it reads stored reports and calls OpenRouter
+#                  only), and its spend is ledger stage `feed` under its own cap
+#                  (contract/evidence_feed.yaml `schedule`, $1.00 a night), which
+#                  the extraction cap does not count (judge/spend_ledger.py
+#                  `STAGES` = extract, ask). So no two processes check one cap.
 #   industry AI    starts when the agent fetch finishes (was: the model fetch, from
 #                  2026-11-25), never beside either: all three ask RapidAPI's Reddit
 #                  plan, which has a per-minute limit. Cron 17:00 UTC is its backup,
