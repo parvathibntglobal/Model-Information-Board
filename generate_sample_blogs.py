@@ -63,6 +63,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from collect.rawstore import RawStore  # noqa: E402
 from collect.rawstore_reader import RawStoreReader  # noqa: E402
+from judge import kite_pulse_mix as kpm  # noqa: E402
 from judge.publication import (  # noqa: E402
     derived_posts_embed_only,
     derived_posts_may_draw_on_withheld,
@@ -4779,8 +4780,39 @@ def write_pack(post: dict, docs: list[dict], facts: list[dict]) -> Path:
     rules = post.get("rules") or {}
     if "visuals" in rules and rules.get("figures") and (pics := picture_settings()):
         prompt += "\n" + picture_brief(pics)
+    if kpm.applies("blogs"):
+        prompt += "\n## Kite Pulse\n\n" + kite_pulse_slot() + "\n"
     (d / "prompt.md").write_text(prompt, encoding="utf-8")
     return d
+
+
+#: This run's view of the Blogs section's last stored posts (Kite Pulse or not,
+#: newest last), read once from the shared store, then extended by every pack this
+#: run writes: a 'must' pack counted as a Kite Pulse post, any other as not.
+_KP_SEQUENCE: list[bool] | None = None
+
+
+def kite_pulse_slot() -> str:
+    """The Kite Pulse instruction for the next pack (contract/kite_pulse_mix.yaml).
+    --ingest checks the same count against the store, so a pack that could not
+    read it says so instead of guessing (rule 6)."""
+    global _KP_SEQUENCE
+    if _KP_SEQUENCE is None:
+        dsn = env().get("BLOG_DRAFTS_DATABASE_URL")
+        if not dsn:
+            return ("The store's last posts could not be read (BLOG_DRAFTS_DATABASE_URL is not set), "
+                    "so this pack does not know whether this post must be a Kite Pulse post. --ingest "
+                    "checks it. " + kpm.brief("blogs", "may"))
+        try:
+            with psycopg.connect(dsn, connect_timeout=20) as conn:
+                _KP_SEQUENCE = kpm.recent(conn, "blogs")
+        except psycopg.Error as e:
+            return (f"The store's last posts could not be read ({type(e).__name__}), so this pack does "
+                    "not know whether this post must be a Kite Pulse post. --ingest checks it. "
+                    + kpm.brief("blogs", "may"))
+    which = kpm.slot(_KP_SEQUENCE, "blogs")
+    _KP_SEQUENCE.append(which == "must")
+    return kpm.brief("blogs", which)
 
 
 def run_pack(args, dsn, reader) -> None:
@@ -4824,6 +4856,27 @@ def run_pack(args, dsn, reader) -> None:
         print(f"  pack {d.relative_to(ROOT)}  ({len(docs)} documents; skipped {len(skipped)})", flush=True)
 
 
+def blog_kp_parts(essay: dict) -> list:
+    """The post in reading order for the Kite Pulse check: everything outside the
+    sections (title, dek, summary, FAQ, glossary, highlights, captions, picture
+    text) as its opening, then one part per section. So the product named
+    anywhere but the last section is caught."""
+    def flat(v) -> str:
+        if isinstance(v, dict):
+            return " ".join(flat(x) for x in v.values())
+        if isinstance(v, list):
+            return " ".join(flat(x) for x in v)
+        return str(v) if isinstance(v, str) else ""
+
+    opening = flat({k: v for k, v in essay.items() if k != "sections"})
+    parts = [kpm.Part("", opening)]
+    for s in essay.get("sections") or []:
+        if isinstance(s, dict):
+            parts.append(kpm.Part(str(s.get("heading") or ""),
+                                  flat({k: v for k, v in s.items() if k != "heading"})))
+    return parts
+
+
 def ingest(key: str, dsn: str) -> None:
     """Check a Claude-written essay against its pack; store it if it passes."""
     d = PACKS / key
@@ -4843,11 +4896,20 @@ def ingest(key: str, dsn: str) -> None:
     essay_path = d / "essay.json"
     if not essay_path.exists():
         raise BuildError(f"{essay_path.relative_to(ROOT)} does not exist - write the post first")
+    is_kp, kp_problems = False, []
     try:
         essay = json.loads(essay_path.read_text(encoding="utf-8"))
         if not isinstance(essay, dict):
             raise json.JSONDecodeError("not an object", "", 0)
         context = "\n".join(x["text"] for x in docs) + "\n" + fact_lines(facts)
+        # A KITE PULSE POST (2026-12-14, contract/kite_pulse_mix.yaml): its closing
+        # section's product facts come from the product overview, so the overview
+        # joins what its figures are checked against - for that post only.
+        if kpm.applies("blogs"):
+            is_kp, kp_problems = kpm.piece_problems(blog_kp_parts(essay))
+            if is_kp:
+                kp = kpm.rules()
+                context += f"\n{kp['name']} ({kp['domain']}).\n" + kpm.overview_text()
         attach_figures(essay, d)
         every = post.get("names") or rules.get("style") == "reported"
         violations = check(essay, context, rules, post.get("experience_text", ""), post.get("seo"),
@@ -4856,6 +4918,14 @@ def ingest(key: str, dsn: str) -> None:
                            tuple(post.get("embed_only") or ()), facts_text=fact_lines(facts))
     except json.JSONDecodeError as e:
         essay, violations = None, [f"essay.json is not a JSON object: {e}"]
+    violations += [f"kite-pulse: {p}" for p in kp_problems]
+    # THE MIX: 1-2 Kite Pulse posts in every 5 stored (pending or approved), read
+    # from the shared store the post goes to. Asked before any picture is paid for.
+    if essay is not None and kpm.applies("blogs"):
+        with psycopg.connect(dsn, connect_timeout=20) as conn:
+            recent = kpm.recent(conn, "blogs", skip_slug=post_slug(post))
+        if why := kpm.window_problem(recent, is_kp, "blogs"):
+            violations.append(f"kite-pulse: {why}")
     gate = [x for x in violations if not is_style(x)]
     style = [x for x in violations if is_style(x)]
     (d / "checks.txt").write_text(

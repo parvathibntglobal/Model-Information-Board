@@ -233,7 +233,36 @@ to…", "In recent years, we have witnessed…", "Let's dive into…".
 - **Artificial conclusions.** The ending never summarises every heading. End on an
   implication, a recommendation, an open question, a verdict or what to watch.
 - **Brochure tone.** No praising products, companies or trends. Name limitations and
-  disagreements wherever they exist.
+  disagreements wherever they exist. The one exception is the closing section of a
+  Kite Pulse story (below), and even there the product facts are stated plainly,
+  not praised.
+
+## Kite Pulse stories (1-2 in every 5)
+
+Since 2026-12-14 (anooj; `contract/kite_pulse_mix.yaml`), one or two of every five
+stories stored here are Kite Pulse stories. Kite Pulse is the company's product: a
+platform-management system that monitors a team's accounts on AI coding platforms
+(usage, tokens and cost, plan limits, seats and shared accounts, where work stalls).
+Never call it a coding tool.
+
+- **Problem first.** The story is about a real problem in its industry that Kite
+  Pulse solves, told from the posts like any other story: a team hitting plan
+  limits mid-task, AI spend nobody can split by project, one seat shared by
+  several people, AI-assisted work that stalls unseen. If the industry's posts
+  carry no such problem, the story is not a Kite Pulse story.
+- **One closing section, and only there.** The last `<h2>` section, before the
+  reference list, has a heading that names Kite Pulse and says how it handles the
+  problem, with the address `kitepulse.com`. Kite Pulse is named nowhere else: not
+  in the hook, title, dek, cover description or any earlier section. That section
+  is at most 30% of the story's words.
+- **Product facts from the overview only.** Every claim and figure about Kite Pulse
+  comes from `web/src/kitepulse/docs/Kite Pulse — Complete Product Overview.md`.
+  Code checks every figure in the closing section against that file.
+- **Which story, when.** `scripts/industry_blogs.py check` checks each story's
+  shape. `ingest` also counts the last four stored stories (pending or approved)
+  and then this batch in its order, and refuses the batch if it would leave a run
+  of five with no Kite Pulse story, or with more than two. Plan the batch so the
+  count holds before you write it.
 
 ## Rhythm
 

@@ -334,7 +334,10 @@ def test_a_photo_that_cannot_be_used_refuses_the_report(conn):
     assert "404" in " ".join(p for c in row["checks"] for p in c["problems"])
 
 
-def test_a_batch_takes_batch_max_in_place_of_the_daily_cap(conn):
+def test_a_batch_takes_batch_max_in_place_of_the_daily_cap(conn, monkeypatch):
+    # The daily cap alone: five plain reports in a row would also break the Kite
+    # Pulse mix (contract/kite_pulse_mix.yaml), which has its own tests below.
+    monkeypatch.setattr(nr.kpm, "applies", lambda section: False)
     for n in range(nr.rules()["per_day_max"]):
         r = copy.deepcopy(GOOD)
         r["slug"] = f"tidal-piece-{n}"

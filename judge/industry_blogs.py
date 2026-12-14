@@ -34,6 +34,8 @@ from pathlib import Path
 import nh3
 import yaml
 
+from judge import kite_pulse_mix as kpm
+
 ROOT = Path(__file__).resolve().parents[1]
 DOMAINS_FILE = ROOT / "contract" / "industry_ai.yaml"
 
@@ -311,8 +313,30 @@ def validate(doc: dict, known: dict[str, dict] | None = None) -> None:
         )
     if not all(isinstance(s, str) and _SLUG.match(s) for s in doc["related"]):
         bad.append("related must be story slugs")
+    # A KITE PULSE STORY (2026-12-14, contract/kite_pulse_mix.yaml): the product
+    # named only in its closing section, under a heading naming it, with its
+    # address; figures there from the product overview alone.
+    if kpm.applies("industry_blogs"):
+        bad += kpm.piece_problems(_kp_parts(doc))[1]
     if bad:
         raise StoryRefused(slug, bad)
+
+
+def _plain(fragment: str) -> str:
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", fragment or "")).split())
+
+
+def _kp_parts(doc: dict) -> list:
+    """The story in reading order for the Kite Pulse check: its header (hook,
+    title, dek, the cover's description) and the body before the first h2, then
+    one part per h2. The reference list is left out: it is a list of sources."""
+    chunks = re.split(r"<h2\b[^>]*>(.*?)</h2>", _REFS.sub("", doc["body_html"]), flags=re.S | re.I)
+    head = " ".join(str(doc.get(k) or "") for k in ("hook", "title", "dek"))
+    head += " " + str((doc.get("cover") or {}).get("alt") or "")
+    parts = [kpm.Part("", _plain(head + " " + chunks[0]))]
+    for i in range(1, len(chunks), 2):
+        parts.append(kpm.Part(_plain(chunks[i]), _plain(chunks[i + 1])))
+    return parts
 
 
 def store(conn, docs: list[dict], *, writer: str) -> dict:
@@ -326,6 +350,26 @@ def store(conn, docs: list[dict], *, writer: str) -> dict:
             validate(d, known)
         except StoryRefused as e:
             refused.append({"slug": e.slug, "reasons": e.reasons})
+    # THE MIX (contract/kite_pulse_mix.yaml): 1-2 Kite Pulse stories in every 5
+    # stored, counted over the pending and approved ones and then this batch in
+    # its own order. A story that breaks it refuses the batch, like any refusal.
+    if not refused and kpm.applies("industry_blogs"):
+        seen = kpm.recent(conn, "industry_blogs")
+        # A slug already stored is left as it is below, so it is not a new piece.
+        slugs = [d["slug"] for d in docs]
+        there = {
+            s
+            for (s,) in conn.execute(
+                "SELECT slug FROM industry_blog_post WHERE slug = ANY(%s)", (slugs,)
+            ).fetchall()
+        }
+        for d in docs:
+            if d["slug"] in there:
+                continue
+            is_kp = kpm.names_product(" ".join(p.heading + " " + p.text for p in _kp_parts(d)))
+            if why := kpm.window_problem(seen, is_kp, "industry_blogs"):
+                refused.append({"slug": d["slug"], "reasons": [why]})
+            seen.append(is_kp)
     if refused:
         return {"stored": [], "already": [], "refused": refused}
     stored, already = [], []
@@ -334,8 +378,11 @@ def store(conn, docs: list[dict], *, writer: str) -> dict:
     with conn.transaction():
         for d in docs:
             cur = conn.execute(
-                "INSERT INTO industry_blog_post (slug, domain, status, doc, writer) "
-                "VALUES (%s, %s, 'pending', %s, %s) ON CONFLICT (slug) DO NOTHING",
+                # stored_at: this insert's own moment, so a batch has an order (the
+                # Kite Pulse mix reads it); now() gives the whole batch one time.
+                "INSERT INTO industry_blog_post (slug, domain, status, doc, writer, stored_at) "
+                "VALUES (%s, %s, 'pending', %s, %s, clock_timestamp()) "
+                "ON CONFLICT (slug) DO NOTHING",
                 (d["slug"], d["domain"], Jsonb(d), writer),
             )
             (stored if cur.rowcount else already).append(d["slug"])
@@ -375,7 +422,8 @@ def _approved(conn, domain: str, slugs: list[str] | None = None) -> list[dict]:
         args = (domain, slugs)
     # The story's place in its industry's edition (`position`, set by whoever
     # wrote it): a landing page places the stories in this order, the first as
-    # its lead. Stories stored in one batch share `stored_at`, so it cannot order them.
+    # its lead. `stored_at` is the order they were stored in (until 2026-12-14 a
+    # batch shared one), which is not the edition's order.
     rows = conn.execute(sql + " ORDER BY (doc->>'position')::int, stored_at, slug", args).fetchall()
     return [r[0] for r in rows]
 

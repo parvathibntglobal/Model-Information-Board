@@ -61,6 +61,14 @@ export default function NewsReport() {
           )}
           <h1 className="nx-story-title">{r.headline}</h1>
           <p className="nx-story-excerpt">{r.standfirst}</p>
+          {/* A KITE PULSE REPORT (2026-12-14, contract/kite_pulse_mix.yaml) says so
+              before it is read: its closing section is about our company's product. */}
+          {r.kite_pulse && (
+            <p className="nx-dim nx-small">
+              This report ends with a section on Kite Pulse, the product of the company that runs
+              this board. Its product facts come from Kite Pulse&apos;s own overview.
+            </p>
+          )}
           <ReportPicture pic={r.picture} label={data.picture_label} lead />
           <ReportBody r={r} />
 

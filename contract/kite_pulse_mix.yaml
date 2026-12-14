@@ -1,0 +1,58 @@
+# KITE PULSE PIECES IN THE CONTENT SECTIONS (PROPOSED 2026-12-14, anooj; for
+# Parvathi's review with the PR adding it, not in force until it merges).
+#
+# anooj, 2026-12-14: "if any of these sections are writing a number of contents
+# there should be a content related to our product, kite pulse ... that does not
+# mean every content should be on this but selectively we should make 1 or 2 if 5
+# are written." Decided the same day:
+#
+#   WHAT A KITE PULSE PIECE IS: PROBLEM FIRST. It is about a real problem Kite Pulse
+#   solves (team plan limits, AI spend, shared seats, no view of where work stalls),
+#   told from evidence like any other piece, and it ENDS with one clearly marked
+#   section on how Kite Pulse handles it. That closing section is the only place
+#   the product is named. Its product claims come from the product overview below
+#   and nowhere else; code checks every figure in it against that file.
+#
+#   WHERE: the Blogs section (posts, topic posts and guides: one sequence, table
+#   blog_post), the industry blogs (industry_blog_post) and the News page's
+#   Analysis reports (news_report). The glossary carries a few terms on Kite
+#   Pulse's ground instead (glossary.yaml); YouTube caption articles are one per
+#   video and are left out.
+#
+# HOW IT IS COUNTED (judge/kite_pulse_mix.py). Over every `window.size`
+# consecutive pieces a section stores, newest last, between `window.min` and
+# `window.max` are Kite Pulse pieces. A piece is checked at ingest against the
+# section's last size-1 stored pieces (pending or approved; a rejected, refused or
+# withdrawn piece is not counted, so a rejected Kite Pulse piece is replaced by
+# the next one):
+#   - it would make more than `max` in the window          -> refused
+#   - the last size-1 pieces had fewer than `min`, and this
+#     one is not a Kite Pulse piece                          -> refused
+# A piece is a Kite Pulse piece when its text names Kite Pulse anywhere; that is
+# also how a stored piece is counted, so there is no flag to forget.
+#
+# Every key required, nothing defaulted in code (rules 5 and 12).
+version: 1
+
+product:
+  name: Kite Pulse
+  # The address every Kite Pulse piece links to. Not the signed-in /kite-pulse
+  # preview on this site (anooj, 2026-12-14, home page).
+  url: https://kitepulse.com
+  # The ONLY source of product claims. anooj calls it the "site overview" in Kite
+  # Pulse's Admin. A figure in a piece's closing section must appear in this file.
+  overview: "web/src/kitepulse/docs/Kite Pulse — Complete Product Overview.md"
+
+piece:
+  # The closing section's share of the piece's words, at most. The piece is about
+  # the problem; the product section is its end, not its body.
+  closing_max_share: 0.3
+
+window:
+  size: 5
+  min: 1
+  max: 2
+
+# The sections this applies to, by the name judge/kite_pulse_mix.py reads their
+# stored pieces under. A section left out of this list is not counted or checked.
+sections: [blogs, industry_blogs, news_reports]

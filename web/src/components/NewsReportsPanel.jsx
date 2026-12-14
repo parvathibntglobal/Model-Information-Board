@@ -78,6 +78,8 @@ function Report({ r, onDecided, label }) {
         <b>{r.public?.headline || r.report.headline}</b>
         <span className="dim">{r.status}{r.decided_by ? ` by ${r.decided_by}, ${when(r.decided_at)}` : ''}</span>
         <span className="dim">written by <span className="mono">{r.writer}</span>, {when(r.created_at)}</span>
+        {/* contract/kite_pulse_mix.yaml: 1-2 in every 5 reports end on our product. */}
+        {r.public?.kite_pulse && <span className="dim">Kite Pulse report: ends with a section on the product</span>}
       </div>
       {r.public ? (
         <details open={r.status === 'proposed'}>

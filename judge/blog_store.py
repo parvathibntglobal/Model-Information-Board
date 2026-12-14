@@ -115,9 +115,12 @@ def store_drafts(conn, posts: list[dict], run_id: str | None = None) -> dict[str
         # it UPDATED - the standard Postgres way to tell the two apart.
         row = conn.execute(
             "INSERT INTO blog_post (slug, state, doc, plan_key, run_id, generated_at, stored_at) "
-            "VALUES (%s, 'pending', %s, %s, %s, %s, now()) "
+            # clock_timestamp: each row's own moment, so posts stored in one
+            # transaction keep an order (judge/kite_pulse_mix.py reads it).
+            "VALUES (%s, 'pending', %s, %s, %s, %s, clock_timestamp()) "
             "ON CONFLICT (slug) DO UPDATE SET doc = EXCLUDED.doc, plan_key = EXCLUDED.plan_key, "
-            "run_id = EXCLUDED.run_id, generated_at = EXCLUDED.generated_at, stored_at = now() "
+            "run_id = EXCLUDED.run_id, generated_at = EXCLUDED.generated_at, "
+            "stored_at = clock_timestamp() "
             "WHERE blog_post.state = 'pending' AND blog_post.generated_at IS NOT NULL "
             "AND EXCLUDED.generated_at IS NOT NULL "
             "AND EXCLUDED.generated_at > blog_post.generated_at "
