@@ -25,6 +25,7 @@ from judge import news_reports as nr
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 R = kpm.rules()
 P = kpm.Part
+KP_SKIP_MIGRATION = ROOT / "contract" / "migrations" / "20261214T1600_kite_pulse_skip.sql"
 
 OPENING = P("", "Teams hit their plan limits in the middle of a task and lose the afternoon. " * 4)
 PROBLEM = P(
@@ -286,6 +287,8 @@ def news_conn(test_dsn):
         c.execute("DROP SCHEMA IF EXISTS public CASCADE")
         c.execute("CREATE SCHEMA public")
         c.execute(MIGRATION.read_text(encoding="utf-8"))
+        # The Kite Pulse window reads recorded skips too (#752).
+        c.execute(KP_SKIP_MIGRATION.read_text(encoding="utf-8"))
         c.execute("CREATE TABLE news_report_picture" + PICTURE_TABLE)
         c.commit()
         yield c
@@ -330,6 +333,8 @@ def ib_conn(test_dsn):
         c.execute("DROP SCHEMA IF EXISTS public CASCADE")
         c.execute("CREATE SCHEMA public")
         c.execute(MIGRATION.read_text(encoding="utf-8"))
+        # The Kite Pulse window reads recorded skips too (#752).
+        c.execute(KP_SKIP_MIGRATION.read_text(encoding="utf-8"))
         c.commit()
         yield c
 
@@ -346,3 +351,157 @@ def test_an_industry_story_stored_again_is_not_counted_twice(ib_conn):
     ib.store(ib_conn, [story(f"s{n}", n + 1) for n in range(4)], writer="test")
     # s3 again changes nothing, so it does not make a fifth plain story.
     assert ib.store(ib_conn, [story("s3", 4)], writer="test")["already"] == ["s3"]
+
+
+# ── a skipped slot (#752 review point 4: a skip, not a stretched product piece) ──
+
+
+@pytest.mark.parametrize(
+    "recent, is_kp, refused",
+    [
+        ([False, False, False, kpm.SKIP], False, False),  # the skip meets the minimum
+        ([kpm.SKIP, False, False, False], False, False),  # still inside the window
+        ([kpm.SKIP, False, False, False, False], False, True),  # fallen out: a must again
+        ([True, kpm.SKIP, False, False], True, False),  # a skip never counts toward max
+        ([True, True, kpm.SKIP, False], True, True),  # ...and the max still holds
+    ],
+)
+def test_a_recorded_skip_counts_toward_the_minimum_and_never_the_maximum(recent, is_kp, refused):
+    assert (kpm.window_problem(recent, is_kp, "news_reports") is not None) is refused
+
+
+def test_a_must_brief_and_a_must_refusal_name_the_skip():
+    assert "skip the slot" in kpm.brief("blogs", "must")
+    assert "kite_pulse_skip.py" in kpm.brief("blogs", "must")
+    assert "kite_pulse_skip.py" in kpm.window_problem([False] * 4, False, "blogs")
+    assert "skip" not in kpm.brief("blogs", "may").lower()
+
+
+def test_a_skip_is_refused_unless_the_next_piece_must_be_kite_pulse(news_conn):
+    from tests.test_news_reports import NOW
+
+    for n in range(3):
+        _store_plain(news_conn, n, now=NOW)
+    with pytest.raises(kpm.SkipRefused, match="nothing to skip"):
+        kpm.record_skip(news_conn, "news_reports", reason="nothing fits", by="test")
+    _store_plain(news_conn, 3, now=NOW)
+    with pytest.raises(kpm.SkipRefused, match="says why"):
+        kpm.record_skip(news_conn, "news_reports", reason="  ", by="test")
+    kpm.record_skip(news_conn, "news_reports", reason="no source on plan limits", by="test")
+    news_conn.commit()
+    assert kpm.recent(news_conn, "news_reports") == [False, False, False, kpm.SKIP]
+    # The fifth plain report now stores: the window counted the skip.
+    assert _store_plain(news_conn, 4, now=NOW)["status"] == "proposed"
+    assert kpm.recent(news_conn, "news_reports") == [False, False, kpm.SKIP, False]
+    (sid, _at, reason, by), = kpm.skips(news_conn, "news_reports", 5)
+    assert (reason, by) == ("no source on plan limits", "test")
+
+
+def test_a_skip_for_a_section_outside_the_contract_is_refused(news_conn):
+    with pytest.raises(kpm.SkipRefused, match="sections"):
+        kpm.record_skip(news_conn, "youtube", reason="r", by="b")
+
+
+def test_the_sql_pattern_matches_what_the_python_one_matches(news_conn):
+    texts = ["Kite Pulse", "KitePulse", "kite-pulse", "KITE  PULSE", "kitepulse.com",
+             "a kite and a pulse", "kite_pulse", "pulse"]
+    for t in texts:
+        (got,) = news_conn.execute("SELECT %s ~* %s", (t, kpm.NAME_SQL)).fetchone()
+        assert got is kpm.names_product(t), t
+
+
+# ── disclosure on every surface (#752 review points 1 and 2) ──────────────────
+
+
+def test_every_payload_says_whether_a_piece_ends_on_the_product():
+    from judge import glossary
+
+    assert kpm.is_piece({"body": [["h2", "How Kite Pulse helps"]]}) is True
+    assert kpm.is_piece({"body": [["h2", "How teams cope"]]}) is False
+    cards = {c["slug"]: c for c in glossary.index()["terms"]}
+    for slug in ("ai-plan-usage-limit", "shared-ai-seat", "ai-spend-attribution"):
+        assert cards[slug]["kite_pulse"] is True, slug
+        assert glossary.entry(slug)["kite_pulse"] is True, slug
+    assert sum(c["kite_pulse"] for c in cards.values()) == 3
+    served = nr._served({"public": {"headline": "x", "body": [{"text": "See kitepulse.com"}]},
+                         "id": 1, "report_date": None, "decided_at": None})
+    assert served["kite_pulse"] is True
+    # An industry card is never built without the flag (no default: rule 12).
+    with pytest.raises(KeyError):
+        ib.card({k: "" for k in ("slug", "domain", "position", "kind", "hook", "title",
+                                 "accent", "dek", "read_minutes", "written_on")}
+                | {"cover": {"svg": "", "alt": ""}})
+
+
+def test_industry_cards_carry_the_flag_from_the_whole_story(ib_conn):
+    kp = kp_story("s0", 1)
+    ib.store(ib_conn, [kp, *[story(f"s{n}", n + 1) for n in range(1, 4)]], writer="test")
+    ib_conn.execute(
+        "UPDATE industry_blog_post SET status = 'approved', decided_at = now(), decided_by = 't'"
+    )
+    got = {c["slug"]: c["kite_pulse"] for c in ib.domain_view(ib_conn, kp["domain"])["posts"]}
+    assert got == {"s0": True, "s1": False, "s2": False, "s3": False}
+    assert ib.find(ib_conn, kp["domain"], "s0")["post"]["kite_pulse"] is True
+    assert {p["slug"]: p["kite_pulse"] for p in ib.for_review(ib_conn)["posts"]}["s0"] is True
+
+
+WEB = ROOT / "web" / "src"
+#: Every file that renders a piece from a counted section, or a glossary entry,
+#: and the note or tag it must use (web/src/kitePulseNote.js). A new surface that
+#: reads these payloads and is not here fails the next test.
+SURFACES = {
+    # the Blogs list, a post's page, its related posts
+    "board/views.js": ("kpTagHtml(p)", "kpTagHtml(q)", "kpNoteHtml(p,"),
+    "blogs/Directory.jsx": ("<KitePulseTag piece={r.p} />",),
+    "blogs/Guides.jsx": ("<KitePulseTag piece={p} />",),
+    "components/BlogShowcase.jsx": ("<KitePulseTag piece={p} />",),
+    "components/BlogsPanel.jsx": ("<KitePulseTag piece={p} />",),
+    "routes/IndustryBlogs.jsx": (
+        "<KitePulseTag piece={p} />",
+        '<KitePulseNote piece={post} kind="story" />',
+    ),
+    "components/IndustryBlogsPanel.jsx": ("<KitePulseTag piece={p} />",),
+    "news/reports.jsx": ("<KitePulseTag piece={r} />",),  # the News page's report cards
+    "routes/NewsReport.jsx": ('<KitePulseNote piece={r} kind="report" />',),
+    "components/NewsReportsPanel.jsx": ("<KitePulseTag piece={r.public} />",),
+    "routes/Glossary.jsx": ("<KitePulseTag piece={t} />", "<KitePulseTag piece={r} />",
+                            '<KitePulseNote piece={t} kind="entry" />'),
+}
+#: Files that READ these payloads and render them through another file above, or
+#: not at all. Each says where its pieces are drawn.
+RENDERS_ELSEWHERE = {
+    "routes/Blogs.jsx": "board/views.js (vBlogs, vPost)",
+    "routes/NewsHub.jsx": "news/reports.jsx (ReportCard)",
+    "routes/Admin.jsx": "components/BlogsPanel.jsx",
+    "seo/pages.js": "the page head only: no card, no body",
+}
+_READERS = ("blogPosts", "newsReports", "newsReport", "industryBlogs", "industryBlogDomain",
+            "industryBlogStory", "adminIndustryBlogs", "adminIndustryBlogStory",
+            "adminNewsReports", "glossaryTerms", "glossaryTerm")
+
+
+def test_every_surface_showing_a_kite_pulse_piece_says_so():
+    for rel, needles in SURFACES.items():
+        text = (WEB / rel).read_text(encoding="utf-8")
+        for n in needles:
+            assert n in text, f"{rel} no longer shows the Kite Pulse note or tag: {n}"
+
+
+def test_no_new_surface_reads_these_pieces_without_being_listed():
+    import re
+
+    pat = re.compile(r"\b(" + "|".join(_READERS) + r")\b")
+    readers = set()
+    for f in WEB.rglob("*"):
+        if f.suffix not in (".js", ".jsx") or f.name == "index.js" and f.parent.name == "api":
+            continue
+        if "kitepulse" in f.relative_to(WEB).parts:
+            continue  # the product's own preview pages, which are about the product
+        if pat.search(f.read_text(encoding="utf-8")):
+            readers.add(f.relative_to(WEB).as_posix())
+    unlisted = readers - set(SURFACES) - set(RENDERS_ELSEWHERE)
+    assert not unlisted, (
+        f"{sorted(unlisted)} read blog, industry, report or glossary payloads; add each to "
+        "SURFACES with its Kite Pulse tag or note, or to RENDERS_ELSEWHERE saying where "
+        "its pieces are drawn"
+    )

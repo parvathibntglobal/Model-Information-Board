@@ -5,6 +5,7 @@ import { BlogMethod, NewsroomRules, WritingPacks } from './BlogMethod'
 import { BlogTopics } from './BlogTopics'
 import { Badge, Notice } from './ui'
 import { IconAlert, IconGrid } from './Icons'
+import { KitePulseTag } from './KitePulseNote'
 
 /**
  * Blogs: the drafts the generator wrote, and the control that writes more.
@@ -399,6 +400,7 @@ export default function BlogsPanel() {
                     <td>
                       <strong style={{ fontSize: 'var(--fs-sm)' }}>{p.title}</strong>
                       {p.feat && <> <Badge tone="mute">featured</Badge></>}
+                      <KitePulseTag piece={p} />
                       {p.review_reason && <span className="dim" style={{ display: 'block', fontSize: 11 }}>Reason: {p.review_reason}</span>}
                     </td>
                     <td className="dim">{p.kicker || p.tag}</td>

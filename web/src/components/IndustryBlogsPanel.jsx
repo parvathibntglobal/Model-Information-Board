@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { adminIndustryBlogs, decideIndustryBlog } from '../api'
 import '../styles/blog-live.css'
 import '../styles/evidence.css'
+import { KitePulseTag } from './KitePulseNote'
 
 /**
  * ADMIN -> AI IN INDUSTRIES BLOGS (2026-12-01, PROPOSED with feat/industry-blogs).
@@ -40,6 +41,7 @@ function Row({ p, by, onDecided }) {
     <div className="qb-item">
       <div className="qb-meta">
         <b>{p.title}</b>
+        <KitePulseTag piece={p} />
         <span className="dim">{p.kind} · written by <span className="mono">{p.writer}</span>, stored {when(p.stored)}</span>
         {p.status !== 'pending' && p.decided_by && <span className="dim">{p.status} by {p.decided_by}, {when(p.decided_at)}</span>}
       </div>

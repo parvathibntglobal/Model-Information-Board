@@ -3107,3 +3107,22 @@ CREATE TABLE IF NOT EXISTS iai_kind_read (
     ('answered', 'refusal', 'invalid', 'failed', 'over_cap', 'over_budget', 'stopped')),
   CONSTRAINT iai_kind_read_kind_ck CHECK ((state = 'answered') = (kind IS NOT NULL))
 );
+
+-- A Kite Pulse slot skipped, on the record (migration 20261214T1600, #752).
+CREATE TABLE IF NOT EXISTS kite_pulse_skip (
+  id         bigserial PRIMARY KEY,
+  -- The content section, as contract/kite_pulse_mix.yaml `sections` names it.
+  section    text NOT NULL,
+  -- When the skip was recorded; it takes its place in the section's sequence here.
+  at         timestamptz NOT NULL DEFAULT clock_timestamp(),
+  -- Why no real problem from the sources fitted. Never empty.
+  reason     text NOT NULL,
+  -- Who skipped (the writer or the person running it).
+  skipped_by text NOT NULL,
+  CONSTRAINT kite_pulse_skip_section_ck
+    CHECK (section IN ('blogs', 'industry_blogs', 'news_reports')),
+  CONSTRAINT kite_pulse_skip_reason_ck CHECK (length(btrim(reason)) > 0),
+  CONSTRAINT kite_pulse_skip_skipped_by_ck CHECK (length(btrim(skipped_by)) > 0)
+);
+
+CREATE INDEX IF NOT EXISTS kite_pulse_skip_section_at_idx ON kite_pulse_skip (section, at);

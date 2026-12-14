@@ -403,6 +403,9 @@ def card(doc: dict) -> dict:
         "read_minutes": doc["read_minutes"],
         "written_on": doc["written_on"],
         "cover": {"svg": doc["cover"]["svg"], "alt": doc["cover"]["alt"]},
+        # The story ends on our product: its card says so (#752 review point 1).
+        # Set by `_approved` from the full story, body included; never defaulted.
+        "kite_pulse": doc["kite_pulse"],
         # No source count: the cards showed "From N posts" until 2026-12-04, when it
         # was taken off the public page (it described how a story was assembled,
         # not anything a reader could use). Each story lists its sources at the end.
@@ -412,14 +415,18 @@ def card(doc: dict) -> dict:
 def _approved(conn, domain: str, slugs: list[str] | None = None) -> list[dict]:
     """One industry's approved stories, WITHOUT their bodies and contents (a card
     needs neither, and the body is most of a story's size), or only `slugs`."""
+    # `kite_pulse` is read from the WHOLE story (the product is named only in its
+    # closing section, inside the body the card leaves out), with the mix module's
+    # own pattern.
     sql = (
-        "SELECT doc - 'body_html' - 'toc' FROM industry_blog_post "
+        "SELECT (doc - 'body_html' - 'toc') "
+        "|| jsonb_build_object('kite_pulse', doc::text ~* %s) FROM industry_blog_post "
         "WHERE status = 'approved' AND domain = %s"
     )
-    args: tuple = (domain,)
+    args: tuple = (kpm.NAME_SQL, domain)
     if slugs is not None:
         sql += " AND slug = ANY(%s)"
-        args = (domain, slugs)
+        args = (kpm.NAME_SQL, domain, slugs)
     # The story's place in its industry's edition (`position`, set by whoever
     # wrote it): a landing page places the stories in this order, the first as
     # its lead. `stored_at` is the order they were stored in (until 2026-12-14 a
@@ -497,7 +504,8 @@ def find(conn, key: str, slug: str, *, include_drafts: bool = False) -> dict | N
     if row is None or (row[1] != "approved" and not include_drafts):
         return None
     doc, status = row
-    doc = {**doc, "embeds": _resolve_embeds(conn, doc["embeds"])}
+    doc = {**doc, "embeds": _resolve_embeds(conn, doc["embeds"]),
+           "kite_pulse": kpm.is_piece(doc)}
     shown = {d["slug"]: d for d in _approved(conn, key, list(doc["related"]))}
     related = [card(shown[s]) for s in doc["related"] if s in shown]
     known = domains()
@@ -514,8 +522,9 @@ def for_review(conn) -> dict:
     known = domains()
     rows = conn.execute(
         "SELECT slug, domain, status, doc->>'title', doc->>'kind', writer, stored_at, "
-        "decided_by, decided_at, decision_note FROM industry_blog_post "
-        "ORDER BY domain, (doc->>'position')::int, slug"
+        "decided_by, decided_at, decision_note, doc::text ~* %s FROM industry_blog_post "
+        "ORDER BY domain, (doc->>'position')::int, slug",
+        (kpm.NAME_SQL,),
     ).fetchall()
     return {
         "posts": [
@@ -531,6 +540,8 @@ def for_review(conn) -> dict:
                 "decided_by": r[7],
                 "decided_at": r[8].isoformat() if r[8] else None,
                 "decision_note": r[9],
+                # Admin's list tags a story ending on our product, as the public cards do.
+                "kite_pulse": r[10],
             }
             for r in rows
         ]

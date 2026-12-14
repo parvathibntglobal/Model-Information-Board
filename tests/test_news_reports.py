@@ -18,6 +18,7 @@ from judge import news_reports as nr
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "contract" / "migrations" / "20261130T1500_news_report.sql"
+KP_SKIP_MIGRATION = ROOT / "contract" / "migrations" / "20261214T1600_kite_pulse_skip.sql"
 NOW = datetime(2026, 11, 30, 12, tzinfo=UTC)
 BRIEF = "Tidal will delete around 29 million AI-generated songs starting December 9th."
 
@@ -303,6 +304,8 @@ def conn(test_dsn):
         c.execute("DROP SCHEMA IF EXISTS public CASCADE")
         c.execute("CREATE SCHEMA public")
         c.execute(MIGRATION.read_text(encoding="utf-8"))
+        # The Kite Pulse window reads recorded skips too (#752).
+        c.execute(KP_SKIP_MIGRATION.read_text(encoding="utf-8"))
         c.execute("CREATE TABLE news_report_picture" + PICTURE_TABLE)
         c.commit()
         yield c

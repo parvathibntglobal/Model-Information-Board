@@ -228,6 +228,21 @@ These are the rules a helpful refactor will otherwise quietly violate.
    board computes. **The writing is Claude Code, run by hand**
    (`scripts/news_reports.py export` / `ingest`), so the text spends nothing.
 
+   **1 or 2 in every 5 pieces in each content section end on our product,
+   marked as such** (anooj, 2026-12-14; Parvathi, #752 review). In the Blogs
+   section (posts, topic posts and guides), the industry blogs and these
+   reports, `contract/kite_pulse_mix.yaml` counts every five stored pieces and
+   refuses one that breaks the count (`judge/kite_pulse_mix.py`). Such a piece
+   is problem first: the product, Kite Pulse, is named only in its closing
+   section, with figures from the product overview alone, and code checks that.
+   Every page and every card showing one says so before it is read
+   (`web/src/kitePulseNote.js`), and so does a glossary entry ending on it.
+   Code cannot check that the problem really fits the product, so a writer with
+   no real fit records a SKIP with its reason (`scripts/kite_pulse_skip.py`)
+   rather than stretching one; the count takes the skip toward its minimum and
+   never toward its maximum. A refactor that drops the count, the mark or the
+   skip breaks this rule.
+
    **Its pictures are real photographs or GENERATED ILLUSTRATIONS, and since
    2026-12-03 a model may make them again** (see below). From 2026-11-30
    (anooj: "Do not call openrouter models for generating pictures"; chose a

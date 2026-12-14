@@ -31,6 +31,17 @@
 # A piece is a Kite Pulse piece when its text names Kite Pulse anywhere; that is
 # also how a stored piece is counted, so there is no flag to forget.
 #
+# A RECORDED SKIP (Parvathi, #752 review point 4). Code cannot check that a
+# problem really fits the product, so "must" would push a writer to stretch one on
+# a slow week. When no real problem from the sources fits, the writer records a
+# skip with its reason instead (scripts/kite_pulse_skip.py, table kite_pulse_skip).
+# A skip takes its place in the section's sequence and counts toward `min`, never
+# toward `max`; it is refused unless the next piece must be a Kite Pulse piece.
+#
+# MARKED ON EVERY SURFACE (#752 review points 1 and 2). Every page and card that
+# shows a Kite Pulse piece, and a glossary entry that ends on the product, says so
+# before it is read (web/src/kitePulseNote.js), from the same test the count uses.
+#
 # Every key required, nothing defaulted in code (rules 5 and 12).
 version: 1
 

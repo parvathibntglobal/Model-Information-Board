@@ -209,8 +209,13 @@ def _read(path: Path) -> list[dict]:
 
 
 def _card(e: dict) -> dict[str, Any]:
+    from judge import kite_pulse_mix as kpm
+
+    # `kite_pulse`: the entry ends on our product, so its card and its page say so
+    # (#752 review point 2: a glossary reads as neutral reference).
     return {"slug": e["slug"], "term": e["term"], "aka": e["aka"], "category": e["category"],
-            "teaser": e["teaser"]}
+            "teaser": e["teaser"],
+            "kite_pulse": kpm.names_product(e["teaser"] + " " + e["definition"])}
 
 
 def index(path: Path | None = None) -> dict[str, Any]:

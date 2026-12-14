@@ -42,22 +42,29 @@ _NAME = re.compile(r"kite\s*-?\s*pulse", re.I)
 #: and is held to the same check (it is a claim about the product).
 _FIGURE = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)*")
 
-#: Where each section's stored pieces are read, newest last. Rejected, refused
-#: and withdrawn pieces are not counted (contract header).
+#: Where each section's stored pieces are read, newest first, with the moment each
+#: was stored. Rejected, refused and withdrawn pieces are not counted (contract
+#: header).
 _RECENT = {
     "blogs": (
-        "SELECT slug, doc::text FROM blog_post WHERE state IN ('pending', 'approved') "
-        "ORDER BY stored_at DESC LIMIT %s"
+        "SELECT slug, doc::text, stored_at FROM blog_post "
+        "WHERE state IN ('pending', 'approved') ORDER BY stored_at DESC LIMIT %s"
     ),
     "industry_blogs": (
-        "SELECT slug, doc::text FROM industry_blog_post WHERE status IN ('pending', 'approved') "
-        "ORDER BY stored_at DESC LIMIT %s"
+        "SELECT slug, doc::text, stored_at FROM industry_blog_post "
+        "WHERE status IN ('pending', 'approved') ORDER BY stored_at DESC LIMIT %s"
     ),
     "news_reports": (
-        "SELECT slug, public::text FROM news_report WHERE status IN ('proposed', 'approved') "
-        "ORDER BY created_at DESC LIMIT %s"
+        "SELECT slug, public::text, created_at FROM news_report "
+        "WHERE status IN ('proposed', 'approved') ORDER BY created_at DESC LIMIT %s"
     ),
 }
+
+#: A recorded skip in a section's sequence (table kite_pulse_skip, migration
+#: 20261214T1600). The window counts it toward `min` like a Kite Pulse piece and
+#: never toward `max` (Parvathi, #752 review point 4: a skip rather than a weak
+#: product piece).
+SKIP = "skip"
 
 
 class MixConfigError(ValueError):
@@ -138,6 +145,21 @@ def names_product(text: str) -> bool:
     return bool(_NAME.search(text or ""))
 
 
+#: `_NAME` for a SQL `~*` match, where a query reads only part of a stored piece.
+#: The same pattern: tests/test_kite_pulse_mix.py pins that the two agree.
+NAME_SQL = _NAME.pattern
+
+
+def is_piece(obj: Any) -> bool:
+    """Is this stored piece (a dict as stored, any shape) a Kite Pulse piece? The
+    same test the window counts with: its text names the product anywhere. This is
+    the `kite_pulse` flag every payload carries, so the page can say so BEFORE the
+    piece is read (Parvathi, #752 review point 1)."""
+    import json
+
+    return names_product(json.dumps(obj, ensure_ascii=False, default=str))
+
+
 def _words(text: str) -> int:
     return len(re.findall(r"\w+", text or ""))
 
@@ -193,24 +215,28 @@ def piece_problems(
 
 
 def window_problem(
-    recent: list[bool], is_kp: bool, section: str, *, r: dict[str, Any] | None = None
+    recent: list[bool | str], is_kp: bool, section: str, *, r: dict[str, Any] | None = None
 ) -> str | None:
     """Would storing this piece break the section's mix? `recent` is the
-    section's stored pieces, newest LAST; only the last size-1 are read."""
+    section's sequence, newest LAST: True for a Kite Pulse piece, False for any
+    other, SKIP for a recorded skip. Only the last size-1 are read. A skip counts
+    toward `min` and never toward `max`."""
     r = r or rules()
     size, lo, hi, name = r["size"], r["min"], r["max"], r["name"]
     before = recent[-(size - 1) :] if size > 1 else []
-    count = sum(before) + int(is_kp)
-    if count > hi:
+    kp = sum(1 for x in before if x is True)
+    skips = sum(1 for x in before if x == SKIP)
+    if kp + int(is_kp) > hi:
         return (
-            f"{section}: this would be {count} {name} pieces in the last {size}; at most {hi} "
-            f"(contract/kite_pulse_mix.yaml). Write it without {name}, or wait"
+            f"{section}: this would be {kp + int(is_kp)} {name} pieces in the last {size}; at "
+            f"most {hi} (contract/kite_pulse_mix.yaml). Write it without {name}, or wait"
         )
-    if not is_kp and len(before) == size - 1 and count < lo:
+    if not is_kp and len(before) == size - 1 and kp + skips < lo:
         return (
-            f"{section}: the last {size - 1} stored pieces have {sum(before)} {name} "
-            f"piece(s), so this one must be a {name} piece to keep {lo}-{hi} in every "
-            f"{size} (contract/kite_pulse_mix.yaml)"
+            f"{section}: the last {size - 1} stored pieces have {kp} {name} piece(s) and no "
+            f"recorded skip, so this one must be a {name} piece to keep {lo}-{hi} in every "
+            f"{size} (contract/kite_pulse_mix.yaml). If no real problem from the sources fits, "
+            f"do not stretch one: record a skip (scripts/kite_pulse_skip.py) and say why"
         )
     return None
 
@@ -222,13 +248,56 @@ def slot(recent: list[bool], section: str, *, r: dict[str, Any] | None = None) -
     return "must" if must else "must not" if must_not else "may"
 
 
-def recent(conn, section: str, *, skip_slug: str | None = None) -> list[bool]:
-    """The section's stored pieces as Kite Pulse or not, newest LAST. A piece
-    being stored again under its own slug is left out of its own window."""
+def recent(conn, section: str, *, skip_slug: str | None = None) -> list[bool | str]:
+    """The section's sequence, newest LAST: each stored piece as Kite Pulse (True)
+    or not (False), and each recorded skip as SKIP, in the order they were stored.
+    A piece being stored again under its own slug is left out of its own window."""
     size = rules()["size"]
     rows = conn.execute(_RECENT[section], (size + 1,)).fetchall()
-    flags = [names_product(text or "") for slug, text in rows if slug != skip_slug]
-    return list(reversed(flags[: size - 1]))
+    seq = [(at, names_product(text or "")) for slug, text, at in rows if slug != skip_slug]
+    seq += [(at, SKIP) for (at,) in conn.execute(
+        "SELECT at FROM kite_pulse_skip WHERE section = %s ORDER BY at DESC LIMIT %s",
+        (section, size),
+    ).fetchall()]
+    # Newest first, then the last size-1 kept, then newest last. A skip and a piece
+    # stored in the same instant keep the piece first (a skip is recorded after).
+    seq.sort(key=lambda e: (e[0], e[1] == SKIP), reverse=True)
+    return [flag for _, flag in reversed(seq[: size - 1])]
+
+
+class SkipRefused(ValueError):
+    """A skip was asked for where the next piece need not be a Kite Pulse piece."""
+
+
+def record_skip(conn, section: str, *, reason: str, by: str) -> int:
+    """Record that the section's next Kite Pulse slot is skipped, and why. Refused
+    unless the next piece MUST be a Kite Pulse piece: a skip is the alternative to
+    a stretched product piece, not a way to write fewer. Returns the row's id."""
+    if not applies(section):
+        raise SkipRefused(f"{section} is not in contract/kite_pulse_mix.yaml `sections`")
+    if not (reason or "").strip() or not (by or "").strip():
+        raise SkipRefused("a skip says why, and who skipped")
+    which = slot(recent(conn, section), section)
+    if which != "must":
+        raise SkipRefused(
+            f"{section}: the next piece {which} be a {rules()['name']} piece, so there is "
+            f"nothing to skip"
+        )
+    (sid,) = conn.execute(
+        "INSERT INTO kite_pulse_skip (section, reason, skipped_by) VALUES (%s, %s, %s) "
+        "RETURNING id",
+        (section, reason.strip(), by.strip()),
+    ).fetchone()
+    return sid
+
+
+def skips(conn, section: str, limit: int) -> list[tuple]:
+    """The section's recorded skips, newest first: (id, at, reason, skipped_by)."""
+    return conn.execute(
+        "SELECT id, at, reason, skipped_by FROM kite_pulse_skip WHERE section = %s "
+        "ORDER BY at DESC LIMIT %s",
+        (section, limit),
+    ).fetchall()
 
 
 def brief(section: str, which: str) -> str:
@@ -252,5 +321,13 @@ def brief(section: str, which: str) -> str:
         f"never call it a coding tool."
     )
     if which == "must":
-        return head + "MUST be one. It " + body
+        return (
+            head + "MUST be one, OR the slot is skipped. It " + body
+            + f" IF NO REAL PROBLEM FROM THIS PACK'S SOURCES FITS {name.upper()}, do not "
+            f"stretch one to fit: skip the slot instead and say why, with `python "
+            f"scripts/kite_pulse_skip.py record --section {section} --reason \"...\" --by "
+            f"<you> --dsn <the database the section stores in>`, then write this piece "
+            f"without {name}. The window counts a skip; a weak product piece is worse than "
+            f"a skip."
+        )
     return head + f"MAY be one, if its subject is on {name}'s ground. If it is, it " + body

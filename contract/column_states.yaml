@@ -2532,6 +2532,27 @@ columns:
     started_at:
       reviewed: false
       state: read
+  kite_pulse_skip:
+    at:
+      reviewed: true
+      state: defaulted
+      why: 'DEFAULT clock_timestamp(), never named by the INSERT (judge/kite_pulse_mix.py record_skip). Read by kite_pulse_mix.recent, which places the skip in the section''s sequence, and by skips() for scripts/kite_pulse_skip.py list. Migration 20261214T1600.'
+    id:
+      reviewed: true
+      state: read
+      why: 'bigserial, never named by the INSERT; the checker counts record_skip''s RETURNING id as a write. Returned by record_skip and printed by scripts/kite_pulse_skip.py record; read by skips() for its list. Migration 20261214T1600.'
+    reason:
+      reviewed: true
+      state: read
+      why: 'Why no real problem from the sources fitted. Written by kite_pulse_mix.record_skip, read by skips() and printed by scripts/kite_pulse_skip.py list. Migration 20261214T1600.'
+    section:
+      reviewed: true
+      state: read
+      why: 'The content section, as contract/kite_pulse_mix.yaml names it. Written by record_skip, read by recent() and skips(). Migration 20261214T1600.'
+    skipped_by:
+      reviewed: true
+      state: read
+      why: 'Who skipped. Written by record_skip, read by skips() and printed by scripts/kite_pulse_skip.py list. Migration 20261214T1600.'
   label:
     capability_key:
       reviewed: false
@@ -2943,8 +2964,8 @@ columns:
       why: 'judge/industry_blogs.py: who wrote the story, shown in Admin by for_review(). Migration 20261201T1000.'
     stored_at:
       reviewed: true
-      state: defaulted
-      why: 'DEFAULT now(), never named by the INSERT. Read by judge/industry_blogs.py to order the stories and shown in Admin. Migration 20261201T1000.'
+      state: read
+      why: 'Written by the INSERT in judge/industry_blogs.py as clock_timestamp() since 2026-12-14 (#752), so the stories of one batch keep their order; DEFAULT now() stays for any other writer. Read by judge/industry_blogs.py to order the stories, by judge/kite_pulse_mix.py recent() for the Kite Pulse window, and shown in Admin. Migration 20261201T1000.'
     decided_by:
       reviewed: true
       state: read
@@ -2975,8 +2996,8 @@ columns:
       why: 'judge/news_reports.py: orders reports, newest first, and caps reports per day. Migration 20261130T1500.'
     created_at:
       reviewed: true
-      state: defaulted
-      why: 'DEFAULT now(), never named by the INSERT. Read by judge/news_reports.py to order two reports of one day. Migration 20261130T1500.'
+      state: read
+      why: 'Written by the INSERT in judge/news_reports.py as clock_timestamp() since 2026-12-14 (#752), so the reports of one ingest keep their order; DEFAULT now() stays for any other writer. Read by judge/news_reports.py to order two reports of one day, and by judge/kite_pulse_mix.py recent() for the Kite Pulse window. Migration 20261130T1500.'
     writer:
       reviewed: true
       state: read

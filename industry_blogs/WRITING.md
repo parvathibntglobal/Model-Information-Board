@@ -263,6 +263,19 @@ Never call it a coding tool.
   and then this batch in its order, and refuses the batch if it would leave a run
   of five with no Kite Pulse story, or with more than two. Plan the batch so the
   count holds before you write it.
+- **No real problem fits? Skip the slot, never stretch one.** When the count says
+  the next story must be a Kite Pulse story but no industry's posts this week carry
+  a problem Kite Pulse really solves, do not bend a problem to fit the product. Skip
+  the slot and say why:
+  `python scripts/kite_pulse_skip.py record --section industry_blogs --reason "..."
+  --by <you> --dsn <the database the stories are stored in>`. The count treats the
+  skip as meeting the minimum (never toward the maximum of two), so the next story
+  may be written without Kite Pulse. A skip is refused when there is nothing to
+  skip. `... list --section industry_blogs --dsn <url>` shows the recorded skips.
+  A skip is better than a weak product story (Parvathi, #752 review).
+- **Every page and card says so.** A Kite Pulse story's card and its page carry a
+  note that it ends on our product (`web/src/kitePulseNote.js`), from the same test
+  the count uses; nothing to set by hand.
 
 ## Rhythm
 

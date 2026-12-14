@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useInView } from './ui'
 import { Link } from 'react-router-dom'
 import { blogPosts } from '../api'
+import { KitePulseTag } from './KitePulseNote'
 
 /**
  * The landing page's blogs: a SLIDING STRIP of equal cards.
@@ -212,6 +213,7 @@ function Card({ p, hidden }) {
       <div className="bs-body">
         <span className="bs-kick">{p.kicker || p.tag}</span>
         <h3>{p.title}</h3>
+        <KitePulseTag piece={p} />
         {p.lead && <p>{firstSentences(p.lead)}</p>}
         <div className="bs-meta">
           {(p.meta || [])[0] && <span>{p.meta[0]}</span>}

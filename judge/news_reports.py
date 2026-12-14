@@ -953,6 +953,10 @@ def _with_addresses(conn, reports: list[dict[str, Any] | None]) -> None:
 def _served(row: dict[str, Any]) -> dict[str, Any]:
     return {
         **row["public"],
+        # Computed as it is served, the way the window counts it, so a report
+        # stored before `public.kite_pulse` existed carries the flag too (#752
+        # review point 1: every card and page says so before it is read).
+        "kite_pulse": kpm.is_piece(row["public"]),
         "id": row["id"],
         "report_date": row["report_date"],
         "approved_at": row["decided_at"],

@@ -5,6 +5,7 @@ import { modelPagePath } from '../catalog/format'
 import { newsReportPictureUrl } from '../api'
 import { embedMarkup } from '../evidence/parts'
 import { shortDate } from './stories'
+import { KitePulseTag } from '../components/KitePulseNote'
 
 /**
  * THE ANALYSIS PIECES (2026-11-30, PROPOSED; judge/news_reports.py). Shown to
@@ -115,6 +116,7 @@ export function ReportCard({ r, label, lead = false }) {
         </p>
         <h3 className={`nx-head${lead ? '' : ' is-small'}`}><Link to={reportPath(r.slug)}>{r.headline}</Link></h3>
         <p className={lead ? 'nx-brief' : 'nx-feed-sum'}>{r.standfirst}</p>
+        <KitePulseTag piece={r} />
         <p className="nx-dim nx-small">{r.words} words · {r.sources.length} sources</p>
       </div>
       {!lead && r.picture && <ReportPicture pic={r.picture} label={label} />}
