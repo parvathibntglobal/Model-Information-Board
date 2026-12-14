@@ -54,7 +54,7 @@ function Frame({ children }) {
       </Notice>
     )
   }
-  return <div className="yta stack stack-3">{children}</div>
+  return <div className="stack stack-3">{children}</div>
 }
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', {
@@ -585,7 +585,7 @@ export function LaneFeed({ platform }) {
       {err && <Unread err={err} />}
       {data && (
         <>
-          <div className="grid g3 yta-feedstats">
+          <div className="grid g3">
             <Stat n={n(all)} l={`posts in ${withPosts.length} session${withPosts.length === 1 ? '' : 's'} with posts, of ${data.sessions.length} kept`} />
             <Stat n={n(c.SELECTED || 0)} l={`selected · ${n(c.SKIPPED || 0)} skipped · ${n(c.NOT_JUDGED || 0)} not judged`} />
             <Stat n={withPosts[0] ? dayOf(withPosts[0].started_at) : '—'} l="last session with posts" />
