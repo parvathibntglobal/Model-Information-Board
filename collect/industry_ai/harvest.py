@@ -33,6 +33,12 @@ _TAG = re.compile(r"<[^>]+>")
 BODY_MAX = 8000
 
 
+
+def _skip_reason(e: Exception) -> str:
+    """Why a platform was skipped, on one line: the error's own words, folded and cut
+    to 400 characters, or its type when it has none."""
+    return " ".join(str(e).split())[:400] if str(e) else type(e).__name__
+
 def plain(text: str | None) -> str:
     if not text:
         return ""
@@ -164,6 +170,23 @@ def _with_media_text(found: tuple[str | None, list[str]]) -> dict:
 
 def _reddit_item(post) -> Item:
     raw = post.raw or {}
+    body = plain(post.selftext)
+    # REMOVED BY ITS MODERATORS, ITS AUTHOR OR REDDIT (iai-17): `removed_by_category`
+    # says so even where the text still came back. Recorded as `removed_by`, never
+    # written over the text (#747 review): the filter drops on it (rules.filter_reason),
+    # and a post Reddit restores is kept again.
+    # THREE STATES (#747 re-review): '' = the payload carries the field and it is
+    # empty (not removed); None = the payload does not carry it at all, so the stored
+    # answer stands (store._UPSERT). The AI Watch runs' pages carry it on every post
+    # (search and subreddit listings, 2026-12-09/11/13, 129 pages); 346 slimmer pages
+    # stored up to 2026-11-09 do not, and a field left out must not undo a removal.
+    removed_by = (str(raw["removed_by_category"] or "").strip()
+                  if "removed_by_category" in raw else None)
+    # THREE STATES, like `removed_by` (2026-12-14 review): '' = the payload carries the
+    # field and it is empty (a moderator took the flair off, so the stored one is
+    # cleared); None = no such field, so the stored flair stands.
+    flair = (str(raw["link_flair_text"] or "").strip()
+             if "link_flair_text" in raw else None)
     permalink = raw.get("permalink")
     url = f"https://www.reddit.com{permalink}" if permalink else post.url
     dest = raw.get("url_overridden_by_dest") or (post.url if post.url != url else None)
@@ -173,9 +196,11 @@ def _reddit_item(post) -> Item:
         external_id=post.external_id,
         url=url,
         title=plain(post.title),
-        body=plain(post.selftext),
+        body=body,
         created_at=post.created_at,
         author_id=post.author_fullname,
+        flair=flair,
+        removed_by=removed_by,
         engagement=post.engagement,
         link=dest,
         media_kind=media.reddit(raw),
@@ -184,7 +209,71 @@ def _reddit_item(post) -> Item:
     )
 
 
+#: X's id epoch (2010-11-04T01:42:54.657Z, in ms): a post id is a "snowflake" whose
+#: top bits are its creation time in ms since this epoch.
+_X_EPOCH_MS = 1288834974657
+
+
+def x_id_time(post_id: str | None) -> datetime | None:
+    """WHEN AN X POST WAS CREATED, read from its id (iai-17; the blog review of
+    2026-12-09 found 129 posts with no date). X's ids carry the creation time in ms in
+    their top bits, so this is the post's own timestamp, not a guess (rule 6). Used
+    ONLY when the payload carries no date. None for an id that is not a number, or one
+    from before snowflake ids (2010), whose bits say nothing."""
+    try:
+        n = int(str(post_id))
+    except (TypeError, ValueError):
+        return None
+    ms = (n >> 22) + _X_EPOCH_MS
+    if n < (1 << 22) or ms <= _X_EPOCH_MS:
+        return None
+    return datetime.fromtimestamp(ms / 1000, tz=UTC)
+
+
+def _json(value) -> dict:
+    if isinstance(value, dict):
+        return value
+    try:
+        import json
+
+        got = json.loads(value) if value else {}
+    except (TypeError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def x_link(payload) -> str | None:
+    """THE FULL URL an X post links to, from the payload's entities (iai-17). The text
+    holds only a t.co short link, which differs on every post and is a social host, so
+    two accounts linking one product page were never folded as one shared link. The
+    same field the model fetch reads (scripts/fetch_model.py `payload_links`). The
+    first URL that is not X's own (a quoted post's status link)."""
+    legacy = _json(payload).get("legacy") or {}
+    for u in (legacy.get("entities") or {}).get("urls") or []:
+        url = (u or {}).get("expanded_url")
+        if url and not re.match(r"https?://(www\.)?(x|twitter)\.com/", url):
+            return url
+    return None
+
+
+def bluesky_link(raw: dict | None) -> str | None:
+    """THE FULL URL a Bluesky post links to (iai-17): a link facet's `uri`, else the
+    external embed's. The text shows only a shortened display form."""
+    record = (raw or {}).get("record") or {}
+    for facet in record.get("facets") or []:
+        for f in facet.get("features") or []:
+            if str(f.get("$type", "")).endswith("#link") and f.get("uri"):
+                return f["uri"]
+    for embed in (record.get("embed"), (raw or {}).get("embed")):
+        uri = ((embed or {}).get("external") or {}).get("uri")
+        if uri:
+            return uri
+    return None
+
+
 def _x_item(post) -> Item:
+    created = when(post.created_at) or x_id_time(post.post_id)
+    replied = getattr(post, "replied_to_id", None)
     return Item(
         id=f"x:{post.post_id}",
         platform="x",
@@ -192,11 +281,12 @@ def _x_item(post) -> Item:
         url=post.url,
         title="",
         body=plain(post.text),
-        created_at=when(post.created_at),
+        created_at=created,
         author_id=post.author_external_id,
         lang=post.lang,
         engagement=post.engagement,
-        link=first_link(post.text),
+        link=x_link(getattr(post, "payload", None)) or first_link(post.text),
+        reply_to=f"x:{replied}" if replied else None,
         media_kind=media.x(getattr(post, "payload", None)),
         **_with_media_text(media.x_text(getattr(post, "payload", None))),
         picture_url=media.x_picture(getattr(post, "payload", None)),
@@ -219,6 +309,8 @@ def _github_item(hit) -> Item:
 
 def _hn_item(h: dict) -> Item:
     oid = str(h["objectID"])
+    # A COMMENT (a watched author's) answers its parent (iai-17); a story answers none.
+    parent = h.get("parent_id") if h.get("comment_text") else None
     return Item(
         id=f"hackernews:{oid}",
         platform="hackernews",
@@ -232,6 +324,7 @@ def _hn_item(h: dict) -> Item:
         author_id=h.get("author"),
         engagement={"points": h.get("points"), "comments": h.get("num_comments")},
         link=h.get("url"),
+        reply_to=f"hackernews:{parent}" if parent else None,
         media_kind=media.hackernews(h),
     )
 
@@ -253,6 +346,8 @@ def _devto_item(hit) -> Item:
 
 
 def _bluesky_item(hit) -> Item:
+    raw = getattr(hit, "raw", None) or {}
+    parent = (((raw.get("record") or {}).get("reply") or {}).get("parent") or {}).get("uri")
     return Item(
         id=f"bluesky:{hit.uri}",
         platform="bluesky",
@@ -264,7 +359,8 @@ def _bluesky_item(hit) -> Item:
         author_id=hit.did,
         lang=hit.lang,
         engagement={"likes": hit.likes, "comments": hit.replies},
-        link=first_link(hit.text),
+        link=bluesky_link(raw) or first_link(hit.text),
+        reply_to=f"bluesky:{parent}" if parent else None,
         media_kind=media.bluesky(getattr(hit, "raw", None) or {}),
         **_with_media_text(media.bluesky_text(getattr(hit, "raw", None) or {})),
         picture_url=media.bluesky_picture(getattr(hit, "raw", None) or {}),
@@ -350,7 +446,9 @@ def harvest(
         try:
             runner = _RUNNERS[platform](cfg, rows, contract, store, client_factory, since)
         except Exception as e:  # noqa: BLE001 - one refused platform must not stop the rest
-            reason = str(e).splitlines()[0][:180] if str(e) else type(e).__name__
+            # THE WHOLE REASON, folded to one line (2026-12-09): the terms gate
+            # puts its "why" after its first line, which alone ended in a colon.
+            reason = _skip_reason(e)
             out.notes.append(f"{platform}: skipped - {reason}")
             for d, q in wanted:
                 out.queries.append(
@@ -464,7 +562,9 @@ def _harvest_watch(cfg, out, platforms, rows, contract, store, client_factory, s
         try:
             runner = _RUNNERS[platform](cfg, rows, contract, store, client_factory, since)
         except Exception as e:  # noqa: BLE001 - one refused platform must not stop the rest
-            reason = str(e).splitlines()[0][:180] if str(e) else type(e).__name__
+            # THE WHOLE REASON, folded to one line (2026-12-09): the terms gate
+            # puts its "why" after its first line, which alone ended in a colon.
+            reason = _skip_reason(e)
             out.notes.append(f"watch {platform}: skipped - {reason}")
             out.queries += [QueryStat(f"watch:{platform}:{q}", "watch", platform, q,
                                       status="skipped", detail=reason) for q in wanted]

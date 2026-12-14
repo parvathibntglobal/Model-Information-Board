@@ -18,7 +18,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 from collect.industry_ai.pipeline import Result
-from collect.industry_ai.rules import Item
+from collect.industry_ai.rules import Item, is_low_engagement
 
 _COLUMNS = (
     "id",
@@ -39,6 +39,12 @@ _COLUMNS = (
     "media_kind",
     "media_text",
     "media_text_from",
+    # The post this one replies to (iai-17, 20261209T1200_iai_item_reply_to_flair.sql).
+    "reply_to",
+    # A Reddit post's flair (iai-17, same migration).
+    "flair",
+    # What Reddit said about a removed post (20261214T1000_iai_item_removed_by.sql).
+    "removed_by",
 )
 #: Written by the picture-text reader, never by the upsert (#679 step 3): a re-found
 #: post must not bring a cleared picture text back. Checked by `missing_columns`.
@@ -123,8 +129,13 @@ def finish_run(
 #: columns, so without this those rows kept their empty text for good; with it the
 #: next run that finds the post refills them, and that run's relabel judges the
 #: text. Never on a cleared row: a re-found post must not bring its words back.
-_STALE = ("(iai_item.created_at IS NULL AND EXCLUDED.created_at IS NOT NULL "
-          "AND iai_item.text_cleared_at IS NULL)")
+_STALE = ("(iai_item.text_cleared_at IS NULL AND ("
+          "(iai_item.created_at IS NULL AND EXCLUDED.created_at IS NOT NULL) "
+          # NO WORDS AT ALL, AND THE NEW COPY HAS SOME (2026-12-14 review): since iai-17
+          # an X post takes its date from its id, so an unreadable X payload no longer
+          # leaves the date empty, and the date alone stopped marking a stale row.
+          "OR (iai_item.title = '' AND iai_item.body = '' "
+          "AND (EXCLUDED.title <> '' OR EXCLUDED.body <> ''))))")
 #: The columns a stale row takes from the readable copy.
 _REFILLED = ("title", "body", "created_at", "lang", "link")
 
@@ -136,6 +147,16 @@ _UPSERT = (
     "'not_labelled', '') "
     "ON CONFLICT (id) DO UPDATE SET "
     "  last_seen_at = now(), engagement = EXCLUDED.engagement, "
+    # A row stored before iai-17 learns what it replies to the next time it is seen.
+    "  reply_to = coalesce(iai_item.reply_to, EXCLUDED.reply_to), "
+    # A subreddit can re-flair a post: the newest flair wins ('' clears it, when the
+    # payload says it is empty); a payload without the field changes nothing.
+    "  flair = coalesce(EXCLUDED.flair, iai_item.flair), "
+    # REMOVED IS REDDIT'S CURRENT ANSWER (#747 review): set when a later read says a
+    # post was removed, cleared when Reddit restored it. Only a Reddit read that CARRIES
+    # the field answers it: one without it (NULL here) leaves the stored answer.
+    "  removed_by = CASE WHEN EXCLUDED.platform = 'reddit' AND EXCLUDED.removed_by "
+    "IS NOT NULL THEN EXCLUDED.removed_by ELSE iai_item.removed_by END, "
     "  domain_hints = ARRAY(SELECT DISTINCT unnest(iai_item.domain_hints || "
     "EXCLUDED.domain_hints) ORDER BY 1), "
     "  query_keys = ARRAY(SELECT DISTINCT unnest(iai_item.query_keys || "
@@ -193,6 +214,9 @@ def upsert_items(conn, items: list[Item], *, run_id: str) -> int:
             "media_kind": it.media_kind,
             "media_text": it.media_text or None,
             "media_text_from": sorted(it.media_text_from) if it.media_text else None,
+            "reply_to": it.reply_to,
+            "flair": it.flair,
+            "removed_by": it.removed_by,
         })
     if not rows:
         return 0
@@ -218,8 +242,8 @@ def load_items(conn) -> list[Item]:
     for r in conn.execute(
         "SELECT id, platform, external_id, url, title, body, created_at, author_id, lang, "
         "engagement, link, discovery_ref, domain_hints, query_keys, first_seen_at, media_kind, "
-        "media_text, media_text_from, ocr_text, ocr_confidence, ocr_status "
-        "FROM iai_item WHERE text_cleared_at IS NULL"
+        "media_text, media_text_from, ocr_text, ocr_confidence, ocr_status, reply_to, flair, "
+        "removed_by FROM iai_item WHERE text_cleared_at IS NULL"
     ).fetchall():
         out.append(
             Item(
@@ -249,9 +273,71 @@ def load_items(conn) -> list[Item]:
                 ocr_text=r[18] or None,
                 ocr_confidence=tuple(r[19] or ()) if r[18] else (),
                 ocr_status=r[20],
+                # ...and flags a reply whose parent is not stored (iai-17).
+                reply_to=r[21],
+                flair=r[22],
+                # ...and drops a post Reddit removed (20261214T1000).
+                removed_by=r[23],
             )
         )
     return out
+
+
+#: What a later sighting may change on a stored row (store._UPSERT) and the labels
+#: read: a refill of a stale row, Reddit's removal and flair, the parent - and
+#: engagement, compared only as the `low_engagement` answer (below).
+_REFRESHED = ("title", "body", "created_at", "lang", "link", "media_kind", "media_text",
+              "removed_by", "flair", "reply_to")
+
+
+def refreshed_fields(conn, ids: list[str], *, low_engagement_max: int) -> dict[str, tuple]:
+    """For `changed_by_read`: those fields of the stored rows among `ids` that still
+    have their text.
+
+    ENGAGEMENT AS THE RULE READS IT (#747 re-review, round 4): likes and scores move
+    on nearly every sighting (6,273 and 9,550 older posts seen again in two harvests
+    on the shared database on 14 Dec, anooj; both undercounts, since `last_seen_at`
+    keeps only the latest sighting), so the raw counts would re-judge almost every
+    re-seen post. Only whether `rules.is_low_engagement` holds is compared: a post
+    quiet when first read (most are, being read off newest pages) is labelled again
+    once a later sighting finds it engaged. It is labelled whole, under the rules of
+    that run, so after a rules change it takes them before the announced
+    `--relabel`; the run log's `changed` count shows how many."""
+    if not ids:
+        return {}
+    return {r[0]: (*r[1:-1], is_low_engagement(r[-1], low_engagement_max))
+            for r in conn.execute(
+                f"SELECT id, {', '.join(_REFRESHED)}, engagement FROM iai_item "
+                "WHERE id = ANY(%s) AND text_cleared_at IS NULL", (ids,))}
+
+
+def changed_by_read(before: dict[str, tuple], after: dict[str, tuple]) -> set[str]:
+    """Rows stored before this run whose labelled fields THIS RUN'S READ changed
+    (#747 re-review, point 1): a stale row refilled, a Reddit post removed or
+    restored, a new flair, engagement crossing the `low_engagement` line, a parent
+    learnt. Not backlog - this run read them - so the run labels them with its new
+    posts."""
+    return {i for i, v in before.items() if i in after and after[i] != v}
+
+
+def labels_of(conn) -> dict[str, tuple[str, list[str]]]:
+    """The stored verdict and flags of every row with its text: what a harvest run
+    compares its new posts against (#747 re-review, point 2), so an older post counts
+    as it is shown, not as today's rules would judge it."""
+    return {r[0]: (r[1], list(r[2] or [])) for r in conn.execute(
+        "SELECT id, verdict, flags FROM iai_item WHERE text_cleared_at IS NULL")}
+
+
+def to_label(conn, since) -> set[str]:
+    """The ids a harvest run labels (2026-12-14, Parvathi: no filter reads the
+    backlog): rows with their text STORED FIRST at or after `since` (the run's start,
+    the database's clock), and rows a failed run left pending (saved, never labelled).
+    An older post the run found again is not among them: its labels stay as stored,
+    and only an announced `--relabel` applies new rules to it - unless this run's own
+    read changed what it is (`changed_by_read`, added by the caller)."""
+    return {r[0] for r in conn.execute(
+        "SELECT id FROM iai_item WHERE text_cleared_at IS NULL "
+        "AND (first_seen_at >= %s OR drop_stage = 'pending')", (since,))}
 
 
 def ocr_status_of(conn, ids: list[str]) -> dict[str, str | None]:
@@ -400,10 +486,17 @@ def delete_dropped(conn, retention: dict) -> dict[str, dict[str, int]] | None:
 
 
 def write_labels(conn, results: dict[str, Result], *, pipeline_version: str) -> int:
-    """The rules' current answer for every item. Returns rows written.
+    """The rules' current answer for every item. Returns the items labelled.
 
-    One batched `executemany`, like `upsert_items` (2026-11-24): every run re-labels
-    the whole collection, so a round trip per item grows with everything ever stored."""
+    One batched `executemany`, like `upsert_items` (2026-11-24): `--relabel` labels
+    the whole collection, so a round trip per item would grow with everything stored.
+    A harvest run passes only its new posts (2026-12-14).
+
+    ONLY A ROW WHOSE LABELS CHANGED IS WRITTEN (2026-12-13): the UPDATE compares the new
+    labels with the stored ones and skips an identical row, so a run that changes a few
+    hundred labels no longer rewrites every stored row (134,540 rows with text on the
+    shared database's AI Watch run of 2026-12-13). `labelled_at` therefore moves only
+    when a label did (no reader relies on it moving every run)."""
     now = datetime.now(UTC)
     params = [
         (
@@ -435,7 +528,13 @@ def write_labels(conn, results: dict[str, Result], *, pipeline_version: str) -> 
                 "flags = %s, domains = %s, groups = %s, matched_terms = %s, ai_terms = %s, "
                 "content_type = %s, matched_pattern = %s, stage_guess = %s, "
                 "canonical_of = %s, share_count = %s, canonical_url = %s, "
-                "score_signals = %s, pipeline_version = %s, labelled_at = %s WHERE id = %s",
-                params,
+                "score_signals = %s, pipeline_version = %s, labelled_at = %s WHERE id = %s "
+                "AND (verdict, drop_stage, drop_reason, flags, domains, groups, matched_terms, "
+                "ai_terms, content_type, matched_pattern, stage_guess, canonical_of, "
+                "share_count, canonical_url, score_signals, pipeline_version) "
+                "IS DISTINCT FROM (%s::text, %s::text, %s::text, %s::text[], %s::text[], "
+                "%s::text[], %s::jsonb, %s::text[], %s::text, %s::text, %s::text, %s::text, "
+                "%s::int, %s::text, %s::text[], %s::text)",
+                [(*p, *p[:16]) for p in params],
             )
     return len(params)

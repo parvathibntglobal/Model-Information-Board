@@ -388,9 +388,12 @@ class TestTheSchemaSaysWhatItIsFor:
         # 'browser_feed' - Jev's shadow answers on browser-feed posts - was ADDED
         # 2026-12-11 by anooj (20261211T1200) and is PROPOSED with #743, on
         # Parvathi's review condition that its spend show beside the board's.
+        # 'iai_kind' - Jev's shadow "kind of post" on AI Watch posts - was ADDED
+        # 2026-12-13 by Parvathi (20261211T1300, appended to whatever the list holds)
+        # and is PROPOSED with its rule-2 entry in CLAUDE.md (#747).
         assert (
             "spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', "
-            "'report_picture', 'browser_feed'))"
+            "'report_picture', 'browser_feed', 'iai_kind'))"
             in self._tables()
         )
 

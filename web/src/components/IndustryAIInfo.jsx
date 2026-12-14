@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { adminSchedules, industryAiInfo } from '../api'
+import { adminSchedules, industryAiInfo, industryAiKindRuns } from '../api'
 // One set of platform labels for every AI in industries view (#668 review).
 import { PLATFORM_LABEL } from '../industry-ai/parts'
-import { FLAG_LABEL } from '../industry-ai/posts'
+import { FLAG_LABEL, JEV_KIND_LABEL } from '../industry-ai/posts'
 import { scheduleWords, when } from '../scheduleWords'
 
 /**
@@ -45,6 +45,16 @@ const handle = (p, h) => (p === 'x' ? `@${h}` : h)
 /** A list folded under its heading, closed until clicked (Parvathi, 2026-11-24).
  *  `heading` keeps the look it had as a plain heading; `open` is true when the
  *  keyword search hits something inside, so a match is never hidden. */
+/** A link to a section of this page; scrolls rather than changing the route. */
+function JumpTo({ id, children }) {
+  return (
+    <a href={`#${id}`} className="iai-jump" onClick={(e) => {
+      e.preventDefault()
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }}>{children}</a>
+  )
+}
+
 function Collapse({ heading, open, className = 'iai-sub', children }) {
   return (
     <details className="iai-collapse" open={open || undefined}>
@@ -167,7 +177,7 @@ function WhenItRuns({ watchOn, isWatch }) {
   const last = (gh.runs || [])[0]
   const sw = f?.switch?.state
   return (
-    <section className="card iai-card">
+    <section className="card iai-card" id="iai-when">
       <h2>When it runs</h2>
       {state.err && <p className="dim">The schedule could not be read: {state.err}</p>}
       {!state.data && !state.err && <p className="dim">Reading the schedule…</p>}
@@ -211,6 +221,172 @@ function WhenItRuns({ watchOn, isWatch }) {
   )
 }
 
+const KIND_LABEL = JEV_KIND_LABEL
+const KIND_STATE_LABEL = {
+  answered: 'answered', refusal: 'refused', invalid: 'off-list or wrong model', failed: 'failed',
+  over_cap: 'over the per-run cap', over_budget: 'over the daily budget',
+  stopped: 'not asked (run stopped)',
+}
+const RUN_STATUS_LABEL = { ran: 'ran', off: 'off', no_table: 'table missing', error: 'failed' }
+const dollars = (v) => (v == null ? '–' : `$${Number(v).toFixed(6)}`)
+const tokensOf = (v) => (v == null ? 'not reported' : Number(v).toLocaleString())
+
+/** STAGE 7 (iai-17, SHADOW): what kind of post, asked of a decision model. Its
+ *  settings and THE PROMPT come from the Info payload (`kind_read`, built by the same
+ *  function that makes each call); the run log and totals from /industry-ai/kind-runs.
+ *  No number is written here (rule 11). */
+function KindRead({ k, isWatch }) {
+  const [state, setState] = useState({ data: null, err: null })
+  useEffect(() => {
+    let alive = true
+    industryAiKindRuns()
+      .then((d) => alive && setState({ data: d, err: null }))
+      .catch((e) => alive && setState({ data: null, err: e.message }))
+    return () => { alive = false }
+  }, [])
+  const d = state.data
+  const q = k.request?.questions?.kind || {}
+  if (k.error) {
+    // A bad `kind_read` block in the contract: said here, and nothing else of stage 7.
+    return (
+      <section className="card iai-card" id="iai-kind">
+        <h2>Kind of post (Jev)</h2>
+        <p className="dim">The contract&apos;s kind_read block could not be read: {k.error}</p>
+      </section>
+    )
+  }
+  return (
+    <section className="card iai-card" id="iai-kind">
+      <div className="iai-agent-head">
+        <h2>Kind of post: Jev, a decision model</h2>
+        <span className={`iai-tag${k.enabled ? ' iai-tag-on' : ''}`}>{k.enabled ? 'on, in shadow' : 'off'}</span>
+      </div>
+      <p className="iai-def">
+        The last step. Each post the code keeps{isWatch ? '' : ' on AI Watch (the observer agent’s posts only)'} is
+        sent to <span className="mono">{k.model}</span> with one question: what kind of post is it? It picks one answer
+        from a fixed list and writes no text. <b>Nothing depends on the answer yet:</b> no label, flag or list leaves a
+        post out on it; AI Watch&apos;s &quot;Jev says&quot; filter only lists by it. It is stored and measured
+        against hand labels first.
+      </p>
+
+      <h3 className="iai-sub">Jev&apos;s prompt</h3>
+      <p className="dim iai-def">The same question goes with every post; only the post changes.</p>
+      <div className="iai-prompt-block">
+        <div className="iai-prompt-label">Instruction</div>
+        <blockquote className="iai-prompt-text">{q.instructions}</blockquote>
+        <div className="iai-prompt-label">Answers it may choose (one)</div>
+        <table className="iai-table iai-prompt-kinds">
+          <tbody>
+            {Object.entries(q.criteria || {}).map(([key, meaning]) => (
+              <tr key={key}><th className="mono">{key}</th><td>{meaning}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="iai-prompt-label">The post</div>
+        <p className="dim iai-def">{k.request?.state}, cut to <span className="tnum">{k.max_chars}</span> characters.
+          Never the text read from a picture.</p>
+      </div>
+      <Collapse heading={<>The same prompt as the JSON request sent to <span className="mono">{k.endpoint}</span></>}>
+        <pre className="iai-prompt">{JSON.stringify(k.request, null, 2)}</pre>
+        <p className="dim iai-note">No prompt cache: the provider offers none for this model, so the question and its
+          answers are paid for on every call.</p>
+      </Collapse>
+
+      <h3 className="iai-sub">Settings</h3>
+      <dl className="iai-settings">
+        <div><dt>Switch</dt><dd>{onOff(k.enabled)}</dd></div>
+        <div><dt>Changes labels</dt><dd>{k.affects_labels ? 'yes' : 'no (shadow)'}</dd></div>
+        <div><dt>Daily budget</dt><dd className="tnum">${k.daily_budget_usd}</dd></div>
+        <div><dt>Posts asked per run, at most</dt><dd className="tnum">{k.max_per_run}</dd></div>
+        <div><dt>Run stops asking after</dt><dd><span className="tnum">{k.stop_after_failures}</span> failed calls
+          in a row, or <span className="tnum">{k.max_minutes}</span> minutes</dd></div>
+        <div><dt>Unanswered posts asked again for</dt><dd><span className="tnum">{k.retry_days}</span> days</dd></div>
+        {k.hide && (
+          <div><dt>Hide rule (not in force)</dt><dd>{k.hide.kinds.map((x) => KIND_LABEL[x] || x).join(', ')}, when
+            Jev is at least <span className="tnum">{Math.round(k.hide.min_confidence * 100)}%</span> sure</dd></div>)}
+      </dl>
+      {k.hide && (
+        <p className="dim iai-note">
+          The hide rule is written down for the shadow week and hides nothing yet. AI Watch&apos;s &quot;Jev says&quot;
+          filter lists the posts it would hide, so the team can read them before it is switched on.
+        </p>)}
+      <p className="dim iai-note">
+        Each run asks only about the AI Watch posts it collected itself, never older ones already stored, plus
+        posts an earlier run got no answer for because a call failed, the run stopped or a limit was reached
+        (while they are under the days above old). An answer counts only if the model asked for answered and the
+        answer is on the list; anything else is stored with its reason. A post answered, refused or answered off
+        the list is never asked again. Each
+        call&apos;s cost is recorded as the provider reports it, and no call is made once the day&apos;s budget is
+        spent or a call goes unpriced.
+      </p>
+
+      <h3 className="iai-sub">Run log</h3>
+      {state.err && <p className="dim">The run log could not be read: {state.err}</p>}
+      {!d && !state.err && <p className="dim">Reading the run log…</p>}
+      {d?.reason && <p className="dim">{d.reason}</p>}
+      {d && d.runs.length > 0 && (
+        <div className="iai-table-wrap">
+          <table className="iai-table">
+            <thead><tr>
+              <th>Run</th><th>Status</th><th className="tnum">To ask</th><th className="tnum">Calls</th>
+              <th>Outcome</th><th className="tnum">Input tokens</th><th className="tnum">Cost</th><th>Stopped</th>
+            </tr></thead>
+            <tbody>
+              {d.runs.map((r) => (
+                <tr key={r.run_id} className={r.status === 'ran' ? undefined : 'dim'}>
+                  <th>{when(r.started_at)}<span className="dim iai-dd-note"> {r.run_status}</span>
+                    {r.for_run && <span className="dim iai-dd-note"> · asked again for an earlier run&apos;s posts</span>}</th>
+                  <td>{RUN_STATUS_LABEL[r.status] || r.status}</td>
+                  <td className="tnum">{r.candidates ?? '–'}
+                    {r.retried > 0 && <span className="dim iai-dd-note"> ({r.retried} asked again)</span>}</td>
+                  <td className="tnum">{r.calls ?? '–'}</td>
+                  <td>{Object.entries(r.states || {}).map(([st, n]) => `${KIND_STATE_LABEL[st] || st} ${n}`).join(', ') || '–'}</td>
+                  <td className="tnum">{r.status === 'ran' ? tokensOf(r.input_tokens) : '–'}</td>
+                  <td className="tnum">{r.status === 'ran' ? dollars(r.usd) : '–'}
+                    {r.unpriced_calls > 0 && <span className="dim iai-dd-note"> ({r.unpriced_calls} unpriced)</span>}</td>
+                  <td>{r.stopped || r.error || '–'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {d && d.answered > 0 && (
+        <>
+          <h3 className="iai-sub">Answers so far</h3>
+          <p className="iai-def">
+            <b className="tnum">{d.answered}</b> post(s) answered
+            {Object.entries(d.by_state).filter(([st]) => st !== 'answered').length > 0 && (
+              <span className="dim"> · also {Object.entries(d.by_state).filter(([st]) => st !== 'answered')
+                .map(([st, n]) => `${KIND_STATE_LABEL[st] || st} ${n}`).join(', ')}</span>)}
+            {d.same_as_code != null && (
+              <>. Jev chose the same kind as the code&apos;s own type on <b className="tnum">{d.same_as_code}</b> of{' '}
+                <span className="tnum">{d.answered}</span>.</>)}
+            {d.would_hide != null && (
+              <> The hide rule would hide <b className="tnum">{d.would_hide}</b> of the{' '}
+                <span className="tnum">{d.kept_answered}</span> kept AI Watch posts answered.</>)}
+          </p>
+          <ul className="iai-chips">
+            {Object.entries(d.by_kind).map(([kk, n]) => (
+              <li key={kk} className="iai-chip">{KIND_LABEL[kk] || kk} <b className="tnum">{n}</b></li>
+            ))}
+          </ul>
+        </>
+      )}
+      {d?.spend && (
+        <p className="iai-def">
+          <span className="dim">Spent so far, all calls:</span> <b className="tnum">{dollars(d.spend.usd)}</b> over{' '}
+          <span className="tnum">{d.spend.calls}</span> call(s), <span className="tnum">{tokensOf(d.spend.input_tokens)}</span>{' '}
+          input tokens{d.spend.unpriced_calls > 0 && <span className="dim"> ({d.spend.unpriced_calls} unpriced, so a floor)</span>}.
+        </p>
+      )}
+      <p className="dim iai-note">The runs listed are the scheduled ones, from this server&apos;s database. A run
+        on someone&apos;s own machine is in that machine&apos;s run log file. &quot;Spent so far&quot; counts every
+        call recorded in the shared table, test calls included.</p>
+    </section>
+  )
+}
+
 /** The words for each reason a post is dropped, as the counts view names them
  *  (IndustryAI.jsx REASON_LABEL), with what each one means. Settings come from
  *  the payload, so no number is written here (rule 11). */
@@ -222,8 +398,8 @@ function FilterWords({ info, isWatch }) {
       one of its context words within <span className="tnum">{run.context_window_words ?? '–'}</span> words.</>],
     !isWatch && ['Older than the run window', <>Posted more than <span className="tnum">{run.window_days ?? '–'}</span> days
       before the run.</>],
-    isWatch && ['Watched post older than the watch window', <>A watch-list post first seen more than{' '}
-      <span className="tnum">{watch.lookback_days ?? '–'}</span> days after it was posted.</>],
+    isWatch && ['Watched post older than the watch window', <>A post only watch lists found, posted more than{' '}
+      <span className="tnum">{watch.max_age_days ?? '–'}</span> days before it was first seen.</>],
     ['Same article shared elsewhere', 'The same article linked from several posts: kept once, the copies counted as shares.'],
     ['Same author, same post again', 'One person posting the same thing twice.'],
     ['Same text from another account', 'Another account on the same platform posting exactly the same words (links and @handles aside): kept once, the copies counted as shares. A text that only starts the same is kept.'],
@@ -231,6 +407,7 @@ function FilterWords({ info, isWatch }) {
       <span className="tnum">{watch.cross_post_hours ?? '–'}</span> hours, by anyone (and with the same link, when both
       carry one): kept once, the copy counted as a share.</>],
     ['Near-duplicate text', 'Almost the same words as a post already kept.'],
+    ['Removed or deleted on Reddit', 'A Reddit post its moderators removed or its author deleted: only the title is left, and the community has already judged it.'],
     ['Too short', <>Fewer than <span className="tnum">{run.min_text_chars ?? '–'}</span> characters of text.</>],
     ['Bot account', 'Posted by an account on the bot list.'],
     ['Not English', 'Written in another language.'],
@@ -241,7 +418,7 @@ function FilterWords({ info, isWatch }) {
   ]
   const rows = all.filter(Boolean)
   return (
-    <section className="card iai-card">
+    <section className="card iai-card" id="iai-filters">
       <h2>What the filters and labels mean</h2>
       <p className="dim iai-def">
         The reasons a post is dropped, as the counts view names them, and how a kept post is labelled. The exact
@@ -258,8 +435,9 @@ function FilterWords({ info, isWatch }) {
             <>
               <div><dt>General AI</dt><dd>A watched post that names an AI term but no industry: general AI news and
                 opinion. Most of what the observer keeps.</dd></div>
-              <div><dt>Mentions an industry</dt><dd>A watched post that names an industry&apos;s keywords is filed under
-                every industry it names, and shown under Mentions.</dd></div>
+              <div><dt>Mentions an industry</dt><dd>A watched post that names an industry well enough is filed under
+                that industry and shown under Mentions: at least two of the industry&apos;s keywords, one of them near
+                an AI term. Naming it more loosely, the post stays General AI.</dd></div>
             </>
           ) : (
             <div><dt>Industry</dt><dd>Every industry whose keywords the post names. A post found by one
@@ -300,6 +478,9 @@ function FilterWords({ info, isWatch }) {
           <div><dt>{FLAG_LABEL.heavy_poster}</dt><dd>Every kept post of an account with at least{' '}
             <span className="tnum">{run.heavy_poster_min_posts ?? '–'}</span> kept posts. Prolific is not the same as
             promotional, so this is counted, not dropped. Watched accounts are never flagged.</dd></div>
+          <div><dt>{FLAG_LABEL.heavy_poster_community}</dt><dd>The same count for posters in a watched subreddit
+            or list, where anyone can post. Kept apart from {FLAG_LABEL.heavy_poster.toLowerCase()} so pages that hide
+            heavy posters do not hide community regulars before a hand check shows they are mostly promotion.</dd></div>
           <div><dt>{FLAG_LABEL.for_sale}</dt><dd>A domain, brand or dataset offered for sale.</dd></div>
           <div><dt>{FLAG_LABEL.weak_ai_long_post}</dt><dd>A post of at least{' '}
             <span className="tnum">{run.long_post_words ?? '–'}</span> words whose only AI word is{' '}
@@ -324,6 +505,61 @@ function FilterWords({ info, isWatch }) {
             than its use: usage or rate limits, quota resets, billing and refunds, a ban, an error message, an
             outage. Not flagged when the post also says what someone did with the tool (a workflow, a saving, a
             how-to). Still a post about AI tools, so it is counted, not dropped.</dd></div>
+          <div><dt>{FLAG_LABEL.generated_looking}</dt><dd>The post uses stock phrases and shapes common in
+            machine-written promotional posts, such as &ldquo;delve into&rdquo;, &ldquo;unlock the power of&rdquo;, a
+            run of emoji bullets or a &ldquo;thread 👇&rdquo; opener. These are candidates nobody has checked against
+            labelled posts yet, so the post is counted and flagged, not dropped. No language model takes part.</dd></div>
+          <div><dt>{FLAG_LABEL.ai_only_in_hashtags}</dt><dd>The post&apos;s own words name AI only inside its
+            hashtags, such as &ldquo;#AI&rdquo; tagged onto a post about something else. Counted and flagged, not
+            dropped, until a hand check shows how many of these readers want.</dd></div>
+          <div><dt>{FLAG_LABEL.link_only}</dt><dd>A post on{' '}
+            {(run.link_only?.platforms || []).map((p) => PLATFORM_LABEL[p] || p).join(', ') || '–'} that links to an
+            article (a picture or video the post carries does not count) and has at most <span className="tnum">{run.link_only?.max_words ?? '–'}</span> words of its own once links,
+            @handles and #hashtags are out: a share with the author saying nothing. Reddit and Hacker News are left
+            out, because a title plus a link is how a headline is shared there. Counted and flagged, not
+            dropped.</dd></div>
+          <div><dt>{FLAG_LABEL.busy_account_day}</dt><dd>A watched account&apos;s posts past the{' '}
+            <span className="tnum">{run.busy_account_day_max ?? '–'}</span> it may have unflagged on one day (UTC).
+            Watched accounts are never flagged as heavy posters, because they were chosen, which left one loud account
+            free to fill AI Watch. Its posts over the show bar, then its earliest, stay unflagged. A busy day can be a
+            real news day, so the posts are counted and flagged, not dropped.</dd></div>
+          <div><dt>Promotion, by kind</dt><dd>{FLAG_LABEL.promo_maker_launch}, {FLAG_LABEL.promo_referral.toLowerCase()},{' '}
+            {FLAG_LABEL.promo_course.toLowerCase()}, {FLAG_LABEL.promo_reseller.toLowerCase()},{' '}
+            {FLAG_LABEL.promo_sponsored.toLowerCase()} and {FLAG_LABEL.promo_giveaway.toLowerCase()}: what kind of
+            promotion a post is, read from its words. Ads, sponsored tags, affiliate links and promo codes are
+            filtered out before this; these label what gets past. A maker explaining their new tool is often worth
+            reading, so nothing here hides a post.</dd></div>
+          <div><dt>{FLAG_LABEL.hiring_unconfirmed}</dt><dd>Job-advert wording the hiring filter does not drop
+            (&ldquo;join our team&rdquo;, &ldquo;looking for a developer&rdquo;, #hiring, &ldquo;send your
+            CV&rdquo;). The hiring filter drops &ldquo;we&apos;re hiring&rdquo;, &ldquo;apply now&rdquo; and
+            job-board links; these phrases are not sure enough to drop, so they are flagged until a hand check
+            says which belong in that filter.</dd></div>
+          <div><dt>{FLAG_LABEL.list_post}, {FLAG_LABEL.prompt_share.toLowerCase()}</dt><dd>A post that opens as a list
+            (&ldquo;13 repositories that&hellip;&rdquo;, a top 10, a roadmap), or one that is mostly a pasted image or
+            video prompt.</dd></div>
+          <div><dt>{FLAG_LABEL.question_post}</dt><dd>The post asks rather than reports: its title or first line
+            ends with a question mark, or it opens with &ldquo;how do I&rdquo;, &ldquo;is there a&rdquo;, &ldquo;does
+            anyone&rdquo;, &ldquo;any tips&rdquo;. Not on a post that also says what its author built, tested or
+            measured.</dd></div>
+          <div><dt>{FLAG_LABEL.solicitation}</dt><dd>The post recruits rather than shares: &ldquo;write for
+            us&rdquo;, looking for a partner, co-founder, broker, intermediary, investor or a team to build with.</dd></div>
+          <div><dt>{FLAG_LABEL.made_with_only}</dt><dd>The only AI the post names is the tool that made it
+            (&ldquo;Made with ChatGPT&rdquo; under a picture): a picture or a story, not a post about AI.</dd></div>
+          <div><dt>{FLAG_LABEL.voice_first_hand}, {FLAG_LABEL.voice_second_hand.toLowerCase()}</dt><dd>First-hand: the author did
+            it or speaks from their own work (&ldquo;I&apos;ve been in graphic design for 36 years&rdquo;). Second-hand:
+            someone else did it (&ldquo;my daughter used&hellip;&rdquo;, &ldquo;someone built&hellip;&rdquo;), or a
+            post promoting someone else&apos;s tool. A post can be both. These describe a post; they are not counted
+            as signs of noise, and are not the &ldquo;first-hand&rdquo; stage a use case can carry.</dd></div>
+          <div><dt>{FLAG_LABEL.reply_parent_missing}, {FLAG_LABEL.undated.toLowerCase()}</dt><dd>A reply whose
+            parent post is not stored here, so it may make no sense alone; and a post whose platform gave no date,
+            which is kept and never treated as old or new.</dd></div>
+          <div><dt>{FLAG_LABEL.cluster_lead}</dt><dd>When one account has several kept posts whose links lead to the
+            same product, the earliest is marked as the first and the others point to it. Nothing is merged: the
+            same maker can say different things in each post.</dd></div>
+          <div><dt>Flaired as&hellip;</dt><dd>What a subreddit&apos;s own flair says a post is: a question, humour,
+            promotion, a showcase or news. Read from the label the community put on the post; a flair we have not
+            listed gives no label. Question, humour and promotion count as signs of noise for a source; showcase and
+            news only describe the post.</dd></div>
         </dl>
       </Collapse>
     </section>
@@ -353,7 +589,7 @@ function Retention({ info }) {
   const which = [dropped, kept.length > 0 && `every kept post in ${kept.join(', ')}`]
     .filter(Boolean).join(' and ')
   return (
-    <section className="card iai-card">
+    <section className="card iai-card" id="iai-retention">
       <h2>How long a post&apos;s text is kept</h2>
       <p className="iai-def">
         <span className="tnum">{r.clear_text_after_days}</span> days after a post is first stored, its title and text
@@ -410,10 +646,35 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
 
   return (
     <div className="stack stack-4">
-      <section className="card iai-card">
+      <nav className="iai-toc" aria-label="On this page">
+        <span className="dim">On this page:</span>
+        {[
+          ['iai-how', 'How it works'], ['iai-when', 'When it runs'],
+          ['iai-sources', isWatch ? 'Watch lists' : 'Industries and keywords'], ['iai-terms', 'AI terms'],
+          ['iai-filters', 'Filters and labels'], ...(info.kind_read ? [['iai-kind', 'Kind of post (Jev)']] : []),
+          ['iai-retention', 'Text kept'], ['iai-patterns', 'Patterns'],
+        ].map(([id, label]) => <JumpTo key={id} id={id}>{label}</JumpTo>)}
+      </nav>
+
+      <section className="card iai-card" id="iai-how">
         <h2>How it works</h2>
+        <ul className="iai-glance">
+          {isWatch
+            ? <li><span className="dim">Observer agent</span><b>{onOff(watch.enabled)}</b></li>
+            : <li><span className="dim">Harvests</span><b>{run.enabled === true ? 'allowed' : run.enabled === false ? 'refused' : 'not set'}</b></li>}
+          <li><span className="dim">Runs</span><b>daily</b></li>
+          {isWatch
+            ? <li><span className="dim">Collects posts up to</span><b className="tnum">{watch.max_age_days ?? '–'} days old</b></li>
+            : <li><span className="dim">Collects posts from the last</span><b className="tnum">{run.window_days ?? '–'} days</b></li>}
+          {info.kind_read && (
+            <li><span className="dim">Kind of post (Jev)</span>
+              <b>{info.kind_read.enabled ? 'on, in shadow' : 'off'}</b></li>)}
+          <li><span className="dim">Rules version</span><b className="mono">{info.rules_version || '–'}</b></li>
+        </ul>
         <p className="iai-def">
-          It is <b>code only</b>: no language model reads, labels or scores a post.{' '}
+          <b>Code decides</b> what is kept, dropped, labelled and shown.
+          {info.kind_read && <> At the end, a decision model gives each kept AI Watch post a kind, in shadow: nothing
+            depends on its answer yet (&quot;Kind of post&quot; below).</>}{' '}
           {isWatch
             ? 'It has its own daily run, after the keyword run (see "When it runs"), and its posts go through the same steps.'
             : 'It has its own daily run, one group of industries a day (see "When it runs"); the observer agent runs separately, after it.'}
@@ -432,9 +693,10 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
               </p>
               <p className="dim iai-note">
                 A watched post that names an industry&apos;s keywords is listed under Mentions; one that names
-                none is General AI. It reads
-                back <span className="tnum">{watch.lookback_days ?? '–'}</span> days from when it first sees a post,
-                with its own request caps.
+                none is General AI. Each run reads
+                back <span className="tnum">{watch.lookback_days ?? '–'}</span> days, with its own request caps, and a
+                watched post is kept if it was under <span className="tnum">{watch.max_age_days ?? '–'}</span> days
+                old when first seen.
               </p>
             </div>
           ) : (
@@ -469,6 +731,10 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
             dropped, and counted by reason on the counts view.</li>
           <li><b>Label</b>: the industry or industries its keywords confirm, and a content type (
             {info.types.map((t) => TYPE_LABEL[t] || t).join(', ')}).</li>
+          {info.kind_read && (
+            <li><b>Kind of post</b> (in shadow, {onOff(info.kind_read.enabled)}{!isWatch && ', AI Watch posts only'}):
+              Jev, a decision model, says what kind each kept post is; nothing depends on its answer yet.{' '}
+              <JumpTo id="iai-kind">See its prompt</JumpTo>.</li>)}
           <li><b>Store</b>: the counts tabs show counts only (the Blogs tab also links each story&apos;s posts;
             see &quot;Writing blogs&quot; above). An industry&apos;s own page lists its posts, each
             with its text up to its first <span className="tnum">{info.excerpt_chars ?? '–'}</span> characters (most
@@ -477,10 +743,13 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
         <dl className="iai-settings">
           <div><dt>Shortest post kept</dt><dd className="tnum">{run.min_text_chars ?? '–'} characters</dd></div>
           <div><dt>Context distance</dt><dd className="tnum">{run.context_window_words ?? '–'} words</dd></div>
-          <div><dt>Rules version</dt><dd><span className="mono">{info.rules_version || '–'}</span>
-            {info.versions?.[info.rules_version] && (
-              <span className="dim iai-dd-note"> {info.versions[info.rules_version]}</span>)}</dd></div>
+          <div><dt>Rules version</dt><dd className="mono">{info.rules_version || '–'}</dd></div>
         </dl>
+        {info.versions?.[info.rules_version] && (
+          <Collapse heading={<>What changed in <span className="mono">{info.rules_version}</span></>}>
+            <p className="iai-def iai-changelog">{info.versions[info.rules_version]}</p>
+          </Collapse>
+        )}
         {run.pages_per_query?.x_clubbed != null && run.x_clubbed_min_keywords != null && (
           <p className="dim iai-note">An X search that groups at least{' '}
             <span className="tnum">{run.x_clubbed_min_keywords}</span> keywords reads{' '}
@@ -503,7 +772,7 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
       <WhenItRuns watchOn={watch.enabled} isWatch={isWatch} />
 
       {!isWatch && (
-        <section className="stack stack-2">
+        <section className="stack stack-2" id="iai-sources">
           <div className="iai-domains-head">
             <h2 className="iai-h2">Industries and keywords</h2>
             <div className="iai-domains-tools">
@@ -523,7 +792,7 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
         </section>
       )}
 
-      <section className="card iai-card">
+      <section className="card iai-card" id="iai-terms">
         <h2>AI terms</h2>
         <p className="dim iai-def">
           A post must name at least one of these, whichever agent found it and in every industry. The word &quot;AI&quot; also counts on its
@@ -551,7 +820,7 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
       </section>
 
       {isWatch && (
-        <section className="card iai-card">
+        <section className="card iai-card" id="iai-sources">
           <h2>Watch lists (observer agent)</h2>
           <p className="dim iai-def">
             What the observer agent reads on each run: the newest posts of these communities, accounts and lists.
@@ -559,6 +828,7 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
           <dl className="iai-settings">
             <div><dt>Switch</dt><dd>{onOff(watch.enabled)}</dd></div>
             <div><dt>Looks back</dt><dd className="tnum">{watch.lookback_days ?? '–'} days</dd></div>
+            <div><dt>Keeps posts up to</dt><dd className="tnum">{watch.max_age_days ?? '–'} days old when first seen</dd></div>
           </dl>
           {watch.x_club_max != null && (
             <p className="dim iai-note">X accounts are read up to <span className="tnum">{watch.x_club_max}</span> per
@@ -604,11 +874,13 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
         </section>
       )}
 
-      <Retention info={info} />
-
       <FilterWords info={info} isWatch={isWatch} />
 
-      <details className="card iai-card iai-patterns">
+      {info.kind_read && <KindRead k={info.kind_read} isWatch={isWatch} />}
+
+      <Retention info={info} />
+
+      <details className="card iai-card iai-patterns" id="iai-patterns">
         <summary><h2>Filter and labelling patterns</h2></summary>
         <p className="dim iai-def">The patterns the code matches, exactly as the contract writes them.</p>
         {Object.entries(info.patterns).map(([k, list]) => (

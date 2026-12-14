@@ -845,6 +845,8 @@ def test_the_workflow_runs_the_group_then_the_observer_apart():
     keyword = next(s for s in steps if (s.get("name") or "").startswith("Keyword run"))
     observer = next(s for s in steps if (s.get("name") or "").startswith("Observer run"))
     assert 'args="--no-watch"' in keyword["run"] and "--group $GROUP" in keyword["run"]
+    # 2026-12-13: the keyword run is OFF unless the repository variable turns it on.
+    assert "vars.INDUSTRY_AI_KEYWORD_ENABLED == '1'" in keyword["if"]
     assert 'args="--watch-only"' in observer["run"]
     assert steps.index(keyword) < steps.index(observer)
     # A scheduled run takes today's group; the observer runs even if the keyword run failed.

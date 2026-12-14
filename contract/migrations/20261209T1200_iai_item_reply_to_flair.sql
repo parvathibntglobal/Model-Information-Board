@@ -1,0 +1,35 @@
+-- TWO COLUMNS FOR iai-17: the post a stored post replies to, and a Reddit post's flair.
+--
+-- THE POST A STORED POST REPLIES TO (iai-17, Parvathi 2026-12-09; the blog review of
+-- that day: several rejected posts were replies that made no sense alone,
+-- "@someone sound & graphic design mainly...").
+--
+--   reply_to  the parent's item id, '<platform>:<external_id>', from the provider's
+--             own field: X `replied_to_id`, a Bluesky record's `reply.parent.uri`, a
+--             Hacker News comment's `parent_id`. NULL = not a reply, or not recorded
+--             (a row stored before iai-17, which learns it the next time it is seen);
+--             never read as "not a reply" (rule 6).
+--
+-- READ BY collect/industry_ai/pipeline.py `evaluate`: a kept reply whose parent is
+-- not among the stored posts is flagged `reply_parent_missing` (a flag, never a drop,
+-- rule 8). Reddit posts are submissions, never replies, so Reddit rows stay NULL.
+--
+-- A REDDIT POST'S FLAIR (iai-17, Parvathi 2026-12-09; the AI Watch community review):
+--
+--   flair  `link_flair_text` as the subreddit set it, from the listing Reddit already
+--          returns. NULL = no flair, or not recorded (stored before iai-17, or not a
+--          Reddit post). A re-flaired post takes the newest flair when it is seen again.
+--
+-- READ BY collect/industry_ai/pipeline.py `evaluate`: contract `flair_labels` maps a
+-- flair to a flag (flair_question, flair_humor, flair_promotion, flair_showcase,
+-- flair_news); flags, never drops (rule 8). An unlisted flair gives no label.
+--
+-- WHO RUNS THIS MIGRATION: the person who merges the PR that adds it, on the shared
+-- database, straight after merge, with `db check` before and after, and announces it
+-- on that PR the same day. Until it has run, the Industry AI run refuses before any
+-- request (store.missing_columns checks both columns).
+--
+-- No transaction control here: the runner owns the transaction.
+
+ALTER TABLE iai_item ADD COLUMN IF NOT EXISTS reply_to text;
+ALTER TABLE iai_item ADD COLUMN IF NOT EXISTS flair text;

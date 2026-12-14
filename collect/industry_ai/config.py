@@ -17,6 +17,7 @@ terms.
 
 from __future__ import annotations
 
+import html
 import re
 from dataclasses import dataclass, field
 from datetime import date
@@ -53,6 +54,8 @@ TOP_KEYS = {
     "promo_patterns",
     # FLAGGED, NEVER DROPPED (iai-7, 2026-11-26 kept-post review): `FLAG_NAMES`.
     "flag_patterns",
+    # iai-17 (2026-12-09): a Reddit post's own flair, as a label (`FLAIR_FLAGS`).
+    "flair_labels",
     "type_order",
     "type_patterns",
     "stage_patterns",
@@ -61,6 +64,10 @@ TOP_KEYS = {
     "retention",
     # Text in a "not readable" post's first picture (#679 step 3), shadow mode.
     "ocr",
+    # STAGE 7, SHADOW (iai-17): a decision model's "what kind of post". Read and
+    # checked by judge/industry_ai/kind_read.py, never by these rules: no label here
+    # depends on it.
+    "kind_read",
     # THE SHOW BAR (iai-15, 2026-12-04): each signal's points and the bar
     # (collect/industry_ai/score.py). Below the bar, flag `below_score_bar`.
     "score",
@@ -84,8 +91,9 @@ OCR_KEYS = {"enabled", "affects_labels", "max_per_run", "max_bytes", "min_confid
 #: platform (dev.to tags, GitHub repos, feeds) is refused as an unknown key
 #: until its runner exists - a refused list cannot be mistaken for a watched one.
 WATCH_PLATFORMS = ("reddit", "x", "bluesky", "hackernews", "instagram")
-WATCH_KEYS = {"enabled", "lookback_days", "max_requests", "x_pages", "x_club_max", "x_suffix",
-              "people", "cross_post_hours", "stop_after_failures", *WATCH_PLATFORMS}
+WATCH_KEYS = {"enabled", "lookback_days", "max_age_days", "max_requests", "x_pages",
+              "x_club_max", "x_suffix", "people", "cross_post_hours", "stop_after_failures",
+              *WATCH_PLATFORMS}
 #: The platforms whose watched ACCOUNTS a person can be mapped across (Reddit watches
 #: communities, not people).
 PEOPLE_PLATFORMS = ("x", "bluesky", "hackernews")
@@ -130,6 +138,14 @@ RUN_KEYS = {
     # the order the Reddit keyword search asks for.
     "generic_ai_terms",
     "reddit_search_sort",
+    # iai-17 (2026-12-09): one author's posts linking one product, as a cluster.
+    "author_cluster",
+    # iai-17 (2026-12-09): a watched account's busy day, and a post that is a link only.
+    "busy_account_day_max",
+    "link_only",
+    # iai-18 (2026-12-11): watch-only filing by terms, and the "made with" credit.
+    "term_filing_min_terms",
+    "made_with_credit",
 }
 #: Reddit's own search orders (collect/adapters/reddit.py SEARCH_SORTS).
 REDDIT_SEARCH_SORTS = ("RELEVANCE", "NEW", "TOP")
@@ -140,13 +156,48 @@ MATCH_STRIP = ("links", "handles", "hashtags")
 #: (web/src/industry-ai/posts.jsx FLAG_LABEL) and in the Info view first; a name the
 #: pages cannot say would reach a reader as a raw key (rule 9).
 #:   by pattern (`flag_patterns`):  github_tracking, market_chatter, for_sale,
-#:                                  support_chatter (iai-8)
+#:                                  support_chatter (iai-8), generated_looking (iai-17)
 #:   by a `run:` setting:           ai_far_from_industry, reply_fragment, heavy_poster,
 #:                                  weak_ai_long_post, generic_ai_only (iai-14)
 #:   by `score:`:                   below_score_bar (iai-15)
-PATTERN_FLAGS = ("github_tracking", "market_chatter", "for_sale", "support_chatter")
+#:   by the post's own hashtags:    ai_only_in_hashtags (iai-17)
+#:   by `run.link_only` and `run.busy_account_day_max`: link_only, busy_account_day (iai-17)
+#:   for the blog writer (iai-17):  promo_maker_launch, promo_referral, promo_course,
+#:                                  promo_reseller, promo_sponsored, promo_giveaway,
+#:                                  hiring_unconfirmed, list_post, prompt_share, voice_first_hand,
+#:                                  voice_second_hand (patterns); undated, reply_parent_missing,
+#:                                  cluster_lead (computed; a cluster's other posts carry
+#:                                  `cluster_of:<lead id>`, a prefixed flag)
+PATTERN_FLAGS = ("github_tracking", "market_chatter", "for_sale", "support_chatter",
+                 "generated_looking", "promo_maker_launch", "promo_referral", "promo_course",
+                 "promo_reseller", "promo_sponsored", "promo_giveaway", "hiring_unconfirmed",
+                 "list_post", "prompt_share", "voice_first_hand",
+                 "voice_second_hand",
+                 # iai-18 (2026-12-11, the AI Watch run review).
+                 "question_post", "solicitation")
 FLAG_NAMES = (*PATTERN_FLAGS, "ai_far_from_industry", "reply_fragment", "heavy_poster",
-              "weak_ai_long_post", "generic_ai_only", "below_score_bar")
+              "weak_ai_long_post", "generic_ai_only", "below_score_bar", "ai_only_in_hashtags",
+              "undated", "reply_parent_missing", "cluster_lead", "heavy_poster_community",
+              "link_only", "busy_account_day", "made_with_only",
+              "flair_question",
+              "flair_humor", "flair_promotion", "flair_showcase", "flair_news")
+#: DESCRIPTIVE LABELS, NOT REVIEW FLAGS (iai-17): they say what a post is, not that it
+#: may be noise, so a watch source's "flagged" share (pipeline.watch_sources) and the AI
+#: Watch page's (judge/industry_ai/view.py LABEL_FLAGS, a copy) leave them out.
+LABEL_FLAGS = ("voice_first_hand", "voice_second_hand", "cluster_lead", "flair_showcase",
+               "flair_news")
+#: FLAIR LABELS (iai-17): what a subreddit's own flair says a post is. The flags are
+#: fixed here (each needs its words on the pages); the flair texts behind each live in
+#: the contract (`flair_labels`). question, humor and promotion are review flags;
+#: showcase and news describe a post and are `LABEL_FLAGS`.
+FLAIR_FLAGS = ("flair_question", "flair_humor", "flair_promotion", "flair_showcase",
+               "flair_news")
+#: A cluster's non-lead posts carry `cluster_of:<lead item id>` (iai-17).
+CLUSTER_OF_PREFIX = "cluster_of:"
+#: `run.author_cluster` (iai-17).
+AUTHOR_CLUSTER_KEYS = {"min_posts", "path_hosts", "skip_hosts"}
+#: `run.link_only` (iai-17).
+LINK_ONLY_KEYS = {"platforms", "max_words"}
 #: The two rotation groups (`run.rotation.groups`), and how a scheduled run picks one.
 ROTATION_GROUPS = ("a", "b")
 ROTATION_BY = {"utc_day_parity"}
@@ -249,6 +300,9 @@ class Config:
     score: dict[str, Any] = field(default_factory=dict)
     #: Registry model names, added to `ai_terms` at run time (read-only).
     extra_ai_terms: tuple[str, ...] = field(default=())
+    #: `flair_labels:`, parsed (`_flair_labels`): a flair's key (`flair_key`) -> its
+    #: flag in `FLAIR_FLAGS`.
+    flair_labels: dict[str, str] = field(default_factory=dict)
 
     @property
     def all_ai_terms(self) -> tuple[str, ...]:
@@ -455,9 +509,15 @@ def _watch(raw: Any, suffix: dict[str, str]) -> dict[str, Any]:
         _need(raw, key, where)
     if not isinstance(raw["enabled"], bool):
         raise IndustryAIConfigError("watch.enabled must be true or false")
-    for key in ("lookback_days", "x_pages", "x_club_max", "cross_post_hours",
+    for key in ("lookback_days", "max_age_days", "x_pages", "x_club_max", "cross_post_hours",
                 "stop_after_failures"):
         _whole(raw[key], f"watch.{key}")
+    # A run reading further back than a post may be kept would pay for posts the
+    # labelling drops the same run (iai-17).
+    if int(raw["lookback_days"]) > int(raw["max_age_days"]):
+        raise IndustryAIConfigError(
+            f"watch.lookback_days ({raw['lookback_days']}) must not exceed "
+            f"watch.max_age_days ({raw['max_age_days']})")
     caps = raw["max_requests"]
     _known(caps, set(WATCH_PLATFORMS), "watch.max_requests")
     if set(caps) != set(WATCH_PLATFORMS):
@@ -479,6 +539,7 @@ def _watch(raw: Any, suffix: dict[str, str]) -> dict[str, Any]:
     out = {
         "enabled": raw["enabled"],
         "lookback_days": int(raw["lookback_days"]),
+        "max_age_days": int(raw["max_age_days"]),
         "max_requests": {p: int(caps[p]) for p in WATCH_PLATFORMS},
         "x_pages": int(raw["x_pages"]),
         "x_club_max": int(raw["x_club_max"]),
@@ -582,8 +643,33 @@ def parse(raw: dict) -> Config:
         _whole(_need(pages, k, "run.pages_per_query"), f"run.pages_per_query.{k}")
     for key in ("window_days", "min_text_chars", "context_window_words", "x_clubbed_min_keywords",
                 "unread_media_max_chars", "ai_near_industry_words", "reply_min_own_words",
-                "heavy_poster_min_posts", "long_post_words"):
+                "heavy_poster_min_posts", "long_post_words", "busy_account_day_max",
+                "term_filing_min_terms"):
         _whole(run[key], f"run.{key}")
+    # iai-18: each "made with" credit must compile, so a typo fails here, not mid-run.
+    for pat in _strings(run["made_with_credit"], "run.made_with_credit", allow_empty=False):
+        try:
+            re.compile(pat)
+        except re.error as e:
+            raise IndustryAIConfigError(
+                f"run.made_with_credit: {pat!r} is not a pattern: {e}") from None
+    cluster = run["author_cluster"]
+    _known(cluster, AUTHOR_CLUSTER_KEYS, "run.author_cluster")
+    for key in sorted(AUTHOR_CLUSTER_KEYS):
+        _need(cluster, key, "run.author_cluster")
+    _whole(cluster["min_posts"], "run.author_cluster.min_posts")
+    if int(cluster["min_posts"]) < 2:
+        raise IndustryAIConfigError("run.author_cluster.min_posts must be at least 2")
+    for key in ("path_hosts", "skip_hosts"):
+        _strings(cluster[key], f"run.author_cluster.{key}")
+    lo = run["link_only"]
+    _known(lo, LINK_ONLY_KEYS, "run.link_only")
+    for key in sorted(LINK_ONLY_KEYS):
+        _need(lo, key, "run.link_only")
+    _whole(lo["max_words"], "run.link_only.max_words", positive=False)
+    plats = _strings(lo["platforms"], "run.link_only.platforms", allow_empty=False)
+    if bad := sorted(set(plats) - set(PLATFORMS) - set(WATCH_PLATFORMS)):
+        raise IndustryAIConfigError(f"run.link_only.platforms: {bad} are not platforms")
     weak = _strings(run["weak_ai_terms"], "run.weak_ai_terms", allow_empty=False)
     known = set(_strings(_need(raw, "ai_terms", "top level"), "ai_terms"))
     if bad := [t for t in weak if t not in known]:
@@ -683,7 +769,38 @@ def parse(raw: dict) -> Config:
         retention=_retention(_need(raw, "retention", "top level"), domains),
         ocr=_ocr(_need(raw, "ocr", "top level")),
         score=_score(_need(raw, "score", "top level")),
+        flair_labels=_flair_labels(_need(raw, "flair_labels", "top level")),
     )
+
+
+def flair_key(text: str | None) -> str:
+    """A flair as compared (iai-17): HTML entities read ("&amp;" is "&": Reddit sends
+    flair text escaped, iai-18), lower case, emoji codes (":snoo:") and anything but
+    letters, digits and "&" out - so "/", "|" and "-" all separate words the same way -
+    spaces collapsed. "Help/Question 🙋", "Help / Question" and "help | question" are
+    one flair (iai-18, 2026-12-13: 14 "Help / Question" and 19 "Question &amp; Advice"
+    flairs in one run matched nothing)."""
+    t = re.sub(r":[\w-]+:", " ", html.unescape(text or "").lower())
+    return " ".join(re.sub(r"[^\w&]+|_", " ", t).split())
+
+
+def _flair_labels(raw: Any) -> dict[str, str]:
+    """`flair_labels` (iai-17): EXACTLY the `FLAIR_FLAGS`, each a list of flair texts.
+    A flair listed under two flags is refused: one flair, one meaning."""
+    where = "flair_labels"
+    if not isinstance(raw, dict) or set(raw) != set(FLAIR_FLAGS):
+        raise IndustryAIConfigError(f"{where} must name exactly {list(FLAIR_FLAGS)}")
+    out: dict[str, str] = {}
+    for flag in FLAIR_FLAGS:
+        for text in _strings(raw[flag], f"{where}.{flag}", allow_empty=False):
+            key = flair_key(text)
+            if not key:
+                raise IndustryAIConfigError(f"{where}.{flag}: {text!r} has no letters")
+            if out.get(key, flag) != flag:
+                raise IndustryAIConfigError(
+                    f"{where}: {text!r} is under both {out[key]} and {flag}")
+            out[key] = flag
+    return out
 
 
 def _flag_patterns(
