@@ -526,6 +526,17 @@ def cmd_reparse(cfg, root: Path, record_path: Path) -> None:
         )
 
 
+def copy_lane_admin() -> None:
+    """THE ADMIN COPY (2026-12-14, PROPOSED; scripts/sync_lane_admin.py): after a
+    run or a selection, copy the lane's admin, these feeds included, to the board,
+    so the deployed Admin -> YouTube lane shows it. In its own process; a copy
+    that fails says why and never fails this command (`--after-run`)."""
+    import subprocess
+
+    subprocess.run([sys.executable, str(Path(__file__).with_name("sync_lane_admin.py")),
+                    "--write", "--after-run"], check=False)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -611,6 +622,7 @@ def main(argv: list[str] | None = None) -> int:
                 session.run(cfg, _platform(cfg, args.platform), root, feed_name=args.feed)
             finally:  # a run that asked Jev and then failed still spent
                 cmd_spend(root)
+                copy_lane_admin()  # a failed run's pause is worth showing too
         elif args.cmd == "spend":
             cmd_spend(root)
         elif args.cmd == "capture":
@@ -645,6 +657,7 @@ def main(argv: list[str] | None = None) -> int:
             cmd_junk(root, args.platform)
         elif args.cmd == "select":
             cmd_select(cfg, root, args.platform, args.session)
+            copy_lane_admin()
         elif args.cmd == "lane-inputs":
             cmd_lane_inputs(cfg)
         elif args.cmd == "categories":

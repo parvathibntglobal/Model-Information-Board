@@ -2576,6 +2576,23 @@ columns:
     quote_ids:
       reviewed: false
       state: read
+  lane_admin_copy:
+    copied_at:
+      reviewed: false
+      state: read
+      why: 'When the copy was written here. Written by judge/lane_admin_copy.py store(), read by load() into each /admin/lane/* answer''s `copy`. Migration 20261214T1800.'
+    payload:
+      reviewed: false
+      state: read
+      why: 'One lane admin read''s answer, unfiltered. Written by judge/lane_admin_copy.py store(), read by load() and filtered by its views for /admin/lane/*. Migration 20261214T1800.'
+    read_at:
+      reviewed: false
+      state: read
+      why: 'When the lane''s machine read the section; the page says "copied from the lane at" from it (rule 4). Written by store(), read by load(). Migration 20261214T1800.'
+    section:
+      reviewed: false
+      state: read
+      why: 'Primary key: which admin read the payload is. Written by store(), read by load(). Migration 20261214T1800.'
   local_model_file:
     bytes:
       reviewed: true
