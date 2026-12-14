@@ -101,42 +101,14 @@ def test_every_signal_the_function_can_return_is_a_named_signal():
 
 def test_the_bar_is_a_strict_under():
     score = {"points": {"type_news": 3, "words_under_60": -1}, "bar": 2}
-    assert not below_bar({"type_news", "words_under_60"}, score,
-                         watch_only=False)  # 2 is not under 2
-    assert below_bar({"words_under_60"}, score, watch_only=False)
-    assert below_bar(set(), {"points": {"type_news": 3}, "bar": 1},
-                     watch_only=False), "no signal scores 0"
+    assert not below_bar({"type_news", "words_under_60"}, score)  # 2 is not under 2
+    assert below_bar({"words_under_60"}, score)
+    assert below_bar(set(), {"points": {"type_news": 3}, "bar": 1}), "no signal scores 0"
 
 
 def test_the_bar_returns_a_verdict_and_never_the_points():
-    assert below_bar({"type_news"}, {"points": {"type_news": 3}, "bar": 0},
-                     watch_only=False) is False
-    assert below_bar(set(), {"points": {"type_news": 3}, "bar": 0}, watch_only=False) is False
-
-
-def test_a_watch_only_post_is_judged_without_its_platform_points():
-    """iai-19 (2026-12-14): a person chose a watched post's source, so the platform
-    points - fitted on keyword-found posts - are not counted for it. A keyword-found
-    post keeps them. The signal is still the post's: only its points are left out."""
-    score = {"points": {"type_news": 3, "platform_instagram": -2, "platform_hackernews": 2,
-                        "words_under_60": -1},
-             "bar": 0, "watch_leaves_out": frozenset({"platform_instagram",
-                                                      "platform_hackernews"})}
-    short_ig = {"words_under_60", "platform_instagram"}
-    assert below_bar(short_ig, score, watch_only=False)
-    assert below_bar(short_ig, score, watch_only=True)  # still a short post: -1
-    assert not below_bar({"type_news", "words_under_60", "platform_instagram"}, score,
-                         watch_only=True)
-    assert below_bar({"type_news", "words_under_60", "platform_instagram"}, score,
-                     watch_only=False) is False  # 3 - 1 - 2 = 0, not under 0
-    # Hacker News's +2 goes too: a short watched HN post is judged as a short post.
-    assert not below_bar({"words_under_60", "platform_hackernews"}, score, watch_only=False)
-    assert below_bar({"words_under_60", "platform_hackernews"}, score, watch_only=True)
-
-
-def test_the_shipped_watch_leave_out_is_every_platform_point(cfg):
-    plat = {s for s in cfg.score["points"] if s.startswith("platform_")}
-    assert cfg.score["watch_leaves_out"] == plat
+    assert below_bar({"type_news"}, {"points": {"type_news": 3}, "bar": 0}) is False
+    assert below_bar(set(), {"points": {"type_news": 3}, "bar": 0}) is False
 
 
 # ── the contract ─────────────────────────────────────────────────────────────
@@ -174,9 +146,6 @@ def test_the_score_block_is_required(raw):
         (lambda s: s.pop("order_leaves_out"), "order_leaves_out"),
         (lambda s: s.update(order_leaves_out="platform_bluesky"), "list of signal names"),
         (lambda s: s.update(order_leaves_out=["selling_pitch"]), "not in `points`"),
-        (lambda s: s.pop("watch_leaves_out"), "watch_leaves_out"),
-        (lambda s: s.update(watch_leaves_out="platform_bluesky"), "list of signal names"),
-        (lambda s: s.update(watch_leaves_out=["platform_reddit"]), "not in `points`"),
     ],
 )
 def test_a_bad_score_block_is_refused(raw, change, match):
@@ -203,7 +172,7 @@ def test_the_rules_version_moved_for_the_bar(raw):
     # "most useful first" (tests/test_industry_ai_useful_first.py); iai-17 (2026-12-09)
     # the blog review's labels, AI Watch's filters and stage 7 in shadow; iai-18
     # (2026-12-11) the AI Watch run review's flags and filing by terms; iai-19
-    # (2026-12-14) no platform points on a post only the watch lists found.
+    # (2026-12-14) no show-bar flag on a post only the watch lists found.
     assert "iai-15" in raw["versions"] and "iai-16" in raw["versions"]
     assert "iai-17" in raw["versions"] and "iai-18" in raw["versions"]
     assert raw["pipeline_version"] == "iai-19" and "iai-19" in raw["versions"]
@@ -255,6 +224,22 @@ def test_a_short_devto_post_is_not_held_back_for_its_stored_length(cfg):
     assert rd.verdict == rx.verdict == "kept"
     assert "below_score_bar" not in rd.flags
     assert "below_score_bar" in rx.flags
+
+
+def test_a_watch_only_post_never_carries_the_bar_flag(cfg):
+    """iai-19 (2026-12-14): the bar sifted keyword search results; a post only the
+    watch lists found came from a chosen source, so it is not flagged. The same short
+    question found by a keyword query still is. Its signals are still stored."""
+    text = "Has anyone used ChatGPT to reconcile invoices in accounting?"
+    kw = item(text, iid="reddit:k1")
+    w = item(text, iid="reddit:w1")
+    w.query_keys = {"watch:reddit:accounting"}
+    rk = evaluate([kw], cfg, since=SINCE, now=NOW)[0][kw.id]
+    rw = evaluate([w], cfg, since=SINCE, now=NOW)[0][w.id]
+    assert rk.verdict == rw.verdict == "kept"
+    assert "below_score_bar" in rk.flags
+    assert "below_score_bar" not in rw.flags
+    assert "words_under_60" in rw.score_signals
 
 
 # ── no public page reads it yet ──────────────────────────────────────────────

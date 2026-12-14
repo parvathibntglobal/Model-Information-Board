@@ -937,8 +937,8 @@ def _score(raw: Any) -> dict[str, Any]:
     from collect.industry_ai.score import ORDER_SIGNALS, SIGNALS
 
     where = "score"
-    _known(raw, {"points", "bar", "words_under_60_skip", "order_points", "order_leaves_out",
-                 "watch_leaves_out"}, where)
+    _known(raw, {"points", "bar", "words_under_60_skip", "order_points", "order_leaves_out"},
+           where)
     points = _need(raw, "points", where)
     bar = _need(raw, "bar", where)
     # The "most useful first" order's own signals (anooj, 2026-12-07). Required, no
@@ -990,20 +990,8 @@ def _score(raw: Any) -> dict[str, Any]:
         raise IndustryAIConfigError(
             f"score.order_leaves_out: {', '.join(not_points)} not in `points` - only a bar "
             "point can be left out of the order")
-    # Bar points a post only the watch lists found does not get (iai-19, 2026-12-14):
-    # the platform points, since a person chose the source. Required, may be empty;
-    # each must be a bar point, as for `order_leaves_out`.
-    watch_out = _need(raw, "watch_leaves_out", where)
-    if not isinstance(watch_out, list) or not all(isinstance(s, str) for s in watch_out):
-        raise IndustryAIConfigError("score.watch_leaves_out must be a list of signal names")
-    not_points = sorted(set(watch_out) - set(points))
-    if not_points:
-        raise IndustryAIConfigError(
-            f"score.watch_leaves_out: {', '.join(not_points)} not in `points` - only a bar "
-            "point can be left out for a watched post")
     return {"points": dict(points), "bar": bar, "words_under_60_skip": frozenset(skip),
-            "order_points": dict(order_points), "order_leaves_out": frozenset(leaves_out),
-            "watch_leaves_out": frozenset(watch_out)}
+            "order_points": dict(order_points), "order_leaves_out": frozenset(leaves_out)}
 
 
 def load(path: Path | None = None) -> Config:

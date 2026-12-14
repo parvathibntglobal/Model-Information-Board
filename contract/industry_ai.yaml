@@ -75,7 +75,7 @@ pipeline_version: iai-19
 # read by the AI in industries Info view so "Rules version iai-4" means something
 # on the page. Add a line whenever `pipeline_version` is bumped.
 versions:
-  iai-19: "2026-12-14: on a post only the watch lists found, the show bar no longer counts the platform's points (Bluesky -1, Instagram -2, GitHub -3, Hacker News +2): the watch list already chose the source, so the bar judges the post; posts a keyword query found keep them"
+  iai-19: "2026-12-14: a post only the watch lists found carries no show-bar flag (below_score_bar): the bar was fitted to sift keyword search results, and posts now come only from sources a person chose; its signals are still stored. Posts a keyword query found keep the bar"
   iai-18: "2026-12-11: AI Watch review - flags for questions, solicitation and AI named only as the tool that made a picture; a watch-only post is filed under an industry only with two of its terms, one near an AI term; from the #747 review (2026-12-14), still unmerged so still iai-18: a 'made with' credit counts only at the end of a line or the post, a Reddit post is dropped removed_or_deleted on Reddit's own removed_by_category (its text is no longer overwritten), and heavy_poster counts an account's keyword-found and community-found posts apart; from the 2026-12-14 review: a watch-only post whose AI-to-industry distance cannot be measured is not filed under the industry (General AI), and a Reddit flair a subreddit takes off is cleared"
   iai-1: "2026-11-24: the first real run - 32 AI terms, capital \"AI\" only"
   iai-2: "2026-11-24: the longer AI-term list; lower-case \"ai\" counts (#660)"
@@ -1810,24 +1810,16 @@ score:
   # the page says so. (docs/measurements/iai-score-bar-2026-12-04.md, section 6.)
   order_leaves_out:
     - platform_bluesky
-  # BAR POINTS A WATCH-ONLY POST DOES NOT GET (iai-19; Parvathi, 2026-12-14). The
-  # platform points were fitted on keyword-found posts (446 labelled by anooj): they
-  # say how often a keyword search's posts on that platform were wanted, which is a
-  # fact about WHERE a post came from. A post only the watch lists found came from a
-  # source a person chose, so its platform says nothing more and the bar should judge
-  # the post. Measured read-only on the shared database, 2026-12-14, over kept
-  # watch-found posts with their text: below the bar with the platform points
-  # Instagram 1,407 of 1,742 and Bluesky 171 of 221; without them 514 and 135, and
-  # Hacker News 227 of 653 (was 25: its +2 goes too). Reddit and X carry no platform
-  # point and do not change. NO PAGE HIDES A WATCHED POST ON THE BAR (AI Watch lists
-  # by it, and the domain pages' bar reads keyword-found posts only), so this changes
-  # a flag and AI Watch's "below the bar" filter, nothing a reader is shown or not.
-  # Required, may be empty; each must be a bar point (rule 12).
-  watch_leaves_out:
-    - platform_bluesky
-    - platform_instagram
-    - platform_github
-    - platform_hackernews
+  # NOT FOR A WATCH-ONLY POST (iai-19; Parvathi, 2026-12-14). These points were
+  # fitted on 446 keyword-found posts labelled by anooj, to sift keyword search
+  # results. That harvest has stopped: posts now come only from sources a person
+  # chose. Its minus points repeat flags the pipeline already sets (questions,
+  # generic AI), its type points repeat the decision model's kind (`kind_read`),
+  # which matched the hand label on 98 of 144 kept posts in the 2026-12-09 pool
+  # against code's type on 51, and none of it was measured on watched posts. So
+  # collect/industry_ai/pipeline.py sets no `below_score_bar` on a watch-only post;
+  # its signals are still stored by name. A "worth reading first" order for watched
+  # posts, if the team wants one, is fitted on a fresh hand-labelled pool of them.
 
 # ── THE OBSERVER: watch lists (anooj, 2026-11-20) ─────────────────────────────
 # The Industry AI agent's twin. The queries under `domains:` find posts BY KEYWORD;
