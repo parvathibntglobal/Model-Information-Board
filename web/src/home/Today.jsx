@@ -7,7 +7,7 @@
  * industry is at zero the tab says that in words rather than drawing an empty
  * shelf (rule 4).
  */
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AnalysisCard, AnalysisItem, KIND_COLOUR } from '../news/hubParts'
 import { headlinePath } from '../news/hubParts'
@@ -45,9 +45,19 @@ export function EssayCard({ p }) {
 }
 
 /** The team's sideways shelf, with its previous/next buttons. */
-export function Shelf({ items, label }) {
+export function Shelf({ items, label, card = (p) => <EssayCard key={p.slug} p={p} /> }) {
   const list = useRef(null)
   const [at, setAt] = useState(0)
+  // How many cards fit is read from the list, which does not exist on the
+  // first render (it said "1–3 of 6" on a phone showing one): count again once
+  // it is on the page, and whenever the window changes width.
+  const [, recount] = useState(0)
+  useEffect(() => {
+    recount((n) => n + 1)
+    const on = () => recount((n) => n + 1)
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [])
   const per = () => {
     const el = list.current
     const first = el?.querySelector('.tpl-essay')
@@ -65,7 +75,7 @@ export function Shelf({ items, label }) {
     <div>
       <div className="tpl-essays__head">
         <div className="tpl-shelfnav">
-          <p className="tpl-shelfnav__status" aria-live="polite">{at + 1}–{shown} of {items.length}</p>
+          <p className="tpl-shelfnav__status" aria-live="polite">{at + 1 >= shown ? shown : `${at + 1}–${shown}`} of {items.length}</p>
           <button type="button" className="mib-btn mib-btn--secondary mib-btn--sm" aria-label={`Previous ${label}`}
                   onClick={() => go(-1)} disabled={at === 0}>‹</button>
           <button type="button" className="mib-btn mib-btn--secondary mib-btn--sm" aria-label={`Next ${label}`}
@@ -78,7 +88,7 @@ export function Shelf({ items, label }) {
             const first = el.querySelector('.tpl-essay')
             if (first) setAt(Math.round(el.scrollLeft / (first.getBoundingClientRect().width + 28)))
           }}>
-        {items.map((p) => <EssayCard key={p.slug} p={p} />)}
+        {items.map(card)}
       </ol>
     </div>
   )

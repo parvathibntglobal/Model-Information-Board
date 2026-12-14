@@ -1,38 +1,68 @@
 /**
- * §3 RESEARCH, §4 QUESTIONS and the closing band.
+ * §4 PODCASTS AND TALKS, §5 QUESTIONS and the closing band.
  *
- * Research is what the board already holds: the essays that read papers (the
- * Research radar and Paper walkthrough formats). arXiv's own listings are not
- * shown here, and podcasts are not collected; the section says both rather
- * than leaving a reader to infer that nothing happened (rule 4).
+ * §4 was "Papers worth your time", and on this board it showed the same essays
+ * §1 had just shown (anooj, 2026-12-14). It now shows the long-form videos the
+ * YouTube lane saved: podcasts, interviews, conference talks and tutorials.
+ * Each card is one video, under the write-up our AI drafted from its captions
+ * and a person approved; the video itself plays on YouTube. Only approved
+ * write-ups come back from the lane's reader route.
+ *
+ * THE LANE IS LOCAL TODAY. Its API is reached through the dev server's
+ * /yt-lane proxy, which exists only when YT_LANE_URL is set. Without it the
+ * section is not drawn and the home has four sections (Home.jsx), rather than
+ * a heading over a box that can never fill.
  *
  * The questions keep the old home's FAQ (contract/faq.yaml via `/faq`), its
  * FAQPage structured data from the answers served, and the jump for `/#faq`.
  */
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { RESEARCH_KICKERS, newest, useNear, useRead } from './data'
-import { Kite, KiteString, SecHead } from './marks'
+import { useNear, useRead } from './data'
+import { Kite, KiteString, SecHead, shortDay } from './marks'
 import { Shelf } from './Today'
 import { KP_SITE } from './kitepulse'
 
-export function Research() {
-  const [ref, near] = useNear()
-  const r = useRead('blogs', near)
-  const posts = r.data?.posts?.filter((p) => RESEARCH_KICKERS.has(p.kicker)).sort(newest).slice(0, 6)
-  const total = r.data?.posts?.filter((p) => RESEARCH_KICKERS.has(p.kicker)).length
+const watchUrl = (id) => `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`
+// The lane keeps a thumbnail for some videos only; YouTube's standard one
+// stands in for the rest, as the lane's own Videos tab does.
+const thumb = (v) => v.thumbnail_url || `https://i.ytimg.com/vi/${encodeURIComponent(v.yt_video_id)}/hqdefault.jpg`
+
+function VideoCard({ v }) {
+  const url = watchUrl(v.yt_video_id)
+  const meta = [shortDay(v.published_at) && `Uploaded ${shortDay(v.published_at)}`, 'Watch on YouTube ↗'].filter(Boolean).join(' · ')
   return (
-    <section className="tpl-sec hv2-blog" aria-labelledby="h-home-3" id="research" ref={ref}>
-      <SecHead num={4} label="Research" count={total ?? undefined} id="h-home-3" title="Papers worth your time"
-               dek="Recent research, read for what it changes in practice: what was tested, on what, and what it means for the work."
-               note={{ label: 'What is here', text: 'Our essays on papers. arXiv listings themselves are not shown on this page, and podcasts are not collected yet.' }} />
-      {r.error && <p className="mb-quiet">The essays could not be read: {r.error}</p>}
-      {!r.error && !posts && <div className="mb-skel" style={{ height: 320 }} />}
-      {posts?.length === 0 && <p className="mb-quiet">No essay on a paper is published yet.</p>}
-      {posts?.length > 0 && <Shelf items={posts} label="research essays" />}
-      <p className="tpl-essays__all">
-        <Link className="mib-link mib-link--mono" to="/blogs"><span className="mib-link__text">All essays</span><span className="mib-link__arrow" aria-hidden="true">→</span></Link>
-      </p>
+    <li className="tpl-essay mb-video">
+      <article>
+        <a className="tpl-essay__art mb-essay__art mb-video__art" href={url} target="_blank" rel="noopener noreferrer" tabIndex={-1} aria-hidden="true">
+          <img src={thumb(v)} alt="" loading="lazy" decoding="async"
+               onError={(e) => { e.currentTarget.closest('.mb-video__art')?.classList.add('is-missing') }} />
+          <span className="mb-video__play" />
+        </a>
+        {v.channel_name && <p className="tpl-essay__kicker">{v.channel_name}</p>}
+        <h3 className="tpl-essay__title">
+          <a href={url} target="_blank" rel="noopener noreferrer"><span className="mib-highlight--swipe">{v.title}</span></a>
+        </h3>
+        {v.summary && <p className="tpl-essay__dek">{v.summary}</p>}
+        <p className="tpl-essay__meta">{meta}</p>
+      </article>
+    </li>
+  )
+}
+
+export function Videos({ num }) {
+  const [ref, near] = useNear()
+  const r = useRead('videos', near)
+  const items = r.data?.items
+  return (
+    <section className="tpl-sec hv2-blog" aria-labelledby="h-home-3" id="videos" ref={ref}>
+      <SecHead num={num} label="Podcasts and talks" count={r.data?.total ?? undefined} id="h-home-3" title="Podcasts and long talks"
+               dek="Long-form videos on building with AI: podcasts, interviews, conference talks and tutorials, newest first."
+               note={{ label: 'Whose words', text: 'Each title and summary is a write-up our AI drafted from the video\'s captions, and a person approved it before it appeared here. The video itself is on YouTube, in the speakers\' own words.' }} />
+      {r.error && <p className="mb-quiet">The videos could not be read: {r.error}</p>}
+      {!r.error && !items && <div className="mb-skel" style={{ height: 320 }} />}
+      {items?.length === 0 && <p className="mb-quiet">No video write-up has been approved yet.</p>}
+      {items?.length > 0 && <Shelf items={items} label="podcasts and talks" card={(v) => <VideoCard key={v.article_id} v={v} />} />}
     </section>
   )
 }
@@ -42,7 +72,7 @@ const EMPHASIS = /\*([^*]+)\*/g
 const plain = (t) => String(t || '').replace(EMPHASIS, '$1')
 const withEmphasis = (t) => String(t || '').split(EMPHASIS).map((part, i) => (i % 2 ? <em key={i}>{part}</em> : part))
 
-export function Questions() {
+export function Questions({ num }) {
   const r = useRead('faq')
   const qs = r.data?.questions
 
@@ -69,7 +99,7 @@ export function Questions() {
   const unestablished = qs ? qs.filter((q) => !q.established).length : 0
   return (
     <section className="tpl-sec hv2-faq" aria-labelledby="h-home-4" id="faq">
-      <SecHead num={5} label="Questions" count={qs?.length} id="h-home-4" title="Frequently asked" />
+      <SecHead num={num} label="Questions" count={qs?.length} id="h-home-4" title="Frequently asked" />
       <div className="mib-annotated">
         <div className="mib-annotated__row">
           <div>

@@ -6,14 +6,15 @@
  *
  * The order is anooj's: what AI can do for the reader's work first (models,
  * tools, coding platforms, and Kite Pulse for teams), then what to read
- * today, then the line through the models, then research, then questions.
+ * today, then the line through the models, then podcasts and talks, then
+ * questions.
  *
  *   masthead     Hook.jsx     what are you working on? three places to start, and a picture
  *   start here   Starts.jsx   six illustrated ways in, each with a live line
  *   §1           Today.jsx    the newest essays (and in industries), our analysis, headlines
  *   §2           KiteBand.jsx Kite Pulse, the company's product for teams
  *   §3           Models.jsx   newest + pairs, leaderboards, tools, feed, updates, essays, assistants
- *   §4, §5       Rest.jsx     research essays, the FAQ, the closing band
+ *   §4, §5       Rest.jsx     podcasts and talks (YouTube lane, only where it is set up), the FAQ, the closing band
  *
  * Loaded lazily from routes/Landing.jsx, so the home's styles and parts reach
  * a reader only on the home.
@@ -26,16 +27,21 @@ import Starts from './Starts'
 import Today from './Today'
 import KiteBand from './KiteBand'
 import Models from './Models'
-import { Close, Questions, Research } from './Rest'
+import { Close, Questions, Videos } from './Rest'
 import { useHomeMotion } from './motion'
+import { laneConfigured } from '../ytlane/api'
 
-const RAIL = [
-  ['read', '§1', 'Read today'],
-  ['kite-pulse', '§2', 'For teams'],
-  ['models', '§3', 'Models'],
-  ['research', '§4', 'Research'],
-  ['faq', '§5', 'Questions'],
+// §4 exists only where the YouTube lane is reachable (Rest.jsx says why), and
+// the sections after it are numbered from what is actually on the page.
+const SECTIONS = [
+  ['read', 'Read today'],
+  ['kite-pulse', 'For teams'],
+  ['models', 'Models'],
+  ...(laneConfigured ? [['videos', 'Podcasts']] : []),
+  ['faq', 'Questions'],
 ]
+const RAIL = SECTIONS.map(([id, label], i) => [id, `§${i + 1}`, label])
+const numOf = (id) => SECTIONS.findIndex(([s]) => s === id) + 1
 
 export default function Home() {
   const [root, setRoot] = useState(null)
@@ -56,8 +62,8 @@ export default function Home() {
         <Today />
         <KiteBand />
         <Models />
-        <Research />
-        <Questions />
+        {laneConfigured && <Videos num={numOf('videos')} />}
+        <Questions num={numOf('faq')} />
       </div>
       <Close />
     </div>

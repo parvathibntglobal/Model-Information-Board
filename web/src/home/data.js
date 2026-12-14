@@ -1,18 +1,22 @@
 /**
- * THE HOME'S READS (2026-12-14). Every section of the home reads one of the
- * board's public endpoints, the same ones its own page reads; nothing here is
- * computed on the server for the home alone.
+ * THE HOME'S READS (2026-12-14). Every section of the home but one reads one
+ * of the board's public endpoints, the same ones its own page reads; nothing
+ * here is computed on the server for the home alone. The exception is §4's
+ * videos, which come from the YouTube lane (its entry below says how).
  *
- * Each read is made at most once per visit and shared: the essays shelf, the
- * model-related essays and the research shelf all come from one `/blog-posts`
- * read. A section asks only when it scrolls near the screen (`useNear`), so a
- * reader who leaves after the first screen costs the server the first
- * screen's reads.
+ * Each read is made at most once per visit and shared: the essays shelf and
+ * the model-related essays come from one `/blog-posts` read. A section asks
+ * only when it scrolls near the screen (`useNear`), so a reader who leaves
+ * after the first screen costs the server the first screen's reads.
  */
 import { useEffect, useState } from 'react'
 import {
   benchmarkAxes, blogPosts, evidenceRecent, faqPage, industryBlogs, modelCatalog, newsFeed, newsReports,
 } from '../api'
+import { listArticles } from '../ytlane/api'
+
+/** How many saved videos §4 shows: the large first card and five beside it. */
+export const VIDEOS = 6
 
 const memo = new Map()
 function once(key, load) {
@@ -35,6 +39,11 @@ export const READS = {
   axes: () => once('axes', benchmarkAxes),
   feed: () => once('feed', () => evidenceRecent(1)),
   faq: () => once('faq', faqPage),
+  // The YouTube lane's approved write-ups, newest video first (its reader
+  // route returns only what a person approved). Not the board's API: it is
+  // reached through the dev server's /yt-lane proxy, which exists only when
+  // YT_LANE_URL is set, and §4 is not drawn without it (ytlane/api.js).
+  videos: () => once('videos', () => listArticles({ sort_by: 'date', limit: VIDEOS })),
 }
 
 /** `{ data, error }` for one read, asked only once `when` is true. */
@@ -70,8 +79,6 @@ export function useNear() {
 /** Newest first, by `published_at`. */
 export const newest = (a, b) => String(b.published_at || '').localeCompare(String(a.published_at || ''))
 
-/** The blog formats that read or report on papers (contract/blog_formats.yaml's names, as each post's kicker). */
-export const RESEARCH_KICKERS = new Set(['Research radar', 'Paper walkthrough'])
 /** The formats about particular models: launches, pairs, field reports and costs. */
 export const MODEL_KICKERS = new Set(['Release analysis', 'Head-to-head', 'Field report', 'Cost teardown', 'Migration guide'])
 
