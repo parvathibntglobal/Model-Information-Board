@@ -295,11 +295,14 @@ def refreshed_fields(conn, ids: list[str], *, low_engagement_max: int) -> dict[s
     have their text.
 
     ENGAGEMENT AS THE RULE READS IT (#747 re-review, round 4): likes and scores move
-    on nearly every sighting (6,273-9,550 older posts seen again per harvest on the
-    shared database, 14 Dec, anooj), so the raw counts would re-judge almost every
+    on nearly every sighting (6,273 and 9,550 older posts seen again in two harvests
+    on the shared database on 14 Dec, anooj; both undercounts, since `last_seen_at`
+    keeps only the latest sighting), so the raw counts would re-judge almost every
     re-seen post. Only whether `rules.is_low_engagement` holds is compared: a post
-    quiet when first read (most are, being read off newest pages) loses the flag once
-    a later sighting finds it engaged, and nothing else re-judges it."""
+    quiet when first read (most are, being read off newest pages) is labelled again
+    once a later sighting finds it engaged. It is labelled whole, under the rules of
+    that run, so after a rules change it takes them before the announced
+    `--relabel`; the run log's `changed` count shows how many."""
     if not ids:
         return {}
     return {r[0]: (*r[1:-1], is_low_engagement(r[-1], low_engagement_max))
