@@ -929,10 +929,15 @@ class PostgresStorage:
     def update_video_selection_with_score(
         self,
         updates: Sequence[Tuple[Any, ...]],
+        record_selection: bool = True,
     ) -> None:
         """
         Update videos with status, skip_reason, optional SELECT reason, relevance_score (LLM output),
         and optional relevance_rationale (one-sentence justification for the score).
+
+        record_selection=False leaves selection_status untouched (LANE RULE, anooj
+        2026-12-14): for a heuristic fallback's verdict, which must not become the
+        video's recorded first selection.
  
         Accepts tuples in either shape for backward compatibility:
           - (yt_video_id, status, skip_reason, relevance_score)
@@ -1062,7 +1067,7 @@ class PostgresStorage:
                     if has_rel_rationale:
                         set_clauses.append("relevance_rationale = %s")
                         params.append(rat_val)
-                    if has_selection_status:
+                    if has_selection_status and record_selection:
                         set_clauses.append(
                             "selection_status = COALESCE(selection_status, CASE WHEN %s::video_status IN ('SELECTED','SKIPPED','AI_FILTERED') THEN %s::video_status ELSE NULL END)"
                         )

@@ -249,6 +249,24 @@ def _log_discovery_jsonl(data: Dict[str, Any]) -> None:
         pass
 
 
+# LANE RULE (anooj 2026-12-14): marks a heuristic fallback's decision, so it is
+# persisted without recording selection_status (see split_fallback_updates).
+FALLBACK_RATIONALE = "Fallback heuristic decision"
+
+
+def split_fallback_updates(
+    updates: Sequence[Tuple[Any, ...]],
+) -> Tuple[List[Tuple[Any, ...]], List[Tuple[Any, ...]]]:
+    """Split (vid, status, skip_reason, select_reason, score, rationale) updates
+    into (model decisions, heuristic fallback decisions), by the rationale."""
+    decided: List[Tuple[Any, ...]] = []
+    fallback: List[Tuple[Any, ...]] = []
+    for u in updates:
+        is_fallback = len(u) >= 6 and (u[5] or "").strip() == FALLBACK_RATIONALE
+        (fallback if is_fallback else decided).append(u)
+    return decided, fallback
+
+
 def _fallback_decisions(rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
     When OpenRouter is unavailable, fall back to the heuristic selection
@@ -277,7 +295,7 @@ def _fallback_decisions(rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 "videoId": row["yt_video_id"],
                 "status": status,
                 "skip_reason": skip_reason,
-                "rationale": "Fallback heuristic decision",
+                "rationale": FALLBACK_RATIONALE,
             }
         )
     return decisions
@@ -1814,7 +1832,9 @@ def run_home_selection_agent(run_started_at: Optional[str]) -> None:
                             "skip_reason": "Skipped because no decision was returned by the model; defaulting to a conservative skip due to unclear AI relevance.",
                             "select_reason": None,
                             "relevanceScore": 1,
-                            "rationale": "No explicit AI keywords in the available title/description; conservative default to avoid false positives."
+                            # LANE RULE (anooj 2026-12-14): no model decided this, so it is
+                            # marked as a fallback and not recorded as the first selection.
+                            "rationale": FALLBACK_RATIONALE,
                         })
                     decisions.extend(forced)
                     for vid in remaining:
@@ -1972,7 +1992,14 @@ def run_home_selection_agent(run_started_at: Optional[str]) -> None:
 
     storage = PostgresStorage(POSTGRES_URL)
     try:
-        storage.update_video_selection_with_score(updates_with_score)
+        decided_updates, fallback_updates = split_fallback_updates(updates_with_score)
+        if decided_updates:
+            storage.update_video_selection_with_score(decided_updates)
+        if fallback_updates:
+            # LANE RULE: the heuristic's verdict sets status, but is not recorded
+            # as the first selection (selection_status stays as it was).
+            LOGGER.info("home_selection.fallback_not_recorded count=%d", len(fallback_updates))
+            storage.update_video_selection_with_score(fallback_updates, record_selection=False)
     finally:
         storage.close()
 

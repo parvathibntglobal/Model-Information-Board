@@ -24,6 +24,7 @@ SKIP_DIRS = {
     "__pycache__",
     "port",
     "var",  # gitignored run output
+    "downloads",  # gitignored caption files; never part of the port, nor their names
     ".ruff_cache",  # a linter's cache, never part of the port
     ".pytest_cache",
 }

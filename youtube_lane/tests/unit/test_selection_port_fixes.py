@@ -33,6 +33,10 @@ def test_short_keywords_are_whole_words(keyword, text, expected):
     assert _kw_in(keyword, text) is expected
 
 
+def _prior(status, selection=None):
+    return {"v1": {"status": status, "selection_status": selection}}
+
+
 def _result(vid, status, ai):
     return {
         "yt_video_id": vid,
@@ -45,7 +49,7 @@ def _result(vid, status, ai):
 
 def test_round3_keeps_a_round1_skip_on_popularity_alone():
     results = [_result("v1", "SELECTED", 3)]
-    kept = keep_round1_skips(results, {"v1": {"status": "SKIPPED"}})
+    kept = keep_round1_skips(results, _prior("SKIPPED", "SKIPPED"))
     assert kept == 1
     assert results[0]["final_status"] == "SKIPPED"
     assert results[0]["breakdown"]["round1_skip_kept"] is True
@@ -54,18 +58,82 @@ def test_round3_keeps_a_round1_skip_on_popularity_alone():
 
 def test_round3_may_overturn_a_skip_on_strong_ai():
     results = [_result("v1", "SELECTED", ROUND3_OVERTURN_MIN_AI)]
-    assert keep_round1_skips(results, {"v1": {"status": "SKIPPED"}}) == 0
+    assert keep_round1_skips(results, _prior("SKIPPED", "SKIPPED")) == 0
     assert results[0]["final_status"] == "SELECTED"
 
 
 @pytest.mark.parametrize("prior", ["NEW", "SELECTED", None])
 def test_round3_unchanged_when_round1_did_not_skip(prior):
     results = [_result("v1", "SELECTED", 1)]
-    assert keep_round1_skips(results, {"v1": {"status": prior}}) == 0
+    assert keep_round1_skips(results, _prior(prior, prior)) == 0
     assert results[0]["final_status"] == "SELECTED"
 
 
 def test_round3_may_still_skip_a_round1_selection():
     results = [_result("v1", "SKIPPED", 1)]
-    assert keep_round1_skips(results, {"v1": {"status": "SELECTED"}}) == 0
+    assert keep_round1_skips(results, _prior("SELECTED", "SELECTED")) == 0
     assert results[0]["final_status"] == "SKIPPED"
+
+
+def test_round3_ignores_a_fallback_skip_with_no_recorded_selection():
+    # LANE RULE 2026-12-14: a heuristic fallback sets status SKIPPED but records
+    # no selection_status, so it is not a first selection Round 3 must keep.
+    results = [_result("v1", "SELECTED", 3)]
+    assert keep_round1_skips(results, _prior("SKIPPED", None)) == 0
+    assert results[0]["final_status"] == "SELECTED"
+
+
+def test_home_fallback_updates_are_split_from_model_decisions():
+    from src.agents.home_recommendation_selection_agent import (
+        FALLBACK_RATIONALE,
+        split_fallback_updates,
+    )
+
+    model = ("v1", "SELECTED", None, "on topic", 8, "the model's reason")
+    fallback = ("v2", "SKIPPED", "heuristic skip", None, None, FALLBACK_RATIONALE)
+    short = ("v3", "SKIPPED", "x", 1)
+    decided, fb = split_fallback_updates([model, fallback, short])
+    assert decided == [model, short]
+    assert fb == [fallback]
+
+
+class _FakeCursor:
+    def __init__(self, sqls):
+        self.sqls = sqls
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self.sqls.append(sql)
+
+    def fetchall(self):
+        cols = ["status", "skip_reason", "reason", "relevance_score"]
+        cols += ["relevance_rationale", "selection_status"]
+        return [(c,) for c in cols]
+
+
+class _FakeConn:
+    def __init__(self):
+        self.sqls = []
+
+    def cursor(self, *a, **k):
+        return _FakeCursor(self.sqls)
+
+
+@pytest.mark.parametrize("record,expected", [(True, True), (False, False)])
+def test_storage_records_selection_only_when_asked(record, expected):
+    from src.storage import PostgresStorage
+
+    storage = object.__new__(PostgresStorage)
+    conn = _FakeConn()
+    storage._run = lambda op: op(conn)
+    storage.update_video_selection_with_score(
+        [("v1", "SKIPPED", "heuristic skip", None, None, "r")], record_selection=record
+    )
+    updates = [s for s in conn.sqls if s.startswith("UPDATE videos")]
+    assert len(updates) == 1
+    assert ("selection_status" in updates[0]) is expected

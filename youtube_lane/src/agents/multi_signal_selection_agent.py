@@ -409,12 +409,19 @@ PERSIST_BATCH_SIZE = 20  # commit every N videos to avoid long-held connections
 
 
 def keep_round1_skips(results: List[Dict[str, Any]], video_map: Dict[str, Dict[str, Any]]) -> int:
-    """PORT FIX #7: a video stored as SKIPPED keeps SKIPPED unless Round 3's
-    AI-relevance signal is at least ROUND3_OVERTURN_MIN_AI. Changes results in
-    place; returns how many were kept skipped."""
+    """PORT FIX #7: a video whose first selection SKIPPED it keeps SKIPPED unless
+    Round 3's AI-relevance signal is at least ROUND3_OVERTURN_MIN_AI. Changes
+    results in place; returns how many were kept skipped.
+
+    The first selection is read from selection_status, never from status
+    (LANE RULE, anooj 2026-12-14): a heuristic fallback that ran because no model
+    answered sets status but records no selection_status
+    (home_recommendation_selection_agent, FALLBACK_RATIONALE), so it is not a
+    decision Round 3 has to respect. On 2026-12-14 it had skipped all 38 Home
+    videos of one run, and reading status kept 20 of them skipped."""
     kept = 0
     for r in results:
-        prior = (video_map.get(r.get("yt_video_id", ""), {}).get("status") or "").upper()
+        prior = (video_map.get(r.get("yt_video_id", ""), {}).get("selection_status") or "").upper()
         ai_sig = float((r.get("signals") or {}).get("ai_relevance") or 0)
         if prior == "SKIPPED" and r.get("final_status") == "SELECTED" and ai_sig < ROUND3_OVERTURN_MIN_AI:
             r["final_status"] = "SKIPPED"

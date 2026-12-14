@@ -692,6 +692,42 @@ Checked on 2026-12-14, in a transaction rolled back: the 7 SKIPPED videos
 in `yt_lane_dev` gave a batch of 7, 2 drawn, and a second draw found nothing
 undrawn.
 
+### A fallback's verdict is not the first selection (LANE RULE, anooj 2026-12-14)
+
+When no model answers (with Claude Code by hand, a run started with
+`LLM_BY_HAND_WAIT_SECONDS=0`), the Home agent falls back to the collector's
+heuristic, and its force-fill skips any id the model left out. Both set
+`status`, and the writer then also recorded them as the video's first
+selection (`selection_status`, which is written once and never replaced). Two
+things read that first selection: Round 3's keep-skip rule (PORT FIX #7) and
+the caption job, which skips a video whose `selection_status` is SKIPPED.
+
+What it did, 2026-12-14: the Home collector at 14:39 ran with no wait, the
+fallback skipped all 38 Home videos, and the by-hand selection afterwards
+(Claude Code, 63 answered, 4 auto-selected) could not undo it. Keep-skip held
+20 of those Home videos at SKIPPED, and the 15 that passed it were SELECTED in
+`status` but still SKIPPED in `selection_status`, so no captions.
+
+Now:
+- `home_recommendation_selection_agent.FALLBACK_RATIONALE` marks the
+  fallback's and the force-fill's decisions; `split_fallback_updates` sends
+  them to `update_video_selection_with_score(..., record_selection=False)`,
+  which sets `status` and leaves `selection_status` as it was.
+- `keep_round1_skips` reads the first selection from `selection_status`, not
+  `status`, so only a decision a model (or Claude Code) made is kept.
+- The 15 rows were repaired by hand the same day: `selection_status` set to
+  SELECTED where `status` was SELECTED and the stored skip reason was the
+  fallback's sentence (one transaction, refused unless exactly 15 changed).
+- `tests/unit/test_selection_port_fixes.py`.
+
+The 20 kept-skips were not re-run. Most were off-topic for this lane (a
+jet-engine build, a layoff vlog, a motivational speech); a few were AI talks
+with AI relevance 5 to 7.
+
+`port/selection_run.py --created-after <ISO time with offset>` takes every
+unscored video stored since then, with no per-source cap (used for the run
+above: `--created-after 2026-12-14T14:30+05:30`, 67 videos).
+
 ### RapidAPI on the board's meters (2026-12-14)
 
 `src/services/yt_rapidapi_call_logger.py` also records each YT-API
