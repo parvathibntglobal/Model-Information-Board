@@ -4,12 +4,13 @@ The team's bar (2026-12-09) is posts that are fresh, really detailed and not
 "AI junk": something an article on the site could be built from. "not_useful"
 covers junk AND a well-made post we have no use for (a tool's own launch:
 anooj judged one "not important", not junk). No recorded signal (format,
-length, figures, cut short, the lane's signals) has been measured against
-that bar, so none of them changes a tier (rule 8). This file is how they get
-measured: a person judges posts they reviewed, and `measure` counts, for each
-signal's value, how many judged posts were useful - each count beside the
-number judged (rule 7). It draws no conclusion: a signal earns a place in the
-tiers only after a person reads these counts over enough posts.
+length, figures, cut short) has been measured against that bar, so none of
+them changes a status (rule 8). This file is how they get measured: a person
+judges posts they reviewed, and `measure` counts, for each signal's value -
+selection's status and who decided it among them - how many judged posts
+were useful, each count beside the number judged (rule 7). It draws no
+conclusion. These counts are over every judged post, picked by a person;
+the fair measure of selection is the random sample's (`sample.measure`).
 
 Stored in state/<platform>-verdicts.jsonl, append-only: post id, session,
 verdict, an optional note, when. A later verdict on the same post replaces an
@@ -26,6 +27,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from collect.browser_feeds import detail
 from collect.browser_feeds.state import StateError, person_note
 
 VERDICTS = ("useful", "not_useful")
@@ -109,22 +111,21 @@ def load(root: Path, platform: str) -> dict[str, dict[str, Any]]:
 
 
 def _features(post: dict[str, Any]) -> dict[str, Any]:
-    """Each recorded signal of a post, as a (name -> value) the counts group by."""
-    r = post.get("relevance", {})
-    d = r.get("detail") or {}
-    out: dict[str, Any] = {
-        "tier": r.get("tier"),
-        "content_type": r.get("content_type"),
-        "has_sector": bool(r.get("domains")),
+    """Each recorded signal of a post, as a (name -> value) the counts group by.
+    The status is the one on the session record now, so a verdict given before
+    a Round 3 reply is counted against the model's answer once it comes."""
+    s = post.get("selection") or {}
+    d = detail.of(post) or {}
+    return {
+        "status": s.get("status"),
+        "decided_by": s.get("answered_by"),
+        "round1": (s.get("round1") or {}).get("status"),
+        "channel_type": s.get("channel_type"),
         "format": d.get("format"),
         "cut_short": d.get("truncated"),
         "quotes_a_post": d.get("quoted"),
         "has_figures": (d["figures"] > 0) if "figures" in d else None,
-        "maker_named_others": bool(r.get("maker_check")),
     }
-    for s in ("use_case_story", "reasoned_view", "selling_pitch"):
-        out[f"signal:{s}"] = (s in d["signals"]) if "signals" in d else None
-    return out
 
 
 def measure(recs: list[dict[str, Any]], verdicts: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -146,7 +147,7 @@ def measure(recs: list[dict[str, Any]], verdicts: dict[str, dict[str, Any]]) -> 
         v = verdicts[pid]["verdict"]
         for name, value in _features(post).items():
             table[name][str(value)][v] += 1
-        d = post.get("relevance", {}).get("detail") or {}
+        d = detail.of(post) or {}
         for key in ("words", "figures", "age_hours"):
             if d.get(key) is not None:
                 numbers[v][key].append(d[key])
@@ -185,6 +186,6 @@ def report_lines(m: dict[str, Any]) -> list[str]:
             lines.append(f"  median for {v:6}  {cells}")
     lines.append(
         "  words are what the feed showed; a cut-short post is longer. Counts, not "
-        "conclusions: no signal changes a tier until a person decides it should."
+        "conclusions: no signal changes a status until a person decides it should."
     )
     return lines

@@ -17,5 +17,9 @@ if not exist "%LOGDIR%" mkdir "%LOGDIR%"
 cd /d "%~dp0.."
 echo ===== %DATE% %TIME% %1 %2 >> "%LOGDIR%\%1.log"
 "%~3" scripts\browser_feeds.py %2 %1 >> "%LOGDIR%\%1.log" 2>&1
-echo ===== exit %ERRORLEVEL% >> "%LOGDIR%\%1.log"
-endlocal
+set RC=%ERRORLEVEL%
+echo ===== exit %RC% >> "%LOGDIR%\%1.log"
+rem Exit with the session's own code, so Task Scheduler shows a refusal (2) or
+rem an error as a failed run. Ending on the echo above reported 0x0 for two
+rem days of refused runs (2026-12-12 to 12-14, a stale browser lock).
+endlocal & exit /b %RC%
