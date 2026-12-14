@@ -52,6 +52,8 @@ NIGHTLY_SUFFIX = " (nightly)"
 
 GUARDABLE = frozenset({"schedule", "workflow_run"})
 COUNTABLE = frozenset({"schedule", "workflow_run", "nightly_dispatch"})
+#: `run_days` names, in `datetime.weekday()` order (Monday is 0).
+DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 
 class GuardConfigError(ValueError):
@@ -69,6 +71,7 @@ class Entry:
     waits_for: tuple[str, ...]
     guard_events: frozenset[str]
     counts_events: frozenset[str]
+    run_days: frozenset[int]
 
 
 @dataclass(frozen=True)
@@ -100,7 +103,16 @@ def _hhmm(v, where) -> tuple[int, int]:
     return h, m
 
 
-REQUIRED = ("job", "window_opens_utc", "waits_for", "guard_events", "counts_events")
+REQUIRED = ("job", "window_opens_utc", "waits_for", "guard_events", "counts_events",
+            "run_days")
+
+
+def _days(v, where) -> frozenset[int]:
+    if not isinstance(v, list) or not v or not set(v) <= set(DAYS) or len(set(v)) != len(v):
+        raise GuardConfigError(
+            f"{where} must be a non-empty list of distinct days from {list(DAYS)}, not {v!r}"
+        )
+    return frozenset(DAYS.index(d) for d in v)
 
 
 def parse_contract(raw) -> dict[str, Entry]:
@@ -141,6 +153,7 @@ def parse_contract(raw) -> dict[str, Entry]:
             waits_for=tuple(names),
             guard_events=_events(e["guard_events"], GUARDABLE, f"{where}.guard_events"),
             counts_events=_events(e["counts_events"], COUNTABLE, f"{where}.counts_events"),
+            run_days=_days(e["run_days"], f"{where}.run_days"),
         )
     return entries
 
@@ -182,6 +195,15 @@ def guard_decision(
     if event not in entry.guard_events:
         return True, f"`{event}` is not a guarded start for {entry.file}"
     since = window_start(entry, now)
+    # NOT ONE OF ITS DAYS (2026-12-14): tonight is the UTC day its window last
+    # opened, so a backup cron GitHub starts after midnight still counts as the
+    # night it belongs to.
+    if since.weekday() not in entry.run_days:
+        days = ", ".join(d for i, d in enumerate(DAYS) if i in entry.run_days)
+        return False, (
+            f"{entry.file} runs on {days} only; tonight is {DAYS[since.weekday()]}, "
+            f"so this `{event}` run stands down (contract/nightly_guard.yaml run_days)"
+        )
     if event == "workflow_run":
         if trigger is None:
             raise ValueError("a guarded workflow_run start needs the finished run's verdict")

@@ -64,6 +64,12 @@
 #   - `waits_for` names a workflow (one, or a list) with a nightly run still going;
 #     the chain above starts this one after it.
 #   - this workflow already did real work tonight.
+#   - tonight's UTC day (the day `window_opens_utc` last opened) is not one of its
+#     `run_days`. Every workflow lists its days; none is defaulted (rule 12).
+#     industry-ai-harvest.yml runs Mon, Wed and Fri only (Parvathi, 2026-12-14,
+#     #747: AI Watch is one run three times a week; `watch.lookback_days: 4` covers
+#     the Fri-to-Mon gap plus one). Its chained start still follows every model
+#     fetch and stands down on the other days.
 # A hand-started run (`workflow_dispatch`) is never guarded.
 #
 # "TONIGHT" IS ANCHORED, NOT ROLLING (#631 review, Parvathi).
@@ -122,6 +128,7 @@ workflows:
     waits_for: null
     guard_events: [workflow_run]
     counts_events: [workflow_run, nightly_dispatch]
+    run_days: [mon, tue, wed, thu, fri, sat, sun]
 
   # THE MODEL FETCH: the cron is its only trigger since 2026-12-14. `waits_for` is
   # null: the agents run after it, and while they run the shared concurrency group
@@ -132,6 +139,7 @@ workflows:
     waits_for: null
     guard_events: [schedule]
     counts_events: [schedule, nightly_dispatch]
+    run_days: [mon, tue, wed, thu, fri, sat, sun]
 
   topic-harvest.yml:
     job: harvest
@@ -139,9 +147,12 @@ workflows:
     waits_for: null
     guard_events: [schedule]
     counts_events: [schedule, nightly_dispatch]
+    run_days: [mon, tue, wed, thu, fri, sat, sun]
 
   # THE INDUSTRY AI HARVEST (2026-11-25, rotation PR; #669 review; chained after the
-  # agents 2026-12-14). Daily, after the model and agent fetches: all three share
+  # agents 2026-12-14). Mon, Wed and Fri since #753 (`run_days`; on the other days
+  # a chained start stands down, and its finish still starts the coding lane below),
+  # after the model and agent fetches: all three share
   # RapidAPI's Reddit plan and its per-minute limit, so it never starts while a
   # model or agent run is going (`waits_for`, both); the agent fetch's finish starts
   # it (`workflow_run`), and its 17:00 cron is a backup for a day with no agent
@@ -154,6 +165,7 @@ workflows:
     waits_for: [scheduled-fetches.yml, agent-fetches.yml]
     guard_events: [schedule, workflow_run]
     counts_events: [schedule, workflow_run]
+    run_days: [mon, wed, fri]
 
   evidence-feed.yml:
     job: feed
@@ -161,6 +173,7 @@ workflows:
     waits_for: null
     guard_events: [workflow_run]
     counts_events: [workflow_run]
+    run_days: [mon, tue, wed, thu, fri, sat, sun]
 
   # THE AI CODING ECOSYSTEM LANE (2026-12-14, anooj; for review). Daily, LAST in the
   # chain: model fetch -> agent fetch -> Industry AI harvest -> this. It asks the
@@ -180,3 +193,4 @@ workflows:
     waits_for: [scheduled-fetches.yml, agent-fetches.yml, industry-ai-harvest.yml]
     guard_events: [schedule, workflow_run]
     counts_events: [schedule, workflow_run]
+    run_days: [mon, tue, wed, thu, fri, sat, sun]

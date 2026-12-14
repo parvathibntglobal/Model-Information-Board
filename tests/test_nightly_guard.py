@@ -112,6 +112,16 @@ def test_the_contract_loads_and_names_its_workflows():
             lambda r: r["workflows"]["scheduled-fetches.yml"].update(waits_for="ci.yml"),
             "waits_for",
         ),
+        (lambda r: r["workflows"]["industry-ai-harvest.yml"].pop("run_days"), "run_days"),
+        (lambda r: r["workflows"]["industry-ai-harvest.yml"].update(run_days=[]), "run_days"),
+        (
+            lambda r: r["workflows"]["industry-ai-harvest.yml"].update(run_days=["monday"]),
+            "run_days",
+        ),
+        (
+            lambda r: r["workflows"]["industry-ai-harvest.yml"].update(run_days=["mon", "mon"]),
+            "run_days",
+        ),
         (
             lambda r: r["workflows"]["scheduled-fetches.yml"].update(
                 waits_for="scheduled-fetches.yml"
@@ -214,17 +224,19 @@ def test_the_industry_ai_backup_stands_down_while_a_model_or_agent_run_goes():
         def busy(file, going=going):
             return (file == going, f"{file} run 9 is still going")
 
-        run, why = ng.guard_decision(iai, "schedule", _at(14, 22, 0), NEVER, still_running=busy)
+        # 16 Nov 2026 is a Monday, one of AI Watch's run days (#753).
+        run, why = ng.guard_decision(iai, "schedule", _at(16, 22, 0), NEVER, still_running=busy)
         assert run is False and going in why, going
     # Neither running and no harvest today: the backup runs.
-    run, _ = ng.guard_decision(iai, "schedule", _at(14, 22, 0), NEVER, still_running=NOTHING_RUNS)
+    run, _ = ng.guard_decision(iai, "schedule", _at(16, 22, 0), NEVER, still_running=NOTHING_RUNS)
     assert run is True
 
 
 def test_a_workflow_that_waits_for_another_needs_the_check():
     iai = _entries()["industry-ai-harvest.yml"]
+    # A Monday (16 Nov 2026): on a day it does not run, it stands down before it asks.
     with pytest.raises(ValueError, match="waits for"):
-        ng.guard_decision(iai, "schedule", _at(14, 19), NEVER)
+        ng.guard_decision(iai, "schedule", _at(16, 19), NEVER)
 
 
 def test_a_guarded_start_stands_down_after_real_work_and_a_hand_start_runs():
@@ -317,8 +329,9 @@ def test_the_nightly_model_run_starts_the_agents_and_theirs_the_industry_ai_harv
         # It finished badly: the next link still follows. A failed run did real
         # work and is not a reason to skip the next one.
         assert ng.trigger_verdict(e, finished, _job("failure")).ok is True
+        # Decided on a Monday (16 Nov 2026), one of AI Watch's run days (#753).
         run, why = ng.guard_decision(
-            e[nxt], "workflow_run", _at(14, 16), NEVER, trigger=t, still_running=NOTHING_RUNS
+            e[nxt], "workflow_run", _at(16, 16), NEVER, trigger=t, still_running=NOTHING_RUNS
         )
         assert run is True, why
 
@@ -416,6 +429,7 @@ ENTRY = ng.Entry(
     (),
     frozenset({"schedule", "workflow_run"}),
     frozenset({"schedule", "workflow_run", "nightly_dispatch"}),
+    frozenset(range(7)),
 )
 SINCE = _at(14, 4)
 
@@ -457,6 +471,7 @@ def test_this_run_and_uncounted_events_are_ignored():
         (),
         frozenset({"workflow_run"}),
         frozenset({"workflow_run"}),
+        frozenset(range(7)),
     )
     gh = _FakeGH([(10, "schedule", "completed", "success")])
     assert ng.real_work_checker(gh, this_run_id=20)(weekly_only, SINCE) is False
@@ -489,15 +504,59 @@ def test_the_industry_ai_harvest_follows_only_an_agent_run_that_ran():
     the harvest, and an agent run that stood down starts nothing."""
     e = _entries()
     iai = e["industry-ai-harvest.yml"]
+    # 16 Nov 2026 is a Monday, one of AI Watch's run days (#753).
     agent_run = _finished("workflow_run", "Agent fetches")
     t = ng.trigger_verdict(e, agent_run, _job("success"))
-    run, _ = ng.guard_decision(iai, "workflow_run", _at(14, 16), NEVER, trigger=t,
+    run, _ = ng.guard_decision(iai, "workflow_run", _at(16, 16), NEVER, trigger=t,
                                still_running=NOTHING_RUNS)
     assert run is True
     stood_down = ng.trigger_verdict(e, agent_run, _job("skipped"))
-    run, _ = ng.guard_decision(iai, "workflow_run", _at(14, 16), NEVER, trigger=stood_down,
+    run, _ = ng.guard_decision(iai, "workflow_run", _at(16, 16), NEVER, trigger=stood_down,
                                still_running=NOTHING_RUNS)
     assert run is False
+
+
+def test_the_industry_ai_cadence_names_the_guards_run_days():
+    """#753 review, point 1: `run.cadence` (what the Info view's "How it works" says)
+    and the guard's `run_days` (what actually stands a start down, and what "When it
+    runs" says) must name the same days, or the page contradicts itself."""
+    days = {"daily": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+            "mon_wed_fri": ["mon", "wed", "fri"]}
+    iai = yaml.safe_load((ROOT / "contract/industry_ai.yaml").read_text(encoding="utf-8"))
+    guard = yaml.safe_load((ROOT / "contract/nightly_guard.yaml").read_text(encoding="utf-8"))
+    cadence = iai["run"]["cadence"]
+    assert cadence in days, f"add {cadence!r} here and to cadenceDays in IndustryAIInfo.jsx"
+    assert guard["workflows"]["industry-ai-harvest.yml"]["run_days"] == days[cadence]
+
+
+def test_ai_watch_runs_on_monday_wednesday_and_friday_only():
+    """2026-12-14 (Parvathi, #747): AI Watch is one run three times a week. A
+    scheduled or chained start on another day stands down; a hand start always runs;
+    a backup cron GitHub starts after midnight belongs to the night it was for."""
+    e = _entries()
+    iai = e["industry-ai-harvest.yml"]
+    assert iai.run_days == frozenset({0, 2, 4})
+    for f, entry in e.items():
+        if f != "industry-ai-harvest.yml":
+            assert entry.run_days == frozenset(range(7)), f
+    t = ng.trigger_verdict(e, _finished("workflow_run", "Agent fetches"), _job("success"))
+    # 16-22 Nov 2026 is Monday to Sunday.
+    for day, runs in ((16, True), (17, False), (18, True), (19, False), (20, True),
+                      (21, False), (22, False)):
+        run, why = ng.guard_decision(iai, "workflow_run", _at(day, 12), NEVER, trigger=t,
+                                     still_running=NOTHING_RUNS)
+        assert run is runs, (day, why)
+        run, why = ng.guard_decision(iai, "schedule", _at(day, 21), NEVER,
+                                     still_running=NOTHING_RUNS)
+        assert run is runs, (day, why)
+    run, why = ng.guard_decision(iai, "schedule", _at(17, 21), NEVER,
+                                 still_running=NOTHING_RUNS)
+    assert "mon, wed, fri only" in why and "tue" in why
+    # Friday's backup cron started at 02:00 on Saturday is still Friday's night.
+    assert ng.guard_decision(iai, "schedule", _at(21, 2), NEVER,
+                             still_running=NOTHING_RUNS)[0] is True
+    # A hand start on a Tuesday is never guarded.
+    assert ng.guard_decision(iai, "workflow_dispatch", _at(17, 12), NEVER)[0] is True
 
 
 def test_every_workflow_is_wired_to_the_guard():
