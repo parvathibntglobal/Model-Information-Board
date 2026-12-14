@@ -1079,6 +1079,48 @@ the feeds' session records (`/lane-admin/feeds`, `/lane-admin/feed-posts`).
 YouTube does not detect that yet, so an "unusual traffic" page reads as an
 error and pauses rather than switches off.
 
+### Topic articles from the five feeds (LANE RULE, anooj 2026-12-14)
+
+anooj: "Just like we are making articles for a single youtube video, we have
+to make article combining topics from the other 5 platforms". The choices,
+answered by anooj the same day: SELECTED posts of the last 7 days; a topic
+needs 3+ posts from 2+ platforms; X, Reddit, Substack, daily.dev and GitHub
+only (YouTube keeps its per-video articles); the same shape as a video
+article, pending until a person approves.
+
+It follows the team's X research pipeline (one subject per topic, clusters of
+at least 3, then one article from the cluster's posts), with the output
+fields of the team's `article_generation_srt_prompt.md`. All of it is ours:
+
+- `prompts/topic_grouping_prompt.md`, `prompts/topic_article_prompt.md`.
+- `src/agents/topic_articles.py`: the pool (SELECTED, non-promoted posts with
+  text, one copy per post, the latest session's), code's check of the
+  grouping (a post in one topic at most; a topic short of posts or platforms
+  is dropped with its reason) and of each article: a quote must appear in a
+  Substack, daily.dev or GitHub post (X and Reddit are paraphrased, never
+  quoted); every number in digits must appear in the posts; no link, domain
+  or handle; sources from 2+ platforms. A failing article is stored nowhere,
+  only written to `var/topic_article_refusals/`.
+- `db/migrations/179_topic_articles.sql`: `topic_articles` (status pending /
+  completed / failed, as `video_articles`) and `topic_article_sources` (a
+  post's id, link and author, never its text).
+- `port/topic_articles.py`: `pool`, `group`, `write <run.json> [--topic N]`
+  (a topic already stored from that run is skipped), `pending` (review files
+  in `var/topic_article_review/`), `approve` / `reject <id>`.
+
+Not checked by code: whether the prose is faithful to the posts. The
+approver reads for that.
+
+**First run, 2026-12-14:** 287 SELECTED posts from 8 to 14 Dec (X 148,
+Reddit 90, daily.dev 28, Substack 16, GitHub 5). Grouping, by hand, kept 18
+topics; clusters with posts from one platform only (SEO after AI Overviews and
+MCP servers on Reddit, image and video models and healthcare AI on X, RAG
+explainers on daily.dev) do not qualify. No topic used a GitHub post. 18
+articles stored, pending. A dict-row connection broke the first store
+(`KeyError: 0`, rolled back, nothing kept), so `persist` now asks for tuple
+rows. Wording that the posts do not support was removed by hand from 6 pending
+articles; each change is listed in `var/topic_article_review/edits-20261214.md`.
+
 ## Run it locally
 
 ```bash
