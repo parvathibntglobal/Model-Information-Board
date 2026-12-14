@@ -34,22 +34,24 @@
 name: Industry AI harvest
 
 on:
-  # AFTER THE MODEL FETCH, NEVER BESIDE IT (#669 review, 2026-11-25). Both ask the same
-  # RapidAPI Reddit plan, which refuses past about 32 calls a minute (429 at the
-  # 32nd rapid call, measured 2026-08-14; contract/sources.yaml), and each process
-  # paces itself at 25 a minute: two at once ask about 50. So this starts when the
-  # model fetch finishes, as the model fetch starts when the agents finish
+  # AFTER THE MODEL AND AGENT FETCHES, NEVER BESIDE EITHER (#669 review, 2026-11-25;
+  # the agents joined the chain 2026-12-14). All three ask the same RapidAPI Reddit
+  # plan, which refuses past about 32 calls a minute (429 at the 32nd rapid call,
+  # measured 2026-08-14; contract/sources.yaml), and each process paces itself at 25
+  # a minute: two at once ask about 50. So this starts when the agent fetch finishes,
+  # as the agent fetch starts when the model fetch finishes
   # (contract/nightly_guard.yaml), and the guard job below stands it down while a
-  # model fetch is still going or once it already harvested today.
+  # model or agent run is still going or once it already harvested today.
   workflow_run:
-    workflows: ["Scheduled fetches"]
+    workflows: ["Agent fetches"]
     types: [completed]
   schedule:
-    # BACKUP, 17:00 UTC: for a day the model fetch did no real work, so nothing
-    # chained. GitHub starts it 3-10 hours late (measured 2026-11-13), so it lands
+    # BACKUP, 17:00 UTC: for a day with no real agent run, so nothing chained.
+    # GitHub starts it 3-10 hours late (measured 2026-11-13), so it lands
     # 20:00-03:00, before the next 04:00 window opens; it stands down while a model
-    # fetch runs (its finish starts this) or once this harvested today. Was 09:00
-    # daily in this PR's first draft, and Wednesdays 09:00 until 2026-11-25.
+    # or agent run is going (the chain then starts this) or once this harvested
+    # today. Was 09:00 daily in this PR's first draft, and Wednesdays 09:00 until
+    # 2026-11-25.
     - cron: "0 17 * * *"
   workflow_dispatch:
     inputs:
@@ -79,7 +81,7 @@ on:
 
 permissions:
   contents: read
-  actions: read      # the guard reads the model fetch's runs and this workflow's
+  actions: read      # the guard reads the model and agent fetches' runs and this workflow's
   issues: write      # the run's counts go to INDUSTRY_AI_ISSUE
 
 concurrency:
@@ -87,8 +89,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # A `schedule` or chained `workflow_run` start stands down here while a model fetch
-  # is going or once this harvested today; a hand start always runs. See the contract.
+  # A `schedule` or chained `workflow_run` start stands down here while a model or
+  # agent run is going or once this harvested today; a hand start always runs. See
+  # the contract.
   guard:
     runs-on: ubuntu-latest
     timeout-minutes: 5

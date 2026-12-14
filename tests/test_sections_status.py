@@ -81,6 +81,14 @@ def test_what_starts_a_workflow_besides_its_cron_is_read_not_restated(tmp_path, 
     assert [c["words"] for c in s["crons"]] == ["daily at 17:00 UTC (22:30 IST)"]
     plain = sections_status.workflow_setup("fetch.yml")
     assert plain["starts_after"] == [] and plain["waits_for"] is None
+    # A list (2026-12-14: Industry AI waits for the model AND the agent fetch) is
+    # one phrase on the page, in contract order.
+    (wf / "agents.yml").write_text("name: Agent fetches\non:\n  workflow_dispatch:\n",
+                                   encoding="utf-8")
+    (tmp_path / "contract" / "nightly_guard.yaml").write_text(
+        "workflows:\n  harvest.yml:\n    waits_for: [fetch.yml, agents.yml]\n", encoding="utf-8")
+    s = sections_status.workflow_setup("harvest.yml")
+    assert s["waits_for"] == "Scheduled fetches or Agent fetches"
 
 
 def test_a_missing_workflow_file_is_said_not_raised():
