@@ -76,7 +76,7 @@ pipeline_version: iai-19
 # on the page. Add a line whenever `pipeline_version` is bumped.
 versions:
   iai-19: "2026-12-14: a post only the watch lists found carries no show-bar flag (below_score_bar): the bar was fitted to sift keyword search results, and posts now come only from sources a person chose; its signals are still stored. Posts a keyword query found keep the bar"
-  iai-18: "2026-12-11: AI Watch review - flags for questions, solicitation and AI named only as the tool that made a picture; a watch-only post is filed under an industry only with two of its terms, one near an AI term; from the #747 review (2026-12-14), still unmerged so still iai-18: a 'made with' credit counts only at the end of a line or the post, a Reddit post is dropped removed_or_deleted on Reddit's own removed_by_category (its text is no longer overwritten), and heavy_poster counts an account's keyword-found and community-found posts apart; from the 2026-12-14 review: a watch-only post whose AI-to-industry distance cannot be measured is not filed under the industry (General AI), and a Reddit flair a subreddit takes off is cleared"
+  iai-18: "2026-12-11: AI Watch review - flags for questions, solicitation and AI named only as the tool that made a picture; a watch-only post is filed under an industry only with two of its terms, one near an AI term; from the #747 review (2026-12-14), merged the same day as iai-18: a 'made with' credit counts only at the end of a line or the post, a Reddit post is dropped removed_or_deleted on Reddit's own removed_by_category (its text is no longer overwritten), and heavy_poster counts an account's keyword-found and community-found posts apart; from the 2026-12-14 review: a watch-only post whose AI-to-industry distance cannot be measured is not filed under the industry (General AI), and a Reddit flair a subreddit takes off is cleared"
   iai-1: "2026-11-24: the first real run - 32 AI terms, capital \"AI\" only"
   iai-2: "2026-11-24: the longer AI-term list; lower-case \"ai\" counts (#660)"
   iai-3: "2026-11-24: accuracy fixes from the first run - 90-day window, audit and reverse engineering narrowed, filters narrowed, a use case must name an AI tool (#662)"
@@ -106,8 +106,11 @@ run:
   # MON, WED AND FRI (Parvathi, 2026-12-14, #747): AI Watch is the one scheduled
   # run, three times a week; the keyword run is off. The days themselves are
   # contract/nightly_guard.yaml `run_days`, which the workflow's guard reads; this
-  # value is what the Info view shows. `watch.lookback_days` (4) covers the longest
-  # gap between runs, Fri to Mon, plus one day.
+  # value is what the Info view shows, and tests/test_nightly_guard.py checks the two
+  # name the same days. `watch.lookback_days` (6) covers one missed run plus one day.
+  # IF THE KEYWORD RUN IS EVER TURNED BACK ON (#753 review, point 3): Mon, Wed and Fri
+  # are all the same `utc_day_parity` within a week, so it would harvest one group
+  # three times one week and the other the next. Change the parity rule first.
   cadence: mon_wed_fri
   # THE GROUPS. `utc_day_parity`: group `a` on a UTC day whose proleptic ordinal is
   # even, `b` on an odd one (collect/industry_ai/config.py `group_for`). Every domain
@@ -1844,15 +1847,21 @@ score:
 # dev.to tags, GitHub repos and newsletters are designed but not built yet, so they
 # are not listed: an unread list would be refused.
 watch:
-  # ON since 2026-11-25 (anooj): the observer runs daily, in its own run after the
-  # day's keyword group (the workflow's second step, `--watch-only`).
+  # ON since 2026-11-25 (anooj). Since #747 the observer is the only scheduled run
+  # (`--watch-only`), on Mon, Wed and Fri (contract/nightly_guard.yaml `run_days`);
+  # the keyword step runs only when INDUSTRY_AI_KEYWORD_ENABLED is "1".
   enabled: true
   # How far back a watched source is read on each run (the run's window for watch
   # queries; X adds it as `since:`). 7 -> 2 (2026-11-25): runs are daily now, and two
   # days of overlap miss nothing when one run fails. 2 -> 4 (2026-12-14, anooj's
   # #747 review): runs may be three a week, so the window covers the longest gap
-  # between runs (3 days) plus one.
-  lookback_days: 4
+  # between runs (3 days) plus one. 4 -> 6 (2026-12-14, anooj's #753 review): with
+  # 4, one missed run (a failure, or a stand-down while a model fetch runs) lost
+  # about a day unrecorded - Friday missed, Monday read only from Thursday. 6 covers
+  # one missed run anywhere in the week (Wed to Mon is 5 days) plus one. The
+  # per-platform request caps are unchanged, so the extra days are mostly older posts
+  # read again, which a scheduled run takes as stored and never labels again.
+  lookback_days: 6
   # HOW OLD A POST ONLY WATCH LISTS FOUND MAY BE WHEN FIRST SEEN AND STAY KEPT (iai-17,
   # Parvathi 2026-12-09: AI Watch collects the last 30 days). Counted from the post's
   # FIRST SIGHT (`first_seen_at`), a stored fact, so re-running the raw store on a

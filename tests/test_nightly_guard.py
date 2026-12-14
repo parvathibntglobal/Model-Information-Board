@@ -447,6 +447,19 @@ def test_the_industry_ai_harvest_waits_for_a_going_model_fetch():
     assert run is False
 
 
+def test_the_industry_ai_cadence_names_the_guards_run_days():
+    """#753 review, point 1: `run.cadence` (what the Info view's "How it works" says)
+    and the guard's `run_days` (what actually stands a start down, and what "When it
+    runs" says) must name the same days, or the page contradicts itself."""
+    days = {"daily": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+            "mon_wed_fri": ["mon", "wed", "fri"]}
+    iai = yaml.safe_load((ROOT / "contract/industry_ai.yaml").read_text(encoding="utf-8"))
+    guard = yaml.safe_load((ROOT / "contract/nightly_guard.yaml").read_text(encoding="utf-8"))
+    cadence = iai["run"]["cadence"]
+    assert cadence in days, f"add {cadence!r} here and to cadenceDays in IndustryAIInfo.jsx"
+    assert guard["workflows"]["industry-ai-harvest.yml"]["run_days"] == days[cadence]
+
+
 def test_ai_watch_runs_on_monday_wednesday_and_friday_only():
     """2026-12-14 (Parvathi, #747): AI Watch is one run three times a week. A
     scheduled or chained start on another day stands down; a hand start always runs;

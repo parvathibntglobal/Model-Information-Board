@@ -157,9 +157,14 @@ def workflow_setup(file: str) -> dict[str, Any]:
     # neither gets two empty answers and the page words its crons alone.
     starts_after = [str(w) for w in ((on.get("workflow_run") or {}).get("workflows") or [])]
     waits = (_guard().get(file) or {}).get("waits_for")
+    # THE DAYS IT RUNS ON (#753 review, point 1): contract/nightly_guard.yaml
+    # `run_days`, which the guard stands a start down by. Read, never restated; None
+    # when the file names no list, and the page then words no days (rule 6).
+    days = (_guard().get(file) or {}).get("run_days")
     return {
         "starts_after": starts_after,
         "waits_for": _workflow_name(waits) if waits else None,
+        "run_days": [str(d) for d in days] if isinstance(days, list) else None,
         "crons": [{"expr": c, "words": cron_words(c)} for c in crons],
         "manual_run": "workflow_dispatch" in on,
         "timeout_minutes": job.get("timeout-minutes"),

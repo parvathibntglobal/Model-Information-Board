@@ -68,10 +68,11 @@ def one(cfg, it):
 
 def test_the_watch_lists_load_on_daily_and_within_their_caps(cfg):
     w = cfg.watch
-    # ON since 2026-11-25 (anooj): it runs in its own run, reading back four days
-    # (2 -> 4 on 2026-12-14, #747 review: the longest gap between runs plus one).
+    # ON since 2026-11-25 (anooj): it runs in its own run, reading back six days
+    # (2 -> 4 on 2026-12-14, #747 review; 4 -> 6 the same day, #753 review: one missed
+    # run anywhere in a Mon/Wed/Fri week, plus one day).
     assert w["enabled"] is True
-    assert w["lookback_days"] == 4
+    assert w["lookback_days"] == 6
     assert 0 < len(w["bluesky"]) <= 20
     # Raised on 2026-11-25 (anooj): X to 200 (its accounts are clubbed, so 150 accounts
     # cost 15 queries, not 150) and Reddit to 60 (one listing page per subreddit).

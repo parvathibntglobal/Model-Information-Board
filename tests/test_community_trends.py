@@ -330,3 +330,11 @@ def test_nothing_is_counted_before_two_observer_runs(conn):
     conn.commit()
     state = ct.compute(conn, names=NAMES, labels=LABELS)
     assert state["state"] == "not_collected" and ct.list_view(state)["rows"] == []
+
+
+def test_generic_ai_only_does_not_hide_a_post():
+    """2026-12-14 (#753; Parvathi, agreed by anooj): the page reads AI Watch posts,
+    which are General AI by design, so `generic_ai_only` mostly meant "said AI, not a
+    model name" there. Never measured on watched posts, so it hides nothing here
+    (rule 8). Putting it back is a change that records a measurement on them."""
+    assert "generic_ai_only" not in ct.rules()["show"]["hide_flags"]
