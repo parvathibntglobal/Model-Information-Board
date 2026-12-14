@@ -415,9 +415,17 @@ These are the rules a helpful refactor will otherwise quietly violate.
    merges):** `youtube_lane/` is the team's YouTube system, copied in. Its
    own files stay as the team wrote them, and every change is marked
    `PORT FIX` or `LANE RULE` and listed in `youtube_lane/port/MANIFEST.md`.
-   It calls a model at six steps: keyword mining, selection (SELECTED or
-   SKIPPED per video, the team's multi-signal prompt), the caption article,
-   the system-topic classifier, the category classifier, and caption topics.
+   It calls a model at eight steps:
+   - keyword mining;
+   - selection (SELECTED or SKIPPED per video, the team's multi-signal
+     prompt);
+   - the caption article;
+   - the system-topic classifier;
+   - the category classifier;
+   - caption topics;
+   - the feed topics' grouping and the feed topic article
+     (`src/agents/topic_articles.py`, from the browser feeds' SELECTED
+     posts; see the last paragraph).
    **Today every one of them is Claude Code, answering by hand**
    (`LLM_BY_HAND=true`, `youtube_lane/src/services/llm_by_hand.py`: a request is a
    file in `var/llm_by_hand/`, the answer is the matching `.reply.txt`). Any
@@ -455,6 +463,29 @@ These are the rules a helpful refactor will otherwise quietly violate.
      one.
    - **Where the data lives.** The lane's database is its own
      (`yt_lane_dev` on the local Postgres), not the board's.
+
+   **This goes past the fifth exception's condition 6, and that has to be
+   agreed, not assumed.** Condition 6 says nothing a browser feed reads
+   reaches a database, a page or a payload. This lane does three things
+   with it:
+   - **It stores feed topic articles.** These are prose written from the
+     feeds' SELECTED posts, quoting only Substack, daily.dev and GitHub
+     posts; X and Reddit are paraphrased. Code checks every quote, every
+     number in digits, that there is no link or handle, and that the sources
+     come from two or more platforms. A failing article is stored nowhere.
+     The articles go in the lane's local database (`topic_articles`), and
+     their sources go in as id, link and author, never as text.
+   - **It shows them** in Admin.
+   - **It lists the posts each feed session kept** in Admin -> YouTube lane,
+     with up to 700 characters of each post's text (`/lane-admin/feed-posts`,
+     read from the session records).
+
+   All of it stays on the one machine that runs the feeds: the lane API
+   serves only there, and the board's web app shows it only where
+   `YT_LANE_URL` is set. **The proposed change to condition 6:** the feeds'
+   material may reach the lane's local database and its local admin, on
+   that machine only. Nothing it produces is deployed or shown to a reader
+   until a separate change says so.
 
    The governing rule for anything added later:
    **an LLM may propose, it may never decide.**
