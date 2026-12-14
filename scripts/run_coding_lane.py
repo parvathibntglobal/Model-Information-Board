@@ -240,7 +240,10 @@ def outcome(got) -> tuple[str, str | None]:
             parts.append(f"{platform}: {len(throttled)} of {len(qs)} quer(ies) rate-limited, "
                          "results truncated")
     detail = "; ".join(parts) or None
-    if not any(q.status in ("ok", "capped") for q in got.queries):
+    # A throttled query that still returned posts answered, in part: its run is
+    # truncated, which the detail says, not failed (Parvathi, #751 re-check).
+    if not any(q.status in ("ok", "capped") or (q.status == "rate_limited" and q.got)
+               for q in got.queries):
         return "error", "no query succeeded" + (f": {detail}" if detail else "")
     return "ok", detail
 

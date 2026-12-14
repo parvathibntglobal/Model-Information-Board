@@ -261,6 +261,16 @@ def test_a_rate_limited_query_is_named_as_truncated():
     assert detail == "github: 1 of 2 quer(ies) rate-limited, results truncated"
 
 
+def test_a_run_whose_only_queries_were_throttled_but_answered_is_truncated_not_failed():
+    from collect.coding_lane.harvest import Harvest, QueryStat
+
+    answered = QueryStat("g:1", "github", "1", status="rate_limited", got=40)
+    status, detail = _script().outcome(Harvest(queries=[answered]))
+    assert status == "ok" and "rate-limited, results truncated" in detail
+    silent = QueryStat("g:1", "github", "1", status="rate_limited", got=0)
+    assert _script().outcome(Harvest(queries=[silent]))[0] == "error"
+
+
 def test_the_workflow_prints_githubs_rate_limit_before_and_after_and_never_fails_on_it():
     steps = {s.get("name"): s for s in _wf("coding-lane.yml")["jobs"]["fetch"]["steps"]}
     names = list(steps)
