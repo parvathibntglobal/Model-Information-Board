@@ -21,6 +21,7 @@ import LaunchVerdict from '../follow/LaunchVerdict'
 import ModelMentions from '../community/ModelMentions'
 import { Plate } from '../design/kit/Art'
 import { Eyebrow } from '../design/kit/Eyebrow'
+import useChapterSpy from '../design/kit/useChapterSpy'
 import benchArt from '../design/art/model-bench.svg.html?raw'
 import { typeLabel } from './types'
 import '../design/model.css'
@@ -129,36 +130,6 @@ function FollowButton({ id, name }) {
       {on ? '✓ Following' : '+ Follow'}
     </button>
   )
-}
-
-/** The rail's link for the chapter being read carries aria-current. */
-function useChapterSpy(ids) {
-  const key = ids.join(' ')
-  useEffect(() => {
-    let frame = 0
-    const update = () => {
-      frame = 0
-      const links = [...document.querySelectorAll('.mb-model .tpl-dossier__body .mib-rail a[href^="#"]')]
-      let current = links[0] || null
-      for (const a of links) {
-        const t = document.getElementById(a.getAttribute('href').slice(1))
-        if (t && t.getBoundingClientRect().top < window.innerHeight * 0.3) current = a
-      }
-      for (const a of links) {
-        if (a === current) a.setAttribute('aria-current', 'location')
-        else a.removeAttribute('aria-current')
-      }
-    }
-    const on = () => { if (!frame) frame = requestAnimationFrame(update) }
-    update()
-    window.addEventListener('scroll', on, { passive: true })
-    window.addEventListener('resize', on)
-    return () => {
-      window.removeEventListener('scroll', on)
-      window.removeEventListener('resize', on)
-      if (frame) cancelAnimationFrame(frame)
-    }
-  }, [key])
 }
 
 /* ── §1 Reports ──────────────────────────────────────────────────────────── */
@@ -605,7 +576,7 @@ export default function ModelPage({ id }) {
     ...(hasLocal ? [['local', 'Run locally', null]] : []),
     ['more', 'More', null],
   ] : []
-  useChapterSpy(chapters.map((c) => c[0]))
+  useChapterSpy('.mb-model .tpl-dossier__body .mib-rail', chapters.map((c) => c[0]))
   const num = (k) => chapters.findIndex((c) => c[0] === k) + 1
   const cnt = (k) => chapters.find((c) => c[0] === k)?.[2] ?? undefined
 
