@@ -7,7 +7,7 @@ Init script to create the PostgreSQL schema on first run and seed baseline data.
   and executing them in an idempotent way (INSERT ... ON CONFLICT DO NOTHING).
 
 Environment:
-  DATABASE_URL (preferred) e.g. postgres://user:pass@host:5432/dbname
+  DATABASE_URL (preferred) (a libpq URL or keyword DSN; the host, user and password are your own)
   or PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE
 
 Usage:

@@ -3,7 +3,6 @@
 src/services/channel_id_resolver.py|browser-ua|held|PORT FIX #22: _resolve_uncached returns _resolve_via_rapidapi(...) before the page-fetch strategies, so this code never runs
 src/services/channel_id_resolver.py|urllib-fetch|held|PORT FIX #22: same unreachable page-fetch strategy as browser-ua
 src/services/channel_id_resolver.py|yt-dlp-cli|held|PORT FIX #22: the yt-dlp strategies sit after the same early return; yt_dlp_bin is otherwise only stored on the instance
-src/services/rapidapi_channel_client.py|browser-ua|held|PORT FIX #22: _canonicalize_channel_id returns a handle before the youtube.com page fetch
 src/agents/video_selection_agent.py|yt-dlp-lib|unreached|download_subtitle_for_video (yt-dlp, watch page). Its only caller is module_9_3_external._download_srt_for_video, ported 2026-12-11 for _fetch_transcript_rapidapi; that function is reached only from search_and_queue_external_videos -> _process_videos_srt_topics, whose only caller is src/ai_pis/module_9_5.py, NOT ported. home_recommendation_selection_agent imports the name and never calls it. Re-review before porting module_9_5
 src/agents/video_selection_agent.py|cookies|unreached|same function: passes YT_COOKIES_FILE to yt-dlp; not called in the port
 src/agents/srt_fetcher.py|youtube-transcript-api|held|LANE RULE (Phase 4 on captions only, 2026-12-11): tiers 2 and 3 run only when SRT_DIRECT_YOUTUBE is true (default false, and false in the local .env); fetch_srt returns before them. The package is also not installed

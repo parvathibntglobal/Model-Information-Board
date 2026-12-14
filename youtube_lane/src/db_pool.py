@@ -28,6 +28,7 @@ except Exception:
     get_setting_value = lambda key, default=None: os.getenv(key, default)  # type: ignore
 
 import psycopg  # type: ignore
+from psycopg.conninfo import make_conninfo  # type: ignore
 from psycopg.rows import dict_row  # type: ignore
 from psycopg_pool import ConnectionPool  # type: ignore
 
@@ -78,7 +79,10 @@ def _build_dsn() -> str:
     user = get_setting_value("POSTGRES_USER") or os.getenv("POSTGRES_USER", "postgres")
     password = get_secret("POSTGRES_PASSWORD") or os.getenv("POSTGRES_PASSWORD", "")
 
-    return f"postgresql://{user}:{password}@{host}:{port}/{dbname}"
+    # PORT FIX: keyword form via make_conninfo (quotes a password with spaces or
+    # quotes, which the old URL f-string did not escape).
+    return make_conninfo(host=host, port=port, dbname=dbname, user=user,
+                         password=password or None)
 
 
 def _configure_connection(conn: psycopg.Connection) -> None:
@@ -230,30 +234,26 @@ def _extract_dbname(dsn: str) -> Optional[str]:
 
 
 def _rewrite_dsn_for_pgbouncer_admin(dsn: str, user: str, password: Optional[str]) -> Optional[str]:
-    """Return a libpq URL pointing at the same host:port but db=pgbouncer."""
+    """Return a keyword DSN pointing at the same host:port but db=pgbouncer.
+
+    PORT FIX: built with make_conninfo, not a URL f-string."""
     try:
-        from urllib.parse import urlparse, quote
         if "://" in dsn:
+            from urllib.parse import urlparse
             u = urlparse(dsn)
             host = u.hostname or "localhost"
             port = u.port or 6432
-            auth = quote(user, safe="")
-            if password:
-                auth += ":" + quote(password, safe="")
-            return f"postgresql://{auth}@{host}:{port}/pgbouncer"
-        # Keyword form: extract host/port via getaddrinfo-style parse
-        host = "localhost"
-        port = "6432"
-        for part in dsn.split():
-            if part.startswith("host="):
-                host = part.split("=", 1)[1]
-            elif part.startswith("port="):
-                port = part.split("=", 1)[1]
-        from urllib.parse import quote
-        auth = quote(user, safe="")
-        if password:
-            auth += ":" + quote(password, safe="")
-        return f"postgresql://{auth}@{host}:{port}/pgbouncer"
+        else:
+            # Keyword form: take host/port from the DSN's own fields
+            host = "localhost"
+            port = "6432"
+            for part in dsn.split():
+                if part.startswith("host="):
+                    host = part.split("=", 1)[1]
+                elif part.startswith("port="):
+                    port = part.split("=", 1)[1]
+        return make_conninfo(host=host, port=port, dbname="pgbouncer", user=user,
+                             password=password or None)
     except Exception:
         return None
 

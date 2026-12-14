@@ -217,8 +217,9 @@ def _canonicalize_channel_id(raw: str, timeout_sec: float = 10.0) -> str:
         except Exception:
             pass
 
-        # PORT FIX (team defect #22, 2026-12-11): the youtube.com page fetch
-        # below sends a browser User-Agent (our 2026-12-09 decision: no
+        # PORT FIX (team defect #22, 2026-12-11): the team's youtube.com page
+        # fetch that followed here (unreachable, removed 2026-12-14) sent a
+        # browser User-Agent (our 2026-12-09 decision: no
         # disguise), so a handle is returned as it is and get_channel_details
         # sends it to RapidAPI as forUsername (_params, above) - the team's own
         # path whenever this fetch fails. Checked 2026-12-11: RapidAPI's
@@ -226,42 +227,6 @@ def _canonicalize_channel_id(raw: str, timeout_sec: float = 10.0) -> str:
         # carry the handle asked for (official API, channels.list snippet).
         if isinstance(s, str) and s.startswith("@"):
             return s
-
-        # Resolve @handle -> UC id via YouTube HTML (try a few stable pages)
-        if isinstance(s, str) and s.startswith("@"):
-            urls = [
-                f"https://www.youtube.com/{s}?hl=en",
-                f"https://www.youtube.com/{s}/about?hl=en",
-                f"https://www.youtube.com/{s}/videos?hl=en",
-            ]
-            patterns = [
-                r'"channelId":"(UC[0-9A-Za-z_-]{22})"',
-                r'"externalId":"(UC[0-9A-Za-z_-]{22})"',
-                r'"browseId":"(UC[0-9A-Za-z_-]{22})"',
-            ]
-            try:
-                with httpx.Client(timeout=httpx.Timeout(timeout_sec)) as client:
-                    headers = {
-                        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-                        "Accept-Language": "en-US,en;q=0.9",
-                    }
-                    for url in urls:
-                        try:
-                            resp = client.get(url, headers=headers)
-                        except Exception:
-                            continue
-                        if resp.status_code != 200:
-                            continue
-                        text = resp.text or ""
-                        if not text:
-                            continue
-                        for pat in patterns:
-                            m = re.search(pat, text)
-                            if m:
-                                return m.group(1)
-            except Exception:
-                # Best-effort only
-                pass
 
         return raw
     except Exception:
