@@ -2,10 +2,12 @@
 # A PROPOSAL until `status: approved` and `approved_by` are set by a person. Nothing reads
 # `proposed_tag` into the database until then: port/apply_trust_list.py refuses a proposal.
 # Regenerating overwrites hand edits; edit the tags here by hand after approval.
-status: proposed
+status: approved
 proposed: 2026-12-14, Claude Code, from the counts in port/trust_evidence.py and a reading of the titles
-approved_by: null
-approved_on: null
+approved_by: anooj
+approved_on: '2026-12-14'
+approval_note: "anooj approved the list as proposed (3 trusted, 13 reliable, 22 unknown, 7 news companies).
+  News companies were NOT made untrusted: that question was left open, so they stay unknown and hidden."
 rule:
   population: the 38 channels this YouTube account is subscribed to (channels.is_subscribed), 2026-12-14. Channels
     met only through one selected video are NOT candidates.

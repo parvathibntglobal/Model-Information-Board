@@ -1020,7 +1020,11 @@ channels this account SUBSCRIBES to, judged on what they publish:
    called 5 subscribed creators "news" by their titles, and that was wrong.
 5. `port/apply_trust_list.py --apply`: writes the tags to `channels.trust_tag`
    only when the file says `status: approved` with `approved_by` and
-   `approved_on`. A proposal is refused.
+   `approved_on`. A proposal is refused. **Approved by anooj and applied
+   2026-12-14** to the local yt_lane_dev: 16 tags written (3 trusted, 13
+   reliable), record in var/apply_trust_list/. The 7 news companies stay
+   `unknown`, not `untrusted`: whether their videos are auto-rejected was
+   left open.
 
 The team's tags are six: `trusted` selects EVERY upload with no model check,
 `untrusted` rejects every upload, and `reliable`, `mixed`, `dubious` and
