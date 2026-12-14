@@ -354,7 +354,10 @@ def classify_video_system_topics(
             logger.warning("No active system topics found — skipping classification")
             return {"mapped": [], "suggested": []}
 
-        topic_names = ", ".join(t["name"] for t in system_topics)
+        # PORT FIX (team defect #42, 2026-12-14): one name per line. Joined with
+        # ", " the list was ambiguous, because "Ideas, Opportunities &
+        # Money-Making" contains a comma and read as two topics.
+        topic_names = "\n".join(f"- {t['name']}" for t in system_topics)
 
         # 3. Build prompt
         template = _load_prompt_file("system_topic_classification_prompt.txt")

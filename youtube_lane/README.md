@@ -924,6 +924,31 @@ writer), 45,277 (66%), 43,402 (69%, an article that had already failed) and
 `transcript_cut_at`. The audio-transcript writer (`article_generation_agent.py`)
 keeps its own 30,000 cut and has no quote check: audio is not being worked on.
 
+### Data clean-up and a caption-duplicate flag (2026-12-14)
+
+- **Team defect #26 (a channel row carrying another channel's handle):**
+  checked over the 171 channel rows on 2026-12-14. 97 have a handle. A
+  unique index on the normalised handle (migration 093) already stops two
+  rows sharing one, so the check that means something is whether a handle
+  belongs to its row: the 24 rows whose `custom_url` is a handle link agree
+  with it, 24 of 24, and all 97 were read against their channel names with
+  none belonging to another channel. One was malformed,
+  `@nateherk|aiautomation`, built from the display name; a handle cannot
+  contain `|`, so it was set to NULL (absent rather than wrong).
+- **Team defect #42:** the system-topic prompt listed topic names joined by
+  ", ", and "Ideas, Opportunities & Money-Making" contains a comma. It now
+  lists one name per line (`PORT FIX` in `src/system_topic_classifier.py`).
+  The feed-category names contain no comma, so `category_classifier.py` is
+  unchanged.
+- **`port/caption_duplicates.py` (OURS):** for every pair of held captions,
+  the share of the shorter one's 8-word runs found in the longer one. A clip
+  or re-upload scores near 100%, two different talks near 0 (pinned by
+  `tests/unit/test_caption_duplicates.py`). It is a flag for a person to
+  read, never a gate (rule 8): nothing is dropped or deselected, and it
+  writes only `var/caption_duplicates/<stamp>.json`. First run, 2026-12-14:
+  24 captions, 276 pairs, highest share 0.4%, none at the 50% default. Its
+  threshold is unmeasured until a real duplicate turns up.
+
 ### The lane's own admin, and a local Videos page on Blogs (anooj, 2026-12-14)
 
 The team's admin (an Angular app, 62 screens, described in their
