@@ -197,10 +197,10 @@ run:
   # date-based delete would remove it and the next run would store it again. So a
   # post's text is kept for at most its platform's window plus this many days (90
   # days for most platforms; 425 for an arXiv paper, whose window is 365).
-  # 60 is anooj's to confirm (proposed 2026-12-14).
+  # 60: confirmed by anooj, 2026-12-14 (#751).
   delete_unseen_after_days: 60
-  # WHAT KITE PULSE MAY DO WITH A STORED POST (proposed 2026-12-14, anooj to
-  # confirm): READ it and LINK to it. It never quotes a post's body or republishes
+  # WHAT KITE PULSE MAY DO WITH A STORED POST (confirmed by anooj, 2026-12-14,
+  # #751): READ it and LINK to it. It never quotes a post's body or republishes
   # it; a piece written from these posts paraphrases and links to the original.
   # Longest body kept, in characters; a longer one is cut and flagged
   # `body_cut` (Industry AI keeps 8,000 and collapses line breaks).

@@ -43,7 +43,7 @@ script's `--shared` refuses unless `ENVIRONMENT` is exactly `staging` and
 Raw search pages stay on the runner (`remote=None`) and go when the run ends.
 `coding_item` keeps each filed post's text with its line breaks, including Reddit and
 X posts. **Retention:** each run, after it writes, deletes every post no run has seen
-for `run.delete_unseen_after_days` days (contract/coding_lane.yaml, 60 proposed) and
+for `run.delete_unseen_after_days` days (contract/coding_lane.yaml, 60, confirmed by anooj 2026-12-14) and
 records the count in `coding_run.detail`. Kite Pulse may read a stored post and link
 to it, never quote or republish its body (the contract says so beside the setting).
 
