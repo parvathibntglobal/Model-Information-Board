@@ -74,6 +74,7 @@ from collect.browser_feeds import (  # noqa: E402
     sample,
     selection,
     session,
+    tiers,
     trend,
     trust,
     verdicts,
@@ -424,6 +425,7 @@ def cmd_select(cfg, root: Path, key: str, record_path: Path | None) -> None:
     for rec in done:
         write_session_record(root, rec)
         print(rec["session_id"], *selection.report_lines(rec["selection"]), sep="\n")
+        print(tiers.report_line(rec.get("industry_tiers")))
     for rec in others:  # an earlier session whose post lost a duplicate group
         write_session_record(root, rec)
     print(f"{len(done)} session(s) selected; requests and replies in {cfg.selection.exchange_dir}")

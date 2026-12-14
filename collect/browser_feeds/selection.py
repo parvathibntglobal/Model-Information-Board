@@ -456,10 +456,15 @@ def select_session(
                 # The model's OWN user interest, before the merge takes the higher of
                 # it and the code's pre-score: the industry note's score (condition 8).
                 res["breakdown"]["model_user_interest"] = d["scores"]["user_interest"]
-                if d["status"] != prompt_rule_status(d["scores"]):
-                    # Kept as answered (the lane takes the model's status as it comes),
-                    # recorded and counted.
-                    res["breakdown"]["status_breaks_prompt_rule"] = True
+                rule = prompt_rule_status(d["scores"])
+                if d["status"] != rule:
+                    # The prompt's rule is written down and code can check it, so
+                    # code's rule decides, never the model's word over it (Parvathi,
+                    # #746 review). The model's status is kept beside it, counted
+                    # as a disagreement.
+                    res["final_status"] = rule
+                    res["breakdown"]["model_status"] = d["status"]
+                    res["breakdown"]["disagrees_with_prompt_rule"] = True
             results[pid] = res
 
     # PORT FIX #7, then lane rules 1 and 2.
@@ -551,8 +556,15 @@ def select_session(
             >= sel.round3_overturn_min_interest
         ),
         "invalid_answers": sum(1 for p in posts if "invalid" in p["selection"]["breakdown"]),
-        "status_breaks_prompt_rule": sum(
-            1 for p in posts if p["selection"]["breakdown"].get("status_breaks_prompt_rule")
+        # Answers whose status the prompt's own rule overrode (code's rule decided).
+        "disagrees_with_prompt_rule": sum(
+            1 for p in posts if p["selection"]["breakdown"].get("disagrees_with_prompt_rule")
+        ),
+        # Condition 8 counts a session only when ONE decider labelled it: no post
+        # left to the code-only fallback (a reply waiting, an invalid answer, or a
+        # post the reply left out). Trusted posts take no model and do not mix it.
+        "round3_complete": not any(
+            p["selection"]["answered_by"].startswith("fallback") for p in posts
         ),
         "by": _count_by(posts),
         "requests": requests,
@@ -708,14 +720,18 @@ def select_records(
     """Select each of `recs` in place, then lane rule 3 over EVERY kept session
     (a duplicate may sit in an earlier one). Returns the OTHER records rule 3
     changed; the caller writes them with its own."""
-    from collect.browser_feeds import detail, pictures
+    from collect.browser_feeds import detail, pictures, tiers
     from collect.browser_feeds.makers import makers_for
     from collect.browser_feeds.state import session_record_paths
 
+    # The Industry AI tiers: recorded beside the status, read by condition 8 only.
+    rules_cfg = tiers.load_rules(cfg.relevance.priority_types, cfg.selection.model_names_file)
     for rec in recs:
         detail.label(rec)
         plat = cfg.platforms[rec["platform"]]
-        select_session(rec, cfg, inputs, set(makers_for(plat).accounts), write=write)
+        makers = makers_for(plat)
+        tiers.label_record(rec, rules_cfg, cfg.relevance, makers)
+        select_session(rec, cfg, inputs, set(makers.accounts), write=write)
         if any(p.get("picture") for p in rec.get("posts", [])):
             # What the pictures' words would change is Round 1's, at these keywords.
             pictures.relabel(rec, round1_terms(inputs), cfg.selection, plat.pictures.min_confidence)
@@ -753,8 +769,8 @@ def report_lines(summary: dict | None) -> list[str]:
         + waiting,
         f"  industry posts (SELECTED, the model's own user interest at the industry note's "
         f"bar): {summary.get('industry', '-')} of {summary['organic']}; answers code could not "
-        f"read: {summary.get('invalid_answers', '-')}; statuses that break the prompt's own "
-        f"rule, kept as answered: {summary.get('status_breaks_prompt_rule', '-')}",
+        f"read: {summary.get('invalid_answers', '-')}; answers whose status the prompt's own "
+        f"rule overrode: {summary.get('disagrees_with_prompt_rule', '-')}",
         f"  Round 1 keywords include {mn['terms']} forms of {mn['names']} registry model names"
         + (f" ({mn['read']})" if mn.get("read") else " (no names file)"),
     ]

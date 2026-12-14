@@ -165,6 +165,17 @@ class Trust:
 
 
 @dataclass(frozen=True)
+class Relevance:
+    """The Industry AI tiers, a RECORDED FIELD since 2026-12-14 (tiers.py): they
+    decide nothing; condition 8 counts Tier 1 + 2 (Parvathi, #746 review)."""
+
+    priority_types: tuple[str, ...]
+    maker_handle_min_chars: int
+    maker_handle_max_words: int
+    maker_general_words: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Selection:
     """The YouTube lane's selection, adopted whole (`selection:`, selection.py)."""
 
@@ -255,6 +266,7 @@ class Config:
     virality: Virality
     junk: Junk
     trust: Trust
+    relevance: Relevance
     selection: Selection
     platforms: dict[str, Platform]
 
@@ -353,11 +365,9 @@ def parse(raw: Any) -> Config:
         problems.append("stops.objections_cleared: must be a list of session ids")
     if lock_wait is not None and lock_wait < 0:
         problems.append(f"lock_wait_seconds: must be 0 or more, got {lock_wait}")
-    if "relevance" in raw or "importance" in raw:
-        problems.append(
-            "relevance: and importance: were removed with the tiers (2026-12-11); "
-            "selection: replaces both"
-        )
+    if "importance" in raw:
+        problems.append("importance: was removed (2026-12-11); selection: replaces it")
+    relevance = _relevance(need(raw, "relevance", dict, ""), problems, need)
     ret = need(raw, "retention", dict, "")
     clear_after = need(ret, "clear_text_after_days", int, "retention.") if ret is not None else None
     if clear_after is not None and clear_after < 1:
@@ -508,8 +518,42 @@ def parse(raw: Any) -> Config:
         virality=virality,
         junk=junk,
         trust=trust,
+        relevance=relevance,
         selection=selection,
         platforms=platforms,
+    )
+
+
+def _relevance(rel: dict | None, problems: list[str], need) -> Relevance | None:
+    if rel is None:
+        return None
+    w = "relevance."
+    if "model_names_file" in rel:
+        problems.append(f"{w}model_names_file: moved to selection.model_names_file (2026-12-11)")
+    priority = need(rel, "priority_types", list, w)
+    if priority is not None and (
+        not priority or not all(isinstance(t, str) and t.strip() for t in priority)
+    ):
+        problems.append(f"{w}priority_types: must be a non-empty list of content types")
+    mk = need(rel, "maker", dict, w)
+    bounds = {}
+    for key in ("handle_min_chars", "handle_max_words"):
+        v = need(mk, key, int, f"{w}maker.") if mk is not None else None
+        if v is not None and v < 1:
+            problems.append(f"{w}maker.{key}: must be at least 1, got {v}")
+        bounds[key] = v
+    general = need(mk, "general_words", list, f"{w}maker.") if mk is not None else None
+    if general is not None and (
+        not general or not all(isinstance(x, str) and x.strip() for x in general)
+    ):
+        problems.append(f"{w}maker.general_words: must be a non-empty list of words")
+    if priority is None or general is None or None in bounds.values():
+        return None
+    return Relevance(
+        priority_types=tuple(t.strip() for t in priority),
+        maker_handle_min_chars=bounds["handle_min_chars"],
+        maker_handle_max_words=bounds["handle_max_words"],
+        maker_general_words=tuple(x.strip().lower() for x in general),
     )
 
 

@@ -91,8 +91,9 @@ def reparse(cfg: Config, root: Path, record_path: Path, inputs: dict) -> dict[st
         for snap in rec["snapshots"]:
             snap.pop("ref", None)
         rec["converted_from_raw_store_at"] = datetime.now().astimezone().isoformat()
-    # The tier labels' summary described the posts just replaced; the posts'
-    # own tier labels went with them. Selection labels them below.
+    # The pre-2026-12-11 tier summary described the posts just replaced; the
+    # posts' own labels went with them. select_records labels each post's tier
+    # again (tiers.py), beside its status.
     rec.pop("relevance", None)
     # Counts come from the kept copy, so a re-read measures them again; selection
     # reads the virality tier, so it runs first.

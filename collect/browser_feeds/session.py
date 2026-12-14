@@ -44,6 +44,7 @@ from collect.browser_feeds import (
     review,
     robots,
     selection,
+    tiers,
     virality,
 )
 from collect.browser_feeds.config import Config, Platform
@@ -437,6 +438,7 @@ def run(
         f"snapshots -> {path}"
     )
     print(*selection.report_lines(record.get("selection")), sep="\n")
+    print(tiers.report_line(record.get("industry_tiers")))
     ex = record["expand"]
     print(
         f"  Show more: {ex['expanded']} expanded of {ex['clicked']} clicked; "

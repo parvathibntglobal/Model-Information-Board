@@ -1256,6 +1256,9 @@ def test_selection_labels_every_organic_post_and_gives_it_its_detail(tmp_path):
     assert s["organic"] == 3 and s["selected"] + s["skipped"] == 3  # the ad is not organic
     assert "selection" not in rec["posts"][2]
     assert selection.status_of(rec["posts"][0]) in ("SELECTED", "SKIPPED")
+    # The Industry AI tiers ride along as a recorded field: condition 8's count.
+    assert [p["industry_tier"]["tier"] for p in rec["posts"]] == ["1", "0", "ad", None]
+    assert rec["industry_tiers"]["condition8"] == 1 and rec["industry_tiers"]["organic"] == 2
     d = rec["posts"][0]["detail"]
     assert d["figures"] == 2 and d["words"] == 14
     assert d["age_hours"] == 41.5  # 2026-12-09 10:00Z to 2026-12-11 03:30Z
@@ -1287,14 +1290,14 @@ def test_registry_names_reach_round_1_and_a_missing_file_refuses(tmp_path):
         selection.with_model_names(INPUTS, cfg)
 
 
-def test_the_tier_sections_are_refused_and_retention_is_required():
+def test_the_importance_section_is_refused_and_retention_is_required():
     raw = _raw()
-    raw["relevance"] = {"priority_types": ["use_case"]}
+    raw["importance"] = {"weights": {}}
     raw["retention"]["clear_text_after_days"] = 0
     with pytest.raises(feeds_config.ConfigError) as e:
         feeds_config.parse(raw)
     joined = " | ".join(e.value.problems)
-    assert "removed with the tiers" in joined and "clear_text_after_days" in joined
+    assert "importance: was removed" in joined and "clear_text_after_days" in joined
 
 
 # ── retention and reparse ────────────────────────────────────────────────

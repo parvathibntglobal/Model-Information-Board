@@ -106,11 +106,12 @@ def test_without_a_reply_the_request_is_written_and_the_code_composite_decides(c
 
 def test_the_models_answer_is_the_status(cfg):
     rec = _record(_post("1", "Claude wrote the migration"), _post("2", "AI is everywhere now"))
+    # Statuses the prompt's own rule agrees with (a breaking one: the test below).
     _reply(
         cfg,
         rec["session_id"],
         1,
-        [_decision("1", "SKIPPED", ai=9), _decision("2", "SELECTED", ai=9)],
+        [_decision("1", "SKIPPED", ai=3), _decision("2", "SELECTED", ai=9)],
     )
     selection.select_session(rec, cfg, INPUTS, set())
     got = {p["post_id"]: p["selection"] for p in rec["posts"]}
@@ -334,7 +335,7 @@ def test_an_answer_code_cannot_read_is_invalid_and_falls_back(cfg, bad):
     assert out["invalid_answers"] == 1
 
 
-def test_a_status_that_breaks_the_prompts_rule_is_kept_and_counted(cfg):
+def test_a_status_that_breaks_the_prompts_rule_yields_to_the_rule_and_is_counted(cfg):
     rec = _record(_post("1", "Claude wrote the migration"), _post("2", "Claude fixed the build"))
     _reply(
         cfg,
@@ -344,10 +345,29 @@ def test_a_status_that_breaks_the_prompts_rule_is_kept_and_counted(cfg):
     )
     out = selection.select_session(rec, cfg, INPUTS, set())
     got = {p["post_id"]: p["selection"] for p in rec["posts"]}
-    assert got["1"]["status"] == "SKIPPED"  # as answered: ai 9 alone gives SELECTED
-    assert got["1"]["breakdown"]["status_breaks_prompt_rule"] is True
-    assert "status_breaks_prompt_rule" not in got["2"]["breakdown"]
-    assert out["status_breaks_prompt_rule"] == 1
+    # ai 9 alone gives SELECTED by the prompt's own rule: code's rule decides.
+    assert got["1"]["status"] == "SELECTED"
+    assert got["1"]["breakdown"]["model_status"] == "SKIPPED"  # kept, beside it
+    assert got["1"]["breakdown"]["disagrees_with_prompt_rule"] is True
+    assert "disagrees_with_prompt_rule" not in got["2"]["breakdown"]
+    assert "model_status" not in got["2"]["breakdown"]
+    assert out["disagrees_with_prompt_rule"] == 1
+
+
+def test_a_session_has_one_decider_only_once_no_post_is_left_to_the_fallback(cfg):
+    rec = _record(_post("1", "Claude wrote the migration"), _post("2", "Claude fixed the build"))
+    out = selection.select_session(rec, cfg, INPUTS, set())  # no reply yet
+    assert out["round3_complete"] is False
+    _reply(cfg, rec["session_id"], 1, [_decision("1", "SELECTED", ai=9)])  # leaves post 2 out
+    out = selection.select_session(rec, cfg, INPUTS, set())
+    assert out["round3_complete"] is False
+    _reply(
+        cfg,
+        rec["session_id"],
+        1,
+        [_decision("1", "SELECTED", ai=9), _decision("2", "SELECTED", ai=9)],
+    )
+    assert selection.select_session(rec, cfg, INPUTS, set())["round3_complete"] is True
 
 
 def test_the_prompt_rule_is_the_prompts_own_sentences_and_weights():
@@ -390,13 +410,20 @@ def test_an_industry_post_is_selected_with_the_models_own_interest_at_the_bar(cf
             _decision("2", "SELECTED", ai=9, user_interest=7),
             # The code's pre-score is high here; the model's own is not: not counted.
             _decision("3", "SELECTED", ai=9, user_interest=3),
+            # Answered SKIPPED, but interest 9 alone selects by the prompt's rule:
+            # code's rule decides, so it is SELECTED and counts.
             _decision("4", "SKIPPED", ai=2, user_interest=9),
+            _decision("5", "SKIPPED", ai=2, user_interest=6),
         ],
     )
+    rec["posts"].append(_post("5", "Claude renamed the files"))
     out = selection.select_session(rec, cfg, INPUTS | {"interests": set(words)}, set())
     got = {p["post_id"]: p["selection"] for p in rec["posts"]}
     assert got["1"]["breakdown"]["model_user_interest"] == 8
     assert got["3"]["signals"]["user_interest"] >= 8  # merged with the code's pre-score
-    assert out["industry"] == 1  # 2 is below the bar, 3 is high by code only, 4 SKIPPED
+    assert got["4"]["status"] == "SELECTED" and got["4"]["breakdown"]["model_status"] == "SKIPPED"
+    assert got["5"]["status"] == "SKIPPED"
+    # 1 and 4 count; 2 is below the bar, 3 is high by code only, 5 SKIPPED.
+    assert out["industry"] == 2
     lines = selection.report_lines(out)
-    assert any("industry posts" in x and ": 1 of 4" in x for x in lines)
+    assert any("industry posts" in x and ": 2 of 5" in x for x in lines)

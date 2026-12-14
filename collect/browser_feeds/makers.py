@@ -5,10 +5,10 @@ Selection reads the list: a post from a listed account is the team's
 the YouTube lane marks a vendor's own channel. A person keeps the list
 (`browser_feeds.py maker x @handle`); nothing is added to it by code.
 
-Until 2026-12-11 the Industry AI tiers also found a maker by its handle spelled
-out in the post's words (relevance.py, removed with the tiers). That match was
-never measured and has no place in the lane's selection, so only the kept list
-counts now.
+Selection reads only the kept list. The Industry AI tiers, a recorded field
+that decides nothing (tiers.py, restored 2026-12-14), also find a maker by its
+handle spelled out in the post's words; that match is unmeasured and stays
+there, out of the selection.
 """
 
 from __future__ import annotations

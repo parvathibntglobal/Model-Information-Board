@@ -305,9 +305,10 @@ selection:
   # lets it through, as AI relevance at round3_overturn_min_ai does. The code's
   # user-interest pre-score is not read here: it counts persona words and gives
   # 10 to a post that only uses them (the copywriting post in the first run).
-  # Condition 8 (CLAUDE.md, the fifth exception) counts at the same bar: an
-  # "industry post" is SELECTED with the model's own userInterest at this value
-  # or more. Changing it changes that measure, so its baseline is re-read.
+  # The trend shows "industry posts" at the same bar (SELECTED with the model's
+  # own userInterest at this value or more) as a second, MODEL-BASED figure
+  # beside condition 8's measure, which is Tier 1 + 2 (relevance:, below), never
+  # in its place (Parvathi, #746 review, 2026-12-14).
   round3_overturn_min_interest: 8
   # REGISTRY MODEL NAMES IN ROUND 1 (anooj, 2026-12-11). Round 1's keywords are
   # the lane's library plus the names in model_names_file (below), each as the
@@ -366,6 +367,49 @@ selection:
   # official_company (contentOrigin "promotional"); any other is "unknown".
   trusted_accounts: { x: [], reddit: [], substack: [], dailydev: [], github: [] }
   news_accounts: { x: [], reddit: [], substack: [], dailydev: [], github: [] }
+
+relevance:
+  # THE INDUSTRY AI TIERS, KEPT AS A RECORDED FIELD (Parvathi, #746 review,
+  # 2026-12-14; anooj agreed the same day). They decide NOTHING: no status, no
+  # review list, no sample draw reads them. Their one named reader (rule 9) is
+  # condition 8 (CLAUDE.md, the fifth exception), which counts Tier 1 + 2 of
+  # the organic posts: a measure no model produces, so the model that steers
+  # through the review page does not also grade the steering. Every post gets
+  # `industry_tier` (collect/browser_feeds/tiers.py), with the Industry AI
+  # lane's own rules (contract/industry_ai.yaml) run unchanged and the
+  # registry's model names (selection.model_names_file) added to its AI terms,
+  # exactly as they were labelled before 2026-12-11.
+  #
+  # TIER 1 = an AI term AND an industry's terms AND one of these content types -
+  # a post that connects an industry with AI as a use case, tips, a tool or
+  # research (anooj, 2026-12-09). Tier 2 = an AI term and an industry, another
+  # content type.
+  priority_types: [use_case, how_to, tool_or_product, research]
+  # A tool or company posting about ITS OWN product is tier "maker", not Tier 1
+  # or 2 (anooj, 2026-12-09). Known two ways: the person-kept list
+  # (platforms.<p>.maker_list), or the author's handle spelled out in the
+  # post's words as 1 to handle_max_words consecutive words, case and spaces
+  # ignored (@ValsAI: "now live on Vals AI"). Handles shorter than
+  # handle_min_chars are not name-matched. The name match is UNMEASURED (rule
+  # 8); it moves a post between tiers of a recorded field and drops nothing.
+  #
+  # A name-matched post that ALSO names another model, product or lab stays in
+  # its tier (anooj, 2026-12-09: a leaderboard posting OTHER models' scores is
+  # reporting, not selling). "Another" = an AI term the post names that is not
+  # the author's own name and is not made only of general_words. A LISTED maker
+  # has no exemption.
+  maker:
+    handle_min_chars: 4
+    handle_max_words: 3
+    general_words: [ai, artificial, intelligence, machine, learning, deep, generative, gen,
+      genai, llm, llms, large, small, language, model, models, agent, agents, agentic,
+      assistant, assistants, tool, tools, powered, based, driven, enabled, native, first,
+      neural, network, networks, net, computer, vision, nlp, rag, chatbot, chatbots, image,
+      images, video, videos, voice, speech, text, music, generation, generator, generated,
+      coding, code, prompt, prompting, engineering, engineer, open, source, weights,
+      multimodal, reasoning, inference, fine, tuning, tuned, training, startup, startups,
+      art, writing, written, assisted, local, frontier, foundation, to, the, of, and, a,
+      in, for, with]
 
 robots:
   # robots.txt is ALWAYS asked, once per session, and its answer for the feed

@@ -7,6 +7,9 @@ selecting. This reads what is already recorded and computes nothing new:
 - per session: organic posts, and how many of them selection marked SELECTED,
   over the organic count (rule 7), with who decided them (the model's reply,
   the team's code-only fallback while a reply waits, or a trusted account);
+- condition 8's measure, Tier 1 + 2 of the Industry AI tiers (tiers.py, code
+  only), with the model-based industry count beside it, never in its place;
+  a session the fallback partly decided is marked and not counted;
 - the accounts followed when it started (`seed_accounts`, where recorded);
 - what the person recorded with `acted` after the session before it
   (bookmarked, not interested, followed...), since that is what could have
@@ -90,8 +93,14 @@ def rows(root: Path, platform: str) -> list[dict[str, Any]]:
                 "outcome": rec.get("outcome"),
                 "organic": sel["organic"],
                 "selected": sel["selected"],
-                # Condition 8's count; None on a session selected before it existed.
+                # Condition 8's measure: Tier 1 + 2 (tiers.py, code only) over the
+                # tiers' organic count. None where the tiers were not recorded.
+                "tier12": (rec.get("industry_tiers") or {}).get("condition8"),
+                "tier_organic": (rec.get("industry_tiers") or {}).get("organic"),
+                # The model-based figure shown beside it; None before it was counted.
                 "industry": sel.get("industry"),
+                # Condition 8 counts a session only under one decider (no fallback).
+                "one_decider": sel.get("round3_complete"),
                 "by": dict(sel.get("by") or {}),
                 "followed": len(follows) if follows is not None else None,
                 "acted_before": dict(done) if after else None,
@@ -111,8 +120,8 @@ def report_lines(rs: list[dict[str, Any]]) -> list[str]:
     if not rs:
         return ["no selected session yet (run `select <platform>`)"]
     head = (
-        f"{'session':22} {'feed':<9} {'SELECTED':>10}  {'industry':>9}  {'follows':>7}  "
-        f"{'sample useful':>13}  "
+        f"{'session':22} {'feed':<9} {'SELECTED':>10}  {'Tier 1+2':>9}  {'industry':>9}  "
+        f"{'follows':>7}  {'sample useful':>13}  "
         "decided by; done by hand after the session before"
     )
     lines = [head]
@@ -133,11 +142,13 @@ def report_lines(rs: list[dict[str, Any]]) -> list[str]:
             else ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in a.items())
         )
         mark = "" if r["same_labels_as_newest"] else " *"
+        mark += " m" if r["one_decider"] is False else ""  # None = selected before it was recorded
         sel = f"{r['selected']}/{n}"
+        t12 = "-" if r["tier12"] is None else f"{r['tier12']}/{r['tier_organic']}"
         ind = "-" if r["industry"] is None else f"{r['industry']}/{n}"
         lines.append(
-            f"{r['session_id']:22} {r['feed']:<9} {sel:>10}  {ind:>9}  {f:>7}  {s_txt:>13}  "
-            f"{by_text(r['by'])}; {a_txt}{mark}"
+            f"{r['session_id']:22} {r['feed']:<9} {sel:>10}  {t12:>9}  {ind:>9}  {f:>7}  "
+            f"{s_txt:>13}  {by_text(r['by'])}; {a_txt}{mark}"
         )
     lines.append(
         "  SELECTED is a count over that session's organic posts. 'follows' = accounts "
@@ -145,10 +156,20 @@ def report_lines(rs: list[dict[str, Any]]) -> list[str]:
         "team's code-only composite, while that session's Round 3 replies wait."
     )
     lines.append(
-        "  industry = SELECTED posts whose own Round 3 user interest is at the industry "
-        "note's bar (round3_overturn_min_interest): condition 8's count, read against the "
-        "share before 2026-12-12. '-' = selected before it was counted: reparse it."
+        "  Tier 1+2 = the Industry AI tiers' Tier 1 + 2 over their organic count (code only, "
+        "decides nothing): CONDITION 8'S MEASURE, read against the share before 2026-12-12. "
+        "'-' = tiers not recorded: reparse it."
     )
+    lines.append(
+        "  industry = SELECTED posts whose own Round 3 user interest is at the industry "
+        "note's bar: a second, MODEL-BASED figure beside it, never the measure."
+    )
+    if any(r["one_decider"] is False for r in rs):
+        lines.append(
+            "  m = decided partly by the code-only fallback (a reply waiting, an invalid "
+            "answer, or a post the reply left out): condition 8 does not count it until "
+            "its Round 3 is answered."
+        )
     if any(r["sample"] and r["sample"]["by_tier"] for r in rs):
         lines.append(
             "  t = a sample drawn per Industry AI tier (before 2026-12-11), not an "
