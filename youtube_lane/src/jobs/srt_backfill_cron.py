@@ -35,6 +35,7 @@ except Exception:
     get_setting_value = lambda key, default=None: os.getenv(key, default)  # type: ignore
 
 from src.jobs._cron_run_recorder import record_cron_run
+from src.agents.skip_audit import CANDIDATE_STATUS_SQL, draw as _draw_skip_sample  # LANE RULE (#748 point 2)
 
 
 _logger = logging.getLogger("yt.srt_backfill_cron")
@@ -173,7 +174,7 @@ def _select_candidates(batch_size: int, lookback_days: int) -> List[Dict[str, An
         with get_bg_connection() as conn:
             with conn.cursor(row_factory=dict_row) as cur:
                 cur.execute(
-                    """
+                    f"""
                     SELECT v.yt_video_id, v.feed_type, v.watch_url,
                            COALESCE(v.srt_attempt_count, 0) AS srt_attempt_count
                     FROM videos v
@@ -182,11 +183,9 @@ def _select_candidates(batch_size: int, lookback_days: int) -> List[Dict[str, An
                       AND COALESCE(v.is_live, FALSE) = FALSE
                       AND COALESCE(v.raw_payload->>'isLive', 'false') NOT IN ('true','1','yes','live')
                       AND COALESCE(v.duration_sec, 0) BETWEEN %s AND %s
-                      AND v.status::text NOT IN ('SKIPPED','REJECTED','NEW')
-                      AND (
-                            v.selection_status IS NULL
-                         OR v.selection_status::text NOT IN ('SKIPPED','REJECTED')
-                      )
+                      -- LANE RULE (#748 point 2): not SKIPPED/REJECTED/NEW, OR a
+                      -- SKIPPED video drawn for the sample (src/agents/skip_audit.py)
+                      AND {CANDIDATE_STATUS_SQL}
                       AND v.created_at > NOW() - (%s || ' days')::interval
                       AND COALESCE(v.srt_attempt_count, 0) < 14   -- not exhausted
                       AND (
@@ -431,7 +430,7 @@ def _select_articleless_candidates(batch_size: int, lookback_days: int) -> List[
         with get_bg_connection() as conn:
             with conn.cursor(row_factory=dict_row) as cur:
                 cur.execute(
-                    """
+                    f"""
                     SELECT v.yt_video_id, v.feed_type
                     FROM videos v
                     WHERE v.srt_path IS NOT NULL
@@ -439,11 +438,8 @@ def _select_articleless_candidates(batch_size: int, lookback_days: int) -> List[
                       AND v.yt_video_id IS NOT NULL
                       AND COALESCE(v.is_live, FALSE) = FALSE
                       AND COALESCE(v.duration_sec, 0) BETWEEN %s AND %s
-                      AND v.status::text NOT IN ('SKIPPED','REJECTED','NEW')
-                      AND (
-                            v.selection_status IS NULL
-                         OR v.selection_status::text NOT IN ('SKIPPED','REJECTED')
-                      )
+                      -- LANE RULE (#748 point 2): the same status rule as captions
+                      AND {CANDIDATE_STATUS_SQL}
                       AND v.created_at > NOW() - (%s || ' days')::interval
                       -- LANE RULE (approval step, anooj 2026-12-11): an article of ANY
                       -- status counts, so a pending one awaiting approval, or a
@@ -475,6 +471,18 @@ def run_srt_backfill_cron() -> Dict[str, Any]:
     lookback_days = max(1, _int("SRT_BACKFILL_LOOKBACK_DAYS", 14))
 
     with record_cron_run("srt_backfill") as run_ctx:
+        # LANE RULE (#748 review point 2): every SKIPPED video gets its one
+        # equal-chance draw BEFORE candidates are picked, so a drawn one is
+        # among them. Not caught: a failed draw stops the job, because captions
+        # without the sample would gate on an unmeasured check (rule 8).
+        from src.db_pool import get_bg_connection
+        with get_bg_connection() as _conn:
+            skip_draw = _draw_skip_sample(_conn)
+        _logger.info("srt_backfill_cron: skip sample %s", skip_draw)
+        run_ctx["counters"].update({
+            "skip_sample_batch": skip_draw["batch"],
+            "skip_sample_drawn": skip_draw["drawn"],
+        })
         candidates = _select_candidates(batch_size=batch_size, lookback_days=lookback_days)
 
         run_ctx["counters"].update({

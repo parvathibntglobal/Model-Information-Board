@@ -441,8 +441,21 @@ These are the rules a helpful refactor will otherwise quietly violate.
    - SKIPPED removes nothing: every video stays stored with its status and
      reason.
    - What selection decides is which videos get captions and an article.
+     **That makes it a GATE, and its error rate is NOT MEASURED** (rule 8):
+     nobody has yet counted how often a skip is wrong. Until that is
+     measured, an equal-chance sample keeps a wrong skip visible. Every
+     SKIPPED video, whatever skipped it, gets exactly one draw before the
+     caption job picks its candidates, and `skipped_sample_rate` of each
+     batch (0.2, rounded up; `youtube_lane/config/selection_audit.yaml`)
+     goes on to captions and an article like a SELECTED video
+     (`src/agents/skip_audit.py`, table `skip_audit_draw`, which keeps every
+     drawn and undrawn row so the denominator stays with the sample). Admin
+     marks those videos and articles "skip sample".
    - A person reads a run's choices in an export and marks their own
-     verdict beside each one (`port/export_choices.py`).
+     verdict beside each one (`port/export_choices.py`); its `skip_audit`
+     column names the sampled ones. The verdicts on the sample are the
+     measurement. Until enough exist, the gate stays unmeasured, and this
+     entry says so.
    - With no reply waiting (`LLM_BY_HAND_WAIT_SECONDS=0`), the team's
      code-only keyword pre-score decides.
 
@@ -1254,7 +1267,13 @@ These are the rules a helpful refactor will otherwise quietly violate.
   1. **RapidAPI's YT-API** (`yt-api.p.rapidapi.com`, on the team's
      subscription, since 2026-12-11). It is a third-party API, not YouTube's
      own. It answers search, channel pages, video details and captions. Each
-     call is a row in the lane's `rapidapi_call_log`. YouTube's official Data
+     call is a row in the lane's `rapidapi_call_log`, and its quota reading
+     goes to the board's RapidAPI meters as meter `youtube`, beside Reddit
+     and X in Admin -> API usage (`collect/usage.py`). That reading goes to
+     the machine's `var/rapidapi-quota.json` always, and to the shared
+     `rapidapi_quota` tables only where `BOARD_TELEMETRY_DATABASE_URL` names
+     the board's database. Never through the lane's own `DATABASE_URL`, which
+     is the lane's database. YouTube's official Data
      API is kept as the backup (`YT_DATA_SOURCE=official`,
      `src/services/official_api_bridge.py`).
   2. **YouTube signed in, in the installed Chrome**

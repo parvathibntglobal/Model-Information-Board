@@ -33,6 +33,15 @@ SIGNALS = [
     "content_velocity",
 ]
 
+def _skip_audit(r: dict) -> str:
+    """The video's place in the SKIPPED sample (src/agents/skip_audit.py)."""
+    if r["skip_drawn"] is True:
+        return "sample"
+    if r["skip_drawn"] is False:
+        return "not drawn"
+    return "no draw yet" if r["status"] == "SKIPPED" else ""
+
+
 sample_path = sys.argv[1]
 with open(sample_path, encoding="utf-8") as sample_file:
     sample = json.load(sample_file)["sample"]
@@ -45,8 +54,9 @@ with psycopg.connect(os.environ["POSTGRES_URL"], row_factory=dict_row) as conn:
         SELECT v.feed_type, v.yt_video_id, v.title, COALESCE(c.name, c.handle) AS channel,
                v.published_at, v.duration_sec, v.view_count, v.language, v.status::text AS status,
                v.importance_score, v.importance_breakdown, v.reason, v.skip_reason,
-               v.relevance_rationale
+               v.relevance_rationale, d.drawn AS skip_drawn
         FROM videos v LEFT JOIN channels c ON c.yt_channel_id = v.yt_channel_id
+        LEFT JOIN skip_audit_draw d ON d.yt_video_id = v.yt_video_id
         WHERE v.yt_video_id = ANY(%s)
         ORDER BY v.feed_type, v.status DESC, v.importance_score DESC
     """,
@@ -78,6 +88,10 @@ with open(out, "w", encoding="utf-8-sig", newline="") as f:
             "language",
             "reason",
             "rationale",
+            # #748 point 2: 'sample' = a SKIPPED video drawn to go on to
+            # captions and an article; 'not drawn' = SKIPPED, had its draw;
+            # 'no draw yet' = SKIPPED, the caption job has not run since.
+            "skip_audit",
             "reader_verdict",
             "reader_note",
         ]
@@ -104,6 +118,7 @@ with open(out, "w", encoding="utf-8-sig", newline="") as f:
                 r["language"] or "",
                 r["reason"] if r["status"] == "SELECTED" else r["skip_reason"],
                 r["relevance_rationale"],
+                _skip_audit(r),
                 "",
                 "",
             ]

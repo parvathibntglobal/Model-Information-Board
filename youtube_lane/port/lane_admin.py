@@ -159,7 +159,10 @@ def videos(
             "(SELECT a.article_id FROM video_articles a WHERE a.yt_video_id = v.yt_video_id "
             "  ORDER BY a.article_id DESC LIMIT 1) AS article_id, "
             "(SELECT a.status FROM video_articles a WHERE a.yt_video_id = v.yt_video_id "
-            "  ORDER BY a.article_id DESC LIMIT 1) AS article_status "
+            "  ORDER BY a.article_id DESC LIMIT 1) AS article_status, "
+            # #748 point 2: a SKIPPED video drawn to go on (src/agents/skip_audit.py)
+            "EXISTS (SELECT 1 FROM skip_audit_draw d "
+            "  WHERE d.yt_video_id = v.yt_video_id AND d.drawn) AS skip_sample "
             f"FROM videos v LEFT JOIN channels c ON c.yt_channel_id = v.yt_channel_id WHERE {w} "
             "ORDER BY v.published_at DESC NULLS LAST, v.id DESC LIMIT %s OFFSET %s",
             params + [limit, offset],
@@ -287,7 +290,9 @@ def articles(status: str | None = None) -> dict[str, Any]:
         _rows(
             "SELECT a.article_id, a.title, a.status, a.source, a.created_at, a.updated_at, "
             "a.yt_video_id, v.title AS video_title, v.duration_sec, c.name AS channel, "
-            "length(coalesce(t.subtitle, ''))::int AS caption_chars "
+            "length(coalesce(t.subtitle, ''))::int AS caption_chars, "
+            "EXISTS (SELECT 1 FROM skip_audit_draw d "
+            "  WHERE d.yt_video_id = a.yt_video_id AND d.drawn) AS skip_sample "
             "FROM video_articles a LEFT JOIN videos v ON v.yt_video_id = a.yt_video_id "
             "LEFT JOIN channels c ON c.yt_channel_id = v.yt_channel_id "
             "LEFT JOIN video_texts t ON t.yt_video_id = a.yt_video_id "

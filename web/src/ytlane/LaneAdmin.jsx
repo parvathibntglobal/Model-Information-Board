@@ -92,6 +92,20 @@ function StatusBadge({ s }) {
   return <Badge tone={tone}>{label}</Badge>
 }
 
+/* #748 point 2: a SKIPPED video drawn at random to go on to captions and an
+   article anyway, so a person's verdict on it shows whether the skip was right
+   (youtube_lane/src/agents/skip_audit.py). */
+function SkipSample() {
+  return (
+    <>
+      {' '}
+      <span title="Skipped by selection, drawn at random to be processed anyway, so a wrong skip can be seen. Mark its verdict in the export.">
+        <Badge tone="mute">skip sample</Badge>
+      </span>
+    </>
+  )
+}
+
 function Pager({ total, limit, offset, set }) {
   if (total <= limit) return null
   const page = Math.floor(offset / limit) + 1
@@ -239,7 +253,7 @@ export function LaneVideos() {
                     {(v.reason || v.skip_reason) && <div className="dim yta-reason" title={v.reason || v.skip_reason}>{v.reason || v.skip_reason}</div>}
                   </td>
                   <td className="dim">{SOURCES[v.source] || v.source}</td>
-                  <td><StatusBadge s={v.status} /></td>
+                  <td><StatusBadge s={v.status} />{v.skip_sample && <SkipSample />}</td>
                   <td className="r tnum">{len(v.duration_sec)}</td>
                   <td className="tnum">{dayOf(v.published_at)}</td>
                   <td>{v.has_captions ? '✓' : <span className="dim">—</span>}</td>
@@ -445,7 +459,7 @@ export function LaneArticles() {
                     ? <Link className="mb-link" to={`/admin?p=youtube-lane&s=yt-reader&a=${a.article_id}`}>{a.title}</Link>
                     : a.title}
                     <div className="dim yta-sub">{a.channel || <i>channel without a name</i>}</div></td>
-                  <td><Badge tone={ARTICLE[a.status] || 'mute'}>{a.status}</Badge></td>
+                  <td><Badge tone={ARTICLE[a.status] || 'mute'}>{a.status}</Badge>{a.skip_sample && <SkipSample />}</td>
                   <td className="r tnum">{len(a.duration_sec)}</td>
                   <td>{a.source === 'srt' ? 'captions' : a.source}
                     {cut && <div className="yta-warn" title={`${n(a.caption_chars)} caption characters; the writer reads the first ${n(CAPTION_CUT)}`}>

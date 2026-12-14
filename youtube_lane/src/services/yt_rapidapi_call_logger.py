@@ -38,8 +38,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sys
 import threading
 import time
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -200,6 +202,56 @@ def _response_row(
     return row
 
 
+# THE BOARD'S RAPIDAPI METER (#748 review, point 3, 2026-12-14). The board
+# shows every RapidAPI subscription in one place, Admin -> API usage, one meter
+# per subscription (`rapidapi_quota`, `rapidapi_quota_reading`, and the
+# machine's var/rapidapi-quota.json). The lane's calls are recorded there as
+# meter 'youtube', through the board's own writer (collect/usage.py), from the
+# `x-ratelimit-requests-*` headers: all 378 YT-API calls logged 2026-12-11..14
+# carried them, and none carried the plan headers.
+#
+# The database is named by BOARD_TELEMETRY_DATABASE_URL and NEVER taken from
+# DATABASE_URL: in the lane that is the LANE's database, which has no
+# rapidapi_quota table, so a fallback would drop every reading without a word.
+# Unset, only the file is written.
+BOARD_METER = "youtube"
+BOARD_DB_ENV = "BOARD_TELEMETRY_DATABASE_URL"
+REPO_ROOT = Path(__file__).resolve().parents[3]
+_board_warned = False
+
+
+def _board_usage():
+    """The board's collect.usage, imported from the repository root."""
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.append(str(REPO_ROOT))
+    from collect import usage
+
+    return usage
+
+
+def _record_board_meter(request: httpx.Request, response: httpx.Response) -> None:
+    """One quota reading for the board's 'youtube' meter. Never raises: the call
+    is paid for by now, and a metering failure must not fail the job."""
+    global _board_warned
+    try:
+        h = response.headers
+        _board_usage().record_rapidapi_quota(
+            remaining=_to_int(h.get("x-ratelimit-requests-remaining")),
+            limit=_to_int(h.get("x-ratelimit-requests-limit")),
+            read_on=BOARD_METER,
+            read_by="youtube_lane",
+            run_id=None,
+            api_key=request.headers.get("x-rapidapi-key"),  # hashed there, never stored
+            reset_seconds=_to_int(h.get("x-ratelimit-requests-reset")),
+            database_url=(os.getenv(BOARD_DB_ENV) or "").strip() or None,
+            env_database=False,
+        )
+    except Exception as exc:
+        if not _board_warned:
+            _board_warned = True
+            LOGGER.warning("yt_rapidapi_call_logger: board meter not recorded: %s", exc)
+
+
 _original_send = httpx.Client.send
 _original_async_send = httpx.AsyncClient.send
 
@@ -214,6 +266,7 @@ def _logged_send(self, request: httpx.Request, **kwargs):
         _persist(_error_row(request, int((time.monotonic() - t0) * 1000)))
         raise
     _persist(_response_row(request, response, int((time.monotonic() - t0) * 1000)))
+    _record_board_meter(request, response)
     return response
 
 
@@ -227,6 +280,7 @@ async def _logged_async_send(self, request: httpx.Request, **kwargs):
         _persist(_error_row(request, int((time.monotonic() - t0) * 1000)))
         raise
     _persist(_response_row(request, response, int((time.monotonic() - t0) * 1000)))
+    _record_board_meter(request, response)
     return response
 
 

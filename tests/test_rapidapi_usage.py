@@ -288,7 +288,9 @@ class TestTheQuotaBelongsToASubscriptionNotAMachine:
         """The caption's SUBJECT is the counter; the machine is provenance."""
         panel = (app_module._REPO_ROOT / "web" / "src" / "components"
                  / "UsagePanel.jsx").read_text(encoding="utf-8")
-        assert "shared {readOn === 'x' ? 'X' : 'Reddit'} subscription" in panel
+        # The meter's own name, from the one table of arms (#748 added YouTube;
+        # the old two-way test named anything not 'x' as Reddit).
+        assert "shared {ARM_BY_METER[readOn]?.label || readOn || 'RapidAPI'} subscription" in panel
         assert "not who spent it" in panel, (
             "the machine line must say what it is — who read the number — or "
             "it reads as ownership again"

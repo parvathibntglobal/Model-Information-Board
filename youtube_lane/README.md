@@ -665,6 +665,43 @@ left 268 videos, none undated, the oldest uploaded 2026-10-19. The list as
 it was before the deletion is in
 `var/backfill_runs/20261211-older-than-60-before-delete.txt`.
 
+### A sample of SKIPPED videos goes on anyway (LANE RULE, anooj 2026-12-14)
+
+Selection decides which videos get captions and an article, so it is a gate,
+and how often it skips wrongly has not been measured (#748 review, point 2;
+the board's CLAUDE.md rule 8). So every SKIPPED video gets one equal-chance
+draw, and a drawn one is processed like a SELECTED video:
+
+- `src/agents/skip_audit.py`: `draw()` takes every SKIPPED video with no
+  draw yet (whatever skipped it: the team's model, the Home agent, our lane
+  rules), draws ceil(rate x batch) of them with a stored seed, and writes a
+  row for every video in the batch, drawn or not.
+- `config/selection_audit.yaml`: `skipped_sample_rate: 0.2`. No default in
+  code; without it the caption job stops.
+- `db/migrations/180_skip_audit_draw.sql`: the table. Applied to
+  `yt_lane_dev` on 2026-12-14 on its own (init_db's re-seed was not run).
+- `src/jobs/srt_backfill_cron.py` (EDITED): draws before it picks caption
+  candidates, and both candidate queries let a drawn video through
+  (`CANDIDATE_STATUS_SQL`). A drawn video still meets the length, live and
+  age filters, as a SELECTED one does.
+- Admin marks sampled videos and articles "skip sample", and
+  `port/export_choices.py` has a `skip_audit` column. A person's verdict on
+  the sampled videos is the measurement.
+
+Checked on 2026-12-14, in a transaction rolled back: the 7 SKIPPED videos
+in `yt_lane_dev` gave a batch of 7, 2 drawn, and a second draw found nothing
+undrawn.
+
+### RapidAPI on the board's meters (2026-12-14)
+
+`src/services/yt_rapidapi_call_logger.py` also records each YT-API
+response's `x-ratelimit-requests-*` reading through the board's own writer
+(`collect/usage.py`, meter `youtube`), so the lane's RapidAPI use shows in
+Admin -> API usage beside Reddit and X (#748 review, point 3). The machine's
+`var/rapidapi-quota.json` is always written. The shared tables are written
+only when `BOARD_TELEMETRY_DATABASE_URL` is set, never through the lane's
+own `DATABASE_URL`.
+
 ## Phase 4: after selection, on captions only (started 2026-12-11)
 
 anooj, 2026-12-11: OpenAI whisper-1 is the transcription engine, as in the
