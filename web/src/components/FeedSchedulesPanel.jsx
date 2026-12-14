@@ -58,6 +58,7 @@ const TITLES = {
   benchmarks: 'AI benchmarks — the benchmarks run',
   'registry-poll': 'AI updates — the registry poll',
   'industry-ai': 'AI in industries and AI Watch — the Industry AI harvest',
+  'coding-lane': 'the AI coding ecosystem lane',
 }
 
 // bench_run_trigger_ck (contract/tables.sql).
@@ -165,6 +166,11 @@ const INTROS = {
     + 'queries in contract/industry_ai.yaml (AI in industries), and its observer reads watched communities '
     + 'and accounts (AI Watch), on the schedule below, behind one switch. It shares the Reddit and X quota with '
     + 'the model fetches; every platform has a request cap per run. Everything here is read-only.',
+  'coding-lane': 'The coding lane fetches long-form posts about how AI coding tools are set up '
+    + '(instruction files, skills, hooks, subagents) from nine platforms and keeps them in its own '
+    + 'tables; no public page shows them yet. It runs last in the nightly chain, behind its own '
+    + 'switch (CODING_LANE_ENABLED), and a platform it could not ask is recorded in the run, not '
+    + 'dropped. Everything here is read-only.',
 }
 
 /** One feed, `only` = its key (benchmarks | registry-poll). Each Scheduler

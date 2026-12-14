@@ -54,19 +54,16 @@ name: Scheduled fetches
 run-name: ${{ inputs.slot == 'nightly' && format('{0} (nightly)', github.workflow) || github.workflow }}
 
 on:
-  # THE CRON IS THE TRIGGER since 2026-11-25 (anooj: the agent fetch is manual
-  # only). A night's agent run started by hand (`slot: nightly`) still hands over
-  # when it finishes, so the two never overlap (contract/nightly_guard.yaml).
-  workflow_run:
-    workflows: ["Agent fetches"]
-    types: [completed]
+  # THE CRON IS THE ONLY TRIGGER (since 2026-11-25; since 2026-12-14 the agents no
+  # longer start it). A nightly run's finish starts the agent fetch and the evidence
+  # feed (contract/nightly_guard.yaml: model fetch -> agent fetch -> Industry AI).
   schedule:
     # 04:00 UTC = 09:30 IST (anooj, 2026-11-25; was a 16:00 backup behind the agents'
     # 04:00 cron). GitHub starts scheduled runs 3 to 10 hours late here
     # (contract/nightly_guard.yaml, measured 2026-11-13), and the job stops by 355
     # minutes, so even the latest start ends inside the same UTC day - the day the
-    # extraction cap counts. It stands down while a nightly agent run is going or
-    # once the model fetch ran that day.
+    # extraction cap counts. It stands down once the model fetch ran that day; while
+    # an agent run is going it waits its turn in the shared concurrency group.
     - cron: "0 4 * * *"
   workflow_dispatch:
     inputs:
@@ -96,11 +93,11 @@ permissions:
 # One runs at a time; the next waits. WHAT IT COSTS, BOTH WAYS (#722 review): GitHub
 # keeps ONE waiting run per group, and a newly queued run cancels the one already
 # waiting. A cancelled run never starts, so its own summary never posts.
-#   - A topic harvest waiting behind a fetch is cancelled when a model fetch queues
-#     (e.g. a nightly agent fetch's finish starting it): that day has no topic harvest.
-#   - A model fetch waiting behind a long agent fetch (up to 355 min) is cancelled when
-#     the 19:00 topic harvest queues: that NIGHT has no blog, forum or model fetch, not
-#     only no arXiv.
+#   - A topic harvest waiting behind a fetch is cancelled when a fetch queues
+#     (e.g. a nightly model fetch's finish starting the agents): no topic harvest that day.
+#   - A fetch waiting behind a long one (each up to 355 min) is cancelled when
+#     the 19:00 topic harvest queues: that NIGHT loses the whole fetch (blogs, forums,
+#     models or agents), not only its arXiv.
 # Neither is silent: the guard job's "Report runs cancelled before they started" step
 # posts any such run to SCHEDULER_ISSUE (scripts/queue_cancellations.py,
 # contract/nightly_guard.yaml `queue_cancellations`). Rerun a lost night with

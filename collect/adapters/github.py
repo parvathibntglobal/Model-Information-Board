@@ -527,7 +527,10 @@ class GitHubHarvester:
 
             items = payload.get("items", [])
             hits.extend(self._hit_of(item) for item in items)
-            if len(items) < PER_PAGE:
+            # A short page is not the last page: GitHub returned 99 items on page 5
+            # of a 595-result query and 95 more on page 6 (2026-12-11). Stop on an
+            # empty page, or once the reported total (to the ceiling) is reached.
+            if not items or len(hits) >= min(run.total_count or 0, RESULT_CEILING):
                 break
 
         run.retrieved = len(hits)

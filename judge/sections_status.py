@@ -59,6 +59,15 @@ FEEDS: tuple[dict[str, Any], ...] = (
         "feeds": ("AI in industries (the keyword agent) and AI Watch (the observer agent's "
                   "watch lists)"),
     },
+    {
+        # The AI coding ecosystem lane (2026-12-14): feeds no public page yet; it is
+        # data for Kite Pulse's content, in `coding_item`, read in Admin only.
+        "key": "coding-lane",
+        "file": "coding-lane.yml",
+        "variable": "CODING_LANE_ENABLED",
+        "feeds": "no public page yet: long-form posts about AI coding tools, kept for Kite "
+                 "Pulse's content",
+    },
 )
 
 _DAYS = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
@@ -157,9 +166,12 @@ def workflow_setup(file: str) -> dict[str, Any]:
     # neither gets two empty answers and the page words its crons alone.
     starts_after = [str(w) for w in ((on.get("workflow_run") or {}).get("workflows") or [])]
     waits = (_guard().get(file) or {}).get("waits_for")
+    # One workflow, or a list (2026-12-14: Industry AI waits for the model AND the
+    # agent fetch); the page reads one phrase, "never while A or B is still running".
+    waits = [waits] if isinstance(waits, str) else list(waits or [])
     return {
         "starts_after": starts_after,
-        "waits_for": _workflow_name(waits) if waits else None,
+        "waits_for": " or ".join(_workflow_name(w) for w in waits) if waits else None,
         "crons": [{"expr": c, "words": cron_words(c)} for c in crons],
         "manual_run": "workflow_dispatch" in on,
         "timeout_minutes": job.get("timeout-minutes"),
