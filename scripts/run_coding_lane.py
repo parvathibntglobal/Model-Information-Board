@@ -4,10 +4,16 @@
     python scripts/run_coding_lane.py --topic agent_instructions --dsn <local> --init
     python scripts/run_coding_lane.py --topic agent_instructions --dsn <local> \\
         --env-file <checkout>/.env [--platforms reddit,x] [--dry-run]
+    python scripts/run_coding_lane.py --topic agent_instructions --shared   # the workflow
 
-LOCAL ONLY WHILE THE LANE IS PROPOSED (anooj, 2026-12-11): `--dsn` must name a
-database on localhost, and the script refuses any other host. There is no default
-DSN, and DATABASE_URL is never read: on this project it names the shared database.
+TWO WAYS TO NAME THE DATABASE, AND NEITHER HAS A DEFAULT (rule 12).
+`--dsn` must name a database on localhost; any other host is refused. That is a
+local run, and DATABASE_URL is never read there: on a developer machine it names the
+shared database. `--shared` (anooj, 2026-12-14: the lane is a daily GitHub Actions
+run, .github/workflows/coding-lane.yml) writes to DATABASE_URL, and only when
+ENVIRONMENT is exactly `staging` - as Industry AI's workflow sets it - and the
+repository's write guard (judge/writeguard) passes. `--shared` never creates tables:
+the migration is applied by `python -m collect.cli db migrate`, by whoever merges it.
 
 `--plan` prints every query and its request cost against the caps and requests
 nothing. `--dry-run` fetches and counts and writes nothing. `--init` creates the
@@ -47,6 +53,25 @@ def local_only(dsn: str) -> str:
     return dsn
 
 
+def shared_dsn() -> str:
+    """DATABASE_URL, for a run that writes to the shared staging database.
+
+    Refuses unless ENVIRONMENT is exactly `staging`. There is no fallback: an unset
+    variable reads as `development`, which also switches off the build-fixture guard.
+    The workflow sets it, as Industry AI's does; a developer machine whose .env says
+    `development` is refused here, which is the point."""
+    from judge.writeguard import environment
+
+    if environment() != "staging":
+        raise SystemExit(f"refused: --shared writes to the shared database and needs "
+                         f"ENVIRONMENT=staging, not {environment()!r}. Nothing was requested.")
+    dsn = os.environ.get("DATABASE_URL", "").strip()
+    if not dsn:
+        raise SystemExit("refused: --shared needs DATABASE_URL (the workflow sets it from the "
+                         "STAGING_DATABASE_URL secret). Nothing was requested.")
+    return dsn
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--topic", required=True)
@@ -54,7 +79,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--plan", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--init", action="store_true")
-    ap.add_argument("--dsn")
+    ap.add_argument("--dsn", help="a LOCAL database (refused when its host is not this machine)")
+    ap.add_argument("--shared", action="store_true",
+                    help="write to DATABASE_URL (needs ENVIRONMENT=staging); never creates tables")
     ap.add_argument("--env-file", help="a .env holding the provider keys (RAPIDAPI_KEY...)")
     args = ap.parse_args(argv)
 
@@ -72,9 +99,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.plan:
         return print_plan(cfg, platforms, plan)
 
-    if not args.dsn:
-        raise SystemExit("--dsn is required (a local database; there is no default)")
-    dsn = local_only(args.dsn)
+    if args.shared and args.dsn:
+        raise SystemExit("--dsn and --shared name two databases; give one")
+    if args.shared:
+        if args.init:
+            raise SystemExit("refused: --init creates tables on a local database only; the "
+                             "shared one gets the migration from "
+                             "`python -m collect.cli db migrate`")
+        dsn = shared_dsn()
+    else:
+        if not args.dsn:
+            raise SystemExit("--dsn (a local database) or --shared is required; "
+                             "there is no default")
+        dsn = local_only(args.dsn)
     # The repository's write guard too, so this script is a write path like any other
     # (tests/test_every_write_path_takes_the_gate.py); local_only is the narrower rule.
     from judge.writeguard import check as writeguard_check
@@ -131,7 +168,9 @@ def run(cfg, topic: str, platforms: list[str], dsn: str, *, dry_run: bool) -> in
     with psycopg.connect(dsn) as conn:
         missing = set(store.TABLES) - set(store.tables_present(conn))
     if missing:
-        raise SystemExit(f"{sorted(missing)} missing on this database: run --init first. "
+        raise SystemExit(f"{sorted(missing)} missing on this database: on a local database run "
+                         "--init; on the shared one the migration 20261211T1500_coding_lane.sql "
+                         "has not been applied (`python -m collect.cli db migrate`). "
                          "Nothing was requested.")
 
     print(f"harvest: topic {topic}, platforms {platforms}")
@@ -155,16 +194,42 @@ def run(cfg, topic: str, platforms: list[str], dsn: str, *, dry_run: bool) -> in
         print("dry run: nothing written")
         return 0
 
+    status, detail = outcome(got)
     run_id = f"coding-{datetime.now(UTC):%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:6]}"
     with psycopg.connect(dsn) as conn:
         store.start_run(conn, run_id, topic=topic, platforms=platforms, cfg=cfg)
         new = store.upsert_items(conn, items, cfg=cfg, topic=topic, run_id=run_id)
-        errors = [s for s in got.queries if s.status == "error"]
-        store.finish_run(conn, run_id, status="ok", requests=got.requests, quota=got.quota,
-                         queries=got.queries,
-                         detail=f"{len(errors)} quer(ies) failed" if errors else None)
-    print(f"run {run_id}: {len(items)} written, {new} new to this database")
-    return 0
+        store.finish_run(conn, run_id, status=status, requests=got.requests, quota=got.quota,
+                         queries=got.queries, detail=detail)
+    print(f"run {run_id}: {len(items)} written, {new} new to this database; status {status}")
+    if detail:
+        print(f"  {detail}")
+    # A run in which no query succeeded fails the workflow too, after it is recorded.
+    return 0 if status == "ok" else 1
+
+
+def outcome(got) -> tuple[str, str | None]:
+    """(coding_run.status, coding_run.detail) from what the queries did.
+
+    A platform that was SKIPPED (its terms ruling expired, a key missing) or whose
+    queries failed is NAMED in the detail with its reason, never dropped from the
+    record (rules 4 and 6); the rest of the run stands. `error` only when no query
+    anywhere succeeded: a run that asked nothing is not a quiet day."""
+    by: dict[str, list] = {}
+    for q in got.queries:
+        by.setdefault(q.platform, []).append(q)
+    parts = []
+    for platform, qs in by.items():
+        skipped = [q for q in qs if q.status == "skipped"]
+        failed = [q for q in qs if q.status == "error"]
+        if skipped:
+            parts.append(f"{platform} skipped ({skipped[0].detail})")
+        elif failed:
+            parts.append(f"{platform}: {len(failed)} of {len(qs)} quer(ies) failed")
+    detail = "; ".join(parts) or None
+    if not any(q.status in ("ok", "capped") for q in got.queries):
+        return "error", "no query succeeded" + (f": {detail}" if detail else "")
+    return "ok", detail
 
 
 if __name__ == "__main__":

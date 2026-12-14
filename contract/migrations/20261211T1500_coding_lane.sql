@@ -10,9 +10,12 @@
 -- outside the window, is NOT stored: it is counted in its run's `queries`.
 -- Signals are recorded, not weighted (rule 8): no points are fitted yet.
 --
--- WHO RUNS THIS MIGRATION: until the lane is reviewed, only anooj, on a LOCAL
--- database (coding_lane_dev on :5433). On the shared database: the person who
--- merges the PR that adds it, straight after merge, announced the same day.
+-- WHO RUNS THIS MIGRATION: on the shared database, the person who merges the PR
+-- that adds it, with `python -m collect.cli db migrate`, straight after merge,
+-- announced the same day (the daily workflow .github/workflows/coding-lane.yml
+-- stops before its first request on a database without these tables, and says
+-- so). On a local database (coding_lane_dev on :5433), anooj, with
+-- `scripts/run_coding_lane.py --init`.
 --
 -- No transaction control here: the runner owns the transaction.
 

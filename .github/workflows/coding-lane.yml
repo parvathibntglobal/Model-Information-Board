@@ -1,0 +1,204 @@
+# The AI coding ecosystem lane, daily (anooj, 2026-12-14).
+#
+# scripts/run_coding_lane.py --shared fetches long-form posts about how AI coding
+# tools are set up (CLAUDE.md, AGENTS.md, SKILL.md, hooks, subagents ...) from reddit,
+# hackernews, devto, github (issues and discussions), bluesky, arxiv, the reviewed
+# feeds, the Google AI developers forum and x, files them with the code rules in
+# contract/coding_lane.yaml, and stores them in `coding_item` / `coding_run` ONLY. No
+# language model is called. A SEPARATE LANE: it reads and writes none of the model
+# board's tables, and nothing in the evidence pipeline reads its tables. It is data
+# for Kite Pulse's content, and no page shows it yet.
+#
+# SWITCHED OFF UNTIL SOMEONE TURNS IT ON. A scheduled or chained run does anything
+# only when the repository variable CODING_LANE_ENABLED is '1'. Unset, it says so in
+# the log and does nothing, as INDUSTRY_AI_ENABLED does. A hand start always runs.
+#
+# WHEN, AND WHY THERE. It runs AFTER THE WHOLE NIGHTLY CHAIN:
+#       model fetch -> agent fetch -> Industry AI harvest -> THIS
+# (the first three are chained by #750; this workflow needs #750's list form of
+# `waits_for` in contract/nightly_guard.yaml). Three things ask the RapidAPI Reddit
+# plan - the model fetch, the agent fetch and the Industry AI harvest - and the plan
+# refuses past about 32 calls a minute while each process paces itself at 25
+# (contract/sources.yaml). This lane asks it too (reddit and x), so it never starts
+# while any of the three is going: the guard below stands it down while one runs
+# (`waits_for`, all three), and the Industry AI harvest's finish starts it
+# (`workflow_run`).
+#
+# THE INDUSTRY AI HARVEST OFTEN RUNS TWICE A DAY (its chained run and its 17:00
+# backup). That cannot start this lane twice for one night: the backup stands down
+# unless it is the day's first real harvest (its own guard), and a chained start of
+# this lane counts real work from the creation of the harvest run that finished, so a
+# second REAL harvest that day (a nightly agent run started by hand makes one) does
+# start a second lane run. That second run is bounded and harmless: each run is inside
+# its own request caps and every write is an upsert by post id, so a post is stored
+# once and only its `last_seen_at` and counts move. This lane's own 21:00 cron is the
+# backup for a day nothing chained, anchored at the 04:00 window like the others: it
+# stands down once this workflow did real work since 04:00.
+#
+# THE ARXIV GROUP. The lane asks arXiv (five queries a run), whose terms allow one
+# connection at a time from all of our machines, so it joins `arxiv-requests` like
+# the model fetch, the agent fetch and the topic harvest. What that costs is in
+# agent-fetches.yml: GitHub keeps ONE waiting run per group and a newly queued run
+# cancels the one already waiting. A lane run waiting behind a long fetch can be
+# cancelled when another queues (the 19:00 topic harvest, a model fetch), and the
+# lane then has no run that day. Not silent: the guard job's cancelled-run report
+# (scripts/queue_cancellations.py) posts it to SCHEDULER_ISSUE, and a hand start
+# (below) makes the day up. The lane holds the group while it runs, which delays a
+# model fetch or topic harvest that starts meanwhile; its run is capped by the
+# contract's request caps (github 2,100 requests at about 27 a minute is the long
+# part, about 80 minutes; an ESTIMATE from the caps and the adapter's pacing, no run
+# on a hosted runner has measured it yet), and the job stops at 240 minutes.
+#
+# WRITES. judge/writeguard refuses a remote write unless ENVIRONMENT=staging, and
+# the script's `--shared` refuses unless it is exactly `staging`, which is why it is
+# set here. The migration contract/migrations/20261211T1500_coding_lane.sql must be
+# applied to the shared database first (docs/ops-coding-lane.md): without it the run
+# stops before its first request and says so.
+#
+# A SOURCE THAT CANNOT BE ASKED is skipped and recorded, never fatal and never
+# silent: a platform whose terms ruling has expired (X's, for one) or whose key is
+# missing is recorded in `coding_run.queries` as `skipped` with the reason, named in
+# `coding_run.detail` and in the run's summary, and the other platforms still run. A
+# run in which no query succeeded is stored as `error` and fails this workflow.
+#
+# GitHub: the same token as the Industry AI harvest (`github.token`, as GITHUB_TOKEN
+# and GH_TOKEN), for the issue search and the discussions search.
+
+name: Coding lane
+
+on:
+  workflow_run:
+    workflows: ["Industry AI harvest"]
+    types: [completed]
+  schedule:
+    # BACKUP, 21:00 UTC: for a day the harvest did no real work, so nothing chained.
+    # GitHub starts these late (3 to 10 hours, contract/nightly_guard.yaml). It stands
+    # down while a model, agent or Industry AI run is going (the chain then starts
+    # this) or once this workflow did real work since 04:00.
+    - cron: "0 21 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Fetch and count only; write nothing"
+        type: boolean
+        default: true
+      platforms:
+        description: "Comma-separated platforms (empty = all), e.g. hackernews,devto"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  actions: read      # the guard reads the other workflows' runs and this one's
+  issues: write      # the cancelled-run report goes to SCHEDULER_ISSUE
+
+# See "THE ARXIV GROUP" above.
+concurrency:
+  group: arxiv-requests
+  cancel-in-progress: false
+
+jobs:
+  # A `schedule` or chained `workflow_run` start stands down here while a model, agent
+  # or Industry AI run is going or once this lane did real work tonight; a hand start
+  # always runs. See contract/nightly_guard.yaml.
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.guard.outputs.run }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - run: pip install pyyaml
+      # Never stops the run: a failure here is a warning, and the guard still runs.
+      - name: Report runs cancelled before they started
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULER_ISSUE: ${{ vars.SCHEDULER_ISSUE }}
+        run: python -m scripts.queue_cancellations
+      - id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/nightly_guard.py --workflow coding-lane.yml
+
+  fetch:
+    needs: guard
+    if: needs.guard.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    # 240: about 80 minutes of GitHub searches by the caps, the other platforms
+    # about 30 more, and room for GitHub's own slowdowns. GitHub-hosted jobs stop at 360.
+    timeout-minutes: 240
+    env:
+      ENVIRONMENT: staging
+      DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+      USER_AGENT: ${{ vars.USER_AGENT }}
+      RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
+      X_RAPIDAPI_KEY: ${{ secrets.X_RAPIDAPI_KEY }}
+      REDDIT_PROVIDER: ${{ vars.REDDIT_PROVIDER }}
+      SCRAPER_PROVIDER: ${{ vars.SCRAPER_PROVIDER }}
+      GITHUB_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ github.token }}
+      CODING_LANE_ENABLED: ${{ vars.CODING_LANE_ENABLED }}
+      # The raw pages stay on this runner and go when the run ends: this lane has no
+      # shared raw store (the script builds its store with remote=None).
+      RAW_STORE_PATH: raw_store
+      DRY_RUN: ${{ inputs.dry_run }}
+      PLATFORMS: ${{ inputs.platforms }}
+    steps:
+      - name: Is the coding lane switched on, and configured?
+        id: gate
+        run: |
+          if [ "$CODING_LANE_ENABLED" != "1" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+            echo "::notice::CODING_LANE_ENABLED is not 1 - nothing fetched. This is the switch, not a failure."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          missing=""
+          [ -n "$DATABASE_URL" ] || missing="$missing STAGING_DATABASE_URL"
+          [ -n "$USER_AGENT" ]   || missing="$missing USER_AGENT"
+          if [ -n "$missing" ]; then
+            echo "::error::Coding lane not configured:$missing"
+            exit 1
+          fi
+          [ -n "$RAPIDAPI_KEY" ]   || echo "::warning::RAPIDAPI_KEY not set - Reddit is skipped and recorded this run"
+          [ -n "$X_RAPIDAPI_KEY" ] || echo "::warning::X_RAPIDAPI_KEY not set - X is skipped and recorded this run"
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      - if: steps.gate.outputs.enabled == 'true'
+        uses: actions/checkout@v5
+
+      - if: steps.gate.outputs.enabled == 'true'
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - if: steps.gate.outputs.enabled == 'true'
+        run: pip install -e .
+
+      - name: Fetch
+        id: fetch
+        if: steps.gate.outputs.enabled == 'true'
+        # `shell: bash` runs with -o pipefail, so the script's exit code survives `tee`
+        # (the default `bash -e` would report tee's 0 and hide a failed run).
+        shell: bash
+        run: |
+          args="--topic agent_instructions --shared"
+          [ "$DRY_RUN" = "true" ] && args="$args --dry-run"
+          [ -n "$PLATFORMS" ] && args="$args --platforms $PLATFORMS"
+          python scripts/run_coding_lane.py $args 2>&1 | tee coding-lane.log
+
+      # The run's table (platform, requests, read, kept, status) and every skipped
+      # source, on the run's summary page, whatever the fetch did.
+      - name: Summary
+        if: ${{ always() && steps.gate.outputs.enabled == 'true' }}
+        run: |
+          {
+            echo "### Coding lane"
+            echo '```'
+            tail -n 80 coding-lane.log 2>/dev/null || echo "no log: the fetch did not start"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

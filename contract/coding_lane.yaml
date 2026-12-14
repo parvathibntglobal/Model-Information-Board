@@ -156,7 +156,8 @@ topics:
       - setup
       - workflow
 
-# ── THE FETCH (phase 2, first run 2026-12-11, LOCAL DATABASE ONLY) ───────────
+# ── THE FETCH (phase 2, first run 2026-12-11; a daily GitHub Actions run into the
+#    shared database's own coding_* tables since 2026-12-14, anooj) ─────────────
 # One run searches each platform with the queries below, keeps every post the
 # topic matcher files (no length floor: anooj's check-20 labels found 7 of 9
 # posts under 300 words substantial), and stores it WITH ITS LINE BREAKS. A post

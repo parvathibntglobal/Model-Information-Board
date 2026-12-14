@@ -1,0 +1,73 @@
+# Ops note: the AI coding ecosystem lane (daily, since 2026-12-14)
+
+What it is: a daily fetch of long-form posts about how AI coding tools are set up
+(topic `agent_instructions`: CLAUDE.md, AGENTS.md, SKILL.md, hooks, subagents,
+rules files), kept for Kite Pulse's content. Rules and queries:
+`contract/coding_lane.yaml`. Code: `collect/coding_lane/`, `scripts/run_coding_lane.py`.
+No language model takes part (rule 2). No page shows it yet.
+
+## What runs, and when
+
+`.github/workflows/coding-lane.yml`, the last link of the nightly chain:
+
+    model fetch -> agent fetch -> Industry AI harvest -> coding lane
+
+- **Started by** the finish of "Industry AI harvest" (`workflow_run`), and by a
+  backup cron at 21:00 UTC for a day nothing chained. A hand start (Actions ->
+  Coding lane -> Run workflow) always runs; `dry_run` is ticked by default.
+- **Never beside** the model fetch, the agent fetch or the Industry AI harvest: all
+  of them, and this lane, ask the RapidAPI Reddit plan (about 32 calls a minute).
+  `contract/nightly_guard.yaml` lists all three under `waits_for`; the list form needs
+  PR #750.
+- **arXiv:** it joins the `arxiv-requests` concurrency group. GitHub keeps one waiting
+  run per group, so a lane run waiting behind a long fetch can be cancelled when
+  another queues; the guard job posts that to `SCHEDULER_ISSUE`
+  (`scripts/queue_cancellations.py`). A hand start makes the day up.
+- **Twice a day?** The Industry AI harvest sometimes runs twice. A second *real*
+  harvest in one day starts a second lane run. It stays inside the contract's request
+  caps and its writes are upserts by post id, so a post is stored once.
+- **Time:** the job stops at 240 minutes. GitHub issue and discussion searches
+  (cap 2,100 requests, about 27 a minute) are the long part, about 80 minutes by the
+  caps and the adapter's pacing. That is an estimate; no run on a hosted runner has
+  measured it. Read the first runs' times and move this note.
+
+## Where it writes
+
+The shared staging database, tables `coding_run` and `coding_item` only (migration
+`contract/migrations/20261211T1500_coding_lane.sql`). The workflow sets
+`ENVIRONMENT=staging` and `DATABASE_URL` from the secret `STAGING_DATABASE_URL`. The
+script's `--shared` refuses unless `ENVIRONMENT` is exactly `staging` and
+`judge/writeguard` passes; it never creates tables. On a developer machine, `--dsn
+<local database>` still works and refuses any host that is not localhost.
+
+Raw search pages stay on the runner (`remote=None`) and go when the run ends.
+`coding_item` keeps each filed post's text with its line breaks, including Reddit and
+X posts; there is no retention clock on it yet.
+
+## The switch and what to set
+
+| Name | Kind | What |
+|---|---|---|
+| `CODING_LANE_ENABLED` | repository variable | `1` turns the daily run on. Unset: the run says so and does nothing. |
+| `STAGING_DATABASE_URL`, `RAPIDAPI_KEY`, `X_RAPIDAPI_KEY` | secrets | already set for the Industry AI harvest; same ones |
+| `USER_AGENT`, `REDDIT_PROVIDER`, `SCRAPER_PROVIDER` | variables | already set; same ones |
+| `SCHEDULER_ISSUE` | variable | already set; the cancelled-run report |
+
+GitHub search uses the workflow's own `github.token`, as the Industry AI harvest does.
+
+## A source that cannot be asked
+
+A platform whose terms ruling has expired (X's did on 2026-12-07 until re-reviewed) or
+whose key is missing is **skipped and recorded**: each of its queries is stored in
+`coding_run.queries` as `skipped` with the reason, `coding_run.detail` names it
+("x skipped (...)"), and the rest of the run goes on. A run in which no query
+succeeded is stored as `error` and fails the workflow. Read the latest run with:
+
+    SELECT id, status, detail, requests FROM coding_run ORDER BY started_at DESC LIMIT 5;
+
+## The migration
+
+Whoever merges the PR runs `python -m collect.cli db migrate` against the shared
+database immediately after merge, and announces it the same day. Until then the run
+stops before its first request and says the tables are missing. Check the ledger first
+(`schema_migration`). Set `CODING_LANE_ENABLED=1` only after the migration.
