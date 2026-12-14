@@ -84,6 +84,107 @@
 .mb-blogs .mb-post__foot { margin-top: clamp(28px, 4vw, 40px); padding-top: 16px; border-top: 1px solid var(--line-subtle); font: 400 12.5px/1.55 var(--font-sans); color: var(--text-secondary); }
 .mb-blogs .mb-post__foot code { font: 500 .92em var(--font-mono); }
 
+/* ── AI in industries: an industry's stories (blogs/IndustryPage.jsx) ─────
+   A story's cover is drawn 1200 x 560; its card keeps that shape, so nothing
+   in the picture is cropped. */
+.mb-blogs .mb-post__art--wide img { aspect-ratio: 1200 / 560; object-fit: cover; }
+.mb-blogs .tpl-essay__art.mb-post__art { padding: 0; border-radius: 4px; }
+/* The lead: picture and text side by side, the picture the wider. */
+.mb-blogs .tpl-guide.mb-post--lead { grid-template-columns: minmax(0, 56fr) minmax(0, 44fr); }
+.mb-blogs .mb-post--lead .tpl-guide__title { font-size: clamp(1.5rem, 1.1rem + 1.4vw, 2.1rem); }
+/* Three stories to a row: the home page's card list, laid as a grid
+   rather than its sideways scroller. */
+.mb-blogs .tpl-essays__list.mb-ind-grid { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; gap: 36px 28px; padding: 0; }
+/* The big question: its section on the sunken ground. */
+.mb-blogs .tpl-sec.mb-ind-band { padding: clamp(20px, 3vw, 36px); background: var(--bg-sunken); border-radius: 6px; }
+.mb-blogs .mb-ind-band .tpl-guide { background: var(--bg-sheet); }
+.mb-blogs .tpl-postbar .mib-btn--quiet { margin-left: 4px; }
+
+/* ── AI in industries: one story (blogs/IndustryStory.jsx, T09 frame) ───── */
+/* `mb-post` is also the reading bar's hook (blogs/readProgress.js). */
+.mb-blogs .tpl-blog.mb-post { min-width: 0; }
+.mb-blogs .mb-story__state { margin: clamp(32px, 5vw, 64px) 0; }
+.mb-blogs .mb-story__preview { max-width: 1200px; margin: 18px auto 0; }
+.mb-blogs .mb-story__hook { margin: 0 0 10px; font: 500 0.95rem/1.5 var(--font-sans); color: var(--text-secondary); }
+/* The title's second sentence: on its own line, smaller and quieter, so the
+   headline reads as one claim and its turn rather than four heavy lines. */
+.mb-blogs .mb-story__accent { display: block; margin-top: .25em; font-size: .56em; line-height: 1.15; letter-spacing: -.02em; color: var(--text-secondary); }
+.mb-blogs .mb-story__cover { margin: 0 0 clamp(24px, 3vw, 36px); }
+.mb-blogs .mb-story__cover img { display: block; width: 100%; height: auto; border-radius: 4px; }
+.mb-blogs .mb-story__cover figcaption { margin-top: 8px; font: 400 12.5px/1.5 var(--font-sans); color: var(--text-secondary); }
+.mb-blogs .mb-story__share { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+
+/* The stored story's own markup (judge/industry_blogs.py BODY_TAGS), in the
+   library's type and colours. The bodies name `--text-2` and `--text-3` in
+   inline styles (their reference notes), and board.css's embed block reads
+   the `--es-*` palette: both are given the library's values here. */
+.mb-blogs .mb-story__body {
+  --text-2: var(--text-secondary); --text-3: var(--text-tertiary);
+  --es-panel: var(--bg-card); --es-line: var(--line-subtle); --es-text: var(--text-primary);
+  --es-dim: var(--text-tertiary); --es-mono: var(--font-mono);
+  min-width: 0; font: 400 1.0625rem/1.7 var(--font-sans); color: var(--text-primary);
+}
+.mb-blogs .mb-story__body p { margin: 0 0 1.1em; }
+.mb-blogs .mb-story__body b, .mb-blogs .mb-story__body strong { font-weight: 600; }
+.mb-blogs .mb-story__body a { color: var(--text-action); text-underline-offset: 3px; }
+.mb-blogs .mb-story__body .lede { margin: 0 0 1.6em; font-size: 1.25rem; line-height: 1.55; }
+.mb-blogs .mb-story__body .lede::first-letter { float: left; margin: 6px 10px 0 0; font: 800 4.2em/.84 var(--font-display); }
+.mb-blogs .mb-story__body h2 { display: flex; gap: 12px; align-items: baseline; margin: 2.4em 0 .6em; font: 800 clamp(1.4rem, 1.2rem + .8vw, 1.8rem)/1.2 var(--font-display); letter-spacing: -.02em; scroll-margin-top: 96px; }
+.mb-blogs .mb-story__body h2 .n { flex: none; align-self: center; padding: 3px 6px; border: 1px solid var(--line-strong); border-radius: 2px; font: 600 11px/1 var(--font-mono); letter-spacing: .04em; color: var(--text-secondary); }
+.mb-blogs .mb-story__body h3 { margin: 1.6em 0 .5em; font: 700 1.2rem/1.3 var(--font-display); }
+.mb-blogs .mb-story__body .ref { margin-left: 2px; font: 600 .7em/1 var(--font-mono); vertical-align: super; text-decoration: none; }
+.mb-blogs .mb-story__body .inline-link { font-weight: 600; }
+.mb-blogs .mb-story__body .highlight { margin: 1.8em 0; padding: 18px 22px; border-left: 3px solid var(--text-action); background: var(--bg-sunken); }
+.mb-blogs .mb-story__body .highlight p { margin: 0 0 8px; font: 700 1.3rem/1.4 var(--font-display); }
+.mb-blogs .mb-story__body .highlight cite { font: 500 12.5px/1.4 var(--font-mono); font-style: normal; color: var(--text-secondary); }
+.mb-blogs .mb-story__body .myth { display: flex; gap: 12px; align-items: center; margin: 0 0 1.1em; padding: 12px 16px; background: var(--sentiment-problems-tint); border-radius: 4px; font-weight: 600; }
+.mb-blogs .mb-story__body .myth span { flex: none; padding: 4px 8px; border: 1px solid var(--sentiment-problems-text); border-radius: 2px; font: 600 11px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--sentiment-problems-text); }
+.mb-blogs .mb-story__body .fig { margin: 2em 0; }
+.mb-blogs .mb-story__body .fig .box { overflow: hidden; border: 1px solid var(--line-subtle); border-radius: 4px; }
+.mb-blogs .mb-story__body .fig svg { display: block; width: 100%; height: auto; }
+/* A CSS rule outranks an SVG's own font-family attribute: the figures name
+   Inter and JetBrains Mono, and draw in the library's faces instead. */
+.mb-blogs .mb-story__body .fig svg text { font-family: var(--font-sans); }
+.mb-blogs .mb-story__body .fig svg [font-family*="Mono"], .mb-blogs .mb-story__body .fig svg [font-family*="Mono"] text:not([font-family]) { font-family: var(--font-mono); }
+.mb-blogs .mb-story__body .fig figcaption { padding: 10px 4px 0; font: 400 13px/1.5 var(--font-sans); color: var(--text-secondary); text-align: center; }
+.mb-blogs .mb-story__body .checklist { margin: 2.2em 0; overflow: hidden; border: 1px solid var(--line-subtle); border-radius: 4px; background: var(--bg-card); }
+.mb-blogs .mb-story__body .checklist .top-c { padding: 18px 22px; border-bottom: 1px solid var(--line-subtle); background: var(--bg-sunken); }
+.mb-blogs .mb-story__body .lbl { margin: 0 0 6px; font: 600 10.5px/1.4 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mb-blogs .mb-story__body .checklist h3 { margin: 0; }
+.mb-blogs .mb-story__body .checklist ol { margin: 0; padding: 8px 22px 16px; list-style: none; counter-reset: c; }
+.mb-blogs .mb-story__body .checklist li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-bottom: 1px dashed var(--line-subtle); font-size: .95rem; counter-increment: c; }
+.mb-blogs .mb-story__body .checklist li:last-child { border-bottom: 0; }
+.mb-blogs .mb-story__body .checklist li::before { content: counter(c); display: grid; place-items: center; width: 24px; height: 24px; border-radius: 2px; background: var(--text-primary); color: var(--bg-sheet); font: 600 12px/1 var(--font-mono); }
+.mb-blogs .mb-story__body .tool-cta { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: center; margin: 2em 0; padding: 20px 22px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--bg-sunken); }
+.mb-blogs .mb-story__body .tool-cta h3 { margin: 0 0 4px; }
+.mb-blogs .mb-story__body .tool-cta p { margin: 0; font-size: .95rem; color: var(--text-secondary); }
+.mb-blogs .mb-story__body .tool-cta a { padding: 11px 16px; border-radius: 3px; background: var(--text-primary); color: var(--bg-sheet); font: 600 14px/1 var(--font-sans); text-decoration: none; white-space: nowrap; }
+.mb-blogs .mb-story__body .faq h3 { margin: 1.4em 0 .4em; }
+.mb-blogs .mb-story__body .refs { margin-top: 3em; padding-top: 22px; border-top: 1px solid var(--line-subtle); }
+.mb-blogs .mb-story__body .refs h2 { margin-top: 0; font-size: 1.25rem; }
+.mb-blogs .mb-story__body .refs ol { padding-left: 22px; font-size: .9rem; color: var(--text-secondary); }
+.mb-blogs .mb-story__body .refs li { margin: 8px 0; }
+.mb-blogs .mb-story__body .refs li a { color: var(--text-primary); }
+.mb-blogs .mb-story__body .refs .plat { margin-right: 6px; font: 600 10.5px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); }
+.mb-blogs .mb-story__body .method { margin-top: 22px; padding: 14px 16px; border: 1px solid var(--line-subtle); border-radius: 4px; background: var(--bg-sunken); font-size: .85rem; line-height: 1.55; color: var(--text-secondary); }
+.mb-blogs .mb-story__body .method b { color: var(--text-primary); }
+.mb-blogs .mb-story__body .es-embed { margin: 2em 0; padding: 14px; border: 1px solid var(--line-subtle); border-radius: 4px; background: var(--bg-card); }
+.mb-blogs .mb-story__body .es-embed blockquote.reddit-embed-bq,
+.mb-blogs .mb-story__body .es-embed blockquote.twitter-tweet { max-width: 550px; margin: 0 auto; padding: 12px 14px; border: 1px dashed var(--line-strong); border-radius: 4px; font-size: .9rem; color: var(--text-secondary); }
+.mb-blogs .mb-story__body .es-embed iframe { margin: 0 auto !important; }
+.mb-blogs .mb-story__body .es-embed figcaption { margin-top: 10px; }
+.mb-blogs .mb-story__body .es-embed .cap { display: block; font-size: .9rem; line-height: 1.5; }
+.mb-blogs .mb-story__body .es-embed .prov { display: block; margin-top: 4px; font: 400 11.5px/1.45 var(--font-mono); color: var(--text-tertiary); }
+
+@media (max-width: 1000px) {
+  .mb-blogs .tpl-essays__list.mb-ind-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .mb-blogs .tpl-essays__list.mb-ind-grid { grid-template-columns: minmax(0, 1fr); }
+  .mb-blogs .tpl-guide.mb-post--lead { grid-template-columns: minmax(0, 1fr); }
+  .mb-blogs .mb-story__body .tool-cta { grid-template-columns: minmax(0, 1fr); }
+  .mb-blogs .mb-story__body .lede { font-size: 1.125rem; }
+}
 @media (max-width: 720px) {
   .mb-blogs .tpl-guide { grid-template-columns: minmax(0, 1fr); }
   .mb-blogs .tpl-guide.mb-post--bare .tpl-guide__body,
