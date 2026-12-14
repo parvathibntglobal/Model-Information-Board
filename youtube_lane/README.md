@@ -692,6 +692,26 @@ Checked on 2026-12-14, in a transaction rolled back: the 7 SKIPPED videos
 in `yt_lane_dev` gave a batch of 7, 2 drawn, and a second draw found nothing
 undrawn.
 
+**The rate is per batch, so the error rate is too.** Rounding up gives a batch
+of n SKIPPED videos ceil(0.2 x n) draws: a batch of 1 to 5 is sampled at 20% to
+100%. Within a batch every video has the same chance; across batches it
+differs. So the skip error rate is computed per batch (`draw_id`), or weighted
+by each batch's own rate (each drawn video stands for n / drawn videos of its
+batch), and never by pooling all drawn videos. `skip_audit_draw` keeps a row for
+every video in every batch, drawn or not, so both are possible.
+
+**What it costs.** Each drawn video that passes the caption job's length, live
+and age filters gets captions (1 RapidAPI request) and an article (3 model
+calls: the article, the system-topic and the category classifier), as a
+SELECTED one does. The only full day measured, 2026-12-14: one Home and one
+subscriptions collection stored 67 videos, 28 of them SKIPPED; the first draw
+over the lane's 35 undrawn SKIPPED videos (those 28 and 7 older) drew 7, and 5
+of the 7 passed the filters. So expect about **5 to 6 extra captions and 5 to 6
+extra articles (15 to 18 model calls) per collection round** of that size. One
+day of two collectors is a small base; it is re-counted once a week of rounds
+has run. The articles are written by Claude Code by hand today, so they cost no
+model spend; the caption requests come out of the plan below.
+
 ### A fallback's verdict is not the first selection (LANE RULE, anooj 2026-12-14)
 
 When no model answers (with Claude Code by hand, a run started with
@@ -737,6 +757,17 @@ Admin -> API usage beside Reddit and X (#748 review, point 3). The machine's
 `var/rapidapi-quota.json` is always written. The shared tables are written
 only when `BOARD_TELEMETRY_DATABASE_URL` is set, never through the lane's
 own `DATABASE_URL`.
+
+**The plan.** The YT-API headers give a monthly quota of **1,770,500
+requests** (reading of 2026-12-14 09:14 UTC: 1,769,711 left, reset in 2,090,413
+seconds, about 24 days). RapidAPI does not send the tier's name, so it is not
+recorded here; the account's RapidAPI page shows it.
+
+**`BOARD_TELEMETRY_DATABASE_URL` is to be set on the lane's machine** (#748
+review, agreed 2026-12-14): a quota row on the shared database is the same kind
+of write as Reddit's and X's. **Until it is set, the YouTube tab in Admin -> API
+usage on the deployed board shows "not measured"**, and the readings stay in
+that machine's `var/rapidapi-quota.json`.
 
 ## Phase 4: after selection, on captions only (started 2026-12-11)
 
