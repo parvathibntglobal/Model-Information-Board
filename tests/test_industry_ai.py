@@ -838,11 +838,12 @@ def test_the_workflow_runs_the_group_then_the_observer_apart():
     wf = (Path(__file__).resolve().parents[1] / ".github" / "workflows"
           / "industry-ai-harvest.yml").read_text(encoding="utf-8")
     parsed = yaml.safe_load(wf)
-    # Daily, started by the model fetch's finish; 17:00 is the backup (#669 review).
-    # Mon, Wed and Fri since 2026-12-14 (#747): the backup fires on run days only; the
-    # guard's `run_days` stands a chained start down on the others.
+    # 17:00 is the backup (#669 review). Since 2026-12-14 the agent fetch's finish
+    # starts it (model fetch -> agent fetch -> Industry AI; #750), and it runs Mon,
+    # Wed and Fri (#753): the backup fires on run days only, and the guard's
+    # `run_days` stands a chained start down on the others.
     assert parsed[True]["schedule"] == [{"cron": "0 17 * * 1,3,5"}], "run-day backup"
-    assert parsed[True]["workflow_run"]["workflows"] == ["Scheduled fetches"]
+    assert parsed[True]["workflow_run"]["workflows"] == ["Agent fetches"]
     steps = parsed["jobs"]["harvest"]["steps"]
     keyword = next(s for s in steps if (s.get("name") or "").startswith("Keyword run"))
     observer = next(s for s in steps if (s.get("name") or "").startswith("Observer run"))

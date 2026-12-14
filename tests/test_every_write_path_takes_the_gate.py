@@ -63,6 +63,9 @@ READ_ONLY: dict[str, str] = {
     "_measure_selection_key_456.py": "measurement only; connects read-only, no write verb",
     "_normaliser_disagreement.py": "measurement only; no write verb",
     "_six_host_probe.py": "measurement only; no write verb",
+    "coding_lane_phase0.py": ("snapshots iai_item to files outside the repo for a blind pool; "
+                              "SELECTs only, over a default_transaction_read_only connection; "
+                              "no write verb"),
     "corpus_inventory.py": "counts the corpus; no write verb",
     "dump_keywords.py": "prints what each platform is sent; no write verb",
     "export_indexable_paths.py": ("writes the indexable paths to a FILE for the sitemap (SEO "

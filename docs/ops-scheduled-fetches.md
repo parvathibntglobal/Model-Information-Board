@@ -31,8 +31,8 @@ Two independent guards, so neither alone is load-bearing:
 ## Where it runs: a GitHub Action (since 2026-10-06)
 
 `.github/workflows/scheduled-fetches.yml`, daily: its **cron at 04:00 UTC** is the trigger
-since 2026-11-25, when the agent fetch became hand-started only; a nightly agent run's finish
-also starts it (docs/ops-nightly-guard.md; the cron was a 16:00 backup from 2026-11-13, and
+since 2026-11-25, and since 2026-12-14 its nightly finish starts the agent fetch, which no longer
+starts it (docs/ops-nightly-guard.md; the cron was a 16:00 backup from 2026-11-13, and
 20:30 UTC before that),
 and by hand from the Actions tab (`workflow_dispatch`, with optional
 `max_models` and `sources`). #494 planned a Railway service; the repository is

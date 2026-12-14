@@ -81,10 +81,19 @@ def test_what_starts_a_workflow_besides_its_cron_is_read_not_restated(tmp_path, 
     assert s["waits_for"] == "Scheduled fetches"
     # The days the guard lets it run (#753 review, point 1), read from the contract.
     assert s["run_days"] == ["mon", "wed", "fri"]
+    assert s["window_opens_utc"] is None, "the test contract names no hour"
     assert [c["words"] for c in s["crons"]] == ["daily at 17:00 UTC (22:30 IST)"]
     plain = sections_status.workflow_setup("fetch.yml")
     assert plain["starts_after"] == [] and plain["waits_for"] is None
     assert plain["run_days"] is None, "no list in the contract: no days worded (rule 6)"
+    # A list (2026-12-14: Industry AI waits for the model AND the agent fetch) is
+    # one phrase on the page, in contract order.
+    (wf / "agents.yml").write_text("name: Agent fetches\non:\n  workflow_dispatch:\n",
+                                   encoding="utf-8")
+    (tmp_path / "contract" / "nightly_guard.yaml").write_text(
+        "workflows:\n  harvest.yml:\n    waits_for: [fetch.yml, agents.yml]\n", encoding="utf-8")
+    s = sections_status.workflow_setup("harvest.yml")
+    assert s["waits_for"] == "Scheduled fetches or Agent fetches"
 
 
 def test_a_missing_workflow_file_is_said_not_raised():
@@ -107,7 +116,8 @@ def test_schedules_reads_each_workflows_own_runs_and_switch(monkeypatch):
     monkeypatch.setattr(sections_status, "_bench_runs", lambda limit: {"runs": []})
     out = sections_status.schedules(MONDAY)
     by = {f["key"]: f for f in out["feeds"]}
-    assert asked == ["benchmarks.yml", "registry-poll.yml", "industry-ai-harvest.yml"]
+    assert asked == ["benchmarks.yml", "registry-poll.yml", "industry-ai-harvest.yml",
+                     "coding-lane.yml"]
     assert by["benchmarks"]["switch"]["v"] == "BENCHMARKS_SCHEDULE_ENABLED"
     # The registry poll has no switch, and none is invented for it.
     assert "switch" not in by["registry-poll"]

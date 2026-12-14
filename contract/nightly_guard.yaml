@@ -11,36 +11,58 @@
 # daily extraction budget, and past UTC midnight.
 #
 # THE ORDER, ALL ON GITHUB (anooj 2026-11-13: no outside timer for now).
-#   agent fetch    STARTED BY HAND ONLY since 2026-11-25 (anooj): no cron. A start
-#                  with `slot: nightly` is real work; one with `slot` empty is a test.
-#                  (Was cron 04:00 UTC, 2026-11-13 to 2026-11-25.)
-#   model fetch    cron 04:00 UTC since 2026-11-25 (was a 16:00 backup behind the
-#                  agents). With the delay above it lands near 07:00-14:00 and its
-#                  job stops by 355 minutes, so it ends inside the UTC day the
-#                  extraction cap counts. It stands down while a nightly agent run
-#                  is going (`waits_for`) or once it did real work that day. A
-#                  nightly agent run's finish starts it (`workflow_run`) - a second
-#                  pass if it already ran that day, since a chained start counts
-#                  from the agent run's creation (see "Hand-started runs" in
-#                  docs/ops-nightly-guard.md).
-#   evidence feed  starts when the model fetch finishes, as before.
-#   industry AI    starts when the model fetch finishes too (2026-11-25), never
-#                  beside it: both ask RapidAPI's Reddit plan, which has a
-#                  per-minute limit. Cron 17:00 UTC is its backup.
+#   ONE CHAIN, NO LOOP (2026-12-14, anooj: the agent fetch runs daily again):
+#       model fetch  ->  agent fetch  ->  industry AI
+#                    ->  evidence feed
+#   Each link is a `workflow_run` start the guard checks; nothing later in the
+#   chain starts anything earlier, so one model run makes one agent run.
+#   model fetch    cron 04:00 UTC since 2026-11-25, the chain's only trigger. Measured
+#                  2026-12-07..13 (7 runs): started 14:19-20:14 UTC, about 5 h each,
+#                  ending 19:23-01:25. It stands down once it did real work that day.
+#                  It no longer waits for the agents or follows them (it did from
+#                  2026-11-13 to 2026-11-25; agents first, models after).
+#   agent fetch    starts when a nightly model run finishes (`workflow_run`), back
+#                  on a schedule after being started by hand only from 2026-11-25 to
+#                  2026-12-14. The 14 agents took 15-100 min a night (measured
+#                  2026-11-18..24, 7 runs), so it ends about 01:00-03:00 UTC. It
+#                  spends from the NEXT UTC day's extraction cap, before that day's
+#                  model fetch, at most `run.run_spend_ceiling_usd` a run
+#                  (contract/tracked_agents.yaml) - the same order as before
+#                  2026-11-25, when the agents ran first at 04:00. In figures
+#                  (#750 review; shared spend_ledger, stage `extract`): the cap
+#                  (EXTRACTION_DAILY_BUDGET_USD) is $2.00 a UTC day; the agent runs
+#                  of 2026-11-17..24 spent $0.00-$0.14 each (8 runs, extract rows on
+#                  the GitHub runner inside each run's window; the two fetches never
+#                  ran at once); the model fetch's extract days of 2026-11-30..12-13
+#                  were $0.17-$0.67. A night at both highs plus the full $0.40
+#                  ceiling is about $1.07, so the agents cannot starve the model fetch.
+#   evidence feed  starts when the model fetch finishes, as before, so it runs
+#                  BESIDE the agent fetch now (before 2026-11-25 it never did). They
+#                  share neither a Reddit plan nor a spend cap: the evidence feed
+#                  fetches nothing (it reads stored reports and calls OpenRouter
+#                  only), and its spend is ledger stage `feed` under its own cap
+#                  (contract/evidence_feed.yaml `schedule`, $1.00 a night), which
+#                  the extraction cap does not count (judge/spend_ledger.py
+#                  `STAGES` = extract, ask). So no two processes check one cap.
+#   industry AI    starts when the agent fetch finishes (was: the model fetch, from
+#                  2026-11-25), never beside either: all three ask RapidAPI's Reddit
+#                  plan, which has a per-minute limit. Cron 17:00 UTC is its backup,
+#                  and it stands down while a model OR agent run is going.
+#   coding lane    starts when the Industry AI harvest finishes (2026-12-14); see its
+#                  entry below. Cron 21:00 UTC is its backup. Last in the chain.
 #   topic harvest  cron 19:00, independent; no extraction.
-# A hand-started nightly agent run spends from the same daily extraction cap as
-# the model fetch; the guard keeps the two from running at once, and a test start
-# (`slot` empty) is not held off - the Admin link says so.
+# The model and agent fetches share the `arxiv-requests` concurrency group too, so
+# GitHub never runs them at once whatever the guard says.
 #
 # HOW IT IS USED: scripts/nightly_guard.py is the first job (`guard`) of each
 # workflow below. For a start listed in `guard_events` the run ends without doing
 # anything, its main `job` skipped, when:
 #   - a `workflow_run` start: the run that finished was not real nightly work for
-#     ITS OWN workflow (see below). So a morning agent test does not start the
-#     model fetch, and a late agent `schedule` that stood down mid-run does not
-#     start the model fetch while the agents still run (#631 review).
-#   - `waits_for` names a workflow with a nightly run still going; its finish
-#     starts this one.
+#     ITS OWN workflow (see below). So a model test started by hand does not start
+#     the agents, and a late model `schedule` that stood down does not start a
+#     second agent run (#631 review, when the order was agents then models).
+#   - `waits_for` names a workflow (one, or a list) with a nightly run still going;
+#     the chain above starts this one after it.
 #   - this workflow already did real work tonight.
 #   - tonight's UTC day (the day `window_opens_utc` last opened) is not one of its
 #     `run_days`. Every workflow lists its days; none is defaulted (rule 12).
@@ -57,7 +79,7 @@
 #                           in the afternoon be followed by GitHub's model
 #                           schedule arriving at 02:48 (measured 2026-11-10) as a
 #                           second real run, on the next UTC day's budget. 04:00
-#                           is the agent cron, so each night's first run starts
+#                           is the model cron, so each night's first run starts
 #                           after it.
 #   a `workflow_run` start  real work counts from when the run that finished was
 #                           created: only a run of this workflow begun after that
@@ -77,8 +99,8 @@
 # `counts_events` is per workflow because the evidence feed's weekly Monday run
 # (`schedule`) is a different job from its nightly one and must not hold it off.
 #
-# Every key required (`waits_for: null` for none); a missing or malformed one
-# raises (rule 12).
+# Every key required (`waits_for: null` for none; one workflow, or a list); a
+# missing or malformed one raises (rule 12).
 version: 1
 
 # A RUN CANCELLED BEFORE IT STARTED IS SAID, NOT SILENT (2026-12-08, anooj; #722
@@ -97,22 +119,26 @@ queue_cancellations:
   lookback_days: 7
 
 workflows:
+  # THE AGENT FETCH (2026-12-14): started by a nightly model run's finish, never by
+  # a cron. Its window is unused (a `workflow_run` start counts from the model run's
+  # creation) and stays at the model fetch's 04:00 for the day it belongs to.
   agent-fetches.yml:
     job: fetch
     window_opens_utc: "04:00"
     waits_for: null
-    # No cron since 2026-11-25, so no start is guarded today; `schedule` stays (the
-    # list may not be empty) so a cron put back is guarded as before.
-    guard_events: [schedule]
-    counts_events: [schedule, nightly_dispatch]
+    guard_events: [workflow_run]
+    counts_events: [workflow_run, nightly_dispatch]
     run_days: [mon, tue, wed, thu, fri, sat, sun]
 
+  # THE MODEL FETCH: the cron is its only trigger since 2026-12-14. `waits_for` is
+  # null: the agents run after it, and while they run the shared concurrency group
+  # makes a model run wait its turn instead of standing down for the night.
   scheduled-fetches.yml:
     job: fetch
     window_opens_utc: "04:00"
-    waits_for: agent-fetches.yml
-    guard_events: [schedule, workflow_run]
-    counts_events: [schedule, workflow_run, nightly_dispatch]
+    waits_for: null
+    guard_events: [schedule]
+    counts_events: [schedule, nightly_dispatch]
     run_days: [mon, tue, wed, thu, fri, sat, sun]
 
   topic-harvest.yml:
@@ -123,17 +149,20 @@ workflows:
     counts_events: [schedule, nightly_dispatch]
     run_days: [mon, tue, wed, thu, fri, sat, sun]
 
-  # THE INDUSTRY AI HARVEST (2026-11-25, rotation PR; #669 review). Daily, after the
-  # model fetch: the two share RapidAPI's Reddit plan and its per-minute limit, so
-  # it never starts while a model fetch runs (`waits_for`); the model fetch's
-  # finish starts it (`workflow_run`), and its 17:00 cron is a backup for a day
-  # with no model fetch. No `nightly_dispatch`: a hand start always runs and never
-  # counts. A second model pass in one day (a nightly agent run started by hand)
-  # starts a second harvest of the same group, each run inside its own caps.
+  # THE INDUSTRY AI HARVEST (2026-11-25, rotation PR; #669 review; chained after the
+  # agents 2026-12-14). Mon, Wed and Fri since #753 (`run_days`; on the other days
+  # a chained start stands down, and its finish still starts the coding lane below),
+  # after the model and agent fetches: all three share
+  # RapidAPI's Reddit plan and its per-minute limit, so it never starts while a
+  # model or agent run is going (`waits_for`, both); the agent fetch's finish starts
+  # it (`workflow_run`), and its 17:00 cron is a backup for a day with no agent
+  # run. No `nightly_dispatch`: a hand start always runs and never counts. A nightly
+  # agent run started by hand starts a second harvest of the same group, each run
+  # inside its own caps.
   industry-ai-harvest.yml:
     job: harvest
     window_opens_utc: "04:00"
-    waits_for: scheduled-fetches.yml
+    waits_for: [scheduled-fetches.yml, agent-fetches.yml]
     guard_events: [schedule, workflow_run]
     counts_events: [schedule, workflow_run]
     run_days: [mon, wed, fri]
@@ -144,4 +173,24 @@ workflows:
     waits_for: null
     guard_events: [workflow_run]
     counts_events: [workflow_run]
+    run_days: [mon, tue, wed, thu, fri, sat, sun]
+
+  # THE AI CODING ECOSYSTEM LANE (2026-12-14, anooj; for review). Daily, LAST in the
+  # chain: model fetch -> agent fetch -> Industry AI harvest -> this. It asks the
+  # RapidAPI Reddit plan and X's route like the three before it, so it never starts
+  # while any of them runs (`waits_for`, all three); the Industry AI harvest's finish
+  # starts it (`workflow_run`), and its 21:00 cron is the backup for a day nothing
+  # chained. It writes `coding_item` / `coding_run` only and no extraction budget is
+  # spent. A second REAL Industry AI harvest in one day starts a second lane run
+  # (a chained start counts from the harvest run's creation); it is bounded by the
+  # contract's request caps and idempotent (upserts by post id). It joins the
+  # `arxiv-requests` concurrency group, so queue_cancellations reports a lane run
+  # cancelled while waiting. No `nightly_dispatch`: a hand start always runs and
+  # never counts.
+  coding-lane.yml:
+    job: fetch
+    window_opens_utc: "04:00"
+    waits_for: [scheduled-fetches.yml, agent-fetches.yml, industry-ai-harvest.yml]
+    guard_events: [schedule, workflow_run]
+    counts_events: [schedule, workflow_run]
     run_days: [mon, tue, wed, thu, fri, sat, sun]

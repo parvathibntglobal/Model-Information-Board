@@ -168,11 +168,12 @@ function matches(d, q) {
 // a new cadence value goes in `cadenceDays` and in that test).
 // No list, no days worded (rule 6).
 const DAY_WORD = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' }
-function daysWords(days) {
+function daysWords(days, prep = 'on') {
   if (!Array.isArray(days) || !days.length) return null
   if (days.length === 7) return 'daily'
   const names = days.map((d) => DAY_WORD[d] || d)
-  return names.length === 1 ? `on ${names[0]}` : `on ${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+  return names.length === 1 ? `${prep} ${names[0]}`
+    : `${prep} ${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 const ALL_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 function cadenceDays(c) {
@@ -206,9 +207,15 @@ function WhenItRuns({ watchOn, isWatch }) {
           <p className="iai-def">
             {s.unreadable ? <b>On a schedule that can’t be read here.</b> : (s.starts_after || []).length > 0 ? (
               <>
-                <b>{daysWords(s.run_days) ? `${cap(daysWords(s.run_days))}, when` : 'When'} {s.starts_after.join(' or ')} finishes</b>
+                {/* "FOR Mon, Wed and Fri" (#753 review, round 2): a chained run starts when
+                    the agent fetch finishes, often after midnight UTC, and the guard counts
+                    it for the day its window opened, so the run log shows the next day. */}
+                <b>{daysWords(s.run_days, 'for') ? `${cap(daysWords(s.run_days, 'for'))}, when` : 'When'} {s.starts_after.join(' or ')} finishes</b>
                 {s.waits_for && !s.starts_after.includes(s.waits_for) && <>, never while {s.waits_for} is still running</>}
                 {(s.crons || []).length > 0 && <>; a backup run is due {scheduleWords(s.crons)}, for a day that one does not start it</>}.
+                {(s.run_days || []).length > 0 && s.run_days.length < 7 && s.window_opens_utc && <> A run
+                  counts for the day its window opened ({s.window_opens_utc} UTC), so a chained run can start
+                  after midnight and show the next day&apos;s date.</>}
               </>
             ) : <b>{scheduleWords(s.crons)}.</b>}{' '}
             {isWatch

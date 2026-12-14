@@ -169,9 +169,9 @@ function GroupTabs({ groups, active, onPick }) {
 }
 
 /**
- * WHEN THE AGENTS WERE LAST FETCHED (#669 review, 2026-11-25). The agent fetch is
- * started by hand, so a page that has stopped getting reports would otherwise read
- * as a quiet one (rule 4). Switched off and never run are each said in words, never
+ * WHEN THE AGENTS WERE LAST FETCHED (#669 review, 2026-11-25). The agent fetch runs
+ * only after a model fetch (daily since 2026-12-14; by hand only before that), so a
+ * page that has stopped getting reports would otherwise read as a quiet one (rule 4). Switched off and never run are each said in words, never
  * shown as a date.
  *
  * THE NEWEST DATE IS NOT EVERY ASSISTANT'S DATE (#674 review): a run can cover some

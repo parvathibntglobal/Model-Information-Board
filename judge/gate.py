@@ -220,6 +220,12 @@ PUBLIC_READ_PATHS = frozenset({
     # each industry's APPROVED stories only: reviewed text, a drawn cover, and X and
     # Reddit posts as their platforms' embeds. Drafts (/admin/industry-blogs) need a token.
     "/industry-blogs",
+    # 2026-12-14 (PROPOSED, anooj, feat/yt-video-articles-public): Blogs -> Videos
+    # (judge/video_articles.py) - caption articles a person approved in the YouTube
+    # lane, as copied into `yt_video_article`: our text, tags, categories, topics,
+    # the channel's name, the video's id, thumbnail link and upload date. No
+    # transcript, no count. /video-articles/<id> (PUBLIC_READ_PREFIXES) is one of them.
+    "/video-articles",
 })
 #: /glossary-terms/<slug> (2026-10-20): one glossary paragraph - reviewed copy
 #: from glossary.yaml, no quote, link or handle from any source.
@@ -240,7 +246,7 @@ PUBLIC_READ_PATHS = frozenset({
 #: stories, or one approved story, as above.
 PUBLIC_READ_PREFIXES = ("/model-catalog/", "/glossary-terms/", "/assistants/", "/news/",
                         "/news-stories/", "/news-reports/", "/news-report-pictures/",
-                        "/community-trends/", "/industry-blogs/")
+                        "/community-trends/", "/industry-blogs/", "/video-articles/")
 
 #: THE ONE PUBLIC WRITE (2026-10-20, Parvathi): a reader posting to the
 #: Discussions page. POST only, rate-limited per address (rate_limit_discussion),

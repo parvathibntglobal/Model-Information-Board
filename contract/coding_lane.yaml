@@ -1,0 +1,416 @@
+# ============================================================================
+#  THE AI CODING ECOSYSTEM LANE (collect/coding_lane/) - PROPOSED, phase 0
+#
+#  Proposed 2026-12-11 by anooj. Scope: docs/scoping-ai-coding-ecosystem-lane.md
+#  (untracked on that date). Kite Pulse's audience needs long-form, substantial
+#  writing about AI coding platforms and specific practice; system prompts and
+#  instruction files are the top priority (anooj, 2026-12-11).
+#
+#  POSTS, NOT ACCOUNTS (anooj, 2026-12-11). Industry AI moved to following
+#  accounts because keyword search stored too many short posts. This lane wants
+#  few, long pieces, so it searches posts and keeps few of them.
+#
+#  PHASE 0 READS ONLY WHAT IS ALREADY STORED (iai_item, read-only) and fetches
+#  nothing. It answers two questions before any fetch is built: does the topic
+#  matcher find system-prompt writing, and which substance signals agree with a
+#  person's reading. The signals carry NO POINTS yet: points are fitted to anooj's
+#  blind labels afterwards, as Industry AI's show bar was (rule 8: weights first,
+#  measured, never a gate before that).
+#
+#  Every value below is read by collect/coding_lane/config.py; none has a default
+#  in code (rule 12). A key the code does not know is refused.
+# ============================================================================
+
+version: 1
+status: proposed
+proposed_on: 2026-12-11
+proposed_by: anooj
+# coding-0: phase 0 over Industry AI's stored posts, and the first local fetch.
+# coding-1 (2026-12-11): topic widened to agent_instructions; "save this" bait
+# needs its noun.
+pipeline_version: coding-1
+
+# ── PLATFORMS ───────────────────────────────────────────────────────────────
+# The AI coding platforms a post can be ABOUT. `group: kite_pulse` are the ten
+# Kite Pulse reads (its Master Source of Truth, section 1.1); `other` are the rest
+# of the ecosystem. Every name is matched case-insensitively as a whole phrase.
+#
+# AMBIGUOUS NAMES are ordinary words. They count only when one of the platform's
+# `context` words is within `ambiguous_window` words of them. Industry AI refuses
+# bare "Cursor" as an AI term (about 4 of 6 hits were the text cursor); here it
+# counts beside a context word instead, because this lane is about the editor.
+ambiguous_window: 6
+platforms:
+  claude_code:   {name: Claude Code, group: kite_pulse, terms: [claude code, claude-code, claudecode]}
+  codex:         {name: OpenAI Codex, group: kite_pulse, terms: [openai codex, codex cli, codex-cli],
+                  ambiguous: {codex: [openai, cli, agent, gpt, chatgpt, cloud, sandbox, prompt, claude, cursor, copilot, coding]}}
+  gemini_cli:    {name: Gemini CLI, group: kite_pulse, terms: [gemini cli, gemini-cli]}
+  cursor:        {name: Cursor, group: kite_pulse, terms: [cursor ai, cursor ide, cursor editor, cursor agent, cursor composer, cursor rules, cursorrules, cursor.com, cursor.sh],
+                  ambiguous: {cursor: [ide, editor, agent, composer, rules, ai, claude, copilot, codex, windsurf, vscode, vs code, model, prompt, tab, pro, plan]}}
+  copilot:       {name: GitHub Copilot, group: kite_pulse, terms: [github copilot, copilot chat, copilot agent, copilot coding agent, copilot cli, copilot-instructions],
+                  ambiguous: {copilot: [github, vscode, vs code, code, coding, chat, agent, pr, pull request, ide, repo]}}
+  cline:         {name: Cline, group: kite_pulse, terms: [clinerules],
+                  ambiguous: {cline: [vscode, vs code, extension, agent, claude, model, coding, prompt, mcp, roo, kilo]}}
+  roo_code:      {name: Roo Code, group: kite_pulse, terms: [roo code, roo-code, roocode]}
+  kilo_code:     {name: Kilo Code, group: kite_pulse, terms: [kilo code, kilo-code, kilocode]}
+  opencode:      {name: OpenCode, group: kite_pulse, terms: [opencode, open code cli, sst opencode]}
+  aider:         {name: Aider, group: kite_pulse, terms: [aider.chat, aider-chat],
+                  ambiguous: {aider: [chat, cli, git, model, prompt, coding, claude, gpt, conventions, architect, repo map]}}
+  antigravity:   {name: Google Antigravity, group: other, terms: [google antigravity],
+                  ambiguous: {antigravity: [google, ide, agent, gemini, editor, coding]}}
+  windsurf:      {name: Windsurf, group: other, terms: [windsurfrules, windsurf ide, windsurf editor, codeium windsurf],
+                  ambiguous: {windsurf: [ide, editor, cascade, codeium, cursor, agent, coding, rules]}}
+  kiro:          {name: Kiro, group: other, terms: [kiro ide, kiro.dev, aws kiro, amazon kiro],
+                  ambiguous: {kiro: [ide, spec, steering, aws, amazon, agent, hooks, coding]}}
+  jules:         {name: Google Jules, group: other, terms: [google jules, jules agent, jules.google]}
+  devin:         {name: Devin, group: other, terms: [cognition devin, devin ai, devin.ai]}
+  amp:           {name: Amp, group: other, terms: [ampcode, amp code, sourcegraph amp]}
+  zed:           {name: Zed, group: other, terms: [zed editor, zed ide, zed.dev, zed agent]}
+  junie:         {name: JetBrains Junie, group: other, terms: [jetbrains junie, junie agent],
+                  ambiguous: {junie: [jetbrains, intellij, agent, ide, coding]}}
+  amazon_q:      {name: Amazon Q Developer, group: other, terms: [amazon q developer, q developer cli, amazon q cli]}
+  continue_dev:  {name: Continue, group: other, terms: [continue.dev, continuedev]}
+
+# ── TOPICS ──────────────────────────────────────────────────────────────────
+# ONE topic so far. `strong` terms decide alone: each is a file or phrase that
+# only exists in AI coding tools. `with_platform` terms are general vocabulary
+# ("system prompt" is also a chatbot's, "hooks" a React one) and count only in a
+# post that names a platform above. Every term is matched case-insensitively; a
+# term that starts with "." or contains "/" or ".md" is matched as a literal file
+# name, never inside a longer word (`MYCLAUDE.md` does not match `CLAUDE.md`).
+#
+# WIDENED 2026-12-11 (anooj, after the check-20 labels): the topic is how coding
+# agents are INSTRUCTED AND SET UP IN PRACTICE, not only writing about system
+# prompts. anooj labelled 16 of 20 checked posts as on topic, including a launch
+# of a parallel workspace manager and GitHub issues that only point agents at
+# AGENTS.md (real instruction files in use). So skills, subagents, hooks, slash
+# commands, settings, MCP configuration, plan mode, context engineering and a
+# platform's "setup" or "workflow" are in. Was `system_prompts`.
+topics:
+  agent_instructions:
+    name: Instructing and setting up coding agents
+    strong:
+      - SKILL.md
+      - .claude/skills
+      - .claude/agents
+      - .claude/commands
+      - .claude/settings.json
+      - .mcp.json
+      - .codex/config.toml
+      - .gemini/settings.json
+      - llms.txt
+      - CLAUDE.md
+      - AGENTS.md
+      - GEMINI.md
+      - .cursorrules
+      - .cursor/rules
+      - cursor rules
+      - copilot-instructions.md
+      - .github/instructions
+      - .clinerules
+      - .windsurfrules
+      - .roo/rules
+      - .kilocode/rules
+      - .kiro/steering
+      - steering files
+      - claude.md file
+    with_platform:
+      - system prompt
+      - system prompts
+      - custom instructions
+      - rules file
+      - rules files
+      - instructions file
+      - instruction file
+      - instruction files
+      - project rules
+      - user rules
+      - global rules
+      - memory file
+      - CONVENTIONS.md
+      - prompt files
+      - output style
+      - output styles
+      # widened 2026-12-11 (above)
+      - skills
+      - agent skills
+      - subagent
+      - subagents
+      - sub-agents
+      - hooks
+      - slash command
+      - slash commands
+      - custom commands
+      - plan mode
+      - settings.json
+      - MCP server
+      - MCP servers
+      - context engineering
+      - context window
+      - spec-driven
+      - spec files
+      - custom agents
+      - custom modes
+      - permissions
+      - memory
+      - setup
+      - workflow
+
+# ── THE FETCH (phase 2, first run 2026-12-11; a daily GitHub Actions run into the
+#    shared database's own coding_* tables since 2026-12-14, anooj) ─────────────
+# One run searches each platform with the queries below, keeps every post the
+# topic matcher files (no length floor: anooj's check-20 labels found 7 of 9
+# posts under 300 words substantial), and stores it WITH ITS LINE BREAKS. A post
+# the matcher does not file is counted in the run record and not stored.
+# Every request goes through the platform's adapter and its contract/sources.yaml
+# gate, as Industry AI's do.
+#
+# ⚠ THE TOPIC MATCHER IS A GATE, AND ITS ERROR RATE IS UNMEASURED (rule 8; Parvathi,
+# #751 review, 2026-12-14). A post it does not file is counted (`not_filed` in
+# `coding_run.queries`) and its text is never stored, so a post it wrongly drops
+# leaves nothing to check it against. What has been measured is the other side
+# only: anooj's check-20 labels read posts the matcher HAD filed. Until a sample of
+# unfiled posts is read against it, `kept` counts what this matcher files, not the
+# writing that exists about these files, and no figure from this lane may be read
+# as coverage. Storing an equal-chance sample of unfiled posts is the measurement
+# that would let it be promoted; it is not built.
+#
+# GITHUB'S LIMITS, AS DOCUMENTED - NOT MEASURED (docs.github.com, read 2026-12-14).
+# The workflow asks with `github.token` (GITHUB_TOKEN), whose documented limits are:
+# REST 1,000 requests an hour per repository; search 30 requests a minute (its own
+# bucket, which is the one the issue searches spend); GraphQL 1,000 points an hour
+# per repository (the discussion searches). The adapter paces search below 30 a
+# minute and backs off on a throttle; a query still throttled after its retries is
+# stored as `rate_limited`, never as zero results (rule 6). `GET /rate_limit` from
+# inside a workflow needs the workflow on `main`, so the FIRST hand-started dry run
+# after the merge measures it (the workflow prints it before and after the fetch,
+# on the run's summary page), before CODING_LANE_ENABLED is set. The measured
+# figures replace these then.
+run:
+  # Posts older than this many days are counted and not stored.
+  window_days: 30
+  # RETENTION (Parvathi, #751 review, 2026-12-14: before the switch goes on). Each
+  # run, after it writes, DELETES every stored post that no run has seen for this
+  # many days (`coding_item.last_seen_at`), and records how many in
+  # `coding_run.detail`. Counted from the last sighting, not from the post's date,
+  # because a post still inside a platform's window is fetched again every run: a
+  # date-based delete would remove it and the next run would store it again. So a
+  # post's text is kept for at most its platform's window plus this many days (90
+  # days for most platforms; 425 for an arXiv paper, whose window is 365).
+  # 60: confirmed by anooj, 2026-12-14 (#751).
+  delete_unseen_after_days: 60
+  # WHAT KITE PULSE MAY DO WITH A STORED POST (confirmed by anooj, 2026-12-14,
+  # #751): READ it and LINK to it. It never quotes a post's body or republishes
+  # it; a piece written from these posts paraphrases and links to the original.
+  # Longest body kept, in characters; a longer one is cut and flagged
+  # `body_cut` (Industry AI keeps 8,000 and collapses line breaks).
+  body_max_chars: 60000
+  # Request caps per platform per run (a ceiling: a query stops at its pages).
+  max_requests: {reddit: 40, x: 24, hackernews: 20, devto: 80, github: 2100, bluesky: 10,
+                 arxiv: 8, feeds: 50, forum: 50}
+  reddit:
+    # NEW: the window is recent; RELEVANCE brought old posts (Industry AI, 2026-12-04).
+    sort: NEW
+    pages: 2
+    search:
+      - CLAUDE.md
+      - AGENTS.md
+      - cursor rules
+      - copilot instructions
+      - claude code skills
+      - claude code subagents
+      - claude code hooks
+      - system prompt claude code
+      - codex AGENTS.md
+      - context engineering coding
+    # Each subreddit's newest posts; the matcher decides what is kept.
+    subreddits: [ClaudeAI, ClaudeCode, cursor, GithubCopilot, codex, ChatGPTCoding, GeminiCLI]
+  x:
+    pages: 3
+    search:
+      - '"CLAUDE.md" OR "AGENTS.md" OR ".cursorrules" OR "cursor rules" OR "copilot-instructions"'
+      - '("system prompt" OR "custom instructions" OR "rules file") ("Claude Code" OR Codex OR Cursor OR Copilot OR "Gemini CLI")'
+      - '("skills" OR "subagents" OR "hooks" OR "slash commands" OR "plan mode") "Claude Code"'
+      - '("context engineering" OR "SKILL.md" OR "settings.json") ("Claude Code" OR Codex OR Cursor)'
+    # Appended to every X query.
+    suffix: "-filter:replies lang:en"
+  hackernews:
+    per_page: 30
+    search:
+      - CLAUDE.md
+      - AGENTS.md
+      - cursor rules
+      - claude code skills
+      - claude code subagents
+      - system prompt coding agent
+      - context engineering
+  devto:
+    # Each search's hits are filed by title + description + tags first; only a
+    # hit the matcher files costs an article request, whose body_markdown
+    # (line breaks kept) becomes the stored body.
+    search:
+      - claude code
+      - claude md
+      - agents md
+      - cursor rules
+      - copilot instructions
+      - context engineering
+      - claude code skills
+    max_fetch_per_query: 10
+  # ── "spread the coverage to all other platforms" (anooj, 2026-12-11) ───────
+  # Every platform with an adapter and a reviewed contract/sources.yaml row,
+  # except Instagram (its adapter follows accounts only; this lane takes posts)
+  # and Hugging Face (model repos and daily papers; arXiv carries the papers).
+  github:
+    # EVERY MATCH IN THE WINDOW, up to the caps (anooj, 2026-12-11: "we have to
+    # fetch more from git"). Measured that day over 30 days: "AGENTS.md" in:title
+    # 9,034 issues, "CLAUDE.md" 5,656, "SKILL.md" 2,448; discussions 1,346 over the
+    # five terms. GitHub returns at most 1,000 results per query (100 a page) and a
+    # discussion search 50 with no paging, so a query whose date range matches more
+    # is split in half by date until each part fits; a single day that still does
+    # not fit is read as far as it goes and flagged `truncated: day-ceiling`.
+    # The most requests one query (all its parts) may make:
+    max_requests_per_query: 150
+    # ISSUES, created inside the window (`is:issue created:` is added). A bare
+    # file name brings every repository that mentions it in passing, so the
+    # broad queries ask for it IN THE TITLE; the rest are scoped to the tools'
+    # own repositories, where an issue about a setup file is about the tool.
+    search:
+      - '"CLAUDE.md" in:title'
+      - '"AGENTS.md" in:title'
+      - '"SKILL.md" in:title'
+      - '"copilot-instructions" in:title'
+      - 'repo:anthropics/claude-code CLAUDE.md'
+      - 'repo:anthropics/claude-code skills'
+      - 'repo:anthropics/claude-code hooks'
+      - 'repo:openai/codex AGENTS.md'
+      - 'repo:google-gemini/gemini-cli GEMINI.md'
+    # DISCUSSIONS (GraphQL search), title or body, created inside the window.
+    discussions:
+      - '"CLAUDE.md"'
+      - '"AGENTS.md"'
+      - '"SKILL.md"'
+      - '"copilot-instructions"'
+      - '"cursor rules"'
+  bluesky:
+    # One page each, newest first.
+    search:
+      - CLAUDE.md
+      - AGENTS.md
+      - claude code skills
+      - cursor rules
+      - copilot instructions
+      - context engineering
+  arxiv:
+    # Papers are few and slow: their own window, newest submitted first.
+    window_days: 365
+    pages: 1
+    search:
+      - 'all:"AGENTS.md"'
+      - 'all:"CLAUDE.md"'
+      - 'all:"cursor rules"'
+      - 'all:"context engineering" AND all:agent'
+      - 'abs:"agentic coding" AND abs:instructions'
+  feeds:
+    # Every feed in contract/sources.yaml `feeds:` (46 on 2026-12-11), one request
+    # each, robots.txt asked by the blog fetcher. An entry's full content is
+    # kept when the feed carries it, else its summary (flag `article_not_fetched`).
+    ids: all
+  forum:
+    # The Google AI developers forum (Gemini CLI, Antigravity). Discourse has no
+    # search here: the newest topics are listed, each TITLE is filed by the
+    # matcher, and only a filed topic costs its two requests (meta + raw post).
+    id: forum:discuss.ai.google.dev
+    pages: 3
+    max_fetch: 20
+
+# ── SUBSTANCE SIGNALS (no points: phase 0 measures them) ────────────────────
+signals:
+  # Platforms whose STORED text is not the post's length: Industry AI stores a
+  # Dev.to article as title, description and tags only (contract/industry_ai.yaml
+  # `score.words_under_60_skip`). For them every length signal is `length_unknown`,
+  # never short (rule 6).
+  stored_length_unknown: [devto]
+  # The working floor from the scope (300 words) and a long band. Whitespace words.
+  words_floor: 300
+  words_long: 800
+  # A fenced block (```), or this many lines indented 4+ spaces in a row.
+  indented_code_lines: 3
+  # Inline `code` spans that make a post "technical".
+  inline_code_spans: 3
+  # Paths, file names with an extension, CLI flags, slash commands, shell lines.
+  specifics_min: 3
+  # Markdown headings or numbered steps that make a post "structured".
+  structure_min: 3
+  # Emoji per post that make it "emoji heavy" (Industry AI's three_emoji).
+  emoji_heavy: 3
+  # How many AI-writing tells a post needs for `ai_tells`. A CANDIDATE list, seeded
+  # from the private anti-slop measures (2026-11-17); every pattern is checked
+  # against the labels before it can weigh anything.
+  ai_tells_min: 2
+  ai_tells:
+    - '\bdelv(e|es|ing)\b'
+    - '\b(tapestry|ever-evolving landscape|in the realm of)\b'
+    - '\b(game[- ]changer|supercharg\w*)\b'
+    - '\b(seamless(ly)?|leverag(e|es|ing))\b'
+    - '\bhere(’|'')s (the thing|why|what|how)\b'
+    - '\bnot (just|only|merely) [^.;:]{1,60}?,? but\b'
+    - '\bit(’|'')s not [^.,;]{1,50}[,;—–-] ?it(’|'')s\b'
+    - '\b(in today(’|'')s|in the fast-paced)\b'
+    - '\b(unleash|elevate|empower)\w*\b'
+    - '—[^—\n]{1,80}—'
+  # A first-person subject and, within a few words, something done (seeded from
+  # Industry AI's `_FIRST`, collect/industry_ai/score.py, trimmed to coding verbs).
+  first_hand: '\b(I|I''ve|I''m|we|we''ve|we''re|my team|our team)\b(\W+\w+){0,4}?\W+(built|build|building|use[ds]?|using|tried|trying|switched|moved|wrote|write|writing|added|keep|kept|put|cut|ran|run|running|set up|tested|testing|noticed|found|learned|started|stopped|spent|rewrote|deleted|migrated)\b'
+  # Title or opening shaped as a listicle.
+  listicle: '^\W*(top\s+)?\d{1,2}\s+(best|ways|tips|tricks|prompts|rules|tools|things|mistakes|secrets|hacks|reasons|lessons|claude|cursor|ai)\b'
+  # Engagement bait (comment-for-link, follow-for-more, save this).
+  engagement_bait:
+    # The word to comment must be written in capitals, case-SENSITIVE inside
+    # `(?-i:...)`: "comment on this" is a reply, "comment PROMPT" is bait.
+    - '\bcomment\s+(?-i:["“”'']?[A-Z]{2,}\b)'
+    - '\b(drop|type)\s+(a|an|the)?\s*["“”'']?\w+["“”'']?\s+(below|in the comments)\b'
+    - '\bfollow (me )?for more\b'
+    # The noun is REQUIRED: with it optional, "Save this as `tools/x.py`" in a
+    # tutorial was bait - 3 of the 4 hits on the first local fetch (2026-12-11,
+    # 227 stored posts), all once code blocks kept their lines.
+    - '\bsave this (post|thread)\b'
+    - '\blink in (my )?bio\b'
+    - '\bdm me\b'
+    - '\brepost\b'
+  # Promotion and ads: Industry AI's promo_patterns and ad_patterns as of iai-16
+  # (contract/industry_ai.yaml), copied so this lane can tune them on its own
+  # labels without changing that lane.
+  promo:
+    - '#(ad|sponsored|partner)\b'
+    - '\bsponsored (by|post|content|placements?|ad)\b|\bpaid partnership\b'
+    - '[?&](aff|affiliate|aff_id|affid)=\w+'
+    - '\bpromo code\b'
+    - '\bdiscount code\b'
+    - '\bregister (now|today|here)\s*[:!👉→]'
+    - '\bsign up (now|today|free)\b'
+    - '\b\d{1,2}\s?% off\b'
+  # A help request: opens with a question (Industry AI's opens_with_a_question).
+  question_open: '^\s*(how|what|why|which|does|do|is|are|can|could|should|would|has|have|anyone|any|is there|has anyone|did|where|who)\b[^\n]{0,200}\?'
+
+# ── THE ORDER STORED POSTS ARE LISTED IN (anooj, 2026-12-11) ─────────────────
+# "Keep them for now and order file named posts first": the general words
+# (setup, workflow, memory, skills...) still file a post beside a platform name,
+# but such posts are listed AFTER every post that names an instruction or setup
+# file (a `strong` term). On the first local fetch, every file-named post read
+# was on topic, and about 1 of 6 general-word-only posts read was (n=6, read by
+# hand, not a measured rate).
+# Within a group: newest first by the platform's own date; a post whose platform
+# gave no date comes last and is listed as "date unknown" (rule 6). No score:
+# the order is the group, then the date, and the listing says so in words.
+order:
+  groups: [names_a_file, general_term_with_platform]
+  # Within each group, posts from these platforms come AFTER every other post,
+  # IN THIS ORDER: all Bluesky, then all GitHub. The lane is for long-form content.
+  # - bluesky (anooj, 2026-12-11: "list bluesky after the long post"): short posts,
+  #   median 36 words of 222 on the first fetch, half of the file-named group.
+  # - github (anooj, 2026-12-11: "Github after the long post of bluesky"): mostly
+  #   bug reports, feature requests and "add AGENTS.md" tasks, median 224 words of
+  #   719 issues; 902 of 1,447 stored posts on its first fetch.
+  listed_last: [bluesky, github]
+  within_group: newest_first
