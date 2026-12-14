@@ -4,6 +4,7 @@ import { Plate } from '../design/kit/Art'
 import { Eyebrow } from '../design/kit/Eyebrow'
 import cardsArt from '../design/art/blogs-cards.svg.html?raw'
 import { isGuide } from './guideKinds'
+import { coverSrc, dayLabel } from './cover'
 import '../design/blogs.css'
 
 /**
@@ -32,12 +33,6 @@ const whenOf = (p) => String(p.published_at || p.provenance?.generated_at || '')
 const formatOf = (p) => p.kicker || p.tag || ''
 const approved = (p) => Boolean(p.published_at) || p.review === 'approved'
 
-function dayLabel(iso) {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return null
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-}
-
 /** The section a post files under: this week, last week, or its month. */
 function sectionOf(iso, now) {
   const t = new Date(iso).getTime()
@@ -46,16 +41,6 @@ function sectionOf(iso, now) {
   if (age < 7) return 'This week'
   if (age < 14) return 'Last week'
   return new Date(t).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-}
-
-/** A post's picture, or nothing: the same two shapes vBlogs accepted. */
-function coverSrc(p) {
-  const c = p.cover
-  const src = String(c?.src || '')
-  const ok = c?.kind === 'figure'
-    ? /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(src)
-    : /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(src)
-  return ok ? { src, alt: c.alt || '', drawn: c.kind === 'figure' } : null
 }
 
 function PostCard({ p }) {
