@@ -98,8 +98,6 @@ function isHere(to, { pathname }, exact = false) {
   return pathname === to || (!exact && to !== '/' && pathname.startsWith(`${to}/`))
 }
 
-const EDITION_DATE = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-const SHORT_DATE = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 
 const Chevron = () => (
   <svg className="mib-nav__chev" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5"
@@ -230,7 +228,7 @@ function TeamSheet({ loc, email, onSignOut }) {
 
 /** THE CONTENTS SHEET ON A PHONE (component 3): a modal dialog under the
  *  masthead, focus kept inside it, closed by Escape, a choice or the next page. */
-function PhoneSheet({ open, setOpen, loc, session, onSignOut, today, toggleRef }) {
+function PhoneSheet({ open, setOpen, loc, session, onSignOut, toggleRef }) {
   const ref = useRef(null)
   useEffect(() => {
     if (!open) return undefined
@@ -268,12 +266,11 @@ function PhoneSheet({ open, setOpen, loc, session, onSignOut, today, toggleRef }
       <div className="mib-sheet__inner">
         <div className="mib-sheet__edition mib-edition-line">
           <span>Research edition · contents</span>
-          <time dateTime={today.toISOString().slice(0, 10)}>{SHORT_DATE.format(today)}</time>
         </div>
         <div className="mib-sheet__group">
           <p className="mib-eyebrow"><span className="mib-eyebrow__num">§0</span>Front page</p>
           <ul className="mib-sheet__list">
-            {link({ to: '/', label: 'Home', note: 'Today’s edition' })}
+            {link({ to: '/', label: 'Home', note: 'Where to start' })}
             {link({ to: '/ai-news', label: 'News', note: 'Headlines grouped by event' })}
           </ul>
         </div>
@@ -311,7 +308,6 @@ export default function Nav({ session, onSignOut }) {
   const [sheet, setSheet] = useState(false)
   const navRef = useRef(null)
   const toggleRef = useRef(null)
-  const [today] = useState(() => new Date())
 
   // The next page closes whatever is open.
   useEffect(() => { setOpenId(null); setSheet(false) }, [loc.pathname, loc.search, loc.hash])
@@ -331,7 +327,7 @@ export default function Nav({ session, onSignOut }) {
       <div className="mib-header__line">
         <div className="mib-edition-line">
           <span>Model Information Board · a research edition on AI models</span>
-          <span><time dateTime={today.toISOString().slice(0, 10)}>{EDITION_DATE.format(today)}</time> · counted by person · updated daily</span>
+          <span>Counted by person · updated daily</span>
         </div>
       </div>
       <div className="mib-header__inner">
@@ -380,7 +376,7 @@ export default function Nav({ session, onSignOut }) {
       </div>
       <div className="mib-header__rule"><hr className="mib-edition-rule" /></div>
       <PhoneSheet open={sheet} setOpen={setSheet} loc={loc} session={session} onSignOut={signOut}
-                  today={today} toggleRef={toggleRef} />
+                  toggleRef={toggleRef} />
     </header>
   )
 }
