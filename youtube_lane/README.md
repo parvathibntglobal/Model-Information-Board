@@ -924,6 +924,15 @@ writer), 45,277 (66%), 43,402 (69%, an article that had already failed) and
 `transcript_cut_at`. The audio-transcript writer (`article_generation_agent.py`)
 keeps its own 30,000 cut and has no quote check: audio is not being worked on.
 
+**The 3 cut articles rewritten, 2026-12-14** (`port/rewrite_articles.py 14 1 86`,
+by hand, from the full captions): #14 (35,676 characters, 84% seen before),
+#1 (45,277, 66%) and #86 (59,199, 51%). Each old row, approval included, is
+kept in `var/article_rewrites/` before the writer runs. All three passed the
+in-lane quote check (7, 8 and 8 quotes) and are back to `pending` for anooj.
+#1 was written twice: the first text gave the guest a gendered pronoun
+inferred from a name, so it was reworded and re-run through the same path.
+#9, also cut, had failed before and was not rewritten.
+
 ### Data clean-up and a caption-duplicate flag (2026-12-14)
 
 - **Team defect #26 (a channel row carrying another channel's handle):**
