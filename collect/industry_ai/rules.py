@@ -2,8 +2,9 @@
 
 No network, no database, no language model. Everything tunable comes from
 contract/industry_ai.yaml (`config.Config`); this module only applies it. The
-same functions run on a fresh harvest and on `--relabel` over stored items, so a
-rule change re-labels the whole collection without a request.
+same functions run on a fresh harvest (its new posts only, since 2026-12-14) and on
+`--relabel` over stored items, which is how a rule change reaches the whole
+collection without a request.
 
 STAGE ORDER, as the pipeline calls them (docs/industry-ai-agent.md §3): window, sieve, [dedupe, in
 pipeline.py, across items], filter, label. Every drop names its reason.
@@ -11,6 +12,7 @@ pipeline.py, across items], filter, label. Every drop names its reason.
 
 from __future__ import annotations
 
+import functools
 import re
 from bisect import bisect_right
 from dataclasses import dataclass, field
@@ -19,6 +21,12 @@ from functools import cache, lru_cache
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from collect.industry_ai.config import DEFAULT_TYPE, Config, Domain, Terms
+
+#: The key browser feeds give their posts (collect/browser_feeds/tiers.py
+#: FEED_QUERY_KEY, "watch:feed:{platform}"): AI Watch's own filing rules leave them be.
+FEED_KEY_PREFIX = "watch:feed:"
+#: What Reddit puts in place of a post its author or a moderator took away.
+REDDIT_GONE = ("[removed]", "[deleted]")
 
 # ── the item ─────────────────────────────────────────────────────────────────
 
@@ -40,6 +48,19 @@ class Item:
     #: The article a post links to, when it links to one (a Reddit link post,
     #: a Hacker News story, a URL in a tweet). Used for cross-platform dedupe.
     link: str | None = None
+    #: THE POST THIS ONE REPLIES TO, as an item id ('<platform>:<external_id>'), from
+    #: the provider's own field (iai-17): X `replied_to_id`, a Bluesky record's
+    #: `reply.parent`, a Hacker News comment's `parent_id`. None = not a reply, or not
+    #: recorded (a row stored before iai-17); never read as "not a reply" (rule 6).
+    reply_to: str | None = None
+    #: A REDDIT POST'S FLAIR as its subreddit set it (`link_flair_text`, iai-17). None
+    #: = no flair, or not recorded (stored before iai-17, or not Reddit).
+    flair: str | None = None
+    #: WHAT REDDIT SAID ABOUT A REMOVED POST (`removed_by_category`, 20261214T1000):
+    #: "moderator", "deleted", "reddit"...; '' = Reddit reported it and it is empty
+    #: (not removed); None = not reported (the payload has no such field), or not
+    #: Reddit. The post's text is kept; `filter_reason` drops on a non-empty value.
+    removed_by: str | None = None
     discovery_ref: str | None = None
     domain_hints: set[str] = field(default_factory=set)
     query_keys: set[str] = field(default_factory=set)
@@ -290,13 +311,52 @@ def _any_ai_pattern(terms: tuple[str, ...]) -> re.Pattern:
     return re.compile("|".join(term_pattern(t).pattern for t in terms), re.IGNORECASE)
 
 
-def ai_near_industry(text: str, terms: list[str], cfg: Config) -> bool:
-    """Whether any of `terms` (a kept post's filed industry words) has an AI term within
-    `run.ai_near_industry_words` words of it (iai-7: flag `ai_far_from_industry` when
-    not). Read on the author's own words (`text`).
+def _filed_by_terms(text: str, m: dict, cfg: Config) -> bool:
+    """A watch-only post names an industry WELL ENOUGH to be filed under it (iai-18):
+    at least `run.term_filing_min_terms` different terms of it (its own and its
+    groups'), and one of them near an AI term (`ai_distance`). A DISTANCE THAT CANNOT
+    BE MEASURED DOES NOT FILE (2026-12-14 review): `ai_near_industry` reads it as
+    "near" because it only adds a flag; here that default would file the posts this
+    rule exists to hold back (rule 12), so such a post stays General AI."""
+    terms = sorted({t.lower() for t in [*m["terms"],
+                                        *(x for g in m["groups"].values() for x in g)]})
+    return (len(terms) >= int(cfg.run["term_filing_min_terms"])
+            and ai_distance(text, terms, cfg) is True)
 
-    NO EVIDENCE OF FAR IS NOT EVIDENCE OF FAR (rule 6), and this only ever adds a flag,
-    so the answer is "near" when the distance cannot be measured:
+
+@functools.lru_cache(maxsize=8)
+def _credits(patterns: tuple[str, ...]) -> tuple[re.Pattern, ...]:
+    return tuple(re.compile(p, re.I | re.M) for p in patterns)
+
+
+def made_with_only(item: Item, cfg: Config, *, own: str | None = None,
+                   own_terms: list[str] | None = None) -> bool:
+    """AI NAMED ONLY AS THE TOOL THAT MADE IT (iai-18, 2026-12-11): the post's own
+    words name an AI term, and none is left once its "made with" credits
+    (`run.made_with_credit`) are taken out - "A vending machine that sells weather.
+    Made with ChatGPT". Read on the author's own words; a flag, never a drop.
+    `own` / `own_terms`: the post's own match text and its AI terms, when the caller
+    already has them (pipeline.evaluate reads them once for both flags)."""
+    text = match_text(item.text, cfg) if own is None else own
+    if not (ai_terms_found(text, cfg) if own_terms is None else own_terms):
+        return False
+    rest = remove(text, list(_credits(tuple(cfg.run["made_with_credit"]))))
+    return not ai_terms_found(rest, cfg)
+
+
+def ai_near_industry(text: str, terms: list[str], cfg: Config) -> bool:
+    """`ai_distance`, with "cannot be measured" read as near (see below)."""
+    return ai_distance(text, terms, cfg) is not False
+
+
+def ai_distance(text: str, terms: list[str], cfg: Config) -> bool | None:
+    """Whether any of `terms` (a kept post's filed industry words) has an AI term within
+    `run.ai_near_industry_words` words of it: True near, False far, None when the
+    distance cannot be measured (iai-7: flag `ai_far_from_industry` when False). Read on
+    the author's own words (`text`).
+
+    NO EVIDENCE OF FAR IS NOT EVIDENCE OF FAR (rule 6): None, not False, when the
+    distance cannot be measured; the flag reads None as near, filing as not filed:
       * a term that cannot be found again (an ambiguous term's spelling);
       * NO AI TERM IN THE AUTHOR'S OWN WORDS (#685 review, point 1): the post's AI term
         was in the text that came with its media (#680: alt text, a quoted post), which
@@ -305,7 +365,7 @@ def ai_near_industry(text: str, terms: list[str], cfg: Config) -> bool:
     clean = remove(match_text(text, cfg), cfg.global_exclude)
     any_ai = _any_ai_pattern(cfg.all_ai_terms)
     if not any_ai.search(clean):
-        return True
+        return None
     words = clean.split()
     window = int(cfg.run["ai_near_industry_words"])
     located = False
@@ -316,7 +376,88 @@ def ai_near_industry(text: str, terms: list[str], cfg: Config) -> bool:
             span = " ".join(words[max(0, i - window): i + len(term.split()) + window])
             if any_ai.search(span):
                 return True
-    return not located
+    return False if located else None
+
+
+#: Where in a post a term can be found (iai-17, `term_places`).
+TERM_PLACES = ("title", "body", "hashtag", "media")
+
+
+def term_places(item: Item, terms, cfg: Config) -> dict[str, list[str]]:
+    """WHERE EACH MATCHED TERM STANDS (iai-17; the blog review of 2026-12-09 found 13
+    of 140 posts filed by an accidental match): in the title, the body, a hashtag, or
+    the text that came with the post's media - in `TERM_PLACES` order. Read on the same
+    text the sieve read (`match_text`, the global exclusions out), cleaned once per post.
+
+    A TERM THAT CANNOT BE FOUND AGAIN - an ambiguous term matched by a spelling of its
+    own - gets an empty list, never a guessed place (rule 6)."""
+
+    def clean(s: str | None) -> str:
+        return remove(match_text(s or "", cfg), cfg.global_exclude)
+
+    title, body = clean(item.title), clean(item.body)
+    parts = {
+        "title": _HASHTAG.sub(" ", title),
+        "body": _HASHTAG.sub(" ", body),
+        "hashtag": " ".join(_HASHTAG.findall(f"{title} {body}")),
+        "media": clean(item.media_text),
+    }
+    return {t: [p for p in TERM_PLACES if parts[p] and term_pattern(t).search(parts[p])]
+            for t in dict.fromkeys(terms)}
+
+
+def ai_only_in_hashtags(text: str, cfg: Config, *, own: str | None = None,
+                        own_terms: list[str] | None = None) -> bool:
+    """Whether a post's OWN words name an AI term only inside hashtags (iai-17, flag
+    `ai_only_in_hashtags`): "#AI #ChatGPT" tagged onto a post about something else.
+    A flag, never a drop (rule 8): the 2026-12-04 pool's 20 kept posts "not about AI"
+    are what it is checked against.
+
+    False when the own words name no AI term at all (the term came with the post's
+    media, `terms_from_media_text`), when they have no hashtag, and when the contract
+    already strips hashtags before matching (`run.match_strip`). `own` / `own_terms`:
+    as for `made_with_only`, read once by the caller."""
+    own = match_text(text, cfg) if own is None else own
+    if not _HASHTAG.search(own):
+        return False
+    if not (ai_terms_found(own, cfg) if own_terms is None else own_terms):
+        return False
+    return not ai_terms_found(_HASHTAG.sub(" ", own), cfg)
+
+
+#: A word for `link_only`: letters, digits and apostrophes ("GPT 5", "it's").
+_OWN_WORD = re.compile(r"[A-Za-z0-9']+")
+
+
+def link_only(item: Item, cfg: Config) -> bool:
+    """A link and almost nothing else (iai-17, flag `link_only`, `run.link_only`): on a
+    listed platform, the post links to an article (not a social host, so not its own
+    picture or video) and has at most `max_words` words of its own
+    once links, @handles and #hashtags are out. "Neuralink and #AI Help ALS Patient
+    Speak Again by @esherifftv #MedTech https://..." is a share of someone else's
+    article with the author saying nothing. A flag, never a drop (rule 8).
+
+    Reddit and Hacker News are left out by the contract, not here: a link post there is
+    a title plus a link, which is how a headline is shared (measured on the shared
+    database, 2026-12-09: 78 of 6,423 kept Reddit watch posts and 27 of 420 HN ones had
+    a link and 8 words or fewer, and the ones read were headlines)."""
+    rule = cfg.run["link_only"]
+    if item.platform not in rule["platforms"]:
+        return False
+    text = item.text or ""
+    # NO TEXT IS NOT "NO WORDS" (rule 6): a row whose text retention cleared, or that
+    # never had any, says nothing about what its author wrote.
+    if not text.strip():
+        return False
+    # A LINK TO AN ARTICLE, NOT ANY LINK (2026-12-10): an X post's picture or video is
+    # a t.co link in its text too, and on the shared database 50 of the first 55 X
+    # posts this flagged were media posts with a caption. `item.link` holds the full
+    # URL the post links to (harvest.py `x_link`, `bluesky_link`); a social host - X's
+    # own t.co among them - is not an article, as for `link_share`.
+    if not is_article_link(item.link or first_link(text)):
+        return False
+    own = remove(text, [_URL, _HANDLE, _HASHTAG])
+    return len(_OWN_WORD.findall(own)) <= int(rule["max_words"])
 
 
 def ai_terms_found(text: str, cfg: Config) -> list[str]:
@@ -642,6 +783,19 @@ def cross_post_text(text: str) -> str | None:
     return key if len(key) >= CROSS_POST_MIN_CHARS else None
 
 
+#: Watch keys that name a chosen ACCOUNT, not a community or a list (iai-17): X and
+#: Instagram accounts, Bluesky `from:` handles, Hacker News authors. A subreddit or an
+#: HN list is a place anyone posts in, so its posters were not chosen.
+WATCH_ACCOUNT_KEYS = ("watch:x:", "watch:bluesky:", "watch:instagram:",
+                      "watch:hackernews:hn:author:")
+
+
+def is_watched_account(item: Item) -> bool:
+    """Found by a watch list of chosen ACCOUNTS (`WATCH_ACCOUNT_KEYS`), not only by a
+    watched community or list."""
+    return any(k.startswith(WATCH_ACCOUNT_KEYS) for k in item.query_keys)
+
+
 def is_watch_only(item: Item) -> bool:
     """Found by watch lists and by NO keyword query. Only these get the observer's own
     rules (the watch window, option A); a post a keyword query also found keeps the
@@ -822,6 +976,17 @@ def filter_reason(
     bare = strip_links(text).strip()
     min_chars = int(cfg.run["min_text_chars"])
 
+    # REMOVED OR DELETED ON REDDIT (iai-17, Parvathi 2026-12-09): Reddit's own
+    # `removed_by_category` (stored as `removed_by` since 20261214T1000, refreshed each
+    # time the post is seen again), or its "[removed]"/"[deleted]" marker as the body.
+    # A DROP, not a flag: it is the community's moderators' or the author's verdict,
+    # not a check of ours. The post's TEXT IS KEPT (#747 review), so a post Reddit
+    # restores is kept again on the next relabel. Rare in what is read (2 of 2,104
+    # stored Reddit posts on 2026-12-09), since a newest page is read before moderators
+    # act; a post removed later is caught the next time a watch list returns it.
+    if item.platform == "reddit" and (item.removed_by or item.body.strip() in REDDIT_GONE):
+        return "removed_or_deleted", flags
+
     if len(bare) < min_chars:
         # A PURE LINK POST IS NOT DROPPED OUTRIGHT when it shares an article: it
         # is kept and deduped onto the article by its link
@@ -843,16 +1008,20 @@ def filter_reason(
     if _any(cfg.ads, text) and not _any(cfg.teach, text):
         return "signup_ad", flags
 
-    floor = cfg.run["low_engagement_max"]
-    signal = [
-        v
-        for k, v in (item.engagement or {}).items()
-        if k in ("score", "likes", "reactions", "points") and isinstance(v, int)
-    ]
-    if signal and max(signal) <= floor:
+    if is_low_engagement(item.engagement, int(cfg.run["low_engagement_max"])):
         flags.append("low_engagement")
     flags.extend(review_flags(item, cfg))
     return None, flags
+
+
+def is_low_engagement(engagement: dict | None, floor: int) -> bool:
+    """The `low_engagement` flag's test: the post's largest score, likes, reactions or
+    points is at most `floor` (`run.low_engagement_max`). No such count is not low
+    (rule 6). One function, read by the filter and by store.refreshed_fields, so a
+    re-seen post counts as changed exactly when this answer flips."""
+    signal = [v for k, v in (engagement or {}).items()
+              if k in ("score", "likes", "reactions", "points") and isinstance(v, int)]
+    return bool(signal) and max(signal) <= floor
 
 
 def review_flags(item: Item, cfg: Config) -> list[str]:
@@ -865,7 +1034,7 @@ def review_flags(item: Item, cfg: Config) -> list[str]:
       * reply_fragment: an X reply (its text starts with an @handle) with fewer than
         `run.reply_min_own_words` words once @handles and links are out.
     `ai_far_from_industry` needs the filed industries (`label`) and `heavy_poster` the
-    whole collection (pipeline.evaluate)."""
+    whole collection, read to compare against (pipeline.evaluate)."""
     text = item.text
     out = [name for name, (plats, pats, unless) in cfg.flag_patterns.items()
            if (plats is None or item.platform in plats) and _any(pats, text)
@@ -910,17 +1079,26 @@ def label(item: Item, matched: dict[str, dict], cfg: Config) -> Verdict:
     if is_watch_only(item):
         # A post ONLY watch lists found has no finding query to say its domain
         # (option A, anooj, 2026-11-20): it is filed under EVERY domain whose own
-        # terms it names, flagged so those can be counted or filtered apart.
-        domains = sorted(matched)
+        # terms it names WELL ENOUGH (iai-18, 2026-12-11: at least
+        # `run.term_filing_min_terms` different terms, one near an AI term; one word
+        # filed 189 posts in a run, "a hobby visualiser" under engineering), flagged so
+        # those can be counted or filtered apart. Naming none well enough: General AI.
+        # BROWSER FEEDS KEEP ONE TERM (2026-12-13): `collect/browser_feeds` reuses these
+        # rules with a `watch:feed:` key, and its tiers (and condition 8's steering
+        # baseline) count industry filing; the two-term rule is AI Watch's, not theirs.
+        feed = any(k.startswith(FEED_KEY_PREFIX) for k in item.query_keys)
+        domains = sorted(d for d in matched
+                         if feed or _filed_by_terms(item.text, matched[d], cfg))
         flags = [f"domain_from_terms:{d}" for d in domains]
     else:
         # A keyword query found it (and maybe a watch list too): the keyword agent's
         # rule, the same label whether or not a watch list also found it (#650 review).
         domains = sorted(confirmed)
         flags = [f"also_matches:{d}" for d in sorted(matched) if d not in item.domain_hints]
-    if not matched and is_watched(item):
-        # Naming no industry at all, it is General AI - kept only because a watch list
-        # found it - a different absence from "domain unconfirmed" (rule 4).
+    if is_watched(item) and (not matched or (is_watch_only(item) and not domains)):
+        # Naming no industry at all (or, found only by watch lists, none well enough), it
+        # is General AI - kept only because a watch list found it - a different absence
+        # from "domain unconfirmed" (rule 4).
         flags.append("general_ai")
     groups = sorted(f"{d}/{g}" for d in domains for g in matched[d]["groups"])
     text = item.text

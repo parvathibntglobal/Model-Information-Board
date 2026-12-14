@@ -7,7 +7,7 @@ import { useHead } from '../seo/head'
 import { PRIVATE } from '../seo/pages'
 import { fmtDayUtc } from '../dates'
 import { Bars, KIND_LABEL, PLATFORM_LABEL, REASON_LABEL, TYPE_LABEL, countedAt, jumpTo, n } from '../industry-ai/parts'
-import { FLAG_LABEL, FilteredNotStored, Item, SORT_LABEL, shorten } from '../industry-ai/posts'
+import { FLAG_LABEL, FilteredNotStored, Item, JEV_FILTER_LABEL, SORT_LABEL, shorten } from '../industry-ai/posts'
 import '../styles/industry-ai.css'
 
 /**
@@ -41,10 +41,10 @@ const PICTURE_READ_LABEL = {
   ok: 'Text read', no_text: 'No text found', failed: 'Could not be read', too_large: 'Too large',
   over_cap: 'Over the run’s limit', refused: 'Refused by robots.txt', not_tried: 'Not tried',
 }
-const FILTERS = ['type', 'platform', 'kind', 'reason', 'domain', 'source', 'account', 'person', 'q']
+const FILTERS = ['type', 'platform', 'kind', 'reason', 'domain', 'jev', 'source', 'account', 'person', 'q']
 const FILTER_LABEL = {
   type: 'Content type', platform: 'Platform', kind: 'Kind', reason: 'Reason', domain: 'Industry',
-  source: 'Source', account: 'X account', person: 'Person', q: 'Text contains',
+  source: 'Source', account: 'X account', person: 'Person', q: 'Text contains', jev: 'Jev says',
 }
 const PAGE = 25
 /** AI Watch's orders (judge/industry_ai/view.py WATCH_SORTS): the domain pages' four,
@@ -115,7 +115,7 @@ function Posts({ scope, params, update, note }) {
   const active = FILTERS.filter((x) => filters[x])
   const last = Math.min(offset + PAGE, data.matching)
   const word = (name, v) => ({ type: TYPE_LABEL, platform: PLATFORM_LABEL, kind: KIND_LABEL, reason: REASON_LABEL,
-    domain: names }[name]?.[v] || sourceWords(name, v))
+    domain: names, jev: JEV_FILTER_LABEL }[name]?.[v] || sourceWords(name, v))
 
   return (
     <section id={POSTS_ID} className="stack stack-2 iai-anchor">
@@ -129,6 +129,7 @@ function Posts({ scope, params, update, note }) {
         <Select name="kind" rows={f.kind} value={filters.kind} onChange={update} labels={KIND_LABEL} />
         {scope === 'dropped' && <Select name="reason" rows={f.reason} value={filters.reason} onChange={update} labels={REASON_LABEL} />}
         {scope !== 'general' && <Select name="domain" rows={f.domain} value={filters.domain} onChange={update} labels={names} />}
+        <Select name="jev" rows={f.jev} value={filters.jev} onChange={update} labels={JEV_FILTER_LABEL} />
         <label className="iai-filter">
           <span>Order</span>
           <select value={sort} onChange={(e) => update({ sort: e.target.value === 'in_turn' ? '' : e.target.value })}>
