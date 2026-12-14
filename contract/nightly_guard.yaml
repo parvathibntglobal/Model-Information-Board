@@ -42,6 +42,12 @@
 #   - `waits_for` names a workflow with a nightly run still going; its finish
 #     starts this one.
 #   - this workflow already did real work tonight.
+#   - tonight's UTC day (the day `window_opens_utc` last opened) is not one of its
+#     `run_days`. Every workflow lists its days; none is defaulted (rule 12).
+#     industry-ai-harvest.yml runs Mon, Wed and Fri only (Parvathi, 2026-12-14,
+#     #747: AI Watch is one run three times a week; `watch.lookback_days: 4` covers
+#     the Fri-to-Mon gap plus one). Its chained start still follows every model
+#     fetch and stands down on the other days.
 # A hand-started run (`workflow_dispatch`) is never guarded.
 #
 # "TONIGHT" IS ANCHORED, NOT ROLLING (#631 review, Parvathi).
@@ -99,6 +105,7 @@ workflows:
     # list may not be empty) so a cron put back is guarded as before.
     guard_events: [schedule]
     counts_events: [schedule, nightly_dispatch]
+    run_days: [mon, tue, wed, thu, fri, sat, sun]
 
   scheduled-fetches.yml:
     job: fetch
@@ -106,6 +113,7 @@ workflows:
     waits_for: agent-fetches.yml
     guard_events: [schedule, workflow_run]
     counts_events: [schedule, workflow_run, nightly_dispatch]
+    run_days: [mon, tue, wed, thu, fri, sat, sun]
 
   topic-harvest.yml:
     job: harvest
@@ -113,6 +121,7 @@ workflows:
     waits_for: null
     guard_events: [schedule]
     counts_events: [schedule, nightly_dispatch]
+    run_days: [mon, tue, wed, thu, fri, sat, sun]
 
   # THE INDUSTRY AI HARVEST (2026-11-25, rotation PR; #669 review). Daily, after the
   # model fetch: the two share RapidAPI's Reddit plan and its per-minute limit, so
@@ -127,6 +136,7 @@ workflows:
     waits_for: scheduled-fetches.yml
     guard_events: [schedule, workflow_run]
     counts_events: [schedule, workflow_run]
+    run_days: [mon, wed, fri]
 
   evidence-feed.yml:
     job: feed
@@ -134,3 +144,4 @@ workflows:
     waits_for: null
     guard_events: [workflow_run]
     counts_events: [workflow_run]
+    run_days: [mon, tue, wed, thu, fri, sat, sun]

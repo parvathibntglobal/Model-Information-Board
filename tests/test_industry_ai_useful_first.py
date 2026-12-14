@@ -125,4 +125,4 @@ def test_a_dropped_post_records_no_signals(cfg):
 def test_the_bar_never_reads_the_order_points(cfg):
     assert set(cfg.score["order_points"]) == set(ORDER_SIGNALS)
     # A pitch alone, under the shipped points, is at the bar: the order's -3 hides nothing.
-    assert below_bar({"selling_pitch"}, cfg.score) is False
+    assert below_bar({"selling_pitch"}, cfg.score, watch_only=False) is False

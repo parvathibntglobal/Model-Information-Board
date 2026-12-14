@@ -438,7 +438,7 @@ def evaluate(
         sig = signals_of(it.text, platform=it.platform, content_type=r.content_type,
                          flags=r.flags, media_kind=it.media_kind,
                          words_under_60_skip=cfg.score["words_under_60_skip"])
-        if below_bar(sig, cfg.score):
+        if below_bar(sig, cfg.score, watch_only=is_watch_only(it)):
             r.flags = sorted(set(r.flags) | {"below_score_bar"})
         # MOST USEFUL FIRST (iai-16, anooj 2026-12-07): the bar's signals and the
         # order's own, STORED BY NAME so judge/ can order a Kept tab without importing

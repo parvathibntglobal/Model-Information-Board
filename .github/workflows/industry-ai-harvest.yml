@@ -1,5 +1,7 @@
-# The Industry AI agent and its observer, daily (weekly from 2026-11-20; daily since
-# 2026-11-25, anooj).
+# AI Watch, Mon, Wed and Fri (2026-12-14, Parvathi, #747; contract/nightly_guard.yaml
+# `run_days`). Was daily from 2026-11-25 (anooj), weekly from 2026-11-20.
+# A scheduled or chained start on another day stands down in the guard job; a hand
+# start always runs.
 #
 # scripts/run_industry_ai.py harvests data about AI across industries and roles
 # (the contract's active domains) with the queries in contract/industry_ai.yaml,
@@ -49,8 +51,10 @@ on:
     # chained. GitHub starts it 3-10 hours late (measured 2026-11-13), so it lands
     # 20:00-03:00, before the next 04:00 window opens; it stands down while a model
     # fetch runs (its finish starts this) or once this harvested today. Was 09:00
-    # daily in this PR's first draft, and Wednesdays 09:00 until 2026-11-25.
-    - cron: "0 17 * * *"
+    # daily in this PR's first draft, and Wednesdays 09:00 until 2026-11-25; daily
+    # 17:00 until 2026-12-14, now Mon, Wed and Fri only (`run_days`). A start that
+    # lands after midnight belongs to the night it was for (the guard's window).
+    - cron: "0 17 * * 1,3,5"
   workflow_dispatch:
     inputs:
       dry_run:

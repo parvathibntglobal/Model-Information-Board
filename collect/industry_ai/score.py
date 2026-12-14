@@ -87,10 +87,15 @@ def signals_of(text: str, *, platform: str, content_type: str | None,
     return out
 
 
-def below_bar(signals: set[str], score: dict) -> bool:
+def below_bar(signals: set[str], score: dict, *, watch_only: bool) -> bool:
     """True when the points of `signals` are under `score["bar"]`. The sum is not
-    returned: nothing outside this function may hold it (rule 3)."""
-    return sum(score["points"].get(s, 0) for s in signals) < score["bar"]
+    returned: nothing outside this function may hold it (rule 3).
+
+    `watch_only` (iai-19, no default): a post only the watch lists found does not
+    get the points in `score["watch_leaves_out"]` (the platform points: a person
+    chose its source). The signals themselves are still stored by name."""
+    out = score["watch_leaves_out"] if watch_only else frozenset()
+    return sum(score["points"].get(s, 0) for s in signals if s not in out) < score["bar"]
 
 
 # ── MOST USEFUL FIRST (anooj, 2026-12-07): an ORDER, never a filter ──────────────
