@@ -1121,6 +1121,50 @@ articles stored, pending. A dict-row connection broke the first store
 rows. Wording that the posts do not support was removed by hand from 6 pending
 articles; each change is listed in `var/topic_article_review/edits-20261214.md`.
 
+### Topics and clustering from captions (LANE RULE, anooj 2026-12-14)
+
+anooj: "start with topics and clustering captions". The team's stage 5 (their
+`docs/system-flow.md`): each video split into topics, each topic mapped to the
+segments that discuss it with their time ranges, plus tags, personas and
+categories. The team runs it on audio transcripts; the lane has captions only,
+so it runs on those. The team already labels caption-based topics
+`transcript_source = 'srt'` (`ai_pis/module_9_3_external.py`), and so do we.
+
+Copied unchanged: `src/agents/topic_generation_agent.py` and its two prompts
+(`prompts/Topic_Generation_Enriched_Prompt.md`, `Topic_Generation_Agent_Prompt.md`).
+The live path is its `run_enriched` (topic generation and clustering in one
+pass, sections of 2,500-3,000 tokens, topics with one title merged across
+sections); the team's separate `ClusteringAgent` is not on that path and is
+not copied. Its quality gate and SQL come from `transcribe_api.py`, which is
+not copied (it downloads audio); they are in our file with their line numbers.
+
+Ours: `src/agents/caption_topics.py` and `port/caption_topics.py`
+(`candidates`, `run <video_id>...`, `show <video_id>`).
+
+- **Segments:** caption cues joined into segments of about 30 seconds
+  (`CAPTION_SEGMENT_SECONDS`), since captions have no speaker turns.
+- **Checks before storing** (a failing topic is refused, never corrected, and
+  listed in the run's report, `var/caption_topics/<id>-<stamp>.json`): parts
+  present; each segment one of the video's, with its times exactly as given;
+  personas and categories from the active lists; tag scores 0-100; every
+  number in digits in the captions. A section whose model call failed
+  refuses the whole video. **Not checked:** whether a summary is faithful to
+  the captions, and whether a segment really discusses its topic.
+- **PORT FIX** (team defects in the copied SQL): the short `summary` was
+  overwritten by `detailed_summary`; `transcript_quality_score` was computed
+  and never stored; `transcript_source` was hard-coded `'whisper'`; a
+  "General" topic was filed under the first category in the table, and an
+  unknown category name was created as a new category; all of a video's topics
+  now go in one transaction.
+
+**First run, 2026-12-14, by hand:** 2 of the 24 SELECTED videos with captions:
+a 10-minute talk (20 segments, 1 section, quality 8.6) and a 44-minute
+interview in English and Hindi (86 segments, 3 sections, quality 7.6). 37
+topics proposed, 37 stored, none refused: 134 topic segments, 116 persona
+rows, 119 topic tags, every topic with a category. Wording was reread against
+the captions before each reply; names the captions spell by ear (people,
+some products) were left out rather than repeated.
+
 ## Run it locally
 
 ```bash
