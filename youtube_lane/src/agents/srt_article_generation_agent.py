@@ -38,11 +38,17 @@ except Exception:
 
 # Reuse the persistence helper so both flows write through one INSERT path.
 from src.agents.article_generation_agent import _persist_article
+from src.agents.article_quote_check import check_quotes  # LANE RULE (anooj 2026-12-14)
 
 logger = logging.getLogger("yt.srt_article_generation_agent")
 
 _DEFAULT_MODEL = "google/gemini-2.5-flash"
-_SRT_MAX_CHARS = 30_000  # cap consistent with the diarization flow's transcript cap
+# LANE RULE (anooj 2026-12-14): was 30_000, which cut 4 of the 24 stored
+# articles' captions (the longest, 59,199 characters, to 51%), so the writer
+# never saw the end of the longest talks. 150_000 characters is about 37k
+# tokens. A longer caption is still cut, and the result says so
+# ("transcript_cut_at") rather than passing for a whole one.
+_SRT_MAX_CHARS = 150_000
 
 
 def _load_prompt() -> str:
@@ -283,6 +289,22 @@ async def generate_srt_article_for_video(video_id: str, *, refresh: bool = False
     if not article:
         return {"ok": False, "error": "empty_article", "video_id": video_id}
 
+    # LANE RULE (anooj 2026-12-14): every quote must be the captions' own
+    # words, checked by code against exactly the text the writer was given.
+    # A failing article is refused and recorded, never corrected or stored.
+    given = (data["srt_text"] or "")[:_SRT_MAX_CHARS]
+    qc = check_quotes(article["body"], given)
+    if qc["misses"]:
+        _record_refusal(video_id, article, qc)
+        logger.warning("srt_article: %d of %d quotes not in the captions for %s; refused",
+                       len(qc["misses"]), qc["quotes"], video_id)
+        return {"ok": False, "error": "unmatched_quotes", "video_id": video_id,
+                "quotes": qc["quotes"], "misses": qc["misses"]}
+    cut_at = _SRT_MAX_CHARS if len(data["srt_text"] or "") > _SRT_MAX_CHARS else None
+    if cut_at:
+        logger.warning("srt_article: captions for %s are %d characters; writer saw the first %d",
+                       video_id, len(data["srt_text"]), cut_at)
+
     # Phase 4: persist with source='srt'.
     with get_bg_connection() as conn:
         try:
@@ -298,7 +320,26 @@ async def generate_srt_article_for_video(video_id: str, *, refresh: bool = False
         "source": "srt",
         "title": article["title"],
         "summary": article.get("summary") or "",
+        "quotes": qc["quotes"],
+        "transcript_cut_at": cut_at,
     }
+
+
+_REFUSALS_DIR = Path(__file__).resolve().parents[2] / "var" / "article_refusals"
+
+
+def _record_refusal(video_id: str, article: Dict[str, Any], qc: Dict[str, Any]) -> None:
+    """LANE RULE: keep a refused article, with its misses, for the person to read."""
+    from datetime import datetime, timezone
+    try:
+        _REFUSALS_DIR.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        (_REFUSALS_DIR / f"{stamp}-{video_id}.json").write_text(
+            json.dumps({"video_id": video_id, "refused_because": "unmatched_quotes",
+                        "quotes": qc["quotes"], "misses": qc["misses"], "article": article},
+                       ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception as exc:  # the refusal stands even if the record cannot be written
+        logger.error("srt_article: could not record the refusal for %s: %s", video_id, exc)
 
 
 __all__ = ["generate_srt_article_for_video"]

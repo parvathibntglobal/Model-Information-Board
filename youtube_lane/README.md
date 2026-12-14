@@ -735,20 +735,22 @@ articleless pass):
   `claude-code-by-hand`, cost NULL. 2 `video_articles` rows,
   `source='srt'`, `status='completed'`. Each got 2 system topics
   (`video_system_topic_mappings`) and 1 category (`video_texts.categories_csv`).
-- The writer sends the captions cut at 30,000 characters. The 49-minute
-  BharatGen interview therefore reached the writer only up to about its
-  midpoint, and its article covers that half.
+- The writer sent the captions cut at 30,000 characters (until 2026-12-14,
+  see "Quotes checked in the lane" below). The 49-minute BharatGen
+  interview therefore reached the writer only up to about its midpoint, and
+  its article covers that half.
 - **Every quoted passage was checked against the caption text the writer
-  was given before a reply went back** (9 quotes, 9 found; the check is a
-  scratch script, not lane code). The team's code checks no quote. Every
+  was given before a reply went back** (9 quotes, 9 found; the check was a
+  scratch script then, lane code since 2026-12-14). The team's code checks no quote. Every
   figure in the two articles is in the captions or the description.
 - Caption errors were not copied. "LlamaGraph" was left out. "Two cents
   per second" was written as two cents a request, which the talk's own
   figures (1 million requests, $20,000 a month) give. Domain-model names
   that the captions spell inconsistently were described by their field.
-- **Open:** 25 of 268 videos (2 SELECTED) belong to a channel row with no
-  name and no handle, all from the Home feed, so their article has no
-  channel name. The team's system-topic prompt joins topic names with
+- **Open on 2026-12-11:** 25 of 268 videos (2 SELECTED) belonged to a channel row with no
+  name and no handle, all from the Home feed, so their article had no
+  channel name (19 nameless rows named on 2026-12-14 by
+  `port/fill_channel_details.py`). Still open: the team's system-topic prompt joins topic names with
   commas, and one name, "Ideas, Opportunities & Money-Making", contains a
   comma (private defect #42).
 - Nothing serves these articles. The team serves any `completed` article
@@ -895,6 +897,32 @@ minute; its module is not ported, so it failed on import and sent nothing.
 `port/serve_read_only.py` removes the scheduler's startup hook and refuses to
 serve if it is not found; `tests/unit/test_reader_support.py` checks the hook
 is still where the launcher expects it.
+
+### Quotes checked in the lane, and captions no longer cut at 30,000 (LANE RULE, 2026-12-14)
+
+`src/agents/article_quote_check.py` (OURS) is the scratch checker moved into
+the lane. `generate_srt_article_for_video` runs it on every article, from a
+model or from Claude Code by hand, against exactly the caption text the
+writer was given, BEFORE `_persist_article`. A quote is a `> "..."`
+blockquote line or any quoted span of 6+ words; case, whitespace, curly
+quotes and the captions' `>>` speaker markers are ignored, anything else must
+match. One miss and the article is **not stored**: the call returns
+`unmatched_quotes` with the misses, and the article is kept for a person to
+read in `var/article_refusals/<stamp>-<video>.json`. Nothing is corrected.
+Not checked: who a quote is attributed to, and whether the prose around it is
+faithful. The approver reads for those.
+
+Run over the 24 stored articles against their full captions on 2026-12-14:
+155 quotes, 0 misses. 50 shorter quoted spans were not checked; a sample read
+as terms ("vibe coding", "tests pass"), not passages. 0 blockquote lines
+lacked a quotation mark, so none escaped the check that way.
+
+`_SRT_MAX_CHARS` went from 30,000 to 150,000. Over the same 24 articles the
+old cut had shortened 4 captions: 59,199 characters (51% reached the
+writer), 45,277 (66%), 43,402 (69%, an article that had already failed) and
+35,676 (84%). A caption over 150,000 is still cut, and the result says so in
+`transcript_cut_at`. The audio-transcript writer (`article_generation_agent.py`)
+keeps its own 30,000 cut and has no quote check: audio is not being worked on.
 
 ### The lane's own admin, and a local Videos page on Blogs (anooj, 2026-12-14)
 
