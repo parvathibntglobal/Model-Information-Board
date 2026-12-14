@@ -232,7 +232,7 @@ def raw_store():
     from `iai_item` after 30 days, which would mean nothing if the same words sat
     in `raw_blob` (#656 review; anooj chose this, 2026-11-24). So `remote=None`,
     whatever the environment says: on a GitHub runner the pages go when the run
-    ends. Nothing reads them - every run re-labels from `iai_item`.
+    ends. Nothing reads them - every run labels from `iai_item`.
     """
     from collect.rawstore import RawStore
 
@@ -745,6 +745,9 @@ def main(argv: list[str] | None = None) -> int:
             saved = new
             store_s = time.perf_counter() - t_store
             items = iai_store.load_items(conn)
+            # ONLY THIS RUN'S NEW POSTS ARE LABELLED (2026-12-14, Parvathi): the rest
+            # are read to compare against, never re-judged. `--relabel` labels all.
+            fresh_ids = None if args.relabel else iai_store.to_label(conn, kind_since)
             # NOTHING IS HELD ACROSS THE LABELLING (2026-11-29): `load_items` opened a
             # read transaction, and labelling the whole collection takes many minutes.
             # The shared database ends a session idle in a transaction after 15 minutes
@@ -755,11 +758,16 @@ def main(argv: list[str] | None = None) -> int:
             # `items` leaves out rows whose text retention cleared: they keep their
             # labels and are not re-judged, so they are not "stored in all".
             say(f"\n6 Store: {new} new item(s), saved in {store_s:.1f}s; {len(items)} stored "
-                "with their text (rows whose text was cleared keep their labels)")
-            # LABELLED OVER THE WHOLE COLLECTION, so dedupe sees every copy and a
-            # rule change applies to old items as well as new ones.
+                "with their text (rows whose text was cleared keep their labels)"
+                + ("" if fresh_ids is None else
+                   f"; labelling {len(fresh_ids)} new or pending, the rest only compared "
+                   "against"))
+            # READ OVER THE WHOLE COLLECTION, so dedupe sees every copy; LABELLED over
+            # this run's new posts only (2026-12-14), or over all on --relabel, which
+            # is how a rule change reaches older posts.
             t_label = time.perf_counter()
-            results, counts = evaluate(items, cfg, since=since, is_bot=is_bot)
+            results, counts = evaluate(items, cfg, since=since, is_bot=is_bot,
+                                       fresh=fresh_ids)
             if adapter_counts:
                 counts["adapter_counts"] = adapter_counts
             iai_store.write_labels(conn, results, pipeline_version=cfg.pipeline_version)
@@ -771,9 +779,11 @@ def main(argv: list[str] | None = None) -> int:
             label_s = time.perf_counter() - t_label
             # OVER ROWS WITH THEIR TEXT (#656 review): cleared rows are not loaded,
             # so these counts shrink as rows age while the page counts every row.
-            say("\n2-5 Sieve | Dedupe | Filter | Label (over rows with their text; rows "
-                "whose text was cleared keep their labels and are counted on the page, "
-                "not here)")
+            say("\n2-5 Sieve | Dedupe | Filter | Label ("
+                + ("over rows with their text" if fresh_ids is None else
+                   "over this run's new or pending rows; older rows keep their labels")
+                + "; rows whose text was cleared keep their labels and are counted on the "
+                "page, not here)")
             print_counts(counts, cfg)
             # THE TIMES, so a slowdown shows in the log before it reaches the job's
             # limit (#659 review, rule 11: measured on every run, never written down).

@@ -277,6 +277,17 @@ def load_items(conn) -> list[Item]:
     return out
 
 
+def to_label(conn, since) -> set[str]:
+    """The ids a harvest run labels (2026-12-14, Parvathi: no filter reads the
+    backlog): rows with their text STORED FIRST at or after `since` (the run's start,
+    the database's clock), and rows a failed run left pending (saved, never labelled).
+    An older post the run found again is not among them: its labels stay as stored,
+    and only an announced `--relabel` applies new rules to it."""
+    return {r[0] for r in conn.execute(
+        "SELECT id FROM iai_item WHERE text_cleared_at IS NULL "
+        "AND (first_seen_at >= %s OR drop_stage = 'pending')", (since,))}
+
+
 def ocr_status_of(conn, ids: list[str]) -> dict[str, str | None]:
     """Each stored id's `ocr_status` (None = not tried); ids not stored are absent."""
     return dict(conn.execute(
@@ -425,8 +436,9 @@ def delete_dropped(conn, retention: dict) -> dict[str, dict[str, int]] | None:
 def write_labels(conn, results: dict[str, Result], *, pipeline_version: str) -> int:
     """The rules' current answer for every item. Returns the items labelled.
 
-    One batched `executemany`, like `upsert_items` (2026-11-24): every run re-labels
-    the whole collection, so a round trip per item grows with everything ever stored.
+    One batched `executemany`, like `upsert_items` (2026-11-24): `--relabel` labels
+    the whole collection, so a round trip per item would grow with everything stored.
+    A harvest run passes only its new posts (2026-12-14).
 
     ONLY A ROW WHOSE LABELS CHANGED IS WRITTEN (2026-12-13): the UPDATE compares the new
     labels with the stored ones and skips an identical row, so a run that changes a few

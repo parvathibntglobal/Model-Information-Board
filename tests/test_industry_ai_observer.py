@@ -554,3 +554,22 @@ def test_a_payload_without_the_field_keeps_a_recorded_removal(conn, cfg):
     assert sight({"removed_by_category": "moderator"}) == "moderator"
     assert sight({}) == "moderator"                        # left out: kept
     assert sight({"removed_by_category": None}) == ""      # restored: cleared
+
+
+def test_a_run_labels_its_new_and_pending_rows_only(conn, cfg):
+    """`store.to_label` (2026-12-14): rows stored first since the run began, and rows a
+    failed run left pending; never an older labelled row, even one found again."""
+    from collect.industry_ai import store
+
+    store.start_run(conn, "iai-tl", mode="harvest", domains=[], platforms=["x"],
+                    pipeline_version=cfg.pipeline_version)
+    old, pend = watched("old labelled post", iid="x:tl1"), watched("old pending", iid="x:tl2")
+    store.upsert_items(conn, [old, pend], run_id="iai-tl")
+    conn.execute("UPDATE iai_item SET first_seen_at = now() - interval '3 days'")
+    conn.execute("UPDATE iai_item SET verdict = 'kept', drop_stage = NULL, drop_reason = NULL "
+                 "WHERE id = 'x:tl1'")
+    start = conn.execute("SELECT now()").fetchone()[0]
+    conn.commit()
+    new = watched("a new post", iid="x:tl3")
+    store.upsert_items(conn, [new, old], run_id="iai-tl")   # `old` found again
+    assert store.to_label(conn, start) == {"x:tl2", "x:tl3"}

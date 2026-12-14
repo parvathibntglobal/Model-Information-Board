@@ -2,8 +2,9 @@
 
 PURE, apart from the near-duplicate clustering it reuses: items in, one
 `Result` per item out, plus the counts the run log and the page read. The same
-function runs on a fresh harvest and on `--relabel` over every stored item, so a
-contract change re-labels the whole collection without a request.
+function runs on a fresh harvest, which labels only its new posts and reads the rest
+to compare against (`fresh`, 2026-12-14), and on `--relabel` over every stored item,
+which is how a contract change reaches the whole collection without a request.
 
 RUN ORDER IS THE NUMBERED ORDER (docs/industry-ai-agent.md §2): an item dropped
 at one stage is never looked at by a later one, and every drop names its stage
@@ -132,7 +133,8 @@ def _order(item: Item):
 
 
 def _dedupe(items: list[Item], results: dict[str, Result],
-            persons: dict[str, str] | None = None, *, cross_post_hours: int) -> None:
+            persons: dict[str, str] | None = None, *, cross_post_hours: int,
+            fresh: frozenset[str] = frozenset()) -> None:
     """Stage 4 over the items the sieve kept. Five passes, each over what the
     previous left canonical: a shared article link, an author repeating
     themselves, other accounts posting the same text on one platform (iai-7), the
@@ -146,7 +148,10 @@ def _dedupe(items: list[Item], results: dict[str, Result],
         for members in groups.values():
             if len(members) < 2:
                 continue
-            head, *rest = sorted(members, key=order)
+            # A STORED POST STAYS THE KEPT COPY (2026-12-14): a run labels only its
+            # `fresh` posts, so a stored post folded into a new one would keep its own
+            # stored "kept" label and the pair would show twice. Before every other order.
+            head, *rest = sorted(members, key=lambda m: (m.id in fresh, *order(m)))
             for m in rest:
                 r = results[m.id]
                 r.verdict, r.stage, r.reason, r.canonical_of = "dropped", "dedupe", reason, head.id
@@ -257,8 +262,17 @@ def evaluate(
     since: datetime,
     is_bot=lambda item: False,
     now: datetime | None = None,
+    fresh: set[str] | None = None,
 ) -> tuple[dict[str, Result], dict]:
     """Every item's Result, and the counts by stage. Nothing is deleted.
+
+    `fresh` (2026-12-14, Parvathi: no filter reads the backlog): the ids a harvest run
+    LABELS - the posts it stored first, and any a failed run left pending. Every other
+    item is read only to compare against (a duplicate, an account's count, a reply's
+    parent) and its stored labels are never rewritten: only `fresh` ids come back, and
+    the counts are theirs. A stored post stays the kept copy of a fold, the cluster
+    lead and the first under the busy-day cap. None (`--relabel`, the dry runs):
+    every item is labelled, as before.
 
     THE WATCH WINDOW (#650 review, point 1; iai-17): a post found ONLY by watch lists
     is kept when it was under `watch.max_age_days` old WHEN FIRST SEEN (`first_seen_at`,
@@ -319,8 +333,10 @@ def evaluate(
     for item_id, p in persons.items():
         results[item_id].flags = sorted(set(results[item_id].flags) | {f"{PERSON_FLAG}{p}"})
 
+    fresh_ids = frozenset() if fresh is None else frozenset(fresh)
     _dedupe(passed, results, persons,
-            cross_post_hours=int(cfg.watch["cross_post_hours"]))  # stage 4
+            cross_post_hours=int(cfg.watch["cross_post_hours"]),
+            fresh=fresh_ids)  # stage 4
 
     all_ids = {it.id for it in items}
     weak_ai = set(cfg.run["weak_ai_terms"])
@@ -454,7 +470,7 @@ def evaluate(
     for members in by_day.values():
         if len(members) > day_max:
             ranked = sorted(members, key=lambda m: (
-                "below_score_bar" in results[m.id].flags, *_order(m)))
+                m.id in fresh_ids, "below_score_bar" in results[m.id].flags, *_order(m)))
             for m in ranked[day_max:]:
                 results[m.id].flags = sorted(set(results[m.id].flags) | {"busy_account_day"})
 
@@ -473,7 +489,7 @@ def evaluate(
                 by_product.setdefault((it.platform, it.author_id, key), []).append(it)
     for members in by_product.values():
         if len(members) >= int(cluster["min_posts"]):
-            head, *rest = sorted(members, key=_order)
+            head, *rest = sorted(members, key=lambda m: (m.id in fresh_ids, *_order(m)))
             results[head.id].flags = sorted(set(results[head.id].flags) | {"cluster_lead"})
             for m in rest:
                 results[m.id].flags = sorted(set(results[m.id].flags)
@@ -487,6 +503,9 @@ def evaluate(
         if r.stage == UNREAD_STAGE and it.ocr_text:
             r.flags = sorted(set(r.flags) | set(picture_text_flags(it, cfg)))
 
+    if fresh is not None:
+        items = [it for it in items if it.id in fresh_ids]
+        results = {it.id: results[it.id] for it in items}
     out = counts(items, results)
     out["flairs_unlisted"] = unlisted_flairs(items, results, cfg)
     return results, out

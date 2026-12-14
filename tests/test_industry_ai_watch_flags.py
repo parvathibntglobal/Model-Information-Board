@@ -207,3 +207,37 @@ def test_removed_by_is_read_only_on_reddit(cfg):
     it = item("x:rm3", text=distinct(3))
     it.removed_by = "moderator"
     assert _evaluate_one(cfg, it).verdict == "kept"
+
+
+# ── a harvest run labels only its new posts (2026-12-14) ────────────────────────
+
+
+def _run(cfg, items, fresh):
+    return evaluate(items, cfg, since=SINCE, now=NOW, fresh=set(fresh))
+
+
+def test_only_the_new_posts_come_back_and_are_counted(cfg):
+    old = item("x:o1", text=distinct(1), created=NOW - timedelta(days=3))
+    new = item("x:n1", text=distinct(2))
+    results, counts = _run(cfg, [old, new], {"x:n1"})
+    assert set(results) == {"x:n1"}
+    assert counts["items"] == 1 and counts["kept"] == 1
+
+
+def test_a_stored_post_stays_the_kept_copy_even_when_the_new_one_is_older(cfg):
+    stored = item("reddit:s1", text=distinct(3), platform="reddit",
+                  key="watch:reddit:r/ChatGPT", author="dup", created=NOW - timedelta(hours=1))
+    again = item("reddit:s2", text=distinct(3), platform="reddit",
+                 key="watch:reddit:r/ChatGPT", author="dup", created=NOW - timedelta(hours=5))
+    results, _ = _run(cfg, [stored, again], {"reddit:s2"})
+    r = results["reddit:s2"]
+    assert r.verdict == "dropped" and r.canonical_of == "reddit:s1"
+
+
+def test_stored_posts_still_count_toward_heavy_poster(cfg):
+    floor = int(cfg.run["heavy_poster_min_posts"])
+    posts = [item(f"reddit:h{i}", text=distinct(i), platform="reddit",
+                  key="watch:reddit:r/ChatGPT", author="busy") for i in range(floor)]
+    results, _ = _run(cfg, posts, {posts[-1].id})
+    assert set(results) == {posts[-1].id}
+    assert "heavy_poster_community" in results[posts[-1].id].flags

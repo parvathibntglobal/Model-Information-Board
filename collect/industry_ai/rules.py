@@ -2,8 +2,9 @@
 
 No network, no database, no language model. Everything tunable comes from
 contract/industry_ai.yaml (`config.Config`); this module only applies it. The
-same functions run on a fresh harvest and on `--relabel` over stored items, so a
-rule change re-labels the whole collection without a request.
+same functions run on a fresh harvest (its new posts only, since 2026-12-14) and on
+`--relabel` over stored items, which is how a rule change reaches the whole
+collection without a request.
 
 STAGE ORDER, as the pipeline calls them (docs/industry-ai-agent.md §3): window, sieve, [dedupe, in
 pipeline.py, across items], filter, label. Every drop names its reason.
@@ -1020,7 +1021,7 @@ def review_flags(item: Item, cfg: Config) -> list[str]:
       * reply_fragment: an X reply (its text starts with an @handle) with fewer than
         `run.reply_min_own_words` words once @handles and links are out.
     `ai_far_from_industry` needs the filed industries (`label`) and `heavy_poster` the
-    whole collection (pipeline.evaluate)."""
+    whole collection, read to compare against (pipeline.evaluate)."""
     text = item.text
     out = [name for name, (plats, pats, unless) in cfg.flag_patterns.items()
            if (plats is None or item.platform in plats) and _any(pats, text)
