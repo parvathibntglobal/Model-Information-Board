@@ -1,0 +1,48 @@
+/* A MODEL'S FILE ON THE TEAM'S LIBRARY (anooj, 2026-12-14; local draft).
+ * T06 (handover batch 01, approved v0.7.0) draws the page: catalog/ModelPage.jsx
+ * uses its mib- and tpl- classes as they come. These rules are only what the
+ * board's version adds: the parts the template has no slot for (the shared
+ * report, evidence and benchmark components keep their own styles), loading
+ * and error states, and the hooks the markup names. Tokens are the library's. */
+
+.mb-model { min-width: 0; }
+.mb-model .tpl-dossier { display: block; min-width: 0; }
+.mb-model .tpl-calc__tile { min-width: 0; }
+
+/* the listing's own description, under the lead, with who wrote it */
+.mb-model__about { max-width: 68ch; margin: 14px 0 0; font: 400 15px/1.6 var(--font-sans); color: var(--text-secondary); }
+.mb-model__about span { color: var(--text-tertiary); font-size: 13px; }
+
+.mb-model__nocmp { font: 500 12px/1.4 var(--font-mono); color: var(--text-secondary); }
+
+/* §1: the split above the table; the components that follow it in turn */
+.mb-model__split { max-width: 680px; margin: 0 0 clamp(32px, 4vw, 44px); }
+.mb-model__nosplit { font: italic 400 12.5px/1.4 var(--font-sans); color: var(--text-tertiary); text-align: center; }
+.mb-model__parts { min-width: 0; margin-top: clamp(36px, 4vw, 48px); }
+.mb-model__parts > * + * { margin-top: clamp(32px, 4vw, 44px); }
+.tpl-chapter__head + .mb-model__parts { margin-top: 0; }
+/* What is new and the launch (follow/) are the board's cards; on the file they
+   sit in the chapter like the library's figures, under a rule, not in a box. */
+.mb-model__parts > .card { padding: 22px 0 0; border: 0; border-top: 1px solid var(--line-strong); border-radius: 0; background: transparent; box-shadow: none; }
+
+.mb-model__newer { margin-top: 32px; }
+.mb-model__quants { max-width: 520px; }
+
+/* loading, error */
+.mb-model__wait { min-height: 40vh; }
+.mb-model__skel { height: 120px; border-radius: 4px; background: var(--bg-sunken); }
+.mb-model__skel--tall { height: 320px; margin: 48px 0; }
+.mb-model__err { margin: 48px 0 12px; font: 400 16px/1.5 var(--font-sans); color: var(--text-secondary); }
+
+/* The library's databox drops the column rule only on its first figure; when
+   four figures wrap two by two on a phone, the third starts a row too. */
+@media (max-width: 720px) {
+  .mb-model .mib-databox { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mb-model .mib-databox__item:nth-child(odd) { padding-left: 0; box-shadow: none; }
+}
+
+/* Below 1039px the rail becomes the library's sticky strip (mib-rail--auto);
+   leave the first chapter room under it. */
+@media (max-width: 1039px) {
+  .mb-model .tpl-dossier__body > .mib-rail { margin-bottom: 32px; }
+}
