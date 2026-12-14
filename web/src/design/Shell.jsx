@@ -3,9 +3,15 @@
  * the library's colophon footer, inside the `.mib-scope` wrapper that every
  * library rule is confined to (web/design-scope.js).
  *
- * App.jsx renders this for the pages design/pages.js names, and loads it
- * lazily: the library's CSS arrives with the first design page a reader
- * opens, never with the rest of the site.
+ * EVERY PAGE WEARS THE MASTHEAD AND THE FOOTER (anooj, 2026-12-14). A page
+ * design/pages.js names sits inside the scope with them. Any other page
+ * (`bare`) keeps the board's own look: only the masthead and the footer get a
+ * scope each, and the page between them stays outside, so no library rule
+ * reaches it. Those two wrappers are `display: contents`, so the sticky
+ * masthead sticks against the whole page, not against its wrapper.
+ *
+ * App.jsx loads this lazily: the library's CSS arrives with the first page,
+ * scoped, so it restyles nothing outside a `.mib-scope`.
  */
 import './index.css'
 import './css/theme-v2.css'
@@ -15,7 +21,21 @@ import Masthead from './chrome/Masthead'
 import Colophon from './chrome/Colophon'
 import { SvgDefs } from './kit/Art'
 
-export default function Shell({ session, onSignOut, children }) {
+const CONTENTS = { display: 'contents' }
+
+export default function Shell({ session, onSignOut, bare = false, footer = true, children }) {
+  if (bare) {
+    return (
+      <>
+        <div className="mib-scope" style={CONTENTS}>
+          <a className="tpl-skip" href="#main">Skip to the content</a>
+          <Masthead session={session} onSignOut={onSignOut} />
+        </div>
+        <main id="main" tabIndex={-1}>{children}</main>
+        {footer && <div className="mib-scope" style={CONTENTS}><Colophon /></div>}
+      </>
+    )
+  }
   return (
     <div className="mib-scope">
       <div className="tpl-page">

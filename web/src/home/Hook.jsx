@@ -13,12 +13,13 @@
  */
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Art, Plate } from '../design/kit/Art'
-import deskArt from '../design/art/home-desk.svg.html?raw'
-import officeArt from '../design/art/kp-office.svg.html?raw'
+import { PhotoPlate } from '../design/kit/Art'
+import deskPic from '../design/art/home/hero-desk.webp'
+import teamPic from '../design/art/home/side-team.webp'
 import { useRead } from './data'
+import FlyKite from './FlyKite'
 import { KP_SITE, KP_TOOLS } from './kitepulse'
-import { Kite, since } from './marks'
+import { since } from './marks'
 import { headlines } from './Today'
 
 // The kinds of work, each with three places to start. A step with `href`
@@ -78,15 +79,23 @@ const WORK = [
 
 const n = (v) => Number(v).toLocaleString('en-GB')
 
-/** The headline, one span per word for home-v2's word-by-word entrance. */
+/**
+ * The headline, one span per word for home-v2's word-by-word entrance. It
+ * carries the home's search phrase, "best AI model for the job" (the page's
+ * <title>, seo/keyword_plan.yaml `page: home`), after a short turn that makes
+ * it worth reading (anooj, 2026-12-14: "something more catchy, contains keywords").
+ */
 function Title({ id }) {
   let i = 0
   const w = (word) => <span className="hv2-w" key={i}><span style={{ '--_i': i++ }}>{word}</span></span>
   const words = (s) => s.split(' ').flatMap((x, k, all) => (k < all.length - 1 ? [w(x), ' '] : [w(x)]))
   return (
     <h1 className="tpl-mx__title hv2-words" id={id}>
-      {words('Make AI')} <span className="hv2-w"><span style={{ '--_i': i++ }}><span className="mib-underline mib-underline--ink">work</span></span></span>{' '}
-      {words('for the job in front of you')}
+      {words('Skip the hype.')}<br />
+      {words('Find the best')}{' '}
+      <span className="hv2-w"><span style={{ '--_i': i++ }}><span className="mib-underline mib-underline--ink">AI model</span></span></span>{' '}
+      {/* kept together, so a phone never leaves "job" on a line alone */}
+      <span style={{ whiteSpace: 'nowrap' }}>{words('for the job')}</span>
     </h1>
   )
 }
@@ -126,10 +135,13 @@ function SideTools() {
 function SideOffice() {
   return (
     <figure className="mb-side mb-side--art">
-      <Art className="mb-side__art" svg={officeArt} />
+      <div className="mb-side__art mb-pic" data-look="">
+        <img src={teamPic} alt="A clay model of a team lead looking at a wall screen of coloured bars while two people work at laptops"
+             width="1100" height="619" loading="lazy" decoding="async" />
+      </div>
       <figcaption>
-        Kite Pulse’s Office: each developer’s AI agent at its desk, with what it is doing, where it is stuck and
-        how much of the plan is used. An illustration, not customer data.
+        Kite Pulse shows each developer’s AI agent: what it is doing, where it is stuck and how much of the plan
+        is used. The picture is an AI-generated illustration, not the product’s screen or customer data.
       </figcaption>
     </figure>
   )
@@ -269,19 +281,22 @@ function Figures() {
 export default function Hook() {
   return (
     <section className="tpl-mx tpl-mx--home" aria-labelledby="h1-home">
-      <div className="tpl-mx__inner">
+      <div className="tpl-mx__inner" data-kite-zone="">
         <div className="tpl-mx__main">
           <Title id="h1-home" />
           <p className="tpl-mx__lead">
-            A new model, agent or coding tool arrives every week. Tell us the work you do and we’ll show you{' '}
-            <span className="mib-highlight">what to use, what it costs, and how your team keeps track of it</span>.
+            Compare AI models and LLM prices, cost a prompt before you run it, follow the day’s AI news, and see{' '}
+            <span className="mib-highlight">how your team really uses AI coding tools like Claude Code and Cursor</span>.
           </p>
           <Figures />
         </div>
         <aside className="tpl-mx__margin" aria-label="Notes">
-          <Kite />
-          <Plate svg={deskArt} tone="t3" className="hv2-bench" num="Plate 1"
-                 caption="The desk. A model, a tool and a platform for each job." />
+          <PhotoPlate src={deskPic} width={1152} height={864} tone="t3" className="hv2-bench" num="Plate 1" look eager
+                      alt="A clay model of a work desk: a laptop, a string of pinned cards, a lamp, a plant and a calculator"
+                      caption="The desk. A model, a tool and a platform for each job. AI-generated illustration; the kite follows your pointer.">
+            {/* tied to the right-hand post of the card string in the picture */}
+            <FlyKite tie={[0.566, 0.425]} home={[0.74, 0.14]} roam={{ x: [0.08, 0.94], y: [0.02, 0.34] }} size={0.17} />
+          </PhotoPlate>
         </aside>
       </div>
       <WorkBoard />

@@ -74,7 +74,46 @@ export function useHomeMotion(root) {
     scan()
     const mo = new MutationObserver(scan)
     mo.observe(root, { childList: true, subtree: true })
+
+    // PICTURES THAT LOOK BACK (2026-12-14): the [data-look] element under the
+    // pointer gets --lx and --ly, the pointer's place in it from -1 to 1, and
+    // home.css shifts its picture by them. One listener for the whole home,
+    // written at most once a frame; touch has no hover, so it is left alone.
+    let lookEl = null
+    let lookRaf = 0
+    let lx = 0
+    let ly = 0
+    const letGo = () => {
+      if (!lookEl) return
+      lookEl.style.removeProperty('--lx')
+      lookEl.style.removeProperty('--ly')
+      lookEl = null
+    }
+    const onLook = (e) => {
+      if (e.pointerType === 'touch') return
+      const el = e.target instanceof Element ? e.target.closest('[data-look]') : null
+      if (el !== lookEl) { letGo(); lookEl = el }
+      if (!el) return
+      const r = el.getBoundingClientRect()
+      if (!r.width || !r.height) return
+      lx = ((e.clientX - r.left) / r.width) * 2 - 1
+      ly = ((e.clientY - r.top) / r.height) * 2 - 1
+      if (!lookRaf) {
+        lookRaf = requestAnimationFrame(() => {
+          lookRaf = 0
+          if (!lookEl) return
+          lookEl.style.setProperty('--lx', lx.toFixed(3))
+          lookEl.style.setProperty('--ly', ly.toFixed(3))
+        })
+      }
+    }
+    root.addEventListener('pointermove', onLook)
+    root.addEventListener('pointerleave', letGo)
     return () => {
+      root.removeEventListener('pointermove', onLook)
+      root.removeEventListener('pointerleave', letGo)
+      cancelAnimationFrame(lookRaf)
+      letGo()
       mo.disconnect()
       io.disconnect()
       html.classList.remove('hv2-motion')

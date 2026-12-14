@@ -1424,7 +1424,7 @@ th.r,td.r{text-align:right}
      gap:var(--s4);align-items:start}
 
 /* FROZEN WHILE THE PANEL SCROLLS.
-   `top:88px` clears the app bar, which is `position:sticky;top:0` and 64px
+   `top:88px` clears the app bar, which is `position:sticky;top:0` and 68px
    tall — the same offset `.filters` already uses, rather than a second number
    that drifts from it. The old `top:var(--s3)` stuck the nav UNDER the bar,
    so it looked like it scrolled away.
@@ -1550,7 +1550,7 @@ th.r,td.r{text-align:right}
      Measured at 1280x720 before this: the panes were 402px. The page header
      stays (it says what the page is read from, which is not decoration); it is
      the padding and the display size that go. */
-  .adm-page{height:calc(100dvh - 64px);display:flex;flex-direction:column;
+  .adm-page{height:calc(100dvh - 68px);display:flex;flex-direction:column;
             overflow:hidden;padding-block:var(--s3) var(--s2);gap:var(--s3)}
   .adm-page h1{font-size:var(--fs-h2)}
   .adm-page > .stack:first-child{gap:2px}
@@ -1770,7 +1770,7 @@ th.r,td.r{text-align:right}
 .h2h-id{font-size:var(--fs-xs)}
 .h2h-n{font-size:var(--fs-sm);color:var(--text-2);margin:4px 0 2px}
 .h2h-n b{color:var(--text);font-weight:600}
-.cmp-sticky{position:sticky;top:65px;z-index:20;display:flex;align-items:center;justify-content:center;gap:12px;
+.cmp-sticky{position:sticky;top:69px;z-index:20;display:flex;align-items:center;justify-content:center;gap:12px;
   padding:8px 14px;border:1px solid var(--border);border-radius:var(--r-pill);font-size:var(--fs-sm);
   background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(10px)}
 .cmp-sticky-name{font-weight:500}

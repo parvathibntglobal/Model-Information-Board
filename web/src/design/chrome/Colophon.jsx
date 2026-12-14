@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { faqPage, modelCatalog } from '../../api'
 import { fmtDate, modelPagePath } from '../../catalog/format'
-import { Plate } from '../kit/Art'
-import kitesArt from '../art/footer-kites.svg.html?raw'
+import { PhotoPlate } from '../kit/Art'
+import hillsPic from '../art/home/footer-hills.webp'
 
 /**
  * THE SITE FOOTER: THE DESIGN LIBRARY'S COLOPHON (2026-12-11; component 4).
@@ -105,8 +105,9 @@ export default function Footer() {
           )}
         </div>
         <div className="mib-footer__plate">
-          <Plate svg={kitesArt} tone="t2" small num="Plate"
-                 caption="The proving ground. Models are flown by engineers before they are counted here." />
+          <PhotoPlate src={hillsPic} width={1493} height={640} tone="t2" small num="Plate"
+                      alt="A paper-craft landscape of green hills with a small village and two kites in the sky"
+                      caption="The proving ground. Models are flown by engineers before they are counted here. AI-generated illustration." />
         </div>
         <nav className="mib-footer__index mb-footer-index" aria-label="Footer">
           {cols.map((c) => <Col key={c.title} {...c} />)}

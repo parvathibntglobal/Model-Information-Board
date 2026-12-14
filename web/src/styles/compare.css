@@ -100,7 +100,7 @@
 .cp-apart-list{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;font-size:var(--fs-sm);color:var(--text-2);line-height:1.55}
 
 /* the sticky strip: names on one line, section links on the next */
-.cp-sticky{position:sticky;top:64px;z-index:30;margin-top:var(--s4);border-top:1px solid var(--cp-line);
+.cp-sticky{position:sticky;top:68px;z-index:30;margin-top:var(--s4);border-top:1px solid var(--cp-line);
   border-bottom:1px solid var(--cp-line);background:color-mix(in srgb, var(--bg) 92%, transparent);backdrop-filter:blur(10px)}
 .cp-sticky-names{display:flex;align-items:center;gap:10px;padding-top:8px;font-size:var(--fs-sm);font-weight:600}
 .cp-sticky-name{display:inline-flex;align-items:center;gap:7px}

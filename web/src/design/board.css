@@ -22,6 +22,9 @@
 .mb-account-mail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- footer: the index takes the "Most discussed" column when it is read ---------- */
+/* a paper plate around a picture file (kit/Art.jsx PhotoPlate) */
+.mb-photoplate .mib-plate__frame { position: relative; }
+.mb-photoplate .mib-plate__art > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .mib-footer__index.mb-footer-index { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 
 /* ---------- Compare (template T05), 2026-12-11 ---------- */

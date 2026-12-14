@@ -6,14 +6,17 @@
  * reads, and what it is not.
  *
  * The week's names are the overview's illustrations, and the band says so;
- * the Office drawing is an illustration too. Nothing here is a customer
- * figure.
+ * the office picture is an AI-generated clay model of a team, not the
+ * product's screen. Nothing here is a customer figure.
+ *
+ * The section is a full-width sand band with torn paper edges (`mb-band`),
+ * so it reads as its own place on the page (anooj, 2026-12-14).
  */
 import { useState } from 'react'
-import { Art } from '../design/kit/Art'
-import officeArt from '../design/art/kp-office.svg.html?raw'
+import officePic from '../design/art/home/kp-office.webp'
+import FlyKite from './FlyKite'
 import { KP_AUDIENCES, KP_NOT, KP_SITE, KP_TOOLS, KP_WEEK } from './kitepulse'
-import { Kite, SecHead } from './marks'
+import { SecHead } from './marks'
 
 function Audiences() {
   const [at, setAt] = useState(KP_AUDIENCES[1].key)
@@ -66,16 +69,20 @@ function Week() {
 
 export default function KiteBand() {
   return (
-    <section className="tpl-sec mb-kp" aria-labelledby="h-home-kp" id="kite-pulse">
+    <section className="tpl-sec mb-kp mb-band mib-tearband mib-tearband--both" aria-labelledby="h-home-kp" id="kite-pulse">
       <SecHead num={2} label="For teams · Kite Pulse" id="h-home-kp" title="See how your team really works with AI"
                dek="Kite Pulse, our product, reads the session history AI coding tools already keep, masks secrets, and shows on your own server who is working on what, what AI costs and where work gets stuck."
                note={{ label: 'No extra work', text: 'Nothing for developers to log or fill in, no timesheets and no surveys. Capture runs in the background, after consent.' }} />
       <div className="mb-kp__grid">
         <Audiences />
         <figure className="mb-kp__office">
-          <Kite />
-          <Art className="mb-kp__art" svg={officeArt} />
-          <figcaption className="tpl-caption">The Office, Kite Pulse’s live home page for a team. An illustration.</figcaption>
+          <div className="mb-kp__art mb-pic" data-look="">
+            <img src={officePic} alt="A clay model of a small office with the front wall removed: five people at desks and one at a board of notes"
+                 width="1344" height="756" loading="lazy" decoding="async" />
+          </div>
+          {/* tied to the roof's right-hand corner */}
+          <FlyKite tie={[0.74, 0.2]} home={[0.89, 0.17]} roam={{ x: [0.62, 0.95], y: [0.07, 0.3] }} size={0.1} min={36} max={64} />
+          <figcaption className="tpl-caption">A team at work. AI-generated illustration, not Kite Pulse’s screen or customer data.</figcaption>
         </figure>
       </div>
       <div className="mb-kp__grid mb-kp__grid--b">

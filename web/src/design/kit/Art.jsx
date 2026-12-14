@@ -29,6 +29,24 @@ export function Plate({ svg, tone = 't3', small = false, caption, num, className
   )
 }
 
+/** The same paper plate around a PICTURE FILE (a committed image, never a
+ *  remote one). `look` lets the home's pointer handler shift the picture a
+ *  little inside its frame (home/motion.js); `children` sit over the frame,
+ *  outside the torn clip, for a mark that may fly past the plate's edge. */
+export function PhotoPlate({ src, alt = '', width, height, tone = 't3', small = false, caption, num, className = '', look = false, eager = false, children }) {
+  return (
+    <figure className={`mib-plate mib-plate--torn mib-plate--${tone}${small ? ' mib-plate--small' : ''} mb-photoplate ${className}`.trim()}>
+      <div className="mib-plate__frame">
+        <div className="mib-plate__art" data-look={look ? '' : undefined} style={{ '--_ratio': `${width} / ${height}` }}>
+          <img src={src} alt={alt} width={width} height={height} loading={eager ? 'eager' : 'lazy'} decoding="async" />
+        </div>
+        {children}
+      </div>
+      {caption && <figcaption>{num && <span className="mib-plate__num">{num}</span>}{caption}</figcaption>}
+    </figure>
+  )
+}
+
 /** The SVG filters and patterns the art and the data marks use (#mib-paper,
  *  #mib-pencil, #mib2-hatch-mixed ...): once per page, first in the body. */
 export function SvgDefs() {

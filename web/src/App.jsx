@@ -1,7 +1,5 @@
 import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
-import Nav from './components/Nav'
-import Footer from './components/Footer'
 import Landing from './routes/Landing'
 import { getSession, signOut } from './auth'
 import NotFound from './components/NotFound'
@@ -89,15 +87,20 @@ const ModelsHub = page(() => import('./routes/ModelsHub'))
 const CommunityTrends = page(() => import('./routes/CommunityTrends'))
 const KitePulse = page(() => import('./kitepulse/site-preview/KitePulseSite'))
 // THE DESIGN LIBRARY'S FRAME (2026-12-11): masthead, footer and the library's
-// CSS, for the pages design/pages.js names only.
+// CSS. Since 2026-12-14 (anooj) every page wears its masthead and footer; the
+// pages design/pages.js names wear the library inside as well (`design`).
 const DesignShell = page(() => import('./design/Shell'))
 
-/** The page's frame: the board's own <main>, or the design library's shell. */
-function Frame({ design, session, onSignOut, children }) {
-  if (!design) return <main>{children}</main>
+/**
+ * The page's frame. `chrome` off (sign-in, Kite Pulse): the board's own <main>
+ * and nothing around it. Otherwise the library's masthead and footer, around a
+ * library page (`design`) or a page in the board's own look.
+ */
+function Frame({ chrome, design, footer, session, onSignOut, children }) {
+  if (!chrome) return <main>{children}</main>
   return (
     <Suspense fallback={<main>{PAGE_LOADING}</main>}>
-      <DesignShell session={session} onSignOut={onSignOut}>{children}</DesignShell>
+      <DesignShell session={session} onSignOut={onSignOut} bare={!design} footer={footer}>{children}</DesignShell>
     </Suspense>
   )
 }
@@ -156,15 +159,17 @@ export default function App() {
   // own header and footer, and the board's nav above it would make it read as
   // a board page.
   const onKitePulse = loc.pathname === '/kite-pulse' || loc.pathname.startsWith('/kite-pulse/')
-  // THE DESIGN PAGES (design/pages.js) bring the library's header and footer.
+  // THE DESIGN PAGES (design/pages.js) wear the library inside the frame too.
+  // Every other page keeps its own look between the library's masthead and
+  // footer (anooj, 2026-12-14); components/Nav.jsx and Footer.jsx are kept.
   const onDesign = isDesignPage(loc.pathname)
 
   return (
     <>
       <ScrollToTop />
-      {!onDesign && !onLogin && !onKitePulse && <Nav session={session} onSignOut={handleSignOut} />}
 
-      <Frame design={onDesign} session={session} onSignOut={handleSignOut}>
+      <Frame chrome={!onLogin && !onKitePulse} design={onDesign} footer={!onAdmin}
+             session={session} onSignOut={handleSignOut}>
         <Suspense fallback={PAGE_LOADING}>
         <Routes>
           {/* signing in returns you to the guarded page you asked for, or the
@@ -268,7 +273,6 @@ export default function App() {
         </Suspense>
       </Frame>
 
-      {!onDesign && !onLogin && !onAdmin && !onKitePulse && <Footer />}
       {/* HOVER PREVIEWS OFF (2026-10-19, anooj): components/HoverPreview.jsx
           is kept; mounting it here again turns them back on. */}
     </>

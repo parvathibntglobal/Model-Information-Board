@@ -1,35 +1,3 @@
-/** The home's small drawings, from the team's home-v2 template: the kite and its string. */
-
-export function Kite({ close = false }) {
-  return (
-    <svg className={`hv2-kite${close ? ' hv2-kite--close' : ''}`} viewBox="0 0 120 220" aria-hidden="true" focusable="false">
-      <g className="hv2-kite__float">
-        <g className="hv2-kite__body">
-          <path d="M60 6 L104 56 L60 118 L16 56 Z" className="hv2-kite__sail" />
-          <path d="M60 6 L60 118 M16 56 L104 56" className="hv2-kite__spar" />
-          <path d="M60 6 L104 56 L60 56 Z" className="hv2-kite__shade" />
-        </g>
-        <g className="hv2-kite__tailg">
-          <path className="hv2-kite__tail" d="M60 118 C 46 140, 74 156, 58 176 S 70 206, 54 218" />
-          <g className="hv2-kite__bows">
-            <path d="M52 146 l8 -4 l-2 8 z" />
-            <path d="M62 172 l8 -3 l-3 8 z" />
-            <path d="M54 198 l8 -4 l-2 8 z" />
-          </g>
-        </g>
-      </g>
-    </svg>
-  )
-}
-
-export function KiteString() {
-  return (
-    <svg className="hv2-string" viewBox="0 0 600 64" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-      <path d="M600 6 C 430 66, 170 62, 0 44" />
-    </svg>
-  )
-}
-
 /** A section's head, as the team's chapters open: eyebrow, title, dek, and a margin note. */
 export function SecHead({ num, label, count, id, title, dek, note }) {
   return (

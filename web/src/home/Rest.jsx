@@ -8,6 +8,9 @@
  * and a person approved; the video itself plays on YouTube. Only approved
  * write-ups come back from the lane's reader route.
  *
+ * It sits on a night band, dark in both editions, with torn paper edges: the
+ * thumbnails are the brightest things in it, as in a screening room.
+ *
  * THE LANE IS LOCAL TODAY. Its API is reached through the dev server's
  * /yt-lane proxy, which exists only when YT_LANE_URL is set. Without it the
  * section is not drawn and the home has four sections (Home.jsx), rather than
@@ -19,7 +22,8 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useNear, useRead } from './data'
-import { Kite, KiteString, SecHead, shortDay } from './marks'
+import FlyKite from './FlyKite'
+import { SecHead, shortDay } from './marks'
 import { Shelf } from './Today'
 import { KP_SITE } from './kitepulse'
 
@@ -55,7 +59,8 @@ export function Videos({ num }) {
   const r = useRead('videos', near)
   const items = r.data?.items
   return (
-    <section className="tpl-sec hv2-blog" aria-labelledby="h-home-3" id="videos" ref={ref}>
+    <section className="tpl-sec hv2-blog mb-band mb-band--night mib-tearband mib-tearband--both" data-theme="dark"
+             aria-labelledby="h-home-3" id="videos" ref={ref}>
       <SecHead num={num} label="Podcasts and talks" count={r.data?.total ?? undefined} id="h-home-3" title="Podcasts and long talks"
                dek="Long-form videos on building with AI: podcasts, interviews, conference talks and tutorials, newest first."
                note={{ label: 'Whose words', text: 'Each title and summary is a write-up our AI drafted from the video\'s captions, and a person approved it before it appeared here. The video itself is on YouTube, in the speakers\' own words.' }} />
@@ -140,8 +145,8 @@ export function Questions({ num }) {
 export function Close() {
   return (
     <section className="hv2-close mib-tearband" aria-labelledby="h-home-close">
-      <KiteString />
-      <Kite close />
+      {/* the string runs off the band's lower right, toward the footer's hills */}
+      <FlyKite className="mb-fly--close" tie={[0.985, 1]} home={[0.86, -0.06]} roam={{ x: [0.5, 0.96], y: [-0.16, 0.12] }} size={0.075} min={56} max={104} />
       <div className="tpl-colophon__inner">
         <div>
           <p className="tpl-colophon__k">Where to start</p>
