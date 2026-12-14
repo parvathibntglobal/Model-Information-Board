@@ -31,7 +31,8 @@ import OutreachPanel from '../kitepulse/admin/OutreachPanel'
 import ThreadRadarPanel from '../kitepulse/admin/ThreadRadarPanel'
 import { KITE_PULSE_OPEN } from '../kitepulse/shared/status'
 import ReaderPanel from '../ytlane/ReaderPanel'
-import { IconAlert, IconArrow, IconClock, IconFilter, IconGrid, IconHeart, IconSearch } from '../components/Icons'
+import { LaneArticles, LaneBrowser, LaneChannels, LaneDashboard, LaneVideos } from '../ytlane/LaneAdmin'
+import { IconAlert, IconArrow, IconClock, IconFilter, IconGauge, IconGrid, IconHeart, IconLayers, IconSearch } from '../components/Icons'
 import { useHead } from '../seo/head'
 import { PRIVATE } from '../seo/pages'
 import { kindChips } from '../kinds'
@@ -216,6 +217,7 @@ function CollectEvidence() {
 const GROUP_ICONS = {
   Health: IconHeart, Evidence: IconFilter, 'Board & content': IconGrid, Operations: IconClock,
   SEO: IconSearch, Outreach: IconArrow, Articles: IconGrid,
+  Overview: IconGauge, Content: IconLayers, Collection: IconClock,
 }
 
 const SECTIONS = [
@@ -475,13 +477,49 @@ const KITE_SECTIONS = [
 // THE YOUTUBE LANE (youtube_lane/, its own API and database): articles written
 // from long-form YouTube videos. Read from the lane's API through the dev
 // server's /yt-lane proxy (web/vite.config.js); nothing here writes.
+//
+// THE LANE'S OWN ADMIN (2026-12-14), modelled on the team's admin app: a
+// dashboard, the video and channel lists, every article, and the browser that
+// YouTube now shares with the five browser feeds (ytlane/LaneAdmin.jsx).
 const YT_SECTIONS = [
   {
+    id: 'yt-dashboard',
+    group: 'Overview',
+    title: 'Dashboard',
+    blurb: 'Every stage of the lane with its count, where videos came from, the latest runs',
+    render: () => <LaneDashboard />,
+  },
+  {
+    id: 'yt-videos',
+    group: 'Content',
+    title: 'Videos',
+    blurb: 'Every stored video: selection status, source, captions and article',
+    render: () => <LaneVideos />,
+  },
+  {
+    id: 'yt-channels',
+    title: 'Channels',
+    blurb: 'Channels with their links, subscriptions and what selection took from them',
+    render: () => <LaneChannels />,
+  },
+  {
+    id: 'yt-articles',
+    title: 'Articles',
+    blurb: 'Every article in every state: waiting, approved, rejected',
+    render: () => <LaneArticles />,
+  },
+  {
     id: 'yt-reader',
-    group: 'Articles',
     title: 'Reader',
     blurb: 'Approved articles as readers see them',
     render: () => <ReaderPanel />,
+  },
+  {
+    id: 'yt-browser',
+    group: 'Collection',
+    title: 'Browser control',
+    blurb: 'YouTube and the five browser feeds on one browser: who holds it, which platform is paused',
+    render: () => <LaneBrowser />,
   },
 ]
 

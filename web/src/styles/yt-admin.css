@@ -1,0 +1,29 @@
+/* Admin -> YouTube lane (web/src/ytlane/LaneAdmin.jsx). Only what the admin's own
+   classes (tablewrap, badge, stat, adm-chiptabs) do not already draw. */
+
+.yta-tools{display:flex;flex-wrap:wrap;gap:var(--s1);align-items:center}
+.yta-tools .input{min-width:180px}
+.yta-tools input[type=search]{flex:1 1 220px}
+.yta-check{gap:8px;font-size:var(--fs-sm);color:var(--text-2);cursor:pointer}
+.yta-sub{font-size:var(--fs-xs);margin-top:2px}
+.yta-reason{font-size:var(--fs-xs);margin-top:4px;max-width:62ch;overflow:hidden;text-overflow:ellipsis;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.yta-note{font-size:var(--fs-xs);max-width:80ch;margin:0}
+.yta-warn{color:var(--warn);font-size:var(--fs-xs)}
+.yta-lock{gap:var(--s1);align-items:center;flex-wrap:wrap}
+.yta-lock .btn{margin-left:auto}
+.yta-pager{display:flex;align-items:center;justify-content:space-between;gap:var(--s2)}
+.yta-videos td:first-child{min-width:280px}
+.yta-videos td.tnum{white-space:nowrap}
+
+/* The pipeline strip: every stage with its count; the stage not built is dashed. */
+.yta-line{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.yta-line li{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);
+  padding:14px 14px 12px;display:flex;flex-direction:column;gap:4px}
+.yta-line-n{font-size:1.75rem;font-weight:500;letter-spacing:-.03em}
+.yta-line-t{font-weight:600;font-size:var(--fs-sm)}
+.yta-line-d{font-size:var(--fs-xs);color:var(--text-3);line-height:1.4}
+.yta-line li.off{background:transparent;border-style:dashed;border-color:var(--warn)}
+.yta-line li.off .yta-line-n,.yta-line li.off .yta-line-t{color:var(--warn)}
+@media (max-width:1100px){.yta-line{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:560px){.yta-line{grid-template-columns:repeat(2,minmax(0,1fr))}}

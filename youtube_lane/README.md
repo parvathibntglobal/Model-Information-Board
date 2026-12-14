@@ -896,6 +896,65 @@ minute; its module is not ported, so it failed on import and sent nothing.
 serve if it is not found; `tests/unit/test_reader_support.py` checks the hook
 is still where the launcher expects it.
 
+### The lane's own admin, and a local Videos page on Blogs (anooj, 2026-12-14)
+
+The team's admin (an Angular app, 62 screens, described in their
+`docs/client/05_admin_app_analysis.md`) is not in their repository either, so
+these are ours too. Under **Admin -> YouTube lane**, beside the Reader:
+
+- **Dashboard**: the pipeline stage by stage (collected, selected, captions,
+  audio, articles, approved; audio is shown as not built), videos by source and
+  selection status, model answers and spend, RapidAPI calls in 7 days, and the
+  latest runs. A run with no end that started over an hour ago reads "never
+  finished".
+- **Videos**: every stored video by selection status and source, with search,
+  the selection reason and a link to its article.
+- **Channels**: channels with their video, selected and approved-article counts
+  and a link to each, and a button that copies the not-subscribed ones (name,
+  tab, URL) for subscribing by hand.
+- **Articles**: every article by status, warning where the captions were cut.
+- **Browser control**: the shared browser lock and each platform's state (below).
+
+They read `port/lane_admin.py` (`/api/v1/lane-admin/*`), mounted only by
+`port/serve_read_only.py`. Every query runs in a read-only transaction and the
+router has no write route (`tests/unit/test_shared_browser.py` checks both).
+
+**The trusted channels are not here.** A channel is trusted when its
+`trust_tag` points at a `trust_tags` row with `auto_select`; a person sets that
+in the team's admin, so the list lives only in the team's production database.
+Neither the repository nor its data dump nor its migrations carry a channel
+row. Someone with access would run
+`SELECT name, handle, yt_channel_id FROM channels WHERE trust_tag = 'trusted'`.
+
+**Blogs -> Videos** (`/blogs/videos`, `web/src/ytlane/VideosHub.jsx`) lays the
+approved articles out the way the team's reader app does in their wireframes
+(`docs/frontend/user-app-desktop-wireframes.html`): category pills, speakers,
+trending topics and video cards; an article opens with its video first, then
+key takeaways and the body. It shows only when `YT_LANE_URL` is set, so it is
+local only; without it `/blogs/videos` goes back to `/blogs`.
+
+### One browser for YouTube and the board's browser feeds (LANE RULE, 2026-12-14)
+
+The board's browser feeds (X, Reddit, GitHub, daily.dev, Substack, Medium) and
+this lane's YouTube collectors drive the same machine's Chrome. They now share
+one lock and one way of pausing, so the two can become one task later
+(anooj: "eventually these two will come inside one single task").
+
+- `src/shared_browser.py` (ours): `BROWSER_FEEDS_DIR` (the feeds' folder, no
+  default) holds `browser.lock`, taken in the feeds' format and refused at
+  once if anything holds it, and `state/youtube.json`, in the feeds' keys.
+  A sign-in wall or any error pauses YouTube; the next run refuses until a
+  person resumes it with a note.
+- `src/browser_lock.py` (team file, PORT FIX): `browser_profile_lock`, which
+  every YouTube collector opens Chrome inside, now also runs inside
+  `youtube_session`.
+- `port/browser_control.py` (ours): `status` prints the lock and every
+  platform; `resume youtube --note "..."` resumes.
+
+**Not done:** the feeds switch a platform off when it objects (a block page);
+YouTube does not detect that yet, so an "unusual traffic" page reads as an
+error and pauses rather than switches off.
+
 ## Run it locally
 
 ```bash

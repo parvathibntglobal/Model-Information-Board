@@ -78,3 +78,14 @@ export const listArticles = (params) => request('/user-app/feeds/articles', { pa
 export const getArticle = (id) => request(`/user-app/feeds/articles/${encodeURIComponent(id)}`, { auth: true })
 export const relatedArticles = (id) => request(`/user-app/feeds/articles/${encodeURIComponent(id)}/related`, { params: { limit: 6 } })
 export const listTopics = () => request('/user-app/system-topics/', { auth: true })
+
+/**
+ * ADMIN READS (youtube_lane/port/lane_admin.py, ours): plain GETs in READ ONLY
+ * transactions, mounted only by the localhost launcher serve_read_only.py.
+ * Nothing here changes a status; approvals stay with port/article_review.py.
+ */
+export const laneOverview = () => request('/lane-admin/overview')
+export const laneVideos = (params) => request('/lane-admin/videos', { params })
+export const laneChannels = (params) => request('/lane-admin/channels', { params })
+export const laneArticles = (params) => request('/lane-admin/articles', { params })
+export const laneBrowser = () => request('/lane-admin/browser')

@@ -11,7 +11,11 @@ This removes that startup hook before serving, and refuses to serve if the
 hook is not where it was, rather than serving with an unknown scheduler state.
 The other startup handler (the database check) is kept. No team file changes.
 
-Used by Admin -> YouTube lane -> Reader (web/src/ytlane/). Run from anywhere:
+It also mounts port/lane_admin.py, the admin pages' read-only GETs (no token,
+READ ONLY transactions), which is safe only because this binds 127.0.0.1.
+
+Used by Admin -> YouTube lane and the local Videos tab on Blogs
+(web/src/ytlane/). Run from anywhere:
 
     youtube_lane/.venv/Scripts/python.exe youtube_lane/port/serve_read_only.py [port]
 
@@ -43,6 +47,14 @@ def main() -> None:
     auth = os.getenv("API_AUTH_DISABLED", "(unset)")
     print(f"read-only: scheduler startup hook removed; {len(handlers)} other startup "
           f"handler(s) kept; API_AUTH_DISABLED={auth}", flush=True)
+
+    # Admin -> YouTube lane's reads (ours): plain GETs in READ ONLY transactions.
+    # Mounted here and nowhere else, because this launcher binds 127.0.0.1 only.
+    sys.path.insert(0, str(LANE / "port"))
+    import lane_admin
+
+    app.include_router(lane_admin.router)
+    print("read-only: lane admin reads mounted at /api/v1/lane-admin", flush=True)
 
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8010
     uvicorn.run(app, host="127.0.0.1", port=port)

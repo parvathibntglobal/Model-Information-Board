@@ -172,7 +172,14 @@ def browser_profile_lock(
         )
         watchdog_thread.start()
 
-        yield
+        # PORT FIX (LANE RULE, 2026-12-14): YouTube shares ONE browser with the
+        # board's browser feeds. Inside this profile lock, also take the feeds'
+        # lock and record the run in their stop state; a paused YouTube refuses
+        # here, before Chrome opens, and any error pauses it. src/shared_browser.py.
+        from src.shared_browser import youtube_session
+
+        with youtube_session(job_label):
+            yield
     finally:
         if watchdog_stop is not None:
             watchdog_stop.set()
