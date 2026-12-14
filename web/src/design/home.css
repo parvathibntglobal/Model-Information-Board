@@ -1,0 +1,96 @@
+/* THE HOME'S OWN RULES (2026-12-14), on top of the team's templates-04.css and
+   home-v2.css. Imported by home/Home.jsx only, so no other page carries them;
+   scoped under .mib-scope like every file in src/design (web/design-scope.js).
+   Every value is a library token; nothing here re-styles a library component. */
+
+/* ------------------------------------------------------------ shared bits */
+.mb-home .mb-skel { border-radius: 3px; background: var(--bg-sunken); animation: mb-home-skel 1.4s ease-in-out infinite alternate; }
+@keyframes mb-home-skel { from { opacity: .55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .mb-home .mb-skel { animation: none; } }
+.mb-home .mb-quiet { margin: 8px 0; color: var(--text-secondary); font-size: 15px; max-width: 62ch; }
+.mb-home .mb-colhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 14px; padding-bottom: 10px;
+  border-bottom: 1.5px solid var(--line-strong); font: 700 19px/1.2 var(--font-display); letter-spacing: -.01em; }
+.mb-home .mb-colhead small { font: 500 12px/1.3 var(--font-mono); color: var(--text-secondary); letter-spacing: 0; }
+.mb-home .mb-more { margin: 14px 0 0; }
+.mb-home .mb-subhead { margin: clamp(40px, 5vw, 64px) 0 14px; font: 700 clamp(1.3rem, 1.1rem + .7vw, 1.7rem)/1.15 var(--font-display); letter-spacing: -.02em; }
+.mb-home .mb-cap { margin-top: 10px; }
+
+/* -------------------------------------------------- masthead: the work picker */
+.mb-home .mb-work { margin: 26px 0 6px; max-width: 680px; }
+.mb-home .mb-work__q { margin: 0 0 10px; font: 700 12px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mb-home .mb-work__path { margin-top: 18px; padding: 18px 20px 6px; border: 1.5px solid var(--line-strong); border-radius: 4px; background: var(--bg-card);
+  animation: mb-home-in 420ms var(--hv2-ease) both; }
+@keyframes mb-home-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mb-home .mb-work__path { animation: none; } }
+.mb-home .mb-work__title { margin: 0 0 6px; font: 700 clamp(1.15rem, 1rem + .5vw, 1.4rem)/1.2 var(--font-display); letter-spacing: -.015em; }
+.mb-home .mb-work__steps .mib-step { padding: 12px 0 14px; }
+.mb-home .mb-work__steps .mib-step__title { margin: 0; font-size: 16px; }
+.mb-home .mb-work__steps .mib-step__body p { margin: 4px 0 0; }
+.mb-home .mb-work__signin { margin-left: 10px; font: 500 11px var(--font-mono); color: var(--text-tertiary); text-transform: uppercase; letter-spacing: .06em; }
+.mb-home .mb-work__kite { margin: 4px 0 14px; }
+
+/* --------------------------------------------------------------- §1 today */
+.mb-home .mb-shelf__tabs { margin-bottom: 18px; }
+.mb-home .mb-essay__art { aspect-ratio: 16 / 10; display: grid; place-items: center; overflow: hidden; padding: 0; }
+.mb-home .mb-essay__art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mb-home .mb-essay__none { font: 700 12px var(--font-mono); text-transform: uppercase; letter-spacing: .08em; color: var(--text-tertiary); }
+.mb-home .tpl-essay__dek { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mb-home .mb-today__band { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px clamp(28px, 4vw, 56px); margin-top: clamp(40px, 5vw, 64px); }
+.mb-home .mb-ancards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mb-home .mb-heads li { min-width: 0; }
+
+.mb-home .mb-ind__lead { max-width: 64ch; color: var(--text-secondary); }
+.mb-home .mb-ind__list { list-style: none; margin: 14px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 28px; }
+.mb-home .mb-ind__list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px dotted var(--line-subtle); }
+.mb-home .mb-ind__list b { font: 500 12px var(--font-mono); }
+.mb-home .mb-ind__list b.is-none { color: var(--text-tertiary); }
+
+/* -------------------------------------------------------------- §2 models */
+.mb-home .mb-fresh small { font: 500 12px/1.35 var(--font-mono); color: var(--text-secondary); }
+
+.mb-home .mb-bench { margin: 0; }
+.mb-home .mb-bench__axes { margin-bottom: 18px; }
+.mb-home .mb-bars { list-style: none; margin: 10px 0 14px; padding: 0; display: grid; gap: 10px; }
+.mb-home .mb-bars li { display: grid; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) 64px; grid-template-areas: "name track v" ". rank rank"; gap: 2px 16px; align-items: center; }
+.mb-home .mb-bars__name { grid-area: name; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mb-home .mb-bars__track { grid-area: track; height: 14px; border-radius: 2px; background: var(--bg-sunken); overflow: hidden; }
+.mb-home .mb-bars__track i { display: block; height: 100%; width: var(--_w); background: var(--action); border-radius: 2px;
+  transform-origin: left center; animation: mb-home-bar 900ms var(--hv2-ease) both; animation-delay: calc(var(--_i) * 60ms); }
+.mb-home .mb-bars li:first-child .mb-bars__track i { background: var(--band-rust); }
+@keyframes mb-home-bar { from { transform: scaleX(0); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mb-home .mb-bars__track i { animation: none; } }
+.mb-home .mb-bars__v { grid-area: v; text-align: right; font: 700 16px var(--font-mono); font-variant-numeric: tabular-nums; }
+.mb-home .mb-bars__rank { grid-area: rank; font: 500 11px var(--font-mono); color: var(--text-tertiary); }
+
+.mb-home .mb-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(36px, 4vw, 56px) clamp(28px, 4vw, 56px); }
+.mb-home .mb-feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.mb-home .mb-feed li { padding-bottom: 14px; border-bottom: 1px dotted var(--line-subtle); }
+.mb-home .mb-feed__k { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 6px; font: 500 12px var(--font-mono); color: var(--text-secondary); }
+.mb-home .mb-feed__k time { margin-left: auto; }
+.mb-home .mb-feed__t { margin: 0; font-size: 16px; line-height: 1.45; }
+.mb-home .mb-feed__tags { margin: 6px 0 0; font: 500 11px var(--font-mono); color: var(--text-tertiary); text-transform: uppercase; letter-spacing: .05em; }
+.mb-home .mb-agents__lead { margin: 0 0 12px; color: var(--text-secondary); }
+.mb-home .mb-agents { list-style: none; margin: 0; padding: 0; }
+.mb-home .mb-agents li { display: grid; gap: 2px; padding: 10px 0; border-bottom: 1px dotted var(--line-subtle); }
+.mb-home .mb-agents a { font-weight: 600; }
+.mb-home .mb-agents small { font: 500 12px var(--font-mono); color: var(--text-secondary); }
+
+/* ----------------------------------------------------------- §4 questions */
+.mb-home .mb-notyet { margin-left: 8px; font: 500 11px var(--font-mono); color: var(--text-tertiary); text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
+
+/* ------------------------------------------------------------------ small */
+@media (max-width: 900px) {
+  .mb-home .mb-today__band, .mb-home .mb-panels { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .mb-home .mb-ancards { grid-template-columns: minmax(0, 1fr); }
+  .mb-home .mb-bars li { grid-template-columns: minmax(0, 1fr) 56px; grid-template-areas: "name v" "track track" "rank rank"; }
+}
+
+/* The Analysis cards' pictures: the News page sizes them in its own sheet
+   (styles/news-stories.css), which the home does not load. */
+.mb-home .tpl-ancard .rp-pic { overflow: hidden; border-radius: 3px; }
+.mb-home .tpl-ancard .rp-pic img { display: block; width: 100%; aspect-ratio: 3 / 2; height: auto; object-fit: cover; }
+/* the newest listings: name over its line, not the template's provider row */
+.mb-home .hv2-cat .mb-fresh li { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 9px 0; }
+.mb-home .mb-work__steps { margin: 6px 0 0; }
