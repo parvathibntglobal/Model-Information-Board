@@ -6,6 +6,9 @@
     python scripts/run_industry_ai.py               # harvest, label, store
     python scripts/run_industry_ai.py --relabel     # re-apply the rules to stored items;
                                                     # no network
+    python scripts/run_industry_ai.py --relabel-dry-run
+                                # what --relabel WOULD change (verdicts, flags, the
+                                # public pages' hide lists, filing); writes nothing
     python scripts/run_industry_ai.py --kind-read RUN_ID
                                 # stage 7 only, for a harvest run that saved posts but
                                 # never reached it: that run's new kept AI Watch posts
@@ -417,6 +420,76 @@ def read_picture_text(conn, cfg, fresh, items, results, say) -> str:
             + f", would pass {would} (ai alone {ai_only}), {secs:.0f}s")
 
 
+def _hide_lists() -> dict[str, list[str]]:
+    """The public pages' flag hide lists, from their own contracts. Absent raises
+    (rule 12): a report that silently compared against no list would say nothing
+    changes on the pages."""
+    import yaml
+
+    root = Path(__file__).resolve().parents[1] / "contract"
+    out = {}
+    for page, name, path in (("Community trends", "community_trends.yaml", ("show", "hide_flags")),
+                             ("News", "news_sources.yaml",
+                              ("stories", "community", "exclude_flags"))):
+        node = yaml.safe_load((root / name).read_text(encoding="utf-8"))
+        for key in path:
+            node = (node or {}).get(key)
+        if not isinstance(node, list) or not node:
+            raise SystemExit(f"contract/{name} has no {'.'.join(path)} list.")
+        out[page] = [str(f) for f in node]
+    return out
+
+
+def _relabel_dry_run(cfg, dsn, since) -> int:
+    """What `--relabel` would change, over the same rows and rules; writes nothing
+    (#747, ask 4). Read in one read-only transaction."""
+    import psycopg
+
+    from collect.industry_ai import relabel_preview as rp
+    from collect.industry_ai import store as iai_store
+    from collect.industry_ai.pipeline import evaluate
+
+    if not dsn:
+        raise SystemExit("DATABASE_URL is not set; nothing to read")
+    hide = _hide_lists()
+    with psycopg.connect(dsn, connect_timeout=20) as conn:
+        conn.read_only = True
+        missing = iai_store.missing_columns(conn)
+        if missing:
+            raise SystemExit(
+                f"iai_item has no column(s) {', '.join(missing)}: the rules this would "
+                "preview cannot run here until the migrations are applied.")
+        items = iai_store.load_items(conn)
+        stored = rp.stored_labels(conn)
+        cleared = rp.not_rechecked(conn)
+    cfg = dataclasses.replace(cfg, extra_ai_terms=_registry_names(dsn))
+    t = time.perf_counter()
+    results, _ = evaluate(items, cfg, since=since, is_bot=_bot_check())
+    report = rp.compare(stored, results, hide)
+    say(f"\nRelabel DRY RUN | pipeline {cfg.pipeline_version} | nothing written "
+        f"(labelled in {time.perf_counter() - t:.1f}s)")
+    say(f"  {report['read']} stored post(s) with their text read; "
+        f"{report['would_change']} would change verdict, reason, flags or filing"
+        + (f"; {report['unmatched']} NOT RETURNED by the rules" if report["unmatched"]
+           else ""))
+    for title, key in (("Verdicts (found by / change / reason)", "verdicts"),
+                       ("Flags gained, posts kept before and after", "flags_gained"),
+                       ("Flags lost, posts kept before and after", "flags_lost"),
+                       ("Newly HIDDEN on a public page by its flag list", "newly_hidden"),
+                       ("Newly SHOWN on a public page (a hidden flag lost)", "newly_shown"),
+                       ("Industry filing changed, posts kept before and after", "filing")):
+        rows = report[key]
+        say(f"\n  {title}: {sum(rows.values())}")
+        for k, n in rows.items():
+            say(f"    {n:>7}  {k}")
+    say(f"\n  NOT RE-CHECKED (text already cleared by retention; --relabel leaves their "
+        f"labels as they are): {cleared['rows']} post(s), first seen "
+        f"{cleared['first_seen'][0]} to {cleared['first_seen'][1]}")
+    for k, n in cleared["by"].items():
+        say(f"    {n:>7}  {k}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = ap.add_mutually_exclusive_group()
@@ -424,6 +497,10 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--dry-run", action="store_true", help="harvest and count; write nothing")
     mode.add_argument(
         "--relabel", action="store_true", help="re-apply the rules to every stored item; no network"
+    )
+    mode.add_argument(
+        "--relabel-dry-run", action="store_true",
+        help="report what --relabel would change; read-only, no network",
     )
     mode.add_argument(
         "--kind-read", metavar="RUN_ID",
@@ -494,7 +571,7 @@ def main(argv: list[str] | None = None) -> int:
         return _kind_read_only(cfg, args.kind_read)
     # `run.enabled: false` REFUSES A HARVEST (#644 review, point 9). Plan, dry
     # run and relabel make no stored request, so they still run.
-    harvesting = not (args.plan or args.dry_run or args.relabel)
+    harvesting = not (args.plan or args.dry_run or args.relabel or args.relabel_dry_run)
     if harvesting and not cfg.run["enabled"]:
         say(
             "run.enabled is false in contract/industry_ai.yaml - nothing harvested. "
@@ -552,6 +629,8 @@ def main(argv: list[str] | None = None) -> int:
     from collect.industry_ai.pipeline import evaluate
 
     dsn = settings().database_url
+    if args.relabel_dry_run:
+        return _relabel_dry_run(cfg, dsn, since)
     if not args.dry_run:
         if not dsn:
             raise SystemExit("DATABASE_URL is not set; nothing to write to")
