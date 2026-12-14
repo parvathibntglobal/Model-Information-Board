@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Plate } from '../design/kit/Art'
 import { Eyebrow } from '../design/kit/Eyebrow'
-import cardsArt from '../design/art/blogs-cards.svg.html?raw'
+import essaysArt from '../design/art/blogs-essays.svg.html?raw'
 import { isGuide } from './guideKinds'
 import { coverSrc, dayLabel } from './cover'
 import '../design/blogs.css'
@@ -117,8 +117,8 @@ function Masthead({ n, formats, guides, children }) {
           {children}
         </div>
         <aside className="tpl-mx__margin" aria-label="Notes">
-          <Plate svg={cardsArt} tone="t2" small num="Plate 1"
-                 caption={known ? `The card box. ${n} essays filed by format, the newest at the front.` : 'The card box.'} />
+          <Plate svg={essaysArt} tone="t2" small num="Plate 1"
+                 caption={known ? `The essay box. ${n} essays filed upright, each tabbed with its format.` : 'The essay box.'} />
           <p className="mib-note mib-note--left">
             <span className="mib-note__label">Formats</span>
             Each format answers a different question: a field guide says how to do a job, a head-to-head

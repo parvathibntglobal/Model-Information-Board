@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { adminIndustryBlogStory, industryBlogDomain, industryBlogStory, industryBlogs } from '../api'
+import { adminIndustryBlogStory, industryBlogDomain, industryBlogStory } from '../api'
 import { loadEmbeds } from '../board/embeds'
 import { embedBlock } from '../board/views'
 import NotFound from '../components/NotFound'
 import { useHead } from '../seo/head'
-import { industryBlogStory as storyHead, industryBlogsDomain, industryBlogsHub } from '../seo/pages'
+import { industryBlogStory as storyHead, industryBlogsDomain } from '../seo/pages'
+import IndustryHub from '../blogs/IndustryHub'
 import '../styles/industry-blogs.css'
 
 /**
@@ -80,7 +81,9 @@ export default function IndustryBlogs({ rest }) {
   if (extra !== undefined) page = <NotFound />
   else if (slug) page = <Story domain={domain} slug={slug} />
   else if (domain) page = <Industry domainKey={domain} />
-  else page = <Hub />
+  // THE HUB WEARS THE TEAM'S LIBRARY (anooj, 2026-12-14), outside `.ib`, so the
+  // demo's palette and fonts do not reach it. An industry and a story keep the demo.
+  else return <IndustryHub />
   return <div className="ib">{page}</div>
 }
 
@@ -101,43 +104,8 @@ function Mast({ crumbs, edition, title, tail, tag, children }) {
   )
 }
 
-/* ── the hub: every industry ──────────────────────────────────────────── */
-
-function Hub() {
-  useHead(industryBlogsHub())
-  const state = useLoad(() => industryBlogs(), [])
-  const groups = useMemo(() => {
-    const ds = state.data?.domains || []
-    return [['Industries', ds.filter((d) => d.kind !== 'function')], ['Roles', ds.filter((d) => d.kind === 'function')]]
-  }, [state.data])
-  const total = (state.data?.domains || []).reduce((s, d) => s + d.stories, 0)
-  const live = state.data && !state.data.reason
-  return (
-    <div className="ib-wrap ib-mag">
-      <Mast
-        crumbs={<>Model Information Board · <Link to="/blogs">Blogs</Link> · AI in industries</>}
-        edition={live ? `${n(total)} ${total === 1 ? 'story' : 'stories'} across ${n(state.data.domains.filter((d) => d.stories).length)} industries` : ''}
-        title="in industries"
-        tag="Stories on how AI is changing real work, one industry at a time, written from what the people in each industry report." />
-      <Status state={state} what="the industries" />
-      {state.data?.reason && <div className="ib-status">{state.data.reason}</div>}
-      {live && groups.map(([label, ds]) => ds.length > 0 && (
-        <section key={label} className="ib-sec">
-          <SecLabel>{label}</SecLabel>
-          <div className="ib-domains">
-            {ds.map((d) => (
-              <Link key={d.key} to={to(d.key)} className={`ib-domain${d.stories ? '' : ' ib-domain-empty'}`}>
-                <span className="ib-domain-name">{d.name}</span>
-                <span className="ib-domain-count">{d.stories ? `${n(d.stories)} ${d.stories === 1 ? 'story' : 'stories'}` : 'No stories yet'}</span>
-                <span className="ib-domain-go" aria-hidden="true">→</span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      ))}
-    </div>
-  )
-}
+/* The hub (every industry) is blogs/IndustryHub.jsx, on the team's library
+   since 2026-12-14; the pages below keep the demo design. */
 
 /* ── one industry: the demo's magazine ────────────────────────────────── */
 

@@ -6,7 +6,7 @@ import { useHead } from '../seo/head'
 import { aiGlossaryHead, aiGlossaryTermHead } from '../seo/pages'
 import { Plate } from '../design/kit/Art'
 import { Eyebrow } from '../design/kit/Eyebrow'
-import cardsArt from '../design/art/blogs-cards.svg.html?raw'
+import cardsArt from '../design/art/glossary-catalogue.svg.html?raw'
 import '../design/blogs.css'
 
 /**
