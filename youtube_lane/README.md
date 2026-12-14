@@ -928,7 +928,9 @@ keeps its own 30,000 cut and has no quote check: audio is not being worked on.
 by hand, from the full captions): #14 (35,676 characters, 84% seen before),
 #1 (45,277, 66%) and #86 (59,199, 51%). Each old row, approval included, is
 kept in `var/article_rewrites/` before the writer runs. All three passed the
-in-lane quote check (7, 8 and 8 quotes) and are back to `pending` for anooj.
+in-lane quote check (7, 8 and 8 quotes) and went back to `pending`; anooj
+approved all three the same day (`var/article_review/decisions.jsonl`), so 23
+articles are `completed`, 1 `failed` and 0 `pending` (14 Dec 2026).
 #1 was written twice: the first text gave the guest a gendered pronoun
 inferred from a name, so it was reworded and re-run through the same path.
 #9, also cut, had failed before and was not rewritten.
@@ -1104,6 +1106,6 @@ number.
 `src/api/utils.py` reads it when it is first imported, and that happens before
 `internal_api.py` calls `load_dotenv()`. The team's code behaves the same way.
 
-Speech-to-text runs on local open-source Whisper until the team's Whisper key
-arrives (phase 4). Data comes from RapidAPI since 2026-12-11; the official
-YouTube API bridge stays as the backup.
+Speech-to-text is not built: Phase 4 runs on captions only until the team's
+Whisper access arrives (see Phase 4). Data comes from RapidAPI since
+2026-12-11; the official YouTube API bridge stays as the backup.
