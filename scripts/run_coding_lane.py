@@ -199,6 +199,12 @@ def run(cfg, topic: str, platforms: list[str], dsn: str, *, dry_run: bool) -> in
     with psycopg.connect(dsn) as conn:
         store.start_run(conn, run_id, topic=topic, platforms=platforms, cfg=cfg)
         new = store.upsert_items(conn, items, cfg=cfg, topic=topic, run_id=run_id)
+        # Retention (contract run.delete_unseen_after_days), after the writes, so a
+        # post this run saw again is never deleted.
+        gone = store.delete_unseen(conn, cfg)
+        days = cfg.run["delete_unseen_after_days"]
+        detail = "; ".join(x for x in (
+            detail, f"retention: {gone} post(s) unseen for {days}+ days deleted") if x)
         store.finish_run(conn, run_id, status=status, requests=got.requests, quota=got.quota,
                          queries=got.queries, detail=detail)
     print(f"run {run_id}: {len(items)} written, {new} new to this database; status {status}")
@@ -213,7 +219,9 @@ def outcome(got) -> tuple[str, str | None]:
 
     A platform that was SKIPPED (its terms ruling expired, a key missing) or whose
     queries failed is NAMED in the detail with its reason, never dropped from the
-    record (rules 4 and 6); the rest of the run stands. `error` only when no query
+    record (rules 4 and 6); the rest of the run stands. A query a platform throttled
+    past its retries is named as rate-limited and truncated, so its short count
+    never reads as a quiet day. `error` only when no query
     anywhere succeeded: a run that asked nothing is not a quiet day."""
     by: dict[str, list] = {}
     for q in got.queries:
@@ -222,10 +230,15 @@ def outcome(got) -> tuple[str, str | None]:
     for platform, qs in by.items():
         skipped = [q for q in qs if q.status == "skipped"]
         failed = [q for q in qs if q.status == "error"]
+        throttled = [q for q in qs if q.status == "rate_limited"]
         if skipped:
             parts.append(f"{platform} skipped ({skipped[0].detail})")
-        elif failed:
+            continue
+        if failed:
             parts.append(f"{platform}: {len(failed)} of {len(qs)} quer(ies) failed")
+        if throttled:
+            parts.append(f"{platform}: {len(throttled)} of {len(qs)} quer(ies) rate-limited, "
+                         "results truncated")
     detail = "; ".join(parts) or None
     if not any(q.status in ("ok", "capped") for q in got.queries):
         return "error", "no query succeeded" + (f": {detail}" if detail else "")

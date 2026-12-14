@@ -197,6 +197,7 @@ def test_run_settings_load_for_every_fetch_platform():
     (("run", "reddit", "sort"), "HOT", "sort"),
     (("run", "max_requests", "x"), 0, "max_requests"),
     (("run", "window_dayz"), 30, "window_dayz"),
+    (("run", "delete_unseen_after_days"), 0, "delete_unseen_after_days"),
 ])
 def test_a_bad_run_setting_is_refused(tmp_path, path, value, match):
     raw = yaml.safe_load(cl_config.CONTRACT.read_text(encoding="utf-8"))
@@ -283,6 +284,48 @@ def test_harvest_counts_what_it_does_not_keep_and_stops_at_the_cap(monkeypatch):
     assert {q.status for q in got.queries} == {"ok", "capped"}
     assert list(got.items) == ["hackernews:1"]
     assert len(got.items["hackernews:1"].query_keys) == 2
+
+
+def test_retention_has_no_default_in_code(tmp_path):
+    raw = yaml.safe_load(cl_config.CONTRACT.read_text(encoding="utf-8"))
+    del raw["run"]["delete_unseen_after_days"]
+    p = tmp_path / "c.yaml"
+    p.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    with pytest.raises(ContractError, match="delete_unseen_after_days"):
+        load(p)
+
+
+def test_retention_deletes_by_last_sighting_at_the_contract_age():
+    from collect.coding_lane import store
+
+    asked = []
+
+    class _Conn:
+        def execute(self, sql, params):
+            asked.append((sql, params))
+            return type("R", (), {"rowcount": 4})()
+
+    now = datetime(2026, 12, 14, tzinfo=UTC)
+    assert store.delete_unseen(_Conn(), CFG, now=now) == 4
+    sql, (cutoff,) = asked[0]
+    assert "DELETE FROM coding_item" in sql and "last_seen_at <" in sql
+    assert cutoff == now - timedelta(days=CFG.run["delete_unseen_after_days"])
+
+
+class _ThrottledRunner(_FakeRunner):
+    def run(self, query, cfg, topic):
+        return ([_item(1, "My AGENTS.md", "body")], 3, "issues", "rate-limited")
+
+
+def test_a_throttled_query_is_rate_limited_not_an_error_or_a_quiet_day(monkeypatch):
+    monkeypatch.setitem(harvest_mod._RUNNERS, "hackernews", _ThrottledRunner)
+    got = harvest_mod.harvest(CFG, topic="agent_instructions", platforms=["hackernews"],
+                              contract=_Contract(), store=None, client_factory=None,
+                              log=lambda s: None)
+    assert {q.status for q in got.queries} == {"rate_limited"}
+    assert all("rate-limited" in q.detail for q in got.queries)
+    # What it did return is still kept: truncated, not discarded.
+    assert list(got.items) == ["hackernews:1"]
 
 
 def test_the_plan_reaches_every_new_platform_within_its_cap():

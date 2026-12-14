@@ -42,7 +42,17 @@ script's `--shared` refuses unless `ENVIRONMENT` is exactly `staging` and
 
 Raw search pages stay on the runner (`remote=None`) and go when the run ends.
 `coding_item` keeps each filed post's text with its line breaks, including Reddit and
-X posts; there is no retention clock on it yet.
+X posts. **Retention:** each run, after it writes, deletes every post no run has seen
+for `run.delete_unseen_after_days` days (contract/coding_lane.yaml, 60 proposed) and
+records the count in `coding_run.detail`. Kite Pulse may read a stored post and link
+to it, never quote or republish its body (the contract says so beside the setting).
+
+A query a platform throttled past its retries is stored as `rate_limited` and named in
+`coding_run.detail` as truncated, never as zero results. The workflow prints GitHub's
+`GET /rate_limit` (core, search, graphql) before and after the fetch on the run's
+summary page; **the first hand-started dry run after the merge is the measurement**,
+read it before setting `CODING_LANE_ENABLED`, and put the figures in the contract in
+place of the documented ones.
 
 ## The switch and what to set
 

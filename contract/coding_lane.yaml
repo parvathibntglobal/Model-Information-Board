@@ -164,9 +164,44 @@ topics:
 # the matcher does not file is counted in the run record and not stored.
 # Every request goes through the platform's adapter and its contract/sources.yaml
 # gate, as Industry AI's do.
+#
+# ⚠ THE TOPIC MATCHER IS A GATE, AND ITS ERROR RATE IS UNMEASURED (rule 8; Parvathi,
+# #751 review, 2026-12-14). A post it does not file is counted (`not_filed` in
+# `coding_run.queries`) and its text is never stored, so a post it wrongly drops
+# leaves nothing to check it against. What has been measured is the other side
+# only: anooj's check-20 labels read posts the matcher HAD filed. Until a sample of
+# unfiled posts is read against it, `kept` counts what this matcher files, not the
+# writing that exists about these files, and no figure from this lane may be read
+# as coverage. Storing an equal-chance sample of unfiled posts is the measurement
+# that would let it be promoted; it is not built.
+#
+# GITHUB'S LIMITS, AS DOCUMENTED - NOT MEASURED (docs.github.com, read 2026-12-14).
+# The workflow asks with `github.token` (GITHUB_TOKEN), whose documented limits are:
+# REST 1,000 requests an hour per repository; search 30 requests a minute (its own
+# bucket, which is the one the issue searches spend); GraphQL 1,000 points an hour
+# per repository (the discussion searches). The adapter paces search below 30 a
+# minute and backs off on a throttle; a query still throttled after its retries is
+# stored as `rate_limited`, never as zero results (rule 6). `GET /rate_limit` from
+# inside a workflow needs the workflow on `main`, so the FIRST hand-started dry run
+# after the merge measures it (the workflow prints it before and after the fetch,
+# on the run's summary page), before CODING_LANE_ENABLED is set. The measured
+# figures replace these then.
 run:
   # Posts older than this many days are counted and not stored.
   window_days: 30
+  # RETENTION (Parvathi, #751 review, 2026-12-14: before the switch goes on). Each
+  # run, after it writes, DELETES every stored post that no run has seen for this
+  # many days (`coding_item.last_seen_at`), and records how many in
+  # `coding_run.detail`. Counted from the last sighting, not from the post's date,
+  # because a post still inside a platform's window is fetched again every run: a
+  # date-based delete would remove it and the next run would store it again. So a
+  # post's text is kept for at most its platform's window plus this many days (90
+  # days for most platforms; 425 for an arXiv paper, whose window is 365).
+  # 60 is anooj's to confirm (proposed 2026-12-14).
+  delete_unseen_after_days: 60
+  # WHAT KITE PULSE MAY DO WITH A STORED POST (proposed 2026-12-14, anooj to
+  # confirm): READ it and LINK to it. It never quotes a post's body or republishes
+  # it; a piece written from these posts paraphrases and links to the original.
   # Longest body kept, in characters; a longer one is cut and flagged
   # `body_cut` (Industry AI keeps 8,000 and collapses line breaks).
   body_max_chars: 60000

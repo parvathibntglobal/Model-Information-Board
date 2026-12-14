@@ -247,3 +247,27 @@ def test_failed_queries_are_named_and_the_run_still_stands():
     status, detail = _script().outcome(got)
     assert status == "ok" and detail == "arxiv: 1 of 2 quer(ies) failed"
     assert _script().outcome(Harvest(queries=[QueryStat("h:1", "hackernews", "1")])) == ("ok", None)
+
+
+def test_a_rate_limited_query_is_named_as_truncated():
+    from collect.coding_lane.harvest import Harvest, QueryStat
+
+    got = Harvest(queries=[
+        QueryStat("g:1", "github", "1", status="rate_limited", detail="issues; rate-limited"),
+        QueryStat("g:2", "github", "2", status="ok"),
+    ])
+    status, detail = _script().outcome(got)
+    assert status == "ok"
+    assert detail == "github: 1 of 2 quer(ies) rate-limited, results truncated"
+
+
+def test_the_workflow_prints_githubs_rate_limit_before_and_after_and_never_fails_on_it():
+    steps = {s.get("name"): s for s in _wf("coding-lane.yml")["jobs"]["fetch"]["steps"]}
+    names = list(steps)
+    before, after = "GitHub rate limit, before", "GitHub rate limit, after"
+    assert names.index(before) < names.index("Fetch") < names.index(after)
+    for name in (before, after):
+        assert steps[name]["continue-on-error"] is True
+        assert "gh api rate_limit" in steps[name]["run"]
+        assert "GITHUB_STEP_SUMMARY" in steps[name]["run"]
+    assert "always()" in steps[after]["if"]

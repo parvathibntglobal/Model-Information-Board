@@ -81,7 +81,10 @@ class QueryStat:
     outside_window: int = 0
     not_filed: int = 0
     kept: int = 0
-    status: str = "ok"  # ok | capped | error | skipped
+    #: ok | capped | rate_limited | error | skipped. `rate_limited`: the platform
+    #: throttled the query past its retries, so what it returned is TRUNCATED, never
+    #: "nothing matched" (rule 6).
+    status: str = "ok"
     detail: str = ""
 
 
@@ -179,7 +182,7 @@ def harvest(cfg: Config, *, topic: str, platforms: list[str], contract, store,
                 stat.requests, stat.detail = used, detail
                 out.requests[platform] += used
                 if failure:
-                    stat.status = "error"
+                    stat.status = "rate_limited" if "rate-limited" in failure else "error"
                     stat.detail = "; ".join(x for x in (detail, failure) if x)
                 for it in items:
                     stat.got += 1

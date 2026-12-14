@@ -179,6 +179,21 @@ jobs:
       - if: steps.gate.outputs.enabled == 'true'
         run: pip install -e .
 
+      # GITHUB'S LIMITS ON github.token, MEASURED (Parvathi, #751 review): what
+      # `GET /rate_limit` says before and after the fetch, on the run's summary page.
+      # The first hand-started dry run measures it before the lane is switched on;
+      # the contract carries the documented figures until then. Never fails the run.
+      - name: GitHub rate limit, before
+        if: steps.gate.outputs.enabled == 'true'
+        continue-on-error: true
+        run: |
+          {
+            echo "### GitHub rate limit before the fetch"
+            echo '```'
+            gh api rate_limit --jq '.resources | to_entries[] | select(.key == "core" or .key == "search" or .key == "graphql") | "\(.key): \(.value.remaining) of \(.value.limit) left, resets \(.value.reset | todate)"'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Fetch
         id: fetch
         if: steps.gate.outputs.enabled == 'true'
@@ -200,5 +215,16 @@ jobs:
             echo "### Coding lane"
             echo '```'
             tail -n 80 coding-lane.log 2>/dev/null || echo "no log: the fetch did not start"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: GitHub rate limit, after
+        if: ${{ always() && steps.gate.outputs.enabled == 'true' }}
+        continue-on-error: true
+        run: |
+          {
+            echo "### GitHub rate limit after the fetch"
+            echo '```'
+            gh api rate_limit --jq '.resources | to_entries[] | select(.key == "core" or .key == "search" or .key == "graphql") | "\(.key): \(.value.remaining) of \(.value.limit) left, resets \(.value.reset | todate)"'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

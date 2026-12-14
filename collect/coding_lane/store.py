@@ -1,4 +1,5 @@
-"""The coding lane's writes: `coding_run` and `coding_item` (migration 20261211T1500).
+"""The coding lane's writes: `coding_run` and `coding_item` (migration 20261211T1500),
+and its retention delete (`delete_unseen`, contract `run.delete_unseen_after_days`).
 
 Only scripts/run_coding_lane.py calls this. Every value an item row carries is
 computed here by code from the item's own text (rules 1-2: no model). A post found
@@ -8,7 +9,7 @@ rewritten, since the rules may have changed (`pipeline_version`).
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from psycopg.types.json import Jsonb
 
@@ -84,6 +85,14 @@ ON CONFLICT (id) DO UPDATE SET
   last_run_id = EXCLUDED.last_run_id
 RETURNING (xmax = 0) AS inserted
 """
+
+
+def delete_unseen(conn, cfg: Config, *, now: datetime | None = None) -> int:
+    """Delete every post no run has seen for `run.delete_unseen_after_days` (the
+    contract's retention; no default in code). Returns how many were deleted."""
+    days = int(cfg.run["delete_unseen_after_days"])
+    cutoff = (now or datetime.now(UTC)) - timedelta(days=days)
+    return conn.execute("DELETE FROM coding_item WHERE last_seen_at < %s", (cutoff,)).rowcount
 
 
 def upsert_items(conn, items: list[Item], *, cfg: Config, topic: str, run_id: str) -> int:

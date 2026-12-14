@@ -3097,7 +3097,7 @@ CREATE TABLE IF NOT EXISTS coding_run (
   requests         jsonb NOT NULL DEFAULT '{}',
   quota            jsonb NOT NULL DEFAULT '{}',
   -- One entry per query: key, platform, query, requests, got, outside_window,
-  -- not_filed, kept, status (ok | capped | error | skipped), detail.
+  -- not_filed, kept, status (ok | capped | rate_limited | error | skipped), detail.
   queries          jsonb NOT NULL DEFAULT '[]',
   detail           text,
   CONSTRAINT coding_run_status_ck CHECK (status IN ('running', 'ok', 'error'))

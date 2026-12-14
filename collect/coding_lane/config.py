@@ -32,7 +32,8 @@ _WITHIN_GROUP = {"newest_first"}
 #: The platforms the fetch knows, and each one's required settings.
 FETCH_PLATFORMS = ("reddit", "x", "hackernews", "devto", "github", "bluesky", "arxiv",
                    "feeds", "forum")
-_RUN = {"window_days", "body_max_chars", "max_requests", *FETCH_PLATFORMS}
+_RUN = {"window_days", "delete_unseen_after_days", "body_max_chars", "max_requests",
+        *FETCH_PLATFORMS}
 _RUN_PLATFORM = {
     "reddit": {"sort", "pages", "search", "subreddits"},
     "x": {"pages", "search", "suffix"},
@@ -214,6 +215,7 @@ def _positive(where: str, value) -> int:
 def _run(run: dict) -> dict:
     _keys("run", run, _RUN)
     _positive("run.window_days", run["window_days"])
+    _positive("run.delete_unseen_after_days", run["delete_unseen_after_days"])
     _positive("run.body_max_chars", run["body_max_chars"])
     _keys("run.max_requests", run["max_requests"], set(FETCH_PLATFORMS))
     for p in FETCH_PLATFORMS:
