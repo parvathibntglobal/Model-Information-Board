@@ -1165,6 +1165,22 @@ rows, 119 topic tags, every topic with a category. Wording was reread against
 the captions before each reply; names the captions spell by ear (people,
 some products) were left out rather than repeated.
 
+**Second run, 2026-12-14, by hand:** the other 22 of those 24 videos, 34
+sections (12 videos in 1 section, 10 in 2 to 5), caption quality 7.4 to 9.4.
+186 topics drafted; 9 continued a topic from an earlier section under the same
+title and were merged by the team's code; 177 stored, none refused by the
+checks. With the first run: 214 topics over all 24 videos, 1,165 topic
+segments, 540 persona rows, 682 topic tags, 254 category links; no topic
+without a segment, and no video with captions left without topics (counted on
+the local `yt_lane_dev` after the run). The reread changed wording before
+submitting in 17 of the 34 sections (counted from the session's notes; most
+names were already left out when drafting): misheard caption words were left
+out rather than corrected into a guess, people were named by role, claims were
+attributed to the video, and a sponsored segment is mentioned, never made a
+topic. One clip (an argument with a chatbot, no information in it) was left
+without a topic. The run logs psycopg's "rolling back returned connection" 7
+times: a read-only connection going back to the pool, not a failed write.
+
 ## Run it locally
 
 ```bash
