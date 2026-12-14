@@ -1,0 +1,43 @@
+/* THE MODELS HUB ON THE TEAM'S LIBRARY (anooj, 2026-12-14; local draft).
+ * T03 (handover batch 03) draws the page: routes/ModelsHub.jsx and models/hub/
+ * use its mib- and tpl- classes as they come. These rules are only what the
+ * board's version adds: the chart's hover target and readout, the jobs and
+ * assistants chapter the template has no slot for, loading states, and the
+ * rows the catalogue sets apart. Tokens are the library's. */
+
+.mb-hub { min-width: 0; }
+
+/* a link to #tools lands below the sticky header, not under it */
+.mb-hub__anchor { scroll-margin-top: 84px; }
+
+.mb-hub__wait { margin: 0; padding: 32px 0; font: italic 400 14px/1.5 var(--font-sans); color: var(--text-tertiary); }
+
+/* §3: templates-02.css also styles .tpl-verdict (a block verdict, with a 22px
+   margin under it); inside a tool's one-line answer that margin opens a gap
+   under the first line, so the hub keeps batch 03's inline verdict only. */
+.mb-hub .tpl-tool__out .tpl-verdict { margin: 0 4px 0 0; max-width: none; }
+
+/* §4: the nearest point within reach takes the pointer (no pinpoint targets) */
+.mb-hub .mb-hit { fill: transparent; cursor: pointer; }
+.mb-hub .tpl-scatter .dot.is-hover { stroke: var(--text-primary); stroke-width: 2; }
+.mb-hub .mb-readout { min-height: 2.9em; margin: 8px 0 0; font: 400 13px/1.45 var(--font-sans); color: var(--text-secondary); }
+.mb-hub .mb-readout b { color: var(--text-primary); font-weight: 600; }
+
+/* §5: jobs beside the assistants */
+.mb-hub__two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: clamp(28px, 4vw, 56px); align-items: start; }
+.mb-hub__jobs { margin: 16px 0 12px; }
+.mb-hub__h3 { margin: 0 0 12px; font: 600 17px/1.3 var(--font-display); color: var(--text-primary); }
+.mb-hub__h4 { margin: 0 0 6px; font: 600 11px/1.4 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-tertiary); }
+.mb-hub__asst { display: grid; gap: 20px; }
+.mb-hub__asst ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.mb-hub__asst li { font: 400 14px/1.4 var(--font-sans); }
+.mb-hub__asst .mib-leader__value { color: var(--text-secondary); font: 500 12px/1.4 var(--font-mono); }
+@media (max-width: 860px) {
+  .mb-hub__two { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* §6: the template's spacer under the filters on file; no price stated, and
+   the first model nobody has reported on yet */
+.mb-hub .mib-active { margin-bottom: 18px; }
+.mb-hub .mb-ns { color: var(--text-tertiary); font-style: italic; }
+.mb-hub .mib-table tr.mb-quiet-first > * { border-top: 2px solid var(--line-strong); }

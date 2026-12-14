@@ -12,6 +12,9 @@ const PREFIXES = ['/compare', '/blogs', '/ai-news', '/glossary']
 export function isDesignPage(pathname) {
   // The home (anooj, 2026-12-14): `/` only, never as a prefix.
   if (pathname === '/') return true
+  // The Models hub (anooj, 2026-12-14): `/ai-models` only. Its lists by type
+  // and provider (/ai-models/text, /ai-models/<provider>) are not ported yet.
+  if (pathname === '/ai-models' || pathname === '/ai-models/') return true
   if (PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return true
   // A news story (routes/NewsStory.jsx). `/news` itself is the team's feed.
   if (/^\/news\/[^/]+\/?$/.test(pathname)) return true
