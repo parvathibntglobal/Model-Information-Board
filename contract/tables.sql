@@ -3026,6 +3026,9 @@ CREATE TABLE IF NOT EXISTS iai_item (
   -- A REDDIT POST'S FLAIR as its subreddit set it (iai-17, same migration). NULL = no
   -- flair, or not recorded.
   flair            text,
+  -- Reddit's own `removed_by_category` (20261214T1000): the post was removed by its
+  -- moderators, its author or Reddit. NULL = Reddit said nothing (or not Reddit).
+  removed_by       text,
   -- 'instagram' since 2026-11-25 (20261125T1200_iai_item_instagram.sql): the
   -- observer's Instagram arm.
   CONSTRAINT iai_item_platform_ck

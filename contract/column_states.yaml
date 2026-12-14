@@ -2270,6 +2270,11 @@ columns:
       state: read
       why: >-
         A Reddit post's flair as its subreddit set it (link_flair_text; iai-17, Parvathi 2026-12-09), from the listing Reddit already returns. Written by store.upsert_items (the newest flair wins when a post is seen again). Read by store.load_items into pipeline.evaluate, which maps it through contract flair_labels to a flag (flair_question, flair_humor, flair_promotion, flair_showcase, flair_news) and counts the unlisted flairs on kept posts for the run log. NULL = no flair, or not recorded (rule 6).
+    removed_by:
+      reviewed: true
+      state: read
+      why: >-
+        Why Reddit no longer shows a post, from its listing's own removed_by_category (moderator, deleted, reddit, ...; #747 review, 2026-12-14), so the post's text is kept as it was rather than overwritten with "[removed]". Written by store.upsert_items, refreshed on every sighting of a Reddit post so a restored post is kept again; left as it was for other platforms. Read by store.load_items into rules.evaluate's filter, which drops a Reddit post `removed_or_deleted` when it is set. NULL = not removed, or not a Reddit post (rule 6).
     matched_terms:
       reviewed: true
       state: read

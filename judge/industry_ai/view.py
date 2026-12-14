@@ -525,7 +525,7 @@ def kind_read_runs(conn) -> dict[str, Any]:
     ]
     if conn.execute("SELECT to_regclass('iai_kind_read')").fetchone()[0] is None:
         return {"runs": runs, "by_state": {}, "by_kind": {}, "same_as_code": None,
-                "answered": 0, "would_hide": None, "spend": None,
+                "answered": 0, "would_hide": None, "kept_answered": None, "spend": None,
                 "reason": "The table for its answers is not set up here yet "
                           "(migration 20261209T1300_iai_kind_read.sql)."}
     by_state = dict(conn.execute(
@@ -542,11 +542,25 @@ def kind_read_runs(conn) -> dict[str, Any]:
     answered = sum(by_kind.values())
     from judge.industry_ai import kind_read
 
-    hide_sql, hide_params = kind_read.would_hide_sql(kind_read.load(), "iai_item.id")
-    (would_hide,) = conn.execute(
-        f"SELECT count(*) FROM iai_item WHERE verdict = 'kept' AND {WATCH_ARM} AND {hide_sql}",
-        hide_params
-    ).fetchone()
+    # A BAD `kind_read` BLOCK breaks only this log's hide count, never the page (#747
+    # review, point 5): its reason is said instead.
+    try:
+        block = kind_read.load()
+    except kind_read.KindReadConfigError as e:
+        block, block_error = None, str(e)
+    else:
+        block_error = None
+    would_hide = kept_answered = None
+    if block is not None:
+        hide_sql, hide_params = kind_read.would_hide_sql(block, "iai_item.id")
+        # THE DENOMINATOR BESIDE IT (#747 review, point 7, rule 7): the kept AI Watch
+        # posts that have an answer - `answered` also counts posts no longer kept.
+        would_hide, kept_answered = conn.execute(
+            f"SELECT count(*) FILTER (WHERE {hide_sql}), count(*) FROM iai_item "
+            f"WHERE verdict = 'kept' AND {WATCH_ARM} AND EXISTS (SELECT 1 FROM "
+            "iai_kind_read a WHERE a.item_id = iai_item.id AND a.state = 'answered')",
+            hide_params
+        ).fetchone()
     calls, usd, tokens, unpriced = conn.execute(
         "SELECT count(*), coalesce(sum(usd), 0), sum(input_tokens), "
         "count(*) FILTER (WHERE unpriced) FROM spend_ledger WHERE stage = 'iai_kind'"
@@ -559,14 +573,17 @@ def kind_read_runs(conn) -> dict[str, Any]:
         # Of the answered posts, how many got the kind code's own type names - the
         # same denominator as `answered` (rule 7). None when nothing is answered.
         "same_as_code": same if answered else None,
-        # Kept posts the hide rule names (`kind_read.hide`), out of `answered`: what it
-        # WOULD hide if it were in force. It hides nothing today.
-        "would_hide": int(would_hide),
+        # Kept posts the hide rule names (`kind_read.hide`), out of `kept_answered`
+        # (kept AI Watch posts with an answer): what it WOULD hide if it were in force.
+        # It hides nothing today.
+        "would_hide": None if would_hide is None else int(would_hide),
+        "kept_answered": None if kept_answered is None else int(kept_answered),
         # Every recorded call, from every machine (spend_ledger), not only the runs
         # listed: the pool cross-check and test calls are in it too.
         "spend": {"calls": calls, "usd": float(usd), "input_tokens": tokens,
                   "unpriced_calls": unpriced},
-        "reason": None if runs or by_state else "No run has asked yet.",
+        "reason": (f"The contract's kind_read block could not be read: {block_error}"
+                   if block_error else None if runs or by_state else "No run has asked yet."),
     }
 
 
@@ -1551,7 +1568,12 @@ def ai_watch_posts(
             return []
         from judge.industry_ai import kind_read
 
-        block = kind_read.load()
+        # A bad `kind_read` block leaves the facet out; the post list still loads (#747
+        # review, point 5).
+        try:
+            block = kind_read.load()
+        except kind_read.KindReadConfigError:
+            return []
         rows = [{"value": k, "items": int(c)} for k, c in conn.execute(
             "SELECT k.kind, count(*) FROM iai_item JOIN iai_kind_read k "
             f"ON k.item_id = iai_item.id WHERE {w} AND k.state = 'answered' "

@@ -423,15 +423,19 @@ def evaluate(
     # News page's community posts (`exclude_flags`) hide `heavy_poster`, and a prolific
     # subreddit regular is not yet shown to be a promoter (rule 8). A page may add the
     # new name once a hand check of its hits says so.
+    # THE TWO ARE COUNTED APART (#747 review, point 2): an account's posts from watched
+    # communities must not push its keyword-found posts over the floor, since the News
+    # page hides `heavy_poster` (10 accounts, 25 posts on the shared database,
+    # 2026-12-14). Each name counts only its own posts.
     floor = int(cfg.run["heavy_poster_min_posts"])
     by_account: dict[tuple, list[Item]] = {}
     for it in passed:
         if results[it.id].verdict == "kept" and it.author_id and not is_watched_account(it):
-            by_account.setdefault((it.platform, it.author_id), []).append(it)
-    for members in by_account.values():
+            name = "heavy_poster_community" if is_watched(it) else "heavy_poster"
+            by_account.setdefault((name, it.platform, it.author_id), []).append(it)
+    for (name, _, _), members in by_account.items():
         if len(members) >= floor:
             for m in members:
-                name = "heavy_poster_community" if is_watched(m) else "heavy_poster"
                 results[m.id].flags = sorted(set(results[m.id].flags) | {name})
 
     # A WATCHED ACCOUNT'S BUSY DAY (iai-17, `run.busy_account_day_max`): the chosen

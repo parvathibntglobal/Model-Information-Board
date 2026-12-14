@@ -55,6 +55,10 @@ class Item:
     #: A REDDIT POST'S FLAIR as its subreddit set it (`link_flair_text`, iai-17). None
     #: = no flair, or not recorded (stored before iai-17, or not Reddit).
     flair: str | None = None
+    #: WHAT REDDIT SAID ABOUT A REMOVED POST (`removed_by_category`, 20261214T1000):
+    #: "moderator", "deleted", "reddit"... None = Reddit said nothing, or not Reddit.
+    #: The post's text is kept; `filter_reason` drops on this.
+    removed_by: str | None = None
     discovery_ref: str | None = None
     domain_hints: set[str] = field(default_factory=set)
     query_keys: set[str] = field(default_factory=set)
@@ -961,13 +965,15 @@ def filter_reason(
     bare = strip_links(text).strip()
     min_chars = int(cfg.run["min_text_chars"])
 
-    # REMOVED OR DELETED ON REDDIT (iai-17, Parvathi 2026-12-09): the body is Reddit's
-    # own marker (harvest._reddit_item writes it when `removed_by_category` is set).
+    # REMOVED OR DELETED ON REDDIT (iai-17, Parvathi 2026-12-09): Reddit's own
+    # `removed_by_category` (stored as `removed_by` since 20261214T1000, refreshed each
+    # time the post is seen again), or its "[removed]"/"[deleted]" marker as the body.
     # A DROP, not a flag: it is the community's moderators' or the author's verdict,
-    # not a check of ours, and the title alone - often long enough to pass
-    # `min_text_chars` - is all that is left. Rare in what is read (2 of 2,104 stored
-    # Reddit posts on 2026-12-09), since a newest page is read before moderators act.
-    if item.platform == "reddit" and item.body.strip() in REDDIT_GONE:
+    # not a check of ours. The post's TEXT IS KEPT (#747 review), so a post Reddit
+    # restores is kept again on the next relabel. Rare in what is read (2 of 2,104
+    # stored Reddit posts on 2026-12-09), since a newest page is read before moderators
+    # act; a post removed later is caught the next time a watch list returns it.
+    if item.platform == "reddit" and (item.removed_by or item.body.strip() in REDDIT_GONE):
         return "removed_or_deleted", flags
 
     if len(bare) < min_chars:

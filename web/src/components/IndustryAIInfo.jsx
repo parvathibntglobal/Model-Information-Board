@@ -264,8 +264,9 @@ function KindRead({ k, isWatch }) {
       <p className="iai-def">
         The last step. Each post the code keeps{isWatch ? '' : ' on AI Watch (the observer agent’s posts only)'} is
         sent to <span className="mono">{k.model}</span> with one question: what kind of post is it? It picks one answer
-        from a fixed list and writes no text. <b>Nothing depends on the answer yet:</b> no label, flag or page reads
-        it. It is stored and measured against hand labels first.
+        from a fixed list and writes no text. <b>Nothing depends on the answer yet:</b> no label, flag or list leaves a
+        post out on it; AI Watch&apos;s &quot;Jev says&quot; filter only lists by it. It is stored and measured
+        against hand labels first.
       </p>
 
       <h3 className="iai-sub">Jev&apos;s prompt</h3>
@@ -362,7 +363,8 @@ function KindRead({ k, isWatch }) {
               <>. Jev chose the same kind as the code&apos;s own type on <b className="tnum">{d.same_as_code}</b> of{' '}
                 <span className="tnum">{d.answered}</span>.</>)}
             {d.would_hide != null && (
-              <> The hide rule would hide <b className="tnum">{d.would_hide}</b> of the kept posts answered.</>)}
+              <> The hide rule would hide <b className="tnum">{d.would_hide}</b> of the{' '}
+                <span className="tnum">{d.kept_answered}</span> kept AI Watch posts answered.</>)}
           </p>
           <ul className="iai-chips">
             {Object.entries(d.by_kind).map(([kk, n]) => (

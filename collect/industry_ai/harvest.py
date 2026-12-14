@@ -27,7 +27,7 @@ from typing import Any
 
 from collect.industry_ai import media
 from collect.industry_ai.config import PLATFORMS, WATCH_PLATFORMS, Config
-from collect.industry_ai.rules import REDDIT_GONE, Item, first_link
+from collect.industry_ai.rules import Item, first_link
 
 _TAG = re.compile(r"<[^>]+>")
 BODY_MAX = 8000
@@ -168,17 +168,14 @@ def _with_media_text(found: tuple[str | None, list[str]]) -> dict:
     return {"media_text": plain(text) if text else None, "media_text_from": tuple(kinds)}
 
 
-#: What Reddit puts in place of a post's text once it is gone (iai-17).
-
-
 def _reddit_item(post) -> Item:
     raw = post.raw or {}
     body = plain(post.selftext)
-    # REMOVED BY ITS MODERATORS OR REDDIT (iai-17): `removed_by_category` says so even
-    # where the text still came back. Stored as Reddit's own marker, so the filter
-    # drops it on this run and on every relabel (rules.filter_reason).
-    if raw.get("removed_by_category") and body not in REDDIT_GONE:
-        body = "[removed]"
+    # REMOVED BY ITS MODERATORS, ITS AUTHOR OR REDDIT (iai-17): `removed_by_category`
+    # says so even where the text still came back. Recorded as `removed_by`, never
+    # written over the text (#747 review): the filter drops on it (rules.filter_reason),
+    # and a post Reddit restores is kept again.
+    removed_by = str(raw.get("removed_by_category") or "").strip() or None
     flair = (raw.get("link_flair_text") or "").strip() or None
     permalink = raw.get("permalink")
     url = f"https://www.reddit.com{permalink}" if permalink else post.url
@@ -193,6 +190,7 @@ def _reddit_item(post) -> Item:
         created_at=post.created_at,
         author_id=post.author_fullname,
         flair=flair,
+        removed_by=removed_by,
         engagement=post.engagement,
         link=dest,
         media_kind=media.reddit(raw),

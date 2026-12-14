@@ -43,6 +43,8 @@ _COLUMNS = (
     "reply_to",
     # A Reddit post's flair (iai-17, same migration).
     "flair",
+    # What Reddit said about a removed post (20261214T1000_iai_item_removed_by.sql).
+    "removed_by",
 )
 #: Written by the picture-text reader, never by the upsert (#679 step 3): a re-found
 #: post must not bring a cleared picture text back. Checked by `missing_columns`.
@@ -144,6 +146,10 @@ _UPSERT = (
     "  reply_to = coalesce(iai_item.reply_to, EXCLUDED.reply_to), "
     # A subreddit can re-flair a post: the newest flair wins, an absent one changes nothing.
     "  flair = coalesce(EXCLUDED.flair, iai_item.flair), "
+    # REMOVED IS REDDIT'S CURRENT ANSWER (#747 review): set when a later read says a
+    # post was removed, cleared when Reddit restored it. Only a Reddit read answers it.
+    "  removed_by = CASE WHEN EXCLUDED.platform = 'reddit' THEN EXCLUDED.removed_by "
+    "ELSE iai_item.removed_by END, "
     "  domain_hints = ARRAY(SELECT DISTINCT unnest(iai_item.domain_hints || "
     "EXCLUDED.domain_hints) ORDER BY 1), "
     "  query_keys = ARRAY(SELECT DISTINCT unnest(iai_item.query_keys || "
@@ -203,6 +209,7 @@ def upsert_items(conn, items: list[Item], *, run_id: str) -> int:
             "media_text_from": sorted(it.media_text_from) if it.media_text else None,
             "reply_to": it.reply_to,
             "flair": it.flair,
+            "removed_by": it.removed_by,
         })
     if not rows:
         return 0
@@ -228,8 +235,8 @@ def load_items(conn) -> list[Item]:
     for r in conn.execute(
         "SELECT id, platform, external_id, url, title, body, created_at, author_id, lang, "
         "engagement, link, discovery_ref, domain_hints, query_keys, first_seen_at, media_kind, "
-        "media_text, media_text_from, ocr_text, ocr_confidence, ocr_status, reply_to, flair "
-        "FROM iai_item WHERE text_cleared_at IS NULL"
+        "media_text, media_text_from, ocr_text, ocr_confidence, ocr_status, reply_to, flair, "
+        "removed_by FROM iai_item WHERE text_cleared_at IS NULL"
     ).fetchall():
         out.append(
             Item(
@@ -262,6 +269,8 @@ def load_items(conn) -> list[Item]:
                 # ...and flags a reply whose parent is not stored (iai-17).
                 reply_to=r[21],
                 flair=r[22],
+                # ...and drops a post Reddit removed (20261214T1000).
+                removed_by=r[23],
             )
         )
     return out
@@ -420,7 +429,8 @@ def write_labels(conn, results: dict[str, Result], *, pipeline_version: str) -> 
 
     ONLY A ROW WHOSE LABELS CHANGED IS WRITTEN (2026-12-13): the UPDATE compares the new
     labels with the stored ones and skips an identical row, so a run that changes a few
-    hundred labels no longer rewrites ~134,000 rows. `labelled_at` therefore moves only
+    hundred labels no longer rewrites every stored row (134,540 rows with text on the
+    shared database's AI Watch run of 2026-12-13). `labelled_at` therefore moves only
     when a label did (no reader relies on it moving every run)."""
     now = datetime.now(UTC)
     params = [

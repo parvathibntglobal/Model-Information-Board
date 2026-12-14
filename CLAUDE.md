@@ -341,17 +341,21 @@ These are the rules a helpful refactor will otherwise quietly violate.
    OpenRouter's decisions endpoint) one frozen question about each kept AI Watch
    post a run harvested: what kind of post it is (`contract/industry_ai.yaml`
    `kind_read.kinds`), with a confidence. **It is SHADOW, and decides nothing:** the
-   answer is stored apart in `iai_kind_read` and sets no label, filter or page;
-   `kind_read.affects_labels: true` is refused by the contract check, and the hide
-   rule (selling at 0.9 or more) only LISTS posts under a "Jev says" filter for a
-   hand check. Code checks every answer - one of the listed kinds, from the model
+   answer is stored apart in `iai_kind_read`; no label, flag or list leaves a post
+   out on it, and AI Watch's "Jev says" filter only lists by it (the hide rule,
+   selling at 0.9 or more, lists posts there for a hand check).
+   `kind_read.affects_labels: true` is refused by the contract check. Code checks every answer - one of the listed kinds, from the model
    asked for - and stores a failing one as `invalid`, never corrected; a failed call
    is `failed`, never read as an answer (rule 6). What it is shown is the post's own
    words and the text that came with its media, never picture text. Every call is a
    `spend_ledger` row, stage `iai_kind`, at OpenRouter's reported cost, outside the
    daily cap, under `kind_read.daily_budget_usd` read from every machine's rows; no
    call is made once a call that day went unpriced or the shared table cannot be
-   read. **Measured 2026-12-09** on 195 hand-labelled posts drawn from staging
+   read. **The calls made before migration 20261211T1300 adds the stage** (the
+   2026-12-09 pool's 200 and the local runs') are rows in each machine's ledger
+   file only, since the shared table refused the stage; they are sent there with
+   `scripts/backfill_telemetry.py --apply` once the migration has run.
+   **Measured 2026-12-09** on 195 hand-labelled posts drawn from staging
    (`docs/measurements/iai-kind-read-2026-12-09.md`): its kind matched the hand
    label on 134, and at 0.9 confidence or more on 68 of 78. **Condition before its
    answers order, filter or hide anything:** that it ships as a weight first (rule

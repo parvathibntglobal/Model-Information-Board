@@ -127,6 +127,23 @@ def test_a_busy_community_regular_is_flagged_apart_from_a_heavy_poster(cfg):
     assert all("heavy_poster" not in fl[p.id] for p in community)
 
 
+def test_community_and_keyword_posts_are_counted_apart(cfg):
+    # #747 review, point 1: one author's community posts do not lift their keyword
+    # posts over the floor. Half the floor each side: neither group is flagged.
+    floor = int(cfg.run["heavy_poster_min_posts"])
+    half = floor // 2 + 1
+    community = [item(f"reddit:m{i}", text=distinct(i), platform="reddit",
+                      key="watch:reddit:r/ChatGPT", author="both") for i in range(half)]
+    # A keyword post is kept only when filed under an industry, so it names one.
+    keyword = [item(f"reddit:k{i}", text=distinct(i + half) + " Our hospital uses it for "
+                    "patient intake and radiology reports.", platform="reddit",
+                    key="reddit:kw", author="both") for i in range(half)]
+    assert len(community) + len(keyword) >= floor > half
+    fl = flags_of(cfg, community + keyword)
+    assert not any({"heavy_poster", "heavy_poster_community"} & set(fl[p.id])
+                   for p in community + keyword)
+
+
 def test_a_chosen_account_is_never_a_heavy_poster(cfg):
     floor = int(cfg.run["heavy_poster_min_posts"])
     chosen = [item(f"x:h{i}", text=distinct(i),
@@ -160,3 +177,33 @@ def test_one_author_linking_one_repository_is_a_cluster_with_a_lead(cfg):
     assert "cluster_lead" in fl[posts[0].id]                       # the earliest
     for p in posts[1:]:
         assert f"{CLUSTER_OF_PREFIX}{posts[0].id}" in fl[p.id]
+
+
+# ── a removed Reddit post (#747 review, point 3) ────────────────────────────
+
+
+def _evaluate_one(cfg, it):
+    results, _ = evaluate([it], cfg, since=SINCE, now=NOW)
+    return results[it.id]
+
+
+def test_a_reddit_post_its_moderators_removed_is_dropped_with_its_text_kept(cfg):
+    it = item("reddit:rm1", text=distinct(1), platform="reddit",
+              key="watch:reddit:r/ChatGPT")
+    it.removed_by = "moderator"
+    r = _evaluate_one(cfg, it)
+    assert r.verdict == "dropped" and r.reason == "removed_or_deleted"
+    assert it.body == distinct(1)          # the text is not overwritten
+
+
+def test_a_restored_reddit_post_is_kept_again(cfg):
+    it = item("reddit:rm2", text=distinct(2), platform="reddit",
+              key="watch:reddit:r/ChatGPT")
+    it.removed_by = None
+    assert _evaluate_one(cfg, it).verdict == "kept"
+
+
+def test_removed_by_is_read_only_on_reddit(cfg):
+    it = item("x:rm3", text=distinct(3))
+    it.removed_by = "moderator"
+    assert _evaluate_one(cfg, it).verdict == "kept"
