@@ -78,9 +78,8 @@
 /* Inside Admin the side column sits under the essay's own sticky top. */
 .ytr-essay .es-side{top:1rem}
 
-/* 3. Blogs -> Videos, local only (ytlane/VideosHub.jsx): the team's Feeds
+/* 3. Blogs -> Videos (ytlane/VideosHub.jsx), public: the team's Feeds
    screen and article page, in the essay's look. One column, as theirs is. */
-.ytv-lane-link{padding-top:var(--s3);font-size:var(--fs-sm)}
 .ytv-page .es-wrap{max-width:980px}
 .ytv-band{margin-top:2.2rem}
 .ytv-h{font:600 .74rem var(--es-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--es-muted);margin:0 0 .8rem;

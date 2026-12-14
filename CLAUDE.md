@@ -472,11 +472,28 @@ These are the rules a helpful refactor will otherwise quietly violate.
      serve it (`va.status = 'completed'`, pinned by
      `tests/unit/test_user_articles_serving.py`).
    - **Where articles are shown, and where not.** Approved articles show in
-     Admin -> YouTube lane -> Reader, and on Blogs -> Videos only where
-     `YT_LANE_URL` is set, which is the dev server only. No public page shows
-     one.
+     Admin -> YouTube lane -> Reader, which reads the lane and so exists only
+     where `YT_LANE_URL` is set (the dev server).
+     **PROPOSED 2026-12-14 (anooj; for Parvathi's review with the
+     feat/yt-video-articles-public PR, not in force until it merges): approved
+     CAPTION articles are also public, on Blogs -> Videos.** A person runs
+     `scripts/sync_yt_video_articles.py` on the lane's machine, and it copies
+     each article the lane approves into the board's own table
+     `yt_video_article` (`judge/video_articles.py`). The page and its routes
+     (`/video-articles`) read that table only, never the lane, so the
+     sentence below about `YT_LANE_URL` still holds. Code refuses a row with
+     no title or body, a malformed video id, or markup, and stores it nowhere.
+     An article the lane stops approving is withdrawn on the next sync, and
+     its address then says so. An article the lane DELETED (its 60-day
+     retention) stays public and the sync counts it (`gone_kept`), because a
+     storage rule should not unpublish a page; whether that is right is a
+     question for this review. Feed topic articles (`topic_articles`) are not
+     copied: they come from browser-feed posts, which stay on one machine.
+     Each page says the article was written by a language model from the
+     captions, its quotes checked by code, and approved by a person.
    - **Where the data lives.** The lane's database is its own
-     (`yt_lane_dev` on the local Postgres), not the board's.
+     (`yt_lane_dev` on the local Postgres), not the board's. The published
+     copies live in the board's database (`yt_video_article`).
 
    **This goes past the fifth exception's condition 6, and that has to be
    agreed, not assumed.** Condition 6 says nothing a browser feed reads

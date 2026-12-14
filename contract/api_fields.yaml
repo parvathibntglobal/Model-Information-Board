@@ -52,6 +52,13 @@ fields:
     routes:
     - /assistants
     state: consumed
+  # Blogs -> Videos' list (judge/video_articles.py published); read by
+  # web/src/ytlane/VideosHub.jsx VideoFeed. Feat/yt-video-articles-public.
+  articles:
+    reviewed: true
+    routes:
+    - /video-articles
+    state: consumed
   assistant:
     reviewed: false
     routes:

@@ -1,31 +1,31 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
-import { getArticle, laneConfigured, listArticles, listTopics, relatedArticles } from './api'
+import { Link } from 'react-router-dom'
+import { videoArticle, videoArticles } from '../api'
 import { ArticleBody } from './markdown'
 import '../styles/yt-reader.css'
 
 /**
- * BLOGS -> VIDEOS, LOCAL ONLY (2026-12-14, local branch feat/youtube-lane-build).
+ * BLOGS -> VIDEOS (PROPOSED 2026-12-14, anooj, feat/yt-video-articles-public).
  *
- * The team's reader app, as their wireframes lay it out (team
- * docs/frontend/user-app-desktop-wireframes.html, screen "Feeds", and
- * article-detail-wireframe.png): categories, speakers and trending topics over
- * a list of videos, each line with its topics, source, length and date; a
- * video's page puts the player first, then tags, title, summary, key
- * takeaways, the article, its speakers and where it came from.
+ * The YouTube lane's caption articles that a person approved in the lane, as
+ * scripts/sync_yt_video_articles.py copied them into the board's own table
+ * (judge/video_articles.py, /video-articles). This page reads the board only,
+ * never the lane, so it is the same on the deployed site and on a dev server.
  *
- * Drawn in the Blogs pages' own look (board.css `.essay`, `es-*`), because it
- * sits under /blogs. anooj, 2026-12-14: "plan it inside blogs session for now".
+ * Laid out like the team's reader app (their wireframes, screen "Feeds", and the
+ * article-detail wireframe): categories and topics over a list of videos; a
+ * video's page puts the player first, then tags, title, summary, key takeaways,
+ * the article and where it came from. Drawn in the Blogs pages' own look
+ * (board.css `.essay`, `es-*`), because it sits under /blogs.
  *
- * IT EXISTS ONLY WHERE THE DEV SERVER POINTS AT THE LANE (YT_LANE_URL ->
- * VITE_YT_LANE_PROXY). The deployed site has no lane, so there the address
- * goes back to /blogs and no link to it is drawn. Articles are approved in the
- * lane but not published anywhere; the page says so.
+ * No speakers section: who speaks comes from the lane's audio step, which is not
+ * built, and the captions carry no names.
  */
 
 const thumb = (a) => a.thumbnail_url || `https://i.ytimg.com/vi/${encodeURIComponent(a.yt_video_id)}/hqdefault.jpg`
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null)
-const views = (n) => (n == null ? null : `${Number(n).toLocaleString('en-GB')} views`)
+// Words counted in the body, at 230 a minute: the blog posts' own rate (board/views.js).
+const readMinutes = (body) => Math.max(1, Math.round((body || '').split(/\s+/).filter(Boolean).length / 230))
 
 function useLoad(fn, deps) {
   const [st, setSt] = useState({ data: null, err: null, loading: true })
@@ -39,17 +39,10 @@ function useLoad(fn, deps) {
   return st
 }
 
-function Problem({ err }) {
-  return (
-    <div className="es-draft" role="alert">
-      <b>Could not read the YouTube lane.</b> {err.message}
-      {err.unreachable && <> Start it with <code>youtube_lane/port/serve_read_only.py 8010</code>.</>}
-    </div>
-  )
-}
+const HOW_MADE = 'Each article was written by a language model from the video’s captions. Code checked that every '
+  + 'quoted passage appears word for word in those captions, and a person approved the article before it was published here.'
 
 export default function VideosHub({ rest }) {
-  if (!laneConfigured) return <Navigate to="/blogs" replace />
   const id = rest.startsWith('videos/') ? decodeURIComponent(rest.slice('videos/'.length)) : null
   return (
     <div className="essay ytv-page">
@@ -62,19 +55,36 @@ export default function VideosHub({ rest }) {
 
 /* ------------------------------------------------------------------ feed */
 
+function counted(all, key) {
+  const m = new Map()
+  for (const a of all) for (const c of a[key] || []) m.set(c, (m.get(c) || 0) + 1)
+  return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+}
+
+function Pills({ label, items, value, onChange, total }) {
+  return (
+    <div className="es-tags ytr-pills" role="group" aria-label={label}>
+      <button type="button" className="es-tag" aria-pressed={!value} onClick={() => onChange('')}>
+        All <span className="n">{total}</span>
+      </button>
+      {items.map(([c, k]) => (
+        <button key={c} type="button" className="es-tag" aria-pressed={value === c} onClick={() => onChange(value === c ? '' : c)}>
+          {c} <span className="n">{k}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function VideoFeed() {
-  const list = useLoad(() => listArticles({ limit: 100, sort_by: 'date' }), [])
-  const topics = useLoad(() => listTopics(), [])
+  const list = useLoad(() => videoArticles(), [])
   const [cat, setCat] = useState('')
-  const all = useMemo(() => list.data?.items || [], [list.data])
-  const cats = useMemo(() => {
-    const m = new Map()
-    for (const a of all) for (const c of a.categories || []) m.set(c, (m.get(c) || 0) + 1)
-    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  }, [all])
-  const shown = cat ? all.filter((a) => (a.categories || []).includes(cat)) : all
-  const speakers = [...new Set(all.flatMap((a) => a.speaker_names || []))]
-  const topicNames = (topics.data?.items || []).filter((t) => t.active !== false).map((t) => t.name)
+  const [topic, setTopic] = useState('')
+  const all = useMemo(() => list.data?.articles || [], [list.data])
+  const cats = useMemo(() => counted(all, 'categories'), [all])
+  const topics = useMemo(() => counted(all, 'topics'), [all])
+  const shown = all.filter((a) => (!cat || (a.categories || []).includes(cat)) && (!topic || (a.topics || []).includes(topic)))
+  const reason = list.data?.reason
 
   return (
     <>
@@ -83,96 +93,75 @@ function VideoFeed() {
         <h1>Videos</h1>
         <p className="es-dek">Long-form talks from YouTube, each written up as an article you can read in a few minutes.</p>
       </header>
-      <div className="es-draft">
-        <b>Local preview.</b> Read from the YouTube lane on this machine; the deployed site does not have this page.
-        {' '}Each article was written by a language model from the video’s captions and approved by a person in the lane.
-      </div>
+      <p className="ytv-note">{HOW_MADE}</p>
 
-      {list.err && <Problem err={list.err} />}
+      {list.err && <div className="es-draft" role="alert"><b>The videos could not be read.</b> {list.err.message}</div>}
+      {reason && <div className="es-draft" role="alert"><b>No videos are shown.</b> {reason}</div>}
 
-      <section className="ytv-band" aria-label="Categories">
-        <h2 className="ytv-h">Categories</h2>
-        <div className="es-tags ytr-pills" role="group" aria-label="Filter by category">
-          <button type="button" className="es-tag" aria-pressed={!cat} onClick={() => setCat('')}>
-            All <span className="n">{all.length}</span>
-          </button>
-          {cats.map(([c, k]) => (
-            <button key={c} type="button" className="es-tag" aria-pressed={cat === c} onClick={() => setCat(cat === c ? '' : c)}>
-              {c} <span className="n">{k}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="ytv-band" aria-label="Speakers">
-        <h2 className="ytv-h">Speakers</h2>
-        {speakers.length ? (
-          <div className="es-tags">{speakers.map((s) => <span key={s} className="es-tag">{s}</span>)}</div>
-        ) : (
-          <p className="ytv-note">No speakers yet. Who speaks in a video comes from the audio step (transcription and speaker
-            {' '}separation), which is not built: articles are written from captions, which carry no names.</p>
-        )}
-      </section>
-
-      <section className="ytv-band" aria-label="Trending topics">
-        <h2 className="ytv-h">Trending topics</h2>
-        {topics.err ? <p className="ytv-note">The topic list could not be read: {topics.err.message}</p> : (
-          <>
-            <div className="es-tags ytv-topics">{topicNames.map((t) => <span key={t} className="es-tag">{t}</span>)}</div>
-            <p className="ytv-note">These are the lane’s {topicNames.length || ''} topics. No video is filed under one yet, so
-              {' '}they do not filter: the topic step reads a video’s transcript.</p>
-          </>
-        )}
-      </section>
+      {cats.length > 0 && (
+        <section className="ytv-band" aria-label="Categories">
+          <h2 className="ytv-h">Categories</h2>
+          <Pills label="Filter by category" items={cats} value={cat} onChange={setCat} total={all.length} />
+        </section>
+      )}
+      {topics.length > 0 && (
+        <section className="ytv-band" aria-label="Topics">
+          <h2 className="ytv-h">Topics</h2>
+          <Pills label="Filter by topic" items={topics} value={topic} onChange={setTopic} total={all.length} />
+        </section>
+      )}
 
       <section className="ytv-band" aria-label="Videos">
-        <h2 className="ytv-h">Videos <span className="ytv-count">{shown.length}{cat ? ` in ${cat}` : ''}</span></h2>
+        <h2 className="ytv-h">
+          Videos <span className="ytv-count">{shown.length}{cat ? ` in ${cat}` : ''}{topic ? ` on ${topic}` : ''}</span>
+        </h2>
         {list.loading && <span className="skel" style={{ height: 320, display: 'block' }} />}
+        {!list.loading && !list.err && !reason && all.length === 0 && (
+          <p className="ytv-note">No video article has been approved and published yet.</p>
+        )}
         <ol className="ytv-list">
-          {shown.map((a) => (
-            <li key={a.article_id}>
-              <Link className="ytv-card" to={`/blogs/videos/${encodeURIComponent(a.article_id)}`}>
-                <img className="ytv-thumb" src={thumb(a)} alt="" loading="lazy" decoding="async" />
-                <span className="ytv-body">
-                  <span className="ytv-title">{a.title}</span>
-                  {(a.tags || []).length > 0 && <span className="ytv-tagline">{a.tags.slice(0, 4).join(' | ')}</span>}
-                  <span className="ytv-meta">
-                    <span>YouTube</span>
-                    {a.channel_name && <span>{a.channel_name}</span>}
-                    {a.published_at && <span>{day(a.published_at)}</span>}
-                    {views(a.view_count) && <span>{views(a.view_count)}</span>}
-                  </span>
-                </span>
-              </Link>
-            </li>
-          ))}
+          {shown.map((a) => <VideoCard key={a.article_id} a={a} />)}
         </ol>
       </section>
     </>
   )
 }
 
+function VideoCard({ a }) {
+  return (
+    <li>
+      <Link className="ytv-card" to={`/blogs/videos/${encodeURIComponent(a.article_id)}`}>
+        <img className="ytv-thumb" src={thumb(a)} alt="" loading="lazy" decoding="async" />
+        <span className="ytv-body">
+          <span className="ytv-title">{a.title}</span>
+          {(a.tags || []).length > 0 && <span className="ytv-tagline">{a.tags.slice(0, 4).join(' | ')}</span>}
+          <span className="ytv-meta">
+            <span>YouTube</span>
+            {a.channel_name && <span>{a.channel_name}</span>}
+            {a.video_published_at && <span>{day(a.video_published_at)}</span>}
+          </span>
+        </span>
+      </Link>
+    </li>
+  )
+}
+
 /* --------------------------------------------------------------- article */
 
 function VideoArticle({ id }) {
-  const art = useLoad(() => getArticle(id), [id])
-  const rel = useLoad(() => relatedArticles(id), [id])
+  const art = useLoad(() => videoArticle(id), [id])
   const [playing, setPlaying] = useState(false)
   useEffect(() => { setPlaying(false); window.scrollTo(0, 0) }, [id])
-  const a = art.data
-  const related = useMemo(() => {
-    const d = rel.data || {}
-    const seen = new Set()
-    return [...(d.more_from_channel || []), ...(d.from_same_speakers || []), ...(d.similar_topics || [])]
-      .filter((r) => !seen.has(r.article_id) && seen.add(r.article_id))
-  }, [rel.data])
+  const a = art.data && !art.data.withdrawn ? art.data : null
+  const rel = a?.related
 
   return (
     <div className="ytv-article">
       <div className="es-crumb"><Link to="/blogs/videos">All videos</Link></div>
-      {art.err && (art.err.status === 404
-        ? <div className="es-draft"><b>No approved article has id {id}.</b></div>
-        : <Problem err={art.err} />)}
+      {art.err && (art.err.status === 404 || art.err.status === 422
+        ? <div className="es-draft"><b>There is no video article at this address.</b></div>
+        : <div className="es-draft" role="alert"><b>This article could not be read.</b> {art.err.message}</div>)}
+      {art.data?.withdrawn && <div className="es-draft"><b>This article has been withdrawn.</b></div>}
       {art.loading && <span className="skel" style={{ height: 360, display: 'block' }} />}
       {a && (
         <>
@@ -197,8 +186,8 @@ function VideoArticle({ id }) {
           {a.summary && <p className="es-dek">{a.summary}</p>}
           <div className="es-byline">
             {a.channel_name && <span>{a.channel_name}</span>}
-            {a.published_at && <span>{day(a.published_at)}</span>}
-            {a.estimated_read_time_minutes > 0 && <span>{a.estimated_read_time_minutes} min read</span>}
+            {a.video_published_at && <span>Video from {day(a.video_published_at)}</span>}
+            <span>{readMinutes(a.body)} min read</span>
           </div>
 
           {(a.key_takeaways || []).length > 0 && (
@@ -210,28 +199,22 @@ function VideoArticle({ id }) {
 
           <ArticleBody text={a.body} />
 
-          <section className="ytv-band" aria-label="Speakers">
-            <h2 className="ytv-h">Speakers</h2>
-            {(a.speakers || []).length ? (
-              <div className="es-tags">{a.speakers.map((s, i) => <span key={i} className="es-tag">{s.name || String(s)}</span>)}</div>
-            ) : <p className="ytv-note">Not named yet: speakers come from the audio step, which is not built.</p>}
-          </section>
-
           <p className="ytv-source">
-            Source: {a.channel_hint || (a.channel_name ? `Shared on ${a.channel_name}` : 'YouTube')} ·{' '}
+            Source: {a.channel_name ? `${a.channel_name} on YouTube` : 'YouTube'} ·{' '}
             <a href={`https://www.youtube.com/watch?v=${encodeURIComponent(a.yt_video_id)}`} target="_blank" rel="noopener noreferrer">Watch on YouTube</a>
-            {' '}· Thumbnail from YouTube. Written by a language model from the video’s captions and approved by a person;
-            {' '}not published anywhere.
+            {' '}· Thumbnail from YouTube. {HOW_MADE}
           </p>
 
-          {related.length > 0 && (
-            <section className="ytv-band" aria-label="More videos">
-              <h2 className="ytv-h">More videos</h2>
-              <ul className="ytv-more">
-                {related.slice(0, 6).map((r) => (
-                  <li key={r.article_id}><Link to={`/blogs/videos/${encodeURIComponent(r.article_id)}`}>{r.title}</Link></li>
-                ))}
-              </ul>
+          {rel?.from_channel?.length > 0 && (
+            <section className="ytv-band" aria-label="More from this channel">
+              <h2 className="ytv-h">More from {rel.channel}</h2>
+              <ol className="ytv-list">{rel.from_channel.map((r) => <VideoCard key={r.article_id} a={r} />)}</ol>
+            </section>
+          )}
+          {rel?.in_category?.length > 0 && (
+            <section className="ytv-band" aria-label="More in this category">
+              <h2 className="ytv-h">More in {rel.category}</h2>
+              <ol className="ytv-list">{rel.in_category.map((r) => <VideoCard key={r.article_id} a={r} />)}</ol>
             </section>
           )}
         </>

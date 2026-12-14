@@ -31,6 +31,7 @@ import OutreachPanel from '../kitepulse/admin/OutreachPanel'
 import ThreadRadarPanel from '../kitepulse/admin/ThreadRadarPanel'
 import { KITE_PULSE_OPEN } from '../kitepulse/shared/status'
 import ReaderPanel from '../ytlane/ReaderPanel'
+import { laneConfigured } from '../ytlane/api'
 import { FEED_TABS, LaneArticles, LaneBrowser, LaneChannels, LaneDashboard, LaneFeed, LaneVideos } from '../ytlane/LaneAdmin'
 import { IconAlert, IconArrow, IconClock, IconFilter, IconGauge, IconGrid, IconHeart, IconLayers, IconSearch } from '../components/Icons'
 import { useHead } from '../seo/head'
@@ -557,12 +558,16 @@ const PROJECTS = [
     // shows and cannot be opened, and no URL reaches its sections.
     locked: !KITE_PULSE_OPEN,
   },
-  {
+  // ONLY WHERE THE LANE CAN BE READ (2026-12-14): its sections read the lane's own
+  // API through the dev server's proxy, which the deployed board never has
+  // (CLAUDE.md, sixth exception), so there every one of them could only say "no
+  // address". Approved articles reach the deployed site through Blogs -> Videos.
+  ...(laneConfigured ? [{
     id: 'youtube-lane',
     name: 'YouTube lane',
     blurb: 'Articles written from long-form YouTube videos, as readers see them',
     sections: YT_SECTIONS,
-  },
+  }] : []),
 ]
 
 const OPENABLE = PROJECTS.filter((pr) => !pr.locked)

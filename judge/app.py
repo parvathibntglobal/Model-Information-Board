@@ -2761,7 +2761,7 @@ def _internal_sitemap_read(name: str):
     """One list read of the internal sitemap (judge/internal_sitemap.py names
     them): which pages a family has, and the data some of them are built from.
     A name this does not know raises, and is reported as not read."""
-    from judge import blog_store, news, news_reports, news_stories
+    from judge import blog_store, news, news_reports, news_stories, video_articles
     from judge.assistants import assistants_view
     from judge.catalog import catalog_view
     from judge.feed import items
@@ -2791,6 +2791,7 @@ def _internal_sitemap_read(name: str):
         "seated": lambda: db(lambda c: items.seated_keys(c) & {
             r[0] for r in c.execute("SELECT canonical_id FROM model_version")}),
         "blogs": lambda: db(blog_store.published),
+        "video_articles": lambda: db(video_articles.published),
         "news_reports": news_reports_all,
         "news_all": lambda: db(lambda c: news.news_view(
             c, days=news._contract()["page"]["max_days"])),
@@ -4895,6 +4896,59 @@ def industry_blogs_story(key: str, slug: str) -> dict:
     return cache.cached(
         (_BLOGS_KEY, key, slug), lambda: _industry_story(key, slug, include_drafts=False)
     )
+
+
+# BLOGS -> VIDEOS (2026-12-14, PROPOSED with feat/yt-video-articles-public): the
+# YouTube lane's caption articles that a person approved in the lane, as
+# scripts/sync_yt_video_articles.py copied them into `yt_video_article`. This reads
+# that table only, never the lane (judge/video_articles.py). Kept in the same page
+# cache as the industry stories: a sync runs in another process, so a newly copied
+# or withdrawn article shows within the cache's 10 minutes.
+
+_NO_VIDEOS_TABLE = "The video articles' table is not in this database yet."
+_VIDEOS_KEY = "video-articles"
+
+
+@app.get("/video-articles")
+def video_articles_index() -> dict:
+    """Every copied article not withdrawn, as cards, newest video first.
+    `reason` when the table is not there yet, so the page says so rather than
+    "no videos yet" (rule 4)."""
+    import psycopg
+
+    from judge import video_articles
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        try:
+            with _conn() as conn:
+                return {"articles": video_articles.published(conn), "reason": None}
+        except psycopg.errors.UndefinedTable:
+            return {"articles": [], "reason": _NO_VIDEOS_TABLE}
+
+    return cache.cached((_VIDEOS_KEY,), build)
+
+
+@app.get("/video-articles/{article_id}")
+def video_article(article_id: int) -> dict:
+    """One article with its related cards. 404 when there is no such article;
+    a withdrawn one answers `withdrawn: true` and none of its text."""
+    import psycopg
+
+    from judge import video_articles
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        try:
+            with _conn() as conn:
+                got = video_articles.find(conn, article_id)
+        except psycopg.errors.UndefinedTable:
+            raise HTTPException(status_code=503, detail=_NO_VIDEOS_TABLE) from None
+        if got is None:
+            raise HTTPException(status_code=404, detail="no video article with this id")
+        return got
+
+    return cache.cached((_VIDEOS_KEY, str(article_id)), build)
 
 
 @app.get("/admin/industry-blogs")
