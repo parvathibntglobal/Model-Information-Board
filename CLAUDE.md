@@ -427,8 +427,9 @@ These are the rules a helpful refactor will otherwise quietly violate.
      (`src/agents/topic_articles.py`, from the browser feeds' SELECTED
      posts; see the last paragraph).
    **Today every one of them is Claude Code, answering by hand**
-   (`LLM_BY_HAND=true`, `youtube_lane/src/services/llm_by_hand.py`: a request is a
-   file in `var/llm_by_hand/`, the answer is the matching `.reply.txt`). Any
+   (`LLM_BY_HAND=true`, `youtube_lane/src/services/llm_by_hand.py`: a
+   request is a file in `var/llm_by_hand/`, the answer is the matching
+   `.reply.txt`). Any
    other model is refused. Each call is a row in the lane's own
    `llm_usage_log` as `claude-code-by-hand` with cost NULL, and nothing is
    spent on the board's key. **An API caller would need `spend_ledger` rows
@@ -1250,7 +1251,8 @@ These are the rules a helpful refactor will otherwise quietly violate.
      call is a row in the lane's `rapidapi_call_log`. YouTube's official Data
      API is kept as the backup (`YT_DATA_SOURCE=official`,
      `src/services/official_api_bridge.py`).
-  2. **YouTube signed in, in the installed Chrome** (`PLAYWRIGHT_CHANNEL=chrome`).
+  2. **YouTube signed in, in the installed Chrome**
+     (`PLAYWRIGHT_CHANNEL=chrome`).
      This covers the Home feed, the subscriptions feed, chip rotation and
      channel history. It follows the fifth exception's conditions 2 and 3:
      - A person signs in, in plain Chrome (`port/youtube_login.py`).
