@@ -13,7 +13,12 @@ import { MODEL_TYPES } from '../catalog/types'
 // capability's page under it, and a model's or a provider's alternatives.
 const PREFIXES = ['/compare', '/blogs', '/ai-news', '/glossary', '/best-ai-model', '/alternatives']
 
+// The tool pages on T02 (handover batch 05), added as each is ported. Each
+// exactly, with or without a closing slash, never as a prefix.
+const TOOLS = ['/ai-model-pricing', '/token-counter']
+
 export function isDesignPage(pathname) {
+  if (TOOLS.some((t) => pathname === t || pathname === `${t}/`)) return true
   // The home (anooj, 2026-12-14): `/` only, never as a prefix.
   if (pathname === '/') return true
   // The Models hub (anooj, 2026-12-14): `/ai-models` exactly, never as a prefix.

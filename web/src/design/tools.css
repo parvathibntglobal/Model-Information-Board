@@ -1,0 +1,91 @@
+/* The tool pages on the team's library (T02, handover batch 05): pricing,
+   benchmarks, latest releases, token counter, VRAM calculator, assistants.
+   Only what T02 does not draw lives here, all under .mb-tool. */
+
+.mb-tool { display: block; }
+.mb-tool__wait, .mb-tool__empty { margin: 0; font: 400 14px/1.55 var(--font-sans); color: var(--text-secondary); }
+.mb-tool__anchor { scroll-margin-top: 84px; }
+
+/* Fig. 1: a pointer layer finds the nearest dot; the hovered one grows */
+.mb-tool__plot { position: relative; }
+.mb-tool__hit { fill: transparent; cursor: pointer; }
+.mb-tool .tpl-sc__pt { cursor: pointer; }
+.mb-tool .tpl-sc__pt.is-hover circle { fill: var(--action); }
+.mb-tool__readout { min-height: 1.5em; margin: 6px 0 0; font: 400 12.5px/1.45 var(--font-sans); color: var(--text-secondary); }
+.mb-tool__readout b { color: var(--text-primary); }
+
+/* the table's words for a value a listing does not publish */
+.mb-tool__ns { font: italic 400 12px var(--font-sans); color: var(--text-secondary); }
+.mib-cell-model .mb-tool__missing { color: var(--sentiment-mixed-text); }
+
+/* the listed features: plain listed, × listed as not, ? not published */
+/* wide enough for two or three flags a line, so five do not stack one per line */
+.mb-tool__flags { display: flex; flex-wrap: wrap; gap: 3px; min-width: 150px; }
+.mb-tool__flag { padding: 1px 5px; border-radius: 2px; background: var(--bg-sunken); font: 600 10.5px/1.4 var(--font-mono); text-decoration: none; color: var(--text-primary); white-space: nowrap; }
+.mb-tool__flag.is-no { color: var(--text-secondary); text-decoration: line-through; }
+.mb-tool__flag.is-unknown { background: transparent; color: var(--text-secondary); box-shadow: inset 0 0 0 1px var(--line-subtle); }
+.mb-tool__flag.is-asked { box-shadow: inset 0 0 0 1.5px var(--text-primary); }
+
+/* the models a filter cannot decide on, in their own group under the table */
+.mb-tool__unknown { margin-top: 22px; }
+
+/* ── The token counter (T02 token-counter.html). T02 draws the desk, the
+   stats, the tabs and Table 1; the token colouring, the persona cards, the
+   search bar over the table and the cell states are the board's. */
+.mb-tok .mib-field__label small { margin-left: 6px; font: 400 12px var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--text-tertiary); }
+.mb-tok .tpl-tokstats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mb-tok__note { margin: 0; font: 400 13px/1.55 var(--font-sans); color: var(--text-secondary); }
+.mb-tok__basis { margin-top: 18px; max-width: 72ch; }
+.mb-tok__dim { color: var(--text-secondary); }
+.mb-tok__strong { font-weight: 700; color: var(--text-primary); }
+.mb-tok__fits { color: var(--sentiment-working-text); }
+.mb-tok__over { color: var(--sentiment-problems-text); }
+.mb-tok__tag { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 2px; font: 600 10px/1.6 var(--font-mono); letter-spacing: .04em; text-transform: uppercase; vertical-align: 1px; }
+.mb-tok__tag.is-pass { background: var(--sentiment-working-tint); color: var(--sentiment-working-text); }
+.mb-tok__tag.is-warn { background: var(--sentiment-mixed-tint); color: var(--sentiment-mixed-text); }
+
+/* how the text splits: one tint per token, four in turn */
+.mb-tok__pieces { margin-top: 14px; padding: 12px 14px; max-height: 320px; overflow: auto; background: var(--bg-sheet); border-radius: 3px; font: 400 13px/1.9 var(--font-mono); white-space: pre-wrap; word-break: break-word; color: var(--text-primary); }
+.mb-tok__piece { border-radius: 2px; }
+.mb-tok__piece--0 { background: color-mix(in srgb, var(--series-1) 24%, transparent); }
+.mb-tok__piece--1 { background: color-mix(in srgb, var(--series-2) 24%, transparent); }
+.mb-tok__piece--2 { background: color-mix(in srgb, var(--series-3) 24%, transparent); }
+.mb-tok__piece--3 { background: color-mix(in srgb, var(--series-4) 24%, transparent); }
+.mb-tok__pieces .mb-tok__note { margin-top: 10px; font-family: var(--font-sans); white-space: normal; }
+
+/* the search and the fit filter over Table 1 */
+.mb-tok__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 4px 0 12px; }
+.mb-tok__search { flex: 1 1 260px; max-width: 420px; }
+
+/* the workload tab: persona cards, then the four fields */
+.mb-tok__ps { margin-bottom: 18px; }
+.mb-tok__cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin-top: 8px; }
+.mb-tok__card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; text-align: left; cursor: pointer; background: var(--bg-page); color: var(--text-primary); border: 0; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--line-subtle); font: inherit; }
+.mb-tok__card:hover { background: var(--bg-hover); }
+.mb-tok__card:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.mb-tok__card[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--text-primary); }
+.mb-tok__card b { font: 650 14px/1.3 var(--font-sans); }
+.mb-tok__card small { font: 400 12px/1.4 var(--font-sans); color: var(--text-secondary); }
+.mb-tok__split { display: block; height: 4px; margin: 4px 0 2px; border-radius: 2px; background: var(--sentiment-neutral-fill); overflow: hidden; }
+.mb-tok__split i { display: block; height: 100%; background: var(--action); }
+.mb-tok__nums { display: flex; flex-wrap: wrap; gap: 2px 10px; font: 500 11px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.mb-tok__readout { margin-top: 10px; }
+.mb-tok__wl { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); align-items: start; }
+.mb-tok__use { justify-self: start; margin-top: 2px; }
+
+.mb-tok__unpriced { margin-top: 22px; }
+.mb-tok__list { margin: 10px 0 0; font: 400 13px/1.7 var(--font-sans); }
+
+@media (max-width: 640px) {
+  .mb-tok .tpl-tokstats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mb-tok__search { max-width: none; }
+}
+/* T02 names the desk's two columns and styles neither; both may shrink */
+.mb-tok .tpl-tokdesk__in, .mb-tok .tpl-tokdesk__out { min-width: 0; }
+/* a prompt is shown as typed: no ligature may turn ">=" into one glyph */
+.mb-tok .tpl-tokarea, .mb-tok__pieces { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+/* the model's name keeps room for itself; a narrow screen scrolls the table */
+.mb-tok .tpl-toktable th[scope="row"] { min-width: 150px; }
+/* the cache share is a value, not a bound: the library's range prints "≤" */
+.mb-tok__wl .mib-range__out::before { content: none; }
+.mb-tok .tpl-toktable td { white-space: nowrap; }
