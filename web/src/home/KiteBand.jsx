@@ -19,7 +19,7 @@ function Audiences() {
   const [at, setAt] = useState(KP_AUDIENCES[1].key)
   const a = KP_AUDIENCES.find((x) => x.key === at)
   return (
-    <div className="mb-kp__who">
+    <div>
       <div className="mib-tabs">
         <div className="mib-tabs__list" role="tablist" aria-label="Who it is for">
           {KP_AUDIENCES.map((x, i) => (
@@ -45,7 +45,7 @@ function Week() {
   const [at, setAt] = useState(0)
   const d = KP_WEEK[at]
   return (
-    <figure className="mb-kp__week">
+    <figure>
       <p className="tpl-figlabel"><b>A week with Kite Pulse</b> one scene a day</p>
       <ol className="mb-kp__days" role="tablist" aria-label="Day">
         {KP_WEEK.map((x, i) => (

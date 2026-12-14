@@ -74,7 +74,7 @@ function PostCard({ p }) {
 function Masthead({ n, formats, guides, children }) {
   const known = n != null
   return (
-    <section className="tpl-mx tpl-mx--blogs" aria-labelledby="bl-title">
+    <section className="tpl-mx" aria-labelledby="bl-title">
       <div className="tpl-mx__inner">
         <div className="tpl-mx__main">
           <nav className="mib-breadcrumb" aria-label="Breadcrumb">

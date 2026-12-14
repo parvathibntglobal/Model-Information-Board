@@ -111,7 +111,7 @@ function Tile({ k, title, line, to, href, Art }) {
     </>
   )
   return (
-    <li className="mb-tile">
+    <li>
       {href
         ? <a className="mb-tile__a" href={href} target="_blank" rel="noopener">{body}</a>
         : <Link className="mb-tile__a" to={to}>{body}</Link>}

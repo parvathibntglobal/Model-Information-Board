@@ -42,7 +42,7 @@ function Catalogue({ near }) {
   return (
     <div className="hv2-cat">
       <div className="tpl-cmpd">
-        <div className="tpl-cmpd__prov">
+        <div>
           <p className="tpl-cmpd__k"><b>{n(models.length)}</b> models listed · the newest</p>
           <ul className="tpl-cmpd__idx mb-fresh">
             {fresh.map((m) => (
@@ -58,7 +58,7 @@ function Catalogue({ near }) {
             <Link className="mib-link mib-link--mono" to="/ai-models"><span className="mib-link__text">Every model</span><span className="mib-link__arrow" aria-hidden="true">→</span></Link>
           </p>
         </div>
-        <div className="tpl-cmpd__pairs">
+        <div>
           <p className="tpl-figlabel"><b>List 1</b> Pairs to compare, each picked by the rule on its stamp</p>
           <ol className="tpl-vs__list">
             {pairs.map((p) => {
@@ -271,7 +271,7 @@ function Tools({ near }) {
         </header>
       </div>
       <div className="tpl-tooldesk">
-        <div className="mib-tabs tpl-tooldesk__tabs">
+        <div className="mib-tabs">
           <div className="mib-tabs__list" role="tablist" aria-label="Tools">
             {TABS.map(([k, label], i) => (
               <button key={k} type="button" role="tab" className="mib-tab" id={`tt-${k}`} aria-controls={`tp-${k}`}
@@ -311,7 +311,7 @@ function Feed({ near }) {
   const [now] = useState(() => Date.now())
   const items = r.data?.items?.filter((x) => x.paraphrase).slice(0, 3)
   return (
-    <div className="mb-panel mb-panel--feed">
+    <div>
       <h3 className="mb-colhead">Evidence feed <small>engineer reports, newest first</small></h3>
       {r.error && <p className="mb-quiet">The feed could not be read: {r.error}</p>}
       {!r.error && !items && <div className="mb-skel" style={{ height: 220 }} />}
@@ -348,7 +348,7 @@ function Updates({ near }) {
   const src = Object.fromEntries((r.data?.sources || []).map((s) => [s.key, s]))
   const all = headlines(r.data)?.filter((h) => UPDATE_GROUPS.has(src[h.source_key]?.group))
   return (
-    <div className="mb-panel">
+    <div>
       <h3 className="mb-colhead">From the labs <small>releases and announcements, last 7 days</small></h3>
       {r.error && <p className="mb-quiet">The headlines could not be read: {r.error}</p>}
       {!r.error && !all && <div className="mb-skel" style={{ height: 220 }} />}
@@ -365,13 +365,13 @@ function ModelEssays({ near }) {
   const r = useRead('blogs', near)
   const posts = r.data?.posts?.filter((p) => MODEL_KICKERS.has(p.kicker)).sort(newest).slice(0, 4)
   return (
-    <div className="mb-panel">
+    <div>
       <h3 className="mb-colhead">Essays on models <small>launches, head-to-heads, field reports</small></h3>
       {r.error && <p className="mb-quiet">The essays could not be read: {r.error}</p>}
       {!r.error && !posts && <div className="mb-skel" style={{ height: 220 }} />}
       {posts?.length === 0 && <p className="mb-quiet">No essay on a model is published yet.</p>}
       {posts?.length > 0 && (
-        <ol className="tpl-nlist mb-elist">
+        <ol className="tpl-nlist">
           {posts.map((p) => (
             <li key={p.slug}>
               <span className="tpl-nlatest__k">{p.kicker}</span>
@@ -387,7 +387,7 @@ function ModelEssays({ near }) {
 
 function Assistants() {
   return (
-    <div className="mb-panel mb-panel--agents">
+    <div>
       <h3 className="mb-colhead">AI agents and assistants</h3>
       <p className="mb-agents__lead">Personal assistants, workspaces and coding builders, grouped, with how many people reported on each one.</p>
       <ul className="mb-agents">
@@ -403,7 +403,7 @@ export default function Models() {
   const [ref, near] = useNear()
   return (
     <>
-      <section className="tpl-sec mb-models" aria-labelledby="h-home-2" id="models" ref={ref}>
+      <section className="tpl-sec" aria-labelledby="h-home-2" id="models" ref={ref}>
         <SecHead num={3} label="Models" id="h-home-2" title="Every AI model, compared on the evidence"
                  dek="The newest listings, pairs worth comparing, and how each model does on the public leaderboards."
                  note={{ label: 'Rules, not taste', text: 'Each pair is chosen by the rule on its stamp, and each bar is a figure a leaderboard printed. The board does not pick a winner.' }} />
@@ -412,7 +412,7 @@ export default function Models() {
         <Benchmarks near={near} />
       </section>
       <Tools near={near} />
-      <section className="tpl-sec mb-models-more" aria-label="Reports, updates and essays on models">
+      <section className="tpl-sec" aria-label="Reports, updates and essays on models">
         <div className="mb-panels">
           <Feed near={near} />
           <Updates near={near} />

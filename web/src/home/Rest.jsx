@@ -22,7 +22,7 @@ export function Research() {
   const posts = r.data?.posts?.filter((p) => RESEARCH_KICKERS.has(p.kicker)).sort(newest).slice(0, 6)
   const total = r.data?.posts?.filter((p) => RESEARCH_KICKERS.has(p.kicker)).length
   return (
-    <section className="tpl-sec hv2-blog mb-research" aria-labelledby="h-home-3" id="research" ref={ref}>
+    <section className="tpl-sec hv2-blog" aria-labelledby="h-home-3" id="research" ref={ref}>
       <SecHead num={4} label="Research" count={total ?? undefined} id="h-home-3" title="Papers worth your time"
                dek="Recent research, read for what it changes in practice: what was tested, on what, and what it means for the work."
                note={{ label: 'What is here', text: 'Our essays on papers. arXiv listings themselves are not shown on this page, and podcasts are not collected yet.' }} />
@@ -109,7 +109,7 @@ export function Questions() {
 
 export function Close() {
   return (
-    <section className="tpl-colophon hv2-close mib-tearband" aria-labelledby="h-home-close">
+    <section className="hv2-close mib-tearband" aria-labelledby="h-home-close">
       <KiteString />
       <Kite close />
       <div className="tpl-colophon__inner">

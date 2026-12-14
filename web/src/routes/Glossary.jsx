@@ -89,7 +89,7 @@ function GlossaryIndex() {
 
   return (
     <>
-      <section className="tpl-mx tpl-mx--gloss" aria-labelledby="gl-title">
+      <section className="tpl-mx" aria-labelledby="gl-title">
         <div className="tpl-mx__inner">
           <div className="tpl-mx__main">
             <nav className="mib-breadcrumb" aria-label="Breadcrumb">
@@ -120,14 +120,14 @@ function GlossaryIndex() {
         </div>
       </section>
 
-      <div className="tpl-wrap tpl-gloss">
+      <div className="tpl-wrap">
         {err && <p className="mb-blogs__err">The glossary could not be read: {err}</p>}
         {!data && !err && <div className="mb-blogs__skel" aria-hidden="true" />}
 
         {data && (
           <>
             <div className="tpl-gtools">
-              <div className="mib-field tpl-gq">
+              <div className="mib-field">
                 <label className="mib-field__label" htmlFor="gl-q">Find a term</label>
                 <div className="mib-search">
                   <svg className="mib-search__icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5"

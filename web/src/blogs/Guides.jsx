@@ -216,7 +216,7 @@ export default function Guides() {
                     {q && <button type="button" className="mib-search__clear" aria-label="Clear search" onClick={() => setQ('')}>×</button>}
                   </div>
                 </div>
-                <div className="mib-field tpl-guides__m">
+                <div className="mib-field">
                   <label className="mib-field__label" htmlFor="gm">{tab.key === migration ? 'Model' : 'Provider'}</label>
                   <div className="mib-select mib-select--sm">
                     <select id="gm" value={model} onChange={(e) => go({ model: e.target.value })}>

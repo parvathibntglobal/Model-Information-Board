@@ -69,7 +69,7 @@ export default function IndustryHub() {
 
   return (
     <div className="mb-blogs">
-      <section className="tpl-mx tpl-mx--blogs" aria-labelledby="ih-title">
+      <section className="tpl-mx" aria-labelledby="ih-title">
         <div className="tpl-mx__inner">
           <div className="tpl-mx__main">
             <nav className="mib-breadcrumb" aria-label="Breadcrumb">

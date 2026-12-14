@@ -62,7 +62,7 @@ export function Shelf({ items, label }) {
   }
   const shown = Math.min(items.length, at + per())
   return (
-    <div className="tpl-essays">
+    <div>
       <div className="tpl-essays__head">
         <div className="tpl-shelfnav">
           <p className="tpl-shelfnav__status" aria-live="polite">{at + 1}–{shown} of {items.length}</p>
@@ -91,7 +91,7 @@ function Industries({ near }) {
   const ds = r.data.domains || []
   const written = ds.filter((d) => d.stories > 0)
   return (
-    <div className="mb-ind">
+    <div>
       <p className="mb-ind__lead">
         {written.length === 0
           ? <>None of the {ds.length} industries we follow has a published essay yet. Each one is listed here, and fills in as its first essay is approved.</>
@@ -122,7 +122,7 @@ function Essays({ near }) {
     ? [...r.data.posts].sort(newest).slice(0, SHELF)
     : null
   return (
-    <div className="mb-shelf">
+    <div>
       <div className="mib-tabs mb-shelf__tabs">
         <div className="mib-tabs__list" role="tablist" aria-label="Essays">
           {[['all', 'Essays and guides'], ['industry', 'AI in industries']].map(([k, label], i) => (
@@ -155,7 +155,7 @@ function Analysis({ near }) {
   const r = useRead('reports', near)
   const reports = r.data?.reports
   return (
-    <div className="mb-today__col">
+    <div>
       <h3 className="mb-colhead">Our analysis <small>written each morning, approved by a person</small></h3>
       {r.error && <p className="mb-quiet">The analysis could not be read: {r.error}</p>}
       {!r.error && !reports && <div className="mb-skel" style={{ height: 260 }} />}
@@ -215,7 +215,7 @@ function Headlines({ near }) {
   const all = headlines(r.data)
   const [now] = useState(() => Date.now())
   return (
-    <div className="mb-today__col">
+    <div>
       <h3 className="mb-colhead">Latest headlines <small>{r.data ? `${r.data.population.items_in_window} in the last 7 days` : 'from the sources we read'}</small></h3>
       {r.error && <p className="mb-quiet">The headlines could not be read: {r.error}</p>}
       {!r.error && !all && <div className="mb-skel" style={{ height: 260 }} />}
@@ -231,7 +231,7 @@ function Headlines({ near }) {
 export default function Today() {
   const [ref, near] = useNear()
   return (
-    <section className="tpl-sec hv2-blog mb-today" aria-labelledby="h-home-1" id="read" ref={ref}>
+    <section className="tpl-sec hv2-blog" aria-labelledby="h-home-1" id="read" ref={ref}>
       <SecHead num={1} label="Read today" id="h-home-1" title="Essays, news and our analysis"
                dek="What changed, what it means and what engineers found, in one place."
                note={{ label: 'Written how', text: 'Every essay and analysis keeps what engineers reported apart from what providers claimed, and links its sources.' }} />
