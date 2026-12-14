@@ -4362,4 +4362,81 @@ columns:
     source_id:
       reviewed: false
       state: reserved
+  yt_video_article:
+    article_id:
+      reviewed: false
+      state: read
+      why: 'Primary key, the lane''s video_articles.article_id. Written by judge/video_articles.py sync, read by published(), find() and sync. Migration 20261214T1500.'
+    body:
+      reviewed: false
+      state: read
+      why: 'The article text. Written by judge/video_articles.py sync, read by find() for Blogs -> Videos. Migration 20261214T1500.'
+    categories:
+      reviewed: false
+      state: read
+      why: 'NULL when the lane''s category classifier left no answer. Written by sync, read by published() and find() (filters, the related group). Migration 20261214T1500.'
+    channel_name:
+      reviewed: false
+      state: read
+      why: 'Written by sync, read by published() and find() (byline, the related group). Migration 20261214T1500.'
+    first_published_at:
+      reviewed: false
+      state: defaulted
+      why: 'When the row was first copied. Set only by the column default (no code writes it, so the audit finds no writer), read by judge/video_articles.py published() and find() into the cards and the internal sitemap''s recorded date. Migration 20261214T1500.'
+    key_takeaways:
+      reviewed: false
+      state: read
+      why: 'Written by sync, read by find(). Migration 20261214T1500.'
+    lane_updated_at:
+      reviewed: false
+      state: read
+      why: 'The lane row''s updated_at. Written and read by judge/video_articles.py sync, which compares it to tell a changed article. Migration 20261214T1500.'
+    summary:
+      reviewed: false
+      state: read
+      why: 'Written by sync, read by published() and find(). Migration 20261214T1500.'
+    synced_at:
+      reviewed: false
+      state: write_only
+      why: 'When a sync last changed the row. Written by judge/video_articles.py sync; no reader yet - kept so a reviewer can tell from the table when an article last moved. Migration 20261214T1500.'
+    tags:
+      reviewed: false
+      state: read
+      why: 'Written by sync, read by published() and find(). Migration 20261214T1500.'
+    thumbnail_url:
+      reviewed: false
+      state: read
+      why: 'NULL when the lane had none; the page then uses YouTube''s own thumbnail address. Written by sync, read by published() and find(). Migration 20261214T1500.'
+    title:
+      reviewed: false
+      state: read
+      why: 'Written by sync, read by published() and find(). Migration 20261214T1500.'
+    topics:
+      reviewed: false
+      state: read
+      why: 'The lane''s active system topics mapped to the video. Written by sync, read by published() and find() (the topic filter). Migration 20261214T1500.'
+    video_published_at:
+      reviewed: false
+      state: read
+      why: 'The video''s upload date. Written by sync, read by published() and find() (order, byline). Migration 20261214T1500.'
+    withdrawn_at:
+      reviewed: false
+      state: read
+      why: 'Set by sync (the lane stopped approving it, a newer article superseded it, or its video is no longer published) or by withdraw() (a person, --withdraw). Read by published() (skipped) and find() (answers withdrawn). Migration 20261214T1500.'
+    withdrawn_reason:
+      reviewed: false
+      state: read
+      why: 'lane | superseded | not_eligible (the sync''s, undone when the lane offers the article again) | person (a person''s --withdraw, never undone by a sync), set exactly when withdrawn_at is (CHECK). Read by judge/video_articles.py sync and withdraw(). Not in any public answer. Migration 20261214T1500.'
+    withdrawn_note:
+      reviewed: false
+      state: write_only
+      why: 'The short reason a person gave with --withdraw (e.g. a creator''s request); set exactly when withdrawn_reason is person (CHECK). Written by judge/video_articles.py withdraw(); no code reads it - it is for whoever later asks why a page came down, read in the table. Not in any public answer. Migration 20261214T1500.'
+    yt_channel_id:
+      reviewed: false
+      state: read
+      why: 'The lane''s channel id, NULL when it has none. Written by sync, read by published() and find() into the byline''s channel link (web/src/ytlane/VideosHub.jsx). Migration 20261214T1500.'
+    yt_video_id:
+      reviewed: false
+      state: read
+      why: 'Written by sync, read by published() and find() (player, thumbnail, YouTube link). Migration 20261214T1500.'
 version: '1.0'

@@ -28,6 +28,7 @@ const BLOGS = [
   { t: 'Blog posts', to: '/blogs' },
   { t: 'Guides', to: '/blogs/guides' },
   { t: 'AI in industries', to: '/blogs/ai-in-industries' },
+  { t: 'Videos', to: '/blogs/videos' },
   { t: 'AI glossary', to: '/glossary' },
 ]
 

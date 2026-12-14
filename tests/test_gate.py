@@ -267,11 +267,15 @@ def test_the_public_list_names_only_reads_that_were_checked():
         "/community-trends",
         # 2026-12-01 (PROPOSED): AI in industries blogs, approved only; drafts are /admin.
         "/industry-blogs",
+        # 2026-12-14 (PROPOSED): Blogs -> Videos, caption articles approved in the
+        # YouTube lane and copied here; withdrawn ones send no text
+        # (tests/test_video_articles.py).
+        "/video-articles",
     } == gate.PUBLIC_READ_PATHS
     assert gate.PUBLIC_READ_PREFIXES == ("/model-catalog/", "/glossary-terms/", "/assistants/",
                                          "/news/", "/news-stories/", "/news-reports/",
                                          "/news-report-pictures/", "/community-trends/",
-                                         "/industry-blogs/")
+                                         "/industry-blogs/", "/video-articles/")
 
 
 def test_an_anonymous_news_read_carries_no_fetch_error_text(monkeypatch):

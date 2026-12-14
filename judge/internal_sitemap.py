@@ -38,6 +38,7 @@ it (anonymously for a public page, signed in for a signed-in one):
     /glossary/<slug>   /glossary-terms/<slug>
     /ai-community/<k>  /community-trends/term/<k>
     /ai-in-industries/<k>  /industry-ai/<k> (its first page of posts)
+    /blogs/videos/<id> /video-articles/<id>
 
 The rest are fingerprinted from the data their page is built from, read once
 for the whole family rather than once per page:
@@ -178,7 +179,8 @@ ROUTES: dict[str, str] = {
 STATIC: dict[str, tuple[str, str]] = {
     "/": ("/", PUBLIC),
     "/blogs": ("/blogs/*", PUBLIC),
-    "/glossary": ("/glossary/*", PUBLIC),
+    "/blogs/videos": ("/blogs/*", PUBLIC),
+    "/glossary":("/glossary/*", PUBLIC),
     "/methodology": ("/methodology", PUBLIC),
     "/best-ai-model": ("/best-ai-model", PUBLIC),
     "/ai-model-pricing": ("/ai-model-pricing", PUBLIC),
@@ -444,6 +446,17 @@ def _blogs(get) -> Iterable[dict]:
                         {"post": b}, b.get("published_at"))
 
 
+def _video_articles(get) -> Iterable[dict]:
+    """Blogs -> Videos (2026-12-14, PROPOSED): one page per copied article not
+    withdrawn, fingerprinted from its own public answer (text and related cards)."""
+    for a in get("video_articles"):
+        if a.get("article_id") is not None:
+            aid = a["article_id"]
+            yield _plan(f"/blogs/videos/{aid}", "video_article", "/blogs/*", PUBLIC,
+                        {"article": Fetch(f"/video-articles/{aid}", PUBLIC)},
+                        a.get("first_published_at"))
+
+
 def _reports(get) -> Iterable[dict]:
     for r in get("news_reports"):
         if r.get("slug"):
@@ -505,6 +518,7 @@ FAMILIES: dict[str, Callable[[Callable[[str], Any]], Iterable[dict]]] = {
     "assistant": _assistants,
     "evidence_feed": _evidence_feeds,
     "blog": _blogs,
+    "video_article": _video_articles,
     "report": _reports,
     "news_item": _news_items,
     "news_story": _news_stories,

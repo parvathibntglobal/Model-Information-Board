@@ -1,0 +1,42 @@
+# WHICH YOUTUBE LANE VIDEOS BLOGS -> VIDEOS PUBLISHES (PROPOSED 2026-12-14, #749
+# review point 3). ONE SETTING, `publish`, read by scripts/sync_yt_video_articles.py.
+#
+# LIVE NOW: rapidapi_only (anooj, 2026-12-14: "RapidAPI videos only, for now";
+# the reviewer's own answer on point 3 is still to come, and switching is this
+# one line).
+#
+#   rapidapi_only   only videos the lane found through RapidAPI, never one the
+#                   signed-in YouTube session was shown (Home, the "New to you"
+#                   tab on Home, subscriptions). Publishing those would make
+#                   public what a logged-in session was shown, which CLAUDE.md's
+#                   fifth exception, condition 6, is there to prevent.
+#   all_approved    every approved caption article's video, both kinds.
+#
+# On the next sync after a switch, an article whose video stops being published
+# is withdrawn (`not_eligible`), and one whose video becomes published again
+# comes back; a person's withdrawal holds either way.
+#
+# HOW rapidapi_only TELLS THE KINDS APART. The lane records how it found each
+# video in `videos.feed_type`; these are the RapidAPI ones:
+#
+#   HISTORY_COLLECTION   a channel's uploads, read through RapidAPI
+#                        (youtube_lane/src/channel_history_collector.py)
+#   KEYWORD              a keyword search through RapidAPI
+#                        (youtube_lane/src/services/rapidapi_search_client.py)
+#
+# `feed_type` holds the LATEST way a video was seen (a later sighting overwrites
+# it), so the sync ALSO refuses any video that appears in the Home collector's
+# own tables (`home_run_items`, `recommendations`), whatever its feed_type says.
+# That check is code, not a setting.
+#
+# Counted 2026-12-14 on the lane's local database: of 23 approved caption
+# articles, 7 are on videos with these feed types (4 HISTORY_COLLECTION, 3
+# KEYWORD), and none of those 7 appears in either Home table (all 12 approved
+# Home-labelled videos do, which is what shows the check can see them); of 36
+# waiting for approval, none.
+#
+# No default in code (rule 12): the script refuses to run without both keys.
+publish: rapidapi_only
+rapidapi_feed_types:
+  - HISTORY_COLLECTION
+  - KEYWORD
