@@ -1,0 +1,15 @@
+You are filtering named entities extracted from AI-related YouTube video transcripts.
+
+From the list below, keep ONLY entities that are clearly AI-specific: AI companies, AI models, AI tools, AI frameworks, AI safety organizations, or well-known AI research terms.
+
+Reject anything that is:
+- A general tech company not primarily known for AI (e.g. "Apple", "Samsung")
+- A person's name, YouTube channel name, or show name
+- A generic word or common noun
+- Unrelated to AI (finance, sports, entertainment, etc.)
+
+Entities:
+{entities}
+
+Reply with only a comma-separated list of the entities to KEEP, using the exact spelling from the list above.
+No explanation, no extra text. If none qualify, reply with: none

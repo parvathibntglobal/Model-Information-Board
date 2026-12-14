@@ -656,6 +656,13 @@ fields:
     routes:
     - /admin/usage
     state: consumed
+  # Reader: Admin -> API usage, YouTube tab (web/src/components/UsagePanel.jsx,
+  # the rapidapi_youtube row of its meter list). #748.
+  rapidapi_youtube:
+    reviewed: false
+    routes:
+    - /admin/usage
+    state: consumed
   rates:
     reviewed: false
     routes:

@@ -102,6 +102,14 @@ include = ["collect*", "judge*"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+# THE YOUTUBE LANE IS THE TEAM'S CODE, COPIED UNCHANGED (youtube_lane/README.md).
+# `port/manifest.py` proves that by comparing each file's hash with the team's
+# repo, so fixing its style here would turn every file into an "EDITED" row and
+# hide the real port fixes. On 2026-12-14, `ruff check .` found 4,701 errors
+# under youtube_lane/ and none anywhere else. The lane is linted by its own CI
+# step instead, `python youtube_lane/port/lint.py`: our files there with these
+# rules in full, the team's files with only the rules that find real bugs.
+extend-exclude = ["youtube_lane"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]

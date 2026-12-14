@@ -1,0 +1,465 @@
+--
+-- PostgreSQL database dump
+--
+
+-- Dumped from database version 17.5
+-- Dumped by pg_dump version 17.5
+
+-- Started on 2025-12-15 14:22:04 IST
+
+SET statement_timeout = 0;
+SET lock_timeout = 0;
+SET idle_in_transaction_session_timeout = 0;
+SET transaction_timeout = 0;
+SET client_encoding = 'UTF8';
+SET standard_conforming_strings = on;
+SELECT pg_catalog.set_config('search_path', '', false);
+SET check_function_bodies = false;
+SET xmloption = content;
+SET client_min_messages = warning;
+SET row_security = off;
+
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
+--
+-- TOC entry 250 (class 1259 OID 36017)
+-- Name: personas; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.personas (
+    id integer NOT NULL,
+    slug text NOT NULL,
+    name text NOT NULL,
+    description text,
+    active boolean DEFAULT true NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    icon text,
+    updated_by uuid
+);
+
+
+--
+-- TOC entry 249 (class 1259 OID 36016)
+-- Name: personas_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.personas_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- TOC entry 3844 (class 0 OID 0)
+-- Dependencies: 249
+-- Name: personas_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.personas_id_seq OWNED BY public.personas.id;
+
+
+--
+-- TOC entry 262 (class 1259 OID 38400)
+-- Name: podcast_duration; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.podcast_duration (
+    id integer NOT NULL,
+    duration_minutes integer NOT NULL,
+    sort_order integer NOT NULL
+);
+
+
+--
+-- TOC entry 261 (class 1259 OID 38399)
+-- Name: podcast_duration_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.podcast_duration_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- TOC entry 3845 (class 0 OID 0)
+-- Dependencies: 261
+-- Name: podcast_duration_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.podcast_duration_id_seq OWNED BY public.podcast_duration.id;
+
+
+--
+-- TOC entry 260 (class 1259 OID 38393)
+-- Name: recap_periods; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.recap_periods (
+    id integer NOT NULL,
+    name character varying(50) NOT NULL,
+    days_back integer,
+    sort_order integer NOT NULL
+);
+
+
+--
+-- TOC entry 259 (class 1259 OID 38392)
+-- Name: recap_periods_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.recap_periods_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- TOC entry 3846 (class 0 OID 0)
+-- Dependencies: 259
+-- Name: recap_periods_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.recap_periods_id_seq OWNED BY public.recap_periods.id;
+
+
+--
+-- TOC entry 240 (class 1259 OID 35329)
+-- Name: settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.settings (
+    id integer NOT NULL,
+    key character varying(255) NOT NULL,
+    display_name character varying(255) NOT NULL,
+    value text,
+    type character varying(50) NOT NULL,
+    options jsonb,
+    category character varying(100) DEFAULT 'General'::character varying NOT NULL,
+    visible boolean DEFAULT false NOT NULL,
+    created_at timestamp without time zone DEFAULT now() NOT NULL,
+    updated_at timestamp without time zone DEFAULT now() NOT NULL,
+    CONSTRAINT settings_type_check CHECK (((type)::text = ANY ((ARRAY['text'::character varying, 'password'::character varying, 'dropdown'::character varying, 'cron'::character varying, 'number'::character varying, 'boolean'::character varying])::text[])))
+);
+
+
+--
+-- TOC entry 239 (class 1259 OID 35328)
+-- Name: settings_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.settings_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- TOC entry 3847 (class 0 OID 0)
+-- Dependencies: 239
+-- Name: settings_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.settings_id_seq OWNED BY public.settings.id;
+
+
+--
+-- TOC entry 236 (class 1259 OID 35059)
+-- Name: users; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.users (
+    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    email text NOT NULL,
+    full_name text,
+    password_hash text NOT NULL,
+    is_admin boolean DEFAULT false NOT NULL,
+    is_active boolean DEFAULT true NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    role text DEFAULT 'user'::text,
+    username text,
+    CONSTRAINT users_role_check CHECK ((role = ANY (ARRAY['user'::text, 'admin'::text, 'super_admin'::text])))
+);
+
+
+--
+-- TOC entry 3655 (class 2604 OID 41652)
+-- Name: personas id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.personas ALTER COLUMN id SET DEFAULT nextval('public.personas_id_seq'::regclass);
+
+
+--
+-- TOC entry 3660 (class 2604 OID 41653)
+-- Name: podcast_duration id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.podcast_duration ALTER COLUMN id SET DEFAULT nextval('public.podcast_duration_id_seq'::regclass);
+
+
+--
+-- TOC entry 3659 (class 2604 OID 41655)
+-- Name: recap_periods id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.recap_periods ALTER COLUMN id SET DEFAULT nextval('public.recap_periods_id_seq'::regclass);
+
+
+--
+-- TOC entry 3650 (class 2604 OID 41658)
+-- Name: settings id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.settings ALTER COLUMN id SET DEFAULT nextval('public.settings_id_seq'::regclass);
+
+
+--
+-- TOC entry 3834 (class 0 OID 36017)
+-- Dependencies: 250
+-- Data for Name: personas; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.personas (id, slug, name, description, active, created_at, updated_at, icon, updated_by) VALUES (3, 'designer_artist', 'Designer / Artist', 'Focus: Generative AI tools and creative workflows. They will cover image, video, 3D, music, and audio generation, the impact on creative jobs, ethical debates on copyright, and the future of digital art and media.', true, '2025-10-31 18:42:49.549267+05:30', '2025-10-31 18:42:49.549267+05:30', 'designer.png', NULL);
+INSERT INTO public.personas (id, slug, name, description, active, created_at, updated_at, icon, updated_by) VALUES (4, 'marketing_sales_growth_consultant', 'Marketing / Sales / Growth Consultant', 'Focus: Using AI for customer acquisition and retention. This includes AI-powered personalization, ad optimization, generative AI for copy and visuals, lead scoring, sales automation, and analyzing customer data to drive growth.', true, '2025-10-31 18:42:49.549267+05:30', '2025-10-31 18:42:49.549267+05:30', 'marketing.png', NULL);
+INSERT INTO public.personas (id, slug, name, description, active, created_at, updated_at, icon, updated_by) VALUES (5, 'researcher_scientist_industry_expert', 'Researcher / Scientist / Industry Expert', 'Focus: The technical frontier of AI. They''ll discuss new research papers, open-source models, the path to AGI, alignment and safety research, ethics, and summaries from major academic or industry conferences.', true, '2025-10-31 18:42:49.549267+05:30', '2025-10-31 18:42:49.549267+05:30', 'research.png', NULL);
+INSERT INTO public.personas (id, slug, name, description, active, created_at, updated_at, icon, updated_by) VALUES (10, 'student', 'Student', 'Focus: Practical application and learning. They''ll provide demos, workflows for using AI in studying and projects, career anxieties or opportunities, and the "digital native" perspective on self-growth and community in the age of AI.', true, '2025-10-31 18:42:49.549267+05:30', '2025-10-31 18:42:49.549267+05:30', 'students.png', NULL);
+INSERT INTO public.personas (id, slug, name, description, active, created_at, updated_at, icon, updated_by) VALUES (6, 'gamers', 'Gamers', 'Focus: AI''s impact on interactive entertainment. This profile will talk about advanced AI-driven NPCs, procedural content generation (creating endless worlds), how AI is used in game development, and its effect on the esports landscape.', true, '2025-10-31 18:42:49.549267+05:30', '2025-10-31 18:42:49.549267+05:30', NULL, NULL);
+INSERT INTO public.personas (id, slug, name, description, active, created_at, updated_at, icon, updated_by) VALUES (7, 'developers_testers', 'Developers and Testers', 'Focus: The hands-on, "in the trenches" view of building with AI. Topics include AI-powered coding assistants, MLOps, fine-tuning models, API integrations, and how AI is changing software testing and quality assurance.', true, '2025-10-31 18:42:49.549267+05:30', '2025-10-31 18:42:49.549267+05:30', NULL, NULL);
+INSERT INTO public.personas (id, slug, name, description, active, created_at, updated_at, icon, updated_by) VALUES (8, 'recruiter_hr_manager', 'Recruiter / HR Manager', 'Focus: AI and the workforce. They will discuss using AI for screening candidates, the new job roles being created (and those being automated), the "AI skills gap," and corporate strategies for upskilling employees.', true, '2025-10-31 18:42:49.549267+05:30', '2025-10-31 18:42:49.549267+05:30', NULL, NULL);
+INSERT INTO public.personas (id, slug, name, description, active, created_at, updated_at, icon, updated_by) VALUES (9, 'teacher_educator_parent', 'Teacher / Educator / Parent', 'Focus: The social and developmental impact of AI. This group will cover AI in the classroom (as a tool vs. a cheating device), personalized learning, parental concerns over misinformation and deepfakes, and how to educate the next generation for an AI-driven world.', true, '2025-10-31 18:42:49.549267+05:30', '2025-10-31 18:42:49.549267+05:30', NULL, NULL);
+INSERT INTO public.personas (id, slug, name, description, active, created_at, updated_at, icon, updated_by) VALUES (11, 'policymaker_government_official', 'Policymaker / Government Official', 'Focus: Regulation, security, and ethics. They will discuss national AI strategies, data privacy laws (like the EU AI Act), national security implications, international competition, and the challenge of regulating "black box" algorithms.', true, '2025-10-31 18:42:49.549267+05:30', '2025-10-31 18:42:49.549267+05:30', NULL, NULL);
+INSERT INTO public.personas (id, slug, name, description, active, created_at, updated_at, icon, updated_by) VALUES (1, 'founder_ceo', 'Founder / CEO', 'Focus: High-level strategy, product roadmap, and monetization. They''ll discuss competition, hiring talent, building an "AI-first" company culture, operational efficiency, and their macro perspective on global AI trends and regulations.', true, '2025-10-31 18:42:49.549267+05:30', '2025-10-31 18:42:49.549267+05:30', 'ceo.png', NULL);
+INSERT INTO public.personas (id, slug, name, description, active, created_at, updated_at, icon, updated_by) VALUES (2, 'investor_financial_advisor', 'Investor / Financial Advisor', 'Focus: The business of AI. Topics include market trends, which AI sectors are overhyped vs. underfunded, investment theses, major funding rounds, and the impact of AI advancements on public markets and portfolio strategy.', true, '2025-10-31 18:42:49.549267+05:30', '2025-10-31 18:42:49.549267+05:30', 'investor.png', NULL);
+INSERT INTO public.personas (id, slug, name, description, active, created_at, updated_at, icon, updated_by) VALUES (12, 'sfdsfsd', 'sf', 'sff', true, '2025-12-05 15:26:22.414948+05:30', '2025-12-05 15:26:22.414948+05:30', NULL, NULL);
+INSERT INTO public.personas (id, slug, name, description, active, created_at, updated_at, icon, updated_by) VALUES (13, 'd', 'd', 'd', true, '2025-12-06 10:16:19.582685+05:30', '2025-12-06 10:16:19.582685+05:30', NULL, NULL);
+
+
+--
+-- TOC entry 3838 (class 0 OID 38400)
+-- Dependencies: 262
+-- Data for Name: podcast_duration; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.podcast_duration (id, duration_minutes, sort_order) VALUES (1, 5, 1);
+INSERT INTO public.podcast_duration (id, duration_minutes, sort_order) VALUES (2, 10, 2);
+INSERT INTO public.podcast_duration (id, duration_minutes, sort_order) VALUES (3, 15, 3);
+INSERT INTO public.podcast_duration (id, duration_minutes, sort_order) VALUES (4, 20, 4);
+
+
+--
+-- TOC entry 3836 (class 0 OID 38393)
+-- Dependencies: 260
+-- Data for Name: recap_periods; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.recap_periods (id, name, days_back, sort_order) VALUES (2, 'Last Week', 7, 2);
+INSERT INTO public.recap_periods (id, name, days_back, sort_order) VALUES (3, 'Last 2 Week', 14, 3);
+INSERT INTO public.recap_periods (id, name, days_back, sort_order) VALUES (4, 'Last Month', 30, 4);
+INSERT INTO public.recap_periods (id, name, days_back, sort_order) VALUES (1, 'Latest Updates', 1, 1);
+
+
+--
+-- TOC entry 3832 (class 0 OID 35329)
+-- Dependencies: 240
+-- Data for Name: settings; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.settings (id, key, display_name, value, type, options, category, visible, created_at, updated_at) VALUES (10, 'HOME_RECS_MAX_CARDS', 'Home Recommendations Max Cards', '3', 'number', NULL, 'Collection Limits', true, '2025-10-10 12:27:18.784774', '2025-12-06 10:15:21.453733');
+INSERT INTO public.settings (id, key, display_name, value, type, options, category, visible, created_at, updated_at) VALUES (5, 'OPENROUTER_MODEL', 'OpenRouter Model', 'google/gemini-2.5-flash', 'dropdown', '["google/gemini-2.5-flash", "google/gemini-2.5-pro", "google/gemini-2.0-flash", "google/gemini-2.0-flash-lite", "google/gemini-3.0-flash", "google/gemini-3.5-flash"]', 'AI Model Configuration', true, '2025-10-10 12:27:18.784774', '2025-10-30 15:46:42.046453');
+INSERT INTO public.settings (id, key, display_name, value, type, options, category, visible, created_at, updated_at) VALUES (3, 'OPENROUTER_API_KEY', 'OpenRouter API Key', NULL, 'password', NULL, 'Credentials', true, '2025-10-10 12:27:18.784774', '2025-10-30 17:27:05.541575');
+INSERT INTO public.settings (id, key, display_name, value, type, options, category, visible, created_at, updated_at) VALUES (1, 'YT_EMAIL', 'YouTube Email', NULL, 'password', NULL, 'Credentials', true, '2025-10-10 12:27:18.784774', '2025-12-11 12:15:10.967183');
+INSERT INTO public.settings (id, key, display_name, value, type, options, category, visible, created_at, updated_at) VALUES (2, 'YT_PASSWORD', 'YouTube Password', NULL, 'password', NULL, 'Credentials', true, '2025-10-10 12:27:18.784774', '2025-12-11 12:15:25.195341');
+INSERT INTO public.settings (id, key, display_name, value, type, options, category, visible, created_at, updated_at) VALUES (65, 'test', 'TEst', 'TEST', 'text', NULL, 'PERSONAS', false, '2025-10-16 14:11:58.102524', '2025-10-16 14:11:58.102524');
+INSERT INTO public.settings (id, key, display_name, value, type, options, category, visible, created_at, updated_at) VALUES (4, 'RAPID_API_KEY', 'Rapid API Key', NULL, 'password', NULL, 'Credentials', true, '2025-10-10 12:27:18.784774', '2025-10-13 08:34:51.625724');
+INSERT INTO public.settings (id, key, display_name, value, type, options, category, visible, created_at, updated_at) VALUES (14, 'CRON_REFRESH_INTERVAL_HOURS', 'Job Refresh Interval (Hours)', '4', 'number', NULL, 'Scheduler Cadence', true, '2025-10-10 12:27:18.784774', '2025-11-05 12:15:32.392724');
+INSERT INTO public.settings (id, key, display_name, value, type, options, category, visible, created_at, updated_at) VALUES (12, 'HUGGINGFACE_TOKEN', 'Huggingface Token', NULL, 'password', NULL, 'Credentials', false, '2025-10-11 15:34:50.445111', '2025-10-13 14:11:40.728657');
+INSERT INTO public.settings (id, key, display_name, value, type, options, category, visible, created_at, updated_at) VALUES (13, 'OPENAI_API_KEY', 'OpenAI key', NULL, 'password', NULL, 'Credentials', false, '2025-10-11 15:35:30.228872', '2025-10-13 15:37:50.638831');
+INSERT INTO public.settings (id, key, display_name, value, type, options, category, visible, created_at, updated_at) VALUES (6, 'SUBSCRIPTIONS_DAILY_CRON', 'Subscriptions Daily Cron', '0 */4 * * *', 'cron', NULL, 'Scheduler Cadence', true, '2025-10-10 12:27:18.784774', '2025-11-05 12:15:32.392724');
+INSERT INTO public.settings (id, key, display_name, value, type, options, category, visible, created_at, updated_at) VALUES (9, 'SUBSCRIPTIONS_INITIAL_FULL_LIMIT', 'Subscriptions Initial Full Limit', '20', 'number', NULL, 'Collection Limits', true, '2025-10-10 12:27:18.784774', '2025-10-15 08:00:27.63942');
+INSERT INTO public.settings (id, key, display_name, value, type, options, category, visible, created_at, updated_at) VALUES (8, 'SUBSCRIPTIONS_REFRESH_INTERVAL_HOURS', 'Subscriptions Refresh Interval (Hours)', '20', 'number', NULL, 'Collection Limits', true, '2025-10-10 12:27:18.784774', '2025-10-15 08:00:31.417928');
+INSERT INTO public.settings (id, key, display_name, value, type, options, category, visible, created_at, updated_at) VALUES (11, 'KEYWORD_RECS_DAILY_CRON', 'Key word search Daily Cron', '10 */4 * * *', 'cron', NULL, 'Scheduler Cadence', true, '2025-10-10 12:27:18.784774', '2025-11-05 12:15:32.392724');
+INSERT INTO public.settings (id, key, display_name, value, type, options, category, visible, created_at, updated_at) VALUES (7, 'HOME_RECS_DAILY_CRON', 'Home Recommendations Daily Cron', '5 */4 * * *', 'cron', NULL, 'Scheduler Cadence', true, '2025-10-10 12:27:18.784774', '2025-11-05 12:15:32.392724');
+INSERT INTO public.settings (id, key, display_name, value, type, options, category, visible, created_at, updated_at) VALUES (64, 'ELEVEN_API_KEY', 'ElevenLabs', NULL, 'password', NULL, 'Credentials', false, '2025-10-15 22:32:34.464253', '2025-11-06 16:00:19.501913');
+INSERT INTO public.settings (id, key, display_name, value, type, options, category, visible, created_at, updated_at) VALUES (66, 'gfdggfdgdf', 'fdgdf', 'dfgdff', 'text', NULL, 'AI Model Configuration', false, '2025-12-05 14:24:08.435807', '2025-12-06 10:15:09.551198');
+
+
+--
+-- TOC entry 3830 (class 0 OID 35059)
+-- Dependencies: 236
+-- Data for Name: users; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- TOC entry 3848 (class 0 OID 0)
+-- Dependencies: 249
+-- Name: personas_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.personas_id_seq', 13, true);
+
+
+--
+-- TOC entry 3849 (class 0 OID 0)
+-- Dependencies: 261
+-- Name: podcast_duration_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.podcast_duration_id_seq', 4, true);
+
+
+--
+-- TOC entry 3850 (class 0 OID 0)
+-- Dependencies: 259
+-- Name: recap_periods_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.recap_periods_id_seq', 4, true);
+
+
+--
+-- TOC entry 3851 (class 0 OID 0)
+-- Dependencies: 239
+-- Name: settings_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.settings_id_seq', 70, true);
+
+
+--
+-- TOC entry 3676 (class 2606 OID 36027)
+-- Name: personas personas_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.personas
+    ADD CONSTRAINT personas_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 3678 (class 2606 OID 36029)
+-- Name: personas personas_slug_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.personas
+    ADD CONSTRAINT personas_slug_key UNIQUE (slug);
+
+
+--
+-- TOC entry 3682 (class 2606 OID 38405)
+-- Name: podcast_duration podcast_duration_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.podcast_duration
+    ADD CONSTRAINT podcast_duration_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 3680 (class 2606 OID 38398)
+-- Name: recap_periods recap_periods_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.recap_periods
+    ADD CONSTRAINT recap_periods_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 3672 (class 2606 OID 35343)
+-- Name: settings settings_key_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.settings
+    ADD CONSTRAINT settings_key_key UNIQUE (key);
+
+
+--
+-- TOC entry 3674 (class 2606 OID 35341)
+-- Name: settings settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.settings
+    ADD CONSTRAINT settings_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 3666 (class 2606 OID 35072)
+-- Name: users users_email_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.users
+    ADD CONSTRAINT users_email_key UNIQUE (email);
+
+
+--
+-- TOC entry 3668 (class 2606 OID 35070)
+-- Name: users users_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.users
+    ADD CONSTRAINT users_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 3669 (class 1259 OID 35344)
+-- Name: idx_settings_category; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_settings_category ON public.settings USING btree (category);
+
+
+--
+-- TOC entry 3670 (class 1259 OID 35345)
+-- Name: idx_settings_visible; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_settings_visible ON public.settings USING btree (visible);
+
+
+--
+-- TOC entry 3663 (class 1259 OID 40479)
+-- Name: idx_users_role; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_users_role ON public.users USING btree (role);
+
+
+--
+-- TOC entry 3664 (class 1259 OID 41018)
+-- Name: idx_users_username_ci; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_users_username_ci ON public.users USING btree (lower(username));
+
+
+--
+-- TOC entry 3683 (class 2606 OID 40480)
+-- Name: personas personas_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.personas
+    ADD CONSTRAINT personas_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+-- Completed on 2025-12-15 14:22:04 IST
+
+--
+-- PostgreSQL database dump complete
+--
+

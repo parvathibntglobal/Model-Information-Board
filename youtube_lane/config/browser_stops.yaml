@@ -1,0 +1,82 @@
+# WHEN YOUTUBE IS OBJECTING, AND WHO TURNS IT BACK ON; HOW OFTEN IT MAY START,
+# AND WHAT ROBOTS.TXT SAYS. OURS (LANE RULE, anooj 2026-12-14: "fix the youtube
+# block page", then "add robots.txt and daily cap for youtube").
+#
+# Read by src/shared_browser.py `check_page`, which every YouTube browser
+# collector runs after it opens a page. The same rule as the browser feeds'
+# (contract/browser_feeds.yaml `stops`, CLAUDE.md fifth exception, condition 5):
+#
+#   * an address in sign_in_url_contains is a SIGN-IN: YouTube PAUSES, and a
+#     person signs in again (port/youtube_login.py) and resumes with a note;
+#   * any other address in challenge_url_contains, any phrase in
+#     challenge_texts, any element in challenge_selectors, and a 403 or 429 on
+#     the page itself is YouTube OBJECTING: YouTube is SWITCHED OFF at once,
+#     the browser is closed, and nothing retries. `resume` cannot lift it.
+#
+# Matched lowercased, curly apostrophes read as straight ones, against the
+# page's address and its VISIBLE text (never its HTML, which carries every
+# title and script). The phrases are the interstitials' own words, long enough
+# that a video title is unlikely to carry them: "are you a robot" and
+# "blocked" from the team's lists are left out for that reason, since a wrong
+# objection costs a reviewed change to undo. A miss is not proof all is well.
+#
+# No defaults in code (rule 12): a missing or malformed file refuses the run.
+
+sign_in_url_contains:
+  - "accounts.google.com"
+  - "servicelogin"
+
+challenge_url_contains:
+  - "google.com/sorry"
+  - "youtube.com/sorry"
+  - "/sorry/index"
+
+challenge_texts:
+  - "our systems have detected unusual traffic"
+  - "unusual traffic from your computer network"
+  - "sign in to confirm you're not a bot"
+  - "confirm you're not a bot"
+  - "enter the characters you see"
+  - "complete the challenge"
+
+challenge_selectors:
+  - "iframe[src*='recaptcha']"
+  - "#captcha-form"
+
+# AT MOST THIS MANY YOUTUBE BROWSER SESSIONS A DAY (anooj 2026-12-14: "add a
+# daily cap"), counted by the machine's local date over every session that
+# started, whatever its outcome, as the feeds count theirs. 2 is the feeds'
+# own figure for one signed-in account (contract/browser_feeds.yaml
+# sessions_per_day); YouTube's account is one more such account. A run over
+# the cap is refused before Chrome opens. Home and the subscriptions feed take
+# one session each, so a chip run on the same day is refused.
+sessions_per_day: 2
+
+robots:
+  # robots.txt is ASKED BEFORE CHROME OPENS, for the pages the job declares
+  # below, with the board's identifying USER_AGENT (the lane's .env) and the
+  # board's own RobotsGate (collect/adapters/blog/robots.py), and every
+  # youtube.com page a collector then opens is asked too (check_page). The
+  # answers are kept on the session record. `stop`: a Disallow refuses the run
+  # before Chrome opens, or pauses YouTube if a later page is disallowed.
+  # YouTube OBEYS robots.txt, unlike the feeds (`record`): on 2026-12-14
+  # www.youtube.com/robots.txt allowed `/`, `/feed/subscriptions` and
+  # `/@<handle>/videos` for that User-Agent, so obeying costs nothing today.
+  # An unreachable robots.txt is not permission (RobotsGate refuses).
+  on_disallow: stop
+  # The pages each job opens first, by its `browser_profile_lock` job name. A
+  # job not listed is refused (rule 12): name its pages here first.
+  pages:
+    home_recommendations_collector:
+      - "https://www.youtube.com/"
+    subscription_feed_collector:
+      - "https://www.youtube.com/feed/subscriptions"
+    subscription_collector:
+      - "https://www.youtube.com/"
+      - "https://www.youtube.com/feed/subscriptions"
+
+# The team turns YouTube back on by listing the session id that objected (as
+# `port/browser_control.py status` prints it), in a reviewed change, with who
+# agreed and when in a comment beside it. A person then resumes it with a note.
+# Empty: no objection yet (2026-12-14).
+objections_cleared: []

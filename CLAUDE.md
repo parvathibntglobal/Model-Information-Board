@@ -410,6 +410,103 @@ These are the rules a helpful refactor will otherwise quietly violate.
    verdicts measure that, and stay on that machine until anooj publishes
    them, as Jev's do.
 
+   **The YouTube lane's model steps, PROPOSED 2026-12-14 (anooj; for
+   Parvathi's review with the PR adding `youtube_lane/`, not in force until it
+   merges):** `youtube_lane/` is the team's YouTube system, copied in. Its
+   own files stay as the team wrote them, and every change is marked
+   `PORT FIX` or `LANE RULE` and listed in `youtube_lane/port/MANIFEST.md`.
+   It calls a model at eight steps:
+   - keyword mining;
+   - selection (SELECTED or SKIPPED per video, the team's multi-signal
+     prompt);
+   - the caption article;
+   - the system-topic classifier;
+   - the category classifier;
+   - caption topics;
+   - the feed topics' grouping and the feed topic article
+     (`src/agents/topic_articles.py`, from the browser feeds' SELECTED
+     posts; see the last paragraph).
+   **Today every one of them is Claude Code, answering by hand**
+   (`LLM_BY_HAND=true`, `youtube_lane/src/services/llm_by_hand.py`: a
+   request is a file in `var/llm_by_hand/`, the answer is the matching
+   `.reply.txt`). Any
+   other model is refused. Each call is a row in the lane's own
+   `llm_usage_log` as `claude-code-by-hand` with cost NULL, and nothing is
+   spent on the board's key. **An API caller would need `spend_ledger` rows
+   (a stage of its own) before it runs**, as the #640 condition asks of the
+   content workspace's writer.
+
+   **Selection is a model taking part in filtering, which this rule forbids,
+   so these are its conditions.**
+   - SKIPPED removes nothing: every video stays stored with its status and
+     reason.
+   - What selection decides is which videos get captions and an article.
+     **That makes it a GATE, and its error rate is NOT MEASURED** (rule 8):
+     nobody has yet counted how often a skip is wrong. Until that is
+     measured, an equal-chance sample keeps a wrong skip visible. Every
+     SKIPPED video, whatever skipped it, gets exactly one draw before the
+     caption job picks its candidates, and `skipped_sample_rate` of each
+     batch (0.2, rounded up; `youtube_lane/config/selection_audit.yaml`)
+     goes on to captions and an article like a SELECTED video
+     (`src/agents/skip_audit.py`, table `skip_audit_draw`, which keeps every
+     drawn and undrawn row so the denominator stays with the sample). Admin
+     marks those videos and articles "skip sample".
+   - A person reads a run's choices in an export and marks their own
+     verdict beside each one (`port/export_choices.py`); its `skip_audit`
+     column names the sampled ones. The verdicts on the sample are the
+     measurement. Until enough exist, the gate stays unmeasured, and this
+     entry says so.
+   - With no reply waiting (`LLM_BY_HAND_WAIT_SECONDS=0`), the team's
+     code-only keyword pre-score decides.
+
+   **What code checks, and what it does not:**
+   - **Articles.** Every quote in an article must be found in the exact
+     caption text the writer was given (`src/agents/article_quote_check.py`).
+     One miss and the article is not stored, and nothing is corrected.
+   - **Caption topics.** Each topic's segments, personas, categories and
+     tags must exist, and every number in digits must appear in the
+     captions (`src/agents/caption_topics.py`, `check_topic`).
+   - **Not checked:** who a quote is attributed to, and whether the prose
+     is faithful.
+   - **A person approves each article** before the lane's readers' routes
+     serve it (`va.status = 'completed'`, pinned by
+     `tests/unit/test_user_articles_serving.py`).
+   - **Where articles are shown, and where not.** Approved articles show in
+     Admin -> YouTube lane -> Reader, and on Blogs -> Videos only where
+     `YT_LANE_URL` is set, which is the dev server only. No public page shows
+     one.
+   - **Where the data lives.** The lane's database is its own
+     (`yt_lane_dev` on the local Postgres), not the board's.
+
+   **This goes past the fifth exception's condition 6, and that has to be
+   agreed, not assumed.** Condition 6 says nothing a browser feed reads
+   reaches a database, a page or a payload. This lane does three things
+   with it:
+   - **It stores feed topic articles.** These are prose written from the
+     feeds' SELECTED posts, quoting only Substack, daily.dev and GitHub
+     posts; X and Reddit are paraphrased. Code checks every quote, every
+     number in digits, that there is no link or handle, and that the sources
+     come from two or more platforms. A failing article is stored nowhere.
+     The articles go in the lane's local database (`topic_articles`), and
+     their sources go in as id, link and author, never as text.
+   - **It shows them** in Admin.
+   - **It lists the posts each feed session kept** in Admin -> YouTube lane,
+     with up to 700 characters of each post's text (`/lane-admin/feed-posts`,
+     read from the session records).
+
+   All of it stays on the one machine that runs the feeds: the lane API
+   serves only there, and the board's web app shows it only where
+   `YT_LANE_URL` is set. **The deployed board never sets `YT_LANE_URL`**, so
+   the Admin and `/blogs/videos` code can never reach the lane from
+   production. This is checked in code, not only stated:
+   `tests/test_yt_lane_never_reaches_the_deployed_board.py` fails if the web
+   image (`web/Dockerfile`) takes `YT_LANE_URL` as a build argument or
+   environment variable, or if its nginx config routes `/yt-lane`.
+   **The proposed change to condition 6:** the feeds'
+   material may reach the lane's local database and its local admin, on
+   that machine only. Nothing it produces is deployed or shown to a reader
+   until a separate change says so.
+
    **Jev on AI Watch posts, PROPOSED 2026-12-13 (Parvathi; for Anooj's review
    with the feat/iai-watch-quality-filters PR, not in force until it merges):**
    `judge/industry_ai/kind_read.py` asks a decision model (`typesafe/jev-1.14`,
@@ -1189,6 +1286,80 @@ These are the rules a helpful refactor will otherwise quietly violate.
   entries: the selection, whose answer is each post's status, and Jev, in
   shadow.
   `enabled: false` on a platform in the contract switches it off.
+
+  **The sixth exception, PROPOSED 2026-12-14 (anooj; for Parvathi's review
+  with the PR adding `youtube_lane/`, not in force until it merges): the
+  YouTube lane's sources.** The lane is the team's YouTube system
+  (`youtube_lane/`), and it reads YouTube in two ways that this rule does not
+  allow on its own.
+
+  1. **RapidAPI's YT-API** (`yt-api.p.rapidapi.com`, on the team's
+     subscription, since 2026-12-11). It is a third-party API, not YouTube's
+     own. It answers search, channel pages, video details and captions. Each
+     call is a row in the lane's `rapidapi_call_log`, and its quota reading
+     goes to the board's RapidAPI meters as meter `youtube`, beside Reddit
+     and X in Admin -> API usage (`collect/usage.py`). That reading goes to
+     the machine's `var/rapidapi-quota.json` always, and to the shared
+     `rapidapi_quota` tables only where `BOARD_TELEMETRY_DATABASE_URL` names
+     the board's database. Never through the lane's own `DATABASE_URL`, which
+     is the lane's database. YouTube's official Data
+     API is kept as the backup (`YT_DATA_SOURCE=official`,
+     `src/services/official_api_bridge.py`).
+  2. **YouTube signed in, in the installed Chrome**
+     (`PLAYWRIGHT_CHANNEL=chrome`).
+     This covers the Home feed, the subscriptions feed, chip rotation and
+     channel history. It follows the fifth exception's conditions 2 and 3:
+     - A person signs in, in plain Chrome (`port/youtube_login.py`).
+     - The team's automation-hiding flag and its methods that imitate a
+       person are removed.
+     - The profile is outside every repository.
+     - It takes the browser feeds' lock, so one browser runs at a time
+       (`src/shared_browser.py`). A sign-in wall or an error pauses YouTube
+       until a person resumes it with a note.
+
+  Conditions, which are not settings:
+
+  1. **No scheduled run.** Every browser job and every model step is off in
+     the scheduler (`ENABLE_*_CRON=false`, `CHIP_ROTATION_ENABLED=false`) and
+     runs only by hand (`port/run_job.py`). The lane API starts through
+     `port/serve_read_only.py`, which runs no job.
+  2. **No direct page fetch.** Caption tiers 2 and 3 (youtube-transcript-api,
+     and the same with a signed-in cookie file) are held behind
+     `SRT_DIRECT_YOUTUBE=false`. yt-dlp, audio download and transcription
+     are not ported. `port/outbound_check.py` fails on any browser
+     User-Agent, cookie file, yt-dlp or youtube.com fetch that
+     `port/outbound_allowlist.txt` has not reviewed.
+  3. **Captions and audio never enter a repository.** `downloads/` is
+     gitignored.
+  4. **YouTube's objection ends it**, as the fifth exception's condition 5
+     says for the feeds. Every collector checks each page it opens
+     (`src/shared_browser.py`, `check_page`). The rules are in
+     `youtube_lane/config/browser_stops.yaml`: a 403 or 429, a block address,
+     a bot-check or "unusual traffic" phrase in the visible text, or a
+     captcha element. Any of these switches YouTube off at once, closes the
+     browser, and is never retried. `resume` cannot lift it: only the team
+     can, by listing that session under `objections_cleared` in that file, in
+     a reviewed change. A sign-in address only pauses.
+
+  5. **A daily cap and robots.txt, before Chrome opens.** At most
+     `sessions_per_day` (2) YouTube sessions start on one local date. Before
+     Chrome opens, robots.txt is asked about the job's own pages, through the
+     board's `RobotsGate` with the board's identifying `USER_AGENT`; every
+     youtube.com page the collector then opens is asked too, and the answers
+     stay on the session record. **YouTube OBEYS robots.txt**
+     (`on_disallow: stop`), where the feeds only record it: a Disallow
+     refuses the run, or pauses YouTube when it meets a later page. On
+     2026-12-14 robots.txt allowed every page the lane opens. Both settings
+     are in `youtube_lane/config/browser_stops.yaml`.
+
+  **What it does NOT yet meet, compared with the fifth exception.** **No
+  schedule may be turned on (condition 1) until all three of robots.txt, a
+  daily cap and an identifying User-Agent exist, and until the gap below is
+  closed too.** The first two exist (condition 5); these do not:
+  - **The browser's User-Agent** is Chrome's own, without the board's
+    identifying string. robots.txt is asked with that string, but the pages
+    themselves are not.
+  - **No minimum gap between sessions and no quiet hours.**
 
   Anything else that wants to scrape needs its own recorded exception here.
 - The evidence pipeline is a **nightly batch**. The answer path reads a
