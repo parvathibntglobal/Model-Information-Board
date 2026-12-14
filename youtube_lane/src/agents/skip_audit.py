@@ -75,7 +75,7 @@ def draw(conn, rate: float | None = None, seed: int | None = None) -> dict[str, 
     with conn.cursor() as cur:
         cur.execute(_UNDRAWN)
         rows = cur.fetchall()
-    rows = [r if isinstance(r, dict) else dict(zip(("yt_video_id", "status", "skip_reason"), r))
+    rows = [r if isinstance(r, dict) else dict(zip(("yt_video_id", "status", "skip_reason"), r, strict=True))
             for r in rows]
     if not rows:
         return {"batch": 0, "drawn": 0, "rate": rate, "draw_id": None}

@@ -1,7 +1,6 @@
 """The SKIPPED sample (#748 review point 2, src/agents/skip_audit.py). No DB."""
 
 import pytest
-
 from src.agents import skip_audit as sa
 
 

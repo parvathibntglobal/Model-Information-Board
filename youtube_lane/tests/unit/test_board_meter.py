@@ -3,7 +3,6 @@ review, point 3). No network, no database: the board's writer is replaced."""
 
 import httpx
 import pytest
-
 from src.services import yt_rapidapi_call_logger as cl
 
 
