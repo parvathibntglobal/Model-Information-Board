@@ -59,6 +59,15 @@ FEEDS: tuple[dict[str, Any], ...] = (
         "feeds": ("AI in industries (the keyword agent) and AI Watch (the observer agent's "
                   "watch lists)"),
     },
+    {
+        # The AI coding ecosystem lane (2026-12-14): feeds no public page yet; it is
+        # data for Kite Pulse's content, in `coding_item`, read in Admin only.
+        "key": "coding-lane",
+        "file": "coding-lane.yml",
+        "variable": "CODING_LANE_ENABLED",
+        "feeds": "no public page yet: long-form posts about AI coding tools, kept for Kite "
+                 "Pulse's content",
+    },
 )
 
 _DAYS = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")

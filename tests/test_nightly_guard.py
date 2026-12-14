@@ -60,6 +60,7 @@ def test_the_contract_loads_and_names_its_workflows():
         "topic-harvest.yml",
         "industry-ai-harvest.yml",
         "evidence-feed.yml",
+        "coding-lane.yml",
     }
     # 2026-12-14 (anooj): model fetch -> agent fetch -> Industry AI. The model fetch
     # is started by its cron only and waits for nothing; the agents by its finish only.
@@ -347,6 +348,7 @@ def test_the_chain_has_no_loop():
     assert follows["agent-fetches.yml"] == {"scheduled-fetches.yml"}
     assert follows["industry-ai-harvest.yml"] == {"agent-fetches.yml"}
     assert follows["scheduled-fetches.yml"] == set()
+    assert follows["coding-lane.yml"] == {"industry-ai-harvest.yml"}
 
     def reaches(start, target, seen=()):
         return any(
@@ -498,7 +500,7 @@ def test_the_industry_ai_harvest_follows_only_an_agent_run_that_ran():
     assert run is False
 
 
-def test_the_four_workflows_are_wired_to_the_guard():
+def test_every_workflow_is_wired_to_the_guard():
     for file, entry in _entries().items():
         wf = _wf(file)
         jobs = wf["jobs"]
