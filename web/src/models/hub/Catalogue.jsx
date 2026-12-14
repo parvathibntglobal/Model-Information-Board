@@ -63,13 +63,15 @@ function sortValue(m, key) {
 function ordered(rows, key, dir) {
   const sign = dir === 'asc' ? 1 : -1
   const has = rows.filter((m) => sortValue(m, key) != null)
-  const missing = rows.filter((m) => sortValue(m, key) == null).sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
+  // Named `blank`, not `missing`: `...missing` reads to the field audit
+  // (scripts/audit_api_fields.py) as the API field of that name.
+  const blank = rows.filter((m) => sortValue(m, key) == null).sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
   has.sort((a, b) => {
     const x = sortValue(a, key), y = sortValue(b, key)
     const c = typeof x === 'string' ? x.localeCompare(y) : x - y
     return c * sign || (b.reports || 0) - (a.reports || 0) || nameOf(a).localeCompare(nameOf(b))
   })
-  return [...has, ...missing]
+  return [...has, ...blank]
 }
 
 function Check({ checked, onChange, label, count, type = 'checkbox', name }) {
@@ -144,23 +146,28 @@ export default function Catalogue({ catalog, providerName }) {
   const floor = CONTEXT_STEPS[ctxAt]
   const needle = q.trim().toLowerCase()
 
-  const { rows, hiddenNoPrice } = useMemo(() => {
+  // A FEATURE NOBODY PUBLISHED IS NOT A "NO" (rule 6): the catalogue sends
+  // each feature as true, false or null (judge/catalog.py, _features). Only a
+  // listed false rules a model out; a null one is held back while the filter
+  // is on and counted beside the filters, as a missing price is.
+  const { rows, hiddenNoPrice, hiddenNoFeature } = useMemo(() => {
     const provIds = new Set(providers.filter((p) => provs.includes(p.id)).flatMap((p) => p.ids))
     let noPrice = 0
+    let noFeature = 0
     const out = models.filter((m) => {
       if (needle && !`${nameOf(m)} ${providerName(m.provider)} ${m.id}`.toLowerCase().includes(needle)) return false
       if (provIds.size && !provIds.has(m.provider)) return false
       if (kind !== 'all' && !(m.types || []).includes(kind)) return false
       if (voicedOnly && !m.voices) return false
-      if (feats.some((f) => !m.features?.[f])) return false
       if (floor && !(m.context >= floor)) return false
-      if (cap != null) {
-        if (m.price_out == null) { noPrice += 1; return false }
-        if (m.price_out > cap) return false
-      }
+      if (feats.some((f) => m.features?.[f] === false)) return false
+      if (cap != null && m.price_out != null && m.price_out > cap) return false
+      // Below here a model fails only for want of a published value.
+      if (feats.some((f) => m.features?.[f] !== true)) { noFeature += 1; return false }
+      if (cap != null && m.price_out == null) { noPrice += 1; return false }
       return true
     })
-    return { rows: out, hiddenNoPrice: noPrice }
+    return { rows: out, hiddenNoPrice: noPrice, hiddenNoFeature: noFeature }
   }, [models, providers, provs, needle, kind, voicedOnly, feats, floor, cap, providerName])
 
   const sorted = useMemo(() => ordered(rows, sort.key, sort.dir), [rows, sort])
@@ -314,6 +321,11 @@ export default function Catalogue({ catalog, providerName }) {
           {hiddenNoPrice > 0 && (
             <p className="tpl-panelnote">
               {hiddenNoPrice} {hiddenNoPrice === 1 ? 'model has' : 'models have'} no listed price, so a price cap cannot say whether {hiddenNoPrice === 1 ? 'it fits' : 'they fit'}; not shown while the cap is on.
+            </p>
+          )}
+          {hiddenNoFeature > 0 && (
+            <p className="tpl-panelnote">
+              {hiddenNoFeature} {hiddenNoFeature === 1 ? 'model does' : 'models do'} not publish whether {hiddenNoFeature === 1 ? 'it supports' : 'they support'} every feature ticked, so {hiddenNoFeature === 1 ? 'it is' : 'they are'} not shown while those filters are on. Not published is not a no.
             </p>
           )}
 

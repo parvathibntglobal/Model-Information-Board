@@ -8,8 +8,10 @@
 
 import { MODEL_TYPES } from '../catalog/types'
 
-// The glossary joined with the Blogs section (anooj, 2026-12-14).
-const PREFIXES = ['/compare', '/blogs', '/ai-news', '/glossary']
+// The glossary joined with the Blogs section (anooj, 2026-12-14). The best AI
+// model picker (routes/ModelPicker.jsx, T04): its own page, a job's or a
+// capability's page under it, and a model's or a provider's alternatives.
+const PREFIXES = ['/compare', '/blogs', '/ai-news', '/glossary', '/best-ai-model', '/alternatives']
 
 export function isDesignPage(pathname) {
   // The home (anooj, 2026-12-14): `/` only, never as a prefix.
