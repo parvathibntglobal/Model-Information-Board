@@ -481,16 +481,30 @@ These are the rules a helpful refactor will otherwise quietly violate.
      each article the lane approves into the board's own table
      `yt_video_article` (`judge/video_articles.py`). The page and its routes
      (`/video-articles`) read that table only, never the lane, so the
-     sentence below about `YT_LANE_URL` still holds. Code refuses a row with
-     no title or body, a malformed video id, or markup, and stores it nowhere.
-     An article the lane stops approving is withdrawn on the next sync, and
-     its address then says so. An article the lane DELETED (its 60-day
-     retention) stays public and the sync counts it (`gone_kept`), because a
-     storage rule should not unpublish a page; whether that is right is a
-     question for this review. Feed topic articles (`topic_articles`) are not
+     sentence below about `YT_LANE_URL` still holds.
+     **Only videos found through RapidAPI are published** (channel history,
+     keyword search; `contract/video_articles.yaml`), never one the signed-in
+     YouTube session was shown on Home or in subscriptions, which would make
+     public what a logged-in session was shown (condition 6 below). The lane's
+     `feed_type` holds only a video's latest sighting, so the sync also
+     refuses any video the Home collector's tables record. One article per
+     video, the newest approved one. Code refuses a row with no title or
+     body, a malformed video or channel id, or markup, and stores it nowhere.
+     A row is never deleted, only withdrawn, with its reason, and its address
+     then says so: the lane stopped approving it (`lane`), a newer article
+     about its video replaced it (`superseded`), or its video is no longer
+     one the sync publishes (`not_eligible`). An article the lane DELETED (its
+     60-day retention) stays public and the sync counts it (`gone_kept`),
+     because a storage rule should not unpublish a page. **The board can take
+     any article down itself**: `--withdraw <article_id>` (a wrong article, a
+     creator's request), and no later sync brings it back. The board's
+     address comes from `VIDEO_ARTICLES_DATABASE_URL`, never the command line
+     and never `DATABASE_URL`. Feed topic articles (`topic_articles`) are not
      copied: they come from browser-feed posts, which stay on one machine.
-     Each page says the article was written by a language model from the
-     captions, its quotes checked by code, and approved by a person.
+     Each page names and links the channel and the video on YouTube in its
+     byline, and says the article was written by a language model from the
+     captions, that code checked only its quotes, and that the person who
+     approved it checked the rest, including who said what.
    - **Where the data lives.** The lane's database is its own
      (`yt_lane_dev` on the local Postgres), not the board's. The published
      copies live in the board's database (`yt_video_article`).

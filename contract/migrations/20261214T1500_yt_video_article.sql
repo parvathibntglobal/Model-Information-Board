@@ -9,9 +9,18 @@
 -- the board itself, and nothing flows back to the lane.
 --
 -- One row per lane article (`article_id` is the lane's video_articles.article_id).
--- An article the lane no longer approves is WITHDRAWN (`withdrawn_at` set), not
--- deleted, so an address that was public answers "withdrawn" rather than vanishing
--- without a word; the public reads skip withdrawn rows.
+-- A row is WITHDRAWN (`withdrawn_at` set), never deleted, so an address that was
+-- public answers "withdrawn" rather than vanishing without a word; the public reads
+-- skip withdrawn rows. `withdrawn_reason` says why, and is set exactly when
+-- `withdrawn_at` is:
+--   lane          the lane no longer approves it
+--   superseded    a newer approved article about the same video replaced it
+--   not_eligible  its video is no longer one the sync publishes (only videos
+--                 found through RapidAPI, #749 review point 3)
+--   board         a person withdrew it here (`--withdraw`), e.g. on a creator's
+--                 request; a later sync never brings such a row back
+--
+-- `yt_channel_id` links the byline to the channel; NULL when the lane has none.
 --
 -- `categories` is NULL when the lane's category classifier left no answer, and []
 -- only when it answered with none (rule 6). `topics` is [] when the lane mapped the
@@ -32,12 +41,15 @@ CREATE TABLE IF NOT EXISTS yt_video_article (
     categories          jsonb CHECK (categories IS NULL OR jsonb_typeof(categories) = 'array'),
     topics              jsonb NOT NULL CHECK (jsonb_typeof(topics) = 'array'),
     channel_name        text,
+    yt_channel_id       text CHECK (yt_channel_id IS NULL OR yt_channel_id ~ '^[A-Za-z0-9_-]+$'),
     thumbnail_url       text,
     video_published_at  timestamptz,
     lane_updated_at     timestamptz NOT NULL,
     first_published_at  timestamptz NOT NULL DEFAULT now(),
     synced_at           timestamptz NOT NULL DEFAULT now(),
-    withdrawn_at        timestamptz
+    withdrawn_at        timestamptz,
+    withdrawn_reason    text CHECK (withdrawn_reason IN ('lane', 'superseded', 'not_eligible', 'board')),
+    CHECK ((withdrawn_at IS NULL) = (withdrawn_reason IS NULL))
 );
 
 CREATE INDEX IF NOT EXISTS yt_video_article_shown

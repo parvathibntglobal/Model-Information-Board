@@ -4,33 +4,56 @@ happens to each row).
 
 Run by a person on the machine that runs the lane, after approving articles there:
 
-    .venv/Scripts/python.exe scripts/sync_yt_video_articles.py --dsn <board database>
-    .venv/Scripts/python.exe scripts/sync_yt_video_articles.py --dsn <board database> --write
+    .venv/Scripts/python.exe scripts/sync_yt_video_articles.py
+    .venv/Scripts/python.exe scripts/sync_yt_video_articles.py --write
+    .venv/Scripts/python.exe scripts/sync_yt_video_articles.py --withdraw 123
 
-Without --write it is a dry run: the same reads and writes inside a transaction
-that is rolled back, so the counts it prints are what --write would do.
+Without --write a sync is a dry run: the same reads and writes inside a
+transaction that is rolled back, so the counts it prints are what --write would do.
+
+--withdraw takes one article down from the board, whatever the lane says (a wrong
+article, a creator's request), and no later sync brings it back. It writes at
+once, through the same write guard as --write; it reads nothing from the lane.
+
+THE BOARD'S DATABASE is VIDEO_ARTICLES_DATABASE_URL, from the environment or the
+`.env` beside this repository. Never a command-line argument (#749 review: it
+would land in the shell history and the process list), never DATABASE_URL (on the
+lane's machine that may be a local database, and a sync there would look like a
+published one), and never printed.
 
 THE LANE IS READ, NEVER WRITTEN: its connection is opened read only. Its address
-is DATABASE_URL in youtube_lane/.env unless --lane-dsn is given. No connection
-string is printed.
+is DATABASE_URL in youtube_lane/.env, also never printed.
 
 ONLY CAPTION ARTICLES (`source = 'srt'`). The lane's feed topic articles
 (`topic_articles`) are another table and are not copied: they are written from
 browser-feed posts, which CLAUDE.md's fifth exception keeps on one machine.
+
+ONLY VIDEOS FOUND THROUGH RAPIDAPI (#749 review, point 3): `published_feed_types`
+in contract/video_articles.yaml, and never a video the signed-in session's Home
+collector recorded (`home_run_items`, `recommendations`), whatever its feed type
+says now. That file says why.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import pathlib
 import sys
+
+import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 LANE_ENV = ROOT / "youtube_lane" / ".env"
+BOARD_ENV = ROOT / ".env"
+BOARD_DSN_KEY = "VIDEO_ARTICLES_DATABASE_URL"
+CONTRACT = ROOT / "contract" / "video_articles.yaml"
 
 #: One row per video: the newest approved caption article, as the lane's own
-#: readers' list picks it (youtube_lane/src/api/routes/user_articles.py, DISTINCT ON).
+#: readers' list picks it (youtube_lane/src/api/routes/user_articles.py, DISTINCT ON),
+#: among videos the sync publishes. The video filter sits in WHERE, before
+#: DISTINCT ON picks, so it decides which VIDEOS are offered, never which article.
 LANE_APPROVED = """
 SELECT DISTINCT ON (va.yt_video_id)
        va.article_id, va.yt_video_id, va.title, va.summary, va.body,
@@ -39,23 +62,55 @@ SELECT DISTINCT ON (va.yt_video_id)
        (SELECT coalesce(jsonb_agg(st.name ORDER BY st.sort_order, st.name), '[]'::jsonb)
           FROM video_system_topic_mappings m
           JOIN system_topics st ON st.id = m.system_topic_id AND st.active
-         WHERE m.yt_video_id = va.yt_video_id) AS topics
+         WHERE m.yt_video_id = va.yt_video_id) AS topics,
+       v.yt_channel_id
   FROM video_articles va
   JOIN videos v ON v.yt_video_id = va.yt_video_id
   LEFT JOIN channels c ON c.yt_channel_id = v.yt_channel_id
   LEFT JOIN video_texts vt ON vt.yt_video_id = va.yt_video_id
  WHERE va.status = 'completed' AND va.source = 'srt'
+   AND v.feed_type = ANY(%(feed_types)s)
+   AND NOT EXISTS (SELECT 1 FROM home_run_items h WHERE h.yt_video_id = va.yt_video_id)
+   AND NOT EXISTS (SELECT 1 FROM recommendations r WHERE r.yt_video_id = va.yt_video_id)
  ORDER BY va.yt_video_id, va.updated_at DESC, va.article_id DESC
 """
 
 
+def _env_value(path: pathlib.Path, key: str) -> str | None:
+    if not path.is_file():
+        return None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith(f"{key}="):
+            return line.split("=", 1)[1].strip().strip('"').strip("'") or None
+    return None
+
+
 def _lane_dsn() -> str:
-    if not LANE_ENV.is_file():
-        raise SystemExit(f"no {LANE_ENV.relative_to(ROOT)}; pass --lane-dsn")
-    for line in LANE_ENV.read_text(encoding="utf-8").splitlines():
-        if line.startswith("DATABASE_URL="):
-            return line.split("=", 1)[1].strip().strip('"').strip("'")
-    raise SystemExit(f"{LANE_ENV.relative_to(ROOT)} has no DATABASE_URL; pass --lane-dsn")
+    dsn = _env_value(LANE_ENV, "DATABASE_URL")
+    if not dsn:
+        raise SystemExit(f"{LANE_ENV.relative_to(ROOT)} has no DATABASE_URL")
+    return dsn
+
+
+def _board_dsn() -> str:
+    """No fallback to DATABASE_URL: it would succeed on exactly the wrong input,
+    a local database, and look like a published sync (rule 12)."""
+    dsn = os.environ.get(BOARD_DSN_KEY) or _env_value(BOARD_ENV, BOARD_DSN_KEY)
+    if not dsn:
+        raise SystemExit(f"{BOARD_DSN_KEY} is not set (environment or .env): the board "
+                         "database to copy into. It is not DATABASE_URL.")
+    return dsn
+
+
+def published_feed_types(path: pathlib.Path = CONTRACT) -> list[str]:
+    """The contract's list, refused unless it is a non-empty list of names."""
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    types = raw.get("published_feed_types")
+    if not (isinstance(types, list) and types
+            and all(isinstance(t, str) and t.strip() for t in types)):
+        raise SystemExit(f"{path.relative_to(ROOT)}: published_feed_types must be a "
+                         "non-empty list of feed type names")
+    return [t.strip().upper() for t in types]
 
 
 def _categories(csv: str | None) -> list[str] | None:
@@ -69,9 +124,9 @@ def _list(v) -> list:
     return v if isinstance(v, list) else []
 
 
-def read_lane(conn) -> tuple[list[dict], dict[int, str]]:
+def read_lane(conn, feed_types: list[str]) -> tuple[list[dict], dict[int, str]]:
     approved = []
-    for r in conn.execute(LANE_APPROVED):
+    for r in conn.execute(LANE_APPROVED, {"feed_types": feed_types}):
         approved.append({
             "article_id": r[0], "yt_video_id": r[1], "title": (r[2] or "").strip(),
             "summary": r[3] or None, "body": r[4] or "",
@@ -79,9 +134,23 @@ def read_lane(conn) -> tuple[list[dict], dict[int, str]]:
             "categories": _categories(r[7]), "channel_name": r[8] or None,
             "thumbnail_url": r[9] or None, "video_published_at": r[10],
             "lane_updated_at": r[11], "topics": _list(r[12]),
+            "yt_channel_id": r[13] or None,
         })
     status = {aid: st for aid, st in conn.execute("SELECT article_id, status FROM video_articles")}
     return approved, status
+
+
+def _withdraw(dsn: str, ids: list[int]) -> int:
+    import psycopg
+
+    from judge import video_articles, writeguard
+
+    writeguard.check(dsn, command="sync_yt_video_articles --withdraw")
+    with psycopg.connect(dsn) as conn:
+        answers = {aid: video_articles.withdraw(conn, aid) for aid in ids}
+    for aid, what in answers.items():
+        print(f"{aid}: {what}")
+    return 1 if any(w == "no such article" for w in answers.values()) else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -91,31 +160,38 @@ def main(argv: list[str] | None = None) -> int:
 
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dsn", required=True, help="the board database to copy into")
-    ap.add_argument("--lane-dsn", help="the lane database (default: youtube_lane/.env)")
-    ap.add_argument("--write", action="store_true", help="commit; without it, a dry run")
+    ap.add_argument("--write", action="store_true", help="commit a sync; without it, a dry run")
+    ap.add_argument("--withdraw", type=int, action="append", metavar="ARTICLE_ID",
+                    help="take this article down from the board (repeatable); writes at once")
     args = ap.parse_args(argv)
+    dsn = _board_dsn()
 
-    with psycopg.connect(args.lane_dsn or _lane_dsn(),
-                         options="-c default_transaction_read_only=on") as lane:
-        approved, status = read_lane(lane)
-    print(f"lane: {len(approved)} approved caption articles, {len(status)} articles in all")
+    if args.withdraw:
+        if args.write:
+            ap.error("--withdraw writes at once; it does not run a sync, so leave out --write")
+        return _withdraw(dsn, args.withdraw)
+
+    feed_types = published_feed_types()
+    with psycopg.connect(_lane_dsn(), options="-c default_transaction_read_only=on") as lane:
+        approved, status = read_lane(lane, feed_types)
+    print(f"lane: {len(approved)} approved caption articles on published videos "
+          f"({', '.join(feed_types)}), {len(status)} articles in all")
 
     if args.write:
-        writeguard.check(args.dsn, command="sync_yt_video_articles --write")
-    with psycopg.connect(args.dsn) as conn:
+        writeguard.check(dsn, command="sync_yt_video_articles --write")
+    with psycopg.connect(dsn) as conn:
         got = video_articles.sync(conn, approved, status)
         if not args.write:
             conn.rollback()
-    for k in ("inserted", "updated", "unchanged", "withdrawn", "gone_kept", "refused"):
+    for k in video_articles.OUTCOMES:
         ids = got[k]
         more = " ..." if len(ids) > 20 else ""
-        print(f"{k:10} {len(ids):4}  {' '.join(map(str, ids[:20]))}{more}")
+        print(f"{k:15} {len(ids):4}  {' '.join(map(str, ids[:20]))}{more}")
     for aid, reasons in got["refusal_reasons"].items():
         print(f"REFUSED  {aid}: {'; '.join(reasons)}")
     if got["gone_kept"]:
         print("gone_kept: shown on the board, no longer in the lane (its retention may have "
-              "deleted them); kept, see judge/video_articles.py")
+              "deleted them); kept, see judge/video_articles.py. --withdraw takes one down.")
     print("written" if args.write else "dry run: nothing written (add --write)")
     return 1 if got["refused"] else 0
 

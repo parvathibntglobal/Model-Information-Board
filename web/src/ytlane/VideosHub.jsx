@@ -39,8 +39,9 @@ function useLoad(fn, deps) {
   return st
 }
 
-const HOW_MADE = 'Each article was written by a language model from the video’s captions. Code checked that every '
-  + 'quoted passage appears word for word in those captions, and a person approved the article before it was published here.'
+const HOW_MADE = 'Each article was written by a language model from the video’s captions. Code checked only that every '
+  + 'quoted passage appears word for word in those captions. The rest of the text, including who said what, was checked '
+  + 'by the person who approved the article before it was published here.'
 
 export default function VideosHub({ rest }) {
   const id = rest.startsWith('videos/') ? decodeURIComponent(rest.slice('videos/'.length)) : null
@@ -185,8 +186,12 @@ function VideoArticle({ id }) {
           <h1>{a.title}</h1>
           {a.summary && <p className="es-dek">{a.summary}</p>}
           <div className="es-byline">
-            {a.channel_name && <span>{a.channel_name}</span>}
-            {a.video_published_at && <span>Video from {day(a.video_published_at)}</span>}
+            {a.channel_name && (a.yt_channel_id
+              ? <a className="ytv-byline-link" href={`https://www.youtube.com/channel/${encodeURIComponent(a.yt_channel_id)}`} target="_blank" rel="noopener noreferrer">{a.channel_name} on YouTube</a>
+              : <span>{a.channel_name}</span>)}
+            <a className="ytv-byline-link" href={`https://www.youtube.com/watch?v=${encodeURIComponent(a.yt_video_id)}`} target="_blank" rel="noopener noreferrer">
+              {a.video_published_at ? `Video from ${day(a.video_published_at)}` : 'The video'} on YouTube
+            </a>
             <span>{readMinutes(a.body)} min read</span>
           </div>
 

@@ -4401,7 +4401,15 @@ columns:
     withdrawn_at:
       reviewed: false
       state: read
-      why: 'Set by sync when the lane stops approving the article. Read by published() (skipped) and find() (answers withdrawn). Migration 20261214T1500.'
+      why: 'Set by sync (the lane stopped approving it, a newer article superseded it, or its video is no longer published) or by withdraw() (a person, --withdraw). Read by published() (skipped) and find() (answers withdrawn). Migration 20261214T1500.'
+    withdrawn_reason:
+      reviewed: false
+      state: read
+      why: 'lane | superseded | not_eligible | board, set exactly when withdrawn_at is (CHECK). Read by judge/video_articles.py sync, which never brings back a board withdrawal, and withdraw(). Not in any public answer. Migration 20261214T1500.'
+    yt_channel_id:
+      reviewed: false
+      state: read
+      why: 'The lane''s channel id, NULL when it has none. Written by sync, read by published() and find() into the byline''s channel link (web/src/ytlane/VideosHub.jsx). Migration 20261214T1500.'
     yt_video_id:
       reviewed: false
       state: read
