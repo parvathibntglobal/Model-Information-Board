@@ -4360,8 +4360,8 @@ columns:
       why: 'Written by sync, read by published() and find() (byline, the related group). Migration 20261214T1500.'
     first_published_at:
       reviewed: false
-      state: read
-      why: 'When the row was first copied. Set by the column default, read by published() into the internal sitemap''s recorded date. Migration 20261214T1500.'
+      state: defaulted
+      why: 'When the row was first copied. Set only by the column default (no code writes it, so the audit finds no writer), read by judge/video_articles.py published() and find() into the cards and the internal sitemap''s recorded date. Migration 20261214T1500.'
     key_takeaways:
       reviewed: false
       state: read
@@ -4405,7 +4405,11 @@ columns:
     withdrawn_reason:
       reviewed: false
       state: read
-      why: 'lane | superseded | not_eligible | board, set exactly when withdrawn_at is (CHECK). Read by judge/video_articles.py sync, which never brings back a board withdrawal, and withdraw(). Not in any public answer. Migration 20261214T1500.'
+      why: 'lane | superseded | not_eligible (the sync''s, undone when the lane offers the article again) | person (a person''s --withdraw, never undone by a sync), set exactly when withdrawn_at is (CHECK). Read by judge/video_articles.py sync and withdraw(). Not in any public answer. Migration 20261214T1500.'
+    withdrawn_note:
+      reviewed: false
+      state: write_only
+      why: 'The short reason a person gave with --withdraw (e.g. a creator''s request); set exactly when withdrawn_reason is person (CHECK). Written by judge/video_articles.py withdraw(); no code reads it - it is for whoever later asks why a page came down, read in the table. Not in any public answer. Migration 20261214T1500.'
     yt_channel_id:
       reviewed: false
       state: read

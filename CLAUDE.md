@@ -482,22 +482,29 @@ These are the rules a helpful refactor will otherwise quietly violate.
      `yt_video_article` (`judge/video_articles.py`). The page and its routes
      (`/video-articles`) read that table only, never the lane, so the
      sentence below about `YT_LANE_URL` still holds.
-     **Only videos found through RapidAPI are published** (channel history,
-     keyword search; `contract/video_articles.yaml`), never one the signed-in
-     YouTube session was shown on Home or in subscriptions, which would make
-     public what a logged-in session was shown (condition 6 below). The lane's
-     `feed_type` holds only a video's latest sighting, so the sync also
-     refuses any video the Home collector's tables record. One article per
+     **Which videos are published is one setting, `publish` in
+     `contract/video_articles.yaml`, and LIVE NOW is `rapidapi_only`**:
+     videos found through RapidAPI (channel history, keyword search), never
+     one the signed-in YouTube session was shown on Home or in
+     subscriptions, which would make public what a logged-in session was
+     shown (condition 6 below). The other value, `all_approved`, publishes
+     both kinds and is not in use; the reviewer's answer on which kind may be
+     published is still to come. The lane's `feed_type` holds only a video's
+     latest sighting, so `rapidapi_only` also refuses any video the Home
+     collector's tables record. One article per
      video, the newest approved one. Code refuses a row with no title or
      body, a malformed video or channel id, or markup, and stores it nowhere.
      A row is never deleted, only withdrawn, with its reason, and its address
      then says so: the lane stopped approving it (`lane`), a newer article
      about its video replaced it (`superseded`), or its video is no longer
-     one the sync publishes (`not_eligible`). An article the lane DELETED (its
-     60-day retention) stays public and the sync counts it (`gone_kept`),
-     because a storage rule should not unpublish a page. **The board can take
-     any article down itself**: `--withdraw <article_id>` (a wrong article, a
-     creator's request), and no later sync brings it back. The board's
+     one the sync publishes (`not_eligible`); the sync brings each of those
+     three back when the lane offers the article again. An article the lane
+     DELETED (its 60-day retention) stays public and the sync counts it
+     (`gone_kept`), because a storage rule should not unpublish a page. **A
+     person can take any article down on the board**: `--withdraw
+     <article_id> --reason "<why>"` (a wrong article, a creator's request),
+     recorded as `person` with that reason, and no later sync brings it
+     back, even when the lane approves a changed version. The board's
      address comes from `VIDEO_ARTICLES_DATABASE_URL`, never the command line
      and never `DATABASE_URL`. Feed topic articles (`topic_articles`) are not
      copied: they come from browser-feed posts, which stay on one machine.

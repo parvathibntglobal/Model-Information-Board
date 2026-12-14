@@ -10,12 +10,13 @@ into `yt_video_article` through `sync()` below. The board never reaches the lane
 this module reads only its own table (tests/test_yt_lane_never_reaches_the_deployed_board.py).
 
 WHICH ARTICLES THE LANE OFFERS (#749 review, point 3). The sync offers ONE
-article per video, the newest approved one, and only for videos the lane found
-through RapidAPI (channel history, keyword search), never one the signed-in
-YouTube session was shown on Home, in "New to you" or in subscriptions:
-publishing those would make public what a logged-in session was shown, which the
-fifth exception's condition 6 is there to prevent. The script decides that
-(`contract/video_articles.yaml`); `sync()` only sees what it was offered.
+article per video, the newest approved one, for the videos one setting allows
+(`publish` in `contract/video_articles.yaml`). Live now: `rapidapi_only`, videos
+the lane found through RapidAPI (channel history, keyword search), never one the
+signed-in YouTube session was shown on Home, in "New to you" or in
+subscriptions: publishing those would make public what a logged-in session was
+shown, which the fifth exception's condition 6 is there to prevent. The script
+applies that; `sync()` only sees what it was offered.
 
 WHAT `sync()` DOES WITH ONE RUN'S ANSWER FROM THE LANE (`withdrawn_reason` in
 brackets):
@@ -23,7 +24,7 @@ brackets):
     offered, not here                        inserted
     offered, here, changed                   updated (and un-withdrawn if it was)
     offered, here, unchanged                 left alone
-    here, withdrawn by a person here         left withdrawn, counted `board_withdrawn`
+    here, withdrawn by a person here         left withdrawn, counted `person_withdrawn`
     here, the lane no longer approves it     withdrawn (lane)
     here, a newer article for its video
       was offered                            withdrawn (superseded)
@@ -36,8 +37,11 @@ deletes videos uploaded more than 60 days ago, with their articles, and copying
 that would take a public page down on a storage rule. So the copy stays, and the
 run says how many it kept, never silently (rule 6). Once the lane has deleted a
 row nothing there can withdraw it, so `withdraw()` is the board's own way: a
-person runs `--withdraw <article_id>` (a wrong article, a creator's request), and
-no later sync brings that row back.
+person runs `--withdraw <article_id> --reason "<why>"` (a wrong article, a
+creator's request), and no later sync brings that row back. The sync's own
+withdrawals are not like that: an article the lane approves again, that becomes
+the newest for its video again, or whose video becomes eligible again, comes
+back on the next sync.
 
 A row failing `validate()` is refused and stored nowhere; the run names it. If it
 was the newest article for a video already shown here, the shown one stays as it
@@ -72,8 +76,10 @@ FIELDS = ("yt_video_id", "title", "summary", "body", "key_takeaways", "tags",
           "categories", "topics", "channel_name", "yt_channel_id", "thumbnail_url",
           "video_published_at", "lane_updated_at")
 #: Every reason a row may be withdrawn; the table's CHECK holds the same four.
-WITHDRAWN_REASONS = ("lane", "superseded", "not_eligible", "board")
-OUTCOMES = ("inserted", "updated", "unchanged", "board_withdrawn", "withdrawn",
+#: The sync's own three come back when the lane offers the article again;
+#: `person` never does.
+WITHDRAWN_REASONS = ("lane", "superseded", "not_eligible", "person")
+OUTCOMES = ("inserted", "updated", "unchanged", "person_withdrawn", "withdrawn",
              "superseded", "not_eligible", "gone_kept", "refused")
 _JSON = ("key_takeaways", "tags", "categories", "topics")
 
@@ -95,7 +101,8 @@ _UPDATE_SQL = (
     "UPDATE yt_video_article SET yt_video_id = %s, title = %s, summary = %s, body = %s, "
     "key_takeaways = %s, tags = %s, categories = %s, topics = %s, channel_name = %s, "
     "yt_channel_id = %s, thumbnail_url = %s, video_published_at = %s, lane_updated_at = %s, "
-    "synced_at = now(), withdrawn_at = NULL, withdrawn_reason = NULL WHERE article_id = %s")
+    "synced_at = now(), withdrawn_at = NULL, withdrawn_reason = NULL, withdrawn_note = NULL "
+    "WHERE article_id = %s")
 
 
 def validate(row: dict) -> list[str]:
@@ -173,9 +180,9 @@ def sync(conn, approved: Iterable[dict], lane_status: dict[int, str]) -> dict[st
             out["inserted"].append(aid)
             continue
         withdrawn_at, reason = have[-2], have[-1]
-        if reason == "board":
+        if reason == "person":
             # A person took it down here; only a person brings it back.
-            out["board_withdrawn"].append(aid)
+            out["person_withdrawn"].append(aid)
             continue
         current = dict(zip(FIELDS, have[1:-2], strict=True))
         if _comparable(current) == _comparable(row) and withdrawn_at is None:
@@ -205,26 +212,37 @@ def sync(conn, approved: Iterable[dict], lane_status: dict[int, str]) -> dict[st
     return out
 
 
-def _withdraw(conn, article_id: int, reason: str) -> None:
+def _withdraw(conn, article_id: int, reason: str, note: str | None = None) -> None:
     if reason not in WITHDRAWN_REASONS:
         raise ValueError(f"unknown withdrawn_reason {reason!r}")
     conn.execute("UPDATE yt_video_article SET withdrawn_at = now(), withdrawn_reason = %s, "
-                 "synced_at = now() WHERE article_id = %s", (reason, article_id))
+                 "withdrawn_note = %s, synced_at = now() WHERE article_id = %s",
+                 (reason, note, article_id))
 
 
-def withdraw(conn, article_id: int) -> str:
-    """Take one article down from the board, whatever the lane says (#749 review,
-    point 2): a wrong article, or a creator's request. No later sync brings it
-    back. Answers what it did: 'withdrawn', 'already' (a person had already
-    withdrawn it here), or 'no such article'. A row the sync had withdrawn for
-    another reason is marked 'board', so it stays down if the lane offers it again."""
+#: The longest note a person's withdrawal keeps: a reason, not a letter.
+NOTE_MAX = 300
+
+
+def withdraw(conn, article_id: int, note: str) -> str:
+    """A person takes one article down from the board, whatever the lane says
+    (#749 review, point 2): a wrong article, or a creator's request. `note` is
+    their short reason, required. No later sync brings it back. Answers what it
+    did: 'withdrawn', 'already' (a person had already withdrawn it), or 'no such
+    article'. A row the sync had withdrawn for one of its own reasons becomes a
+    person's withdrawal, so it stays down if the lane offers it again."""
+    note = (note or "").strip()
+    if not note:
+        raise ValueError("a person's withdrawal needs a short reason")
+    if len(note) > NOTE_MAX:
+        raise ValueError(f"the reason is longer than {NOTE_MAX} characters")
     r = conn.execute("SELECT withdrawn_reason FROM yt_video_article WHERE article_id = %s",
                      (article_id,)).fetchone()
     if r is None:
         return "no such article"
-    if r[0] == "board":
+    if r[0] == "person":
         return "already"
-    _withdraw(conn, article_id, "board")
+    _withdraw(conn, article_id, "person", note)
     return "withdrawn"
 
 

@@ -3130,8 +3130,10 @@ CREATE TABLE IF NOT EXISTS yt_video_article (
     first_published_at  timestamptz NOT NULL DEFAULT now(),
     synced_at           timestamptz NOT NULL DEFAULT now(),
     withdrawn_at        timestamptz,
-    withdrawn_reason    text CHECK (withdrawn_reason IN ('lane', 'superseded', 'not_eligible', 'board')),
-    CHECK ((withdrawn_at IS NULL) = (withdrawn_reason IS NULL))
+    withdrawn_reason    text CHECK (withdrawn_reason IN ('lane', 'superseded', 'not_eligible', 'person')),
+    withdrawn_note      text,
+    CHECK ((withdrawn_at IS NULL) = (withdrawn_reason IS NULL)),
+    CHECK ((withdrawn_reason IS NOT DISTINCT FROM 'person') = (btrim(coalesce(withdrawn_note, '')) <> ''))
 );
 
 CREATE INDEX IF NOT EXISTS yt_video_article_shown

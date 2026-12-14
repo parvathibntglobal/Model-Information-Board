@@ -140,6 +140,26 @@ def test_an_article_replaced_by_a_newer_one_for_its_video_is_superseded(conn):
     assert [c["article_id"] for c in va.published(conn)] == [2]
 
 
+def test_a_superseded_article_returns_only_when_it_is_the_newest_again(conn):
+    """#749 review, second round: a superseded row stays down while the newer one
+    is offered, and comes back if the lane offers it again."""
+    va.sync(conn, [art(1)], {1: "completed"})
+    va.sync(conn, [art(2)], {1: "completed", 2: "completed"})
+    again = va.sync(conn, [art(2)], {1: "completed", 2: "completed"})
+    assert again["unchanged"] == [2] and again["updated"] == [] and _reason(conn, 1) == "superseded"
+    back = va.sync(conn, [art(1)], {1: "completed", 2: "failed"})   # 2 un-approved
+    assert back["updated"] == [1] and back["withdrawn"] == [2]
+    assert _reason(conn, 1) is None and [c["article_id"] for c in va.published(conn)] == [1]
+
+
+def test_the_lane_unapproving_then_approving_again_brings_it_back(conn):
+    va.sync(conn, [art(1)], {1: "completed"})
+    va.sync(conn, [], {1: "pending"})
+    assert _reason(conn, 1) == "lane"
+    got = va.sync(conn, [art(1)], {1: "completed"})
+    assert got["updated"] == [1] and _reason(conn, 1) is None
+
+
 def test_a_refused_newer_article_leaves_the_shown_one_alone(conn):
     va.sync(conn, [art(1)], {1: "completed"})
     got = va.sync(conn, [art(2, title="")], {1: "completed", 2: "completed"})
@@ -162,26 +182,59 @@ def test_the_lane_withdrawal_records_its_reason(conn):
     assert _reason(conn, 1) == "lane"
 
 
-def test_a_board_withdrawal_holds_against_every_later_sync(conn):
+def test_a_person_withdrawal_holds_against_an_approved_changed_row(conn):
     """#749 review point 2: once the lane has deleted a row, or whatever it says,
-    a person can take a page down here and no sync brings it back."""
+    a person can take a page down here, with a reason, and no sync brings it back
+    - not even the lane approving a changed version of it."""
     va.sync(conn, [art(1)], {1: "completed"})
-    assert va.withdraw(conn, 1) == "withdrawn"
-    assert va.withdraw(conn, 1) == "already"
-    assert va.withdraw(conn, 99) == "no such article"
+    assert va.withdraw(conn, 1, "creator's request") == "withdrawn"
+    assert va.withdraw(conn, 1, "again") == "already"
+    assert va.withdraw(conn, 99, "no row") == "no such article"
     for _ in range(2):
         got = va.sync(conn, [art(1, body="Changed.", lane_updated_at=T1)], {1: "completed"})
-        assert got["board_withdrawn"] == [1] and got["updated"] == []
-    assert _reason(conn, 1) == "board" and va.published(conn) == []
-    assert va.find(conn, 1) == {"article_id": 1, "withdrawn": True}
+        assert got["person_withdrawn"] == [1] and got["updated"] == []
+    row = conn.execute("SELECT withdrawn_reason, withdrawn_note, body FROM yt_video_article"
+                       ).fetchone()
+    assert row == ("person", "creator's request", "## One\n\nText.")
+    assert va.published(conn) == [] and va.find(conn, 1) == {"article_id": 1, "withdrawn": True}
 
 
-def test_a_board_withdrawal_of_a_kept_row_stays_down(conn):
+def test_a_person_withdrawal_of_a_sync_withdrawn_row_stays_down(conn):
+    va.sync(conn, [art(1)], {1: "completed"})
+    va.sync(conn, [], {1: "pending"})          # the lane withdrew it
+    assert va.withdraw(conn, 1, "wrong attribution") == "withdrawn"
+    got = va.sync(conn, [art(1)], {1: "completed"})
+    assert got["person_withdrawn"] == [1] and va.published(conn) == []
+
+
+def test_a_person_withdrawal_of_a_kept_row_stays_down(conn):
     va.sync(conn, [art(1)], {1: "completed"})
     va.sync(conn, [], {})                      # the lane deleted it: kept
-    assert va.withdraw(conn, 1) == "withdrawn"
+    assert va.withdraw(conn, 1, "creator's request") == "withdrawn"
     got = va.sync(conn, [], {})
     assert got["gone_kept"] == [] and va.published(conn) == []
+
+
+@pytest.mark.parametrize("note", ["", "   ", None, "x" * (va.NOTE_MAX + 1)])
+def test_a_person_withdrawal_needs_a_short_reason(conn, note):
+    va.sync(conn, [art(1)], {1: "completed"})
+    with pytest.raises(ValueError):
+        va.withdraw(conn, 1, note)
+    assert len(va.published(conn)) == 1
+
+
+def test_the_note_belongs_to_a_person_withdrawal_only(conn):
+    va.sync(conn, [art(1)], {1: "completed"})
+    conn.commit()
+    for sql in (
+        "UPDATE yt_video_article SET withdrawn_at = now(), withdrawn_reason = 'person'",
+        "UPDATE yt_video_article SET withdrawn_at = now(), withdrawn_reason = 'lane', "
+        "withdrawn_note = 'why'",
+        "UPDATE yt_video_article SET withdrawn_note = 'why'",
+    ):
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute(sql)
+        conn.rollback()
 
 
 def _between(sql: str, start: str, end: str) -> list[str]:
@@ -261,22 +314,57 @@ def test_related_groups_say_what_they_share_and_never_repeat(conn):
 # ------------------------------------------------------------------ script
 
 
-def test_the_contract_publishes_only_rapidapi_feed_types():
+def test_the_live_setting_publishes_only_rapidapi_videos():
     """#749 review point 3: anooj, 2026-12-14, "RapidAPI videos only, for now"."""
     import scripts.sync_yt_video_articles as sync_script
-    assert sync_script.published_feed_types() == ["HISTORY_COLLECTION", "KEYWORD"]
+    assert sync_script.publish_rule() == ("rapidapi_only", ["HISTORY_COLLECTION", "KEYWORD"])
 
 
-@pytest.mark.parametrize("text", ["{}", "published_feed_types: []\n",
-                                  "published_feed_types: HOME\n",
-                                  "published_feed_types: ['  ']\n"])
-def test_a_missing_or_empty_feed_type_list_refuses(tmp_path, text, monkeypatch):
+_TYPES = "rapidapi_feed_types: [HISTORY_COLLECTION, KEYWORD]\n"
+
+
+@pytest.mark.parametrize("text", [
+    "{}",
+    _TYPES,                                         # no `publish`
+    "publish: everything\n" + _TYPES,               # not a mode
+    "publish: all_approved\n",                      # the list is required either way
+    "publish: rapidapi_only\nrapidapi_feed_types: []\n",
+    "publish: rapidapi_only\nrapidapi_feed_types: HOME\n",
+    "publish: rapidapi_only\nrapidapi_feed_types: ['  ']\n",
+])
+def test_a_missing_or_wrong_setting_refuses(tmp_path, text, monkeypatch):
     import scripts.sync_yt_video_articles as sync_script
     monkeypatch.setattr(sync_script, "ROOT", tmp_path)
     f = tmp_path / "video_articles.yaml"
     f.write_text(text, encoding="utf-8")
     with pytest.raises(SystemExit):
-        sync_script.published_feed_types(f)
+        sync_script.publish_rule(f)
+
+
+def test_switching_is_one_setting(tmp_path, monkeypatch):
+    import scripts.sync_yt_video_articles as sync_script
+    monkeypatch.setattr(sync_script, "ROOT", tmp_path)
+    f = tmp_path / "video_articles.yaml"
+    f.write_text("publish: all_approved\n" + _TYPES, encoding="utf-8")
+    assert sync_script.publish_rule(f)[0] == "all_approved"
+
+
+def test_the_lane_query_filters_only_under_rapidapi_only():
+    """The filter is one boolean in one query, so the two modes cannot drift."""
+    import scripts.sync_yt_video_articles as sync_script
+    q = sync_script.LANE_APPROVED
+    assert "%(all_approved)s OR (" in q and "home_run_items" in q and "recommendations" in q
+
+
+def test_withdraw_needs_a_reason_on_the_command_line(monkeypatch):
+    import scripts.sync_yt_video_articles as sync_script
+    monkeypatch.setenv(sync_script.BOARD_DSN_KEY, "postgresql://board/z")
+    with pytest.raises(SystemExit):
+        sync_script.main(["--withdraw", "1"])
+    with pytest.raises(SystemExit):
+        sync_script.main(["--withdraw", "1", "--reason", "  "])
+    with pytest.raises(SystemExit):
+        sync_script.main(["--reason", "why"])
 
 
 def test_the_board_address_never_falls_back_to_database_url(tmp_path, monkeypatch):

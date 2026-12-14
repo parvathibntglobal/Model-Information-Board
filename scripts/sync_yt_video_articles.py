@@ -6,14 +6,16 @@ Run by a person on the machine that runs the lane, after approving articles ther
 
     .venv/Scripts/python.exe scripts/sync_yt_video_articles.py
     .venv/Scripts/python.exe scripts/sync_yt_video_articles.py --write
-    .venv/Scripts/python.exe scripts/sync_yt_video_articles.py --withdraw 123
+    .venv/Scripts/python.exe scripts/sync_yt_video_articles.py \
+        --withdraw 123 --reason "creator's request"
 
 Without --write a sync is a dry run: the same reads and writes inside a
 transaction that is rolled back, so the counts it prints are what --write would do.
 
---withdraw takes one article down from the board, whatever the lane says (a wrong
-article, a creator's request), and no later sync brings it back. It writes at
-once, through the same write guard as --write; it reads nothing from the lane.
+--withdraw is a person taking one article down from the board, whatever the lane
+says (a wrong article, a creator's request), with a short --reason, which is
+required and stored with it; no later sync brings it back. It writes at once,
+through the same write guard as --write; it reads nothing from the lane.
 
 THE BOARD'S DATABASE is VIDEO_ARTICLES_DATABASE_URL, from the environment or the
 `.env` beside this repository. Never a command-line argument (#749 review: it
@@ -28,10 +30,11 @@ ONLY CAPTION ARTICLES (`source = 'srt'`). The lane's feed topic articles
 (`topic_articles`) are another table and are not copied: they are written from
 browser-feed posts, which CLAUDE.md's fifth exception keeps on one machine.
 
-ONLY VIDEOS FOUND THROUGH RAPIDAPI (#749 review, point 3): `published_feed_types`
-in contract/video_articles.yaml, and never a video the signed-in session's Home
+WHICH VIDEOS ARE PUBLISHED IS ONE SETTING (#749 review, point 3): `publish` in
+contract/video_articles.yaml. Today it is `rapidapi_only`: a video whose feed type
+is one of `rapidapi_feed_types`, and never one the signed-in session's Home
 collector recorded (`home_run_items`, `recommendations`), whatever its feed type
-says now. That file says why.
+says now. `all_approved` drops that filter. That file says why.
 """
 
 from __future__ import annotations
@@ -69,9 +72,10 @@ SELECT DISTINCT ON (va.yt_video_id)
   LEFT JOIN channels c ON c.yt_channel_id = v.yt_channel_id
   LEFT JOIN video_texts vt ON vt.yt_video_id = va.yt_video_id
  WHERE va.status = 'completed' AND va.source = 'srt'
-   AND v.feed_type = ANY(%(feed_types)s)
-   AND NOT EXISTS (SELECT 1 FROM home_run_items h WHERE h.yt_video_id = va.yt_video_id)
-   AND NOT EXISTS (SELECT 1 FROM recommendations r WHERE r.yt_video_id = va.yt_video_id)
+   AND (%(all_approved)s OR (
+        v.feed_type = ANY(%(feed_types)s)
+        AND NOT EXISTS (SELECT 1 FROM home_run_items h WHERE h.yt_video_id = va.yt_video_id)
+        AND NOT EXISTS (SELECT 1 FROM recommendations r WHERE r.yt_video_id = va.yt_video_id)))
  ORDER BY va.yt_video_id, va.updated_at DESC, va.article_id DESC
 """
 
@@ -102,15 +106,24 @@ def _board_dsn() -> str:
     return dsn
 
 
-def published_feed_types(path: pathlib.Path = CONTRACT) -> list[str]:
-    """The contract's list, refused unless it is a non-empty list of names."""
+PUBLISH_MODES = ("rapidapi_only", "all_approved")
+
+
+def publish_rule(path: pathlib.Path = CONTRACT) -> tuple[str, list[str]]:
+    """(`publish`, `rapidapi_feed_types`) from the contract. Both are required,
+    whatever `publish` says, so switching the one setting never meets a list that
+    was left out (rule 12)."""
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    types = raw.get("published_feed_types")
+    mode = raw.get("publish")
+    if mode not in PUBLISH_MODES:
+        raise SystemExit(f"{path.relative_to(ROOT)}: publish must be one of "
+                         f"{', '.join(PUBLISH_MODES)}")
+    types = raw.get("rapidapi_feed_types")
     if not (isinstance(types, list) and types
             and all(isinstance(t, str) and t.strip() for t in types)):
-        raise SystemExit(f"{path.relative_to(ROOT)}: published_feed_types must be a "
+        raise SystemExit(f"{path.relative_to(ROOT)}: rapidapi_feed_types must be a "
                          "non-empty list of feed type names")
-    return [t.strip().upper() for t in types]
+    return mode, [t.strip().upper() for t in types]
 
 
 def _categories(csv: str | None) -> list[str] | None:
@@ -124,9 +137,12 @@ def _list(v) -> list:
     return v if isinstance(v, list) else []
 
 
-def read_lane(conn, feed_types: list[str]) -> tuple[list[dict], dict[int, str]]:
+def read_lane(conn, mode: str, feed_types: list[str]) -> tuple[list[dict], dict[int, str]]:
+    if mode not in PUBLISH_MODES:
+        raise ValueError(f"unknown publish mode {mode!r}")
     approved = []
-    for r in conn.execute(LANE_APPROVED, {"feed_types": feed_types}):
+    for r in conn.execute(LANE_APPROVED, {"all_approved": mode == "all_approved",
+                                          "feed_types": feed_types}):
         approved.append({
             "article_id": r[0], "yt_video_id": r[1], "title": (r[2] or "").strip(),
             "summary": r[3] or None, "body": r[4] or "",
@@ -140,14 +156,14 @@ def read_lane(conn, feed_types: list[str]) -> tuple[list[dict], dict[int, str]]:
     return approved, status
 
 
-def _withdraw(dsn: str, ids: list[int]) -> int:
+def _withdraw(dsn: str, ids: list[int], note: str) -> int:
     import psycopg
 
     from judge import video_articles, writeguard
 
     writeguard.check(dsn, command="sync_yt_video_articles --withdraw")
     with psycopg.connect(dsn) as conn:
-        answers = {aid: video_articles.withdraw(conn, aid) for aid in ids}
+        answers = {aid: video_articles.withdraw(conn, aid, note) for aid in ids}
     for aid, what in answers.items():
         print(f"{aid}: {what}")
     return 1 if any(w == "no such article" for w in answers.values()) else 0
@@ -163,19 +179,28 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--write", action="store_true", help="commit a sync; without it, a dry run")
     ap.add_argument("--withdraw", type=int, action="append", metavar="ARTICLE_ID",
                     help="take this article down from the board (repeatable); writes at once")
+    ap.add_argument("--reason", metavar="WHY",
+                    help="with --withdraw, required: a short reason, e.g. \"creator's request\"")
     args = ap.parse_args(argv)
-    dsn = _board_dsn()
 
     if args.withdraw:
         if args.write:
             ap.error("--withdraw writes at once; it does not run a sync, so leave out --write")
-        return _withdraw(dsn, args.withdraw)
+        if not (args.reason or "").strip():
+            ap.error("--withdraw needs --reason: a short reason, kept with the withdrawal")
+        return _withdraw(_board_dsn(), args.withdraw, args.reason)
+    if args.reason:
+        ap.error("--reason goes with --withdraw")
+    dsn = _board_dsn()
 
-    feed_types = published_feed_types()
+    mode, feed_types = publish_rule()
     with psycopg.connect(_lane_dsn(), options="-c default_transaction_read_only=on") as lane:
-        approved, status = read_lane(lane, feed_types)
-    print(f"lane: {len(approved)} approved caption articles on published videos "
-          f"({', '.join(feed_types)}), {len(status)} articles in all")
+        approved, status = read_lane(lane, mode, feed_types)
+    which = (f"RapidAPI videos only: {', '.join(feed_types)}, never seen on Home"
+             if mode == "rapidapi_only" else "every approved video")
+    print(f"publish: {mode} ({which})")
+    print(f"lane: {len(approved)} approved caption articles offered, "
+          f"{len(status)} articles in all")
 
     if args.write:
         writeguard.check(dsn, command="sync_yt_video_articles --write")
@@ -186,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     for k in video_articles.OUTCOMES:
         ids = got[k]
         more = " ..." if len(ids) > 20 else ""
-        print(f"{k:15} {len(ids):4}  {' '.join(map(str, ids[:20]))}{more}")
+        print(f"{k:16} {len(ids):4}  {' '.join(map(str, ids[:20]))}{more}")
     for aid, reasons in got["refusal_reasons"].items():
         print(f"REFUSED  {aid}: {'; '.join(reasons)}")
     if got["gone_kept"]:

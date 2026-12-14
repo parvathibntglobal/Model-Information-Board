@@ -17,8 +17,12 @@
 --   superseded    a newer approved article about the same video replaced it
 --   not_eligible  its video is no longer one the sync publishes (only videos
 --                 found through RapidAPI, #749 review point 3)
---   board         a person withdrew it here (`--withdraw`), e.g. on a creator's
---                 request; a later sync never brings such a row back
+--   person        a person withdrew it here (`--withdraw`), e.g. on a creator's
+--                 request, with a short reason in `withdrawn_note`; a later sync
+--                 never brings such a row back
+-- The first three are the sync's, and the next sync brings the row back if the
+-- lane offers it again (approved again, the newest again, its video eligible
+-- again). Only `person` holds against every sync.
 --
 -- `yt_channel_id` links the byline to the channel; NULL when the lane has none.
 --
@@ -48,8 +52,10 @@ CREATE TABLE IF NOT EXISTS yt_video_article (
     first_published_at  timestamptz NOT NULL DEFAULT now(),
     synced_at           timestamptz NOT NULL DEFAULT now(),
     withdrawn_at        timestamptz,
-    withdrawn_reason    text CHECK (withdrawn_reason IN ('lane', 'superseded', 'not_eligible', 'board')),
-    CHECK ((withdrawn_at IS NULL) = (withdrawn_reason IS NULL))
+    withdrawn_reason    text CHECK (withdrawn_reason IN ('lane', 'superseded', 'not_eligible', 'person')),
+    withdrawn_note      text,
+    CHECK ((withdrawn_at IS NULL) = (withdrawn_reason IS NULL)),
+    CHECK ((withdrawn_reason IS NOT DISTINCT FROM 'person') = (btrim(coalesce(withdrawn_note, '')) <> ''))
 );
 
 CREATE INDEX IF NOT EXISTS yt_video_article_shown
