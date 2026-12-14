@@ -1642,7 +1642,13 @@ CREATE TABLE IF NOT EXISTS spend_ledger (
   -- the same way (20261021T1000_evidence_feed.sql, PROPOSED).
   -- 'report_picture' is the News page's analysis pictures, outside the cap the
   -- same way (20261130T1600_report_pictures.sql, PROPOSED).
-  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', 'report_picture'))
+  -- 'browser_feed' is Jev's shadow answers on browser-feed posts, outside the
+  -- cap the same way (20261211T1200_spend_ledger_browser_feed_stage.sql,
+  -- PROPOSED with #743).
+  -- 'iai_kind' is AI Watch's "what kind of post" decision model, in shadow,
+  -- outside the cap the same way (20261211T1300_spend_ledger_iai_kind_stage.sql:
+  -- added to whatever list the database holds, so no other stage is dropped).
+  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', 'report_picture', 'browser_feed', 'iai_kind'))
 );
 
 -- The two questions asked of this table: "what has today cost" (the shared cap)
@@ -2917,7 +2923,7 @@ CREATE TABLE IF NOT EXISTS iai_run (
   -- The counts by stage, domain, type and platform after this run.
   counts          jsonb NOT NULL DEFAULT '{}',
   detail          text,
-  CONSTRAINT iai_run_mode_ck CHECK (mode IN ('harvest', 'relabel')),
+  CONSTRAINT iai_run_mode_ck CHECK (mode IN ('harvest', 'relabel', 'kind_read')),
   CONSTRAINT iai_run_status_ck CHECK (status IN ('running', 'ok', 'error'))
 );
 
@@ -2960,7 +2966,9 @@ CREATE TABLE IF NOT EXISTS iai_item (
   -- WHICH TERMS MATCHED, per domain: {"<domain>": {"terms": [...],
   -- "groups": {"<group>": [...]}}}. The value a workflow keyword's count is
   -- counted from (one post can count for several) - kept, not recomputed
-  -- (#644 review, point 2). Written for every item the sieve passed.
+  -- (#644 review, point 2). Written for every item the sieve passed. Since iai-17
+  -- each domain also has "where": {"<term>": ["title"|"body"|"hashtag"|"media"...]},
+  -- and the key "_ai_terms" holds {"where": ...} for the AI terms (never a domain).
   matched_terms    jsonb NOT NULL DEFAULT '{}',
   -- The AI terms the item named.
   ai_terms         text[] NOT NULL DEFAULT '{}',
@@ -3011,6 +3019,17 @@ CREATE TABLE IF NOT EXISTS iai_item (
   -- judge/industry_ai/view.py sums the contract's points inside an ORDER BY. NULL = not
   -- scored (dropped, or labelled before iai-16); '{}' = scored, no signal.
   score_signals    text[],
+  -- THE POST THIS ONE REPLIES TO (iai-17, 20261209T1200_iai_item_reply_to_flair.sql): the
+  -- parent's item id from the provider's own field. NULL = not a reply, or not
+  -- recorded (stored before iai-17); never "not a reply" (rule 6).
+  reply_to         text,
+  -- A REDDIT POST'S FLAIR as its subreddit set it (iai-17, same migration). '' = the
+  -- listing reported no flair; NULL = not recorded.
+  flair            text,
+  -- Reddit's own `removed_by_category` (20261214T1000): the post was removed by its
+  -- moderators, its author or Reddit. '' = Reddit reported it empty (not removed);
+  -- NULL = not reported, or not Reddit.
+  removed_by       text,
   -- 'instagram' since 2026-11-25 (20261125T1200_iai_item_instagram.sql): the
   -- observer's Instagram arm.
   CONSTRAINT iai_item_platform_ck
@@ -3127,3 +3146,32 @@ CREATE TABLE IF NOT EXISTS coding_item (
 
 CREATE INDEX IF NOT EXISTS coding_item_created_idx ON coding_item (created_at);
 CREATE INDEX IF NOT EXISTS coding_item_topic_idx ON coding_item (topic);
+
+-- STAGE 7, SHADOW (iai-17, 2026-12-09): a decision model's answer to "what kind of
+-- post is this?" for a kept AI Watch post (judge/industry_ai/kind_read.py; contract
+-- industry_ai.yaml `kind_read`). One row per post: an answered post is never asked
+-- again; any other state is asked again on a later run. NOTHING DEPENDS ON IT but
+-- the measurement (scripts/measure_iai_kind_read.py). Written by judge/, never read
+-- back by collect/.
+CREATE TABLE IF NOT EXISTS iai_kind_read (
+  item_id          text PRIMARY KEY REFERENCES iai_item(id) ON DELETE CASCADE,
+  -- answered | refusal | invalid | failed | over_cap | over_budget
+  state            text NOT NULL,
+  -- A key of `kind_read.kinds`; NULL unless answered (rule 6).
+  kind             text,
+  -- The model's confidence in `kind`, 0..1, as it reported it; NULL when it did not.
+  -- double precision: as `real`, 0.9 read back as 0.8999999762 and missed the 0.9 floor.
+  confidence       double precision,
+  -- The model OpenRouter says served the call; NULL when no call was made.
+  model            text,
+  -- Why it is not answered (an HTTP status, a refusal, an off-list key), cut short.
+  detail           text,
+  -- Code's content_type when it was asked, so the two can be compared later.
+  code_type        text,
+  pipeline_version text NOT NULL,
+  run_id           text,
+  read_at          timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT iai_kind_read_state_ck CHECK (state IN
+    ('answered', 'refusal', 'invalid', 'failed', 'over_cap', 'over_budget', 'stopped')),
+  CONSTRAINT iai_kind_read_kind_ck CHECK ((state = 'answered') = (kind IS NOT NULL))
+);

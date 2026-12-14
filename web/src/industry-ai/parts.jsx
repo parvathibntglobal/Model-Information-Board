@@ -22,16 +22,17 @@ export const KIND_LABEL = {
 export const REASON_LABEL = {
   no_ai_term: 'No AI term', no_domain_term: 'No industry term',
   // Two windows, named apart (#650 review). No day counts here: they live in
-  // contract/industry_ai.yaml (run.window_days, watch.lookback_days), so a number
+  // contract/industry_ai.yaml (run.window_days, watch.max_age_days), so a number
   // written in this file would go stale the day the contract changes (rule 11).
   outside_window: 'Older than the run window',
-  outside_watch_window: 'Watched post older than the watch window (from first sight)',
+  outside_watch_window: 'Watched post older than the watch window',
   shared_link: 'Same article shared elsewhere',
   repeat_post: 'Same author, same post again', near_duplicate: 'Near-duplicate text',
   // iai-7 (2026-11-26): another account's identical text, and a cross-post by anyone.
   copied_post: 'Same text from another account', cross_post: 'Cross-posted on another platform',
   too_short: 'Too short', bot: 'Bot account', non_english: 'Not English', spam: 'Spam or scam',
   promo: 'Sponsored or affiliate', hiring: 'Hiring or job ad', signup_ad: 'Sign-up ad',
+  removed_or_deleted: 'Removed or deleted on Reddit',
 }
 
 export const n = (v) => (v ?? 0).toLocaleString('en-GB')

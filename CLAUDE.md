@@ -65,7 +65,12 @@ These are the rules a helpful refactor will otherwise quietly violate.
    data or text word (chart, table, label, sign...), logo, brand, trademark,
    screenshot, or one of the listed AI vendors, models and platforms
    (`SCENE_REFUSED`), and only after every check passes does `--ingest` send
-   it. **Not checked:** real people, any other brand, and what the picture
+   it. Each picture also names its `anchor`, the phrase of its prompt that
+   shows the post's own subject (a terminal, a server rack, a robot arm);
+   code requires it in the prompt, and an anchor naming no word of
+   `anchor_terms` is a recorded style line, never a refusal (rule 8: that
+   list is unmeasured). Asked for by anooj on 2026-12-08 after the first 20
+   pictures were all metaphors. **Not checked:** real people, any other brand, and what the picture
    actually shows; the style asks the model for none of the first two, which
    is a request, not a check, so all three are the approver's job. Each call
    is a `spend_ledger` row, stage `blog`, under the block's own
@@ -290,6 +295,246 @@ These are the rules a helpful refactor will otherwise quietly violate.
    stored with each story, which must happen before the planned writer agent
    exists. It decides nothing the board computes and spends nothing on the
    board's key.
+
+   **Jev on browser-feed posts, PROPOSED 2026-12-11 (anooj; for Parvathi's
+   review with #743, not in force until it merges; it already runs as part of
+   that local trial, see the fifth exception):**
+   `collect/browser_feeds/jev.py` asks a decision model (`typesafe/jev-1.14`,
+   OpenRouter's decisions endpoint) frozen questions about each organic post a
+   browser-feed session read (the fifth exception below): would a reader want
+   it (a probability), which relevance tier by meaning, what kind of post, and
+   which of the team's 17 categories. **It is SHADOW, and decides nothing:** its
+   answers are stored on the session record on one machine and set no status,
+   no sample, no review-page line, no page and no table. The review page never
+   shows them, so the person judging the sample is not anchored on them. Code
+   checks every answer - a probability from 0 to 1, a choice one of the
+   question's own keys - and stores a failing one as `invalid`, never
+   corrected; a failed call is `failed`, never read as "not useful" (rule 6).
+   The questions are frozen in `contract/browser_feeds.yaml` (`jev.questions`,
+   `jev.category_questions`, their hash on each session, a test pins it), and
+   what Jev is shown is versioned on each session (`jev/3`: the post's text,
+   author, community, media counts, a quoted post's words, a card's tags).
+   It reads every platform's posts, X's and Reddit's included: the team is not
+   concerned by those platforms' terms and directed this to go ahead
+   (2026-12-11), which answers the #725 condition for this lane.
+   Its cost is OpenRouter's own figure per call, capped per session
+   (`max_per_session`, `max_cost_usd_per_session`), on the board's OpenRouter
+   key, and **every answered call is a `spend_ledger` row, stage
+   `browser_feed`** (Parvathi, #743 review, the #640 condition), outside the
+   daily cap. The collector may not import `judge/`, so
+   `scripts/browser_feeds.py` writes the rows from the session records after
+   each `run` and `jev` (`spend` does it by hand) and marks each answer so no
+   call is recorded twice. They go to the local ledger file and then, as one
+   batch, to the shared table where `DATABASE_URL` is set (migration
+   20261211T1200, applied 2026-12-11); where it is not, or the database does
+   not answer, the run says so and `scripts/backfill_telemetry.py --apply`
+   sends them later. **Condition before its
+   answers order, filter or reach anything off that machine:** it ships as a
+   weight first (rule 8), promoted only on its measured agreement with a
+   person's verdicts. Those measurements stay local until anooj publishes
+   them. **Not checked:** whether an answer is right; the verdicts measure
+   that.
+
+   **The browser-feed selection, PROPOSED 2026-12-11 (anooj; for Parvathi's
+   review, not in force until the PR adding it merges; it already runs in the
+   fifth exception's local trial): a model's answer is each browser-feed
+   post's status, SELECTED or SKIPPED.** `collect/browser_feeds/selection.py`
+   runs the YouTube lane's selection (the team's multi-signal selection as
+   that lane ported it, with its fixes and lane rules) over every organic post
+   a session read, so the two lanes run one logic and can later be joined. It
+   replaced this lane's code-only relevance tiers as the posts' label on
+   2026-12-11; the tiers stay as a recorded field that decides nothing
+   (`collect/browser_feeds/tiers.py`), read only by the fifth exception's
+   condition 8 (Parvathi, #746 review, 2026-12-14). Round 1 is
+   code (keywords: the lane's library plus registry model names, SELECTED at
+   `selection.round1_select_at`); a trusted account is selected by code; every
+   other post goes, 20 to a request, to Round 3, where the team's prompt
+   (`collect/browser_feeds/prompts/multi_signal_selection_prompt.txt`, with our
+   note on feeds and our industry note at its head) asks for seven 0-10
+   scores, a status and a reason per post. **The model's status is the post's
+   status**, as in the YouTube lane, unless it breaks the prompt's own written
+   rule (condition 3). Code then applies that lane's rules on
+   top of it, unchanged: PORT FIX #7 keeps a Round 1 skip unless the model's
+   AI relevance, or (ours) its user interest, is 8 or more; a news account
+   below `news_min_importance` is skipped; of near-duplicates (Jaccard 0.80 or
+   more) one is kept.
+
+   **THIS IS A MODEL TAKING PART IN FILTERING, WHICH THIS RULE FORBIDS, so the
+   conditions are the point:**
+
+   1. **SKIPPED removes nothing.** Every post stays on the session record with
+      its status, scores and reason; the status is a label, as the tiers it
+      replaced were. It chooses which posts the review page suggests a person
+      bookmark or mark "Not interested" and which accounts it suggests
+      following - a person does each act, or none (fifth exception, condition
+      2). **It is not condition 8's measure:** the status steers the account
+      through those suggestions, so if the same model's scores also measured
+      whether steering worked, a rise could mean the feed matches what that
+      model likes. Condition 8 counts the code-only tiers instead. Nothing the
+      status decides reaches a reader, a page, a table or a payload (fifth
+      exception, condition 6).
+   2. **The person's measure does not lean on it.** The review page's sample
+      is drawn at equal chance from every eligible post, SELECTED or SKIPPED,
+      and hides each sampled post's status, so the person's verdicts measure
+      the status rather than inherit it (rule 8).
+   3. **Code checks every answer and corrects none.** A reply is read only
+      for the prompt version it answers. A decision whose status is not
+      SELECTED or SKIPPED, or whose seven scores are not integers from 0 to
+      10, is stored as invalid with its reasons, and that post takes the
+      team's code-only composite, recorded as decided by `fallback (invalid
+      answer)`; a post the reply leaves out takes it too. **A status that
+      breaks the prompt's own rule** (any signal 7 or more, or the composite
+      5.0 or more, is SELECTED; otherwise SKIPPED) **is not kept: code's rule
+      decides that post**, and the model's status is recorded beside it as a
+      disagreement (`model_status`), since keeping it would put the model's
+      word over a rule we wrote down (Parvathi, #746 review). Each session's
+      report counts invalid answers and disagreements, so how often the model
+      and the rule differ stays visible.
+   4. **Today the model is Claude Code, answering by hand** through files
+      (`selection/<session>/<prompt version>/NN.prompt.txt`, answered in
+      `NN.reply.txt`), so it spends nothing on the board's key; while a reply
+      waits, the code-only composite decides and the session says so. An API
+      caller would need `spend_ledger` rows (stage `browser_feed`) before it
+      runs. The exchange folder and every stored reason are deleted with the
+      posts' text after `retention.clear_text_after_days`, since a reason can
+      restate a post.
+
+   **SELECTED is most posts, so what it adds is the SKIPPED share.** On the
+   trial's home sessions it selected 102 of 138 organic posts on X (4
+   sessions) and 56 of 96 on Reddit (3 sessions), 2026-12-09 to 12-11, all
+   selected again on 2026-12-11 with Round 3 answered by hand. What it adds
+   over "organic" is what it skips - 36 of 138 on X, 40 of 96 on Reddit - and
+   its value depends on the sample's verdicts, not on its count.
+
+   **Not checked:** whether a score or a status is right. The sample's
+   verdicts measure that, and stay on that machine until anooj publishes
+   them, as Jev's do.
+
+   **The YouTube lane's model steps, PROPOSED 2026-12-14 (anooj; for
+   Parvathi's review with the PR adding `youtube_lane/`, not in force until it
+   merges):** `youtube_lane/` is the team's YouTube system, copied in. Its
+   own files stay as the team wrote them, and every change is marked
+   `PORT FIX` or `LANE RULE` and listed in `youtube_lane/port/MANIFEST.md`.
+   It calls a model at eight steps:
+   - keyword mining;
+   - selection (SELECTED or SKIPPED per video, the team's multi-signal
+     prompt);
+   - the caption article;
+   - the system-topic classifier;
+   - the category classifier;
+   - caption topics;
+   - the feed topics' grouping and the feed topic article
+     (`src/agents/topic_articles.py`, from the browser feeds' SELECTED
+     posts; see the last paragraph).
+   **Today every one of them is Claude Code, answering by hand**
+   (`LLM_BY_HAND=true`, `youtube_lane/src/services/llm_by_hand.py`: a
+   request is a file in `var/llm_by_hand/`, the answer is the matching
+   `.reply.txt`). Any
+   other model is refused. Each call is a row in the lane's own
+   `llm_usage_log` as `claude-code-by-hand` with cost NULL, and nothing is
+   spent on the board's key. **An API caller would need `spend_ledger` rows
+   (a stage of its own) before it runs**, as the #640 condition asks of the
+   content workspace's writer.
+
+   **Selection is a model taking part in filtering, which this rule forbids,
+   so these are its conditions.**
+   - SKIPPED removes nothing: every video stays stored with its status and
+     reason.
+   - What selection decides is which videos get captions and an article.
+     **That makes it a GATE, and its error rate is NOT MEASURED** (rule 8):
+     nobody has yet counted how often a skip is wrong. Until that is
+     measured, an equal-chance sample keeps a wrong skip visible. Every
+     SKIPPED video, whatever skipped it, gets exactly one draw before the
+     caption job picks its candidates, and `skipped_sample_rate` of each
+     batch (0.2, rounded up; `youtube_lane/config/selection_audit.yaml`)
+     goes on to captions and an article like a SELECTED video
+     (`src/agents/skip_audit.py`, table `skip_audit_draw`, which keeps every
+     drawn and undrawn row so the denominator stays with the sample). Admin
+     marks those videos and articles "skip sample".
+   - A person reads a run's choices in an export and marks their own
+     verdict beside each one (`port/export_choices.py`); its `skip_audit`
+     column names the sampled ones. The verdicts on the sample are the
+     measurement. Until enough exist, the gate stays unmeasured, and this
+     entry says so.
+   - With no reply waiting (`LLM_BY_HAND_WAIT_SECONDS=0`), the team's
+     code-only keyword pre-score decides.
+
+   **What code checks, and what it does not:**
+   - **Articles.** Every quote in an article must be found in the exact
+     caption text the writer was given (`src/agents/article_quote_check.py`).
+     One miss and the article is not stored, and nothing is corrected.
+   - **Caption topics.** Each topic's segments, personas, categories and
+     tags must exist, and every number in digits must appear in the
+     captions (`src/agents/caption_topics.py`, `check_topic`).
+   - **Not checked:** who a quote is attributed to, and whether the prose
+     is faithful.
+   - **A person approves each article** before the lane's readers' routes
+     serve it (`va.status = 'completed'`, pinned by
+     `tests/unit/test_user_articles_serving.py`).
+   - **Where articles are shown, and where not.** Approved articles show in
+     Admin -> YouTube lane -> Reader, and on Blogs -> Videos only where
+     `YT_LANE_URL` is set, which is the dev server only. No public page shows
+     one.
+   - **Where the data lives.** The lane's database is its own
+     (`yt_lane_dev` on the local Postgres), not the board's.
+
+   **This goes past the fifth exception's condition 6, and that has to be
+   agreed, not assumed.** Condition 6 says nothing a browser feed reads
+   reaches a database, a page or a payload. This lane does three things
+   with it:
+   - **It stores feed topic articles.** These are prose written from the
+     feeds' SELECTED posts, quoting only Substack, daily.dev and GitHub
+     posts; X and Reddit are paraphrased. Code checks every quote, every
+     number in digits, that there is no link or handle, and that the sources
+     come from two or more platforms. A failing article is stored nowhere.
+     The articles go in the lane's local database (`topic_articles`), and
+     their sources go in as id, link and author, never as text.
+   - **It shows them** in Admin.
+   - **It lists the posts each feed session kept** in Admin -> YouTube lane,
+     with up to 700 characters of each post's text (`/lane-admin/feed-posts`,
+     read from the session records).
+
+   All of it stays on the one machine that runs the feeds: the lane API
+   serves only there, and the board's web app shows it only where
+   `YT_LANE_URL` is set. **The deployed board never sets `YT_LANE_URL`**, so
+   the Admin and `/blogs/videos` code can never reach the lane from
+   production. This is checked in code, not only stated:
+   `tests/test_yt_lane_never_reaches_the_deployed_board.py` fails if the web
+   image (`web/Dockerfile`) takes `YT_LANE_URL` as a build argument or
+   environment variable, or if its nginx config routes `/yt-lane`.
+   **The proposed change to condition 6:** the feeds'
+   material may reach the lane's local database and its local admin, on
+   that machine only. Nothing it produces is deployed or shown to a reader
+   until a separate change says so.
+
+   **Jev on AI Watch posts, PROPOSED 2026-12-13 (Parvathi; for Anooj's review
+   with the feat/iai-watch-quality-filters PR, not in force until it merges):**
+   `judge/industry_ai/kind_read.py` asks a decision model (`typesafe/jev-1.14`,
+   OpenRouter's decisions endpoint) one frozen question about each kept AI Watch
+   post a run stores for the first time (never an older post found again): what
+   kind of post it is (`contract/industry_ai.yaml`
+   `kind_read.kinds`), with a confidence. **It is SHADOW, and decides nothing:** the
+   answer is stored apart in `iai_kind_read`; no label, flag or list leaves a post
+   out on it, and AI Watch's "Jev says" filter only lists by it (the hide rule,
+   selling at 0.9 or more, lists posts there for a hand check).
+   `kind_read.affects_labels: true` is refused by the contract check. Code
+   checks every answer - one of the listed kinds, from the model asked for -
+   and stores a failing one as `invalid`, never corrected; a failed call
+   is `failed`, never read as an answer (rule 6). What it is shown is the post's own
+   words and the text that came with its media, never picture text. Every call is a
+   `spend_ledger` row, stage `iai_kind`, at OpenRouter's reported cost, outside the
+   daily cap, under `kind_read.daily_budget_usd` read from every machine's rows; no
+   call is made once a call that day went unpriced or the shared table cannot be
+   read. **The calls made before migration 20261211T1300 adds the stage** (the
+   2026-12-09 pool's 200 and the local runs') are rows in each machine's ledger
+   file only, since the shared table refused the stage; they are sent there with
+   `scripts/backfill_telemetry.py --apply` once the migration has run.
+   **Measured 2026-12-09** on 195 hand-labelled posts drawn from staging
+   (`docs/measurements/iai-kind-read-2026-12-09.md`): its kind matched the hand
+   label on 134, and at 0.9 confidence or more on 68 of 78. **Condition before its
+   answers order, filter or hide anything:** that it ships as a weight first (rule
+   8), promoted only on measured agreement on a fresh pool. **Not checked:** whether
+   an answer is right; the pool measures that.
 
    The governing rule for anything added later:
    **an LLM may propose, it may never decide.**
@@ -929,6 +1174,192 @@ These are the rules a helpful refactor will otherwise quietly violate.
   and `preview.redd.it` allow `*`, Bluesky's `cdn.bsky.app` has no robots.txt,
   and Instagram's CDN refuses - 252 of the 265 short-caption picture posts in
   the 25 Nov pages.
+
+  **The fifth exception, PROPOSED 2026-12-11 (anooj; for Parvathi's review with
+  #743, not in force as a team rule until it merges): a platform's RANKED FEED,
+  read through a logged-in browser (`collect/browser_feeds/`).** **It already
+  runs, as a local trial on one machine,** from 2026-12-09 by hand and from
+  2026-12-11 on that machine's scheduler, under these same conditions.
+
+  No API we hold says what a platform's feed shows an account - what X's "For
+  you" puts first, what Reddit's home page surfaces - and that ranking is what
+  the keyword searches cannot see. An official route gives a platform's posts
+  (Reddit's API home listing, GitHub's received events, dev.to's and
+  LessWrong's APIs, a Substack publication's RSS), not the order and mix that
+  platform's ranking puts in front of this account, which is what this lane
+  studies; so every platform listed reads its signed-in feed page. One trial
+  account per platform is opened in a real browser on one machine and its feed
+  is read the way a person reads it.
+
+  **It is the first exception with a login, and the first that does not obey
+  robots.txt**: x.com and reddit.com answer `User-agent: *` with `Disallow: /`,
+  and their terms forbid automated access. anooj accepted that risk
+  (2026-12-09), and **the team is not concerned by those terms and directed
+  this work to go ahead** (2026-12-11). That is why it is written out here
+  rather than refused. anooj has proposed (2026-12-11) that rule 1 (a claim as
+  a verbatim quote checked by code), "official APIs only" and "quote +
+  attribution + link" bind only the model fetch and its evidence feed, since a
+  lane like this takes each post whole and classifies it. **That is a proposed
+  revision, not in force** (Parvathi, #743 review): it needs its own PR and
+  written argument, and until that merges those rules apply to every lane as
+  written. This entry relies on no revision: it is an exception, on its
+  conditions, and nothing it reads reaches a reader (condition 6). Its
+  conditions are not settings:
+
+  1. Only the platforms and feed addresses in `contract/browser_feeds.yaml`;
+     one trial account per platform, named there. A platform's first sessions
+     only `capture` its signed-in pages, and its parser is written from them,
+     never from a guess at the markup. Nothing is searched, crawled or
+     discovered, and no post's own page is opened ("Show more" is expanded in
+     place). Three addresses were guessed and each cost a slot or a stop
+     (2026-12-10/11); dev.to's, LessWrong's and Quora's have not yet been
+     seen on a signed-in page, and nothing in code enforces that they are.
+  2. A person signs in, in plain Chrome with no automation; the tool never sees
+     a password. A person does every act that changes the account (follow,
+     like, bookmark, "Not interested", join); the tool reads, and records what
+     the person did.
+  3. No disguise: no hidden automation flag, random mouse, engagement to look
+     human, fingerprint change, IP rotation, challenge solving or second
+     account. The User-Agent is the installed Chrome's own with the board's
+     identifying string appended, and the locale and time zone are the
+     machine's real ones. There is no key that turns any of it on.
+  4. A guard with no override paces it: at most 2 sessions a day per account,
+     240 minutes between starts, quiet hours, one browser at a time. A
+     sign-in page, an error or an empty feed pauses the platform; two stops in
+     7 days halt it; only a person lifts either, with a note in their own
+     words.
+  5. **A platform's objection ends it** (Parvathi, #743 review). A block,
+     suspension or verification page, a rate-limit message, or a 403 or 429
+     from the feed's own address SWITCHES THE PLATFORM OFF, and `resume`
+     cannot lift it: only the team can, by listing that session under
+     `stops.objections_cleared` in the contract, in a reviewed change naming
+     who agreed. Only a page listed in `stops.sign_in_url_contains` is a
+     sign-in rather than an objection; an unlisted one counts as an objection.
+     It is never worked around (Medium, 2026-12-10). robots.txt is asked every
+     session and its answer recorded beside the posts
+     (`robots.on_disallow: record`): a Disallow is recorded, not obeyed.
+  6. Post text stays on that machine, outside any repository (`data_dir()`
+     refuses one inside), and is deleted after `retention.clear_text_after_days`
+     (30); the record keeps ids, positions and labels. Nothing reaches the
+     database, a page or a payload. **Nothing read this way reaches a reader
+     under this entry:** the feeds are for discovery (which accounts to
+     follow, which terms to search, what the platforms surface), and showing a
+     browser-read post on a page is a separate change, not this one.
+  7. It runs from that machine's own scheduler, never from GitHub Actions or a
+     hosted service.
+  8. **Steering has a stopping point.** The person's follows, likes and "Not
+     interested" are meant to move a feed toward posts that tie AI to an
+     industry. Before 2026-12-12, Tier 1 and Tier 2 together were 21 of 138
+     organic posts on X (4 home sessions, 2026-12-09 to 12-11) and 13 of 96 on
+     Reddit (3 home sessions, 2026-12-09 to 12-11). Those are the counts after
+     every one of those sessions was re-read with `reparse` on 2026-12-11
+     under the rules, parser (`browser_feeds.parse/12`) and model names the
+     sessions from 2026-12-12 run under (Parvathi, #743 review); the re-read
+     changed no count, and neither did a third read on 2026-12-14 with the
+     tiers restored as a recorded field (`collect/browser_feeds/tiers.py`).
+     **The tiers stay the measure after the selection replaced them as the
+     posts' label** (Parvathi, #746 review, 2026-12-14): they are code only,
+     so the model whose status steers the account through the review page does
+     not also grade the steering. Each platform runs 20 more home sessions
+     from 2026-12-12, and a session counts once its Round 3 is answered, with
+     no post left to the code-only fallback (`trend` marks the rest `m`): the
+     tiers do not depend on who decided, but the statuses that choose the next
+     session's suggestions then come from one decider. Steering works there
+     if, over its last 6 of those, Tier 1 and 2 together are at least twice
+     their share before 2026-12-12 - a platform with fewer than 4 sessions by
+     then takes its first 6 of the 20 instead - with every session counted
+     under the same rules (`reparse`, then `trend`); if the rules change
+     during the 20, the baseline is re-read with them too. If it does not,
+     the steering acts stop on that platform and #743's thread says so.
+     **The feeds also move on their own** (news, the time of day), and there
+     is no unsteered account to compare against: a doubling is the evidence
+     agreed to accept, not proof that the steering caused it. (Proposed by
+     anooj, 2026-12-11.) Beside the measure, never in its place, `trend` shows
+     **industry posts**: SELECTED posts whose own Round 3 user interest is
+     `selection.round3_overturn_min_interest` (8) or more, 22 of 138 on X and
+     30 of 96 on Reddit on the same sessions. It is a model-based figure, and
+     no code checks that score for being right.
+
+  A post's first picture may be read by Tesseract in shadow, under the fourth
+  exception's conditions 2, 3 and 5 (a plain request, robots.txt asked for
+  every host); it changes no status and no tier. Its model callers are rule 2
+  entries: the selection, whose answer is each post's status, and Jev, in
+  shadow.
+  `enabled: false` on a platform in the contract switches it off.
+
+  **The sixth exception, PROPOSED 2026-12-14 (anooj; for Parvathi's review
+  with the PR adding `youtube_lane/`, not in force until it merges): the
+  YouTube lane's sources.** The lane is the team's YouTube system
+  (`youtube_lane/`), and it reads YouTube in two ways that this rule does not
+  allow on its own.
+
+  1. **RapidAPI's YT-API** (`yt-api.p.rapidapi.com`, on the team's
+     subscription, since 2026-12-11). It is a third-party API, not YouTube's
+     own. It answers search, channel pages, video details and captions. Each
+     call is a row in the lane's `rapidapi_call_log`, and its quota reading
+     goes to the board's RapidAPI meters as meter `youtube`, beside Reddit
+     and X in Admin -> API usage (`collect/usage.py`). That reading goes to
+     the machine's `var/rapidapi-quota.json` always, and to the shared
+     `rapidapi_quota` tables only where `BOARD_TELEMETRY_DATABASE_URL` names
+     the board's database. Never through the lane's own `DATABASE_URL`, which
+     is the lane's database. YouTube's official Data
+     API is kept as the backup (`YT_DATA_SOURCE=official`,
+     `src/services/official_api_bridge.py`).
+  2. **YouTube signed in, in the installed Chrome**
+     (`PLAYWRIGHT_CHANNEL=chrome`).
+     This covers the Home feed, the subscriptions feed, chip rotation and
+     channel history. It follows the fifth exception's conditions 2 and 3:
+     - A person signs in, in plain Chrome (`port/youtube_login.py`).
+     - The team's automation-hiding flag and its methods that imitate a
+       person are removed.
+     - The profile is outside every repository.
+     - It takes the browser feeds' lock, so one browser runs at a time
+       (`src/shared_browser.py`). A sign-in wall or an error pauses YouTube
+       until a person resumes it with a note.
+
+  Conditions, which are not settings:
+
+  1. **No scheduled run.** Every browser job and every model step is off in
+     the scheduler (`ENABLE_*_CRON=false`, `CHIP_ROTATION_ENABLED=false`) and
+     runs only by hand (`port/run_job.py`). The lane API starts through
+     `port/serve_read_only.py`, which runs no job.
+  2. **No direct page fetch.** Caption tiers 2 and 3 (youtube-transcript-api,
+     and the same with a signed-in cookie file) are held behind
+     `SRT_DIRECT_YOUTUBE=false`. yt-dlp, audio download and transcription
+     are not ported. `port/outbound_check.py` fails on any browser
+     User-Agent, cookie file, yt-dlp or youtube.com fetch that
+     `port/outbound_allowlist.txt` has not reviewed.
+  3. **Captions and audio never enter a repository.** `downloads/` is
+     gitignored.
+  4. **YouTube's objection ends it**, as the fifth exception's condition 5
+     says for the feeds. Every collector checks each page it opens
+     (`src/shared_browser.py`, `check_page`). The rules are in
+     `youtube_lane/config/browser_stops.yaml`: a 403 or 429, a block address,
+     a bot-check or "unusual traffic" phrase in the visible text, or a
+     captcha element. Any of these switches YouTube off at once, closes the
+     browser, and is never retried. `resume` cannot lift it: only the team
+     can, by listing that session under `objections_cleared` in that file, in
+     a reviewed change. A sign-in address only pauses.
+
+  5. **A daily cap and robots.txt, before Chrome opens.** At most
+     `sessions_per_day` (2) YouTube sessions start on one local date. Before
+     Chrome opens, robots.txt is asked about the job's own pages, through the
+     board's `RobotsGate` with the board's identifying `USER_AGENT`; every
+     youtube.com page the collector then opens is asked too, and the answers
+     stay on the session record. **YouTube OBEYS robots.txt**
+     (`on_disallow: stop`), where the feeds only record it: a Disallow
+     refuses the run, or pauses YouTube when it meets a later page. On
+     2026-12-14 robots.txt allowed every page the lane opens. Both settings
+     are in `youtube_lane/config/browser_stops.yaml`.
+
+  **What it does NOT yet meet, compared with the fifth exception.** **No
+  schedule may be turned on (condition 1) until all three of robots.txt, a
+  daily cap and an identifying User-Agent exist, and until the gap below is
+  closed too.** The first two exist (condition 5); these do not:
+  - **The browser's User-Agent** is Chrome's own, without the board's
+    identifying string. robots.txt is asked with that string, but the pages
+    themselves are not.
+  - **No minimum gap between sessions and no quiet hours.**
 
   Anything else that wants to scrape needs its own recorded exception here.
 - The evidence pipeline is a **nightly batch**. The answer path reads a

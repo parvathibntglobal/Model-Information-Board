@@ -105,7 +105,21 @@ STAGE_FEED = "feed"
 #: with its report. Outside the cap, at the cost OpenRouter reports, under
 #: contract/news_reports.yaml `picture.daily_budget_usd`.
 STAGE_REPORT_PICTURE = "report_picture"
-RECORDED_STAGES = (*STAGES, STAGE_BLOG, STAGE_QUIZ, STAGE_FEED, STAGE_REPORT_PICTURE)
+#: JEV ON BROWSER-FEED POSTS (2026-12-11, PROPOSED with #743,
+#: collect/browser_feeds/jev.py): shadow answers about each feed post, on the
+#: board's OpenRouter key. Outside the cap, at the cost OpenRouter reports. The
+#: collector may not import this module (the lane boundary), so
+#: `scripts/browser_feeds.py` records each answered call from the session record.
+STAGE_BROWSER_FEED = "browser_feed"
+#: AI WATCH'S "WHAT KIND OF POST" (2026-12-09, iai-17 stage 7, Parvathi; the rule 2
+#: entry goes with its PR, judge/industry_ai/kind_read.py): one decision-model
+#: question per kept post, in shadow. Outside the cap, at the cost OpenRouter
+#: reports, under contract/industry_ai.yaml `kind_read.daily_budget_usd`.
+STAGE_IAI_KIND = "iai_kind"
+RECORDED_STAGES = (
+    *STAGES, STAGE_BLOG, STAGE_QUIZ, STAGE_FEED, STAGE_REPORT_PICTURE, STAGE_BROWSER_FEED,
+    STAGE_IAI_KIND,
+)
 
 STAGE_LABELS = {
     STAGE_EXTRACT: "Extraction (E5) — one call per thread, nightly batch",
@@ -115,6 +129,12 @@ STAGE_LABELS = {
     STAGE_FEED: "Evidence feed paraphrases and summaries (judge/feed/) — outside the daily cap",
     STAGE_REPORT_PICTURE: (
         "News analysis pictures (judge/news_report_pictures.py) — outside the daily cap"
+    ),
+    STAGE_BROWSER_FEED: (
+        "Jev on browser-feed posts (collect/browser_feeds/jev.py) — outside the daily cap"
+    ),
+    STAGE_IAI_KIND: (
+        "AI Watch post kinds, shadow (judge/industry_ai/kind_read.py) — outside the daily cap"
     ),
 }
 

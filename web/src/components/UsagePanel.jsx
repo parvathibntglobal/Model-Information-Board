@@ -32,6 +32,16 @@ import BilledCostPanel from './BilledCostPanel'
 // The number to fix is the 10s, not this; until then a poll that overlaps its
 // own previous request is just a slower page and a busier database.
 const POLL_MS = 45000
+
+// ONE TAB PER RAPIDAPI METER, each reading its own payload key - the arms are
+// separate subscriptions, so no tab may fall back to another's object. YouTube
+// is the YouTube lane's YT-API (#748), recorded under meter 'youtube'.
+const RAPID_TABS = {
+  rapidapi: { label: 'Reddit', meter: 'reddit', article: 'a' },
+  rapidapi_x: { label: 'X', meter: 'x', article: 'an' },
+  rapidapi_youtube: { label: 'YouTube', meter: 'youtube', article: 'a' },
+}
+const ARM_BY_METER = Object.fromEntries(Object.values(RAPID_TABS).map((a) => [a.meter, a]))
 const usd = (n, dp = 4) => (n == null ? '—' : `$${Number(n).toFixed(dp)}`)
 
 // MOVED TO src/modelNames.js, because Settings names the same model and was
@@ -120,12 +130,11 @@ export default function UsagePanel() {
   // tab rendered Reddit's reading under an X heading — the arms are separate
   // RapidAPI subscriptions with different limits (measured 2026-09-10:
   // 1,000,000 and 100,000), so a borrowed figure is the wrong meter.
-  const rapidReddit = data.rapidapi || {}
-  const rapidX = data.rapidapi_x || {}
   const everyone = data.everyone || {}
   const pct = today.fraction_used == null ? null : Math.round(today.fraction_used * 100)
   const onRapid = tab !== 'openrouter'
-  const rapid = tab === 'rapidapi_x' ? rapidX : rapidReddit
+  const arm = RAPID_TABS[tab] || null
+  const rapid = (arm && data[tab]) || {}
 
   return (
     <section className="card card-flush">
@@ -144,8 +153,7 @@ export default function UsagePanel() {
         <div className="row" style={{ gap: 6 }}>
           {[
             ['openrouter', 'OpenRouter'],
-            ['rapidapi', 'RapidAPI — Reddit'],
-            ['rapidapi_x', 'RapidAPI — X'],
+            ...Object.entries(RAPID_TABS).map(([key, a]) => [key, `RapidAPI — ${a.label}`]),
           ].map(([key, text]) => (
             <button
               key={key}
@@ -159,7 +167,7 @@ export default function UsagePanel() {
         </div>
 
         {onRapid
-          ? <RapidApiTab rapid={rapid} which={tab === 'rapidapi_x' ? 'X' : 'Reddit'} />
+          ? <RapidApiTab rapid={rapid} which={arm.label} meter={arm.meter} />
           : <OpenRouterTab
               everyone={everyone}
               today={today}
@@ -536,7 +544,7 @@ function MonthlyLedger({ monthly }) {
  */
 const count = (v) => (typeof v === 'number' ? v.toLocaleString() : '—')
 
-function RapidApiTab({ rapid, which }) {
+function RapidApiTab({ rapid, which, meter }) {
   if (!rapid.instrumented) {
     // AN UNATTRIBUTED READING IS RENDERED, NOT JUST CARRIED. `_rapidapi_quota`
     // publishes `unattributed_reading` when the store holds a record written
@@ -598,7 +606,7 @@ function RapidApiTab({ rapid, which }) {
   // existed — unrecorded, which is not the same as "this tab's path".
   const readOn = rapid.read_on || null
   const readBy = rapid.read_by || null
-  const mine = readOn === (which === 'X' ? 'x' : 'reddit')
+  const mine = readOn === meter
 
   return (
     <div className="stack stack-2">
@@ -656,7 +664,7 @@ function RapidApiTab({ rapid, which }) {
       <span className="dim" style={{ fontSize: 'var(--fs-xs)' }}>
         This is one{' '}
         <strong style={{ color: 'var(--text)' }}>
-          shared {readOn === 'x' ? 'X' : 'Reddit'} subscription
+          shared {ARM_BY_METER[readOn]?.label || readOn || 'RapidAPI'} subscription
         </strong>
         {rapid.key_fingerprint ? (
           <> (<span className="mono">{rapid.key_fingerprint}</span>)</>
@@ -711,7 +719,7 @@ function RapidApiTab({ rapid, which }) {
         <Staleness asOf={rapid.as_of} />
         {!mine && (
           <>
-            {' '}⚠ Taken on {readOn ? (readOn === 'x' ? 'an X' : 'a Reddit') : 'a different'}{' '}
+            {' '}⚠ Taken on {readOn ? (ARM_BY_METER[readOn] ? `${ARM_BY_METER[readOn].article} ${ARM_BY_METER[readOn].label}` : `a '${readOn}'`) : 'a different'}{' '}
             fetch, and the arms are metered separately — so this is NOT this
             tab's quota.
           </>
@@ -747,7 +755,7 @@ function RapidApiTab({ rapid, which }) {
             : 'The billed tier has never been verified either — the plan page said 500,000, an older header said 1,000,000, and this reading fits neither. One look at the RapidAPI subscription page settles it, and no request can.'
         ) : (
           knownLimit
-            ? `The billed tier is unverified for this arm: the gateway header says ${count(limit)}, and nobody has read X's plan page. Reddit's 500,000/1,000,000 discrepancy is NOT quoted here — that figure was measured on the Reddit subscription and these are separate accounts. Only the RapidAPI subscription page settles it.`
+            ? `The billed tier is unverified for this arm: the gateway header says ${count(limit)}, and nobody has read ${which}'s plan page. Reddit's 500,000/1,000,000 discrepancy is NOT quoted here — that figure was measured on the Reddit subscription and these are separate accounts. Only the RapidAPI subscription page settles it.`
             : "The billed tier is unverified for this arm, and no plan figure has ever been read for it. Reddit's discrepancy is not this arm's — they are separate subscriptions."
         )}
       </span>
@@ -864,7 +872,7 @@ function WindowBar({ w, which }) {
         </span>
       )}
       {w.source && (
-        <span className="dim" style={{ fontSize: 'var(--fs-xs))', opacity: 0.75 }}>
+        <span className="dim" style={{ fontSize: 'var(--fs-xs)', opacity: 0.75 }}>
           {w.source}
           {w.boundary_from ? ` · boundary from ${w.boundary_from}` : ''}
         </span>

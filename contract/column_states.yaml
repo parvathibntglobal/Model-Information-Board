@@ -2366,7 +2366,7 @@ columns:
       reviewed: true
       state: defaulted
       why: >-
-        DEFAULT now() on insert; when the agent first stored the item. READ by collect/industry_ai/store.py load_items (2026-11-20, #650 review point 1): pipeline.evaluate measures the observer's watch window from it, so a post found only by watch lists is kept if posted within watch.lookback_days of first sight, and a later --relabel never drops it for age. The page still dates items by when they were posted.
+        DEFAULT now() on insert; when the agent first stored the item. READ by collect/industry_ai/store.py load_items (2026-11-20, #650 review point 1): it measures the observer's watch window (watch.max_age_days from first sight since iai-17, Parvathi 2026-12-09; was watch.lookback_days); also read by scripts/run_industry_ai.py read_picture_text (the picture-text candidates' retention cutoff). The page still dates items by when they were posted.
     flags:
       reviewed: true
       state: read
@@ -2396,7 +2396,7 @@ columns:
       reviewed: true
       state: read
       why: >-
-        Refreshed when a later run finds the item again (store.upsert_items, ON CONFLICT ... last_seen_at = now()).
+        Refreshed when a later run finds the item again (store.upsert_items, ON CONFLICT ... last_seen_at = now()). Read since 2026-12-10 by judge/industry_ai/kind_read.py `candidates`: the AI Watch posts a run harvested are those seen at or after its start, so stage 7 asks about them and never about the backlog.
     link:
       reviewed: true
       state: read
@@ -2437,11 +2437,26 @@ columns:
       state: read
       why: >-
         The show bar's and the "most useful first" order's signals a kept post showed when labelled (iai-16, anooj 2026-12-07; collect/industry_ai/score.py signals_of, order_signals_of), names only, never points (rule 3). Written by store.write_labels from pipeline.evaluate. Read by judge/industry_ai/view.py `_USEFUL_ORDER`, which sums the contract's score.points and score.order_points inside the ORDER BY of a domain's Kept tab sorted "most useful first" and selects nothing of it. NULL = not scored (dropped, or labelled before iai-16): those posts come last on that order, and the page says so (rule 6).
+    reply_to:
+      reviewed: true
+      state: read
+      why: >-
+        The post a stored post replies to, as an item id, from the provider's own field (iai-17, Parvathi 2026-12-09): X replied_to_id, a Bluesky record's reply.parent, a Hacker News comment's parent_id. Written by store.upsert_items (filled on a pre-iai-17 row the next time it is seen). Read by store.load_items into pipeline.evaluate, which flags a kept reply whose parent is not stored `reply_parent_missing`. NULL = not a reply, or not recorded (rule 6).
+    flair:
+      reviewed: true
+      state: read
+      why: >-
+        A Reddit post's flair as its subreddit set it (link_flair_text; iai-17, Parvathi 2026-12-09), from the listing Reddit already returns. Written by store.upsert_items (the newest flair wins when a post is seen again; '' when the listing says it has none, so a flair a moderator took off is cleared; a listing without the field leaves it). Read by store.load_items into pipeline.evaluate, which maps it through contract flair_labels to a flag (flair_question, flair_humor, flair_promotion, flair_showcase, flair_news) and counts the unlisted flairs on kept posts for the run log. '' = reported with no flair; NULL = not recorded (rule 6).
+    removed_by:
+      reviewed: true
+      state: read
+      why: >-
+        Why Reddit no longer shows a post, from its listing's own removed_by_category (moderator, deleted, reddit, ...; #747 review, 2026-12-14), so the post's text is kept as it was rather than overwritten with "[removed]". Written by store.upsert_items, refreshed on every sighting of a Reddit post whose payload carries the field, so a restored post is kept again; a payload without the field, or another platform, leaves it as it was. Read by store.load_items into rules.evaluate's filter, which drops a Reddit post `removed_or_deleted` when it is non-empty. '' = Reddit reported it empty (not removed); NULL = never reported, or not a Reddit post (rule 6).
     matched_terms:
       reviewed: true
       state: read
       why: >-
-        Which terms matched per domain and group, written by store.write_labels (#644 review, point 2). READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in): the domain's matched words on each post, and the "industry words that matched" breakdown and filter.
+        Which terms matched per domain and group, written by store.write_labels (#644 review, point 2). READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in): the domain's matched words on each post, and the "industry words that matched" breakdown and filter. Since iai-17 (2026-12-09) each domain also carries "where" (term -> title, body, hashtag, media) and a top-level "_ai_terms" key carries the AI terms' places: DECLARED UNREAD for now - the intended reader is the blog writer's candidate check (why a post's domain matched; 13 of 140 posts in the 2026-12-09 blog review were accidental matches), which reads it when that check is built; the page reads only -> <domain> -> 'terms'.
     matched_pattern:
       reviewed: true
       state: read
@@ -2492,12 +2507,63 @@ columns:
       state: read
       why: >-
         Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for the AI in industries page (kept or dropped).
+  iai_kind_read:
+    code_type:
+      reviewed: true
+      state: read
+      why: >-
+        Code's content_type when the post was asked. Read by scripts/measure_iai_kind_read.py, which compares it with `kind` (iai-17 stage 7, shadow, 2026-12-09).
+    confidence:
+      reviewed: true
+      state: read
+      why: >-
+        The model's reported confidence in `kind`. Read by scripts/measure_iai_kind_read.py, which splits agreement by confidence so a threshold can be chosen before anything depends on the answer. Also read by judge/industry_ai/kind_read.py `would_hide_sql` (the hide rule's `min_confidence`), which AI Watch's "Jev says" filter and the Info view's count use; both only list.
+    detail:
+      reviewed: true
+      state: read
+      why: >-
+        Why a post has no answer (HTTP status, refusal, off-list key). Read by scripts/measure_iai_kind_read.py, which counts states and prints the details of failures.
+    item_id:
+      reviewed: true
+      state: read
+      why: >-
+        The kept post asked. Read by judge/industry_ai/kind_read.py (a post answered, refused or answered off-list is not asked again) and by scripts/measure_iai_kind_read.py (joined to iai_item).
+    kind:
+      reviewed: true
+      state: read
+      why: >-
+        The model's answer, a key of contract/industry_ai.yaml kind_read.kinds. SHADOW: read by scripts/measure_iai_kind_read.py, by judge/industry_ai/view.py (the Info view's counts and AI Watch's "Jev says" filter) and by kind_read.py `would_hide_sql`. Those only list and count; no label, flag, show-bar point or list leaves a post out on it until it is measured (team review, 2026-12-09).
+    model:
+      reviewed: true
+      state: read
+      why: >-
+        The model OpenRouter says served the call. Read by scripts/measure_iai_kind_read.py, which reports agreement per model so a version change is visible.
+    pipeline_version:
+      reviewed: true
+      state: write_only
+      why: >-
+        The rules version that kept the post when it was asked. Intended reader: a re-measure after a rules change; none yet.
+    read_at:
+      reviewed: true
+      state: read
+      why: >-
+        When it was asked. Read by scripts/measure_iai_kind_read.py (the date range it reports).
+    run_id:
+      reviewed: true
+      state: write_only
+      why: >-
+        The iai_run that asked. Intended reader: the run log's per-run counts, which today come from the run itself; none yet.
+    state:
+      reviewed: true
+      state: read
+      why: >-
+        answered | refusal | invalid | failed | over_cap | over_budget | stopped. Read by judge/industry_ai/kind_read.py (failed, over_cap, over_budget and stopped are asked again while the post is under kind_read.retry_days old; answered, refusal and invalid never) and by scripts/measure_iai_kind_read.py (counts by state).
   iai_run:
     counts:
       reviewed: true
       state: read
       why: >-
-        The run's counts by stage, domain, type and platform, as printed in the run log and posted to INDUSTRY_AI_ISSUE. Read since 2026-12-05 (anooj: filtered-out rows are deleted after labelling): its `deleted` key, what the run deleted by agent, stage and reason, is read by judge/industry_ai/view.py `_filtered_storage` for the note beside every filtered-out figure. The rest is still history; the page computes live counts from iai_item.
+        The run's counts by stage, domain, type and platform, as printed in the run log and posted to INDUSTRY_AI_ISSUE. Read since 2026-12-05 (anooj: filtered-out rows are deleted after labelling): its `deleted` key, what the run deleted by agent, stage and reason, is read by judge/industry_ai/view.py `_filtered_storage` for the note beside every filtered-out figure. Its `kind_read` key (iai-17, 2026-12-09), the observer run's stage 7 summary, is read by judge/industry_ai/view.py `kind_read_runs` for the Info view's run log. The rest is still history; the page computes live counts from iai_item.
     detail:
       reviewed: true
       state: read
@@ -2524,7 +2590,7 @@ columns:
       reviewed: true
       state: read
       why: >-
-        harvest or relabel; read by judge/industry_ai/view.py (the last run).
+        harvest, relabel, or kind_read (stage 7 alone, `--kind-read`, migration 20261209T1400); read by judge/industry_ai/view.py (the last run).
     pipeline_version:
       reviewed: true
       state: read

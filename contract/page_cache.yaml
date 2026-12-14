@@ -61,6 +61,12 @@ max_body_bytes: 16777216     # 16 MiB
 # Measured 2026-12-08 against the shared database, building each view once: the
 # largest answer was trends-state at 3,805,186 bytes, then news-stories-full at
 # 2,799,222; a domain's Kept page 45-48 KB (3 domains). Starting values, not tuned.
+# WHAT THE LIMIT HOLDS IN MEMORY (#735 review, point 2; measured 2026-12-08 with
+# tracemalloc, Python allocations still held after building each answer once on
+# the shared database, garbage collected): trends-state kept 9.3 MB for 3.6 MB of
+# JSON, 2.6x; news-stories-full 4.7 MB for 2.7 MB, 1.8x. So 64 MiB of JSON is
+# roughly 115-170 MB of Python memory. (The 7-day news-stories read 10.8x, but it
+# was the run's first build and included one-time loading, so it is left out.)
 industry_ai_cache:
   max_total_bytes: 67108864  # 64 MiB
   max_body_bytes: 16777216   # 16 MiB

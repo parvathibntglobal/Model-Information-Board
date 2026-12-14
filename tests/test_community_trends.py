@@ -283,6 +283,13 @@ def test_the_page_text_figures_come_from_the_contracts(trends):
     assert "listed" not in ct.model_view(trends, "anthropic/claude-opus-5")
 
 
+def TWO_DAY_WINDOW():
+    """The two gap tests' dates are laid out for a 2-day read-back window, so they
+    give it rather than read the contract's (2 -> 4 on 2026-12-14, #747 review):
+    with 4, the run on D0+4 does read back over D1, which is right, not a gap."""
+    return {**ct._industry_ai_settings(), "lookback_days": 2}
+
+
 def test_a_gap_left_by_missed_runs_is_not_counted(conn):
     """#703 review, point 2: with no run in [D1 end, D1 start + lookback], D1 is not
     whole, and neither is D2; its posts count nowhere and its day reads null."""
@@ -291,7 +298,7 @@ def test_a_gap_left_by_missed_runs_is_not_counted(conn):
     for i, day in enumerate((D1, D2, D3)):
         _post(conn, f"reddit:t3_g{i}", day=day, terms=["LLM"])
     conn.commit()
-    state = ct.compute(conn, names=NAMES, labels=LABELS)
+    state = ct.compute(conn, names=NAMES, labels=LABELS, settings=TWO_DAY_WINDOW())
     assert state["whole"] == {D3}
     tv = ct.term_view(state, "t-llm")
     by_day = {s["day"]: s["posts"] for s in tv["row"]["series"]}
@@ -313,7 +320,7 @@ def test_a_run_cut_off_after_storing_its_posts_still_counts(conn):
           flags=(), run_id="iai-kw")
     conn.commit()
     assert {s.date() for s in ct.observer_runs(conn)} == {D0, D2, D0 + timedelta(days=4)}
-    state = ct.compute(conn, names=NAMES, labels=LABELS)
+    state = ct.compute(conn, names=NAMES, labels=LABELS, settings=TWO_DAY_WINDOW())
     assert D1 in state["whole"] and D2 not in state["whole"]
 
 

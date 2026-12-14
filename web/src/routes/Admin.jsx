@@ -30,7 +30,9 @@ import KitePulsePanel from '../kitepulse/admin/KitePulsePanel'
 import OutreachPanel from '../kitepulse/admin/OutreachPanel'
 import ThreadRadarPanel from '../kitepulse/admin/ThreadRadarPanel'
 import { KITE_PULSE_OPEN } from '../kitepulse/shared/status'
-import { IconAlert, IconArrow, IconClock, IconFilter, IconGrid, IconHeart, IconSearch } from '../components/Icons'
+import ReaderPanel from '../ytlane/ReaderPanel'
+import { FEED_TABS, LaneArticles, LaneBrowser, LaneChannels, LaneDashboard, LaneFeed, LaneVideos } from '../ytlane/LaneAdmin'
+import { IconAlert, IconArrow, IconClock, IconFilter, IconGauge, IconGrid, IconHeart, IconLayers, IconSearch } from '../components/Icons'
 import { useHead } from '../seo/head'
 import { PRIVATE } from '../seo/pages'
 import { kindChips } from '../kinds'
@@ -214,7 +216,8 @@ function CollectEvidence() {
 // ONE ICON PER GROUP, the same ones the section headers use.
 const GROUP_ICONS = {
   Health: IconHeart, Evidence: IconFilter, 'Board & content': IconGrid, Operations: IconClock,
-  SEO: IconSearch, Outreach: IconArrow,
+  SEO: IconSearch, Outreach: IconArrow, Articles: IconGrid,
+  Overview: IconGauge, Content: IconLayers, Collection: IconClock, 'Browser feeds': IconFilter,
 }
 
 const SECTIONS = [
@@ -471,6 +474,63 @@ const KITE_SECTIONS = [
   },
 ]
 
+// THE YOUTUBE LANE (youtube_lane/, its own API and database): articles written
+// from long-form YouTube videos. Read from the lane's API through the dev
+// server's /yt-lane proxy (web/vite.config.js); nothing here writes.
+//
+// THE LANE'S OWN ADMIN (2026-12-14), modelled on the team's admin app: a
+// dashboard, the video and channel lists, every article, and the browser that
+// YouTube now shares with the five browser feeds (ytlane/LaneAdmin.jsx).
+const YT_SECTIONS = [
+  {
+    id: 'yt-dashboard',
+    group: 'Overview',
+    title: 'Dashboard',
+    blurb: 'Every stage of the lane with its count, where videos came from, the latest runs',
+    render: () => <LaneDashboard />,
+  },
+  {
+    id: 'yt-videos',
+    group: 'Content',
+    title: 'Videos',
+    blurb: 'Every stored video: selection status, source, captions and article',
+    render: () => <LaneVideos />,
+  },
+  {
+    id: 'yt-channels',
+    title: 'Channels',
+    blurb: 'Channels with their links, subscriptions and what selection took from them',
+    render: () => <LaneChannels />,
+  },
+  {
+    id: 'yt-articles',
+    title: 'Articles',
+    blurb: 'Every article in every state: waiting, approved, rejected',
+    render: () => <LaneArticles />,
+  },
+  {
+    id: 'yt-reader',
+    title: 'Reader',
+    blurb: 'Approved articles as readers see them',
+    render: () => <ReaderPanel />,
+  },
+  {
+    id: 'yt-browser',
+    group: 'Collection',
+    title: 'Browser control',
+    blurb: 'YouTube and the browser feeds on one browser: who holds it, which platform is paused, every run',
+    render: () => <LaneBrowser />,
+  },
+  // One section per browser feed (anooj 2026-12-14): what each collected and what selection made of it.
+  ...FEED_TABS.map(([platform, title, blurb], i) => ({
+    id: `yt-feed-${platform}`,
+    ...(i === 0 ? { group: 'Browser feeds' } : {}),
+    title,
+    blurb,
+    render: () => <LaneFeed platform={platform} />,
+  })),
+]
+
 /**
  * PROJECTS (2026-10-23): the admin runs separate products, and opening it shows
  * them. Each has its own sections; `?p=` names the project in the URL, `?s=`
@@ -496,6 +556,12 @@ const PROJECTS = [
     // LOCKED while its team works inside it (kitepulse/shared/status.js): the card
     // shows and cannot be opened, and no URL reaches its sections.
     locked: !KITE_PULSE_OPEN,
+  },
+  {
+    id: 'youtube-lane',
+    name: 'YouTube lane',
+    blurb: 'Articles written from long-form YouTube videos, as readers see them',
+    sections: YT_SECTIONS,
   },
 ]
 

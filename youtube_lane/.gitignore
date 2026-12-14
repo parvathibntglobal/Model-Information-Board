@@ -1,0 +1,4 @@
+# The lane's run output (anooj 2026-12-11). downloads/ holds caption files
+# (<id>.srt) fetched from YouTube through RapidAPI, and later audio: third-party
+# text and media, never committed to this public repo.
+downloads/

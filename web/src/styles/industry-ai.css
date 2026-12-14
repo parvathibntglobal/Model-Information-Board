@@ -248,3 +248,19 @@
 .iai-rule[open] .iai-rule-head .dim{display:none}
 .iai-prose{padding:var(--s2) var(--s1) var(--s4) calc(1.75rem + var(--s3) + var(--s1));max-width:78ch}
 .iai-prose .iai-def,.iai-prose li{line-height:1.65}
+/* Stage 7's prompt on the Info view (iai-17): the instruction, and the request as sent. */
+.iai-prompt-text{margin:var(--s1) 0 var(--s2);padding:var(--s2) var(--s3);border-left:2px solid var(--border-strong);color:var(--text)}
+.iai-prompt{margin:var(--s1) 0;padding:var(--s2) var(--s3);background:var(--surface-2);border:1px solid var(--border-soft);border-radius:var(--r-sm);font-family:var(--font-mono);font-size:var(--fs-xs);white-space:pre-wrap;overflow-x:auto}
+/* Info view: the "On this page" bar, and Jev's prompt laid out as a block. */
+.iai-toc{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s3);align-items:baseline;font-size:var(--fs-sm)}
+.iai-jump{color:var(--text-2);text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--border-strong)}
+.iai-jump:hover{color:var(--text)}
+.iai-card[id]{scroll-margin-top:var(--s6)}
+.iai-prompt-block{border:1px solid var(--border-soft);border-radius:var(--r-sm);padding:var(--s2) var(--s3);margin:var(--s2) 0}
+.iai-prompt-label{font-size:var(--fs-label);font-family:var(--font-mono);color:var(--text-2);text-transform:uppercase;margin-top:var(--s2)}
+.iai-prompt-kinds th{white-space:nowrap;padding-right:var(--s3)}
+/* Info view: the at-a-glance row and the rules version's changelog. */
+.iai-glance{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s5);list-style:none;padding:0;margin:var(--s2) 0 var(--s3)}
+.iai-glance li{display:flex;flex-direction:column;gap:2px;font-size:var(--fs-sm)}
+.iai-glance .dim{font-size:var(--fs-label);font-family:var(--font-mono);text-transform:uppercase}
+.iai-changelog{max-width:80ch;line-height:1.6}

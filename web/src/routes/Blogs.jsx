@@ -13,6 +13,8 @@ import Guides from '../blogs/Guides'
 import GuideFacts from '../blogs/GuideFacts'
 import IndustryBlogs from './IndustryBlogs'
 import { isMigrationGuide } from '../blogs/guideKinds'
+import VideosHub from '../ytlane/VideosHub'
+import { laneConfigured } from '../ytlane/api'
 import '../styles/guides.css'
 import '../styles/blog-live.css'
 
@@ -56,6 +58,10 @@ export default function Blogs() {
   // AI IN INDUSTRIES (2026-12-01, PROPOSED): stories about AI in one industry each
   // (routes/IndustryBlogs.jsx), the hub, an industry and a story.
   if (rest === 'ai-in-industries' || rest.startsWith('ai-in-industries/')) return <IndustryBlogs rest={rest} />
+  // VIDEOS, LOCAL ONLY (2026-12-14): the YouTube lane's articles, laid out like
+  // the team's reader app. Only where the dev server points at the lane; the
+  // deployed site sends the address back to /blogs (ytlane/VideosHub.jsx).
+  if (rest === 'videos' || rest.startsWith('videos/')) return <VideosHub rest={rest} />
   return <BlogPosts rest={rest} />
 }
 
@@ -152,6 +158,12 @@ function BlogPosts({ rest }) {
           <Link to="/admin?s=blogs" className="mb-link" style={{ fontSize: 'var(--fs-xs)' }}>
             ← Back to Admin · Blogs
           </Link>
+        </div>
+      )}
+      {/* Drawn only where the dev server reads the YouTube lane (never deployed). */}
+      {laneConfigured && !rest && (
+        <div className="shell ytv-lane-link">
+          <Link to="/blogs/videos">Videos, a local preview: long-form talks from the YouTube lane, written up &rarr;</Link>
         </div>
       )}
       <BoardView html={html} key={rest} />

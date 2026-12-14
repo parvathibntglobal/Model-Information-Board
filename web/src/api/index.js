@@ -760,6 +760,8 @@ export const newsFeed = (days) => request(`/news${days ? `?days=${days}` : ''}`)
 export const industryAi = () => request('/industry-ai')
 // Its Info view: keywords, queries and settings from contract/industry_ai.yaml. Signed in.
 export const industryAiInfo = () => request('/industry-ai/info')
+// Its stage 7 run log (judge/industry_ai/view.py kind_read_runs): the kind-of-post runs, answers and spend. Signed in.
+export const industryAiKindRuns = () => request('/industry-ai/kind-runs')
 // Its Blogs tab: stories written per industry, their states and the posts used (judge/industry_blogs.py stats). Signed in.
 export const industryAiBlogs = () => request('/industry-ai/blogs')
 // The writing standard (industry_blogs/WRITING.md), by section, read from the file. Signed in.

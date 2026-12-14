@@ -5056,6 +5056,18 @@ def industry_ai_info_page() -> dict:
     return industry_ai_info()
 
 
+@app.get("/industry-ai/kind-runs")
+def industry_ai_kind_runs() -> dict:
+    """Stage 7's run log for the Info view (iai-17, shadow): each observer run's
+    "kind of post" summary, the answers stored by state and kind, and the stage's
+    spend (judge/industry_ai/view.py `kind_read_runs`). Counts only. Signed-in only
+    (not a public read: judge/gate.py). Declared before `/industry-ai/{key}`."""
+    from judge.industry_ai.view import kind_read_runs
+
+    with _conn() as conn:
+        return kind_read_runs(conn)
+
+
 @app.get("/industry-ai/blogs")
 def industry_ai_blogs_page() -> dict:
     """The "AI in industries" Blogs tab (2026-12-04, Parvathi): per industry, the
@@ -5169,6 +5181,7 @@ def ai_watch_posts_page(
     source: str | None = None,
     account: str | None = None,
     person: str | None = None,
+    jev: str | None = None,
     q: str | None = None,
 ) -> dict:
     """A page of the observer's posts - an EXCERPT of each with its link, as a
@@ -5179,7 +5192,7 @@ def ai_watch_posts_page(
 
     filters = {"type": type, "platform": platform, "kind": kind, "reason": reason,
                "domain": domain, "source": source, "account": account, "person": person,
-               "q": q}
+               "jev": jev, "q": q}
 
     def build() -> dict:
         with _conn() as conn:
@@ -5819,6 +5832,7 @@ def admin_usage(hours: int = 24, days: int = 14) -> dict:
         # sweep's reading rendered as Reddit's spend and vice versa.
         "rapidapi": _rapidapi_quota("reddit"),
         "rapidapi_x": _rapidapi_quota("x"),
+        "rapidapi_youtube": _rapidapi_quota("youtube"),
         "everyone": _whole_key_spend(),
         "blogs": _blog_spend(all_calls, all_readable),
         "monthly": _monthly_spend(all_calls, all_readable),
@@ -8945,6 +8959,22 @@ QUOTA_WINDOW = {
         "measured": False,
         "source": "docs/measurements/rapidapi-window-length.md, one boundary only",
     },
+    # The YouTube lane's YT-API (the team's subscription, #748). No boundary is
+    # dated and no period measured; a reading's own reset header dates it.
+    "youtube": {
+        "anchor": None,
+        "period_seconds": None,
+        "measured": False,
+        "source": "not measured; the YouTube lane's first reading dates it",
+    },
+}
+
+#: Each RapidAPI meter's name on the page, and its article. A meter not listed
+#: here is refused by `_rapidapi_quota` rather than labelled as another one.
+RAPIDAPI_ARMS = {
+    "reddit": ("Reddit", "a"),
+    "x": ("X", "an"),
+    "youtube": ("YouTube", "a"),
 }
 
 
@@ -9121,9 +9151,11 @@ def _rapidapi_quota(read_on: str = "reddit") -> dict:
     dollar figure would be invented (rule 6). Requests USED is the spend on the
     key - `limit - remaining`.
     """
-    arm_label = "X" if read_on == "x" else "Reddit"
+    # A meter not in RAPIDAPI_ARMS is refused, never labelled as another arm.
+    if read_on not in RAPIDAPI_ARMS:
+        raise ValueError(f"unknown RapidAPI meter {read_on!r}; add it to RAPIDAPI_ARMS")
     # "an X" / "a Reddit" - the article follows the label, not the code.
-    arm_article = "an" if read_on == "x" else "a"
+    arm_label, arm_article = RAPIDAPI_ARMS[read_on]
     base = {
         "unit": "requests",
         "arm": read_on,
@@ -9148,7 +9180,14 @@ def _rapidapi_quota(read_on: str = "reddit") -> dict:
                 "2026-10-11 09:45:22 UTC. That is 30 days, NOT a calendar month: "
                 "it does not align to the 1st and the boundary rolls at 09:45 "
                 "UTC, so anything costed per-month is out by up to a day."
-                if read_on != "x" else
+                if read_on == "reddit" else
+                # YOUTUBE: the lane's YT-API, the team's subscription (#748).
+                "RapidAPI sells the YouTube lane's YT-API path (the team's "
+                "subscription) as a request quota per resetting window. ITS "
+                "LENGTH IS NOT MEASURED, and neither other arm's window is "
+                "assumed for it. Readings come from the lane's own calls, run "
+                "by hand, never on a schedule."
+                if read_on == "youtube" else
                 # X: ONE BOUNDARY IS NOT A PERIOD. Not inherited from Reddit's.
                 "RapidAPI sells the X path as a request quota per resetting "
                 "window. Its next boundary is dated 2026-09-29 06:23:49 UTC, and "
@@ -9158,8 +9197,9 @@ def _rapidapi_quota(read_on: str = "reddit") -> dict:
                 "dates a second boundary and settles it, for one request."
             )
             + f" This is the last quota header {arm_article} {arm_label} fetch "
-            "saw; it moves only when a fetch runs, not on a schedule. The Reddit "
-            "and X arms are metered separately - this figure is this arm's alone."
+            "saw; it moves only when a fetch runs, not on a schedule. The Reddit, "
+            "X and YouTube arms are metered separately - this figure is this "
+            "arm's alone."
         ),
     }
     # ⚠ `source_of_record` IS COMPUTED BELOW, NOT SET HERE, AND THAT IS THE FIX.
@@ -9208,9 +9248,9 @@ def _rapidapi_quota(read_on: str = "reddit") -> dict:
                 f"No quota reading recorded for the {arm_label} arm yet. "
                 "RapidAPI's usage arrives in response headers, so this fills in "
                 f"after the first {arm_label} fetch and updates on each one - it "
-                "is not live. The other arm's reading is NOT shown here: the two "
+                "is not live. Another arm's reading is NOT shown here: the arms "
                 "are separate subscriptions with different limits, so borrowing "
-                "it would put one meter's number under the other's heading."
+                "one would put one meter's number under another's heading."
             ),
         }
     limit = rec.get("quota_limit")

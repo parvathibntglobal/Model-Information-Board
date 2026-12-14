@@ -1,0 +1,15 @@
+# THE SELECTION GATE'S SAMPLE (ours, anooj 2026-12-14, #748 review point 2).
+#
+# Selection is a gate: a SKIPPED video never gets captions or an article, and
+# how often a skip is wrong has not been measured (the board's CLAUDE.md
+# rule 8). So every SKIPPED video gets one equal-chance draw, and a drawn one
+# is processed like a SELECTED video. A person reading its article and marking
+# its verdict (port/export_choices.py, column skip_audit) is the measurement.
+#
+# src/agents/skip_audit.py reads this; there is no default in code, so a
+# missing file or key stops the caption job rather than skipping the sample.
+
+# Share of each batch of not-yet-drawn SKIPPED videos that is drawn, rounded
+# UP, so a batch with any SKIPPED video draws at least one. The first selection
+# run (2026-12-11) skipped 10 of 60, so about 2 videos a run at 0.2.
+skipped_sample_rate: 0.2
