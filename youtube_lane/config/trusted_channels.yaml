@@ -1,0 +1,714 @@
+# The YouTube lane's trusted channels. OURS (LANE RULE, anooj 2026-12-14).
+# A PROPOSAL until `status: approved` and `approved_by` are set by a person. Nothing reads
+# `proposed_tag` into the database until then: port/apply_trust_list.py refuses a proposal.
+# Regenerating overwrites hand edits; edit the tags here by hand after approval.
+status: proposed
+proposed: 2026-12-14, Claude Code, from the counts in port/trust_evidence.py and a reading of the titles
+approved_by: null
+approved_on: null
+rule:
+  population: the 38 channels this YouTube account is subscribed to (channels.is_subscribed), 2026-12-14. Channels
+    met only through one selected video are NOT candidates.
+  uploads_counted: 'what the lane holds per channel, mostly one page of RapidAPI /channel/videos (port/channel_uploads.py,
+    run 14, 2026-12-14). That page is not strictly the latest 30 uploads: for many channels the dates reach back
+    years. Up to 40 counted per channel.'
+  news: 'news-style + hype titles at or above 25% of uploads: a weekly news and reaction channel. Hidden from the
+    Channels list; tag left unknown (whether its videos should be auto-rejected is a separate decision).'
+  long_form: half or more of the uploads are 20 min or longer
+  trusted: long-form, AI titles at or above 80%, hype titles at most 10%, and a reading that nearly every upload
+    is on topic. EVERY upload of a trusted channel is selected with no model check (multi_signal_selection_agent
+    auto-select), so this tag is kept narrow.
+  reliable: 'long-form and credible, but not every upload is on topic: its videos still go through selection, which
+    checks each one'
+  unknown: 'short-form, vendor marketing, or too few uploads held: selection decides per video'
+  the_counts: title markers are signals, checked by reading 3 matched titles per class; the AI count misses talk
+    titles and model names, so a channel's topic is judged by reading
+tags: 'the team''s trust_tags: trusted (auto_select), reliable, mixed, dubious, unknown, untrusted (auto_reject)'
+channels:
+- channel_id: UCLKPca3kwwd-B59HNr-_lvA
+  name: AI Engineer
+  handle: '@aiDotEngineer'
+  url: https://www.youtube.com/channel/UCLKPca3kwwd-B59HNr-_lvA
+  subscribed: true
+  proposed_tag: trusted
+  kind: long-form
+  rule_said: reliable
+  rule_because: 'long-form (23/40), but 27/40 AI titles: selection still checks each video'
+  reading: The 13 titles the AI count missed are all AI-engineering conference talks (software factories, slop,
+    harnesses, code review with agents).
+  evidence: '40 uploads held (2026-06-13..2026-12-11): median 21 min, 23 of 20 min or more, 0 under 10 min, 0 news-style,
+    0 hype, 27 AI titles'
+  examples:
+  - 150m AI Engineer Sydney 2026 Keynote Livestream | Day 2
+  - 138m AI Engineer Sydney 2026 Keynote Livestream | Day 1
+  - 61m Stop Prompting, Start Delegating — Ross Cefalu & Dex Horthy, Factory
+- channel_id: UCn8ujwUInbJkBhffxqAPBVQ
+  name: Dave Ebbelaar
+  handle: '@daveebbelaar'
+  url: https://www.youtube.com/channel/UCn8ujwUInbJkBhffxqAPBVQ
+  subscribed: true
+  proposed_tag: trusted
+  kind: long-form
+  rule_said: trusted
+  rule_because: long-form (23/31), 27/31 AI titles, 0 hype
+  reading: null
+  evidence: '31 uploads held (2022-12-13..2026-12-05): median 28 min, 23 of 20 min or more, 1 under 10 min, 0 news-style,
+    0 hype, 27 AI titles'
+  examples:
+  - 316m Python for AI - Full Beginner Course
+  - 232m Build a Full-Stack GenAI Project in 4 Hours (FastAPI, React, Supabase)
+  - 190m AI Engineering Full Course - Build and Deploy a Real AI App
+- channel_id: UC_x36zCEGilGpB1m-V4gmjg
+  name: IndyDevDan
+  handle: '@indydevdan'
+  url: https://www.youtube.com/channel/UC_x36zCEGilGpB1m-V4gmjg
+  subscribed: true
+  proposed_tag: trusted
+  kind: long-form
+  rule_said: trusted
+  rule_because: long-form (29/31), 28/31 AI titles, 0 hype
+  reading: null
+  evidence: '31 uploads held (2023-12-13..2026-12-07): median 31 min, 29 of 20 min or more, 0 under 10 min, 1 news-style,
+    0 hype, 28 AI titles'
+  examples:
+  - '52m The Pi Coding Agent: The ONLY REAL Claude Code COMPETITOR'
+  - '48m TOP 2% Engineering: /PLAN 2026'
+  - 45m My 2027 PLAN to Become KING of AGENTIC Engineering
+- channel_id: UCNJ1Ymd5yFuUPtn21xtRbbw
+  name: AI Explained
+  handle: '@aiexplained-official'
+  url: https://www.youtube.com/channel/UCNJ1Ymd5yFuUPtn21xtRbbw
+  subscribed: true
+  proposed_tag: reliable
+  kind: long-form
+  rule_said: trusted
+  rule_because: long-form (17/31), 26/31 AI titles, 1 hype
+  reading: 'The rule says trusted, but its own description says it covers ''the biggest news of the century'' and
+    its uploads analyse each new model release: in depth, but tied to release news. A person may judge it news,
+    or trusted.'
+  evidence: '31 uploads held (2023-12-13..2026-12-07): median 22 min, 17 of 20 min or more, 2 under 10 min, 0 news-style,
+    1 hype, 26 AI titles'
+  examples:
+  - '38m OpenAI Security: Controlling Models is Now ‘Hell’'
+  - '33m Opus 5.5: How Close Are We to Automated AI Research?'
+  - 33m AI Won't Be AGI, Until It Can At Least Do This (plus 6 key ways LLMs are being upgraded)
+- channel_id: UCBp3w4DCEC64FZr4k9ROxig
+  name: CoreWeave
+  handle: '@CoreWeave'
+  url: https://www.youtube.com/channel/UCBp3w4DCEC64FZr4k9ROxig
+  subscribed: true
+  proposed_tag: reliable
+  kind: long-form
+  rule_said: reliable
+  rule_because: 'long-form (18/32), but 20/32 AI titles: selection still checks each video'
+  reading: 'Holds the old Weights & Biases channel: ML interviews and talks, plus product demos.'
+  evidence: '32 uploads held (2018-12-13..2026-12-07): median 23 min, 18 of 20 min or more, 7 under 10 min, 0 news-style,
+    0 hype, 20 AI titles'
+  examples:
+  - 94m Elon's Former Battery Chief on Making Transformers 100x Smaller | Drew Baglino, Heron Power
+  - 73m Jeremy Howard of fast.ai— The Simple but Profound Insight Behind Diffusion
+  - 51m Jeremy Howard — The Story of fast.ai and Why Python Is Not the Future of ML
+- channel_id: UC6t1O76G0jYXOAoYCm153dA
+  name: Lenny's Podcast
+  handle: '@LennysPodcast'
+  url: https://www.youtube.com/channel/UC6t1O76G0jYXOAoYCm153dA
+  subscribed: true
+  proposed_tag: reliable
+  kind: long-form
+  rule_said: reliable
+  rule_because: 'long-form (31/31), but 12/31 AI titles: selection still checks each video'
+  reading: Product and startup interviews; AI in about a third of titles, and the AI episodes are with practitioners
+    (evals, coding agents).
+  evidence: '31 uploads held (2022-12-13..2026-12-06): median 83 min, 31 of 20 min or more, 0 under 10 min, 0 news-style,
+    0 hype, 12 AI titles'
+  examples:
+  - 107m Why AI evals are the hottest new skill for product builders | Hamel Husain & Shreya Shankar
+  - '105m Marc Andreessen: The real AI boom hasn’t even started yet'
+  - '100m An AI state of the union: We’ve passed the inflection point & dark factories are coming'
+- channel_id: UCSHZKyawb77ixDdsGog4iWA
+  name: Lex Fridman
+  handle: '@lexfridman'
+  url: https://www.youtube.com/channel/UCSHZKyawb77ixDdsGog4iWA
+  subscribed: true
+  proposed_tag: reliable
+  kind: long-form
+  rule_said: reliable
+  rule_because: 'long-form (30/31), but 5/31 AI titles: selection still checks each video'
+  reading: Long interviews on every subject; 5 of 31 titles are about AI.
+  evidence: '31 uploads held (2020-12-13..2026-12-02): median 196 min, 30 of 20 min or more, 1 under 10 min, 0 news-style,
+    0 hype, 5 AI titles'
+  examples:
+  - '240m Brian Keating: Cosmology, Astrophysics, Aliens & Losing the Nobel Prize | Lex Fridman Podcast #257'
+  - '237m Michael Saylor: Bitcoin, Inflation, and the Future of Money | Lex Fridman Podcast #276'
+  - '236m David Fravor: UFOs, Aliens, Fighter Jets, and Aerospace Engineering | Lex Fridman Podcast #122'
+- channel_id: UCui4jxDaMb53Gdh-AZUTPAg
+  name: Liam Ottley
+  handle: '@LiamOttley'
+  url: https://www.youtube.com/channel/UCui4jxDaMb53Gdh-AZUTPAg
+  subscribed: true
+  proposed_tag: reliable
+  kind: long-form
+  rule_said: trusted
+  rule_because: long-form (17/31), 27/31 AI titles, 1 hype
+  reading: The rule says trusted, but the uploads are about selling AI agency services and chatbots, not how the
+    technology works.
+  evidence: '31 uploads held (2023-12-13..2026-12-02): median 22 min, 17 of 20 min or more, 3 under 10 min, 0 news-style,
+    1 hype, 27 AI titles'
+  examples:
+  - 396m The Ultimate AI Agency Masterclass (6+ HOUR FREE COURSE)
+  - '231m How to Build & Sell AI Agents: Ultimate Beginner’s Guide'
+  - 196m How to Build and Sell AI Chatbots (No-Code)
+- channel_id: UCMcoud_ZW7cfxeIugBflSBw
+  name: Riley Brown
+  handle: '@rileybrownai'
+  url: https://www.youtube.com/channel/UCMcoud_ZW7cfxeIugBflSBw
+  subscribed: true
+  proposed_tag: reliable
+  kind: long-form
+  rule_said: reliable
+  rule_because: 'long-form (27/34), but 23/34 AI titles: selection still checks each video'
+  reading: null
+  evidence: '34 uploads held (2023-12-13..2026-12-12): median 28 min, 27 of 20 min or more, 2 under 10 min, 0 news-style,
+    7 hype, 23 AI titles'
+  examples:
+  - 154m Cursor 2.0 Tutorial for Beginners (Full Course)
+  - 115m 28 Insane Things Astra Can Do (2 Hour Course)
+  - 111m The 6 Steps to Master AI
+- channel_id: UCUlRrGpNRT5jbiV8h5Q_4Fg
+  name: Roboflow
+  handle: '@Roboflow'
+  url: https://www.youtube.com/channel/UCUlRrGpNRT5jbiV8h5Q_4Fg
+  subscribed: true
+  proposed_tag: reliable
+  kind: long-form
+  rule_said: reliable
+  rule_because: 'long-form (17/32), but 7/32 AI titles: selection still checks each video'
+  reading: null
+  evidence: '32 uploads held (2020-12-13..2026-12-11): median 21 min, 17 of 20 min or more, 1 under 10 min, 0 news-style,
+    0 hype, 7 AI titles'
+  examples:
+  - '90m Football AI Tutorial: From Basics to Advanced Stats with Python'
+  - '72m YOLOv11: How to Train for Object Detection on a Custom Dataset | Step-by-step guide'
+  - 39m Fine-Tuning NVIDIA Cosmos 3 with Roboflow
+- channel_id: UCBa5G_ESCn8Yd4vw5U-gIcg
+  name: Stanford Online
+  handle: '@stanfordonline'
+  url: https://www.youtube.com/channel/UCBa5G_ESCn8Yd4vw5U-gIcg
+  subscribed: true
+  proposed_tag: reliable
+  kind: long-form
+  rule_said: trusted
+  rule_because: long-form (35/40), 32/40 AI titles, 0 hype
+  reading: The rule says trusted, but the channel also posts non-AI lectures (an Engineering Hero lecture, an energy
+    programme); auto-select would take those too.
+  evidence: '40 uploads held (2020-12-13..2026-12-11): median 76 min, 35 of 20 min or more, 4 under 10 min, 0 news-style,
+    0 hype, 32 AI titles'
+  examples:
+  - '110m Stanford CS230 | Autumn 2025 | Lecture 8: Agents, Prompts, and RAG'
+  - 108m Stanford CME295 Transformers & LLMs | Autumn 2026 | Lecture 8 - Diffusion LLMs
+  - '108m Reinforcement Learning: Q-Learning, RLHF & GRPO | Stanford CS230 Lecture 7 with Kian Katanforoosh'
+- channel_id: UC4H0cmgTsb0E4xeBBtd7jaQ
+  name: Alex - a1crew
+  handle: '@Alex-a1crew'
+  url: https://www.youtube.com/channel/UC4H0cmgTsb0E4xeBBtd7jaQ
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 5/30 uploads are 20 min or longer'
+  reading: null
+  evidence: '30 uploads held (2026-11-13..2026-12-13): median 12 min, 5 of 20 min or more, 6 under 10 min, 0 news-style,
+    0 hype, 21 AI titles'
+  examples:
+  - 35m The 3-Tier Architecture That Fixes AI Agent Memory
+  - 28m This Stanford Legend Wants to Kill TCP for AI
+  - 23m Anthropic Didn't Break Encryption. It Broke Something Worse.
+- channel_id: UCgfe2ooZD3VJPB6aJAnuQng
+  name: bycloud
+  handle: '@bycloudAI'
+  url: https://www.youtube.com/channel/UCgfe2ooZD3VJPB6aJAnuQng
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 6/32 uploads are 20 min or longer'
+  reading: null
+  evidence: '32 uploads held (2020-12-13..2026-12-09): median 11 min, 6 of 20 min or more, 13 under 10 min, 0 news-style,
+    3 hype, 22 AI titles'
+  examples:
+  - '25m DeepSeek-V4.1 Flash: The Most Insane Optimization So Far'
+  - 24m Are Neoclouds the Next Dot-Com Bubble? Neocloud Economics Explained
+  - 24m The Insane Engineering Behind Running Trillion-Parameter LLMs
+- channel_id: UCMwVTLZIRRUyyVrkjDpn4pA
+  name: Cole Medin
+  handle: '@ColeMedin'
+  url: https://www.youtube.com/channel/UCMwVTLZIRRUyyVrkjDpn4pA
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'only 4 uploads held: too few to judge'
+  reading: 'Only 4 uploads held: the collector marks the channel as already fully sampled since the 11 Dec trial,
+    so its latest uploads were not fetched.'
+  evidence: '4 uploads held (2026-12-03..2026-12-10): median 13 min, 0 of 20 min or more, 1 under 10 min, 0 news-style,
+    0 hype, 4 AI titles'
+  examples:
+  - 16m Your AI Prompts Should Feel a Little Delusional (Apparently)
+  - 13m Claude Has Outgrown Your Claude Code Setup (Fix This Now)
+  - 13m Anthropic Just Shared a Genius Defense Against Rogue Agents (Set This Up Now)
+- channel_id: UCJFMlSxcvlZg5yZUYJT0Pug
+  name: corbin
+  handle: '@Corbin_Brown'
+  url: https://www.youtube.com/channel/UCJFMlSxcvlZg5yZUYJT0Pug
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 4/37 uploads are 20 min or longer'
+  reading: null
+  evidence: '37 uploads held (2024-12-13..2026-12-10): median 9 min, 4 of 20 min or more, 24 under 10 min, 0 news-style,
+    0 hype, 22 AI titles'
+  examples:
+  - 191m How To Build a Website with AI (no experience needed)
+  - 46m The Only GitHub Guide You’ll Ever Need
+  - 29m Cursor AI Beginner's Guide To AI Coding in 28 min (Claude AI, ChatGPT, GitHub, Firebase)
+- channel_id: UC-ew9TfeD887qUSiWWAAj1w
+  name: ElevenLabs
+  handle: '@Elevenlabs'
+  url: https://www.youtube.com/channel/UC-ew9TfeD887qUSiWWAAj1w
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 1/33 uploads are 20 min or longer'
+  reading: null
+  evidence: '33 uploads held (2023-12-13..2026-12-10): median 2 min, 1 of 20 min or more, 30 under 10 min, 0 news-style,
+    0 hype, 15 AI titles'
+  examples:
+  - 33m AI Narrates The Great Gatsby
+  - 11m How to Clone Your Voice with AI - Realistic AI Voice Clones (Full Tutorial)
+  - 10m Create Viral 3D Animations with ChatGPT and Veo 3.1 (AI Workflow)
+- channel_id: UCsBjURrPoezykLs9EqgamOA
+  name: Fireship
+  handle: '@Fireship'
+  url: https://www.youtube.com/channel/UCsBjURrPoezykLs9EqgamOA
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 1/35 uploads are 20 min or longer'
+  reading: null
+  evidence: '35 uploads held (2021-12-13..2026-12-10): median 6 min, 1 of 20 min or more, 24 under 10 min, 1 news-style,
+    1 hype, 12 AI titles'
+  examples:
+  - 22m I built the same app 10 times // Which JS Framework is best?
+  - 17m God-Tier Developer Roadmap
+  - 16m Build a Mindblowing 3D Portfolio Website // Three.js Beginner’s Tutorial
+- channel_id: UC_RovKmk0OCbuZjA8f08opw
+  name: Futurepedia
+  handle: '@futurepedia_io'
+  url: https://www.youtube.com/channel/UC_RovKmk0OCbuZjA8f08opw
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 13/31 uploads are 20 min or longer'
+  reading: null
+  evidence: '31 uploads held (2023-12-13..2026-12-10): median 19 min, 13 of 20 min or more, 3 under 10 min, 0 news-style,
+    2 hype, 23 AI titles'
+  examples:
+  - 57m Master Midjourney - Updated Beginner to Advanced Course
+  - 41m Full Claude Code Tutorial for Non-Technical Beginners in 2026 (step-by-step)
+  - 36m Master 80% of n8n in 36 Minutes
+- channel_id: UCV0FmNF3iM-022BF1KbVtxA
+  name: HeyGen
+  handle: '@heygen_official'
+  url: https://www.youtube.com/channel/UCV0FmNF3iM-022BF1KbVtxA
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 4/40 uploads are 20 min or longer'
+  reading: null
+  evidence: '40 uploads held (2023-12-13..2026-12-10): median 6 min, 4 of 20 min or more, 27 under 10 min, 0 news-style,
+    0 hype, 25 AI titles'
+  examples:
+  - 201m HeyGen Bootcamp 2026
+  - 79m HeyGen101：Avatar 6で初めてのパーソナルアバター動画を作成しよう
+  - '61m HeyGen 101: Crie seu primeiro vídeo usando o Avatar 6'
+- channel_id: UCKWaEZ-_VweaEx1j62do_vQ
+  name: IBM Technology
+  handle: '@IBMTechnology'
+  url: https://www.youtube.com/channel/UCKWaEZ-_VweaEx1j62do_vQ
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 3/38 uploads are 20 min or longer'
+  reading: null
+  evidence: '38 uploads held (2018-12-13..2026-12-10): median 9 min, 3 of 20 min or more, 22 under 10 min, 0 news-style,
+    0 hype, 27 AI titles'
+  examples:
+  - '66m The year AI broke math: 2026 in review'
+  - 47m Quantum deadlines move up, and AI targets government agencies
+  - 41m Anthropic tests AI's self-control, plus the cyberattacks that weren't
+- channel_id: UCqzK60-oUOEq36uU9B1MMUg
+  name: Julia McCoy
+  handle: '@JuliaMcCoy'
+  url: https://www.youtube.com/channel/UCqzK60-oUOEq36uU9B1MMUg
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 6/37 uploads are 20 min or longer'
+  reading: null
+  evidence: '37 uploads held (2024-12-13..2026-12-10): median 11 min, 6 of 20 min or more, 15 under 10 min, 2 news-style,
+    5 hype, 15 AI titles'
+  examples:
+  - 34m O3 Just BROKE the AI Ceiling 🤯 (AGI is HERE - This Changes Everything)
+  - '29m Ilya Sutskever Breaks Silence: The Wild Truth About AI''s Future | OpenAI''s Ex-Chief Scientist'
+  - 22m Microsoft CEO 'All Software Will DIE' Shocking Prediction
+- channel_id: UCWTyktbw5JYoSBduu8LsBgQ
+  name: Mervin Praison
+  handle: '@MervinPraison'
+  url: https://www.youtube.com/channel/UCWTyktbw5JYoSBduu8LsBgQ
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 0/33 uploads are 20 min or longer'
+  reading: null
+  evidence: '33 uploads held (2023-12-13..2026-12-08): median 8 min, 0 of 20 min or more, 23 under 10 min, 0 news-style,
+    0 hype, 25 AI titles'
+  examples:
+  - '19m DSPy: MOST Advanced AI RAG Framework with Auto Reasoning and Prompting'
+  - '17m How to Fine-Tune Qwen 4 Step by Step (Nvidia B300): Real Results'
+  - 15m EASILY Train Llama 3 and Upload to Ollama.com (Must Know)
+- channel_id: UCiHVTkJtWSdc9N3h0nUGWLg
+  name: n8n
+  handle: '@n8n-io'
+  url: https://www.youtube.com/channel/UCiHVTkJtWSdc9N3h0nUGWLg
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 4/35 uploads are 20 min or longer'
+  reading: null
+  evidence: '35 uploads held (2024-12-13..2026-12-10): median 12 min, 4 of 20 min or more, 15 under 10 min, 1 news-style,
+    0 hype, 19 AI titles'
+  examples:
+  - '43m Building AI Agents: Prompt Engineering for Beginners [Part 3]'
+  - 29m Build an AI Agent, Win $10,000 [Agentic Arena]
+  - '21m n8n Quick Start Tutorial: Build Your First AI Agent [2026]'
+- channel_id: UCXZCJLdBC09xxGZ6gcdrc6A
+  name: OpenAI
+  handle: '@OpenAI'
+  url: https://www.youtube.com/channel/UCXZCJLdBC09xxGZ6gcdrc6A
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 0/40 uploads are 20 min or longer'
+  reading: null
+  evidence: '40 uploads held (2024-12-13..2026-12-11): median 2 min, 0 of 20 min or more, 38 under 10 min, 0 news-style,
+    0 hype, 24 AI titles'
+  examples:
+  - 11m Building Pico Cam with Codex
+  - 10m Introducing Sora — OpenAI’s text-to-video model
+  - 7m Codex for Creatives 7 minutes, 15 seconds
+- channel_id: UCDq7SjbgRKty5TgGafW8Clg
+  name: Prompt Engineering
+  handle: '@engineerprompt'
+  url: https://www.youtube.com/channel/UCDq7SjbgRKty5TgGafW8Clg
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 7/32 uploads are 20 min or longer'
+  reading: null
+  evidence: '32 uploads held (2023-12-13..2026-12-08): median 16 min, 7 of 20 min or more, 3 under 10 min, 0 news-style,
+    0 hype, 22 AI titles'
+  examples:
+  - '46m Langchain: PDF Chat App (GUI) | ChatGPT for Your PDF FILES | Step-by-Step Tutorial'
+  - '23m Llama-2 with LocalGPT: Chat with YOUR Documents'
+  - '23m CHATGPT For WEBSITES: Custom ChatBOT: LangChain Tutorial'
+- channel_id: UC55ODQSvARtgSyc8ThfiepQ
+  name: Sam Witteveen
+  handle: '@samwitteveenai'
+  url: https://www.youtube.com/channel/UC55ODQSvARtgSyc8ThfiepQ
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 7/34 uploads are 20 min or longer'
+  reading: null
+  evidence: '34 uploads held (2023-12-13..2026-12-08): median 15 min, 7 of 20 min or more, 3 under 10 min, 0 news-style,
+    0 hype, 18 AI titles'
+  examples:
+  - 39m LangGraph Crash Course with code examples
+  - 23m Gemini 3 Pro - The Model You've Been Waiting For
+  - 22m Open Jev Models Are Here!!
+- channel_id: UCwSozl89jl2zUDzQ4jGJD3g
+  name: Skill Leap AI
+  handle: '@SkillLeapAI'
+  url: https://www.youtube.com/channel/UCwSozl89jl2zUDzQ4jGJD3g
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 2/31 uploads are 20 min or longer'
+  reading: null
+  evidence: '31 uploads held (2020-12-13..2026-12-04): median 11 min, 2 of 20 min or more, 15 under 10 min, 0 news-style,
+    0 hype, 11 AI titles'
+  examples:
+  - 28m Every Google Gemini Feature Explained in One Video
+  - 28m Every ChatGPT Feature Explained in One Video
+  - 18m New AI Platform for Video Creation Does EVERYTHING! - LTX STUDIO Tutorial
+- channel_id: UCtYLUTtgS3k1Fg4y5tAhLbw
+  name: StatQuest with Josh Starmer
+  handle: '@statquest'
+  url: https://www.youtube.com/channel/UCtYLUTtgS3k1Fg4y5tAhLbw
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 10/31 uploads are 20 min or longer'
+  reading: null
+  evidence: '31 uploads held (2015-12-13..2026-12-09): median 16 min, 10 of 20 min or more, 12 under 10 min, 0 news-style,
+    0 hype, 7 AI titles'
+  examples:
+  - '38m Linear Discriminant Analysis (LDA): Concepts and Code'
+  - 36m Transformer Neural Networks, ChatGPT's foundation, Clearly Explained!!!
+  - 27m Linear Regression, Clearly Explained!!!
+- channel_id: UC0Rqs6pyPoGaMT5HFMFdslg
+  name: Synthesia
+  handle: '@synthesia-io'
+  url: https://www.youtube.com/channel/UC0Rqs6pyPoGaMT5HFMFdslg
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 0/32 uploads are 20 min or longer'
+  reading: null
+  evidence: '32 uploads held (2021-12-13..2026-12-10): median 4 min, 0 of 20 min or more, 29 under 10 min, 0 news-style,
+    0 hype, 22 AI titles'
+  examples:
+  - 19m Introducing Synthesia 2.0
+  - 12m How to Make a Training Video (Using AI!)
+  - 11m Create a Realistic AI Avatar That Looks & Sounds 100% Like You
+- channel_id: UCHhYXsLBEVVnbvsq57n1MTQ
+  name: The AI Advantage
+  handle: '@aiadvantage'
+  url: https://www.youtube.com/channel/UCHhYXsLBEVVnbvsq57n1MTQ
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 5/31 uploads are 20 min or longer'
+  reading: null
+  evidence: '31 uploads held (2022-12-13..2026-12-04): median 6 min, 5 of 20 min or more, 17 under 10 min, 0 news-style,
+    2 hype, 24 AI titles'
+  examples:
+  - '30m GPT-6 Astra: 20 Real Examples From Useful to Almost Impossible'
+  - 26m AI Realism Breakthrough & More AI Use Cases
+  - 24m 20 Insane Ways to Use AI in 2027
+- channel_id: UCHCCGSnjLpHwL2bv-d4yz7g
+  name: There's An AI For That
+  handle: '@theresanaiforit'
+  url: https://www.youtube.com/channel/UCHCCGSnjLpHwL2bv-d4yz7g
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 3/31 uploads are 20 min or longer'
+  reading: null
+  evidence: '31 uploads held (2025-12-13..2026-12-05): median 16 min, 3 of 20 min or more, 3 under 10 min, 0 news-style,
+    2 hype, 15 AI titles'
+  examples:
+  - 25m AI Is Quietly Trying To Escape
+  - 24m We Just Reversed Aging In Humans
+  - 20m Please Don't Die In The Next 5 Years
+- channel_id: UClFQ9cEUi7zQ-diI-HpKx5A
+  name: ToolifyAI
+  handle: '@ToolifyAi-k8h'
+  url: https://www.youtube.com/channel/UClFQ9cEUi7zQ-diI-HpKx5A
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 0/29 uploads are 20 min or longer'
+  reading: null
+  evidence: '29 uploads held (2026-08-13..2026-12-11): median 3 min, 0 of 20 min or more, 29 under 10 min, 0 news-style,
+    3 hype, 29 AI titles'
+  examples:
+  - 7m Creating Black Friday Product Ads with CapCut AI Lab
+  - 5m I Used Alibaba.com AI to Upgrade My YouTube Studio
+  - 5m Create Professional AI Videos with CapCut Web | Seedance 2.5 Flash & AI Edit
+- channel_id: UCbfYPyITQ-7l4upoX8nvctg
+  name: Two Minute Papers
+  handle: '@TwoMinutePapers'
+  url: https://www.youtube.com/channel/UCbfYPyITQ-7l4upoX8nvctg
+  subscribed: true
+  proposed_tag: unknown
+  kind: short-form or too few
+  rule_said: unknown
+  rule_because: 'short-form: 0/34 uploads are 20 min or longer'
+  reading: null
+  evidence: '34 uploads held (2015-12-13..2026-12-10): median 7 min, 0 of 20 min or more, 31 under 10 min, 0 news-style,
+    1 hype, 18 AI titles'
+  examples:
+  - '16m Ray Tracing: How NVIDIA Solved the Impossible!'
+  - 12m The Worst Bug In Games Is Now Gone Forever
+  - 12m OpenAI Five Beats World Champion DOTA2 Team 2-0! 🤖
+- channel_id: UC0C-17n9iuUQPylguM1d-lQ
+  name: AI News & Strategy Daily | Nate B Jones
+  handle: '@NateBJones'
+  url: https://www.youtube.com/channel/UC0C-17n9iuUQPylguM1d-lQ
+  subscribed: false
+  proposed_tag: unknown
+  kind: news
+  rule_said: not a candidate (not subscribed)
+  rule_because: 'news outlet: its name: a daily AI news channel'
+  reading: null
+  evidence: met through one video in our feeds; uploads not fetched
+  examples: []
+- channel_id: UCvJJ_dzjViJCoLf5uKUTwoA
+  name: CNBC
+  handle: '@CNBC'
+  url: https://www.youtube.com/channel/UCvJJ_dzjViJCoLf5uKUTwoA
+  subscribed: false
+  proposed_tag: unknown
+  kind: news
+  rule_said: not a candidate (not subscribed)
+  rule_because: 'news outlet: its description: CNBC''s official channel, business news and TV'
+  reading: null
+  evidence: met through one video in our feeds; uploads not fetched
+  examples: []
+- channel_id: UCoUxsWakJucWg46KW5RsvPw
+  name: Financial Times
+  handle: null
+  url: https://www.youtube.com/channel/UCoUxsWakJucWg46KW5RsvPw
+  subscribed: false
+  proposed_tag: unknown
+  kind: news
+  rule_said: not a candidate (not subscribed)
+  rule_because: 'news outlet: a newspaper (no description stored)'
+  reading: null
+  evidence: met through one video in our feeds; uploads not fetched
+  examples: []
+- channel_id: UChpleBmo18P08aKCIgti38g
+  name: Matt Wolfe
+  handle: '@mreflow'
+  url: https://www.youtube.com/channel/UChpleBmo18P08aKCIgti38g
+  subscribed: true
+  proposed_tag: unknown
+  kind: news
+  rule_said: news
+  rule_because: '1 news-style and 7 hype titles of 32: weekly news and reaction'
+  reading: null
+  evidence: '32 uploads held (2023-12-13..2026-12-10): median 21 min, 17 of 20 min or more, 0 under 10 min, 1 news-style,
+    7 hype, 26 AI titles'
+  examples:
+  - '39m ChatGPT Tutorial: 35 Tips I Wish I Knew Sooner'
+  - 36m 21 Mobile AI Apps You Won't Believe Are Free
+  - 29m Making An Actually Fun Game (NO Coding experience)
+- channel_id: UCawZsQWqfGSbCI5yjkdVkTA
+  name: Matthew Berman
+  handle: '@matthew_berman'
+  url: https://www.youtube.com/channel/UCawZsQWqfGSbCI5yjkdVkTA
+  subscribed: true
+  proposed_tag: unknown
+  kind: news
+  rule_said: news
+  rule_because: '4 news-style and 10 hype titles of 35: weekly news and reaction'
+  reading: null
+  evidence: '35 uploads held (2023-12-13..2026-12-10): median 23 min, 21 of 20 min or more, 2 under 10 min, 4 news-style,
+    10 hype, 25 AI titles'
+  examples:
+  - 74m NVIDIA Unveils "NIMS" Digital Humans, Robots, Earth 2.0, and AI Factories
+  - 62m Ex-OpenAI Employee Reveals TERRIFYING Future of AI
+  - '45m Sam Altman: RSI, AI Consciousness, OpenAI''s New Hardware, Compute, and more!'
+- channel_id: UC3uJIdRFTGgLWrUziaHbzrg
+  name: NDTV Profit
+  handle: '@NDTVProfitIndia'
+  url: https://www.youtube.com/channel/UC3uJIdRFTGgLWrUziaHbzrg
+  subscribed: false
+  proposed_tag: unknown
+  kind: news
+  rule_said: not a candidate (not subscribed)
+  rule_because: 'news outlet: its description: ''a multi-platform news network powered by an integrated newsroom'''
+  reading: null
+  evidence: met through one video in our feeds; uploads not fetched
+  examples: []
+- channel_id: UCtZNqEGzfQ6jO4SXWz51bRw
+  name: New York Times Events
+  handle: '@NewYorkTimesEvents'
+  url: https://www.youtube.com/channel/UCtZNqEGzfQ6jO4SXWz51bRw
+  subscribed: false
+  proposed_tag: unknown
+  kind: news
+  rule_said: not a candidate (not subscribed)
+  rule_because: 'news outlet: its description: ''live journalism from The New York Times'''
+  reading: null
+  evidence: met through one video in our feeds; uploads not fetched
+  examples: []
+- channel_id: UCbY9xX3_jW5c2fjlZVBI4cg
+  name: TheAIGRID
+  handle: '@TheAiGrid'
+  url: https://www.youtube.com/channel/UCbY9xX3_jW5c2fjlZVBI4cg
+  subscribed: true
+  proposed_tag: unknown
+  kind: news
+  rule_said: news
+  rule_because: '2 news-style and 9 hype titles of 36: weekly news and reaction'
+  reading: null
+  evidence: '36 uploads held (2023-12-13..2026-12-11): median 24 min, 19 of 20 min or more, 5 under 10 min, 2 news-style,
+    9 hype, 29 AI titles'
+  examples:
+  - 53m Ex-OpenAI Employee Just Revealed it ALL!
+  - 50m Google Just WON The A.I Race.. (Wow)
+  - 40m 10 Crazy AI Breakthroughs Coming in 2027
+- channel_id: UCqcbQf6yw5KzRoDDcZ_wBSw
+  name: Wes Roth
+  handle: '@WesRoth'
+  url: https://www.youtube.com/channel/UCqcbQf6yw5KzRoDDcZ_wBSw
+  subscribed: true
+  proposed_tag: unknown
+  kind: news
+  rule_said: news
+  rule_because: '3 news-style and 7 hype titles of 32: weekly news and reaction'
+  reading: null
+  evidence: '32 uploads held (2023-12-13..2026-12-09): median 24 min, 22 of 20 min or more, 3 under 10 min, 3 news-style,
+    7 hype, 27 AI titles'
+  examples:
+  - 45m Manus is out of control
+  - 41m Claude 3 "Self-Portrait" Goes Viral | Beats GPT-4 Benchmarks | Why does it appears SELF-AWARE?
+  - 40m AI Researchers SHOCKED After OpenAI's New o1 Tried to Escape...
+- channel_id: UC2WmuBuFq6gL08QYG-JjXKw
+  name: WorldofAI
+  handle: '@intheworldofai'
+  url: https://www.youtube.com/channel/UC2WmuBuFq6gL08QYG-JjXKw
+  subscribed: true
+  proposed_tag: unknown
+  kind: news
+  rule_said: news
+  rule_because: '23 news-style and 8 hype titles of 38: weekly news and reaction'
+  reading: null
+  evidence: '38 uploads held (2024-12-13..2026-12-10): median 21 min, 21 of 20 min or more, 2 under 10 min, 23 news-style,
+    8 hype, 36 AI titles'
+  examples:
+  - 49m Gemini 4 Cobalt & Gluon, Claude Sonnet 5.6 Next Week, Anthropic Model 5 & Grok 4.8! AI NEWS
+  - 46m HUGE CLAUDE MYTHOS 5.5 LEAK! Fable 5.5 INSANE, GPT-6.2 Astra, Gemini 4 Xenon & Carbon-H! AI NEWS
+  - 36m HUGE ANTHROPIC BOMBSHELL! Claude REA UNBANNED?! GPT-6.1 Terra, Qwen 4 27B, & Fable 5.5! AI NEWS
+- channel_id: UCEAZeUIeJs0IjQiqTCdVSIg
+  name: Yahoo Finance
+  handle: '@YahooFinance'
+  url: https://www.youtube.com/channel/UCEAZeUIeJs0IjQiqTCdVSIg
+  subscribed: false
+  proposed_tag: unknown
+  kind: news
+  rule_said: not a candidate (not subscribed)
+  rule_because: 'news outlet: a finance news outlet'
+  reading: null
+  evidence: met through one video in our feeds; uploads not fetched
+  examples: []

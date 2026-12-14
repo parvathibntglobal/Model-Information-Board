@@ -21,6 +21,7 @@ from __future__ import annotations
 import ctypes
 import json
 import os
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -160,15 +161,51 @@ def videos(
 # ── channels ──────────────────────────────────────────────────────────────
 
 
+TRUST_LIST = Path(__file__).resolve().parent.parent / "config" / "trusted_channels.yaml"
+
+
+def _trust_list() -> dict[str, Any]:
+    """config/trusted_channels.yaml as written (a file read; nothing is written)."""
+    import yaml
+
+    if not TRUST_LIST.exists():
+        raise HTTPException(503, f"{TRUST_LIST.name} is missing")
+    return yaml.safe_load(TRUST_LIST.read_text(encoding="utf-8"))
+
+
+@router.get("/trust-list")
+def trust_list() -> dict[str, Any]:
+    """The trusted-channel list (proposal or approved), with each channel's tag in the database now."""
+    doc = _trust_list()
+    ids = [c["channel_id"] for c in doc.get("channels", [])]
+    live = {r["yt_channel_id"]: r for r in _rows(
+        "SELECT c.yt_channel_id, c.trust_tag, coalesce(c.is_subscribed, false) AS is_subscribed, "
+        "count(v.*) FILTER (WHERE v.status = 'SELECTED')::int AS selected "
+        "FROM channels c LEFT JOIN videos v ON v.yt_channel_id = c.yt_channel_id "
+        "WHERE c.yt_channel_id = ANY(%s) GROUP BY c.id", (ids,),
+    )} if ids else {}
+    for c in doc.get("channels", []):
+        row = live.get(c["channel_id"]) or {}
+        c["db_tag"] = row.get("trust_tag")
+        c["is_subscribed"] = row.get("is_subscribed")
+        c["selected"] = row.get("selected", 0)
+    return doc
+
+
 @router.get("/channels")
 def channels(
     q: str | None = None,
     subscribed: bool | None = None,
     with_selected: bool = False,
+    hide_news: bool = True,
     limit: int = Query(50, ge=1, le=300),
     offset: int = Query(0, ge=0),
 ) -> dict[str, Any]:
     where, params = ["true"], []
+    news_ids = [c["channel_id"] for c in _trust_list().get("channels", []) if c.get("kind") == "news"]
+    if hide_news and news_ids:
+        where.append("NOT (c.yt_channel_id = ANY(%s))")
+        params.append(news_ids)
     if q:
         where.append("(c.name ILIKE %s OR c.handle ILIKE %s)")
         params += [f"%{q}%", f"%{q}%"]
@@ -197,7 +234,8 @@ def channels(
         "SELECT coalesce(trust_tag, '(none)') AS trust_tag, count(*)::int AS n "
         "FROM channels GROUP BY 1"
     )}
-    return {"total": total, "items": items, "trust_tags": trust}
+    return {"total": total, "items": items, "trust_tags": trust,
+            "news_hidden": len(news_ids) if hide_news else 0}
 
 
 # ── articles, every status ───────────────────────────────────────────────
@@ -270,6 +308,57 @@ def _last_record(root: Path, platform: str, session_id: str | None) -> dict[str,
             "feed": rec.get("feed"), "stop_reason": rec.get("stop_reason")}
 
 
+_RUN_START = re.compile(r"=====\s+(\d{1,2})-(\d{2})-(\d{4})\s+(\d{1,2}):(\d{2}):(\d{2})\.\d+\s+(\S+)\s+run")
+_RUN_EXIT = re.compile(r"=====\s+exit\s+(-?\d+)")
+
+
+def run_attempts(root: Path, platform: str, keep: int = 5) -> list[dict[str, Any]]:
+    """The scheduled runs as the feeds' wrapper logged them (logs/<platform>.log).
+
+    The state file records only sessions that started a browser. A run the lock
+    refused, or one skipped for quiet hours, is in this log alone: from 12 to
+    14 Dec 2026 every feed run refused on a stale lock while the state still
+    read "ready" (Task Scheduler showed success, the wrapper ending on echo).
+    A run with no `===== exit` line was stopped before it finished.
+    """
+    p = root / "logs" / f"{platform}.log"
+    if not p.exists():
+        return []
+    runs: list[dict[str, Any]] = []
+    cur: dict[str, Any] | None = None
+    for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = line.replace("\x03", "")  # a run stopped by Ctrl-C leaves ^C before the next header
+        m = _RUN_START.search(line)
+        if m:
+            if cur:
+                runs.append(cur)
+            d, mo, y, h, mi, s, _ = m.groups()
+            cur = {"at": f"{y}-{mo}-{int(d):02d}T{int(h):02d}:{mi}:{s}", "exit": None, "refused": None,
+                   "not_run": [], "note": None}
+            continue
+        if cur is None:
+            continue
+        e = _RUN_EXIT.search(line)
+        if e:
+            cur["exit"] = int(e.group(1))
+            runs.append(cur)
+            cur = None
+        elif line.lstrip().startswith("refused:"):
+            cur["refused"] = line.split("refused:", 1)[1].strip()[:300]
+        elif line.strip().startswith("- ") and cur.get("not_run") is not None:
+            cur["not_run"].append(line.strip()[2:][:160])
+        elif cur["note"] is None and line.strip() and not line.startswith("Jev spend"):
+            cur["note"] = line.strip()[:200]
+    if cur:
+        runs.append(cur)
+    for r in runs:
+        r["result"] = ("stopped before it finished" if r["exit"] is None
+                       else "refused" if r["refused"]
+                       else "not run" if r["not_run"]
+                       else "ran" if r["exit"] == 0 else f"exit {r['exit']}")
+    return runs[-keep:][::-1]
+
+
 def browser_status(root: Path, youtube_profile: str | None) -> dict[str, Any]:
     """Every platform under the shared browser, read from the feeds' files."""
     now = datetime.now().astimezone()
@@ -308,6 +397,7 @@ def browser_status(root: Path, youtube_profile: str | None) -> dict[str, Any]:
             "last_resume": (st.get("resumes") or [None])[-1],
             "profile_exists": bool(profile) and Path(profile).is_dir(),
             "never_run": not sessions,
+            "attempts": run_attempts(root, name),
         })
     lock = None
     lp = root / "browser.lock"
@@ -320,9 +410,138 @@ def browser_status(root: Path, youtube_profile: str | None) -> dict[str, Any]:
     return {"read_at": now.isoformat(), "root": str(root), "lock": lock, "platforms": platforms}
 
 
-@router.get("/browser")
-def browser() -> dict[str, Any]:
+def _feeds_root() -> Path:
     raw = os.getenv("BROWSER_FEEDS_DIR", "").strip()
     if not raw:
         raise HTTPException(503, "BROWSER_FEEDS_DIR is not set for the lane (.env)")
-    return browser_status(Path(raw), os.getenv("PLAYWRIGHT_PERSISTENT_CONTEXT_DIR"))
+    return Path(raw)
+
+
+@router.get("/browser")
+def browser() -> dict[str, Any]:
+    return browser_status(_feeds_root(), os.getenv("PLAYWRIGHT_PERSISTENT_CONTEXT_DIR"))
+
+
+# ── what each browser feed collected (anooj 2026-12-14: "each browser control
+#    platform should get space in showcasing the content") ─────────────────
+
+FEED_PLATFORMS = ("x", "reddit", "github", "dailydev", "substack", "medium")
+
+
+def _feed_sessions(root: Path, platform: str) -> list[dict[str, Any]]:
+    """Every session record the feeds kept for one platform, newest first."""
+    if platform not in FEED_PLATFORMS:
+        raise HTTPException(404, f"unknown platform {platform!r}")
+    out = []
+    for p in root.glob(f"sessions/*/{platform}-*.json"):
+        if p.name.endswith(".sample.json"):
+            continue
+        try:
+            rec = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            out.append({"session_id": p.stem, "unreadable": True, "posts": []})
+            continue
+        rec.setdefault("session_id", p.stem)
+        out.append(rec)
+    return sorted(out, key=lambda r: r.get("session_id", ""), reverse=True)
+
+
+def _verdicts(root: Path, platform: str) -> dict[tuple[str, str], dict[str, Any]]:
+    """A person's verdicts (state/<platform>-verdicts.jsonl); the last one per post wins."""
+    p = root / "state" / f"{platform}-verdicts.jsonl"
+    out: dict[tuple[str, str], dict[str, Any]] = {}
+    if p.exists():
+        for line in p.read_text(encoding="utf-8").splitlines():
+            try:
+                v = json.loads(line)
+            except ValueError:
+                continue
+            out[(v.get("session_id"), str(v.get("post_id")))] = {"verdict": v.get("verdict"), "note": v.get("note")}
+    return out
+
+
+def _status(post: dict[str, Any]) -> str:
+    st = (post.get("selection") or {}).get("status")
+    return st if st in ("SELECTED", "SKIPPED") else "NOT_JUDGED"
+
+
+@router.get("/feeds")
+def feeds() -> dict[str, Any]:
+    """One line per browser feed: sessions kept, posts, and what selection made of them."""
+    root = _feeds_root()
+    out = []
+    for platform in FEED_PLATFORMS:
+        recs = _feed_sessions(root, platform)
+        posts = [p for r in recs for p in (r.get("posts") or [])]
+        with_posts = [r for r in recs if r.get("posts")]
+        out.append({
+            "platform": platform,
+            "sessions": len(recs),
+            "sessions_with_posts": len(with_posts),
+            "posts": len(posts),
+            "selected": sum(_status(p) == "SELECTED" for p in posts),
+            "skipped": sum(_status(p) == "SKIPPED" for p in posts),
+            "not_judged": sum(_status(p) == "NOT_JUDGED" for p in posts),
+            "verdicts": len(_verdicts(root, platform)),
+            "last_session": recs[0].get("session_id") if recs else None,
+            "last_started": recs[0].get("started_at") if recs else None,
+            "last_with_posts": with_posts[0].get("started_at") if with_posts else None,
+        })
+    return {"root": str(root), "platforms": out}
+
+
+@router.get("/feed-posts")
+def feed_posts(
+    platform: str,
+    status: str | None = None,
+    session: str | None = None,
+    q: str | None = None,
+    limit: int = Query(25, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+) -> dict[str, Any]:
+    """The posts one browser feed collected, with selection's answer and a person's verdict."""
+    root = _feeds_root()
+    recs = _feed_sessions(root, platform)
+    verdicts = _verdicts(root, platform)
+    rows = []
+    for r in recs:
+        sid = r.get("session_id")
+        if session and sid != session:
+            continue
+        for p in r.get("posts") or []:
+            sel = p.get("selection") or {}
+            rows.append({
+                "session_id": sid,
+                "started_at": r.get("started_at"),
+                "position": p.get("position"),
+                "post_id": p.get("post_id"),
+                "url": p.get("url"),
+                "author": p.get("author"),
+                "community": p.get("community"),
+                "kind": p.get("kind"),
+                "time_text": p.get("time_text"),
+                "created_at": p.get("created_at"),
+                "text": (p.get("text") or "")[:700],
+                "text_cut": len(p.get("text") or "") > 700,
+                "promoted": bool(p.get("promoted")),
+                "media": p.get("media"),
+                "engagement": {k: v for k, v in (p.get("engagement") or {}).items()
+                               if not k.endswith("_shown") and v is not None},
+                "status": _status(p),
+                "reason": sel.get("reason"),
+                "answered_by": sel.get("answered_by"),
+                "importance": sel.get("importance"),
+                "relevance_tier": (p.get("relevance") or {}).get("tier"),
+                "verdict": verdicts.get((sid, str(p.get("post_id")))),
+            })
+    counts = {s: sum(1 for x in rows if x["status"] == s) for s in ("SELECTED", "SKIPPED", "NOT_JUDGED")}
+    if status:
+        rows = [x for x in rows if x["status"] == status]
+    if q:
+        ql = q.lower()
+        rows = [x for x in rows if ql in (x["text"] or "").lower() or ql in (x["author"] or "").lower()
+                or ql in (x["community"] or "").lower()]
+    sessions = [{"session_id": r.get("session_id"), "started_at": r.get("started_at"),
+                 "posts": len(r.get("posts") or []), "outcome": r.get("outcome")} for r in recs]
+    return {"platform": platform, "counts": counts, "total": len(rows), "sessions": sessions,
+            "items": rows[offset:offset + limit]}

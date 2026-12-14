@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Notice, Stat } from '../components/ui'
 import { IconAlert } from '../components/Icons'
-import { laneArticles, laneBrowser, laneChannels, laneConfigured, laneOverview, laneVideos } from './api'
+import {
+  laneArticles, laneBrowser, laneChannels, laneConfigured, laneFeedPosts, laneOverview, laneTrustList, laneVideos,
+} from './api'
 import '../styles/yt-admin.css'
 
 /**
@@ -261,7 +263,92 @@ export function LaneVideos() {
 /* -------------------------------------------------------------- channels */
 
 export function LaneChannels() {
-  const [onlySelected, setOnlySelected] = useState(true)
+  const [view, setView] = useState('trust')
+  return (
+    <Frame>
+      <div className="row adm-chiptabs" role="group" aria-label="Channel view">
+        {[['trust', 'Trust list'], ['all', 'Every channel']].map(([v, l]) => (
+          <button key={v} type="button" className={`btn ${view === v ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={view === v}
+            onClick={() => setView(v)}>{l}</button>
+        ))}
+      </div>
+      {view === 'trust' ? <TrustList /> : <AllChannels />}
+    </Frame>
+  )
+}
+
+const TAG_TONE = { trusted: 'pass', reliable: 'info', unknown: 'mute', untrusted: 'fail', mixed: 'warn', dubious: 'warn' }
+const GROUPS = [
+  ['trusted', 'Trusted: every upload selected, no model check', (c) => c.kind !== 'news' && c.proposed_tag === 'trusted'],
+  ['reliable', 'Reliable: credible, but selection still checks each video', (c) => c.kind !== 'news' && c.proposed_tag === 'reliable'],
+  ['unknown', 'Left to selection: short-form, vendor or too few uploads', (c) => c.kind !== 'news' && c.proposed_tag === 'unknown'],
+  ['news', 'News channels: hidden from the channel list', (c) => c.kind === 'news'],
+]
+
+function TrustList() {
+  const { data, err } = useLoad(laneTrustList, [])
+  const [showNews, setShowNews] = useState(false)
+  if (err) return <Unread err={err} />
+  if (!data) return <div className="skel" style={{ height: 300 }} />
+  const approved = data.status === 'approved'
+  const chans = data.channels || []
+  return (
+    <>
+      <Notice>
+        <b>{approved ? `Approved by ${data.approved_by} on ${data.approved_on}.` : 'A proposal, not applied.'}</b>
+        {' '}Built from the {chans.filter((c) => c.subscribed).length} channels this account subscribes to, judged on
+        {' '}what they publish: the uploads the lane holds for each (mostly one page of up to 30), counted for length,
+        {' '}news and hype titles and AI titles, then read. Channels met only through one selected video are not
+        {' '}candidates. {approved ? '' : <>Nothing reaches the database until a person approves the list in
+        {' '}<code>youtube_lane/config/trusted_channels.yaml</code> and runs <code>port/apply_trust_list.py --apply</code>.</>}
+      </Notice>
+      <details className="yta-rule"><summary>The rule, as written in the list</summary>
+        <dl>{Object.entries(data.rule || {}).map(([k, v]) => (
+          <div key={k}><dt>{k.replace(/_/g, ' ')}</dt><dd>{v}</dd></div>))}</dl>
+      </details>
+      {GROUPS.map(([key, title, pick]) => {
+        const rows = chans.filter(pick)
+        if (key === 'news' && !showNews) {
+          return (
+            <button key={key} type="button" className="btn btn-ghost yta-shownews" onClick={() => setShowNews(true)}>
+              Show the {rows.length} news channels
+            </button>
+          )
+        }
+        return (
+          <section key={key} className="stack stack-1">
+            <span className="label">{title} · {rows.length}</span>
+            <div className="tablewrap"><table className="yta-trust">
+              <thead><tr><th>Channel</th><th>Proposed</th><th>Why</th><th>Now in the database</th></tr></thead>
+              <tbody>
+                {rows.map((c) => (
+                  <tr key={c.channel_id}>
+                    <td><a className="mb-link" href={c.url} target="_blank" rel="noopener noreferrer">{c.name}</a>
+                      <div className="dim yta-sub mono">{c.handle || c.channel_id}</div>
+                      <div className="dim yta-sub">{c.subscribed ? 'subscribed' : 'not subscribed'}</div></td>
+                    <td><Badge tone={TAG_TONE[c.kind === 'news' ? 'unknown' : c.proposed_tag]}>{c.kind === 'news' ? 'news' : c.proposed_tag}</Badge>
+                      {c.rule_said !== c.proposed_tag && c.kind !== 'news' && (
+                        <div className="dim yta-sub" title="The counting rule's answer; the reading below changed it">rule said {c.rule_said}</div>)}</td>
+                    <td><div>{c.rule_said !== c.proposed_tag && c.kind !== 'news' ? <span className="dim">Counting rule: </span> : null}{c.rule_because}</div>
+                      {c.reading && <div className="yta-reading">{c.reading}</div>}
+                      <div className="dim yta-sub">{c.evidence}</div>
+                      {c.examples?.length > 0 && (
+                        <details className="yta-ex"><summary className="dim">Longest uploads</summary>
+                          <ul>{c.examples.map((e) => <li key={e}>{e}</li>)}</ul></details>)}</td>
+                    <td className="dim">{c.db_tag || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table></div>
+          </section>
+        )
+      })}
+    </>
+  )
+}
+
+function AllChannels() {
+  const [onlySelected, setOnlySelected] = useState(false)
   const [sub, setSub] = useState('')
   const [typed, setTyped] = useState('')
   const [q, setQ] = useState('')
@@ -278,13 +365,11 @@ export function LaneChannels() {
     try { await navigator.clipboard.writeText(text); setCopied(`${notSubscribed.length} copied`) } catch { setCopied('could not copy') }
   }
   return (
-    <Frame>
-      <Notice>
-        <b>The team’s trusted channels are not here.</b> Their trust tags are set by hand in their admin and live only in
-        {' '}their production database; their repository holds no list (checked 14 Dec 2026). Every channel in this
-        {' '}database is tagged {Object.entries(data?.trust_tags || {}).map(([k, v]) => `${k} (${v})`).join(', ') || '…'}.
-        {' '}Below by default: the channels behind the videos our own selection picked, to subscribe to by hand.
-      </Notice>
+    <>
+      <p className="dim yta-note">Every channel the lane has met, news channels hidden
+        {data?.news_hidden ? ` (${data.news_hidden}, listed in the trust list)` : ''}. Tags in the database now:
+        {' '}{Object.entries(data?.trust_tags || {}).map(([k, v]) => `${k} ${v}`).join(', ') || '…'}. The team’s own
+        {' '}trusted channels are not here: their tags live only in their production database.</p>
       <div className="yta-tools">
         <label className="row yta-check"><input type="checkbox" checked={onlySelected} onChange={(e) => { setOnlySelected(e.target.checked); setOffset(0) }} /> Only channels behind selected videos</label>
         <select className="input" value={sub} onChange={(e) => { setSub(e.target.value); setOffset(0) }} aria-label="Subscribed">
@@ -322,7 +407,7 @@ export function LaneChannels() {
         </>
       )}
       {!data && !err && <div className="skel" style={{ height: 300 }} />}
-    </Frame>
+    </>
   )
 }
 
@@ -384,6 +469,23 @@ const PLATFORMS = {
 }
 const ORDER = ['youtube', 'x', 'reddit', 'github', 'dailydev', 'substack', 'medium']
 
+const RUN_TONE = { ran: 'pass', 'not run': 'mute', refused: 'fail', 'stopped before it finished': 'warn' }
+
+/** The wrapper's log, not the state file: a refused or stopped run never reaches the state. */
+function LastRun({ attempts }) {
+  const a = attempts?.[0]
+  if (!a) return <span className="dim">no run log</span>
+  const list = attempts.map((x) => `${when(x.at)}: ${x.result}${x.refused ? ` (${x.refused.slice(0, 80)})` : ''}`).join('\n')
+  return (
+    <div title={`The last ${attempts.length} runs, newest first:\n${list}`}>
+      <Badge tone={RUN_TONE[a.result] || 'info'}>{a.result}</Badge>
+      <div className="dim yta-sub tnum">{when(a.at)}</div>
+      {a.refused && <div className="dim yta-reason">{a.refused}</div>}
+      {!a.refused && a.not_run?.length > 0 && <div className="dim yta-reason">{a.not_run.join('; ')}</div>}
+    </div>
+  )
+}
+
 export function LaneBrowser() {
   const [tick, setTick] = useState(0)
   const { data, err, loading } = useLoad(laneBrowser, [tick])
@@ -409,7 +511,7 @@ export function LaneBrowser() {
             <button type="button" className="btn btn-ghost" onClick={() => setTick((x) => x + 1)} disabled={loading}>{loading ? 'Reading…' : 'Read again'}</button>
           </div>
           <div className="tablewrap"><table>
-            <thead><tr><th>Platform</th><th>State</th><th>Last session</th><th className="r">Posts</th><th className="r">Sessions, 7 days</th><th>Signed-in profile</th></tr></thead>
+            <thead><tr><th>Platform</th><th>State</th><th>Last session</th><th className="r">Posts</th><th className="r">Sessions, 7 days</th><th>Last scheduled run</th><th>Signed-in profile</th></tr></thead>
             <tbody>
               {rows.map((p) => {
                 const last = p.last_session
@@ -423,6 +525,7 @@ export function LaneBrowser() {
                       : <span className="dim">{p.platform === 'youtube' ? 'none since it joined the shared lock (14 Dec)' : 'never run'}</span>}</td>
                     <td className="r tnum">{p.last_record?.posts ?? '—'}</td>
                     <td className="r tnum" title={Object.entries(p.outcomes_7d).map(([k, v]) => `${k}: ${v}`).join(', ') || undefined}>{p.sessions_7d}</td>
+                    <td><LastRun attempts={p.attempts} /></td>
                     <td>{p.profile_exists ? 'present' : <span className="yta-warn">missing</span>}</td>
                   </tr>
                 )
@@ -434,6 +537,111 @@ export function LaneBrowser() {
         </>
       )}
       {!data && !err && <div className="skel" style={{ height: 260 }} />}
+    </Frame>
+  )
+}
+
+/* ------------------------------------------------------- the browser feeds */
+
+/** One Admin section per browser feed (anooj 2026-12-14). [platform, nav title, blurb] */
+export const FEED_TABS = [
+  ['x', 'X', 'Posts from the X feed, what selection kept and why'],
+  ['reddit', 'Reddit', 'Posts from the Reddit feed, what selection kept and why'],
+  ['github', 'GitHub', 'Activity from the GitHub feed, what selection kept and why'],
+  ['dailydev', 'daily.dev', 'Articles from the daily.dev feed, what selection kept and why'],
+  ['substack', 'Substack', 'Notes and posts from the Substack feed, what selection kept and why'],
+  ['medium', 'Medium', 'Stories from the Medium feed (paused since 10 Dec)'],
+]
+
+const FEED_STATUS = [['SELECTED', 'Selected'], ['SKIPPED', 'Skipped'], ['NOT_JUDGED', 'Not judged'], ['', 'All']]
+const FEED_BADGE = { SELECTED: ['pass', 'Selected'], SKIPPED: ['mute', 'Skipped'], NOT_JUDGED: ['info', 'Not judged'] }
+const VERDICT_TONE = { useful: 'pass', not_useful: 'fail' }
+const ENG_LABEL = {
+  likes: 'likes', views: 'views', replies: 'replies', reposts: 'reposts', bookmarks: 'bookmarks', score: 'points',
+  comments: 'comments', upvotes: 'upvotes', restacks: 'restacks', stars: 'stars', claps: 'claps',
+}
+
+export function LaneFeed({ platform }) {
+  const name = PLATFORMS[platform] || platform
+  const [status, setStatus] = useState('SELECTED')
+  const [session, setSession] = useState('')
+  const [typed, setTyped] = useState('')
+  const [q, setQ] = useState('')
+  const [offset, setOffset] = useState(0)
+  useEffect(() => { setStatus('SELECTED'); setSession(''); setTyped(''); setQ(''); setOffset(0) }, [platform])
+  useEffect(() => { const t = setTimeout(() => { setQ(typed.trim()); setOffset(0) }, 350); return () => clearTimeout(t) }, [typed])
+  const { data, err, loading } = useLoad(
+    () => laneFeedPosts({ platform, status, session, q, limit: 25, offset }),
+    [platform, status, session, q, offset],
+  )
+  const c = data?.counts || {}
+  const all = (c.SELECTED || 0) + (c.SKIPPED || 0) + (c.NOT_JUDGED || 0)
+  const withPosts = (data?.sessions || []).filter((s) => s.posts > 0)
+  return (
+    <Frame>
+      <p className="dim yta-note">What the {name} feed collected in the browser, session by session, and what selection made of
+        {' '}each post: the YouTube lane’s selection, answered by hand in Claude Code. “Not judged” is an ad or a post the
+        {' '}feed filtered before selection. A verdict is a person’s. Read from the feeds’ session records.</p>
+      {err && <Unread err={err} />}
+      {data && (
+        <>
+          <div className="grid g3 yta-feedstats">
+            <Stat n={n(all)} l={`posts in ${withPosts.length} session${withPosts.length === 1 ? '' : 's'} with posts, of ${data.sessions.length} kept`} />
+            <Stat n={n(c.SELECTED || 0)} l={`selected · ${n(c.SKIPPED || 0)} skipped · ${n(c.NOT_JUDGED || 0)} not judged`} />
+            <Stat n={withPosts[0] ? dayOf(withPosts[0].started_at) : '—'} l="last session with posts" />
+          </div>
+          <div className="yta-tools">
+            <div className="row adm-chiptabs" role="group" aria-label="Selection status">
+              {FEED_STATUS.map(([v, l]) => (
+                <button key={l} type="button" className={`btn ${status === v ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={status === v}
+                  onClick={() => { setStatus(v); setOffset(0) }}>{l}</button>
+              ))}
+            </div>
+            <select className="input" value={session} onChange={(e) => { setSession(e.target.value); setOffset(0) }} aria-label="Session">
+              <option value="">Every session</option>
+              {data.sessions.map((s) => (
+                <option key={s.session_id} value={s.session_id}>{when(s.started_at)} · {s.posts} posts{s.outcome && s.outcome !== 'ok' ? ` · ${String(s.outcome).replace('_', ' ')}` : ''}</option>
+              ))}
+            </select>
+            <input className="input" type="search" placeholder="Text, author or community" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label={`Search ${name} posts`} />
+          </div>
+          <span className="dim tnum">{n(data.total)} post{data.total === 1 ? '' : 's'}{loading ? ' · reading…' : ''}</span>
+          {all === 0 && (
+            <Notice>No post kept from {name} yet. {data.sessions.length ? `Its ${data.sessions.length} session${data.sessions.length === 1 ? '' : 's'} ended before collecting any (see Browser control).` : 'It has never run.'}</Notice>
+          )}
+          <ol className="yta-posts">
+            {data.items.map((p) => {
+              const [tone, label] = FEED_BADGE[p.status] || ['mute', p.status]
+              return (
+                <li key={`${p.session_id}-${p.position}`} className="yta-post">
+                  <div className="yta-post-head">
+                    <span className="yta-post-who">{p.author || <i>no author read</i>}</span>
+                    {p.community && <span className="dim">{p.community}</span>}
+                    {p.kind && <span className="dim">· {String(p.kind).replace(/_/g, ' ')}</span>}
+                    <span className="dim tnum">· {p.created_at ? when(p.created_at) : p.time_text || when(p.started_at)}</span>
+                    {p.promoted && <Badge tone="warn">ad</Badge>}
+                    <span className="yta-post-st"><Badge tone={tone}>{label}</Badge></span>
+                  </div>
+                  <p className="yta-post-text">{p.text || <i className="dim">no text</i>}{p.text_cut ? '…' : ''}</p>
+                  <div className="yta-post-meta dim tnum">
+                    {Object.entries(p.engagement || {}).map(([k, v]) => <span key={k}>{n(v)} {ENG_LABEL[k] || k.replace(/_/g, ' ')}</span>)}
+                    {p.url && <a className="mb-link" href={p.url} target="_blank" rel="noopener noreferrer">Open on {name} ↗</a>}
+                  </div>
+                  {p.reason && (
+                    <div className="yta-post-why"><span className="dim">Selection{p.answered_by?.startsWith('fallback') ? ' (code’s fallback, no model answer)' : ''}:</span> {p.reason}</div>
+                  )}
+                  {p.verdict && (
+                    <div className="yta-post-why"><Badge tone={VERDICT_TONE[p.verdict.verdict] || 'info'}>{String(p.verdict.verdict).replace('_', ' ')}</Badge>
+                      {p.verdict.note && <span className="dim"> {p.verdict.note}</span>}</div>
+                  )}
+                </li>
+              )
+            })}
+          </ol>
+          <Pager total={data.total} limit={25} offset={offset} set={setOffset} />
+        </>
+      )}
+      {!data && !err && <div className="skel" style={{ height: 320 }} />}
     </Frame>
   )
 }

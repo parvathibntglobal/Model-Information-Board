@@ -115,3 +115,43 @@ def test_admin_reads_run_in_read_only_transactions():
     assert "default_transaction_read_only=on" in text
     assert "@router.post" not in text and "@router.patch" not in text
     assert "@router.delete" not in text and "@router.put" not in text
+
+
+def test_run_log_shows_refused_not_run_and_stopped_runs(root):
+    """The state file never sees these; only the wrapper's log does (12-14 Dec 2026)."""
+    from lane_admin import run_attempts
+
+    (root / "logs").mkdir()
+    (root / "logs" / "reddit.log").write_text(
+        "===== 11-12-2026  8:35:37.69 reddit run \r\n"
+        'refused: the browser lock is held: {"holder": "run x-1", "pid": 1}. delete it by hand.\r\n'
+        "===== exit 2 \r\n"
+        "===== 12-12-2026  1:40:10.60 reddit run \r\n"
+        "reddit: not run\r\n"
+        "  - quiet hours (00:00-07:00 local); it is 01:40\r\n"
+        "===== exit 0 \r\n"
+        "===== 12-12-2026 11:36:31.51 reddit run \r\n"
+        "Could not reach robots.txt\r\n"
+        "^C===== 13-12-2026 13:25:02.10 reddit run \r\n"
+        "Collected 25 posts\r\n"
+        "===== exit 0 \r\n",
+        encoding="utf-8",
+    )
+    runs = run_attempts(root, "reddit")
+    assert [r["result"] for r in runs] == ["ran", "stopped before it finished", "not run", "refused"]
+    assert runs[0]["at"] == "2026-12-13T13:25:02"
+    assert runs[2]["not_run"] == ["quiet hours (00:00-07:00 local); it is 01:40"]
+    assert runs[3]["refused"].startswith("the browser lock is held")
+    assert run_attempts(root, "medium") == []
+
+
+def test_trust_list_is_never_written_unapproved():
+    text = (LANE / "port" / "apply_trust_list.py").read_text(encoding="utf-8")
+    assert 'doc.get("status") == "approved"' in text and "approved_by" in text
+    import yaml
+
+    doc = yaml.safe_load((LANE / "config" / "trusted_channels.yaml").read_text(encoding="utf-8"))
+    tags = {"trusted", "reliable", "mixed", "dubious", "unknown", "untrusted"}
+    assert all(c["proposed_tag"] in tags for c in doc["channels"])
+    # a news channel is never proposed as trusted or reliable
+    assert all(c["proposed_tag"] == "unknown" for c in doc["channels"] if c["kind"] == "news")

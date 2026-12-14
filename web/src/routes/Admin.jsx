@@ -31,7 +31,7 @@ import OutreachPanel from '../kitepulse/admin/OutreachPanel'
 import ThreadRadarPanel from '../kitepulse/admin/ThreadRadarPanel'
 import { KITE_PULSE_OPEN } from '../kitepulse/shared/status'
 import ReaderPanel from '../ytlane/ReaderPanel'
-import { LaneArticles, LaneBrowser, LaneChannels, LaneDashboard, LaneVideos } from '../ytlane/LaneAdmin'
+import { FEED_TABS, LaneArticles, LaneBrowser, LaneChannels, LaneDashboard, LaneFeed, LaneVideos } from '../ytlane/LaneAdmin'
 import { IconAlert, IconArrow, IconClock, IconFilter, IconGauge, IconGrid, IconHeart, IconLayers, IconSearch } from '../components/Icons'
 import { useHead } from '../seo/head'
 import { PRIVATE } from '../seo/pages'
@@ -217,7 +217,7 @@ function CollectEvidence() {
 const GROUP_ICONS = {
   Health: IconHeart, Evidence: IconFilter, 'Board & content': IconGrid, Operations: IconClock,
   SEO: IconSearch, Outreach: IconArrow, Articles: IconGrid,
-  Overview: IconGauge, Content: IconLayers, Collection: IconClock,
+  Overview: IconGauge, Content: IconLayers, Collection: IconClock, 'Browser feeds': IconFilter,
 }
 
 const SECTIONS = [
@@ -518,9 +518,17 @@ const YT_SECTIONS = [
     id: 'yt-browser',
     group: 'Collection',
     title: 'Browser control',
-    blurb: 'YouTube and the five browser feeds on one browser: who holds it, which platform is paused',
+    blurb: 'YouTube and the browser feeds on one browser: who holds it, which platform is paused, every run',
     render: () => <LaneBrowser />,
   },
+  // One section per browser feed (anooj 2026-12-14): what each collected and what selection made of it.
+  ...FEED_TABS.map(([platform, title, blurb], i) => ({
+    id: `yt-feed-${platform}`,
+    ...(i === 0 ? { group: 'Browser feeds' } : {}),
+    title,
+    blurb,
+    render: () => <LaneFeed platform={platform} />,
+  })),
 ]
 
 /**

@@ -933,6 +933,43 @@ trending topics and video cards; an article opens with its video first, then
 key takeaways and the body. It shows only when `YT_LANE_URL` is set, so it is
 local only; without it `/blogs/videos` goes back to `/blogs`.
 
+### The trusted-channel list (LANE RULE, anooj 2026-12-14)
+
+The channels behind our selected videos were never a trust list: selection
+picks videos, one at a time, and a channel met through one good video is not
+thereby credible (anooj: "randomly selecting these accounts as the trusted
+accounts reduce the credibility"). The list is built instead from the
+channels this account SUBSCRIBES to, judged on what they publish:
+
+1. `port/fill_channel_details.py [--apply]`: names for channel rows that had
+   none (RapidAPI /channel/about, one call each; 19 rows on 2026-12-14).
+2. `port/channel_uploads.py --subscribed`: each subscribed channel's uploads,
+   one page of RapidAPI /channel/videos (run 14: 37 calls, 1,109 videos).
+   It imports `src.internal_api` first, so LLM_BY_HAND and the RapidAPI call
+   log are in force, and switches the collector's model step off. **A script
+   that calls a team collector WITHOUT that import runs with neither**: the
+   by-hand transport is a patch installed by that import. The lane's
+   OPENROUTER_API_KEY is the `by-hand` placeholder, so OpenRouter would
+   refuse such a request and nothing would be spent, but the request (video
+   titles) would leave the machine. The first two runs of step 1 were made
+   that way and their 38 RapidAPI calls are not in `rapidapi_call_log`
+   (records in var/fill_channel_details/).
+3. `port/trust_evidence.py`: per channel, length, news-style, hype and AI
+   titles counted over the uploads held, with the proposal rule.
+4. `config/trusted_channels.yaml`: the proposal: the rule's answer, the
+   reading where it differs, and the evidence, channel by channel; news
+   channels marked (and hidden from Admin's channel list).
+5. `port/apply_trust_list.py --apply`: writes the tags to `channels.trust_tag`
+   only when the file says `status: approved` with `approved_by` and
+   `approved_on`. A proposal is refused.
+
+The team's tags are six: `trusted` selects EVERY upload with no model check,
+`untrusted` rejects every upload, and `reliable`, `mixed`, `dubious` and
+`unknown` leave each video to selection. So `trusted` is kept for channels
+whose uploads are nearly all on topic, and a credible channel that also
+covers other subjects (a general podcast, a university's whole catalogue) is
+`reliable`. Admin -> YouTube lane -> Channels -> Trust list shows the list.
+
 ### One browser for YouTube and the board's browser feeds (LANE RULE, 2026-12-14)
 
 The board's browser feeds (X, Reddit, GitHub, daily.dev, Substack, Medium) and
@@ -950,6 +987,19 @@ one lock and one way of pausing, so the two can become one task later
   `youtube_session`.
 - `port/browser_control.py` (ours): `status` prints the lock and every
   platform; `resume youtube --note "..."` resumes.
+
+Browser control also reads each feed's run log (`logs/<platform>.log`),
+because the state file records only sessions that opened a browser. A run
+the lock refused, one skipped for quiet hours, and one stopped before it
+finished appear there alone. From 12 to 14 Dec 2026 every feed run refused on
+a lock left by a Reddit run that died, while the state read "ready" and Task
+Scheduler showed success; the lock was deleted by hand on 14 Dec.
+
+**Browser feeds in Admin** (anooj, 2026-12-14: "each browser control platform
+should get space in showcasing the content"): one section per feed (X,
+Reddit, GitHub, daily.dev, Substack, Medium) lists the posts each session
+kept, with selection's status and reason and a person's verdict, read from
+the feeds' session records (`/lane-admin/feeds`, `/lane-admin/feed-posts`).
 
 **Not done:** the feeds switch a platform off when it objects (a block page);
 YouTube does not detect that yet, so an "unusual traffic" page reads as an
