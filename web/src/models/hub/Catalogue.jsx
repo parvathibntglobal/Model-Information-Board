@@ -275,7 +275,7 @@ export default function Catalogue({ catalog, providerName }) {
             </button>
             <div className="mib-field">
               <label className="mib-field__label" htmlFor="hub-q">Find a model</label>
-              <div className="mib-search mib-search--sm">
+              <div className="mib-search mib-search--sm" data-filled={q ? '' : undefined}>
                 <svg className="mib-search__icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
                   <circle cx="7.5" cy="7.5" r="5" /><path d="M11.5 11.5 16 16" />
                 </svg>

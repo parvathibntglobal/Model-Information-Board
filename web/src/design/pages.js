@@ -6,15 +6,19 @@
 // To add a page: add its path here. App.jsx then renders it inside
 // design/Shell.jsx, and the library's styles reach it (web/design-scope.js).
 
+import { MODEL_TYPES } from '../catalog/types'
+
 // The glossary joined with the Blogs section (anooj, 2026-12-14).
 const PREFIXES = ['/compare', '/blogs', '/ai-news', '/glossary']
 
 export function isDesignPage(pathname) {
   // The home (anooj, 2026-12-14): `/` only, never as a prefix.
   if (pathname === '/') return true
-  // The Models hub (anooj, 2026-12-14): `/ai-models` only. Its lists by type
-  // and provider (/ai-models/text, /ai-models/<provider>) are not ported yet.
+  // The Models hub (anooj, 2026-12-14): `/ai-models` exactly, never as a prefix.
   if (pathname === '/ai-models' || pathname === '/ai-models/') return true
+  // One type of model (models/TypeListing.jsx): /ai-models/<type>, a key of
+  // catalog/types.js. Latest releases (/ai-models/latest) is not ported yet.
+  if (/^\/ai-models\/[^/]+\/?$/.test(pathname) && MODEL_TYPES.some((t) => pathname.replace(/\/$/, '') === `/ai-models/${t.key}`)) return true
   if (PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return true
   // A news story (routes/NewsStory.jsx). `/news` itself is the team's feed.
   if (/^\/news\/[^/]+\/?$/.test(pathname)) return true
