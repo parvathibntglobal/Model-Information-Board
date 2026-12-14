@@ -1,0 +1,41 @@
+/* THE BLOGS PAGES ON THE TEAM'S TEMPLATES (anooj, 2026-12-14; local draft).
+   Only what the templates do not already do: a post's own picture in a card's
+   art panel, a card with no picture, the draft mark, the skeleton and the
+   "show older" row. Every value is a token the library defines; no fallbacks. */
+
+/* The title's ink underline sits below the line: room for it, as the
+   template's other masthead families give (templates-03.css, -guides). */
+.mb-blogs .tpl-mx__title { margin-bottom: 22px; }
+.mb-blogs .tpl-bidx__links { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+/* The disclosure sits in the masthead's column, beside the plate and notes,
+   so the column does not end in a gap beside them. */
+.mb-blogs .tpl-mx__main > .mib-callout { max-width: 72ch; margin: 26px 0 0; }
+
+/* A photograph is wider than the template's diagrams: a narrower art panel
+   keeps a card near the height of the template's. */
+.mb-blogs .tpl-guide { grid-template-columns: minmax(0, 36fr) minmax(0, 64fr); }
+
+/* A post's picture fills the art panel; a drawn figure keeps its proportions. */
+.mb-blogs .mb-post__art { padding: 0; overflow: hidden; align-self: start; }
+.mb-blogs .mb-post__art img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.mb-blogs .mb-post__art.is-drawn { padding: 10px; background: var(--bg-sheet); }
+.mb-blogs .mb-post__art.is-drawn img { object-fit: contain; }
+
+/* No picture: the body takes the whole row, never a stand-in drawing. */
+.mb-blogs .tpl-guide.mb-post--bare { grid-template-columns: minmax(0, 1fr); }
+.mb-blogs .tpl-guide.mb-post--bare .tpl-guide__body { padding-left: 0; }
+
+.mb-blogs .mb-post__draft { margin-left: 8px; padding: 1px 6px; border: 1px solid var(--sentiment-problems-text); border-radius: 2px; color: var(--sentiment-problems-text); }
+
+.mb-blogs .mb-blogs__skel { height: 180px; border-radius: 4px; background: var(--bg-sunken); animation: mb-blogs-skel 1.4s ease-in-out infinite alternate; }
+@keyframes mb-blogs-skel { from { opacity: .55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .mb-blogs .mb-blogs__skel { animation: none; } }
+
+.mb-blogs .mb-blogs__err { margin: 0 0 18px; font: 400 13px/1.5 var(--font-sans); color: var(--text-secondary); }
+.mb-blogs .mb-blogs__more { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin: clamp(30px, 4vw, 44px) 0 0; }
+
+@media (max-width: 720px) {
+  .mb-blogs .tpl-guide { grid-template-columns: minmax(0, 1fr); }
+  .mb-blogs .tpl-guide.mb-post--bare .tpl-guide__body,
+  .mb-blogs .tpl-guide .tpl-guide__body { padding-left: 0; padding-right: 0; }
+}
