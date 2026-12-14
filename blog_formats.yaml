@@ -84,11 +84,34 @@ pictures:
   prompt_max_chars: 600
   max_bytes: 6000000
   daily_budget_usd: 1.5
+  # LITERAL BEFORE METAPHOR (anooj, 2026-12-08, on the first 20 pictures:
+  # "general objects that may have the context connection"; a cordless drill
+  # for a Codex post, a parcel flyer for tool use). All 20 prompts were
+  # metaphors, and the style made that the only option: it refused every
+  # screen, and the subject of most posts happens on one. Screens, terminals
+  # and devices may now appear; what is ON them stays unreadable.
   style: >-
-    Realistic editorial photograph or detailed physical scene for a technical
-    article, natural light, shallow depth of field. No text, letters, numbers,
-    logos, brand marks, charts or readable screens. No recognisable real people;
-    any people are anonymous, seen from behind or out of focus.
+    Realistic editorial photograph for a technical article about AI software,
+    natural light, shallow depth of field. Screens, terminals and devices may
+    appear, but anything on a screen is soft, out of focus or too small to
+    read. No legible writing, numbers, logos or brand marks anywhere. No
+    recognisable real people; any people are anonymous, seen from behind or
+    out of focus.
+  # Each picture names its `anchor`: the literal thing from the post's own
+  # subject that the picture shows, copied from its prompt. An anchor holding
+  # none of these words is RECORDED as a style line ("a metaphor?"), never
+  # refused: no error rate has been measured for this list (rule 8), and a
+  # literal anchor can be a word it lacks.
+  # ONLY WORDS WITH A VISIBLE FORM (Parvathi, #739 review, 2026-12-11): code,
+  # codebase, agent, chat, chatbot, assistant and network were removed, because
+  # "a river of glowing code" or "a friendly assistant" named one and passed as
+  # literal - the metaphor this line exists to catch. A flag, never a refusal.
+  anchor_terms: [computer, laptop, desktop, monitor, screen, display, terminal,
+    keyboard, editor, server, rack, data centre, data center,
+    datacenter, gpu, chip, processor, circuit board, cable, router,
+    phone, smartphone, tablet, headset, headphones, microphone, speaker,
+    earbud, camera, webcam, robot, robotic, drone, sensor, developer,
+    engineer, programmer, operator, workstation, cluster]
 
 # WHO A MODEL POST IS FOR (team, 2026-10-16): the thirty topic posts were
 # "impressive but very technical". Posts about the MODELS themselves - built
