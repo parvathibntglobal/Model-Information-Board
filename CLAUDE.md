@@ -483,7 +483,13 @@ These are the rules a helpful refactor will otherwise quietly violate.
 
    All of it stays on the one machine that runs the feeds: the lane API
    serves only there, and the board's web app shows it only where
-   `YT_LANE_URL` is set. **The proposed change to condition 6:** the feeds'
+   `YT_LANE_URL` is set. **The deployed board never sets `YT_LANE_URL`**, so
+   the Admin and `/blogs/videos` code can never reach the lane from
+   production. This is checked in code, not only stated:
+   `tests/test_yt_lane_never_reaches_the_deployed_board.py` fails if the web
+   image (`web/Dockerfile`) takes `YT_LANE_URL` as a build argument or
+   environment variable, or if its nginx config routes `/yt-lane`.
+   **The proposed change to condition 6:** the feeds'
    material may reach the lane's local database and its local admin, on
    that machine only. Nothing it produces is deployed or shown to a reader
    until a separate change says so.
@@ -1298,8 +1304,10 @@ These are the rules a helpful refactor will otherwise quietly violate.
      2026-12-14 robots.txt allowed every page the lane opens. Both settings
      are in `youtube_lane/config/browser_stops.yaml`.
 
-  **What it does NOT yet meet, compared with the fifth exception, and why
-  condition 1 holds until each is fixed:**
+  **What it does NOT yet meet, compared with the fifth exception.** **No
+  schedule may be turned on (condition 1) until all three of robots.txt, a
+  daily cap and an identifying User-Agent exist, and until the gap below is
+  closed too.** The first two exist (condition 5); these do not:
   - **The browser's User-Agent** is Chrome's own, without the board's
     identifying string. robots.txt is asked with that string, but the pages
     themselves are not.

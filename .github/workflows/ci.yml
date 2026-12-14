@@ -170,3 +170,38 @@ jobs:
         # No ALLOW_MISSING_TEST_DB. If the service is unreachable the run
         # fails, which is the whole point: a skip reads as success.
         run: pytest -q
+
+  # THE YOUTUBE LANE'S OWN UNIT TESTS (youtube_lane/tests/unit), which pin its
+  # PORT FIX and LANE RULE changes (#748 review). The lane has its own
+  # requirements and its own conftest, so it is a job of its own; the `test`
+  # job's `pytest -q` reads only tests/ (pyproject testpaths).
+  #
+  # requirements-phase1.txt is enough: checked 2026-12-14 from a clean export
+  # of the branch in a fresh venv, 118 passed. The team's requirements.txt
+  # pulls in torch and is not needed by any unit test. No database: the unit
+  # tests never connect, and POSTGRES_URL is left unset on purpose.
+  lane-unit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: youtube_lane
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: youtube_lane/requirements-phase1.txt
+
+      - name: Install the lane's phase-1 requirements
+        run: pip install -r requirements-phase1.txt
+
+      # The team's internal_api mounts these folders as static files when it
+      # is imported, and StaticFiles refuses a folder that does not exist. They
+      # hold generated files and are not in git.
+      - name: Create the folders the lane's app mounts
+        run: mkdir -p podcast assets/icons logs/screenshots
+
+      - name: Lane unit tests
+        run: python -m pytest -q -p no:cacheprovider tests/unit
