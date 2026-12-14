@@ -33,6 +33,16 @@ YouTube stops the way a feed platform stops:
    by listing the session id under `objections_cleared` in that file, in a
    reviewed change. A sign-in address there only pauses, as before.
 
+4. A DAILY CAP AND ROBOTS.TXT (anooj 2026-12-14, "add robots.txt and daily
+   cap for youtube"). At most `sessions_per_day` sessions start on one local
+   date, whatever their outcome. Before Chrome opens, robots.txt is asked
+   about the job's own pages (`robots.pages`), through the board's RobotsGate
+   with the board's identifying USER_AGENT; every youtube.com page check_page
+   then sees is asked on the same gate. The answers stay on the session record.
+   Under `on_disallow: stop` a Disallow refuses the run before Chrome opens,
+   or pauses YouTube when a later page is disallowed. A cap or robots refusal
+   is not a session: nothing is recorded and nothing pauses.
+
 No fallback (rule 12): an unset BROWSER_FEEDS_DIR refuses, by name, rather
 than running with a private lock nobody else checks.
 """
@@ -58,6 +68,14 @@ OBJECTION_HTTP = (403, 429)
 
 #: The session `youtube_session` is running, so an objection names it.
 _current_session: str | None = None
+#: That session's robots.txt gate and the answers it gave (check_page adds to them).
+_session_gate: Any = None
+_session_robots: list[dict[str, Any]] = []
+#: Hosts whose pages check_page asks robots.txt about: YouTube's own. A sign-in
+#: or consent page elsewhere is judged by the sign-in and challenge rules.
+ROBOTS_HOSTS = ("www.youtube.com", "youtube.com", "m.youtube.com")
+#: The repository root, for the board's RobotsGate and HTTP client.
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 class SharedBrowserRefused(RuntimeError):
@@ -68,7 +86,7 @@ class YouTubeObjected(RuntimeError):
     """YouTube showed a block page: it is switched off and the browser is closed."""
 
 
-def stops_config(path: Path | None = None) -> dict[str, tuple[str, ...]]:
+def stops_config(path: Path | None = None) -> dict[str, Any]:
     """config/browser_stops.yaml, checked. A missing file, a missing list or a
     non-string entry refuses (rule 12): an empty list must be written, never assumed."""
     import yaml
@@ -77,14 +95,72 @@ def stops_config(path: Path | None = None) -> dict[str, tuple[str, ...]]:
     if not p.exists():
         raise SharedBrowserRefused(f"{p} is missing: YouTube will not run without its stop rules")
     data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
-    out: dict[str, tuple[str, ...]] = {}
+    out: dict[str, Any] = {}
     for key in _STOP_LISTS:
         val = data.get(key)
         if not isinstance(val, list) or not all(isinstance(x, str) and x.strip() for x in val):
             raise SharedBrowserRefused(f"{p}: `{key}` must be a list of non-empty strings")
         keep_case = key in ("challenge_selectors", "objections_cleared")
         out[key] = tuple(x.strip() if keep_case else _norm(x) for x in val)
+    cap = data.get("sessions_per_day")
+    if not isinstance(cap, int) or isinstance(cap, bool) or cap < 1:
+        raise SharedBrowserRefused(f"{p}: `sessions_per_day` must be a whole number of 1 or more")
+    out["sessions_per_day"] = cap
+    robots = data.get("robots")
+    if not isinstance(robots, dict) or robots.get("on_disallow") not in ("stop", "record"):
+        raise SharedBrowserRefused(f"{p}: `robots.on_disallow` must be stop or record")
+    pages = robots.get("pages")
+    if not isinstance(pages, dict) or not all(
+        isinstance(v, list) and v and all(isinstance(u, str) and u.startswith("https://") for u in v)
+        for v in pages.values()
+    ):
+        raise SharedBrowserRefused(f"{p}: `robots.pages` maps each job to https:// addresses")
+    out["robots_on_disallow"] = robots["on_disallow"]
+    out["robots_pages"] = {str(k): tuple(v) for k, v in pages.items()}
     return out
+
+
+# ── robots.txt (the board's own gate and identifying User-Agent) ───────────
+
+
+@contextlib.contextmanager
+def _open_gate() -> Iterator[Any]:
+    """The board's RobotsGate on a client with the board's USER_AGENT (the lane's
+    .env). No USER_AGENT, or one without a contact URL, refuses (collect/http.py)."""
+    import sys
+
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.append(str(REPO_ROOT))
+    from collect.adapters.blog.robots import RobotsGate
+    from collect.http import UserAgentError, build_client
+
+    ua = os.getenv("USER_AGENT", "")
+    try:
+        client = build_client(user_agent=ua)
+    except UserAgentError as exc:
+        raise SharedBrowserRefused(f"robots.txt cannot be asked: {exc}") from None
+    with client:
+        yield RobotsGate(client, user_agent=ua)
+
+
+def _robots_answer(gate: Any, url: str) -> dict[str, Any]:
+    d = gate.allows(url)
+    return {"url": url, "allowed": bool(d.allowed), "reason": d.reason,
+            "http_status": getattr(d.ruling, "http_status", None), "at": _now().isoformat()}
+
+
+def sessions_today(st: dict[str, Any], now: datetime | None = None) -> int:
+    """Sessions that STARTED on the machine's local date, whatever their outcome."""
+    today = (now or _now()).date()
+    n = 0
+    for s in st.get("sessions") or []:
+        try:
+            started = datetime.fromisoformat(s["started_at"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if started.astimezone().date() == today:
+            n += 1
+    return n
 
 
 def _norm(s: str) -> str:
@@ -200,6 +276,24 @@ def check_page(page: Any, where: str, response: Any = None) -> None:
     for frag in cfg["sign_in_url_contains"]:
         if frag in u:
             raise AuthenticationRequiredError(f"sign-in page in {where}: {url}")
+    _check_robots(url, where, cfg)
+
+
+def _check_robots(url: str, where: str, cfg: dict[str, Any]) -> None:
+    """robots.txt for a youtube.com page the collector opened (2026-12-14). Asked
+    through the session's gate (one fetch per origin); the answer joins the session
+    record. A Disallow under `stop` raises, which pauses YouTube (youtube_session)."""
+    from urllib.parse import urlsplit
+
+    if _session_gate is None or (urlsplit(url).hostname or "") not in ROBOTS_HOSTS:
+        return
+    if any(a["url"] == url for a in _session_robots):
+        return
+    ans = _robots_answer(_session_gate, url)
+    ans["where"] = where
+    _session_robots.append(ans)
+    if not ans["allowed"] and cfg["robots_on_disallow"] == "stop":
+        raise SharedBrowserRefused(f"robots.txt disallows {url} ({ans['reason']}) in {where}")
 
 
 def _object(page: Any, where: str, reason: str) -> None:
@@ -260,13 +354,18 @@ def _lock(root: Path, holder: str) -> Iterator[None]:
 
 @contextlib.contextmanager
 def youtube_session(job: str) -> Iterator[str]:
-    """Refuse if YouTube is paused or off, take the shared lock, record the run,
+    """Refuse if YouTube is off, paused, over today's cap, or disallowed by
+    robots.txt for the job's pages; then take the shared lock, record the run,
     and pause YouTube on anything but a clean exit. Yields the session id."""
-    from src.exceptions import AuthenticationRequiredError
-
-    global _current_session
+    global _session_gate, _session_robots
     root = feeds_dir()
-    stops_config()  # refuse before Chrome opens if the stop rules cannot be read
+    cfg = stops_config()  # refuse before Chrome opens if the stop rules cannot be read
+    pages = cfg["robots_pages"].get(job)
+    if not pages:
+        raise SharedBrowserRefused(
+            f"job {job!r} names no pages under robots.pages in {STOPS_PATH}: robots.txt "
+            "is asked about a job's pages before Chrome opens, so name them there first"
+        )
     st = load_state(root)
     if st.get("switched_off"):
         off = st["switched_off"]
@@ -281,9 +380,39 @@ def youtube_session(job: str) -> Iterator[str]:
             f"YouTube is PAUSED since {p.get('at')} ({p.get('reason')}). A person checks "
             'the profile, then: port/browser_control.py resume youtube --note "what you checked"'
         )
+    ran = sessions_today(st)
+    if ran >= cfg["sessions_per_day"]:
+        raise SharedBrowserRefused(
+            f"{ran} of {cfg['sessions_per_day']} YouTube sessions already ran today "
+            f"(sessions_per_day in {STOPS_PATH})"
+        )
 
     started = _now()
     session_id = f"{PLATFORM}-{started.strftime('%Y%m%dT%H%M%S')}"
+    with contextlib.ExitStack() as stack:
+        # ROBOTS.TXT BEFORE CHROME OPENS: the job's own pages, then (check_page)
+        # every youtube.com page it goes on to open, on the same gate.
+        gate = stack.enter_context(_open_gate())
+        answers = [dict(_robots_answer(gate, u), where="before start") for u in pages]
+        refused = [a for a in answers if not a["allowed"]]
+        if refused and cfg["robots_on_disallow"] == "stop":
+            raise SharedBrowserRefused(
+                "robots.txt disallows " + "; ".join(f"{a['url']} ({a['reason']})" for a in refused)
+            )
+        _session_gate, _session_robots = gate, answers
+        try:
+            with _session(root, job, session_id, started) as sid:
+                yield sid
+        finally:
+            _session_gate, _session_robots = None, []
+
+
+@contextlib.contextmanager
+def _session(root: Path, job: str, session_id: str, started: datetime) -> Iterator[str]:
+    """The lock, the session record and the pause, once the refusals have passed."""
+    from src.exceptions import AuthenticationRequiredError
+
+    global _current_session
     outcome, reason = "ok", None
     with _lock(root, f"run {session_id} ({job})"):
         _current_session = session_id
@@ -304,7 +433,8 @@ def youtube_session(job: str) -> Iterator[str]:
                 # Recorded when it was seen, even if a collector swallowed the raise.
                 outcome = "objection"
             st["sessions"].append(
-                {"id": session_id, "started_at": started.isoformat(), "outcome": outcome, "job": job}
+                {"id": session_id, "started_at": started.isoformat(), "outcome": outcome,
+                 "job": job, "robots": list(_session_robots)}
             )
             if outcome != "ok" and not objected:
                 entry = {"at": _now().isoformat(), "reason": reason, "session_id": session_id}

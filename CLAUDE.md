@@ -1287,12 +1287,23 @@ These are the rules a helpful refactor will otherwise quietly violate.
      can, by listing that session under `objections_cleared` in that file, in
      a reviewed change. A sign-in address only pauses.
 
+  5. **A daily cap and robots.txt, before Chrome opens.** At most
+     `sessions_per_day` (2) YouTube sessions start on one local date. Before
+     Chrome opens, robots.txt is asked about the job's own pages, through the
+     board's `RobotsGate` with the board's identifying `USER_AGENT`; every
+     youtube.com page the collector then opens is asked too, and the answers
+     stay on the session record. **YouTube OBEYS robots.txt**
+     (`on_disallow: stop`), where the feeds only record it: a Disallow
+     refuses the run, or pauses YouTube when it meets a later page. On
+     2026-12-14 robots.txt allowed every page the lane opens. Both settings
+     are in `youtube_lane/config/browser_stops.yaml`.
+
   **What it does NOT yet meet, compared with the fifth exception, and why
   condition 1 holds until each is fixed:**
-  - **robots.txt** is neither asked nor recorded.
-  - **The User-Agent** is Chrome's own, without the board's identifying
-    string.
-  - **There is no per-day session cap.**
+  - **The browser's User-Agent** is Chrome's own, without the board's
+    identifying string. robots.txt is asked with that string, but the pages
+    themselves are not.
+  - **No minimum gap between sessions and no quiet hours.**
 
   Anything else that wants to scrape needs its own recorded exception here.
 - The evidence pipeline is a **nightly batch**. The answer path reads a

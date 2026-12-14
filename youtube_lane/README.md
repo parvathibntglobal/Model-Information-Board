@@ -1108,9 +1108,29 @@ and the legacy collector through the team's `check_for_blocks`.
   swallowed raise still recorded, a title with "robot" not an objection, a
   sign-in only pausing, only a listed session resuming, missing rules refusing.
 
-Still not met, compared with the feeds: robots.txt is not asked, the
-User-Agent is Chrome's own without the board's identifying string, and there
-is no daily session cap.
+**A daily cap and robots.txt (LANE RULE, anooj 2026-12-14: "add robots.txt
+and daily cap for youtube").** Both are in `config/browser_stops.yaml` and
+enforced in `src/shared_browser.youtube_session`, before Chrome opens:
+
+- **Cap:** at most `sessions_per_day` (2, the feeds' figure for one signed-in
+  account) YouTube sessions start on one local date, whatever their outcome.
+  Home and the subscriptions feed fill a day, so a chip run that day is
+  refused. A refused run is not a session and pauses nothing.
+- **robots.txt:** asked about the job's own pages (`robots.pages`, by its
+  `browser_profile_lock` job name; a job not listed is refused) through the
+  board's `RobotsGate` with the board's identifying `USER_AGENT` (the lane's
+  `.env`; no USER_AGENT refuses). Every youtube.com page `check_page` then sees
+  is asked on the same gate; consent and sign-in pages on other hosts are
+  judged by the stop rules. The answers stay on the session record.
+  `on_disallow: stop`: YouTube OBEYS robots.txt (the feeds only record it). A
+  Disallow refuses the run before Chrome opens, or pauses YouTube when a later
+  page is disallowed. On 2026-12-14 robots.txt allowed `/`,
+  `/feed/subscriptions` and `/@<handle>/videos` for that User-Agent.
+- `tests/unit/test_shared_browser.py` pins both, with a test gate (no network).
+
+Still not met, compared with the feeds: the browser's User-Agent is Chrome's
+own, without the board's identifying string (robots.txt is asked with it), and
+there is no minimum gap between sessions or quiet hours.
 
 ### Topic articles from the five feeds (LANE RULE, anooj 2026-12-14)
 
