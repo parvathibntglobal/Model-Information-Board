@@ -14,6 +14,7 @@ import { Link } from 'react-router-dom'
 import { RESEARCH_KICKERS, newest, useNear, useRead } from './data'
 import { Kite, KiteString, SecHead } from './marks'
 import { Shelf } from './Today'
+import { KP_SITE } from './kitepulse'
 
 export function Research() {
   const [ref, near] = useNear()
@@ -22,7 +23,7 @@ export function Research() {
   const total = r.data?.posts?.filter((p) => RESEARCH_KICKERS.has(p.kicker)).length
   return (
     <section className="tpl-sec hv2-blog mb-research" aria-labelledby="h-home-3" id="research" ref={ref}>
-      <SecHead num={3} label="Research" count={total ?? undefined} id="h-home-3" title="Papers worth your time"
+      <SecHead num={4} label="Research" count={total ?? undefined} id="h-home-3" title="Papers worth your time"
                dek="Recent research, read for what it changes in practice: what was tested, on what, and what it means for the work."
                note={{ label: 'What is here', text: 'Our essays on papers. arXiv listings themselves are not shown on this page, and podcasts are not collected yet.' }} />
       {r.error && <p className="mb-quiet">The essays could not be read: {r.error}</p>}
@@ -68,7 +69,7 @@ export function Questions() {
   const unestablished = qs ? qs.filter((q) => !q.established).length : 0
   return (
     <section className="tpl-sec hv2-faq" aria-labelledby="h-home-4" id="faq">
-      <SecHead num={4} label="Questions" count={qs?.length} id="h-home-4" title="Frequently asked" />
+      <SecHead num={5} label="Questions" count={qs?.length} id="h-home-4" title="Frequently asked" />
       <div className="mib-annotated">
         <div className="mib-annotated__row">
           <div>
@@ -126,7 +127,7 @@ export function Close() {
           <Link className="mib-btn mib-btn--primary" to="/best-ai-model">Find a model for a job <span aria-hidden="true">→</span></Link>
           <Link className="mib-btn mib-btn--secondary" to="/compare">Compare two models</Link>
           <Link className="mib-btn mib-btn--secondary" to="/ai-news">Read the news</Link>
-          <Link className="mib-btn mib-btn--secondary" to="/kite-pulse">Kite Pulse for teams</Link>
+          <a className="mib-btn mib-btn--secondary" href={KP_SITE} target="_blank" rel="noopener">Kite Pulse for teams <span aria-hidden="true">↗</span></a>
         </div>
       </div>
     </section>

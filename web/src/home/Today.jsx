@@ -11,7 +11,7 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AnalysisCard, AnalysisItem, KIND_COLOUR } from '../news/hubParts'
 import { headlinePath } from '../news/hubParts'
-import { MODEL_KICKERS, RESEARCH_KICKERS, newest, useNear, useRead } from './data'
+import { newest, useNear, useRead } from './data'
 import { SecHead, shortDay, since } from './marks'
 
 const SHELF = 6
@@ -117,9 +117,9 @@ function Industries({ near }) {
 function Essays({ near }) {
   const [tab, setTab] = useState('all')
   const r = useRead('blogs', near)
-  // The essays on papers and on particular models have their own places below (§3, §2).
+  // The latest uploads, whatever their format (anooj, 2026-12-14).
   const posts = r.data?.posts
-    ? r.data.posts.filter((p) => !RESEARCH_KICKERS.has(p.kicker) && !MODEL_KICKERS.has(p.kicker)).sort(newest).slice(0, SHELF)
+    ? [...r.data.posts].sort(newest).slice(0, SHELF)
     : null
   return (
     <div className="mb-shelf">

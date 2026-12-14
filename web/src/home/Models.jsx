@@ -19,6 +19,7 @@ import { popularPairs } from '../compare/facts'
 import { MODEL_KICKERS, UPDATE_GROUPS, newest, useNear, useRead } from './data'
 import { SecHead, shortDay, since } from './marks'
 import { HeadlineList, headlines } from './Today'
+import { KP_SITE } from './kitepulse'
 
 const n = (v) => Number(v).toLocaleString('en-GB')
 const usd = (v) => (v >= 100 ? `$${n(Math.round(v))}` : v >= 1 ? `$${v.toFixed(2)}` : v > 0 ? `$${v.toFixed(v < 0.01 ? 4 : 3)}` : '$0')
@@ -264,7 +265,7 @@ function Tools({ near }) {
     <section className="tpl-sec hv2-panel mib-tearband mib-tearband--both" aria-labelledby="h-home-tools">
       <div className="tpl-sec__head">
         <header className="tpl-chapter__head">
-          <p className="mib-eyebrow mib-eyebrow--section"><span className="mib-eyebrow__num">§2</span>Tools</p>
+          <p className="mib-eyebrow mib-eyebrow--section"><span className="mib-eyebrow__num">§3</span>Tools</p>
           <h2 className="tpl-h2" id="h-home-tools" data-hv2-rise="">Pick, price and filter</h2>
           <p className="tpl-dek">Two quick answers here. Each opens into its full tool.</p>
         </header>
@@ -392,7 +393,7 @@ function Assistants() {
       <ul className="mb-agents">
         <li><Link to="/ai-assistants">AI assistants</Link><small>assistants, workspaces and coding builders</small></li>
         <li><Link to="/best-ai-model/coding-agent">Models for coding agents</Link><small>what engineers reported working</small></li>
-        <li><Link to="/kite-pulse">Kite Pulse</Link><small>our product: your team’s AI coding assistants, tracked · sign-in needed</small></li>
+        <li><a href={KP_SITE} target="_blank" rel="noopener">Kite Pulse ↗</a><small>our product: see how your team uses its AI coding tools</small></li>
       </ul>
     </div>
   )
@@ -403,7 +404,7 @@ export default function Models() {
   return (
     <>
       <section className="tpl-sec mb-models" aria-labelledby="h-home-2" id="models" ref={ref}>
-        <SecHead num={2} label="Models" id="h-home-2" title="Every AI model, compared on the evidence"
+        <SecHead num={3} label="Models" id="h-home-2" title="Every AI model, compared on the evidence"
                  dek="The newest listings, pairs worth comparing, and how each model does on the public leaderboards."
                  note={{ label: 'Rules, not taste', text: 'Each pair is chosen by the rule on its stamp, and each bar is a figure a leaderboard printed. The board does not pick a winner.' }} />
         <Catalogue near={near} />
