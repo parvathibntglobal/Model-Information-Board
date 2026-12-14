@@ -2269,7 +2269,7 @@ columns:
       reviewed: true
       state: read
       why: >-
-        A Reddit post's flair as its subreddit set it (link_flair_text; iai-17, Parvathi 2026-12-09), from the listing Reddit already returns. Written by store.upsert_items (the newest flair wins when a post is seen again). Read by store.load_items into pipeline.evaluate, which maps it through contract flair_labels to a flag (flair_question, flair_humor, flair_promotion, flair_showcase, flair_news) and counts the unlisted flairs on kept posts for the run log. NULL = no flair, or not recorded (rule 6).
+        A Reddit post's flair as its subreddit set it (link_flair_text; iai-17, Parvathi 2026-12-09), from the listing Reddit already returns. Written by store.upsert_items (the newest flair wins when a post is seen again; '' when the listing says it has none, so a flair a moderator took off is cleared; a listing without the field leaves it). Read by store.load_items into pipeline.evaluate, which maps it through contract flair_labels to a flag (flair_question, flair_humor, flair_promotion, flair_showcase, flair_news) and counts the unlisted flairs on kept posts for the run log. '' = reported with no flair; NULL = not recorded (rule 6).
     removed_by:
       reviewed: true
       state: read

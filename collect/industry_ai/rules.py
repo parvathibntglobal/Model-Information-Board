@@ -314,11 +314,14 @@ def _any_ai_pattern(terms: tuple[str, ...]) -> re.Pattern:
 def _filed_by_terms(text: str, m: dict, cfg: Config) -> bool:
     """A watch-only post names an industry WELL ENOUGH to be filed under it (iai-18):
     at least `run.term_filing_min_terms` different terms of it (its own and its
-    groups'), and one of them near an AI term (`ai_near_industry`)."""
+    groups'), and one of them near an AI term (`ai_distance`). A DISTANCE THAT CANNOT
+    BE MEASURED DOES NOT FILE (2026-12-14 review): `ai_near_industry` reads it as
+    "near" because it only adds a flag; here that default would file the posts this
+    rule exists to hold back (rule 12), so such a post stays General AI."""
     terms = sorted({t.lower() for t in [*m["terms"],
                                         *(x for g in m["groups"].values() for x in g)]})
     return (len(terms) >= int(cfg.run["term_filing_min_terms"])
-            and ai_near_industry(text, terms, cfg))
+            and ai_distance(text, terms, cfg) is True)
 
 
 @functools.lru_cache(maxsize=8)
@@ -342,12 +345,18 @@ def made_with_only(item: Item, cfg: Config, *, own: str | None = None,
 
 
 def ai_near_industry(text: str, terms: list[str], cfg: Config) -> bool:
-    """Whether any of `terms` (a kept post's filed industry words) has an AI term within
-    `run.ai_near_industry_words` words of it (iai-7: flag `ai_far_from_industry` when
-    not). Read on the author's own words (`text`).
+    """`ai_distance`, with "cannot be measured" read as near (see below)."""
+    return ai_distance(text, terms, cfg) is not False
 
-    NO EVIDENCE OF FAR IS NOT EVIDENCE OF FAR (rule 6), and this only ever adds a flag,
-    so the answer is "near" when the distance cannot be measured:
+
+def ai_distance(text: str, terms: list[str], cfg: Config) -> bool | None:
+    """Whether any of `terms` (a kept post's filed industry words) has an AI term within
+    `run.ai_near_industry_words` words of it: True near, False far, None when the
+    distance cannot be measured (iai-7: flag `ai_far_from_industry` when False). Read on
+    the author's own words (`text`).
+
+    NO EVIDENCE OF FAR IS NOT EVIDENCE OF FAR (rule 6): None, not False, when the
+    distance cannot be measured; the flag reads None as near, filing as not filed:
       * a term that cannot be found again (an ambiguous term's spelling);
       * NO AI TERM IN THE AUTHOR'S OWN WORDS (#685 review, point 1): the post's AI term
         was in the text that came with its media (#680: alt text, a quoted post), which
@@ -356,7 +365,7 @@ def ai_near_industry(text: str, terms: list[str], cfg: Config) -> bool:
     clean = remove(match_text(text, cfg), cfg.global_exclude)
     any_ai = _any_ai_pattern(cfg.all_ai_terms)
     if not any_ai.search(clean):
-        return True
+        return None
     words = clean.split()
     window = int(cfg.run["ai_near_industry_words"])
     located = False
@@ -367,7 +376,7 @@ def ai_near_industry(text: str, terms: list[str], cfg: Config) -> bool:
             span = " ".join(words[max(0, i - window): i + len(term.split()) + window])
             if any_ai.search(span):
                 return True
-    return not located
+    return False if located else None
 
 
 #: Where in a post a term can be found (iai-17, `term_places`).

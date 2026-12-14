@@ -573,3 +573,64 @@ def test_a_run_labels_its_new_and_pending_rows_only(conn, cfg):
     new = watched("a new post", iid="x:tl3")
     store.upsert_items(conn, [new, old], run_id="iai-tl")   # `old` found again
     assert store.to_label(conn, start) == {"x:tl2", "x:tl3"}
+
+
+def test_an_unmeasurable_distance_flags_near_but_does_not_file(cfg):
+    from collect.industry_ai.rules import _filed_by_terms, ai_distance, ai_near_industry
+
+    text = "Our hospital pharmacy changed its patient intake forms this week."  # no AI term
+    terms = ["hospital", "patient"]
+    assert ai_distance(text, terms, cfg) is None
+    assert ai_near_industry(text, terms, cfg) is True
+    assert _filed_by_terms(text, {"terms": terms, "groups": {}}, cfg) is False
+
+
+def _x_row(conn, iid, *, body, created, flair=None, run="iai-st"):
+    from collect.industry_ai import store
+
+    it = watched(body, iid=iid)
+    it.created_at, it.flair = created, flair
+    store.upsert_items(conn, [it], run_id=run)
+    return it
+
+
+def test_a_row_stored_with_no_words_is_refilled_and_relabelled(conn, cfg):
+    """2026-12-14 review: an X post dated from its id but stored with no words is still
+    stale, and the run that refills it labels it (store.changed_by_read)."""
+    from collect.industry_ai import store
+
+    store.start_run(conn, "iai-st", mode="harvest", domains=[], platforms=["x"],
+                    pipeline_version=cfg.pipeline_version)
+    _x_row(conn, "x:st1", body="", created=NOW)
+    before = store.refreshed_fields(conn, ["x:st1"])
+    _x_row(conn, "x:st1", body="Claude now drafts our hospital discharge notes.", created=NOW)
+    after = store.refreshed_fields(conn, ["x:st1"])
+    assert conn.execute("SELECT body FROM iai_item WHERE id = 'x:st1'").fetchone()[0]
+    assert store.changed_by_read(before, after) == {"x:st1"}
+    assert store.changed_by_read(after, store.refreshed_fields(conn, ["x:st1"])) == set()
+
+
+def test_a_flair_taken_off_is_cleared_and_an_absent_one_kept(conn, cfg):
+    from collect.industry_ai import store
+
+    store.start_run(conn, "iai-st", mode="harvest", domains=[], platforms=["x"],
+                    pipeline_version=cfg.pipeline_version)
+
+    def flair_after(flair):
+        _x_row(conn, "x:fl1", body="Claude wrote our runbook.", created=NOW, flair=flair)
+        return conn.execute("SELECT flair FROM iai_item WHERE id = 'x:fl1'").fetchone()[0]
+
+    assert flair_after("Promotion") == "Promotion"
+    assert flair_after(None) == "Promotion"     # not reported: kept
+    assert flair_after("") == ""                # reported empty: cleared
+
+
+@pytest.mark.parametrize("raw, want", [
+    ({"link_flair_text": "Showcase"}, "Showcase"),
+    ({"link_flair_text": None}, ""),     # reported empty: clears a stored flair
+    ({}, None),                          # not reported: the stored flair stands
+])
+def test_the_harvest_tells_an_empty_flair_from_none_reported(raw, want):
+    from collect.industry_ai.harvest import _reddit_item
+
+    assert _reddit_item(_reddit_post(raw)).flair == want

@@ -255,6 +255,26 @@ def test_retries_come_after_the_runs_own_posts_and_age_out(conn, run_start):
                                                   ("reddit:t3_stopped", True)]
 
 
+def test_a_post_its_own_runs_stage_7_passed_over_is_not_retried(conn, run_start):
+    # 2026-12-14 review: dropped at its run (so not asked), kept by a later --relabel.
+    # Its run's stage 7 ran and wrote a row for every post it was to ask, so this one
+    # was not its to ask: Jev leaves it. A run whose stage 7 did not run still retries.
+    from collect.industry_ai import store
+
+    _store(conn, "reddit:t3_seed", [WATCH_KEY], seen_days_ago=6)
+    _read(conn, "reddit:t3_seed", "answered", days_ago=6)  # stage 7 began 6 days ago
+    store.start_run(conn, "iai-ran", mode="harvest", domains=[], platforms=["reddit"],
+                    pipeline_version="t")
+    conn.execute("""UPDATE iai_run SET counts = '{"kind_read": {"status": "ran"}}' """
+                 "WHERE id = 'iai-ran'")
+    _store(conn, "reddit:t3_passed_over", [WATCH_KEY], seen_days_ago=2)
+    conn.execute("UPDATE iai_item SET first_run_id = 'iai-ran' "
+                 "WHERE id = 'reddit:t3_passed_over'")
+    _store(conn, "reddit:t3_crashed_run", [WATCH_KEY], seen_days_ago=2)
+    rows = kind_read.candidates(conn, since=run_start, retry_since=NOW - timedelta(days=7))
+    assert _ids(rows) == ["reddit:t3_crashed_run"]
+
+
 def test_a_finished_runs_window_is_bounded(conn):
     _store(conn, "reddit:t3_in", [WATCH_KEY], seen_days_ago=2)
     _store(conn, "reddit:t3_after", [WATCH_KEY])

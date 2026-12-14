@@ -213,7 +213,9 @@ def test_removed_by_is_read_only_on_reddit(cfg):
 
 
 def _run(cfg, items, fresh):
-    return evaluate(items, cfg, since=SINCE, now=NOW, fresh=set(fresh))
+    # The older posts are stored as kept, as the page shows them.
+    stored = {it.id: ("kept", []) for it in items if it.id not in fresh}
+    return evaluate(items, cfg, since=SINCE, now=NOW, fresh=set(fresh), stored=stored)
 
 
 def test_only_the_new_posts_come_back_and_are_counted(cfg):
@@ -241,3 +243,22 @@ def test_stored_posts_still_count_toward_heavy_poster(cfg):
     results, _ = _run(cfg, posts, {posts[-1].id})
     assert set(results) == {posts[-1].id}
     assert "heavy_poster_community" in results[posts[-1].id].flags
+
+
+def test_an_older_post_takes_part_as_stored_not_as_rejudged(cfg):
+    # #747 re-review, point 2: stored dropped -> no part; stored kept -> the kept copy,
+    # whatever today's rules would say of it.
+    gone = item("x:g1", text=distinct(4), author="d1", created=NOW - timedelta(hours=9))
+    shown = item("x:g2", text="too short", author="d2", created=NOW - timedelta(hours=9))
+    new1 = item("x:g3", text=distinct(4), author="d1")
+    new2 = item("x:g4", text="too short", author="d2")
+    stored = {"x:g1": ("dropped", []), "x:g2": ("kept", [])}
+    results, _ = evaluate([gone, shown, new1, new2], cfg, since=SINCE, now=NOW,
+                          fresh={"x:g3", "x:g4"}, stored=stored)
+    assert results["x:g3"].canonical_of is None          # its stored twin is not shown
+    assert set(results) == {"x:g3", "x:g4"}
+
+
+def test_fresh_without_stored_labels_refuses(cfg):
+    with pytest.raises(ValueError, match="stored"):
+        evaluate([item("x:z1")], cfg, since=SINCE, now=NOW, fresh={"x:z1"})

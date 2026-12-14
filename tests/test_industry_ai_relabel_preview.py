@@ -75,3 +75,14 @@ def test_the_hide_lists_are_the_pages_own():
     lists = mod._hide_lists()
     assert set(lists) == {"Community trends", "News"}
     assert "heavy_poster" in lists["Community trends"] and "heavy_poster" in lists["News"]
+
+
+def test_general_ai_is_listed_on_ai_watch_whatever_found_it():
+    assert found_by(W + K, ["general_ai"]) == WATCH
+    assert found_by(K, []) == KEYWORD
+
+
+def test_a_row_never_labelled_is_counted_apart_under_its_first_label():
+    old = {**row(verdict="dropped", reason="not_labelled"), "pending": True}
+    r = compare({"a": old}, {"a": Result("kept")}, HIDE)
+    assert r["first_label"] == {f"{WATCH} / kept / -": 1} and not r["verdicts"]

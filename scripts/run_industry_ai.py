@@ -106,7 +106,7 @@ def _say_kind_read(kinds: dict) -> None:
 def _kind_read_only(cfg, source_run: str) -> int:
     """`--kind-read RUN_ID` (2026-12-09): stage 7 alone, for ONE finished harvest run that
     saved posts but never reached stage 7 (the first local AI Watch run crashed so), over
-    the kept AI Watch posts THAT run harvested - stored or last seen in its window,
+    the kept AI Watch posts THAT run stored first - `first_seen_at` in its window,
     `started_at` to `finished_at` - without harvesting (and paying for) the lists again.
     Never the backlog (Parvathi, 2026-12-09). Recorded as an `iai_run` row of mode `kind_read`
     (migration 20261209T1400_iai_run_kind_read_mode.sql), so the Info view lists it."""
@@ -442,7 +442,8 @@ def _hide_lists() -> dict[str, list[str]]:
 
 def _relabel_dry_run(cfg, dsn, since) -> int:
     """What `--relabel` would change, over the same rows and rules; writes nothing
-    (#747, ask 4). Read in one read-only transaction."""
+    (#747, ask 4). Read in ONE REPEATABLE READ, read-only transaction, so a harvest
+    writing meanwhile cannot make the three reads disagree."""
     import psycopg
 
     from collect.industry_ai import relabel_preview as rp
@@ -454,6 +455,7 @@ def _relabel_dry_run(cfg, dsn, since) -> int:
     hide = _hide_lists()
     with psycopg.connect(dsn, connect_timeout=20) as conn:
         conn.read_only = True
+        conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
         missing = iai_store.missing_columns(conn)
         if missing:
             raise SystemExit(
@@ -472,7 +474,9 @@ def _relabel_dry_run(cfg, dsn, since) -> int:
         f"{report['would_change']} would change verdict, reason, flags or filing"
         + (f"; {report['unmatched']} NOT RETURNED by the rules" if report["unmatched"]
            else ""))
-    for title, key in (("Verdicts (found by / change / reason)", "verdicts"),
+    for title, key in (("Verdicts (where it is listed / change / reason)", "verdicts"),
+                       ("Not labelled yet: their first label (where / verdict / reason)",
+                        "first_label"),
                        ("Flags gained, posts kept before and after", "flags_gained"),
                        ("Flags lost, posts kept before and after", "flags_lost"),
                        ("Newly HIDDEN on a public page by its flag list", "newly_hidden"),
@@ -736,7 +740,13 @@ def main(argv: list[str] | None = None) -> int:
         labelled = False  # labels COMMITTED before the picture text is read
         try:
             t_store = time.perf_counter()
+            # WHAT THIS READ CHANGES ON ROWS ALREADY STORED (#747 re-review, point 1):
+            # read before and after the upsert, so those rows are labelled too.
+            seen_ids = [it.id for it in fresh]
+            before = iai_store.refreshed_fields(conn, seen_ids)
             new = iai_store.upsert_items(conn, fresh, run_id=run_id) if fresh else 0
+            changed = iai_store.changed_by_read(
+                before, iai_store.refreshed_fields(conn, list(before)))
             # THE HARVEST IS SAVED BEFORE ANYTHING IS LABELLED (#659 review): the
             # requests are spent by now, so a labelling failure must not roll the posts
             # back with it. A new row waits as verdict 'dropped' / drop_stage 'pending'
@@ -747,7 +757,9 @@ def main(argv: list[str] | None = None) -> int:
             items = iai_store.load_items(conn)
             # ONLY THIS RUN'S NEW POSTS ARE LABELLED (2026-12-14, Parvathi): the rest
             # are read to compare against, never re-judged. `--relabel` labels all.
-            fresh_ids = None if args.relabel else iai_store.to_label(conn, kind_since)
+            fresh_ids = (None if args.relabel
+                         else iai_store.to_label(conn, kind_since) | changed)
+            stored = None if args.relabel else iai_store.labels_of(conn)
             # NOTHING IS HELD ACROSS THE LABELLING (2026-11-29): `load_items` opened a
             # read transaction, and labelling the whole collection takes many minutes.
             # The shared database ends a session idle in a transaction after 15 minutes
@@ -760,14 +772,14 @@ def main(argv: list[str] | None = None) -> int:
             say(f"\n6 Store: {new} new item(s), saved in {store_s:.1f}s; {len(items)} stored "
                 "with their text (rows whose text was cleared keep their labels)"
                 + ("" if fresh_ids is None else
-                   f"; labelling {len(fresh_ids)} new or pending, the rest only compared "
-                   "against"))
+                   f"; labelling {len(fresh_ids)} new, pending or changed by this read "
+                   f"({len(changed)} changed), the rest only compared against as stored"))
             # READ OVER THE WHOLE COLLECTION, so dedupe sees every copy; LABELLED over
             # this run's new posts only (2026-12-14), or over all on --relabel, which
             # is how a rule change reaches older posts.
             t_label = time.perf_counter()
             results, counts = evaluate(items, cfg, since=since, is_bot=is_bot,
-                                       fresh=fresh_ids)
+                                       fresh=fresh_ids, stored=stored)
             if adapter_counts:
                 counts["adapter_counts"] = adapter_counts
             iai_store.write_labels(conn, results, pipeline_version=cfg.pipeline_version)

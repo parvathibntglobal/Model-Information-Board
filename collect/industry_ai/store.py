@@ -129,8 +129,13 @@ def finish_run(
 #: columns, so without this those rows kept their empty text for good; with it the
 #: next run that finds the post refills them, and that run's relabel judges the
 #: text. Never on a cleared row: a re-found post must not bring its words back.
-_STALE = ("(iai_item.created_at IS NULL AND EXCLUDED.created_at IS NOT NULL "
-          "AND iai_item.text_cleared_at IS NULL)")
+_STALE = ("(iai_item.text_cleared_at IS NULL AND ("
+          "(iai_item.created_at IS NULL AND EXCLUDED.created_at IS NOT NULL) "
+          # NO WORDS AT ALL, AND THE NEW COPY HAS SOME (2026-12-14 review): since iai-17
+          # an X post takes its date from its id, so an unreadable X payload no longer
+          # leaves the date empty, and the date alone stopped marking a stale row.
+          "OR (iai_item.title = '' AND iai_item.body = '' "
+          "AND (EXCLUDED.title <> '' OR EXCLUDED.body <> ''))))")
 #: The columns a stale row takes from the readable copy.
 _REFILLED = ("title", "body", "created_at", "lang", "link")
 
@@ -144,7 +149,8 @@ _UPSERT = (
     "  last_seen_at = now(), engagement = EXCLUDED.engagement, "
     # A row stored before iai-17 learns what it replies to the next time it is seen.
     "  reply_to = coalesce(iai_item.reply_to, EXCLUDED.reply_to), "
-    # A subreddit can re-flair a post: the newest flair wins, an absent one changes nothing.
+    # A subreddit can re-flair a post: the newest flair wins ('' clears it, when the
+    # payload says it is empty); a payload without the field changes nothing.
     "  flair = coalesce(EXCLUDED.flair, iai_item.flair), "
     # REMOVED IS REDDIT'S CURRENT ANSWER (#747 review): set when a later read says a
     # post was removed, cleared when Reddit restored it. Only a Reddit read that CARRIES
@@ -275,6 +281,38 @@ def load_items(conn) -> list[Item]:
             )
         )
     return out
+
+
+#: What a later sighting may change on a stored row (store._UPSERT) and the labels
+#: read: a refill of a stale row, Reddit's removal and flair, engagement, the parent.
+_REFRESHED = ("title", "body", "created_at", "lang", "link", "media_kind", "media_text",
+              "removed_by", "flair", "engagement", "reply_to")
+
+
+def refreshed_fields(conn, ids: list[str]) -> dict[str, tuple]:
+    """For `changed_by_read`: those fields of the stored rows among `ids` that still
+    have their text."""
+    if not ids:
+        return {}
+    return {r[0]: tuple(r[1:]) for r in conn.execute(
+        f"SELECT id, {', '.join(_REFRESHED)} FROM iai_item "
+        "WHERE id = ANY(%s) AND text_cleared_at IS NULL", (ids,))}
+
+
+def changed_by_read(before: dict[str, tuple], after: dict[str, tuple]) -> set[str]:
+    """Rows stored before this run whose labelled fields THIS RUN'S READ changed
+    (#747 re-review, point 1): a stale row refilled, a Reddit post removed or
+    restored, a new flair, new engagement, a parent learnt. Not backlog - this run
+    read them - so the run labels them with its new posts."""
+    return {i for i, v in before.items() if i in after and after[i] != v}
+
+
+def labels_of(conn) -> dict[str, tuple[str, list[str]]]:
+    """The stored verdict and flags of every row with its text: what a harvest run
+    compares its new posts against (#747 re-review, point 2), so an older post counts
+    as it is shown, not as today's rules would judge it."""
+    return {r[0]: (r[1], list(r[2] or [])) for r in conn.execute(
+        "SELECT id, verdict, flags FROM iai_item WHERE text_cleared_at IS NULL")}
 
 
 def to_label(conn, since) -> set[str]:

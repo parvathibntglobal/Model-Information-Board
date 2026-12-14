@@ -182,7 +182,11 @@ def _reddit_item(post) -> Item:
     # stored up to 2026-11-09 do not, and a field left out must not undo a removal.
     removed_by = (str(raw["removed_by_category"] or "").strip()
                   if "removed_by_category" in raw else None)
-    flair = (raw.get("link_flair_text") or "").strip() or None
+    # THREE STATES, like `removed_by` (2026-12-14 review): '' = the payload carries the
+    # field and it is empty (a moderator took the flair off, so the stored one is
+    # cleared); None = no such field, so the stored flair stands.
+    flair = (str(raw["link_flair_text"] or "").strip()
+             if "link_flair_text" in raw else None)
     permalink = raw.get("permalink")
     url = f"https://www.reddit.com{permalink}" if permalink else post.url
     dest = raw.get("url_overridden_by_dest") or (post.url if post.url != url else None)

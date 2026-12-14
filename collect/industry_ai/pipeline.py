@@ -263,16 +263,20 @@ def evaluate(
     is_bot=lambda item: False,
     now: datetime | None = None,
     fresh: set[str] | None = None,
+    stored: dict[str, tuple[str, list[str]]] | None = None,
 ) -> tuple[dict[str, Result], dict]:
     """Every item's Result, and the counts by stage. Nothing is deleted.
 
     `fresh` (2026-12-14, Parvathi: no filter reads the backlog): the ids a harvest run
-    LABELS - the posts it stored first, and any a failed run left pending. Every other
-    item is read only to compare against (a duplicate, an account's count, a reply's
-    parent) and its stored labels are never rewritten: only `fresh` ids come back, and
-    the counts are theirs. A stored post stays the kept copy of a fold, the cluster
-    lead and the first under the busy-day cap. None (`--relabel`, the dry runs):
-    every item is labelled, as before.
+    LABELS - the posts it stored first, any a failed run left pending, and older rows
+    this run's own read changed (store.changed_by_read). Every other item is NEVER
+    RE-JUDGED: it takes part AS STORED (`stored`: its verdict and flags, required with
+    `fresh`), only to compare against - a duplicate, an account's count, a reply's
+    parent - so a rule change not yet applied by `--relabel` cannot make an older post
+    count as kept when the page does not show it, or the reverse (#747 re-review,
+    point 2). Only `fresh` ids come back, and the counts are theirs. A stored post
+    stays the kept copy of a fold, the cluster lead and the first under the busy-day
+    cap. None (`--relabel`, the dry runs): every item is labelled, as before.
 
     THE WATCH WINDOW (#650 review, point 1; iai-17): a post found ONLY by watch lists
     is kept when it was under `watch.max_age_days` old WHEN FIRST SEEN (`first_seen_at`,
@@ -291,7 +295,23 @@ def evaluate(
     matched: dict[str, dict] = {}
     passed: list[Item] = []
 
+    if fresh is not None and stored is None:
+        raise ValueError("evaluate: `fresh` needs `stored`, the older posts' labels")
+    fresh_ids = frozenset() if fresh is None else frozenset(fresh)
+
+    def judged(it: Item) -> bool:
+        return fresh is None or it.id in fresh_ids
+
     for it in items:  # stages 1-2
+        if not judged(it):
+            # AS STORED, NEVER RE-JUDGED: a stored kept post is compared against; a
+            # stored dropped one (or one with no stored label) takes no part.
+            verdict, flags = stored.get(it.id, ("dropped", []))
+            results[it.id] = Result(verdict=verdict, flags=list(flags))
+            if verdict == "kept":
+                matched[it.id] = {}
+                passed.append(it)
+            continue
         r = results[it.id]
         # THE WATCH WINDOW IS ASKED FIRST for a watch-only post (2026-12-09): asked
         # second, the first local run's 353 Bluesky posts older than the run window
@@ -331,9 +351,10 @@ def evaluate(
     people, dids = cfg.person_by_handle(), cfg.person_by_did()
     persons = {it.id: p for it in passed if (p := person_of(it, cfg, people, dids))}
     for item_id, p in persons.items():
+        if fresh is not None and item_id not in fresh_ids:
+            continue  # an older post keeps its stored flags
         results[item_id].flags = sorted(set(results[item_id].flags) | {f"{PERSON_FLAG}{p}"})
 
-    fresh_ids = frozenset() if fresh is None else frozenset(fresh)
     _dedupe(passed, results, persons,
             cross_post_hours=int(cfg.watch["cross_post_hours"]),
             fresh=fresh_ids)  # stage 4
@@ -344,7 +365,7 @@ def evaluate(
     long_post = int(cfg.run["long_post_words"])
     for it in passed:  # stages 5-6
         r = results[it.id]
-        if r.verdict != "kept":
+        if r.verdict != "kept" or not judged(it):
             continue
         why, flags = filter_reason(it, cfg, is_bot=is_bot)
         r.flags = sorted(set(r.flags) | set(flags))

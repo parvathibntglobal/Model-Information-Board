@@ -3023,8 +3023,8 @@ CREATE TABLE IF NOT EXISTS iai_item (
   -- parent's item id from the provider's own field. NULL = not a reply, or not
   -- recorded (stored before iai-17); never "not a reply" (rule 6).
   reply_to         text,
-  -- A REDDIT POST'S FLAIR as its subreddit set it (iai-17, same migration). NULL = no
-  -- flair, or not recorded.
+  -- A REDDIT POST'S FLAIR as its subreddit set it (iai-17, same migration). '' = the
+  -- listing reported no flair; NULL = not recorded.
   flair            text,
   -- Reddit's own `removed_by_category` (20261214T1000): the post was removed by its
   -- moderators, its author or Reddit. '' = Reddit reported it empty (not removed);

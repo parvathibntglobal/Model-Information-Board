@@ -374,8 +374,14 @@ def candidates(conn, *, since: datetime, until: datetime | None = None,
         # is a retry too, under the same age limit (review 2026-12-11: it was asked
         # only while still in its own run's window, so a crash lost every post after
         # it). Only posts first stored after stage 7 first answered: never the backlog.
+        # AND ONLY WHEN THE RUN THAT STORED IT DID NOT FINISH STAGE 7 (2026-12-14
+        # review): a run whose stage 7 `ran` wrote a row for every post it was to ask,
+        # so a post with none was not its to ask - dropped then, or off AI Watch - and
+        # a later `--relabel` that keeps it must not make Jev ask an older post.
         retry = ("i.first_seen_at >= %(retry_since)s AND (k.state IS NOT NULL OR "
-                 "i.first_seen_at >= (SELECT min(read_at) FROM iai_kind_read))")
+                 "(i.first_seen_at >= (SELECT min(read_at) FROM iai_kind_read) "
+                 "AND NOT EXISTS (SELECT 1 FROM iai_run r WHERE r.id = i.first_run_id "
+                 "AND r.counts -> 'kind_read' ->> 'status' = 'ran')))")
     else:
         retry = "false"
     return conn.execute(

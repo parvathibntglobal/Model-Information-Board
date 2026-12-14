@@ -14,8 +14,10 @@ Before it runs on the shared database the team sees, from this report:
     re-read them, so a relabel leaves their labels as they are; how many there are,
     and how many are kept, is reported so the team can decide what to do with them.
 
-Each count is split by how the post was found: by watch lists only (AI Watch) or by
-a keyword query. Read-only: it opens no transaction that writes.
+Each count is split by where the post is listed, as judge/industry_ai/view.py
+`WATCH_ARM` splits it: AI Watch (General AI, or found by watch lists only) or AI in
+industries. A row a failed run left unlabelled is counted apart, under its first
+label. Read-only: it opens no transaction that writes.
 """
 
 from __future__ import annotations
@@ -25,26 +27,29 @@ from typing import Any
 
 from collect.industry_ai.rules import WATCH_KEY_PREFIX
 
-WATCH = "watch lists only"
-KEYWORD = "a keyword query"
+WATCH = "AI Watch"
+KEYWORD = "AI in industries"
 
 
-def found_by(query_keys) -> str:
-    """How a post was found: by watch lists only, or by a keyword query (any key
-    that is not a watch key). A post with no key is counted with keyword posts, as
-    the pages do (it is in no watch bucket)."""
+def found_by(query_keys, flags=()) -> str:
+    """Where a post is listed, as `view.WATCH_ARM` reads it: AI Watch when it is
+    General AI or was found by watch lists only; AI in industries otherwise (a post
+    with no key is in no watch bucket). Read on the STORED flags, so a post is
+    counted where it is listed now."""
     keys = list(query_keys or [])
-    return WATCH if keys and all(k.startswith(WATCH_KEY_PREFIX) for k in keys) else KEYWORD
+    watch_only = bool(keys) and all(k.startswith(WATCH_KEY_PREFIX) for k in keys)
+    return WATCH if "general_ai" in (flags or ()) or watch_only else KEYWORD
 
 
 def stored_labels(conn) -> dict[str, dict[str, Any]]:
     """The labels stored now, for every row with its text (the rows a relabel reads)."""
     return {
         r[0]: {"verdict": r[1], "reason": r[2], "flags": list(r[3] or []),
-               "domains": list(r[4] or []), "query_keys": list(r[5] or [])}
+               "domains": list(r[4] or []), "query_keys": list(r[5] or []),
+               "pending": r[6] == "pending"}
         for r in conn.execute(
-            "SELECT id, verdict, drop_reason, flags, domains, query_keys FROM iai_item "
-            "WHERE text_cleared_at IS NULL")
+            "SELECT id, verdict, drop_reason, flags, domains, query_keys, drop_stage "
+            "FROM iai_item WHERE text_cleared_at IS NULL")
     }
 
 
@@ -54,10 +59,10 @@ def not_rechecked(conn) -> dict[str, Any]:
     first sighting."""
     by: Counter = Counter()
     oldest = newest = None
-    for keys, verdict, first in conn.execute(
-            "SELECT query_keys, verdict, first_seen_at FROM iai_item "
+    for keys, flags, verdict, first in conn.execute(
+            "SELECT query_keys, flags, verdict, first_seen_at FROM iai_item "
             "WHERE text_cleared_at IS NOT NULL"):
-        by[(found_by(keys), verdict)] += 1
+        by[(found_by(keys, flags), verdict)] += 1
         if first is not None:
             oldest = first if oldest is None or first < oldest else oldest
             newest = first if newest is None or first > newest else newest
@@ -75,6 +80,7 @@ def compare(stored: dict[str, dict], results: dict, hide_lists: dict[str, list[s
     pipeline's Result per item id; a stored row the rules did not return (none
     should be) is counted under `unmatched`, never read as unchanged."""
     verdicts: Counter = Counter()
+    first_label: Counter = Counter()
     gained: Counter = Counter()
     lost: Counter = Counter()
     hidden_new: Counter = Counter()
@@ -87,7 +93,12 @@ def compare(stored: dict[str, dict], results: dict, hide_lists: dict[str, list[s
         if new is None:
             unmatched += 1
             continue
-        arm = found_by(old["query_keys"])
+        arm = found_by(old["query_keys"], old["flags"])
+        if old.get("pending"):
+            # NEVER LABELLED (a failed run saved it): its first label, not a change.
+            changed += 1
+            first_label[(arm, new.verdict, new.reason or "-")] += 1
+            continue
         old_flags, new_flags = set(old["flags"]), set(new.flags)
         old_doms, new_doms = sorted(old["domains"]), sorted(new.domains)
         if (old["verdict"], old["reason"], old_flags, old_doms) != (
@@ -125,6 +136,7 @@ def compare(stored: dict[str, dict], results: dict, hide_lists: dict[str, list[s
         "would_change": changed,
         "unmatched": unmatched,
         "verdicts": flat(verdicts),
+        "first_label": flat(first_label),
         "flags_gained": flat(gained),
         "flags_lost": flat(lost),
         "newly_hidden": flat(hidden_new),
