@@ -40,6 +40,50 @@
 .mb-blogs .tpl-wrap.tpl-term { margin-top: clamp(28px, 4vw, 48px); }
 .mb-blogs .mb-term__pager { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: clamp(36px, 5vw, 56px) 0 0; padding-top: 16px; border-top: 1px solid var(--line-subtle); }
 
+/* ── A post in T09's frame (board/views.js vPost 't09') ──────────────────
+   The body keeps the board's `.essay` markup, so every format's boxes and
+   tools work as before. Its `--es-*` palette is mapped onto the library's
+   tokens here, so the body follows the Day / Night edition and reads in the
+   library's type. The four classes outweigh board.css's per-layout accents
+   (`:root[data-theme] .essay.layout-x`). */
+.mb-blogs .tpl-blog .essay.mb-essay {
+  --es-bg: var(--bg-sheet); --es-panel: var(--bg-sunken); --es-panel2: var(--bg-card);
+  --es-line: var(--line-subtle); --es-line2: var(--line-strong);
+  --es-text: var(--text-primary); --es-body: var(--text-primary); --es-muted: var(--text-secondary); --es-dim: var(--text-tertiary);
+  --es-accent: var(--text-action); --es-accent2: var(--compare-b);
+  --es-good: var(--sentiment-working-text); --es-warn: var(--sentiment-mixed-text);
+  --es-sans: var(--font-sans); --es-mono: var(--font-mono);
+  --es-radius: 6px;
+  min-height: 0; background: none; color: var(--text-primary);
+  font: 400 1.0625rem/1.7 var(--font-sans);
+}
+.mb-blogs .tpl-blog .essay.mb-essay .es-article { max-width: none; }
+.mb-blogs .tpl-blog .essay.mb-essay .es-article h2 { font: 800 clamp(1.4rem, 1.2rem + .8vw, 1.8rem)/1.2 var(--font-display); letter-spacing: -.02em; }
+.mb-blogs .tpl-blog .essay.mb-essay .es-article h3 { font-family: var(--font-display); }
+.mb-blogs .tpl-blog .essay.mb-essay .es-article > :first-child { margin-top: 0; }
+
+/* Code inside a code block is not inline code: board.css's `.essay code`
+   box (background, border, padding) drew a light box behind every line. */
+.mb-blogs .tpl-blog .essay.mb-essay pre code { padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font-size: inherit; }
+/* `es-vs` names two things in board.css: the flex row of two model chips and
+   an inline link inside a sentence ("In <a class=es-vs>A vs B</a>, ...").
+   The flex rule broke the sentence onto three lines; inside a paragraph it is
+   a link and reads in the sentence's own type. */
+.mb-blogs .tpl-blog .essay.mb-essay p a.es-vs { display: inline; margin: 0; font: inherit; }
+
+/* The rail's column is the rail's width: board markup (long section titles,
+   the price table) sized the grid track to its content, 652px inside 300px,
+   and the rail's scroll box clipped the right of every card. */
+.mb-blogs .tpl-blog__rail { grid-template-columns: minmax(0, 1fr); }
+.mb-blogs .tpl-railcard { min-width: 0; overflow-x: auto; }
+
+.mb-blogs .tpl-kickerfmt { color: var(--text-secondary); }
+.mb-blogs .mb-chip--still { cursor: default; }
+.mb-blogs .mb-chip--still:hover { transform: none; }
+.mb-blogs .tpl-toc a[aria-current="location"] { color: var(--text-primary); font-weight: 600; }
+.mb-blogs .mb-post__foot { margin-top: clamp(28px, 4vw, 40px); padding-top: 16px; border-top: 1px solid var(--line-subtle); font: 400 12.5px/1.55 var(--font-sans); color: var(--text-secondary); }
+.mb-blogs .mb-post__foot code { font: 500 .92em var(--font-mono); }
+
 @media (max-width: 720px) {
   .mb-blogs .tpl-guide { grid-template-columns: minmax(0, 1fr); }
   .mb-blogs .tpl-guide.mb-post--bare .tpl-guide__body,

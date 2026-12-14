@@ -13,6 +13,8 @@ import Guides from '../blogs/Guides'
 import GuideFacts from '../blogs/GuideFacts'
 import IndustryBlogs from './IndustryBlogs'
 import EssayIndex from '../blogs/EssayIndex'
+import { useReadProgress } from '../blogs/readProgress'
+import '../design/blogs.css'
 import { isMigrationGuide } from '../blogs/guideKinds'
 import '../styles/guides.css'
 import '../styles/blog-live.css'
@@ -115,7 +117,9 @@ function BlogPosts({ rest }) {
     loadPosts()
   }, [loadPosts])
 
-  const html = !state.ready || !rest ? '' : vPost(rest)
+  // A POST IN THE TEAM'S T09 FRAME (2026-12-14): board/views.js vPost 't09'.
+  const html = !state.ready || !rest ? '' : vPost(rest, 't09')
+  useReadProgress(html)
 
   // PER-PAGE <head> (seo/pages.js). A preview opened from Admin may be a post
   // still awaiting review, so it is never indexable, whatever index.html says.
@@ -168,7 +172,7 @@ function BlogPosts({ rest }) {
         </div>
       )}
       {back}
-      <BoardView html={html} key={rest} />
+      <div className="mb-blogs"><BoardView html={html} key={rest} /></div>
       {/* A migration guide's verified-facts box, written into its slot (GuideFacts). */}
       <GuideFacts slug={rest} html={html}
         active={isMigrationGuide(post)} />
