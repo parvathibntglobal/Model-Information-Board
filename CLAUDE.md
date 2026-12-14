@@ -410,6 +410,52 @@ These are the rules a helpful refactor will otherwise quietly violate.
    verdicts measure that, and stay on that machine until anooj publishes
    them, as Jev's do.
 
+   **The YouTube lane's model steps, PROPOSED 2026-12-14 (anooj; for
+   Parvathi's review with the PR adding `youtube_lane/`, not in force until it
+   merges):** `youtube_lane/` is the team's YouTube system, copied in. Its
+   own files stay as the team wrote them, and every change is marked
+   `PORT FIX` or `LANE RULE` and listed in `youtube_lane/port/MANIFEST.md`.
+   It calls a model at six steps: keyword mining, selection (SELECTED or
+   SKIPPED per video, the team's multi-signal prompt), the caption article,
+   the system-topic classifier, the category classifier, and caption topics.
+   **Today every one of them is Claude Code, answering by hand**
+   (`LLM_BY_HAND=true`, `youtube_lane/src/services/llm_by_hand.py`: a request is a
+   file in `var/llm_by_hand/`, the answer is the matching `.reply.txt`). Any
+   other model is refused. Each call is a row in the lane's own
+   `llm_usage_log` as `claude-code-by-hand` with cost NULL, and nothing is
+   spent on the board's key. **An API caller would need `spend_ledger` rows
+   (a stage of its own) before it runs**, as the #640 condition asks of the
+   content workspace's writer.
+
+   **Selection is a model taking part in filtering, which this rule forbids,
+   so these are its conditions.**
+   - SKIPPED removes nothing: every video stays stored with its status and
+     reason.
+   - What selection decides is which videos get captions and an article.
+   - A person reads a run's choices in an export and marks their own
+     verdict beside each one (`port/export_choices.py`).
+   - With no reply waiting (`LLM_BY_HAND_WAIT_SECONDS=0`), the team's
+     code-only keyword pre-score decides.
+
+   **What code checks, and what it does not:**
+   - **Articles.** Every quote in an article must be found in the exact
+     caption text the writer was given (`src/agents/article_quote_check.py`).
+     One miss and the article is not stored, and nothing is corrected.
+   - **Caption topics.** Each topic's segments, personas, categories and
+     tags must exist, and every number in digits must appear in the
+     captions (`src/agents/caption_topics.py`, `check_topic`).
+   - **Not checked:** who a quote is attributed to, and whether the prose
+     is faithful.
+   - **A person approves each article** before the lane's readers' routes
+     serve it (`va.status = 'completed'`, pinned by
+     `tests/unit/test_user_articles_serving.py`).
+   - **Where articles are shown, and where not.** Approved articles show in
+     Admin -> YouTube lane -> Reader, and on Blogs -> Videos only where
+     `YT_LANE_URL` is set, which is the dev server only. No public page shows
+     one.
+   - **Where the data lives.** The lane's database is its own
+     (`yt_lane_dev` on the local Postgres), not the board's.
+
    The governing rule for anything added later:
    **an LLM may propose, it may never decide.**
 
@@ -1160,6 +1206,55 @@ These are the rules a helpful refactor will otherwise quietly violate.
   entries: the selection, whose answer is each post's status, and Jev, in
   shadow.
   `enabled: false` on a platform in the contract switches it off.
+
+  **The sixth exception, PROPOSED 2026-12-14 (anooj; for Parvathi's review
+  with the PR adding `youtube_lane/`, not in force until it merges): the
+  YouTube lane's sources.** The lane is the team's YouTube system
+  (`youtube_lane/`), and it reads YouTube in two ways that this rule does not
+  allow on its own.
+
+  1. **RapidAPI's YT-API** (`yt-api.p.rapidapi.com`, on the team's
+     subscription, since 2026-12-11). It is a third-party API, not YouTube's
+     own. It answers search, channel pages, video details and captions. Each
+     call is a row in the lane's `rapidapi_call_log`. YouTube's official Data
+     API is kept as the backup (`YT_DATA_SOURCE=official`,
+     `src/services/official_api_bridge.py`).
+  2. **YouTube signed in, in the installed Chrome** (`PLAYWRIGHT_CHANNEL=chrome`).
+     This covers the Home feed, the subscriptions feed, chip rotation and
+     channel history. It follows the fifth exception's conditions 2 and 3:
+     - A person signs in, in plain Chrome (`port/youtube_login.py`).
+     - The team's automation-hiding flag and its methods that imitate a
+       person are removed.
+     - The profile is outside every repository.
+     - It takes the browser feeds' lock, so one browser runs at a time
+       (`src/shared_browser.py`). A sign-in wall or an error pauses YouTube
+       until a person resumes it with a note.
+
+  Conditions, which are not settings:
+
+  1. **No scheduled run.** Every browser job and every model step is off in
+     the scheduler (`ENABLE_*_CRON=false`, `CHIP_ROTATION_ENABLED=false`) and
+     runs only by hand (`port/run_job.py`). The lane API starts through
+     `port/serve_read_only.py`, which runs no job.
+  2. **No direct page fetch.** Caption tiers 2 and 3 (youtube-transcript-api,
+     and the same with a signed-in cookie file) are held behind
+     `SRT_DIRECT_YOUTUBE=false`. yt-dlp, audio download and transcription
+     are not ported. `port/outbound_check.py` fails on any browser
+     User-Agent, cookie file, yt-dlp or youtube.com fetch that
+     `port/outbound_allowlist.txt` has not reviewed.
+  3. **Captions and audio never enter a repository.** `downloads/` is
+     gitignored.
+
+  **What it does NOT yet meet, compared with the fifth exception, and why
+  condition 1 holds until each is fixed:**
+  - **A block page is retried.** On a captcha or "unusual traffic" page, the
+    subscriptions collector (`src/subscription_feed_collector.py`, team code)
+    waits 60 s and retries, up to 3 times. It should switch YouTube off
+    instead (fifth exception, condition 5).
+  - **robots.txt** is neither asked nor recorded.
+  - **The User-Agent** is Chrome's own, without the board's identifying
+    string.
+  - **There is no per-day session cap.**
 
   Anything else that wants to scrape needs its own recorded exception here.
 - The evidence pipeline is a **nightly batch**. The answer path reads a

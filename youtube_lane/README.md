@@ -6,8 +6,10 @@ differ are listed in `port/MANIFEST.md`, which `port/manifest.py` regenerates
 by comparing every file's hash with the team's repo. Nothing here follows the
 board's own design; where the two disagree, this folder follows the team.
 
-Local branch only. It has not been pushed, and it should not be until the team
-agrees that their code may sit in this repository.
+Pushed for review on 2026-12-14 (anooj agreed that the team's code may go to
+this repository's PR). The model steps and the two sources are proposed
+CLAUDE.md entries (rule 2, and the sixth exception under "Stack decisions"),
+and they are not in force until that PR merges.
 
 ## Phase 1: server and running it
 
