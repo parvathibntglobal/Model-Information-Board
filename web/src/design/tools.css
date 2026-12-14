@@ -89,3 +89,18 @@
 /* the cache share is a value, not a bound: the library's range prints "≤" */
 .mb-tok__wl .mib-range__out::before { content: none; }
 .mb-tok .tpl-toktable td { white-space: nowrap; }
+
+/* ── The VRAM calculator (T02 memory-calculator.html). T02 draws the
+   controls, the groups and the rows; the group's words, the not-shown list
+   and the method prose are the board's. */
+.mb-vram__budget { grid-column: 1 / -1; margin: 0; max-width: 72ch; font: 400 13px/1.55 var(--font-sans); color: var(--text-secondary); }
+.mb-vram__gnote { margin: 0 0 6px; max-width: 72ch; font: 400 13px/1.5 var(--font-sans); color: var(--text-secondary); }
+.mb-vram__notshown { margin-top: 24px; }
+.mb-vram .tpl-memrow__note p { margin: 0; }
+.mb-vram .tpl-memrow__note p + p { margin-top: 2px; }
+.mb-vram__api { font-style: normal; color: var(--text-tertiary); }
+.mb-vram__method { max-width: 72ch; }
+.mb-vram__method p { margin: 0 0 12px; font: 400 15px/1.6 var(--font-sans); color: var(--text-primary); }
+.mb-vram__method .mb-vram__dim { font-size: 13px; color: var(--text-secondary); }
+/* T02 names the page wrap and the results block and styles neither */
+.mb-vram .tpl-memwrap, .mb-vram .tpl-memres { min-width: 0; }

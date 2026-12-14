@@ -15,7 +15,7 @@ const PREFIXES = ['/compare', '/blogs', '/ai-news', '/glossary', '/best-ai-model
 
 // The tool pages on T02 (handover batch 05), added as each is ported. Each
 // exactly, with or without a closing slash, never as a prefix.
-const TOOLS = ['/ai-model-pricing', '/token-counter']
+const TOOLS = ['/ai-model-pricing', '/token-counter', '/local-llm-vram-calculator']
 
 export function isDesignPage(pathname) {
   if (TOOLS.some((t) => pathname === t || pathname === `${t}/`)) return true
