@@ -12,7 +12,8 @@ port/channel_uploads.py):
 - news-style titles: titles carrying a marker of a news roundup or reaction
   (NEWS_MARKERS below). A marker in a title is a signal for a person to read,
   not a verdict: "AI NEWS" is a roundup, "news" inside another word is not
-  matched (whole words only).
+  matched (whole words only). It never makes a channel a news channel: only
+  a news company is one (anooj, 2026-12-14); it keeps a channel out of trusted.
 - AI titles: titles naming an AI term (AI_TERMS below).
 - three example titles, longest first, so the counts can be checked by eye.
 
@@ -54,8 +55,12 @@ HYPE = re.compile(r"\b(?:" + "|".join(HYPE_MARKERS) + r")\b", re.I)
 # The proposal rule, stated so a person can check every row against it. These
 # thresholds are a PROPOSAL (2026-12-14) for anooj to accept or change; the
 # verdict in config/trusted_channels.yaml is the person's.
+# anooj, 2026-12-14: only a news COMPANY is a news channel, named by a person
+# in config/trusted_channels.yaml. A creator's weekly news roundup is not one;
+# its news-style titles only keep it out of trusted, as hype does, because
+# trusted would auto-select every roundup.
 RULE = {
-    "news_share": 1 / 8,      # news-style titles at or above this: a news channel
+    "news_share_max": 1 / 8,  # news-style titles at or above this keep a channel out of trusted
     "long_share": 1 / 2,      # uploads of 20 min or more at or above this: long-form
     "ai_share_trusted": 0.8,  # AI titles at or above this, with long-form: trusted
     "hype_share_max": 0.1,    # hype titles above this keep a channel out of trusted
@@ -67,13 +72,16 @@ def propose(r: dict) -> tuple[str, str]:
     if n < 10:
         return "unknown", f"only {n} uploads held: too few to judge"
     news, long_, ai, hype = (r["news_titles"] / n, r["long_20"] / n, r["ai_titles"] / n, r["hype_titles"] / n)
-    if news >= RULE["news_share"]:
-        return "news", f"{r['news_titles']}/{n} titles are news-style"
     if long_ < RULE["long_share"]:
         return "unknown", f"short-form: {r['long_20']}/{n} uploads are 20 min or longer"
-    if ai >= RULE["ai_share_trusted"] and hype <= RULE["hype_share_max"]:
+    if ai >= RULE["ai_share_trusted"] and hype <= RULE["hype_share_max"] and news < RULE["news_share_max"]:
         return "trusted", f"long-form ({r['long_20']}/{n}), {r['ai_titles']}/{n} AI titles, {r['hype_titles']} hype"
-    why = f"{r['ai_titles']}/{n} AI titles" if ai < RULE["ai_share_trusted"] else f"{r['hype_titles']}/{n} hype titles"
+    if ai < RULE["ai_share_trusted"]:
+        why = f"{r['ai_titles']}/{n} AI titles"
+    elif hype > RULE["hype_share_max"]:
+        why = f"{r['hype_titles']}/{n} hype titles"
+    else:
+        why = f"{r['news_titles']}/{n} news-style titles (a news roundup)"
     return "reliable", f"long-form ({r['long_20']}/{n}), but {why}: selection still checks each video"
 AI = re.compile(r"\b(?:" + "|".join(AI_TERMS) + r")\b", re.I)
 

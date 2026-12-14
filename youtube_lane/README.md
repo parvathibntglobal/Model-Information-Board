@@ -1011,7 +1011,13 @@ channels this account SUBSCRIBES to, judged on what they publish:
    titles counted over the uploads held, with the proposal rule.
 4. `config/trusted_channels.yaml`: the proposal: the rule's answer, the
    reading where it differs, and the evidence, channel by channel; news
-   channels marked (and hidden from Admin's channel list).
+   channels marked (and hidden from Admin's channel list). **A news channel
+   is a news COMPANY, named by a person** (anooj, 2026-12-14): 7 found by
+   reading all 171 channel rows (CNBC, Financial Times, NDTV Profit, Yahoo
+   Finance, New York Times Events, Business Today, TIME). A creator who
+   covers AI news (Matt Wolfe, WorldofAI…) stays on the list; news-style
+   titles, 1 in 8 or more, only keep it out of `trusted`. The first draft
+   called 5 subscribed creators "news" by their titles, and that was wrong.
 5. `port/apply_trust_list.py --apply`: writes the tags to `channels.trust_tag`
    only when the file says `status: approved` with `approved_by` and
    `approved_on`. A proposal is refused.

@@ -12,12 +12,13 @@ rule:
   uploads_counted: 'what the lane holds per channel, mostly one page of RapidAPI /channel/videos (port/channel_uploads.py,
     run 14, 2026-12-14). That page is not strictly the latest 30 uploads: for many channels the dates reach back
     years. Up to 40 counted per channel.'
-  news: 'news-style + hype titles at or above 25% of uploads: a weekly news and reaction channel. Hidden from the
-    Channels list; tag left unknown (whether its videos should be auto-rejected is a separate decision).'
+  news: 'news COMPANIES only (anooj, 2026-12-14): a channel run by a news organisation, named by a person. A creator
+    who covers AI news is not a news channel; news-style titles (1 in 8 or more) only keep it out of trusted. Hidden
+    from the Channels list; tag left unknown (whether its videos should be auto-rejected is a separate decision).'
   long_form: half or more of the uploads are 20 min or longer
-  trusted: long-form, AI titles at or above 80%, hype titles at most 10%, and a reading that nearly every upload
-    is on topic. EVERY upload of a trusted channel is selected with no model check (multi_signal_selection_agent
-    auto-select), so this tag is kept narrow.
+  trusted: long-form, AI titles at or above 80%, hype titles at most 10%, news-style titles under 1 in 8, and a
+    reading that nearly every upload is on topic. EVERY upload of a trusted channel is selected with no model check
+    (multi_signal_selection_agent auto-select), so this tag is kept narrow.
   reliable: 'long-form and credible, but not every upload is on topic: its videos still go through selection, which
     checks each one'
   unknown: 'short-form, vendor marketing, or too few uploads held: selection decides per video'
@@ -84,8 +85,8 @@ channels:
   rule_said: trusted
   rule_because: long-form (17/31), 26/31 AI titles, 1 hype
   reading: 'The rule says trusted, but its own description says it covers ''the biggest news of the century'' and
-    its uploads analyse each new model release: in depth, but tied to release news. A person may judge it news,
-    or trusted.'
+    its uploads analyse each new model release: in depth, but tied to release news. A creator, not a news company,
+    so it stays on the list; a person may still judge it trusted.'
   evidence: '31 uploads held (2023-12-13..2026-12-07): median 22 min, 17 of 20 min or more, 2 under 10 min, 0 news-style,
     1 hype, 26 AI titles'
   examples:
@@ -158,6 +159,39 @@ channels:
   - 396m The Ultimate AI Agency Masterclass (6+ HOUR FREE COURSE)
   - '231m How to Build & Sell AI Agents: Ultimate Beginner’s Guide'
   - 196m How to Build and Sell AI Chatbots (No-Code)
+- channel_id: UChpleBmo18P08aKCIgti38g
+  name: Matt Wolfe
+  handle: '@mreflow'
+  url: https://www.youtube.com/channel/UChpleBmo18P08aKCIgti38g
+  subscribed: true
+  proposed_tag: reliable
+  kind: long-form
+  rule_said: reliable
+  rule_because: 'long-form (17/32), but 7/32 hype titles: selection still checks each video'
+  reading: null
+  evidence: '32 uploads held (2023-12-13..2026-12-10): median 21 min, 17 of 20 min or more, 0 under 10 min, 1 news-style,
+    7 hype, 26 AI titles'
+  examples:
+  - '39m ChatGPT Tutorial: 35 Tips I Wish I Knew Sooner'
+  - 36m 21 Mobile AI Apps You Won't Believe Are Free
+  - 29m Making An Actually Fun Game (NO Coding experience)
+- channel_id: UCawZsQWqfGSbCI5yjkdVkTA
+  name: Matthew Berman
+  handle: '@matthew_berman'
+  url: https://www.youtube.com/channel/UCawZsQWqfGSbCI5yjkdVkTA
+  subscribed: true
+  proposed_tag: reliable
+  kind: long-form
+  rule_said: reliable
+  rule_because: 'long-form (21/35), but 25/35 AI titles: selection still checks each video'
+  reading: Interviews, keynote breakdowns and model tests; 10 of 35 titles are hype ('TERRIFYING', 'SHOCKED'), which
+    keeps it out of trusted.
+  evidence: '35 uploads held (2023-12-13..2026-12-10): median 23 min, 21 of 20 min or more, 2 under 10 min, 4 news-style,
+    10 hype, 25 AI titles'
+  examples:
+  - 74m NVIDIA Unveils "NIMS" Digital Humans, Robots, Earth 2.0, and AI Factories
+  - 62m Ex-OpenAI Employee Reveals TERRIFYING Future of AI
+  - '45m Sam Altman: RSI, AI Consciousness, OpenAI''s New Hardware, Compute, and more!'
 - channel_id: UCMcoud_ZW7cfxeIugBflSBw
   name: Riley Brown
   handle: '@rileybrownai'
@@ -207,6 +241,55 @@ channels:
   - '110m Stanford CS230 | Autumn 2025 | Lecture 8: Agents, Prompts, and RAG'
   - 108m Stanford CME295 Transformers & LLMs | Autumn 2026 | Lecture 8 - Diffusion LLMs
   - '108m Reinforcement Learning: Q-Learning, RLHF & GRPO | Stanford CS230 Lecture 7 with Kian Katanforoosh'
+- channel_id: UCbY9xX3_jW5c2fjlZVBI4cg
+  name: TheAIGRID
+  handle: '@TheAiGrid'
+  url: https://www.youtube.com/channel/UCbY9xX3_jW5c2fjlZVBI4cg
+  subscribed: true
+  proposed_tag: reliable
+  kind: long-form
+  rule_said: reliable
+  rule_because: 'long-form (19/36), but 9/36 hype titles: selection still checks each video'
+  reading: null
+  evidence: '36 uploads held (2023-12-13..2026-12-11): median 24 min, 19 of 20 min or more, 5 under 10 min, 2 news-style,
+    9 hype, 29 AI titles'
+  examples:
+  - 53m Ex-OpenAI Employee Just Revealed it ALL!
+  - 50m Google Just WON The A.I Race.. (Wow)
+  - 40m 10 Crazy AI Breakthroughs Coming in 2027
+- channel_id: UCqcbQf6yw5KzRoDDcZ_wBSw
+  name: Wes Roth
+  handle: '@WesRoth'
+  url: https://www.youtube.com/channel/UCqcbQf6yw5KzRoDDcZ_wBSw
+  subscribed: true
+  proposed_tag: reliable
+  kind: long-form
+  rule_said: reliable
+  rule_because: 'long-form (22/32), but 7/32 hype titles: selection still checks each video'
+  reading: null
+  evidence: '32 uploads held (2023-12-13..2026-12-09): median 24 min, 22 of 20 min or more, 3 under 10 min, 3 news-style,
+    7 hype, 27 AI titles'
+  examples:
+  - 45m Manus is out of control
+  - 41m Claude 3 "Self-Portrait" Goes Viral | Beats GPT-4 Benchmarks | Why does it appears SELF-AWARE?
+  - 40m AI Researchers SHOCKED After OpenAI's New o1 Tried to Escape...
+- channel_id: UC2WmuBuFq6gL08QYG-JjXKw
+  name: WorldofAI
+  handle: '@intheworldofai'
+  url: https://www.youtube.com/channel/UC2WmuBuFq6gL08QYG-JjXKw
+  subscribed: true
+  proposed_tag: reliable
+  kind: long-form
+  rule_said: reliable
+  rule_because: 'long-form (21/38), but 8/38 hype titles: selection still checks each video'
+  reading: 'A creator''s weekly AI news roundup: 23 of 38 titles end ''AI NEWS''. Not a news company, so it stays
+    on the list (anooj, 2026-12-14); its roundups keep it out of trusted, and selection checks each video.'
+  evidence: '38 uploads held (2024-12-13..2026-12-10): median 21 min, 21 of 20 min or more, 2 under 10 min, 23 news-style,
+    8 hype, 36 AI titles'
+  examples:
+  - 49m Gemini 4 Cobalt & Gluon, Claude Sonnet 5.6 Next Week, Anthropic Model 5 & Grok 4.8! AI NEWS
+  - 46m HUGE CLAUDE MYTHOS 5.5 LEAK! Fable 5.5 INSANE, GPT-6.2 Astra, Gemini 4 Xenon & Carbon-H! AI NEWS
+  - 36m HUGE ANTHROPIC BOMBSHELL! Claude REA UNBANNED?! GPT-6.1 Terra, Qwen 4 27B, & Fable 5.5! AI NEWS
 - channel_id: UC4H0cmgTsb0E4xeBBtd7jaQ
   name: Alex - a1crew
   handle: '@Alex-a1crew'
@@ -560,15 +643,15 @@ channels:
   - '16m Ray Tracing: How NVIDIA Solved the Impossible!'
   - 12m The Worst Bug In Games Is Now Gone Forever
   - 12m OpenAI Five Beats World Champion DOTA2 Team 2-0! 🤖
-- channel_id: UC0C-17n9iuUQPylguM1d-lQ
-  name: AI News & Strategy Daily | Nate B Jones
-  handle: '@NateBJones'
-  url: https://www.youtube.com/channel/UC0C-17n9iuUQPylguM1d-lQ
+- channel_id: UCaPHWiExfUWaKsUtENLCv5w
+  name: Business Today
+  handle: null
+  url: https://www.youtube.com/channel/UCaPHWiExfUWaKsUtENLCv5w
   subscribed: false
   proposed_tag: unknown
   kind: news
   rule_said: not a candidate (not subscribed)
-  rule_because: 'news outlet: its name: a daily AI news channel'
+  rule_because: 'news company: an Indian business news magazine and TV channel (no description stored)'
   reading: null
   evidence: met through one video in our feeds; uploads not fetched
   examples: []
@@ -580,7 +663,7 @@ channels:
   proposed_tag: unknown
   kind: news
   rule_said: not a candidate (not subscribed)
-  rule_because: 'news outlet: its description: CNBC''s official channel, business news and TV'
+  rule_because: 'news company: its description: CNBC''s official channel, business news and TV'
   reading: null
   evidence: met through one video in our feeds; uploads not fetched
   examples: []
@@ -592,42 +675,10 @@ channels:
   proposed_tag: unknown
   kind: news
   rule_said: not a candidate (not subscribed)
-  rule_because: 'news outlet: a newspaper (no description stored)'
+  rule_because: 'news company: a newspaper (no description stored)'
   reading: null
   evidence: met through one video in our feeds; uploads not fetched
   examples: []
-- channel_id: UChpleBmo18P08aKCIgti38g
-  name: Matt Wolfe
-  handle: '@mreflow'
-  url: https://www.youtube.com/channel/UChpleBmo18P08aKCIgti38g
-  subscribed: true
-  proposed_tag: unknown
-  kind: news
-  rule_said: news
-  rule_because: '1 news-style and 7 hype titles of 32: weekly news and reaction'
-  reading: null
-  evidence: '32 uploads held (2023-12-13..2026-12-10): median 21 min, 17 of 20 min or more, 0 under 10 min, 1 news-style,
-    7 hype, 26 AI titles'
-  examples:
-  - '39m ChatGPT Tutorial: 35 Tips I Wish I Knew Sooner'
-  - 36m 21 Mobile AI Apps You Won't Believe Are Free
-  - 29m Making An Actually Fun Game (NO Coding experience)
-- channel_id: UCawZsQWqfGSbCI5yjkdVkTA
-  name: Matthew Berman
-  handle: '@matthew_berman'
-  url: https://www.youtube.com/channel/UCawZsQWqfGSbCI5yjkdVkTA
-  subscribed: true
-  proposed_tag: unknown
-  kind: news
-  rule_said: news
-  rule_because: '4 news-style and 10 hype titles of 35: weekly news and reaction'
-  reading: null
-  evidence: '35 uploads held (2023-12-13..2026-12-10): median 23 min, 21 of 20 min or more, 2 under 10 min, 4 news-style,
-    10 hype, 25 AI titles'
-  examples:
-  - 74m NVIDIA Unveils "NIMS" Digital Humans, Robots, Earth 2.0, and AI Factories
-  - 62m Ex-OpenAI Employee Reveals TERRIFYING Future of AI
-  - '45m Sam Altman: RSI, AI Consciousness, OpenAI''s New Hardware, Compute, and more!'
 - channel_id: UC3uJIdRFTGgLWrUziaHbzrg
   name: NDTV Profit
   handle: '@NDTVProfitIndia'
@@ -636,7 +687,7 @@ channels:
   proposed_tag: unknown
   kind: news
   rule_said: not a candidate (not subscribed)
-  rule_because: 'news outlet: its description: ''a multi-platform news network powered by an integrated newsroom'''
+  rule_because: 'news company: its description: ''a multi-platform news network powered by an integrated newsroom'''
   reading: null
   evidence: met through one video in our feeds; uploads not fetched
   examples: []
@@ -648,58 +699,22 @@ channels:
   proposed_tag: unknown
   kind: news
   rule_said: not a candidate (not subscribed)
-  rule_because: 'news outlet: its description: ''live journalism from The New York Times'''
+  rule_because: 'news company: its description: ''live journalism from The New York Times'''
   reading: null
   evidence: met through one video in our feeds; uploads not fetched
   examples: []
-- channel_id: UCbY9xX3_jW5c2fjlZVBI4cg
-  name: TheAIGRID
-  handle: '@TheAiGrid'
-  url: https://www.youtube.com/channel/UCbY9xX3_jW5c2fjlZVBI4cg
-  subscribed: true
+- channel_id: UC8Su5vZCXWRag13H53zWVwA
+  name: TIME
+  handle: null
+  url: https://www.youtube.com/channel/UC8Su5vZCXWRag13H53zWVwA
+  subscribed: false
   proposed_tag: unknown
   kind: news
-  rule_said: news
-  rule_because: '2 news-style and 9 hype titles of 36: weekly news and reaction'
+  rule_said: not a candidate (not subscribed)
+  rule_because: 'news company: the news magazine (no description stored)'
   reading: null
-  evidence: '36 uploads held (2023-12-13..2026-12-11): median 24 min, 19 of 20 min or more, 5 under 10 min, 2 news-style,
-    9 hype, 29 AI titles'
-  examples:
-  - 53m Ex-OpenAI Employee Just Revealed it ALL!
-  - 50m Google Just WON The A.I Race.. (Wow)
-  - 40m 10 Crazy AI Breakthroughs Coming in 2027
-- channel_id: UCqcbQf6yw5KzRoDDcZ_wBSw
-  name: Wes Roth
-  handle: '@WesRoth'
-  url: https://www.youtube.com/channel/UCqcbQf6yw5KzRoDDcZ_wBSw
-  subscribed: true
-  proposed_tag: unknown
-  kind: news
-  rule_said: news
-  rule_because: '3 news-style and 7 hype titles of 32: weekly news and reaction'
-  reading: null
-  evidence: '32 uploads held (2023-12-13..2026-12-09): median 24 min, 22 of 20 min or more, 3 under 10 min, 3 news-style,
-    7 hype, 27 AI titles'
-  examples:
-  - 45m Manus is out of control
-  - 41m Claude 3 "Self-Portrait" Goes Viral | Beats GPT-4 Benchmarks | Why does it appears SELF-AWARE?
-  - 40m AI Researchers SHOCKED After OpenAI's New o1 Tried to Escape...
-- channel_id: UC2WmuBuFq6gL08QYG-JjXKw
-  name: WorldofAI
-  handle: '@intheworldofai'
-  url: https://www.youtube.com/channel/UC2WmuBuFq6gL08QYG-JjXKw
-  subscribed: true
-  proposed_tag: unknown
-  kind: news
-  rule_said: news
-  rule_because: '23 news-style and 8 hype titles of 38: weekly news and reaction'
-  reading: null
-  evidence: '38 uploads held (2024-12-13..2026-12-10): median 21 min, 21 of 20 min or more, 2 under 10 min, 23 news-style,
-    8 hype, 36 AI titles'
-  examples:
-  - 49m Gemini 4 Cobalt & Gluon, Claude Sonnet 5.6 Next Week, Anthropic Model 5 & Grok 4.8! AI NEWS
-  - 46m HUGE CLAUDE MYTHOS 5.5 LEAK! Fable 5.5 INSANE, GPT-6.2 Astra, Gemini 4 Xenon & Carbon-H! AI NEWS
-  - 36m HUGE ANTHROPIC BOMBSHELL! Claude REA UNBANNED?! GPT-6.1 Terra, Qwen 4 27B, & Fable 5.5! AI NEWS
+  evidence: met through one video in our feeds; uploads not fetched
+  examples: []
 - channel_id: UCEAZeUIeJs0IjQiqTCdVSIg
   name: Yahoo Finance
   handle: '@YahooFinance'
@@ -708,7 +723,7 @@ channels:
   proposed_tag: unknown
   kind: news
   rule_said: not a candidate (not subscribed)
-  rule_because: 'news outlet: a finance news outlet'
+  rule_because: 'news company: a finance news outlet'
   reading: null
   evidence: met through one video in our feeds; uploads not fetched
   examples: []
