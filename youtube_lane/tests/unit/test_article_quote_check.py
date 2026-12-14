@@ -1,8 +1,11 @@
 """LANE RULE (anooj 2026-12-14): an article's quotes are the captions' own words."""
+
 from src.agents.article_quote_check import check_quotes, find_quotes
 
-CAPTIONS = ("so the thing is >> Yeah. >> we never trusted the model with the deploy "
-            "button and that's why it worked for us")
+CAPTIONS = (
+    "so the thing is >> Yeah. >> we never trusted the model with the deploy "
+    "button and that's why it worked for us"
+)
 
 
 def test_a_quote_from_the_captions_passes():

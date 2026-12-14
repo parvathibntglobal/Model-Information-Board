@@ -34,6 +34,7 @@ own pattern in src/llm_call_monitor.py).
 
 Import this module BEFORE src.llm_call_monitor (internal_api.py does).
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -43,7 +44,7 @@ import os
 import secrets
 import time
 import traceback
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -78,52 +79,99 @@ def _caller() -> str:
     """The first frame outside this module and the HTTP libraries."""
     for fr in reversed(traceback.extract_stack()[:-1]):
         f = fr.filename.replace("\\", "/")
-        if "/src/" in f and "llm_by_hand" not in f and "llm_call_monitor" not in f and "yt_rapidapi_call_logger" not in f and "official_api_bridge" not in f:
+        if (
+            "/src/" in f
+            and "llm_by_hand" not in f
+            and "llm_call_monitor" not in f
+            and "yt_rapidapi_call_logger" not in f
+            and "official_api_bridge" not in f
+        ):
             return f"{f.split('/src/', 1)[1]}:{fr.lineno} {fr.name}"
     return "unknown"
+
+
+def _message_text(m) -> str:
+    content = m.get("content")
+    return content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
 
 
 def _answer(method: str, url: str, body: bytes, auth: str) -> tuple[int, dict]:
     """Returns (status, OpenRouter-shaped JSON body)."""
     if not ACTIVE:
-        return 503, {"error": {"message": "OPENROUTER_API_KEY is the by-hand placeholder but LLM_BY_HAND is off; nothing sent"}}
+        return 503, {
+            "error": {
+                "message": "OPENROUTER_API_KEY is the by-hand placeholder "
+                "but LLM_BY_HAND is off; nothing sent"
+            }
+        }
     path = urlparse(url).path
     if method != "POST" or not path.endswith("/chat/completions"):
-        return 503, {"error": {"message": f"by-hand mode: no OpenRouter request leaves this machine ({method} {path})"}}
+        return 503, {
+            "error": {
+                "message": "by-hand mode: no OpenRouter request leaves this machine "
+                f"({method} {path})"
+            }
+        }
     try:
         req = json.loads(body or b"{}")
     except Exception:
         req = {}
     if req.get("model") != HAND_MODEL:
         LOGGER.warning("llm_by_hand.refused model=%r", req.get("model"))
-        return 503, {"error": {"message": f"by-hand: the request names model {req.get('model')!r}; only "
-                               f"{HAND_MODEL!r} is answered (set OPENROUTER_MODEL in the settings table)"}}
+        return 503, {
+            "error": {
+                "message": f"by-hand: the request names model {req.get('model')!r}; only "
+                f"{HAND_MODEL!r} is answered (set OPENROUTER_MODEL in the settings table)"
+            }
+        }
     messages = req.get("messages") or []
     rid = hashlib.sha256(json.dumps(messages, sort_keys=True).encode("utf-8")).hexdigest()[:12]
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     PACK.mkdir(parents=True, exist_ok=True)
     base = PACK / f"{stamp}-{rid}"
-    meta = {"id": rid, "asked_at": stamp, "caller": _caller(), "model_asked": req.get("model"),
-            "temperature": req.get("temperature"), "response_format": req.get("response_format"),
-            "messages": messages}
-    base.with_suffix(".request.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
-    readable = "\n\n".join(f"===== {m.get('role')} =====\n{m.get('content') if isinstance(m.get('content'), str) else json.dumps(m.get('content'), ensure_ascii=False)}" for m in messages)
+    meta = {
+        "id": rid,
+        "asked_at": stamp,
+        "caller": _caller(),
+        "model_asked": req.get("model"),
+        "temperature": req.get("temperature"),
+        "response_format": req.get("response_format"),
+        "messages": messages,
+    }
+    base.with_suffix(".request.json").write_text(
+        json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8"
+    )
+    readable = "\n\n".join(
+        f"===== {m.get('role')} =====\n{_message_text(m)}" for m in messages
+    )
     base.with_suffix(".prompt.txt").write_text(readable, encoding="utf-8")
     reply = base.with_suffix(".reply.txt")
     wait = _wait_seconds()
-    LOGGER.warning("llm_by_hand.request id=%s caller=%s file=%s wait=%ss", rid, meta["caller"], base.name, wait)
+    LOGGER.warning(
+        "llm_by_hand.request id=%s caller=%s file=%s wait=%ss", rid, meta["caller"], base.name, wait
+    )
     deadline = time.time() + wait
     while not reply.exists() and time.time() < deadline:
         time.sleep(2)
     if not reply.exists():
-        LOGGER.warning("llm_by_hand.no_reply id=%s file=%s (the team's fallback runs)", rid, base.name)
+        LOGGER.warning(
+            "llm_by_hand.no_reply id=%s file=%s (the team's fallback runs)", rid, base.name
+        )
         return 503, {"error": {"message": f"by-hand: no reply in {wait:g}s for {base.name}"}}
     time.sleep(0.5)  # let the writer finish
     content = reply.read_text(encoding="utf-8")
     LOGGER.warning("llm_by_hand.reply id=%s chars=%d", rid, len(content))
-    return 200, {"id": f"byhand-{base.name}-{secrets.token_hex(3)}", "model": HAND_MODEL,
-                 "choices": [{"index": 0, "finish_reason": "stop",
-                              "message": {"role": "assistant", "content": content}}]}
+    return 200, {
+        "id": f"byhand-{base.name}-{secrets.token_hex(3)}",
+        "model": HAND_MODEL,
+        "choices": [
+            {
+                "index": 0,
+                "finish_reason": "stop",
+                "message": {"role": "assistant", "content": content},
+            }
+        ],
+    }
 
 
 def _auth_of(headers) -> str:
@@ -146,7 +194,9 @@ def _requests_send(self, request, **kwargs):
     if not _handles(request.url or "", request.headers):
         return _orig_requests_send(self, request, **kwargs)
     body = request.body if isinstance(request.body, bytes) else (request.body or "").encode("utf-8")
-    status, payload = _answer(request.method or "", request.url or "", body, _auth_of(request.headers))
+    status, payload = _answer(
+        request.method or "", request.url or "", body, _auth_of(request.headers)
+    )
     resp = requests.Response()
     resp.status_code = status
     resp._content = json.dumps(payload).encode("utf-8")
@@ -160,7 +210,9 @@ def _requests_send(self, request, **kwargs):
 def _httpx_send(self, request, **kwargs):
     if not _handles(str(request.url), request.headers):
         return _orig_httpx_send(self, request, **kwargs)
-    status, payload = _answer(request.method, str(request.url), request.read(), _auth_of(request.headers))
+    status, payload = _answer(
+        request.method, str(request.url), request.read(), _auth_of(request.headers)
+    )
     return httpx.Response(status, json=payload, request=request)
 
 
@@ -168,7 +220,10 @@ async def _httpx_async_send(self, request, **kwargs):
     if not _handles(str(request.url), request.headers):
         return await _orig_httpx_async_send(self, request, **kwargs)
     import asyncio
-    status, payload = await asyncio.to_thread(_answer, request.method, str(request.url), request.read(), _auth_of(request.headers))
+
+    status, payload = await asyncio.to_thread(
+        _answer, request.method, str(request.url), request.read(), _auth_of(request.headers)
+    )
     return httpx.Response(status, json=payload, request=request)
 
 

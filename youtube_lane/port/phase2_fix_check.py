@@ -20,6 +20,7 @@ Checks:
 The rows it creates (one video, one channel per check, the call-log rows, the
 ingestion run) are deleted at the end; it prints what it deleted.
 """
+
 import asyncio
 import json
 import os
@@ -57,17 +58,33 @@ def _rapid_response(request: httpx.Request) -> httpx.Response:
         "x-rapidapi-region": "offline",
     }
     if request.url.path == "/search":
-        body = {"data": [{
-            "type": "video", "videoId": VIDEO_ID, "title": "Port check video",
-            "channelTitle": "Port Check", "channelId": CHANNEL_ID,
-            "description": "offline check", "viewCountText": "10 views", "viewCount": "10",
-            "publishedTimeText": "3 days ago", "publishDate": "2026-12-08",
-            "publishedAt": "2026-12-08T00:00:00Z", "lengthText": "7:49",
-            "thumbnail": [{"url": "https://i.ytimg.com/vi/x/hq720.jpg", "width": 720, "height": 404}],
-        }]}
+        body = {
+            "data": [
+                {
+                    "type": "video",
+                    "videoId": VIDEO_ID,
+                    "title": "Port check video",
+                    "channelTitle": "Port Check",
+                    "channelId": CHANNEL_ID,
+                    "description": "offline check",
+                    "viewCountText": "10 views",
+                    "viewCount": "10",
+                    "publishedTimeText": "3 days ago",
+                    "publishDate": "2026-12-08",
+                    "publishedAt": "2026-12-08T00:00:00Z",
+                    "lengthText": "7:49",
+                    "thumbnail": [
+                        {"url": "https://i.ytimg.com/vi/x/hq720.jpg", "width": 720, "height": 404}
+                    ],
+                }
+            ]
+        }
     elif request.url.path == "/channel/about":
-        body = {"channelId": request.url.params.get("id"), "title": "Port Check",
-                "description": "offline check channel"}
+        body = {
+            "channelId": request.url.params.get("id"),
+            "title": "Port Check",
+            "description": "offline check channel",
+        }
     else:
         return httpx.Response(501, json={"error": "not stubbed"}, request=request)
     return httpx.Response(200, headers=headers, content=json.dumps(body).encode(), request=request)
@@ -120,7 +137,11 @@ try:
     # 10
     summary = run_keywords_via_rapidapi(max_per_keyword=1)
     print("keyword job summary:", json.dumps(summary, default=str)[:400])
-    row = q("SELECT published_at, raw_payload->>'publishedTimeText' AS ptt FROM videos WHERE yt_video_id = %s", (VIDEO_ID,))
+    row = q(
+        "SELECT published_at, raw_payload->>'publishedTimeText' AS ptt FROM videos "
+        "WHERE yt_video_id = %s",
+        (VIDEO_ID,),
+    )
     print("video row:", row)
     results["10 published_at set"] = bool(row) and row[0]["published_at"] is not None
     results["10 raw publishedTimeText kept"] = bool(row) and row[0]["ptt"] == "3 days ago"
@@ -146,28 +167,48 @@ try:
     )
     # Not fixed here (a separate team defect, reported, not approved for fixing):
     # the INSERT names a channels.notes column that no migration creates.
-    print("KNOWN, not fixed: related _upsert_channel ->",
-          "notes column missing" if 'column "notes"' in errs else (errs[:200] or "wrote a row"))
+    print(
+        "KNOWN, not fixed: related _upsert_channel ->",
+        "notes column missing" if 'column "notes"' in errs else (errs[:200] or "wrote a row"),
+    )
 
     # 15 (async path too)
     async def _one_async():
         async with httpx.AsyncClient() as c:
-            await c.get(f"https://{HOST}/channel/about", params={"id": CHANNEL_ID},
-                        headers={"x-rapidapi-key": "offline-check-placeholder", "x-rapidapi-host": HOST})
+            await c.get(
+                f"https://{HOST}/channel/about",
+                params={"id": CHANNEL_ID},
+                headers={"x-rapidapi-key": "offline-check-placeholder", "x-rapidapi-host": HOST},
+            )
+
     asyncio.run(_one_async())
 
-    rows = q("SELECT endpoint, status_code, plan_remaining, plan_remaining_before, units_consumed, "
-             "params_json::text AS p, raw_headers::text AS h FROM rapidapi_call_log "
-             "WHERE id > %s AND pipeline = 'youtube_rapidapi' ORDER BY id", (log_before,))
+    rows = q(
+        "SELECT endpoint, status_code, plan_remaining, plan_remaining_before, units_consumed, "
+        "params_json::text AS p, raw_headers::text AS h FROM rapidapi_call_log "
+        "WHERE id > %s AND pipeline = 'youtube_rapidapi' ORDER BY id",
+        (log_before,),
+    )
     calls = len(_seen_keys)
     print(f"stub answered {calls} YT-API requests; call-log rows: {len(rows)}")
     for r in rows:
-        print("  ", r["endpoint"], r["status_code"], "remaining", r["plan_remaining"],
-              "before", r["plan_remaining_before"], "units", r["units_consumed"])
+        print(
+            "  ",
+            r["endpoint"],
+            r["status_code"],
+            "remaining",
+            r["plan_remaining"],
+            "before",
+            r["plan_remaining_before"],
+            "units",
+            r["units_consumed"],
+        )
     results["15 one row per YT-API call"] = len(rows) == calls and calls > 0
     results["15 units from header delta (all but first = 1)"] = (
-        rows[0]["units_consumed"] is None and all(r["units_consumed"] == 1 for r in rows[1:])
-    ) if rows else False
+        (rows[0]["units_consumed"] is None and all(r["units_consumed"] == 1 for r in rows[1:]))
+        if rows
+        else False
+    )
     results["15 async call logged"] = any(r["endpoint"] == "/channel/about" for r in rows[-1:])
     results["15 no key in stored row"] = all(
         "offline-check-placeholder" not in (r["p"] or "") + (r["h"] or "") for r in rows
@@ -175,8 +216,15 @@ try:
 finally:
     deleted = {
         "videos": q("DELETE FROM videos WHERE yt_video_id = %s RETURNING 1", (VIDEO_ID,)),
-        "channels": q("DELETE FROM channels WHERE yt_channel_id IN (%s, %s) RETURNING 1", (CHANNEL_ID, RELATED_ID)),
-        "rapidapi_call_log": q("DELETE FROM rapidapi_call_log WHERE id > %s AND pipeline = 'youtube_rapidapi' RETURNING 1", (log_before,)),
+        "channels": q(
+            "DELETE FROM channels WHERE yt_channel_id IN (%s, %s) RETURNING 1",
+            (CHANNEL_ID, RELATED_ID),
+        ),
+        "rapidapi_call_log": q(
+            "DELETE FROM rapidapi_call_log WHERE id > %s AND pipeline = 'youtube_rapidapi' "
+            "RETURNING 1",
+            (log_before,),
+        ),
         "ingestion_runs": q("DELETE FROM ingestion_runs WHERE id > %s RETURNING 1", (runs_before,)),
     }
     print("deleted:", {k: len(v) for k, v in deleted.items()})

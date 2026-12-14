@@ -6,17 +6,19 @@ Only lines in the router-import block (from '# Import all route modules' to the
 A changed line gets the prefix '# NOT PORTED YET: '. Re-running is idempotent,
 and a router added to the keep list is switched back on.
 """
+
 import re
 import sys
 
 path, keep = sys.argv[1], set(sys.argv[2].split(","))
 PREFIX = "# NOT PORTED YET: "
-lines = open(path, encoding="utf-8", newline="").read().split("\n")
+with open(path, encoding="utf-8", newline="") as src:
+    lines = src.read().split("\n")
 
 out, in_block, changed = [], False, 0
 pending_multi = None  # names of a multi-line import being collected
 for line in lines:
-    raw = line[len(PREFIX):] if line.startswith(PREFIX) else line
+    raw = line[len(PREFIX) :] if line.startswith(PREFIX) else line
     if raw.startswith("# Import all route modules"):
         in_block = True
         out.append(raw)
@@ -54,5 +56,6 @@ for line in lines:
         continue
     out.append(line)
 
-open(path, "w", encoding="utf-8", newline="").write("\n".join(out))
+with open(path, "w", encoding="utf-8", newline="") as dst:
+    dst.write("\n".join(out))
 print(f"lines commented out: {changed}; kept routers: {sorted(keep)}")

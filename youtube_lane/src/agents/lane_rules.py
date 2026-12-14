@@ -26,13 +26,14 @@ src/ai_pis/module_9_2.py, copied unchanged).
 
 Every number is a setting (settings table, then env, then the default here).
 """
+
 from __future__ import annotations
 
 import logging
 import os
 import re
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Set, Tuple
+from datetime import UTC, datetime
+from typing import Any
 
 logger = logging.getLogger("yt.lane_rules")
 
@@ -40,6 +41,7 @@ logger = logging.getLogger("yt.lane_rules")
 def _num(key: str, default: float) -> float:
     try:
         from src.settings_provider import get_setting_value
+
         val = get_setting_value(key) or os.getenv(key)
     except Exception:
         val = os.getenv(key)
@@ -57,14 +59,21 @@ def retention_days() -> float:
 # 1. Age factor
 # ---------------------------------------------------------------------------
 
-def age_factor(published_at: Optional[datetime], now: Optional[datetime] = None) -> Tuple[Optional[float], Optional[int]]:
+
+def age_factor(
+    published_at: datetime | None, now: datetime | None = None
+) -> tuple[float | None, int | None]:
     """(factor, days_old); (None, None) when the upload date is unknown."""
     if published_at is None:
         return None, None
-    now = now or datetime.now(timezone.utc)
-    p = published_at if published_at.tzinfo else published_at.replace(tzinfo=timezone.utc)
+    now = now or datetime.now(UTC)
+    p = published_at if published_at.tzinfo else published_at.replace(tzinfo=UTC)
     days = max(0, (now - p).days)
-    full, floor_, keep = _num("AGE_FULL_SCORE_DAYS", 7), _num("AGE_MIN_FACTOR", 0.5), retention_days()
+    full, floor_, keep = (
+        _num("AGE_FULL_SCORE_DAYS", 7),
+        _num("AGE_MIN_FACTOR", 0.5),
+        retention_days(),
+    )
     if days <= full:
         return 1.0, days
     if days >= keep:
@@ -72,7 +81,7 @@ def age_factor(published_at: Optional[datetime], now: Optional[datetime] = None)
     return round(1.0 - (1.0 - floor_) * (days - full) / (keep - full), 3), days
 
 
-def apply_age_decay(results: List[Dict[str, Any]], video_map: Dict[str, Dict[str, Any]]) -> int:
+def apply_age_decay(results: list[dict[str, Any]], video_map: dict[str, dict[str, Any]]) -> int:
     """Multiply each result's importance_score by its age factor, in place.
     Returns how many were lowered."""
     lowered = 0
@@ -95,7 +104,8 @@ def apply_age_decay(results: List[Dict[str, Any]], video_map: Dict[str, Dict[str
 # 2. News channels
 # ---------------------------------------------------------------------------
 
-def skip_news_channels(results: List[Dict[str, Any]], video_map: Dict[str, Dict[str, Any]]) -> int:
+
+def skip_news_channels(results: list[dict[str, Any]], video_map: dict[str, dict[str, Any]]) -> int:
     """SKIPPED for a media_outlet channel's video below the bar, in place."""
     bar = _num("NEWS_CHANNEL_MIN_IMPORTANCE", 80)
     skipped = 0
@@ -106,7 +116,9 @@ def skip_news_channels(results: List[Dict[str, Any]], video_map: Dict[str, Dict[
         score = float(r.get("importance_score") or 0)
         if score < bar:
             r["final_status"] = "SKIPPED"
-            r["reason"] = f"Skipped: news channel (media outlet), and its score {score:g} is below {bar:g}."
+            r["reason"] = (
+                f"Skipped: news channel (media outlet), and its score {score:g} is below {bar:g}."
+            )
             if isinstance(r.get("breakdown"), dict):
                 r["breakdown"]["news_channel_skipped"] = True
             skipped += 1
@@ -114,10 +126,10 @@ def skip_news_channels(results: List[Dict[str, Any]], video_map: Dict[str, Dict[
 
 
 def fresh_search_items(
-    items: List[Dict[str, Any]],
+    items: list[dict[str, Any]],
     parse_relative: Any,
-    now: Optional[datetime] = None,
-) -> Tuple[List[Dict[str, Any]], int, int]:
+    now: datetime | None = None,
+) -> tuple[list[dict[str, Any]], int, int]:
     """Keyword search, before anything is stored (anooj 2026-12-11).
 
     Drops a result whose upload time ("2 months ago", the search reply's
@@ -132,9 +144,9 @@ def fresh_search_items(
 
     Returns (kept, dropped_too_old, kept_undated).
     """
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     limit = retention_days()
-    kept: List[Dict[str, Any]] = []
+    kept: list[dict[str, Any]] = []
     too_old = undated = 0
     for it in items:
         text = it.get("publishedTimeText") if isinstance(it, dict) else None
@@ -153,8 +165,9 @@ def fresh_search_items(
 # 3. Duplicates across accounts
 # ---------------------------------------------------------------------------
 
+
 # From the team's src/ai_pis/module_9_2.py (_char_ngrams, _jaccard), unchanged.
-def _char_ngrams(text: str, n: int = 3) -> Set[str]:
+def _char_ngrams(text: str, n: int = 3) -> set[str]:
     """Return the set of character n-grams from a normalised string."""
     s = re.sub(r"\s+", " ", text.lower().strip())
     return {s[i : i + n] for i in range(len(s) - n + 1)} if len(s) >= n else set()
@@ -172,7 +185,7 @@ def _jaccard(a: str, b: str, n: int = 3) -> float:
     return len(sa & sb) / len(sa | sb)
 
 
-def duplicate_groups(rows: List[Dict[str, Any]], threshold: float) -> List[List[Dict[str, Any]]]:
+def duplicate_groups(rows: list[dict[str, Any]], threshold: float) -> list[list[dict[str, Any]]]:
     """Groups (2 or more) of rows from different channels with alike titles."""
     parent = list(range(len(rows)))
 
@@ -186,20 +199,25 @@ def duplicate_groups(rows: List[Dict[str, Any]], threshold: float) -> List[List[
         for j in range(i + 1, len(rows)):
             if rows[i].get("yt_channel_id") == rows[j].get("yt_channel_id"):
                 continue
-            if _jaccard(str(rows[i].get("title") or ""), str(rows[j].get("title") or "")) >= threshold:
+            if (
+                _jaccard(str(rows[i].get("title") or ""), str(rows[j].get("title") or ""))
+                >= threshold
+            ):
                 parent[find(i)] = find(j)
-    groups: Dict[int, List[Dict[str, Any]]] = {}
+    groups: dict[int, list[dict[str, Any]]] = {}
     for i, r in enumerate(rows):
         groups.setdefault(find(i), []).append(r)
     return [g for g in groups.values() if len({r.get("yt_channel_id") for r in g}) > 1]
 
 
-def pick_kept(group: List[Dict[str, Any]]) -> Dict[str, Any]:
+def pick_kept(group: list[dict[str, Any]]) -> dict[str, Any]:
     """The trusted account's video, unless another scores strictly higher;
     with no trusted video, the highest score. Ties go to the earlier upload."""
+
     def key(r):
         pub = r.get("published_at")
         return (float(r.get("importance_score") or 0), -(pub.timestamp() if pub else float("inf")))
+
     trusted = [r for r in group if (r.get("trust_tag") or "").lower() == "trusted"]
     best = max(group, key=key)
     if not trusted:
@@ -210,9 +228,10 @@ def pick_kept(group: List[Dict[str, Any]]) -> Dict[str, Any]:
     return best_trusted
 
 
-def run_duplicate_resolution(dry_run: bool = False) -> Dict[str, Any]:
+def run_duplicate_resolution(dry_run: bool = False) -> dict[str, Any]:
     """Apply rule 3 to every SELECTED video in the database."""
     from psycopg.rows import dict_row
+
     from src.db_pool import get_connection
 
     threshold = _num("DUPLICATE_TITLE_SIMILARITY", 0.80)
@@ -233,18 +252,33 @@ def run_duplicate_resolution(dry_run: bool = False) -> Dict[str, Any]:
                 if r is kept:
                     continue
                 dropped.append((r["yt_video_id"], kept["yt_video_id"]))
-                logger.info("lane_rules.duplicate drop=%s keep=%s", r["yt_video_id"], kept["yt_video_id"])
+                logger.info(
+                    "lane_rules.duplicate drop=%s keep=%s", r["yt_video_id"], kept["yt_video_id"]
+                )
         if not dry_run and dropped:
             with conn.cursor() as cur:
                 for vid, keep in dropped:
-                    cur.execute("""
+                    cur.execute(
+                        """
                         UPDATE videos SET status = 'SKIPPED', updated_at = NOW(),
                                skip_reason = %s,
                                importance_breakdown = COALESCE(importance_breakdown, '{}'::jsonb)
                                    || jsonb_build_object('duplicate_of', %s::text)
                         WHERE yt_video_id = %s AND status = 'SELECTED'
-                    """, (f"Skipped: same content as {keep}, which is kept (trusted account, or higher score).",
-                          keep, vid))
+                    """,
+                        (
+                            f"Skipped: same content as {keep}, which is kept "
+                            "(trusted account, or higher score).",
+                            keep,
+                            vid,
+                        ),
+                    )
             conn.commit()
-    return {"selected_checked": len(rows), "groups": len(groups), "dropped": len(dropped),
-            "pairs": dropped, "dry_run": dry_run, "threshold": threshold}
+    return {
+        "selected_checked": len(rows),
+        "groups": len(groups),
+        "dropped": len(dropped),
+        "pairs": dropped,
+        "dry_run": dry_run,
+        "threshold": threshold,
+    }

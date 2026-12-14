@@ -16,6 +16,7 @@ Why that is safe enough, and the conditions that keep it so:
     approvals still change only through the team's routes and
     port/article_review.py, with a token.
 """
+
 from __future__ import annotations
 
 import ctypes
@@ -45,9 +46,12 @@ def _dsn() -> str:
 
 
 def _rows(sql: str, params: tuple | list = ()) -> list[dict[str, Any]]:
-    with psycopg.connect(
-        _dsn(), options="-c default_transaction_read_only=on", row_factory=dict_row
-    ) as conn, conn.cursor() as cur:
+    with (
+        psycopg.connect(
+            _dsn(), options="-c default_transaction_read_only=on", row_factory=dict_row
+        ) as conn,
+        conn.cursor() as cur,
+    ):
         cur.execute(sql, params or None)  # None: a literal % (ILIKE) is not a placeholder
         return [dict(r) for r in cur.fetchall()]
 
@@ -65,10 +69,12 @@ def _clean(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 @router.get("/overview")
 def overview() -> dict[str, Any]:
-    by_source = _clean(_rows(
-        "SELECT coalesce(feed_type, '(none)') AS source, status, count(*)::int AS n "
-        "FROM videos GROUP BY 1, 2 ORDER BY 1, 2"
-    ))
+    by_source = _clean(
+        _rows(
+            "SELECT coalesce(feed_type, '(none)') AS source, status, count(*)::int AS n "
+            "FROM videos GROUP BY 1, 2 ORDER BY 1, 2"
+        )
+    )
     totals = _rows(
         "SELECT count(*)::int AS videos, "
         "count(*) FILTER (WHERE status = 'SELECTED')::int AS selected, "
@@ -83,16 +89,19 @@ def overview() -> dict[str, Any]:
     totals["captions"] = _rows(
         "SELECT count(*)::int AS n FROM video_texts WHERE coalesce(subtitle, '') <> ''"
     )[0]["n"]
-    articles = {r["status"]: r["n"] for r in _rows(
-        "SELECT status, count(*)::int AS n FROM video_articles GROUP BY 1"
-    )}
-    runs = _clean(_rows(
-        "SELECT 'ingestion' AS kind, source::text AS name, started_at, ended_at, status::text, "
-        "error_summary, chip_label FROM ingestion_runs "
-        "UNION ALL SELECT 'job', cron_name::text, started_at, ended_at, status::text, "
-        "error_summary, NULL "
-        "FROM cron_runs ORDER BY started_at DESC NULLS LAST LIMIT 12"
-    ))
+    articles = {
+        r["status"]: r["n"]
+        for r in _rows("SELECT status, count(*)::int AS n FROM video_articles GROUP BY 1")
+    }
+    runs = _clean(
+        _rows(
+            "SELECT 'ingestion' AS kind, source::text AS name, started_at, ended_at, status::text, "
+            "error_summary, chip_label FROM ingestion_runs "
+            "UNION ALL SELECT 'job', cron_name::text, started_at, ended_at, status::text, "
+            "error_summary, NULL "
+            "FROM cron_runs ORDER BY started_at DESC NULLS LAST LIMIT 12"
+        )
+    )
     llm = _rows(
         "SELECT count(*)::int AS calls, coalesce(sum(cost_usd), 0)::float AS cost_usd, "
         "count(*) FILTER (WHERE model ILIKE '%by-hand%' OR model ILIKE '%claude-code%')::int "
@@ -137,22 +146,25 @@ def videos(
     w = " AND ".join(where)
     total = _rows(
         f"SELECT count(*)::int AS n FROM videos v LEFT JOIN channels c "
-        f"ON c.yt_channel_id = v.yt_channel_id WHERE {w}", params
+        f"ON c.yt_channel_id = v.yt_channel_id WHERE {w}",
+        params,
     )[0]["n"]
-    items = _clean(_rows(
-        "SELECT v.yt_video_id, v.title, v.feed_type AS source, v.status, v.duration_sec, "
-        "v.published_at, v.view_count, v.importance_score, v.reason, v.skip_reason, "
-        "c.name AS channel, c.handle AS channel_handle, v.yt_channel_id, "
-        "(SELECT coalesce(t.subtitle, '') <> '' FROM video_texts t "
-        "  WHERE t.yt_video_id = v.yt_video_id LIMIT 1) AS has_captions, "
-        "(SELECT a.article_id FROM video_articles a WHERE a.yt_video_id = v.yt_video_id "
-        "  ORDER BY a.article_id DESC LIMIT 1) AS article_id, "
-        "(SELECT a.status FROM video_articles a WHERE a.yt_video_id = v.yt_video_id "
-        "  ORDER BY a.article_id DESC LIMIT 1) AS article_status "
-        f"FROM videos v LEFT JOIN channels c ON c.yt_channel_id = v.yt_channel_id WHERE {w} "
-        "ORDER BY v.published_at DESC NULLS LAST, v.id DESC LIMIT %s OFFSET %s",
-        params + [limit, offset],
-    ))
+    items = _clean(
+        _rows(
+            "SELECT v.yt_video_id, v.title, v.feed_type AS source, v.status, v.duration_sec, "
+            "v.published_at, v.view_count, v.importance_score, v.reason, v.skip_reason, "
+            "c.name AS channel, c.handle AS channel_handle, v.yt_channel_id, "
+            "(SELECT coalesce(t.subtitle, '') <> '' FROM video_texts t "
+            "  WHERE t.yt_video_id = v.yt_video_id LIMIT 1) AS has_captions, "
+            "(SELECT a.article_id FROM video_articles a WHERE a.yt_video_id = v.yt_video_id "
+            "  ORDER BY a.article_id DESC LIMIT 1) AS article_id, "
+            "(SELECT a.status FROM video_articles a WHERE a.yt_video_id = v.yt_video_id "
+            "  ORDER BY a.article_id DESC LIMIT 1) AS article_status "
+            f"FROM videos v LEFT JOIN channels c ON c.yt_channel_id = v.yt_channel_id WHERE {w} "
+            "ORDER BY v.published_at DESC NULLS LAST, v.id DESC LIMIT %s OFFSET %s",
+            params + [limit, offset],
+        )
+    )
     for it in items:
         it["article_status"] = ARTICLE_STATES.get(it["article_status"], it["article_status"])
     return {"total": total, "items": items}
@@ -175,15 +187,27 @@ def _trust_list() -> dict[str, Any]:
 
 @router.get("/trust-list")
 def trust_list() -> dict[str, Any]:
-    """The trusted-channel list (proposal or approved), with each channel's tag in the database now."""
+    """The trusted-channel list (proposal or approved).
+
+    Each channel is shown with its tag in the database now.
+    """
     doc = _trust_list()
     ids = [c["channel_id"] for c in doc.get("channels", [])]
-    live = {r["yt_channel_id"]: r for r in _rows(
-        "SELECT c.yt_channel_id, c.trust_tag, coalesce(c.is_subscribed, false) AS is_subscribed, "
-        "count(v.*) FILTER (WHERE v.status = 'SELECTED')::int AS selected "
-        "FROM channels c LEFT JOIN videos v ON v.yt_channel_id = c.yt_channel_id "
-        "WHERE c.yt_channel_id = ANY(%s) GROUP BY c.id", (ids,),
-    )} if ids else {}
+    live = (
+        {
+            r["yt_channel_id"]: r
+            for r in _rows(
+                "SELECT c.yt_channel_id, c.trust_tag, "
+                "coalesce(c.is_subscribed, false) AS is_subscribed, "
+                "count(v.*) FILTER (WHERE v.status = 'SELECTED')::int AS selected "
+                "FROM channels c LEFT JOIN videos v ON v.yt_channel_id = c.yt_channel_id "
+                "WHERE c.yt_channel_id = ANY(%s) GROUP BY c.id",
+                (ids,),
+            )
+        }
+        if ids
+        else {}
+    )
     for c in doc.get("channels", []):
         row = live.get(c["channel_id"]) or {}
         c["db_tag"] = row.get("trust_tag")
@@ -202,7 +226,9 @@ def channels(
     offset: int = Query(0, ge=0),
 ) -> dict[str, Any]:
     where, params = ["true"], []
-    news_ids = [c["channel_id"] for c in _trust_list().get("channels", []) if c.get("kind") == "news"]
+    news_ids = [
+        c["channel_id"] for c in _trust_list().get("channels", []) if c.get("kind") == "news"
+    ]
     if hide_news and news_ids:
         where.append("NOT (c.yt_channel_id = ANY(%s))")
         params.append(news_ids)
@@ -224,18 +250,28 @@ def channels(
         f"WHERE {' AND '.join(where)} GROUP BY c.id {having}"
     )
     total = _rows(f"SELECT count(*)::int AS n FROM ({base}) s", params)[0]["n"]
-    items = _clean(_rows(
-        f"{base} ORDER BY approved_articles DESC, selected DESC, videos DESC, c.name "
-        "LIMIT %s OFFSET %s", params + [limit, offset],
-    ))
+    items = _clean(
+        _rows(
+            f"{base} ORDER BY approved_articles DESC, selected DESC, videos DESC, c.name "
+            "LIMIT %s OFFSET %s",
+            params + [limit, offset],
+        )
+    )
     for it in items:
         it["url"] = f"https://www.youtube.com/channel/{it['yt_channel_id']}"
-    trust = {r["trust_tag"]: r["n"] for r in _rows(
-        "SELECT coalesce(trust_tag, '(none)') AS trust_tag, count(*)::int AS n "
-        "FROM channels GROUP BY 1"
-    )}
-    return {"total": total, "items": items, "trust_tags": trust,
-            "news_hidden": len(news_ids) if hide_news else 0}
+    trust = {
+        r["trust_tag"]: r["n"]
+        for r in _rows(
+            "SELECT coalesce(trust_tag, '(none)') AS trust_tag, count(*)::int AS n "
+            "FROM channels GROUP BY 1"
+        )
+    }
+    return {
+        "total": total,
+        "items": items,
+        "trust_tags": trust,
+        "news_hidden": len(news_ids) if hide_news else 0,
+    }
 
 
 # ── articles, every status ───────────────────────────────────────────────
@@ -247,15 +283,18 @@ def articles(status: str | None = None) -> dict[str, Any]:
     where, params = "true", []
     if status:
         where, params = "a.status = %s", [inverse.get(status, status)]
-    items = _clean(_rows(
-        "SELECT a.article_id, a.title, a.status, a.source, a.created_at, a.updated_at, "
-        "a.yt_video_id, v.title AS video_title, v.duration_sec, c.name AS channel, "
-        "length(coalesce(t.subtitle, ''))::int AS caption_chars "
-        "FROM video_articles a LEFT JOIN videos v ON v.yt_video_id = a.yt_video_id "
-        "LEFT JOIN channels c ON c.yt_channel_id = v.yt_channel_id "
-        "LEFT JOIN video_texts t ON t.yt_video_id = a.yt_video_id "
-        f"WHERE {where} ORDER BY a.article_id", params,
-    ))
+    items = _clean(
+        _rows(
+            "SELECT a.article_id, a.title, a.status, a.source, a.created_at, a.updated_at, "
+            "a.yt_video_id, v.title AS video_title, v.duration_sec, c.name AS channel, "
+            "length(coalesce(t.subtitle, ''))::int AS caption_chars "
+            "FROM video_articles a LEFT JOIN videos v ON v.yt_video_id = a.yt_video_id "
+            "LEFT JOIN channels c ON c.yt_channel_id = v.yt_channel_id "
+            "LEFT JOIN video_texts t ON t.yt_video_id = a.yt_video_id "
+            f"WHERE {where} ORDER BY a.article_id",
+            params,
+        )
+    )
     for it in items:
         it["status"] = ARTICLE_STATES.get(it["status"], it["status"])
     return {"items": items}
@@ -304,11 +343,16 @@ def _last_record(root: Path, platform: str, session_id: str | None) -> dict[str,
     except (OSError, ValueError):
         return None
     posts = rec.get("posts")
-    return {"posts": len(posts) if isinstance(posts, list) else None,
-            "feed": rec.get("feed"), "stop_reason": rec.get("stop_reason")}
+    return {
+        "posts": len(posts) if isinstance(posts, list) else None,
+        "feed": rec.get("feed"),
+        "stop_reason": rec.get("stop_reason"),
+    }
 
 
-_RUN_START = re.compile(r"=====\s+(\d{1,2})-(\d{2})-(\d{4})\s+(\d{1,2}):(\d{2}):(\d{2})\.\d+\s+(\S+)\s+run")
+_RUN_START = re.compile(
+    r"=====\s+(\d{1,2})-(\d{2})-(\d{4})\s+(\d{1,2}):(\d{2}):(\d{2})\.\d+\s+(\S+)\s+run"
+)
 _RUN_EXIT = re.compile(r"=====\s+exit\s+(-?\d+)")
 
 
@@ -333,8 +377,13 @@ def run_attempts(root: Path, platform: str, keep: int = 5) -> list[dict[str, Any
             if cur:
                 runs.append(cur)
             d, mo, y, h, mi, s, _ = m.groups()
-            cur = {"at": f"{y}-{mo}-{int(d):02d}T{int(h):02d}:{mi}:{s}", "exit": None, "refused": None,
-                   "not_run": [], "note": None}
+            cur = {
+                "at": f"{y}-{mo}-{int(d):02d}T{int(h):02d}:{mi}:{s}",
+                "exit": None,
+                "refused": None,
+                "not_run": [],
+                "note": None,
+            }
             continue
         if cur is None:
             continue
@@ -352,10 +401,17 @@ def run_attempts(root: Path, platform: str, keep: int = 5) -> list[dict[str, Any
     if cur:
         runs.append(cur)
     for r in runs:
-        r["result"] = ("stopped before it finished" if r["exit"] is None
-                       else "refused" if r["refused"]
-                       else "not run" if r["not_run"]
-                       else "ran" if r["exit"] == 0 else f"exit {r['exit']}")
+        r["result"] = (
+            "stopped before it finished"
+            if r["exit"] is None
+            else "refused"
+            if r["refused"]
+            else "not run"
+            if r["not_run"]
+            else "ran"
+            if r["exit"] == 0
+            else f"exit {r['exit']}"
+        )
     return runs[-keep:][::-1]
 
 
@@ -370,35 +426,47 @@ def browser_status(root: Path, youtube_profile: str | None) -> dict[str, Any]:
         names.append("youtube")
     for name in names:
         p = state_dir / f"{name}.json"
-        st = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {
-            "sessions": [], "paused": None, "stops": [], "resumes": [], "switched_off": None}
+        st = (
+            json.loads(p.read_text(encoding="utf-8"))
+            if p.exists()
+            else {"sessions": [], "paused": None, "stops": [], "resumes": [], "switched_off": None}
+        )
         if not isinstance(st, dict) or "sessions" not in st:
             continue  # another file in state/ (lane-inputs.json): not a platform
         sessions = st.get("sessions") or []
         last = max(sessions, key=lambda s: s.get("started_at", ""), default=None)
-        recent = [s for s in sessions
-                  if s.get("started_at") and datetime.fromisoformat(s["started_at"]) >= week]
-        if name == "youtube":
-            profile = youtube_profile
-        else:
-            profile = str(root / "profiles" / name)
-        platforms.append({
-            "platform": name,
-            "state": ("switched_off" if st.get("switched_off")
-                      else "paused" if st.get("paused") else "ready"),
-            "paused": st.get("paused"),
-            "switched_off": st.get("switched_off"),
-            "last_session": last,
-            "last_record": _last_record(root, name, (last or {}).get("id")),
-            "sessions_7d": len(recent),
-            "outcomes_7d": {o: sum(1 for s in recent if s.get("outcome") == o)
-                            for o in sorted({s.get("outcome") for s in recent})},
-            "stops_total": len(st.get("stops") or []),
-            "last_resume": (st.get("resumes") or [None])[-1],
-            "profile_exists": bool(profile) and Path(profile).is_dir(),
-            "never_run": not sessions,
-            "attempts": run_attempts(root, name),
-        })
+        recent = [
+            s
+            for s in sessions
+            if s.get("started_at") and datetime.fromisoformat(s["started_at"]) >= week
+        ]
+        profile = youtube_profile if name == "youtube" else str(root / "profiles" / name)
+        platforms.append(
+            {
+                "platform": name,
+                "state": (
+                    "switched_off"
+                    if st.get("switched_off")
+                    else "paused"
+                    if st.get("paused")
+                    else "ready"
+                ),
+                "paused": st.get("paused"),
+                "switched_off": st.get("switched_off"),
+                "last_session": last,
+                "last_record": _last_record(root, name, (last or {}).get("id")),
+                "sessions_7d": len(recent),
+                "outcomes_7d": {
+                    o: sum(1 for s in recent if s.get("outcome") == o)
+                    for o in sorted({s.get("outcome") for s in recent})
+                },
+                "stops_total": len(st.get("stops") or []),
+                "last_resume": (st.get("resumes") or [None])[-1],
+                "profile_exists": bool(profile) and Path(profile).is_dir(),
+                "never_run": not sessions,
+                "attempts": run_attempts(root, name),
+            }
+        )
     lock = None
     lp = root / "browser.lock"
     if lp.exists():
@@ -456,7 +524,10 @@ def _verdicts(root: Path, platform: str) -> dict[tuple[str, str], dict[str, Any]
                 v = json.loads(line)
             except ValueError:
                 continue
-            out[(v.get("session_id"), str(v.get("post_id")))] = {"verdict": v.get("verdict"), "note": v.get("note")}
+            out[(v.get("session_id"), str(v.get("post_id")))] = {
+                "verdict": v.get("verdict"),
+                "note": v.get("note"),
+            }
     return out
 
 
@@ -474,19 +545,21 @@ def feeds() -> dict[str, Any]:
         recs = _feed_sessions(root, platform)
         posts = [p for r in recs for p in (r.get("posts") or [])]
         with_posts = [r for r in recs if r.get("posts")]
-        out.append({
-            "platform": platform,
-            "sessions": len(recs),
-            "sessions_with_posts": len(with_posts),
-            "posts": len(posts),
-            "selected": sum(_status(p) == "SELECTED" for p in posts),
-            "skipped": sum(_status(p) == "SKIPPED" for p in posts),
-            "not_judged": sum(_status(p) == "NOT_JUDGED" for p in posts),
-            "verdicts": len(_verdicts(root, platform)),
-            "last_session": recs[0].get("session_id") if recs else None,
-            "last_started": recs[0].get("started_at") if recs else None,
-            "last_with_posts": with_posts[0].get("started_at") if with_posts else None,
-        })
+        out.append(
+            {
+                "platform": platform,
+                "sessions": len(recs),
+                "sessions_with_posts": len(with_posts),
+                "posts": len(posts),
+                "selected": sum(_status(p) == "SELECTED" for p in posts),
+                "skipped": sum(_status(p) == "SKIPPED" for p in posts),
+                "not_judged": sum(_status(p) == "NOT_JUDGED" for p in posts),
+                "verdicts": len(_verdicts(root, platform)),
+                "last_session": recs[0].get("session_id") if recs else None,
+                "last_started": recs[0].get("started_at") if recs else None,
+                "last_with_posts": with_posts[0].get("started_at") if with_posts else None,
+            }
+        )
     return {"root": str(root), "platforms": out}
 
 
@@ -510,38 +583,62 @@ def feed_posts(
             continue
         for p in r.get("posts") or []:
             sel = p.get("selection") or {}
-            rows.append({
-                "session_id": sid,
-                "started_at": r.get("started_at"),
-                "position": p.get("position"),
-                "post_id": p.get("post_id"),
-                "url": p.get("url"),
-                "author": p.get("author"),
-                "community": p.get("community"),
-                "kind": p.get("kind"),
-                "time_text": p.get("time_text"),
-                "created_at": p.get("created_at"),
-                "text": (p.get("text") or "")[:700],
-                "text_cut": len(p.get("text") or "") > 700,
-                "promoted": bool(p.get("promoted")),
-                "media": p.get("media"),
-                "engagement": {k: v for k, v in (p.get("engagement") or {}).items()
-                               if not k.endswith("_shown") and v is not None},
-                "status": _status(p),
-                "reason": sel.get("reason"),
-                "answered_by": sel.get("answered_by"),
-                "importance": sel.get("importance"),
-                "relevance_tier": (p.get("relevance") or {}).get("tier"),
-                "verdict": verdicts.get((sid, str(p.get("post_id")))),
-            })
-    counts = {s: sum(1 for x in rows if x["status"] == s) for s in ("SELECTED", "SKIPPED", "NOT_JUDGED")}
+            rows.append(
+                {
+                    "session_id": sid,
+                    "started_at": r.get("started_at"),
+                    "position": p.get("position"),
+                    "post_id": p.get("post_id"),
+                    "url": p.get("url"),
+                    "author": p.get("author"),
+                    "community": p.get("community"),
+                    "kind": p.get("kind"),
+                    "time_text": p.get("time_text"),
+                    "created_at": p.get("created_at"),
+                    "text": (p.get("text") or "")[:700],
+                    "text_cut": len(p.get("text") or "") > 700,
+                    "promoted": bool(p.get("promoted")),
+                    "media": p.get("media"),
+                    "engagement": {
+                        k: v
+                        for k, v in (p.get("engagement") or {}).items()
+                        if not k.endswith("_shown") and v is not None
+                    },
+                    "status": _status(p),
+                    "reason": sel.get("reason"),
+                    "answered_by": sel.get("answered_by"),
+                    "importance": sel.get("importance"),
+                    "relevance_tier": (p.get("relevance") or {}).get("tier"),
+                    "verdict": verdicts.get((sid, str(p.get("post_id")))),
+                }
+            )
+    counts = {
+        s: sum(1 for x in rows if x["status"] == s) for s in ("SELECTED", "SKIPPED", "NOT_JUDGED")
+    }
     if status:
         rows = [x for x in rows if x["status"] == status]
     if q:
         ql = q.lower()
-        rows = [x for x in rows if ql in (x["text"] or "").lower() or ql in (x["author"] or "").lower()
-                or ql in (x["community"] or "").lower()]
-    sessions = [{"session_id": r.get("session_id"), "started_at": r.get("started_at"),
-                 "posts": len(r.get("posts") or []), "outcome": r.get("outcome")} for r in recs]
-    return {"platform": platform, "counts": counts, "total": len(rows), "sessions": sessions,
-            "items": rows[offset:offset + limit]}
+        rows = [
+            x
+            for x in rows
+            if ql in (x["text"] or "").lower()
+            or ql in (x["author"] or "").lower()
+            or ql in (x["community"] or "").lower()
+        ]
+    sessions = [
+        {
+            "session_id": r.get("session_id"),
+            "started_at": r.get("started_at"),
+            "posts": len(r.get("posts") or []),
+            "outcome": r.get("outcome"),
+        }
+        for r in recs
+    ]
+    return {
+        "platform": platform,
+        "counts": counts,
+        "total": len(rows),
+        "sessions": sessions,
+        "items": rows[offset : offset + limit],
+    }

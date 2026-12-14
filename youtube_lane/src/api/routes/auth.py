@@ -1,3 +1,4 @@
+import os  # PORT FIX (2026-12-14): the settings fallback uses os.getenv, never imported (ruff F821)
 import uuid
 import logging
 import secrets

@@ -19,10 +19,11 @@ parameters is reused instead of calling again. A 200 whose body is
 Each result is passed through lane_rules.fresh_search_items. The replies go to
 var/keyword_date_trial/<stamp>.json. Prints no key.
 """
+
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 sys.path.insert(0, os.getcwd())
 sys.stdout.reconfigure(encoding="utf-8")
@@ -54,7 +55,12 @@ def _videos(body):
     out = []
     for it in (body or {}).get("data") or []:
         if isinstance(it, dict) and (it.get("type") or "").lower() == "video" and it.get("videoId"):
-            out.append({k: it.get(k) for k in ("videoId", "title", "channelTitle", "publishedTimeText", "lengthText")})
+            out.append(
+                {
+                    k: it.get(k)
+                    for k in ("videoId", "title", "channelTitle", "publishedTimeText", "lengthText")
+                }
+            )
     return out
 
 
@@ -64,11 +70,13 @@ def _key(params):
 
 def _saved_replies():
     """{params as sorted JSON: body} for today's successful search replies."""
-    path = os.path.join("logs", "rapid_search", datetime.now(timezone.utc).strftime("%Y-%m-%d") + ".jsonl")
+    path = os.path.join("logs", "rapid_search", datetime.now(UTC).strftime("%Y-%m-%d") + ".jsonl")
     saved, last_params = {}, {}
     if not os.path.exists(path):
         return saved
-    for line in open(path, encoding="utf-8"):
+    with open(path, encoding="utf-8") as log_file:
+        log_lines = log_file.readlines()
+    for line in log_lines:
         o = json.loads(line)
         kw = o.get("keyword")
         if o.get("event") == "request" and isinstance(o.get("params"), dict):
@@ -111,10 +119,17 @@ def main():
             vids = _videos(body)
             kept, too_old, undated = fresh_search_items(vids, parse)
             report["keywords"][kw][name] = {
-                "source": source, "params": extra, "videos": vids,
-                "kept": len(kept), "too_old": too_old, "undated": undated,
+                "source": source,
+                "params": extra,
+                "videos": vids,
+                "kept": len(kept),
+                "too_old": too_old,
+                "undated": undated,
             }
-            print(f"{kw!r} {name:6} ({source}): {len(vids)} videos, kept {len(kept)}, too old {too_old}, undated {undated}")
+            print(
+                f"{kw!r} {name:6} ({source}): {len(vids)} videos, kept {len(kept)}, "
+                f"too old {too_old}, undated {undated}"
+            )
     os.makedirs(os.path.join("var", "keyword_date_trial"), exist_ok=True)
     path = os.path.join("var", "keyword_date_trial", report["stamp"] + ".json")
     with open(path, "w", encoding="utf-8") as f:

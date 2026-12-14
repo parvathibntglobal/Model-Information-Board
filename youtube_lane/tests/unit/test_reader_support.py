@@ -9,6 +9,7 @@
    later copy of the team's file renames or drops it, the launcher refuses to
    serve; this test says so before anyone tries.
 """
+
 import inspect
 
 import src.api.routes.user_articles as ua

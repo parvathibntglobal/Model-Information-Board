@@ -11,6 +11,7 @@ Claude Code, runs `ingest`, and checks that the team's code:
   - lowercased the reply.
 Then deletes the videos, the candidates and the pack files it made.
 """
+
 import os
 import pathlib
 import subprocess
@@ -26,8 +27,11 @@ PY = sys.executable
 TOOL = "port/keyword_mining_by_hand.py"
 PACK = pathlib.Path("var/keyword_mining")
 IDS = ["KWMINECHK01", "KWMINECHK02", "KWMINECHK03"]
-TITLES = ["Building agents with MCP servers", "Agent frameworks compared in 2026",
-          "My Claude Code workflow for refactoring"]
+TITLES = [
+    "Building agents with MCP servers",
+    "Agent frameworks compared in 2026",
+    "My Claude Code workflow for refactoring",
+]
 REPLY = "Agent Frameworks, MCP servers, claude code workflow, ai"
 EXPECT = {"agent frameworks", "mcp servers"}
 
@@ -52,31 +56,45 @@ before = {p.name for p in PACK.glob("*")} if PACK.exists() else set()
 channel = q("SELECT yt_channel_id FROM channels ORDER BY yt_channel_id LIMIT 1")[0]["yt_channel_id"]
 results = {}
 try:
-    for vid, title in zip(IDS, TITLES):
-        q("INSERT INTO videos (yt_video_id, yt_channel_id, title, watch_url, status, feed_type) "
-          "VALUES (%s, %s, %s, %s, 'SELECTED', 'KEYWORD')",
-          (vid, channel, title, f"https://www.youtube.com/watch?v={vid}"))
+    for vid, title in zip(IDS, TITLES, strict=False):
+        q(
+            "INSERT INTO videos (yt_video_id, yt_channel_id, title, watch_url, status, feed_type) "
+            "VALUES (%s, %s, %s, %s, 'SELECTED', 'KEYWORD')",
+            (vid, channel, title, f"https://www.youtube.com/watch?v={vid}"),
+        )
 
     lines = run("export")
     pids = [ln.split()[0] for ln in lines if "generate_keywords" in ln and "exported" in ln]
     results["export built one prompt"] = len(pids) == 1
     prompt = (PACK / f"{pids[0]}.prompt.txt").read_text(encoding="utf-8") if pids else ""
     results["prompt is the team's template with the titles"] = (
-        "keyword specialist for an AI-focused YouTube" in prompt and all(f"- {t}" in prompt for t in TITLES)
+        "keyword specialist for an AI-focused YouTube" in prompt
+        and all(f"- {t}" in prompt for t in TITLES)
     )
     if pids:
         (PACK / f"{pids[0]}.reply.txt").write_text(REPLY, encoding="utf-8")
 
     run("ingest")
-    got = {r["keyword"]: r["source"] for r in q(
-        "SELECT keyword, source FROM candidate_keywords WHERE keyword = ANY(%s)",
-        (["agent frameworks", "mcp servers", "claude code workflow", "ai"],))}
+    got = {
+        r["keyword"]: r["source"]
+        for r in q(
+            "SELECT keyword, source FROM candidate_keywords WHERE keyword = ANY(%s)",
+            (["agent frameworks", "mcp servers", "claude code workflow", "ai"],),
+        )
+    }
     print("candidate_keywords:", got)
     results["new keywords inserted, lowercased"] = set(got) == EXPECT
-    results["source is the team's 'topic_titles'"] = all(s == "topic_titles" for s in got.values()) and bool(got)
-    results["tracked keyword skipped, short one dropped"] = "claude code workflow" not in got and "ai" not in got
+    results["source is the team's 'topic_titles'"] = all(
+        s == "topic_titles" for s in got.values()
+    ) and bool(got)
+    results["tracked keyword skipped, short one dropped"] = (
+        "claude code workflow" not in got and "ai" not in got
+    )
 finally:
-    q("DELETE FROM candidate_keywords WHERE keyword = ANY(%s) AND source = 'topic_titles'", (sorted(EXPECT),))
+    q(
+        "DELETE FROM candidate_keywords WHERE keyword = ANY(%s) AND source = 'topic_titles'",
+        (sorted(EXPECT),),
+    )
     q("DELETE FROM videos WHERE yt_video_id = ANY(%s)", (IDS,))
     made = [p for p in PACK.glob("*") if p.name not in before] if PACK.exists() else []
     for p in made:

@@ -4,6 +4,7 @@ internal_api._run_job is what the scheduler calls; api.utils._run_job is what
 POST /jobs/run and /jobs/run-now call (metrics.py imports it from api.utils).
 Reads the source with ast, so it counts `j == "name"` and `job == "name"` tests.
 """
+
 import ast
 import pathlib
 
@@ -15,7 +16,11 @@ def names(path):
     fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_run_job")
     out = set()
     for node in ast.walk(fn):
-        if isinstance(node, ast.Compare) and isinstance(node.left, ast.Name) and node.left.id in ("j", "job"):
+        if (
+            isinstance(node, ast.Compare)
+            and isinstance(node.left, ast.Name)
+            and node.left.id in ("j", "job")
+        ):
             for comp in node.comparators:
                 if isinstance(comp, ast.Constant) and isinstance(comp.value, str):
                     out.add(comp.value)

@@ -20,12 +20,13 @@ text; any other difference is left as it is and counted.
 
 Writes var/backfill_runs/<stamp>.json with one line per video. Prints no key.
 """
+
 import argparse
 import json
 import os
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 sys.path.insert(0, os.getcwd())
 from dotenv import load_dotenv  # noqa: E402
@@ -34,7 +35,6 @@ load_dotenv(os.path.join(os.getcwd(), ".env"))
 
 import psycopg  # noqa: E402
 from psycopg.rows import tuple_row  # noqa: E402
-
 from src.services.rapidapi_client import RapidAPIClient  # noqa: E402
 
 _LENGTH_TAIL = re.compile(r"^\s*(\d+\s+(hours?|minutes?|seconds?),?\s*)+$")
@@ -48,7 +48,7 @@ def _parse_date(raw):
         dt = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
     except ValueError:
         return None
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 def _to_int(v):
@@ -84,11 +84,17 @@ def main():
 
     stamp = datetime.now().strftime("%Y%m%dT%H%M%S")
     log = []
-    tally = {"dated": 0, "failed_call": 0, "no_date_in_reply": 0,
-             "duration_filled": 0, "description_filled": 0,
-             "title_fixed": 0, "title_differs_left": 0}
+    tally = {
+        "dated": 0,
+        "failed_call": 0,
+        "no_date_in_reply": 0,
+        "duration_filled": 0,
+        "description_filled": 0,
+        "title_fixed": 0,
+        "title_differs_left": 0,
+    }
     with conn.cursor(row_factory=tuple_row) as cur:
-        for (vid, title, dur, desc), res in zip(rows, results):
+        for (vid, title, dur, desc), res in zip(rows, results, strict=False):
             entry = {"video_id": vid, "ok": res.get("ok"), "status_code": res.get("status_code")}
             data = res.get("data") if res.get("ok") else None
             if not isinstance(data, dict):
@@ -118,7 +124,7 @@ def main():
                 tally["description_filled"] += 1
             api_title = data.get("title")
             if isinstance(api_title, str) and api_title and title and title != api_title:
-                if title.startswith(api_title) and _LENGTH_TAIL.match(title[len(api_title):]):
+                if title.startswith(api_title) and _LENGTH_TAIL.match(title[len(api_title) :]):
                     sets.append("title = %s")
                     vals.append(api_title)
                     tally["title_fixed"] += 1
@@ -140,8 +146,13 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
     path = os.path.join(out_dir, f"{stamp}.json")
     with open(path, "w", encoding="utf-8") as f:
-        json.dump({"stamp": stamp, "asked": len(rows), "tally": tally, "videos": log},
-                  f, indent=1, ensure_ascii=False, default=str)
+        json.dump(
+            {"stamp": stamp, "asked": len(rows), "tally": tally, "videos": log},
+            f,
+            indent=1,
+            ensure_ascii=False,
+            default=str,
+        )
     print(json.dumps(tally))
     print("written:", path)
 

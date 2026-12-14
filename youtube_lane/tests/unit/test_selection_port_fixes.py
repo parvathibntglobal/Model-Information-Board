@@ -10,8 +10,8 @@ Unit tests for the two Phase 3 port fixes (ours; not in the team's repo).
 
 No database, no network.
 """
-import pytest
 
+import pytest
 from src.agents.ai_video_discovery_agent import _kw_in
 from src.agents.multi_signal_selection_agent import ROUND3_OVERTURN_MIN_AI, keep_round1_skips
 
@@ -34,8 +34,13 @@ def test_short_keywords_are_whole_words(keyword, text, expected):
 
 
 def _result(vid, status, ai):
-    return {"yt_video_id": vid, "final_status": status, "reason": "x",
-            "signals": {"ai_relevance": ai, "virality": 9}, "breakdown": {}}
+    return {
+        "yt_video_id": vid,
+        "final_status": status,
+        "reason": "x",
+        "signals": {"ai_relevance": ai, "virality": 9},
+        "breakdown": {},
+    }
 
 
 def test_round3_keeps_a_round1_skip_on_popularity_alone():

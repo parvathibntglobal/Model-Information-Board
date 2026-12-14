@@ -9,6 +9,8 @@ masthead: the account button (#avatar-btn) means signed in, a sign-in link
 means signed out. No scrolling, no clicks, no automation-hiding flag. Prints
 only the verdict, never the account's name or address.
 """
+
+import contextlib
 import os
 import sys
 
@@ -21,14 +23,14 @@ if not profile or not os.path.isdir(profile):
     sys.exit(f"profile folder missing: {profile!r} (run port/youtube_login.py first)")
 
 with sync_playwright() as p:
-    ctx = p.chromium.launch_persistent_context(user_data_dir=profile, channel="chrome", headless=False)
+    ctx = p.chromium.launch_persistent_context(
+        user_data_dir=profile, channel="chrome", headless=False
+    )
     try:
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         page.goto("https://www.youtube.com/", wait_until="domcontentloaded", timeout=45000)
-        try:
+        with contextlib.suppress(Exception):
             page.wait_for_selector("#avatar-btn, a[href*='ServiceLogin']", timeout=20000)
-        except Exception:
-            pass
         signed_in = page.locator("#avatar-btn").count() > 0
         sign_in_link = page.locator("a[href*='ServiceLogin']").count() > 0
     finally:

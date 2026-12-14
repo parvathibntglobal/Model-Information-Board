@@ -26,6 +26,7 @@ printed) and runs the team's bootstrap_super_admin_account.
 reading, with its video link and source, and lists them. Every decision is
 appended to var/article_review/decisions.jsonl with the status it replaced.
 """
+
 import argparse
 import datetime as dt
 import json
@@ -72,7 +73,6 @@ def _client():
     if not email or not password:
         sys.exit("No local admin in .env: run `port/article_review.py setup` first.")
     from fastapi.testclient import TestClient
-
     from src.internal_api import app
 
     client = TestClient(app)  # not as a context manager: no startup event, no scheduler
@@ -92,7 +92,6 @@ def _ok(r):
 def _sources(article_ids):
     """The route's item carries no `source`; read it beside the id (srt / transcription)."""
     from psycopg.rows import tuple_row
-
     from src.api.utils import get_db_connection
 
     conn = get_db_connection()
@@ -119,7 +118,8 @@ def _pending() -> None:
             f"<!-- article {it['article_id']} | status {it['status']} | source "
             f"{sources.get(it['article_id'], '?')} -->",
             f"<!-- video https://www.youtube.com/watch?v={it['yt_video_id']} | channel "
-            f"{it.get('channel_name') or '(no name stored)'} | published {it.get('published_at')} -->",
+            f"{it.get('channel_name') or '(no name stored)'} | "
+            f"published {it.get('published_at')} -->",
             "",
             f"# {it['title']}",
             "",
@@ -130,7 +130,8 @@ def _pending() -> None:
             head += ["**Key takeaways**", ""] + [f"- {k}" for k in it["key_takeaways"]] + [""]
         path.write_text("\n".join(head) + (it.get("body") or "") + "\n", encoding="utf-8")
         print(
-            f"  {it['article_id']:>5}  {it['yt_video_id']}  {sources.get(it['article_id'], '?'):<13} "
+            f"  {it['article_id']:>5}  {it['yt_video_id']}  "
+            f"{sources.get(it['article_id'], '?'):<13} "
             f"{len(it.get('body') or ''):>6} chars  {it['title'][:70]}"
         )
         print(f"         read: {path.as_posix()}")
@@ -143,7 +144,7 @@ def _decide(article_id: int, new_status: str, action: str, note: str) -> None:
     after = _ok(client.patch(f"{BASE}/{article_id}", json={"status": new_status}))["item"]
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     record = {
-        "at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
         "article_id": article_id,
         "yt_video_id": after["yt_video_id"],
         "action": action,

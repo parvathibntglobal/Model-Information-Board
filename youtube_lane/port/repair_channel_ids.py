@@ -58,12 +58,13 @@ channel delete would cascade away (keyword_channel_targets,
 credibility_review_queue); a row with any reference is kept and listed. The
 deleted rows are written whole to var/repair_channel_ids/ before the delete.
 """
+
 from __future__ import annotations
 
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -92,23 +93,39 @@ NOT_MOVED = [
 
 def _wrong_ids(conn) -> tuple[list[str], int]:
     key = os.environ["YOUTUBE_API_KEY"]
-    ids = [r[0] for r in conn.execute("select yt_channel_id from channels where yt_channel_id like 'UC%'")]
+    ids = [
+        r[0]
+        for r in conn.execute("select yt_channel_id from channels where yt_channel_id like 'UC%'")
+    ]
     found: set[str] = set()
     for i in range(0, len(ids), 50):
-        r = httpx.get(OFFICIAL, params={"part": "id", "id": ",".join(ids[i:i + 50]), "key": key, "maxResults": 50}, timeout=30)
+        r = httpx.get(
+            OFFICIAL,
+            params={"part": "id", "id": ",".join(ids[i : i + 50]), "key": key, "maxResults": 50},
+            timeout=30,
+        )
         r.raise_for_status()
         found |= {it["id"] for it in r.json().get("items", [])}
     if ids and not found:
-        raise SystemExit("official API returned none of the stored ids: treating that as a broken check, not as 'all wrong'")
+        raise SystemExit(
+            "official API returned none of the stored ids: treating that as a broken check, "
+            "not as 'all wrong'"
+        )
     return sorted(set(ids) - found), len(ids)
 
 
 def _handle_of(conn, bad: str) -> tuple[str | None, str]:
-    row_handle = conn.execute("select handle from channels where yt_channel_id=%s", (bad,)).fetchone()[0]
-    urls = {u for (u,) in conn.execute(
-        "select distinct raw_payload->>'channel_url' from videos where yt_channel_id=%s and raw_payload->>'channel_url' like '%%/@%%'",
-        (bad,),
-    )}
+    row_handle = conn.execute(
+        "select handle from channels where yt_channel_id=%s", (bad,)
+    ).fetchone()[0]
+    urls = {
+        u
+        for (u,) in conn.execute(
+            "select distinct raw_payload->>'channel_url' from videos where yt_channel_id=%s "
+            "and raw_payload->>'channel_url' like '%%/@%%'",
+            (bad,),
+        )
+    }
     url_handles = {"@" + u.split("/@", 1)[1].split("/")[0].split("?")[0] for u in urls}
     if len(url_handles) > 1:
         return None, f"videos name {len(url_handles)} handles"
@@ -128,43 +145,93 @@ def repair_video_channels(apply: bool) -> None:
     key = os.environ["YOUTUBE_API_KEY"]
     url = os.environ["POSTGRES_URL"]
     with psycopg.connect(url) as conn:
-        stored = dict(conn.execute("select yt_video_id, yt_channel_id from videos where feed_type='SUBSCRIPTION'").fetchall())
+        stored = dict(
+            conn.execute(
+                "select yt_video_id, yt_channel_id from videos where feed_type='SUBSCRIPTION'"
+            ).fetchall()
+        )
         ids = list(stored)
         official: dict[str, tuple[str, str]] = {}
         for i in range(0, len(ids), 50):
-            r = httpx.get("https://www.googleapis.com/youtube/v3/videos",
-                          params={"part": "snippet", "id": ",".join(ids[i:i + 50]), "key": key, "maxResults": 50}, timeout=30)
+            r = httpx.get(
+                "https://www.googleapis.com/youtube/v3/videos",
+                params={
+                    "part": "snippet",
+                    "id": ",".join(ids[i : i + 50]),
+                    "key": key,
+                    "maxResults": 50,
+                },
+                timeout=30,
+            )
             r.raise_for_status()
-            official |= {it["id"]: (it["snippet"]["channelId"], it["snippet"]["channelTitle"]) for it in r.json().get("items", [])}
+            official |= {
+                it["id"]: (it["snippet"]["channelId"], it["snippet"]["channelTitle"])
+                for it in r.json().get("items", [])
+            }
         if ids and not official:
-            raise SystemExit("official API returned none of the videos: a broken check, not an answer; nothing changed")
-        moves = [{"video": v, "from": stored[v], "to": official[v][0], "to_title": official[v][1]}
-                 for v in ids if v in official and official[v][0] != stored[v]]
-        new_channels = sorted({m["to"] for m in moves} - {c for (c,) in conn.execute(
-            "select yt_channel_id from channels where yt_channel_id = any(%s)", ([m["to"] for m in moves],))})
-        print(f"SUBSCRIPTION videos {len(ids)}; official API returned {len(official)}; under the wrong channel {len(moves)}; "
-              f"true channels {len({m['to'] for m in moves})}, of which not stored {len(new_channels)}")
+            raise SystemExit(
+                "official API returned none of the videos: a broken check, not an answer; "
+                "nothing changed"
+            )
+        moves = [
+            {"video": v, "from": stored[v], "to": official[v][0], "to_title": official[v][1]}
+            for v in ids
+            if v in official and official[v][0] != stored[v]
+        ]
+        new_channels = sorted(
+            {m["to"] for m in moves}
+            - {
+                c
+                for (c,) in conn.execute(
+                    "select yt_channel_id from channels where yt_channel_id = any(%s)",
+                    ([m["to"] for m in moves],),
+                )
+            }
+        )
+        print(
+            f"SUBSCRIPTION videos {len(ids)}; official API returned {len(official)}; "
+            f"under the wrong channel {len(moves)}; "
+            f"true channels {len({m['to'] for m in moves})}, "
+            f"of which not stored {len(new_channels)}"
+        )
         if apply and moves:
             storage = PostgresStorage(url)
             for c in new_channels:
-                storage.upsert_channel(yt_channel_id=c, name=None, canonical_url=None, handle=None,
-                                       subscriber_text=None, is_subscribed=True)
+                storage.upsert_channel(
+                    yt_channel_id=c,
+                    name=None,
+                    canonical_url=None,
+                    handle=None,
+                    subscriber_text=None,
+                    is_subscribed=True,
+                )
             with conn.transaction():
                 for m in moves:
-                    conn.execute("update videos set yt_channel_id=%s where yt_video_id=%s and yt_channel_id=%s",
-                                 (m["to"], m["video"], m["from"]))
+                    conn.execute(
+                        "update videos set yt_channel_id=%s where yt_video_id=%s "
+                        "and yt_channel_id=%s",
+                        (m["to"], m["video"], m["from"]),
+                    )
                 still = conn.execute(
-                    "select count(*) from videos v where v.yt_video_id = any(%s) and v.yt_channel_id <> all(%s)",
+                    "select count(*) from videos v where v.yt_video_id = any(%s) "
+                    "and v.yt_channel_id <> all(%s)",
                     ([m["video"] for m in moves], [m["to"] for m in moves]),
                 ).fetchone()[0]
                 if still:
-                    raise SystemExit(f"{still} videos did not move; rolled back (the channel rows created stay)")
-            print(f"created {len(new_channels)} channel rows; moved {len(moves)} videos in one transaction")
+                    raise SystemExit(
+                        f"{still} videos did not move; rolled back (the channel rows created stay)"
+                    )
+            print(
+                f"created {len(new_channels)} channel rows; "
+                f"moved {len(moves)} videos in one transaction"
+            )
     out = ROOT / "var" / "repair_channel_ids"
     out.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     (out / f"{stamp}-videos{'-applied' if apply else '-dry-run'}.json").write_text(
-        json.dumps({"new_channels": new_channels, "moves": moves}, indent=1, ensure_ascii=False), encoding="utf-8")
+        json.dumps({"new_channels": new_channels, "moves": moves}, indent=1, ensure_ascii=False),
+        encoding="utf-8",
+    )
 
 
 ALL_REFS = NOT_MOVED + [
@@ -179,27 +246,46 @@ def delete_orphans(apply: bool) -> None:
         bad_ids, n_stored = _wrong_ids(conn)
         orphans, kept = [], []
         for bad in bad_ids:
-            refs = {f"{t}.{c}": conn.execute(f"select count(*) from {t} where {c}=%s", (bad,)).fetchone()[0] for t, c in ALL_REFS}
+            refs = {
+                f"{t}.{c}": conn.execute(
+                    f"select count(*) from {t} where {c}=%s", (bad,)
+                ).fetchone()[0]
+                for t, c in ALL_REFS
+            }
             refs["monitoring_jobs.channel_ids"] = conn.execute(
-                "select count(*) from monitoring_jobs where channel_ids::text like %s", (f"%{bad}%",)).fetchone()[0]
-            (kept if any(refs.values()) else orphans).append((bad, {k: v for k, v in refs.items() if v}))
-        print(f"stored ids {n_stored}; not found by the official API {len(bad_ids)}; with no reference {len(orphans)}; kept {len(kept)}")
+                "select count(*) from monitoring_jobs where channel_ids::text like %s",
+                (f"%{bad}%",),
+            ).fetchone()[0]
+            (kept if any(refs.values()) else orphans).append(
+                (bad, {k: v for k, v in refs.items() if v})
+            )
+        print(
+            f"stored ids {n_stored}; not found by the official API {len(bad_ids)}; "
+            f"with no reference {len(orphans)}; kept {len(kept)}"
+        )
         for bad, refs in kept:
             print(f"  kept {bad} {refs}")
         if not (apply and orphans):
             return
         ids = [b for b, _ in orphans]
         with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
-            rows = cur.execute("select * from channels where yt_channel_id = any(%s)", (ids,)).fetchall()
+            rows = cur.execute(
+                "select * from channels where yt_channel_id = any(%s)", (ids,)
+            ).fetchall()
         out = ROOT / "var" / "repair_channel_ids"
         out.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        (out / f"{stamp}-deleted-channels.json").write_text(json.dumps(rows, indent=1, default=str), encoding="utf-8")
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        (out / f"{stamp}-deleted-channels.json").write_text(
+            json.dumps(rows, indent=1, default=str), encoding="utf-8"
+        )
         with conn.transaction():
             n = conn.execute("delete from channels where yt_channel_id = any(%s)", (ids,)).rowcount
             if n != len(ids):
                 raise SystemExit(f"deleted {n}, expected {len(ids)}; rolled back")
-        print(f"deleted {n} channel rows in one transaction; their rows are in var/repair_channel_ids/{stamp}-deleted-channels.json")
+        print(
+            f"deleted {n} channel rows in one transaction; their rows are in "
+            f"var/repair_channel_ids/{stamp}-deleted-channels.json"
+        )
 
 
 def main() -> None:
@@ -223,10 +309,20 @@ def main() -> None:
             for t, c in NOT_MOVED:
                 n = conn.execute(f"select count(*) from {t} where {c}=%s", (bad,)).fetchone()[0]
                 if n:
-                    raise SystemExit(f"{bad} is referenced by {t}.{c} ({n} rows), which this script does not move; nothing changed")
-            if conn.execute("select count(*) from monitoring_jobs where channel_ids::text like %s", (f"%{bad}%",)).fetchone()[0]:
-                raise SystemExit(f"{bad} is referenced by monitoring_jobs.channel_ids; nothing changed")
-            n_videos = conn.execute("select count(*) from videos where yt_channel_id=%s", (bad,)).fetchone()[0]
+                    raise SystemExit(
+                        f"{bad} is referenced by {t}.{c} ({n} rows), "
+                        f"which this script does not move; nothing changed"
+                    )
+            if conn.execute(
+                "select count(*) from monitoring_jobs where channel_ids::text like %s",
+                (f"%{bad}%",),
+            ).fetchone()[0]:
+                raise SystemExit(
+                    f"{bad} is referenced by monitoring_jobs.channel_ids; nothing changed"
+                )
+            n_videos = conn.execute(
+                "select count(*) from videos where yt_channel_id=%s", (bad,)
+            ).fetchone()[0]
             handle, source = _handle_of(conn, bad)
             item = {"bad_id": bad, "videos": n_videos, "handle": handle, "handle_source": source}
             if not handle:
@@ -237,7 +333,12 @@ def main() -> None:
                 if not real:
                     item["action"] = "left"
                     item["handle_source"] += "; RapidAPI gave no matching channel"
-                elif real in renamed_to or conn.execute("select 1 from channels where yt_channel_id=%s", (real,)).fetchone():
+                elif (
+                    real in renamed_to
+                    or conn.execute(
+                        "select 1 from channels where yt_channel_id=%s", (real,)
+                    ).fetchone()
+                ):
                     # stored already, or an earlier wrong id in this plan is renamed to it
                     # (two wrong ids for one channel: first apply, 2026-12-11)
                     item["action"] = "merge"
@@ -259,25 +360,41 @@ def main() -> None:
                     bad, real = p["bad_id"], p.get("real_id")
                     if p["action"] == "rename":
                         conn.execute(
-                            "update channels set yt_channel_id=%s, updated_at=now() where yt_channel_id=%s",
+                            "update channels set yt_channel_id=%s, updated_at=now() "
+                            "where yt_channel_id=%s",
                             (real, bad),
                         )
                     elif p["action"] == "merge":
-                        conn.execute("update videos set yt_channel_id=%s where yt_channel_id=%s", (real, bad))
-                        conn.execute("update channel_history_run_items set yt_channel_id=%s where yt_channel_id=%s", (real, bad))
-                        if not conn.execute("select 1 from channel_history_metrics_cache where yt_channel_id=%s", (real,)).fetchone():
-                            conn.execute("update channel_history_metrics_cache set yt_channel_id=%s where yt_channel_id=%s", (real, bad))
+                        conn.execute(
+                            "update videos set yt_channel_id=%s where yt_channel_id=%s", (real, bad)
+                        )
+                        conn.execute(
+                            "update channel_history_run_items set yt_channel_id=%s "
+                            "where yt_channel_id=%s",
+                            (real, bad),
+                        )
+                        if not conn.execute(
+                            "select 1 from channel_history_metrics_cache where yt_channel_id=%s",
+                            (real,),
+                        ).fetchone():
+                            conn.execute(
+                                "update channel_history_metrics_cache set yt_channel_id=%s "
+                                "where yt_channel_id=%s",
+                                (real, bad),
+                            )
                 left_videos = conn.execute(
                     "select count(*) from videos where yt_channel_id = any(%s)",
                     ([p["bad_id"] for p in plan if p["action"] != "left"],),
                 ).fetchone()[0]
                 if left_videos:
-                    raise SystemExit(f"{left_videos} videos still point at a repaired wrong id; rolled back")
+                    raise SystemExit(
+                        f"{left_videos} videos still point at a repaired wrong id; rolled back"
+                    )
             print("applied in one transaction")
 
     out = ROOT / "var" / "repair_channel_ids"
     out.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     path = out / f"{stamp}{'-applied' if apply else '-dry-run'}.json"
     path.write_text(json.dumps(plan, indent=1), encoding="utf-8")
     print(f"plan written to {path.relative_to(ROOT)}")

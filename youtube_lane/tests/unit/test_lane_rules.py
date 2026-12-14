@@ -1,20 +1,26 @@
 """Our lane's selection rules (src/agents/lane_rules.py), anooj 2026-12-11. No database."""
-from datetime import datetime, timedelta, timezone
+
+from datetime import UTC, datetime, timedelta
 
 import pytest
-
 import src.agents.lane_rules as lr
 
-NOW = datetime(2026, 12, 11, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 11, tzinfo=UTC)
 
 
 @pytest.fixture(autouse=True)
 def _defaults(monkeypatch):
     """Settings come from the defaults in lane_rules, never a database."""
     import src.settings_provider as sp
+
     monkeypatch.setattr(sp, "get_setting_value", lambda *a, **k: None)
-    for k in ("AGE_FULL_SCORE_DAYS", "AGE_MIN_FACTOR", "VIDEO_RETENTION_DAYS",
-              "NEWS_CHANNEL_MIN_IMPORTANCE", "DUPLICATE_TITLE_SIMILARITY"):
+    for k in (
+        "AGE_FULL_SCORE_DAYS",
+        "AGE_MIN_FACTOR",
+        "VIDEO_RETENTION_DAYS",
+        "NEWS_CHANNEL_MIN_IMPORTANCE",
+        "DUPLICATE_TITLE_SIMILARITY",
+    ):
         monkeypatch.delenv(k, raising=False)
 
 
@@ -23,6 +29,7 @@ def ago(days):
 
 
 # 1. Age factor --------------------------------------------------------------
+
 
 @pytest.mark.parametrize("days,factor", [(0, 1.0), (7, 1.0), (60, 0.5), (400, 0.5)])
 def test_age_factor_ends(days, factor):
@@ -45,15 +52,24 @@ def test_unknown_upload_date_is_not_decayed():
 
 def test_apply_age_decay_records_before_and_factor():
     r = [{"yt_video_id": "a", "importance_score": 80, "breakdown": {}}]
-    lr.apply_age_decay(r, {"a": {"published_at": datetime.now(timezone.utc) - timedelta(days=60)}})
+    lr.apply_age_decay(r, {"a": {"published_at": datetime.now(UTC) - timedelta(days=60)}})
     assert r[0]["importance_score"] == 40.0
-    assert r[0]["breakdown"]["importance_before_age"] == 80 and r[0]["breakdown"]["age_factor"] == 0.5
+    assert (
+        r[0]["breakdown"]["importance_before_age"] == 80 and r[0]["breakdown"]["age_factor"] == 0.5
+    )
 
 
 # 2. News channels -----------------------------------------------------------
 
+
 def _res(score, status="SELECTED"):
-    return {"yt_video_id": "n", "importance_score": score, "final_status": status, "reason": "", "breakdown": {}}
+    return {
+        "yt_video_id": "n",
+        "importance_score": score,
+        "final_status": status,
+        "reason": "",
+        "breakdown": {},
+    }
 
 
 def test_news_channel_below_bar_is_skipped():
@@ -72,16 +88,28 @@ def test_news_channel_at_bar_stays_and_other_types_untouched():
 
 # 3. Duplicates --------------------------------------------------------------
 
+
 def v(vid, ch, title, score, trust="unknown", days=1):
-    return {"yt_video_id": vid, "yt_channel_id": ch, "title": title, "importance_score": score,
-            "trust_tag": trust, "published_at": ago(days)}
+    return {
+        "yt_video_id": vid,
+        "yt_channel_id": ch,
+        "title": title,
+        "importance_score": score,
+        "trust_tag": trust,
+        "published_at": ago(days),
+    }
 
 
 T = "Claude Code full course for beginners 2026"
 
 
 def test_alike_titles_from_two_channels_group_but_one_channel_does_not():
-    rows = [v("a", "c1", T, 50), v("b", "c2", T + "!", 50), v("c", "c1", T, 50), v("d", "c3", "Bitcoin price", 50)]
+    rows = [
+        v("a", "c1", T, 50),
+        v("b", "c2", T + "!", 50),
+        v("c", "c1", T, 50),
+        v("d", "c3", "Bitcoin price", 50),
+    ]
     groups = lr.duplicate_groups(rows, 0.80)
     assert len(groups) == 1 and {r["yt_video_id"] for r in groups[0]} == {"a", "b", "c"}
     assert lr.duplicate_groups([v("a", "c1", T, 1), v("c", "c1", T, 1)], 0.80) == []
@@ -89,9 +117,9 @@ def test_alike_titles_from_two_channels_group_but_one_channel_does_not():
 
 def test_trusted_kept_unless_another_scores_strictly_higher():
     t, o = v("t", "c1", T, 60, "trusted"), v("o", "c2", T, 60)
-    assert lr.pick_kept([t, o]) is t                         # equal score: trusted
+    assert lr.pick_kept([t, o]) is t  # equal score: trusted
     o2 = v("o", "c2", T, 61)
-    assert lr.pick_kept([t, o2]) is o2                       # strictly higher: the other
+    assert lr.pick_kept([t, o2]) is o2  # strictly higher: the other
     assert lr.pick_kept([t, v("o", "c2", T, 59)]) is t
 
 
@@ -103,19 +131,37 @@ def test_no_trusted_keeps_highest_then_earlier_upload():
 
 def test_keyword_search_drops_results_60_days_or_older_with_the_teams_parser():
     from src.storage import PostgresStorage
-    texts = ["4 days ago", "1 month ago", "8 weeks ago", "2 months ago", "9 weeks ago",
-             "1 year ago", "Streamed 3 weeks ago", None, "sometime"]
+
+    texts = [
+        "4 days ago",
+        "1 month ago",
+        "8 weeks ago",
+        "2 months ago",
+        "9 weeks ago",
+        "1 year ago",
+        "Streamed 3 weeks ago",
+        None,
+        "sometime",
+    ]
     items = [{"videoId": str(i), "publishedTimeText": t} for i, t in enumerate(texts)]
     kept, too_old, undated = lr.fresh_search_items(items, PostgresStorage._parse_relative_time)
     assert [k["publishedTimeText"] for k in kept] == [
-        "4 days ago", "1 month ago", "8 weeks ago", "Streamed 3 weeks ago", None, "sometime"]
+        "4 days ago",
+        "1 month ago",
+        "8 weeks ago",
+        "Streamed 3 weeks ago",
+        None,
+        "sometime",
+    ]
     assert (too_old, undated) == (3, 2)
 
 
 def test_keyword_age_limit_is_the_retention_setting(monkeypatch):
     monkeypatch.setenv("VIDEO_RETENTION_DAYS", "30")
+
     def parse(t):
         return NOW - timedelta(days=int(t))
+
     items = [{"publishedTimeText": "29"}, {"publishedTimeText": "30"}]
     kept, too_old, _ = lr.fresh_search_items(items, parse, now=NOW)
     assert [k["publishedTimeText"] for k in kept] == ["29"] and too_old == 1

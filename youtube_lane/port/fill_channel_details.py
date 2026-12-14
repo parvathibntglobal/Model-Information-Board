@@ -15,11 +15,12 @@ answer's handle is not already on another row (idx_channels_lower_handle);
 a clash is listed, never forced. Nothing is deleted. The plan and result go
 to var/fill_channel_details/<UTC time>.json.
 """
+
 import json
 import os
 import pathlib
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 sys.path.insert(0, os.getcwd())
 from dotenv import load_dotenv  # noqa: E402
@@ -29,10 +30,9 @@ load_dotenv()
 # rapidapi_call_log row. The first two runs (2026-12-14, 19 + 19 /channel/about
 # calls) were made without this import and are NOT in that table; their records
 # are var/fill_channel_details/20261214T022702Z.json and 20261214T022730Z.json.
-import src.internal_api  # noqa: E402,F401
 import psycopg  # noqa: E402
+import src.internal_api  # noqa: E402,F401
 from psycopg.rows import dict_row  # noqa: E402
-
 from src.services.rapidapi_channel_client import get_channel_details_sync  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -52,13 +52,17 @@ def _int(v):
 def details(cid: str) -> dict:
     res = get_channel_details_sync(cid)
     if not isinstance(res, dict) or not res.get("ok"):
-        return {"ok": False, "error": (res or {}).get("error") if isinstance(res, dict) else repr(res)}
+        return {
+            "ok": False,
+            "error": (res or {}).get("error") if isinstance(res, dict) else repr(res),
+        }
     data = res.get("data") or {}
     src = data.get("meta") if isinstance(data.get("meta"), dict) else data
     return {
         "ok": True,
         "channel_id": str(src.get("channelId") or data.get("channelId") or cid),
-        "name": (src.get("title") or src.get("name") or src.get("channelTitle") or "").strip() or None,
+        "name": (src.get("title") or src.get("name") or src.get("channelTitle") or "").strip()
+        or None,
         "handle": (src.get("channelHandle") or src.get("handle") or "").strip() or None,
         "description": (src.get("description") or "").strip() or None,
         "subscribers": _int(src.get("subscriberCount") or src.get("subscribers")),
@@ -79,13 +83,19 @@ with psycopg.connect(URL, row_factory=dict_row) as conn:
             item["skip"] = f"RapidAPI answered for another id ({d['channel_id']})"
         elif d["ok"] and d.get("handle") and not r["handle"]:
             other = conn.execute(
-                "SELECT yt_channel_id FROM channels WHERE lower(handle) = lower(%s) AND yt_channel_id <> %s",
+                "SELECT yt_channel_id FROM channels WHERE lower(handle) = lower(%s) "
+                "AND yt_channel_id <> %s",
                 (d["handle"], r["yt_channel_id"]),
             ).fetchone()
             item["handle_clash"] = other["yt_channel_id"] if other else None
         plan.append(item)
-        print(("OK  " if d["ok"] else "ERR ") + r["yt_channel_id"], d.get("name") or d.get("error"),
-              d.get("handle") or "", item.get("skip") or "", "handle on " + item["handle_clash"] if item.get("handle_clash") else "")
+        print(
+            ("OK  " if d["ok"] else "ERR ") + r["yt_channel_id"],
+            d.get("name") or d.get("error"),
+            d.get("handle") or "",
+            item.get("skip") or "",
+            "handle on " + item["handle_clash"] if item.get("handle_clash") else "",
+        )
 
     written = 0
     if APPLY:
@@ -102,14 +112,26 @@ with psycopg.connect(URL, row_factory=dict_row) as conn:
                            videos_count = coalesce(videos_count, %s),
                            updated_at = now()
                        WHERE yt_channel_id = %s AND coalesce(name, '') = ''""",
-                    (it["name"], handle, it.get("description"), it.get("subscribers"), it.get("videos"), it["channel_id"]),
+                    (
+                        it["name"],
+                        handle,
+                        it.get("description"),
+                        it.get("subscribers"),
+                        it.get("videos"),
+                        it["channel_id"],
+                    ),
                 )
                 written += 1
 
 out = pathlib.Path("var/fill_channel_details")
 out.mkdir(parents=True, exist_ok=True)
-stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-(out / f"{stamp}.json").write_text(json.dumps({"apply": APPLY, "written": written, "plan": plan}, indent=1, default=str),
-                                   encoding="utf-8")
-print(f"{len(plan)} nameless rows, {sum(1 for p in plan if p['ok'])} answered, "
-      f"{'written ' + str(written) if APPLY else 'dry run, nothing written'}; record var/fill_channel_details/{stamp}.json")
+stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+(out / f"{stamp}.json").write_text(
+    json.dumps({"apply": APPLY, "written": written, "plan": plan}, indent=1, default=str),
+    encoding="utf-8",
+)
+print(
+    f"{len(plan)} nameless rows, {sum(1 for p in plan if p['ok'])} answered, "
+    f"{'written ' + str(written) if APPLY else 'dry run, nothing written'}; "
+    f"record var/fill_channel_details/{stamp}.json"
+)

@@ -1,3 +1,5 @@
+import threading  # PORT FIX (2026-12-14): used below, never imported (ruff F821)
+import time  # PORT FIX (2026-12-14): same
 from typing import Optional, Dict, Any, List
 from pydantic import BaseModel, ConfigDict, Field
 

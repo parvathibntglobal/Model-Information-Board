@@ -11,6 +11,7 @@ Run from youtube_lane/ with POSTGRES_URL set (see .env):
    Client.send must still log it with step_label 'auto'.
 Prints what each wrote, read back from the database.
 """
+
 import json
 import os
 import sys
@@ -23,7 +24,6 @@ load_dotenv()
 
 import httpx  # noqa: E402
 import psycopg  # noqa: E402
-
 import src.llm_call_monitor  # noqa: E402,F401  (activates the patch, as internal_api does)
 from src.jobs._cron_run_recorder import record_cron_run  # noqa: E402
 from src.llm_usage_tracker import track_llm_usage  # noqa: E402
@@ -44,9 +44,16 @@ except RuntimeError:
 # 2. explicit usage row
 gen_explicit = f"gen-explicit-{tag}"
 track_llm_usage(
-    module="phase1_check", step_label="explicit", model="google/gemini-2.5-flash",
-    prompt_tokens=100, completion_tokens=20, total_tokens=120, latency_ms=5,
-    http_status=200, cost_usd=0.00008, generation_id=gen_explicit,
+    module="phase1_check",
+    step_label="explicit",
+    model="google/gemini-2.5-flash",
+    prompt_tokens=100,
+    completion_tokens=20,
+    total_tokens=120,
+    latency_ms=5,
+    http_status=200,
+    cost_usd=0.00008,
+    generation_id=gen_explicit,
 )
 
 # 3. auto-intercepted call through a mock transport (no network)
@@ -54,25 +61,32 @@ gen_auto = f"gen-auto-{tag}"
 
 
 def handler(request: httpx.Request) -> httpx.Response:
-    return httpx.Response(200, json={
-        "id": gen_auto, "model": "google/gemini-2.5-flash",
-        "choices": [{"message": {"role": "assistant", "content": "ok"}}],
-        "usage": {"prompt_tokens": 50, "completion_tokens": 5, "total_tokens": 55},
-    })
+    return httpx.Response(
+        200,
+        json={
+            "id": gen_auto,
+            "model": "google/gemini-2.5-flash",
+            "choices": [{"message": {"role": "assistant", "content": "ok"}}],
+            "usage": {"prompt_tokens": 50, "completion_tokens": 5, "total_tokens": 55},
+        },
+    )
 
 
 with httpx.Client(transport=httpx.MockTransport(handler)) as client:
     client.post(
         "https://openrouter.ai/api/v1/chat/completions",
-        json={"model": "google/gemini-2.5-flash",
-              "messages": [{"role": "user", "content": "phase 1 check\nsecond line"}]},
+        json={
+            "model": "google/gemini-2.5-flash",
+            "messages": [{"role": "user", "content": "phase 1 check\nsecond line"}],
+        },
     )
 
 with psycopg.connect(os.environ["POSTGRES_URL"]) as conn:
     print("cron_runs:")
     for r in conn.execute(
         "SELECT cron_name, status, counters, error_summary, ended_at IS NOT NULL "
-        "FROM cron_runs WHERE cron_name LIKE %s ORDER BY id", (f"%{tag}",)
+        "FROM cron_runs WHERE cron_name LIKE %s ORDER BY id",
+        (f"%{tag}",),
     ):
         print("  ", r[0], r[1], json.dumps(r[2]), r[3], "ended" if r[4] else "NOT ENDED")
     print("llm_usage_log:")

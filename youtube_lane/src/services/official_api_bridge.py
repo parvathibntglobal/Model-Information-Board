@@ -28,6 +28,7 @@ Paths bridged so far: /search, /channel/about. Any other RapidAPI path gets a
 501 answer naming the path, so an unbridged call fails loudly instead of
 silently reaching RapidAPI with a placeholder key.
 """
+
 from __future__ import annotations
 
 import json
@@ -35,14 +36,15 @@ import logging
 import os
 import re
 import time
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from datetime import UTC, datetime
+from typing import Any
 from urllib.parse import urlparse
 
 import httpx
 
 try:  # same as the team's settings_provider: .env loads before the switch is read
     from dotenv import load_dotenv
+
     load_dotenv()
 except Exception:
     pass
@@ -61,43 +63,72 @@ QUOTA_BUCKET = {"search.list": "search_calls"}
 
 # YT-API fields with no official-API source; the bridge leaves them out.
 FIELDS_ABSENT = {
-    "/search": ["channelHandle", "channelThumbnail", "channelAvatar", "channelBadges",
-                "isVerifiedChannel", "badges", "richThumbnail"],
-    "/channel/about": ["facebookProfileId", "isChannelLive", "isFamilySafe", "isUnlisted",
-                       "availableCountries", "tabs", "links", "hasEmail", "metaD"],
+    "/search": [
+        "channelHandle",
+        "channelThumbnail",
+        "channelAvatar",
+        "channelBadges",
+        "isVerifiedChannel",
+        "badges",
+        "richThumbnail",
+    ],
+    "/channel/about": [
+        "facebookProfileId",
+        "isChannelLive",
+        "isFamilySafe",
+        "isUnlisted",
+        "availableCountries",
+        "tabs",
+        "links",
+        "hasEmail",
+        "metaD",
+    ],
 }
 
 
 def _api_key() -> str:
     try:
         from src.settings_provider import get_secret  # the team's resolver: DB, then env
+
         key = get_secret("YOUTUBE_API_KEY")
     except Exception:
         key = os.getenv("YOUTUBE_API_KEY")
     return (key or "").strip()
 
 
-def _log_call(method: str, status: int, duration_ms: int, size: int, params: Dict[str, Any]) -> None:
+def _log_call(
+    method: str, status: int, duration_ms: int, size: int, params: dict[str, Any]
+) -> None:
     """One rapidapi_call_log row per official call. Never logs the key."""
     safe = {k: v for k, v in params.items() if k != "key"}
     safe["quota_bucket"] = QUOTA_BUCKET.get(method, "default_units")
     try:
         from src.db_pool import get_bg_connection
+
         with get_bg_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO rapidapi_call_log (pipeline, endpoint, method, api_host, status_code, "
+                    "INSERT INTO rapidapi_call_log (pipeline, endpoint, method, api_host, "
+                    "status_code, "
                     "units_consumed, response_bytes, duration_ms, params_json) "
                     "VALUES (%s, %s, 'GET', %s, %s, %s, %s, %s, %s::jsonb)",
-                    ("youtube_official", method, "www.googleapis.com", status,
-                     QUOTA_COST.get(method), size, duration_ms, json.dumps(safe)),
+                    (
+                        "youtube_official",
+                        method,
+                        "www.googleapis.com",
+                        status,
+                        QUOTA_COST.get(method),
+                        size,
+                        duration_ms,
+                        json.dumps(safe),
+                    ),
                 )
             conn.commit()
     except Exception as exc:  # accounting must never break the call
         LOGGER.warning("official_api_bridge: call log write failed: %s", exc)
 
 
-def _official(method: str, resource: str, params: Dict[str, Any]) -> Dict[str, Any]:
+def _official(method: str, resource: str, params: dict[str, Any]) -> dict[str, Any]:
     """GET one official endpoint. Returns the JSON body; raises on a non-200."""
     key = _api_key()
     if not key:
@@ -129,7 +160,7 @@ class _UpstreamError(Exception):
 _ISO_DUR = re.compile(r"^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$")
 
 
-def _length_text(iso: Optional[str]) -> Optional[str]:
+def _length_text(iso: str | None) -> str | None:
     """'PT1H2M3S' -> '1:02:03', 'PT18M34S' -> '18:34'. None when absent or unparsable."""
     m = _ISO_DUR.match(iso or "")
     if not m:
@@ -139,7 +170,7 @@ def _length_text(iso: Optional[str]) -> Optional[str]:
     return f"{h}:{mi:02d}:{s:02d}" if h else f"{mi}:{s:02d}"
 
 
-def _relative_text(published_at: Optional[str]) -> Optional[str]:
+def _relative_text(published_at: str | None) -> str | None:
     """YouTube-style '3 days ago' from an ISO time, as YT-API's publishedTimeText reads."""
     if not published_at:
         return None
@@ -147,16 +178,23 @@ def _relative_text(published_at: Optional[str]) -> Optional[str]:
         t = datetime.fromisoformat(published_at.replace("Z", "+00:00"))
     except ValueError:
         return None
-    sec = max(0, int((datetime.now(timezone.utc) - t).total_seconds()))
-    for unit, size in (("year", 365 * 86400), ("month", 30 * 86400), ("week", 7 * 86400),
-                       ("day", 86400), ("hour", 3600), ("minute", 60), ("second", 1)):
+    sec = max(0, int((datetime.now(UTC) - t).total_seconds()))
+    for unit, size in (
+        ("year", 365 * 86400),
+        ("month", 30 * 86400),
+        ("week", 7 * 86400),
+        ("day", 86400),
+        ("hour", 3600),
+        ("minute", 60),
+        ("second", 1),
+    ):
         if sec >= size or unit == "second":
             n = sec // size
             return f"{n} {unit}{'' if n == 1 else 's'} ago"
     return None
 
 
-def _count_text(n: Optional[str], noun: str) -> Optional[str]:
+def _count_text(n: str | None, noun: str) -> str | None:
     if n is None:
         return None
     try:
@@ -165,7 +203,7 @@ def _count_text(n: Optional[str], noun: str) -> Optional[str]:
         return None
 
 
-def _thumbs(thumbnails: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def _thumbs(thumbnails: dict[str, Any] | None) -> list[dict[str, Any]]:
     out = []
     for size in ("default", "medium", "high", "standard", "maxres"):
         t = (thumbnails or {}).get(size)
@@ -176,12 +214,18 @@ def _thumbs(thumbnails: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 # ---------- path handlers ----------
 
-def _search(params: Dict[str, str]) -> Dict[str, Any]:
+
+def _search(params: dict[str, str]) -> dict[str, Any]:
     term = params.get("query") or params.get("q") or ""
     kind = (params.get("type") or "video").strip().lower()
     page_size = int(os.getenv("YT_OFFICIAL_SEARCH_PAGE_SIZE", "20"))
-    q: Dict[str, Any] = {"part": "snippet", "q": term, "type": "channel" if kind == "channel" else "video",
-                         "order": "relevance", "maxResults": max(1, min(page_size, 50))}
+    q: dict[str, Any] = {
+        "part": "snippet",
+        "q": term,
+        "type": "channel" if kind == "channel" else "video",
+        "order": "relevance",
+        "maxResults": max(1, min(page_size, 50)),
+    }
     if params.get("continuation"):
         q["pageToken"] = params["continuation"]
     region = params.get("cgeo") or params.get("gl")
@@ -191,10 +235,13 @@ def _search(params: Dict[str, str]) -> Dict[str, Any]:
     if kind == "channel":
         return _search_channels(found)
     ids = [it["id"]["videoId"] for it in found.get("items", []) if it.get("id", {}).get("videoId")]
-    details: Dict[str, Dict[str, Any]] = {}
+    details: dict[str, dict[str, Any]] = {}
     if ids:
-        vids = _official("videos.list", "videos",
-                         {"part": "contentDetails,statistics", "id": ",".join(ids), "maxResults": 50})
+        vids = _official(
+            "videos.list",
+            "videos",
+            {"part": "contentDetails,statistics", "id": ",".join(ids), "maxResults": 50},
+        )
         details = {v["id"]: v for v in vids.get("items", [])}
     data = []
     for it in found.get("items", []):
@@ -222,7 +269,7 @@ def _search(params: Dict[str, str]) -> Dict[str, Any]:
         if sn.get("liveBroadcastContent") in ("live", "upcoming"):
             row["isLive"] = sn["liveBroadcastContent"] == "live"
         data.append({k: v for k, v in row.items() if v is not None})
-    out: Dict[str, Any] = {"data": data, "msg": ""}
+    out: dict[str, Any] = {"data": data, "msg": ""}
     if found.get("nextPageToken"):
         out["continuation"] = found["nextPageToken"]
     total = (found.get("pageInfo") or {}).get("totalResults")
@@ -231,14 +278,19 @@ def _search(params: Dict[str, str]) -> Dict[str, Any]:
     return out
 
 
-def _search_channels(found: Dict[str, Any]) -> Dict[str, Any]:
+def _search_channels(found: dict[str, Any]) -> dict[str, Any]:
     """type=channel search: YT-API items carry type 'channel', channelId, title and a
     subscriber count; the count comes from one channels.list call for the page."""
-    ids = [it["id"]["channelId"] for it in found.get("items", []) if it.get("id", {}).get("channelId")]
-    stats: Dict[str, Dict[str, Any]] = {}
+    ids = [
+        it["id"]["channelId"] for it in found.get("items", []) if it.get("id", {}).get("channelId")
+    ]
+    stats: dict[str, dict[str, Any]] = {}
     if ids:
-        res = _official("channels.list", "channels",
-                        {"part": "statistics", "id": ",".join(ids), "maxResults": 50})
+        res = _official(
+            "channels.list",
+            "channels",
+            {"part": "statistics", "id": ",".join(ids), "maxResults": 50},
+        )
         stats = {c["id"]: c.get("statistics", {}) for c in res.get("items", [])}
     data = []
     for it in found.get("items", []):
@@ -257,14 +309,14 @@ def _search_channels(found: Dict[str, Any]) -> Dict[str, Any]:
             "thumbnail": _thumbs(sn.get("thumbnails")),
         }
         data.append({k: v for k, v in row.items() if v is not None})
-    out: Dict[str, Any] = {"data": data, "msg": ""}
+    out: dict[str, Any] = {"data": data, "msg": ""}
     if found.get("nextPageToken"):
         out["continuation"] = found["nextPageToken"]
     return out
 
 
-def _channel_about(params: Dict[str, str]) -> Dict[str, Any]:
-    q: Dict[str, Any] = {"part": "snippet,statistics,brandingSettings"}
+def _channel_about(params: dict[str, str]) -> dict[str, Any]:
+    q: dict[str, Any] = {"part": "snippet,statistics,brandingSettings"}
     ident = (params.get("forUsername") or params.get("id") or "").strip()
     if ident.startswith("@"):
         q["forHandle"] = ident
@@ -277,7 +329,7 @@ def _channel_about(params: Dict[str, str]) -> Dict[str, Any]:
         return {"error": f"Channel not found: {ident}", "code": "404"}
     ch = items[0]
     sn, st = ch.get("snippet", {}), ch.get("statistics", {})
-    br = (ch.get("brandingSettings") or {})
+    br = ch.get("brandingSettings") or {}
     kw_raw = (br.get("channel") or {}).get("keywords")
     banner = (br.get("image") or {}).get("bannerExternalUrl")
     joined = sn.get("publishedAt")
@@ -339,7 +391,9 @@ def _bridged_send(self, request: httpx.Request, **kwargs):
             return httpx.Response(exc.status, json={"error": str(exc)}, request=request)
         except Exception as exc:
             LOGGER.exception("official_api_bridge: %s failed", path)
-            return httpx.Response(502, json={"error": f"official_api_bridge: {exc}"}, request=request)
+            return httpx.Response(
+                502, json={"error": f"official_api_bridge: {exc}"}, request=request
+            )
     if host in ("www.youtube.com", "youtube.com", "m.youtube.com"):
         path = urlparse(str(request.url)).path.strip("/")
         handle = path.split("/")[0] if path.startswith("@") else None
@@ -352,8 +406,11 @@ def _bridged_send(self, request: httpx.Request, **kwargs):
                 LOGGER.warning("official_api_bridge: handle %s not resolved: %s", handle, exc)
                 return httpx.Response(502, text="", request=request)
         LOGGER.warning("official_api_bridge: refused direct page fetch %s", request.url)
-        return httpx.Response(403, text="refused by official_api_bridge: direct youtube.com page fetch",
-                              request=request)
+        return httpx.Response(
+            403,
+            text="refused by official_api_bridge: direct youtube.com page fetch",
+            request=request,
+        )
     return _original_send(self, request, **kwargs)
 
 
@@ -363,4 +420,6 @@ if ACTIVE:
     # before any request. While bridged, no request reaches RapidAPI, so a
     # marker value lets them proceed; it is never sent anywhere.
     os.environ.setdefault("RAPID_API_KEY", "official-api-bridge")
-    LOGGER.info("official_api_bridge active: RapidAPI requests are answered from the YouTube Data API")
+    LOGGER.info(
+        "official_api_bridge active: RapidAPI requests are answered from the YouTube Data API"
+    )

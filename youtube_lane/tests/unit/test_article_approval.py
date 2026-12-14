@@ -1,8 +1,11 @@
-"""Approval step: new articles are written 'pending', and an article of any status counts as existing. No DB."""
+"""Approval step.
+
+New articles are written 'pending', and an article of any status counts as existing. No DB.
+"""
+
 import inspect
 
 import pytest
-
 import src.agents.article_generation_agent as aga
 
 
@@ -66,11 +69,14 @@ def test_persist_writes_the_initial_status_on_insert_and_on_rewrite():
     assert conn.cur.params[-2:] == ("pending", "srt")
 
 
-@pytest.mark.parametrize("module,fn", [
-    ("src.agents.article_generation_agent", "generate_article_for_video"),
-    ("src.agents.srt_article_generation_agent", "generate_srt_article_for_video"),
-    ("src.jobs.srt_backfill_cron", "_select_articleless_candidates"),
-])
+@pytest.mark.parametrize(
+    "module,fn",
+    [
+        ("src.agents.article_generation_agent", "generate_article_for_video"),
+        ("src.agents.srt_article_generation_agent", "generate_srt_article_for_video"),
+        ("src.jobs.srt_backfill_cron", "_select_articleless_candidates"),
+    ],
+)
 def test_existence_checks_count_any_status(module, fn):
     """A pending or rejected article must not be written again on the next run."""
     import importlib

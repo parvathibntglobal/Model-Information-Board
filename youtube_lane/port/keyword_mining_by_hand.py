@@ -33,6 +33,7 @@ The prompt and reply files stay in var/keyword_mining/ (gitignored) as the
 record of what was asked and answered. The scheduled keyword_mining job is
 untouched: with no OPENROUTER_API_KEY it skips as the team's code does.
 """
+
 import datetime
 import hashlib
 import json
@@ -63,14 +64,22 @@ def _answer(step: str, prompt: str, n_inputs: int, min_len: int):
     if MODE == "export":
         PACK.mkdir(parents=True, exist_ok=True)
         p_file.write_text(prompt, encoding="utf-8")
-        (PACK / f"{pid}.meta.json").write_text(json.dumps({
-            "step": step, "inputs": n_inputs,
-            "exported_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        }), encoding="utf-8")
+        (PACK / f"{pid}.meta.json").write_text(
+            json.dumps(
+                {
+                    "step": step,
+                    "inputs": n_inputs,
+                    "exported_at": datetime.datetime.now(datetime.UTC).isoformat(),
+                }
+            ),
+            encoding="utf-8",
+        )
         asked.append((pid, step, n_inputs, "exported"))
         return None
     if not r_file.exists():
-        asked.append((pid, step, n_inputs, "NO REPLY: not answered, or the inputs changed since export"))
+        asked.append(
+            (pid, step, n_inputs, "NO REPLY: not answered, or the inputs changed since export")
+        )
         return None
     # The team's parsing, unchanged in effect:
     content = r_file.read_text(encoding="utf-8").strip().lower()
@@ -87,7 +96,8 @@ def _titles_by_hand(topic_titles):
     if not topic_titles:
         return []
     prompt = kpc._load_keyword_generation_prompt().replace(
-        "{titles}", "\n".join(f"- {t}" for t in topic_titles))
+        "{titles}", "\n".join(f"- {t}" for t in topic_titles)
+    )
     return _answer("generate_keywords", prompt, len(topic_titles), 3)
 
 
@@ -96,7 +106,8 @@ def _ner_by_hand(entities):
     if not entities:
         return []
     prompt = kpc._load_ner_filter_prompt().replace(
-        "{entities}", "\n".join(f"- {e}" for e in entities))
+        "{entities}", "\n".join(f"- {e}" for e in entities)
+    )
     return _answer("filter_ner_entities", prompt, len(entities), 2)
 
 
@@ -105,7 +116,13 @@ if MODE == "status":
         pid = meta.name.split(".")[0]
         m = json.loads(meta.read_text(encoding="utf-8"))
         has = (PACK / f"{pid}.reply.txt").exists()
-        print(pid, m["step"], f"{m['inputs']} inputs", m["exported_at"][:16], "reply" if has else "NO reply")
+        print(
+            pid,
+            m["step"],
+            f"{m['inputs']} inputs",
+            m["exported_at"][:16],
+            "reply" if has else "NO reply",
+        )
     sys.exit(0)
 if MODE not in {"export", "ingest"}:
     sys.exit("usage: keyword_mining_by_hand.py export|ingest|status [--ner]")

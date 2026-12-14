@@ -12,6 +12,7 @@ profile (port/youtube_profile_check.py) and says what they saw. The feeds'
 platforms are resumed with their own tool (scripts/browser_feeds.py resume),
 which also applies their halt rule; this one never touches their files.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -40,12 +41,16 @@ def _status() -> int:
         print("lock: free")
     else:
         alive = {True: "process running", False: "PROCESS GONE (stale)", None: "pid unknown"}
-        print(f"lock: held by {lock.get('holder')} since {lock.get('at')} "
-              f"(pid {lock.get('pid')}, {alive[lock.get('pid_alive')]})")
+        print(
+            f"lock: held by {lock.get('holder')} since {lock.get('at')} "
+            f"(pid {lock.get('pid')}, {alive[lock.get('pid_alive')]})"
+        )
     for p in s["platforms"]:
         last = p["last_session"] or {}
-        line = (f"{p['platform']:<9} {p['state'].upper():<12} sessions 7d {p['sessions_7d']:>2}  "
-                f"last {last.get('started_at', 'never')[:16]} {last.get('outcome', '')}")
+        line = (
+            f"{p['platform']:<9} {p['state'].upper():<12} sessions 7d {p['sessions_7d']:>2}  "
+            f"last {last.get('started_at', 'never')[:16]} {last.get('outcome', '')}"
+        )
         if p["paused"]:
             line += f"\n          paused: {p['paused'].get('reason')}"
         if not p["profile_exists"]:

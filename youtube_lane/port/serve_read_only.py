@@ -22,6 +22,7 @@ Used by Admin -> YouTube lane and the local Videos tab on Blogs
 with API_AUTH_DISABLED=false in the environment for full sign-in behaviour
 (private defect #44: the relevance sort fails with sign-in disabled).
 """
+
 from __future__ import annotations
 
 import os
@@ -41,12 +42,17 @@ def main() -> None:
     hook = getattr(internal_api, "_start_background_scheduler", None)
     handlers = app.router.on_startup
     if hook is None or hook not in handlers:
-        sys.exit("REFUSED: the scheduler's startup hook was not found, so it cannot be "
-                 "removed; not serving with an unknown scheduler state.")
+        sys.exit(
+            "REFUSED: the scheduler's startup hook was not found, so it cannot be "
+            "removed; not serving with an unknown scheduler state."
+        )
     handlers.remove(hook)
     auth = os.getenv("API_AUTH_DISABLED", "(unset)")
-    print(f"read-only: scheduler startup hook removed; {len(handlers)} other startup "
-          f"handler(s) kept; API_AUTH_DISABLED={auth}", flush=True)
+    print(
+        f"read-only: scheduler startup hook removed; {len(handlers)} other startup "
+        f"handler(s) kept; API_AUTH_DISABLED={auth}",
+        flush=True,
+    )
 
     # Admin -> YouTube lane's reads (ours): plain GETs in READ ONLY transactions.
     # Mounted here and nowhere else, because this launcher binds 127.0.0.1 only.

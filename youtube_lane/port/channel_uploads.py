@@ -19,6 +19,7 @@ POST /channel-history/collect does, with two differences made here:
 
 Always name the channels; the collector with no ids runs over every channel.
 """
+
 import asyncio
 import json
 import os
@@ -28,9 +29,9 @@ sys.path.insert(0, os.getcwd())
 from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv()
-import src.internal_api  # noqa: E402,F401  (transport patches; builds the app, starts no scheduler)
-import src.channel_history_collector as chc  # noqa: E402
 import psycopg  # noqa: E402
+import src.channel_history_collector as chc  # noqa: E402
+import src.internal_api  # noqa: E402,F401  (transport patches; builds the app, starts no scheduler)
 
 sys.stdout.reconfigure(encoding="utf-8")
 args = [a for a in sys.argv[1:]]
@@ -38,14 +39,20 @@ sample = 30
 if "--sample" in args:
     i = args.index("--sample")
     sample = int(args[i + 1])
-    del args[i:i + 2]
+    del args[i : i + 2]
 ids = [a for a in args if a.startswith("UC")]
 if "--subscribed" in args:
     url = os.environ.get("POSTGRES_URL") or os.environ.get("DATABASE_URL")
     with psycopg.connect(url) as c:
-        ids += [r[0] for r in c.execute("SELECT yt_channel_id FROM channels WHERE is_subscribed ORDER BY 1")]
+        ids += [
+            r[0]
+            for r in c.execute("SELECT yt_channel_id FROM channels WHERE is_subscribed ORDER BY 1")
+        ]
 if not ids:
-    sys.exit("name the channels (UC... ids) or pass --subscribed; the collector with no ids runs over every channel")
+    sys.exit(
+        "name the channels (UC... ids) or pass --subscribed; "
+        "the collector with no ids runs over every channel"
+    )
 
 chc._home_call_llm = None  # evidence only: no selection step in this run
 print(f"{len(ids)} channels, sample {sample} each")

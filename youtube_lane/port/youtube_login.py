@@ -23,6 +23,7 @@ Chrome itself, so the bundled Chromium would see it signed out.
 The script never sees or stores a password. It waits until the window is
 closed. Also the way to look at the account or clear a challenge by hand.
 """
+
 import os
 import pathlib
 import subprocess
@@ -40,8 +41,10 @@ if not pathlib.Path(CHROME).is_file():
 pathlib.Path(profile).mkdir(parents=True, exist_ok=True)
 url = sys.argv[1] if len(sys.argv) > 1 else "https://www.youtube.com/"
 
-print(f"Opening plain Chrome on {profile}. Sign in to YouTube by hand, check the "
-      "account, then close that Chrome window. This waits until you do.")
+print(
+    f"Opening plain Chrome on {profile}. Sign in to YouTube by hand, check the "
+    "account, then close that Chrome window. This waits until you do."
+)
 # A separate --user-data-dir starts its own Chrome process, apart from any
 # Chrome already open, so waiting on it waits for this window.
 proc = subprocess.Popen([CHROME, f"--user-data-dir={profile}", "--no-first-run", url])

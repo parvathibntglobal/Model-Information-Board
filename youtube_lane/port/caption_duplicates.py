@@ -12,6 +12,7 @@ deselected. Its threshold is unmeasured, so pairs over --min are listed for a
 person to read, with both titles and channels, in
 var/caption_duplicates/<stamp>.json.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -34,7 +35,7 @@ _WORD = re.compile(r"[a-z0-9']+")
 
 def shingles(text: str) -> set[tuple[str, ...]]:
     words = _WORD.findall(text.lower().replace(">>", " "))
-    return {tuple(words[i:i + N]) for i in range(len(words) - N + 1)}
+    return {tuple(words[i : i + N]) for i in range(len(words) - N + 1)}
 
 
 def containment(a: set, b: set) -> float:
@@ -81,17 +82,28 @@ def main() -> int:
     out_dir = ROOT / "var" / "caption_duplicates"
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    record = {"run_at": stamp, "videos_with_srt_path": len(rows), "captions_read": len(held),
-              "pairs_compared": len(held) * (len(held) - 1) // 2, "min": args.min,
-              "highest_share": round(highest, 4), "flagged": pairs}
-    (out_dir / f"{stamp}.json").write_text(json.dumps(record, ensure_ascii=False, indent=2),
-                                           encoding="utf-8")
-    print(f"{len(rows)} videos with a caption path, {len(held)} captions read, "
-          f"{record['pairs_compared']} pairs compared, {len(pairs)} at or over {args.min}; "
-          f"highest share {highest:.1%}")
+    record = {
+        "run_at": stamp,
+        "videos_with_srt_path": len(rows),
+        "captions_read": len(held),
+        "pairs_compared": len(held) * (len(held) - 1) // 2,
+        "min": args.min,
+        "highest_share": round(highest, 4),
+        "flagged": pairs,
+    }
+    (out_dir / f"{stamp}.json").write_text(
+        json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    print(
+        f"{len(rows)} videos with a caption path, {len(held)} captions read, "
+        f"{record['pairs_compared']} pairs compared, {len(pairs)} at or over {args.min}; "
+        f"highest share {highest:.1%}"
+    )
     for p in pairs:
-        print(f"  {p['share_of_shorter']:.0%}  {p['a']['channel']}: {p['a']['title'][:50]}"
-              f"  <->  {p['b']['channel']}: {p['b']['title'][:50]}")
+        print(
+            f"  {p['share_of_shorter']:.0%}  {p['a']['channel']}: {p['a']['title'][:50]}"
+            f"  <->  {p['b']['channel']}: {p['b']['title'][:50]}"
+        )
     print(f"record: var/caption_duplicates/{stamp}.json")
     return 0
 

@@ -30,6 +30,11 @@ from datetime import datetime
 from pathlib import Path as _Path
 from src.services.channel_id_resolver import ChannelIdResolver, is_uc_id
 
+# PORT FIX (2026-12-14): two methods log through a module `logger` that was
+# never defined (ruff F821). Both calls sit in `try/except Exception: pass`,
+# so the NameError was swallowed and the line never logged.
+logger = logging.getLogger("yt.subscriptions")
+
 ENV_VAR_PATTERN = re.compile(r"\$\{([^}:]+)(?::-(.+?))?\}")
 
 # ------------------------------

@@ -152,6 +152,14 @@ jobs:
       - name: Lint
         run: ruff check .
 
+      # `ruff check .` skips youtube_lane/ (pyproject.toml). This lints what
+      # that skip hides (#748 review): our files in the lane with the full
+      # rules, and the team's copied files with only the rules that find real
+      # bugs (undefined names, syntax errors). The split is read from
+      # youtube_lane/port/MANIFEST.md; the script's docstring says why.
+      - name: Lint the YouTube lane
+        run: python youtube_lane/port/lint.py
+
       # THE FRONTEND WAS NEVER LINTED BY CI, and a crash reached main because of
       # it. `web/package.json` has had an oxlint script all along; nothing ran
       # it, and oxlint's `no-undef` was off by default, so a reference to an

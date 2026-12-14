@@ -32,6 +32,7 @@ and logs them itself, so nothing reaches RapidAPI to be logged here.
 The request's own headers (which carry the key) are never stored; only the
 response headers and the query parameters are.
 """
+
 from __future__ import annotations
 
 import json
@@ -39,7 +40,7 @@ import logging
 import os
 import threading
 import time
-from typing import Any, Dict, Optional
+from typing import Any
 
 import httpx
 
@@ -56,10 +57,10 @@ PIPELINE = "youtube_rapidapi"
 RAPID_HOST = (os.getenv("RAPIDAPI_HOST") or "yt-api.p.rapidapi.com").strip()
 
 _remaining_lock = threading.Lock()
-_last_remaining: Dict[str, int] = {}
+_last_remaining: dict[str, int] = {}
 
 
-def _to_int(val: Any) -> Optional[int]:
+def _to_int(val: Any) -> int | None:
     if val is None:
         return None
     try:
@@ -68,9 +69,9 @@ def _to_int(val: Any) -> Optional[int]:
         return None
 
 
-def _truncate_params(params: Dict[str, Any]) -> Dict[str, Any]:
+def _truncate_params(params: dict[str, Any]) -> dict[str, Any]:
     """As the X logger: long values (continuation tokens) cut to 200 chars."""
-    out: Dict[str, Any] = {}
+    out: dict[str, Any] = {}
     for k, v in params.items():
         if isinstance(v, str) and len(v) > 200:
             out[k] = v[:200] + "...(truncated)"
@@ -79,7 +80,7 @@ def _truncate_params(params: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
-def _persist(row: Dict[str, Any]) -> None:
+def _persist(row: dict[str, Any]) -> None:
     try:
         from src.db_pool import get_bg_connection
 
@@ -97,7 +98,8 @@ def _persist(row: Dict[str, Any]) -> None:
                     ) VALUES (
                         %(pipeline)s, %(pipeline_run_id)s, %(endpoint)s, %(method)s, %(api_host)s,
                         %(request_id)s, %(status_code)s,
-                        %(plan_limit)s, %(plan_remaining)s, %(plan_remaining_before)s, %(units_consumed)s,
+                        %(plan_limit)s, %(plan_remaining)s, %(plan_remaining_before)s,
+                        %(units_consumed)s,
                         %(requests_limit)s, %(requests_remaining)s, %(reset_seconds)s,
                         %(region)s, %(response_bytes)s, %(duration_ms)s,
                         %(params_json)s, %(raw_headers)s
@@ -117,7 +119,7 @@ def _is_rapid(request: httpx.Request) -> bool:
         return False
 
 
-def _base_row(request: httpx.Request, duration_ms: int) -> Dict[str, Any]:
+def _base_row(request: httpx.Request, duration_ms: int) -> dict[str, Any]:
     return {
         "pipeline": PIPELINE,
         "pipeline_run_id": None,
@@ -129,19 +131,30 @@ def _base_row(request: httpx.Request, duration_ms: int) -> Dict[str, Any]:
     }
 
 
-def _error_row(request: httpx.Request, duration_ms: int) -> Dict[str, Any]:
+def _error_row(request: httpx.Request, duration_ms: int) -> dict[str, Any]:
     row = _base_row(request, duration_ms)
-    row.update({
-        "request_id": None, "status_code": None,
-        "plan_limit": None, "plan_remaining": None, "plan_remaining_before": None,
-        "units_consumed": None, "requests_limit": None, "requests_remaining": None,
-        "reset_seconds": None, "region": None, "response_bytes": None,
-        "raw_headers": json.dumps({"_error": "request_exception"}),
-    })
+    row.update(
+        {
+            "request_id": None,
+            "status_code": None,
+            "plan_limit": None,
+            "plan_remaining": None,
+            "plan_remaining_before": None,
+            "units_consumed": None,
+            "requests_limit": None,
+            "requests_remaining": None,
+            "reset_seconds": None,
+            "region": None,
+            "response_bytes": None,
+            "raw_headers": json.dumps({"_error": "request_exception"}),
+        }
+    )
     return row
 
 
-def _response_row(request: httpx.Request, response: httpx.Response, duration_ms: int) -> Dict[str, Any]:
+def _response_row(
+    request: httpx.Request, response: httpx.Response, duration_ms: int
+) -> dict[str, Any]:
     h = response.headers
     plan_limit = _to_int(h.get("x-ratelimit-rapid-free-plans-hard-limit-limit"))
     plan_remaining = _to_int(h.get("x-ratelimit-rapid-free-plans-hard-limit-remaining"))
@@ -150,8 +163,8 @@ def _response_row(request: httpx.Request, response: httpx.Response, duration_ms:
         or h.get("x-ratelimit-requests-reset")
     )
 
-    plan_remaining_before: Optional[int] = None
-    units_consumed: Optional[int] = None
+    plan_remaining_before: int | None = None
+    units_consumed: int | None = None
     if plan_remaining is not None:
         with _remaining_lock:
             plan_remaining_before = _last_remaining.get(RAPID_HOST)
@@ -168,20 +181,22 @@ def _response_row(request: httpx.Request, response: httpx.Response, duration_ms:
             response_bytes = None
 
     row = _base_row(request, duration_ms)
-    row.update({
-        "request_id": h.get("x-rapidapi-request-id"),
-        "status_code": response.status_code,
-        "plan_limit": plan_limit,
-        "plan_remaining": plan_remaining,
-        "plan_remaining_before": plan_remaining_before,
-        "units_consumed": units_consumed,
-        "requests_limit": _to_int(h.get("x-ratelimit-requests-limit")),
-        "requests_remaining": _to_int(h.get("x-ratelimit-requests-remaining")),
-        "reset_seconds": reset_seconds,
-        "region": h.get("x-rapidapi-region"),
-        "response_bytes": response_bytes,
-        "raw_headers": json.dumps({k.lower(): v for k, v in h.items()}),
-    })
+    row.update(
+        {
+            "request_id": h.get("x-rapidapi-request-id"),
+            "status_code": response.status_code,
+            "plan_limit": plan_limit,
+            "plan_remaining": plan_remaining,
+            "plan_remaining_before": plan_remaining_before,
+            "units_consumed": units_consumed,
+            "requests_limit": _to_int(h.get("x-ratelimit-requests-limit")),
+            "requests_remaining": _to_int(h.get("x-ratelimit-requests-remaining")),
+            "reset_seconds": reset_seconds,
+            "region": h.get("x-rapidapi-region"),
+            "response_bytes": response_bytes,
+            "raw_headers": json.dumps({k.lower(): v for k, v in h.items()}),
+        }
+    )
     return row
 
 

@@ -4,6 +4,7 @@ The approval step (README, "Approval before readers see an article") works only
 because every reader-facing query keeps the team's `va.status = 'completed'`
 filter. These tests fail if a later copy of the team's file drops it.
 """
+
 import inspect
 import re
 

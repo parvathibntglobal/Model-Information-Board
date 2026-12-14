@@ -6,6 +6,7 @@ The trigger only fires on UPDATE OF view_count / published_at / like_count /
 comment_count, so a test moves the last checkpoint back in time by updating
 prev_view_checked_at alone, which does not fire it.
 """
+
 import pytest
 
 
@@ -22,7 +23,8 @@ def _set_counts(db_conn, vid, *, views, published_hours_ago):
 def _age_checkpoint(db_conn, vid, hours):
     with db_conn.cursor() as cur:
         cur.execute(
-            "UPDATE videos SET prev_view_checked_at = NOW() - make_interval(hours => %s) WHERE yt_video_id = %s",
+            "UPDATE videos SET prev_view_checked_at = NOW() - make_interval(hours => %s) "
+            "WHERE yt_video_id = %s",
             (hours, vid),
         )
     db_conn.commit()
@@ -32,7 +34,8 @@ def _update_views(db_conn, vid, sql_expr):
     with db_conn.cursor() as cur:
         cur.execute(
             f"UPDATE videos SET view_count = {sql_expr} WHERE yt_video_id = %s "
-            "RETURNING engagement_tag, prev_view_count, prev_view_checked_at > NOW() - interval '1 minute' AS moved",
+            "RETURNING engagement_tag, prev_view_count, "
+            "prev_view_checked_at > NOW() - interval '1 minute' AS moved",
             (vid,),
         )
         row = cur.fetchone()

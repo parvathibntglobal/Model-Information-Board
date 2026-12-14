@@ -7,6 +7,7 @@ path. Anything else is listed as EDITED with the count of changed lines, and
 files that exist only here are listed as OURS. Run it after every phase; the
 sit-through starts from this table.
 """
+
 import difflib
 import hashlib
 import pathlib
@@ -15,12 +16,23 @@ import sys
 
 team = pathlib.Path(sys.argv[1])
 here = pathlib.Path(__file__).resolve().parent.parent
-SKIP_DIRS = {".venv", "logs", "podcast", "assets", "__pycache__", "port", "var"}  # var/: gitignored run output
+SKIP_DIRS = {
+    ".venv",
+    "logs",
+    "podcast",
+    "assets",
+    "__pycache__",
+    "port",
+    "var",  # gitignored run output
+    ".ruff_cache",  # a linter's cache, never part of the port
+    ".pytest_cache",
+}
 SKIP_FILES = {".env", "README.md", "requirements-phase1.txt"}
 
 team_rev = subprocess.run(
     ["git", "-C", str(team), "log", "-1", "--format=%h %cs"],
-    capture_output=True, text=True,
+    capture_output=True,
+    text=True,
 ).stdout.strip()
 
 rows, counts = [], {"IDENTICAL": 0, "EDITED": 0, "OURS": 0}
@@ -42,10 +54,14 @@ for p in sorted(here.rglob("*")):
             continue  # listed as one line below
         rows.append((str(rel).replace("\\", "/"), "IDENTICAL", ""))
         continue
-    diff = list(difflib.unified_diff(
-        a.decode("utf-8", "replace").splitlines(),
-        b.decode("utf-8", "replace").splitlines(), lineterm="", n=0,
-    ))
+    diff = list(
+        difflib.unified_diff(
+            a.decode("utf-8", "replace").splitlines(),
+            b.decode("utf-8", "replace").splitlines(),
+            lineterm="",
+            n=0,
+        )
+    )
     changed = sum(1 for d in diff if d[:1] in "+-" and not d.startswith(("+++", "---")))
     rows.append((str(rel).replace("\\", "/"), "EDITED", f"{changed} lines +/-"))
     counts["EDITED"] += 1

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json  # PORT FIX (2026-12-14): the JSON log writer below used json, never imported (ruff F821); its NameError was swallowed, so nothing was written
 import os
 import re
 import logging

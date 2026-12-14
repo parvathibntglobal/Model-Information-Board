@@ -17,6 +17,7 @@ quotes and apostrophes, and the caption files' speaker-change markers
 What is NOT checked: whether a quote is attributed to the right person, and
 whether the prose around it is faithful. The approver reads for that.
 """
+
 from __future__ import annotations
 
 import re

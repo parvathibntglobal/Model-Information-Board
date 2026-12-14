@@ -19,6 +19,7 @@ status is one of: held (the code cannot run: say why), unreached (no ported
 caller: name the only callers), allowed (a request we accept: say what it
 is). A listed entry that no longer matches anything is reported as stale.
 """
+
 from __future__ import annotations
 
 import re
@@ -32,7 +33,9 @@ PATTERNS = {
     "yt-dlp-cli": re.compile(r"""["']yt-dlp["']|yt_dlp_bin"""),
     "cookies": re.compile(r"cookiefile|MozillaCookieJar|cookies\.txt|YT_COOKIES"),
     "urllib-fetch": re.compile(r"urllib\.request\.(urlopen|Request)\("),
-    "youtube-page-fetch": re.compile(r"""\.(get|post|request)\(\s*f?["']https?://(www\.|m\.)?youtube\.com"""),
+    "youtube-page-fetch": re.compile(
+        r"""\.(get|post|request)\(\s*f?["']https?://(www\.|m\.)?youtube\.com"""
+    ),
     "youtube-transcript-api": re.compile(r"youtube_transcript_api"),
 }
 STATUSES = {"held", "unreached", "allowed"}
@@ -54,7 +57,9 @@ def main() -> int:
     allow: dict[tuple[str, str], tuple[str, str]] = {}
     bad_lines = []
     path = ROOT / "port" / "outbound_allowlist.txt"
-    for n, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1) if path.exists() else []:
+    for n, raw in (
+        enumerate(path.read_text(encoding="utf-8").splitlines(), 1) if path.exists() else []
+    ):
         if not raw.strip() or raw.lstrip().startswith("#"):
             continue
         parts = raw.split("|", 3)
@@ -72,7 +77,10 @@ def main() -> int:
         print(line)
     for rel, name in stale:
         print(f"  STALE      {name:22} {rel} (listed, no longer matches)")
-    print(f"outbound check: {len(hits)} hits, {len(unreviewed)} unreviewed, {len(stale)} stale, {len(bad_lines)} malformed")
+    print(
+        f"outbound check: {len(hits)} hits, {len(unreviewed)} unreviewed, "
+        f"{len(stale)} stale, {len(bad_lines)} malformed"
+    )
     return 1 if (unreviewed or bad_lines) else 0
 
 

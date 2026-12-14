@@ -385,8 +385,14 @@ def get_jobs_status(
     except Exception as exc:
         logger.warning("get_jobs_status: could not get DB connection (%s), returning config-only response", exc)
         # Return minimal response with just cron config, no DB stats
+        # PORT FIX (2026-12-14): this read `cron_map`, which is defined nowhere
+        # (ruff F821), so a missing database raised NameError here instead of
+        # returning this config-only answer. The cron comes from the same config
+        # lookup the normal path uses below (DAILY_JOB_KEY -> jobs_cfg).
         for job in ("subscriptions", "home", "new_to_you", "ai_filtered", "keywords", "google_serp", "channel_history", "multi_signal_scoring", "chip_rotation"):
-            items.append({"job": job, "cron": cron_map.get(job), "error": "DB connection unavailable"})
+            _key = DAILY_JOB_KEY.get(job)
+            _expr = jobs_cfg.get(_key) if _key else None
+            items.append({"job": job, "cron": _normalize_cron_expression(str(_expr)) if _expr is not None else None, "error": "DB connection unavailable"})
         return {"items": items}
     try:
         with conn.cursor(row_factory=dict_row) as cur:

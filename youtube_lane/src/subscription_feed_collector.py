@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from datetime import datetime
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Dict, List, Optional, Any
+from typing import TYPE_CHECKING, Dict, List, Optional, Any, Tuple  # PORT FIX (2026-12-14): Tuple was used, never imported (ruff F821)
 
 from playwright.sync_api import sync_playwright
 

@@ -52,17 +52,23 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 ENV = "BROWSER_FEEDS_DIR"
 PLATFORM = "youtube"
 LOCK_NAME = "browser.lock"
 #: What counts as a sign-in and what as YouTube objecting (no defaults in code).
 STOPS_PATH = Path(__file__).resolve().parents[1] / "config" / "browser_stops.yaml"
-_STOP_LISTS = ("sign_in_url_contains", "challenge_url_contains", "challenge_texts",
-               "challenge_selectors", "objections_cleared")
+_STOP_LISTS = (
+    "sign_in_url_contains",
+    "challenge_url_contains",
+    "challenge_texts",
+    "challenge_selectors",
+    "objections_cleared",
+)
 #: A page answering one of these is YouTube refusing us (the feeds' OBJECTION_HTTP).
 OBJECTION_HTTP = (403, 429)
 
@@ -111,7 +117,9 @@ def stops_config(path: Path | None = None) -> dict[str, Any]:
         raise SharedBrowserRefused(f"{p}: `robots.on_disallow` must be stop or record")
     pages = robots.get("pages")
     if not isinstance(pages, dict) or not all(
-        isinstance(v, list) and v and all(isinstance(u, str) and u.startswith("https://") for u in v)
+        isinstance(v, list)
+        and v
+        and all(isinstance(u, str) and u.startswith("https://") for u in v)
         for v in pages.values()
     ):
         raise SharedBrowserRefused(f"{p}: `robots.pages` maps each job to https:// addresses")
@@ -145,8 +153,13 @@ def _open_gate() -> Iterator[Any]:
 
 def _robots_answer(gate: Any, url: str) -> dict[str, Any]:
     d = gate.allows(url)
-    return {"url": url, "allowed": bool(d.allowed), "reason": d.reason,
-            "http_status": getattr(d.ruling, "http_status", None), "at": _now().isoformat()}
+    return {
+        "url": url,
+        "allowed": bool(d.allowed),
+        "reason": d.reason,
+        "http_status": getattr(d.ruling, "http_status", None),
+        "at": _now().isoformat(),
+    }
 
 
 def sessions_today(st: dict[str, Any], now: datetime | None = None) -> int:
@@ -301,8 +314,12 @@ def _object(page: Any, where: str, reason: str) -> None:
     root = feeds_dir()
     st = load_state(root)
     sid = _current_session or f"{PLATFORM}-outside-session-{_now().strftime('%Y%m%dT%H%M%S')}"
-    entry = {"at": _now().isoformat(), "reason": f"objection in {where}: {reason}"[:300],
-             "session_id": sid, "objection": True}
+    entry = {
+        "at": _now().isoformat(),
+        "reason": f"objection in {where}: {reason}"[:300],
+        "session_id": sid,
+        "objection": True,
+    }
     st["switched_off"] = entry
     st["paused"] = entry
     st["stops"].append(entry)
@@ -433,8 +450,13 @@ def _session(root: Path, job: str, session_id: str, started: datetime) -> Iterat
                 # Recorded when it was seen, even if a collector swallowed the raise.
                 outcome = "objection"
             st["sessions"].append(
-                {"id": session_id, "started_at": started.isoformat(), "outcome": outcome,
-                 "job": job, "robots": list(_session_robots)}
+                {
+                    "id": session_id,
+                    "started_at": started.isoformat(),
+                    "outcome": outcome,
+                    "job": job,
+                    "robots": list(_session_robots),
+                }
             )
             if outcome != "ok" and not objected:
                 entry = {"at": _now().isoformat(), "reason": reason, "session_id": session_id}

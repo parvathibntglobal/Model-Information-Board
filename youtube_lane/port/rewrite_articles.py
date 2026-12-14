@@ -13,6 +13,7 @@ src.internal_api is imported first, so the model call goes to the by-hand
 transport (var/llm_by_hand/) and is logged. Refuses to run with no wait set:
 with LLM_BY_HAND_WAIT_SECONDS=0 every call is answered 503 at once.
 """
+
 import asyncio
 import json
 import os
@@ -45,16 +46,18 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     for aid in ids:
         with get_bg_connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-            cur.execute("SELECT * FROM video_articles WHERE article_id = %s AND source = 'srt'",
-                        (aid,))
+            cur.execute(
+                "SELECT * FROM video_articles WHERE article_id = %s AND source = 'srt'", (aid,)
+            )
             old = cur.fetchone()
         if not old:
             print(f"#{aid}: no caption article with that id; skipped")
             continue
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         kept = OUT / f"{stamp}-{aid}.json"
-        kept.write_text(json.dumps(old, default=str, ensure_ascii=False, indent=2),
-                        encoding="utf-8")
+        kept.write_text(
+            json.dumps(old, default=str, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
         print(f"#{aid} ({old['yt_video_id']}): old row kept in {kept}; writing", flush=True)
         res = asyncio.run(generate_srt_article_for_video(old["yt_video_id"], refresh=True))
         print(f"#{aid}: {json.dumps(res, ensure_ascii=False)}", flush=True)
