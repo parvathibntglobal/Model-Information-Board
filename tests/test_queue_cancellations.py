@@ -151,7 +151,7 @@ def test_a_lost_night_is_told_apart_from_a_cancelled_duplicate():
     dup = _found(
         [
             (1, "scheduled-fetches.yml", "schedule", "2026-12-05T09:00:00Z", "cancelled", []),
-            (2, "scheduled-fetches.yml", "workflow_run", later, "success", JOB_DONE),
+            (2, "scheduled-fetches.yml", "schedule", later, "success", JOB_DONE),
         ]
     )[0]
     assert dup.worked is True
@@ -216,7 +216,7 @@ def test_anything_else_still_says_the_work_did_not_happen(current, why):
 def test_a_duplicate_stays_a_duplicate_whoever_reports_it():
     later = "2026-12-05T09:30:00Z"
     c = _found(
-        [*WAITING, (2, "scheduled-fetches.yml", "workflow_run", later, "success", JOB_DONE)],
+        [*WAITING, (2, "scheduled-fetches.yml", "schedule", later, "success", JOB_DONE)],
         current=_current(),
     )[0]
     assert c.worked is True and c.taken_up_by is None
