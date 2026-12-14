@@ -6,7 +6,8 @@
 // To add a page: add its path here. App.jsx then renders it inside
 // design/Shell.jsx, and the library's styles reach it (web/design-scope.js).
 
-const PREFIXES = ['/compare', '/blogs', '/ai-news']
+// The glossary joined with the Blogs section (anooj, 2026-12-14).
+const PREFIXES = ['/compare', '/blogs', '/ai-news', '/glossary']
 
 export function isDesignPage(pathname) {
   // The home (anooj, 2026-12-14): `/` only, never as a prefix.
