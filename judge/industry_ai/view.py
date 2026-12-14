@@ -1550,7 +1550,12 @@ def ai_watch_posts(
             raise BadFilter("Jev's answers are not stored on this database yet")
         from judge.industry_ai import kind_read
 
-        block = kind_read.load()
+        # A bad `kind_read` block refuses this filter with its reason, like a bad
+        # value (#747 re-review): never a server error.
+        try:
+            block = kind_read.load()
+        except kind_read.KindReadConfigError as e:
+            raise BadFilter(f"the Jev filter cannot be read: {e}") from None
         if f["jev"] == JEV_WOULD_HIDE:
             sql, extra = kind_read.would_hide_sql(block, "iai_item.id")
             clauses.append(sql)

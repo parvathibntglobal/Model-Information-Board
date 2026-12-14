@@ -2,25 +2,23 @@
 
 Judging every post stops being possible once sessions run unattended (anooj,
 2026-12-09: 40 a session can be judged, 200 over three sessions cannot). The
-verdicts exist to measure the tiers - is a Tier 1 post useful, how often is a
-tier 0 post useful anyway - and a measure needs posts chosen by chance, not by
-the tiers it checks. So each session draws `review.sample.size` posts:
+verdicts exist to measure the selection - how often is a SELECTED post useful,
+how often is a SKIPPED one useful anyway - and a measure needs posts chosen by
+chance, not by the status it checks. So each session draws
+`review.sample.size` of its organic posts (with text), each with equal chance.
 
-1. every tier in `review.sample.tiers` that the session has gets
-   `min_per_tier` posts drawn from it (all of them when it has fewer), so a
-   rare tier such as Tier 1 is never left out;
-2. the remaining places are drawn from every eligible post not yet drawn.
-
-Within one tier, the drawn posts are an equal-chance draw of that tier, so
-"useful in n of m judged, out of N in the tier" is an honest per-tier figure.
-Across tiers it is not: a rare tier is over-drawn on purpose, so an all-tier
-rate would need weighting, and none is computed.
+Each status's drawn posts are then an equal-chance draw of that status, so
+"useful in n of m judged, out of N with the status" is an honest figure for
+it, whatever the status is when the measure runs: a Round 3 reply that comes
+after the draw changes the status, not the chance a post had of being drawn.
+The review page's sample table does not show the status, so it cannot steer
+a verdict.
 
 The draw is seeded by the session id and written ONCE, beside the session, as
-`<session>.sample.json`, with the rule and each tier's count AT DRAW TIME. A
-later reparse that moves a post to another tier does not move it in the
-sample; the measure counts it under the tier it was drawn from, so the
-per-tier draw stays an equal-chance one.
+`<session>.sample.json`. Samples drawn before 2026-12-11 (method
+browser_feeds.sample/1) were drawn per Industry AI tier, with rare tiers
+over-drawn on purpose: they are not an equal-chance draw of a status, so the
+measure leaves them out and says how many it left out.
 """
 
 from __future__ import annotations
@@ -35,44 +33,29 @@ from typing import Any
 from collect.browser_feeds.config import Sample
 from collect.browser_feeds.state import session_path
 
-METHOD = "browser_feeds.sample/1"
+METHOD = "browser_feeds.sample/2"
 SUFFIX = ".sample.json"
+#: What a drawn post is counted under when selection has not labelled it.
+UNLABELLED = "not selected yet"
 
 
-def eligible(posts: list[dict[str, Any]], tiers: tuple[str, ...]) -> list[dict[str, Any]]:
-    """Posts a sample may draw: in one of `tiers`, and not an ad. A post with no
-    ad marking either way is kept; its tier already says whether it was read."""
+def eligible(posts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Posts a sample may draw: organic (not an ad), with text that was read."""
     return [
         p
         for p in posts
-        if p.get("promoted") is not True and (p.get("relevance") or {}).get("tier") in tiers
+        if p.get("post_id") and p.get("promoted") is not True and p.get("text") is not None
     ]
 
 
 def draw(posts: list[dict[str, Any]], rule: Sample, seed: str) -> list[dict[str, Any]]:
-    """The drawn posts as {position, post_id, tier, how}, by position."""
+    """The drawn posts as {position, post_id}, by position."""
     rng = random.Random(f"{METHOD}:{seed}")
-    pool = eligible(posts, rule.tiers)
-    by_tier: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for p in pool:
-        by_tier[p["relevance"]["tier"]].append(p)
-    picked: dict[int, str] = {}
-    for tier in rule.tiers:
-        group = by_tier.get(tier, [])
-        for p in rng.sample(group, min(rule.min_per_tier, len(group))):
-            picked[p["position"]] = "floor"
-    rest = [p for p in pool if p["position"] not in picked]
-    for p in rng.sample(rest, min(rule.size - len(picked), len(rest))):
-        picked[p["position"]] = "rest"
-    by_pos = {p["position"]: p for p in pool}
+    pool = eligible(posts)
+    picked = rng.sample(pool, min(rule.size, len(pool)))
     return [
-        {
-            "position": n,
-            "post_id": by_pos[n]["post_id"],
-            "tier": by_pos[n]["relevance"]["tier"],
-            "how": picked[n],
-        }
-        for n in sorted(picked)
+        {"position": p["position"], "post_id": p["post_id"]}
+        for p in sorted(picked, key=lambda p: p["position"])
     ]
 
 
@@ -88,14 +71,13 @@ def ensure(root: Path, session: dict[str, Any], rule: Sample) -> dict[str, Any]:
     p = sample_path(root, session)
     if p.is_file():
         return json.loads(p.read_text(encoding="utf-8"))
-    pool = eligible(session["posts"], rule.tiers)
     rec = {
         "session_id": session["session_id"],
         "platform": session["platform"],
         "method": METHOD,
         "drawn_at": datetime.now().astimezone().isoformat(),
-        "rule": {"size": rule.size, "min_per_tier": rule.min_per_tier, "tiers": list(rule.tiers)},
-        "population": dict(Counter(q["relevance"]["tier"] for q in pool)),
+        "rule": {"size": rule.size},
+        "pool": len(eligible(session["posts"])),
         "drawn": draw(session["posts"], rule, session["session_id"]),
     }
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -112,43 +94,67 @@ def samples(root: Path, platform: str) -> list[dict[str, Any]]:
     ]
 
 
-def measure(recs: list[dict[str, Any]], judged: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    """Per tier, over every sample: posts in the tier, drawn, judged, useful.
-
-    `judged` is verdicts.load's latest verdict per post id. A post drawn in two
-    sessions' samples counts in each: each draw is its own chance event."""
-    rows: dict[str, Counter] = defaultdict(Counter)
+def statuses_of(recs: list[dict[str, Any]]) -> dict[tuple[str, str], str]:
+    """(session id, post id) -> SELECTED / SKIPPED, from the session records now,
+    for the posts a sample could draw."""
+    out = {}
     for rec in recs:
-        for tier, n in rec["population"].items():
-            rows[tier]["in_tier"] += n
-        for d in rec["drawn"]:
-            r = rows[d["tier"]]
+        for p in eligible(rec.get("posts", [])):
+            s = (p.get("selection") or {}).get("status")
+            if s:
+                out[(rec["session_id"], p["post_id"])] = s
+    return out
+
+
+def measure(
+    smps: list[dict[str, Any]],
+    judged: dict[str, dict[str, Any]],
+    recs: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Per status, over every equal-chance sample: posts with the status in the
+    sampled sessions, drawn, judged, useful. The status is the one on the
+    session record now. `judged` is verdicts.load's latest verdict per post id."""
+    statuses = statuses_of(recs)
+    fair = [s for s in smps if s.get("method") == METHOD]
+    rows: dict[str, Counter] = defaultdict(Counter)
+    for s in fair:
+        sid = s["session_id"]
+        for (rid, _), st in statuses.items():
+            if rid == sid:
+                rows[st]["with_status"] += 1
+        for d in s["drawn"]:
+            r = rows[statuses.get((sid, d["post_id"]), UNLABELLED)]
             r["drawn"] += 1
             v = (judged.get(d["post_id"]) or {}).get("verdict")
             if v is not None:
                 r["judged"] += 1
                 r["useful"] += v == "useful"
-    order = {t: i for i, t in enumerate(("1", "2", "3", "0", "maker", "filtered"))}
+    order = {"SELECTED": 0, "SKIPPED": 1, UNLABELLED: 2}
     return {
-        "sessions": len(recs),
-        "by_tier": {
-            t: {k: rows[t][k] for k in ("in_tier", "drawn", "judged", "useful")}
-            for t in sorted(rows, key=lambda t: order.get(t, 99))
+        "sessions": len(fair),
+        "left_out_by_tier": len(smps) - len(fair),
+        "by_status": {
+            st: {k: rows[st][k] for k in ("with_status", "drawn", "judged", "useful")}
+            for st in sorted(rows, key=lambda t: order.get(t, 9))
         },
     }
 
 
 def report_lines(m: dict[str, Any]) -> list[str]:
-    if not m["sessions"]:
-        return ["random sample: none drawn yet (the review page draws one per session)"]
-    lines = [f"random sample, {m['sessions']} session(s), by the tier each post was drawn from:"]
-    for t, c in m["by_tier"].items():
-        lines.append(
-            f"  tier {t:8} {c['useful']} useful of {c['judged']} judged; "
-            f"{c['drawn']} drawn of {c['in_tier']} posts in the tier"
-        )
-    lines.append(
-        "  each row is its own figure; rare tiers are drawn more often on purpose, so the "
-        "rows do not add up to a rate for the whole feed."
+    left = m["left_out_by_tier"]
+    note = (
+        f"  {left} earlier sample(s) drawn per tier are left out: not an equal-chance draw "
+        "of a status."
+        if left
+        else None
     )
-    return lines
+    if not m["sessions"]:
+        lines = ["random sample: no equal-chance sample drawn yet (the review page draws one)"]
+        return lines + ([note] if note else [])
+    lines = [f"random sample, {m['sessions']} session(s), by each drawn post's status now:"]
+    for st, c in m["by_status"].items():
+        lines.append(
+            f"  {st:16} {c['useful']} useful of {c['judged']} judged; "
+            f"{c['drawn']} drawn of {c['with_status']} posts with the status"
+        )
+    return lines + ([note] if note else [])

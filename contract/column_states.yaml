@@ -2274,7 +2274,7 @@ columns:
       reviewed: true
       state: read
       why: >-
-        Why Reddit no longer shows a post, from its listing's own removed_by_category (moderator, deleted, reddit, ...; #747 review, 2026-12-14), so the post's text is kept as it was rather than overwritten with "[removed]". Written by store.upsert_items, refreshed on every sighting of a Reddit post so a restored post is kept again; left as it was for other platforms. Read by store.load_items into rules.evaluate's filter, which drops a Reddit post `removed_or_deleted` when it is set. NULL = not removed, or not a Reddit post (rule 6).
+        Why Reddit no longer shows a post, from its listing's own removed_by_category (moderator, deleted, reddit, ...; #747 review, 2026-12-14), so the post's text is kept as it was rather than overwritten with "[removed]". Written by store.upsert_items, refreshed on every sighting of a Reddit post whose payload carries the field, so a restored post is kept again; a payload without the field, or another platform, leaves it as it was. Read by store.load_items into rules.evaluate's filter, which drops a Reddit post `removed_or_deleted` when it is non-empty. '' = Reddit reported it empty (not removed); NULL = never reported, or not a Reddit post (rule 6).
     matched_terms:
       reviewed: true
       state: read

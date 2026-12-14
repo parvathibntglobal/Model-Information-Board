@@ -1633,10 +1633,12 @@ ocr:
 # 2026-12-09: 200 pool posts cost $0.0062 as OpenRouter reported, $0.000031 a post
 # (~740 input tokens). At ~930 kept watch posts a day (a figure from the 2026-12-04
 # review, to be recounted from the first runs) that is ~$0.03 a day. A RUN ASKS ONLY
-# ABOUT THE AI WATCH POSTS IT HARVESTED (Parvathi, 2026-12-09; "harvested", not "first
-# stored", since 2026-12-10), never the backlog: the 10,035 kept AI Watch posts
-# stored before stage 7 (shared database, 2026-12-09) are asked only if a run finds
-# them again. Plus its retries (`retry_days`).
+# ABOUT THE AI WATCH POSTS IT STORED FIRST (Parvathi, 2026-12-09 and 2026-12-14),
+# never the backlog: an older post a run finds again (the overlapping
+# `watch.lookback_days`, a slow subreddit's newest page) is not asked, so the 10,035
+# kept AI Watch posts stored before stage 7 (shared database, 2026-12-09) never are.
+# From 2026-12-10 to 2026-12-14 a post found again was asked. Plus its retries
+# (`retry_days`).
 #
 # ON IN SHADOW since 2026-12-09 (Parvathi), once its migration is applied; a run
 # before that asks nothing and says so in its log. `enabled: false` stops every call.

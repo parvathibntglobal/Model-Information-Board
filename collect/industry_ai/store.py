@@ -147,9 +147,10 @@ _UPSERT = (
     # A subreddit can re-flair a post: the newest flair wins, an absent one changes nothing.
     "  flair = coalesce(EXCLUDED.flair, iai_item.flair), "
     # REMOVED IS REDDIT'S CURRENT ANSWER (#747 review): set when a later read says a
-    # post was removed, cleared when Reddit restored it. Only a Reddit read answers it.
-    "  removed_by = CASE WHEN EXCLUDED.platform = 'reddit' THEN EXCLUDED.removed_by "
-    "ELSE iai_item.removed_by END, "
+    # post was removed, cleared when Reddit restored it. Only a Reddit read that CARRIES
+    # the field answers it: one without it (NULL here) leaves the stored answer.
+    "  removed_by = CASE WHEN EXCLUDED.platform = 'reddit' AND EXCLUDED.removed_by "
+    "IS NOT NULL THEN EXCLUDED.removed_by ELSE iai_item.removed_by END, "
     "  domain_hints = ARRAY(SELECT DISTINCT unnest(iai_item.domain_hints || "
     "EXCLUDED.domain_hints) ORDER BY 1), "
     "  query_keys = ARRAY(SELECT DISTINCT unnest(iai_item.query_keys || "

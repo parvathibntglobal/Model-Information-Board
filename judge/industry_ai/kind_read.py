@@ -334,12 +334,15 @@ def candidates(conn, *, since: datetime, until: datetime | None = None,
     """Kept AI Watch posts, text not cleared, to ask: `(id, title, body, media_text,
     content_type, retry)`. This run's posts first, newest first; then the retries.
 
-    THE RUN'S OWN POSTS, NEVER THE BACKLOG (Parvathi, 2026-12-09): posts this run
-    HARVESTED - `last_seen_at` at or after `since`, which only the harvest's upsert
-    sets (collect/industry_ai/store.py `_UPSERT`), so a post stored first by an
-    earlier run, or by the keyword run, and found again today is today's too (fixed
-    2026-12-10; it was `first_seen_at`, which never asked those). With `until`, the
-    window of a finished run: seen in it last, or stored in it first. A post not
+    THE RUN'S OWN NEW POSTS, NEVER THE BACKLOG (Parvathi, 2026-12-09; 2026-12-14):
+    posts this run STORED FIRST - `first_seen_at` at or after `since`. A post an
+    earlier run stored and this run's overlapping read (`watch.lookback_days`) or a
+    slow subreddit's newest page returns again is NOT this run's: between 2026-12-10
+    and 2026-12-14 it was (`last_seen_at`, so a post first stored by the keyword run
+    was asked), and on the shared database that would have asked every older post a
+    watch list returned again, stored long before stage 7 existed. The keyword run is
+    off now (#747), so nothing it covered is lost. With `until`, the window of a
+    finished run: stored in it first. A post not
     asked yet or asked without an answer that can pass (`RETRY_STATES`); never one
     answered, refused or answered off-list. `since` has no default (rule 12): a
     missing window must not quietly become "everything".
@@ -358,10 +361,9 @@ def candidates(conn, *, since: datetime, until: datetime | None = None,
     params: dict[str, Any] = {"since": since, "until": until, "retry_since": retry_since,
                               "retry": list(RETRY_STATES)}
     if until is None:
-        this_run = "i.last_seen_at >= %(since)s"
+        this_run = "i.first_seen_at >= %(since)s"
     else:
-        this_run = ("(i.last_seen_at >= %(since)s AND i.last_seen_at <= %(until)s "
-                    "OR i.first_seen_at >= %(since)s AND i.first_seen_at <= %(until)s)")
+        this_run = "(i.first_seen_at >= %(since)s AND i.first_seen_at <= %(until)s)"
     if retry_since is not None:
         # A POST ASKED BEFORE WITHOUT AN ANSWER is asked again only while it is under
         # `retry_days` old, even when a watched source keeps returning it (review

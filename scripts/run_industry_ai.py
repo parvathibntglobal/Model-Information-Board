@@ -726,9 +726,10 @@ def main(argv: list[str] | None = None) -> int:
             pipeline_version=cfg.pipeline_version,
         )
         conn.commit()
-        # STAGE 7 READS THE POSTS THIS RUN HARVESTED (2026-12-09; 2026-12-10): those
-        # whose `last_seen_at` (now() at insert and at every re-sighting) is at or after
-        # this moment, read from the database's own clock before anything is stored.
+        # STAGE 7 READS THE POSTS THIS RUN STORED FIRST (2026-12-09; 2026-12-14): those
+        # whose `first_seen_at` (now() at insert, never moved by a re-sighting) is at or
+        # after this moment, read from the database's own clock before anything is
+        # stored. An older post found again is not asked (kind_read.candidates).
         kind_since = conn.execute("SELECT now()").fetchone()[0]
         conn.commit()
         saved = None  # new items COMMITTED before labelling; None until then

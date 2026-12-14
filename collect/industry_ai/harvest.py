@@ -175,7 +175,13 @@ def _reddit_item(post) -> Item:
     # says so even where the text still came back. Recorded as `removed_by`, never
     # written over the text (#747 review): the filter drops on it (rules.filter_reason),
     # and a post Reddit restores is kept again.
-    removed_by = str(raw.get("removed_by_category") or "").strip() or None
+    # THREE STATES (#747 re-review): '' = the payload carries the field and it is
+    # empty (not removed); None = the payload does not carry it at all, so the stored
+    # answer stands (store._UPSERT). The AI Watch runs' pages carry it on every post
+    # (search and subreddit listings, 2026-12-09/11/13, 129 pages); 346 slimmer pages
+    # stored up to 2026-11-09 do not, and a field left out must not undo a removal.
+    removed_by = (str(raw["removed_by_category"] or "").strip()
+                  if "removed_by_category" in raw else None)
     flair = (raw.get("link_flair_text") or "").strip() or None
     permalink = raw.get("permalink")
     url = f"https://www.reddit.com{permalink}" if permalink else post.url

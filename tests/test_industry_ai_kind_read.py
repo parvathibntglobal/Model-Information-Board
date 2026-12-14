@@ -6,9 +6,10 @@ spend ledger is replaced, so nothing is billed or written to a real ledger. What
   * the contract block is checked with no defaults, and `affects_labels: true` is refused;
   * one call's answer counts only when the model asked for served it and the choice is
     on the list; anything else is stored with its reason, and spend is recorded first;
-  * WHICH POSTS: kept AI Watch posts (`view.WATCH_ARM`) the run harvested
-    (`last_seen_at`), never the backlog; then retries of posts with no answer that can
-    pass, while under `retry_days` old; never a post answered, refused or off-list;
+  * WHICH POSTS: kept AI Watch posts (`view.WATCH_ARM`) the run stored first
+    (`first_seen_at`), never the backlog nor an older post found again; then retries
+    of posts with no answer that can pass, while under `retry_days` old; never a post
+    answered, refused or off-list;
   * the run stops asking after `stop_after_failures` failed calls in a row or
     `max_minutes`, storing the rest `stopped`; the cap and the budget hold;
   * spend rows reach the shared table in batches, and are sent even when the run raises.
@@ -220,10 +221,14 @@ def test_only_ai_watch_posts_this_run_harvested(conn, run_start):
     assert sorted(got) == ["reddit:t3_gen", "reddit:t3_new"]
 
 
-def test_a_post_stored_earlier_and_found_again_is_this_runs(conn, run_start):
+def test_a_post_stored_earlier_and_found_again_is_not_this_runs(conn, run_start):
+    # 2026-12-14: an older post a watch list returns again is not fresh, and was
+    # never asked (stored before stage 7, or by the keyword run): Jev leaves it.
     _store(conn, "reddit:t3_refound", [WATCH_KEY], seen_days_ago=20)
     conn.execute("UPDATE iai_item SET last_seen_at = now() WHERE id = 'reddit:t3_refound'")
-    assert _ids(kind_read.candidates(conn, since=run_start)) == ["reddit:t3_refound"]
+    assert _ids(kind_read.candidates(conn, since=run_start)) == []
+    assert _ids(kind_read.candidates(conn, since=run_start,
+                                     retry_since=NOW - timedelta(days=7))) == []
 
 
 def test_an_answer_or_a_refusal_is_never_asked_again(conn, run_start):

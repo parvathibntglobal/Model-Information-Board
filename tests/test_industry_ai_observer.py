@@ -512,3 +512,45 @@ def test_done_with_a_tool_is_not_a_credit(cfg):
     r, _ = one(cfg, watched("What have you done with Hermes Agent this week? Friday check-in: "
                             "share what you've been working on with Claude."))
     assert "made_with_only" not in r.flags
+
+
+# ── a Reddit removal survives a payload without the field (#747 re-review) ──────
+
+
+def _reddit_post(raw):
+    from collect.adapters.reddit import RedditPost
+
+    return RedditPost(external_id="t3_rm", url="https://www.reddit.com/r/x/comments/rm/",
+                      title="Claude wrote our runbook", selftext="It did, and we checked it.",
+                      author="u1", author_fullname="t2_u1", subreddit="ChatGPT",
+                      created_utc=NOW.timestamp(), score=1, num_comments=0,
+                      upvote_ratio=1.0, raw=raw)
+
+
+@pytest.mark.parametrize("raw, want", [
+    ({"removed_by_category": "moderator"}, "moderator"),
+    ({"removed_by_category": None}, ""),      # reported, not removed
+    ({}, None),                               # not reported: the stored answer stands
+])
+def test_the_harvest_tells_not_removed_from_not_reported(raw, want):
+    from collect.industry_ai.harvest import _reddit_item
+
+    assert _reddit_item(_reddit_post(raw)).removed_by == want
+
+
+def test_a_payload_without_the_field_keeps_a_recorded_removal(conn, cfg):
+    from collect.industry_ai import store
+    from collect.industry_ai.harvest import _reddit_item
+
+    def sight(raw):
+        it = _reddit_item(_reddit_post(raw))
+        it.query_keys = {"watch:reddit:r/ChatGPT"}
+        store.upsert_items(conn, [it], run_id="iai-rm")
+        return conn.execute("SELECT removed_by FROM iai_item WHERE id = %s",
+                            (it.id,)).fetchone()[0]
+
+    store.start_run(conn, "iai-rm", mode="harvest", domains=[], platforms=["reddit"],
+                    pipeline_version=cfg.pipeline_version)
+    assert sight({"removed_by_category": "moderator"}) == "moderator"
+    assert sight({}) == "moderator"                        # left out: kept
+    assert sight({"removed_by_category": None}) == ""      # restored: cleared

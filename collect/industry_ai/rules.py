@@ -21,7 +21,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from collect.industry_ai.config import DEFAULT_TYPE, Config, Domain, Terms
 
-#: The key browser feeds give their posts (collect/browser_feeds/relevance.py
+#: The key browser feeds give their posts (collect/browser_feeds/tiers.py
 #: FEED_QUERY_KEY, "watch:feed:{platform}"): AI Watch's own filing rules leave them be.
 FEED_KEY_PREFIX = "watch:feed:"
 #: What Reddit puts in place of a post its author or a moderator took away.
@@ -56,8 +56,9 @@ class Item:
     #: = no flair, or not recorded (stored before iai-17, or not Reddit).
     flair: str | None = None
     #: WHAT REDDIT SAID ABOUT A REMOVED POST (`removed_by_category`, 20261214T1000):
-    #: "moderator", "deleted", "reddit"... None = Reddit said nothing, or not Reddit.
-    #: The post's text is kept; `filter_reason` drops on this.
+    #: "moderator", "deleted", "reddit"...; '' = Reddit reported it and it is empty
+    #: (not removed); None = not reported (the payload has no such field), or not
+    #: Reddit. The post's text is kept; `filter_reason` drops on a non-empty value.
     removed_by: str | None = None
     discovery_ref: str | None = None
     domain_hints: set[str] = field(default_factory=set)
