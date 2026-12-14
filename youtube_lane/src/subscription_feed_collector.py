@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING, Dict, List, Optional, Any
 from playwright.sync_api import sync_playwright
 
 from src.browser_lock import browser_profile_lock
+# PORT FIX (LANE RULE, 2026-12-14): a block page switches YouTube off (shared_browser).
+from src.shared_browser import YouTubeObjected, check_page
 from src.subscription_collector import (
     AuthenticationRequiredError,
     ChannelEntry,
@@ -929,7 +931,8 @@ class FeedSubscriptionCollector(SubscriptionCollector):
 
                         logger.info(f"Navigating to subscriptions page (attempt {attempt})...")
                         # Avoid waiting solely on "networkidle" which can be unreliable on YT
-                        page.goto(target_url, wait_until="domcontentloaded", timeout=90_000)
+                        resp = page.goto(target_url, wait_until="domcontentloaded", timeout=90_000)
+                        check_page(page, "subscriptions feed", resp)  # PORT FIX
                         # Best-effort extra settling time; do not fail if this times out
                         try:
                             page.wait_for_load_state("networkidle", timeout=20_000)
@@ -965,24 +968,18 @@ class FeedSubscriptionCollector(SubscriptionCollector):
                             logger.warning("Feed card wait timed out — proceeding with available content")
 
                         # Detect possible soft blocks
-                        try:
-                            guard.check_for_blocks(page)
-                        except Exception as block_e:
-                            logger.warning(f"Possible anti-bot interstitial detected: {block_e}")
-                            try:
-                                guard.cooldown_if_blocked(page)
-                            except Exception:
-                                pass
-                            # Retry after cooldown
-                            if attempt < 3:
-                                continue
-                            raise
+                        # PORT FIX (LANE RULE, 2026-12-14): the team waited 60 s and
+                        # retried a block page up to 3 times. A block page now switches
+                        # YouTube off and closes the browser (shared_browser.check_page);
+                        # nothing here retries it.
+                        guard.check_for_blocks(page)
 
                         logger.info("Opened YouTube Subscriptions page...")
                         break
-                    except AuthenticationRequiredError:
+                    except (AuthenticationRequiredError, YouTubeObjected):
                         # Auth errors can't be fixed by reloading — bubble up immediately
                         # so the outer auto-login handler can trigger a fresh login.
+                        # PORT FIX: nor can an objection; it is never retried.
                         raise
                     except Exception as nav_e:
                         logger.warning(f"Navigation attempt {attempt} failed: {nav_e}")

@@ -83,12 +83,16 @@ class AntiDetectionGuard:
 
     def check_for_blocks(self, page: Page) -> None:
         """Inspect DOM for anti-bot interstitials and raise if detected."""
-        if self._check_keywords(page, self.config.block_keywords) or self._check_selectors(page, self.config.block_selectors):
-            self._last_block_timestamp = time.time()
-            raise RuntimeError(
-                "Detected potential anti-automation interstitial (captcha or verification). "
-                "Collector paused; review cadence and re-authenticate if required."
-            )
+        # PORT FIX (LANE RULE, 2026-12-14, "fix the youtube block page"): the
+        # team matched its keywords over page.content() (every title and script,
+        # so "blocked" or "are you a robot" in any video title fired) and raised
+        # a plain RuntimeError that the subscriptions collector met with a 60 s
+        # wait and up to 3 retries. A block page now SWITCHES YOUTUBE OFF:
+        # src/shared_browser.check_page records it, closes the browser and raises
+        # YouTubeObjected, on the rules in config/browser_stops.yaml.
+        from src.shared_browser import check_page
+
+        check_page(page, "check_for_blocks")
 
     def cooldown_if_blocked(self, page: Page) -> None:
         """Apply a cool-down period when a block was recently detected."""

@@ -1077,9 +1077,40 @@ Reddit, GitHub, daily.dev, Substack, Medium) lists the posts each session
 kept, with selection's status and reason and a person's verdict, read from
 the feeds' session records (`/lane-admin/feeds`, `/lane-admin/feed-posts`).
 
-**Not done:** the feeds switch a platform off when it objects (a block page);
-YouTube does not detect that yet, so an "unusual traffic" page reads as an
-error and pauses rather than switches off.
+**A block page switches YouTube off (LANE RULE, anooj 2026-12-14: "fix the
+youtube block page").** Before this, the team's subscriptions collector met a
+captcha or "unusual traffic" page with a 60 s wait and up to 3 retries, and
+the team's check matched its keywords over the page's whole HTML, so a video
+title containing "blocked" or "are you a robot" counted as a block. Now
+every YouTube collector runs `src/shared_browser.check_page` after it opens a
+page: the Home feed, the sign-in check, the chip feed, the subscriptions feed,
+and the legacy collector through the team's `check_for_blocks`.
+
+- **Objection:** a 403 or 429 on the page, an address such as
+  `google.com/sorry`, a bot-check or "unusual traffic" phrase in the page's
+  VISIBLE text, or a captcha element (`config/browser_stops.yaml`). It is
+  written to `state/youtube.json` as `switched_off` at once, the browser
+  context is closed, and `YouTubeObjected` is raised. Recording and closing
+  come first because the team's code catches broad `Exception`s: even a
+  swallowed raise leaves nothing to browse with, and the next run refuses.
+- **Sign-in address** (`accounts.google.com`, `ServiceLogin`): pauses, as
+  before; a person signs in with `port/youtube_login.py` and resumes.
+- **Turning it back on:** `resume` refuses an objection. The team lists the
+  session id under `objections_cleared` in `config/browser_stops.yaml`, in a
+  reviewed change, and a person then resumes with a note.
+- The phrases are the interstitials' own words. The team's "are you a robot"
+  and "blocked" are left out, since a video title can carry them and a wrong
+  objection costs a reviewed change to undo. A miss is not proof all is well.
+- The chip rotation job's own timed pause (`settings.chip_collection_paused_until`)
+  is left as the team wrote it; it cannot restart YouTube, because every run
+  passes `youtube_session`, which refuses while YouTube is switched off.
+- `tests/unit/test_shared_browser.py` pins it: each kind of objection, a
+  swallowed raise still recorded, a title with "robot" not an objection, a
+  sign-in only pausing, only a listed session resuming, missing rules refusing.
+
+Still not met, compared with the feeds: robots.txt is not asked, the
+User-Agent is Chrome's own without the board's identifying string, and there
+is no daily session cap.
 
 ### Topic articles from the five feeds (LANE RULE, anooj 2026-12-14)
 

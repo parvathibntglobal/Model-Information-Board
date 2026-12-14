@@ -18,6 +18,8 @@ from dotenv import load_dotenv
 from playwright.sync_api import BrowserContext, Page, Playwright, TimeoutError as PlaywrightTimeoutError, sync_playwright
 from yaml import safe_load
 from src.browser_lock import browser_profile_lock
+# PORT FIX (LANE RULE, 2026-12-14): a block page switches YouTube off (shared_browser).
+from src.shared_browser import check_page
 from src.credentials_guard import maybe_reset_profile
 from src.settings_provider import get_setting_value
 from src.services.rapidapi_client import RapidAPIClient
@@ -816,7 +818,8 @@ class HomeRecommendationsCollector:
 
     def _collect_home_feed(self, page: Page) -> List[HomeRecommendation]:
         # Navigate and prepare
-        page.goto(self.HOME_URL, wait_until="domcontentloaded")
+        resp = page.goto(self.HOME_URL, wait_until="domcontentloaded")
+        check_page(page, "home feed", resp)  # PORT FIX: a block page switches YouTube off
         self._dismiss_consent(page)
         page.wait_for_timeout(self.initial_wait_ms)
         # Capture chip labels visible on the Home chip bar for this run (best-effort)
@@ -2254,7 +2257,10 @@ class HomeRecommendationsCollector:
                 page.close()
 
     def _ensure_logged_in(self, page: Page) -> Page:
-        page.goto(self.HOME_URL, wait_until="domcontentloaded")
+        resp = page.goto(self.HOME_URL, wait_until="domcontentloaded")
+        # PORT FIX: checked BEFORE the login test, which reads a block page as
+        # signed out and sends it to authentication recovery.
+        check_page(page, "sign-in check", resp)
         self._dismiss_consent(page)
 
         # More robust login detection with longer timeout and alternative selectors

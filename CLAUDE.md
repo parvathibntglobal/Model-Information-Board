@@ -1277,13 +1277,18 @@ These are the rules a helpful refactor will otherwise quietly violate.
      `port/outbound_allowlist.txt` has not reviewed.
   3. **Captions and audio never enter a repository.** `downloads/` is
      gitignored.
+  4. **YouTube's objection ends it**, as the fifth exception's condition 5
+     says for the feeds. Every collector checks each page it opens
+     (`src/shared_browser.py`, `check_page`). The rules are in
+     `youtube_lane/config/browser_stops.yaml`: a 403 or 429, a block address,
+     a bot-check or "unusual traffic" phrase in the visible text, or a
+     captcha element. Any of these switches YouTube off at once, closes the
+     browser, and is never retried. `resume` cannot lift it: only the team
+     can, by listing that session under `objections_cleared` in that file, in
+     a reviewed change. A sign-in address only pauses.
 
   **What it does NOT yet meet, compared with the fifth exception, and why
   condition 1 holds until each is fixed:**
-  - **A block page is retried.** On a captcha or "unusual traffic" page, the
-    subscriptions collector (`src/subscription_feed_collector.py`, team code)
-    waits 60 s and retries, up to 3 times. It should switch YouTube off
-    instead (fifth exception, condition 5).
   - **robots.txt** is neither asked nor recorded.
   - **The User-Agent** is Chrome's own, without the board's identifying
     string.

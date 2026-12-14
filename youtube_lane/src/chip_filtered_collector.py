@@ -12,6 +12,8 @@ from src.home_recommendations_collector import (
     HomeRecommendationsCollector,
     HomeRecommendation,
 )
+# PORT FIX (LANE RULE, 2026-12-14): a block page switches YouTube off (shared_browser).
+from src.shared_browser import check_page
 
 
 class ChipMissingError(Exception):
@@ -89,7 +91,8 @@ class ChipFilteredRecommendationsCollector(HomeRecommendationsCollector):
         Mirrors base implementation otherwise.
         """
         # Navigate and prepare
-        page.goto(self.HOME_URL, wait_until="domcontentloaded")
+        resp = page.goto(self.HOME_URL, wait_until="domcontentloaded")
+        check_page(page, "chip feed", resp)  # PORT FIX: a block page switches YouTube off
         self._dismiss_consent(page)
         page.wait_for_timeout(self.initial_wait_ms)
 
