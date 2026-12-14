@@ -42,8 +42,8 @@ function mins(m) {
   return h ? `${h} h ${r % 60} m` : `${r} m`
 }
 
-// THE AGENT FETCH'S LAST START (#669 review). With no cron, a stale agents page
-// would look quiet; this says when someone last started it. "Could not be read"
+// THE AGENT FETCH'S LAST START (#669 review). It runs only after a model fetch, so
+// a night with no model run has no agent run either; this says when it last ran. "Could not be read"
 // and "no run on record" are each said, never shown as a date or as "never".
 function AgentLastRun({ a }) {
   if (!a) return null
@@ -224,19 +224,19 @@ export default function SchedulerPanel() {
               </span>
             </div>
 
-            {/* ── the agents: manual only (2026-11-25, anooj) ─────────── */}
+            {/* ── the agents: daily after the model fetch (2026-12-14, anooj) ── */}
             {links.agent_workflow && (
               <div className="stack stack-1">
-                <span className="label">Agent fetches (started by hand)</span>
+                <span className="label">Agent fetches (after the model fetch)</span>
                 <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                   <a className="btn btn-ghost" href={links.agent_workflow} target="_blank" rel="noopener noreferrer">Run agents now / see their runs ↗</a>
                 </div>
                 <AgentLastRun a={data?.agent_runs} />
                 <span
                   className="dim" style={{ fontSize: 11 }}
-                  title="A nightly run holds the scheduled model fetch off while it runs, and its finish starts the model fetch (a second pass if the models already ran that day). An empty slot starts nothing and holds nothing off, so it can overlap a model fetch. It spends from the same daily extraction budget as the model fetch."
+                  title="Each nightly model fetch's finish starts the agent fetch, and the agent fetch's finish starts the Industry AI harvest. A run started by hand with slot 'nightly' stands in for a night whose run failed, and its finish starts the Industry AI harvest. An empty slot is a test: it starts nothing and holds nothing off. It spends from the same daily extraction budget as the model fetch."
                 >
-                  No schedule. For a real run, type <code>nightly</code> in the <em>slot</em> box; leave it empty for a test.
+                  Runs by itself when the night's model fetch finishes. To rerun a night by hand, type <code>nightly</code> in the <em>slot</em> box; leave it empty for a test.
                 </span>
               </div>
             )}

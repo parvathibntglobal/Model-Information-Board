@@ -8,7 +8,7 @@ workflow's main job is skipped, when:
 
 * a `workflow_run` start: the run that finished ($GITHUB_EVENT_PATH) was not real
   nightly work for its own workflow;
-* `waits_for` names a workflow whose nightly run is still going;
+* `waits_for` names a workflow (one, or a list) whose nightly run is still going;
 * this workflow already did real work tonight.
 
 Otherwise `run=true`. A start not listed in `guard_events` (a hand start) always
@@ -63,7 +63,10 @@ class Entry:
     file: str
     job: str
     window_opens: tuple[int, int]
-    waits_for: str | None
+    #: The workflows it never runs beside, in contract order; empty for none. The
+    #: contract writes one as a string, several as a list (2026-12-14: the Industry
+    #: AI harvest waits for the model fetch AND the agent fetch).
+    waits_for: tuple[str, ...]
     guard_events: frozenset[str]
     counts_events: frozenset[str]
 
@@ -120,15 +123,22 @@ def parse_contract(raw) -> dict[str, Entry]:
         if not isinstance(e["job"], str) or not e["job"]:
             raise GuardConfigError(f"{where}.job must name the workflow's main job")
         waits = e["waits_for"]
-        if waits is not None and (waits not in files or waits == file):
+        names = [] if waits is None else [waits] if isinstance(waits, str) else waits
+        if (
+            not isinstance(names, list)
+            or (waits is not None and not names)
+            or len(set(map(str, names))) != len(names)
+            or any(not isinstance(w, str) or w not in files or w == file for w in names)
+        ):
             raise GuardConfigError(
-                f"{where}.waits_for must be null or another workflow listed here, not {waits!r}"
+                f"{where}.waits_for must be null, another workflow listed here, or a "
+                f"non-empty list of them, not {waits!r}"
             )
         entries[file] = Entry(
             file=file,
             job=e["job"],
             window_opens=_hhmm(e["window_opens_utc"], f"{where}.window_opens_utc"),
-            waits_for=waits,
+            waits_for=tuple(names),
             guard_events=_events(e["guard_events"], GUARDABLE, f"{where}.guard_events"),
             counts_events=_events(e["counts_events"], COUNTABLE, f"{where}.counts_events"),
         )
@@ -178,16 +188,19 @@ def guard_decision(
         if not trigger.ok:
             return False, f"{trigger.why}; this `workflow_run` start of {entry.file} stands down"
         since = trigger.created
-    if entry.waits_for is not None:
+    if entry.waits_for:
         if still_running is None:
             raise ValueError(
-                f"{entry.file} waits for {entry.waits_for}; nothing asked whether it runs"
+                f"{entry.file} waits for {', '.join(entry.waits_for)}; "
+                "nothing asked whether it runs"
             )
-        busy, why = still_running(entry.waits_for)
-        if busy:
-            return False, (
-                f"{why}; its finish starts {entry.file}, so this `{event}` run stands down"
-            )
+        for other in entry.waits_for:
+            busy, why = still_running(other)
+            if busy:
+                return False, (
+                    f"{why}; {entry.file} never runs beside it (`waits_for`), "
+                    f"so this `{event}` run stands down"
+                )
     if did_real_work(entry, since):
         return False, (
             f"{entry.file} already did real work since {since:%Y-%m-%d %H:%M}Z; "
