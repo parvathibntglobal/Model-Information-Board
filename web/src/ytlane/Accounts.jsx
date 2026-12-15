@@ -165,9 +165,11 @@ function SearchLine({ s }) {
   }
   return (
     <p className="dim bs-acc-rule">
-      Keyword searches: <span className="tnum">{s.searches}</span> run for {s.keywords.length} keyword{s.keywords.length === 1 ? '' : 's'}
+      Keyword searches{s.keep_days != null ? ` in the last ${s.keep_days} days` : ''}: <span className="tnum">{s.searches}</span> run for {s.keywords.length} keyword{s.keywords.length === 1 ? '' : 's'}
       {' '}({s.keywords.join(', ')}), the last {when(s.last_at)}, {s.after_each_run ? 'after every run' : 'by hand only'}.
-      {s.failed > 0 && <> <span className="bs-acc-fail">{s.failed} failed</span>, the last with: {s.last_error}</>}
+      {s.failed > 0 && <> <span className="bs-acc-fail">{s.failed} failed</span>, the last with: {s.last_error}.</>}
+      {s.truncated > 0 && <> <span className="bs-acc-fail">{s.truncated} cut short</span> by a failure partway.</>}
+      {s.not_searched > 0 && <> {s.not_searched} left out by the run’s cap of calls.</>}
       {' '}A find is a post the search returned; following one is still your call.
     </p>
   )

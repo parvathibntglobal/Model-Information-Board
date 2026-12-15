@@ -118,7 +118,7 @@ def test_the_view_joins_the_rule_the_board_and_the_lane():
     assert (by["@seen"]["state"], by["@quiet"]["state"], by["@new"]["state"]) == (
         "decided", "error", None)
     assert out["followed"] == 2 and out["counts"] == {
-        "all": 4, "followed": 2, "not_followed": 2, "suggested": 2, "open": 2}
+        "all": 4, "followed": 2, "not_followed": 2, "suggested": 2, "found": 0, "open": 2}
     assert [r["account"] for r in lc.feed_accounts(ACCOUNTS, platform="x", item_decisions={},
                                                    show="suggested")["rows"]] == ["@kept", "@new"]
 

@@ -10,8 +10,9 @@ import '../styles/yt-admin.css'
  * The lane's keyword library, which every feed shares: selection's Round 1 matches
  * it (with the registry's model names) on every post, and on X, Reddit and GitHub
  * each keyword is also searched for new accounts (collect/browser_feeds/
- * account_search.py). Per keyword: how often it was searched here, how many
- * searches failed, and the distinct posts and accounts it found. Read from the
+ * account_search.py). Per keyword, over the contract's keep_days: how often it
+ * was searched here, how many searches failed, were cut short or were left out by
+ * the run's cap, and the distinct posts and accounts it found. Read from the
  * accounts copy (judge/lane_admin_copy.py feed_accounts), so no second route.
  */
 
@@ -75,7 +76,8 @@ export default function FeedKeywords({ platform }) {
       <div className="tablewrap"><table className="bs-acc-table">
         <thead><tr>
           <th>Keyword</th>
-          {s && <><th className="r">Searches</th><th className="r">Failed</th><th className="r">Posts found</th>
+          {s && <><th className="r">Searches</th><th className="r">Failed</th><th className="r">Cut short</th>
+            <th className="r">Left out</th><th className="r">Posts found</th>
             <th className="r">Accounts found</th><th>Last searched</th></>}
         </tr></thead>
         <tbody>
@@ -89,17 +91,29 @@ export default function FeedKeywords({ platform }) {
                   ? <>
                     <td className="r tnum">{k.searches}</td>
                     <td className="r tnum">{k.failed ? <span className="bs-acc-fail" title={k.last_error || ''}>{k.failed}</span> : 0}</td>
+                    <td className="r tnum">{k.truncated ? <span className="bs-acc-fail">{k.truncated}</span> : 0}</td>
+                    <td className="r tnum">{k.not_searched || 0}</td>
                     <td className="r tnum">{k.posts}</td>
                     <td className="r tnum">{k.accounts}</td>
                     <td className="dim">{when(k.last_at)}</td>
                   </>
-                  : <td colSpan={5} className="dim">not searched yet</td>)}
+                  : <td colSpan={7} className="dim">not searched yet</td>)}
               </tr>
             )
           })}
         </tbody>
       </table></div>
       {s?.failed > 0 && <p className="dim yta-note">The last failed search said: {s.last_error}</p>}
+      {s && (
+        <p className="dim yta-note">
+          {s.keep_days != null
+            ? <>Counts cover the last {s.keep_days} days of searches.</>
+            : <>This copy does not say how many days of searches it keeps; the lane’s next copy will.</>}
+          {' '}A failed search found nothing it could vouch for, so it
+          {' '}is not counted as finding nobody; one cut short kept the posts it got before the failure; one left out
+          {' '}was not asked because the run reached its cap of calls.
+        </p>
+      )}
       <p className="dim yta-note">Copied from the lane’s machine at {when(d.copy?.read_at)}.</p>
     </div>
   )

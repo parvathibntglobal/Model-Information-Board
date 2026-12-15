@@ -282,20 +282,71 @@ account_search:
   # the same day; none has an adapter here, so none is searched yet.
   #
   # Nothing found is dropped or ranked away (rule 8): every account comes back
-  # with its counts, and the page orders by how many found posts it has. No
-  # post text is kept: an account, the keyword, the post's link and date.
-  # The API pages are kept in the lane's own raw store (<BROWSER_FEEDS_DIR>/raw),
-  # content-hash addressed, as every adapter keeps them.
+  # with its counts, and the page orders by how many found posts it has.
+  #
+  # WHAT IS KEPT, AND FOR HOW LONG (#761 review, point 3). The search record,
+  # state/<platform>-account-search.jsonl, holds an account, the keyword, the
+  # post's link and date, never the post's text; a search older than
+  # `keep_days` is dropped from it at the next search, so the Accounts tab's
+  # counts are over the last `keep_days` days. The API pages themselves DO hold
+  # every post's text (X and Reddit), so they go to a raw store of their own,
+  # <BROWSER_FEEDS_DIR>/raw-search, content-hash addressed as every adapter
+  # keeps them, and a page older than retention.clear_text_after_days is
+  # deleted at the next search: the feeds' own retention (condition 6).
+  #
+  # HOW A SEARCH IS JUDGED (#761 review, point 1): by the adapters' own run
+  # record (collect.industry_ai.harvest.failure_of). A search that failed or
+  # was throttled with no posts is an error; one that failed partway keeps the
+  # posts it got and is marked truncated; neither reads as "found nobody".
   #
   # `after_each_run: false` = only `browser_feeds.py search-accounts <p>` runs
-  # it, by hand. true = also after each `run` of a searched platform. Each
-  # keyword is one search call per platform (`pages` pages), on the RapidAPI
-  # meters for X and Reddit.
+  # it, by hand (anooj, 2026-12-15: "Keep it by hand"). true = also after each
+  # `run` of a searched platform. Each keyword is `pages` calls.
+  #
+  # `max_calls_per_run` caps one platform's calls in one run (#761 review,
+  # point 2). The command prints the keywords and calls before it starts, takes
+  # the keywords searched longest ago first, and records a keyword the cap left
+  # out as not searched, never as found nothing.
+  #
+  # `waits_for` (point 2): X and Reddit share the RapidAPI keys and their
+  # per-minute limits with the nightly runs, so a search refuses while a
+  # nightly run of any workflow listed here is going, as
+  # contract/nightly_guard.yaml's `waits_for` does; asked through GitHub's API
+  # (scripts/nightly_guard.py running_checker). Every name must be a workflow
+  # in nightly_guard.yaml; these four are every workflow there that uses the
+  # RapidAPI keys (2026-12-15).
+  #
+  # SPEND IN ONE PLACE (point 5). Each X and Reddit search's quota reading is
+  # written to the board's meter (Admin -> API usage, rapidapi_quota and its
+  # history) with read_by `account_search`, through BOARD_TELEMETRY_DATABASE_URL
+  # (never DATABASE_URL, which on the lane's machine is the lane's database);
+  # unset, only the machine's file is written and the command says so.
+  #
+  # TWO SEPARATE LISTS (point 5). AI Watch's account discovery
+  # (feat/iai-account-discovery) also finds X accounts from keyword searches on
+  # the same RapidAPI key. The two feed different lists - this one the browser
+  # feeds' seed lists, that one the AI Watch watch list - from different
+  # keyword sets, and each is decided separately: a decision in one list says
+  # nothing about the other.
   after_each_run: false
+  keep_days: 30
   platforms:
-    x: { source: x, pages: 1 }
-    reddit: { source: reddit, pages: 1 }
-    github: { source: github, pages: 1 }
+    x:
+      source: x
+      pages: 1
+      max_calls_per_run: 10
+      waits_for: [scheduled-fetches.yml, agent-fetches.yml, industry-ai-harvest.yml, coding-lane.yml]
+    reddit:
+      source: reddit
+      pages: 1
+      max_calls_per_run: 10
+      waits_for: [scheduled-fetches.yml, agent-fetches.yml, industry-ai-harvest.yml, coding-lane.yml]
+    github:
+      source: github
+      pages: 1
+      max_calls_per_run: 10
+      # GitHub's search is the official API on its own token, not RapidAPI.
+      waits_for: []
 
 selection:
   # SELECTED / SKIPPED, THE YOUTUBE LANE'S SELECTION, ADOPTED WHOLE (anooj,

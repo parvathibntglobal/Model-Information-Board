@@ -170,12 +170,24 @@ class SearchPlatform:
 
     source: str  # its contract/sources.yaml row: the adapter's terms gate asks it
     pages: int
+    max_calls_per_run: int
+    waits_for: tuple[str, ...]  # nightly_guard.yaml workflows a search never runs beside
 
 
 @dataclass(frozen=True)
 class AccountSearch:
     after_each_run: bool
+    keep_days: int
     platforms: dict  # platform key -> SearchPlatform
+
+
+#: The nightly workflows `waits_for` may name (#761 review, point 2).
+NIGHTLY_GUARD_PATH = CONTRACT_DIR / "nightly_guard.yaml"
+
+
+def nightly_workflows() -> set[str]:
+    raw = yaml.safe_load(NIGHTLY_GUARD_PATH.read_text(encoding="utf-8"))
+    return set((raw or {}).get("workflows") or {})
 
 
 #: The platforms account_search.py can search: one API adapter each. A platform
@@ -745,9 +757,13 @@ def _account_search(a: dict | None, problems: list[str], need) -> AccountSearch 
         return None
     w = "account_search."
     after = need(a, "after_each_run", bool, w)
-    unknown = set(a) - {"after_each_run", "platforms"}
+    keep = need(a, "keep_days", int, w)
+    if keep is not None and keep < 1:
+        problems.append(f"{w}keep_days: must be at least 1, got {keep}")
+    unknown = set(a) - {"after_each_run", "keep_days", "platforms"}
     if unknown:
         problems.append(f"{w[:-1]}: unknown keys {sorted(unknown)}")
+    nightly = nightly_workflows()
     plats: dict[str, SearchPlatform] = {}
     for key, p in (need(a, "platforms", dict, w) or {}).items():
         pw = f"{w}platforms.{key}."
@@ -757,17 +773,29 @@ def _account_search(a: dict | None, problems: list[str], need) -> AccountSearch 
         if not isinstance(p, dict):
             problems.append(f"{pw[:-1]}: not a mapping")
             continue
+        n_before = len(problems)
+        unknown = set(p) - {"source", "pages", "max_calls_per_run", "waits_for"}
+        if unknown:
+            problems.append(f"{pw[:-1]}: unknown keys {sorted(unknown)}")
         source = need(p, "source", str, pw)
         pages = need(p, "pages", int, pw)
+        cap = need(p, "max_calls_per_run", int, pw)
+        waits = need(p, "waits_for", list, pw)
         if source is not None and not source.strip():
             problems.append(f"{pw}source: must not be empty")
         if pages is not None and pages < 1:
             problems.append(f"{pw}pages: must be at least 1, got {pages}")
-        if source and source.strip() and pages is not None and pages >= 1:
-            plats[key] = SearchPlatform(source=source.strip(), pages=pages)
-    if after is None:
+        if cap is not None and pages is not None and cap < pages:
+            problems.append(f"{pw}max_calls_per_run: {cap} is below one keyword's {pages} pages")
+        for name in waits or []:
+            if name not in nightly:
+                problems.append(f"{pw}waits_for: {name!r} is not a workflow in nightly_guard.yaml")
+        if len(problems) == n_before and None not in (source, pages, cap, waits):
+            plats[key] = SearchPlatform(source=source.strip(), pages=pages,
+                                        max_calls_per_run=cap, waits_for=tuple(waits))
+    if after is None or keep is None:
         return None
-    return AccountSearch(after_each_run=after, platforms=plats)
+    return AccountSearch(after_each_run=after, keep_days=keep, platforms=plats)
 
 
 #: Flag names junk.py sets itself; a pattern may not take one.

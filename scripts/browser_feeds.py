@@ -238,19 +238,84 @@ def cmd_search_accounts(cfg, root: Path, key: str) -> None:
     if sp is None:
         raise StateError(f"{key}: not in account_search.platforms, so it is not searched")
     keywords = selection.load_lane_inputs(cfg.selection)["keywords"]
-    store = RawStore(root / "raw", remote=None)
+    now = datetime.now().astimezone()
+    dropped = account_search.prune(root, key, cfg.account_search.keep_days, now)
+    deleted = account_search.prune_raw(root, cfg.clear_text_after_days, now)
+    if dropped or deleted:
+        print(f"{key}: dropped {dropped} search(es) older than {cfg.account_search.keep_days} "
+              f"days; deleted {deleted} search page(s) older than {cfg.clear_text_after_days}")
+    asked, left = account_search.plan(keywords, account_search.load(root, key),
+                                      pages=sp.pages, max_calls=sp.max_calls_per_run)
+    # THE PLAN BEFORE ANY CALL (#761 review, point 2).
+    print(f"{key}: {len(asked) + len(left)} keyword(s); searching {len(asked)}, up to "
+          f"{len(asked) * sp.pages} call(s) (cap {sp.max_calls_per_run})"
+          + (f"; {len(left)} left out by the cap, recorded as not searched" if left else ""))
+    nightly_wait(sp.waits_for, key)
+    if key in ("x", "reddit") and not os.environ.get(account_search.BOARD_DB_ENV):
+        print(f"{key}: {account_search.BOARD_DB_ENV} is not set, so the quota readings go to "
+              "this machine's file only, not to Admin -> API usage")
+    store = RawStore(account_search.raw_root(root), remote=None)
     with build_client() as client:
         searcher = account_search.searcher_for(key, sp, client=client, store=store)
-        lines = account_search.search(root, key, keywords, searcher, source=sp.source)
+        lines = account_search.search(root, key, keywords, searcher, source=sp.source,
+                                      pages=sp.pages, max_calls=sp.max_calls_per_run)
     for e in lines:
-        if e["error"]:
+        if e["not_searched"]:
+            print(f"  {e['keyword']!r}: not searched ({e['not_searched']})")
+        elif e["error"]:
             print(f"  {e['keyword']!r}: FAILED {e['error']}")
         else:
             accts = {f["account"] for f in e["finds"]}
+            cut = f"; CUT SHORT: {e['truncated']}" if e["truncated"] else ""
             print(f"  {e['keyword']!r}: {len(e['finds'])} posts, {len(accts)} accounts, "
-                  f"{e['calls']} call(s)")
+                  f"{e['calls']} call(s){cut}")
     found = account_search.found(account_search.load(root, key))
-    print(f"{key}: {len(found)} accounts found by search so far; decide on the Accounts tab")
+    print(f"{key}: {len(found)} accounts found in the last {cfg.account_search.keep_days} "
+          "days; decide on the Accounts tab")
+
+
+def nightly_wait(waits_for: tuple[str, ...], key: str, *, still_running=None) -> None:
+    """Refuse while a nightly run of a `waits_for` workflow is going (#761 review,
+    point 2): X and Reddit share the RapidAPI keys and their per-minute limits with
+    those runs. Asked through GitHub's API, as scripts/nightly_guard.py asks; a
+    question that cannot be asked refuses rather than reading as "not running"."""
+    if not waits_for:
+        return
+    if still_running is None:
+        still_running = _nightly_checker()
+    for name in waits_for:
+        try:
+            busy, why = still_running(name)
+        except Exception as e:  # noqa: BLE001 - an unanswered question is not "not running"
+            raise StateError(f"{key}: could not ask GitHub whether {name} is running "
+                             f"({type(e).__name__}: {e}); refusing rather than guessing") from e
+        if busy:
+            raise StateError(f"{key}: {why}; the search shares its RapidAPI key, so it "
+                             "waits (account_search.platforms.<p>.waits_for). Try again later.")
+    print(f"{key}: no nightly run of {', '.join(waits_for)} is going")
+
+
+def _nightly_checker():
+    import subprocess
+
+    from scripts import nightly_guard
+
+    token = os.environ.get("GH_TOKEN")
+    if not token:
+        r = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, check=False)
+        token = r.stdout.strip()
+    repo = os.environ.get("GITHUB_REPOSITORY")
+    if not repo:
+        r = subprocess.run(["git", "-C", str(ROOT), "remote", "get-url", "origin"],
+                           capture_output=True, text=True, check=False)
+        url = r.stdout.strip().removesuffix(".git")
+        repo = "/".join(url.replace(":", "/").split("/")[-2:]) if url else ""
+    if not token or "/" not in repo:
+        raise StateError("could not ask GitHub whether a nightly run is going (no GH_TOKEN "
+                         "or `gh auth token`, or no origin remote); refusing rather than "
+                         "guessing that none is")
+    gh = nightly_guard.GitHub(token, repo)
+    return nightly_guard.running_checker(gh, nightly_guard.load_contract())
 
 
 def search_after_run(cfg, root: Path, key: str) -> None:

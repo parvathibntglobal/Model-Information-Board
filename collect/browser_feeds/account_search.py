@@ -1,53 +1,75 @@
 """New accounts for a feed to follow, found by searching the lane's keywords.
 
 The trust rule (trust.py) only ever sees accounts a feed already showed. This
-asks each searchable platform's API for every keyword in the lane's keyword
-library (the YouTube lane's relevance_keywords, read into
-`selection.lane_inputs_file`) and records the account behind each post that came
-back: an X handle, a Reddit community, a GitHub repository's owner. The account
-is named the way review.account_of and the seed list name it, so a find can be
-decided exactly like an account the feed showed (accounts.py).
+asks each searchable platform's API for keywords in the lane's keyword library
+(the YouTube lane's relevance_keywords, read into `selection.lane_inputs_file`)
+and records the account behind each post that came back: an X handle, a Reddit
+community, a GitHub repository's owner. The account is named the way
+review.account_of and the seed list name it, so a find can be decided exactly
+like an account the feed showed (accounts.py).
 
-What is kept, one line per keyword searched, in
-state/<platform>-account-search.jsonl:
+What is kept, one line per keyword, in state/<platform>-account-search.jsonl:
 
-    {"at", "platform", "keyword", "source", "calls", "error",
-     "finds": [{"account", "link", "posted_at"}]}
+    {"at", "platform", "keyword", "source", "calls", "error", "truncated",
+     "not_searched", "finds": [{"account", "link", "posted_at"}]}
 
 No post text: an account, the keyword that found it, its post's link and date.
-The API pages themselves go to the lane's raw store, as each adapter stores them.
+A line older than the contract's `keep_days` is dropped at the next search. The
+API pages themselves hold every post's text, so they go to a raw store of their
+own (`raw_root`), and a page older than the feeds' `clear_text_after_days` is
+deleted at the next search (#761 review, point 3).
 
-Nothing is dropped (rule 8): `found` returns every account with its counts, and
-an account already followed is marked, not removed. A keyword whose call failed
-is recorded with its error and no finds, so "found nothing" and "could not ask"
-stay apart (rule 6).
+A search is judged by the adapter's own run record (`failure_of`, as AI Watch
+judges its runs), never by whether posts came back (#761 review, point 1):
 
-Only through an API adapter, built through that adapter's terms gate, never
-through a platform's search page: robots.txt disallows the search pages of X,
-Reddit and GitHub (asked 2026-12-15).
+    error         it failed, or was throttled, with no posts: no finds
+    truncated     it failed partway: the posts it got are kept, and it says so
+    not_searched  the run's call cap left it out: it was not asked
+
+so "found nobody" means the platform answered and named nobody (rule 6).
+
+Nothing found is dropped (rule 8): `found` returns every account with its counts.
+
+Only through an API adapter, built through that adapter's terms gate, never in
+the signed-in browser and never on a search page: robots.txt disallows the
+search pages of X, Reddit and GitHub (asked 2026-12-15).
 """
 
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Callable, Iterable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from collect.browser_feeds.config import SEARCHABLE
 from collect.browser_feeds.state import StateError
 
-#: A searcher takes a keyword and returns (finds, calls made). It raises on a
-#: failure; `search` records the error and moves to the next keyword.
-Searcher = Callable[[str], tuple[list[dict[str, Any]], int]]
+#: A searcher takes a keyword and returns {"finds", "calls", "truncated"}. It
+#: raises when the search failed with nothing to show; `search` records the error.
+Searcher = Callable[[str], dict[str, Any]]
 
 #: GitHub's repository search, the official API (no robots.txt question: an API).
 GITHUB_REPO_SEARCH = "https://api.github.com/search/repositories"
+GITHUB_PER_PAGE = 30
+
+#: Who spent a quota reading, on the board's API usage panel (#761 review, point 5).
+READ_BY = "account_search"
+
+#: The board's database for the quota reading. Never DATABASE_URL: on the lane's
+#: machine that is the lane's database, which has no quota table.
+BOARD_DB_ENV = "BOARD_TELEMETRY_DATABASE_URL"
 
 
 def results_path(root: Path, platform: str) -> Path:
     return root / "state" / f"{platform}-account-search.jsonl"
+
+
+def raw_root(root: Path) -> Path:
+    """The search pages' own raw store: they hold post text, so they are pruned."""
+    return root / "raw-search"
 
 
 def _iso(v: Any) -> str | None:
@@ -56,6 +78,10 @@ def _iso(v: Any) -> str | None:
     if isinstance(v, datetime):
         return v.astimezone(UTC).isoformat()
     return str(v)
+
+
+def _at(e: dict[str, Any]) -> datetime:
+    return datetime.fromisoformat(e["at"])
 
 
 # ── what each platform's results name ────────────────────────────────────
@@ -88,33 +114,18 @@ def finds_github(payload: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-# ── running and recording ─────────────────────────────────────────────────
+def judged(run, finds: list[dict[str, Any]], calls: int) -> dict[str, Any]:
+    """A run as its own record reads it (collect.industry_ai.harvest.failure_of):
+    a failure with no posts raises; one with posts is kept and marked truncated."""
+    from collect.industry_ai.harvest import failure_of
+
+    failed = failure_of(run)
+    if failed and not run.posts:
+        raise RuntimeError(failed)
+    return {"finds": finds, "calls": calls, "truncated": failed}
 
 
-def search(root: Path, platform: str, keywords: Iterable[str], searcher: Searcher, *,
-           source: str, clock=lambda: datetime.now().astimezone()) -> list[dict[str, Any]]:
-    """Search every keyword once and append one line per keyword. Returns the lines."""
-    if platform not in SEARCHABLE:
-        raise StateError(f"{platform}: no search adapter; only {', '.join(SEARCHABLE)}")
-    words = sorted({k.strip() for k in keywords if k and k.strip()})
-    if not words:
-        raise StateError("the lane's keyword library is empty: nothing to search "
-                         "(browser_feeds.py lane-inputs re-reads it)")
-    path = results_path(root, platform)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    lines = []
-    for kw in words:
-        entry: dict[str, Any] = {"at": clock().isoformat(), "platform": platform,
-                                 "keyword": kw, "source": source}
-        try:
-            finds, calls = searcher(kw)
-            entry.update(calls=calls, error=None, finds=finds)
-        except Exception as e:  # noqa: BLE001 - recorded and shown, never a silent zero
-            entry.update(calls=None, error=f"{type(e).__name__}: {e}"[:300], finds=[])
-        with path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-        lines.append(entry)
-    return lines
+# ── keeping the record short ─────────────────────────────────────────────
 
 
 def load(root: Path, platform: str) -> list[dict[str, Any]]:
@@ -123,6 +134,86 @@ def load(root: Path, platform: str) -> list[dict[str, Any]]:
         return []
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
             if line.strip()]
+
+
+def prune(root: Path, platform: str, keep_days: int, now: datetime) -> int:
+    """Drop searches older than `keep_days` from the record. Returns how many."""
+    lines = load(root, platform)
+    cut = now - timedelta(days=keep_days)
+    kept = [e for e in lines if _at(e) >= cut]
+    if len(kept) != len(lines):
+        results_path(root, platform).write_text(
+            "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in kept), encoding="utf-8")
+    return len(lines) - len(kept)
+
+
+def prune_raw(root: Path, clear_after_days: int, now: datetime) -> int:
+    """Delete search pages older than the feeds' text retention. Returns how many."""
+    base = raw_root(root)
+    if not base.exists():
+        return 0
+    cut = (now - timedelta(days=clear_after_days)).timestamp()
+    gone = 0
+    for p in base.rglob("*"):
+        if p.is_file() and p.stat().st_mtime < cut:
+            p.unlink()
+            gone += 1
+    return gone
+
+
+# ── running and recording ─────────────────────────────────────────────────
+
+
+def order(keywords: Iterable[str], lines: list[dict[str, Any]]) -> list[str]:
+    """The keywords to search, the one asked longest ago first (never asked
+    first of all), so a call cap does not leave out the same keywords every run."""
+    words = sorted({k.strip() for k in keywords if k and k.strip()})
+    last: dict[str, str] = {}
+    for e in lines:
+        if not e.get("not_searched"):
+            last[e["keyword"]] = max(last.get(e["keyword"], ""), e["at"])
+    return sorted(words, key=lambda w: (last.get(w, ""), w))
+
+
+def plan(keywords: Iterable[str], lines: list[dict[str, Any]], *, pages: int,
+         max_calls: int) -> tuple[list[str], list[str]]:
+    """Which keywords this run asks, and which the cap leaves out."""
+    words = order(keywords, lines)
+    n = max_calls // pages
+    return words[:n], words[n:]
+
+
+def search(root: Path, platform: str, keywords: Iterable[str], searcher: Searcher, *,
+           source: str, pages: int, max_calls: int,
+           clock=lambda: datetime.now().astimezone()) -> list[dict[str, Any]]:
+    """Search the planned keywords once each and append one line per keyword,
+    the ones the cap left out included. Returns the lines."""
+    if platform not in SEARCHABLE:
+        raise StateError(f"{platform}: no search adapter; only {', '.join(SEARCHABLE)}")
+    if not any(k and k.strip() for k in keywords):
+        raise StateError("the lane's keyword library is empty: nothing to search "
+                         "(browser_feeds.py lane-inputs re-reads it)")
+    asked, left = plan(keywords, load(root, platform), pages=pages, max_calls=max_calls)
+    path = results_path(root, platform)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = []
+    for kw in asked + left:
+        entry: dict[str, Any] = {"at": clock().isoformat(), "platform": platform,
+                                 "keyword": kw, "source": source, "calls": 0, "error": None,
+                                 "truncated": None, "not_searched": None, "finds": []}
+        if kw in left:
+            entry["not_searched"] = f"the run's cap of {max_calls} calls was reached"
+        else:
+            try:
+                got = searcher(kw)
+                entry.update(calls=got["calls"], truncated=got.get("truncated"),
+                             finds=got["finds"])
+            except Exception as e:  # noqa: BLE001 - recorded and shown, never a silent zero
+                entry.update(calls=None, error=f"{type(e).__name__}: {e}"[:300])
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        lines.append(entry)
+    return lines
 
 
 #: Links shown per account: the newest. The count beside them is of every post.
@@ -151,18 +242,25 @@ def found(lines: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
 
 def by_keyword(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Each keyword's searches: how often it was searched, how many failed, and the
-    distinct posts and accounts its successful searches returned."""
+    """Each keyword's searches: how often it was asked, how many failed or were cut
+    short, how often the cap left it out, and the distinct posts and accounts its
+    searches returned."""
     out: dict[str, dict[str, Any]] = {}
     for e in lines:
-        k = out.setdefault(e["keyword"], {"keyword": e["keyword"], "searches": 0, "failed": 0,
-                                          "posts": set(), "accounts": set(), "last_at": e["at"],
-                                          "last_error": None})
+        k = out.setdefault(e["keyword"], {
+            "keyword": e["keyword"], "searches": 0, "failed": 0, "truncated": 0,
+            "not_searched": 0, "posts": set(), "accounts": set(), "last_at": None,
+            "last_error": None})
+        if e.get("not_searched"):
+            k["not_searched"] += 1
+            continue
         k["searches"] += 1
-        k["last_at"] = max(k["last_at"], e["at"])
+        k["last_at"] = max(k["last_at"] or "", e["at"])
         if e.get("error"):
             k["failed"] += 1
             k["last_error"] = e["error"]
+        if e.get("truncated"):
+            k["truncated"] += 1
         for f in e.get("finds") or []:
             k["posts"].add(f["link"])
             k["accounts"].add(f["account"])
@@ -170,19 +268,35 @@ def by_keyword(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
             for k in sorted(out.values(), key=lambda k: k["keyword"])]
 
 
-def summary(lines: list[dict[str, Any]]) -> dict[str, Any]:
+def summary(lines: list[dict[str, Any]], *, keep_days: int) -> dict[str, Any]:
     """What was searched, for the page to say beside the finds (rule 7)."""
+    asked = [e for e in lines if not e.get("not_searched")]
     return {
-        "searches": len(lines),
-        "failed": sum(1 for e in lines if e.get("error")),
-        "keywords": sorted({e["keyword"] for e in lines}),
+        "searches": len(asked),
+        "failed": sum(1 for e in asked if e.get("error")),
+        "truncated": sum(1 for e in asked if e.get("truncated")),
+        "not_searched": len(lines) - len(asked),
+        "keep_days": keep_days,
+        "keywords": sorted({e["keyword"] for e in asked}),
         "by_keyword": by_keyword(lines),
-        "last_at": max((e["at"] for e in lines), default=None),
-        "last_error": next((e["error"] for e in reversed(lines) if e.get("error")), None),
+        "last_at": max((e["at"] for e in asked), default=None),
+        "last_error": next((e["error"] for e in reversed(asked) if e.get("error")), None),
     }
 
 
 # ── the searchers: one API adapter each, through its terms gate ──────────────
+
+
+def _record_quota(run, *, read_on: str, api_key: str | None) -> None:
+    """The board's quota reading for this search, labelled `account_search`, so its
+    RapidAPI spend shows on Admin -> API usage beside every other caller's."""
+    from collect.usage import record_rapidapi_quota
+
+    url = os.environ.get(BOARD_DB_ENV) or None
+    record_rapidapi_quota(remaining=run.quota_remaining, limit=run.quota_limit,
+                          read_on=read_on, read_by=READ_BY, api_key=api_key,
+                          reset_seconds=run.quota_reset_seconds,
+                          database_url=url, env_database=False)
 
 
 def searcher_for(platform: str, sp, *, client, store) -> Searcher:
@@ -207,23 +321,22 @@ def searcher_for(platform: str, sp, *, client, store) -> Searcher:
 
         def run_x(kw: str):
             run = h.search(kw)
-            if run.http_errors and not run.posts:
-                raise RuntimeError(f"{run.http_errors} http error(s), no posts")
-            return finds_x(run.posts), run.search_calls
+            _record_quota(run, read_on=x.SOURCE_ID, api_key=x.key_for()[0])
+            return judged(run, finds_x(run.posts), run.search_calls)
 
         return run_x
     if platform == "reddit":
         from collect.adapters import reddit
+        from collect.config import settings
 
-        rclient = reddit.build_client()
-        h = reddit.harvester_for_source(row, rulings=contract.rulings, client=rclient,
-                                        store=store, max_pages=sp.pages, read_by="sweep")
+        h = reddit.harvester_for_source(row, rulings=contract.rulings,
+                                        client=reddit.build_client(), store=store,
+                                        max_pages=sp.pages, read_by=READ_BY)
 
         def run_reddit(kw: str):
             run = h.search(kw, pages=sp.pages)
-            if getattr(run, "http_errors", 0) and not run.posts:
-                raise RuntimeError(f"{run.http_errors} http error(s), no posts")
-            return finds_reddit(run.posts), run.pages_fetched
+            _record_quota(run, read_on=reddit.SOURCE_ID, api_key=settings().rapidapi_key)
+            return judged(run, finds_reddit(run.posts), run.pages_fetched)
 
         return run_reddit
     if platform == "github":
@@ -240,18 +353,24 @@ def searcher_for(platform: str, sp, *, client, store) -> Searcher:
             headers["Authorization"] = f"Bearer {token}"
 
         def run_github(kw: str):
-            finds, calls = [], 0
+            finds, calls, truncated = [], 0, None
             for page in range(1, sp.pages + 1):
-                r = client.get(GITHUB_REPO_SEARCH, headers=headers,
-                               params={"q": kw, "per_page": 30, "page": page})
                 calls += 1
-                r.raise_for_status()
+                try:
+                    r = client.get(GITHUB_REPO_SEARCH, headers=headers,
+                                   params={"q": kw, "per_page": GITHUB_PER_PAGE, "page": page})
+                    r.raise_for_status()
+                except Exception as e:
+                    if not finds:
+                        raise
+                    truncated = f"page {page}: {type(e).__name__}: {e}"[:200]
+                    break
                 store.put(r.content)
                 got = finds_github(r.json())
                 finds += got
-                if len(got) < 30:
+                if len(got) < GITHUB_PER_PAGE:
                     break
-            return finds, calls
+            return {"finds": finds, "calls": calls, "truncated": truncated}
 
         return run_github
     raise StateError(f"{platform}: no search adapter; only {', '.join(SEARCHABLE)}")

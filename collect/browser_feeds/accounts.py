@@ -190,7 +190,7 @@ def board_payload(cfg, plat, root: Path) -> dict[str, Any]:
                 rows.append({"account": acct, "followed": acct in (followed or set()),
                              "seen": 0, **{s: (0, 0) for s in trust.SOURCES},
                              **{f"tag_{s}": "too_few" for s in trust.SOURCES}, "found": f})
-        search = {**account_search.summary(lines),
+        search = {**account_search.summary(lines, keep_days=cfg.account_search.keep_days),
                   "after_each_run": cfg.account_search.after_each_run}
     decided = load(root, plat.key)
     return {
