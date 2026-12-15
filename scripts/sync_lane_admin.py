@@ -30,12 +30,12 @@ THE BOARD'S DATABASE is VIDEO_ARTICLES_DATABASE_URL, from the environment or the
 (scripts/sync_yt_video_articles.py names why it is never DATABASE_URL or a
 command-line argument). Never printed.
 
-NO WRITE GUARD, AND WHY. judge/writeguard.check refuses ENVIRONMENT=development
-with a remote database because that flag switches off the build-fixture checks,
-and a fixture could then reach a shared table. `lane_admin_copy` holds no
-evidence, no provenance and no fixture: only the lane's admin answers, replaced
-whole on each copy. The guard has nothing to protect here, and setting
-ENVIRONMENT=staging to pass it is what that guard's own message says not to do.
+THE WRITE GUARD (anooj, 2026-12-15, #756): --write calls judge/writeguard.check,
+as every database script here does (tests/test_every_write_path_takes_the_gate.py),
+so ENVIRONMENT=development pointed at a database that is not this machine is
+refused. The copy after a run reports that refusal and the run carries on: a
+machine whose runs should copy needs a non-development ENVIRONMENT in the
+environment those runs start with, as the article sync does.
 
 A SECTION THAT CANNOT BE READ IS NOT COPIED, and the board keeps its last copy,
 whose time the page shows (rule 4). The browser and feed sections need
@@ -148,9 +148,12 @@ def _copy(write: bool) -> int:
     import psycopg
 
     from judge import lane_admin_copy as copy
+    from judge import writeguard
     from scripts.sync_yt_video_articles import _board_dsn
 
     board = _board_dsn()
+    if write:
+        writeguard.check(board, command="sync_lane_admin --write")
     _lane_env()
     la = _lane_admin()
     read_at = datetime.now(UTC)

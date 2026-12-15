@@ -64,6 +64,17 @@ def test_without_the_feeds_folder_those_sections_are_named_and_not_copied():
     assert "browser" not in got and "videos" in got
 
 
+def test_a_write_takes_the_write_guard(monkeypatch, capsys):
+    """#756: ENVIRONMENT=development pointed at a shared database is refused before
+    anything is read or written; after a run that is reported, never a failure."""
+    monkeypatch.setenv(syva.BOARD_DSN_KEY, "postgresql://u:p@db.example.net:5432/board")
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.setattr(sla, "_lane_env", lambda: (_ for _ in ()).throw(AssertionError("read")))
+    assert sla.main(["--write"]) == 1
+    assert "refusing `sync_lane_admin --write`" in capsys.readouterr().err
+    assert sla.main(["--write", "--after-run"]) == 0
+
+
 def test_a_copy_after_a_run_never_fails_the_run(monkeypatch, tmp_path, capsys):
     monkeypatch.delenv(syva.BOARD_DSN_KEY, raising=False)
     monkeypatch.setattr(syva, "BOARD_ENV", tmp_path / ".env")   # no board address anywhere

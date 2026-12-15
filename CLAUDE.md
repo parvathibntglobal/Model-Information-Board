@@ -586,8 +586,9 @@ These are the rules a helpful refactor will otherwise quietly violate.
      machine, so an old copy never reads as now (rule 4). A section that could
      not be read is not copied, and the board keeps its last copy.
    - The board's address is `VIDEO_ARTICLES_DATABASE_URL`, as for the
-     articles. No write guard: the table holds no evidence, provenance or
-     fixture, so `judge/writeguard.py` has nothing to protect there.
+     articles, and `--write` takes `judge/writeguard.check` like every other
+     database script: ENVIRONMENT=development pointed at a shared database is
+     refused, and a copy after a run reports that and the run carries on.
 
    **Jev on AI Watch posts, PROPOSED 2026-12-13 (Parvathi; for Anooj's review
    with the feat/iai-watch-quality-filters PR, not in force until it merges):**
