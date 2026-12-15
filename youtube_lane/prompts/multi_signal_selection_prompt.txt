@@ -87,6 +87,12 @@ Channel quality signals:
 - channelTrustTag "dubious"/"untrusted" increases threshold
 - contentOrigin "promotional": require educational merit beyond self-promo
 
+Format (label only, does not change the scores):
+- "podcast": a podcast episode or a show built as a long conversation (host and guest, panel, episode of a named show).
+- "interview": one person questioned by another (an interview, a fireside chat, a sit-down with a founder or researcher).
+- "other": anything else (tutorial, news report, demo, talk, review, short clip).
+Judge from the title, description and duration together; a title that only mentions the word "podcast" or "interview" is not enough on its own.
+
 Output JSON Schema
 Return exactly this structure with ALL fields for EVERY video:
 {
@@ -94,6 +100,7 @@ Return exactly this structure with ALL fields for EVERY video:
     {
       "videoId": "string",
       "status": "SELECTED" | "SKIPPED",
+      "format": "podcast" | "interview" | "other",
       "scores": {
         "ai_relevance": 8,
         "virality": 6,
@@ -115,6 +122,7 @@ Rules:
 - Every input videoId must have exactly one decision.
 - Use exact input videoId verbatim.
 - All 7 scores must be integers in [0, 10].
+- format must be exactly one of "podcast", "interview", "other".
 - composite_score is a float (one decimal place).
 - reason must be a clear human-readable sentence, <=200 chars.
 - rationale must cite concrete evidence (title keywords, engagement numbers, channel quality).

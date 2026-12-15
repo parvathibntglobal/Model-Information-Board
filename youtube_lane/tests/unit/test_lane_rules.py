@@ -20,6 +20,7 @@ def _defaults(monkeypatch):
         "VIDEO_RETENTION_DAYS",
         "NEWS_CHANNEL_MIN_IMPORTANCE",
         "DUPLICATE_TITLE_SIMILARITY",
+        "PODCAST_INTERVIEW_FACTOR",
     ):
         monkeypatch.delenv(k, raising=False)
 
@@ -165,3 +166,77 @@ def test_keyword_age_limit_is_the_retention_setting(monkeypatch):
     items = [{"publishedTimeText": "29"}, {"publishedTimeText": "30"}]
     kept, too_old, _ = lr.fresh_search_items(items, parse, now=NOW)
     assert [k["publishedTimeText"] for k in kept] == ["29"] and too_old == 1
+
+
+# 4. Podcasts and interviews ------------------------------------------------
+
+
+def _one(fmt, feed_type="HOME", score=60, title="Building agents"):
+    r = [{"yt_video_id": "a", "importance_score": score, "format": fmt, "breakdown": {}}]
+    raised = lr.apply_podcast_priority(r, {"a": {"feed_type": feed_type, "title": title}})
+    return raised, r[0]
+
+
+@pytest.mark.parametrize("fmt", ["podcast", "interview", " Podcast "])
+@pytest.mark.parametrize("feed_type", ["HOME", "SUBSCRIPTION", "KEYWORD"])
+def test_podcast_or_interview_from_the_three_sources_scores_one_and_a_half(fmt, feed_type):
+    raised, r = _one(fmt, feed_type)
+    assert raised == 1 and r["importance_score"] == 90.0
+    assert r["breakdown"]["importance_before_format"] == 60
+    assert r["breakdown"]["format_factor"] == 1.5
+    assert r["breakdown"]["format"] == fmt.strip().lower()
+
+
+@pytest.mark.parametrize("feed_type", ["HISTORY_COLLECTION", "NEW_TO_YOU", None])
+def test_other_sources_are_not_raised_and_not_annotated(feed_type):
+    raised, r = _one("podcast", feed_type)
+    assert raised == 0 and r["importance_score"] == 60 and r["breakdown"] == {}
+
+
+def test_other_format_is_recorded_and_not_raised():
+    raised, r = _one("other")
+    assert raised == 0 and r["importance_score"] == 60
+    assert r["breakdown"]["format"] == "other"
+
+
+@pytest.mark.parametrize("fmt", [None, "", "talk", 3])
+def test_a_missing_or_unknown_label_raises_nothing_and_says_so(fmt):
+    raised, r = _one(fmt, title="My podcast with a researcher")
+    assert raised == 0 and r["importance_score"] == 60
+    assert r["breakdown"]["format_unknown"] is True
+    assert "format" not in r["breakdown"]
+
+
+def test_title_words_are_recorded_and_decide_nothing():
+    raised, r = _one("other", title="Episode 12: in conversation with a founder")
+    assert raised == 0
+    assert r["breakdown"]["format_title_words"] == ["episode", "conversation"]
+    raised, r = _one("interview", title="Ship faster with agents")
+    assert raised == 1 and r["breakdown"]["format_title_words"] == []
+
+
+def test_the_raise_is_capped_at_100():
+    raised, r = _one("podcast", score=80)
+    assert raised == 1 and r["importance_score"] == 100.0
+    assert r["breakdown"]["importance_before_format"] == 80
+
+
+def test_the_factor_is_a_setting(monkeypatch):
+    monkeypatch.setenv("PODCAST_INTERVIEW_FACTOR", "2")
+    assert _one("interview", score=30)[1]["importance_score"] == 60.0
+
+
+def test_a_raised_news_channel_video_can_clear_the_news_bar():
+    """Rule 4 runs before rule 2, so the bar reads the raised score."""
+    r = [
+        {
+            "yt_video_id": "a",
+            "importance_score": 60,
+            "format": "podcast",
+            "final_status": "SELECTED",
+            "breakdown": {},
+        }
+    ]
+    vm = {"a": {"feed_type": "HOME", "title": "x", "channel_type": "media_outlet"}}
+    lr.apply_podcast_priority(r, vm)
+    assert lr.skip_news_channels(r, vm) == 0 and r[0]["final_status"] == "SELECTED"

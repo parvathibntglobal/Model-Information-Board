@@ -746,6 +746,8 @@ def run_multi_signal_selection(
                 "final_status": decision.get("status", "SKIPPED"),
                 "reason": decision.get("reason", ""),
                 "rationale": decision.get("rationale", ""),
+                # LANE RULE 4 (ours): the model's label; read by lane_rules.apply_podcast_priority
+                "format": decision.get("format"),
                 "signals": final_signals,
                 "breakdown": {
                     "signals": final_signals,
@@ -779,11 +781,22 @@ def run_multi_signal_selection(
 
     # LANE RULES (ours, anooj 2026-12-11; src/agents/lane_rules.py): older
     # videos score lower (deleted past 60 days by the retention job), and a
-    # news channel's video is skipped unless its score is very high.
-    from src.agents.lane_rules import apply_age_decay, skip_news_channels, run_duplicate_resolution
+    # news channel's video is skipped unless its score is very high. Rule 4
+    # (2026-12-15): a podcast or interview from Home, Subscriptions or a keyword
+    # search scores x1.5, after the age factor and before the news bar.
+    from src.agents.lane_rules import (
+        apply_age_decay,
+        apply_podcast_priority,
+        run_duplicate_resolution,
+        skip_news_channels,
+    )
     aged = apply_age_decay(all_results, video_map)
+    podcasts = apply_podcast_priority(all_results, video_map)
     news_skipped = skip_news_channels(all_results, video_map)
-    logger.info("LANE_RULES age_lowered=%d news_skipped=%d", aged, news_skipped)
+    logger.info(
+        "LANE_RULES age_lowered=%d podcast_raised=%d news_skipped=%d",
+        aged, podcasts, news_skipped,
+    )
 
     # 6. Persist
     if not dry_run:
