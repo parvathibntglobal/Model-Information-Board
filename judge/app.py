@@ -5195,7 +5195,7 @@ def admin_lane_accounts(platform: str, show: str = "all", q: str | None = None) 
 def admin_lane_todo() -> dict:
     """What waits on a person across the browser sources. No browser copy is not
     an error: the platforms' states then read as unknown."""
-    from judge import lane_admin_copy
+    from judge import lane_admin_copy, lane_trust
 
     articles = _lane_copy("articles")
     posts = _lane_copy("feed_posts")
@@ -5204,11 +5204,93 @@ def admin_lane_todo() -> dict:
     with _conn() as conn:
         adec = _lane_decisions(conn)
         idec = _lane_item_decisions(conn)
+        tdec = _lane_trust_decisions(conn)
+    channels = lane_trust.todo_part(articles, adec, tdec, lane_trust.rule(),
+                                    channels_got=_lane_copy_or_none("channels"))
     out = lane_admin_copy.todo(articles, posts, browser, article_decisions=adec,
-                               item_decisions=idec, accounts_got=accounts)
+                               item_decisions=idec, accounts_got=accounts,
+                               channels=channels, trust_decides=tdec is not None)
     reasons = [r for r, ok in ((_NO_DECISION_TABLE, adec is not None),
-                               (_NO_ITEM_DECISION_TABLE, idec is not None)) if not ok]
+                               (_NO_ITEM_DECISION_TABLE, idec is not None),
+                               (_NO_TRUST_DECISION_TABLE, tdec is not None)) if not ok]
     return {**out, "decides_reason": " ".join(reasons) or None}
+
+
+# A CHANNEL TO TRUST, OR TO TAKE TRUST AWAY FROM (PROPOSED 2026-12-16,
+# feat/channel-trust-suggestions): To do suggests it from the channel's approved and
+# rejected articles (contract/lane_trust.yaml, judge/lane_trust.py); the person's
+# answer is stored in lane_trust_decision and the lane applies it at its next copy.
+
+_NO_TRUST_DECISION_TABLE = ("Answering channel trust suggestions is not in this database "
+                            "yet: migration 20261216T0900_lane_trust_decision.sql has not "
+                            "run here.")
+
+
+def _lane_trust_decisions(conn) -> dict | None:
+    """{channel_id: latest decision}, or None when the table is not here yet
+    (rule 6, as _lane_decisions)."""
+    import psycopg
+
+    from judge import lane_trust
+
+    try:
+        with conn.transaction():
+            return lane_trust.latest_by_channel(conn)
+    except psycopg.errors.UndefinedTable:
+        return None
+
+
+class _DecideLaneTrust(BaseModel):
+    platform: str
+    target: str
+    decision: str
+    by: str
+    note: str | None = None
+
+
+@app.post("/admin/lane/trust")
+def admin_lane_trust_decide(body: _DecideLaneTrust) -> dict:
+    """Store a person's answer to one channel's trust suggestion, checked against
+    the board's copy as it stands now. The lane applies trust / untrust at its next
+    copy; a keep ("Not now") changes nothing and is closed when stored."""
+    import psycopg
+
+    from judge import lane_admin_copy, lane_trust
+
+    with _conn() as conn:
+        adec = _lane_decisions(conn)
+    recs = lane_trust.records(_lane_copy("articles"), adec, _lane_copy_or_none("channels"))
+    try:
+        with _conn() as conn:
+            return lane_trust.decide(conn, body.platform, body.target, body.decision,
+                                     by=body.by, note=body.note, records_now=recs,
+                                     r=lane_trust.rule())
+    except lane_admin_copy.DecisionRefused as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except lane_admin_copy.DecisionBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except psycopg.errors.UndefinedTable:
+        raise HTTPException(status_code=503, detail=_NO_TRUST_DECISION_TABLE) from None
+
+
+@app.delete("/admin/lane/trust")
+def admin_lane_trust_withdraw(platform: str, target: str) -> dict:
+    """Take back a trust / untrust the lane has not applied yet."""
+    import psycopg
+
+    from judge import lane_admin_copy, lane_trust
+
+    try:
+        with _conn() as conn:
+            withdrawn = lane_trust.withdraw(conn, platform, target)
+    except lane_admin_copy.DecisionBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except psycopg.errors.UndefinedTable:
+        raise HTTPException(status_code=503, detail=_NO_TRUST_DECISION_TABLE) from None
+    if not withdrawn:
+        raise HTTPException(status_code=404, detail=(
+            f"channel {target} has no trust decision waiting for the lane"))
+    return {"target": target, "withdrawn": True}
 
 
 class _DecideLaneItem(BaseModel):

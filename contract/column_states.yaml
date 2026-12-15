@@ -2873,6 +2873,59 @@ columns:
       reviewed: false
       state: read
       why: 'Which item: post_verdict "<session_id>|<post_id>". Written by decide_item(), read by open_items() (the sync finds the post) and items_by_target(). Migration 20261215T1600.'
+  lane_trust_decision:
+    applied_at:
+      reviewed: false
+      state: read
+      why: 'When the lane applied the decision (or when a keep was stored); NULL while it waits. Written by judge/lane_trust.py mark_applied() from scripts/sync_lane_admin.py and by decide() for a keep, read by open_decisions() and latest_by_channel() for To do. Migration 20261216T0900.'
+    applied_status:
+      reviewed: false
+      state: read
+      why: 'The tag the lane wrote, or kept. Written by mark_applied() and decide(), read by latest_by_channel() for the page. Migration 20261216T0900.'
+    apply_error:
+      reviewed: false
+      state: read
+      why: 'Why the lane could not apply the decision. Written by mark_applied(), read by latest_by_channel() so To do shows it and the suggestion returns. Migration 20261216T0900.'
+    approved:
+      reviewed: false
+      state: read
+      why: 'The channel''s approved articles when the person decided. Written by decide(), read by latest_by_channel(): after a keep, the suggestion stays hidden until the channel has min_decided more decisions. Migration 20261216T0900.'
+    decided_at:
+      reviewed: false
+      state: read
+      why: 'When the person pressed the button. Written by decide(), read by latest_by_channel() for the page. Migration 20261216T0900.'
+    decided_by:
+      reviewed: false
+      state: read
+      why: 'The name the person typed; required. Written by decide(), read by the page and by the sync, which writes it into channel_trust.py --note. Migration 20261216T0900.'
+    decision:
+      reviewed: false
+      state: read
+      why: 'trust | untrust | keep. Written by decide(), read by open_decisions() (which tag the sync writes) and the page. Migration 20261216T0900.'
+    decision_id:
+      reviewed: false
+      state: read
+      why: 'Row id. Written by the sequence, read by lock_open() and mark_applied(). Migration 20261216T0900.'
+    note:
+      reviewed: false
+      state: read
+      why: 'The person''s optional words. Written by decide(), read by the sync (into channel_trust.py --note) and the page. Migration 20261216T0900.'
+    platform:
+      reviewed: false
+      state: read
+      why: 'youtube (the only one built). Written by decide(), read by latest_by_channel(). Migration 20261216T0900.'
+    rejected:
+      reviewed: false
+      state: read
+      why: 'The channel''s rejected articles when the person decided. Written by decide(), read by latest_by_channel() with approved (the keep rule). Migration 20261216T0900.'
+    tag_before:
+      reviewed: false
+      state: read
+      why: 'The channel''s trust_tag in the board''s copy when the person decided. Written by decide(), read by the sync, which passes it to channel_trust.py --expect so a tag changed since is refused. Migration 20261216T0900.'
+    target:
+      reviewed: false
+      state: read
+      why: 'The channel''s YouTube id. Written by decide(), read by open_decisions() (the channel the sync sets) and latest_by_channel(). Migration 20261216T0900.'
   local_model_file:
     bytes:
       reviewed: true

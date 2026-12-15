@@ -3300,3 +3300,49 @@ CREATE UNIQUE INDEX IF NOT EXISTS lane_decision_open_uq
 
 CREATE INDEX IF NOT EXISTS lane_decision_target_idx
     ON lane_decision (kind, platform, target, decided_at DESC);
+
+-- A PERSON'S DECISION TO TRUST A YOUTUBE CHANNEL, OR TAKE TRUST AWAY (PROPOSED
+-- 2026-12-16, feat/channel-trust-suggestions; migration
+-- 20261216T0900_lane_trust_decision.sql says what each column holds). To do
+-- suggests it from the channel's approved and rejected articles
+-- (contract/lane_trust.yaml, judge/lane_trust.py); POST /admin/lane/trust stores the
+-- answer; the lane's machine applies trust / untrust at its next copy
+-- (scripts/sync_lane_admin.py, through youtube_lane/port/channel_trust.py). A keep
+-- ("Not now") is closed when stored. At most one open row a channel.
+CREATE TABLE IF NOT EXISTS lane_trust_decision (
+    decision_id     bigserial PRIMARY KEY,
+    platform        text NOT NULL
+                    CONSTRAINT lane_trust_decision_platform_check CHECK (platform IN ('youtube')),
+    target          text NOT NULL
+                    CONSTRAINT lane_trust_decision_target_check CHECK (length(btrim(target)) > 0),
+    decision        text NOT NULL
+                    CONSTRAINT lane_trust_decision_decision_check
+                    CHECK (decision IN ('trust', 'untrust', 'keep')),
+    approved        integer NOT NULL
+                    CONSTRAINT lane_trust_decision_approved_check CHECK (approved >= 0),
+    rejected        integer NOT NULL
+                    CONSTRAINT lane_trust_decision_rejected_check CHECK (rejected >= 0),
+    tag_before      text NOT NULL
+                    CONSTRAINT lane_trust_decision_tag_before_check
+                    CHECK (length(btrim(tag_before)) > 0),
+    decided_by      text NOT NULL
+                    CONSTRAINT lane_trust_decision_decided_by_check
+                    CHECK (length(btrim(decided_by)) > 0),
+    note            text,
+    decided_at      timestamptz NOT NULL DEFAULT now(),
+    applied_at      timestamptz,
+    applied_status  text,
+    apply_error     text,
+    CONSTRAINT lane_trust_decision_keep_check
+        CHECK (decision <> 'keep' OR (applied_at IS NOT NULL AND applied_status = 'kept')),
+    CONSTRAINT lane_trust_decision_open_check
+        CHECK (applied_at IS NOT NULL OR (applied_status IS NULL AND apply_error IS NULL)),
+    CONSTRAINT lane_trust_decision_closed_check
+        CHECK (applied_at IS NULL OR applied_status IS NOT NULL OR apply_error IS NOT NULL)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS lane_trust_decision_open_uq
+    ON lane_trust_decision (platform, target) WHERE applied_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS lane_trust_decision_target_idx
+    ON lane_trust_decision (platform, target, decided_at DESC);

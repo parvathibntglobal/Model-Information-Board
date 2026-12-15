@@ -846,6 +846,13 @@ export const decideLaneItem = (kind, platform, target, decision, by, note) =>
 export const withdrawLaneItem = (kind, platform, target) =>
   request(`/admin/lane/decisions?${new URLSearchParams({ kind, platform, target })}`,
     { method: 'DELETE' })
+// A person's answer to a channel trust suggestion (trust | untrust | keep).
+export const decideLaneTrust = (platform, target, decision, by, note) =>
+  request('/admin/lane/trust',
+    { method: 'POST', body: { platform, target, decision, by, note: note || null } })
+export const withdrawLaneTrust = (platform, target) =>
+  request(`/admin/lane/trust?${new URLSearchParams({ platform, target })}`,
+    { method: 'DELETE' })
 // Admin -> AI in industries blogs: every stored story with its state, a story in
 // any state for the preview, and the decision (approve / reject / move_back).
 export const adminIndustryBlogs = () => request('/admin/industry-blogs')
