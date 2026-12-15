@@ -41,6 +41,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import os
+import re
 import subprocess
 import sys
 import time
@@ -70,11 +71,34 @@ BOT_SOURCES = {
 }
 
 
+#: THIS RUN'S PRINTED LOG, line by line (#769, Parvathi and anooj, 2026-12-15): saved on
+#: the run's record (`iai_run.log`) by `finish_run`, so what a run did can be read after
+#: GitHub deletes its Actions log (90 days). Cleared at the start of `main`.
+_LOG: list[str] = []
+#: An address carrying a user name or password (`scheme://user:pass@host`). Nothing
+#: prints one today; a database error could, so it is withheld before the log is stored.
+_ADDRESS_WITH_CREDENTIALS = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s/@]+@\S+", re.I)
+
+
+def run_log(cfg) -> str:
+    """The lines `say` printed this run, as stored on the run's record: an address with
+    credentials withheld, and cut at `run.log_max_chars`, the cut said at the end."""
+    text = _ADDRESS_WITH_CREDENTIALS.sub("[an address with credentials, withheld]",
+                                         "\n".join(_LOG))
+    cap = int(cfg.run["log_max_chars"])
+    if len(text) > cap:
+        text = (text[:cap] + f"\n[log cut at run.log_max_chars ({cap}): "
+                f"{len(text)} characters in all]")
+    return text
+
+
 def say(line: str = "") -> None:
-    """Print one log line. A CHARACTER THE OUTPUT CANNOT ENCODE IS ESCAPED, NEVER FATAL
-    (2026-12-09, the first local AI Watch run): a subreddit flair's emoji reached a
-    Windows file whose encoding has no emoji, and the run died before committing its
-    labels. Log lines carry third-party text (flairs, handles, query errors)."""
+    """Print one log line, and keep it for the run's record (`run_log`). A CHARACTER THE
+    OUTPUT CANNOT ENCODE IS ESCAPED, NEVER FATAL (2026-12-09, the first local AI Watch
+    run): a subreddit flair's emoji reached a Windows file whose encoding has no emoji,
+    and the run died before committing its labels. Log lines carry third-party text
+    (flairs, handles, query errors)."""
+    _LOG.append(line)
     try:
         print(line, flush=True)
     except UnicodeEncodeError:
@@ -161,6 +185,7 @@ def _kind_read_only(cfg, source_run: str) -> int:
             detail=(f"stage 7 only, for run {source_run}: {kinds['error']}" if failed else
                     f"stage 7 only, for run {source_run}: {kinds.get('calls', 0)} call(s), "
                     f"${kinds.get('usd') or 0:.6f}; {kinds['status']}"),
+            log=run_log(cfg),
         )
         conn.commit()
     say(f"\nrun {run_id} {'error' if failed else 'ok'}")
@@ -524,6 +549,7 @@ def _relabel_dry_run(cfg, dsn, since) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    _LOG.clear()
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--plan", action="store_true", help="list queries and caps; no network")
@@ -767,7 +793,8 @@ def main(argv: list[str] | None = None) -> int:
                     iai_store.finish_run(conn, run_id, status="error", requests={}, quota={},
                                          queries=[], counts={},
                                          detail=f"the harvest failed before anything was "
-                                                f"stored: {type(e).__name__}: {e}"[:500])
+                                                f"stored: {type(e).__name__}: {e}"[:500],
+                                         log=run_log(cfg))
                     conn.commit()
             raise
         for n in got.notes:
@@ -979,6 +1006,7 @@ def main(argv: list[str] | None = None) -> int:
                         + f"text cleared on {cleared} row(s), picture "
                         f"text on {cleared_pictures}; store {store_s:.1f}s, label "
                         f"{label_s:.1f}s" + (f"; {pictures}" if pictures else "")),
+                log=run_log(cfg),
             )
             conn.commit()
         except Exception as e:
@@ -1004,6 +1032,7 @@ def main(argv: list[str] | None = None) -> int:
                 queries=queries,
                 counts={"adapter_counts": adapter_counts} if adapter_counts else {},
                 detail=(kept + f"{type(e).__name__}: {e}")[:500],
+                log=run_log(cfg),
             )
             conn.commit()
             raise

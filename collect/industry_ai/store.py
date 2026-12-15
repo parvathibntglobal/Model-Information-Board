@@ -50,6 +50,9 @@ _COLUMNS = (
 )
 #: The stored X user ids (#768, same migration): handle -> id, looked up once.
 X_ACCOUNT_COLUMNS = ("handle", "user_id", "screen_name", "looked_up_at")
+#: Written by `finish_run` (#769, 20261215T1600_iai_run_log.sql): the run's printed log.
+#: Checked by `missing_columns`, so a run refuses before any request without it.
+RUN_COLUMNS = ("log",)
 #: Written by the picture-text reader, never by the upsert (#679 step 3): a re-found
 #: post must not bring a cleared picture text back. Checked by `missing_columns`.
 OCR_COLUMNS = ("ocr_text", "ocr_confidence", "ocr_status")
@@ -78,18 +81,19 @@ def missing_columns(conn) -> list[str]:
     newest. A missing table is all of them missing.
     """
     have: dict[str, set[str]] = {"iai_item": set(), "iai_dropped": set(),
-                                 "iai_x_account": set()}
+                                 "iai_x_account": set(), "iai_run": set()}
     for table, column in conn.execute(
         "SELECT table_name, column_name FROM information_schema.columns "
         "WHERE table_schema = current_schema() "
-        "AND table_name IN ('iai_item', 'iai_dropped', 'iai_x_account')"
+        "AND table_name IN ('iai_item', 'iai_dropped', 'iai_x_account', 'iai_run')"
     ):
         have[table].add(column)
     item_columns = (*_COLUMNS, *OCR_COLUMNS, *LABEL_COLUMNS)
     return ([c for c in item_columns if c not in have["iai_item"]]
             + [f"iai_dropped.{c}" for c in DROPPED_COLUMNS if c not in have["iai_dropped"]]
             + [f"iai_x_account.{c}" for c in X_ACCOUNT_COLUMNS
-               if c not in have["iai_x_account"]])
+               if c not in have["iai_x_account"]]
+            + [f"iai_run.{c}" for c in RUN_COLUMNS if c not in have["iai_run"]])
 
 
 def x_accounts(conn) -> dict[str, str]:
@@ -174,14 +178,17 @@ def finish_run(
     queries: list[dict],
     counts: dict,
     detail: str | None,
+    log: str | None = None,
 ) -> None:
-    """Close this run's record. A RECORD THE NEXT RUN ALREADY MARKED DEAD (`settle_runs`)
+    """Close this run's record, with its printed log (`log`, #769: `iai_run.log`; None
+    where the caller kept none). A RECORD THE NEXT RUN ALREADY MARKED DEAD (`settle_runs`)
     keeps that note (#766 review, point 7): a run that outlived `run.live_run_hours`
     and then finished (a laptop run has no job timeout) takes its own status, with its
     detail after the note, so the record still says another run judged it dead."""
     conn.execute(
         "UPDATE iai_run SET finished_at = %s, status = %s, requests = %s, quota = %s, "
-        "queries = %s, counts = %s, detail = CASE WHEN status = 'error' AND detail LIKE "
+        "queries = %s, counts = %s, log = %s, "
+        "detail = CASE WHEN status = 'error' AND detail LIKE "
         "'%%marked by the next run%%' THEN detail || ' Then it finished: ' || "
         "coalesce(%s, '') ELSE %s END WHERE id = %s",
         (
@@ -191,6 +198,7 @@ def finish_run(
             json.dumps(quota),
             json.dumps(queries),
             json.dumps(counts),
+            log,
             detail,
             detail,
             run_id,

@@ -2591,6 +2591,11 @@ columns:
       state: read
       why: >-
         Written by collect/industry_ai/store.py start_run; read by judge/industry_ai/view.py (the last run).
+    log:
+      reviewed: true
+      state: read
+      why: >-
+        The run's printed log (#769, Parvathi and anooj, 2026-12-15): requests per source, drops by reason, each source's kept and flagged posts, the AI Watch summary - counts, source names and notes, no post text; cut at contract run.log_max_chars, an address with credentials withheld (scripts/run_industry_ai.py run_log). Written by collect/industry_ai/store.py finish_run. Read by judge/industry_ai/view.py run_log for Admin -> AI Watch (web/src/components/IndustryAiAdminPanel.jsx, each run's "Log"); the run list reads only whether it is there. NULL = a run before 20261215T1600, or one that kept no log (rule 6).
     mode:
       reviewed: true
       state: read

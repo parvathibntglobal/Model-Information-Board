@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { adminIndustryAi, adminSchedules } from '../api'
+import { adminIndustryAi, adminIndustryAiRunLog, adminSchedules } from '../api'
 import { Badge, Notice } from './ui'
 import { IconAlert, IconGrid } from './Icons'
 import { when } from '../scheduleWords'
@@ -63,8 +63,29 @@ function Requests({ used, caps }) {
   ))
 }
 
+/** One run's printed log (#769), read when it is opened, never with the list. */
+function RunLog({ runId }) {
+  const [got, setGot] = useState({ log: undefined, err: null })
+  useEffect(() => {
+    let live = true
+    adminIndustryAiRunLog(runId)
+      .then((r) => live && setGot({ log: r.log, err: null }))
+      .catch((e) => live && setGot({ log: undefined, err: e.message || 'could not be read' }))
+    return () => { live = false }
+  }, [runId])
+  if (got.err) return <span className="dim" style={{ fontSize: 11 }}>The log could not be read: {got.err}</span>
+  if (got.log === undefined) return <span className="dim" style={{ fontSize: 11 }}>Reading the log…</span>
+  if (got.log === null) return <span className="dim" style={{ fontSize: 11 }}>This run kept no log.</span>
+  return (
+    <pre className="mono" style={{ fontSize: 11, maxHeight: 480, overflow: 'auto', whiteSpace: 'pre-wrap', margin: 0 }}>
+      {got.log}
+    </pre>
+  )
+}
+
 export default function IndustryAiAdminPanel() {
   const [state, setState] = useState({ data: null, err: null })
+  const [openLog, setOpenLog] = useState(null)
   const [sched, setSched] = useState(null)
   useEffect(() => {
     let alive = true
@@ -153,12 +174,13 @@ export default function IndustryAiAdminPanel() {
             <div className="stack stack-1">
               <span className="label">The last runs that read the watch lists</span>
               <div className="tablewrap"><table>
-                <thead><tr><th>Started</th><th>Run</th><th>Result</th><th>AI Watch: used / cap</th><th>Rules</th><th>Detail</th></tr></thead>
+                <thead><tr><th>Started</th><th>Run</th><th>Result</th><th>AI Watch: used / cap</th><th>Rules</th><th>Detail</th><th>Log</th></tr></thead>
                 <tbody>
                   {runs.length === 0 ? (
-                    <tr><td colSpan={6} className="dim">No run has read the watch lists yet.</td></tr>
+                    <tr><td colSpan={7} className="dim">No run has read the watch lists yet.</td></tr>
                   ) : runs.map((run) => (
-                    <tr key={run.started_at}>
+                    <Fragment key={run.started_at}>
+                    <tr>
                       <td>{when(run.started_at)}</td>
                       <td className="dim">{run.mode}</td>
                       <td>{run.status === 'ok' ? <span className="run-ok">✓ ok</span>
@@ -168,12 +190,22 @@ export default function IndustryAiAdminPanel() {
                       <td><Requests used={run.requests_watch} caps={data.watch_caps} /></td>
                       <td className="mono" style={{ whiteSpace: 'nowrap' }}>{run.rules_version}</td>
                       <td className="dim" style={{ fontSize: 11 }}>{run.detail || '—'}</td>
+                      <td>{run.has_log
+                        ? <button type="button" className="btn btn-ghost" style={{ fontSize: 11 }}
+                            onClick={() => setOpenLog(openLog === run.id ? null : run.id)}>
+                            {openLog === run.id ? 'Hide' : 'Log'}</button>
+                        : <span className="dim" style={{ fontSize: 11 }}>not kept</span>}</td>
                     </tr>
+                    {openLog === run.id && (
+                      <tr><td colSpan={7}><RunLog runId={run.id} /></td></tr>
+                    )}
+                    </Fragment>
                   ))}
                 </tbody>
               </table></div>
               <span className="dim" style={{ fontSize: 11 }}>
-                AI Watch&apos;s requests are its own watch queries, against its own caps (watch.max_requests).
+                Each run&apos;s log is what it printed, kept on its record (runs before 15 Dec 2026 kept none).
+                {' '}AI Watch&apos;s requests are its own watch queries, against its own caps (watch.max_requests).
                 {' '}Reddit and X are metered.
               </span>
             </div>
