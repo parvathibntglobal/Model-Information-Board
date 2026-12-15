@@ -305,6 +305,24 @@ def articles(status: str | None = None) -> dict[str, Any]:
     return {"items": items}
 
 
+def article_texts() -> dict[str, dict[str, Any]]:
+    """{str(article_id): its summary, key takeaways, tags and body}, for every
+    article. Not a route: scripts/sync_lane_admin.py copies it to the board so a
+    person can read an article there before approving or rejecting it. A column
+    the article has not filled stays None, never ''."""
+    rows = _clean(
+        _rows(
+            "SELECT article_id, summary, key_takeaways, tags, body "
+            "FROM video_articles ORDER BY article_id",
+            [],
+        )
+    )
+    return {
+        str(r["article_id"]): {k: r[k] for k in ("summary", "key_takeaways", "tags", "body")}
+        for r in rows
+    }
+
+
 # ── the shared browser: YouTube + the browser feeds ──────────────────────
 
 

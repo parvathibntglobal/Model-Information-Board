@@ -5014,10 +5014,102 @@ def admin_lane_trust_list() -> dict:
     return lane_admin_copy.whole(_lane_copy("trust_list"))
 
 
+_NO_DECISION_TABLE = ("Approving lane articles is not in this database yet: "
+                      "migration 20261215T1200_lane_article_decision.sql has not run here.")
+
+
+def _lane_decisions(conn) -> dict | None:
+    """{article_id: latest decision}, or None when the table is not here yet, so
+    the list still shows (without buttons) on a database the migration has not
+    reached. Never an empty dict for a missing table: "no decisions" and "cannot
+    record decisions" are different answers (rule 6)."""
+    import psycopg
+
+    from judge import lane_admin_copy
+
+    try:
+        with conn.transaction():
+            return lane_admin_copy.decisions_by_article(conn)
+    except psycopg.errors.UndefinedTable:
+        return None
+
+
 @app.get("/admin/lane/articles")
 def admin_lane_articles(status: str | None = None) -> dict:
+    """The lane's articles with each one's latest decision made here. `decisions`
+    is false when this database cannot record decisions yet, and the page then
+    offers no buttons."""
     from judge import lane_admin_copy
-    return lane_admin_copy.articles(_lane_copy("articles"), status=status)
+
+    got = _lane_copy("articles")
+    with _conn() as conn:
+        decisions = _lane_decisions(conn)
+    out = lane_admin_copy.articles(got, status=status, decisions=decisions)
+    return {**out, "decisions": decisions is not None,
+            "decisions_reason": None if decisions is not None else _NO_DECISION_TABLE}
+
+
+@app.get("/admin/lane/articles/{article_id}")
+def admin_lane_article(article_id: int) -> dict:
+    """One lane article with its text, for reading before Approve or Reject."""
+    from judge import lane_admin_copy
+
+    got = _lane_copy("articles")
+    with _conn() as conn:
+        decisions = _lane_decisions(conn)
+    try:
+        out = lane_admin_copy.article(got, article_id,
+                                      decision=(decisions or {}).get(article_id))
+    except lane_admin_copy.NoCopy:
+        raise HTTPException(status_code=404, detail=(
+            f"article {article_id} is not in the board's copy of the lane")) from None
+    return {**out, "decisions": decisions is not None,
+            "decisions_reason": None if decisions is not None else _NO_DECISION_TABLE}
+
+
+class _DecideLaneArticle(BaseModel):
+    decision: str
+    by: str
+    note: str | None = None
+
+
+@app.post("/admin/lane/articles/{article_id}/decide")
+def admin_lane_article_decide(article_id: int, body: _DecideLaneArticle) -> dict:
+    """Store a person's Approve or Reject. The lane applies it at its next copy
+    (scripts/sync_lane_admin.py --write, through port/article_review.py); until
+    then the decision shows as waiting. Deciding again before then replaces it."""
+    import psycopg
+
+    from judge import lane_admin_copy
+
+    got = _lane_copy("articles")
+    known = {a.get("article_id") for a in got["payload"].get("items") or []}
+    try:
+        with _conn() as conn:
+            return lane_admin_copy.decide(conn, article_id, body.decision, by=body.by,
+                                          note=body.note, known_ids=known)
+    except lane_admin_copy.DecisionRefused as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except psycopg.errors.UndefinedTable:
+        raise HTTPException(status_code=503, detail=_NO_DECISION_TABLE) from None
+
+
+@app.delete("/admin/lane/articles/{article_id}/decide")
+def admin_lane_article_withdraw(article_id: int) -> dict:
+    """Take back a decision the lane has not applied yet."""
+    import psycopg
+
+    from judge import lane_admin_copy
+
+    try:
+        with _conn() as conn:
+            withdrawn = lane_admin_copy.withdraw(conn, article_id)
+    except psycopg.errors.UndefinedTable:
+        raise HTTPException(status_code=503, detail=_NO_DECISION_TABLE) from None
+    if not withdrawn:
+        raise HTTPException(status_code=404, detail=(
+            f"article {article_id} has no decision waiting for the lane"))
+    return {"article_id": article_id, "withdrawn": True}
 
 
 @app.get("/admin/lane/browser")

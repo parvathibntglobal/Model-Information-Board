@@ -598,6 +598,28 @@ These are the rules a helpful refactor will otherwise quietly violate.
      database script: ENVIRONMENT=development pointed at a shared database is
      refused, and a copy after a run reports that and the run carries on.
 
+   **Approving the lane's articles in the deployed Admin, PROPOSED 2026-12-15
+   (anooj; for Parvathi's review with the feat/lane-article-approvals PR, not
+   in force until it merges).** The copy above was read-only, so an article
+   could be approved only on the lane's machine. Now a person reads an article
+   in Admin -> YouTube lane -> Articles and approves or rejects it with their
+   name; the click is a row in the board's `lane_article_decision`. **The board
+   still never calls the lane.** The lane's next copy collects the open
+   decisions and applies each through the same command a person runs there,
+   `youtube_lane/port/article_review.py approve|reject`, then closes the row
+   with the article's new status or with the error that stopped it. Its
+   conditions:
+   - **A stored click is not an approved article** (rule 4). Until the lane
+     applies it, the article keeps its status and the page says the decision is
+     waiting for the lane; a decision the lane could not apply shows its error,
+     and a person decides again. A waiting decision can be taken back.
+   - **A decision is closed only on the lane's own record** of the change (the
+     status `article_review.py` reports after its PATCH). Any other answer
+     closes it as an error, never as applied.
+   - Approval keeps the lane rule it always had: a person reads the article
+     first (the page shows its summary, takeaways and body from the copy), and
+     only approved articles reach readers.
+
    **Jev on AI Watch posts, PROPOSED 2026-12-13 (Parvathi; for Anooj's review
    with the feat/iai-watch-quality-filters PR, not in force until it merges):**
    `judge/industry_ai/kind_read.py` asks a decision model (`typesafe/jev-1.14`,

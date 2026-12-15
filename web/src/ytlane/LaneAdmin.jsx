@@ -5,6 +5,8 @@ import { IconAlert } from '../components/Icons'
 import {
   laneArticles, laneBrowser, laneChannels, laneConfigured, laneFeedPosts, laneOverview, laneTrustList, laneVideos,
 } from './api'
+import { decideLaneArticle, laneArticle, withdrawLaneArticleDecision } from '../api'
+import { ArticleBody } from './markdown'
 import '../styles/yt-admin.css'
 
 /**
@@ -18,8 +20,10 @@ import '../styles/yt-admin.css'
  *
  * READ ONLY. Every figure comes from youtube_lane/port/lane_admin.py, plain
  * GETs in READ ONLY transactions served by the localhost launcher. Approving
- * an article stays with port/article_review.py; resuming a platform stays
- * with the command line, where a person writes what they checked.
+ * an article locally stays with port/article_review.py; on the deployed board
+ * it is a decision stored on the board that the lane applies at its next copy
+ * (LaneArticles). Resuming a platform stays with the command line, where a
+ * person writes what they checked.
  */
 
 function useLoad(fn, deps) {
@@ -453,16 +457,107 @@ function AllChannels() {
 
 const CAPTION_CUT = 30000
 
+/* ON THE DEPLOYED BOARD a person approves or rejects here: the click is stored on
+   the board (lane_article_decision) and the lane applies it at its next copy,
+   through its own port/article_review.py. Until then the article keeps its
+   status and says the decision is waiting (rule 4: a stored click is not an
+   approved article). */
+function Decision({ d }) {
+  if (!d) return null
+  const verb = d.decision === 'approve' ? 'approved' : 'rejected'
+  if (d.waiting) {
+    return <div className="yta-sub" title={d.note || ''}><Badge tone="info">{verb} here, waiting for the lane</Badge>
+      <div className="dim">by {d.decided_by}, {when(d.decided_at)}</div></div>
+  }
+  if (d.apply_error) {
+    return <div className="yta-sub"><Badge tone="fail">{verb} here, not applied</Badge>
+      <div className="yta-warn">{d.apply_error}</div></div>
+  }
+  return <div className="dim yta-sub">{verb} by {d.decided_by}, {when(d.decided_at)}</div>
+}
+
+function ArticleReview({ id, by, onDecided, onClose }) {
+  const [tick, setTick] = useState(0)
+  const { data, err } = useLoad(() => laneArticle(id), [id, tick])
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(null)
+  const act = (fn) => {
+    setBusy(true); setMsg(null)
+    fn().then(() => { setTick((t) => t + 1); onDecided() })
+      .catch((e) => setMsg(e.message)).finally(() => setBusy(false))
+  }
+  const d = data?.decision
+  const t = data?.text
+  return (
+    <section className="yta-review stack stack-2" aria-label={`Article ${id}`}>
+      <div className="row yta-review-head">
+        <h3>{data?.item?.title || `Article ${id}`}</h3>
+        <button type="button" className="btn btn-ghost" onClick={onClose}>Close</button>
+      </div>
+      {err && <Unread err={err} />}
+      {data && (
+        <>
+          <div className="dim yta-sub">
+            {data.item.channel || 'channel without a name'} · <a className="mb-link" href={`https://www.youtube.com/watch?v=${data.item.yt_video_id}`} target="_blank" rel="noopener noreferrer">the video ↗</a>
+            {' '}· status <Badge tone={ARTICLE[data.item.status] || 'mute'}>{data.item.status}</Badge>
+          </div>
+          {t == null && <p className="yta-warn">This copy carries no article text: it was made before texts were copied. It appears after the lane’s next copy.</p>}
+          {t && (
+            <div className="essay yta-review-text">
+              {t.summary ? <p><i>{t.summary}</i></p> : <p className="dim">No summary.</p>}
+              {Array.isArray(t.key_takeaways) && t.key_takeaways.length > 0 && (
+                <><b>Key takeaways</b><ul>{t.key_takeaways.map((k, i) => <li key={i}>{k}</li>)}</ul></>
+              )}
+              {t.body ? <ArticleBody text={t.body} /> : <p className="dim">No body.</p>}
+            </div>
+          )}
+          <Decision d={d} />
+          {!data.decisions && <p className="yta-warn">{data.decisions_reason}</p>}
+          {data.decisions && (
+            <div className="yta-tools">
+              <input className="input" placeholder="Note (optional)" value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
+              <button type="button" className="btn btn-primary" disabled={busy || !by.trim()}
+                onClick={() => act(() => decideLaneArticle(id, 'approve', by, note))}>Approve</button>
+              <button type="button" className="btn btn-ghost" disabled={busy || !by.trim()}
+                onClick={() => act(() => decideLaneArticle(id, 'reject', by, note))}>Reject</button>
+              {d?.waiting && <button type="button" className="btn btn-ghost" disabled={busy}
+                onClick={() => act(() => withdrawLaneArticleDecision(id))}>Take back</button>}
+              {!by.trim() && <span className="dim yta-sub">Type your name above to approve or reject.</span>}
+            </div>
+          )}
+          {msg && <p className="yta-warn">{msg}</p>}
+        </>
+      )}
+      {!data && !err && <div className="skel" style={{ height: 200 }} />}
+    </section>
+  )
+}
+
 export function LaneArticles() {
   const [status, setStatus] = useState('')
-  const { data, err } = useLoad(() => laneArticles({}), [])
+  const [tick, setTick] = useState(0)
+  const [open, setOpen] = useState(null)
+  const [by, setBy] = useState('')
+  const { data, err } = useLoad(() => laneArticles({}), [tick])
   const all = data?.items || []
   const count = (s) => all.filter((a) => a.status === s).length
   const shown = status ? all.filter((a) => a.status === status) : all
+  const decides = !laneConfigured
   return (
     <Frame>
-      <p className="dim yta-note">Every article the lane has written, in every state. A person approves or rejects each one with
-        {' '}<code>port/article_review.py</code>; only approved ones reach the Reader.</p>
+      {decides
+        ? <p className="dim yta-note">Every article the lane has written, in every state. Read one, then approve or reject it with
+          {' '}your name. The decision is stored here and the lane applies it at its next copy; until then the article keeps
+          {' '}its status. Only approved articles reach the Reader.</p>
+        : <p className="dim yta-note">Every article the lane has written, in every state. A person approves or rejects each one with
+          {' '}<code>port/article_review.py</code>, or in the deployed Admin; only approved ones reach the Reader.</p>}
+      {decides && (
+        <input className="input yta-by" placeholder="Your name (required to approve or reject)" value={by} onChange={(e) => setBy(e.target.value)} />
+      )}
+      {open != null && decides && (
+        <ArticleReview id={open} by={by} onDecided={() => setTick((t) => t + 1)} onClose={() => setOpen(null)} />
+      )}
       <div className="row adm-chiptabs" role="group" aria-label="Article status">
         {[['', `All ${all.length}`], ['waiting', `Waiting ${count('waiting')}`], ['approved', `Approved ${count('approved')}`], ['rejected', `Rejected ${count('rejected')}`]].map(([v, l]) => (
           <button key={v || 'all'} type="button" className={`btn ${status === v ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={status === v} onClick={() => setStatus(v)}>{l}</button>
@@ -480,11 +575,15 @@ export function LaneArticles() {
               return (
                 <tr key={a.article_id}>
                   <td className="r tnum dim">{a.article_id}</td>
-                  <td>{a.status === 'approved'
-                    ? <ArticleLink id={a.article_id}>{a.title}</ArticleLink>
-                    : a.title}
+                  <td>{decides
+                    ? <button type="button" className="mb-link yta-open" aria-expanded={open === a.article_id}
+                      onClick={() => setOpen(a.article_id)}>{a.title}</button>
+                    : a.status === 'approved'
+                      ? <ArticleLink id={a.article_id}>{a.title}</ArticleLink>
+                      : a.title}
                     <div className="dim yta-sub">{a.channel || <i>channel without a name</i>}</div></td>
-                  <td><Badge tone={ARTICLE[a.status] || 'mute'}>{a.status}</Badge>{a.skip_sample && <SkipSample />}</td>
+                  <td><Badge tone={ARTICLE[a.status] || 'mute'}>{a.status}</Badge>{a.skip_sample && <SkipSample />}
+                    <Decision d={a.decision} /></td>
                   <td className="r tnum">{len(a.duration_sec)}</td>
                   <td>{a.source === 'srt' ? 'captions' : a.source}
                     {cut && <div className="yta-warn" title={`${n(a.caption_chars)} caption characters; the writer reads the first ${n(CAPTION_CUT)}`}>

@@ -2791,6 +2791,43 @@ columns:
       reviewed: false
       state: read
       why: 'Primary key: which admin read the payload is. Written by store(), read by load(). Migration 20261214T1800.'
+  lane_article_decision:
+    applied_at:
+      reviewed: false
+      state: read
+      why: 'When the lane applied the decision; NULL while it waits. Written by judge/lane_admin_copy.py mark_applied() from scripts/sync_lane_admin.py, read by open_decisions() and decisions_by_article() for the page. Migration 20261215T1200.'
+    applied_status:
+      reviewed: false
+      state: read
+      why: 'The lane''s article status after applying (completed | failed). Written by mark_applied(), read by decisions_by_article() for /admin/lane/articles. Migration 20261215T1200.'
+    apply_error:
+      reviewed: false
+      state: read
+      why: 'Why the lane could not apply the decision. Written by mark_applied(), read by decisions_by_article() so the page shows it and a person decides again. Migration 20261215T1200.'
+    article_id:
+      reviewed: false
+      state: read
+      why: 'The lane''s video_articles.article_id. Written by decide(), read by open_decisions() (the sync applies it) and decisions_by_article(). Migration 20261215T1200.'
+    decided_at:
+      reviewed: false
+      state: read
+      why: 'When the person pressed the button. Written by decide(), read by decisions_by_article() for the page. Migration 20261215T1200.'
+    decided_by:
+      reviewed: false
+      state: read
+      why: 'The name the person typed; required. Written by decide(), read by decisions_by_article() for the page and by the sync as the note it passes to article_review.py. Migration 20261215T1200.'
+    decision:
+      reviewed: false
+      state: read
+      why: 'approve | reject. Written by decide(), read by open_decisions() (which article_review.py command the sync runs) and the page. Migration 20261215T1200.'
+    decision_id:
+      reviewed: false
+      state: read
+      why: 'Row id. Written by the sequence, read by open_decisions() and mark_applied(). Migration 20261215T1200.'
+    note:
+      reviewed: false
+      state: read
+      why: 'The person''s optional words. Written by decide(), read by the sync (passed to article_review.py --note) and the page. Migration 20261215T1200.'
   local_model_file:
     bytes:
       reviewed: true

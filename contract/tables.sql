@@ -3240,3 +3240,29 @@ CREATE TABLE IF NOT EXISTS lane_admin_copy (
     read_at    timestamptz NOT NULL,
     copied_at  timestamptz NOT NULL DEFAULT now()
 );
+
+-- APPROVING THE LANE'S ARTICLES FROM THE DEPLOYED ADMIN (PROPOSED 2026-12-15,
+-- feat/lane-article-approvals; migration 20261215T1200_lane_article_decision.sql
+-- says what each column holds). A person's Approve / Reject, written by
+-- POST /admin/lane/articles/{id}/decide (judge/lane_admin_copy.py decide); the
+-- lane's machine applies open rows at its next copy (scripts/sync_lane_admin.py)
+-- and records the outcome. At most one open row an article.
+CREATE TABLE IF NOT EXISTS lane_article_decision (
+    decision_id     bigserial PRIMARY KEY,
+    article_id      integer NOT NULL CHECK (article_id > 0),
+    decision        text NOT NULL CHECK (decision IN ('approve', 'reject')),
+    decided_by      text NOT NULL CHECK (length(btrim(decided_by)) > 0),
+    note            text,
+    decided_at      timestamptz NOT NULL DEFAULT now(),
+    applied_at      timestamptz,
+    applied_status  text,
+    apply_error     text,
+    CHECK (applied_at IS NOT NULL OR (applied_status IS NULL AND apply_error IS NULL)),
+    CHECK (applied_at IS NULL OR applied_status IS NOT NULL OR apply_error IS NOT NULL)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS lane_article_decision_open_uq
+    ON lane_article_decision (article_id) WHERE applied_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS lane_article_decision_article_idx
+    ON lane_article_decision (article_id, decided_at DESC);

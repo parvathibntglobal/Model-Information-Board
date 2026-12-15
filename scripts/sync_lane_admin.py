@@ -21,9 +21,20 @@ that is rolled back, so what it prints is what --write would store.
 browser feeds' runner: a failed copy prints why and exits 0, so a copy never
 fails the run it follows. Run by hand without it, a failure exits 1.
 
-THE LANE IS READ, NEVER WRITTEN. lane_admin opens every query READ ONLY. Its
-address is DATABASE_URL in youtube_lane/.env, and the feeds' folder is
-BROWSER_FEEDS_DIR there; neither is ever printed.
+THE LANE IS READ, AND WRITTEN IN ONE WAY ONLY. lane_admin opens every query
+READ ONLY. Its address is DATABASE_URL in youtube_lane/.env, and the feeds'
+folder is BROWSER_FEEDS_DIR there; neither is ever printed.
+
+The one write (PROPOSED 2026-12-15, anooj, feat/lane-article-approvals): a
+person's Approve or Reject of an article, made in the deployed Admin and stored
+on the board in lane_article_decision, is applied here BEFORE the copy is read,
+by running the lane's own youtube_lane/port/article_review.py approve|reject
+<id> --note "<who>: <note>" - the same command a person runs on this machine,
+through the team's admin route, appending to var/article_review/decisions.jsonl.
+Each decision is then closed on the board with the article's new status, or
+with the error that stopped it (shown on the page; the person decides again).
+The board never calls the lane: the lane collects the decisions. A dry run lists
+the open decisions and applies none.
 
 THE BOARD'S DATABASE is VIDEO_ARTICLES_DATABASE_URL, from the environment or the
 `.env` beside this repository: the one address every lane copy writes to
@@ -61,6 +72,81 @@ LANE_KEYS = ("DATABASE_URL", "BROWSER_FEEDS_DIR", "PLAYWRIGHT_PERSISTENT_CONTEXT
 
 #: Large enough for every row the lane holds; the lane's own routes page by 25-300.
 ALL = 1_000_000
+
+#: The lane's own interpreter, which article_review.py needs (it imports the
+#: team's app). No fallback to this process's Python: that one cannot import
+#: the team's code, and would fail on every decision for a reason the page
+#: could not explain (rule 12).
+LANE_PYTHON = ROOT / "youtube_lane" / ".venv" / ("Scripts/python.exe" if os.name == "nt"
+                                                 else "bin/python")
+
+#: Board addresses this process holds that the lane's command must not inherit.
+BOARD_KEYS = ("VIDEO_ARTICLES_DATABASE_URL", "STAGING_DATABASE_URL")
+
+#: One article_review.py call; the team's app import is the slow part.
+APPLY_TIMEOUT_S = 180
+
+
+def _review(cmd: list[str]) -> tuple[int, str, str]:
+    """Run article_review.py in the lane's folder. (exit code, stdout, stderr)."""
+    import subprocess
+
+    env = {k: v for k, v in os.environ.items() if k not in BOARD_KEYS}
+    p = subprocess.run([str(LANE_PYTHON), "port/article_review.py", *cmd],
+                       cwd=ROOT / "youtube_lane", env=env, capture_output=True,
+                       text=True, encoding="utf-8", errors="replace",
+                       timeout=APPLY_TIMEOUT_S, check=False)
+    return p.returncode, p.stdout, p.stderr
+
+
+def _record(stdout: str) -> dict | None:
+    """article_review.py prints its decision record as the last JSON line."""
+    for line in reversed(stdout.strip().splitlines()):
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                return json.loads(line)
+            except json.JSONDecodeError:
+                return None
+    return None
+
+
+def apply_decisions(conn, *, run=_review) -> list[dict]:
+    """Apply every open board decision to the lane and close it on the board.
+
+    One decision at a time, each committed as it closes, so a failure part way
+    leaves the applied ones closed and the rest open for the next copy. Returns
+    one line per decision: {decision_id, article_id, decision, status | error}."""
+    from judge import lane_admin_copy as copy
+
+    if not LANE_PYTHON.is_file():
+        raise SystemExit(f"{LANE_PYTHON.relative_to(ROOT)} is missing: the lane's "
+                         "decisions need its own interpreter")
+    done = []
+    for d in copy.open_decisions(conn):
+        note = f"{d['decided_by']} (board Admin): {d['note'] or ''}".strip()
+        try:
+            code, out, err = run([d["decision"], str(d["article_id"]), "--note", note])
+        except Exception as e:  # noqa: BLE001 - a timeout or a missing file is this decision's error
+            code, out, err = -1, "", f"{type(e).__name__}: {e}"
+        rec = _record(out) if code == 0 else None
+        want = copy.DECISION_STATUS[d["decision"]]
+        if rec and rec.get("status_after") == want:
+            copy.mark_applied(conn, d["decision_id"], status=rec["status_after"])
+            done.append({**_short(d), "status": rec["status_after"]})
+        else:
+            why = (err.strip().splitlines() or [""])[-1] if code != 0 else (
+                f"the lane answered status {rec.get('status_after')!r}, not {want!r}"
+                if rec else "the lane printed no decision record")
+            why = (why or f"exit {code}")[:500]
+            copy.mark_applied(conn, d["decision_id"], error=why)
+            done.append({**_short(d), "error": why})
+        conn.commit()
+    return done
+
+
+def _short(d: dict) -> dict:
+    return {k: d[k] for k in ("decision_id", "article_id", "decision")}
 
 
 def _lane_env() -> None:
@@ -101,7 +187,9 @@ def read_sections(la) -> tuple[dict[str, dict], dict[str, str]]:
     ch = la.channels(q=None, subscribed=None, with_selected=False, hide_news=False,
                      limit=ALL, offset=0)
     got["channels"] = {"items": ch["items"], "trust_tags": ch["trust_tags"], "news_ids": news_ids}
-    got["articles"] = la.articles(status=None)
+    # the texts ride with the list, so the board can show one article to read
+    # before Approve / Reject; the board's list route leaves them out
+    got["articles"] = {**la.articles(status=None), "texts": la.article_texts()}
     try:
         root = la._feeds_root()
     except HTTPException as e:
@@ -181,9 +269,16 @@ def _copy(write: bool) -> int:
     if write:
         writeguard.check(board, command="sync_lane_admin --write")
     _lane_env()
+    applied, waiting = _decisions(board, write)
     la = _lane_admin()
     read_at = datetime.now(UTC)
     sections, skipped = read_sections(la)
+    for a in applied:
+        verdict = f"-> {a['status']}" if "status" in a else f"NOT APPLIED: {a['error']}"
+        print(f"decision    {a['decision']} article {a['article_id']} {verdict}")
+    for d in waiting:
+        print(f"decision    {d['decision']} article {d['article_id']} by {d['decided_by']}: "
+              "would apply (dry run)")
     with psycopg.connect(board, connect_timeout=15) as conn:
         for name, payload in sections.items():
             copy.store(conn, name, payload, read_at)
@@ -196,6 +291,24 @@ def _copy(write: bool) -> int:
         print(f"{name:11} NOT COPIED: {why}; the board keeps its last copy")
     print("written" if write else "dry run: nothing written (add --write)")
     return 0
+
+
+def _decisions(board: str, write: bool) -> tuple[list[dict], list[dict]]:
+    """(applied, waiting): with --write, apply the board's open decisions; on a
+    dry run, list them. A board without the decision table has none to apply."""
+    import psycopg
+
+    from judge import lane_admin_copy as copy
+
+    with psycopg.connect(board, connect_timeout=15) as conn:
+        try:
+            if write:
+                return apply_decisions(conn), []
+            return [], copy.open_decisions(conn)
+        except psycopg.errors.UndefinedTable:
+            conn.rollback()
+            print("decision    none: no lane_article_decision table on the board yet")
+            return [], []
 
 
 def _what(name: str, p: dict) -> str:

@@ -27,6 +27,8 @@ def fake_lane(feeds_dir: bool = True):
                                "items": [{"yt_channel_id": "A"}, {"yt_channel_id": "N"}],
                                "trust_tags": {"trusted": 1}, "news_hidden": 0}
     la.articles = lambda **k: {"items": [{"article_id": 1}]}
+    la.article_texts = lambda: {"1": {"summary": "s", "key_takeaways": None, "tags": None,
+                                      "body": "b"}}
 
     def feeds_root():
         if not feeds_dir:
@@ -55,6 +57,8 @@ def test_every_section_is_read_unfiltered_and_without_the_lanes_folders():
     assert got["channels"]["news_ids"] == ["N"]
     assert "root" not in got["browser"] and "root" not in got["feeds"]
     assert got["feed_posts"]["x"] == {"items": [{"post_id": 1}], "sessions": [{"session_id": "s1"}]}
+    # the texts ride with the articles so the board can show one before a decision
+    assert got["articles"]["texts"]["1"]["body"] == "b"
 
 
 def test_without_the_feeds_folder_those_sections_are_named_and_not_copied():
