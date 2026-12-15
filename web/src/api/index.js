@@ -824,6 +824,15 @@ export const industryBlogStory = (key, slug) => request(`/industry-blogs/${ib(ke
 // lane's approved caption articles as copied into the board. Public.
 export const videoArticles = () => request('/video-articles')
 export const videoArticle = (id) => request(`/video-articles/${encodeURIComponent(id)}`)
+// ADMIN -> YOUTUBE LANE, DEPLOYED (2026-12-14, PROPOSED; judge/lane_admin_copy.py):
+// the lane's admin answers as scripts/sync_lane_admin.py copied them. Signed in.
+// `section` is the path's last part (overview, videos, channels, trust-list,
+// articles, browser, feeds, feed-posts); params as the lane's own routes take them.
+export const laneCopy = (section, params) => {
+  const kept = Object.entries(params || {}).filter(([, v]) => v !== '' && v != null)
+  const qs = kept.length ? `?${new URLSearchParams(kept)}` : ''
+  return request(`/admin/lane/${section}${qs}`)
+}
 // Admin -> AI in industries blogs: every stored story with its state, a story in
 // any state for the preview, and the decision (approve / reject / move_back).
 export const adminIndustryBlogs = () => request('/admin/industry-blogs')

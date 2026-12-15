@@ -35,6 +35,13 @@ function useLoad(fn, deps) {
 }
 
 function Unread({ err }) {
+  if (!laneConfigured) {
+    return (
+      <Notice icon={<IconAlert />}>
+        <b>Could not read the board’s copy of the YouTube lane.</b> {err.message}
+      </Notice>
+    )
+  }
   return (
     <Notice icon={<IconAlert />}>
       <b>Could not read the YouTube lane.</b> {err.message}
@@ -46,15 +53,28 @@ function Unread({ err }) {
   )
 }
 
+/* ON THE DEPLOYED BOARD every section reads the board's copy
+   (judge/lane_admin_copy.py), so each says when the lane's machine read it:
+   an old copy must not read as now (rule 4). */
+function CopyNote({ copy }) {
+  if (!copy) return null
+  return (
+    <p className="dim yta-note">
+      A copy, read on the lane’s machine at {when(copy.read_at)} and copied here by
+      {' '}<code>scripts/sync_lane_admin.py</code>. It changes only at the next copy.
+    </p>
+  )
+}
+
 function Frame({ children }) {
-  if (!laneConfigured) {
-    return (
-      <Notice icon={<IconAlert />}>
-        <b>No address for the YouTube lane.</b> <code>YT_LANE_URL</code> is not set, so these pages cannot read it.
-      </Notice>
-    )
-  }
   return <div className="stack stack-3">{children}</div>
+}
+
+/* An approved article opens in Admin -> Reader, which reads the lane and so
+   exists only where the lane does; on the deployed board its title is plain. */
+function ArticleLink({ id, children }) {
+  if (!laneConfigured) return children
+  return <Link className="mb-link" to={`/admin?p=youtube-lane&s=yt-reader&a=${id}`}>{children}</Link>
 }
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', {
@@ -127,6 +147,7 @@ export function LaneDashboard() {
     <Frame>
       {err && <Unread err={err} />}
       {!data && !err && <div className="skel" style={{ height: 260 }} />}
+      <CopyNote copy={data?.copy} />
       {data && <Dashboard d={data} />}
     </Frame>
   )
@@ -238,6 +259,7 @@ export function LaneVideos() {
         <input className="input" type="search" placeholder="Title or channel" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Search videos" />
       </div>
       {err && <Unread err={err} />}
+      <CopyNote copy={data?.copy} />
       {data && (
         <>
           <span className="dim tnum">{n(data.total)} video{data.total === 1 ? '' : 's'}{loading ? ' · reading…' : ''}</span>
@@ -259,7 +281,7 @@ export function LaneVideos() {
                   <td>{v.has_captions ? '✓' : <span className="dim">—</span>}</td>
                   <td>{v.article_status ? (
                     v.article_status === 'approved'
-                      ? <Link className="mb-link" to={`/admin?p=youtube-lane&s=yt-reader&a=${v.article_id}`}>approved</Link>
+                      ? <ArticleLink id={v.article_id}>approved</ArticleLink>
                       : <Badge tone={ARTICLE[v.article_status] || 'mute'}>{v.article_status}</Badge>
                   ) : <span className="dim">—</span>}</td>
                 </tr>
@@ -308,6 +330,7 @@ function TrustList() {
   const chans = data.channels || []
   return (
     <>
+      <CopyNote copy={data.copy} />
       <Notice>
         <b>{approved ? `Approved by ${data.approved_by} on ${data.approved_on}.` : 'A proposal, not applied.'}</b>
         {' '}Built from the {chans.filter((c) => c.subscribed).length} channels this account subscribes to, judged on
@@ -397,6 +420,7 @@ function AllChannels() {
         {copied && <span className="dim" role="status">{copied}</span>}
       </div>
       {err && <Unread err={err} />}
+      <CopyNote copy={data?.copy} />
       {data && (
         <>
           <span className="dim tnum">{n(data.total)} channel{data.total === 1 ? '' : 's'}{loading ? ' · reading…' : ''}</span>
@@ -445,6 +469,7 @@ export function LaneArticles() {
         ))}
       </div>
       {err && <Unread err={err} />}
+      <CopyNote copy={data?.copy} />
       {data && (
         <div className="tablewrap"><table>
           <thead><tr><th className="r">#</th><th>Article</th><th>Status</th><th className="r">Video</th><th>Written from</th><th>Written</th></tr></thead>
@@ -456,7 +481,7 @@ export function LaneArticles() {
                 <tr key={a.article_id}>
                   <td className="r tnum dim">{a.article_id}</td>
                   <td>{a.status === 'approved'
-                    ? <Link className="mb-link" to={`/admin?p=youtube-lane&s=yt-reader&a=${a.article_id}`}>{a.title}</Link>
+                    ? <ArticleLink id={a.article_id}>{a.title}</ArticleLink>
                     : a.title}
                     <div className="dim yta-sub">{a.channel || <i>channel without a name</i>}</div></td>
                   <td><Badge tone={ARTICLE[a.status] || 'mute'}>{a.status}</Badge>{a.skip_sample && <SkipSample />}</td>
@@ -511,8 +536,9 @@ export function LaneBrowser() {
     <Frame>
       <p className="dim yta-note">One browser for every platform: YouTube’s collectors and the five browser feeds take the same lock, so
         {' '}only one Chrome runs at a time, and a platform that hits anything but a clean session pauses until a person
-        {' '}resumes it. Read from <code>{data?.root || 'BROWSER_FEEDS_DIR'}</code>.</p>
+        {' '}resumes it. Read from <code>{data?.root || 'BROWSER_FEEDS_DIR'}</code>{laneConfigured ? '' : ' on the lane’s machine'}.</p>
       {err && <Unread err={err} />}
+      <CopyNote copy={data?.copy} />
       {data && (
         <>
           <div className="row yta-lock">
@@ -597,6 +623,7 @@ export function LaneFeed({ platform }) {
         {' '}each post: the YouTube lane’s selection, answered by hand in Claude Code. “Not judged” is an ad or a post the
         {' '}feed filtered before selection. A verdict is a person’s. Read from the feeds’ session records.</p>
       {err && <Unread err={err} />}
+      <CopyNote copy={data?.copy} />
       {data && (
         <>
           <div className="grid g3">

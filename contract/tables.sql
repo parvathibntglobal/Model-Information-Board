@@ -3226,3 +3226,17 @@ CREATE TABLE IF NOT EXISTS kite_pulse_skip (
 );
 
 CREATE INDEX IF NOT EXISTS kite_pulse_skip_section_at_idx ON kite_pulse_skip (section, at);
+
+-- THE YOUTUBE LANE'S ADMIN, COPIED FOR THE DEPLOYED ADMIN (PROPOSED 2026-12-14,
+-- feat/lane-admin-on-board; migration 20261214T1800_lane_admin_copy.sql says what
+-- each column holds). One row per admin section, replaced on every copy. Written
+-- only by scripts/sync_lane_admin.py on the lane's machine; read by
+-- judge/lane_admin_copy.py for /admin/lane/*.
+CREATE TABLE IF NOT EXISTS lane_admin_copy (
+    section    text PRIMARY KEY CHECK (section IN ('overview', 'videos', 'channels',
+                                                  'trust_list', 'articles', 'browser',
+                                                  'feeds', 'feed_posts')),
+    payload    jsonb NOT NULL CHECK (jsonb_typeof(payload) = 'object'),
+    read_at    timestamptz NOT NULL,
+    copied_at  timestamptz NOT NULL DEFAULT now()
+);

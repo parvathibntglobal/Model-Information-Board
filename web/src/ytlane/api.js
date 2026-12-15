@@ -11,6 +11,8 @@
  * POST /auth/guest once per browser. Kept per tab, like the board's own sign-in.
  */
 
+import { laneCopy } from '../api'
+
 const BASE = '/yt-lane/api/v1'
 const KEY = 'ytLaneGuestToken'
 
@@ -83,12 +85,20 @@ export const listTopics = () => request('/user-app/system-topics/', { auth: true
  * ADMIN READS (youtube_lane/port/lane_admin.py, ours): plain GETs in READ ONLY
  * transactions, mounted only by the localhost launcher serve_read_only.py.
  * Nothing here changes a status; approvals stay with port/article_review.py.
+ *
+ * ON THE DEPLOYED BOARD (2026-12-14, PROPOSED; no lane address there) each read
+ * goes to the board's own copy instead (/admin/lane/*, judge/lane_admin_copy.py),
+ * which scripts/sync_lane_admin.py writes on the lane's machine. Same answer
+ * shapes, plus `copy` saying when it was read; signed in.
  */
-export const laneOverview = () => request('/lane-admin/overview')
-export const laneVideos = (params) => request('/lane-admin/videos', { params })
-export const laneChannels = (params) => request('/lane-admin/channels', { params })
-export const laneArticles = (params) => request('/lane-admin/articles', { params })
-export const laneBrowser = () => request('/lane-admin/browser')
-export const laneTrustList = () => request('/lane-admin/trust-list')
-export const laneFeeds = () => request('/lane-admin/feeds')
-export const laneFeedPosts = (params) => request('/lane-admin/feed-posts', { params })
+const admin = (section, path) => (params) => (laneConfigured
+  ? request(`/lane-admin/${path}`, { params })
+  : laneCopy(section, params))
+export const laneOverview = admin('overview', 'overview')
+export const laneVideos = admin('videos', 'videos')
+export const laneChannels = admin('channels', 'channels')
+export const laneArticles = admin('articles', 'articles')
+export const laneBrowser = admin('browser', 'browser')
+export const laneTrustList = admin('trust-list', 'trust-list')
+export const laneFeeds = admin('feeds', 'feeds')
+export const laneFeedPosts = admin('feed-posts', 'feed-posts')

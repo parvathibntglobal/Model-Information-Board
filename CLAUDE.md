@@ -560,6 +560,44 @@ These are the rules a helpful refactor will otherwise quietly violate.
    that machine only. Nothing it produces is deployed or shown to a reader
    until a separate change says so.
 
+   **That separate change, PROPOSED 2026-12-14 (anooj; for Parvathi's review
+   with the feat/lane-admin-on-board PR, not in force until it merges): the
+   lane's admin, copied to the board for the deployed Admin.** Admin ->
+   YouTube lane is the shared space for YouTube and the browser feeds, and
+   the deployed board could show none of it. `scripts/sync_lane_admin.py`, on
+   the lane's machine, calls the lane's own admin reads
+   (`youtube_lane/port/lane_admin.py`) and stores each answer in the board's
+   `lane_admin_copy`, one row per section, replaced on every copy. It runs by
+   hand, and at the end of `port/run_job.py` and of `scripts/browser_feeds.py`
+   `run` and `select`; a failed copy never fails the run. Its conditions:
+   - **Signed in only.** `/admin/lane/*` (`judge/lane_admin_copy.py`) reads
+     that table, never the lane, and no path of it is public. No reader sees
+     any of it, so condition 6's "nothing reaches a reader" still holds.
+   - **Feed posts carry their text** (anooj, 2026-12-14), at most 700
+     characters each, as the local admin shows them, with author, community,
+     selection's answer and a person's verdict. A post whose session started
+     more than `retention.clear_text_after_days` ago has no text in the copy.
+     **Retention holds in the database, not only on the page** (Parvathi, #756
+     review, 2026-12-15): a copy keeps its text until the next copy replaces
+     it, and copies stop whenever the lane's machine stops, so the board blanks
+     old text IN THE STORED ROW (`lane_admin_copy.clear_old_text`) whenever the
+     feed posts are served and every night (`scripts/sync_lane_admin.py
+     --clear-old-text`, in `.github/workflows/scheduled-fetches.yml`). No ruling
+     on these platforms' terms limits where read text is kept (anooj,
+     2026-12-15): the team's go-ahead covers the feeds, and the developer terms'
+     storage clauses (delete what is deleted, or no longer needed) apply the
+     same on either machine; the 30 days apply here as there.
+   - **Videos and channels the signed-in YouTube session met are in it**
+     (Home, subscriptions), as the local admin lists them. The public page
+     still takes only `publish` above.
+   - **The deployed page says when each section was read** on the lane's
+     machine, so an old copy never reads as now (rule 4). A section that could
+     not be read is not copied, and the board keeps its last copy.
+   - The board's address is `VIDEO_ARTICLES_DATABASE_URL`, as for the
+     articles, and `--write` takes `judge/writeguard.check` like every other
+     database script: ENVIRONMENT=development pointed at a shared database is
+     refused, and a copy after a run reports that and the run carries on.
+
    **Jev on AI Watch posts, PROPOSED 2026-12-13 (Parvathi; for Anooj's review
    with the feat/iai-watch-quality-filters PR, not in force until it merges):**
    `judge/industry_ai/kind_read.py` asks a decision model (`typesafe/jev-1.14`,
@@ -1298,6 +1336,11 @@ These are the rules a helpful refactor will otherwise quietly violate.
      under this entry:** the feeds are for discovery (which accounts to
      follow, which terms to search, what the platforms surface), and showing a
      browser-read post on a page is a separate change, not this one.
+     **PROPOSED 2026-12-14 (anooj, feat/lane-admin-on-board; not in force
+     until it merges):** the lane's admin copy may hold post text on the
+     board's database, behind the Admin sign-in and under this retention,
+     which the board enforces in the stored row itself, nightly and on every
+     read. Its conditions are in the YouTube lane's entry under rule 2.
   7. It runs from that machine's own scheduler, never from GitHub Actions or a
      hosted service.
   8. **Steering has a stopping point.** The person's follows, likes and "Not

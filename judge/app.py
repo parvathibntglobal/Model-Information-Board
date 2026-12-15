@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import urlparse
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from judge import fetch_reaper, login
@@ -4949,6 +4949,100 @@ def video_article(article_id: int) -> dict:
         return got
 
     return cache.cached((_VIDEOS_KEY, str(article_id)), build)
+
+
+# ADMIN -> YOUTUBE LANE ON THE DEPLOYED BOARD (2026-12-14, PROPOSED with
+# feat/lane-admin-on-board): the lane's admin answers (its dashboard, videos,
+# channels, articles, the shared browser and each browser feed's posts) as
+# scripts/sync_lane_admin.py copied them into `lane_admin_copy` on the lane's
+# machine. Read from that table only, never the lane (judge/lane_admin_copy.py),
+# and signed in: no path here is in judge/gate.py's public lists, and feed posts
+# carry their text. Filtered and paged as the lane's own routes do.
+
+_NO_LANE_COPY_TABLE = ("The YouTube lane's admin copy is not in this database yet: "
+                       "migration 20261214T1800_lane_admin_copy.sql has not run here.")
+
+
+def _lane_copy(section: str) -> dict:
+    import psycopg
+
+    from judge import lane_admin_copy
+
+    try:
+        with _conn() as conn:
+            if section == "feed_posts":
+                # retention holds in the row, not only in the answer (#756 review)
+                lane_admin_copy.clear_old_text(conn)
+            return lane_admin_copy.load(conn, section)
+    except psycopg.errors.UndefinedTable:
+        raise HTTPException(status_code=503, detail=_NO_LANE_COPY_TABLE) from None
+    except lane_admin_copy.NoCopy:
+        raise HTTPException(status_code=404, detail=(
+            f"No copy of the lane's {section.replace('_', ' ')} yet. On the lane's machine, "
+            "run scripts/sync_lane_admin.py --write.")) from None
+
+
+@app.get("/admin/lane/overview")
+def admin_lane_overview() -> dict:
+    from judge import lane_admin_copy
+    return lane_admin_copy.whole(_lane_copy("overview"))
+
+
+@app.get("/admin/lane/videos")
+def admin_lane_videos(status: str | None = None, source: str | None = None,
+                      q: str | None = None, limit: int = Query(25, ge=1, le=100),
+                      offset: int = Query(0, ge=0)) -> dict:
+    from judge import lane_admin_copy
+    return lane_admin_copy.videos(_lane_copy("videos"), status=status, source=source, q=q,
+                                  limit=limit, offset=offset)
+
+
+@app.get("/admin/lane/channels")
+def admin_lane_channels(q: str | None = None, subscribed: bool | None = None,
+                        with_selected: bool = False, hide_news: bool = True,
+                        limit: int = Query(50, ge=1, le=300),
+                        offset: int = Query(0, ge=0)) -> dict:
+    from judge import lane_admin_copy
+    return lane_admin_copy.channels(_lane_copy("channels"), q=q, subscribed=subscribed,
+                                    with_selected=with_selected, hide_news=hide_news,
+                                    limit=limit, offset=offset)
+
+
+@app.get("/admin/lane/trust-list")
+def admin_lane_trust_list() -> dict:
+    from judge import lane_admin_copy
+    return lane_admin_copy.whole(_lane_copy("trust_list"))
+
+
+@app.get("/admin/lane/articles")
+def admin_lane_articles(status: str | None = None) -> dict:
+    from judge import lane_admin_copy
+    return lane_admin_copy.articles(_lane_copy("articles"), status=status)
+
+
+@app.get("/admin/lane/browser")
+def admin_lane_browser() -> dict:
+    from judge import lane_admin_copy
+    return lane_admin_copy.whole(_lane_copy("browser"))
+
+
+@app.get("/admin/lane/feeds")
+def admin_lane_feeds() -> dict:
+    from judge import lane_admin_copy
+    return lane_admin_copy.whole(_lane_copy("feeds"))
+
+
+@app.get("/admin/lane/feed-posts")
+def admin_lane_feed_posts(platform: str, status: str | None = None,
+                          session: str | None = None, q: str | None = None,
+                          limit: int = Query(25, ge=1, le=100),
+                          offset: int = Query(0, ge=0)) -> dict:
+    from judge import lane_admin_copy
+    if platform not in lane_admin_copy.FEED_PLATFORMS:
+        raise HTTPException(status_code=404, detail=f"unknown platform {platform!r}")
+    return lane_admin_copy.feed_posts(_lane_copy("feed_posts"), platform=platform,
+                                      status=status, session=session, q=q,
+                                      limit=limit, offset=offset)
 
 
 @app.get("/admin/industry-blogs")

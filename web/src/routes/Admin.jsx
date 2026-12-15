@@ -477,7 +477,8 @@ const KITE_SECTIONS = [
 
 // THE YOUTUBE LANE (youtube_lane/, its own API and database): articles written
 // from long-form YouTube videos. Read from the lane's API through the dev
-// server's /yt-lane proxy (web/vite.config.js); nothing here writes.
+// server's /yt-lane proxy (web/vite.config.js), or on the deployed board from the
+// board's copy (/admin/lane/*); nothing here writes.
 //
 // THE LANE'S OWN ADMIN (2026-12-14), modelled on the team's admin app: a
 // dashboard, the video and channel lists, every article, and the browser that
@@ -509,12 +510,14 @@ const YT_SECTIONS = [
     blurb: 'Every article in every state: waiting, approved, rejected',
     render: () => <LaneArticles />,
   },
-  {
+  // The Reader reads the lane's readers' API itself, so it exists only where the
+  // lane does; on the deployed board approved articles are on Blogs -> Videos.
+  ...(laneConfigured ? [{
     id: 'yt-reader',
     title: 'Reader',
     blurb: 'Approved articles as readers see them',
     render: () => <ReaderPanel />,
-  },
+  }] : []),
   {
     id: 'yt-browser',
     group: 'Collection',
@@ -558,16 +561,18 @@ const PROJECTS = [
     // shows and cannot be opened, and no URL reaches its sections.
     locked: !KITE_PULSE_OPEN,
   },
-  // ONLY WHERE THE LANE CAN BE READ (2026-12-14): its sections read the lane's own
-  // API through the dev server's proxy, which the deployed board never has
-  // (CLAUDE.md, sixth exception), so there every one of them could only say "no
-  // address". Approved articles reach the deployed site through Blogs -> Videos.
-  ...(laneConfigured ? [{
+  // THE SHARED SPACE FOR YOUTUBE AND THE BROWSER FEEDS. Where the lane runs (the
+  // dev server, YT_LANE_URL set) its sections read the lane's own API; on the
+  // deployed board, which never reaches the lane (CLAUDE.md, sixth exception),
+  // they read the board's copy that scripts/sync_lane_admin.py writes on the
+  // lane's machine (2026-12-14, PROPOSED; judge/lane_admin_copy.py), and each says
+  // when that copy was read.
+  {
     id: 'youtube-lane',
     name: 'YouTube lane',
-    blurb: 'Articles written from long-form YouTube videos, as readers see them',
+    blurb: 'YouTube and the browser feeds: videos, channels, articles, the shared browser and each feed’s posts',
     sections: YT_SECTIONS,
-  }] : []),
+  },
 ]
 
 const OPENABLE = PROJECTS.filter((pr) => !pr.locked)

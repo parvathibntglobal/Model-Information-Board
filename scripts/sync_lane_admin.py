@@ -1,0 +1,216 @@
+"""Copy the YouTube lane's admin (YouTube and the browser feeds) to the board, so the
+deployed Admin -> YouTube lane can show it (PROPOSED 2026-12-14, anooj; judge/
+lane_admin_copy.py says what is stored and how the board serves it).
+
+Run on the machine that runs the lane, by a person or at the end of a hand-run job:
+
+    .venv/Scripts/python.exe scripts/sync_lane_admin.py            # dry run
+    .venv/Scripts/python.exe scripts/sync_lane_admin.py --write
+    .venv/Scripts/python.exe scripts/sync_lane_admin.py --write --after-run
+
+It calls the lane's OWN admin reads (youtube_lane/port/lane_admin.py: the
+dashboard, videos, channels, trusted-channel list, articles, the shared browser,
+and each browser feed's posts) in this process, so the board's copy is exactly
+what the lane's admin shows, with no second set of queries to drift. Each answer
+is stored unfiltered, one row per section, replacing the last copy.
+
+Without --write it is a dry run: the same reads and writes inside a transaction
+that is rolled back, so what it prints is what --write would store.
+
+--after-run is for the lane's job runner (youtube_lane/port/run_job.py) and the
+browser feeds' runner: a failed copy prints why and exits 0, so a copy never
+fails the run it follows. Run by hand without it, a failure exits 1.
+
+THE LANE IS READ, NEVER WRITTEN. lane_admin opens every query READ ONLY. Its
+address is DATABASE_URL in youtube_lane/.env, and the feeds' folder is
+BROWSER_FEEDS_DIR there; neither is ever printed.
+
+THE BOARD'S DATABASE is VIDEO_ARTICLES_DATABASE_URL, from the environment or the
+`.env` beside this repository: the one address every lane copy writes to
+(scripts/sync_yt_video_articles.py names why it is never DATABASE_URL or a
+command-line argument). Never printed.
+
+THE WRITE GUARD (anooj, 2026-12-15, #756): --write calls judge/writeguard.check,
+as every database script here does (tests/test_every_write_path_takes_the_gate.py),
+so ENVIRONMENT=development pointed at a database that is not this machine is
+refused. The copy after a run reports that refusal and the run carries on: a
+machine whose runs should copy needs a non-development ENVIRONMENT in the
+environment those runs start with, as the article sync does.
+
+A SECTION THAT CANNOT BE READ IS NOT COPIED, and the board keeps its last copy,
+whose time the page shows (rule 4). The browser and feed sections need
+BROWSER_FEEDS_DIR; without it they are skipped and named.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import pathlib
+import sys
+from datetime import UTC, datetime
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+LANE_ENV = ROOT / "youtube_lane" / ".env"
+LANE_PORT = ROOT / "youtube_lane" / "port"
+
+#: What the lane's admin reads need from youtube_lane/.env, and nothing else.
+LANE_KEYS = ("DATABASE_URL", "BROWSER_FEEDS_DIR", "PLAYWRIGHT_PERSISTENT_CONTEXT_DIR")
+
+#: Large enough for every row the lane holds; the lane's own routes page by 25-300.
+ALL = 1_000_000
+
+
+def _lane_env() -> None:
+    """Point this process's lane reads at the lane: its DATABASE_URL and feeds
+    folder from youtube_lane/.env, whatever this shell has."""
+    from scripts.sync_yt_video_articles import _env_value
+
+    if not LANE_ENV.is_file():
+        raise SystemExit(f"{LANE_ENV.relative_to(ROOT)} is missing: run this on the lane's machine")
+    for key in LANE_KEYS:
+        val = _env_value(LANE_ENV, key)
+        if val:
+            os.environ[key] = val
+        else:
+            os.environ.pop(key, None)
+    if not os.environ.get("DATABASE_URL"):
+        raise SystemExit(f"{LANE_ENV.relative_to(ROOT)} has no DATABASE_URL")
+
+
+def _lane_admin():
+    sys.path.insert(0, str(LANE_PORT))
+    import lane_admin  # youtube_lane/port/lane_admin.py
+
+    return lane_admin
+
+
+def read_sections(la) -> tuple[dict[str, dict], dict[str, str]]:
+    """({section: payload}, {section: why it was not read})."""
+    from fastapi import HTTPException
+
+    got: dict[str, dict] = {}
+    skipped: dict[str, str] = {}
+    got["overview"] = la.overview()
+    got["videos"] = la.videos(status=None, source=None, q=None, limit=ALL, offset=0)
+    trust = la.trust_list()
+    got["trust_list"] = trust
+    news_ids = [c["channel_id"] for c in trust.get("channels", []) if c.get("kind") == "news"]
+    ch = la.channels(q=None, subscribed=None, with_selected=False, hide_news=False,
+                     limit=ALL, offset=0)
+    got["channels"] = {"items": ch["items"], "trust_tags": ch["trust_tags"], "news_ids": news_ids}
+    got["articles"] = la.articles(status=None)
+    try:
+        root = la._feeds_root()
+    except HTTPException as e:
+        for s in ("browser", "feeds", "feed_posts"):
+            skipped[s] = str(e.detail)
+        return got, skipped
+    browser = la.browser_status(root, os.getenv("PLAYWRIGHT_PERSISTENT_CONTEXT_DIR"))
+    browser.pop("root", None)          # a folder on the lane's machine, not the board's business
+    got["browser"] = browser
+    feeds = la.feeds()
+    feeds.pop("root", None)
+    got["feeds"] = feeds
+    got["feed_posts"] = {
+        p: {k: v for k, v in la.feed_posts(platform=p, status=None, session=None, q=None,
+                                         limit=ALL, offset=0).items()
+            if k in ("items", "sessions")}
+        for p in la.FEED_PLATFORMS
+    }
+    return got, skipped
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--write", action="store_true", help="store the copy; without it, a dry run")
+    ap.add_argument("--after-run", action="store_true",
+                    help="called after a run: report a failure and exit 0")
+    ap.add_argument("--clear-old-text", action="store_true",
+                    help="only blank old feed-post text in the board's stored copy (nightly)")
+    args = ap.parse_args(argv)
+    try:
+        if args.clear_old_text:
+            return _clear_old_text()
+        return _copy(args.write)
+    except (SystemExit, Exception) as e:   # noqa: BLE001 - reported, then decided below
+        if isinstance(e, SystemExit) and e.code in (0, None):
+            return 0
+        msg = e.code if isinstance(e, SystemExit) else f"{type(e).__name__}: {e}"
+        print(f"lane admin copy FAILED: {msg}", file=sys.stderr)
+        if args.after_run:
+            print("lane admin copy: not copied; the run itself is unaffected. "
+                  "The board keeps its last copy.", file=sys.stderr)
+            return 0
+        return 1
+
+
+def _clear_old_text() -> int:
+    """Blank, in the board's stored copy, the text of feed posts past retention.
+    Needs nothing from the lane; run nightly (.github/workflows/scheduled-fetches.yml)."""
+    import psycopg
+
+    from judge import lane_admin_copy as copy
+    from judge import writeguard
+    from scripts.sync_yt_video_articles import _board_dsn
+
+    board = _board_dsn()
+    writeguard.check(board, command="sync_lane_admin --clear-old-text")
+    with psycopg.connect(board, connect_timeout=15) as conn:
+        try:
+            n = copy.clear_old_text(conn)
+        except psycopg.errors.UndefinedTable:
+            print("lane admin copy: no lane_admin_copy table on this database; nothing to clear")
+            return 0
+    print(f"lane admin copy: old text cleared from {n} stored post(s) "
+          f"(past {copy.retention_days()} days)")
+    return 0
+
+
+def _copy(write: bool) -> int:
+    import psycopg
+
+    from judge import lane_admin_copy as copy
+    from judge import writeguard
+    from scripts.sync_yt_video_articles import _board_dsn
+
+    board = _board_dsn()
+    if write:
+        writeguard.check(board, command="sync_lane_admin --write")
+    _lane_env()
+    la = _lane_admin()
+    read_at = datetime.now(UTC)
+    sections, skipped = read_sections(la)
+    with psycopg.connect(board, connect_timeout=15) as conn:
+        for name, payload in sections.items():
+            copy.store(conn, name, payload, read_at)
+        if not write:
+            conn.rollback()
+    for name, payload in sections.items():
+        size = len(json.dumps(payload, default=str))
+        print(f"{name:11} {size:>9,} bytes  {_what(name, payload)}")
+    for name, why in skipped.items():
+        print(f"{name:11} NOT COPIED: {why}; the board keeps its last copy")
+    print("written" if write else "dry run: nothing written (add --write)")
+    return 0
+
+
+def _what(name: str, p: dict) -> str:
+    if name == "videos":
+        return f"{len(p.get('items') or [])} videos"
+    if name == "channels":
+        return f"{len(p.get('items') or [])} channels"
+    if name == "articles":
+        return f"{len(p.get('items') or [])} articles"
+    if name == "feed_posts":
+        return ", ".join(f"{k} {len(v.get('items') or [])}" for k, v in p.items()) + " posts"
+    if name == "browser":
+        return f"{len(p.get('platforms') or [])} platforms"
+    return ""
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

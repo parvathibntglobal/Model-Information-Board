@@ -24,3 +24,14 @@ from src.internal_api import _run_job  # noqa: E402
 
 for job in sys.argv[1:]:
     print(job, json.dumps(_run_job(job), default=str))
+
+# THE ADMIN COPY (2026-12-14, PROPOSED; scripts/sync_lane_admin.py in the board's
+# repository): after the jobs, copy the lane's admin to the board so the deployed
+# Admin -> YouTube lane shows what they did. In its own process, with this
+# interpreter; a copy that fails says why and never fails the jobs (--after-run).
+if sys.argv[1:]:
+    import subprocess
+    from pathlib import Path
+
+    push = Path(__file__).resolve().parents[2] / "scripts" / "sync_lane_admin.py"
+    subprocess.run([sys.executable, str(push), "--write", "--after-run"], check=False)

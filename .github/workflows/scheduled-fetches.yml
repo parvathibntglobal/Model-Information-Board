@@ -213,6 +213,19 @@ jobs:
       - if: steps.gate.outputs.enabled == 'true'
         run: pip install -e .
 
+      # THE LANE ADMIN COPY'S OLD FEED TEXT (#756 review, 2026-12-15). Post text in
+      # lane_admin_copy past contract/browser_feeds.yaml's
+      # retention.clear_text_after_days is blanked in the row itself, every night,
+      # whether or not anyone opens the page or the lane's machine copies again.
+      # The board's database is this job's database. It never fails the night.
+      - name: Clear old feed text in the lane admin copy
+        if: ${{ !cancelled() && steps.gate.outputs.enabled == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          VIDEO_ARTICLES_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+        run: python scripts/sync_lane_admin.py --clear-old-text
+
       # THE BLOG AND NEWSLETTER FEEDS, ONCE A NIGHT, BEFORE THE MODELS
       # (2026-10-26). A feed has no per-model search (fetch_model's E2B), so
       # every seated feed in contract/sources.yaml is harvested wholesale here
