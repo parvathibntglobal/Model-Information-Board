@@ -20,6 +20,7 @@ def _defaults(monkeypatch):
         "VIDEO_RETENTION_DAYS",
         "NEWS_CHANNEL_MIN_IMPORTANCE",
         "DUPLICATE_TITLE_SIMILARITY",
+        "PODCAST_INTERVIEW_FACTOR",
     ):
         monkeypatch.delenv(k, raising=False)
 
@@ -165,3 +166,120 @@ def test_keyword_age_limit_is_the_retention_setting(monkeypatch):
     items = [{"publishedTimeText": "29"}, {"publishedTimeText": "30"}]
     kept, too_old, _ = lr.fresh_search_items(items, parse, now=NOW)
     assert [k["publishedTimeText"] for k in kept] == ["29"] and too_old == 1
+
+
+# 4. Podcasts and interviews ------------------------------------------------
+
+
+def _one(fmt, feed_type="HOME", score=60, title="Building agents"):
+    r = [{"yt_video_id": "a", "importance_score": score, "format": fmt, "breakdown": {}}]
+    counts = lr.apply_podcast_priority(r, {"a": {"feed_type": feed_type, "title": title}})
+    return counts["raised"], r[0]
+
+
+@pytest.mark.parametrize("fmt", ["podcast", "interview", " Podcast "])
+@pytest.mark.parametrize("feed_type", ["HOME", "SUBSCRIPTION", "KEYWORD"])
+def test_podcast_or_interview_from_the_three_sources_scores_one_and_a_half(fmt, feed_type):
+    raised, r = _one(fmt, feed_type)
+    assert raised == 1 and r["importance_score"] == 90.0
+    assert r["breakdown"]["importance_before_format"] == 60
+    assert r["breakdown"]["format_factor"] == 1.5
+    assert r["breakdown"]["format"] == fmt.strip().lower()
+
+
+@pytest.mark.parametrize("feed_type", ["HISTORY_COLLECTION", "NEW_TO_YOU", None])
+def test_other_sources_are_recorded_but_not_raised(feed_type):
+    """The label is checked on every source (#757 review), raised on three."""
+    raised, r = _one("podcast", feed_type, title="The AI podcast, episode 4")
+    assert raised == 0 and r["importance_score"] == 60
+    assert r["breakdown"] == {"format": "podcast", "format_title_words": ["podcast", "episode"]}
+
+
+def test_unknown_labels_are_counted_on_every_source():
+    r = [
+        {"yt_video_id": "a", "importance_score": 60, "format": None, "breakdown": {}},
+        {"yt_video_id": "b", "importance_score": 60, "breakdown": {}},
+        {"yt_video_id": "c", "importance_score": 60, "format": "podcast", "breakdown": {}},
+    ]
+    vm = {
+        "a": {"feed_type": "HISTORY_COLLECTION"},
+        "b": {"feed_type": "HOME"},
+        "c": {"feed_type": "KEYWORD"},
+    }
+    assert lr.apply_podcast_priority(r, vm) == {"raised": 1, "unknown": 2}
+
+
+def test_other_format_is_recorded_and_not_raised():
+    raised, r = _one("other")
+    assert raised == 0 and r["importance_score"] == 60
+    assert r["breakdown"]["format"] == "other"
+
+
+@pytest.mark.parametrize("fmt", [None, "", "talk", 3])
+def test_a_missing_or_unknown_label_raises_nothing_and_says_so(fmt):
+    raised, r = _one(fmt, title="My podcast with a researcher")
+    assert raised == 0 and r["importance_score"] == 60
+    assert r["breakdown"]["format_unknown"] is True
+    assert "format" not in r["breakdown"]
+
+
+def test_title_words_are_recorded_and_decide_nothing():
+    raised, r = _one("other", title="Episode 12: in conversation with a founder")
+    assert raised == 0
+    assert r["breakdown"]["format_title_words"] == ["episode", "conversation"]
+    raised, r = _one("interview", title="Ship faster with agents")
+    assert raised == 1 and r["breakdown"]["format_title_words"] == []
+
+
+def test_the_raise_is_capped_at_100():
+    raised, r = _one("podcast", score=80)
+    assert raised == 1 and r["importance_score"] == 100.0
+    assert r["breakdown"]["importance_before_format"] == 80
+
+
+def test_the_factor_is_a_setting(monkeypatch):
+    monkeypatch.setenv("PODCAST_INTERVIEW_FACTOR", "2")
+    assert _one("interview", score=30)[1]["importance_score"] == 60.0
+
+
+def test_the_model_sees_each_videos_source_and_the_priority():
+    """The prompt prefers podcasts/interviews only from the three sources, so the
+    payload must carry feedType, and the prompt must name the rule's sources."""
+    from pathlib import Path
+
+    from src.agents.multi_signal_selection_agent import build_llm_payload
+
+    item = build_llm_payload([{"yt_video_id": "a", "feed_type": "KEYWORD"}], {})[0]
+    assert item["feedType"] == "KEYWORD"
+    prompt = (
+        Path(__file__).resolve().parents[2] / "prompts" / "multi_signal_selection_prompt.txt"
+    ).read_text(encoding="utf-8")
+    assert "feedType HOME, SUBSCRIPTION or KEYWORD only" in prompt
+    assert '"format": "podcast" | "interview" | "other"' in prompt
+    assert set(lr.PRIORITY_SOURCES) == {"HOME", "SUBSCRIPTION", "KEYWORD"}
+
+
+def test_a_news_channel_podcast_still_needs_the_full_news_bar():
+    """Rule 4 runs AFTER rule 2 (anooj, 2026-12-15, #757 review), in the agent's
+    order: a news channel's podcast at 60 is skipped even though 60 x 1.5 = 90."""
+    import inspect
+
+    import src.agents.multi_signal_selection_agent as agent
+
+    src_text = inspect.getsource(agent.run_multi_signal_selection)
+    assert src_text.index("skip_news_channels(all_results") < src_text.index(
+        "apply_podcast_priority(all_results"
+    )
+    r = [
+        {
+            "yt_video_id": "a",
+            "importance_score": 60,
+            "format": "podcast",
+            "final_status": "SELECTED",
+            "breakdown": {},
+        }
+    ]
+    vm = {"a": {"feed_type": "HOME", "title": "x", "channel_type": "media_outlet"}}
+    assert lr.skip_news_channels(r, vm) == 1 and r[0]["final_status"] == "SKIPPED"
+    lr.apply_podcast_priority(r, vm)
+    assert r[0]["importance_score"] == 90.0 and r[0]["final_status"] == "SKIPPED"

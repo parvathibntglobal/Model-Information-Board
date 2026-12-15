@@ -23,6 +23,27 @@ src/ai_pis/module_9_2.py, copied unchanged).
    one's. A group with no trusted video keeps its highest score. The others
    become SKIPPED, with the kept video named in skip_reason. Only titles are
    compared: two videos on one story with different titles are not caught.
+4. Podcasts and interviews come first (anooj, 2026-12-15). A video from Home,
+   Subscriptions or a keyword search (feed_type HOME, SUBSCRIPTION, KEYWORD)
+   whose selection answer labels its format "podcast" or "interview" has its
+   importance_score multiplied by PODCAST_INTERVIEW_FACTOR (1.5), capped at 100
+   like the team's composite. It runs after the age factor and AFTER rule 2's
+   news bar, so a news channel's video still needs 80 on its own score for
+   every format (anooj, 2026-12-15, #757 review: news channels run many
+   "interview" segments); rule 3's duplicate pick sees the raised score. The
+   format is the selection model's reading of the video, never a title match:
+   title words (podcast, interview, an episode number, "in conversation" and
+   the like) are recorded beside it in the breakdown as a check and change
+   nothing. Label and title words are recorded for EVERY source, so the label
+   can be checked on all videos; only the three sources are raised. An answer
+   with no format, or a format outside the three values, raises nothing and
+   says so in the breakdown (format_unknown), and the run logs how many: a
+   missing label is not read as "other". SELECTED or SKIPPED stays the
+   model's answer. The selection
+   prompt (prompts/multi_signal_selection_prompt.txt) is also told, with each
+   video's feedType, to prefer an AI podcast or interview from these sources
+   when it is otherwise undecided, and not to raise its scores for the format,
+   so the factor is applied once, here.
 
 Every number is a setting (settings table, then env, then the default here).
 """
@@ -123,6 +144,62 @@ def skip_news_channels(results: list[dict[str, Any]], video_map: dict[str, dict[
                 r["breakdown"]["news_channel_skipped"] = True
             skipped += 1
     return skipped
+
+
+# ---------------------------------------------------------------------------
+# 4. Podcasts and interviews
+# ---------------------------------------------------------------------------
+
+FORMATS = ("podcast", "interview", "other")
+PRIORITY_FORMATS = ("podcast", "interview")
+PRIORITY_SOURCES = ("HOME", "SUBSCRIPTION", "KEYWORD")
+
+# Recorded beside the model's label as a check; they decide nothing.
+FORMAT_TITLE_WORDS = {
+    "podcast": re.compile(r"\bpodcast\b", re.I),
+    "interview": re.compile(r"\binterview(s|ed)?\b", re.I),
+    "episode": re.compile(r"\b(ep\.?\s?\d+|episode\s?\d+)\b", re.I),
+    "conversation": re.compile(
+        r"\b(conversation with|in conversation|fireside|sits down with)\b", re.I
+    ),
+}
+
+
+def format_title_words(title: str | None) -> list[str]:
+    """Which of FORMAT_TITLE_WORDS the title carries, in their order."""
+    return [k for k, rx in FORMAT_TITLE_WORDS.items() if rx.search(title or "")]
+
+
+def apply_podcast_priority(
+    results: list[dict[str, Any]], video_map: dict[str, dict[str, Any]]
+) -> int:
+    """Record every result's format label and title words; multiply a podcast's
+    or interview's importance_score by the factor, in place, for PRIORITY_SOURCES
+    only. Returns {"raised": n, "unknown": n} (unknown = no usable label)."""
+    factor = _num("PODCAST_INTERVIEW_FACTOR", 1.5)
+    counts = {"raised": 0, "unknown": 0}
+    for r in results:
+        v = video_map.get(r.get("yt_video_id", ""), {})
+        if not isinstance(r.get("breakdown"), dict):
+            r["breakdown"] = {}
+        bd = r["breakdown"]
+        label = r.get("format")
+        label = label.strip().lower() if isinstance(label, str) else None
+        bd["format_title_words"] = format_title_words(v.get("title"))
+        if label not in FORMATS:
+            bd["format_unknown"] = True
+            counts["unknown"] += 1
+            continue
+        bd["format"] = label
+        if label not in PRIORITY_FORMATS:
+            continue
+        if (v.get("feed_type") or "").upper() not in PRIORITY_SOURCES:
+            continue
+        before = float(r.get("importance_score") or 0)
+        r["importance_score"] = round(min(100.0, before * factor), 2)
+        bd.update({"format_factor": factor, "importance_before_format": before})
+        counts["raised"] += 1
+    return counts
 
 
 def fresh_search_items(
