@@ -183,6 +183,83 @@ def test_the_sync_closes_a_decision_only_on_the_lanes_record(conn, monkeypatch):
     assert rows == [(1, "completed", False), (2, None, True), (3, None, True)]
 
 
+# --- the apply window (Parvathi, #759 review): a decision changed or taken back
+# while the lane is applying it
+
+
+@pytest.fixture
+def person(test_dsn):
+    """A second connection: the person in the deployed Admin while the lane applies."""
+    with psycopg.connect(test_dsn, connect_timeout=10) as c:
+        yield c
+
+
+def test_a_decision_changed_during_its_apply_is_refused_and_the_lane_records_what_it_did(
+        conn, person, monkeypatch):
+    monkeypatch.setattr(sla, "LANE_PYTHON", pathlib.Path(__file__))
+    lc.decide(conn, 1, "approve", by="A", note=None, known_ids={1})
+    conn.commit()
+    seen = {}
+
+    def run(cmd):                       # the lane, mid-apply: the person presses Reject
+        with pytest.raises(lc.DecisionBusy):
+            lc.decide(person, 1, "reject", by="B", note=None, known_ids={1})
+        person.rollback()
+        with pytest.raises(lc.DecisionBusy):
+            lc.withdraw(person, 1)
+        person.rollback()
+        seen["cmd"] = cmd
+        return 0, json.dumps({"status_after": "completed"}), ""
+    (done,) = sla.apply_decisions(conn, run=run)
+    assert seen["cmd"][0] == "approve" and done["status"] == "completed"
+    row = conn.execute("SELECT decision, applied_status FROM lane_article_decision").fetchone()
+    assert row == ("approve", "completed")             # history matches what the lane did
+    # once closed, the person's Reject opens a new decision for the next copy
+    lc.decide(person, 1, "reject", by="B", note=None, known_ids={1})
+    person.commit()
+    assert [d["decision"] for d in lc.open_decisions(conn)] == ["reject"]
+
+
+def test_a_decision_changed_or_taken_back_before_the_lock_is_applied_as_it_now_reads(
+        conn, person, monkeypatch):
+    monkeypatch.setattr(sla, "LANE_PYTHON", pathlib.Path(__file__))
+    for aid in (1, 2):
+        lc.decide(conn, aid, "approve", by="A", note=None, known_ids={1, 2})
+    conn.commit()
+    real = lc.open_decisions
+    calls = []
+
+    def listed(c):                      # the list is read, then the person acts
+        rows = real(c)
+        lc.decide(person, 1, "reject", by="B", note=None, known_ids={1, 2})
+        lc.withdraw(person, 2)
+        person.commit()
+        return rows
+    monkeypatch.setattr(lc, "open_decisions", listed)
+
+    def run(cmd):
+        calls.append(cmd[:2])
+        return 0, json.dumps({"status_after": "failed"}), ""
+    done = sla.apply_decisions(conn, run=run)
+    assert calls == [["reject", "1"]]                  # 2 was taken back: never applied
+    assert [(d["article_id"], d["decision"], d["status"]) for d in done] == [
+        (1, "reject", "failed")]
+
+
+def test_the_routes_answer_409_while_the_lane_applies(client, conn, test_dsn):
+    client.post("/admin/lane/articles/1/decide", json={"decision": "approve", "by": "A"})
+    with psycopg.connect(test_dsn, connect_timeout=10) as lane:
+        (did,) = [d["decision_id"] for d in lc.open_decisions(lane)]
+        assert lc.lock_open(lane, did)["decision"] == "approve"
+        r = client.post("/admin/lane/articles/1/decide", json={"decision": "reject", "by": "B"})
+        conn.rollback()                 # the routes' real connection rolls back on refusal
+        assert r.status_code == 409 and "applying" in r.json()["detail"]
+        assert client.delete("/admin/lane/articles/1/decide").status_code == 409
+        conn.rollback()
+        lane.rollback()
+    assert client.delete("/admin/lane/articles/1/decide").status_code == 200
+
+
 def test_the_sync_refuses_without_the_lanes_interpreter(conn, monkeypatch, tmp_path):
     monkeypatch.setattr(sla, "LANE_PYTHON", tmp_path / "missing" / "python.exe")
     monkeypatch.setattr(sla, "ROOT", tmp_path)
