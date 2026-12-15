@@ -1,0 +1,11 @@
+/* ── Not found on the team's library (components/NotFound.jsx; anooj,
+   2026-12-15). The handover has no not-found template; this is the masthead
+   (`tpl-mx`) and the empty drawer (`tpl-absence`), as on Discussions. */
+
+/* the wrapper, the masthead variant and the drawer's frame are ours; T-templates style none of them */
+.mb-nf, .mb-nf .tpl-mx--nf, .mb-nf .mb-nf__sketch { min-width: 0; }
+/* room for the title's ink underline, which sits below its line (as on T20) */
+.mb-nf .tpl-mx--nf .tpl-mx__title { margin-bottom: 26px; }
+/* the address asked for, in the meta line's mono, kept whole where it can be */
+.mb-nf .mb-nf__path { font: inherit; color: var(--text-primary); overflow-wrap: anywhere; }
+.mb-nf .mb-nf__look { margin: clamp(8px, 2vw, 20px) 0 clamp(40px, 6vw, 72px); }
