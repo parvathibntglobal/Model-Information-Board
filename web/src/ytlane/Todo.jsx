@@ -292,7 +292,7 @@ function ArticleItem({ it }) {
         <a className="mb-link" href={`https://www.youtube.com/watch?v=${encodeURIComponent(it.yt_video_id || '')}`} target="_blank" rel="noopener noreferrer">Watch the video ↗</a>
       </p>
       <Again d={it.decision} />
-      <div className="bs-item-body essay">
+      <div className="bs-item-body bs-article">
         {st.err && <p className="yta-warn">Could not read the article: {st.err.message}</p>}
         {!st.data && !st.err && <div className="skel" style={{ height: 240 }} />}
         {st.data && t == null && <p className="yta-warn">This copy carries no article text yet; it appears after the lane’s next copy.</p>}
