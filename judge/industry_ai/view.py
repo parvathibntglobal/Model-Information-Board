@@ -56,8 +56,8 @@ WATCH_ARM = f"({_WATCH_FOUND})"
 RUN_FLAGS = ("ai_far_from_industry", "reply_fragment", "heavy_poster", "weak_ai_long_post",
              "generic_ai_only", "below_score_bar", "ai_only_in_hashtags", "undated",
              "reply_parent_missing", "cluster_lead", "heavy_poster_community",
-             "link_only", "busy_account_day", "made_with_only", "flair_question", "flair_humor",
-             "flair_promotion", "flair_showcase", "flair_news")
+             "link_only", "busy_account_day", "made_with_only", "no_ai_term", "flair_question",
+             "flair_humor", "flair_promotion", "flair_showcase", "flair_news")
 #: DESCRIPTIVE LABELS, NOT REVIEW FLAGS (iai-17; collect/industry_ai/config.py
 #: LABEL_FLAGS, copied since judge never imports collect): what a post is, not a sign
 #: of noise, so a watch source's "flagged" count leaves them out.
@@ -758,9 +758,17 @@ WATCH_RUN = ("EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(queries, '[]':
 _DOMAIN_FLAG = "domain_from_terms:"
 
 
+#: A POST KEPT ONLY ON THE `no_ai_term` FLAG (iai-21): names no AI term, kept because a
+#: watched subreddit or Instagram account found it. Left out of the default General AI
+#: feed and its chart, old or new (#766, anooj's answer C); in "Every kept post" and
+#: under the Flag filter, and counted beside General AI (`general_no_ai_term`).
+_NO_AI_TERM_ONLY = "coalesce('no_ai_term' = ANY(flags), false)"
+
+
 def _watch_scope(scope: str) -> str:
     if scope == "general":
-        return f"verdict = 'kept' AND 'general_ai' = ANY(flags) AND {WATCH_ARM}"
+        return (f"verdict = 'kept' AND 'general_ai' = ANY(flags) AND NOT {_NO_AI_TERM_ONLY} "
+                f"AND {WATCH_ARM}")
     if scope == "mentions":
         return f"verdict = 'kept' AND cardinality(domains) > 0 AND {WATCH_ARM}"
     if scope == "kept":
@@ -817,8 +825,11 @@ def ai_watch_view(conn) -> dict[str, Any]:
     kept_w = f"verdict = 'kept' AND {WATCH_ARM}"
     # AUTHORS as the summary counts them: a mapped person (`person:<key>`) is one
     # author on every platform; anyone else is one per (platform, account).
-    general, mentions_n, authors = conn.execute(
+    general, general_no_ai, mentions_n, authors = conn.execute(
         "SELECT count(*) FILTER (WHERE 'general_ai' = ANY(flags)), "
+        # Of those, the posts kept only on the `no_ai_term` flag (iai-21; #766 review,
+        # point 4): General AI that names no AI term, said beside the figure (rule 7).
+        "count(*) FILTER (WHERE 'general_ai' = ANY(flags) AND 'no_ai_term' = ANY(flags)), "
         "count(*) FILTER (WHERE cardinality(domains) > 0), "
         "count(DISTINCT coalesce(person, platform || ':' || author_id)) "
         "  FILTER (WHERE person IS NOT NULL OR author_id IS NOT NULL) FROM ("
@@ -830,7 +841,8 @@ def ai_watch_view(conn) -> dict[str, Any]:
     by_platform = counts(f"SELECT platform, count(*) FROM iai_item WHERE {kept_w} GROUP BY 1")
     general_by_type = counts(
         "SELECT content_type, count(*) FROM iai_item "
-        f"WHERE verdict = 'kept' AND 'general_ai' = ANY(flags) AND {WATCH_ARM} GROUP BY 1")
+        f"WHERE verdict = 'kept' AND 'general_ai' = ANY(flags) AND NOT {_NO_AI_TERM_ONLY} "
+        f"AND {WATCH_ARM} GROUP BY 1")
     mentioned = counts(
         f"SELECT substr(f, {len(_DOMAIN_FLAG) + 1}), count(*) FROM iai_item, unnest(flags) AS f "
         f"WHERE {kept_w} AND left(f, {len(_DOMAIN_FLAG)}) = '{_DOMAIN_FLAG}' GROUP BY 1")
@@ -996,6 +1008,8 @@ def ai_watch_view(conn) -> dict[str, Any]:
         "unread_pictures_by_read": unread_pictures,
         "unread_pictures_would_pass": int(picture_would_pass),
         "general": int(general),
+        # Read by web/src/routes/AIWatch.jsx, beside General AI (#766 review, point 4).
+        "general_no_ai_term": int(general_no_ai),
         "mentions": int(mentions_n),
         "authors": int(authors),
         "by_type": by_type,

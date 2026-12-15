@@ -136,12 +136,16 @@ def rules(contract: dict[str, Any] | None = None) -> dict[str, Any]:
 
 # AI WATCH POSTS ONLY (iai-20, Parvathi 2026-12-15): the old keyword search's posts
 # are an archive no reader shows (judge/industry_ai/view.py WATCH_ARM;
-# tests/test_ai_watch_population.py names every reader of iai_item).
+# tests/test_ai_watch_population.py names every reader of iai_item). NOT A POST KEPT
+# ONLY ON THE `no_ai_term` FLAG (iai-21; #766 review, points 2 and 5): it names no AI
+# term, and until iai-21 it was dropped, so it is left out of the population here -
+# neither shown nor counted in a story's figure, nor given to the writer.
 _POSTS_SQL = f"""
 SELECT id, platform, external_id, url, title, body, created_at, domains
 FROM iai_item
 WHERE verdict = 'kept' AND text_cleared_at IS NULL AND created_at >= %s AND created_at <= %s
   AND {WATCH_ARM}
+  AND NOT coalesce('no_ai_term' = ANY(flags), false)
 ORDER BY created_at DESC
 LIMIT %s
 """

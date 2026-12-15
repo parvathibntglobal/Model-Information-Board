@@ -212,8 +212,10 @@ def test_a_short_caption_on_a_video_is_too_little_to_read(cfg):
 
 
 def test_a_video_with_no_ai_term_is_not_readable_not_filtered(cfg):
-    it = post("New edit is up, link in bio", "video", iid="v")
-    plain = post("New edit is up, link in bio", None, iid="n")
+    # A keyword query's post: since iai-21 a watched subreddit's or Instagram post
+    # with no AI term is kept and flagged, so the drop is shown on a source that keeps it.
+    it = post("New edit is up, link in bio", "video", iid="v", keys=("iai:marketing:x:q",))
+    plain = post("New edit is up, link in bio", None, iid="n", keys=("iai:marketing:x:q",))
     results, counts = evaluate([it, plain], cfg, since=NOW - timedelta(days=90), now=NOW)
     r = results[it.id]
     assert (r.verdict, r.stage, r.reason) == ("dropped", "unread", "media_unread")

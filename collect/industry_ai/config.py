@@ -93,6 +93,9 @@ OCR_KEYS = {"enabled", "affects_labels", "max_per_run", "max_bytes", "min_confid
 WATCH_PLATFORMS = ("reddit", "x", "bluesky", "hackernews", "instagram")
 WATCH_KEYS = {"enabled", "lookback_days", "max_age_days", "max_requests", "x_pages",
               "x_club_max", "x_suffix", "people", "cross_post_hours", "stop_after_failures",
+              # iai-21 (#760): the watch sources whose posts are kept and flagged when
+              # they name no AI term, instead of dropped.
+              "no_ai_term_flag_sources",
               *WATCH_PLATFORMS}
 #: The platforms whose watched ACCOUNTS a person can be mapped across (Reddit watches
 #: communities, not people).
@@ -146,6 +149,9 @@ RUN_KEYS = {
     # iai-18 (2026-12-11): watch-only filing by terms, and the "made with" credit.
     "term_filing_min_terms",
     "made_with_credit",
+    # iai-21 (2026-12-15, #760's relabel fix 3): how long a run record may stay
+    # `running` before the next run treats its process as dead.
+    "live_run_hours",
 }
 #: Reddit's own search orders (collect/adapters/reddit.py SEARCH_SORTS).
 REDDIT_SEARCH_SORTS = ("RELEVANCE", "NEW", "TOP")
@@ -179,6 +185,9 @@ FLAG_NAMES = (*PATTERN_FLAGS, "ai_far_from_industry", "reply_fragment", "heavy_p
               "weak_ai_long_post", "generic_ai_only", "below_score_bar", "ai_only_in_hashtags",
               "undated", "reply_parent_missing", "cluster_lead", "heavy_poster_community",
               "link_only", "busy_account_day", "made_with_only",
+              # iai-21 (#760): kept though it names no AI term, from a watch source in
+              # `watch.no_ai_term_flag_sources`.
+              "no_ai_term",
               "flair_question",
               "flair_humor", "flair_promotion", "flair_showcase", "flair_news")
 #: DESCRIPTIVE LABELS, NOT REVIEW FLAGS (iai-17): they say what a post is, not that it
@@ -501,6 +510,18 @@ def _instagram(value: Any) -> tuple[tuple[str, str], ...]:
     return tuple(out)
 
 
+def _flag_sources(raw: Any) -> tuple[str, ...]:
+    """`watch.no_ai_term_flag_sources` (iai-21): watch-key prefixes, each one of the
+    watched platforms' (`watch:<platform>:`). An empty list keeps the drop everywhere;
+    a prefix naming no watched platform is refused, not ignored (rule 12)."""
+    where = "watch.no_ai_term_flag_sources"
+    out = _strings(raw, where)
+    allowed = {f"watch:{p}:" for p in WATCH_PLATFORMS}
+    if bad := [p for p in out if p not in allowed]:
+        raise IndustryAIConfigError(f"{where}: {bad} not among {sorted(allowed)}")
+    return tuple(out)
+
+
 def _watch(raw: Any, suffix: dict[str, str]) -> dict[str, Any]:
     """The observer's `watch:` block, every key required (rule 12)."""
     where = "watch"
@@ -546,6 +567,7 @@ def _watch(raw: Any, suffix: dict[str, str]) -> dict[str, Any]:
         "x_suffix": raw["x_suffix"].strip(),
         "cross_post_hours": int(raw["cross_post_hours"]),
         "stop_after_failures": int(raw["stop_after_failures"]),
+        "no_ai_term_flag_sources": _flag_sources(raw["no_ai_term_flag_sources"]),
         "reddit": _handles(raw["reddit"], _REDDIT_SUB, "watch.reddit"),
         "x": _handles(raw["x"], _X_HANDLE, "watch.x"),
         "bluesky": _handles(raw["bluesky"], _BSKY_HANDLE, "watch.bluesky"),
@@ -644,7 +666,7 @@ def parse(raw: dict) -> Config:
     for key in ("window_days", "min_text_chars", "context_window_words", "x_clubbed_min_keywords",
                 "unread_media_max_chars", "ai_near_industry_words", "reply_min_own_words",
                 "heavy_poster_min_posts", "long_post_words", "busy_account_day_max",
-                "term_filing_min_terms"):
+                "term_filing_min_terms", "live_run_hours"):
         _whole(run[key], f"run.{key}")
     # iai-18: each "made with" credit must compile, so a typo fails here, not mid-run.
     for pat in _strings(run["made_with_credit"], "run.made_with_credit", allow_empty=False):

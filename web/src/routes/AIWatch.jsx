@@ -316,7 +316,8 @@ export default function AIWatch() {
   const platforms = [...PLATFORM_ORDER.filter((p) => byPlatform[p]),
     ...Object.keys(byPlatform).filter((p) => !PLATFORM_ORDER.includes(p))]
   const counts = {
-    feed: data?.general, sources: data?.sources?.filter((s) => s.listed).length,
+    // The General AI feed leaves out posts kept only on the no_ai_term flag (iai-21).
+    feed: data ? data.general - (data.general_no_ai_term || 0) : undefined, sources: data?.sources?.filter((s) => s.listed).length,
     people: data?.people?.length, mentions: data?.mentions,
   }
   const last = data?.last_run
@@ -366,7 +367,8 @@ export default function AIWatch() {
             <div><b className="tnum">{n(data.collected)}</b>
               <span>{data.filtered_storage?.since ? 'posts stored' : 'posts collected'}</span></div>
             <div><b className="tnum">{n(data.kept)}</b><span>kept</span></div>
-            <div><b className="tnum">{n(data.general)}</b><span>General AI</span></div>
+            <div><b className="tnum">{n(data.general)}</b><span>General AI{data.general_no_ai_term > 0
+              && ` (of which ${n(data.general_no_ai_term)} name no AI term)`}</span></div>
             <div><b className="tnum">{n(data.mentions)}</b><span>mention an industry</span></div>
             <div><b className="tnum">{n(data.filtered)}</b><span>filtered out</span></div>
             <div><b className="tnum">{n(data.authors)}</b><span>authors</span></div>
@@ -443,7 +445,7 @@ export default function AIWatch() {
                 <button type="button" role="tab" aria-selected={feedScope === 'general'}
                         className={`iai-tabbtn${feedScope === 'general' ? ' iai-tabbtn-on' : ''}`}
                         onClick={() => update({ scope: '' })}>
-                  General AI <span className="iai-tabn tnum">{n(data.general)}</span>
+                  General AI <span className="iai-tabn tnum">{n(data.general - (data.general_no_ai_term || 0))}</span>
                 </button>
                 <button type="button" role="tab" aria-selected={feedScope === 'kept'}
                         className={`iai-tabbtn${feedScope === 'kept' ? ' iai-tabbtn-on' : ''}`}
@@ -454,8 +456,20 @@ export default function AIWatch() {
               <p className="dim iai-note">
                 {feedScope === 'general'
                   ? 'Watched posts that name an AI term but no industry: AI news, launches, tools, how-tos and opinion.'
-                  : 'Every post the watch lists kept: General AI and the posts that mention an industry.'}
+                  : 'Every post the watch lists kept: General AI and the posts that mention an industry, with the ones that name no AI term.'}
               </p>
+              {/* WHAT THE DEFAULT FEED LEAVES OUT, SAID (iai-21; #766, anooj's answer C):
+                  posts kept only on the no_ai_term flag, old or new, so the General AI
+                  count and this list's length never seem to disagree (rules 4, 7). */}
+              {feedScope === 'general' && data.general_no_ai_term > 0 && (
+                <p className="dim iai-note">
+                  {n(data.general_no_ai_term)} posts kept only because they come from a watched subreddit or
+                  Instagram account, though they name no AI term, are not in this feed: see{' '}
+                  <button type="button" className="iai-pick" onClick={() => update({ scope: 'kept' })}>Every kept post</button>,
+                  or <button type="button" className="iai-pick" onClick={() => update({ scope: 'kept', flag: 'no_ai_term' })}>
+                    filter by the flag</button>.
+                </p>
+              )}
               <details className="iai-more">
                 <summary>What kind of posts</summary>
                 <Bars counts={sorted(feedScope === 'general' ? data.general_by_type : data.by_type)} labels={TYPE_LABEL}

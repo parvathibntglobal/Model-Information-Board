@@ -229,6 +229,24 @@ def test_the_post_lists_never_overlap_and_filters_narrow_them(page):
         "general": 3, "mentions": 2, "kept": 5}
 
 
+def test_the_general_feed_leaves_out_posts_kept_only_on_the_flag(page):
+    """iai-21 (#766, anooj's answer C): a post kept only on `no_ai_term` stays out of
+    the default General AI feed and its chart, old or new; it is in Every kept post,
+    under the Flag filter, and counted beside General AI."""
+    from judge.industry_ai.view import ai_watch_posts, ai_watch_view
+
+    _label(page, "reddit:t3_g1", flags=["general_ai", "no_ai_term"])
+    page.commit()
+    general = {i["id"] for i in ai_watch_posts(page, scope="general")["items"]}
+    kept = {i["id"] for i in ai_watch_posts(page, scope="kept")["items"]}
+    assert "reddit:t3_g1" not in general and "reddit:t3_g1" in kept
+    flagged = ai_watch_posts(page, scope="kept", filters={"flag": "no_ai_term"})["items"]
+    assert [i["id"] for i in flagged] == ["reddit:t3_g1"]
+    view = ai_watch_view(page)
+    assert (view["general"], view["general_no_ai_term"]) == (3, 1)
+    assert sum(view["general_by_type"].values()) == 2, "the chart matches the feed"
+
+
 def test_a_bad_scope_is_refused(page):
     from judge.industry_ai.view import BadFilter, ai_watch_posts
 

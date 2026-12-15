@@ -13,6 +13,7 @@ and reason.
 
 from __future__ import annotations
 
+import html
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -337,6 +338,16 @@ def evaluate(
             # a video and its few words cannot say what it is about (rules 4, 6).
             r.verdict, r.stage, r.reason = "dropped", UNREAD_STAGE, UNREAD_REASON
             continue
+        if why == "no_ai_term" and any(
+                k.startswith(cfg.watch["no_ai_term_flag_sources"]) for k in it.query_keys):
+            # A FLAG, NOT A DROP, FOR THESE SOURCES (iai-21, #760; anooj: "the drop is a
+            # gate measured to be wrong (rule 8)"). In run #40, about 50 of 67 posts the
+            # gate dropped from watched subreddits were about AI in words the term list
+            # lacks (new model names, "agent", "prompt", "VRAM"). Instagram has no such
+            # count yet, so it is flagged too until one exists; Hacker News keeps the
+            # drop (its 30 were all right). The post goes on through every later step.
+            r.flags = sorted(set(r.flags) | {"no_ai_term"})
+            why = None
         if why:
             r.verdict, r.stage, r.reason = "dropped", "sieve", why
             continue
@@ -548,7 +559,9 @@ def unlisted_flairs(items: list[Item], results: dict[str, Result], cfg: Config,
     """The flairs on kept posts that `flair_labels` does not list, most frequent first
     (iai-17): what the next edit to that list should read. Flair texts only - a
     subreddit's labels, not anyone's words."""
-    c = Counter(it.flair for it in items
+    # Read entities, as matching does: rows stored before iai-21 keep Reddit's escaped
+    # text ("Tips &amp; Tricks"), and the log names a flair as a reader would.
+    c = Counter(html.unescape(it.flair) for it in items
                 if it.flair and results[it.id].verdict == "kept"
                 and flair_key(it.flair) not in cfg.flair_labels)
     return dict(c.most_common(top))
@@ -629,6 +642,9 @@ def counts(items: list[Item], results: dict[str, Result]) -> dict:
     return {
         "items": len(items),
         "kept": len(kept),
+        # Kept only on the `no_ai_term` flag (iai-21; #766 review, point 4): said beside
+        # General AI in the run log, so it never reads as posts about AI (rule 7).
+        "kept_no_ai_term": sum(1 for i in kept if "no_ai_term" in results[i].flags),
         "dropped": dict(sorted(dropped.items())),
         "watch_sources": watch_sources(kept, by_id, results),
         "domains": {

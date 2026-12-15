@@ -19,10 +19,11 @@ The sieve, dedupe, filters and labels are pipeline.py's.
 from __future__ import annotations
 
 import html
+import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from collect.industry_ai import media
@@ -185,7 +186,10 @@ def _reddit_item(post) -> Item:
     # THREE STATES, like `removed_by` (2026-12-14 review): '' = the payload carries the
     # field and it is empty (a moderator took the flair off, so the stored one is
     # cleared); None = no such field, so the stored flair stands.
-    flair = (str(raw["link_flair_text"] or "").strip()
+    # STORED READABLE (iai-21, the 2026-12-15 relabel): Reddit sends flair text
+    # HTML-escaped ("Tips &amp; Tricks"). Matching already read entities (config.flair_key,
+    # iai-18), but the stored text reached the run log and the page escaped.
+    flair = (html.unescape(str(raw["link_flair_text"] or "")).strip()
              if "link_flair_text" in raw else None)
     permalink = raw.get("permalink")
     url = f"https://www.reddit.com{permalink}" if permalink else post.url
@@ -548,6 +552,29 @@ def _run_query(runner, q, stat, budget, out, platform, *,
     return items, provider
 
 
+#: How far Instagram's starting account moves each UTC day (`_harvest_watch`): a prime
+#: larger than any day's unread tail, so successive run days start far apart.
+INSTAGRAM_ROTATION_STEP = 37
+
+
+def rotated(sources: list[str], day) -> tuple[list[str], int]:
+    """`sources` started at a place that moves `INSTAGRAM_ROTATION_STEP` each day
+    (`_harvest_watch`), wrapping round: every source still asked once, in list order
+    from there. Returns (the order, the index it starts at).
+
+    THE STEP SHARES NO FACTOR WITH THE LIST'S LENGTH (#766 review, point 6): with 74
+    accounts a step of 37 would start at 0 or 37 only, and at a multiple of 37 at 0
+    every day - the same tail unread, silently (rule 12). So a step that does is moved
+    up to the next one that does not, and every start is reached."""
+    if not sources:
+        return sources, 0
+    n, step = len(sources), INSTAGRAM_ROTATION_STEP
+    while math.gcd(step, n) != 1:
+        step += 1
+    start = (day.toordinal() * step) % n
+    return sources[start:] + sources[:start], start
+
+
 def _harvest_watch(cfg, out, platforms, rows, contract, store, client_factory, since, log) -> None:
     """The observer's watch lists: one query key per source, `watch:<platform>:<source>`,
     each with its own yield; no domain hint. Own caps, so watching never spends the
@@ -559,6 +586,18 @@ def _harvest_watch(cfg, out, platforms, rows, contract, store, client_factory, s
         if p in platforms:
             by_platform.setdefault(p, []).append(q)
     for platform, wanted in by_platform.items():
+        if platform == "instagram" and wanted:
+            # INSTAGRAM STARTS FROM A DIFFERENT ACCOUNT EACH RUN DAY (iai-21, #760; anooj:
+            # "rotate the starting account, and keep the cap at 200"). One request per
+            # account, and a retry spends one more, so on a day with retries the cap is
+            # reached before the list ends: in run #40, 5 retries left the last 5 accounts
+            # unread, and in list order it would always be the same 5. The start moves by
+            # `INSTAGRAM_ROTATION_STEP` accounts each UTC day, so no account is
+            # always last. An account the cap leaves is recorded `capped` (`_run_query`),
+            # never read as quiet.
+            wanted, start = rotated(wanted, datetime.now(UTC).date())
+            if start:
+                log(f"  watch instagram: this run starts at account {start + 1} of {len(wanted)}")
         try:
             runner = _RUNNERS[platform](cfg, rows, contract, store, client_factory, since)
         except Exception as e:  # noqa: BLE001 - one refused platform must not stop the rest
@@ -634,7 +673,14 @@ def quiet_people(cfg: Config, out: Harvest) -> list[str]:
 
     "QUIET" MEANS THE ACCOUNT POSTED NOTHING, counted BEFORE the sieve (#655 review):
     every harvested post is counted, kept or not. Do not tighten it to "nothing
-    passed the sieve" - a person posting about cooking all week is not a stale handle."""
+    passed the sieve" - a person posting about cooking all week is not a stale handle.
+
+    ...AND NOTHING DATED INSIDE THE READ-BACK WINDOW (iai-21, #760; anooj: "on every
+    platform"). Bluesky answers `from:` with the account's latest posts whatever their
+    age, so counting posts returned never called a stopped account quiet: 4 of the 8
+    watched Bluesky accounts posted nothing in 6 days in run #40, two of them silent
+    since early November. A post with no date counts as posted, never as quiet
+    (rule 6). X needs no change: its query already asks `since:` the window."""
     from collect.industry_ai.rules import handle_of
 
     stats = {s.key: s for s in out.queries if s.domain == "watch"}
@@ -644,6 +690,12 @@ def quiet_people(cfg: Config, out: Harvest) -> list[str]:
     x_seen = {handle_of(it) for it in out.items.values()
               if it.platform == "x" and any(k.startswith("watch:x:") for k in it.query_keys)}
     days = cfg.watch["lookback_days"]
+    since = datetime.now(UTC) - timedelta(days=days)
+
+    def posted_in_window(key: str) -> bool:
+        return any(key in it.query_keys and (it.created_at is None or it.created_at >= since)
+                   for it in out.items.values())
+
     notes = []
     for person, entry in cfg.watch.get("people", {}).items():
         for platform, handle in entry.items():
@@ -652,8 +704,9 @@ def quiet_people(cfg: Config, out: Harvest) -> list[str]:
                 quiet = s is not None and s.status == "ok" and handle.lower() not in x_seen
             elif platform in ("bluesky", "hackernews"):
                 q = f"from:{handle}" if platform == "bluesky" else f"hn:author:{handle}"
-                s = stats.get(f"watch:{platform}:{q}")
-                quiet = s is not None and s.status == "ok" and s.items == 0
+                key = f"watch:{platform}:{q}"
+                s = stats.get(key)
+                quiet = s is not None and s.status == "ok" and not posted_in_window(key)
             else:
                 continue  # `bluesky_did` is an id, not a handle that is queried
             if quiet:
