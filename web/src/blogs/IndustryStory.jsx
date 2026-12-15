@@ -9,6 +9,7 @@ import { industryBlogStory as storyHead } from '../seo/pages'
 import { useReadProgress } from './readProgress'
 import { BASE, Cover, storyDate, to, useLoad } from './industryKit'
 import '../design/blogs.css'
+import { KitePulseNote, KitePulseTag } from '../components/KitePulseNote'
 
 /**
  * ONE INDUSTRY STORY, in the team's T09 article frame (anooj, 2026-12-14;
@@ -141,6 +142,7 @@ export default function IndustryStory({ domain, slug }) {
               {post.title} {post.accent && <span className="mb-story__accent">{post.accent}</span>}
             </h1>
             {post.dek && <p className="tpl-bloghead__dek">{post.dek}</p>}
+            <KitePulseNote piece={post} kind="story" />
             <p className="tpl-bloghead__meta">
               <span>By Model Information Board</span>
               <time dateTime={post.written_on}>{storyDate(post.written_on)}</time>
@@ -191,7 +193,7 @@ export default function IndustryStory({ domain, slug }) {
                 <h2 className="tpl-railcard__title" id="st-more">Keep reading</h2>
                 <ol className="tpl-contlist">
                   {related.map((p) => (
-                    <li key={p.slug}><Link to={to(p.domain, p.slug)}><span>{p.kind}</span>{p.title} {p.accent}</Link></li>
+                    <li key={p.slug}><Link to={to(p.domain, p.slug)}><span>{p.kind}</span>{p.title} {p.accent}<KitePulseTag piece={p} /></Link></li>
                   ))}
                 </ol>
                 <p className="tpl-railcard__note"><Link to={to(post.domain)}>All {dname} stories</Link> · <Link to={BASE}>Every industry</Link></p>

@@ -1,0 +1,19 @@
+# Phase 1 subset of requirements.txt (the team's file, copied unchanged beside
+# this one). Each line is spelled exactly as in theirs; nothing is pinned that
+# they leave unpinned. Later phases install from requirements.txt lines as
+# their code arrives.
+python-dotenv
+apscheduler
+PyYAML
+psycopg[binary]>=3.1
+psycopg_pool>=3.1
+fastapi
+python-multipart
+email-validator
+uvicorn
+passlib[bcrypt]
+requests
+httpx>=0.22.0
+cryptography>=42.0.0
+playwright>=1.49  # the team's requirements.txt lists it unpinned; installed 1.66.0 on 2026-12-11
+pytest>=8  # ours: not in the team's requirements.txt, which has no test runner; runs tests/ with their conftest

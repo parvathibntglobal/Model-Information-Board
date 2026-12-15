@@ -24,17 +24,56 @@ export function queryLabel(key) {
 /** THE REVIEW FLAGS (iai-7, the 2026-11-26 kept-post review; support_chatter iai-8;
  *  collect/industry_ai/config.py FLAG_NAMES). Flags, never drops: the Info view says
  *  what each means. */
+/** Stage 7's kinds (contract `kind_read.kinds`), and AI Watch's `would_hide` filter
+ *  value: the posts Jev's hide rule names. That rule only lists them (shadow). */
+export const JEV_KIND_LABEL = {
+  news: 'News', research: 'Research', tool_or_product: 'Tool or product', how_to: 'How-to',
+  use_case: 'Use case', opinion: 'Opinion', question: 'Question', selling: 'Selling',
+  not_about_ai: 'Not about AI',
+}
+export const JEV_FILTER_LABEL = { would_hide: 'Would hide (not in force)', ...JEV_KIND_LABEL }
+
 export const FLAG_LABEL = {
   github_tracking: 'GitHub to-do list',
   ai_far_from_industry: 'AI far from the industry word',
   market_chatter: 'Market chatter',
   reply_fragment: 'Short X reply',
   heavy_poster: 'Heavy poster',
+  heavy_poster_community: 'Heavy poster in a watched community',
   for_sale: 'For sale',
   weak_ai_long_post: 'Long post, weak AI word',
   generic_ai_only: 'Only generic AI words',
   below_score_bar: 'Below the show bar',
   support_chatter: 'Product support',
+  generated_looking: 'Reads as AI-written filler',
+  ai_only_in_hashtags: 'AI only in its hashtags',
+  link_only: 'Just a link',
+  busy_account_day: 'Busy day for this account',
+  // iai-17: labels for the blog writer, from the 2026-12-09 review of 140 saved posts.
+  promo_maker_launch: 'Maker’s launch',
+  promo_referral: 'Referral or affiliate',
+  promo_course: 'Course or bootcamp',
+  promo_reseller: 'Reseller',
+  promo_sponsored: 'Ambassador or sponsored',
+  promo_giveaway: 'Giveaway or “reply and I’ll send it”',
+  hiring_unconfirmed: 'Maybe a job advert',
+  list_post: 'List post',
+  prompt_share: 'Prompt share',
+  // iai-18 (2026-12-11, the AI Watch run review).
+  question_post: 'A question',
+  solicitation: 'Recruiting or soliciting',
+  made_with_only: 'AI only as the tool that made it',
+  voice_first_hand: 'First-hand voice',
+  voice_second_hand: 'Second-hand voice',
+  undated: 'No date',
+  reply_parent_missing: 'Reply without its parent',
+  cluster_lead: 'First of one author’s posts on one product',
+  // iai-17: what the subreddit's own flair says the post is (contract `flair_labels`).
+  flair_question: 'Flaired as a question',
+  flair_humor: 'Flaired as humour',
+  flair_promotion: 'Flaired as promotion',
+  flair_showcase: 'Flaired as a showcase',
+  flair_news: 'Flaired as news',
   // On a NOT READABLE picture post, shadow mode (#679 step 3; collect/industry_ai/rules.py
   // PICTURE_TEXT_FLAG / PICTURE_TEXT_AI_ONLY_FLAG): what its picture's text would decide.
   picture_text_would_pass: 'Its picture text would pass',
@@ -64,6 +103,7 @@ export function MatchedInMedia({ it }) {
 export function flagLabel(f) {
   if (f === MEDIA_TEXT_FLAG) return 'matched on the text that came with its media'
   if (f.startsWith('also_matches:')) return `also matches ${f.slice(13).replace(/_/g, ' ')}`
+  if (f.startsWith('cluster_of:')) return 'another post on the same product by the same author'
   if (f.startsWith('domain_from_terms:')) return `filed by its words (${f.slice(18).replace(/_/g, ' ')})`
   if (FLAG_LABEL[f]) return FLAG_LABEL[f].toLowerCase()
   return f.replace(/_/g, ' ')
@@ -158,7 +198,7 @@ export function Item({ it, groupNames = {}, domainKey = null, domainNames = {} }
           {(it.terms || []).length > 0 && <><dt>Industry words</dt><dd>{it.terms.join(' · ')}</dd></>}
           {it.ai_terms.length > 0 && <><dt>AI terms</dt><dd>{it.ai_terms.join(' · ')}</dd></>}
           {it.groups.length > 0 && <><dt>Group</dt><dd>{it.groups.map((g) => groupNames[g] || g).join(' · ')}</dd></>}
-          {it.matched_pattern && <><dt>Type decided by</dt><dd><code>{it.matched_pattern}</code></dd></>}
+          {it.matched_pattern && <><dt>{it.verdict === 'dropped' ? 'Dropped by' : 'Type decided by'}</dt><dd><code>{it.matched_pattern}</code></dd></>}
           {it.verdict === 'dropped' && <><dt>Filtered at</dt><dd>{it.drop_stage}</dd></>}
           {flags.length > 0 && <><dt>Flags</dt><dd>{flags.map(flagLabel).join(' · ')}</dd></>}
           <dt>Found by</dt>

@@ -169,9 +169,14 @@ def test_a_signal_in_both_point_lists_is_refused(raw, monkeypatch):
 
 def test_the_rules_version_moved_for_the_bar(raw):
     # iai-15 brought the bar; iai-16 (2026-12-07) records each kept post's signals for
-    # "most useful first" (tests/test_industry_ai_useful_first.py).
-    assert "iai-15" in raw["versions"]
-    assert raw["pipeline_version"] == "iai-16" and "iai-16" in raw["versions"]
+    # "most useful first" (tests/test_industry_ai_useful_first.py); iai-17 (2026-12-09)
+    # the blog review's labels, AI Watch's filters and stage 7 in shadow; iai-18
+    # (2026-12-11) the AI Watch run review's flags and filing by terms; iai-19
+    # (2026-12-14) no show-bar flag on a post only the watch lists found; iai-20
+    # (2026-12-15) every post a watch list found is an AI Watch post.
+    assert "iai-15" in raw["versions"] and "iai-16" in raw["versions"]
+    assert "iai-17" in raw["versions"] and "iai-18" in raw["versions"]
+    assert raw["pipeline_version"] == "iai-20" and "iai-20" in raw["versions"]
 
 
 # ── the pipeline ─────────────────────────────────────────────────────────────
@@ -220,6 +225,27 @@ def test_a_short_devto_post_is_not_held_back_for_its_stored_length(cfg):
     assert rd.verdict == rx.verdict == "kept"
     assert "below_score_bar" not in rd.flags
     assert "below_score_bar" in rx.flags
+
+
+def test_a_watch_only_post_never_carries_the_bar_flag(cfg):
+    """iai-19 (2026-12-14): the bar sifted keyword search results; a post only the
+    watch lists found came from a chosen source, so it is not flagged. The same short
+    question found by a keyword query still is. Its signals are still stored."""
+    text = "Has anyone used ChatGPT to reconcile invoices in accounting?"
+    kw = item(text, iid="reddit:k1")
+    w = item(text, iid="reddit:w1")
+    w.query_keys = {"watch:reddit:accounting"}
+    rk = evaluate([kw], cfg, since=SINCE, now=NOW)[0][kw.id]
+    rw = evaluate([w], cfg, since=SINCE, now=NOW)[0][w.id]
+    assert rk.verdict == rw.verdict == "kept"
+    assert "below_score_bar" in rk.flags
+    assert "below_score_bar" not in rw.flags
+    assert "words_under_60" in rw.score_signals
+    # iai-20: a post a keyword query ALSO found is an AI Watch post too.
+    b = item(text, iid="reddit:b1")
+    b.query_keys = {"watch:reddit:accounting", *kw.query_keys}
+    rb = evaluate([b], cfg, since=SINCE, now=NOW)[0][b.id]
+    assert rb.verdict == "kept" and "below_score_bar" not in rb.flags
 
 
 # ── no public page reads it yet ──────────────────────────────────────────────

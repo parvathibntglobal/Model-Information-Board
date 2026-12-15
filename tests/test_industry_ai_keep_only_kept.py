@@ -63,8 +63,8 @@ ROWS = {
     "reddit:unread": (KW, "dropped", "unread", "media_unread", []),
     "reddit:pending": (KW, "dropped", "pending", "not_labelled", []),
     "reddit:w_sieve": (WATCH, "dropped", "sieve", "no_ai_term", []),
-    # General AI from a keyword query: the watch page's (WATCH_ARM), not the keyword's.
-    "reddit:general": (KW, "dropped", "filter", "bot", ["general_ai"]),
+    # Found by a keyword query AND a watch list: an AI Watch post (WATCH_ARM, iai-20).
+    "reddit:both": (KW + WATCH, "dropped", "filter", "bot", []),
 }
 
 
@@ -104,6 +104,25 @@ def test_switched_off_it_deletes_nothing_and_says_none(stored):
     before = _ids(stored)
     assert store.delete_dropped(stored, {**KEEP, "delete_dropped": False}) is None
     assert _ids(stored) == before
+
+
+def test_the_relabel_and_the_ai_watch_run_load_ai_watch_posts_only(stored):
+    """#760: the keyword archive is neither labelled nor compared against."""
+    watch = {it.id for it in store.load_items(stored, ai_watch_only=True)}
+    assert watch == {"reddit:w_sieve", "reddit:both"}
+    assert set(store.labels_of(stored, ai_watch_only=True)) == watch
+    assert {it.id for it in store.load_items(stored)} == set(ROWS)
+
+
+def test_the_dry_run_and_the_relabel_read_the_same_rows(stored):
+    """#760 re-review, point 3: the dry run filters stored labels in Python
+    (relabel_preview.found_by), the relabel in SQL (store._WATCH_FOUND). The two
+    spellings of "a watch list found it" must pick the same rows."""
+    from collect.industry_ai import relabel_preview as rp
+
+    by_python = {k for k, v in rp.stored_labels(stored).items()
+                 if rp.found_by(v["query_keys"]) == rp.WATCH}
+    assert by_python == set(store.labels_of(stored, ai_watch_only=True))
 
 
 def test_its_agent_split_is_the_views_row_for_row(stored):
@@ -159,10 +178,10 @@ def test_every_deleted_row_leaves_a_row_without_its_text(stored):
     store.delete_dropped(stored, KEEP)
     left = _dropped(stored)
     assert set(left) == {"reddit:sieve", "reddit:filter", "reddit:aged", "reddit:w_sieve",
-                         "reddit:general"}, "exactly the deleted rows, never a kept stage"
+                         "reddit:both"}, "exactly the deleted rows, never a kept stage"
     stage, reason, arm, sha, times, keys = left["reddit:sieve"]
     assert (stage, reason, arm, times, keys) == ("sieve", "no_ai_term", "keyword", 1, list(KW))
-    assert left["reddit:general"][2] == "watch"
+    assert left["reddit:both"][2] == "watch"  # a watch list found it too (iai-20)
     assert len(sha) == 64
     # No text column exists to hold it.
     cols = {r[0] for r in stored.execute(
@@ -208,7 +227,8 @@ def test_ai_watch_yields_count_the_deleted_posts(stored):
     before = source(ai_watch_view(stored))
     store.delete_dropped(stored, KEEP)
     stored.commit()
-    assert source(ai_watch_view(stored)) == before == (1, 1)
+    # w_sieve, and `both` (a keyword query found it too: still this source's, iai-20).
+    assert source(ai_watch_view(stored)) == before == (2, 2)
 
 
 def test_the_pages_read_the_runs_record_for_their_own_agent(stored):

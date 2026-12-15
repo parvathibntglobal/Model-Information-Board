@@ -3,9 +3,20 @@
 
     python scripts/run_industry_ai.py --plan        # list queries and caps; no network
     python scripts/run_industry_ai.py --dry-run     # harvest and count; write nothing
-    python scripts/run_industry_ai.py               # harvest, label, store
-    python scripts/run_industry_ai.py --relabel     # re-apply the rules to stored items;
+    python scripts/run_industry_ai.py --watch-only  # the AI Watch run: harvest, label,
+                                                    # store (the scheduled run)
+    python scripts/run_industry_ai.py --no-watch    # a keyword run (off since 2026-12-13);
+                                                    # a writing run that does both arms
+                                                    # is refused (#760)
+    python scripts/run_industry_ai.py --relabel     # re-apply the rules to stored AI Watch
+                                                    # posts (not the keyword archive);
                                                     # no network
+    python scripts/run_industry_ai.py --relabel-dry-run
+                                # what --relabel WOULD change (verdicts, flags, the
+                                # public pages' hide lists, filing); writes nothing
+    python scripts/run_industry_ai.py --kind-read RUN_ID
+                                # stage 7 only, for a harvest run that saved posts but
+                                # never reached it: that run's new kept AI Watch posts
     ... --domains finance healthcare --platforms hackernews devto
 
 Everything tunable lives in contract/industry_ai.yaml. A separate lane: this
@@ -60,7 +71,115 @@ BOT_SOURCES = {
 
 
 def say(line: str = "") -> None:
-    print(line, flush=True)
+    """Print one log line. A CHARACTER THE OUTPUT CANNOT ENCODE IS ESCAPED, NEVER FATAL
+    (2026-12-09, the first local AI Watch run): a subreddit flair's emoji reached a
+    Windows file whose encoding has no emoji, and the run died before committing its
+    labels. Log lines carry third-party text (flairs, handles, query errors)."""
+    try:
+        print(line, flush=True)
+    except UnicodeEncodeError:
+        enc = sys.stdout.encoding or "ascii"
+        print(line.encode(enc, "backslashreplace").decode(enc), flush=True)
+
+
+def _say_kind_read(kinds: dict) -> None:
+    """Stage 7's summary, as a harvest run and `--kind-read` print it."""
+    if kinds["status"] == "off":
+        say("\nKind of post (shadow): off (kind_read.enabled is false)")
+        return
+    if kinds["status"] == "no_table":
+        say("\nKind of post (shadow): NOT RUN - table iai_kind_read is missing; "
+            "apply migration 20261209T1300_iai_kind_read.sql")
+        return
+    if kinds["status"] == "error":
+        say(f"\nKind of post (shadow): FAILED, the harvest goes on - {kinds['error']}")
+        return
+    states = ", ".join(f"{k} {v}" for k, v in kinds["states"].items())
+    tokens = kinds["input_tokens"]
+    say(f"\nKind of post (shadow; nothing depends on it): "
+        f"{kinds['candidates']} to ask ({kinds['retried']} asked before without an "
+        f"answer), {kinds['calls']} call(s) to "
+        f"{kinds['model']}: {states or 'nothing asked'}")
+    say(f"  spend ${kinds['usd']:.6f} as OpenRouter reported"
+        + (f" ({kinds['unpriced_calls']} call(s) unpriced, so a floor)"
+           if kinds["unpriced_calls"] else "")
+        + f"; input tokens {tokens if tokens is not None else 'not reported'}"
+        + (f", {kinds['cached_tokens']} from a cache" if kinds["cached_tokens"] else "")
+        + (f"; stopped: {kinds['stopped']}" if kinds["stopped"] else ""))
+
+
+def _kind_read_only(cfg, source_run: str) -> int:
+    """`--kind-read RUN_ID` (2026-12-09): stage 7 alone, for ONE finished harvest run that
+    saved posts but never reached stage 7 (the first local AI Watch run crashed so), over
+    the kept AI Watch posts THAT run stored first - `first_seen_at` in its window,
+    `started_at` to `finished_at` - without harvesting (and paying for) the lists again.
+    Never the backlog (Parvathi, 2026-12-09). Recorded as an `iai_run` row of mode `kind_read`
+    (migration 20261209T1400_iai_run_kind_read_mode.sql), so the Info view lists it."""
+    import psycopg
+
+    from collect.config import settings
+    from collect.industry_ai import store as iai_store
+    from judge.writeguard import check as writeguard_check
+
+    dsn = settings().database_url
+    if not dsn:
+        raise SystemExit("DATABASE_URL is not set; nothing to read or write")
+    writeguard_check(dsn, command="run_industry_ai.py --kind-read")
+    run_id = f"iai-{datetime.now(UTC):%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:6]}"
+    with psycopg.connect(dsn, connect_timeout=20) as conn:
+        row = conn.execute("SELECT mode, started_at, finished_at FROM iai_run WHERE id = %s",
+                           (source_run,)).fetchone()
+        if row is None:
+            raise SystemExit(f"no run {source_run!r} in iai_run; nothing asked")
+        mode, since, until = row
+        if mode != "harvest" or until is None:
+            raise SystemExit(f"run {source_run!r} is a {mode} run"
+                             + ("" if until else " that has not finished")
+                             + ": --kind-read reads a finished harvest run's posts; "
+                               "nothing asked")
+        say(f"AI Watch | run {run_id} | stage 7 only (--kind-read) for run "
+            f"{source_run} | pipeline {cfg.pipeline_version}")
+        iai_store.start_run(conn, run_id, mode="kind_read", domains=[], platforms=[],
+                            pipeline_version=cfg.pipeline_version)
+        conn.commit()
+        # ONE RUN'S POSTS ONLY: no retries of other runs' posts (`retry=False`); the
+        # scheduled runs ask those.
+        kinds = _run_stage7(conn, run_id, cfg, since=since, until=until, retry=False)
+        kinds["for_run"] = source_run
+        _say_kind_read(kinds)
+        failed = kinds["status"] == "error"
+        iai_store.finish_run(
+            conn, run_id, status="error" if failed else "ok", requests={}, quota={},
+            queries=[], counts={"kind_read": kinds},
+            # Only the exception's TYPE is stored (`_run_stage7`): the Info view shows this.
+            detail=(f"stage 7 only, for run {source_run}: {kinds['error']}" if failed else
+                    f"stage 7 only, for run {source_run}: {kinds.get('calls', 0)} call(s), "
+                    f"${kinds.get('usd') or 0:.6f}; {kinds['status']}"),
+        )
+        conn.commit()
+    say(f"\nrun {run_id} {'error' if failed else 'ok'}")
+    return 1 if failed else 0
+
+
+def _run_stage7(conn, run_id: str, cfg, *, since, until=None, retry: bool = True) -> dict:
+    """STAGE 7, SHADOW (contract `kind_read`), for both callers: the harvest run and
+    `--kind-read`. IT CANNOT FAIL ITS CALLER: an error rolls back what was not
+    committed and is returned as the summary, with ONLY THE EXCEPTION'S TYPE (review
+    2026-12-11 and 2026-12-13): the run's counts and detail are shown on the Info view,
+    and an exception's text can carry a database host or a failing row. The full text
+    goes to this machine's log file only."""
+    from judge.industry_ai import kind_read
+
+    try:
+        return kind_read.run(conn, run_id=run_id, pipeline_version=cfg.pipeline_version,
+                             since=since, until=until, retry=retry)
+    except Exception as e:  # noqa: BLE001 - shadow stage; see above
+        conn.rollback()
+        kinds = {"run_id": run_id, "status": "error", "states": {},
+                 "since": since.isoformat(), "error": type(e).__name__}
+        kind_read.write_log({**kinds, "finished_at": datetime.now(UTC).isoformat(),
+                             "error_text": f"{type(e).__name__}: {e}"[:500]})
+        return kinds
 
 
 def _registry_names(dsn: str | None) -> tuple[str, ...]:
@@ -118,7 +237,7 @@ def raw_store():
     from `iai_item` after 30 days, which would mean nothing if the same words sat
     in `raw_blob` (#656 review; anooj chose this, 2026-11-24). So `remote=None`,
     whatever the environment says: on a GitHub runner the pages go when the run
-    ends. Nothing reads them - every run re-labels from `iai_item`.
+    ends. Nothing reads them - every run labels from `iai_item`.
     """
     from collect.rawstore import RawStore
 
@@ -166,6 +285,12 @@ def print_counts(counts: dict, cfg) -> None:
             )
             say(f"    groups: {groups}")
         say(f"    platforms: {plats or '-'}")
+    unlisted = counts.get("flairs_unlisted") or {}
+    if unlisted:
+        # Flairs on kept posts that contract `flair_labels` does not list (iai-17), so
+        # the list grows from what runs see. Flair texts only.
+        say("  Reddit flairs on kept posts not in flair_labels (most frequent first): "
+            + ", ".join(f"{f} {n}" for f, n in unlisted.items()))
     ws = counts.get("watch_sources") or {}
     if ws:
         # EACH WATCH SOURCE'S KEPT POSTS AND FLAGGED SHARE (2026-11-27, AI Watch review,
@@ -183,7 +308,7 @@ def print_counts(counts: dict, cfg) -> None:
 def _summary(run_id: str, mode: str, requests: dict, counts: dict, queries: list, cfg) -> str:
     """The issue comment: counts only, no text, no author, no host."""
     lines = [
-        f"**Industry AI run `{run_id}` ({mode})**",
+        f"**AI Watch run `{run_id}` ({mode})**",
         "",
         f"Items {counts['items']}, kept {counts['kept']}. "
         + (f"Filtered-out rows deleted: "
@@ -300,13 +425,101 @@ def read_picture_text(conn, cfg, fresh, items, results, say) -> str:
             + f", would pass {would} (ai alone {ai_only}), {secs:.0f}s")
 
 
+def _hide_lists() -> dict[str, list[str]]:
+    """The public pages' flag hide lists, from their own contracts. Absent raises
+    (rule 12): a report that silently compared against no list would say nothing
+    changes on the pages."""
+    import yaml
+
+    root = Path(__file__).resolve().parents[1] / "contract"
+    out = {}
+    for page, name, path in (("Community trends", "community_trends.yaml", ("show", "hide_flags")),
+                             ("News", "news_sources.yaml",
+                              ("stories", "community", "exclude_flags"))):
+        node = yaml.safe_load((root / name).read_text(encoding="utf-8"))
+        for key in path:
+            node = (node or {}).get(key)
+        if not isinstance(node, list) or not node:
+            raise SystemExit(f"contract/{name} has no {'.'.join(path)} list.")
+        out[page] = [str(f) for f in node]
+    return out
+
+
+def _relabel_dry_run(cfg, dsn, since) -> int:
+    """What `--relabel` would change, over the same rows and rules; writes nothing
+    (#747, ask 4). Read in ONE REPEATABLE READ, read-only transaction, so a harvest
+    writing meanwhile cannot make the three reads disagree."""
+    import psycopg
+
+    from collect.industry_ai import relabel_preview as rp
+    from collect.industry_ai import store as iai_store
+    from collect.industry_ai.pipeline import evaluate
+
+    if not dsn:
+        raise SystemExit("DATABASE_URL is not set; nothing to read")
+    hide = _hide_lists()
+    with psycopg.connect(dsn, connect_timeout=20) as conn:
+        conn.read_only = True
+        conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
+        missing = iai_store.missing_columns(conn)
+        if missing:
+            raise SystemExit(
+                f"iai_item has no column(s) {', '.join(missing)}: the rules this would "
+                "preview cannot run here until the migrations are applied.")
+        # AI WATCH POSTS ONLY (iai-20, #760), as `--relabel` reads them: the keyword
+        # archive is hidden and is neither relabelled nor compared against.
+        items = iai_store.load_items(conn, ai_watch_only=True)
+        stored = {k: v for k, v in rp.stored_labels(conn).items()
+                  if rp.found_by(v["query_keys"]) == rp.WATCH}
+        cleared = rp.not_rechecked(conn)
+    cfg = dataclasses.replace(cfg, extra_ai_terms=_registry_names(dsn))
+    t = time.perf_counter()
+    results, _ = evaluate(items, cfg, since=since, is_bot=_bot_check())
+    report = rp.compare(stored, results, hide)
+    say(f"\nRelabel DRY RUN | pipeline {cfg.pipeline_version} | nothing written "
+        f"(labelled in {time.perf_counter() - t:.1f}s)")
+    say(f"  {report['read']} stored post(s) with their text read; "
+        f"{report['would_change']} would change verdict, reason, flags or filing"
+        + (f"; {report['unmatched']} NOT RETURNED by the rules" if report["unmatched"]
+           else ""))
+    for title, key in (("Verdicts (where it is listed / change / reason)", "verdicts"),
+                       ("Not labelled yet: their first label (where / verdict / reason)",
+                        "first_label"),
+                       ("Flags gained, posts kept before and after", "flags_gained"),
+                       ("Flags lost, posts kept before and after", "flags_lost"),
+                       ("Newly HIDDEN on a public page by its flag list", "newly_hidden"),
+                       ("Newly SHOWN on a public page (a hidden flag lost)", "newly_shown"),
+                       ("Industry filing changed, posts kept before and after", "filing")):
+        rows = report[key]
+        say(f"\n  {title}: {sum(rows.values())}")
+        for k, n in rows.items():
+            say(f"    {n:>7}  {k}")
+    say(f"\n  NOT RE-CHECKED (text already cleared by retention; --relabel leaves their "
+        f"labels as they are): {cleared['rows']} post(s), first seen "
+        f"{cleared['first_seen'][0]} to {cleared['first_seen'][1]}")
+    for k, n in cleared["by"].items():
+        say(f"    {n:>7}  {k}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--plan", action="store_true", help="list queries and caps; no network")
     mode.add_argument("--dry-run", action="store_true", help="harvest and count; write nothing")
     mode.add_argument(
-        "--relabel", action="store_true", help="re-apply the rules to every stored item; no network"
+        "--relabel", action="store_true",
+        help="re-apply the rules to every stored AI Watch post (the keyword archive is left as "
+             "it is); no network"
+    )
+    mode.add_argument(
+        "--relabel-dry-run", action="store_true",
+        help="report what --relabel would change; read-only, no network",
+    )
+    mode.add_argument(
+        "--kind-read", metavar="RUN_ID",
+        help="stage 7 only, for one finished harvest run: ask Jev about the kept AI Watch "
+             "posts that run harvested and nobody answered; no harvest",
     )
     which = ap.add_mutually_exclusive_group()
     which.add_argument("--domains", nargs="+", help="default: every active domain in the contract")
@@ -326,12 +539,14 @@ def main(argv: list[str] | None = None) -> int:
     watch.add_argument(
         "--watch",
         action="store_true",
-        help="also run the observer's watch lists, even while `watch.enabled` is false",
+        help="with --dry-run only: add the AI Watch watch lists to a keyword run, even while "
+             "`watch.enabled` is false (a writing run of both arms is refused, #760; use "
+             "--watch-only for the AI Watch run)",
     )
     watch.add_argument(
         "--watch-only",
         action="store_true",
-        help="run ONLY the observer's watch lists (its own dry run), no keyword queries",
+        help="run ONLY the AI Watch watch lists (the scheduled run), no keyword queries",
     )
     # THE OBSERVER IN ITS OWN RUN (2026-11-25): with `watch.enabled` true, a keyword
     # run would also read the watch lists; the daily schedule runs the keyword group
@@ -368,9 +583,11 @@ def main(argv: list[str] | None = None) -> int:
             f"domain(s) {inactive} are `active: false` in contract/industry_ai.yaml; "
             f"active: {active}"
         )
+    if args.kind_read:
+        return _kind_read_only(cfg, args.kind_read)
     # `run.enabled: false` REFUSES A HARVEST (#644 review, point 9). Plan, dry
     # run and relabel make no stored request, so they still run.
-    harvesting = not (args.plan or args.dry_run or args.relabel)
+    harvesting = not (args.plan or args.dry_run or args.relabel or args.relabel_dry_run)
     if harvesting and not cfg.run["enabled"]:
         say(
             "run.enabled is false in contract/industry_ai.yaml - nothing harvested. "
@@ -386,8 +603,21 @@ def main(argv: list[str] | None = None) -> int:
     watch_since = (datetime.now(UTC) - timedelta(days=int(cfg.watch["lookback_days"]))
                    if watching else None)
     keyword_domains = [] if args.watch_only else domains
+    # ONE ARM PER RUN THAT WRITES (#760 re-review, point 1). The keyword search saves no
+    # posts since 2026-12-14, and a run that harvested the watch lists AND keyword
+    # queries would label its new AI Watch posts against the keyword archive (the
+    # whole collection), where one can be folded into a post no page shows. So a
+    # harvest that writes is the AI Watch run (`--watch-only`) or a keyword run
+    # (`--no-watch`), never both; a dry run writes nothing and may still do both.
+    if harvesting and watching and keyword_domains:
+        raise SystemExit(
+            "refused: this run would harvest the watch lists AND keyword queries. The "
+            "keyword search saves no posts since 2026-12-14, and labelling AI Watch posts "
+            "beside the keyword archive can fold one into a post no page shows. Run "
+            "--watch-only for AI Watch, or --no-watch for a keyword run (--dry-run may do "
+            "both: it writes nothing).")
 
-    say(f"Industry AI agent | run {run_id} | pipeline {cfg.pipeline_version}"
+    say(f"AI Watch | run {run_id} | pipeline {cfg.pipeline_version}"
         + (f" | group {group}" if group else ""))
     say(
         f"  domains: {', '.join(keyword_domains) or '(none: watch lists only)'} | "
@@ -412,7 +642,7 @@ def main(argv: list[str] | None = None) -> int:
                 say(f"    {d:<24} {q}{extra}")
         if watching:
             wq = [(p, q) for p, q in cfg.watch_queries() if p in platforms]
-            say(f"\n  WATCH LISTS (the observer): {len(wq)} source(s)")
+            say(f"\n  WATCH LISTS (AI Watch): {len(wq)} source(s)")
             for p in sorted({p for p, _ in wq}):
                 qs = [q for pp, q in wq if pp == p]
                 cap = cfg.watch["max_requests"][p]
@@ -428,6 +658,8 @@ def main(argv: list[str] | None = None) -> int:
     from collect.industry_ai.pipeline import evaluate
 
     dsn = settings().database_url
+    if args.relabel_dry_run:
+        return _relabel_dry_run(cfg, dsn, since)
     if not args.dry_run:
         if not dsn:
             raise SystemExit("DATABASE_URL is not set; nothing to write to")
@@ -477,9 +709,19 @@ def main(argv: list[str] | None = None) -> int:
         adapter_counts = got.adapter_counts
         queries = [q.__dict__ for q in got.queries]
         fresh = list(got.items.values())
+        # ONE LINE PER REFUSED PLATFORM, NOT PER QUERY (2026-12-09): a platform the
+        # terms gate refused printed the same reason once for each of its 200
+        # accounts. Same-reason skips are folded into a count; the queries are still
+        # each in `iai_run.queries`. Errors stay one line each: their details differ.
+        folded: dict[tuple, int] = {}
         for s in got.queries:
-            if s.status != "ok":
+            if s.status == "skipped":
+                folded[(s.domain, s.platform, s.detail)] = (
+                    folded.get((s.domain, s.platform, s.detail), 0) + 1)
+            elif s.status != "ok":
                 say(f"    [{s.status}] {s.domain}/{s.platform}: {s.query} - {s.detail}")
+        for (dom, plat, detail), count in folded.items():
+            say(f"    [skipped] {dom}/{plat}: {count} query(ies) - {detail}")
         watched = [s for s in got.queries if s.domain == "watch" and s.status == "ok"]
         if watched:
             # EVERY WATCH SOURCE'S YIELD, so a community or account that brings nothing
@@ -513,11 +755,25 @@ def main(argv: list[str] | None = None) -> int:
             pipeline_version=cfg.pipeline_version,
         )
         conn.commit()
+        # STAGE 7 READS THE POSTS THIS RUN STORED FIRST (2026-12-09; 2026-12-14): those
+        # whose `first_seen_at` (now() at insert, never moved by a re-sighting) is at or
+        # after this moment, read from the database's own clock before anything is
+        # stored. An older post found again is not asked (kind_read.candidates).
+        kind_since = conn.execute("SELECT now()").fetchone()[0]
+        conn.commit()
         saved = None  # new items COMMITTED before labelling; None until then
         labelled = False  # labels COMMITTED before the picture text is read
         try:
             t_store = time.perf_counter()
+            # WHAT THIS READ CHANGES ON ROWS ALREADY STORED (#747 re-review, point 1):
+            # read before and after the upsert, so those rows are labelled too.
+            seen_ids = [it.id for it in fresh]
+            floor = int(cfg.run["low_engagement_max"])
+            before = iai_store.refreshed_fields(conn, seen_ids, low_engagement_max=floor)
             new = iai_store.upsert_items(conn, fresh, run_id=run_id) if fresh else 0
+            changed = iai_store.changed_by_read(
+                before, iai_store.refreshed_fields(conn, list(before),
+                                                   low_engagement_max=floor))
             # THE HARVEST IS SAVED BEFORE ANYTHING IS LABELLED (#659 review): the
             # requests are spent by now, so a labelling failure must not roll the posts
             # back with it. A new row waits as verdict 'dropped' / drop_stage 'pending'
@@ -525,7 +781,21 @@ def main(argv: list[str] | None = None) -> int:
             conn.commit()
             saved = new
             store_s = time.perf_counter() - t_store
-            items = iai_store.load_items(conn)
+            # AI WATCH POSTS ONLY (iai-20, #760; Parvathi and anooj, 2026-12-15): on
+            # --relabel and on the AI Watch run, the old keyword search's posts - a
+            # hidden archive - are neither labelled nor compared against, so no AI
+            # Watch post is folded into a post no page shows. A keyword run (off since
+            # 2026-12-13, `--no-watch`) still reads every row.
+            ai_watch_only = bool(args.relabel or args.watch_only)
+            items = iai_store.load_items(conn, ai_watch_only=ai_watch_only)
+            # ONLY THIS RUN'S NEW POSTS ARE LABELLED (2026-12-14, Parvathi), with the
+            # older rows this run's read changed (`changed`); the rest are read to
+            # compare against, as stored, never re-judged. `--relabel` labels every
+            # AI Watch post.
+            fresh_ids = (None if args.relabel
+                         else iai_store.to_label(conn, kind_since) | changed)
+            stored = (None if args.relabel
+                      else iai_store.labels_of(conn, ai_watch_only=ai_watch_only))
             # NOTHING IS HELD ACROSS THE LABELLING (2026-11-29): `load_items` opened a
             # read transaction, and labelling the whole collection takes many minutes.
             # The shared database ends a session idle in a transaction after 15 minutes
@@ -536,20 +806,32 @@ def main(argv: list[str] | None = None) -> int:
             # `items` leaves out rows whose text retention cleared: they keep their
             # labels and are not re-judged, so they are not "stored in all".
             say(f"\n6 Store: {new} new item(s), saved in {store_s:.1f}s; {len(items)} stored "
-                "with their text (rows whose text was cleared keep their labels)")
-            # LABELLED OVER THE WHOLE COLLECTION, so dedupe sees every copy and a
-            # rule change applies to old items as well as new ones.
+                "with their text (rows whose text was cleared keep their labels)"
+                + ("" if fresh_ids is None else
+                   f"; labelling {len(fresh_ids)} new, pending or changed by this read "
+                   f"({len(changed)} changed), the rest only compared against as stored"))
+            # READ OVER THE WHOLE COLLECTION, so dedupe sees every copy; LABELLED over
+            # this run's new posts only (2026-12-14), or over all on --relabel, which
+            # is how a rule change reaches older posts.
             t_label = time.perf_counter()
-            results, counts = evaluate(items, cfg, since=since, is_bot=is_bot)
+            results, counts = evaluate(items, cfg, since=since, is_bot=is_bot,
+                                       fresh=fresh_ids, stored=stored)
             if adapter_counts:
                 counts["adapter_counts"] = adapter_counts
             iai_store.write_labels(conn, results, pipeline_version=cfg.pipeline_version)
+            # THE LABELS ARE COMMITTED BEFORE ANYTHING IS PRINTED (2026-12-09): a log
+            # line that failed to print rolled back 2,138 posts' labels on the first
+            # local AI Watch run. Printing is not part of the job.
+            conn.commit()
+            labelled = True
             label_s = time.perf_counter() - t_label
             # OVER ROWS WITH THEIR TEXT (#656 review): cleared rows are not loaded,
             # so these counts shrink as rows age while the page counts every row.
-            say("\n2-5 Sieve | Dedupe | Filter | Label (over rows with their text; rows "
-                "whose text was cleared keep their labels and are counted on the page, "
-                "not here)")
+            say("\n2-5 Sieve | Dedupe | Filter | Label ("
+                + ("over rows with their text" if fresh_ids is None else
+                   "over this run's new or pending rows; older rows keep their labels")
+                + "; rows whose text was cleared keep their labels and are counted on the "
+                "page, not here)")
             print_counts(counts, cfg)
             # THE TIMES, so a slowdown shows in the log before it reaches the job's
             # limit (#659 review, rule 11: measured on every run, never written down).
@@ -563,6 +845,21 @@ def main(argv: list[str] | None = None) -> int:
             if cfg.ocr["enabled"] and not args.relabel:
                 pictures = read_picture_text(conn, cfg, fresh, items, results, say)
                 conn.commit()
+            # STAGE 7, SHADOW (iai-17, contract `kind_read`): a decision model's "what
+            # kind of post" for kept AI Watch posts, stored in iai_kind_read. Nothing
+            # depends on it. Only on the observer's run, never on --relabel, and after
+            # the labels are committed: its calls are network work.
+            if watching and not args.relabel:
+                # STAGE 7 CANNOT FAIL THE HARVEST (2026-12-10): it is shadow, and its
+                # posts and labels are committed by now. An error in it is recorded in
+                # this run's counts and log, and the run goes on to retention and its
+                # own record; answers it committed before the error are kept, and the
+                # posts it did not reach are asked by the next run.
+                kinds = _run_stage7(conn, run_id, cfg, since=kind_since)
+                # THE RUN LOG (2026-12-09): the summary rides in this run's counts, which
+                # the Info view lists; kind_read.run also appends it to the log file.
+                counts = {**counts, "kind_read": kinds}
+                _say_kind_read(kinds)
             r = cfg.retention
             # FILTERED-OUT ROWS ARE DELETED (contract `retention.delete_dropped`, anooj
             # 2026-12-05): after the labels (they decide what goes) and the picture text

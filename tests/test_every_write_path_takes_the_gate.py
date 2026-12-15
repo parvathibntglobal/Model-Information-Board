@@ -55,12 +55,17 @@ SCRIPTS = ROOT / "scripts"
 #:   is accepted here only where the module has no write verb at all — if one
 #:   is added, the verb check below fails and the waiver has to be revisited.
 READ_ONLY: dict[str, str] = {
+    "measure_iai_kind_read.py": "measures stage 7's answers against code and hand types; "
+                                "reads iai_kind_read and iai_item only, no write verb",
     "_blob_presence_check.py": "counts blobs present in the raw store; no write verb",
     "_blog_extraction_yield.py": "measures yield from stored rows; no write verb",
     "_comparison_post_extraction.py": "measurement only; no write verb",
     "_measure_selection_key_456.py": "measurement only; connects read-only, no write verb",
     "_normaliser_disagreement.py": "measurement only; no write verb",
     "_six_host_probe.py": "measurement only; no write verb",
+    "coding_lane_phase0.py": ("snapshots iai_item to files outside the repo for a blind pool; "
+                              "SELECTs only, over a default_transaction_read_only connection; "
+                              "no write verb"),
     "corpus_inventory.py": "counts the corpus; no write verb",
     "dump_keywords.py": "prints what each platform is sent; no write verb",
     "export_indexable_paths.py": ("writes the indexable paths to a FILE for the sitemap (SEO "

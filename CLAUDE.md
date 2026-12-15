@@ -228,6 +228,21 @@ These are the rules a helpful refactor will otherwise quietly violate.
    board computes. **The writing is Claude Code, run by hand**
    (`scripts/news_reports.py export` / `ingest`), so the text spends nothing.
 
+   **1 or 2 in every 5 pieces in each content section end on our product,
+   marked as such** (anooj, 2026-12-14; Parvathi, #752 review). In the Blogs
+   section (posts, topic posts and guides), the industry blogs and these
+   reports, `contract/kite_pulse_mix.yaml` counts every five stored pieces and
+   refuses one that breaks the count (`judge/kite_pulse_mix.py`). Such a piece
+   is problem first: the product, Kite Pulse, is named only in its closing
+   section, with figures from the product overview alone, and code checks that.
+   Every page and every card showing one says so before it is read
+   (`web/src/kitePulseNote.js`), and so does a glossary entry ending on it.
+   Code cannot check that the problem really fits the product, so a writer with
+   no real fit records a SKIP with its reason (`scripts/kite_pulse_skip.py`)
+   rather than stretching one; the count takes the skip toward its minimum and
+   never toward its maximum. A refactor that drops the count, the mark or the
+   skip breaks this rule.
+
    **Its pictures are real photographs or GENERATED ILLUSTRATIONS, and since
    2026-12-03 a model may make them again** (see below). From 2026-11-30
    (anooj: "Do not call openrouter models for generating pictures"; chose a
@@ -304,8 +319,8 @@ These are the rules a helpful refactor will otherwise quietly violate.
    browser-feed session read (the fifth exception below): would a reader want
    it (a probability), which relevance tier by meaning, what kind of post, and
    which of the team's 17 categories. **It is SHADOW, and decides nothing:** its
-   answers are stored on the session record on one machine and set no tier, no
-   sample, no review-page line, no page and no table. The review page never
+   answers are stored on the session record on one machine and set no status,
+   no sample, no review-page line, no page and no table. The review page never
    shows them, so the person judging the sample is not anchored on them. Code
    checks every answer - a probability from 0 to 1, a choice one of the
    question's own keys - and stores a failing one as `invalid`, never
@@ -334,6 +349,305 @@ These are the rules a helpful refactor will otherwise quietly violate.
    person's verdicts. Those measurements stay local until anooj publishes
    them. **Not checked:** whether an answer is right; the verdicts measure
    that.
+
+   **The browser-feed selection, PROPOSED 2026-12-11 (anooj; for Parvathi's
+   review, not in force until the PR adding it merges; it already runs in the
+   fifth exception's local trial): a model's answer is each browser-feed
+   post's status, SELECTED or SKIPPED.** `collect/browser_feeds/selection.py`
+   runs the YouTube lane's selection (the team's multi-signal selection as
+   that lane ported it, with its fixes and lane rules) over every organic post
+   a session read, so the two lanes run one logic and can later be joined. It
+   replaced this lane's code-only relevance tiers as the posts' label on
+   2026-12-11; the tiers stay as a recorded field that decides nothing
+   (`collect/browser_feeds/tiers.py`), read only by the fifth exception's
+   condition 8 (Parvathi, #746 review, 2026-12-14). Round 1 is
+   code (keywords: the lane's library plus registry model names, SELECTED at
+   `selection.round1_select_at`); a trusted account is selected by code; every
+   other post goes, 20 to a request, to Round 3, where the team's prompt
+   (`collect/browser_feeds/prompts/multi_signal_selection_prompt.txt`, with our
+   note on feeds and our industry note at its head) asks for seven 0-10
+   scores, a status and a reason per post. **The model's status is the post's
+   status**, as in the YouTube lane, unless it breaks the prompt's own written
+   rule (condition 3). Code then applies that lane's rules on
+   top of it, unchanged: PORT FIX #7 keeps a Round 1 skip unless the model's
+   AI relevance, or (ours) its user interest, is 8 or more; a news account
+   below `news_min_importance` is skipped; of near-duplicates (Jaccard 0.80 or
+   more) one is kept.
+
+   **THIS IS A MODEL TAKING PART IN FILTERING, WHICH THIS RULE FORBIDS, so the
+   conditions are the point:**
+
+   1. **SKIPPED removes nothing.** Every post stays on the session record with
+      its status, scores and reason; the status is a label, as the tiers it
+      replaced were. It chooses which posts the review page suggests a person
+      bookmark or mark "Not interested" and which accounts it suggests
+      following - a person does each act, or none (fifth exception, condition
+      2). **It is not condition 8's measure:** the status steers the account
+      through those suggestions, so if the same model's scores also measured
+      whether steering worked, a rise could mean the feed matches what that
+      model likes. Condition 8 counts the code-only tiers instead. Nothing the
+      status decides reaches a reader, a page, a table or a payload (fifth
+      exception, condition 6).
+   2. **The person's measure does not lean on it.** The review page's sample
+      is drawn at equal chance from every eligible post, SELECTED or SKIPPED,
+      and hides each sampled post's status, so the person's verdicts measure
+      the status rather than inherit it (rule 8).
+   3. **Code checks every answer and corrects none.** A reply is read only
+      for the prompt version it answers. A decision whose status is not
+      SELECTED or SKIPPED, or whose seven scores are not integers from 0 to
+      10, is stored as invalid with its reasons, and that post takes the
+      team's code-only composite, recorded as decided by `fallback (invalid
+      answer)`; a post the reply leaves out takes it too. **A status that
+      breaks the prompt's own rule** (any signal 7 or more, or the composite
+      5.0 or more, is SELECTED; otherwise SKIPPED) **is not kept: code's rule
+      decides that post**, and the model's status is recorded beside it as a
+      disagreement (`model_status`), since keeping it would put the model's
+      word over a rule we wrote down (Parvathi, #746 review). Each session's
+      report counts invalid answers and disagreements, so how often the model
+      and the rule differ stays visible.
+   4. **Today the model is Claude Code, answering by hand** through files
+      (`selection/<session>/<prompt version>/NN.prompt.txt`, answered in
+      `NN.reply.txt`), so it spends nothing on the board's key; while a reply
+      waits, the code-only composite decides and the session says so. An API
+      caller would need `spend_ledger` rows (stage `browser_feed`) before it
+      runs. The exchange folder and every stored reason are deleted with the
+      posts' text after `retention.clear_text_after_days`, since a reason can
+      restate a post.
+
+   **SELECTED is most posts, so what it adds is the SKIPPED share.** On the
+   trial's home sessions it selected 102 of 138 organic posts on X (4
+   sessions) and 56 of 96 on Reddit (3 sessions), 2026-12-09 to 12-11, all
+   selected again on 2026-12-11 with Round 3 answered by hand. What it adds
+   over "organic" is what it skips - 36 of 138 on X, 40 of 96 on Reddit - and
+   its value depends on the sample's verdicts, not on its count.
+
+   **Not checked:** whether a score or a status is right. The sample's
+   verdicts measure that, and stay on that machine until anooj publishes
+   them, as Jev's do.
+
+   **The YouTube lane's model steps, PROPOSED 2026-12-14 (anooj; for
+   Parvathi's review with the PR adding `youtube_lane/`, not in force until it
+   merges):** `youtube_lane/` is the team's YouTube system, copied in. Its
+   own files stay as the team wrote them, and every change is marked
+   `PORT FIX` or `LANE RULE` and listed in `youtube_lane/port/MANIFEST.md`.
+   It calls a model at eight steps:
+   - keyword mining;
+   - selection (SELECTED or SKIPPED per video, the team's multi-signal
+     prompt);
+   - the caption article;
+   - the system-topic classifier;
+   - the category classifier;
+   - caption topics;
+   - the feed topics' grouping and the feed topic article
+     (`src/agents/topic_articles.py`, from the browser feeds' SELECTED
+     posts; see the last paragraph).
+   **Today every one of them is Claude Code, answering by hand**
+   (`LLM_BY_HAND=true`, `youtube_lane/src/services/llm_by_hand.py`: a
+   request is a file in `var/llm_by_hand/`, the answer is the matching
+   `.reply.txt`). Any
+   other model is refused. Each call is a row in the lane's own
+   `llm_usage_log` as `claude-code-by-hand` with cost NULL, and nothing is
+   spent on the board's key. **An API caller would need `spend_ledger` rows
+   (a stage of its own) before it runs**, as the #640 condition asks of the
+   content workspace's writer.
+
+   **Selection is a model taking part in filtering, which this rule forbids,
+   so these are its conditions.**
+   - SKIPPED removes nothing: every video stays stored with its status and
+     reason.
+   - What selection decides is which videos get captions and an article.
+     **That makes it a GATE, and its error rate is NOT MEASURED** (rule 8):
+     nobody has yet counted how often a skip is wrong. Until that is
+     measured, an equal-chance sample keeps a wrong skip visible. Every
+     SKIPPED video, whatever skipped it, gets exactly one draw before the
+     caption job picks its candidates, and `skipped_sample_rate` of each
+     batch (0.2, rounded up; `youtube_lane/config/selection_audit.yaml`)
+     goes on to captions and an article like a SELECTED video
+     (`src/agents/skip_audit.py`, table `skip_audit_draw`, which keeps every
+     drawn and undrawn row so the denominator stays with the sample). Admin
+     marks those videos and articles "skip sample".
+   - A person reads a run's choices in an export and marks their own
+     verdict beside each one (`port/export_choices.py`); its `skip_audit`
+     column names the sampled ones. The verdicts on the sample are the
+     measurement. Until enough exist, the gate stays unmeasured, and this
+     entry says so.
+   - With no reply waiting (`LLM_BY_HAND_WAIT_SECONDS=0`), the team's
+     code-only keyword pre-score decides.
+
+   **What code checks, and what it does not:**
+   - **Articles.** Every quote in an article must be found in the exact
+     caption text the writer was given (`src/agents/article_quote_check.py`).
+     One miss and the article is not stored, and nothing is corrected.
+   - **Caption topics.** Each topic's segments, personas, categories and
+     tags must exist, and every number in digits must appear in the
+     captions (`src/agents/caption_topics.py`, `check_topic`).
+   - **Not checked:** who a quote is attributed to, and whether the prose
+     is faithful.
+   - **A person approves each article** before the lane's readers' routes
+     serve it (`va.status = 'completed'`, pinned by
+     `tests/unit/test_user_articles_serving.py`).
+   - **Where articles are shown, and where not.** Approved articles show in
+     Admin -> YouTube lane -> Reader, which reads the lane and so exists only
+     where `YT_LANE_URL` is set (the dev server).
+     **PROPOSED 2026-12-14 (anooj; for Parvathi's review with the
+     feat/yt-video-articles-public PR, not in force until it merges): approved
+     CAPTION articles are also public, on Blogs -> Videos.** A person runs
+     `scripts/sync_yt_video_articles.py` on the lane's machine, and it copies
+     each article the lane approves into the board's own table
+     `yt_video_article` (`judge/video_articles.py`). The page and its routes
+     (`/video-articles`) read that table only, never the lane, so the
+     sentence below about `YT_LANE_URL` still holds.
+     **Which videos are published is one setting, `publish` in
+     `contract/video_articles.yaml`, and LIVE NOW is `rapidapi_only`**:
+     videos found through RapidAPI (channel history, keyword search), never
+     one the signed-in YouTube session was shown on Home or in
+     subscriptions, which would make public what a logged-in session was
+     shown (condition 6 below). The other value, `all_approved`, publishes
+     both kinds and is not in use; the reviewer's answer on which kind may be
+     published is still to come. The lane's `feed_type` holds only a video's
+     latest sighting, so `rapidapi_only` also refuses any video the Home
+     collector's tables record. One article per
+     video, the newest approved one. Code refuses a row with no title or
+     body, a malformed video or channel id, or markup, and stores it nowhere.
+     A row is never deleted, only withdrawn, with its reason, and its address
+     then says so: the lane stopped approving it (`lane`), a newer article
+     about its video replaced it (`superseded`), or its video is no longer
+     one the sync publishes (`not_eligible`); the sync brings each of those
+     three back when the lane offers the article again. An article the lane
+     DELETED (its 60-day retention) stays public and the sync counts it
+     (`gone_kept`), because a storage rule should not unpublish a page. **A
+     person can take any article down on the board**: `--withdraw
+     <article_id> --reason "<why>"` (a wrong article, a creator's request),
+     recorded as `person` with that reason, and no later sync brings it
+     back, even when the lane approves a changed version. The board's
+     address comes from `VIDEO_ARTICLES_DATABASE_URL`, never the command line
+     and never `DATABASE_URL`. Feed topic articles (`topic_articles`) are not
+     copied: they come from browser-feed posts, which stay on one machine.
+     Each page names and links the channel and the video on YouTube in its
+     byline, and says the article was written by a language model from the
+     captions, that code checked only its quotes, and that the person who
+     approved it checked the rest, including who said what.
+   - **Where the data lives.** The lane's database is its own
+     (`yt_lane_dev` on the local Postgres), not the board's. The published
+     copies live in the board's database (`yt_video_article`).
+
+   **This goes past the fifth exception's condition 6, and that has to be
+   agreed, not assumed.** Condition 6 says nothing a browser feed reads
+   reaches a database, a page or a payload. This lane does three things
+   with it:
+   - **It stores feed topic articles.** These are prose written from the
+     feeds' SELECTED posts, quoting only Substack, daily.dev and GitHub
+     posts; X and Reddit are paraphrased. Code checks every quote, every
+     number in digits, that there is no link or handle, and that the sources
+     come from two or more platforms. A failing article is stored nowhere.
+     The articles go in the lane's local database (`topic_articles`), and
+     their sources go in as id, link and author, never as text.
+   - **It shows them** in Admin.
+   - **It lists the posts each feed session kept** in Admin -> YouTube lane,
+     with up to 700 characters of each post's text (`/lane-admin/feed-posts`,
+     read from the session records).
+
+   All of it stays on the one machine that runs the feeds: the lane API
+   serves only there, and the board's web app shows it only where
+   `YT_LANE_URL` is set. **The deployed board never sets `YT_LANE_URL`**, so
+   the Admin and `/blogs/videos` code can never reach the lane from
+   production. This is checked in code, not only stated:
+   `tests/test_yt_lane_never_reaches_the_deployed_board.py` fails if the web
+   image (`web/Dockerfile`) takes `YT_LANE_URL` as a build argument or
+   environment variable, or if its nginx config routes `/yt-lane`.
+   **The proposed change to condition 6:** the feeds'
+   material may reach the lane's local database and its local admin, on
+   that machine only. Nothing it produces is deployed or shown to a reader
+   until a separate change says so.
+
+   **That separate change, PROPOSED 2026-12-14 (anooj; for Parvathi's review
+   with the feat/lane-admin-on-board PR, not in force until it merges): the
+   lane's admin, copied to the board for the deployed Admin.** Admin ->
+   YouTube lane is the shared space for YouTube and the browser feeds, and
+   the deployed board could show none of it. `scripts/sync_lane_admin.py`, on
+   the lane's machine, calls the lane's own admin reads
+   (`youtube_lane/port/lane_admin.py`) and stores each answer in the board's
+   `lane_admin_copy`, one row per section, replaced on every copy. It runs by
+   hand, and at the end of `port/run_job.py` and of `scripts/browser_feeds.py`
+   `run` and `select`; a failed copy never fails the run. Its conditions:
+   - **Signed in only.** `/admin/lane/*` (`judge/lane_admin_copy.py`) reads
+     that table, never the lane, and no path of it is public. No reader sees
+     any of it, so condition 6's "nothing reaches a reader" still holds.
+   - **Feed posts carry their text** (anooj, 2026-12-14), at most 700
+     characters each, as the local admin shows them, with author, community,
+     selection's answer and a person's verdict. A post whose session started
+     more than `retention.clear_text_after_days` ago has no text in the copy.
+     **Retention holds in the database, not only on the page** (Parvathi, #756
+     review, 2026-12-15): a copy keeps its text until the next copy replaces
+     it, and copies stop whenever the lane's machine stops, so the board blanks
+     old text IN THE STORED ROW (`lane_admin_copy.clear_old_text`) whenever the
+     feed posts are served and every night (`scripts/sync_lane_admin.py
+     --clear-old-text`, in `.github/workflows/scheduled-fetches.yml`). No ruling
+     on these platforms' terms limits where read text is kept (anooj,
+     2026-12-15): the team's go-ahead covers the feeds, and the developer terms'
+     storage clauses (delete what is deleted, or no longer needed) apply the
+     same on either machine; the 30 days apply here as there.
+   - **Videos and channels the signed-in YouTube session met are in it**
+     (Home, subscriptions), as the local admin lists them. The public page
+     still takes only `publish` above.
+   - **The deployed page says when each section was read** on the lane's
+     machine, so an old copy never reads as now (rule 4). A section that could
+     not be read is not copied, and the board keeps its last copy.
+   - The board's address is `VIDEO_ARTICLES_DATABASE_URL`, as for the
+     articles, and `--write` takes `judge/writeguard.check` like every other
+     database script: ENVIRONMENT=development pointed at a shared database is
+     refused, and a copy after a run reports that and the run carries on.
+
+   **Approving the lane's articles in the deployed Admin, PROPOSED 2026-12-15
+   (anooj; for Parvathi's review with the feat/lane-article-approvals PR, not
+   in force until it merges).** The copy above was read-only, so an article
+   could be approved only on the lane's machine. Now a person reads an article
+   in Admin -> YouTube lane -> Articles and approves or rejects it with their
+   name; the click is a row in the board's `lane_article_decision`. **The board
+   still never calls the lane.** The lane's next copy collects the open
+   decisions and applies each through the same command a person runs there,
+   `youtube_lane/port/article_review.py approve|reject`, then closes the row
+   with the article's new status or with the error that stopped it. Its
+   conditions:
+   - **A stored click is not an approved article** (rule 4). Until the lane
+     applies it, the article keeps its status and the page says the decision is
+     waiting for the lane; a decision the lane could not apply shows its error,
+     and a person decides again. A waiting decision can be taken back.
+   - **A decision is closed only on the lane's own record** of the change (the
+     status `article_review.py` reports after its PATCH). Any other answer
+     closes it as an error, never as applied.
+   - Approval keeps the lane rule it always had: a person reads the article
+     first (the page shows its summary, takeaways and body from the copy), and
+     only approved articles reach readers.
+
+   **Jev on AI Watch posts, PROPOSED 2026-12-13 (Parvathi; for Anooj's review
+   with the feat/iai-watch-quality-filters PR, not in force until it merges):**
+   `judge/industry_ai/kind_read.py` asks a decision model (`typesafe/jev-1.14`,
+   OpenRouter's decisions endpoint) one frozen question about each kept AI Watch
+   post a run stores for the first time (never an older post found again): what
+   kind of post it is (`contract/industry_ai.yaml`
+   `kind_read.kinds`), with a confidence. **It is SHADOW, and decides nothing:** the
+   answer is stored apart in `iai_kind_read`; no label, flag or list leaves a post
+   out on it, and AI Watch's "Jev says" filter only lists by it (the hide rule,
+   selling at 0.9 or more, lists posts there for a hand check).
+   `kind_read.affects_labels: true` is refused by the contract check. Code
+   checks every answer - one of the listed kinds, from the model asked for -
+   and stores a failing one as `invalid`, never corrected; a failed call
+   is `failed`, never read as an answer (rule 6). What it is shown is the post's own
+   words and the text that came with its media, never picture text. Every call is a
+   `spend_ledger` row, stage `iai_kind`, at OpenRouter's reported cost, outside the
+   daily cap, under `kind_read.daily_budget_usd` read from every machine's rows; no
+   call is made once a call that day went unpriced or the shared table cannot be
+   read. **The calls made before migration 20261211T1300 adds the stage** (the
+   2026-12-09 pool's 200 and the local runs') are rows in each machine's ledger
+   file only, since the shared table refused the stage; they are sent there with
+   `scripts/backfill_telemetry.py --apply` once the migration has run.
+   **Measured 2026-12-09** on 195 hand-labelled posts drawn from staging
+   (`docs/measurements/iai-kind-read-2026-12-09.md`): its kind matched the hand
+   label on 134, and at 0.9 confidence or more on 68 of 78. **Condition before its
+   answers order, filter or hide anything:** that it ships as a weight first (rule
+   8), promoted only on measured agreement on a fresh pool. **Not checked:** whether
+   an answer is right; the pool measures that.
 
    The governing rule for anything added later:
    **an LLM may propose, it may never decide.**
@@ -1013,6 +1327,13 @@ These are the rules a helpful refactor will otherwise quietly violate.
      place). Three addresses were guessed and each cost a slot or a stop
      (2026-12-10/11); dev.to's, LessWrong's and Quora's have not yet been
      seen on a signed-in page, and nothing in code enforces that they are.
+     **PROPOSED 2026-12-15 (anooj; for Parvathi's review with #761, not in
+     force until it merges): new accounts from keyword searches**
+     (`account_search` in the same contract, `browser_feeds.py
+     search-accounts`) run only through the API adapters named there, each
+     built through its terms gate, and never in the signed-in browser and
+     never on a search page. This sentence's "nothing is searched" is about
+     the browser; it is not permission to search from it.
   2. A person signs in, in plain Chrome with no automation; the tool never sees
      a password. A person does every act that changes the account (follow,
      like, bookmark, "Not interested", join); the tool reads, and records what
@@ -1044,6 +1365,11 @@ These are the rules a helpful refactor will otherwise quietly violate.
      under this entry:** the feeds are for discovery (which accounts to
      follow, which terms to search, what the platforms surface), and showing a
      browser-read post on a page is a separate change, not this one.
+     **PROPOSED 2026-12-14 (anooj, feat/lane-admin-on-board; not in force
+     until it merges):** the lane's admin copy may hold post text on the
+     board's database, behind the Admin sign-in and under this retention,
+     which the board enforces in the stored row itself, nightly and on every
+     read. Its conditions are in the YouTube lane's entry under rule 2.
   7. It runs from that machine's own scheduler, never from GitHub Actions or a
      hosted service.
   8. **Steering has a stopping point.** The person's follows, likes and "Not
@@ -1054,22 +1380,111 @@ These are the rules a helpful refactor will otherwise quietly violate.
      every one of those sessions was re-read with `reparse` on 2026-12-11
      under the rules, parser (`browser_feeds.parse/12`) and model names the
      sessions from 2026-12-12 run under (Parvathi, #743 review); the re-read
-     changed no count. Each platform runs 20 more sessions from 2026-12-12.
-     Steering works there if, over its last 6 of those, Tier 1 and 2 together
-     are at least twice their share before 2026-12-12 - a platform with fewer
-     than 4 sessions by then takes its first 6 of the 20 instead - with every
-     session counted under the same rules (`reparse`, then `trend`); if the
-     rules change during the 20, the baseline is re-read with them too. If it
-     does not, the steering acts stop on that platform and #743's thread says
-     so. **The feeds also move on their own** (news, the time of day), and
-     there is no unsteered account to compare against: a doubling is the
-     evidence agreed to accept, not proof that the steering caused it.
-     (Proposed by anooj, 2026-12-11.)
+     changed no count, and neither did a third read on 2026-12-14 with the
+     tiers restored as a recorded field (`collect/browser_feeds/tiers.py`).
+     **The tiers stay the measure after the selection replaced them as the
+     posts' label** (Parvathi, #746 review, 2026-12-14): they are code only,
+     so the model whose status steers the account through the review page does
+     not also grade the steering. Each platform runs 20 more home sessions
+     from 2026-12-12, and a session counts once its Round 3 is answered, with
+     no post left to the code-only fallback (`trend` marks the rest `m`): the
+     tiers do not depend on who decided, but the statuses that choose the next
+     session's suggestions then come from one decider. Steering works there
+     if, over its last 6 of those, Tier 1 and 2 together are at least twice
+     their share before 2026-12-12 - a platform with fewer than 4 sessions by
+     then takes its first 6 of the 20 instead - with every session counted
+     under the same rules (`reparse`, then `trend`); if the rules change
+     during the 20, the baseline is re-read with them too. If it does not,
+     the steering acts stop on that platform and #743's thread says so.
+     **The feeds also move on their own** (news, the time of day), and there
+     is no unsteered account to compare against: a doubling is the evidence
+     agreed to accept, not proof that the steering caused it. (Proposed by
+     anooj, 2026-12-11.) Beside the measure, never in its place, `trend` shows
+     **industry posts**: SELECTED posts whose own Round 3 user interest is
+     `selection.round3_overturn_min_interest` (8) or more, 22 of 138 on X and
+     30 of 96 on Reddit on the same sessions. It is a model-based figure, and
+     no code checks that score for being right.
 
   A post's first picture may be read by Tesseract in shadow, under the fourth
   exception's conditions 2, 3 and 5 (a plain request, robots.txt asked for
-  every host); it changes no tier. Its model caller, Jev, is the rule 2 entry.
+  every host); it changes no status and no tier. Its model callers are rule 2
+  entries: the selection, whose answer is each post's status, and Jev, in
+  shadow.
   `enabled: false` on a platform in the contract switches it off.
+
+  **The sixth exception, PROPOSED 2026-12-14 (anooj; for Parvathi's review
+  with the PR adding `youtube_lane/`, not in force until it merges): the
+  YouTube lane's sources.** The lane is the team's YouTube system
+  (`youtube_lane/`), and it reads YouTube in two ways that this rule does not
+  allow on its own.
+
+  1. **RapidAPI's YT-API** (`yt-api.p.rapidapi.com`, on the team's
+     subscription, since 2026-12-11). It is a third-party API, not YouTube's
+     own. It answers search, channel pages, video details and captions. Each
+     call is a row in the lane's `rapidapi_call_log`, and its quota reading
+     goes to the board's RapidAPI meters as meter `youtube`, beside Reddit
+     and X in Admin -> API usage (`collect/usage.py`). That reading goes to
+     the machine's `var/rapidapi-quota.json` always, and to the shared
+     `rapidapi_quota` tables only where `BOARD_TELEMETRY_DATABASE_URL` names
+     the board's database. Never through the lane's own `DATABASE_URL`, which
+     is the lane's database. YouTube's official Data
+     API is kept as the backup (`YT_DATA_SOURCE=official`,
+     `src/services/official_api_bridge.py`).
+  2. **YouTube signed in, in the installed Chrome**
+     (`PLAYWRIGHT_CHANNEL=chrome`).
+     This covers the Home feed, the subscriptions feed, chip rotation and
+     channel history. It follows the fifth exception's conditions 2 and 3:
+     - A person signs in, in plain Chrome (`port/youtube_login.py`).
+     - The team's automation-hiding flag and its methods that imitate a
+       person are removed.
+     - The profile is outside every repository.
+     - It takes the browser feeds' lock, so one browser runs at a time
+       (`src/shared_browser.py`). A sign-in wall or an error pauses YouTube
+       until a person resumes it with a note.
+
+  Conditions, which are not settings:
+
+  1. **No scheduled run.** Every browser job and every model step is off in
+     the scheduler (`ENABLE_*_CRON=false`, `CHIP_ROTATION_ENABLED=false`) and
+     runs only by hand (`port/run_job.py`). The lane API starts through
+     `port/serve_read_only.py`, which runs no job.
+  2. **No direct page fetch.** Caption tiers 2 and 3 (youtube-transcript-api,
+     and the same with a signed-in cookie file) are held behind
+     `SRT_DIRECT_YOUTUBE=false`. yt-dlp, audio download and transcription
+     are not ported. `port/outbound_check.py` fails on any browser
+     User-Agent, cookie file, yt-dlp or youtube.com fetch that
+     `port/outbound_allowlist.txt` has not reviewed.
+  3. **Captions and audio never enter a repository.** `downloads/` is
+     gitignored.
+  4. **YouTube's objection ends it**, as the fifth exception's condition 5
+     says for the feeds. Every collector checks each page it opens
+     (`src/shared_browser.py`, `check_page`). The rules are in
+     `youtube_lane/config/browser_stops.yaml`: a 403 or 429, a block address,
+     a bot-check or "unusual traffic" phrase in the visible text, or a
+     captcha element. Any of these switches YouTube off at once, closes the
+     browser, and is never retried. `resume` cannot lift it: only the team
+     can, by listing that session under `objections_cleared` in that file, in
+     a reviewed change. A sign-in address only pauses.
+
+  5. **A daily cap and robots.txt, before Chrome opens.** At most
+     `sessions_per_day` (2) YouTube sessions start on one local date. Before
+     Chrome opens, robots.txt is asked about the job's own pages, through the
+     board's `RobotsGate` with the board's identifying `USER_AGENT`; every
+     youtube.com page the collector then opens is asked too, and the answers
+     stay on the session record. **YouTube OBEYS robots.txt**
+     (`on_disallow: stop`), where the feeds only record it: a Disallow
+     refuses the run, or pauses YouTube when it meets a later page. On
+     2026-12-14 robots.txt allowed every page the lane opens. Both settings
+     are in `youtube_lane/config/browser_stops.yaml`.
+
+  **What it does NOT yet meet, compared with the fifth exception.** **No
+  schedule may be turned on (condition 1) until all three of robots.txt, a
+  daily cap and an identifying User-Agent exist, and until the gap below is
+  closed too.** The first two exist (condition 5); these do not:
+  - **The browser's User-Agent** is Chrome's own, without the board's
+    identifying string. robots.txt is asked with that string, but the pages
+    themselves are not.
+  - **No minimum gap between sessions and no quiet hours.**
 
   Anything else that wants to scrape needs its own recorded exception here.
 - The evidence pipeline is a **nightly batch**. The answer path reads a

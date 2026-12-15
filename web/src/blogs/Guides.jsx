@@ -6,6 +6,7 @@ import { guidesHead } from '../seo/pages'
 import { Plate } from '../design/kit/Art'
 import { Eyebrow } from '../design/kit/Eyebrow'
 import deskArt from '../design/art/menu-blogs.svg.html?raw'
+import { KitePulseTag } from '../components/KitePulseNote'
 import { GUIDE_LABEL, GUIDE_TABS, formatOf, isMigrationGuide } from './guideKinds'
 import { coverSrc, dayLabel } from './cover'
 import '../design/blogs.css'
@@ -84,6 +85,7 @@ function Card({ p }) {
             <Link to={`/blogs/${encodeURIComponent(p.slug)}`}><span className="mib-highlight--swipe">{p.title}</span></Link>
           </h3>
           {p.dek && <p className="tpl-guide__dek">{p.dek}</p>}
+          <KitePulseTag piece={p} />
           <p className="tpl-guide__meta">
             {[p.read ? `${p.read} min read` : null, on ? `published ${on}` : null].filter(Boolean).join(' · ')}
           </p>

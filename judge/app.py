@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import urlparse
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from judge import fetch_reaper, login
@@ -2761,7 +2761,7 @@ def _internal_sitemap_read(name: str):
     """One list read of the internal sitemap (judge/internal_sitemap.py names
     them): which pages a family has, and the data some of them are built from.
     A name this does not know raises, and is reported as not read."""
-    from judge import blog_store, news, news_reports, news_stories
+    from judge import blog_store, news, news_reports, news_stories, video_articles
     from judge.assistants import assistants_view
     from judge.catalog import catalog_view
     from judge.feed import items
@@ -2791,6 +2791,7 @@ def _internal_sitemap_read(name: str):
         "seated": lambda: db(lambda c: items.seated_keys(c) & {
             r[0] for r in c.execute("SELECT canonical_id FROM model_version")}),
         "blogs": lambda: db(blog_store.published),
+        "video_articles": lambda: db(video_articles.published),
         "news_reports": news_reports_all,
         "news_all": lambda: db(lambda c: news.news_view(
             c, days=news._contract()["page"]["max_days"])),
@@ -4897,6 +4898,375 @@ def industry_blogs_story(key: str, slug: str) -> dict:
     )
 
 
+# BLOGS -> VIDEOS (2026-12-14, PROPOSED with feat/yt-video-articles-public): the
+# YouTube lane's caption articles that a person approved in the lane, as
+# scripts/sync_yt_video_articles.py copied them into `yt_video_article`. This reads
+# that table only, never the lane (judge/video_articles.py). Kept in the same page
+# cache as the industry stories: a sync runs in another process, so a newly copied
+# or withdrawn article shows within the cache's 10 minutes.
+
+_NO_VIDEOS_TABLE = "The video articles' table is not in this database yet."
+_VIDEOS_KEY = "video-articles"
+
+
+@app.get("/video-articles")
+def video_articles_index() -> dict:
+    """Every copied article not withdrawn, as cards, newest video first.
+    `reason` when the table is not there yet, so the page says so rather than
+    "no videos yet" (rule 4)."""
+    import psycopg
+
+    from judge import video_articles
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        try:
+            with _conn() as conn:
+                return {"articles": video_articles.published(conn), "reason": None}
+        except psycopg.errors.UndefinedTable:
+            return {"articles": [], "reason": _NO_VIDEOS_TABLE}
+
+    return cache.cached((_VIDEOS_KEY,), build)
+
+
+@app.get("/video-articles/{article_id}")
+def video_article(article_id: int) -> dict:
+    """One article with its related cards. 404 when there is no such article;
+    a withdrawn one answers `withdrawn: true` and none of its text."""
+    import psycopg
+
+    from judge import video_articles
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        try:
+            with _conn() as conn:
+                got = video_articles.find(conn, article_id)
+        except psycopg.errors.UndefinedTable:
+            raise HTTPException(status_code=503, detail=_NO_VIDEOS_TABLE) from None
+        if got is None:
+            raise HTTPException(status_code=404, detail="no video article with this id")
+        return got
+
+    return cache.cached((_VIDEOS_KEY, str(article_id)), build)
+
+
+# ADMIN -> YOUTUBE LANE ON THE DEPLOYED BOARD (2026-12-14, PROPOSED with
+# feat/lane-admin-on-board): the lane's admin answers (its dashboard, videos,
+# channels, articles, the shared browser and each browser feed's posts) as
+# scripts/sync_lane_admin.py copied them into `lane_admin_copy` on the lane's
+# machine. Read from that table only, never the lane (judge/lane_admin_copy.py),
+# and signed in: no path here is in judge/gate.py's public lists, and feed posts
+# carry their text. Filtered and paged as the lane's own routes do.
+
+_NO_LANE_COPY_TABLE = ("The YouTube lane's admin copy is not in this database yet: "
+                       "migration 20261214T1800_lane_admin_copy.sql has not run here.")
+
+
+def _lane_copy(section: str) -> dict:
+    import psycopg
+
+    from judge import lane_admin_copy
+
+    try:
+        with _conn() as conn:
+            if section == "feed_posts":
+                # retention holds in the row, not only in the answer (#756 review)
+                lane_admin_copy.clear_old_text(conn)
+            return lane_admin_copy.load(conn, section)
+    except psycopg.errors.UndefinedTable:
+        raise HTTPException(status_code=503, detail=_NO_LANE_COPY_TABLE) from None
+    except lane_admin_copy.NoCopy:
+        raise HTTPException(status_code=404, detail=(
+            f"No copy of the lane's {section.replace('_', ' ')} yet. On the lane's machine, "
+            "run scripts/sync_lane_admin.py --write.")) from None
+
+
+@app.get("/admin/lane/overview")
+def admin_lane_overview() -> dict:
+    from judge import lane_admin_copy
+    return lane_admin_copy.whole(_lane_copy("overview"))
+
+
+@app.get("/admin/lane/videos")
+def admin_lane_videos(status: str | None = None, source: str | None = None,
+                      q: str | None = None, limit: int = Query(25, ge=1, le=100),
+                      offset: int = Query(0, ge=0)) -> dict:
+    from judge import lane_admin_copy
+    return lane_admin_copy.videos(_lane_copy("videos"), status=status, source=source, q=q,
+                                  limit=limit, offset=offset)
+
+
+@app.get("/admin/lane/channels")
+def admin_lane_channels(q: str | None = None, subscribed: bool | None = None,
+                        with_selected: bool = False, hide_news: bool = True,
+                        limit: int = Query(50, ge=1, le=300),
+                        offset: int = Query(0, ge=0)) -> dict:
+    from judge import lane_admin_copy
+    return lane_admin_copy.channels(_lane_copy("channels"), q=q, subscribed=subscribed,
+                                    with_selected=with_selected, hide_news=hide_news,
+                                    limit=limit, offset=offset)
+
+
+@app.get("/admin/lane/trust-list")
+def admin_lane_trust_list() -> dict:
+    from judge import lane_admin_copy
+    return lane_admin_copy.whole(_lane_copy("trust_list"))
+
+
+_NO_DECISION_TABLE = ("Approving lane articles is not in this database yet: "
+                      "migration 20261215T1200_lane_article_decision.sql has not run here.")
+
+
+def _lane_decisions(conn) -> dict | None:
+    """{article_id: latest decision}, or None when the table is not here yet, so
+    the list still shows (without buttons) on a database the migration has not
+    reached. Never an empty dict for a missing table: "no decisions" and "cannot
+    record decisions" are different answers (rule 6)."""
+    import psycopg
+
+    from judge import lane_admin_copy
+
+    try:
+        with conn.transaction():
+            return lane_admin_copy.decisions_by_article(conn)
+    except psycopg.errors.UndefinedTable:
+        return None
+
+
+@app.get("/admin/lane/articles")
+def admin_lane_articles(status: str | None = None) -> dict:
+    """The lane's articles with each one's latest decision made here. `decisions`
+    is false when this database cannot record decisions yet, and the page then
+    offers no buttons."""
+    from judge import lane_admin_copy
+
+    got = _lane_copy("articles")
+    with _conn() as conn:
+        decisions = _lane_decisions(conn)
+    out = lane_admin_copy.articles(got, status=status, decisions=decisions)
+    return {**out, "decisions": decisions is not None,
+            "decisions_reason": None if decisions is not None else _NO_DECISION_TABLE}
+
+
+@app.get("/admin/lane/articles/{article_id}")
+def admin_lane_article(article_id: int) -> dict:
+    """One lane article with its text, for reading before Approve or Reject."""
+    from judge import lane_admin_copy
+
+    got = _lane_copy("articles")
+    with _conn() as conn:
+        decisions = _lane_decisions(conn)
+    try:
+        out = lane_admin_copy.article(got, article_id,
+                                      decision=(decisions or {}).get(article_id))
+    except lane_admin_copy.NoCopy:
+        raise HTTPException(status_code=404, detail=(
+            f"article {article_id} is not in the board's copy of the lane")) from None
+    return {**out, "decisions": decisions is not None,
+            "decisions_reason": None if decisions is not None else _NO_DECISION_TABLE}
+
+
+class _DecideLaneArticle(BaseModel):
+    decision: str
+    by: str
+    note: str | None = None
+
+
+@app.post("/admin/lane/articles/{article_id}/decide")
+def admin_lane_article_decide(article_id: int, body: _DecideLaneArticle) -> dict:
+    """Store a person's Approve or Reject. The lane applies it at its next copy
+    (scripts/sync_lane_admin.py --write, through port/article_review.py); until
+    then the decision shows as waiting. Deciding again before then replaces it."""
+    import psycopg
+
+    from judge import lane_admin_copy
+
+    got = _lane_copy("articles")
+    known = {a.get("article_id") for a in got["payload"].get("items") or []}
+    try:
+        with _conn() as conn:
+            return lane_admin_copy.decide(conn, article_id, body.decision, by=body.by,
+                                          note=body.note, known_ids=known)
+    except lane_admin_copy.DecisionRefused as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except lane_admin_copy.DecisionBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except psycopg.errors.UndefinedTable:
+        raise HTTPException(status_code=503, detail=_NO_DECISION_TABLE) from None
+
+
+@app.delete("/admin/lane/articles/{article_id}/decide")
+def admin_lane_article_withdraw(article_id: int) -> dict:
+    """Take back a decision the lane has not applied yet."""
+    import psycopg
+
+    from judge import lane_admin_copy
+
+    try:
+        with _conn() as conn:
+            withdrawn = lane_admin_copy.withdraw(conn, article_id)
+    except lane_admin_copy.DecisionBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except psycopg.errors.UndefinedTable:
+        raise HTTPException(status_code=503, detail=_NO_DECISION_TABLE) from None
+    if not withdrawn:
+        raise HTTPException(status_code=404, detail=(
+            f"article {article_id} has no decision waiting for the lane"))
+    return {"article_id": article_id, "withdrawn": True}
+
+
+@app.get("/admin/lane/browser")
+def admin_lane_browser() -> dict:
+    from judge import lane_admin_copy
+    return lane_admin_copy.whole(_lane_copy("browser"))
+
+
+@app.get("/admin/lane/feeds")
+def admin_lane_feeds() -> dict:
+    from judge import lane_admin_copy
+    return lane_admin_copy.whole(_lane_copy("feeds"))
+
+
+@app.get("/admin/lane/feed-posts")
+def admin_lane_feed_posts(platform: str, status: str | None = None,
+                          session: str | None = None, q: str | None = None,
+                          limit: int = Query(25, ge=1, le=100),
+                          offset: int = Query(0, ge=0)) -> dict:
+    from judge import lane_admin_copy
+    if platform not in lane_admin_copy.FEED_PLATFORMS:
+        raise HTTPException(status_code=404, detail=f"unknown platform {platform!r}")
+    return lane_admin_copy.feed_posts(_lane_copy("feed_posts"), platform=platform,
+                                      status=status, session=session, q=q,
+                                      limit=limit, offset=offset)
+
+
+# ADMIN -> BROWSER SOURCES -> TO DO (PROPOSED 2026-12-15, feat/browser-sources-admin):
+# everything that waits on a person, the platforms taking turns, built from the
+# board's copy (judge/lane_admin_copy.py todo). A post's verdict is stored in
+# `lane_decision` and applied by the lane at its next copy, as an article's
+# Approve / Reject is (#759).
+
+_NO_ITEM_DECISION_TABLE = ("Deciding feed posts is not in this database yet: "
+                           "migration 20261215T1600_lane_decision.sql has not run here.")
+
+
+def _lane_item_decisions(conn) -> dict | None:
+    """{(kind, platform, target): latest decision}, or None when the table is not
+    here yet (rule 6, as _lane_decisions)."""
+    import psycopg
+
+    from judge import lane_admin_copy
+
+    try:
+        with conn.transaction():
+            return lane_admin_copy.items_by_target(conn)
+    except psycopg.errors.UndefinedTable:
+        return None
+
+
+def _lane_copy_or_none(section: str) -> dict | None:
+    """A copy the page can do without: None when it has not been made (a board
+    whose lane copied before the section existed), never an empty one."""
+    try:
+        return _lane_copy(section)
+    except HTTPException:
+        return None
+
+
+@app.get("/admin/lane/accounts")
+def admin_lane_accounts(platform: str, show: str = "all", q: str | None = None) -> dict:
+    """One feed's accounts: the followed list, every account with a post in a
+    kept session, what the trust rule says of each, and the decisions on them."""
+    from judge import lane_admin_copy
+    if platform not in lane_admin_copy.FEED_PLATFORMS:
+        raise HTTPException(status_code=404, detail=f"unknown platform {platform!r}")
+    if show not in lane_admin_copy.ACCOUNT_SHOWS:
+        raise HTTPException(status_code=400, detail=(
+            f"show must be one of {', '.join(lane_admin_copy.ACCOUNT_SHOWS)}"))
+    got = _lane_copy("feed_accounts")
+    with _conn() as conn:
+        idec = _lane_item_decisions(conn)
+    out = lane_admin_copy.feed_accounts(got, platform=platform, item_decisions=idec,
+                                        show=show, q=q)
+    return {**out, "decides_reason": None if idec is not None else _NO_ITEM_DECISION_TABLE}
+
+
+@app.get("/admin/lane/todo")
+def admin_lane_todo() -> dict:
+    """What waits on a person across the browser sources. No browser copy is not
+    an error: the platforms' states then read as unknown."""
+    from judge import lane_admin_copy
+
+    articles = _lane_copy("articles")
+    posts = _lane_copy("feed_posts")
+    browser = _lane_copy_or_none("browser")
+    accounts = _lane_copy_or_none("feed_accounts")
+    with _conn() as conn:
+        adec = _lane_decisions(conn)
+        idec = _lane_item_decisions(conn)
+    out = lane_admin_copy.todo(articles, posts, browser, article_decisions=adec,
+                               item_decisions=idec, accounts_got=accounts)
+    reasons = [r for r, ok in ((_NO_DECISION_TABLE, adec is not None),
+                               (_NO_ITEM_DECISION_TABLE, idec is not None)) if not ok]
+    return {**out, "decides_reason": " ".join(reasons) or None}
+
+
+class _DecideLaneItem(BaseModel):
+    kind: str
+    platform: str
+    target: str
+    decision: str
+    by: str
+    note: str | None = None
+
+
+@app.post("/admin/lane/decisions")
+def admin_lane_decide_item(body: _DecideLaneItem) -> dict:
+    """Store a person's decision on one item (a feed post's verdict, or an account
+    to follow or unfollow), checked against the board's copy of that kind. The
+    lane applies it at its next copy; deciding again before then replaces it."""
+    import psycopg
+
+    from judge import lane_admin_copy
+
+    if body.kind == "account":
+        known = lane_admin_copy.account_targets(_lane_copy("feed_accounts"), body.platform)
+    else:
+        known = lane_admin_copy.post_targets(_lane_copy("feed_posts"), body.platform)
+    try:
+        with _conn() as conn:
+            return lane_admin_copy.decide_item(conn, body.kind, body.platform, body.target,
+                                               body.decision, by=body.by, note=body.note,
+                                               known=known)
+    except lane_admin_copy.DecisionRefused as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except lane_admin_copy.DecisionBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except psycopg.errors.UndefinedTable:
+        raise HTTPException(status_code=503, detail=_NO_ITEM_DECISION_TABLE) from None
+
+
+@app.delete("/admin/lane/decisions")
+def admin_lane_withdraw_item(kind: str, platform: str, target: str) -> dict:
+    """Take back an item decision the lane has not applied yet."""
+    import psycopg
+
+    from judge import lane_admin_copy
+
+    try:
+        with _conn() as conn:
+            withdrawn = lane_admin_copy.withdraw_item(conn, kind, platform, target)
+    except lane_admin_copy.DecisionBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except psycopg.errors.UndefinedTable:
+        raise HTTPException(status_code=503, detail=_NO_ITEM_DECISION_TABLE) from None
+    if not withdrawn:
+        raise HTTPException(status_code=404, detail=(
+            f"{platform} {target!r} has no decision waiting for the lane"))
+    return {"target": target, "withdrawn": True}
+
+
 @app.get("/admin/industry-blogs")
 @admin_cache.kept("industry-blogs", fresh=60, max_age=600)
 def admin_industry_blogs() -> dict:
@@ -5026,7 +5396,7 @@ def _warm_industry_ai() -> None:
                     industry_ai_domain_page(d["key"])
             # AI Watch (2026-11-25): its counts and the first page of each tab's posts.
             ai_watch_page()
-            for scope in ("general", "kept", "mentions", "dropped", "unread"):
+            for scope in ("general", "kept", "mentions"):
                 ai_watch_posts_page(scope=scope)
             # The public community trends (2026-12-01): one count serves every view.
             _trends_state()
@@ -5054,6 +5424,18 @@ def industry_ai_info_page() -> dict:
     from judge.industry_ai.view import industry_ai_info
 
     return industry_ai_info()
+
+
+@app.get("/industry-ai/kind-runs")
+def industry_ai_kind_runs() -> dict:
+    """Stage 7's run log for the Info view (iai-17, shadow): each observer run's
+    "kind of post" summary, the answers stored by state and kind, and the stage's
+    spend (judge/industry_ai/view.py `kind_read_runs`). Counts only. Signed-in only
+    (not a public read: judge/gate.py). Declared before `/industry-ai/{key}`."""
+    from judge.industry_ai.view import kind_read_runs
+
+    with _conn() as conn:
+        return kind_read_runs(conn)
 
 
 @app.get("/industry-ai/blogs")
@@ -5164,22 +5546,29 @@ def ai_watch_posts_page(
     type: str | None = None,  # noqa: A002 - the page's own filter name
     platform: str | None = None,
     kind: str | None = None,
-    reason: str | None = None,
     domain: str | None = None,
     source: str | None = None,
     account: str | None = None,
     person: str | None = None,
+    jev: str | None = None,
     q: str | None = None,
+    stage: str | None = None,
+    flag: str | None = None,
+    group: str | None = None,
+    term: str | None = None,
+    ai_term: str | None = None,
+    run: str | None = None,
 ) -> dict:
-    """A page of the observer's posts - an EXCERPT of each with its link, as a
+    """A page of AI Watch's KEPT posts - an EXCERPT of each with its link, as a
     domain's page lists them. Carries post text, so signed-in only (judge/gate.py).
     See judge/industry_ai/view.py ai_watch_posts."""
     from judge.industry_ai import cache
     from judge.industry_ai.view import BadFilter, ai_watch_posts
 
-    filters = {"type": type, "platform": platform, "kind": kind, "reason": reason,
+    filters = {"type": type, "platform": platform, "kind": kind,
                "domain": domain, "source": source, "account": account, "person": person,
-               "q": q}
+               "jev": jev, "q": q, "stage": stage, "flag": flag, "group": group,
+               "term": term, "ai_term": ai_term, "run": run}
 
     def build() -> dict:
         with _conn() as conn:
@@ -5819,6 +6208,7 @@ def admin_usage(hours: int = 24, days: int = 14) -> dict:
         # sweep's reading rendered as Reddit's spend and vice versa.
         "rapidapi": _rapidapi_quota("reddit"),
         "rapidapi_x": _rapidapi_quota("x"),
+        "rapidapi_youtube": _rapidapi_quota("youtube"),
         "everyone": _whole_key_spend(),
         "blogs": _blog_spend(all_calls, all_readable),
         "monthly": _monthly_spend(all_calls, all_readable),
@@ -8945,6 +9335,22 @@ QUOTA_WINDOW = {
         "measured": False,
         "source": "docs/measurements/rapidapi-window-length.md, one boundary only",
     },
+    # The YouTube lane's YT-API (the team's subscription, #748). No boundary is
+    # dated and no period measured; a reading's own reset header dates it.
+    "youtube": {
+        "anchor": None,
+        "period_seconds": None,
+        "measured": False,
+        "source": "not measured; the YouTube lane's first reading dates it",
+    },
+}
+
+#: Each RapidAPI meter's name on the page, and its article. A meter not listed
+#: here is refused by `_rapidapi_quota` rather than labelled as another one.
+RAPIDAPI_ARMS = {
+    "reddit": ("Reddit", "a"),
+    "x": ("X", "an"),
+    "youtube": ("YouTube", "a"),
 }
 
 
@@ -9121,9 +9527,11 @@ def _rapidapi_quota(read_on: str = "reddit") -> dict:
     dollar figure would be invented (rule 6). Requests USED is the spend on the
     key - `limit - remaining`.
     """
-    arm_label = "X" if read_on == "x" else "Reddit"
+    # A meter not in RAPIDAPI_ARMS is refused, never labelled as another arm.
+    if read_on not in RAPIDAPI_ARMS:
+        raise ValueError(f"unknown RapidAPI meter {read_on!r}; add it to RAPIDAPI_ARMS")
     # "an X" / "a Reddit" - the article follows the label, not the code.
-    arm_article = "an" if read_on == "x" else "a"
+    arm_label, arm_article = RAPIDAPI_ARMS[read_on]
     base = {
         "unit": "requests",
         "arm": read_on,
@@ -9148,7 +9556,14 @@ def _rapidapi_quota(read_on: str = "reddit") -> dict:
                 "2026-10-11 09:45:22 UTC. That is 30 days, NOT a calendar month: "
                 "it does not align to the 1st and the boundary rolls at 09:45 "
                 "UTC, so anything costed per-month is out by up to a day."
-                if read_on != "x" else
+                if read_on == "reddit" else
+                # YOUTUBE: the lane's YT-API, the team's subscription (#748).
+                "RapidAPI sells the YouTube lane's YT-API path (the team's "
+                "subscription) as a request quota per resetting window. ITS "
+                "LENGTH IS NOT MEASURED, and neither other arm's window is "
+                "assumed for it. Readings come from the lane's own calls, run "
+                "by hand, never on a schedule."
+                if read_on == "youtube" else
                 # X: ONE BOUNDARY IS NOT A PERIOD. Not inherited from Reddit's.
                 "RapidAPI sells the X path as a request quota per resetting "
                 "window. Its next boundary is dated 2026-09-29 06:23:49 UTC, and "
@@ -9158,8 +9573,9 @@ def _rapidapi_quota(read_on: str = "reddit") -> dict:
                 "dates a second boundary and settles it, for one request."
             )
             + f" This is the last quota header {arm_article} {arm_label} fetch "
-            "saw; it moves only when a fetch runs, not on a schedule. The Reddit "
-            "and X arms are metered separately - this figure is this arm's alone."
+            "saw; it moves only when a fetch runs, not on a schedule. The Reddit, "
+            "X and YouTube arms are metered separately - this figure is this "
+            "arm's alone."
         ),
     }
     # ⚠ `source_of_record` IS COMPUTED BELOW, NOT SET HERE, AND THAT IS THE FIX.
@@ -9208,9 +9624,9 @@ def _rapidapi_quota(read_on: str = "reddit") -> dict:
                 f"No quota reading recorded for the {arm_label} arm yet. "
                 "RapidAPI's usage arrives in response headers, so this fills in "
                 f"after the first {arm_label} fetch and updates on each one - it "
-                "is not live. The other arm's reading is NOT shown here: the two "
+                "is not live. Another arm's reading is NOT shown here: the arms "
                 "are separate subscriptions with different limits, so borrowing "
-                "it would put one meter's number under the other's heading."
+                "one would put one meter's number under another's heading."
             ),
         }
     limit = rec.get("quota_limit")

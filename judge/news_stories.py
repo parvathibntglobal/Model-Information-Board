@@ -53,6 +53,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from judge import news
+from judge.industry_ai.view import WATCH_ARM
 
 TOKEN = re.compile(r"[a-z0-9][a-z0-9.+\-]*[a-z0-9+]|[a-z0-9]")
 _SIDES = ("positive", "negative", "neutral")
@@ -392,10 +393,14 @@ WHERE coalesce(published_at, first_seen_at) >= %s
 ORDER BY coalesce(published_at, first_seen_at), id
 """
 
-_POSTS_SQL = """
+# AI WATCH POSTS ONLY (iai-20, Parvathi 2026-12-15): the old keyword search's posts
+# are an archive no reader shows (judge/industry_ai/view.py WATCH_ARM;
+# tests/test_ai_watch_population.py names every reader of iai_item).
+_POSTS_SQL = f"""
 SELECT id, platform, external_id, url, title, body, created_at, domains, flags
 FROM iai_item
 WHERE verdict = 'kept' AND text_cleared_at IS NULL AND created_at >= %s AND created_at <= %s
+  AND {WATCH_ARM}
 ORDER BY created_at
 LIMIT %s
 """

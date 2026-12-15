@@ -78,7 +78,7 @@ def test_the_real_contract_loads_with_the_umbrellas_and_their_rotation(cfg):
     # Two groups of ten, each domain in one, alternating by UTC day.
     a, b = cfg.group_domains("a"), cfg.group_domains("b")
     assert len(a) == len(b) == 10 and not set(a) & set(b) and set(a) | set(b) == set(cfg.domains)
-    assert cfg.run["cadence"] == "daily"
+    assert cfg.run["cadence"] == "mon_wed_fri"
     assert cfg.type_order[-1] == "discussion"
 
 
@@ -838,13 +838,18 @@ def test_the_workflow_runs_the_group_then_the_observer_apart():
     wf = (Path(__file__).resolve().parents[1] / ".github" / "workflows"
           / "industry-ai-harvest.yml").read_text(encoding="utf-8")
     parsed = yaml.safe_load(wf)
-    # Daily, started by the model fetch's finish; 17:00 is the backup (#669 review).
-    assert parsed[True]["schedule"] == [{"cron": "0 17 * * *"}], "daily backup"
-    assert parsed[True]["workflow_run"]["workflows"] == ["Scheduled fetches"]
+    # 17:00 is the backup (#669 review). Since 2026-12-14 the agent fetch's finish
+    # starts it (model fetch -> agent fetch -> Industry AI; #750), and it runs Mon,
+    # Wed and Fri (#753): the backup fires on run days only, and the guard's
+    # `run_days` stands a chained start down on the others.
+    assert parsed[True]["schedule"] == [{"cron": "0 17 * * 1,3,5"}], "run-day backup"
+    assert parsed[True]["workflow_run"]["workflows"] == ["Agent fetches"]
     steps = parsed["jobs"]["harvest"]["steps"]
     keyword = next(s for s in steps if (s.get("name") or "").startswith("Keyword run"))
-    observer = next(s for s in steps if (s.get("name") or "").startswith("Observer run"))
+    observer = next(s for s in steps if (s.get("name") or "").startswith("AI Watch run"))
     assert 'args="--no-watch"' in keyword["run"] and "--group $GROUP" in keyword["run"]
+    # 2026-12-13: the keyword run is OFF unless the repository variable turns it on.
+    assert "vars.INDUSTRY_AI_KEYWORD_ENABLED == '1'" in keyword["if"]
     assert 'args="--watch-only"' in observer["run"]
     assert steps.index(keyword) < steps.index(observer)
     # A scheduled run takes today's group; the observer runs even if the keyword run failed.

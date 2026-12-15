@@ -281,17 +281,19 @@ def _filed(keys, hints=frozenset()):
                 media_text=BANK, media_text_from=("quoted_post",))
 
 
-def test_a_watched_post_filed_under_a_domain_only_its_quote_names_is_flagged(cfg):
+def test_a_watched_post_is_not_filed_under_a_domain_only_its_quote_names(cfg):
     it = _filed({REDDIT_KEY})
     why, matched, _ = sieve(it, cfg)
     assert why is None and {"healthcare", "finance"} <= set(matched)
     # Its own words pass, so the "let through" check cannot see it ...
     assert not needed_media_text(it, cfg)
-    # ... but the quoted post files it under finance as well, and that is flagged.
-    assert media_text_changed_filing(it, matched, cfg)
+    # ... and since 2026-12-14 the quoted post alone no longer files it under finance:
+    # how near an AI term the finance words are cannot be measured in the author's
+    # own words, and a distance that cannot be measured does not file (iai-18). Before,
+    # it was filed there and flagged; now there is no filing change to flag.
+    assert not media_text_changed_filing(it, matched, cfg)
     results, _ = evaluate([it], cfg, since=NOW - timedelta(days=90), now=NOW)
-    r = results[it.id]
-    assert "finance" in r.domains and MEDIA_TEXT_FLAG in r.flags
+    assert "finance" not in results[it.id].domains
 
 
 def test_a_keyword_post_whose_filing_does_not_change_is_not_flagged(cfg):

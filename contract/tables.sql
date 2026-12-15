@@ -1645,7 +1645,10 @@ CREATE TABLE IF NOT EXISTS spend_ledger (
   -- 'browser_feed' is Jev's shadow answers on browser-feed posts, outside the
   -- cap the same way (20261211T1200_spend_ledger_browser_feed_stage.sql,
   -- PROPOSED with #743).
-  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', 'report_picture', 'browser_feed'))
+  -- 'iai_kind' is AI Watch's "what kind of post" decision model, in shadow,
+  -- outside the cap the same way (20261211T1300_spend_ledger_iai_kind_stage.sql:
+  -- added to whatever list the database holds, so no other stage is dropped).
+  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', 'report_picture', 'browser_feed', 'iai_kind'))
 );
 
 -- The two questions asked of this table: "what has today cost" (the shared cap)
@@ -2920,7 +2923,7 @@ CREATE TABLE IF NOT EXISTS iai_run (
   -- The counts by stage, domain, type and platform after this run.
   counts          jsonb NOT NULL DEFAULT '{}',
   detail          text,
-  CONSTRAINT iai_run_mode_ck CHECK (mode IN ('harvest', 'relabel')),
+  CONSTRAINT iai_run_mode_ck CHECK (mode IN ('harvest', 'relabel', 'kind_read')),
   CONSTRAINT iai_run_status_ck CHECK (status IN ('running', 'ok', 'error'))
 );
 
@@ -2963,7 +2966,9 @@ CREATE TABLE IF NOT EXISTS iai_item (
   -- WHICH TERMS MATCHED, per domain: {"<domain>": {"terms": [...],
   -- "groups": {"<group>": [...]}}}. The value a workflow keyword's count is
   -- counted from (one post can count for several) - kept, not recomputed
-  -- (#644 review, point 2). Written for every item the sieve passed.
+  -- (#644 review, point 2). Written for every item the sieve passed. Since iai-17
+  -- each domain also has "where": {"<term>": ["title"|"body"|"hashtag"|"media"...]},
+  -- and the key "_ai_terms" holds {"where": ...} for the AI terms (never a domain).
   matched_terms    jsonb NOT NULL DEFAULT '{}',
   -- The AI terms the item named.
   ai_terms         text[] NOT NULL DEFAULT '{}',
@@ -3014,6 +3019,17 @@ CREATE TABLE IF NOT EXISTS iai_item (
   -- judge/industry_ai/view.py sums the contract's points inside an ORDER BY. NULL = not
   -- scored (dropped, or labelled before iai-16); '{}' = scored, no signal.
   score_signals    text[],
+  -- THE POST THIS ONE REPLIES TO (iai-17, 20261209T1200_iai_item_reply_to_flair.sql): the
+  -- parent's item id from the provider's own field. NULL = not a reply, or not
+  -- recorded (stored before iai-17); never "not a reply" (rule 6).
+  reply_to         text,
+  -- A REDDIT POST'S FLAIR as its subreddit set it (iai-17, same migration). '' = the
+  -- listing reported no flair; NULL = not recorded.
+  flair            text,
+  -- Reddit's own `removed_by_category` (20261214T1000): the post was removed by its
+  -- moderators, its author or Reddit. '' = Reddit reported it empty (not removed);
+  -- NULL = not reported, or not Reddit.
+  removed_by       text,
   -- 'instagram' since 2026-11-25 (20261125T1200_iai_item_instagram.sql): the
   -- observer's Instagram arm.
   CONSTRAINT iai_item_platform_ck
@@ -3062,3 +3078,225 @@ CREATE TABLE IF NOT EXISTS iai_dropped (
   last_deleted_at  timestamptz NOT NULL,
   times_deleted    integer NOT NULL DEFAULT 1
 );
+
+-- THE AI CODING ECOSYSTEM LANE (PROPOSED 2026-12-11): posts about how coding
+-- agents are instructed and set up, kept with their line breaks. Written only by
+-- scripts/run_coding_lane.py (collect/coding_lane/store.py); nothing in the
+-- evidence pipeline reads it. Migration 20261211T1500_coding_lane.sql.
+CREATE TABLE IF NOT EXISTS coding_run (
+  id               text PRIMARY KEY,
+  started_at       timestamptz NOT NULL,
+  finished_at      timestamptz,
+  -- running | ok | error
+  status           text NOT NULL,
+  -- contract/coding_lane.yaml topic key the run filed posts under.
+  topic            text NOT NULL,
+  platforms        text[] NOT NULL,
+  pipeline_version text NOT NULL,
+  -- Requests per platform, and provider quota as read from response headers.
+  requests         jsonb NOT NULL DEFAULT '{}',
+  quota            jsonb NOT NULL DEFAULT '{}',
+  -- One entry per query: key, platform, query, requests, got, outside_window,
+  -- not_filed, kept, status (ok | capped | rate_limited | error | skipped), detail.
+  queries          jsonb NOT NULL DEFAULT '[]',
+  detail           text,
+  CONSTRAINT coding_run_status_ck CHECK (status IN ('running', 'ok', 'error'))
+);
+
+CREATE TABLE IF NOT EXISTS coding_item (
+  -- '<platform>:<external_id>'.
+  id               text PRIMARY KEY,
+  -- reddit | x | hackernews | devto | github | bluesky | arxiv | feeds | forum
+  platform         text NOT NULL,
+  external_id      text NOT NULL,
+  url              text NOT NULL,
+  title            text NOT NULL DEFAULT '',
+  -- THE POST'S TEXT WITH ITS LINE BREAKS, cut at run.body_max_chars (flag
+  -- `body_cut`).
+  body             text NOT NULL DEFAULT '',
+  -- post | article (dev.to body_markdown) | description (dev.to, not fetched)
+  body_source      text NOT NULL,
+  -- When it was posted. NULL when the platform does not say (rule 6).
+  created_at       timestamptz,
+  -- The platform's own stable author id; never shown.
+  author_id        text,
+  engagement       jsonb NOT NULL DEFAULT '{}',
+  -- The article or page a post links to.
+  link             text,
+  topic            text NOT NULL,
+  query_keys       text[] NOT NULL DEFAULT '{}',
+  -- body_cut | article_not_fetched | over_fetch_cap
+  flags            text[] NOT NULL DEFAULT '{}',
+  -- Coding platforms the post names (contract platforms, ambiguity checked).
+  coding_platforms text[] NOT NULL DEFAULT '{}',
+  -- The topic terms it carries: strong, and general terms that need a platform.
+  strong_terms     text[] NOT NULL DEFAULT '{}',
+  general_terms    text[] NOT NULL DEFAULT '{}',
+  -- rules.SIGNALS that fired. Recorded, never weighted yet (rule 8).
+  signals          text[] NOT NULL DEFAULT '{}',
+  words            integer NOT NULL,
+  pipeline_version text NOT NULL,
+  first_seen_at    timestamptz NOT NULL DEFAULT now(),
+  last_seen_at     timestamptz NOT NULL DEFAULT now(),
+  first_run_id     text NOT NULL REFERENCES coding_run(id),
+  last_run_id      text NOT NULL REFERENCES coding_run(id),
+  CONSTRAINT coding_item_body_source_ck
+    CHECK (body_source IN ('post', 'article', 'description'))
+);
+
+CREATE INDEX IF NOT EXISTS coding_item_created_idx ON coding_item (created_at);
+CREATE INDEX IF NOT EXISTS coding_item_topic_idx ON coding_item (topic);
+
+-- STAGE 7, SHADOW (iai-17, 2026-12-09): a decision model's answer to "what kind of
+-- post is this?" for a kept AI Watch post (judge/industry_ai/kind_read.py; contract
+-- industry_ai.yaml `kind_read`). One row per post: an answered post is never asked
+-- again; any other state is asked again on a later run. NOTHING DEPENDS ON IT but
+-- the measurement (scripts/measure_iai_kind_read.py). Written by judge/, never read
+-- back by collect/.
+CREATE TABLE IF NOT EXISTS iai_kind_read (
+  item_id          text PRIMARY KEY REFERENCES iai_item(id) ON DELETE CASCADE,
+  -- answered | refusal | invalid | failed | over_cap | over_budget
+  state            text NOT NULL,
+  -- A key of `kind_read.kinds`; NULL unless answered (rule 6).
+  kind             text,
+  -- The model's confidence in `kind`, 0..1, as it reported it; NULL when it did not.
+  -- double precision: as `real`, 0.9 read back as 0.8999999762 and missed the 0.9 floor.
+  confidence       double precision,
+  -- The model OpenRouter says served the call; NULL when no call was made.
+  model            text,
+  -- Why it is not answered (an HTTP status, a refusal, an off-list key), cut short.
+  detail           text,
+  -- Code's content_type when it was asked, so the two can be compared later.
+  code_type        text,
+  pipeline_version text NOT NULL,
+  run_id           text,
+  read_at          timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT iai_kind_read_state_ck CHECK (state IN
+    ('answered', 'refusal', 'invalid', 'failed', 'over_cap', 'over_budget', 'stopped')),
+  CONSTRAINT iai_kind_read_kind_ck CHECK ((state = 'answered') = (kind IS NOT NULL))
+);
+
+-- THE YOUTUBE LANE'S APPROVED VIDEO ARTICLES, COPIED FOR BLOGS -> VIDEOS
+-- (PROPOSED 2026-12-14, #749; migration 20261214T1500_yt_video_article.sql says
+-- what each column holds). Written only by scripts/sync_yt_video_articles.py, run
+-- by a person on the lane's machine; read by judge/video_articles.py.
+CREATE TABLE IF NOT EXISTS yt_video_article (
+    article_id          integer PRIMARY KEY,
+    yt_video_id         text NOT NULL CHECK (yt_video_id ~ '^[A-Za-z0-9_-]{11}$'),
+    title               text NOT NULL CHECK (title <> ''),
+    summary             text,
+    body                text NOT NULL CHECK (body <> ''),
+    key_takeaways       jsonb NOT NULL CHECK (jsonb_typeof(key_takeaways) = 'array'),
+    tags                jsonb NOT NULL CHECK (jsonb_typeof(tags) = 'array'),
+    categories          jsonb CHECK (categories IS NULL OR jsonb_typeof(categories) = 'array'),
+    topics              jsonb NOT NULL CHECK (jsonb_typeof(topics) = 'array'),
+    channel_name        text,
+    yt_channel_id       text CHECK (yt_channel_id IS NULL OR yt_channel_id ~ '^[A-Za-z0-9_-]+$'),
+    thumbnail_url       text,
+    video_published_at  timestamptz,
+    lane_updated_at     timestamptz NOT NULL,
+    first_published_at  timestamptz NOT NULL DEFAULT now(),
+    synced_at           timestamptz NOT NULL DEFAULT now(),
+    withdrawn_at        timestamptz,
+    withdrawn_reason    text CHECK (withdrawn_reason IN ('lane', 'superseded', 'not_eligible', 'person')),
+    withdrawn_note      text,
+    CHECK ((withdrawn_at IS NULL) = (withdrawn_reason IS NULL)),
+    CHECK ((withdrawn_reason IS NOT DISTINCT FROM 'person') = (btrim(coalesce(withdrawn_note, '')) <> ''))
+);
+
+CREATE INDEX IF NOT EXISTS yt_video_article_shown
+    ON yt_video_article (video_published_at DESC NULLS LAST)
+    WHERE withdrawn_at IS NULL;
+
+-- A Kite Pulse slot skipped, on the record (migration 20261214T1600, #752).
+CREATE TABLE IF NOT EXISTS kite_pulse_skip (
+  id         bigserial PRIMARY KEY,
+  -- The content section, as contract/kite_pulse_mix.yaml `sections` names it.
+  section    text NOT NULL,
+  -- When the skip was recorded; it takes its place in the section's sequence here.
+  at         timestamptz NOT NULL DEFAULT clock_timestamp(),
+  -- Why no real problem from the sources fitted. Never empty.
+  reason     text NOT NULL,
+  -- Who skipped (the writer or the person running it).
+  skipped_by text NOT NULL,
+  CONSTRAINT kite_pulse_skip_section_ck
+    CHECK (section IN ('blogs', 'industry_blogs', 'news_reports')),
+  CONSTRAINT kite_pulse_skip_reason_ck CHECK (length(btrim(reason)) > 0),
+  CONSTRAINT kite_pulse_skip_skipped_by_ck CHECK (length(btrim(skipped_by)) > 0)
+);
+
+CREATE INDEX IF NOT EXISTS kite_pulse_skip_section_at_idx ON kite_pulse_skip (section, at);
+
+-- THE YOUTUBE LANE'S ADMIN, COPIED FOR THE DEPLOYED ADMIN (PROPOSED 2026-12-14,
+-- feat/lane-admin-on-board; migration 20261214T1800_lane_admin_copy.sql says what
+-- each column holds). One row per admin section, replaced on every copy. Written
+-- only by scripts/sync_lane_admin.py on the lane's machine; read by
+-- judge/lane_admin_copy.py for /admin/lane/*.
+CREATE TABLE IF NOT EXISTS lane_admin_copy (
+    section    text PRIMARY KEY CHECK (section IN ('overview', 'videos', 'channels',
+                                                  'trust_list', 'articles', 'browser',
+                                                  'feeds', 'feed_posts', 'feed_accounts')),
+    payload    jsonb NOT NULL CHECK (jsonb_typeof(payload) = 'object'),
+    read_at    timestamptz NOT NULL,
+    copied_at  timestamptz NOT NULL DEFAULT now()
+);
+
+-- APPROVING THE LANE'S ARTICLES FROM THE DEPLOYED ADMIN (PROPOSED 2026-12-15,
+-- feat/lane-article-approvals; migration 20261215T1200_lane_article_decision.sql
+-- says what each column holds). A person's Approve / Reject, written by
+-- POST /admin/lane/articles/{id}/decide (judge/lane_admin_copy.py decide); the
+-- lane's machine applies open rows at its next copy (scripts/sync_lane_admin.py)
+-- and records the outcome. At most one open row an article.
+CREATE TABLE IF NOT EXISTS lane_article_decision (
+    decision_id     bigserial PRIMARY KEY,
+    article_id      integer NOT NULL CHECK (article_id > 0),
+    decision        text NOT NULL CHECK (decision IN ('approve', 'reject')),
+    decided_by      text NOT NULL CHECK (length(btrim(decided_by)) > 0),
+    note            text,
+    decided_at      timestamptz NOT NULL DEFAULT now(),
+    applied_at      timestamptz,
+    applied_status  text,
+    apply_error     text,
+    CHECK (applied_at IS NOT NULL OR (applied_status IS NULL AND apply_error IS NULL)),
+    CHECK (applied_at IS NULL OR applied_status IS NOT NULL OR apply_error IS NOT NULL)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS lane_article_decision_open_uq
+    ON lane_article_decision (article_id) WHERE applied_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS lane_article_decision_article_idx
+    ON lane_article_decision (article_id, decided_at DESC);
+
+-- A PERSON'S DECISIONS ON THE BROWSER SOURCES (PROPOSED 2026-12-15,
+-- feat/browser-sources-admin; migration 20261215T1600_lane_decision.sql says what
+-- each column holds). Every kind but an article's Approve / Reject, one kind at a
+-- time as each is built (post_verdict and account today). Written by POST
+-- /admin/lane/decisions (judge/lane_admin_copy.py decide_item); the lane's machine
+-- applies open rows at its next copy (scripts/sync_lane_admin.py) and records the
+-- outcome. At most one open row an item.
+CREATE TABLE IF NOT EXISTS lane_decision (
+    decision_id     bigserial PRIMARY KEY,
+    kind            text NOT NULL CHECK (kind IN ('post_verdict', 'account')),
+    platform        text NOT NULL
+                    CHECK (platform IN ('x', 'reddit', 'github', 'dailydev', 'substack', 'medium')),
+    target          text NOT NULL CHECK (length(btrim(target)) > 0),
+    decision        text NOT NULL,
+    decided_by      text NOT NULL CHECK (length(btrim(decided_by)) > 0),
+    note            text,
+    decided_at      timestamptz NOT NULL DEFAULT now(),
+    applied_at      timestamptz,
+    applied_status  text,
+    apply_error     text,
+    CHECK (kind <> 'post_verdict' OR decision IN ('useful', 'not_useful')),
+    CHECK (kind <> 'post_verdict' OR position('|' IN target) > 1),
+    CHECK (kind <> 'account' OR decision IN ('follow', 'unfollow')),
+    CHECK (kind <> 'account' OR position('|' IN target) = 0),
+    CHECK (applied_at IS NOT NULL OR (applied_status IS NULL AND apply_error IS NULL)),
+    CHECK (applied_at IS NULL OR applied_status IS NOT NULL OR apply_error IS NOT NULL)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS lane_decision_open_uq
+    ON lane_decision (kind, platform, target) WHERE applied_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS lane_decision_target_idx
+    ON lane_decision (kind, platform, target, decided_at DESC);

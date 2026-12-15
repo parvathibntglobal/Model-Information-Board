@@ -16,6 +16,7 @@ import EssayIndex from '../blogs/EssayIndex'
 import { useReadProgress } from '../blogs/readProgress'
 import '../design/blogs.css'
 import { isMigrationGuide } from '../blogs/guideKinds'
+import VideosHub from '../ytlane/VideosHub'
 import '../styles/guides.css'
 import '../styles/blog-live.css'
 
@@ -59,6 +60,9 @@ export default function Blogs() {
   // AI IN INDUSTRIES (2026-12-01, PROPOSED): stories about AI in one industry each
   // (routes/IndustryBlogs.jsx), the hub, an industry and a story.
   if (rest === 'ai-in-industries' || rest.startsWith('ai-in-industries/')) return <IndustryBlogs rest={rest} />
+  // VIDEOS (2026-12-14, PROPOSED): the YouTube lane's approved caption articles,
+  // as copied into the board (ytlane/VideosHub.jsx, judge/video_articles.py).
+  if (rest === 'videos' || rest.startsWith('videos/')) return <VideosHub rest={rest} />
   return <BlogPosts rest={rest} />
 }
 

@@ -8,6 +8,7 @@ import { Plate } from '../design/kit/Art'
 import { Eyebrow } from '../design/kit/Eyebrow'
 import cardsArt from '../design/art/glossary-catalogue.svg.html?raw'
 import '../design/blogs.css'
+import { KitePulseNote, KitePulseTag } from '../components/KitePulseNote'
 
 /**
  * THE AI GLOSSARY (2026-10-20): what each concept IS, in one short paragraph.
@@ -179,6 +180,7 @@ function GlossaryIndex() {
                         <h3 className="tpl-gcard__t"><Link to={`/glossary/${t.slug}`}>{t.term}</Link></h3>
                         {t.aka?.length > 0 && <p className="tpl-gcard__al">also: {t.aka.join(', ')}</p>}
                         <p className="tpl-gcard__d">{t.teaser}</p>
+                        <KitePulseTag piece={t} />
                         {catName[t.category] && (
                           <p className="tpl-gcard__cat">
                             <Link to={`/glossary?cat=${encodeURIComponent(t.category)}`}
@@ -247,6 +249,7 @@ function GlossaryTerm() {
             {place && <p className="tpl-mx__meta">Glossary term {place.n} of {place.of}</p>}
             {err && <p className="mb-blogs__err">This term could not be read: {err}</p>}
             {!t && !err && <div className="mb-blogs__skel" aria-hidden="true" />}
+            {t && <KitePulseNote piece={t} kind="entry" />}
             {t && <p className="tpl-term__def">{t.teaser}</p>}
             {t && <p className="tpl-mx__lead mb-term__body">{t.definition}</p>}
           </div>
@@ -279,6 +282,7 @@ function GlossaryTerm() {
                       {subject[r.category] && <span className="tpl-relterm__k">{subject[r.category]}</span>}
                       <b>{r.term}</b>
                       <span>{r.teaser}</span>
+                      <KitePulseTag piece={r} />
                     </Link>
                   </li>
                 ))}

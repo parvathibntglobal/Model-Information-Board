@@ -52,6 +52,21 @@ fields:
     routes:
     - /assistants
     state: consumed
+  article_id:
+    # Which lane article a decision was taken back on (2026-12-15, #759). The
+    # Admin's Take back reloads the article instead of reading it; the detector's
+    # reader is LaneAdmin.jsx's `a.article_id` on list rows, a different payload.
+    reviewed: false
+    routes:
+    - /admin/lane/articles/{article_id}/decide
+    state: consumed
+  # Blogs -> Videos' list (judge/video_articles.py published); read by
+  # web/src/ytlane/VideosHub.jsx VideoFeed. Feat/yt-video-articles-public.
+  articles:
+    reviewed: false
+    routes:
+    - /video-articles
+    state: consumed
   assistant:
     reviewed: false
     routes:
@@ -241,6 +256,27 @@ fields:
     routes:
     - /admin/usage
     state: no_consumer
+  decides_reason:
+    # Why this database cannot record one kind of To do decision yet (a migration
+    # has not run; 2026-12-15, feat/browser-sources-admin). Read by
+    # web/src/ytlane/Todo.jsx Deck, shown above the item.
+    reviewed: false
+    routes:
+    - /admin/lane/todo
+    state: consumed
+  decisions:
+    # Whether this database can record lane article decisions (#759); read by
+    # web/src/ytlane/LaneAdmin.jsx ArticleReview, which shows no buttons when false.
+    reviewed: false
+    routes:
+    - /admin/lane/articles
+    state: consumed
+  decisions_reason:
+    # Why it cannot (the migration has not run); LaneAdmin.jsx ArticleReview.
+    reviewed: false
+    routes:
+    - /admin/lane/articles
+    state: consumed
   denominator:
     reviewed: false
     routes:
@@ -656,6 +692,13 @@ fields:
     routes:
     - /admin/usage
     state: consumed
+  # Reader: Admin -> API usage, YouTube tab (web/src/components/UsagePanel.jsx,
+  # the rapidapi_youtube row of its meter list). #748.
+  rapidapi_youtube:
+    reviewed: false
+    routes:
+    - /admin/usage
+    state: consumed
   rates:
     reviewed: false
     routes:
@@ -906,6 +949,15 @@ fields:
     routes:
     - /assistants/{ident:path}
     state: consumed
+  target:
+    # Which item a To do decision was taken back on (2026-12-15,
+    # feat/browser-sources-admin). The deck clears its own record instead of
+    # reading it; the detector's reader is Todo.jsx's `item.target` on queue items,
+    # a same-named field in /admin/lane/todo.
+    reviewed: false
+    routes:
+    - /admin/lane/decisions
+    state: consumed
   text:
     reviewed: false
     routes:
@@ -1045,4 +1097,11 @@ fields:
     reviewed: false
     routes:
     - /admin/discussed-models
+    state: consumed
+  withdrawn:
+    # A lane article decision taken back (#759). The Admin reloads rather than
+    # reading it; the detector's reader is a same-named field in VideosHub.jsx.
+    reviewed: false
+    routes:
+    - /admin/lane/articles/{article_id}/decide
     state: consumed

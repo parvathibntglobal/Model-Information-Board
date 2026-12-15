@@ -121,8 +121,19 @@ def record_rapidapi_quota(
     api_key: str | None = None,
     reset_seconds: int | None = None,
     path: Path | None = None,
+    database_url: str | None = None,
+    env_database: bool = True,
 ) -> bool:
     """Persist one quota HEADER reading. Returns whether anything was written.
+
+    WHICH DATABASE THE MIRROR GOES TO (added 2026-12-14 for the YouTube lane,
+    #748). By default `DATABASE_URL`, as every board caller has always had it.
+    `database_url` names the board's database explicitly, and
+    `env_database=False` forbids the `DATABASE_URL` fallback: the lane's own
+    `DATABASE_URL` is the LANE's database, which has no `rapidapi_quota`
+    table, so a fallback there would drop every reading without a word
+    (rule 12). With `env_database=False` and no `database_url`, only the file
+    is written.
 
     NEVER RAISES. It is called from inside a request path, and a harvest must
     not die because a metering file could not be written — the request has
@@ -242,12 +253,14 @@ def record_rapidapi_quota(
     # the figure a team figure; the file is what this machine still has when the
     # database is unreachable, which is the condition a quota reading is most
     # worth having in.
-    _record_to_database(
-        meter=read_on, remaining=remaining, limit=limit,
-        read_at=record["at"], read_by=read_by, run_id=run_id,
-        key_fp=record["key_fingerprint"],
-        reset_seconds=reset_seconds,
-    )
+    to_database = bool(database_url) or env_database
+    if to_database:
+        _record_to_database(
+            meter=read_on, remaining=remaining, limit=limit,
+            read_at=record["at"], read_by=read_by, run_id=run_id,
+            key_fp=record["key_fingerprint"],
+            reset_seconds=reset_seconds, url=database_url,
+        )
     # THE HISTORY, AFTER THE LATEST ROW AND INDEPENDENT OF IT. Same best-effort
     # contract: both are inside functions that never raise, and a metered
     # request is already paid for by the time either runs.
@@ -257,11 +270,13 @@ def record_rapidapi_quota(
     # reading is still a real observation of the counter - dropping it here
     # would make the history agree with the latest row by throwing away exactly
     # the rows that disagree.
-    _append_quota_reading(
-        meter=read_on, remaining=remaining, limit=limit,
-        read_at=record["at"], read_by=read_by, run_id=run_id,
-        key_fp=record["key_fingerprint"], reset_seconds=reset_seconds,
-    )
+    if to_database:
+        _append_quota_reading(
+            meter=read_on, remaining=remaining, limit=limit,
+            read_at=record["at"], read_by=read_by, run_id=run_id,
+            key_fp=record["key_fingerprint"], reset_seconds=reset_seconds,
+            url=database_url,
+        )
     return wrote
 
 

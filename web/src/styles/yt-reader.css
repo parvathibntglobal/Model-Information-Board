@@ -1,0 +1,127 @@
+/* Admin -> YouTube lane -> Reader (web/src/ytlane/ReaderPanel.jsx).
+
+   The page wears the public blog pages' own classes (board.css: .essay, es-*,
+   bl-*), so their look and their light theme come from there. This file holds
+   only (1) the fit inside an Admin panel, (2) what the blog pages have no class
+   for: the filters, the video poster, the article body's headings, and (3)
+   nothing else. Values come from the essay's own --es-* variables. */
+
+/* 1. inside Admin: the essay is a panel here, not the whole page */
+.ytr-essay{min-height:0;border-radius:var(--r-card);border:1px solid var(--es-line);overflow:hidden}
+.ytr-essay .es-wrap{padding:2rem 1.6rem 3.5rem}
+/* The title is this page's h2 (Admin's h1 is the project), drawn as the blog
+   pages draw their h1 (board.css `.essay h1`). */
+.ytr-essay .ytr-h1{font-size:clamp(2rem,4.4vw,3.2rem);line-height:1.08;letter-spacing:-.025em;margin:.55rem 0 .9rem;
+  font-weight:700;color:var(--es-text);text-wrap:balance}
+.ytr-essay .es-hub .ytr-h1{margin-top:0}
+.ytr-essay .es-draft{max-width:840px}
+.ytr-essay .skel{border-radius:8px}
+
+/* 2a. filters, in the column the posts sit in */
+.ytr-tools{max-width:780px;margin:2rem auto 0;display:flex;flex-direction:column;gap:1rem}
+.ytr-controls{display:flex;flex-wrap:wrap;gap:.8rem 1.2rem;align-items:center}
+.ytr-search{display:flex;align-items:center;gap:.55rem;flex:1 1 260px;height:42px;padding:0 .9rem;
+  background:var(--es-panel);border:1px solid var(--es-line2);border-radius:12px;color:var(--es-dim)}
+.ytr-search:focus-within{border-color:var(--es-accent)}
+.ytr-search input{flex:1;min-width:0;background:none;border:0;color:var(--es-text);font:inherit;font-size:.95rem}
+.ytr-search input:focus{outline:none}
+.ytr-search input::placeholder{color:var(--es-dim)}
+.ytr-sort{display:flex;align-items:center;gap:.6rem;font:500 .72rem var(--es-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--es-muted)}
+.ytr-sort select{height:42px;padding:0 .7rem;background:var(--es-panel);color:var(--es-text);border:1px solid var(--es-line2);
+  border-radius:12px;font:500 .9rem var(--es-sans);letter-spacing:0;text-transform:none;color-scheme:dark}
+:root[data-theme="light"] .ytr-sort select{color-scheme:light}
+.ytr-sort select:hover,.ytr-sort select:focus-visible{border-color:var(--es-accent);outline:none}
+
+.ytr-filter{display:grid;grid-template-columns:5.5rem 1fr;gap:.6rem;align-items:start}
+.ytr-filter-l{padding-top:.3rem;font:500 .68rem var(--es-mono);letter-spacing:.16em;text-transform:uppercase;color:var(--es-accent)}
+.ytr-pills{margin-top:0}
+.ytr-pills .es-tag{background:none;cursor:pointer;line-height:1.6;display:inline-flex;align-items:center;gap:.45rem;font-size:.74rem}
+.ytr-pills .es-tag:hover{color:var(--es-text);border-color:var(--es-muted)}
+.ytr-pills .es-tag[aria-pressed="true"]{color:var(--es-bg);background:var(--es-accent);border-color:var(--es-accent);font-weight:600}
+.ytr-pills .es-tag:focus-visible{outline:2px solid var(--es-accent);outline-offset:2px}
+.ytr-pills .es-tag .n{opacity:.7}
+.ytr-count{display:flex;flex-wrap:wrap;align-items:baseline;gap:.4rem 1.2rem;margin:.3rem 0 0;font:500 .78rem var(--es-mono);color:var(--es-muted)}
+.ytr-clear{background:none;border:0;padding:0}
+.ytr-stale{opacity:.55;transition:opacity .15s ease}
+
+/* 2b. covers: 16:9, which also crops YouTube's 4:3 letterbox thumbnails */
+.ytr-cover img{aspect-ratio:16/9;object-fit:cover;max-height:none}
+.ytr-cover-skel{display:block;aspect-ratio:16/9;width:100%}
+
+/* The cover here is the video, so it fills its frame edge to edge; the blog
+   cover's size caps (board.css `.essay .es-cover img`, 640x360, centred) are
+   for illustrations. */
+.ytr-video-fig{margin:0 0 1.8rem}
+.ytr-essay .ytr-video-fig .ytr-video{display:block;align-self:stretch;width:100%;aspect-ratio:16/9;border:0;border-radius:0;
+  background:var(--es-panel2)}
+.ytr-poster{position:relative;padding:0;overflow:hidden;cursor:pointer}
+.ytr-essay .ytr-video-fig .ytr-poster img{width:100%;height:100%;max-width:none;max-height:none;border-radius:0;object-fit:cover;
+  display:block;opacity:.85;transition:opacity .2s ease}
+.ytr-essay .ytr-video-fig .ytr-poster:hover img{opacity:1}
+.ytr-poster:focus-visible{outline:2px solid var(--es-accent);outline-offset:-3px}
+.ytr-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:.55rem;
+  height:44px;padding:0 1.15rem;border-radius:999px;background:rgb(10 12 16 / .84);color:#fff;
+  font:600 .85rem var(--es-sans);border:1px solid rgb(255 255 255 / .2)}
+.ytr-video-fig figcaption{margin-top:.7rem;font-size:.85rem;color:var(--es-muted)}
+
+/* 2c. the body: its `##` sections are h3 here (the title is the h2), drawn as
+   the blog posts draw their section headings (board.css `.es-article h2`) */
+.ytr-body > h3{font-size:1.5rem;letter-spacing:-.015em;line-height:1.25;margin:3rem 0 .5rem;padding-top:.4rem;
+  color:var(--es-text);scroll-margin-top:1.5rem}
+.ytr-body .es-highlight blockquote p{margin:0;color:var(--es-text)}
+.ytr-body .es-highlight blockquote p + p{margin-top:.5rem}
+.ytr-body ul,.ytr-body ol{color:var(--es-body);padding-left:1.3rem;margin:1.1rem 0}
+.ytr-body li + li{margin-top:.4rem}
+.ytr-body b{color:var(--es-text)}
+
+.ytr-side-note{margin:.8rem 0 0;font-size:.78rem;line-height:1.5;color:var(--es-dim)}
+/* Inside Admin the side column sits under the essay's own sticky top. */
+.ytr-essay .es-side{top:1rem}
+
+/* 3. Blogs -> Videos (ytlane/VideosHub.jsx), public: the team's Feeds
+   screen and article page, in the essay's look. One column, as theirs is. */
+.ytv-page .es-wrap{max-width:980px}
+.ytv-band{margin-top:2.2rem}
+.ytv-h{font:600 .74rem var(--es-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--es-muted);margin:0 0 .8rem;
+  display:flex;align-items:baseline;gap:.7rem}
+.ytv-count{color:var(--es-dim);letter-spacing:.04em}
+.ytv-note{margin:.2rem 0 0;font-size:.88rem;line-height:1.55;color:var(--es-dim);max-width:70ch}
+.ytv-topics{margin:0 0 .6rem}
+.ytv-topics .es-tag{font-size:.74rem;color:var(--es-body)}
+
+.ytv-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.8rem}
+.ytv-card{display:grid;grid-template-columns:200px minmax(0,1fr);gap:1.2rem;align-items:start;padding:1rem;
+  background:var(--es-panel);border:1px solid var(--es-line);border-radius:14px;color:inherit;text-decoration:none;
+  transition:border-color .15s ease}
+.ytv-card:hover,.ytv-card:focus-visible{border-color:var(--es-line2)}
+.ytv-card:focus-visible{outline:2px solid var(--es-accent);outline-offset:2px}
+.ytv-thumb{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--es-panel2);display:block}
+.ytv-body{display:flex;flex-direction:column;gap:.45rem;min-width:0}
+.ytv-title{font-size:1.08rem;font-weight:650;line-height:1.35;color:var(--es-text);text-wrap:pretty}
+.ytv-card:hover .ytv-title{text-decoration:underline;text-underline-offset:3px}
+.ytv-tagline{font-size:.86rem;color:var(--es-accent);line-height:1.45}
+.ytv-meta{display:flex;flex-wrap:wrap;gap:.25rem .9rem;font:400 .76rem var(--es-mono);color:var(--es-dim)}
+
+.ytv-article{max-width:760px;margin:0 auto}
+.ytv-video{margin:0 0 1.4rem;border-radius:14px;overflow:hidden;background:var(--es-panel2);aspect-ratio:16/9}
+.ytv-video iframe,.ytv-video .ytr-poster{display:block;width:100%;height:100%;border:0}
+.ytv-video .ytr-poster img{width:100%;height:100%;object-fit:cover;display:block;opacity:.85;transition:opacity .2s ease}
+.ytv-video .ytr-poster:hover img{opacity:1}
+.ytv-tagrow{display:flex;flex-wrap:wrap;gap:.3rem 1rem;font:600 .74rem var(--es-mono);color:var(--es-accent)}
+.ytv-article h1{margin-top:.6rem}
+.ytv-takeaways{margin:2rem 0 .5rem;padding:1.2rem 1.4rem;border:1px solid var(--es-line2);border-radius:14px;background:var(--es-panel)}
+.ytv-takeaways h2{margin:0 0 .7rem;font-size:.95rem;font-weight:650;color:var(--es-accent)}
+.ytv-takeaways ul{margin:0;padding-left:1.1rem;color:var(--es-body);line-height:1.55}
+.ytv-takeaways li + li{margin-top:.45rem}
+.ytv-byline-link:hover,.ytv-byline-link:focus-visible{text-decoration:underline}
+.ytv-source{margin-top:2rem;padding-top:1rem;border-top:1px solid var(--es-line);font-size:.82rem;line-height:1.55;color:var(--es-dim)}
+.ytv-more{margin:0;padding-left:1.1rem;color:var(--es-body)}
+.ytv-more li + li{margin-top:.45rem}
+
+@media (max-width:640px){
+  .ytv-card{grid-template-columns:1fr}
+  .ytr-essay .es-wrap{padding:1.4rem 1rem 2.5rem}
+  .ytr-filter{grid-template-columns:1fr}
+  .ytr-filter-l{padding-top:0}
+}
+@media (prefers-reduced-motion:reduce){.ytr-poster img,.ytr-stale,.ytv-card,.ytv-video .ytr-poster img{transition:none}}

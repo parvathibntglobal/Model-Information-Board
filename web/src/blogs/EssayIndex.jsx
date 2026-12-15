@@ -6,6 +6,7 @@ import essaysArt from '../design/art/blogs-essays.svg.html?raw'
 import { isGuide } from './guideKinds'
 import { coverSrc, dayLabel } from './cover'
 import '../design/blogs.css'
+import { KitePulseTag } from '../components/KitePulseNote'
 
 /**
  * THE BLOGS INDEX ON THE TEAM'S T10 TEMPLATE (anooj, 2026-12-14; local draft,
@@ -60,6 +61,7 @@ function PostCard({ p }) {
             <Link to={`/blogs/${encodeURIComponent(p.slug)}`}><span className="mib-highlight--swipe">{p.title}</span></Link>
           </h3>
           {p.dek && <p className="tpl-guide__dek">{p.dek}</p>}
+          <KitePulseTag piece={p} />
           <p className="tpl-guide__meta">
             {on && <>Published <time dateTime={p.published_at}>{on}</time></>}
             {on && p.read ? ' · ' : ''}

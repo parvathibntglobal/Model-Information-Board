@@ -118,10 +118,16 @@ returned captionless posts on 9-17 Nov 2026). Needs `INSTAGRAM_PROVIDER` set
   - **A post a keyword query also found keeps the keyword agent's label and window**
     (#650 review), so a post is never labelled differently just because a watch list
     also saw it.
-- **The watch window** (#650 review, point 1):
-  - a post found only by watch lists is kept if it was posted within
-    `watch.lookback_days` of when the lane **first saw it** (`first_seen_at`);
+- **The watch window** (#650 review, point 1; changed in iai-17):
+  - a post found only by watch lists is kept when it was under
+    `watch.max_age_days` old **when first seen** (`first_seen_at`);
   - otherwise it is dropped as `outside_watch_window`.
+  - Counted from first sight, not from today, so a re-run of the raw store gives the
+    same answer on any later day (team review, 2026-12-09). A post does not age out
+    here; a page showing "the last 30 days" filters on the post's date when it reads.
+  - `watch.lookback_days` is only how far back each run **reads**. Until iai-17 it
+    was also the keep rule (2 days from first sight), which dropped a one-off 30-day
+    backfill on its own run.
   - **Why it is needed:** Reddit's newest page and Bluesky's `from:` feed return posts
     of any age. X (`since:`) and Hacker News (`created_at_i>`) already ask for the
     window.
@@ -182,8 +188,11 @@ and their same post on X and Bluesky stayed two items.
   and a handle can belong to only one person.
 
 **Runs:**
-- `--watch` adds the watch lists to a run.
-- `--watch-only` runs only them; it's the observer's own dry run.
+- `--watch-only` runs only them: the AI Watch run, the one the schedule runs. It
+  runs them even while `watch.enabled` is false.
+- `--watch` adds the watch lists to a keyword run, **with `--dry-run` only**. Since
+  #760 a run that writes is one arm or the other, never both, so a writing run with
+  `--watch` is refused.
 - A scheduled run includes them once `watch.enabled` is true.
 
 ---
@@ -385,7 +394,9 @@ that keep the flag off a post matching any of them.
 | `support_chatter` (iai-8) | `flag_patterns.support_chatter`, Reddit only | a post that OPENS (first ~160 characters: the title and first line) on an AI tool's account rather than its use: usage or rate limits, quota resets, billing and refunds, bans, error messages, outages. Not set when one of its `unless` patterns matches anywhere: the post also says what someone did with the tool (a workflow, a saving, a how-to). On 2026-11-27 it flagged 27 of the 1,009 kept AI Watch Reddit posts, about 26 of them support chatter by one reading; next, 100 hand-labelled hits decide between a drop and a "Product support" content type AI Watch hides by default |
 | `reply_fragment` | `run.reply_min_own_words`, X only | a reply (text starts with an @handle) with too few words of its own; its context is the post it answers |
 | `ai_far_from_industry` | `run.ai_near_industry_words`, in `rules.label` | no filed industry word has an AI term that close |
-| `heavy_poster` | `run.heavy_poster_min_posts`, in `pipeline.evaluate` | every kept post of an account with that many kept posts; watched posts are never counted or flagged |
+| `heavy_poster` | `run.heavy_poster_min_posts`, in `pipeline.evaluate` | every kept post of an account with that many kept posts; posts from watched accounts are never counted or flagged; posts from watched communities (subreddits, HN lists) are counted since iai-17 and flagged `heavy_poster_community` instead, which no page hides on yet |
+| `busy_account_day` (iai-17) | `run.busy_account_day_max`, in `pipeline.evaluate` | a WATCHED account's kept posts past that many on one UTC day; its posts over the show bar, then its earliest, stay unflagged. Watched accounts are exempt from `heavy_poster`, and one X account had 20-63 kept posts a day on eight days (shared database, 2026-12-09: 75 of 1,489 account-days over 5, 545 posts past the fifth) |
+| `link_only` (iai-17) | `run.link_only`, in `rules.link_only` | on X, Bluesky or Instagram, a link to an article (not a social host, so not the post's own picture or video) and at most 8 words of its own once links, @handles and #hashtags are out (0 of 3,430 such kept watch posts on the shared database and 1 of 255 on the local run, 2026-12-10; X rows stored before iai-17 hold only the t.co link, so it cannot fire on them). Not Reddit or HN, where a title plus a link is a headline. A row with no text is never flagged |
 | `weak_ai_long_post` | `run.long_post_words` and `run.weak_ai_terms`, in `pipeline.evaluate` | a post of that many words (links and @handles out) whose only AI terms are the weak ones (the bare "ai") |
 
 **Why the far-apart posts got in (measured 2026-11-26, the 708 kept keyword posts with
@@ -684,17 +695,77 @@ only its text.
 
 ---
 
-## 9. Optional later step: an LLM
+## 9. Stage 7: what kind of post, asked of a decision model (iai-17, SHADOW)
 
-**Only if §7 shows the code labels are too inaccurate after tuning.** If added:
-- **It is the last step.** One short call per **kept** item, to correct domain and type.
-- **Its supporting quote is checked word for word** in code (`judge/extract/verify.py`).
-- **Prompt caching:** a fixed prompt prefix with the post text last. Cached tokens,
-  billed cost and cache hit rate go in the run log.
-- **Spend:** a per-run ceiling inside the shared daily cap, and its own `spend_ledger`
-  stage.
+The team decided on 2026-12-09 to add a model at the end (Parvathi). Code drops plain
+junk well; what it lets through needs reading. On the 2026-12-04 blind pool's 149 kept
+posts a reader wanted 0 of the 20 "not about AI", 0 of the 15 selling and 2 of the 10
+questions, and of the 106 code typed `discussion`, anooj typed 35 discussion.
 
-That is a separate decision, and a separate build.
+- **What:** one question per kept AI Watch post, "what kind of post is this?", with
+  one answer from `kind_read.kinds` (news, research, tool or product, how-to, use
+  case, opinion, question, selling, not about AI). Asked of TypeSafe's Jev 1.14, a
+  decision model, on OpenRouter's Decisions endpoint: it returns a key and a
+  confidence and writes no text.
+- **Where:** `judge/industry_ai/kind_read.py`, run by `scripts/run_industry_ai.py`
+  after the labels are committed, on the observer's run only, never on `--relabel`.
+  In `judge/` because `collect/` never calls a model or imports the spend ledger.
+- **Input:** the post's title and body and the platform's text with its media
+  (`media_text`), cut to `max_chars`. Never `ocr_text`, which is itself in shadow.
+- **Checks:** an answer counts only when OpenRouter says the model asked for served
+  it and the choice is one of the keys. Otherwise it is stored as `refusal`,
+  `invalid` or `failed` with its reason, never corrected.
+- **Which posts:** the kept AI Watch posts (`view.WATCH_ARM`, the page's own
+  definition) that the run harvested: `last_seen_at` at or after the run's start, read
+  from the database's clock before storing, so a post first stored by an earlier or
+  keyword run and found again is asked too. Never the backlog: a stored post this run
+  did not find is not asked (Parvathi, 2026-12-09; `last_seen_at` and the AI Watch
+  definition since 2026-12-10).
+- **Stored:** `iai_kind_read`, one row per post, with code's type beside it. An
+  answered, refused or off-list post is never asked again. Posts over `max_per_run`
+  are stored `over_cap`, posts after the budget stops `over_budget`, and posts left
+  when the run stops asking `stopped` - after `stop_after_failures` failed calls in a
+  row or `max_minutes` (migration 20261210T1000). Those, and `failed`, are asked again
+  by each later scheduled run, after its own posts, while the post was first stored
+  under `retry_days` ago.
+- **Spend:** each call is a `spend_ledger` row, stage `iai_kind`, at OpenRouter's
+  reported cost, outside the extraction cap, under `kind_read.daily_budget_usd`. No
+  call after an unpriced one that day.
+- **SHADOW:** the answer is read by `scripts/measure_iai_kind_read.py`, the Info
+  view's counts and AI Watch's "Jev says" filter, which only lists; nothing is left out on it.
+  `affects_labels: true` is refused. Before it may count: measure it against
+  anooj's hand types (the 2026-12-04 pool, drawn without the code's rules), refit
+  the show bar's points on model kinds, and check them on a fresh pool.
+- **On in shadow** since 2026-12-09 (Parvathi), once its migration is applied; before
+  that a run asks nothing and says so. `kind_read.enabled: false` stops every call.
+- **Run log:** every `kind_read.run` returns a summary (posts to ask, calls, outcome
+  by state, kinds, input/output/cached tokens, cost as reported, unpriced calls, why
+  it stopped) and appends it to `var/iai-kind-read-runs.jsonl` (`IAI_KIND_LOG_PATH`)
+  on whatever machine runs it, a local branch run included. The scheduled run also
+  stores it in `iai_run.counts.kind_read`.
+- **Info view (AI Watch -> Info):** "Kind of post" shows the settings, THE PROMPT
+  (the request body exactly as `kind_read.request_body` builds it, with a placeholder
+  for the post), the run log of the last scheduled runs, the answers by outcome and
+  kind, and the stage's total spend (`GET /industry-ai/kind-runs`).
+- **No prompt cache:** OpenRouter lists no cache price or implicit caching for Jev
+  1.14 and the Decisions API has no cache field (checked 2026-12-09). About 560 of a
+  call's ~740 input tokens are the fixed question, paid on every call.
+- **Measured** on the 2026-12-04 collection pool before switching on:
+  `docs/measurements/iai-kind-read-2026-12-09.md`.
+- **Stage 7 on its own:** `scripts/run_industry_ai.py --kind-read RUN_ID` asks about
+  the kept AI Watch posts that one finished harvest run harvested and nobody
+  answered, with no harvest - for a run that saved posts but never reached stage 7, or
+  whose calls failed or ran over the cap or budget. Never the backlog.
+  It is an `iai_run` row of mode `kind_read` (migration 20261209T1400), so the Info
+  view's run log lists it.
+- **The hide rule, written down and not in force** (`kind_read.hide`, 2026-12-09):
+  `selling` at confidence 0.9 or more. On the pool, answers at 0.9+ agreed with the
+  hand type on 68 of 78, and Jev found 14 of the 24 hand-typed selling posts;
+  `not_about_ai` is left out (22 of its 30 picks right). Today it only LISTS: AI
+  Watch's "Jev says" filter (`would_hide`, or any kind) and the Info view's count
+  read `kind_read.would_hide_sql`. No page leaves a post out on it while
+  `affects_labels` is refused; switching it on is its own change, with the shadow
+  week's hand check recorded and the public readers agreed.
 
 **Subcategories, also optional:** keyword groups per domain in the contract, assigned
 in code.
@@ -851,8 +922,9 @@ configuration and running.
   pages carry every post's full text and would stay in `raw_blob` for good;
   `scripts/run_industry_ai.py` builds its store with `remote=None` whatever the
   environment says. (This line used to say the opposite.)
-- **Both agents in one hand-started run:** the workflow's `watch` box adds the
-  observer's watch lists (`--watch`) without switching them on for the schedule.
+- **AI Watch by hand while it is off in the contract:** the workflow's `watch` box
+  runs the AI Watch step (`--watch-only`) even while `watch.enabled` is false,
+  without switching it on for the schedule. One run never writes both arms (#760).
 - **Confirm the RapidAPI keys** (Reddit, X) are in the repository secrets.
 
 ### 2. Fill the config (`contract/industry_ai.yaml`)

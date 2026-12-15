@@ -81,7 +81,7 @@ def test_no_transaction_is_held_while_labelling(wired, conn, monkeypatch):
         return real(*a, **k)
 
     monkeypatch.setattr(pipeline, "evaluate", watched)
-    assert wired.main(["--domains", "marketing", "--platforms", "reddit"]) == 0
+    assert wired.main(["--no-watch", "--domains", "marketing", "--platforms", "reddit"]) == 0
     assert seen == [0], "a session sat idle in a transaction while labelling ran"
     conn.rollback()
     assert {s for _, s in _rows(conn)} != {"pending"}, "the labels were written"
@@ -100,7 +100,7 @@ def test_a_labelling_failure_keeps_the_harvest_and_says_so(wired, conn, monkeypa
 
     monkeypatch.setattr(store, "write_labels", boom)
     with pytest.raises(RuntimeError, match="labelling broke"):
-        wired.main(["--domains", "marketing", "--platforms", "reddit"])
+        wired.main(["--no-watch", "--domains", "marketing", "--platforms", "reddit"])
     conn.rollback()
     assert _rows(conn) == [("reddit:a1", "pending"), ("reddit:a2", "pending")]
     status, detail = conn.execute(
@@ -134,7 +134,7 @@ def test_an_unmigrated_database_refuses_before_any_request(wired, conn, monkeypa
     monkeypatch.setattr(harvest_mod, "harvest",
                         lambda *a, **k: pytest.fail("requested before the column check"))
     with pytest.raises(SystemExit, match=r"media_kind.*db migrate.*Nothing was requested"):
-        wired.main(["--domains", "marketing", "--platforms", "reddit"])
+        wired.main(["--no-watch", "--domains", "marketing", "--platforms", "reddit"])
     conn.rollback()
     assert conn.execute("SELECT count(*) FROM iai_run").fetchone()[0] == 0
 
@@ -158,17 +158,29 @@ def test_a_relabel_never_deletes_and_a_harvest_does(wired, conn, monkeypatch):
 
     calls = []
     monkeypatch.setattr(store, "delete_dropped", lambda c, r: calls.append(r) or None)
-    assert wired.main(["--domains", "marketing", "--platforms", "reddit"]) == 0
+    assert wired.main(["--no-watch", "--domains", "marketing", "--platforms", "reddit"]) == 0
     assert len(calls) == 1, "a harvest asks the store to delete"
     assert wired.main(["--relabel"]) == 0
     assert len(calls) == 1, "--relabel deleted"
 
 
 def test_a_clean_run_labels_and_records_its_times(wired, conn):
-    assert wired.main(["--domains", "marketing", "--platforms", "reddit"]) == 0
+    assert wired.main(["--no-watch", "--domains", "marketing", "--platforms", "reddit"]) == 0
     conn.rollback()
     assert all(stage != "pending" for _, stage in _rows(conn))
     status, detail = conn.execute(
         "SELECT status, detail FROM iai_run ORDER BY started_at DESC LIMIT 1").fetchone()
     assert status == "ok"
     assert "2 new item(s)" in detail and "store " in detail and "label " in detail
+
+
+def test_a_writing_run_of_both_arms_is_refused(wired, conn):
+    """#760 re-review, point 1: with the watch lists on in the contract, a run with
+    neither --watch-only nor --no-watch would harvest both and label its AI Watch
+    posts beside the keyword archive. It is refused before anything is stored; a
+    dry run, which writes nothing, is not."""
+    before = conn.execute("SELECT count(*) FROM iai_item").fetchone()[0]
+    with pytest.raises(SystemExit, match="refused: this run would harvest the watch lists AND"):
+        wired.main(["--domains", "marketing", "--platforms", "reddit"])
+    assert conn.execute("SELECT count(*) FROM iai_item").fetchone()[0] == before
+

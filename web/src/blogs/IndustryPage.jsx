@@ -9,6 +9,7 @@ import { Eyebrow } from '../design/kit/Eyebrow'
 import workshopArt from '../design/art/industries-workshop.svg.html?raw'
 import { BASE, Cover, stories, storyDate, to, useLoad } from './industryKit'
 import '../design/blogs.css'
+import { KitePulseTag } from '../components/KitePulseNote'
 
 /**
  * ONE INDUSTRY'S STORIES, on the team's library (anooj, 2026-12-14; local
@@ -43,6 +44,7 @@ function RowCard({ p, lead = false }) {
           <Link to={to(p.domain, p.slug)}><span className="mib-highlight--swipe">{p.title} {p.accent}</span></Link>
         </h3>
         {p.dek && <p className="tpl-guide__dek">{p.dek}</p>}
+        <KitePulseTag piece={p} />
         <p className="tpl-guide__meta">{storyDate(p.written_on)} · {p.read_minutes} min read</p>
       </div>
     </article>
@@ -60,6 +62,7 @@ function ColCard({ p }) {
           <Link to={to(p.domain, p.slug)}><span className="mib-highlight--swipe">{p.title} {p.accent}</span></Link>
         </h3>
         {p.dek && <p className="tpl-essay__dek">{p.dek}</p>}
+        <KitePulseTag piece={p} />
         <p className="tpl-essay__meta">{storyDate(p.written_on)} · {p.read_minutes} min read</p>
       </article>
     </li>

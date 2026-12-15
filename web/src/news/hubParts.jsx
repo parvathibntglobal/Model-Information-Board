@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { evidencePath, modelPagePath } from '../catalog/format'
 import { KIND_ORDER, kindOf } from './paper'
 import { ReportPicture, reportPath } from './reports'
+import { KitePulseTag } from '../components/KitePulseNote'
 import { Brief, Coverage, EditorParagraph, FirstReported, Lines, Pic, Sides, clock, shortDate, storyPath } from './stories'
 
 /**
@@ -86,6 +87,7 @@ export function AnalysisCard({ r, label }) {
       </p>
       <h3 className="tpl-ancard__t"><Link to={reportPath(r.slug)}>{r.headline}</Link></h3>
       <p className="tpl-ancard__d">{r.standfirst}</p>
+      <KitePulseTag piece={r} />
       <p className="tpl-ancard__m">{r.words.toLocaleString()} words · {r.sources.length} sources</p>
     </article>
   )
@@ -96,6 +98,7 @@ export function AnalysisItem({ r }) {
   return (
     <li>
       <Link to={reportPath(r.slug)}>{r.headline}</Link>
+      <KitePulseTag piece={r} />
       <small>
         {r.follows ? 'Follow-up' : 'Analysis'} · {shortDate(r.approved_at || r.report_date)} · {r.words.toLocaleString()} words · {r.sources.length} sources
       </small>

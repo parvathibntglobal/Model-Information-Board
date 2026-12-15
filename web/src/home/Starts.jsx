@@ -17,6 +17,7 @@ import { comparePath } from '../compare/path'
 import { newest, useNear, useRead } from './data'
 import { KP_SITE, KP_TOOLS } from './kitepulse'
 import { headlines } from './Today'
+import { KitePulseTag } from '../components/KitePulseNote'
 import picTeam from '../design/art/home/tile-team.webp'
 import picCompare from '../design/art/home/tile-compare.webp'
 import picCost from '../design/art/home/tile-cost.webp'
@@ -33,13 +34,15 @@ const PICS = { team: picTeam, compare: picCompare, cost: picCost, news: picNews,
 
 /* ---- the strip ---- */
 
-function Tile({ k, title, line, to, href, pic }) {
+function Tile({ k, title, line, to, href, pic, piece }) {
   const body = (
     <>
       <span className="mb-tile__art"><img src={PICS[pic]} alt="" width="640" height="427" loading="lazy" decoding="async" /></span>
       <span className="mb-tile__k">{k}</span>
       <span className="mb-tile__t">{title}</span>
       <span className="mb-tile__line">{line}</span>
+      {/* a tile naming one piece says so when that piece ends on Kite Pulse */}
+      <KitePulseTag piece={piece} />
       <span className="mb-tile__ar" aria-hidden="true">{href ? '↗' : '→'}</span>
     </>
   )
@@ -80,7 +83,7 @@ export default function Starts() {
               line={head ? `Latest: ${head.title}` : 'Labs, news sites and newsletters, with our analysis'} />
         <Tile k="Blogs" title="The newest essay" pic="essays"
               to={essay ? `/blogs/${encodeURIComponent(essay.slug)}` : '/blogs'}
-              line={essay ? essay.title : 'Essays and guides on working with AI'} />
+              line={essay ? essay.title : 'Essays and guides on working with AI'} piece={essay} />
         <Tile k="Industries" title="AI in your field" to="/blogs/ai-in-industries" pic="industries"
               line="Essays on AI across industries and roles" />
       </ol>

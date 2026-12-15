@@ -4,6 +4,7 @@ import { blogPosts } from '../api'
 import { useHead } from '../seo/head'
 import { directoryHead } from '../seo/pages'
 import { isGuide } from './guideKinds'
+import { KitePulseTag } from '../components/KitePulseNote'
 
 /**
  * THE POST DIRECTORY (2026-10-18, anooj: "as the posts are increasing the user
@@ -184,6 +185,7 @@ export default function Directory() {
                         <span className="lv-row-main">
                           <b>{r.p.title}</b>
                           {r.p.dek && <span className="dir-dek">{r.p.dek}</span>}
+                          <KitePulseTag piece={r.p} />
                         </span>
                         <span className="dir-meta">
                           <span className="dir-fmt">{r.p.kicker || KINDS[r.kind]}</span>

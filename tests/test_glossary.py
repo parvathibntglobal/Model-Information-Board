@@ -188,7 +188,8 @@ def test_the_index_and_a_term_are_served_without_a_token(monkeypatch):
     idx = c.get("/glossary-terms")
     assert idx.status_code == 200
     first = idx.json()["terms"][0]
-    assert set(first) == {"slug", "term", "aka", "category", "teaser"}
+    # `kite_pulse`: the card says when an entry ends on our product (#752 review point 2).
+    assert set(first) == {"slug", "term", "aka", "category", "teaser", "kite_pulse"}
     one = c.get(f"/glossary-terms/{first['slug']}")
     assert one.status_code == 200
     body = one.json()

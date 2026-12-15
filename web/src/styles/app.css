@@ -2262,3 +2262,23 @@ a.q-src:hover{color:var(--info);text-decoration:underline;text-underline-offset:
    `body` rule into this element's paper and type); this rule is the board's
    and keeps a short page's paper down to the bottom of the window. */
 .mib-scope{min-height:100vh;display:flow-root}
+/* The Kite Pulse note and tag (web/src/kitePulseNote.js): every surface showing a
+   piece that ends on our product says so. currentColor, so it reads on the dark
+   board and on the light News and industry pages alike. */
+.kp-tag {
+  display: inline-block;
+  margin: 4px 0;
+  padding: 1px 7px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: var(--fs-label);
+  line-height: 1.5;
+  opacity: 0.8;
+}
+.kp-note {
+  margin: 8px 0 12px;
+  padding-left: 10px;
+  border-left: 2px solid currentColor;
+  font-size: var(--fs-sm);
+  opacity: 0.8;
+}

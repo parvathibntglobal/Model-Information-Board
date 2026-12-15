@@ -9,9 +9,10 @@
     <dir>/browser.lock             held while any browser is open
 
 Posts' words are kept `retention.clear_text_after_days`; `clear_old_text`
-then deletes the two .gz files and the words in the record, keeping ids,
-positions and labels. (Before 2026-12-09 15:00 sessions kept every full page
-under <dir>/raw/ - 28 MB a session; `reparse` converts such a record.)
+then deletes the two .gz files, the words in the record and selection's
+exchange folder for the session, keeping ids, positions and labels.
+(Before 2026-12-09 15:00 sessions kept every full page under <dir>/raw/ -
+28 MB a session; `reparse` converts such a record.)
 
 The directory holds a logged-in session, so it must never sit inside a
 repository: `data_dir()` refuses one that does.
@@ -22,6 +23,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -227,12 +229,19 @@ def session_record_paths(root: Path, platform: str | None = None) -> list[Path]:
     return sorted(p for p in (root / "sessions").glob(pattern) if p.name.count(".") == 1)
 
 
-def clear_old_text(root: Path, days: int, now: datetime) -> list[str]:
+def clear_old_text(root: Path, days: int, now: datetime, *, exchange_dir: str) -> list[str]:
     """Clear the words of every session older than `days`; return their ids.
 
     Deletes the session's .gz files and sets each post's `text` to None, with
     `text_cleared_at` on the record, so a cleared post reads as "words no
     longer kept", never as a post that had none ('' is that).
+
+    Selection's words go too (2026-12-11): the session's folder under
+    `exchange_dir` (each Round 3 request carries the first 400 characters of
+    every post, and a reply's reasons may restate them), and each post's
+    selection reason and rationale. Status, scores and who decided are kept.
+    A cleared session cannot be selected again (`reparse` refuses it), so
+    nothing reads the folder afterwards.
     """
     cleared = []
     cutoff = now - timedelta(days=days)
@@ -243,10 +252,16 @@ def clear_old_text(root: Path, days: int, now: datetime) -> list[str]:
         # A capture (session.capture) keeps whole pages and the app's data: words too.
         for suffix in (".posts.html.gz", ".page.html.gz", ".capture.json.gz"):
             session_path(root, rec, suffix).unlink(missing_ok=True)
+        exchange = Path(exchange_dir) / rec["session_id"]
+        if exchange.is_dir():
+            shutil.rmtree(exchange)
         for post in rec.get("posts", []):
             post["text"] = None
             if post.get("picture"):  # the picture's words go with the post's
                 post["picture"]["text"] = None
+            if post.get("selection"):
+                post["selection"]["reason"] = None
+                post["selection"]["rationale"] = None
         rec["text_cleared_at"] = now.isoformat()
         write_session_record(root, rec)
         cleared.append(rec["session_id"])

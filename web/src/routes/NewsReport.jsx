@@ -9,6 +9,7 @@ import { useHead } from '../seo/head'
 import { newsReportHead } from '../seo/pages'
 import '../styles/news-stories.css'
 import '../design/news.css'
+import { KitePulseNote } from '../components/KitePulseNote'
 
 /**
  * ONE OF OUR REPORTS (/ai-news/reports/<slug>, 2026-11-30, PROPOSED), in the
@@ -167,6 +168,9 @@ export default function NewsReport() {
           </p>
           <h1 className="tpl-rep__title" id="rp-title">{r.headline}</h1>
           <p className="tpl-rep__dek">{r.standfirst}</p>
+          {/* A KITE PULSE REPORT (2026-12-14, contract/kite_pulse_mix.yaml) says so
+              before it is read: its closing section is about our company's product. */}
+          <KitePulseNote piece={r} kind="report" />
           <dl className="tpl-rep__meta">
             <div><dt>Approved</dt><dd>{fullDate(filed, false)}</dd></div>
             <div><dt>By</dt><dd>Our AI reporter</dd></div>

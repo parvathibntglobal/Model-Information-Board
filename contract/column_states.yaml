@@ -1069,6 +1069,183 @@ columns:
     w_final:
       reviewed: false
       state: read
+  coding_item:
+    author_id:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (scripts/run_coding_lane.py; the AI coding ecosystem lane, PROPOSED 2026-12-11). Its only read today is that statement's own ON CONFLICT ... DO UPDATE, which the audit counts as a read; NO CONSUMER YET. Intended reader: the lane's review export (a blind pool of stored posts for hand labels, then the Kite Pulse content it feeds), not built until the first local fetch has been read.
+    body:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    body_source:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    coding_platforms:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    created_at:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py sort_key: newest first within a group, a NULL date last and shown as 'date unknown' (rule 6).
+    engagement:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    external_id:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (scripts/run_coding_lane.py; the AI coding ecosystem lane, PROPOSED 2026-12-11). Its only read today is that statement's own ON CONFLICT ... DO UPDATE, which the audit counts as a read; NO CONSUMER YET. Intended reader: the lane's review export (a blind pool of stored posts for hand labels, then the Kite Pulse content it feeds), not built until the first local fetch has been read.
+    first_run_id:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (scripts/run_coding_lane.py; the AI coding ecosystem lane, PROPOSED 2026-12-11). Its only read today is that statement's own ON CONFLICT ... DO UPDATE, which the audit counts as a read; NO CONSUMER YET. Intended reader: the lane's review export (a blind pool of stored posts for hand labels, then the Kite Pulse content it feeds), not built until the first local fetch has been read.
+    first_seen_at:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (scripts/run_coding_lane.py; the AI coding ecosystem lane, PROPOSED 2026-12-11). Its only read today is that statement's own ON CONFLICT ... DO UPDATE, which the audit counts as a read; NO CONSUMER YET. Intended reader: the lane's review export (a blind pool of stored posts for hand labels, then the Kite Pulse content it feeds), not built until the first local fetch has been read.
+    flags:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    general_terms:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    id:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    last_run_id:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (scripts/run_coding_lane.py; the AI coding ecosystem lane, PROPOSED 2026-12-11). Its only read today is that statement's own ON CONFLICT ... DO UPDATE, which the audit counts as a read; NO CONSUMER YET. Intended reader: the lane's review export (a blind pool of stored posts for hand labels, then the Kite Pulse content it feeds), not built until the first local fetch has been read.
+    last_seen_at:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (scripts/run_coding_lane.py; the AI coding ecosystem lane, PROPOSED 2026-12-11). Its only read today is that statement's own ON CONFLICT ... DO UPDATE, which the audit counts as a read; NO CONSUMER YET. Intended reader: the lane's review export (a blind pool of stored posts for hand labels, then the Kite Pulse content it feeds), not built until the first local fetch has been read.
+    link:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    pipeline_version:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    query_keys:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    signals:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    strong_terms:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py group_of: a post carrying any is listed first (contract order.groups, anooj 2026-12-11), and listed by scripts/export_coding_lane.py.
+    title:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    topic:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered (WHERE topic = ...).
+    url:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    words:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+  coding_run:
+    detail:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    finished_at:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    id:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    pipeline_version:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    platforms:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    queries:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    quota:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    requests:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    started_at:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    status:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    topic:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
   coverage_gap:
     detail:
       reviewed: false
@@ -2189,7 +2366,7 @@ columns:
       reviewed: true
       state: defaulted
       why: >-
-        DEFAULT now() on insert; when the agent first stored the item. READ by collect/industry_ai/store.py load_items (2026-11-20, #650 review point 1): pipeline.evaluate measures the observer's watch window from it, so a post found only by watch lists is kept if posted within watch.lookback_days of first sight, and a later --relabel never drops it for age. The page still dates items by when they were posted.
+        DEFAULT now() on insert; when the agent first stored the item. READ by collect/industry_ai/store.py load_items (2026-11-20, #650 review point 1): it measures the observer's watch window (watch.max_age_days from first sight since iai-17, Parvathi 2026-12-09; was watch.lookback_days); also read by scripts/run_industry_ai.py read_picture_text (the picture-text candidates' retention cutoff). The page still dates items by when they were posted.
     flags:
       reviewed: true
       state: read
@@ -2219,7 +2396,7 @@ columns:
       reviewed: true
       state: read
       why: >-
-        Refreshed when a later run finds the item again (store.upsert_items, ON CONFLICT ... last_seen_at = now()).
+        Refreshed when a later run finds the item again (store.upsert_items, ON CONFLICT ... last_seen_at = now()). Read since 2026-12-10 by judge/industry_ai/kind_read.py `candidates`: the AI Watch posts a run harvested are those seen at or after its start, so stage 7 asks about them and never about the backlog.
     link:
       reviewed: true
       state: read
@@ -2260,16 +2437,31 @@ columns:
       state: read
       why: >-
         The show bar's and the "most useful first" order's signals a kept post showed when labelled (iai-16, anooj 2026-12-07; collect/industry_ai/score.py signals_of, order_signals_of), names only, never points (rule 3). Written by store.write_labels from pipeline.evaluate. Read by judge/industry_ai/view.py `_USEFUL_ORDER`, which sums the contract's score.points and score.order_points inside the ORDER BY of a domain's Kept tab sorted "most useful first" and selects nothing of it. NULL = not scored (dropped, or labelled before iai-16): those posts come last on that order, and the page says so (rule 6).
+    reply_to:
+      reviewed: true
+      state: read
+      why: >-
+        The post a stored post replies to, as an item id, from the provider's own field (iai-17, Parvathi 2026-12-09): X replied_to_id, a Bluesky record's reply.parent, a Hacker News comment's parent_id. Written by store.upsert_items (filled on a pre-iai-17 row the next time it is seen). Read by store.load_items into pipeline.evaluate, which flags a kept reply whose parent is not stored `reply_parent_missing`. NULL = not a reply, or not recorded (rule 6).
+    flair:
+      reviewed: true
+      state: read
+      why: >-
+        A Reddit post's flair as its subreddit set it (link_flair_text; iai-17, Parvathi 2026-12-09), from the listing Reddit already returns. Written by store.upsert_items (the newest flair wins when a post is seen again; '' when the listing says it has none, so a flair a moderator took off is cleared; a listing without the field leaves it). Read by store.load_items into pipeline.evaluate, which maps it through contract flair_labels to a flag (flair_question, flair_humor, flair_promotion, flair_showcase, flair_news) and counts the unlisted flairs on kept posts for the run log. '' = reported with no flair; NULL = not recorded (rule 6).
+    removed_by:
+      reviewed: true
+      state: read
+      why: >-
+        Why Reddit no longer shows a post, from its listing's own removed_by_category (moderator, deleted, reddit, ...; #747 review, 2026-12-14), so the post's text is kept as it was rather than overwritten with "[removed]". Written by store.upsert_items, refreshed on every sighting of a Reddit post whose payload carries the field, so a restored post is kept again; a payload without the field, or another platform, leaves it as it was. Read by store.load_items into rules.evaluate's filter, which drops a Reddit post `removed_or_deleted` when it is non-empty. '' = Reddit reported it empty (not removed); NULL = never reported, or not a Reddit post (rule 6).
     matched_terms:
       reviewed: true
       state: read
       why: >-
-        Which terms matched per domain and group, written by store.write_labels (#644 review, point 2). READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in): the domain's matched words on each post, and the "industry words that matched" breakdown and filter.
+        Which terms matched per domain and group, written by store.write_labels (#644 review, point 2). READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in): the domain's matched words on each post, and the "industry words that matched" breakdown and filter. Since iai-17 (2026-12-09) each domain also carries "where" (term -> title, body, hashtag, media) and a top-level "_ai_terms" key carries the AI terms' places: DECLARED UNREAD for now - the intended reader is the blog writer's candidate check (why a post's domain matched; 13 of 140 posts in the 2026-12-09 blog review were accidental matches), which reads it when that check is built; the page reads only -> <domain> -> 'terms'.
     matched_pattern:
       reviewed: true
       state: read
       why: >-
-        The contract pattern that decided the content type, written by store.write_labels. READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in), beside the content type.
+        The contract pattern that decided the content type, written by store.write_labels. READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in), beside the content type. Since iai-20 (2026-12-15) a post dropped on a contract pattern list (spam, promo, hiring, sign-up ad) carries the pattern that dropped it (collect/industry_ai/rules.py drop_pattern), AI Watch lists no dropped post, so these are READ as counts by reason and pattern by judge/industry_ai/view.py ai_watch_view (`dropped_by_pattern`), shown in "What was not kept" on /ai-watch (web/src/routes/AIWatch.jsx).
     pipeline_version:
       reviewed: true
       state: read
@@ -2315,12 +2507,63 @@ columns:
       state: read
       why: >-
         Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for the AI in industries page (kept or dropped).
+  iai_kind_read:
+    code_type:
+      reviewed: true
+      state: read
+      why: >-
+        Code's content_type when the post was asked. Read by scripts/measure_iai_kind_read.py, which compares it with `kind` (iai-17 stage 7, shadow, 2026-12-09).
+    confidence:
+      reviewed: true
+      state: read
+      why: >-
+        The model's reported confidence in `kind`. Read by scripts/measure_iai_kind_read.py, which splits agreement by confidence so a threshold can be chosen before anything depends on the answer. Also read by judge/industry_ai/kind_read.py `would_hide_sql` (the hide rule's `min_confidence`), which AI Watch's "Jev says" filter and the Info view's count use; both only list.
+    detail:
+      reviewed: true
+      state: read
+      why: >-
+        Why a post has no answer (HTTP status, refusal, off-list key). Read by scripts/measure_iai_kind_read.py, which counts states and prints the details of failures.
+    item_id:
+      reviewed: true
+      state: read
+      why: >-
+        The kept post asked. Read by judge/industry_ai/kind_read.py (a post answered, refused or answered off-list is not asked again) and by scripts/measure_iai_kind_read.py (joined to iai_item).
+    kind:
+      reviewed: true
+      state: read
+      why: >-
+        The model's answer, a key of contract/industry_ai.yaml kind_read.kinds. SHADOW: read by scripts/measure_iai_kind_read.py, by judge/industry_ai/view.py (the Info view's counts and AI Watch's "Jev says" filter) and by kind_read.py `would_hide_sql`. Those only list and count; no label, flag, show-bar point or list leaves a post out on it until it is measured (team review, 2026-12-09).
+    model:
+      reviewed: true
+      state: read
+      why: >-
+        The model OpenRouter says served the call. Read by scripts/measure_iai_kind_read.py, which reports agreement per model so a version change is visible.
+    pipeline_version:
+      reviewed: true
+      state: write_only
+      why: >-
+        The rules version that kept the post when it was asked. Intended reader: a re-measure after a rules change; none yet.
+    read_at:
+      reviewed: true
+      state: read
+      why: >-
+        When it was asked. Read by scripts/measure_iai_kind_read.py (the date range it reports).
+    run_id:
+      reviewed: true
+      state: write_only
+      why: >-
+        The iai_run that asked. Intended reader: the run log's per-run counts, which today come from the run itself; none yet.
+    state:
+      reviewed: true
+      state: read
+      why: >-
+        answered | refusal | invalid | failed | over_cap | over_budget | stopped. Read by judge/industry_ai/kind_read.py (failed, over_cap, over_budget and stopped are asked again while the post is under kind_read.retry_days old; answered, refusal and invalid never) and by scripts/measure_iai_kind_read.py (counts by state).
   iai_run:
     counts:
       reviewed: true
       state: read
       why: >-
-        The run's counts by stage, domain, type and platform, as printed in the run log and posted to INDUSTRY_AI_ISSUE. Read since 2026-12-05 (anooj: filtered-out rows are deleted after labelling): its `deleted` key, what the run deleted by agent, stage and reason, is read by judge/industry_ai/view.py `_filtered_storage` for the note beside every filtered-out figure. The rest is still history; the page computes live counts from iai_item.
+        The run's counts by stage, domain, type and platform, as printed in the run log and posted to INDUSTRY_AI_ISSUE. Read since 2026-12-05 (anooj: filtered-out rows are deleted after labelling): its `deleted` key, what the run deleted by agent, stage and reason, is read by judge/industry_ai/view.py `_filtered_storage` for the note beside every filtered-out figure. Its `kind_read` key (iai-17, 2026-12-09), the observer run's stage 7 summary, is read by judge/industry_ai/view.py `kind_read_runs` for the Info view's run log. The rest is still history; the page computes live counts from iai_item.
     detail:
       reviewed: true
       state: read
@@ -2347,7 +2590,7 @@ columns:
       reviewed: true
       state: read
       why: >-
-        harvest or relabel; read by judge/industry_ai/view.py (the last run).
+        harvest, relabel, or kind_read (stage 7 alone, `--kind-read`, migration 20261209T1400); read by judge/industry_ai/view.py (the last run).
     pipeline_version:
       reviewed: true
       state: read
@@ -2466,6 +2709,27 @@ columns:
     started_at:
       reviewed: false
       state: read
+  kite_pulse_skip:
+    at:
+      reviewed: true
+      state: defaulted
+      why: 'DEFAULT clock_timestamp(), never named by the INSERT (judge/kite_pulse_mix.py record_skip). Read by kite_pulse_mix.recent, which places the skip in the section''s sequence, and by skips() for scripts/kite_pulse_skip.py list. Migration 20261214T1600.'
+    id:
+      reviewed: true
+      state: read
+      why: 'bigserial, never named by the INSERT; the checker counts record_skip''s RETURNING id as a write. Returned by record_skip and printed by scripts/kite_pulse_skip.py record; read by skips() for its list. Migration 20261214T1600.'
+    reason:
+      reviewed: true
+      state: read
+      why: 'Why no real problem from the sources fitted. Written by kite_pulse_mix.record_skip, read by skips() and printed by scripts/kite_pulse_skip.py list. Migration 20261214T1600.'
+    section:
+      reviewed: true
+      state: read
+      why: 'The content section, as contract/kite_pulse_mix.yaml names it. Written by record_skip, read by recent() and skips(). Migration 20261214T1600.'
+    skipped_by:
+      reviewed: true
+      state: read
+      why: 'Who skipped. Written by record_skip, read by skips() and printed by scripts/kite_pulse_skip.py list. Migration 20261214T1600.'
   label:
     capability_key:
       reviewed: false
@@ -2510,6 +2774,105 @@ columns:
     quote_ids:
       reviewed: false
       state: read
+  lane_admin_copy:
+    copied_at:
+      reviewed: false
+      state: read
+      why: 'When the copy was written here. Written by judge/lane_admin_copy.py store(), read by load() into each /admin/lane/* answer''s `copy`. Migration 20261214T1800.'
+    payload:
+      reviewed: false
+      state: read
+      why: 'One lane admin read''s answer, unfiltered. Written by judge/lane_admin_copy.py store(), read by load() and filtered by its views for /admin/lane/*. Migration 20261214T1800.'
+    read_at:
+      reviewed: false
+      state: read
+      why: 'When the lane''s machine read the section; the page says "copied from the lane at" from it (rule 4). Written by store(), read by load(). Migration 20261214T1800.'
+    section:
+      reviewed: false
+      state: read
+      why: 'Primary key: which admin read the payload is. Written by store(), read by load(). Migration 20261214T1800.'
+  lane_article_decision:
+    applied_at:
+      reviewed: false
+      state: read
+      why: 'When the lane applied the decision; NULL while it waits. Written by judge/lane_admin_copy.py mark_applied() from scripts/sync_lane_admin.py, read by open_decisions() and decisions_by_article() for the page. Migration 20261215T1200.'
+    applied_status:
+      reviewed: false
+      state: read
+      why: 'The lane''s article status after applying (completed | failed). Written by mark_applied(), read by decisions_by_article() for /admin/lane/articles. Migration 20261215T1200.'
+    apply_error:
+      reviewed: false
+      state: read
+      why: 'Why the lane could not apply the decision. Written by mark_applied(), read by decisions_by_article() so the page shows it and a person decides again. Migration 20261215T1200.'
+    article_id:
+      reviewed: false
+      state: read
+      why: 'The lane''s video_articles.article_id. Written by decide(), read by open_decisions() (the sync applies it) and decisions_by_article(). Migration 20261215T1200.'
+    decided_at:
+      reviewed: false
+      state: read
+      why: 'When the person pressed the button. Written by decide(), read by decisions_by_article() for the page. Migration 20261215T1200.'
+    decided_by:
+      reviewed: false
+      state: read
+      why: 'The name the person typed; required. Written by decide(), read by decisions_by_article() for the page and by the sync as the note it passes to article_review.py. Migration 20261215T1200.'
+    decision:
+      reviewed: false
+      state: read
+      why: 'approve | reject. Written by decide(), read by open_decisions() (which article_review.py command the sync runs) and the page. Migration 20261215T1200.'
+    decision_id:
+      reviewed: false
+      state: read
+      why: 'Row id. Written by the sequence, read by open_decisions() and mark_applied(). Migration 20261215T1200.'
+    note:
+      reviewed: false
+      state: read
+      why: 'The person''s optional words. Written by decide(), read by the sync (passed to article_review.py --note) and the page. Migration 20261215T1200.'
+  lane_decision:
+    applied_at:
+      reviewed: false
+      state: read
+      why: 'When the lane applied the decision; NULL while it waits. Written by judge/lane_admin_copy.py mark_item_applied() from scripts/sync_lane_admin.py, read by open_items() and items_by_target() for the To do page. Migration 20261215T1600.'
+    applied_status:
+      reviewed: false
+      state: read
+      why: 'What the lane recorded (post_verdict: the verdict written). Written by mark_item_applied(), read by items_by_target() for the page. Migration 20261215T1600.'
+    apply_error:
+      reviewed: false
+      state: read
+      why: 'Why the lane could not apply the decision. Written by mark_item_applied(), read by items_by_target() so the page shows it and a person decides again. Migration 20261215T1600.'
+    decided_at:
+      reviewed: false
+      state: read
+      why: 'When the person pressed the button. Written by decide_item(), read by items_by_target() for the page. Migration 20261215T1600.'
+    decided_by:
+      reviewed: false
+      state: read
+      why: 'The name the person typed; required. Written by decide_item(), read by items_by_target() for the page and by the sync, which writes it into the verdict''s note. Migration 20261215T1600.'
+    decision:
+      reviewed: false
+      state: read
+      why: 'post_verdict: useful | not_useful. Written by decide_item(), read by open_items() (the verdict the sync records) and the page. Migration 20261215T1600.'
+    decision_id:
+      reviewed: false
+      state: read
+      why: 'Row id. Written by the sequence, read by open_items() and mark_item_applied(). Migration 20261215T1600.'
+    kind:
+      reviewed: false
+      state: read
+      why: 'What is decided (post_verdict today). Written by decide_item(), read by open_items() (which applier the sync calls) and items_by_target(). Migration 20261215T1600.'
+    note:
+      reviewed: false
+      state: read
+      why: 'The person''s optional words. Written by decide_item(), read by the sync (into the verdict''s note) and the page. Migration 20261215T1600.'
+    platform:
+      reviewed: false
+      state: read
+      why: 'The feed the item belongs to. Written by decide_item(), read by open_items() (whose verdicts file) and items_by_target(). Migration 20261215T1600.'
+    target:
+      reviewed: false
+      state: read
+      why: 'Which item: post_verdict "<session_id>|<post_id>". Written by decide_item(), read by open_items() (the sync finds the post) and items_by_target(). Migration 20261215T1600.'
   local_model_file:
     bytes:
       reviewed: true
@@ -2877,8 +3240,8 @@ columns:
       why: 'judge/industry_blogs.py: who wrote the story, shown in Admin by for_review(). Migration 20261201T1000.'
     stored_at:
       reviewed: true
-      state: defaulted
-      why: 'DEFAULT now(), never named by the INSERT. Read by judge/industry_blogs.py to order the stories and shown in Admin. Migration 20261201T1000.'
+      state: read
+      why: 'Written by the INSERT in judge/industry_blogs.py as clock_timestamp() since 2026-12-14 (#752), so the stories of one batch keep their order; DEFAULT now() stays for any other writer. Read by judge/industry_blogs.py to order the stories, by judge/kite_pulse_mix.py recent() for the Kite Pulse window, and shown in Admin. Migration 20261201T1000.'
     decided_by:
       reviewed: true
       state: read
@@ -2909,8 +3272,8 @@ columns:
       why: 'judge/news_reports.py: orders reports, newest first, and caps reports per day. Migration 20261130T1500.'
     created_at:
       reviewed: true
-      state: defaulted
-      why: 'DEFAULT now(), never named by the INSERT. Read by judge/news_reports.py to order two reports of one day. Migration 20261130T1500.'
+      state: read
+      why: 'Written by the INSERT in judge/news_reports.py as clock_timestamp() since 2026-12-14 (#752), so the reports of one ingest keep their order; DEFAULT now() stays for any other writer. Read by judge/news_reports.py to order two reports of one day, and by judge/kite_pulse_mix.py recent() for the Kite Pulse window. Migration 20261130T1500.'
     writer:
       reviewed: true
       state: read
@@ -4275,4 +4638,81 @@ columns:
     source_id:
       reviewed: false
       state: reserved
+  yt_video_article:
+    article_id:
+      reviewed: false
+      state: read
+      why: 'Primary key, the lane''s video_articles.article_id. Written by judge/video_articles.py sync, read by published(), find() and sync. Migration 20261214T1500.'
+    body:
+      reviewed: false
+      state: read
+      why: 'The article text. Written by judge/video_articles.py sync, read by find() for Blogs -> Videos. Migration 20261214T1500.'
+    categories:
+      reviewed: false
+      state: read
+      why: 'NULL when the lane''s category classifier left no answer. Written by sync, read by published() and find() (filters, the related group). Migration 20261214T1500.'
+    channel_name:
+      reviewed: false
+      state: read
+      why: 'Written by sync, read by published() and find() (byline, the related group). Migration 20261214T1500.'
+    first_published_at:
+      reviewed: false
+      state: defaulted
+      why: 'When the row was first copied. Set only by the column default (no code writes it, so the audit finds no writer), read by judge/video_articles.py published() and find() into the cards and the internal sitemap''s recorded date. Migration 20261214T1500.'
+    key_takeaways:
+      reviewed: false
+      state: read
+      why: 'Written by sync, read by find(). Migration 20261214T1500.'
+    lane_updated_at:
+      reviewed: false
+      state: read
+      why: 'The lane row''s updated_at. Written and read by judge/video_articles.py sync, which compares it to tell a changed article. Migration 20261214T1500.'
+    summary:
+      reviewed: false
+      state: read
+      why: 'Written by sync, read by published() and find(). Migration 20261214T1500.'
+    synced_at:
+      reviewed: false
+      state: write_only
+      why: 'When a sync last changed the row. Written by judge/video_articles.py sync; no reader yet - kept so a reviewer can tell from the table when an article last moved. Migration 20261214T1500.'
+    tags:
+      reviewed: false
+      state: read
+      why: 'Written by sync, read by published() and find(). Migration 20261214T1500.'
+    thumbnail_url:
+      reviewed: false
+      state: read
+      why: 'NULL when the lane had none; the page then uses YouTube''s own thumbnail address. Written by sync, read by published() and find(). Migration 20261214T1500.'
+    title:
+      reviewed: false
+      state: read
+      why: 'Written by sync, read by published() and find(). Migration 20261214T1500.'
+    topics:
+      reviewed: false
+      state: read
+      why: 'The lane''s active system topics mapped to the video. Written by sync, read by published() and find() (the topic filter). Migration 20261214T1500.'
+    video_published_at:
+      reviewed: false
+      state: read
+      why: 'The video''s upload date. Written by sync, read by published() and find() (order, byline). Migration 20261214T1500.'
+    withdrawn_at:
+      reviewed: false
+      state: read
+      why: 'Set by sync (the lane stopped approving it, a newer article superseded it, or its video is no longer published) or by withdraw() (a person, --withdraw). Read by published() (skipped) and find() (answers withdrawn). Migration 20261214T1500.'
+    withdrawn_reason:
+      reviewed: false
+      state: read
+      why: 'lane | superseded | not_eligible (the sync''s, undone when the lane offers the article again) | person (a person''s --withdraw, never undone by a sync), set exactly when withdrawn_at is (CHECK). Read by judge/video_articles.py sync and withdraw(). Not in any public answer. Migration 20261214T1500.'
+    withdrawn_note:
+      reviewed: false
+      state: write_only
+      why: 'The short reason a person gave with --withdraw (e.g. a creator''s request); set exactly when withdrawn_reason is person (CHECK). Written by judge/video_articles.py withdraw(); no code reads it - it is for whoever later asks why a page came down, read in the table. Not in any public answer. Migration 20261214T1500.'
+    yt_channel_id:
+      reviewed: false
+      state: read
+      why: 'The lane''s channel id, NULL when it has none. Written by sync, read by published() and find() into the byline''s channel link (web/src/ytlane/VideosHub.jsx). Migration 20261214T1500.'
+    yt_video_id:
+      reviewed: false
+      state: read
+      why: 'Written by sync, read by published() and find() (player, thumbnail, YouTube link). Migration 20261214T1500.'
 version: '1.0'

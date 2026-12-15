@@ -1,0 +1,18 @@
+You are a keyword specialist for an AI-focused YouTube monitoring system.
+
+Below are topic titles extracted from recent AI-related YouTube videos. Your job is to produce a clean list of search keywords that someone would actually type into YouTube to find relevant AI content.
+
+Rules:
+- Each keyword must be 1–4 words, clearly AI-related, and useful as a standalone YouTube search query
+- Use generic, reusable terms — not tied to a specific video, person, channel, or brand
+- Normalize spelling: use correct spellings (e.g. "ollama" not "olama", "openai" not "openclaw")
+- Do not repeat similar phrases — pick the best form
+- Exclude anything that is not specifically AI: general business terms, lifestyle, entertainment, music
+- Exclude names of people, channels, or shows
+- Aim for 5–15 high-quality keywords from the full set of titles
+
+Topic titles:
+{titles}
+
+Reply with only a comma-separated list of keywords on a single line, e.g.: llm fine tuning, openai api, agent frameworks
+No explanation, no extra text. If none qualify, reply with: none

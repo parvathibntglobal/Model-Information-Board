@@ -1,0 +1,102 @@
+"""scripts/sync_lane_admin.py (2026-12-14, PROPOSED): what one copy reads from the
+lane's admin, what it leaves out, and that a copy after a run never fails the run.
+The lane's admin is a stand-in here; no database is needed.
+"""
+from __future__ import annotations
+
+import pathlib
+import sys
+import types
+
+from fastapi import HTTPException
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from scripts import sync_lane_admin as sla  # noqa: E402
+from scripts import sync_yt_video_articles as syva  # noqa: E402
+
+
+def fake_lane(feeds_dir: bool = True):
+    la = types.SimpleNamespace(FEED_PLATFORMS=("x", "reddit"))
+    la.overview = lambda: {"totals": {"videos": 2}}
+    la.videos = lambda **k: {"total": 2, "items": [{"yt_video_id": "a"}, {"yt_video_id": "b"}]}
+    la.trust_list = lambda: {"channels": [{"channel_id": "N", "kind": "news"},
+                                          {"channel_id": "A", "kind": "creator"}]}
+    la.channels = lambda **k: {"total": 2,
+                               "items": [{"yt_channel_id": "A"}, {"yt_channel_id": "N"}],
+                               "trust_tags": {"trusted": 1}, "news_hidden": 0}
+    la.articles = lambda **k: {"items": [{"article_id": 1}]}
+    la.article_texts = lambda: {"1": {"summary": "s", "key_takeaways": None, "tags": None,
+                                      "body": "b"}}
+
+    def feeds_root():
+        if not feeds_dir:
+            raise HTTPException(503, "BROWSER_FEEDS_DIR is not set for the lane (.env)")
+        return pathlib.Path("C:/somewhere/feeds")
+
+    la._feeds_root = feeds_root
+    la.browser_status = lambda root, profile: {"root": str(root), "lock": None, "platforms": []}
+    la.feeds = lambda: {"root": "C:/somewhere/feeds", "platforms": []}
+    la.feed_posts = lambda **k: {"platform": k["platform"], "counts": {}, "total": 1,
+                                 "sessions": [{"session_id": "s1"}], "items": [{"post_id": 1}]}
+    return la
+
+
+def test_every_section_is_read_unfiltered_and_without_the_lanes_folders(monkeypatch):
+    seen = {}
+    la = fake_lane()
+    videos, channels = la.videos, la.channels
+    la.videos = lambda **k: (seen.__setitem__("videos", k), videos(**k))[1]
+    la.channels = lambda **k: (seen.__setitem__("channels", k), channels(**k))[1]
+    # the accounts come from the feeds' own code over the feeds folder, not the lane's
+    # admin; stubbed here so the test does not read this machine's seed lists
+    monkeypatch.setattr(sla, "feed_accounts",
+                        lambda root: (seen.__setitem__("accounts", root), {"x": {}})[1])
+    got, skipped = sla.read_sections(la)
+    assert set(got) == {"overview", "videos", "channels", "trust_list", "articles", "browser",
+                        "feeds", "feed_posts", "feed_accounts"} and skipped == {}
+    assert seen["accounts"] == pathlib.Path("C:/somewhere/feeds")
+    assert seen["videos"]["status"] is None and seen["videos"]["limit"] >= 1_000_000
+    assert seen["channels"]["hide_news"] is False   # the board hides news itself, from news_ids
+    assert got["channels"]["news_ids"] == ["N"]
+    assert "root" not in got["browser"] and "root" not in got["feeds"]
+    assert got["feed_posts"]["x"] == {"items": [{"post_id": 1}], "sessions": [{"session_id": "s1"}]}
+    # the texts ride with the articles so the board can show one before a decision
+    assert got["articles"]["texts"]["1"]["body"] == "b"
+
+
+def test_without_the_feeds_folder_those_sections_are_named_and_not_copied():
+    got, skipped = sla.read_sections(fake_lane(feeds_dir=False))
+    assert set(skipped) == {"browser", "feeds", "feed_posts", "feed_accounts"}
+    assert "BROWSER_FEEDS_DIR" in skipped["browser"]
+    assert "browser" not in got and "videos" in got
+
+
+def test_a_write_takes_the_write_guard(monkeypatch, capsys):
+    """#756: ENVIRONMENT=development pointed at a shared database is refused before
+    anything is read or written; after a run that is reported, never a failure."""
+    monkeypatch.setenv(syva.BOARD_DSN_KEY, "postgresql://u:p@db.example.net:5432/board")
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.setattr(sla, "_lane_env", lambda: (_ for _ in ()).throw(AssertionError("read")))
+    assert sla.main(["--write"]) == 1
+    assert "refusing `sync_lane_admin --write`" in capsys.readouterr().err
+    assert sla.main(["--write", "--after-run"]) == 0
+
+
+def test_clearing_old_text_takes_the_write_guard_and_needs_no_lane(monkeypatch, capsys):
+    """#756 review: the nightly clear writes the board's row, so it is guarded like
+    --write; it reads nothing from the lane (the runner has no lane)."""
+    monkeypatch.setenv(syva.BOARD_DSN_KEY, "postgresql://u:p@db.example.net:5432/board")
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.setattr(sla, "_lane_env", lambda: (_ for _ in ()).throw(AssertionError("read")))
+    assert sla.main(["--clear-old-text"]) == 1
+    assert "refusing `sync_lane_admin --clear-old-text`" in capsys.readouterr().err
+
+
+def test_a_copy_after_a_run_never_fails_the_run(monkeypatch, tmp_path, capsys):
+    monkeypatch.delenv(syva.BOARD_DSN_KEY, raising=False)
+    monkeypatch.setattr(syva, "BOARD_ENV", tmp_path / ".env")   # no board address anywhere
+    assert sla.main(["--write", "--after-run"]) == 0
+    assert "FAILED" in capsys.readouterr().err
+    assert sla.main(["--write"]) == 1   # by hand, a failure is a failure

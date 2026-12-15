@@ -13,6 +13,7 @@ import { sourceName } from '../sourceName.js'
 import { isGuide, isMigrationGuide, isOfficialGuide } from '../blogs/guideKinds.js'
 import { currentTheme } from '../theme.js'
 import { fmtDayUtc } from '../dates.js'
+import { kpNoteHtml, kpTagHtml } from '../kitePulseNote.js'
 
 // ── ESCAPING, WHICH THIS FILE DID NOT HAVE ─────────────────────────────────
 // Every builder below returns an HTML STRING and BoardView renders it through
@@ -1204,7 +1205,7 @@ function vBlogs(){
     return `<article class="bl-post">
       <h2 class="bl-title"><a ${goAttrs(`post:${p.slug}`)}>${esc(p.title)}</a></h2>
       <div class="bl-by"><span class="bl-kind">${esc(p.kicker || p.tag)}</span><span>${esc((p.meta || [])[0] || '')}</span>${
-        p.read ? `<span>${esc(p.read)} min read</span>` : ''}${draft}</div>
+        p.read ? `<span>${esc(p.read)} min read</span>` : ''}${draft}</div>${kpTagHtml(p)}
       ${c ? `<a class="bl-fig${c.kind === 'figure' ? ' drawn' : ''}" ${goAttrs(`post:${p.slug}`)}><img src="${pictureSrc(c)}" alt="${esc(c.alt || '')}" loading="lazy" decoding="async"></a>` : ''}
       <p class="bl-ex">${esc(p.dek || '')}</p>
       <a class="bl-more" ${goAttrs(`post:${p.slug}`)}>Continue reading &rarr;</a>
@@ -2133,7 +2134,7 @@ function vPost(slug, frame){
     .sort((a, b) => (b.shared - a.shared) || (b.same - a.same) || a.q.title.localeCompare(b.q.title))
     .slice(0, 4)
     .map(({ q, shared }) => `<a class="es-rel"${goAttrs(`post:${q.slug}`)}>${esc(q.title)}${
-      shared ? `<span class="es-rel-why"> · same model</span>` : `<span class="es-rel-why"> · ${esc(q.tag)}</span>`}</a>`).join('');
+      shared ? `<span class="es-rel-why"> · same model</span>` : `<span class="es-rel-why"> · ${esc(q.tag)}</span>`}${kpTagHtml(q)}</a>`).join('');
   const sheet = rows.length ? `<div class="es-scard es-sheet"><div class="lbl">Price sheet${asOf ? ` · ${esc(asOf)}` : ''}</div>
     <table><thead><tr><th></th><th>In</th><th>Out</th></tr></thead><tbody>${rows.map(r =>
     `<tr><td>${esc(r.name)}</td><td>${esc(r.pin)}</td><td>${esc(r.pout)}</td></tr>`).join('')}</tbody></table>
@@ -2156,7 +2157,7 @@ function vPost(slug, frame){
       .filter(x => x.shared > 0 || x.same)
       .sort((a, b) => (b.shared - a.shared) || (b.same - a.same) || a.q.title.localeCompare(b.q.title))
       .slice(0, 4)
-      .map(({ q, shared }) => `<li><a${goAttrs(`post:${q.slug}`)}><span>${shared ? 'Same model' : esc(q.kicker || q.tag)}</span>${esc(q.title)}</a></li>`).join('');
+      .map(({ q, shared }) => `<li><a${goAttrs(`post:${q.slug}`)}><span>${shared ? 'Same model' : esc(q.kicker || q.tag)}</span>${esc(q.title)}${kpTagHtml(q)}</a></li>`).join('');
     const sheetT = rows.length ? `<section class="tpl-railcard" aria-labelledby="es-ps"><h2 class="tpl-railcard__title" id="es-ps">Price sheet${asOf ? ` · ${esc(asOf)}` : ''}</h2>
       <table class="mib-table tpl-pricesheet"><thead><tr><th scope="col"><span class="mib-sr-only">Model</span></th><th scope="col">In</th><th scope="col">Out</th></tr></thead><tbody>${rows.map(r =>
       `<tr><th scope="row">${esc(r.name)}</th><td>${esc(r.pin)}</td><td>${esc(r.pout)}</td></tr>`).join('')}</tbody></table>
@@ -2181,7 +2182,7 @@ function vPost(slug, frame){
         <p class="tpl-bloghead__all"><a class="mib-link mib-link--mono"${goAttrs(guide ? 'live:guides' : 'blogs')}>← ${guide ? 'All guides' : 'All essays'}</a></p>
         <p class="tpl-kickerfmt">${esc(p.kicker || p.tag)}</p>
         <h1 class="tpl-bloghead__title" id="es-h1">${esc(p.title)}</h1>
-        ${p.dek ? `<p class="tpl-bloghead__dek">${esc(p.dek)}</p>` : ''}
+        ${p.dek ? `<p class="tpl-bloghead__dek">${esc(p.dek)}</p>` : ''}${kpNoteHtml(p, isGuide(p) ? 'guide' : 'post')}
         <p class="tpl-bloghead__meta">${byline(p)}</p>
         ${tagsT ? `<ul class="tpl-bloghead__tags" aria-label="Tags">${tagsT}</ul>` : ''}
       </div></header>
@@ -2217,7 +2218,7 @@ function vPost(slug, frame){
   const page = `<div class="essay${L?' layout-'+L:''} arr-${V}"><div class="es-wrap">
     <div class="es-crumb"><a${goAttrs('blogs')}>All essays</a></div>
     <header class="es-hero"><div class="es-kicker">${esc(p.kicker||p.tag)}</div><h1>${esc(p.title)}</h1>
-      <p class="es-dek">${esc(p.dek)}</p>
+      <p class="es-dek">${esc(p.dek)}</p>${kpNoteHtml(p, isGuide(p) ? 'guide' : 'post')}
       <div class="es-byline">${byline(p)}</div>
       ${tags?`<div class="es-tags">${tags}</div>`:''}</header>
     <div class="es-layout">

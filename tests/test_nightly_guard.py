@@ -7,12 +7,13 @@ No network: GitHub is a fake. What these pin:
   fires 02:48); a `workflow_run` start counts from the finished run's creation;
 * only a nightly start counts: a hand-started test holds nothing off;
 * a `workflow_run` start follows only a finished run that did real nightly work
-  (#631 review: a morning agent test must not start the model fetch);
-* the model fetch's backup cron stands down while the agents' nightly run is going;
+  (#631 review: a test started by hand must not start the full run after it);
+* the Industry AI backup cron stands down while a nightly model or agent run goes;
 * a run the guard stood down is NOT real work, so it cannot hold off the next;
 * a run still waiting in its guard counts only if it is older (no mutual stand-down);
 * the workflows are wired: guard job first, main job gated on it, crons where
-  anooj put them (2026-11-13), and the model fetch follows the agent fetch.
+  anooj put them, and model fetch -> agent fetch -> Industry AI has no loop
+  (2026-12-14).
 """
 
 from __future__ import annotations
@@ -59,17 +60,23 @@ def test_the_contract_loads_and_names_its_workflows():
         "topic-harvest.yml",
         "industry-ai-harvest.yml",
         "evidence-feed.yml",
+        "coding-lane.yml",
     }
-    assert e["scheduled-fetches.yml"].waits_for == "agent-fetches.yml"
-    assert "workflow_run" in e["scheduled-fetches.yml"].guard_events
-    # 2026-11-25 (#669 review): the Industry AI harvest never runs beside the model
-    # fetch, which shares its RapidAPI Reddit plan and that plan's per-minute limit.
+    # 2026-12-14 (anooj): model fetch -> agent fetch -> Industry AI. The model fetch
+    # is started by its cron only and waits for nothing; the agents by its finish only.
+    model, agents = e["scheduled-fetches.yml"], e["agent-fetches.yml"]
+    assert model.waits_for == () and model.guard_events == {"schedule"}
+    assert agents.waits_for == () and agents.guard_events == {"workflow_run"}
+    assert "workflow_run" in agents.counts_events
+    # 2026-11-25 (#669 review), widened 2026-12-14: the Industry AI harvest never runs
+    # beside the model or agent fetch, which share its RapidAPI Reddit plan and that
+    # plan's per-minute limit.
     iai = e["industry-ai-harvest.yml"]
-    assert iai.waits_for == "scheduled-fetches.yml"
+    assert iai.waits_for == ("scheduled-fetches.yml", "agent-fetches.yml")
     assert {"schedule", "workflow_run"} <= set(iai.guard_events)
     assert iai.window_opens == (4, 0)
-    # The night begins at the agent cron (anooj, 2026-11-13), for the agents,
-    # the model fetch that follows them, and the feed that follows that.
+    # The night begins at the model cron, for the model fetch and the runs that
+    # follow it.
     for f in ("agent-fetches.yml", "scheduled-fetches.yml", "evidence-feed.yml"):
         assert e[f].window_opens == (4, 0), f
 
@@ -105,9 +112,46 @@ def test_the_contract_loads_and_names_its_workflows():
             lambda r: r["workflows"]["scheduled-fetches.yml"].update(waits_for="ci.yml"),
             "waits_for",
         ),
+        (lambda r: r["workflows"]["industry-ai-harvest.yml"].pop("run_days"), "run_days"),
+        (lambda r: r["workflows"]["industry-ai-harvest.yml"].update(run_days=[]), "run_days"),
+        (
+            lambda r: r["workflows"]["industry-ai-harvest.yml"].update(run_days=["monday"]),
+            "run_days",
+        ),
+        (
+            lambda r: r["workflows"]["industry-ai-harvest.yml"].update(run_days=["mon", "mon"]),
+            "run_days",
+        ),
         (
             lambda r: r["workflows"]["scheduled-fetches.yml"].update(
                 waits_for="scheduled-fetches.yml"
+            ),
+            "waits_for",
+        ),
+        # A list (2026-12-14) is held to the same rules, and an empty one is refused:
+        # `null` says "none", so `[]` can only be a list that lost its entries.
+        (lambda r: r["workflows"]["industry-ai-harvest.yml"].update(waits_for=[]), "waits_for"),
+        (
+            lambda r: r["workflows"]["industry-ai-harvest.yml"].update(
+                waits_for=["scheduled-fetches.yml", "ci.yml"]
+            ),
+            "waits_for",
+        ),
+        (
+            lambda r: r["workflows"]["industry-ai-harvest.yml"].update(
+                waits_for=["agent-fetches.yml", "agent-fetches.yml"]
+            ),
+            "waits_for",
+        ),
+        (
+            lambda r: r["workflows"]["industry-ai-harvest.yml"].update(
+                waits_for=["industry-ai-harvest.yml"]
+            ),
+            "waits_for",
+        ),
+        (
+            lambda r: r["workflows"]["industry-ai-harvest.yml"].update(
+                waits_for={"scheduled-fetches.yml": 1}
             ),
             "waits_for",
         ),
@@ -127,9 +171,9 @@ def test_the_window_is_anchored_not_rolling():
     """#631 review, Parvathi: GitHub's model schedule has arrived as late as
     02:48. After an afternoon model fetch, a rolling 12 hours lets that second
     run through, after UTC midnight, on the next day's budget. Anchored at the
-    agent cron, it stands down."""
+    model cron, it stands down."""
     model = _entries()["scheduled-fetches.yml"]
-    real_runs = [_at(14, 16, 30)]  # the model fetch the agents' finish started
+    real_runs = [_at(14, 16, 30)]  # the afternoon's model fetch
 
     def did_real_work(e, since):
         return any(t >= since for t in real_runs)
@@ -140,15 +184,8 @@ def test_the_window_is_anchored_not_rolling():
     assert run is False, why
     assert "2026-11-14 04:00Z" in why
 
-    # ... and the NEXT night's agent-started model fetch still runs.
-    run, why = ng.guard_decision(
-        model,
-        "workflow_run",
-        _at(15, 16, 35),
-        did_real_work,
-        trigger=_ok(_at(15, 10, 30)),
-        still_running=NOTHING_RUNS,
-    )
+    # ... and the NEXT day's model schedule still runs.
+    run, why = ng.guard_decision(model, "schedule", _at(15, 16, 35), did_real_work)
     assert run is True, why
 
 
@@ -178,40 +215,43 @@ def test_a_chained_start_counts_from_the_finished_run_not_the_anchor():
     assert run is False
 
 
-def test_the_model_backup_stands_down_while_the_agents_run():
-    """The 16:00 backup fires 3-10 hours late; if the agents are still going, it
-    stands down and their finish starts the model fetch."""
-    model = _entries()["scheduled-fetches.yml"]
-    busy = lambda file: (True, f"{file} run 9 is still going")  # noqa: E731
-    run, why = ng.guard_decision(model, "schedule", _at(14, 19, 0), NEVER, still_running=busy)
-    assert run is False and "agent-fetches.yml" in why
-    # Agents not running and no model fetch tonight: the backup runs.
-    run, _ = ng.guard_decision(model, "schedule", _at(14, 19, 0), NEVER, still_running=NOTHING_RUNS)
+def test_the_industry_ai_backup_stands_down_while_a_model_or_agent_run_goes():
+    """2026-12-14: the 17:00 backup fires 3-10 hours late, into the model fetch or
+    the agents after it. Either one going stands it down, whichever it is; the
+    chain then starts it."""
+    iai = _entries()["industry-ai-harvest.yml"]
+    for going in ("scheduled-fetches.yml", "agent-fetches.yml"):
+        def busy(file, going=going):
+            return (file == going, f"{file} run 9 is still going")
+
+        # 16 Nov 2026 is a Monday, one of AI Watch's run days (#753).
+        run, why = ng.guard_decision(iai, "schedule", _at(16, 22, 0), NEVER, still_running=busy)
+        assert run is False and going in why, going
+    # Neither running and no harvest today: the backup runs.
+    run, _ = ng.guard_decision(iai, "schedule", _at(16, 22, 0), NEVER, still_running=NOTHING_RUNS)
     assert run is True
 
 
 def test_a_workflow_that_waits_for_another_needs_the_check():
-    model = _entries()["scheduled-fetches.yml"]
+    iai = _entries()["industry-ai-harvest.yml"]
+    # A Monday (16 Nov 2026): on a day it does not run, it stands down before it asks.
     with pytest.raises(ValueError, match="waits for"):
-        ng.guard_decision(model, "schedule", _at(14, 19), NEVER)
+        ng.guard_decision(iai, "schedule", _at(16, 19), NEVER)
 
 
 def test_a_guarded_start_stands_down_after_real_work_and_a_hand_start_runs():
-    e = _entries()["scheduled-fetches.yml"]
+    entries = _entries()
     ran = lambda e, since: True  # noqa: E731
     now = _at(14, 19)
-    assert ng.guard_decision(e, "schedule", now, ran, still_running=NOTHING_RUNS)[0] is False
-    assert (
-        ng.guard_decision(
-            e, "workflow_run", now, ran, trigger=_ok(_at(14, 10)), still_running=NOTHING_RUNS
-        )[0]
-        is False
-    )
-    assert ng.guard_decision(e, "workflow_dispatch", now, ran)[0] is True
+    model, agents = entries["scheduled-fetches.yml"], entries["agent-fetches.yml"]
+    assert ng.guard_decision(model, "schedule", now, ran)[0] is False
+    assert ng.guard_decision(agents, "workflow_run", now, ran, trigger=_ok(_at(14, 10)))[0] is False
+    for e in (model, agents):
+        assert ng.guard_decision(e, "workflow_dispatch", now, ran)[0] is True
 
 
 def test_a_guarded_workflow_run_without_the_finished_runs_verdict_is_refused():
-    e = _entries()["scheduled-fetches.yml"]
+    e = _entries()["agent-fetches.yml"]
     with pytest.raises(ValueError, match="verdict"):
         ng.guard_decision(e, "workflow_run", _at(14, 19), NEVER, still_running=NOTHING_RUNS)
 
@@ -227,7 +267,9 @@ def test_only_a_nightly_hand_start_counts():
     assert not ng.counted_start(
         agent, {"event": "workflow_dispatch", "display_title": "Agent fetches"}
     )
-    assert ng.counted_start(agent, {"event": "schedule", "display_title": "Agent fetches"})
+    assert ng.counted_start(agent, {"event": "workflow_run", "display_title": "Agent fetches"})
+    # No cron, so a `schedule` start of the agents is not one of its nights.
+    assert not ng.counted_start(agent, {"event": "schedule", "display_title": "Agent fetches"})
     feed = _entries()["evidence-feed.yml"]
     assert not ng.counted_start(
         feed, {"event": "workflow_dispatch", "display_title": "Evidence feed (nightly)"}
@@ -251,50 +293,91 @@ def _job(conclusion):
     return lambda run_id, name: {"name": name, "status": "completed", "conclusion": conclusion}
 
 
-def test_a_morning_agent_test_does_not_start_the_model_fetch():
-    """#631 review, Parvathi: the 2026-11-12 05:20Z agent run was a test started
-    by hand with `max_models`; its finish must not start the full model fetch."""
-    e = _entries()
-    t = ng.trigger_verdict(e, _finished("workflow_dispatch", "Agent fetches"), _job("success"))
-    assert t.ok is False and "not a nightly start" in t.why
-    run, _ = ng.guard_decision(
-        e["scheduled-fetches.yml"],
-        "workflow_run",
-        _at(12, 6, 30),
-        NEVER,
-        trigger=t,
-        still_running=NOTHING_RUNS,
-    )
-    assert run is False
+MODEL_PATH = ".github/workflows/scheduled-fetches.yml"
 
 
-def test_the_nightly_agent_run_starts_the_model_fetch():
+def test_a_test_start_does_not_start_the_next_link():
+    """#631 review, Parvathi: a test started by hand (with `max_models`) must not
+    start the full run after it. 2026-12-14: a model test does not start the
+    agents, and an agent test does not start the Industry AI harvest."""
     e = _entries()
-    for finished in (
-        _finished("workflow_dispatch", "Agent fetches (nightly)"),
-        _finished("schedule", "Agent fetches"),
+    for finished, nxt in (
+        (_finished("workflow_dispatch", "Scheduled fetches", path=MODEL_PATH), "agent-fetches.yml"),
+        (_finished("workflow_dispatch", "Agent fetches"), "industry-ai-harvest.yml"),
+    ):
+        t = ng.trigger_verdict(e, finished, _job("success"))
+        assert t.ok is False and "not a nightly start" in t.why
+        run, _ = ng.guard_decision(
+            e[nxt], "workflow_run", _at(12, 6, 30), NEVER, trigger=t, still_running=NOTHING_RUNS
+        )
+        assert run is False, nxt
+
+
+def test_the_nightly_model_run_starts_the_agents_and_theirs_the_industry_ai_harvest():
+    e = _entries()
+    for finished, nxt in (
+        (_finished("schedule", "Scheduled fetches", path=MODEL_PATH), "agent-fetches.yml"),
+        (
+            _finished("workflow_dispatch", "Scheduled fetches (nightly)", path=MODEL_PATH),
+            "agent-fetches.yml",
+        ),
+        (_finished("workflow_run", "Agent fetches"), "industry-ai-harvest.yml"),
+        (_finished("workflow_dispatch", "Agent fetches (nightly)"), "industry-ai-harvest.yml"),
     ):
         t = ng.trigger_verdict(e, finished, _job("success"))
         assert t.ok is True and t.created == _at(14, 10, 30)
-        # It finished badly: the model fetch still follows. A failed agent run
-        # did real work and is not a reason to skip the models.
+        # It finished badly: the next link still follows. A failed run did real
+        # work and is not a reason to skip the next one.
         assert ng.trigger_verdict(e, finished, _job("failure")).ok is True
+        # Decided on a Monday (16 Nov 2026), one of AI Watch's run days (#753).
+        run, why = ng.guard_decision(
+            e[nxt], "workflow_run", _at(16, 16), NEVER, trigger=t, still_running=NOTHING_RUNS
+        )
+        assert run is True, why
 
 
 def test_a_schedule_run_that_stood_down_starts_nothing():
-    """A late agent `schedule` that stood down completes within a minute;
-    following it would start the model fetch while the agents still run."""
+    """A late model `schedule` that finds the models already ran stands down within
+    a minute; following it would start a second agent run that night."""
     e = _entries()
-    stood_down = _finished("schedule", "Agent fetches")
+    stood_down = _finished("schedule", "Scheduled fetches", path=MODEL_PATH)
     t = ng.trigger_verdict(e, stood_down, _job("skipped"))
     assert t.ok is False and "stood down" in t.why
     assert ng.trigger_verdict(e, stood_down, lambda run_id, name: None).ok is False
 
 
+def test_the_chain_has_no_loop():
+    """2026-12-14: model fetch -> agent fetch -> Industry AI harvest. Until then the
+    agents started the model fetch; with both directions wired, every model run
+    would start an agent run that starts another model run. Read from the
+    workflows' own `on.workflow_run`, so a trigger added back is caught here."""
+    by_name = {}
+    for file in _entries():
+        by_name[_wf(file)["name"]] = file
+    follows = {}  # file -> the files whose finish starts it
+    for file in _entries():
+        names = (_wf(file)[True].get("workflow_run") or {}).get("workflows") or []
+        follows[file] = {by_name[n] for n in names}
+    assert follows["agent-fetches.yml"] == {"scheduled-fetches.yml"}
+    assert follows["industry-ai-harvest.yml"] == {"agent-fetches.yml"}
+    assert follows["scheduled-fetches.yml"] == set()
+    assert follows["coding-lane.yml"] == {"industry-ai-harvest.yml"}
+
+    def reaches(start, target, seen=()):
+        return any(
+            nxt == target or (nxt not in seen and reaches(nxt, target, (*seen, nxt)))
+            for nxt, before in follows.items()
+            if start in before
+        )
+
+    for file in follows:
+        assert not reaches(file, file), f"{file} starts itself through the chain"
+
+
 def test_the_feed_follows_only_a_model_fetch_that_ran():
     e = _entries()
-    path = ".github/workflows/scheduled-fetches.yml"
-    model_run = _finished("workflow_run", "Scheduled fetches", path=path)
+    path = MODEL_PATH
+    model_run = _finished("schedule", "Scheduled fetches", path=path)
     assert ng.trigger_verdict(e, model_run, _job("success")).ok is True
     assert ng.trigger_verdict(e, model_run, _job("skipped")).ok is False
     model_test = _finished("workflow_dispatch", "Scheduled fetches", path=path)
@@ -343,9 +426,10 @@ ENTRY = ng.Entry(
     "scheduled-fetches.yml",
     "fetch",
     (4, 0),
-    None,
+    (),
     frozenset({"schedule", "workflow_run"}),
     frozenset({"schedule", "workflow_run", "nightly_dispatch"}),
+    frozenset(range(7)),
 )
 SINCE = _at(14, 4)
 
@@ -384,26 +468,27 @@ def test_this_run_and_uncounted_events_are_ignored():
         "evidence-feed.yml",
         "fetch",
         (4, 0),
-        None,
+        (),
         frozenset({"workflow_run"}),
         frozenset({"workflow_run"}),
+        frozenset(range(7)),
     )
     gh = _FakeGH([(10, "schedule", "completed", "success")])
     assert ng.real_work_checker(gh, this_run_id=20)(weekly_only, SINCE) is False
 
 
-def test_only_a_going_nightly_agent_run_holds_the_model_backup():
+def test_only_a_going_nightly_agent_run_holds_the_industry_ai_backup():
     e = _entries()
-    going = ("schedule", "in_progress", None, "Agent fetches", "in_progress")
+    going = ("workflow_run", "in_progress", None, "Agent fetches", "in_progress")
     check = ng.running_checker(_FakeGH([(5, *going)]), e)
     assert check("agent-fetches.yml")[0] is True
-    # A hand-started test that is going does not hold the models off.
+    # A hand-started test that is going does not hold the harvest off.
     test = ("workflow_dispatch", "in_progress", None, "Agent fetches", "in_progress")
     assert ng.running_checker(_FakeGH([(5, *test)]), e)("agent-fetches.yml")[0] is False
     # Nor does a finished run, or a run whose guard already stood it down.
-    done = ("schedule", "completed", "success", "Agent fetches", "completed")
+    done = ("workflow_run", "completed", "success", "Agent fetches", "completed")
     assert ng.running_checker(_FakeGH([(5, *done)]), e)("agent-fetches.yml")[0] is False
-    closing = ("schedule", "completed", "skipped", "Agent fetches", "in_progress")
+    closing = ("workflow_run", "completed", "skipped", "Agent fetches", "in_progress")
     assert ng.running_checker(_FakeGH([(5, *closing)]), e)("agent-fetches.yml")[0] is False
 
 
@@ -414,27 +499,67 @@ def _wf(file):
     return yaml.safe_load((ROOT / ".github" / "workflows" / file).read_text(encoding="utf-8"))
 
 
-def test_the_industry_ai_harvest_waits_for_a_going_model_fetch():
-    """#669 review: the backup cron stands down while the model fetch runs; the
-    model fetch's finish starts it, and a model run that stood down starts nothing."""
+def test_the_industry_ai_harvest_follows_only_an_agent_run_that_ran():
+    """#669 review, moved one link along 2026-12-14: the agent fetch's finish starts
+    the harvest, and an agent run that stood down starts nothing."""
     e = _entries()
     iai = e["industry-ai-harvest.yml"]
-    busy = lambda file: (True, f"a nightly run of {file} is going")  # noqa: E731
-    run, why = ng.guard_decision(iai, "schedule", _at(14, 21), NEVER, still_running=busy)
-    assert run is False and "scheduled-fetches.yml" in why
-    path = ".github/workflows/scheduled-fetches.yml"
-    model_run = _finished("workflow_run", "Scheduled fetches", path=path)
-    t = ng.trigger_verdict(e, model_run, _job("success"))
-    run, _ = ng.guard_decision(iai, "workflow_run", _at(14, 16), NEVER, trigger=t,
+    # 16 Nov 2026 is a Monday, one of AI Watch's run days (#753).
+    agent_run = _finished("workflow_run", "Agent fetches")
+    t = ng.trigger_verdict(e, agent_run, _job("success"))
+    run, _ = ng.guard_decision(iai, "workflow_run", _at(16, 16), NEVER, trigger=t,
                                still_running=NOTHING_RUNS)
     assert run is True
-    stood_down = ng.trigger_verdict(e, model_run, _job("skipped"))
-    run, _ = ng.guard_decision(iai, "workflow_run", _at(14, 16), NEVER, trigger=stood_down,
+    stood_down = ng.trigger_verdict(e, agent_run, _job("skipped"))
+    run, _ = ng.guard_decision(iai, "workflow_run", _at(16, 16), NEVER, trigger=stood_down,
                                still_running=NOTHING_RUNS)
     assert run is False
 
 
-def test_the_four_workflows_are_wired_to_the_guard():
+def test_the_industry_ai_cadence_names_the_guards_run_days():
+    """#753 review, point 1: `run.cadence` (what the Info view's "How it works" says)
+    and the guard's `run_days` (what actually stands a start down, and what "When it
+    runs" says) must name the same days, or the page contradicts itself."""
+    days = {"daily": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+            "mon_wed_fri": ["mon", "wed", "fri"]}
+    iai = yaml.safe_load((ROOT / "contract/industry_ai.yaml").read_text(encoding="utf-8"))
+    guard = yaml.safe_load((ROOT / "contract/nightly_guard.yaml").read_text(encoding="utf-8"))
+    cadence = iai["run"]["cadence"]
+    assert cadence in days, f"add {cadence!r} here and to cadenceDays in IndustryAIInfo.jsx"
+    assert guard["workflows"]["industry-ai-harvest.yml"]["run_days"] == days[cadence]
+
+
+def test_ai_watch_runs_on_monday_wednesday_and_friday_only():
+    """2026-12-14 (Parvathi, #747): AI Watch is one run three times a week. A
+    scheduled or chained start on another day stands down; a hand start always runs;
+    a backup cron GitHub starts after midnight belongs to the night it was for."""
+    e = _entries()
+    iai = e["industry-ai-harvest.yml"]
+    assert iai.run_days == frozenset({0, 2, 4})
+    for f, entry in e.items():
+        if f != "industry-ai-harvest.yml":
+            assert entry.run_days == frozenset(range(7)), f
+    t = ng.trigger_verdict(e, _finished("workflow_run", "Agent fetches"), _job("success"))
+    # 16-22 Nov 2026 is Monday to Sunday.
+    for day, runs in ((16, True), (17, False), (18, True), (19, False), (20, True),
+                      (21, False), (22, False)):
+        run, why = ng.guard_decision(iai, "workflow_run", _at(day, 12), NEVER, trigger=t,
+                                     still_running=NOTHING_RUNS)
+        assert run is runs, (day, why)
+        run, why = ng.guard_decision(iai, "schedule", _at(day, 21), NEVER,
+                                     still_running=NOTHING_RUNS)
+        assert run is runs, (day, why)
+    run, why = ng.guard_decision(iai, "schedule", _at(17, 21), NEVER,
+                                 still_running=NOTHING_RUNS)
+    assert "mon, wed, fri only" in why and "tue" in why
+    # Friday's backup cron started at 02:00 on Saturday is still Friday's night.
+    assert ng.guard_decision(iai, "schedule", _at(21, 2), NEVER,
+                             still_running=NOTHING_RUNS)[0] is True
+    # A hand start on a Tuesday is never guarded.
+    assert ng.guard_decision(iai, "workflow_dispatch", _at(17, 12), NEVER)[0] is True
+
+
+def test_every_workflow_is_wired_to_the_guard():
     for file, entry in _entries().items():
         wf = _wf(file)
         jobs = wf["jobs"]
@@ -444,19 +569,21 @@ def test_the_four_workflows_are_wired_to_the_guard():
         assert main["needs"] == "guard", file
         assert main["if"] == "needs.guard.outputs.run == 'true'", file
         assert wf["permissions"]["actions"] == "read", file
-    model = _wf("scheduled-fetches.yml")
-    assert model[True]["workflow_run"]["workflows"] == ["Agent fetches"]  # `on:` reads as True
-    assert _wf("agent-fetches.yml")["name"] == "Agent fetches"
+    agents = _wf("agent-fetches.yml")
+    assert agents[True]["workflow_run"]["workflows"] == ["Scheduled fetches"]  # `on:` is True
+    assert "workflow_run" not in _wf("scheduled-fetches.yml")[True]
+    assert agents["name"] == "Agent fetches"
     assert _wf("scheduled-fetches.yml")["name"] == "Scheduled fetches"
     iai = _wf("industry-ai-harvest.yml")
-    assert iai[True]["workflow_run"]["workflows"] == ["Scheduled fetches"]
+    assert iai[True]["workflow_run"]["workflows"] == ["Agent fetches"]
 
 
 def test_the_crons_are_where_anooj_put_them():
-    """2026-11-25 (anooj): the agent fetch is started by hand only - no cron - and
-    the model fetch's own cron, 04:00 UTC, is its trigger, so even a start 10 hours
-    late ends inside the UTC day the extraction cap counts. (2026-11-13, #631: the
-    agents had 04:00 and the model fetch a 16:00 backup behind them.)"""
+    """2026-11-25 (anooj): the model fetch's own cron, 04:00 UTC, is its trigger, so
+    even a start 10 hours late ends inside the UTC day the extraction cap counts.
+    The agent fetch has no cron: by hand only until 2026-12-14, and since then the
+    model fetch's finish starts it. (2026-11-13, #631: the agents had 04:00 and the
+    model fetch a 16:00 backup behind them.)"""
     assert "schedule" not in _wf("agent-fetches.yml")[True]
     assert _wf("scheduled-fetches.yml")[True]["schedule"] == [{"cron": "0 4 * * *"}]
     # The model cron is not later than the day's window opening it counts from, so

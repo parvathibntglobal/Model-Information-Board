@@ -16,6 +16,7 @@ from judge import industry_blogs as ib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "contract" / "migrations" / "20261201T1000_industry_blog_post.sql"
+KP_SKIP_MIGRATION = ROOT / "contract" / "migrations" / "20261214T1600_kite_pulse_skip.sql"
 
 SVG = (
     '<svg viewBox="0 0 10 10" xmlns="http://www.w3.org/2000/svg">'
@@ -174,6 +175,8 @@ def conn(test_dsn):
         c.execute("DROP SCHEMA IF EXISTS public CASCADE")
         c.execute("CREATE SCHEMA public")
         c.execute(MIGRATION.read_text(encoding="utf-8"))
+        # The Kite Pulse window reads recorded skips too (#752).
+        c.execute(KP_SKIP_MIGRATION.read_text(encoding="utf-8"))
         c.commit()
         yield c
 

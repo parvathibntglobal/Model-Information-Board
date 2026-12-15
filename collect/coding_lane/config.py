@@ -1,0 +1,254 @@
+"""Load contract/coding_lane.yaml. Every key is required and an unknown key is
+refused (rule 12): a missing setting must fail here, never fall back to a value
+that looks right."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+CONTRACT = Path(__file__).resolve().parents[2] / "contract" / "coding_lane.yaml"
+
+_TOP = {
+    "version",
+    "status",
+    "proposed_on",
+    "proposed_by",
+    "pipeline_version",
+    "ambiguous_window",
+    "platforms",
+    "topics",
+    "signals",
+    "run",
+    "order",
+}
+#: The groups a stored post can be listed in (collect/coding_lane/view.py), and the
+#: orders within a group the view implements. The contract must list every group once.
+ORDER_GROUPS = ("names_a_file", "general_term_with_platform")
+_WITHIN_GROUP = {"newest_first"}
+#: The platforms the fetch knows, and each one's required settings.
+FETCH_PLATFORMS = ("reddit", "x", "hackernews", "devto", "github", "bluesky", "arxiv",
+                   "feeds", "forum")
+_RUN = {"window_days", "delete_unseen_after_days", "body_max_chars", "max_requests",
+        *FETCH_PLATFORMS}
+_RUN_PLATFORM = {
+    "reddit": {"sort", "pages", "search", "subreddits"},
+    "x": {"pages", "search", "suffix"},
+    "hackernews": {"per_page", "search"},
+    "devto": {"search", "max_fetch_per_query"},
+    "github": {"max_requests_per_query", "search", "discussions"},
+    "bluesky": {"search"},
+    # arXiv carries its OWN window (papers are few); `window_of` reads it.
+    "arxiv": {"window_days", "pages", "search"},
+    "feeds": {"ids"},
+    "forum": {"id", "pages", "max_fetch"},
+}
+
+
+def window_of(run: dict, platform: str) -> int:
+    """The window in days for a platform: its own when the contract requires one,
+    else the run's. Never a number from code (rule 12)."""
+    if "window_days" in _RUN_PLATFORM[platform]:
+        return int(run[platform]["window_days"])
+    return int(run["window_days"])
+_REDDIT_SORTS = {"NEW", "RELEVANCE", "TOP"}
+_PLATFORM = {"name", "group", "terms"}
+_PLATFORM_OPTIONAL = {"ambiguous"}
+_GROUPS = {"kite_pulse", "other"}
+_TOPIC = {"name", "strong", "with_platform"}
+_SIGNALS = {
+    "stored_length_unknown",
+    "words_floor",
+    "words_long",
+    "indented_code_lines",
+    "inline_code_spans",
+    "specifics_min",
+    "structure_min",
+    "emoji_heavy",
+    "ai_tells_min",
+    "ai_tells",
+    "first_hand",
+    "listicle",
+    "engagement_bait",
+    "promo",
+    "question_open",
+}
+_PATTERN_LISTS = ("ai_tells", "engagement_bait", "promo")
+_PATTERNS = ("first_hand", "listicle", "question_open")
+
+
+class ContractError(ValueError):
+    """The contract file is missing a key, has an unknown one, or a bad value."""
+
+
+@dataclass(frozen=True)
+class Platform:
+    key: str
+    name: str
+    group: str
+    terms: tuple[str, ...]
+    #: ordinary-word name -> the context words that make it this platform
+    ambiguous: dict[str, tuple[str, ...]]
+
+
+@dataclass(frozen=True)
+class Topic:
+    key: str
+    name: str
+    strong: tuple[str, ...]
+    with_platform: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Config:
+    pipeline_version: str
+    ambiguous_window: int
+    platforms: dict[str, Platform]
+    topics: dict[str, Topic]
+    signals: dict
+    #: contract `run:` - the fetch's settings, checked by `_run`.
+    run: dict
+    #: contract `order:` - how stored posts are listed, checked by `_order`.
+    order: dict
+
+
+def _keys(where: str, got: dict, required: set, optional: set = frozenset()) -> None:
+    missing = required - set(got)
+    unknown = set(got) - required - set(optional)
+    if missing:
+        raise ContractError(f"{where}: missing {sorted(missing)}")
+    if unknown:
+        raise ContractError(f"{where}: unknown {sorted(unknown)}")
+
+
+def _words(where: str, values) -> tuple[str, ...]:
+    if (
+        not isinstance(values, list)
+        or not values
+        or not all(isinstance(v, str) and v.strip() for v in values)
+    ):
+        raise ContractError(f"{where}: must be a non-empty list of strings")
+    return tuple(v.strip() for v in values)
+
+
+def load(path: Path = CONTRACT) -> Config:
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    _keys("coding_lane", raw, _TOP)
+
+    platforms = {}
+    for key, p in raw["platforms"].items():
+        _keys(f"platforms.{key}", p, _PLATFORM, _PLATFORM_OPTIONAL)
+        if p["group"] not in _GROUPS:
+            raise ContractError(f"platforms.{key}.group: {p['group']!r} not in {sorted(_GROUPS)}")
+        amb = {
+            w: _words(f"platforms.{key}.ambiguous.{w}", ctx)
+            for w, ctx in (p.get("ambiguous") or {}).items()
+        }
+        platforms[key] = Platform(
+            key, p["name"], p["group"], _words(f"platforms.{key}.terms", p["terms"]), amb
+        )
+
+    topics = {}
+    for key, t in raw["topics"].items():
+        _keys(f"topics.{key}", t, _TOPIC)
+        topics[key] = Topic(
+            key,
+            t["name"],
+            _words(f"topics.{key}.strong", t["strong"]),
+            _words(f"topics.{key}.with_platform", t["with_platform"]),
+        )
+
+    sig = raw["signals"]
+    _keys("signals", sig, _SIGNALS)
+    for name in _PATTERN_LISTS:
+        for pat in _words(f"signals.{name}", sig[name]):
+            _compiles(f"signals.{name}", pat)
+    for name in _PATTERNS:
+        _compiles(f"signals.{name}", sig[name])
+    for name in (
+        "words_floor",
+        "words_long",
+        "indented_code_lines",
+        "inline_code_spans",
+        "specifics_min",
+        "structure_min",
+        "emoji_heavy",
+        "ai_tells_min",
+    ):
+        if not isinstance(sig[name], int) or isinstance(sig[name], bool) or sig[name] < 1:
+            raise ContractError(f"signals.{name}: must be a positive whole number")
+    if not isinstance(raw["ambiguous_window"], int) or raw["ambiguous_window"] < 1:
+        raise ContractError("ambiguous_window: must be a positive whole number")
+
+    return Config(
+        raw["pipeline_version"], raw["ambiguous_window"], platforms, topics, sig,
+        _run(raw["run"]), _order(raw["order"]),
+    )
+
+
+def _order(order: dict) -> dict:
+    _keys("order", order, {"groups", "listed_last", "within_group"})
+    last = order["listed_last"]
+    if (not isinstance(last, list) or not set(last) <= set(FETCH_PLATFORMS)
+            or len(set(last)) != len(last)):
+        raise ContractError(f"order.listed_last: {last!r} must list fetch platforms "
+                            f"({FETCH_PLATFORMS}) once each, in order; [] for none")
+    groups = order["groups"]
+    if not isinstance(groups, list) or sorted(groups) != sorted(ORDER_GROUPS):
+        raise ContractError(f"order.groups: {groups!r} must list each of {ORDER_GROUPS} once")
+    if order["within_group"] not in _WITHIN_GROUP:
+        raise ContractError(
+            f"order.within_group: {order['within_group']!r} not in {sorted(_WITHIN_GROUP)}"
+        )
+    return order
+
+
+def _positive(where: str, value) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+        raise ContractError(f"{where}: must be a positive whole number")
+    return value
+
+
+def _run(run: dict) -> dict:
+    _keys("run", run, _RUN)
+    _positive("run.window_days", run["window_days"])
+    _positive("run.delete_unseen_after_days", run["delete_unseen_after_days"])
+    _positive("run.body_max_chars", run["body_max_chars"])
+    _keys("run.max_requests", run["max_requests"], set(FETCH_PLATFORMS))
+    for p in FETCH_PLATFORMS:
+        _positive(f"run.max_requests.{p}", run["max_requests"][p])
+        _keys(f"run.{p}", run[p], _RUN_PLATFORM[p])
+        if "search" in _RUN_PLATFORM[p]:
+            _words(f"run.{p}.search", run[p]["search"])
+    if run["reddit"]["sort"] not in _REDDIT_SORTS:
+        sort = run["reddit"]["sort"]
+        raise ContractError(f"run.reddit.sort: {sort!r} not in {sorted(_REDDIT_SORTS)}")
+    _positive("run.reddit.pages", run["reddit"]["pages"])
+    _words("run.reddit.subreddits", run["reddit"]["subreddits"])
+    _positive("run.x.pages", run["x"]["pages"])
+    if not isinstance(run["x"]["suffix"], str):
+        raise ContractError("run.x.suffix: must be a string (empty for none)")
+    _positive("run.hackernews.per_page", run["hackernews"]["per_page"])
+    _positive("run.devto.max_fetch_per_query", run["devto"]["max_fetch_per_query"])
+    _words("run.github.discussions", run["github"]["discussions"])
+    _positive("run.github.max_requests_per_query", run["github"]["max_requests_per_query"])
+    _positive("run.arxiv.window_days", run["arxiv"]["window_days"])
+    _positive("run.arxiv.pages", run["arxiv"]["pages"])
+    ids = run["feeds"]["ids"]
+    if ids != "all":
+        _words("run.feeds.ids", ids)
+    if not str(run["forum"]["id"]).startswith("forum:"):
+        raise ContractError(f"run.forum.id: {run['forum']['id']!r} is not a forum: source id")
+    _positive("run.forum.pages", run["forum"]["pages"])
+    _positive("run.forum.max_fetch", run["forum"]["max_fetch"])
+    return run
+
+
+def _compiles(where: str, pattern: str) -> None:
+    try:
+        re.compile(pattern)
+    except re.error as e:
+        raise ContractError(f"{where}: {pattern!r} does not compile: {e}") from e

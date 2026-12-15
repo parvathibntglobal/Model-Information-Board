@@ -66,11 +66,21 @@ version: 1
 #        news gains acquisitions, funding ("raised $"), "rolling out", "week in AI"
 #        and #news; a tool gains "is out", "now live", "download the model", "MIT
 #        licensed". News and tool additions count only where the sentence names AI.
-pipeline_version: iai-16
+# iai-18 (2026-12-11, the AI Watch run review): three flags - question_post,
+#        solicitation, made_with_only - and a watch-only post is filed under an
+#        industry by its terms only with `run.term_filing_min_terms` of them, one near
+#        an AI term; otherwise it is General AI. Flags, never drops (rule 8).
+# iai-20 (2026-12-15, Parvathi): AI Watch is the only post pipeline, so every post a
+#        watch list found is an AI Watch post, a keyword query or not; and a post
+#        dropped on a pattern list carries the pattern that dropped it.
+pipeline_version: iai-20
 # WHAT EACH RULES VERSION CHANGED, one line each (#668, agreed by anooj 2026-11-25),
 # read by the AI in industries Info view so "Rules version iai-4" means something
 # on the page. Add a line whenever `pipeline_version` is bumped.
 versions:
+  iai-20: "2026-12-15: AI Watch is the only post pipeline, so a post a watch list found is labelled by AI Watch's rules even when an old keyword search also found it (the watch window, filing by its own terms, no show-bar flag) and is listed on AI Watch; until now such a post kept the keyword agent's labels, and 376 of them that named no industry reached AI Watch under those labels. A post dropped as spam, promo, hiring or a sign-up ad now records the pattern that dropped it"
+  iai-19: "2026-12-14: a post only the watch lists found carries no show-bar flag (below_score_bar): the bar was fitted to sift keyword search results, and posts now come only from sources a person chose; its signals are still stored. Posts a keyword query found keep the bar"
+  iai-18: "2026-12-11: AI Watch review - flags for questions, solicitation and AI named only as the tool that made a picture; a watch-only post is filed under an industry only with two of its terms, one near an AI term; from the #747 review (2026-12-14), merged the same day as iai-18: a 'made with' credit counts only at the end of a line or the post, a Reddit post is dropped removed_or_deleted on Reddit's own removed_by_category (its text is no longer overwritten), and heavy_poster counts an account's keyword-found and community-found posts apart; from the 2026-12-14 review: a watch-only post whose AI-to-industry distance cannot be measured is not filed under the industry (General AI), and a Reddit flair a subreddit takes off is cleared"
   iai-1: "2026-11-24: the first real run - 32 AI terms, capital \"AI\" only"
   iai-2: "2026-11-24: the longer AI-term list; lower-case \"ai\" counts (#660)"
   iai-3: "2026-11-24: accuracy fixes from the first run - 90-day window, audit and reverse engineering narrowed, filters narrowed, a use case must name an AI tool (#662)"
@@ -87,6 +97,7 @@ versions:
   iai-14: "2026-12-04: AI terms re-cut by era - 244 textbook machine-learning terms, benchmark names and dated products removed (251 proposed, estimated to decide about 75 of 50,703 kept posts in 30 days, docs/measurements/iai-collection-pool-2026-12-04.md; 7 framework names kept on 2026-12-07 after review: PyTorch, TensorFlow, Keras, scikit-learn, OpenCV, Kaggle, SWE-bench); a post whose only AI words are generic (\"AI\", \"machine learning\", \"chatbot\"...) and that names no industry near them is flagged generic_ai_only; X keyword queries ask for 14 AI names instead of 4; 33 subreddits added across 13 domains; Reddit keyword searches sorted NEW instead of RELEVANCE (run.reddit_search_sort)"
   iai-15: "2026-12-04: a show bar - each kept post gets points from what code can see (its type, length, figures, an opening question, emoji, a link post, its platform), set from 446 kept posts labelled by hand; a post below the bar is still kept and counted, flagged below_score_bar, and left out of what the pages show"
   iai-16: "2026-12-07: each kept post records the signals its points come from, plus three more - a first-hand use case, a reasoned view in a discussion, a sales pitch - so a domain's Kept tab can be ordered \"most useful first\"; no post's label or place on a page changes otherwise"
+  iai-17: "2026-12-09: two new flags, never drops - a post that reads as AI-written filler (stock phrases such as \"delve into\" or \"unlock the power of\", a run of emoji bullets, a \"thread 👇\" opener), and a post whose only AI words are in its hashtags; a post only watch lists found is kept when it was under watch.max_age_days (31) old at first sight, where before the test was watch.lookback_days (2) from first sight; from the blog review of 140 saved posts, labels set at harvest, all flags: six kinds of promotion (a maker's launch, referral or affiliate, a course, a reseller, ambassador or sponsored, a giveaway), a possible job advert that the hiring drop does not catch, a list post, a prompt share, the author's voice (first-hand or second-hand: a flag pair, apart from the use-case stage first_hand), a reply whose parent is not stored, no date, and one author's posts linking one product (a cluster with its earliest post as lead); each matched term records where it stood (title, body, hashtag, media text); an X post with no date in its payload takes the time its id carries; X and Bluesky posts are deduped on their full links, not the shortened ones; from the AI Watch community review: a Reddit post removed by its moderators or deleted is dropped, a subreddit's own flair labels a post (question, humour, promotion, showcase, news), and a prolific poster in a watched subreddit is flagged heavy_poster_community (a name no page hides on yet); stage 7, in shadow: a decision model (Jev) answers \"what kind of post is this?\" for kept AI Watch posts, stored apart in iai_kind_read, and nothing depends on its answer until it is measured; two flags from the 2026-12-09 pre-run check, never drops: busy_account_day (a watched account's posts past the fifth that day) and link_only (an X, Bluesky or Instagram post that links to an article and has at most 8 words of its own); Jev's hide rule (selling at confidence 0.9 or more) is written down and only lists the posts it would hide, for the shadow-week check; Jev reads the AI Watch posts each run harvested, asks again posts it got no answer for (up to 7 days old), and stops asking after 5 failed calls in a row or 45 minutes"
 
 run:
   # false refuses a harvest (scripts/run_industry_ai.py exits before any
@@ -96,7 +107,15 @@ run:
   # second day, so all twenty are harvested without one run carrying twenty domains'
   # queries. The workflow's daily schedule runs `--group auto`; a hand start may name
   # a group or domains. Was `weekly` with five active domains until 2026-11-25.
-  cadence: daily
+  # MON, WED AND FRI (Parvathi, 2026-12-14, #747): AI Watch is the one scheduled
+  # run, three times a week; the keyword run is off. The days themselves are
+  # contract/nightly_guard.yaml `run_days`, which the workflow's guard reads; this
+  # value is what the Info view shows, and tests/test_nightly_guard.py checks the two
+  # name the same days. `watch.lookback_days` (6) covers one missed run plus one day.
+  # IF THE KEYWORD RUN IS EVER TURNED BACK ON (#753 review, point 3): Mon, Wed and Fri
+  # are all the same `utc_day_parity` within a week, so it would harvest one group
+  # three times one week and the other the next. Change the parity rule first.
+  cadence: mon_wed_fri
   # THE GROUPS. `utc_day_parity`: group `a` on a UTC day whose proleptic ordinal is
   # even, `b` on an odd one (collect/industry_ai/config.py `group_for`). Every domain
   # in exactly one group, or the contract is refused.
@@ -208,8 +227,86 @@ run:
   # 137, an ad-copy offer 51, domains and datasets for sale), but a news or company
   # account can be prolific without promoting. So a flag: the review counts how many
   # flagged accounts are promotions before it could ever be a drop. A post a watch
-  # list found is never flagged - those accounts were chosen.
+  # list of chosen ACCOUNTS found is never flagged - those accounts were chosen. Since
+  # iai-17 (Parvathi, 2026-12-09) a post a watched COMMUNITY found (a subreddit, an HN
+  # list) is counted - anyone posts there - and flagged `heavy_poster_community`, a
+  # name of its own: Community trends and the News page's community posts hide
+  # `heavy_poster`, and a prolific subreddit regular is not yet shown to be a promoter
+  # (rule 8). A page adds the new name only after a hand check of its hits.
+  # ITS READERS TODAY (rule 9): the flag filter on the signed-in industry pages and the
+  # flag labels on AI Watch (web/src/industry-ai/posts.jsx `FLAG_LABEL`), so a person
+  # can list and count the flagged posts. NO PUBLIC PAGE READS IT, on purpose: the
+  # reader it is meant for is `show.hide_flags` (contract/community_trends.yaml) and
+  # the News page's `exclude_flags`, and they may add it only once that hand check is
+  # recorded.
   heavy_poster_min_posts: 10
+  # ONE AUTHOR, ONE PRODUCT, MANY POSTS (iai-17, Parvathi 2026-12-09; the blog review
+  # of that day collapsed one author's 6 posts about one product by hand). Kept posts
+  # of one account whose links lead to the same place, at least `min_posts` of them
+  # (never a watched account's: a chosen expert linking their own site is why they are
+  # watched),
+  # are a CLUSTER: the earliest carries `cluster_lead`, each other `cluster_of:<the
+  # lead's id>`. FLAGS, NEVER DROPS (rule 8; collect/CLAUDE.md rule 3, over-merging is
+  # the worse failure). "The same place" is the link's host, or for `path_hosts` its
+  # host and first two path parts (github.com/<owner>/<repo>: one author's many
+  # repositories are many products). A link to a `skip_hosts` host (video, blog and
+  # paper hosts, where one author's links are different works) never clusters, nor
+  # does a link to a social host (rules.SOCIAL_HOSTS). Many ACCOUNTS posting the SAME
+  # link are already one item (dedupe, `shared_link`); since iai-17 that reaches X and
+  # Bluesky too, whose full links are read from the payload instead of the t.co or
+  # shortened form in the text.
+  author_cluster:
+    min_posts: 3
+    path_hosts: [github.com, gitlab.com, huggingface.co]
+    skip_hosts: [youtube.com, youtu.be, medium.com, substack.com, arxiv.org, dev.to,
+                 instagram.com, tiktok.com, threads.net, facebook.com]
+  # FLAG `busy_account_day` (iai-17, Parvathi 2026-12-09): a watched ACCOUNT's kept
+  # posts on one UTC day past this many. Watched accounts are exempt from
+  # `heavy_poster` (they were chosen), and that left one loud account free to fill AI
+  # Watch: on the shared database (2026-12-09, 3,238 kept posts from watched
+  # accounts) one X account had 20-63 kept posts a day on eight days. Of 1,489
+  # account-days, 75 had more than 5, holding 545 posts past the fifth. The posts over
+  # the show bar, then the earliest, stay unflagged. A FLAG, NEVER A DROP (rule 8): a
+  # busy day can be a real news day. READERS TODAY (rule 9): AI Watch's flag labels
+  # and the signed-in pages' flag filter only; no public page reads it until a hand
+  # check of its hits is recorded.
+  # A WATCH-ONLY POST FILED BY ITS TERMS (iai-18, 2026-12-11): filed under an industry
+  # only when at least this many different terms of that industry match and one is
+  # near an AI term (`ai_near_industry_words`). In the 11 Dec run, filing on any one
+  # term put 189 posts under industries, 75 under engineering ("a hobby visualiser",
+  # "AI-free zone... restaurants"). Fewer: General AI.
+  term_filing_min_terms: 2
+  # MADE WITH, AND NOTHING ELSE ABOUT AI (iai-18, 2026-12-11): a post whose only AI
+  # terms sit in a credit like these ("Made with ChatGPT", "generated using
+  # Midjourney") is flagged `made_with_only`: a picture or a story that a tool made,
+  # not a post about AI. A flag, never a drop (rule 8).
+  made_with_credit:
+  # The credit names a TOOL, in at most three words - never the bare word "AI"
+  # - after a maker's verb ("done with" and "edited by" read as prose: "what have you
+  # done with Hermes Agent this week?")
+  # ("the wealth created by AI will be divided..." is about AI, 13 Dec run).
+  # ...and ends its line or the post (#747 review: "Code generated by ChatGPT is often
+  # subtly wrong" is a sentence about the tool, not a credit).
+  - '\b(made|created|generated|drawn|painted|animated|rendered) (with|using|by|in|on) (the help of )?(?!ai\b|an ai\b|artificial intelligence\b)[\w.+-]+(?: [\w.+-]+){0,2}\s*[.!]?\s*$'
+  - '#(made|created|generated)with\w*'
+  busy_account_day_max: 5
+  # FLAG `link_only` (iai-17, Parvathi 2026-12-09): a post on one of `platforms` that
+  # links to an article (not a social host: an X picture or video is a t.co link too)
+  # and has at most `max_words` words of its own once links, @handles and #hashtags
+  # are out - a share with its author saying nothing. MEASURED 2026-12-10, kept watch
+  # posts with text: 0 of 2,045 X, 90 Bluesky and 1,295 Instagram posts on the shared
+  # database, and 1 of 255 on this branch's local run (Bluesky, also `link_share`).
+  # The first version took any link and flagged 55 X posts, 50 of them media posts
+  # with a caption. Rows stored before iai-17 keep X's t.co link, not the full one
+  # (harvest.py `x_link`), so on them the flag cannot fire; recount on the first
+  # weeks of new rows before anything reads it. Reddit and Hacker News are left out
+  # on purpose: there a link post is a title plus a link, which is how a headline is
+  # shared (31 of 7,018 Reddit and 29 of 455 HN posts would be flagged, and the ones
+  # read were headlines). A FLAG, NEVER A DROP (rule 8); same readers as
+  # `busy_account_day`.
+  link_only:
+    platforms: [x, bluesky, instagram]
+    max_words: 8
   # FLAG `weak_ai_long_post` (iai-7, Parvathi 2026-11-26): a kept post of at least
   # `long_post_words` words (links and @handles out) whose ONLY AI terms are in
   # `weak_ai_terms`. Why: of the 708 kept keyword posts whose AI and industry words are
@@ -1032,6 +1129,206 @@ flag_patterns:
     # after usage limits" was one of the 2 posts spared on 2026-11-27.
     - '\b(i|we)\b[^.!?\n]{0,40}\b(made|wrote)\b (a|an|my|our|this)\b[^.!?\n]{0,30}\b(tool|app|bot|script|extension|plugin|site|dashboard|cli|wrapper)s?\b'
     - '\bhow to (avoid|stop|reduce|save|get around|work around)\b'
+  # READS AS AI-WRITTEN FILLER (iai-17, Parvathi 2026-12-09): stock phrases and shapes
+  # common in machine-written promotional posts. ⚠ KEEP IT OFF THE SHOW BAR AND OFF
+  # EVERY PUBLIC PAGE (team review, 2026-12-09): calling a person's post AI-written on
+  # a page is a claim the board would have to defend. Today it is no `score.points`
+  # signal (score.py `SIGNALS` has none for it), in no `hide_flags`/`exclude_flags`, and
+  # its label shows only on the signed-in AI Watch and industry pages. Adding it to any
+  # of those needs its measurement first. CANDIDATES, NOT MEASURED: no labelled
+  # pool has an "AI-written" label yet, so this is a flag, never a drop (rule 8); the
+  # next blind pool labels it, and the patterns whose hits a reader does not want are
+  # kept, the rest cut. Left out on purpose: "as an AI language model" and "Certainly!
+  # Here's", which AI Watch posts quote when they discuss chatbots, and em-dash counts,
+  # which long human posts reach too. Selling is not repeated here: score.py's
+  # `selling_pitch` already reads it. A post's text has its line breaks folded into
+  # spaces (harvest.plain), so no pattern relies on a line start.
+  generated_looking:
+    platforms: all
+    patterns:
+    - '\bdelv(e|es|ed|ing) (into|deeper)\b'
+    - '\bin today.?s (fast[- ]paced|rapidly (evolving|changing)|ever[- ]changing|digital) (world|landscape|age|era|environment)\b'
+    - '\b(unlock|unleash|harness)(ing)? the (full |true )?(power|potential) of\b'
+    - '\b(ever[- ]evolving|rapidly evolving|ever[- ]changing) landscape\b'
+    - '\bnavigat(e|ing) the (complexities|intricacies|ever[- ]changing|evolving)\b'
+    - '\b(rich|vibrant|intricate) tapestry\b'
+    # "It's not just a tool - it's a revolution." A dash, colon or semicolon, not a
+    # comma: "it's not just me, it's everyone" is how people talk.
+    - '\bit.?s not just (about )?[^.!?,]{1,40}?( [-–—]|[—–;:]) ?it.?s\b'
+    # "Here are 7 essential tips", "here are some powerful prompts".
+    - '\bhere are (\d+|some|a few|the top \d+) (key|essential|powerful|game[- ]changing|must[- ]know|practical|proven) (tips|takeaways|ways|tools|lessons|prompts|strategies|hacks)\b'
+    # Four or more bullet-style emoji anywhere in the post.
+    - '(?:[✅👉🔹🔸📌💡🚀✨⚡🎯](?s:.*?)){4}'
+    - '\bthread\s*👇|🧵\s*👇'
+    - '♻️ ?(repost|share)\b'
+  #
+  # ── LABELS FOR THE BLOG WRITER (iai-17, Parvathi 2026-12-09) ─────────────────────
+  # From the review of 140 saved posts read for blogs that day: what the blog side had
+  # to find by hand belongs here, set once at harvest, in one maintained place. ALL
+  # FLAGS, NONE A DROP (rule 8): none is measured; the next blind pool labels each, and
+  # a pattern whose hits readers want is cut. A post can carry several.
+  #
+  # PROMOTION, BY KIND: the biggest group in that review (44+ of 140). Ads, sponsored
+  # tags, affiliate parameters, promo codes, "we're hiring" are DROPPED already
+  # (`ad_patterns`, `promo_patterns`, `hiring_patterns`); these label what gets past.
+  # A maker's launch is often wanted (a new tool, its maker explaining it): labelled
+  # so the blog side can say "the maker says", not hidden.
+  promo_maker_launch:
+    platforms: all
+    patterns:
+    - '\b(I|we) (just )?(launched|shipped|released|built|made|created)\b[^.!?]{0,80}\b(try it|check it out|link (below|in)|waitlist|free (trial|tier|plan)|sign ?up|early access|on product ?hunt)\b'
+    - '\blive on product ?hunt\b|\bproducthunt\.com/(posts|products)/'
+    - '\bjust launched\b'
+    - '\b(excited|thrilled|proud|happy) to (announce|launch|share|introduce)\b[^.!?]{0,60}\b(my|our)\b'
+    - '\AShow HN\b'
+  promo_referral:
+    platforms: all
+    patterns:
+    - '\breferral (link|code|program|bonus)\b|\bref(erral)? link\b|\binvite (code|link)\b'
+    - '\b(use|with|via|through) my (link|code|referral)\b'
+    - '\baffiliate (link|program)\b|\b(I|we) (may )?earn (a )?(small )?commission\b'
+    - '[?&](ref|referral|invite)=[\w-]{3,}'
+  promo_course:
+    platforms: all
+    patterns:
+    - '\b(bootcamp|masterclass|cohort[- ]based|live cohort|workshop)\b[^.!?]{0,80}\b(enrol+|register|join|sign ?up|seats?|spots?|starts?|early[- ]bird)\b'
+    - '\bregistration (closes|ends|is open|opens)\b|\benrol+ment (is )?(open|closes)\b'
+    - '\bearly[- ]bird (price|pricing|discount|tickets?)\b'
+    - '\b(only )?\d+ (seats|spots) (left|remaining)\b'
+    - '\b(my|our) (new )?(course|ebook|e-book|playbook|templates?)\b[^.!?]{0,60}\b(\$\d|link|download|get it|grab|buy)\b'
+  promo_reseller:
+    platforms: all
+    patterns:
+    - '\b(cheap|discounted|shared|lifetime) (chatgpt|claude|gemini|midjourney|perplexity|cursor|ai) (plus |pro |premium |max )?(accounts?|subscriptions?|access|plans?)\b'
+    - '\b(chatgpt|claude|gemini|midjourney|perplexity|cursor) (plus |pro |premium |max )?(accounts?|subscriptions?)\b[^.!?]{0,40}\b(for sale|cheap|only \$|available|lifetime)\b'
+    - '\blifetime (deal|license|licence)\b'
+    - '\b(api keys?|accounts?) for sale\b'
+  # Ambassador and sponsored posts. `#ad` and `#sponsored` are dropped already.
+  promo_sponsored:
+    platforms: all
+    patterns:
+    - '#(ambassador|brandambassador|partner|collab|gifted)\b'
+    - '\b(brand|official|proud) ambassador\b|\bas an? (\w+ )?ambassador\b'
+    - '\bin collaboration with\b|\bthis post is sponsored\b|\bthanks to \S+ for sponsoring\b|\bpartnered with\b'
+  # "Reply GUIDE and I'll send it", giveaways. The bare "comment AI and I'll DM" is
+  # dropped as spam already.
+  promo_giveaway:
+    platforms: all
+    patterns:
+    - '\b(reply|comment|drop)\s+["“'']?\w+["”'']?\s+(and|&|to|for|if|below)\b[^.!?]{0,60}\b(send|dm|share|get|receive)\b'
+    - '\bI.?ll (send|dm) (it|you|the (link|guide|prompts?|file|list|template))\b'
+    - '\b(giveaway|giving away|free copies)\b'
+    - '\b(like|follow|retweet|repost)\s*(\+|&|and)\s*(comment|reply|retweet|repost|follow)\b'
+  # MAYBE A JOB ADVERT, NOT CAUGHT BY `hiring_patterns` (which DROPS "we're hiring",
+  # "now hiring", "apply now", "open role" and job-board links). Same category, other
+  # phrases: these are not trusted enough to drop - "looking for a developer" can be a
+  # founder asking for advice - so they flag. A CANDIDATE LIST for `hiring_patterns`:
+  # a pattern moves there once a hand check of its hits says they are job adverts
+  # (rule 8). Was `promo_job` (team review, 2026-12-09: it overlapped `hiring`).
+  hiring_unconfirmed:
+    platforms: all
+    patterns:
+    - '\bjoin (our|my) team\b'
+    - '\b(looking for|seeking) an? (\w+ ){0,3}(engineer|developer|designer|marketer|copywriter|analyst|intern|freelancer|contractor|co-?founder)\b'
+    - '#(hiring|jobs?|remotejobs|techjobs)\b'
+    - '\b(send|dm|share) (me )?(your )?(cv|resume|résumé|portfolio)\b'
+    - '\b(full[- ]time|part[- ]time|contract|freelance) (role|position|gig|job)\b'
+  # A LIST POST: tool lists, "13 repositories that...", roadmaps. Read in the OPENING
+  # (the first ~200 characters), where a list post announces itself. The blog side's
+  # own pattern missed "13 repositories that...", so it moves here.
+  list_post:
+    platforms: all
+    patterns:
+    - '\A(?s:.{0,200}?)\b\d{1,3}\s+(free |best |top |must[- ]have |powerful |useful |amazing |insane |open[- ]source |ai |github |new |underrated |essential )*(repos|repositories|tools|websites|sites|apps|extensions|plugins|resources|prompts|courses|books|papers|projects|libraries|frameworks|agents|gpts)\b'
+    - '\A(?s:.{0,200}?)\btop \d{1,3}\b'
+    - '\b(ai|ml|llm|learning|data science|career|developer|engineering|agentic ai) roadmap\b|\broadmap (to|for) (learn|becom|master|get)'
+    - '\A(?s:.{0,120}?)\b(bookmark|save) (this|these)\b'
+  # A QUESTION (iai-18, 2026-12-11): the post asks rather than reports. The board has
+  # no question type, so 190 of 246 posts the decision model called questions in the
+  # 11 Dec AI Watch run were typed "discussion"; only Reddit's own question flair was
+  # caught. Read in the OPENING (title and first lines), where a post asks. Not on a
+  # post that also reports what someone did (its first-hand voice outweighs the ask).
+  question_post:
+    platforms: all
+    patterns:
+    # A short tag after the question mark ("...together? [P]") still ends the line.
+    - '\A[^\n]{3,200}\?\s*(\[[^\]\n]{1,20}\]\s*)?(\n|\Z)'
+    - '\A(?s:.{0,250}?)\b((what )?do (you|y.?all|people) think|how (do|can|should) (i|we|you)|is there (a|an|any)|are there any|does anyone|has anyone|anyone (know|tried|using|else|here)|any (tips|advice|recommendations|suggestions|ideas)|what (should|would|do) (i|you)|which (one|model|tool|app|plan)\b.{0,40}\?|can (someone|anyone)|need (some )?help|help me|eli5)\b'
+    unless:
+    - '\b(I|we)(.?ve| have)? (built|made|tested|measured|benchmarked|shipped|ran|migrated|replaced)\b'
+  # SOLICITATION (iai-18, 2026-12-11): the post recruits partners, writers, brokers or
+  # a team rather than sharing work ("Write for us", "looking for an intermediary",
+  # "looking for a team to build with"). The promotion flags only knew ads, referrals,
+  # giveaways and launches; the decision model called these selling.
+  solicitation:
+    platforms: all
+    patterns:
+    - '\bwrite for us\b|\bguest (posts?|articles?|writers?) (wanted|welcome)\b'
+    - '\b(looking for|seeking|searching for) (an? |some )?(long[- ]term )?(partner|partners|co-?founders?|intermediar(y|ies)|brokers?|investors?|resellers?|distributors?|affiliates?|collaborators?|team|teammates)\b'
+    - '\blooking for (people|a team|someone) to (build|work|partner|collaborate)\b'
+    - '\b(dm|message|contact) me (if|to) (you.?re interested|collaborate|partner|work together)\b'
+  # A PROMPT SHARE: a post that is mostly a pasted image or video prompt.
+  prompt_share:
+    platforms: all
+    patterns:
+    # Two Midjourney-style parameters ("--ar 16:9 --v 7").
+    - '(?:--(?:ar|v|niji|stylize|style|chaos|q|s|seed|no)\b[ \w.:]*){2}'
+    # "Prompt 👇" or "Prompt:" in the opening.
+    - '\A(?s:.{0,80}?)\bprompts?\s*(👇|⬇️|⤵️|below\b|:)'
+    # Two image-prompt descriptors.
+    - '\b(ultra[- ]realistic|hyper[- ]realistic|photorealistic|cinematic lighting|octane render|unreal engine|8k|volumetric lighting|highly detailed)\b(?s:.*?)\b(ultra[- ]realistic|hyper[- ]realistic|photorealistic|cinematic lighting|octane render|unreal engine|8k|depth of field|volumetric lighting|highly detailed|bokeh|35mm)\b'
+  # THE AUTHOR'S VOICE, FIRST-HAND: the author did it, or speaks from their own work.
+  # NAMED APART FROM the `first_hand` adoption STAGE (`stage_patterns`, config.STAGES),
+  # so one word does not mean two things (team review, 2026-12-09). Wider than that
+  # stage, which only reads use cases and found 19 of 140 in the blog review; "I've
+  # been in graphic design for 36 years" was missed.
+  voice_first_hand:
+    platforms: all
+    patterns:
+    - '\bI(.?ve| have)? (been )?(worked|working|been) (in|as|at|doing) [^.!?]{1,40}\bfor (\d+|over \d+|almost \d+|nearly \d+|a decade|decades|years)\b'
+    - '\bin my \d+ years (as|of|in)\b|\bafter \d+ years (as|in|of)\b'
+    - '\b(I|we) (used|use|tried|tested|built|shipped|deployed|switched|replaced|automated|rolled out|have been using|started using)\b'
+    - '\b(my|our) (team|company|clients?|students|patients|agency|firm|startup|workflow)\b'
+    - '\bas an? (\w+ ){0,2}(designer|developer|engineer|teacher|nurse|doctor|lawyer|accountant|marketer|writer|researcher|founder|student|recruiter|analyst|physician|therapist|consultant|product manager)\b[,:]? (I|we|my)\b'
+    unless:
+    # A job advert's "join our team" is not someone speaking from their own work.
+    - '\bjoin (our|my) team\b'
+  # THE AUTHOR'S VOICE, SECOND-HAND: someone else did it - a relative, "overheard", "someone built" - or a
+  # third party promoting a tool. A post can be both (an author retelling, then adding
+  # their own experience).
+  voice_second_hand:
+    platforms: all
+    patterns:
+    - '\bmy (daughter|son|kids?|wife|husband|partner|friend|cousin|brother|sister|mom|mum|dad|father|mother|uncle|aunt|colleague|co-?worker|boss|neighbou?r)\b[^.!?]{0,40}\b(used|uses|using|built|made|tried|asked|showed|told|said)\b'
+    - '\boverheard\b'
+    - '\b(someone|somebody|a guy|this guy|a friend|this person|a dev|a developer|a student|a kid)\b (just )?(built|made|created|shipped|used|vibe[- ]coded|launched)\b'
+    - '\b(saw|seen|found|came across) (a|this|someone.?s) (post|tweet|thread|video|reel)\b'
+    - '\b(check out|look at) (this|these) (tool|app|site|ai)\b'
+    - '\bthis (tool|app|ai|site) (is|was) (insane|wild|crazy|mind[- ]blowing|incredible|amazing)\b'
+
+# A REDDIT POST'S OWN FLAIR, AS A LABEL (iai-17, Parvathi 2026-12-09). A subreddit's
+# flair is its community saying what a post is. Read from `link_flair_text` in the
+# listing Reddit already returns (no extra request): on 2026-12-09, of 2,104 Reddit
+# posts in this machine's stored pages (mostly the model fetch's searches, not AI Watch
+# listings), 1,757 carried the field and 1,566 had a flair. The texts below are the
+# ones seen there (most frequent first) and their plain variants. Compared on
+# `config.flair_key` (case, emoji and punctuation folded). FLAGS, NEVER DROPS (rule 8).
+# A flair not listed gives no label - never "not a question" (rule 6); the run log
+# lists the unlisted flairs on kept posts, so this list grows from what runs see.
+# Left out on purpose: "Discussion" (290, the largest) and "AI" (87), which say
+# nothing about what a post is.
+flair_labels:
+  flair_question: [Question, Help/question, Question about Claude models, Help, Questions,
+                   Help needed, Need help, Q&A, Support, Tech support,
+                   # iai-18 (2026-12-13 run): "/", "|" and "-" now compare alike, and
+                   # "&amp;" is read as "&"; these were unmatched in that run.
+                   Question & Advice, Question - Help, Question - Advice]
+  flair_humor: [Humor, Humour, Funny, Meme, Memes, Shitpost, Joke]
+  flair_promotion: [Self-promotion, Self promotion, Promotion, Promotional, Advertisement]
+  flair_showcase: [Built with Claude, Showcase, Project, Show and tell, I built this,
+                   Project showcase, Showcase/Project, Showcase / Feedback,
+                   Workflow Included]
+  flair_news: [News, LLM News, AI News, Industry news]
 
 # CONTENT TYPE: the first type in `type_order` with a matching pattern wins.
 # An item that matches none is `discussion`.
@@ -1302,6 +1599,116 @@ ocr:
   min_confidence: 60
   timeout_seconds: 30
 
+# ── WHAT KIND OF POST IS IT, ASKED OF A DECISION MODEL (iai-17, stage 7, SHADOW) ──
+# Parvathi 2026-12-09, the team's decision; the rule 2 entry (CLAUDE.md) goes with
+# the PR. Code drops plain junk well, but what it lets through needs reading: on the
+# 2026-12-04 blind pool's 149 kept posts, a reader wanted 0 of the 20 "not about AI",
+# 0 of the 15 selling and 2 of the 10 questions, and code typed 106 `discussion`, of
+# which anooj typed 35 discussion (docs/measurements/iai-score-bar-2026-12-04.md).
+#
+# ONE QUESTION PER KEPT POST, ONE ANSWER FROM `kinds`. Run by
+# judge/industry_ai/kind_read.py from scripts/run_industry_ai.py, after labelling,
+# on kept posts a watch list found (AI Watch) that have no answer yet - a relabel
+# never pays again. Answers go to `iai_kind_read`, one row per post.
+#
+# SHADOW: NOTHING READS THE ANSWER BUT THE MEASUREMENT (team review, 2026-12-09).
+# No label, flag, show-bar point or page depends on it; `affects_labels: true` is
+# refused by the code. Before it may count: its answers measured against anooj's
+# hand types (the 2026-12-04 pool is the one drawn without the code's rules), and
+# the show bar's points refitted on model kinds and checked on a fresh pool - they
+# were fitted on code's types (collect/industry_ai/score.py).
+#
+# WHAT IT READS: the post's title and body and the text the platform sent with its
+# media (`media_text`). NEVER `ocr_text`, which is itself in shadow.
+#
+# THE MODEL: TypeSafe's Jev, a decision model - it returns one key of `kinds`, with
+# a confidence, and writes no text. On OpenRouter's Decisions endpoint, not
+# chat/completions. Checked 2026-12-09 on OpenRouter's public model endpoints: Jev
+# 1.14 (`typesafe/jev-1.14`, served by TypeSafe) at $0.000000042 per input token
+# and $0 per output token; Jev 1.13 has an endpoint at the same price but is no
+# longer in the public model list, so 1.14. An answer from any other model is
+# refused. The request shape is OpenRouter's Decisions docs'; checked live
+# 2026-12-09 (201 calls, every one answered).
+#
+# MEASURED 2026-12-09 on the 2026-12-04 collection pool (200 posts labelled blind by
+# anooj, 60 AI Watch; docs/measurements/iai-kind-read-2026-12-09.md): Jev's kind
+# matched the hand type on 134 of 195 posts, and on 98 of the 144 the branch's code
+# keeps, where code's type matched 51. Agreement rises with its confidence: 68 of 78
+# at 0.9 or more, 14 of 35 under 0.5. Hiding Jev's "selling" and "not about AI"
+# from code-kept posts would hide 29, of which a reader wanted 4. Not yet a gate:
+# one pool, and it misses selling (found 14 of the 24 hand-typed promotions).
+#
+# SPEND: each call is a `spend_ledger` row, stage `iai_kind`, at the cost OpenRouter
+# reports (`usage.cost`; unreported is unpriced, never free), outside the extraction
+# cap. No call once today's recorded `iai_kind` spend reaches `daily_budget_usd`, or
+# once any call today went unpriced (the cap can no longer be checked). Today's
+# spend is read over every machine's rows (the shared table and the file). MEASURED
+# 2026-12-09: 200 pool posts cost $0.0062 as OpenRouter reported, $0.000031 a post
+# (~740 input tokens). At ~930 kept watch posts a day (a figure from the 2026-12-04
+# review, to be recounted from the first runs) that is ~$0.03 a day. A RUN ASKS ONLY
+# ABOUT THE AI WATCH POSTS IT STORED FIRST (Parvathi, 2026-12-09 and 2026-12-14),
+# never the backlog: an older post a run finds again (the overlapping
+# `watch.lookback_days`, a slow subreddit's newest page) is not asked, so the 10,035
+# kept AI Watch posts stored before stage 7 (shared database, 2026-12-09) never are.
+# From 2026-12-10 to 2026-12-14 a post found again was asked. Plus its retries
+# (`retry_days`).
+#
+# ON IN SHADOW since 2026-12-09 (Parvathi), once its migration is applied; a run
+# before that asks nothing and says so in its log. `enabled: false` stops every call.
+kind_read:
+  enabled: true
+  affects_labels: false
+  model: typesafe/jev-1.14
+  endpoint: https://openrouter.ai/api/alpha/decisions
+  daily_budget_usd: 0.25
+  # A guard for an unusually big day (a normal one stores ~745 kept watch posts,
+  # 2026-12-09). A post over it is recorded `over_cap`, never skipped silently, and
+  # the next run asks it again (`retry_days`). Newest first.
+  max_per_run: 1500
+  max_chars: 2000
+  timeout_seconds: 30
+  # THE RUN STOPS ASKING (2026-12-10) after this many failed calls in a row, or after
+  # `max_minutes`: in an outage each post would otherwise wait `timeout_seconds`, and
+  # 745 posts x 30 s is over six hours against the job's 180-minute limit, which the
+  # keyword run shares. Posts not asked are stored `stopped` and asked by the next
+  # run. MEASURED 2026-12-09 (local run, 1,038 calls): 17.5 minutes, ~1 s a call.
+  stop_after_failures: 5
+  max_minutes: 45
+  # RETRIES (2026-12-10): a post asked before without an answer that can pass
+  # (failed, over_cap, over_budget, stopped) is asked again by each run while it was
+  # first stored less than this many days ago. A refusal or an off-list answer is
+  # never asked again.
+  retry_days: 7
+  instructions: >-
+    This is a social media post or article collected because it mentions AI. Which
+    kind of post is it? Judge what the post itself is, not the topic it mentions.
+  # Key -> what it means, as the model is shown it. Keys map to anooj's hand types:
+  # tool_or_product covers "tool or product" and "tool review"; opinion is
+  # "discussion"; "junk" (1 of the pool's 149) has no key of its own.
+  kinds:
+    news: News - reports an event, release, deal, funding or policy that happened.
+    research: Research - a paper, study, benchmark or experiment and its findings.
+    tool_or_product: Tool or product - presents or reviews a specific AI tool, model, app or library.
+    how_to: How-to - teaches how to do something with AI, step by step or with a worked example.
+    use_case: Use case - someone describes AI actually used in their own or a named organisation's work.
+    opinion: Opinion - the author's view, argument or reflection about AI.
+    question: Question - mainly asks for help, advice or recommendations.
+    selling: Selling - mainly promotes something for sale, a service, course, giveaway or sign-up.
+    not_about_ai: Not about AI - AI is mentioned only in passing or in tags; the post is about something else.
+  # THE HIDE RULE, WRITTEN DOWN, NOT IN FORCE (Parvathi, 2026-12-09). On the 2026-12-04
+  # pool (200 posts, hand-typed by the team before any model read them), Jev's answers
+  # at confidence 0.9 or more agreed with the hand type on 68 of 78, and it found 14
+  # of the 24 posts typed selling. `not_about_ai` is left out: only 22 of its 30
+  # picks were right. TODAY IT ONLY LISTS: AI Watch's "Jev says" filter shows the
+  # posts it would hide and the Info view counts them, for the shadow week's hand
+  # check (judge/industry_ai/kind_read.py `would_hide_sql`). No page leaves a post out
+  # on it while `affects_labels` is refused; turning it on is its own change, with
+  # that check recorded and the public readers (Community trends, the News page's
+  # community posts) agreed.
+  hide:
+    kinds: [selling]
+    min_confidence: 0.9
+
 # ── THE SHOW BAR (iai-15, anooj 2026-12-04) ──────────────────────────────────
 # Each kept post scores the points of the signals it shows
 # (collect/industry_ai/score.py SIGNALS says what each signal is). Below `bar`, the
@@ -1410,6 +1817,16 @@ score:
   # the page says so. (docs/measurements/iai-score-bar-2026-12-04.md, section 6.)
   order_leaves_out:
     - platform_bluesky
+  # NOT FOR A WATCH-ONLY POST (iai-19; Parvathi, 2026-12-14). These points were
+  # fitted on 446 keyword-found posts labelled by anooj, to sift keyword search
+  # results. That harvest has stopped: posts now come only from sources a person
+  # chose. Its minus points repeat flags the pipeline already sets (questions,
+  # generic AI), its type points repeat the decision model's kind (`kind_read`),
+  # which matched the hand label on 98 of 144 kept posts in the 2026-12-09 pool
+  # against code's type on 51, and none of it was measured on watched posts. So
+  # collect/industry_ai/pipeline.py sets no `below_score_bar` on a watch-only post;
+  # its signals are still stored by name. A "worth reading first" order for watched
+  # posts, if the team wants one, is fitted on a fresh hand-labelled pool of them.
 
 # ── THE OBSERVER: watch lists (anooj, 2026-11-20) ─────────────────────────────
 # The Industry AI agent's twin. The queries under `domains:` find posts BY KEYWORD;
@@ -1434,13 +1851,34 @@ score:
 # dev.to tags, GitHub repos and newsletters are designed but not built yet, so they
 # are not listed: an unread list would be refused.
 watch:
-  # ON since 2026-11-25 (anooj): the observer runs daily, in its own run after the
-  # day's keyword group (the workflow's second step, `--watch-only`).
+  # ON since 2026-11-25 (anooj). Since #747 the observer is the only scheduled run
+  # (`--watch-only`), on Mon, Wed and Fri (contract/nightly_guard.yaml `run_days`);
+  # the keyword step runs only when INDUSTRY_AI_KEYWORD_ENABLED is "1".
   enabled: true
   # How far back a watched source is read on each run (the run's window for watch
   # queries; X adds it as `since:`). 7 -> 2 (2026-11-25): runs are daily now, and two
-  # days of overlap miss nothing when one run fails.
-  lookback_days: 2
+  # days of overlap miss nothing when one run fails. 2 -> 4 (2026-12-14, anooj's
+  # #747 review): runs may be three a week, so the window covers the longest gap
+  # between runs (3 days) plus one. 4 -> 6 (2026-12-14, anooj's #753 review): with
+  # 4, one missed run (a failure, or a stand-down while a model fetch runs) lost
+  # about a day unrecorded - Friday missed, Monday read only from Thursday. 6 covers
+  # one missed run anywhere in the week (Wed to Mon is 5 days) plus one. The
+  # per-platform request caps are unchanged, so the extra days are mostly older posts
+  # read again, which a scheduled run takes as stored and never labels again.
+  lookback_days: 6
+  # HOW OLD A POST ONLY WATCH LISTS FOUND MAY BE WHEN FIRST SEEN AND STAY KEPT (iai-17,
+  # Parvathi 2026-12-09: AI Watch collects the last 30 days). Counted from the post's
+  # FIRST SIGHT (`first_seen_at`), a stored fact, so re-running the raw store on a
+  # later day gives the same answer (team review, 2026-12-09: counting from today did
+  # not). Older is dropped `window:outside_watch_window`. A post does not age out
+  # here: a page showing "the last 30 days" filters on the post's date when it reads.
+  # Separate from `lookback_days`, which is only how far back each run READS: until
+  # iai-17 `lookback_days` (2) was also this test, so a one-off backfill reading 30
+  # days back was dropped on its own run. A post a keyword query also found keeps
+  # `run.window_days`. An undated post stays kept (rule 6). 31, not 30: one day's
+  # margin over Community trends' 30-day line (contract/community_trends.yaml
+  # `window.series_days`), so a backfill fills its oldest day.
+  max_age_days: 31
   # Watch requests per platform per run, separate from run.max_requests. X is
   # clubs x x_pages, so every club can be read over the whole window: 15 clubs of the
   # 150 accounts x 10 pages = 150 (was 30 for 2 clubs, 2026-11-25). A ceiling, not a

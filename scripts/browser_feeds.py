@@ -8,7 +8,7 @@
         # parser yet: save the signed-in pages for one to be written from (same guard)
     python scripts/browser_feeds.py resume x --note "<what you checked>"   # your words;
         # a note still holding a <placeholder> is refused (resume, judge, acted, maker)
-    python scripts/browser_feeds.py reparse <session.json>   # re-read posts and re-label relevance
+    python scripts/browser_feeds.py reparse <session.json>   # re-read posts and select again
     python scripts/browser_feeds.py review x [--session <session.json>]   # rebuild the review page
     python scripts/browser_feeds.py hand   x        # the latest review, with verdict buttons,
         # IN THE ACCOUNT'S Chrome; judge the random sample there
@@ -16,9 +16,10 @@
     python scripts/browser_feeds.py judge  x useful <#> [<#> ...]   # YOUR verdict, # on the page
     python scripts/browser_feeds.py judge  x not_useful <#> [<#> ...] [--note "<why>"]
     python scripts/browser_feeds.py judge  x clear <#> [<#> ...]    # take a verdict back
-    python scripts/browser_feeds.py verdicts x      # which recorded signals go with useful
+    python scripts/browser_feeds.py verdicts x      # the random sample: useful by SELECTED /
+        # SKIPPED; then which recorded signals go with useful
     python scripts/browser_feeds.py model-names     # re-read registry model names (read-only)
-    python scripts/browser_feeds.py trend  x        # the tier mix session by session (D)
+    python scripts/browser_feeds.py trend  x        # the SELECTED share session by session (D)
     python scripts/browser_feeds.py pictures x [--session <session.json>]
         # read the text in an earlier session's pictures (a new session reads its own)
     python scripts/browser_feeds.py jev x [--session <session.json>]
@@ -29,14 +30,26 @@
     python scripts/browser_feeds.py virality x     # velocity tiers vs your verdicts; AFTER judging
     python scripts/browser_feeds.py junk x         # junk flags vs your verdicts; AFTER judging
     python scripts/browser_feeds.py categories x   # the team's 17 categories vs your verdicts
-    python scripts/browser_feeds.py select x       # SELECTED / SKIPPED vs your verdicts;
-        # shows only sessions whose random sample is fully judged
+    python scripts/browser_feeds.py select x|all [--session <session.json>]
+        # run selection on kept sessions: writes the Round 3 requests with no reply yet,
+        # reads the replies there are (a new session selects its own)
+    python scripts/browser_feeds.py lane-inputs    # re-read the YouTube lane's interests and
+        # keywords (read-only) into the state file selection reads
     python scripts/browser_feeds.py trust x [--min-evaluated <n>]
         # account trust: follow / unfollow suggestions from verdicts and Jev (a person acts)
     python scripts/browser_feeds.py acted  x --bookmarked <n> --not-interested <n> --note "<what>"
         # record what a person did after the review; a count not given is not recorded
     python scripts/browser_feeds.py seed-move x "day 2" --draft <draft.txt>
         # after following a draft group BY HAND: move it into the seed list (safe to re-run)
+    python scripts/browser_feeds.py accounts x     # follow / unfollow decisions (here or from
+        # the deployed Admin) the seed list does not reflect yet: do these by hand
+    python scripts/browser_feeds.py search-accounts x   # search the lane's keywords on X's,
+        # Reddit's or GitHub's API; the accounts found go to the Accounts tab to decide
+    python scripts/browser_feeds.py follow   x @handle [--note "<why>"]   # decide here
+    python scripts/browser_feeds.py unfollow x @handle [--note "<why>"]
+    python scripts/browser_feeds.py seed-add    x @handle [--note "<why>"]   # AFTER following
+        # it by hand: the seed list names it
+    python scripts/browser_feeds.py seed-remove x @handle   # AFTER unfollowing it by hand
 
 Needs BROWSER_FEEDS_DIR (a folder outside any repository) and USER_AGENT.
 `run` is also started by the machine's own scheduler (scripts/
@@ -57,26 +70,27 @@ from typing import Any, NamedTuple
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from collect.browser_feeds import config as feeds_config  # noqa: E402
 from collect.browser_feeds import (  # noqa: E402
+    account_search,
+    accounts,
     feeds,
     guard,
-    importance,
     jev,
     judge_page,
     junk,
     model_names,
     pictures,
-    relevance,
     review,
     sample,
+    selection,
     session,
+    tiers,
     trend,
     trust,
     verdicts,
     virality,
 )
-from collect.browser_feeds.relevance import RelevanceError  # noqa: E402
+from collect.browser_feeds import config as feeds_config  # noqa: E402
 from collect.browser_feeds.reparse import reparse  # noqa: E402
 from collect.browser_feeds.seeds import SeedError, move_group  # noqa: E402
 from collect.browser_feeds.state import (  # noqa: E402
@@ -152,8 +166,8 @@ def _session(root: Path, key: str, record_path: Path | None) -> dict:
     if record_path is None:
         return review.latest_session(root, key)
     rec = json.loads(record_path.read_text(encoding="utf-8"))
-    if rec.get("platform") != key or not rec.get("relevance"):
-        raise StateError(f"{record_path} is not a labelled {key} session")
+    if rec.get("platform") != key or not rec.get("selection"):
+        raise StateError(f"{record_path} is not a selected {key} session; run `select` on it")
     return rec
 
 
@@ -162,10 +176,15 @@ def cmd_review(cfg, root: Path, key: str, record_path: Path | None) -> Path:
     rec = _session(root, key, record_path)
     rv = review.build(cfg, plat, root, rec)
     path = review.write(root, rec, rv)
-    print(f"{rec['session_id']}: Tier 1 {rec['relevance']['tier1_of_organic']} organic posts")
+    print(f"{rec['session_id']}:", *selection.report_lines(rec["selection"]), sep="\n")
     print(*review.summary_lines(rv), sep="\n")
     print(f"  {path}")
     return path
+
+
+def _sample_lines(root: Path, key: str, judged: dict) -> list[str]:
+    m = sample.measure(sample.samples(root, key), judged, review.records(root, key))
+    return sample.report_lines(m)
 
 
 def cmd_hand(cfg, root: Path, key: str) -> None:
@@ -176,10 +195,7 @@ def cmd_hand(cfg, root: Path, key: str) -> None:
     # Served on this machine while the window is open, so the verdict buttons work.
     with judge_page.serve(cfg, plat, root, rec) as url:
         session.login(cfg, plat, root, url=url)
-    print(
-        *sample.report_lines(sample.measure(sample.samples(root, key), verdicts.load(root, key))),
-        sep="\n",
-    )
+    print(*_sample_lines(root, key, verdicts.load(root, key)), sep="\n")
     print(f'record what you did: browser_feeds.py acted {key} --bookmarked <n> ... --note "<what>"')
 
 
@@ -193,18 +209,140 @@ def cmd_acted(root: Path, key: str, args) -> None:
         print("  and update the seed list to match (seed-move, or edit it by hand)")
 
 
+def cmd_accounts(cfg, root: Path, key: str) -> None:
+    """Decisions the seed list does not reflect yet; the person acts by hand."""
+    plat = _platform(cfg, key)
+    seeds = guard.seed_accounts(plat)
+    followed = None if seeds is None else {accounts.fold(a) for a in seeds}
+    todo = accounts.waiting(accounts.load(root, key), followed)
+    if followed is None:
+        print(f"{key}: no seed list, so every decision is listed")
+    if not todo:
+        print(f"{key}: nothing to follow or unfollow by hand")
+    for e in todo:
+        why = f" ({e['note']})" if e.get("note") else ""
+        print(f"  {e['decision']:<9} {e['account']}  decided {e['at'][:10]} via {e['via']}{why}")
+    if todo:
+        print(f"after each, by hand: browser_feeds.py seed-add|seed-remove {key} <account>")
+
+
+def cmd_search_accounts(cfg, root: Path, key: str) -> None:
+    """Search the lane's keywords on one platform's API and record the accounts
+    found (collect/browser_feeds/account_search.py). A person decides on the
+    Accounts tab; nothing is followed here."""
+    from collect.http import build_client
+    from collect.rawstore import RawStore
+
+    _platform(cfg, key)
+    sp = (cfg.account_search.platforms if cfg.account_search else {}).get(key)
+    if sp is None:
+        raise StateError(f"{key}: not in account_search.platforms, so it is not searched")
+    keywords = selection.load_lane_inputs(cfg.selection)["keywords"]
+    now = datetime.now().astimezone()
+    for line in account_search.retention(cfg, root, now):
+        print(line)
+    asked, left = account_search.plan(keywords, account_search.load(root, key),
+                                      pages=sp.pages, max_calls=sp.max_calls_per_run)
+    # THE PLAN BEFORE ANY CALL (#761 review, point 2).
+    print(f"{key}: {len(asked) + len(left)} keyword(s); searching {len(asked)}, up to "
+          f"{len(asked) * sp.pages} call(s) (cap {sp.max_calls_per_run})"
+          + (f"; {len(left)} left out by the cap, recorded as not searched" if left else ""))
+    nightly_wait(sp.waits_for, key)
+    if key in ("x", "reddit") and not os.environ.get(account_search.BOARD_DB_ENV):
+        print(f"{key}: {account_search.BOARD_DB_ENV} is not set, so the quota readings go to "
+              "this machine's file only, not to Admin -> API usage")
+    store = RawStore(account_search.raw_root(root), remote=None)
+    with build_client() as client:
+        searcher = account_search.searcher_for(key, sp, client=client, store=store)
+        lines = account_search.search(root, key, keywords, searcher, source=sp.source,
+                                      pages=sp.pages, max_calls=sp.max_calls_per_run)
+    for e in lines:
+        if e["not_searched"]:
+            print(f"  {e['keyword']!r}: not searched ({e['not_searched']})")
+        elif e["error"]:
+            print(f"  {e['keyword']!r}: FAILED {e['error']}")
+        else:
+            accts = {f["account"] for f in e["finds"]}
+            cut = f"; CUT SHORT: {e['truncated']}" if e["truncated"] else ""
+            print(f"  {e['keyword']!r}: {len(e['finds'])} posts, {len(accts)} accounts, "
+                  f"{e['calls']} call(s){cut}")
+    found = account_search.found(account_search.load(root, key))
+    print(f"{key}: {len(found)} accounts found in the last {cfg.account_search.keep_days} "
+          "days; decide on the Accounts tab")
+
+
+def nightly_wait(waits_for: tuple[str, ...], key: str, *, still_running=None) -> None:
+    """Refuse while a nightly run of a `waits_for` workflow is going (#761 review,
+    point 2): X and Reddit share the RapidAPI keys and their per-minute limits with
+    those runs. Asked through GitHub's API, as scripts/nightly_guard.py asks; a
+    question that cannot be asked refuses rather than reading as "not running"."""
+    if not waits_for:
+        return
+    if still_running is None:
+        still_running = _nightly_checker()
+    for name in waits_for:
+        try:
+            busy, why = still_running(name)
+        except Exception as e:  # noqa: BLE001 - an unanswered question is not "not running"
+            raise StateError(f"{key}: could not ask GitHub whether {name} is running "
+                             f"({type(e).__name__}: {e}); refusing rather than guessing") from e
+        if busy:
+            raise StateError(f"{key}: {why}; the search shares its RapidAPI key, so it "
+                             "waits (account_search.platforms.<p>.waits_for). Try again later.")
+    print(f"{key}: no nightly run of {', '.join(waits_for)} is going")
+
+
+def _nightly_checker():
+    import subprocess
+
+    from scripts import nightly_guard
+
+    token = os.environ.get("GH_TOKEN")
+    if not token:
+        r = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, check=False)
+        token = r.stdout.strip()
+    repo = os.environ.get("GITHUB_REPOSITORY")
+    if not repo:
+        r = subprocess.run(["git", "-C", str(ROOT), "remote", "get-url", "origin"],
+                           capture_output=True, text=True, check=False)
+        url = r.stdout.strip().removesuffix(".git")
+        repo = "/".join(url.replace(":", "/").split("/")[-2:]) if url else ""
+    if not token or "/" not in repo:
+        raise StateError("could not ask GitHub whether a nightly run is going (no GH_TOKEN "
+                         "or `gh auth token`, or no origin remote); refusing rather than "
+                         "guessing that none is")
+    gh = nightly_guard.GitHub(token, repo)
+    return nightly_guard.running_checker(gh, nightly_guard.load_contract())
+
+
+def search_after_run(cfg, root: Path, key: str) -> None:
+    """`account_search.after_each_run`: search after a run of a searched platform.
+    A failure is reported and never fails the run."""
+    if not (cfg.account_search and cfg.account_search.after_each_run
+            and key in cfg.account_search.platforms):
+        return
+    try:
+        cmd_search_accounts(cfg, root, key)
+    except Exception as e:  # noqa: BLE001 - the run itself has finished; say why, go on
+        print(f"{key}: account search after the run did not run: {type(e).__name__}: {e}",
+              file=sys.stderr)
+
+
 def cmd_maker(cfg, root: Path, key: str, handle: str, note: str | None) -> None:
     plat = _platform(cfg, key)
     added = review.add_maker(plat, handle, note)
     print(f"{key}: {handle} {'added to' if added else 'already in'} {plat.maker_list}")
-    # Re-label every session that still has its words, so the counts follow the ruling.
+    # Select again every session that still has its words: a maker's posts are
+    # read as promotional, so the statuses follow the ruling.
+    inputs = selection.load_inputs(cfg)
     for p in session_record_paths(root, key):
         rec = json.loads(p.read_text(encoding="utf-8"))
         if rec.get("text_cleared_at"):
             print(f"  {rec['session_id']}: words cleared, labels left as they were")
             continue
-        r = reparse(cfg, root, p)
-        print(f"  {r['session_id']}: Tier 1 {r['relevance']['tier1_of_organic']} organic posts")
+        r = reparse(cfg, root, p, inputs)
+        s = r["selection"]
+        print(f"  {r['session_id']}: SELECTED {s['selected']} of {s['organic']} organic posts")
     cmd_review(cfg, root, key, None)
 
 
@@ -228,8 +366,7 @@ def cmd_pictures(cfg, root: Path, key: str, record_path: Path | None) -> None:
         plat,
         rec,
         user_agent=session.board_user_agent(),
-        rules_cfg=relevance.load_rules(cfg.priority_types, cfg.model_names_file),
-        makers=relevance.makers_for(cfg, plat),
+        keywords=selection.round1_terms(selection.load_inputs(cfg)),
     )
     write_session_record(root, rec)
     print(f"{rec['session_id']}:", *pictures.report_lines(rec["pictures"]), sep="\n")
@@ -389,22 +526,39 @@ def cmd_jev_scores(root: Path, key: str) -> None:
     print(f"{key}:", *jev.score_lines(groups), sep="\n")
 
 
-def cmd_select(cfg, root: Path, key: str) -> None:
-    """SELECTED / SKIPPED against the verdicts, only for sessions whose sample a
-    person has finished judging: a status seen before judging would anchor it."""
-    _platform(cfg, key)
-    drawn = {s["session_id"]: {d["post_id"] for d in s["drawn"]} for s in sample.samples(root, key)}
-    judged = verdicts.load(root, key)
-    recs = review.records(root, key)
-    rows = importance.score_all(key, recs, judged, cfg.importance)
-    done = {
-        r["session_id"]
-        for r in recs
-        if importance.sample_done(drawn.get(r["session_id"], set()), judged)
-    }
-    held = sorted({r["session_id"] for r in recs} - done)
-    shown = [r for r in rows if r["session_id"] in done]
-    print(f"{key}:", *importance.report_lines(shown, held, cfg.importance), sep="\n")
+def cmd_lane_inputs(cfg) -> None:
+    """The YouTube lane's interests and keyword library -> the state file (read-only)."""
+    got = selection.read_lane_inputs(cfg.selection)
+    print(
+        f"lane inputs: {len(got['interests'])} interests, {len(got['keywords'])} keywords "
+        f"-> {cfg.selection.lane_inputs_file}"
+    )
+
+
+def cmd_select(cfg, root: Path, key: str, record_path: Path | None) -> None:
+    """The YouTube lane's selection on kept sessions: writes the Round 3 requests
+    that have no reply, reads the replies there are, then lane rule 3 over all."""
+    inputs = selection.load_inputs(cfg)
+    if record_path:
+        paths = [record_path]
+    else:
+        keys = sorted(cfg.platforms) if key == "all" else [_platform(cfg, key).key]
+        paths = [p for k in keys for p in session_record_paths(root, k)]
+    done = []
+    for path in paths:
+        rec = json.loads(path.read_text(encoding="utf-8"))
+        if not rec.get("posts") or rec.get("text_cleared_at"):
+            continue
+        done.append(rec)
+    # Every session, then lane rule 3 once over all of them.
+    others = selection.select_records(cfg, root, done, inputs)
+    for rec in done:
+        write_session_record(root, rec)
+        print(rec["session_id"], *selection.report_lines(rec["selection"]), sep="\n")
+        print(tiers.report_line(rec.get("industry_tiers")))
+    for rec in others:  # an earlier session whose post lost a duplicate group
+        write_session_record(root, rec)
+    print(f"{len(done)} session(s) selected; requests and replies in {cfg.selection.exchange_dir}")
 
 
 def cmd_categories(root: Path, key: str) -> None:
@@ -454,13 +608,15 @@ def cmd_junk(root: Path, key: str) -> None:
 
 
 def cmd_trend(root: Path, key: str) -> None:
-    print(f"{key}: tier mix by session (D)", *trend.report_lines(trend.rows(root, key)), sep="\n")
+    print(
+        f"{key}: SELECTED by session (D)", *trend.report_lines(trend.rows(root, key)), sep="\n"
+    )
 
 
 def cmd_model_names(cfg) -> None:
-    if not cfg.model_names_file:
-        raise StateError("relevance.model_names_file is empty; name a file to write")
-    path = Path(cfg.model_names_file)
+    if not cfg.selection.model_names_file:
+        raise StateError("selection.model_names_file is empty; name a file to write")
+    path = Path(cfg.selection.model_names_file)
     before = set(path.read_text(encoding="utf-8").splitlines()) if path.is_file() else set()
     try:
         names = model_names.refresh(settings().database_url, path)
@@ -474,17 +630,15 @@ def cmd_model_names(cfg) -> None:
 
 def cmd_verdicts(root: Path, key: str) -> None:
     judged = verdicts.load(root, key)
-    print(
-        f"{key}:", *sample.report_lines(sample.measure(sample.samples(root, key), judged)), sep="\n"
-    )
+    print(f"{key}:", *_sample_lines(root, key, judged), sep="\n")
     m = verdicts.measure(review.records(root, key), judged)
-    print("every verdict, sampled or picked by a person (not a fair measure of the tiers):")
+    print("every verdict, sampled or picked by a person (not a fair measure of selection):")
     print(*verdicts.report_lines(m), sep="\n")
 
 
 def cmd_reparse(cfg, root: Path, record_path: Path) -> None:
-    r = reparse(cfg, root, record_path)
-    b, rel = r["before"], r["relevance"]
+    r = reparse(cfg, root, record_path, selection.load_inputs(cfg))
+    b = r["before"]
     print(
         f"{r['session_id']}: {b['posts']} posts at {b['parser_version']}, "
         f"{r['posts']} at {r['parser_version']}"
@@ -494,12 +648,23 @@ def cmd_reparse(cfg, root: Path, record_path: Path) -> None:
             f"  converted from the raw store: kept copy is {r['posts_bytes']:,} bytes; "
             "this record no longer reads raw/"
         )
-    print(f"  relevance ({rel['rules']}, priority {', '.join(rel['priority_types'])})")
-    print(f"  Tier 1: {rel['tier1_of_organic']} organic posts")
-    print(f"  tiers: {rel['tiers']}")
-    print(f"  organic posts with no ad label either way: {rel['organic_ad_unknown']}")
-    if rel["domains"]:
-        print(f"  domains: {rel['domains']}")
+    print(*selection.report_lines(r["selection"]), sep="\n")
+    if r["duplicates_in_other_sessions"]:
+        print(
+            "  duplicates SKIPPED in earlier sessions: "
+            + ", ".join(r["duplicates_in_other_sessions"])
+        )
+
+
+def copy_lane_admin() -> None:
+    """THE ADMIN COPY (2026-12-14, PROPOSED; scripts/sync_lane_admin.py): after a
+    run or a selection, copy the lane's admin, these feeds included, to the board,
+    so the deployed Admin -> YouTube lane shows it. In its own process; a copy
+    that fails says why and never fails this command (`--after-run`)."""
+    import subprocess
+
+    subprocess.run([sys.executable, str(Path(__file__).with_name("sync_lane_admin.py")),
+                    "--write", "--after-run"], check=False)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -559,7 +724,9 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("categories")
     sp.add_argument("platform")
     sp = sub.add_parser("select")
-    sp.add_argument("platform")
+    sp.add_argument("platform", help="a platform, or all")
+    sp.add_argument("--session", type=Path)
+    sub.add_parser("lane-inputs")
     sp = sub.add_parser("trust")
     sp.add_argument("platform")
     sp.add_argument("--min-evaluated", type=int, help="look below the contract's bar")
@@ -567,6 +734,18 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("platform")
     sp.add_argument("handle", help="the account a person ruled a tool's or company's own")
     sp.add_argument("--note")
+    for name in ("follow", "unfollow", "seed-add"):
+        sp = sub.add_parser(name)
+        sp.add_argument("platform")
+        sp.add_argument("account")
+        sp.add_argument("--note")
+    sp = sub.add_parser("seed-remove")
+    sp.add_argument("platform")
+    sp.add_argument("account")
+    sp = sub.add_parser("accounts")
+    sp.add_argument("platform")
+    sp = sub.add_parser("search-accounts")
+    sp.add_argument("platform")
     sp = sub.add_parser("seed-move")
     sp.add_argument("platform")
     sp.add_argument("group", help='the group header without "# ", e.g. "day 2"')
@@ -583,8 +762,10 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "run":
             try:
                 session.run(cfg, _platform(cfg, args.platform), root, feed_name=args.feed)
+                search_after_run(cfg, root, args.platform)
             finally:  # a run that asked Jev and then failed still spent
                 cmd_spend(root)
+                copy_lane_admin()  # a failed run's pause is worth showing too
         elif args.cmd == "spend":
             cmd_spend(root)
         elif args.cmd == "capture":
@@ -618,7 +799,10 @@ def main(argv: list[str] | None = None) -> int:
             _platform(cfg, args.platform)
             cmd_junk(root, args.platform)
         elif args.cmd == "select":
-            cmd_select(cfg, root, args.platform)
+            cmd_select(cfg, root, args.platform, args.session)
+            copy_lane_admin()
+        elif args.cmd == "lane-inputs":
+            cmd_lane_inputs(cfg)
         elif args.cmd == "categories":
             _platform(cfg, args.platform)
             cmd_categories(root, args.platform)
@@ -637,6 +821,28 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "acted":
             _platform(cfg, args.platform)
             cmd_acted(root, args.platform, args)
+        elif args.cmd == "accounts":
+            cmd_accounts(cfg, root, args.platform)
+        elif args.cmd == "search-accounts":
+            cmd_search_accounts(cfg, root, args.platform)
+            copy_lane_admin()
+        elif args.cmd in ("follow", "unfollow"):
+            _platform(cfg, args.platform)
+            e = accounts.record(root, args.platform, args.account, args.cmd, args.note,
+                                via="command")
+            then = "seed-add" if args.cmd == "follow" else "seed-remove"
+            print(f"{args.platform}: {e['decision']} {e['account']} recorded; "
+                  f"do it by hand, then {then}")
+        elif args.cmd == "seed-add":
+            plat = _platform(cfg, args.platform)
+            added = accounts.seed_add(plat, args.account, args.note)
+            print(f"{args.platform}: {accounts.fold(args.account)} "
+                  f"{'added to' if added else 'already on'} {plat.seed_list}")
+        elif args.cmd == "seed-remove":
+            plat = _platform(cfg, args.platform)
+            n = accounts.seed_remove(plat, args.account)
+            print(f"{args.platform}: {accounts.fold(args.account)} taken off {plat.seed_list} "
+                  f"({n} line{'s' if n != 1 else ''})")
         elif args.cmd == "seed-move":
             plat = _platform(cfg, args.platform)
             if not plat.seed_list:
@@ -654,7 +860,7 @@ def main(argv: list[str] | None = None) -> int:
             "contract/browser_feeds.yaml has problems:", *e.problems, sep="\n  - ", file=sys.stderr
         )
         return 2
-    except (StateError, RelevanceError) as e:
+    except (StateError, selection.LaneInputsMissing) as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2
     return 0

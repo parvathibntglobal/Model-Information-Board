@@ -20,6 +20,7 @@ import { MODEL_KICKERS, UPDATE_GROUPS, newest, useNear, useRead } from './data'
 import { SecHead, shortDay, since } from './marks'
 import { HeadlineList, headlines } from './Today'
 import { KP_SITE } from './kitepulse'
+import { KitePulseTag } from '../components/KitePulseNote'
 
 const n = (v) => Number(v).toLocaleString('en-GB')
 const usd = (v) => (v >= 100 ? `$${n(Math.round(v))}` : v >= 1 ? `$${v.toFixed(2)}` : v > 0 ? `$${v.toFixed(v < 0.01 ? 4 : 3)}` : '$0')
@@ -376,6 +377,7 @@ function ModelEssays({ near }) {
             <li key={p.slug}>
               <span className="tpl-nlatest__k">{p.kicker}</span>
               <Link to={`/blogs/${encodeURIComponent(p.slug)}`}>{p.title}</Link>
+              <KitePulseTag piece={p} />
               <time dateTime={p.published_at}>{shortDay(p.published_at)}</time>
             </li>
           ))}

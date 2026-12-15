@@ -760,6 +760,8 @@ export const newsFeed = (days) => request(`/news${days ? `?days=${days}` : ''}`)
 export const industryAi = () => request('/industry-ai')
 // Its Info view: keywords, queries and settings from contract/industry_ai.yaml. Signed in.
 export const industryAiInfo = () => request('/industry-ai/info')
+// Its stage 7 run log (judge/industry_ai/view.py kind_read_runs): the kind-of-post runs, answers and spend. Signed in.
+export const industryAiKindRuns = () => request('/industry-ai/kind-runs')
 // Its Blogs tab: stories written per industry, their states and the posts used (judge/industry_blogs.py stats). Signed in.
 export const industryAiBlogs = () => request('/industry-ai/blogs')
 // The writing standard (industry_blogs/WRITING.md), by section, read from the file. Signed in.
@@ -818,6 +820,39 @@ const ib = (s) => encodeURIComponent(s)
 export const industryBlogs = () => request('/industry-blogs')
 export const industryBlogDomain = (key) => request(`/industry-blogs/${ib(key)}`)
 export const industryBlogStory = (key, slug) => request(`/industry-blogs/${ib(key)}/${ib(slug)}`)
+// BLOGS -> VIDEOS (2026-12-14, PROPOSED; judge/video_articles.py): the YouTube
+// lane's approved caption articles as copied into the board. Public.
+export const videoArticles = () => request('/video-articles')
+export const videoArticle = (id) => request(`/video-articles/${encodeURIComponent(id)}`)
+// ADMIN -> YOUTUBE LANE, DEPLOYED (2026-12-14, PROPOSED; judge/lane_admin_copy.py):
+// the lane's admin answers as scripts/sync_lane_admin.py copied them. Signed in.
+// `section` is the path's last part (overview, videos, channels, trust-list,
+// articles, browser, feeds, feed-posts); params as the lane's own routes take them.
+export const laneCopy = (section, params) => {
+  const kept = Object.entries(params || {}).filter(([, v]) => v !== '' && v != null)
+  const qs = kept.length ? `?${new URLSearchParams(kept)}` : ''
+  return request(`/admin/lane/${section}${qs}`)
+}
+// One lane article with its text, and a person's Approve / Reject, which the
+// lane applies at its next copy (DELETE takes back one not yet applied).
+export const laneArticle = (id) => request(`/admin/lane/articles/${encodeURIComponent(id)}`)
+export const decideLaneArticle = (id, decision, by, note) =>
+  request(`/admin/lane/articles/${encodeURIComponent(id)}/decide`,
+    { method: 'POST', body: { decision, by, note: note || null } })
+export const withdrawLaneArticleDecision = (id) =>
+  request(`/admin/lane/articles/${encodeURIComponent(id)}/decide`, { method: 'DELETE' })
+// ADMIN -> BROWSER SOURCES -> TO DO (2026-12-15, PROPOSED): what waits on a person,
+// and a decision on one item other than an article (a feed post's verdict), which
+// the lane applies at its next copy as it does an article's.
+export const laneTodo = () => request('/admin/lane/todo')
+// One feed's accounts (always the board's copy: the lane's admin has no such read).
+export const laneAccounts = (params) => laneCopy('accounts', params)
+export const decideLaneItem = (kind, platform, target, decision, by, note) =>
+  request('/admin/lane/decisions',
+    { method: 'POST', body: { kind, platform, target, decision, by, note: note || null } })
+export const withdrawLaneItem = (kind, platform, target) =>
+  request(`/admin/lane/decisions?${new URLSearchParams({ kind, platform, target })}`,
+    { method: 'DELETE' })
 // Admin -> AI in industries blogs: every stored story with its state, a story in
 // any state for the preview, and the decision (approve / reject / move_back).
 export const adminIndustryBlogs = () => request('/admin/industry-blogs')

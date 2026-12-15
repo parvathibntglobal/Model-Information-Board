@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AnalysisCard, AnalysisItem, KIND_COLOUR } from '../news/hubParts'
 import { headlinePath } from '../news/hubParts'
+import { KitePulseTag } from '../components/KitePulseNote'
 import { newest, useNear, useRead } from './data'
 import { SecHead, shortDay, since } from './marks'
 
@@ -38,6 +39,7 @@ export function EssayCard({ p }) {
           <Link to={`/blogs/${encodeURIComponent(p.slug)}`}><span className="mib-highlight--swipe">{p.title}</span></Link>
         </h3>
         {p.dek && <p className="tpl-essay__dek">{p.dek}</p>}
+        <KitePulseTag piece={p} />
         {meta && <p className="tpl-essay__meta">{meta}</p>}
       </article>
     </li>
