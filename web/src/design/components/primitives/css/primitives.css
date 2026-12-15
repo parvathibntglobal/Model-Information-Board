@@ -1,0 +1,12 @@
+/* MIB × Kite · Visual primitives (approved direction: Marginalia, with Reading Room and Proving Ground elements)
+   Load order: css/theme.css → primitives.css → batch-01.css (→ later batches).
+   Inline components/primitives/svg-defs.html once per page for paper-layer illustrations. */
+@import url("illustration-palette.css");   /* GENERATED · PROPOSED colours (VAL-17) */
+@import url("hand-marks.css");             /* GENERATED · hand-drawn and torn shapes */
+@import url("annotation.css");             /* P1 pencil note/circle/bracket · P2 underline · P3 highlight */
+@import url("paper.css");                  /* P4 plate · P5 torn window + chapter tear · P11 paper-layer art · layering */
+@import url("navigation.css");             /* P6 chapter rail · P7 edition masthead parts */
+@import url("evidence.css");               /* P8 printed data box · P9 index-card report · P10 rubber stamp */
+@import url("kite-height.css");            /* P12 kite-height figure (Proving Ground, rankings and benchmarks) */
+@import url("leader.css");                 /* P13 index leader (v0.5, Batch 02) */
+@import url("motion.css");                 /* P14 motion: settle, drawn underline, developing plate (v0.13.0, K19) */

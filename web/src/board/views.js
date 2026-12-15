@@ -1959,7 +1959,7 @@ function priceStrip(names, rows, asOf){
     + `<span class="unit">list price per 1M tokens${asOf ? ` · ${esc(asOf)}` : ''}</span></div>`;
 }
 
-function vPost(slug){
+function vPost(slug, frame){
   const p = byS(DB.posts,slug); if(!p) return vBlogs();
   const L = layoutOf(p);
   const conf = L ? LAYOUTS[L] : { label: null, lead: 'In brief', tools: 'end' };
@@ -2139,6 +2139,82 @@ function vPost(slug){
     <table><thead><tr><th></th><th>In</th><th>Out</th></tr></thead><tbody>${rows.map(r =>
     `<tr><td>${esc(r.name)}</td><td>${esc(r.pin)}</td><td>${esc(r.pout)}</td></tr>`).join('')}</tbody></table>
     <p>Registry list prices per 1M tokens when the post was written. A price the provider does not publish says so; it is never zero.</p></div>` : '';
+  // THE TEAM'S T09 ARTICLE FRAME (anooj, 2026-12-14; T09 is Approved in the
+  // handover, its v2 visual theme pending sign-off). The same pieces as the
+  // page below - the body, every format's boxes and tools, the sources, the
+  // footer and the rail's cards - set in the template's header, reading sheet
+  // and side rail. The body keeps its `es-` markup inside `.essay`, so every
+  // layout and its interactions work unchanged; design/blogs.css maps its
+  // palette onto the library's tokens. Guides take T09's guide variant, the
+  // rail on the left.
+  if(frame === 't09'){
+    const guide = isGuide(p);
+    const railToc = secs.filter(s => s.head.id).map(s => [`es-${s.head.id}`, s.head.text])
+      .concat(parts.matrix ? [['es-matrix', parts.matrix.head.text]] : [], parts.tree ? [['es-decision', 'Decision tree']] : [])
+      .map(([id, t], i) => `<li><a href="#${esc(id)}" data-toc="${esc(id)}"><span class="mib-rail__num">${pad2(i + 1)}</span>${essayText(t)}</a></li>`).join('');
+    const relT = (DB.posts || []).filter(q => q.slug !== p.slug)
+      .map(q => ({ q, shared: (q.tags || []).filter(t => own.has(t)).length, same: q.tag === p.tag }))
+      .filter(x => x.shared > 0 || x.same)
+      .sort((a, b) => (b.shared - a.shared) || (b.same - a.same) || a.q.title.localeCompare(b.q.title))
+      .slice(0, 4)
+      .map(({ q, shared }) => `<li><a${goAttrs(`post:${q.slug}`)}><span>${shared ? 'Same model' : esc(q.kicker || q.tag)}</span>${esc(q.title)}${kpTagHtml(q)}</a></li>`).join('');
+    const sheetT = rows.length ? `<section class="tpl-railcard" aria-labelledby="es-ps"><h2 class="tpl-railcard__title" id="es-ps">Price sheet${asOf ? ` · ${esc(asOf)}` : ''}</h2>
+      <table class="mib-table tpl-pricesheet"><thead><tr><th scope="col"><span class="mib-sr-only">Model</span></th><th scope="col">In</th><th scope="col">Out</th></tr></thead><tbody>${rows.map(r =>
+      `<tr><th scope="row">${esc(r.name)}</th><td>${esc(r.pin)}</td><td>${esc(r.pout)}</td></tr>`).join('')}</tbody></table>
+      <p class="tpl-railcard__note">Registry list prices per 1M tokens when the post was written. A price the provider does not publish says so; it is never zero.</p></section>` : '';
+    const picksT = L === 'versus' && V === 'b' && sp && sp.type === 'picks'
+      ? `<section class="tpl-railcard" aria-label="Which to pick">${vsNames(p).map(n => `<h2 class="tpl-railcard__title">Pick ${esc(n)} when</h2><ul class="tpl-decisions">${
+          sp.items.filter(x => x.pick === n).map(x => `<li>${essayText(x.when)}</li>`).join('')}</ul>`).join('')}</section>` : '';
+    const s = (p.sources || []).filter(x => String(x.url || '').startsWith('https://'));
+    const reported = p.style === 'reported';
+    const sourcesT = s.length ? `<div class="tpl-sources"><h3 class="tpl-sources__title">${reported ? 'References' : 'Sources'}</h3>
+      <ol class="mib-sources">${s.map(x => `<li id="es-src-${esc(x.n)}"><span><b>${esc(x.platform)}</b> · <a href="${esc(x.url)}" rel="nofollow noopener" target="_blank">${esc(x.what)}</a>${
+        x.who ? ` by ${esc(x.who)}` : ''}${x.posted ? ` <small class="tpl-src-kind">${esc(x.posted)}</small>` : ''}</span></li>`).join('')}</ol>
+      <p class="tpl-sources__note">${reported
+        ? 'Reported in our own words, with each fact numbered to its reference. A highlighted sentence was matched to its source word for word, in code. Embedded posts are shown by their own platform.'
+        : 'Every quote was matched to its source word for word, in code. Embedded posts are shown by their own platform.'}${
+        p.acknowledgement ? ` ${esc(p.acknowledgement)}` : ''}</p></div>` : '';
+    const tagsT = (p.tags || []).map(t => `<li><span class="mib-chip mib-chip--sm mb-chip--still">${esc(t)}</span></li>`).join('');
+    const readbar = `<div class="tpl-readbar"><span class="tpl-readbar__t"><b>${mins} min read</b>Dotted names open a model card. <q class="es-iq">Quoted</q> words are an engineer's, copied exactly.</span>
+      <span class="tpl-readbar__track" aria-hidden="true"><i></i></span></div>`;
+    const out = `<article class="tpl-blog${guide ? ' tpl-blog--guide' : ''} mb-post" aria-labelledby="es-h1">
+      <header class="tpl-bloghead${guide ? ' tpl-bloghead--guide' : ''}"><div class="tpl-bloghead__inner">
+        <p class="tpl-bloghead__all"><a class="mib-link mib-link--mono"${goAttrs(guide ? 'live:guides' : 'blogs')}>← ${guide ? 'All guides' : 'All essays'}</a></p>
+        <p class="tpl-kickerfmt">${esc(p.kicker || p.tag)}</p>
+        <h1 class="tpl-bloghead__title" id="es-h1">${esc(p.title)}</h1>
+        ${p.dek ? `<p class="tpl-bloghead__dek">${esc(p.dek)}</p>` : ''}${kpNoteHtml(p, isGuide(p) ? 'guide' : 'post')}
+        <p class="tpl-bloghead__meta">${byline(p)}</p>
+        ${tagsT ? `<ul class="tpl-bloghead__tags" aria-label="Tags">${tagsT}</ul>` : ''}
+      </div></header>
+      <div class="tpl-blog__body">
+        <div class="tpl-blog__sheet">
+          ${readbar}
+          <div class="essay${L ? ' layout-' + L : ''} arr-${V} mb-essay"><div class="es-article">
+            ${cover ? essayBlock(['image', { ...cover, cover: true }]) : ''}${cmp}${main}
+          </div></div>
+          ${sourcesT}
+          <footer class="mb-post__foot">
+            <p>Written by <code>${esc(pv.model)}</code>${pv.generated_at ? ` on ${esc(String(pv.generated_at).slice(0, 10))}` : ''}
+            from ${isOfficialGuide(p) ? "the providers' official sources and engineers' public discussions" : "engineers' public discussions"}, then checked in code: ${esc(pv.checks || 'not recorded')}.
+            ${reviewOf(p) === 'approved'
+              ? `Read and approved by a person on the team${p.published_at ? ` on ${esc(day(p.published_at))}` : ''}.`
+              : reviewOf(p) === 'rejected' ? '<b>Rejected in review.</b>' : '<b>Not yet reviewed by a person.</b>'}
+            ${isOfficialGuide(p) ? 'Code is copied from the official source named under it, at the version stamped at the top.' : 'Code samples are illustrative patterns.'} Prices are published list prices. No model is scored or ranked.</p>
+            <p>${reviewOf(p) === 'approved' ? 'Approved by the team; not yet published outside it.' : 'Draft — not for external publication.'}</p>
+          </footer>
+        </div>
+        <aside class="tpl-blog__rail" aria-label="Side rail">
+          ${railToc ? `<nav class="mib-rail tpl-toc" aria-label="On this page"><p class="mib-rail__title">On this page</p><ol>${railToc}</ol></nav>` : ''}
+          ${picksT}
+          ${sheetT}
+          ${dec ? `<section class="tpl-railcard" aria-labelledby="es-ds"><h2 class="tpl-railcard__title" id="es-ds">Decisions it supports</h2><ul class="tpl-decisions">${dec}</ul></section>` : ''}
+          ${relT ? `<nav class="tpl-railcard" aria-labelledby="es-cr"><h2 class="tpl-railcard__title" id="es-cr">Continue reading</h2><ol class="tpl-contlist">${relT}</ol></nav>` : ''}
+        </aside>
+      </div>
+    </article>`;
+    CITE = null; SRC = null; CARDED = null; REPORTED = false;
+    return out;
+  }
   const page = `<div class="essay${L?' layout-'+L:''} arr-${V}"><div class="es-wrap">
     <div class="es-crumb"><a${goAttrs('blogs')}>All essays</a></div>
     <header class="es-hero"><div class="es-kicker">${esc(p.kicker||p.tag)}</div><h1>${esc(p.title)}</h1>

@@ -83,14 +83,14 @@ export function Sides({ positive = 0, negative = 0, neutral = 0 }) {
 }
 
 /** A Reddit or X post: the platform's own embed, loaded only when asked. */
-export function EmbedToggle({ ptr, label }) {
+export function EmbedToggle({ ptr, label, className = 'nx-chip' }) {
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
   const markup = open ? embedMarkup(ptr) : ''
   useEffect(() => { if (ref.current && markup) loadEmbeds(ref.current) }, [markup])
   return (
     <>
-      <button type="button" className="nx-chip" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button type="button" className={className} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {label || PLATFORM[ptr.platform] || ptr.platform} {open ? '▾' : '▸'}
       </button>
       {open && (markup
@@ -119,7 +119,7 @@ export function Report({ r, side }) {
 }
 
 /** The lines nested under a cluster's lead, Techmeme-style. */
-function Lines({ story }) {
+export function Lines({ story }) {
   const others = story.headlines.slice(1)
   const seen = new Set([story.headlines[0].source_key])
   const outlets = others.filter((h) => !seen.has(h.source_key) && seen.add(h.source_key))
@@ -227,7 +227,7 @@ export function Cluster({ story, kinds, lead = false }) {
  *  whose headline is earliest, and how long before the next source carried it.
  *  Read off the headlines' own times; an undated headline takes no part, and
  *  with fewer than two dated sources nothing is said (rule 6). */
-export function FirstReported({ story }) {
+export function firstReported(story) {
   const firstBySource = new Map()
   for (const h of story.headlines) {
     if (h.undated || !h.at) continue
@@ -241,6 +241,13 @@ export function FirstReported({ story }) {
   const gap = hours < 1 ? `${b.source_label} within the hour`
     : hours < 48 ? `${Math.round(hours)} h before ${b.source_label}`
       : `${Math.round(hours / 24)} days before ${b.source_label}`
+  return { a, b, hours, gap }
+}
+
+export function FirstReported({ story }) {
+  const f = firstReported(story)
+  if (!f) return null
+  const { a, hours, gap } = f
   return (
     <p className="nxp-first" title="Among the sources this board reads, by the times their headlines carry.">
       First among the sources we read: <b>{a.source_label}</b>, {hours < 1 ? `with ${gap}` : gap}

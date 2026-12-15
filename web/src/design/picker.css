@@ -1,0 +1,94 @@
+/* The best AI model picker on the team's library (T04, handover batch 03).
+   Only what T04 does not draw lives here: the board's own combobox list
+   (T04 used a datalist), the worked example as one button, the per-item
+   lines of "working on all of them", the result links and the why box.
+   Everything is scoped under .mb-picker, so nothing leaks to other pages. */
+
+.mb-picker { display: block; }
+.mb-picker__wait { margin: 0; font: 400 14px/1.55 var(--font-sans); color: var(--text-secondary); }
+
+/* "Search by": a tick on a type that already holds a choice */
+.mb-picker__tick { margin-left: 2px; font: 700 11px var(--font-sans); color: var(--sentiment-working-text); }
+
+/* the combobox: the library's search field with the board's own list under it */
+.mb-picker__combo { position: relative; }
+.mb-picker__opts { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; right: 0; max-height: min(420px, 60vh); overflow-y: auto;
+  padding: 6px; border-radius: 4px; background: var(--bg-sheet); box-shadow: var(--mib-lift-2); display: grid; gap: 2px; }
+.mb-picker__opt { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 2px 12px; align-items: baseline; width: 100%; margin: 0; padding: 8px 10px;
+  border: 0; border-radius: 3px; background: transparent; text-align: left; font: 400 14px/1.35 var(--font-sans); color: var(--text-primary); cursor: pointer; }
+.mb-picker__opt[aria-selected="true"], .mb-picker__opt:hover { background: var(--bg-hover); }
+.mb-picker__opt:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.mb-picker__opt-pre { grid-row: span 2; font: 600 10.5px/1.3 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mb-picker__opt-label { font-weight: 600; }
+.mb-picker__opt-label em { font: 500 12px var(--font-sans); font-style: normal; color: var(--sentiment-working-text); }
+.mb-picker__opt-sub { font: 400 12.5px/1.4 var(--font-sans); color: var(--text-secondary); }
+.mb-picker__opt--none { display: block; cursor: default; color: var(--text-secondary); }
+.mb-picker__opt--none:hover { background: transparent; }
+
+/* the worked example is one button: T04's example block, clickable */
+.mb-picker__example { display: block; width: 100%; border: 0; text-align: left; color: var(--text-primary); cursor: pointer; }
+.mb-picker__example:hover { background: var(--bg-hover); }
+.mb-picker__example:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.mb-picker__example .tpl-example__k, .mb-picker__example .tpl-example__s { display: block; }
+
+/* a count that opens its reports: the number stays the colour it was given */
+.mb-picker__count { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.mb-picker__count:hover { text-decoration-thickness: 2px; }
+.mb-picker .tpl-tally__num.mb-picker__count, .mb-picker a.tpl-tally__num { text-decoration: none; }
+.mb-picker a.tpl-tally__num:hover { text-decoration: underline; text-decoration-thickness: 2px; }
+
+/* the bar's stand-in when one report is all there is: no chart for one person */
+.mb-picker__single { font: 600 10.5px/1.4 var(--font-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--text-secondary); }
+.mb-picker__stale { display: block; margin-top: 3px; font: italic 400 12px/1.4 var(--font-sans); color: var(--text-secondary); }
+
+/* "working on all of them": one line per selected item, its counts beside it */
+.mb-picker__all { padding-top: 6px; }
+.mb-picker__all .tpl-picks { margin: 18px 0 0 48px; }
+.mb-picker__per { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font: 400 12.5px/1.45 var(--font-sans); color: var(--text-secondary); }
+.mb-picker__per b { color: var(--text-primary); }
+
+/* budget results: each model with chips for what it was reported on */
+.mb-picker__wide { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); margin-top: 6px; }
+.mb-picker__wide .tpl-jg__subhead { margin: 10px 0 6px; }
+.mb-picker__chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
+.mb-picker__none { margin: 0; font: italic 400 12.5px/1.4 var(--font-sans); color: var(--text-secondary); }
+
+/* the chart view (T04 drew none): negative left of the line, positive right,
+   one scale per group; on the card's paper so the counts keep their contrast */
+.mb-picker__chart { border-radius: 4px; background: var(--bg-sheet); overflow-x: auto; }
+.mb-picker__chart-h, .mb-picker__chart-row { display: grid; grid-template-columns: minmax(150px, 1.2fr) 86px minmax(220px, 2fr) 132px 92px; gap: 12px; align-items: center; min-width: 660px; padding: 9px 14px; }
+.mb-picker__chart-h { font: 600 10.5px/1.3 var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-secondary);
+  background: linear-gradient(var(--line-subtle), var(--line-subtle)) 0 100% / 100% 1px no-repeat; }
+.mb-picker__chart-axis { display: flex; justify-content: space-between; }
+.mb-picker__chart-axis em { font-style: normal; }
+.mb-picker__chart-row { font: 400 13.5px/1.3 var(--font-sans); }
+.mb-picker__chart-row + .mb-picker__chart-row { background: linear-gradient(var(--line-subtle), var(--line-subtle)) 0 0 / 100% 1px no-repeat; }
+.mb-picker__chart-row:hover { background-color: var(--bg-hover); }
+.mb-picker__chart-name { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-weight: 700; }
+.mb-picker__chart-name small { font: 600 10px/1.3 var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-secondary); }
+.mb-picker__chart-price { font: 600 13px var(--font-sans); font-variant-numeric: tabular-nums; }
+.mb-picker__chart-price.is-save { color: var(--sentiment-working-text); }
+.mb-picker__chart-side { font: 500 12px var(--font-mono); color: var(--text-secondary); }
+.mb-picker__div { position: relative; height: 20px; }
+.mb-picker__div i { position: absolute; display: block; }
+.mb-picker__div-mid { left: 50%; top: -4px; bottom: -4px; width: 1px; background: var(--line-strong); }
+.mb-picker__div-neg { right: 50%; top: 4px; height: 12px; margin-right: 1px; border-radius: 2px 0 0 2px; background: var(--sentiment-problems-fill); }
+.mb-picker__div-pos { left: 50%; top: 4px; height: 12px; margin-left: 1px; border-radius: 0 2px 2px 0; background: var(--sentiment-working-fill); }
+.mb-picker__div b { position: absolute; top: 2px; font: 600 11.5px var(--font-mono); color: var(--text-secondary); }
+
+/* once under the results: where to go next for any model shown */
+.mb-picker__next { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; margin: 26px 0 0; padding-top: 14px;
+  background: linear-gradient(90deg, var(--mib-graphite) 50%, transparent 50%) 0 0 / 6px 1px repeat-x; font: 400 13px/1.5 var(--font-sans); color: var(--text-secondary); }
+
+/* why these results: a quiet disclosure under the links */
+.mb-picker__why { margin: 16px 0 0; font: 400 13.5px/1.55 var(--font-sans); color: var(--text-secondary); }
+.mb-picker__why summary { cursor: pointer; font-weight: 600; color: var(--text-primary); }
+.mb-picker__why summary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.mb-picker__why p { margin: 8px 0 0; max-width: 72ch; }
+
+@media (max-width: 640px) {
+  .mb-picker__opt { grid-template-columns: minmax(0, 1fr); }
+  .mb-picker__opt-pre { grid-row: auto; }
+  .mb-picker__all .tpl-picks { margin-left: 0; }
+}

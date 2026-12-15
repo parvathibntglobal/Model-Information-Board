@@ -1,0 +1,51 @@
+/* ── Price changelog on the team's library (P26, handover batch 07,
+   provisional; routes/PriceChanges.jsx). P26 draws the masthead with the ledger
+   plate, the count and the ledger table. The live page has more than P26
+   assumed: up to three prices per change, the move since the settled price,
+   flags, and four filters. A change is one <tbody> of rows here. */
+
+/* the wrapper and the masthead variant are named and styled by nobody */
+.mb-pc, .mb-pc .tpl-mx--price { min-width: 0; }
+/* room for the title's ink underline, which sits below its line (as on T20) */
+.mb-pc .tpl-mx--price .tpl-mx__title { margin-bottom: 26px; }
+.mb-pc .tpl-mx__margin .mib-note a { text-decoration: underline; text-underline-offset: 2px; }
+.mb-pc .mb-pc__wait { margin: 24px 0 48px; font: 400 15px/1.6 var(--font-sans); color: var(--text-secondary); }
+
+/* four counts, not P26's three */
+.mb-pc .mb-pc__stats { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 820px; }
+@media (max-width: 640px) { .mb-pc .mb-pc__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; } }
+
+/* the how-to and the flag definitions, folded */
+.mb-pc .mb-pc__howto { margin: 0 0 18px; max-width: 72ch; }
+.mb-pc .mb-pc__defs { margin: 22px 0 0; max-width: 72ch; }
+.mb-pc .mb-pc__list { margin: 0; padding-left: 1.2em; list-style: disc; display: grid; gap: 8px; }
+.mb-pc .mb-pc__dl { margin: 0; display: grid; gap: 10px; }
+.mb-pc .mb-pc__dl div { display: grid; grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr); gap: 4px 16px; }
+.mb-pc .mb-pc__dl dt { font: 700 10.5px/1.6 var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-primary); }
+.mb-pc .mb-pc__dl dd { margin: 0; font: 400 14px/1.55 var(--font-sans); color: var(--text-secondary); }
+@media (max-width: 640px) { .mb-pc .mb-pc__dl div { grid-template-columns: minmax(0, 1fr); } }
+
+/* the filters: two chip groups, then the three selects and the live count */
+.mb-pc .mb-pc__bar { display: grid; gap: 12px; margin: 0 0 18px; }
+.mb-pc .mb-pc__bar .mib-chip--tag { min-width: 8.5rem; }
+.mb-pc .mb-pc__sels { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 22px; }
+.mb-pc .mb-pc__sels .mib-field { min-width: 9rem; }
+.mb-pc .mb-pc__count { margin: 0 0 6px; font: 500 13px var(--font-mono); color: var(--text-secondary); }
+
+/* the ledger: a change is a <tbody>; a line between changes, none inside one */
+.mb-pc .tpl-pc { min-width: 760px; }
+.mb-pc .tpl-pc .is-num { text-align: right; }
+.mb-pc .tpl-pc tbody tr.mb-pc__cont > * { border-top: 0; }
+.mb-pc .tpl-pc tbody tr:not(:last-child) > td:not([rowspan]) { border-bottom-color: transparent; }
+/* the library clears each tbody's last row; between two changes the line stays */
+.mb-pc .tpl-pc tbody:not(:last-child) tr:last-child > * { border-bottom-color: var(--line-subtle); }
+.mb-pc .tpl-pc tr.mb-pc__cont td:first-child { padding-left: 12px; }
+.mb-pc .tpl-pc th[scope="rowgroup"] { font-weight: 700; }
+.mb-pc .tpl-pc th[scope="rowgroup"] small { display: block; font: 500 11.5px var(--font-mono); color: var(--text-tertiary); }
+.mb-pc .mb-pc__time { display: block; font: 500 11px var(--font-mono); color: var(--text-tertiary); white-space: nowrap; }
+.mb-pc .mb-pc__settled { display: block; margin-top: 3px; font: 500 11.5px var(--font-mono); color: var(--text-secondary); white-space: nowrap; }
+.mb-pc .mb-pc__same { color: var(--text-tertiary); font-weight: 400; }
+.mb-pc .tpl-pc__ch--dn { color: var(--sentiment-working-text); }
+.mb-pc .tpl-pc__ch--up { color: var(--sentiment-problems-text); }
+.mb-pc .mb-pc__settled .tpl-pc__ch { font-weight: 700; }
+.mb-pc .mb-pc__flags { display: flex; flex-wrap: wrap; gap: 6px; align-content: start; min-width: 10rem; }

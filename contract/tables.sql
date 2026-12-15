@@ -1648,7 +1648,10 @@ CREATE TABLE IF NOT EXISTS spend_ledger (
   -- 'iai_kind' is AI Watch's "what kind of post" decision model, in shadow,
   -- outside the cap the same way (20261211T1300_spend_ledger_iai_kind_stage.sql:
   -- added to whatever list the database holds, so no other stage is dropped).
-  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', 'report_picture', 'browser_feed', 'iai_kind'))
+  -- 'site_picture' is the home page's illustrations, made once by hand on
+  -- 2026-12-14 and recorded from their manifest, outside the cap the same way
+  -- (20261216T1000_spend_ledger_site_picture_stage.sql, PROPOSED with #767).
+  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', 'report_picture', 'browser_feed', 'iai_kind', 'site_picture'))
 );
 
 -- The two questions asked of this table: "what has today cost" (the shared cap)

@@ -24,16 +24,16 @@ export const reportPath = (slug) => `/ai-news/reports/${encodeURIComponent(slug)
 const PLATFORM = { reddit: 'Reddit', x: 'X' }
 
 /** One credited source: a publisher's link, a post, this board, or one of our pages. */
-export function Credit({ c, n }) {
+export function Credit({ c, n, cls = 'nx-cite' }) {
   if (!c) return null
   // `n` numbers two sources that would otherwise read as one ("dev.to 1",
   // "dev.to 2"), so a reader can tell the paragraph drew on both.
   const suffix = n ? ` ${n}` : ''
-  if (c.kind === 'board') return <Link className="nx-cite" to={modelPagePath(c.model)}>This board{suffix}</Link>
-  if (c.kind === 'page') return <Link className="nx-cite" to={c.path}>{c.label}{suffix}</Link>
-  if (c.kind === 'embed') return <span className="nx-cite">{PLATFORM[c.platform] || c.platform} post{suffix}</span>
+  if (c.kind === 'board') return <Link className={cls} to={modelPagePath(c.model)}>This board{suffix}</Link>
+  if (c.kind === 'page') return <Link className={cls} to={c.path}>{c.label}{suffix}</Link>
+  if (c.kind === 'embed') return <span className={cls}>{PLATFORM[c.platform] || c.platform} post{suffix}</span>
   if (c.kind === 'link' && c.url) {
-    return <a className="nx-cite" href={c.url} target="_blank" rel="noopener noreferrer" title={c.title || c.url}>{c.label || c.platform}{suffix}</a>
+    return <a className={cls} href={c.url} target="_blank" rel="noopener noreferrer" title={c.title || c.url}>{c.label || c.platform}{suffix}</a>
   }
   return null
 }
@@ -41,19 +41,19 @@ export function Credit({ c, n }) {
 const creditName = (c) => (c ? `${c.kind}:${c.label || c.platform || c.model || ''}` : '')
 
 /** A list of credits, numbered only where two share a name. */
-export function Credits({ list }) {
+export function Credits({ list, cls }) {
   const total = {}
   for (const c of list) total[creditName(c)] = (total[creditName(c)] || 0) + 1
   const seen = {}
   return list.map((c, j) => {
     const k = creditName(c)
     seen[k] = (seen[k] || 0) + 1
-    return <Credit key={j} c={c} n={total[k] > 1 ? seen[k] : null} />
+    return <Credit key={j} c={c} n={total[k] > 1 ? seen[k] : null} cls={cls} />
   })
 }
 
 /** A post inside a report: the platform's own embed, shown in place. */
-function Embed({ ptr, at }) {
+export function Embed({ ptr, at }) {
   const ref = useRef(null)
   const markup = ptr?.kind === 'embed' ? embedMarkup(ptr) : ''
   useEffect(() => { if (ref.current && markup) loadEmbeds(ref.current) }, [markup])
@@ -133,7 +133,7 @@ const postKey = (p) => `${p.platform}:${p.post_id || p.status_id || ''}`
  * or quoted; so the Sources section offers every cited post the body did not
  * already embed. Behind a button: nothing loads from the platform until asked.
  */
-export function CitedPosts({ r }) {
+export function CitedPosts({ r, buttonClass = 'nx-chip' }) {
   const [open, setOpen] = useState(false)
   const inBody = new Set(r.body.filter((b) => b.kind === 'embed' && b.pointer).map((b) => postKey(b.pointer)))
   const seen = new Set()
@@ -149,7 +149,7 @@ export function CitedPosts({ r }) {
   if (!open) {
     return (
       <p className="rp-cited">
-        <button type="button" className="nx-chip" aria-expanded={false} onClick={() => setOpen(true)}>
+        <button type="button" className={buttonClass} aria-expanded={false} onClick={() => setOpen(true)}>
           Show the {posts.length} {where} {posts.length === 1 ? 'post' : 'posts'} this report also cites
         </button>
       </p>

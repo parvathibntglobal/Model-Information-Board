@@ -1,19 +1,17 @@
-import { Badge } from '../components/ui'
 import { fmtTokens } from '../api'
 import { fmtUsd } from './cost'
 import { ENCODING } from './tokenizer'
 
 /** One cost cell. ≈ marks an estimate; "…" means not counted yet, never $0. */
-export function Cost({ row, value, label, strong }) {
+export function Cost({ row, value, strong }) {
   const est = row.exactness !== 'exact'
   const shown = value == null ? '…' : `${est ? '≈ ' : ''}${fmtUsd(value)}`
   return (
-    <span role="cell" data-label={label}
-          className={`tnum${strong ? ' tc-strong' : ''}`}
-          title={est ? 'Estimate: this model uses a different tokenizer' : `Exact: this model uses ${ENCODING}`}>
+    <td className={`is-num${strong ? ' mb-tok__strong' : ''}`}
+        title={est ? 'Estimate: this model uses a different tokenizer' : `Exact: this model uses ${ENCODING}`}>
       {shown}
-      {!est && value != null && <Badge tone="pass" style={{ marginLeft: 6 }}>exact</Badge>}
-    </span>
+      {!est && value != null && <span className="mb-tok__tag is-pass">exact</span>}
+    </td>
   )
 }
 
@@ -28,14 +26,14 @@ export function Fit({ fit, what = 'context window' }) {
   let title
   if (!state) body = '…'
   else if (state === 'unknown') {
-    body = <span className="dim">limit not published</span>
+    body = <span className="mb-tok__dim">limit not published</span>
     title = `This model publishes no ${what}, so whether it fits is unknown`
   } else if (state === 'over') {
-    body = <span className="tc-over">{fit.by != null ? `over by ${fmtTokens(fit.by)}` : 'too long'}</span>
+    body = <span className="mb-tok__over">{fit.by != null ? `over by ${fmtTokens(fit.by)}` : 'too long'}</span>
     title = fit.limit != null ? `Its ${what} is ${fit.limit.toLocaleString('en-US')} tokens` : undefined
   } else {
-    body = <span className="tc-fits">{fit.room != null ? `fits · ${fmtTokens(fit.room)} left` : 'fits'}</span>
+    body = <span className="mb-tok__fits">{fit.room != null ? `fits · ${fmtTokens(fit.room)} left` : 'fits'}</span>
     title = fit.limit != null ? `Its ${what} is ${fit.limit.toLocaleString('en-US')} tokens` : undefined
   }
-  return <span role="cell" data-label="Fits?" title={title}>{body}</span>
+  return <td title={title}>{body}</td>
 }

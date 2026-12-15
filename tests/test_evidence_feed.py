@@ -906,7 +906,8 @@ def test_the_public_payloads_carry_only_fields_with_a_reader(conn):
     Each key here has a reader, named; a new key fails until it is named too.
 
     Read by web/src/routes/Evidence.jsx and web/src/evidence/parts.jsx:
-      item: id (list key), posted_at (Posted), polarity (PolarityChip), tags
+      item: id (list key), posted_at (Posted), polarity (PolarityChip; the
+      stamp on routes/Evidence.jsx's ledger Entry), tags
       (section+slug as key, name shown), paraphrase, source (SourceLine).
       feed: model.label/.canonical, filter.name, counts.*, paraphrased
       (models/EvidencePreview.jsx), written.only/.rest (2026-12-01, the
@@ -1217,11 +1218,14 @@ class TestTheOverview:
         assert self._o(conn)["paraphrased"] == _feed(conn)["paraphrased"] == 5
 
     def test_the_overview_carries_only_fields_with_a_reader(self, conn):
-        """Rule 9. Read by web/src/evidence/Overview.jsx: reports, voices, split
-        (Glance), paraphrased, categories[] key/name/reports/split/topics[]
-        section/slug/name/reports/split (CategoryMap, TopicRow), unfiled,
-        platforms[] source/name/reports/listed_without_text (SourceMix), weeks
-        (WeekBars), earlier, first_posted, last_posted, undated (Glance).
+        """Rule 9. Read by web/src/routes/Evidence.jsx (T07, 2026-12-15):
+        reports, voices, split (Kpis, TriBar; the masthead's plate and note),
+        paraphrased (Kpis), categories[] key/name/reports/split/topics[]
+        section/slug/name/reports/split (Areas, the Ledger's topics row),
+        unfiled (Areas), platforms[] source/name/reports/listed_without_text
+        (SrcBars), weeks (WeekHist), earlier, first_posted, last_posted,
+        undated (Kpis), model.label/.canonical (the masthead and the model
+        page link, until /feed answers).
         DECLARED UNCONSUMED: categories[].paraphrased - per area, for the
         page's next step (a written-up share per card); model.key, as on /feed."""
         o = self._o(conn)

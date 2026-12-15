@@ -1,0 +1,108 @@
+/* =====================================================================
+   BATCH 03 · Group C · Technical content (v0.6 Marginalia, borderless)
+   37 Code block          → the machine insert: always set in the Night values (dark insert), copy, wrap toggle
+   24 Key-value list ext. → technical specification insert (extends the Batch 02 spec sheet)
+   30 + 34 Info callout (disclosure) + Accordion → the methodology block
+   38 Step module         → the step guide: numbered steps on a pencil string, done-ticks, a progress line
+   Function first: these are inserts in a research publication, not paper decoration.
+   ===================================================================== */
+
+/* ---------- 37 code block ------------------------------------------------------------------- */
+/* The insert carries data-theme="dark" in markup, so it resolves the approved Night values in both
+   editions; in the Night edition it sits one tone deeper than the page. */
+.mib-code { --_pad: 18px; position: relative; display: grid; min-width: 0; margin: 1.6em 0; border-radius: 4px; background: var(--bg-sunken); color: var(--text-primary); box-shadow: var(--mib-lift-1); }
+.mib-code__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; padding: 10px var(--_pad) 0; }
+.mib-code__label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; font: 700 10.5px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-code__label b { color: var(--text-primary); }
+.mib-code__file { font-weight: 500; text-transform: none; letter-spacing: 0; }
+.mib-code__tools { display: flex; align-items: center; gap: 4px; }
+.mib-code__btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 0; border-radius: 3px; background: transparent; cursor: pointer; font: 600 12.5px/1 var(--font-sans); color: var(--text-secondary); }
+.mib-code__btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.mib-code__btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.mib-code__btn[aria-pressed="true"] { color: var(--text-primary); background: var(--bg-hover); }
+.mib-code__btn svg { width: 14px; height: 14px; }
+.mib-code__btn[data-state="copied"] { color: var(--text-primary); }
+.mib-code__pre { margin: 0; padding: 12px var(--_pad) 16px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; tab-size: 2;
+  font: 400 var(--type-code-size, 14px)/1.65 var(--font-mono); font-variant-ligatures: none; }
+.mib-code__pre:focus-visible { outline: none; box-shadow: inset var(--focus-ring); border-radius: 0 0 4px 4px; }
+.mib-code__pre code { display: block; min-width: max-content; counter-reset: ln; }
+.mib-code[data-wrap] .mib-code__pre code { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mib-code__ln { display: block; }
+.mib-code--numbered .mib-code__ln { counter-increment: ln; }
+.mib-code--numbered .mib-code__ln::before { content: counter(ln); display: inline-block; width: 2.2em; margin-right: 1em; text-align: right; color: var(--text-tertiary); user-select: none; -webkit-user-select: none; }
+.mib-code__ln[data-mark] { background: color-mix(in srgb, var(--mib-highlight) 70%, transparent); margin: 0 calc(-1 * var(--_pad)); padding: 0 var(--_pad); }
+.mib-code__note { margin: 0; padding: 0 var(--_pad) 14px; font: italic 400 13px/1.45 var(--font-sans); color: var(--mib-graphite-text); }
+/* syntax: colour AND weight/style, so tokens differ without colour too */
+.tok-k { color: var(--compare-a); font-weight: 600; }          /* keywords: teal, semibold */
+.tok-s { color: var(--sentiment-mixed-text); }                  /* strings: mustard */
+.tok-n { color: var(--compare-b); }                             /* numbers / literals: coral */
+.tok-c { color: var(--mib-graphite-text); font-style: italic; } /* comments: pencil italic */
+.tok-f { color: var(--text-primary); font-weight: 600; }        /* function / key names */
+.tok-p { color: var(--text-secondary); }                        /* punctuation, prompts */
+/* shell transcript: prompt + output */
+.mib-code--shell .tok-p { user-select: none; -webkit-user-select: none; }
+.mib-code__out { color: var(--text-secondary); }
+
+/* ---------- technical specification insert (extends Batch 02 spec sheet) ---------------------------- */
+.mib-techspec { display: grid; gap: 14px; margin: 1.8em 0; padding: 20px 22px 22px; background: var(--bg-sheet); border-radius: 3px; box-shadow: var(--mib-lift-1); min-width: 0; }
+.mib-techspec__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+.mib-techspec__num { font: 700 10.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-techspec__title { margin: 4px 0 0; font: 800 1.2rem/1.15 var(--font-display); letter-spacing: -0.01em; }
+.mib-techspec__group { margin: 0; font: 700 10.5px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-techspec .mib-spec { gap: 0 28px; }
+.mib-techspec .mib-spec__row dd { font-variant-numeric: tabular-nums; }
+.mib-techspec .mib-spec__row code { font: 600 13px/1.3 var(--font-mono); overflow-wrap: anywhere; }
+.mib-ident { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 10px 8px 12px; border-radius: 3px; background: var(--bg-sunken); }
+.mib-ident code { font: 600 13.5px/1.3 var(--font-mono); color: var(--text-primary); overflow-wrap: anywhere; min-width: 0; flex: 1 1 12em; }
+
+/* ---------- methodology block (30 disclosure + 34 accordion) ---------------------------------------- */
+.mib-method { display: grid; gap: 14px; margin: 2em 0; min-width: 0; }
+.mib-method__head { display: grid; gap: 4px; }
+.mib-method__kicker { margin: 0; font: 700 10.5px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-method__title { margin: 0; font: 800 1.4rem/1.12 var(--font-display); letter-spacing: -0.015em; }
+.mib-method__summary { margin: 0; font: 400 15.5px/1.6 var(--font-sans); max-width: 62ch; }
+.mib-method__formula { margin: 4px 0; padding: 14px 18px; border-radius: 3px; background: var(--bg-sunken); font: 500 14.5px/1.6 var(--font-mono); overflow-x: auto; }
+.mib-method__formula var { font-style: italic; font-family: var(--font-sans); font-weight: 600; }
+.mib-method__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; counter-reset: ms; }
+/* 34 accordion: <details>, separated by space and tone, no rules */
+.mib-details { border-radius: 3px; }
+.mib-details + .mib-details { margin-top: 4px; }
+.mib-details > summary { list-style: none; display: grid; grid-template-columns: 2.4em minmax(0, 1fr) auto; align-items: baseline; gap: 0 10px; padding: 10px 8px; border-radius: 3px; cursor: pointer; font: 600 15px/1.4 var(--font-sans); color: var(--text-primary); }
+.mib-details > summary::-webkit-details-marker { display: none; }
+.mib-details > summary .mib-details__num { font: 600 11px/1.9 var(--font-mono); color: var(--text-tertiary); }
+.mib-details > summary::after { content: ""; width: 9px; height: 9px; margin-right: 4px; border-right: 1.5px solid var(--text-secondary); border-bottom: 1.5px solid var(--text-secondary); transform: rotate(45deg) translate(-2px, -2px); transition: transform var(--dur-fast) var(--ease-standard); }
+.mib-details[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+.mib-details > summary:hover { background: var(--bg-hover); }
+.mib-details > summary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.mib-details[open] { background: var(--bg-sunken); }
+.mib-details__body { padding: 2px 12px 14px calc(2.4em + 18px); font: 400 14.5px/1.6 var(--font-sans); color: var(--text-primary); }
+.mib-details__body > * { margin: 0; } .mib-details__body > * + * { margin-top: .6em; }
+.mib-method__revised { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font: 500 12px/1.4 var(--font-mono); color: var(--text-secondary); }
+
+/* ---------- 38 step module: the step guide ----------------------------------------------------- */
+.mib-steps { --_n: 2.6rem; position: relative; display: grid; gap: 6px; margin: 2em 0; min-width: 0; counter-reset: step; }
+.mib-steps__progress { position: sticky; top: calc(var(--header-h) + 8px); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; border-radius: 4px; background: var(--bg-page); box-shadow: var(--mib-lift-1); font: 600 12px/1.3 var(--font-mono); color: var(--text-secondary); }
+.mib-steps__progress b { color: var(--text-primary); }
+.mib-steps__meter { flex: 1 1 120px; height: 3px; min-width: 80px; background: var(--line-subtle); border-radius: 2px; position: relative; overflow: hidden; }
+.mib-steps__meter i { position: absolute; inset: 0 auto 0 0; width: calc(var(--_done, 0) * 100%); background: var(--text-primary); transition: width var(--dur-base) var(--ease-standard); }
+.mib-steps__list { list-style: none; margin: 0; padding: 0; display: grid; }
+.mib-step { position: relative; display: grid; grid-template-columns: var(--_n) minmax(0, 1fr); gap: 0 18px; padding: 16px 0 22px; counter-increment: step; min-width: 0; }
+/* the string connecting one step to the next (pencil), not a box */
+.mib-step::before { content: ""; position: absolute; left: calc(var(--_n) / 2 - .75px); top: calc(16px + var(--_n) + 6px); bottom: -2px; width: 1.5px; background: repeating-linear-gradient(var(--mib-graphite) 0 5px, transparent 5px 9px); }
+.mib-step:last-child::before { display: none; }
+.mib-step__num { grid-row: 1 / span 4; display: grid; place-items: center; width: var(--_n); height: var(--_n); border-radius: 50%; background: var(--bg-sunken); font: 800 1.15rem/1 var(--font-display); color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.mib-step__num::before { content: counter(step); }
+.mib-step__title { margin: 6px 0 0; font: 700 1.12rem/1.3 var(--font-display); letter-spacing: -0.008em; }
+.mib-step__body { margin-top: 6px; font: 400 15.5px/1.6 var(--font-sans); color: var(--text-primary); min-width: 0; }
+.mib-step__body > * { margin: 0; } .mib-step__body > * + * { margin-top: .7em; }
+.mib-step__body .mib-code { margin: .8em 0 .2em; }
+.mib-step__done { margin-top: 10px; justify-self: start; }
+.mib-step__time { font: 500 11.5px/1.3 var(--font-mono); color: var(--text-tertiary); margin-left: 8px; }
+/* a step that is done: the number becomes an ink tick, the title is struck in pencil */
+.mib-step:has(.mib-step__done input:checked) .mib-step__num { background: var(--text-primary); color: var(--bg-page); }
+.mib-step:has(.mib-step__done input:checked) .mib-step__num::before { content: ""; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--mib-mark-tick) center / 100% 100% no-repeat; mask: var(--mib-mark-tick) center / 100% 100% no-repeat; }
+.mib-step:has(.mib-step__done input:checked) .mib-step__title { text-decoration: line-through 1.5px var(--mib-graphite); color: var(--text-secondary); }
+/* the step you are on: kite marker beside its number */
+.mib-step[aria-current="step"] .mib-step__num { box-shadow: 0 0 0 3px var(--bg-page), 0 0 0 5px var(--text-primary); }
+.mib-step__warn { margin-top: 8px; }
+@media (max-width: 520px) { .mib-steps { --_n: 2.1rem; } .mib-step { gap: 0 12px; } .mib-step__body .mib-code { margin-left: calc(-1 * (var(--_n) + 12px)); } }

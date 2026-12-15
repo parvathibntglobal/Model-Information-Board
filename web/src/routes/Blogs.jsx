@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { blogPosts, fetchAll, listRegistry, modelCatalog } from '../api'
 import { DB } from '../board/db'
-import { vBlogs, vPost } from '../board/views'
+import { vPost } from '../board/views'
 import BoardView from '../board/BoardView'
 import { loadEmbeds } from '../board/embeds'
 import NotFound from '../components/NotFound'
@@ -12,6 +12,9 @@ import Directory from '../blogs/Directory'
 import Guides from '../blogs/Guides'
 import GuideFacts from '../blogs/GuideFacts'
 import IndustryBlogs from './IndustryBlogs'
+import EssayIndex from '../blogs/EssayIndex'
+import { useReadProgress } from '../blogs/readProgress'
+import '../design/blogs.css'
 import { isMigrationGuide } from '../blogs/guideKinds'
 import VideosHub from '../ytlane/VideosHub'
 import '../styles/guides.css'
@@ -118,7 +121,9 @@ function BlogPosts({ rest }) {
     loadPosts()
   }, [loadPosts])
 
-  const html = !state.ready ? '' : rest ? vPost(rest) : vBlogs()
+  // A POST IN THE TEAM'S T09 FRAME (2026-12-14): board/views.js vPost 't09'.
+  const html = !state.ready || !rest ? '' : vPost(rest, 't09')
+  useReadProgress(html)
 
   // PER-PAGE <head> (seo/pages.js). A preview opened from Admin may be a post
   // still awaiting review, so it is never indexable, whatever index.html says.
@@ -131,6 +136,25 @@ function BlogPosts({ rest }) {
   useHead(head && fromAdmin ? { ...head, noindex: true } : head)
   // OFFICIAL EMBEDS draw after the post is in the page (board/embeds.js).
   useEffect(() => { if (rest && html) loadEmbeds() }, [rest, html])
+
+  const back = fromAdmin && (
+    <div className="shell" style={{ paddingTop: 'var(--s3)' }}>
+      <Link to="/admin?s=blogs" className="mb-link" style={{ fontSize: 'var(--fs-xs)' }}>
+        ← Back to Admin · Blogs
+      </Link>
+    </div>
+  )
+
+  // THE INDEX IS THE TEAM'S T10 TEMPLATE (blogs/EssayIndex.jsx, 2026-12-14);
+  // it draws its own loading and empty states. A post still renders via vPost.
+  if (!rest) {
+    return (
+      <>
+        {back}
+        <EssayIndex ready={state.ready} posts={DB.posts} meta={DB.postsMeta} err={state.err} />
+      </>
+    )
+  }
 
   if (!state.ready) {
     return (
@@ -151,14 +175,8 @@ function BlogPosts({ rest }) {
           </p>
         </div>
       )}
-      {fromAdmin && (
-        <div className="shell" style={{ paddingTop: 'var(--s3)' }}>
-          <Link to="/admin?s=blogs" className="mb-link" style={{ fontSize: 'var(--fs-xs)' }}>
-            ← Back to Admin · Blogs
-          </Link>
-        </div>
-      )}
-      <BoardView html={html} key={rest} />
+      {back}
+      <div className="mb-blogs"><BoardView html={html} key={rest} /></div>
       {/* A migration guide's verified-facts box, written into its slot (GuideFacts). */}
       <GuideFacts slug={rest} html={html}
         active={isMigrationGuide(post)} />

@@ -1,0 +1,12 @@
+/* MIB × Kite · Batch 02 · data & research components (v0.5, Marginalia)
+   Load order:
+   <link rel="stylesheet" href="css/theme.css">                                 1. approved tokens
+   <link rel="stylesheet" href="components/primitives/css/primitives.css">      2. visual primitives P1–P13
+   <link rel="stylesheet" href="components/batch-01/css/batch-01.css">          3. Batch 01 (buttons, tags, search, select…)
+   <link rel="stylesheet" href="components/batch-02/css/batch-02.css">          4. this file
+   Scripts: batch-01.js → primitives.js → batch-02.js */
+@import url("filters.css");   /* 19 filter index · 20 ruled scale · 21 index entries · active filters */
+@import url("tables.css");    /* 24 ledger · sorting · grouped rows · spec sheet · comparison table · show more · folio */
+@import url("data.css");      /* 22 printed figures · 23 share strip · 25 standings · 26 figure + legend · 39 provenance */
+@import url("compare.css");   /* 33 claim slip + evidence status · 44 picker · 43 tray · comparison marker · 31 notice */
+@import url("states.css");    /* 45 assembling · galley proof · empty drawer · technical error */

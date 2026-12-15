@@ -38,9 +38,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const OUT = path.join(HERE, 'src', 'assets', 'fonts', 'paper')
 
 // Family -> Fontshare slug and the weights the stylesheets use
-// (src/styles/industry-blogs.css, src/styles/news-paper.css).
+// (src/styles/industry-blogs.css, src/styles/news-paper.css, and since
+// 2026-12-11 the design library's src/design/css/fonts.css, which also uses
+// Cabinet Grotesk 500; that pin is the file Fontshare served on 2026-12-11).
 export const FACES = [
-  { family: 'Cabinet Grotesk', slug: 'cabinet-grotesk', weights: [700, 800], sha256: {
+  { family: 'Cabinet Grotesk', slug: 'cabinet-grotesk', weights: [500, 700, 800], sha256: {
+    500: 'b641ecaaeda27cf0d560bf26058e9bc9997ac7bfdc58414f9df2d4d58a32c34b',
     700: '52208453fddad17efb2ec2d98729e18556d6c5b64ad22171f8e8b071802314d3',
     800: '694b9d04bb9fe15a79242a653a8f6de8296d7b32c5706a9f7275523889973884',
   } },

@@ -1,0 +1,187 @@
+/* =====================================================================
+   BATCH 02 · Groups B and C (v0.5 Marginalia)
+   22 KPI tile           → printed figures (lead figure, figure row)
+   23 Sentiment tri-bar  → the share strip: colour + pattern + glyph + words
+   25 Ranked bar list    → standings ledger (zero-based printed bars)
+   26 Chart card         → the figure: numbered, captioned, sourced; legend is part of it
+   39 Source / citation  → provenance line, citation slips, footnote references
+   ===================================================================== */
+
+/* ---------- 22 KPI = printed figures ------------------------------------------------------- */
+.mib-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--_min, 170px)), 1fr)); min-width: 0; }
+.mib-kpi { position: relative; display: grid; align-content: start; gap: 6px; padding: 14px 18px 16px; min-width: 0; }
+.mib-kpis > .mib-kpi { box-shadow: inset 1px 0 0 var(--line-subtle); }   /* one column rule between adjacent figures; no frame */
+.mib-kpis > .mib-kpi:first-child { box-shadow: none; padding-left: 0; }
+.mib-kpi__label { margin: 0; font: 700 10.5px/1.25 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-kpi__label b { color: var(--text-primary); margin-right: 6px; }
+.mib-kpi__value { margin: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; font: 600 clamp(1.9rem, 1.5rem + 1.1vw, 2.6rem)/1 var(--font-sans); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.mib-kpi__unit { font: 500 14px/1.2 var(--font-sans); letter-spacing: 0; color: var(--text-secondary); }
+.mib-kpi__value .mib-fn { align-self: flex-start; margin: .1em 0 0 -4px; font-size: 11px; letter-spacing: 0; }
+.mib-kpi__sub { margin: 0; font: 400 13px/1.4 var(--font-sans); color: var(--text-secondary); }
+.mib-kpi__note { margin: 2px 0 0; padding-left: 20px; position: relative; font: italic 400 13px/1.4 var(--font-sans); color: var(--mib-graphite-text); }
+.mib-kpi__note::before { content: ""; position: absolute; left: 0; top: 2px; width: 15px; height: 12px; background: var(--mib-graphite); -webkit-mask: var(--mib-mark-arrow-right) center / 100% 100% no-repeat; mask: var(--mib-mark-arrow-right) center / 100% 100% no-repeat; }
+.mib-kpi__note b { font-style: normal; color: var(--text-primary); font-weight: 600; }
+.mib-kpi__empty { color: var(--text-tertiary); font-weight: 500; font-size: .7em; letter-spacing: -0.01em; }
+/* the key figure of a set: underlined by hand, never coloured */
+.mib-kpi--key .mib-kpi__value > span:first-child { position: relative; }
+.mib-kpi--key .mib-kpi__value > span:first-child::after { content: ""; position: absolute; left: -2px; right: -4px; bottom: -8px; height: 7px; background: var(--text-primary); -webkit-mask: var(--mib-mark-underline) center / 100% 100% no-repeat; mask: var(--mib-mark-underline) center / 100% 100% no-repeat; }
+.mib-kpi--key .mib-kpi__value { padding-bottom: 6px; }
+/* lead figure: one number that opens a chapter, with its note in the margin */
+.mib-kpi--lead { grid-template-columns: minmax(0, 1fr) minmax(0, 15rem); column-gap: 28px; padding: 8px 0 18px; box-shadow: none; }
+.mib-kpi--lead > :not(.mib-kpi__margin) { grid-column: 1; }
+.mib-kpi--lead .mib-kpi__value { font-size: clamp(3rem, 2.2rem + 2.6vw, 4.6rem); letter-spacing: -0.045em; }
+.mib-kpi--lead .mib-kpi__unit { font-size: 16px; }
+.mib-kpi__margin { grid-column: 2; grid-row: 1 / span 4; align-self: center; }
+@container mib-results-main (max-width: 560px) { .mib-kpi--lead { grid-template-columns: minmax(0, 1fr); } .mib-kpi__margin { grid-column: 1; grid-row: auto; } .mib-kpi__margin .mib-note--left::before { display: none; } }
+.mib-kpi .mib-tribar { margin-top: 4px; }
+
+/* ---------- 23 Sentiment = the share strip ---------------------------------------------------- */
+/* each kind has its own fill AND its own print pattern, glyph and word, so it reads in greyscale
+   and for colour-blind readers; sentiment colours never use action green */
+.mib-tribar { display: grid; gap: 6px; min-width: 0; }
+.mib-tribar__total { font: 600 12px/1.2 var(--font-mono); color: var(--text-secondary); }
+.mib-tribar__bar { display: flex; height: 14px; gap: 2px; min-width: 0; }
+.mib-tribar--sm .mib-tribar__bar { height: 8px; gap: 1.5px; }
+.mib-tribar--lg .mib-tribar__bar { height: 22px; }
+.mib-tribar__seg { flex: var(--_v) 1 0; min-width: 0; border-radius: 1px; }
+.mib-tribar__seg[style*="--_v:0"] { display: none; }
+.mib-tribar__seg--working  { background: var(--sentiment-working-fill); }
+.mib-tribar__seg--mixed    { background: repeating-linear-gradient(135deg, var(--sentiment-mixed-fill) 0 2.5px, var(--sentiment-mixed-tint) 2.5px 5px); box-shadow: inset 0 0 0 1px var(--sentiment-mixed-fill); }
+.mib-tribar__seg--problems { background: repeating-linear-gradient(0deg, var(--sentiment-problems-fill) 0 2px, transparent 2px 4px), repeating-linear-gradient(90deg, var(--sentiment-problems-fill) 0 2px, var(--sentiment-problems-tint) 2px 4px); }
+.mib-tribar__seg--neutral  { background: var(--sentiment-neutral-tint); box-shadow: inset 0 0 0 1px var(--sentiment-neutral-fill); }
+.mib-tribar__legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; font: 400 12.5px/1.4 var(--font-sans); color: var(--text-secondary); }
+.mib-tribar__key { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.mib-tribar__key b { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+.mib-tribar__glyph { font-size: 11px; }
+.mib-tribar__key--working  .mib-tribar__glyph, .mib-tricount .mib-tribar__key--working  { color: var(--sentiment-working-text); }
+.mib-tribar__key--mixed    .mib-tribar__glyph, .mib-tricount .mib-tribar__key--mixed    { color: var(--sentiment-mixed-text); }
+.mib-tribar__key--problems .mib-tribar__glyph, .mib-tricount .mib-tribar__key--problems { color: var(--sentiment-problems-text); }
+.mib-tribar__key--neutral  .mib-tribar__glyph { color: var(--sentiment-neutral-text); }
+.mib-tribar--empty .mib-tribar__bar { height: 14px; background: repeating-linear-gradient(90deg, var(--mib-graphite) 0 4px, transparent 4px 8px) 0 50% / 100% 1px no-repeat; }
+.mib-tribar__empty { margin: 0; font: italic 400 13px/1.4 var(--font-sans); color: var(--mib-graphite-text); }
+.mib-tricount { display: inline-flex; gap: 10px; font: 600 13px/1 var(--font-sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mib-tricount__item { display: inline-flex; gap: 3px; align-items: baseline; }
+.mib-tricount__item span[aria-hidden] { font-size: 10px; }
+
+/* ---------- 25 Ranked list = standings ---------------------------------------------------------- */
+.mib-standings { min-width: 0; }
+.mib-standings__axis { display: grid; grid-template-columns: var(--_cols); gap: 0 12px; padding: 0 0 4px; font: 500 10.5px/1 var(--font-mono); color: var(--text-secondary); border-bottom: 1.5px solid var(--text-primary); }
+.mib-standings__axis span:first-child { grid-column: 1 / 3; text-transform: uppercase; letter-spacing: .07em; font-weight: 700; color: var(--text-primary); }
+.mib-standings__ticks { grid-column: 3; position: relative; height: 1em; font-variant-numeric: tabular-nums; }
+.mib-standings__ticks span { position: absolute; top: 0; left: var(--_at); translate: -50% 0; white-space: nowrap; }
+.mib-standings__ticks span:first-child { translate: 0 0; }
+.mib-standings__ticks span:last-child { translate: -100% 0; }
+.mib-standings__list { list-style: none; margin: 0; padding: 0; }
+/* fixed column widths: every row is its own grid, so tracks only line up with the axis if no column sizes to content */
+.mib-standings { --_cols: 2.6rem 12rem minmax(0, 1fr) 5.4rem; }   /* v0.7 fix: rem, so the axis (10.5px text) and the rows share one grid */
+.mib-standings--select { --_cols: 2.6rem 12rem minmax(0, 1fr) 5.4rem 30px; }
+.mib-standings__axis::after { content: ""; }
+.mib-standings__row { display: grid; grid-template-columns: var(--_cols); gap: 0 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line-subtle); }
+.mib-standings__row[data-filtered-out], .mib-standings__row[data-page-out] { display: none; }
+.mib-standings__rank { position: relative; font: 600 12px/1 var(--font-mono); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.mib-standings__name { min-width: 0; display: grid; font: 600 14px/1.25 var(--font-sans); color: var(--text-primary); }
+.mib-standings__name a { color: inherit; text-decoration: none; }
+.mib-standings__name a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.mib-standings__name a:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
+.mib-standings__name small { font: 400 12px/1.3 var(--font-sans); color: var(--text-secondary); }
+/* bars always start at zero; the track is a ruled baseline with gridlines at the printed ticks */
+.mib-standings__track { position: relative; min-width: 0; height: 18px; display: grid; align-content: center; gap: 2px;
+  background: linear-gradient(90deg, var(--line-subtle) 1px, transparent 1px) 0 0 / 25% 100% repeat-x; box-shadow: inset 1px 0 0 var(--text-primary); }
+.mib-standings__bar { display: block; height: 9px; width: calc(var(--_v) * 100%); background: var(--text-primary); border-radius: 0 1px 1px 0; }
+.mib-standings__bar--alt { height: 5px; background: repeating-linear-gradient(135deg, var(--text-primary) 0 1.5px, transparent 1.5px 4px); box-shadow: inset 0 0 0 1px var(--text-primary); }
+.mib-standings__value { font: 600 14px/1 var(--font-sans); font-variant-numeric: tabular-nums; text-align: right; color: var(--text-primary); white-space: nowrap; }
+.mib-standings__value small { display: block; margin-top: 3px; font: 400 11.5px/1 var(--font-sans); color: var(--text-secondary); }
+/* the model you are on: marker on the name, kite marker beside the rank */
+.mib-standings__row[aria-current] .mib-standings__name > :first-child { background: var(--mib-highlight); box-shadow: 0 0 0 2px var(--mib-highlight); justify-self: start; }
+.mib-standings__row[aria-current] .mib-standings__rank::before { content: ""; position: absolute; left: -14px; top: 50%; width: 7px; height: 7px; margin-top: -4px; background: var(--action); transform: rotate(45deg); border-radius: 1px; }
+.mib-standings__key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; font: 400 12.5px/1.4 var(--font-sans); color: var(--text-secondary); }
+.mib-standings__key i { display: inline-block; width: 22px; height: 9px; margin-right: 6px; vertical-align: -1px; background: var(--text-primary); }
+.mib-standings__key i.alt { height: 5px; vertical-align: 1px; background: repeating-linear-gradient(135deg, var(--text-primary) 0 1.5px, transparent 1.5px 4px); box-shadow: inset 0 0 0 1px var(--text-primary); }
+@container mib-results-main (max-width: 520px) {
+  .mib-standings { --_cols: 2.2rem minmax(0, 1fr) 4.8rem; }
+  .mib-standings__row { grid-template-areas: "rank name value" "rank track track"; row-gap: 5px; }
+  .mib-standings--select { --_cols: 2.2rem minmax(0, 1fr) 4.8rem 30px; }
+  .mib-standings--select .mib-standings__row { grid-template-areas: "rank name value pick" "rank track track track"; }
+  .mib-standings__pick { grid-area: pick; }
+  .mib-standings__rank { grid-area: rank; align-self: start; padding-top: 2px; }
+  .mib-standings__name { grid-area: name; } .mib-standings__value { grid-area: value; } .mib-standings__track { grid-area: track; }
+  .mib-standings__axis { grid-template-columns: 2.2em minmax(0, 1fr); }
+  .mib-standings--select .mib-standings__axis { grid-template-columns: 2.2em minmax(0, 1fr) 30px; }
+  .mib-standings__axis span:first-child { grid-column: 1 / -1; padding-bottom: 4px; }
+  .mib-standings__ticks { grid-column: 2; }
+}
+
+/* ---------- 26 Chart card = the figure ----------------------------------------------------------- */
+.mib-chart { margin: 0; min-width: 0; display: grid; gap: 10px; container: mib-chart / inline-size; }
+/* narrow: the plot keeps a readable minimum size and scrolls inside its own region (documented exception);
+   the "Show as a table" view is the non-scrolling alternative */
+.mib-chart__scrollhint { display: none; margin: 0; font: italic 400 12px/1.3 var(--font-sans); color: var(--mib-graphite-text); }
+.mib-chart__scrollhint::before { content: "↔ "; font-style: normal; }
+@container mib-chart (max-width: 540px) {
+  .mib-chart__plot { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding-bottom: 4px; }
+  .mib-chart__plot > svg { min-width: 540px; }
+  .mib-chart__scrollhint { display: block; }
+}
+.mib-chart__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 8px 20px; padding-top: 2px; }
+.mib-chart__num { display: block; font: 700 10.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-chart__title { margin: 6px 0 3px; font: 800 1.15rem/1.15 var(--font-display); letter-spacing: -0.015em; color: var(--text-primary); }
+.mib-chart__dek { margin: 0; font: 400 13px/1.45 var(--font-sans); color: var(--text-secondary); max-width: 60ch; }
+.mib-chart__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.mib-chart__plot { position: relative; min-width: 0; }
+.mib-chart__plot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.mib-chart__plot .ax { stroke: var(--text-primary); stroke-width: 1.25; }
+.mib-chart__plot .grid { stroke: var(--line-subtle); stroke-width: 1; }
+.mib-chart__plot .tick { font: 500 10px/1 var(--font-mono); fill: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.mib-chart__plot .axlab { font: 600 10px/1 var(--font-mono); letter-spacing: .06em; fill: var(--text-primary); text-transform: uppercase; }
+.mib-chart__plot .lab { font: 600 11px/1 var(--font-sans); fill: var(--text-primary); }
+.mib-chart__plot .note { font: italic 500 11.5px/1 var(--font-sans); fill: var(--mib-graphite-text); }
+.mib-chart__plot .sketch { fill: none; stroke: var(--mib-graphite); stroke-width: 1.4; stroke-linecap: round; }
+.mib-chart__plot .s-working { fill: var(--sentiment-working-fill); }
+.mib-chart__plot .s-mixed { fill: url(#mib2-hatch-mixed); stroke: var(--sentiment-mixed-fill); stroke-width: 1; }
+.mib-chart__plot .s-problems { fill: url(#mib2-hatch-problems); stroke: var(--sentiment-problems-fill); stroke-width: 1; }
+.mib-chart__plot .s-neutral { fill: var(--sentiment-neutral-tint); stroke: var(--sentiment-neutral-fill); stroke-width: 1; }
+.mib-chart__plot .dot { fill: var(--bg-page); stroke: var(--text-primary); stroke-width: 1.4; }
+.mib-chart__plot .dot.is-a { fill: var(--compare-a); stroke: var(--compare-a); }
+.mib-chart__plot .dot.is-b { fill: var(--compare-b); stroke: var(--compare-b); }
+.mib-chart__plot [data-series] { transition: opacity var(--dur-fast) var(--ease-standard); }
+.mib-chart__plot [data-dim] { opacity: .16; }
+.mib-chart figcaption, .mib-chart__caption { margin: 0; padding-top: 2px; font: 400 12.5px/1.5 var(--font-sans); color: var(--text-secondary); }
+.mib-chart figcaption b, .mib-chart__caption b { font: 700 10.5px/1 var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-primary); margin-right: 6px; }
+.mib-chart__table[hidden] { display: none; }
+.mib-chart__table .mib-table { font-size: 13px; }
+.mib-chart__table .mib-table th, .mib-chart__table .mib-table td { padding: 6px 10px; }
+
+/* ---------- 26 legend = the printed key (also a control: emphasise one series) ------------------ */
+.mib-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; padding: 0; list-style: none; }
+.mib-legend__label { font: 700 10.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); margin-right: 4px; }
+.mib-legend__item { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 3px; background: none; font: 500 12.5px/1 var(--font-sans); color: var(--text-primary); white-space: nowrap; }
+button.mib-legend__item { cursor: pointer; }
+button.mib-legend__item:hover { background: var(--bg-hover); }
+button.mib-legend__item:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+button.mib-legend__item[aria-pressed="true"] { background: var(--mib-highlight); border-color: var(--text-primary); }
+.mib-legend__item b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.mib-legend__sw { width: 16px; height: 10px; flex: none; border-radius: 1px; }
+.mib-legend__sw.s-working  { background: var(--sentiment-working-fill); }
+.mib-legend__sw.s-mixed    { background: repeating-linear-gradient(135deg, var(--sentiment-mixed-fill) 0 2.5px, var(--sentiment-mixed-tint) 2.5px 5px); box-shadow: inset 0 0 0 1px var(--sentiment-mixed-fill); }
+.mib-legend__sw.s-problems { background: repeating-linear-gradient(0deg, var(--sentiment-problems-fill) 0 2px, transparent 2px 4px), repeating-linear-gradient(90deg, var(--sentiment-problems-fill) 0 2px, var(--sentiment-problems-tint) 2px 4px); }
+.mib-legend__sw.s-neutral  { background: var(--sentiment-neutral-tint); box-shadow: inset 0 0 0 1px var(--sentiment-neutral-fill); }
+.mib-legend__sw.dotsw { width: 10px; height: 10px; border-radius: 50%; border: 1.4px solid var(--text-primary); }
+.mib-legend__glyph { font-size: 10px; }
+.mib-legend__status { font: italic 400 12px/1.3 var(--font-sans); color: var(--mib-graphite-text); min-height: 1em; }
+
+/* ---------- 39 Source / citation = provenance ------------------------------------------------- */
+.mib-provenance { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0; font: 500 11.5px/1.5 var(--font-mono); color: var(--text-secondary); }
+.mib-provenance b { font-weight: 700; color: var(--text-primary); letter-spacing: .06em; text-transform: uppercase; font-size: 10.5px; }
+.mib-provenance a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.mib-provenance a:hover { color: var(--text-primary); }
+.mib-provenance a:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
+.mib-cite { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 6px 2px; border: 0; border-radius: 2px; background: var(--bg-sunken); font: 500 11.5px/1.5 var(--font-mono); color: var(--text-primary); text-decoration: none; vertical-align: baseline; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mib-cite::after { content: "↗"; color: var(--text-secondary); }
+.mib-cite:hover { background: var(--bg-hover); text-decoration: underline; text-underline-offset: 2px; }
+.mib-cite:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.mib-cite__n { font-weight: 700; color: var(--text-secondary); }
+.mib-sources { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; counter-reset: src; }
+.mib-sources li { display: grid; grid-template-columns: 2em minmax(0, 1fr); gap: 6px; font: 400 13px/1.45 var(--font-sans); color: var(--text-secondary); counter-increment: src; }
+.mib-sources li::before { content: "[" counter(src) "]"; font: 600 11.5px/1.6 var(--font-mono); color: var(--text-tertiary); }
+.mib-sources a { color: var(--text-primary); }
+.mib-sources a:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }

@@ -11,13 +11,21 @@ import NotFound from '../components/NotFound'
 import { SECTION_OF_KIND, evidencePath } from '../catalog/format'
 import FeedLink from '../components/FeedLink'
 import useModelHome from '../catalog/useModelHome'
-import '../styles/models-pages.css'
+import { Plate } from '../design/kit/Art'
+import benchArt from '../design/art/picker-bench.svg.html?raw'
+import '../design/picker.css'
 
 /**
  * BEST AI MODEL PICKER (2026-10-14), from model-alternatives-demo.html: the
- * best model for a job and cheaper alternatives to a model, in one tool. The
- * top of the page follows the agreed layout (a sentence to fill in, the four
- * start-from chips, one search box, examples); the results keep every filter.
+ * best model for a job and cheaper alternatives to a model, in one tool.
+ *
+ * ON THE TEAM'S LIBRARY (anooj, 2026-12-14; local draft): T04 (handover batch
+ * 03) draws the page - masthead with the bench plate, the search card, then
+ * the results as the library's results layout: the filters index, the short
+ * answer, a strip of the result groups and one panel per job or capability,
+ * each with its models as records. Every rule below is the board's, unchanged;
+ * only the markup moved. T04 has no chart view; it is drawn in the library's
+ * colours in design/picker.css.
  *
  * TWO SOURCES, KEPT APART. The evidence is `/reports` (judge/reports.py): the
  * board's counts over the PUBLIC view, never a quote, link or author. Prices
@@ -66,7 +74,6 @@ import '../styles/models-pages.css'
  */
 const GROUP = 'parent:'
 
-
 const COMPARE_MAX = 3
 const THIN = 3
 const STALE_DAYS = 90
@@ -82,42 +89,42 @@ const BANDS = [
   { id: 'b5', label: '$10 and over', lo: 10, hi: Infinity },
 ]
 const inBand = (b, p) => p != null && p >= b.lo && p < b.hi
+// Each "search by" type with its series colour (T04's), written out so every
+// custom property is literal.
 const TYPES = [
-  { id: 'model', label: 'AI model', plural: 'AI models', ph: 'Type a model, such as Claude Opus 5 or DeepSeek V4' },
-  { id: 'job', label: 'Job', plural: 'Jobs', ph: 'Type a job, such as coding agents' },
-  { id: 'capability', label: 'Capability', plural: 'Capabilities', ph: 'Type a capability, such as reasoning or vision' },
-  { id: 'price', label: 'Budget', plural: 'Budgets', ph: 'Choose a price range per 1M input tokens' },
+  { id: 'model', label: 'AI model', plural: 'AI models', ph: 'Type a model, such as Claude Opus 5 or DeepSeek V4', dot: 'var(--series-4)' },
+  { id: 'job', label: 'Job', plural: 'Jobs', ph: 'Type a job, such as coding agents', dot: 'var(--series-1)' },
+  { id: 'capability', label: 'Capability', plural: 'Capabilities', ph: 'Type a capability, such as reasoning or vision', dot: 'var(--series-2)' },
+  { id: 'price', label: 'Budget', plural: 'Budgets', ph: 'Choose a price range per 1M input tokens', dot: 'var(--series-3)' },
 ]
 const TYPE = Object.fromEntries(TYPES.map((t) => [t.id, t]))
 const ORDER = TYPES.map((t) => t.id)
+// What the reports say, as the library's stamps and glyphs.
 const GROUPS = [
-  { id: 'working', label: 'Reported working', colour: 'var(--mp-good)' },
-  { id: 'mixed', label: 'Mixed reports', colour: 'var(--mp-mixed)' },
-  { id: 'problems', label: 'Reported not working', colour: 'var(--mp-bad)' },
-  { id: 'neutral', label: 'No side taken', colour: 'var(--mp-neutral)' },
+  { id: 'working', label: 'Reported working', stamp: 'mib-stamp--working', glyph: '▲' },
+  { id: 'mixed', label: 'Mixed reports', stamp: 'mib-stamp--mixed', glyph: '◆' },
+  { id: 'problems', label: 'Reported not working', stamp: 'mib-stamp--problems', glyph: '▼' },
+  { id: 'neutral', label: 'No side taken', stamp: 'mib-stamp--neutral', glyph: '–' },
 ]
+const GROUP_OF = Object.fromEntries(GROUPS.map((g) => [g.id, g]))
+const SRC_ST = { working: ' tpl-jg__srcst--working', mixed: ' tpl-jg__srcst--mixed', problems: ' tpl-jg__srcst--problems', neutral: '' }
 const DEFAULTS = { sort: 'price', minV: 3, problems: true, kind: 'all', view: 'cards' }
 const VIEWS = [['cards', 'Cards'], ['chart', 'Chart']]
+const MIN_STEPS = [0, 2, 3, 5, 10]
+const SHOWN = 3
 
-// ── icons for the start-from chips and the feature row ───────────────────────
+// ── icons for the result panels ──────────────────────────────────────────────
 const svg = (d) => (
   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>
 )
 const ICON = {
-  model: svg(<><path d="M12 2 3 7v10l9 5 9-5V7z" /><path d="M3 7l9 5 9-5M12 12v10" /></>),
   job: svg(<><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18" /></>),
   capability: svg(<><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" /></>),
-  price: svg(<><ellipse cx="12" cy="6" rx="7" ry="3" /><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6" /></>),
-  info: svg(<><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8v.5" /></>),
-  filter: svg(<path d="M3 5h18l-7 8.5V19l-4 2v-7.5z" />),
-  shield: svg(<><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z" /><path d="m9 12 2 2 4-4" /></>),
-  bars: svg(<><path d="M5 20V12M12 20V6M19 20v-9" /></>),
-  tag: svg(<><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" /><circle cx="7.5" cy="7.5" r="1.5" /></>),
 }
 
-/** One part of the example query, in the colour and icon of its chip. */
+/** One part of the example query, in the colour of its "search by" button. */
 const Token = ({ t, children }) => (
-  <span className={`mp-tok mp-tok-${t}`}><span className="mp-tok-ic">{ICON[t]}</span><em>{TYPE[t].label}</em>{children}</span>
+  <span className="tpl-tchip" style={{ '--_dot': TYPE[t].dot }}><span className="tpl-tchip__k">{TYPE[t].label}</span>{children}</span>
 )
 
 // ── names, prices, words ─────────────────────────────────────────────────────
@@ -161,131 +168,85 @@ function staleText(newest) {
 }
 
 // ── pieces ───────────────────────────────────────────────────────────────────
-/** One horizontal bar split positive / negative / neutral. One report gets no
- *  bar: a chart would make one person's experience look like a distribution. */
-function SplitBar({ m }) {
-  const s = m.split
-  if (m.voices <= 1 && m.reports <= 1) return <span className="mp-single">single report</span>
-  const total = Math.max(1, s.positive + s.negative + s.neutral)
+/** What the reports say, as the library's stamp. */
+const Stamp = ({ ph, flat = false }) => {
+  const g = GROUP_OF[ph.c]
   return (
-    <span className="mp-bar" role="img" aria-label={`${s.positive} positive, ${s.negative} negative, ${s.neutral} neutral`}>
-      {s.positive > 0 && <i className="mp-pos" style={{ width: `${(100 * s.positive) / total}%` }} />}
-      {s.negative > 0 && <i className="mp-neg" style={{ width: `${(100 * s.negative) / total}%` }} />}
-      {s.neutral > 0 && <i className="mp-neu" style={{ width: `${(100 * s.neutral) / total}%` }} />}
+    <span className={`mib-stamp ${g.stamp} mib-stamp--sm${flat ? ' mib-stamp--flat' : ''}`}>
+      <span className="mib-stamp__glyph" aria-hidden="true">{g.glyph}</span>{ph.t}
     </span>
   )
 }
-const Badge = ({ ph }) => <span className={`mp-badge mp-b-${ph.c}`}><i />{ph.t}</span>
+
+/** The split as the library's bar: positive, negative, neutral, one scale. One
+ *  report gets no bar: a chart would make one person's experience look like a
+ *  distribution. ("Said both" is in the counts' hover, never a fourth segment:
+ *  those reports are already in the other three.) */
+function SplitBar({ m }) {
+  const s = m.split
+  if (m.voices <= 1 && m.reports <= 1) return <span className="mb-picker__single">single report</span>
+  return (
+    <div className="mib-tribar mib-tribar--sm">
+      <div className="mib-tribar__bar" role="img" aria-label={`${s.positive} positive, ${s.negative} negative, ${s.neutral} neutral reports`}>
+        <span className="mib-tribar__seg mib-tribar__seg--working" style={{ '--_v': s.positive }} />
+        <span className="mib-tribar__seg mib-tribar__seg--problems" style={{ '--_v': s.negative }} />
+        <span className="mib-tribar__seg mib-tribar__seg--neutral" style={{ '--_v': s.neutral }} />
+      </div>
+    </div>
+  )
+}
 // THE REPORTS BEHIND A NUMBER (2026-10-21): the evidence feed for this model on
 // this job or capability (`axis` = { kind, slug }), one side for one count. The
 // same population /reports counts - judge/feed/items.py narrows the same way.
 // No axis known, no link: a number is never pointed at a guess.
 const feedFor = (m, axis, polarity) => evidencePath(modelId(m), { section: SECTION_OF_KIND[axis.kind], slug: axis.slug, polarity })
-const Side = ({ m, axis, p, n, className }) => (axis && n > 0
-  ? <FeedLink to={feedFor(m, axis, p)} className={`${className} ev-open`} fallback={<b className={className}>{n}</b>} onClick={(e) => e.stopPropagation()}
-          title={`Open the ${n} ${p} ${n === 1 ? 'report' : 'reports'} behind this count`}>{n}</FeedLink>
-  : <b className={className}>{n}</b>)
+const Side = ({ m, axis, p, n }) => (axis && n > 0
+  ? <FeedLink to={feedFor(m, axis, p)} className="mb-picker__count" fallback={<>{n}</>}
+              title={`Open the ${n} ${p} ${n === 1 ? 'report' : 'reports'} behind this count`}>{n}</FeedLink>
+  : <>{n}</>)
+/** The three counts, each a link to its reports: ▲ positive ▼ negative – neutral. */
 const Counts = ({ s, m, axis }) => (
-  <span className="mp-counts" title="positive · negative · neutral reports">
-    <Side m={m} axis={axis} p="positive" n={s.positive} className="mp-p" /> ·{' '}
-    <Side m={m} axis={axis} p="negative" n={s.negative} className="mp-ng" /> ·{' '}
-    <Side m={m} axis={axis} p="neutral" n={s.neutral} className="mp-u" />
+  <span className="mib-tricount" role="group" aria-label="Report counts" title={splitTitle(s, m.newest)}>
+    <span className="mib-tricount__item mib-tribar__key--working"><span aria-hidden="true">▲</span><Side m={m} axis={axis} p="positive" n={s.positive} /><span className="mib-sr-only"> positive</span></span>
+    <span className="mib-tricount__item mib-tribar__key--problems"><span aria-hidden="true">▼</span><Side m={m} axis={axis} p="negative" n={s.negative} /><span className="mib-sr-only"> negative</span></span>
+    <span className="mib-tricount__item mib-tribar__key--neutral"><span aria-hidden="true">–</span><Side m={m} axis={axis} p="neutral" n={s.neutral} /><span className="mib-sr-only"> neutral</span></span>
   </span>
 )
 
-/** The split as a small donut, the report count in the middle; a 2px gap
- *  separates the parts so a thin slice still reads. One report gets none. */
-function Donut({ m, size = 46 }) {
-  const s = m.split
-  if (m.voices <= 1 && m.reports <= 1) return <span className="mp-single">single<br />report</span>
-  const parts = [['var(--mp-good)', s.positive], ['var(--mp-bad)', s.negative], ['var(--mp-neutral)', s.neutral]].filter((x) => x[1] > 0)
-  const total = parts.reduce((n, x) => n + x[1], 0) || 1
-  const r = 16, C = 2 * Math.PI * r, gap = parts.length > 1 ? 1.6 : 0
-  let at = 0
-  return (
-    <svg className="mp-donut" width={size} height={size} viewBox="0 0 44 44" role="img"
-         aria-label={`${s.positive} positive, ${s.negative} negative, ${s.neutral} neutral of ${m.reports} reports`}>
-      <title>{splitTitle(s)}</title>
-      <circle cx="22" cy="22" r={r} fill="none" stroke="var(--surface-2)" strokeWidth="7" />
-      {parts.map(([colour, v]) => {
-        const len = (C * v) / total
-        const seg = <circle key={colour} cx="22" cy="22" r={r} fill="none" stroke={colour} strokeWidth="7"
-                            strokeDasharray={`${Math.max(0.5, len - gap)} ${C}`} strokeDashoffset={-at} transform="rotate(-90 22 22)" />
-        at += len
-        return seg
-      })}
-      <text x="22" y="25.5" textAnchor="middle" className="mp-donut-n">{m.reports}</text>
-    </svg>
-  )
-}
-
-const CompareBox = ({ id, cmp, label }) => {
+/** The library's compare box, with its word beside it. */
+const CompareBox = ({ id, cmp, name }) => {
   const on = cmp.has(id)
   return (
-    <label className="mp-cmp">
-      <input type="checkbox" checked={on} disabled={!on && cmp.size >= COMPARE_MAX} onChange={() => cmp.toggle(id)} aria-label={label} />
-      {label ? null : 'Compare'}
+    <label className="mib-compare-add tpl-cmp" title={!on && cmp.size >= COMPARE_MAX ? `Compare holds up to ${COMPARE_MAX} models` : undefined}>
+      <input type="checkbox" data-mib-compare-add="" checked={on} disabled={!on && cmp.size >= COMPARE_MAX} onChange={() => cmp.toggle(id)} aria-label={`Compare ${name}`} />
+      <span className="mib-check__box" aria-hidden="true" />
+      <span className="tpl-cmp__t" aria-hidden="true">Compare</span>
     </label>
-  )
-}
-
-/** One model on one job or capability: the verdict, the price, the donut and
- *  how many people. Exact counts and dates are in the hover; "Also reported
- *  working on" says why it is worth a look beyond this one item. */
-function ModelCard({ m, refPrice, price, cmp, why, axis }) {
-  const ph = phrase(m.split)
-  const id = modelId(m)
-  const saves = ph.c === 'working' && refPrice != null && price != null && price < refPrice ? refPrice - price : null
-  const stale = staleText(m.newest)
-  return (
-    <div className={`mp-card mp-g-${ph.c}`}>
-      <div className="mp-card-head">
-        <Badge ph={ph} />
-        <span className="mp-price" title="Advertised input price per 1M tokens">{rate(price)}<small> /1M in</small></span>
-      </div>
-      <div>
-        <div className="mp-prov">{providerOf(m)}</div>
-        <div className="mp-name">{shortName(m)}</div>
-      </div>
-      <div className="mp-card-mid" title={splitTitle(m.split, m.newest)}>
-        {axis
-          ? <FeedLink to={feedFor(m, axis)} className="ev-chiplink" title={`Open the ${plural(m.reports, 'report')} behind this split`}><Donut m={m} /></FeedLink>
-          : <Donut m={m} />}
-        <div className="mp-card-facts">
-          <div className="mp-people">{axis
-            ? <FeedLink to={feedFor(m, axis)} className="ev-open" title={`Open the ${plural(m.reports, 'report')} these people wrote`}>{peopleText(m)}</FeedLink>
-            : peopleText(m)}</div>
-          {m.voices < THIN && <span className="mp-thin">thin evidence</span>}
-          {stale && <div className="mp-stale">{stale}</div>}
-        </div>
-      </div>
-      {why && why.length > 0 && (
-        <div className="mp-why">Also reported working on {why.map((w, i) => <span key={w}>{i ? ', ' : ''}<b>{w}</b></span>)}</div>
-      )}
-      {saves != null && <div className="mp-save">↓ saves {rate(saves)} per 1M input</div>}
-      <CardActions id={id} cmp={cmp} />
-    </div>
   )
 }
 
 /** "Model page": the model's own page since /reviews left (2026-12-01) - its
  *  /ai-models page, its assistant page, or its evidence feed (catalog/modelHome.js). */
-function ModelPageLink({ id, className }) {
+function ModelPageLink({ id }) {
   const home = useModelHome()
-  return <Link to={home(id)} className={className}>Model page</Link>
+  return (
+    <Link to={home(id)} className="mib-link mib-link--quiet">
+      <span className="mib-link__text">Model page</span><span className="mib-link__arrow" aria-hidden="true">→</span>
+    </Link>
+  )
+}
+function ModelName({ id, children, as: H = 'h4', className = 'mib-record__name' }) {
+  const home = useModelHome()
+  return <H className={className}><Link to={home(id)}>{children}</Link></H>
 }
 
 /** A CARD'S ACTIONS (2026-11-03): the model's page and Compare, so a card never
- *  crowds. The evidence feed is already reached from the card's donut and people
- *  line, so no third link to it (#596 review). Links that hold for every model
- *  (benchmarks, specs, cost) sit once under the results instead (ResultLinks). */
-function CardActions({ id, cmp, className = 'mp-card-foot' }) {
+ *  crowds. The evidence feed is already reached from the card's counts. */
+function CardActions({ id, cmp, name }) {
   return (
-    <div className={className}>
-      <span className="mp-actions">
-        <ModelPageLink id={id} className="mp-act" />
-      </span>
-      <CompareBox id={id} cmp={cmp} />
+    <div className="tpl-pick__foot">
+      <ModelPageLink id={id} />
+      <CompareBox id={id} cmp={cmp} name={name} />
     </div>
   )
 }
@@ -293,26 +254,72 @@ function CardActions({ id, cmp, className = 'mp-card-foot' }) {
 /** ONCE UNDER THE RESULTS (2026-11-03): where to go next for any model shown,
  *  so no card repeats them. */
 function ResultLinks() {
+  const more = (to, text) => (
+    <Link to={to} className="mib-link mib-link--quiet"><span className="mib-link__text">{text}</span><span className="mib-link__arrow" aria-hidden="true">→</span></Link>
+  )
   return (
-    <nav className="mp-next" aria-label="More on these models">
-      <span className="mp-dim">For any model here:</span>
-      <Link to="/ai-benchmarks">Benchmark scores →</Link>
-      <Link to="/ai-model-pricing">Full specs and prices →</Link>
-      <Link to="/token-counter">Monthly cost →</Link>
+    <nav className="mb-picker__next" aria-label="More on these models">
+      <span>For any model here:</span>
+      {more('/ai-benchmarks', 'Benchmark scores')}
+      {more('/ai-model-pricing', 'Full specs and prices')}
+      {more('/token-counter', 'Monthly cost')}
     </nav>
   )
 }
 
+/** One model on one job or capability: the verdict, the price, its reports and
+ *  how many people. Exact counts and dates are in the hover; "Also reported
+ *  working on" says why it is worth a look beyond this one item. */
+function ModelCard({ m, refPrice, price, cmp, why, axis }) {
+  const ph = phrase(m.split)
+  const id = modelId(m)
+  const name = shortName(m)
+  const saves = ph.c === 'working' && refPrice != null && price != null && price < refPrice ? refPrice - price : null
+  const stale = staleText(m.newest)
+  return (
+    <article className="mib-record tpl-pick">
+      <div className="tpl-pick__top">
+        <Stamp ph={ph} />
+        <span className="tpl-pick__price" title="Advertised input price per 1M tokens"><b>{rate(price)}</b> /1M in</span>
+      </div>
+      <p className="mib-record__by tpl-pick__prov">{providerOf(m)}</p>
+      <ModelName id={id}>{name}</ModelName>
+      <div className="tpl-tally">
+        <p className="tpl-tally__n">
+          {axis
+            ? <FeedLink to={feedFor(m, axis)} className="tpl-tally__num" fallback={<b className="tpl-tally__num">{m.reports}</b>} title={`Open the ${plural(m.reports, 'report')} behind this split`}>{m.reports}</FeedLink>
+            : <b className="tpl-tally__num">{m.reports}</b>}
+          <span>{m.reports === 1 ? 'report' : 'reports'}</span>
+        </p>
+        <div className="tpl-tally__body">
+          <SplitBar m={m} />
+          <p className="tpl-tally__text">
+            <b>{peopleText(m)}</b>
+            <span className="tpl-tally__split"><Counts s={m.split} m={m} axis={axis} /></span>
+            {m.voices < THIN && <> <span className="tpl-thin">thin evidence</span></>}
+            {stale && <span className="mb-picker__stale">{stale}</span>}
+          </p>
+        </div>
+      </div>
+      {why && why.length > 0 && <p className="tpl-pick__also">Also reported working on {why.join(', ')}</p>}
+      {saves != null && <p className="tpl-pick__save is-save">↓ saves {rate(saves)} per 1M input</p>}
+      <CardActions id={id} cmp={cmp} name={name} />
+    </article>
+  )
+}
+
 /** THE CHART VIEW of one group: negative reports left of the line, positive
- *  right, every row on ONE scale. Neutral is a count beside it, not a bar. */
+ *  right, every row on ONE scale. Neutral is a count beside it, not a bar.
+ *  T04 drew no chart view, so it is drawn here in the library's colours
+ *  (design/picker.css, `mb-picker__chart`). */
 function GroupChart({ ms, refPrice, priceOf, cmp, axis }) {
   const scale = Math.max(1, ...ms.map((m) => Math.max(m.split.positive, m.split.negative)))
   return (
-    <div className="mp-chart" role="table" aria-label="Positive and negative reports per model">
-      <div className="mp-chart-h" role="row">
-        <span>Model</span><span>Price /1M in</span>
-        <span className="mp-chart-axis"><em className="mp-ng">← negative</em><em className="mp-p">positive →</em></span>
-        <span>Neutral · people</span><span />
+    <div className="mb-picker__chart" role="table" aria-label="Positive and negative reports per model">
+      <div className="mb-picker__chart-h" role="row">
+        <span role="columnheader">Model</span><span role="columnheader">Price /1M in</span>
+        <span role="columnheader" className="mb-picker__chart-axis"><em className="mib-tribar__key--problems">← negative</em><em className="mib-tribar__key--working">positive →</em></span>
+        <span role="columnheader">Neutral · people</span><span role="columnheader"><span className="mib-sr-only">Compare</span></span>
       </div>
       {ms.map((m) => {
         const s = m.split, id = modelId(m), price = priceOf(m)
@@ -321,18 +328,18 @@ function GroupChart({ ms, refPrice, priceOf, cmp, axis }) {
         const ph = phrase(s)
         const saves = ph.c === 'working' && refPrice != null && price != null && price < refPrice
         return (
-          <div className="mp-chart-row" role="row" key={m.key} title={`${ph.t} · ${splitTitle(s, m.newest)}`}>
-            <span className="mp-chart-name"><small>{providerOf(m)}</small>{shortName(m)}{m.voices < THIN && <span className="mp-thin">thin</span>}</span>
-            <span className={`mp-chart-price${saves ? ' mp-save' : ''}`}>{rate(price)}</span>
-            <span className="mp-div">
-              <i className="mp-div-mid" />
-              {s.negative > 0 && <i className="mp-div-neg" style={{ width: `${wn}%` }} />}
-              {s.positive > 0 && <i className="mp-div-pos" style={{ width: `${wp}%` }} />}
+          <div className="mb-picker__chart-row" role="row" key={m.key} title={`${ph.t} · ${splitTitle(s, m.newest)}`}>
+            <span role="cell" className="mb-picker__chart-name"><small>{providerOf(m)}</small>{shortName(m)}{m.voices < THIN && <span className="tpl-thin">thin</span>}</span>
+            <span role="cell" className={`mb-picker__chart-price${saves ? ' is-save' : ''}`}>{rate(price)}</span>
+            <span role="cell" className="mb-picker__div">
+              <i className="mb-picker__div-mid" />
+              {s.negative > 0 && <i className="mb-picker__div-neg" style={{ width: `${wn}%` }} />}
+              {s.positive > 0 && <i className="mb-picker__div-pos" style={{ width: `${wp}%` }} />}
               <b style={{ right: `calc(50% + ${wn}% + 5px)` }}><Side m={m} axis={axis} p="negative" n={s.negative} /></b>
               <b style={{ left: `calc(50% + ${wp}% + 5px)` }}><Side m={m} axis={axis} p="positive" n={s.positive} /></b>
             </span>
-            <span className="mp-chart-side"><Side m={m} axis={axis} p="neutral" n={s.neutral} /> · {m.voices || '—'}</span>
-            <CompareBox id={id} cmp={cmp} label={`Compare ${shortName(m)}`} />
+            <span role="cell" className="mb-picker__chart-side"><Side m={m} axis={axis} p="neutral" n={s.neutral} /> · {m.voices || '—'}</span>
+            <span role="cell"><CompareBox id={id} cmp={cmp} name={shortName(m)} /></span>
           </div>
         )
       })}
@@ -340,59 +347,45 @@ function GroupChart({ ms, refPrice, priceOf, cmp, axis }) {
   )
 }
 
-/** Cards grouped by what the reports say. The first group is open; the weaker
- *  ones are one-line headers until opened. Three cards per group until asked. */
+/** Cards grouped by what the reports say, each group under its stamp, three
+ *  cards per group until asked (T04's sub-groups; all of them open). */
 function Grouped({ list, refPrice, priceOf, cmp, settings, labelFor, openKey, open, toggleOpen, whyFor, empty, axis }) {
   const visible = list.filter((m) => m.voices >= settings.minV && (settings.problems || phrase(m.split).c !== 'problems'))
   const present = GROUPS.filter((g) => g.id !== 'problems' || settings.problems)
     .map((g) => ({ g, ms: visible.filter((m) => phrase(m.split).c === g.id) }))
     .filter((x) => x.ms.length)
   if (!present.length) return empty || null
-  const [lead, ...rest] = present
-  const keyOf = (g) => openKey + g.id
   const label = (g) => (labelFor ? labelFor(g) : g.label)
-  const body = (g, ms) => {
-    const shown = open.has(keyOf(g)) ? ms : ms.slice(0, 3)
-    return settings.view === 'chart'
-      ? <GroupChart ms={shown} refPrice={refPrice} priceOf={priceOf} cmp={cmp} axis={axis} />
-      : (
-        <div className="mp-cards">
-          {shown.map((m) => <ModelCard key={m.key} m={m} refPrice={refPrice} price={priceOf(m)} cmp={cmp} why={whyFor ? whyFor(m) : null} axis={axis} />)}
-        </div>
-      )
-  }
-  const showAll = (g, ms) => ms.length > 3 && (
-    <button type="button" className="mp-more" onClick={() => toggleOpen(keyOf(g))}>{open.has(keyOf(g)) ? 'Show fewer' : `Show all ${ms.length}`}</button>
-  )
-  const leadOpen = !open.has(`${keyOf(lead.g)}:closed`)
-  const restOpen = (g) => open.has(`${keyOf(g)}:open`)
-  // THE OTHER GROUPS SIT ON THE SAME LINE AS "Show all", as one-line pills; an
-  // opened one shows its cards below that line.
-  return (
-    <div className="mp-group">
-      <button type="button" className={`mp-group-h mp-gh-${lead.g.id}`} aria-expanded={leadOpen} onClick={() => toggleOpen(`${keyOf(lead.g)}:closed`)}>
-        <span className="mp-dot" style={{ background: lead.g.colour }} />{label(lead.g)}<span className="mp-n">{lead.ms.length}</span>
-        <span className="mp-caret-s" aria-hidden="true">{leadOpen ? '▾' : '▸'}</span>
-      </button>
-      {leadOpen && body(lead.g, lead.ms)}
-      <div className="mp-group-row">
-        {leadOpen && showAll(lead.g, lead.ms)}
-        {rest.map(({ g, ms }) => (
-          <button type="button" key={g.id} className={`mp-group-h mp-gh-${g.id}${restOpen(g) ? ' mp-gh-on' : ''}`} aria-expanded={restOpen(g)} onClick={() => toggleOpen(`${keyOf(g)}:open`)}>
-            <span className="mp-dot" style={{ background: g.colour }} />{label(g)}<span className="mp-n">{ms.length}</span>
-            <span className="mp-caret-s" aria-hidden="true">{restOpen(g) ? '▾' : '▸'}</span>
-          </button>
-        ))}
+  return present.map(({ g, ms }) => {
+    const key = openKey + g.id
+    const all = open.has(key)
+    const shown = all ? ms : ms.slice(0, SHOWN)
+    return (
+      <div className="tpl-jg__sub" key={g.id}>
+        <p className="tpl-jg__subhead">
+          <span className={`mib-stamp ${g.stamp} mib-stamp--sm mib-stamp--flat`}><span className="mib-stamp__glyph" aria-hidden="true">{g.glyph}</span>{label(g)}</span>
+          <span className="tpl-jg__subcount">{ms.length}</span>
+        </p>
+        {settings.view === 'chart'
+          ? <GroupChart ms={shown} refPrice={refPrice} priceOf={priceOf} cmp={cmp} axis={axis} />
+          : (
+            <ul className="tpl-picks">
+              {shown.map((m) => (
+                <li key={m.key}><ModelCard m={m} refPrice={refPrice} price={priceOf(m)} cmp={cmp} why={whyFor ? whyFor(m) : null} axis={axis} /></li>
+              ))}
+            </ul>
+          )}
+        {ms.length > SHOWN && (
+          <div className="mib-showmore">
+            <span className="mib-showmore__status" aria-live="polite">Showing {shown.length} of {ms.length} models</span>
+            <button type="button" className="mib-btn mib-btn--secondary mib-btn--sm" onClick={() => toggleOpen(key)}>
+              {all ? 'Show fewer' : `Show all ${ms.length}`}
+            </button>
+          </div>
+        )}
       </div>
-      {rest.filter(({ g }) => restOpen(g)).map(({ g, ms }) => (
-        <div key={g.id} className="mp-group-more">
-          <div className={`mp-group-sub mp-gh-${g.id}`}><span className="mp-dot" style={{ background: g.colour }} />{label(g)}</div>
-          {body(g, ms)}
-          {showAll(g, ms)}
-        </div>
-      ))}
-    </div>
-  )
+    )
+  })
 }
 
 /** THE SHORT ANSWER: up to three picks among models reported working, each
@@ -412,7 +405,7 @@ function TopPicks({ cands, priceOf, cmp, minV }) {
     (c) => {
       const text = `${plural(c.m.split.positive, 'positive report')}${c.on ? ` on ${c.on}` : ''}`
       return c.axis
-        ? <FeedLink to={feedFor(c.m, c.axis, 'positive')} className="ev-open" title={`Open the ${text}`}>{text}</FeedLink>
+        ? <FeedLink to={feedFor(c.m, c.axis, 'positive')} className="mb-picker__count" title={`Open the ${text}`}>{text}</FeedLink>
         : text
     })
   add([...working].filter((c) => priceOf(c.m) != null).sort((a, b) => priceOf(a.m) - priceOf(b.m) || b.m.voices - a.m.voices)[0], 'Cheapest reported working',
@@ -420,30 +413,55 @@ function TopPicks({ cands, priceOf, cmp, minV }) {
   add([...working].sort((a, b) => b.m.voices - a.m.voices || b.m.reports - a.m.reports)[0], 'Most people reporting', () => null)
   if (!picks.length) return null
   return (
-    <section className="mp-picks" aria-label="The short answer">
-      <div className="mp-picks-h"><b>The short answer</b><span className="mp-dim">Each pick is one rule over the counts, not a score.</span></div>
-      <div className="mp-picks-row">
+    <section className="tpl-sa" aria-labelledby="sa-k">
+      <div className="tpl-sa__head">
+        <h3 className="tpl-sa__title" id="sa-k">The short answer</h3>
+        <p className="tpl-sa__dek">Each pick is one rule over the counts, not a score.</p>
+      </div>
+      <ol className="tpl-sa__list">
         {picks.map(({ c, labels, why }) => {
           const id = modelId(c.m)
+          const name = shortName(c.m)
           return (
-            <div key={c.m.key} className="mp-pick">
-              <div className="mp-pick-labels">{labels.map((l) => <span key={l} className="mp-pick-label">{l}</span>)}</div>
-              <div className="mp-pick-name"><small>{providerOf(c.m)}</small>{shortName(c.m)}</div>
-              <div className="mp-pick-line"><Badge ph={phrase(c.m.split)} /><span className="mp-pick-price">{rate(priceOf(c.m))}<small> /1M in</small></span></div>
-              <div className="mp-pick-why">
+            <li key={c.m.key} className="tpl-sa__pick">
+              {/* One stamp even when a model wins two rules: the card's ruled
+                  head line has room for one. */}
+              <p className="tpl-sa__rule">
+                <span className="mib-stamp mib-stamp--neutral mib-stamp--sm mib-stamp--flat"><span className="mib-stamp__glyph" aria-hidden="true">§</span>{labels.join(' · ')}</span>
+              </p>
+              <p className="mib-record__by tpl-pick__prov">{providerOf(c.m)}</p>
+              <ModelName id={id} as="h3" className="tpl-sa__name">{name}</ModelName>
+              <p className="tpl-sa__line"><Stamp ph={phrase(c.m.split)} /><span className="tpl-pick__price"><b>{rate(priceOf(c.m))}</b> /1M in</span></p>
+              <p className="tpl-sa__ev">
                 {why(c) && <>{why(c)} · </>}
                 {c.axis
-                  ? <FeedLink to={feedFor(c.m, c.axis)} className="ev-open" title={`Open the ${plural(c.m.reports, 'report')} on ${c.on}`}>{peopleText(c.m)}</FeedLink>
+                  ? <FeedLink to={feedFor(c.m, c.axis)} className="mb-picker__count" title={`Open the ${plural(c.m.reports, 'report')} on ${c.on}`}>{peopleText(c.m)}</FeedLink>
                   : peopleText(c.m)}
-              </div>
-              <CardActions id={id} cmp={cmp} className="mp-pick-foot" />
-            </div>
+              </p>
+              <CardActions id={id} cmp={cmp} name={name} />
+            </li>
           )
         })}
-      </div>
+      </ol>
     </section>
   )
 }
+
+/** The strip of result groups, one link per panel shown (T04's rail). */
+function GroupRail({ items }) {
+  if (items.length < 2) return null
+  return (
+    <nav className="mib-rail mib-rail--strip tpl-strip" aria-label="Result groups">
+      <p className="mib-rail__title">Groups</p>
+      <ol>
+        {items.map(({ a }, i) => (
+          <li key={a.kind + a.slug}><a href={`#${panelId(a)}`}><span className="mib-rail__num">§{i + 1}</span>{a.name}</a></li>
+        ))}
+      </ol>
+    </nav>
+  )
+}
+const panelId = (a) => `g-${a.kind}-${a.slug}-h`.replace(/[^a-zA-Z0-9_-]/g, '-')
 
 // ── the page ─────────────────────────────────────────────────────────────────
 export default function ModelPicker() {
@@ -467,8 +485,10 @@ export default function ModelPicker() {
   const [listOpen, setListOpen] = useState(false)
   const [act, setAct] = useState(0)
   const [sideOpen, setSideOpen] = useState(false)
+  const [trayOpen, setTrayOpen] = useState(false)
   const comboRef = useRef(null)
   const resultsRef = useRef(null)
+  const trayRef = useRef(null)
   const restored = useRef(false)
   // A job or model address that names nothing: 'job' or 'model' (shown as not found, noindex).
   const [missing, setMissing] = useState(null)
@@ -602,6 +622,13 @@ export default function ModelPicker() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ran, cmpIds])
 
+  // The tray's height, for the space the page keeps clear under it.
+  useEffect(() => {
+    const setH = () => document.documentElement.style.setProperty('--mib-tray-h', cmpIds.length && trayRef.current ? `${trayRef.current.offsetHeight + 24}px` : '0px')
+    setH()
+    return () => document.documentElement.style.removeProperty('--mib-tray-h')
+  }, [cmpIds, trayOpen])
+
   const has = (f) => ORDER.some((k) => f && f[k])
   // One job and nothing else: the page /best-ai-model/<job> (see the note at the top).
   const jobOnly = !!(ran && ran.job && !String(ran.job.id).startsWith(GROUP)
@@ -715,7 +742,8 @@ export default function ModelPicker() {
       .map(({ a }) => a.name)
   }
 
-  /** WHEN NOTHING SHOWS, OFFER THE STEP THAT WOULD SHOW SOMETHING. */
+  /** WHEN NOTHING SHOWS, OFFER THE STEP THAT WOULD SHOW SOMETHING. An empty
+   *  result is not a verdict on any model, and the box says so. */
   function Relax({ children }) {
     const steps = []
     if (settings.minV > 0) steps.push(['Show any number of voices', () => set({ minV: 0 })])
@@ -723,9 +751,17 @@ export default function ModelPicker() {
     if (!settings.problems) steps.push(['Show reported not working', () => set({ problems: true })])
     if (ran?.price) steps.push(['Remove the budget', () => dropFromResults('price')])
     return (
-      <div className="mp-none">
-        {children}
-        {steps.length > 0 && <div className="mp-relax">{steps.map(([label, go]) => <button type="button" key={label} className="mp-chip mp-chip-go" onClick={go}>{label}</button>)}</div>}
+      <div className="tpl-nores" role="status">
+        <div>
+          <p className="tpl-nores__k">No results</p>
+          <p className="tpl-nores__t">{children}</p>
+          {steps.length > 0 && (
+            <div className="tpl-nores__a">
+              {steps.map(([label, go]) => <button type="button" key={label} className="mib-btn mib-btn--secondary mib-btn--sm" onClick={go}>{label}</button>)}
+            </div>
+          )}
+          <p className="tpl-nores__p tpl-nores__small">An empty result is not a verdict on any model: it means no reports match these conditions.</p>
+        </div>
       </div>
     )
   }
@@ -739,35 +775,39 @@ export default function ModelPicker() {
     if (!settings.problems) chips.push({ key: 'problems', label: 'Hiding not working', drop: () => set({ problems: true }) })
     if (settings.kind !== 'all') chips.push({ key: 'kind', label: `${{ job: 'Jobs', capability: 'Capabilities' }[settings.kind]} only`, drop: () => set({ kind: 'all' }) })
     return (
-      <div className="mp-active" aria-label="Active filters">
-        {chips.map((c) => (
-          <span key={c.key} className="mp-tag">{c.label}<button type="button" aria-label={`Remove ${c.label}`} onClick={c.drop}>✕</button></span>
-        ))}
+      <div className="mib-active" data-empty={chips.length ? undefined : ''}>
+        <span className="mib-active__label">Showing</span>
+        <div className="mib-chip-group" role="list" aria-label="Active filters">
+          {chips.map((c) => (
+            <span key={c.key} className="mib-chip mib-chip--removable mib-chip--sm" role="listitem">
+              {c.label}
+              <button type="button" className="mib-chip__remove" aria-label={`Remove ${c.label}`} onClick={c.drop}>×</button>
+            </span>
+          ))}
+        </div>
+        <span className="mib-active__none">every model the search found</span>
       </div>
     )
   }
 
-  /** ONE JOB OR CAPABILITY AS A COLLAPSIBLE PANEL: its icon, name and what
-   *  counts as a report, with how many models show and a toggle. Open by
-   *  default; the state lives with the page so it survives a re-render. */
-  const panel = ({ a, group, count, children, sub }) => {
-    const key = `panel:${a.kind}${a.slug}:closed`
-    const isOpen = !open.has(key)
-    return (
-      <section key={a.kind + a.slug} className={`mp-panel${isOpen ? '' : ' mp-panel-closed'}`}>
-        <button type="button" className="mp-panel-h" aria-expanded={isOpen} onClick={() => toggleOpen(key)}>
-          <span className="mp-panel-ic">{ICON[a.kind]}</span>
-          <span className="mp-panel-t">
-            <b>{a.name}</b>
-            <small>{KIND_LABEL[a.kind]}{group ? ` · in ${group}` : ''}{sub ? ` · ${sub}` : a.definition ? ` · ${a.definition}` : ''}</small>
-          </span>
-          <span className="mp-panel-n">{plural(count, 'model')}</span>
-          <span className="mp-panel-caret" aria-hidden="true">{isOpen ? '▴' : '▾'}</span>
-        </button>
-        {isOpen && <div className="mp-panel-body">{children}</div>}
-      </section>
-    )
-  }
+  /** ONE JOB OR CAPABILITY AS A PANEL (T04's group): its icon, number, name
+   *  and what counts as a report, with how many models show. */
+  const panel = ({ a, n, group, count, children, sub }) => (
+    <section key={a.kind + a.slug} className="tpl-jg" aria-labelledby={panelId(a)}>
+      <header className="tpl-jg__head">
+        <span className="tpl-jg__icon">{ICON[a.kind]}</span>
+        <div>
+          <h3 className="tpl-jg__title" id={panelId(a)}><span className="tpl-jg__num">§{n}</span>{a.name}</h3>
+          <p className="tpl-jg__desc">
+            <span className="tpl-jg__kind">{KIND_LABEL[a.kind]}</span>
+            {group ? ` · in ${group}` : ''}{sub ? ` · ${sub}` : a.definition ? ` · ${a.definition}` : ''}
+          </p>
+        </div>
+        <p className="tpl-jg__n"><b>{count}</b> {count === 1 ? 'model' : 'models'}</p>
+      </header>
+      {children}
+    </section>
+  )
   const visibleCount = (list) => list.filter((m) => m.voices >= settings.minV && (settings.problems || phrase(m.split).c !== 'problems')).length
 
   function ParentNav({ a }) {
@@ -776,15 +816,43 @@ export default function ModelPicker() {
     const sibs = members.filter((x) => x.slug !== a.slug)
     const name = idx.parents[a.parent] || a.parent
     return (
-      <div className="mp-pnav">
-        <span className="mp-pl">Part of</span>
-        <button type="button" className="mp-chip mp-chip-go" onClick={() => openGroup(a.kind, a.parent)}>{name} · {plural(members.length, a.kind)} →</button>
-        {sibs.length > 0 && <span className="mp-pl" style={{ marginLeft: 8 }}>Related</span>}
-        {sibs.slice(0, 6).map((x) => <button type="button" key={x.slug} className="mp-chip" onClick={() => openAxis(x)}>{x.name}</button>)}
-        {sibs.length > 6 && <button type="button" className="mp-chip" onClick={() => openGroup(a.kind, a.parent)}>+{sibs.length - 6} more</button>}
+      <div className="tpl-jg__rel">
+        <span className="tpl-jg__k">Part of</span>
+        <button type="button" className="mib-chip mib-chip--sm" onClick={() => openGroup(a.kind, a.parent)}>{name} · {plural(members.length, a.kind)} →</button>
+        {sibs.length > 0 && <span className="tpl-jg__k">Related</span>}
+        {sibs.length > 0 && (
+          <ul className="tpl-jg__chips">
+            {sibs.slice(0, 6).map((x) => <li key={x.slug}><button type="button" className="mib-chip mib-chip--sm" onClick={() => openAxis(x)}>{x.name}</button></li>)}
+            {sibs.length > 6 && <li><button type="button" className="mib-chip mib-chip--sm" onClick={() => openGroup(a.kind, a.parent)}>+{sibs.length - 6} more</button></li>}
+          </ul>
+        )}
       </div>
     )
   }
+
+  /** The searched model's own standing on this job or capability (T04's source line). */
+  const Source = ({ name, m, a }) => {
+    if (!m) return <div className="tpl-jg__src"><span className="tpl-jg__srcname">{name}</span><span className="tpl-jg__srcmeta">no reports on this yet</span></div>
+    const ph = phrase(m.split)
+    return (
+      <div className="tpl-jg__src">
+        <span className="tpl-jg__srcname">{name}</span>
+        <span className={`tpl-jg__srcst${SRC_ST[ph.c]}`}>{GROUP_OF[ph.c].glyph} {ph.t}</span>
+        <SplitBar m={m} />
+        <span className="tpl-jg__srcmeta">{peopleText(m)}{m.voices < THIN ? ' · thin evidence' : ''}</span>
+        <Counts s={m.split} m={m} axis={a} />
+      </div>
+    )
+  }
+
+  const MoreRows = ({ total }) => (total > axesShown
+    ? (
+      <div className="mib-showmore">
+        <span className="mib-showmore__status">Showing {axesShown} of {total}</span>
+        <button type="button" className="mib-btn mib-btn--secondary mib-btn--sm" onClick={() => setAxesShown((n) => n + 6)}>Show {Math.min(6, total - axesShown)} more</button>
+      </div>
+    )
+    : null)
 
   function ModelResults({ r, F }) {
     const mine = priceOf(r), priceBand = bandOf(F), sel = selectedAxes(F)
@@ -804,42 +872,32 @@ export default function ModelPicker() {
     rows = rows.slice(0, axesShown)
     return (
       <>
-        <div className="mp-res-head">
-          <h2>Alternatives to {shortName(r)}</h2>
-          <p>{providerOf(r)} · {rate(mine)} per 1M input · reported on {plural(r.axes.length, 'job or capability', 'jobs and capabilities')}{priceBand ? ` · showing models priced ${priceBand.label} per 1M input` : ''}</p>
-        </div>
+        <h2 className="tpl-res__h2">Alternatives to {shortName(r)}</h2>
+        <p className="tpl-res__ctx">{providerOf(r)} · {rate(mine)} per 1M input · reported on {plural(r.axes.length, 'job or capability', 'jobs and capabilities')}{priceBand ? ` · showing models priced ${priceBand.label} per 1M input` : ''}</p>
         <ActiveChips />
         <TopPicks cands={cands} priceOf={priceOf} cmp={cmp} minV={settings.minV} />
         {!rows.length && <Relax>Nothing of this kind is reported for this model from {settings.minV}+ people yet.</Relax>}
-        {rows.map(({ a, m, group }) => {
-          const others = othersOf(a)
-          const cheap = settings.cheaper ? ', and cheaper' : ''
-          const ph = m ? phrase(m.split) : null
-          const empty = <Relax>No {settings.cheaper ? 'cheaper ' : ''}model{priceBand ? ' in this price range' : ''} has reports on this{settings.minV > 0 ? ` from ${settings.minV}+ people` : ''} yet.</Relax>
-          return panel({ a, group, count: visibleCount(others), children: (
-            <>
-              {!group && <ParentNav a={a} />}
-              <div className="mp-self">
-                {m ? (
-                  <>
-                    <b>{shortName(r)}</b>
-                    <span className={`mp-phrase mp-ph-${ph.c}`} style={{ margin: 0 }}>{ph.t}</span>
-                    <span style={{ minWidth: 120, flex: '0 1 160px' }}><SplitBar m={m} /></span>
-                    <span>{peopleText(m)}</span><Counts s={m.split} m={m} axis={a} />
-                    {m.voices < THIN && <span className="mp-thin">thin evidence</span>}
-                  </>
-                ) : <><b>{shortName(r)}</b><span className="mp-dim">no reports on this yet</span></>}
-              </div>
-              {others.length ? (
-                <Grouped list={others} refPrice={mine} priceOf={priceOf} cmp={cmp} settings={settings}
-                         openKey={a.kind + a.slug} open={open} toggleOpen={toggleOpen} whyFor={whyFor(a.kind, a.slug)} empty={empty} axis={a}
-                         labelFor={(g) => (g.id === 'working' ? `Also reported working on this${cheap}`
-                           : g.id === 'problems' ? `Reported not working on this${cheap}` : g.label)} />
-              ) : empty}
-            </>
-          ) })
-        })}
-        {total > axesShown && <div className="mp-center"><button type="button" className="mp-more" onClick={() => setAxesShown((n) => n + 6)}>Show more ({total - axesShown} of {total} left)</button></div>}
+        <GroupRail items={rows} />
+        <div className="tpl-groups">
+          {rows.map(({ a, m, group }, i) => {
+            const others = othersOf(a)
+            const cheap = settings.cheaper ? ', and cheaper' : ''
+            const empty = <Relax>No {settings.cheaper ? 'cheaper ' : ''}model{priceBand ? ' in this price range' : ''} has reports on this{settings.minV > 0 ? ` from ${settings.minV}+ people` : ''} yet.</Relax>
+            return panel({ a, n: i + 1, group, count: visibleCount(others), children: (
+              <>
+                {!group && <ParentNav a={a} />}
+                <Source name={shortName(r)} m={m} a={a} />
+                {others.length ? (
+                  <Grouped list={others} refPrice={mine} priceOf={priceOf} cmp={cmp} settings={settings}
+                           openKey={a.kind + a.slug} open={open} toggleOpen={toggleOpen} whyFor={whyFor(a.kind, a.slug)} empty={empty} axis={a}
+                           labelFor={(g) => (g.id === 'working' ? `Also reported working on this${cheap}`
+                             : g.id === 'problems' ? `Reported not working on this${cheap}` : g.label)} />
+                ) : empty}
+              </>
+            ) })
+          })}
+        </div>
+        <MoreRows total={total} />
       </>
     )
   }
@@ -876,33 +934,34 @@ export default function ModelPicker() {
     rows = rows.slice(0, axesShown)
     return (
       <>
-        <div className="mp-res-head">
-          <h2>Alternatives to {p.label} models</h2>
-          <p>{plural(own.length, `${p.label} model`)} reported on {plural(reportedOn, 'job or capability', 'jobs and capabilities')} · the other providers&apos; models reported on the same</p>
-        </div>
+        <h2 className="tpl-res__h2">Alternatives to {p.label} models</h2>
+        <p className="tpl-res__ctx">{plural(own.length, `${p.label} model`)} reported on {plural(reportedOn, 'job or capability', 'jobs and capabilities')} · the other providers&apos; models reported on the same</p>
         <ActiveChips />
         <TopPicks cands={cands} priceOf={priceOf} cmp={cmp} minV={settings.minV} />
         {!rows.length && <Relax>Nothing of this kind is reported for {p.label} from {settings.minV}+ people yet.</Relax>}
-        {rows.map(({ a, mine }) => {
-          const others = othersOf(a)
-          const empty = <Relax>No other provider&apos;s model has reports on this{settings.minV > 0 ? ` from ${settings.minV}+ people` : ''} yet.</Relax>
-          return panel({ a, count: visibleCount(others), children: (
-            <>
-              <ParentNav a={a} />
-              <div className="mp-self">
-                <b>{p.label}</b>
-                <span>{mine.map(({ r, m }) => `${shortName(r)} (${peopleText(m)})`).join(' · ')}</span>
-              </div>
-              {others.length ? (
-                <Grouped list={others} refPrice={null} priceOf={priceOf} cmp={cmp} settings={settings}
-                         openKey={a.kind + a.slug} open={open} toggleOpen={toggleOpen} whyFor={whyFor(a.kind, a.slug)} empty={empty}
-                         labelFor={(g) => (g.id === 'working' ? 'Other providers reported working on this'
-                           : g.id === 'problems' ? 'Other providers reported not working on this' : g.label)} />
-              ) : empty}
-            </>
-          ) })
-        })}
-        {total > axesShown && <div className="mp-center"><button type="button" className="mp-more" onClick={() => setAxesShown((n) => n + 6)}>Show more ({total - axesShown} of {total} left)</button></div>}
+        <GroupRail items={rows} />
+        <div className="tpl-groups">
+          {rows.map(({ a, mine }, i) => {
+            const others = othersOf(a)
+            const empty = <Relax>No other provider&apos;s model has reports on this{settings.minV > 0 ? ` from ${settings.minV}+ people` : ''} yet.</Relax>
+            return panel({ a, n: i + 1, count: visibleCount(others), children: (
+              <>
+                <ParentNav a={a} />
+                <div className="tpl-jg__src">
+                  <span className="tpl-jg__srcname">{p.label}</span>
+                  <span className="tpl-jg__srcmeta">{mine.map(({ r, m }) => `${shortName(r)} (${peopleText(m)})`).join(' · ')}</span>
+                </div>
+                {others.length ? (
+                  <Grouped list={others} refPrice={null} priceOf={priceOf} cmp={cmp} settings={settings}
+                           openKey={a.kind + a.slug} open={open} toggleOpen={toggleOpen} whyFor={whyFor(a.kind, a.slug)} empty={empty}
+                           labelFor={(g) => (g.id === 'working' ? 'Other providers reported working on this'
+                             : g.id === 'problems' ? 'Other providers reported not working on this' : g.label)} />
+                ) : empty}
+              </>
+            ) })
+          })}
+        </div>
+        <MoreRows total={total} />
       </>
     )
   }
@@ -924,59 +983,69 @@ export default function ModelPicker() {
     const cands = all && all.length
       ? all.map((r) => ({ m: plain[0].a.models.find((x) => x.key === r.key), on: plain[0].a.name, axis: plain[0].a }))
       : lead ? lead.models.filter(inB).map((m) => ({ m, on: lead.name, axis: lead })) : []
+    const shown = sel.slice(0, axesShown)
     return (
       <>
-        <div className="mp-res-head">
-          <h2>Models for {names.join(' · ')}</h2>
-          <p>{sel.length === 1 ? `One ${sel[0].a.kind}` : `${sel.length} jobs or capabilities`} selected{priceBand ? ` · models priced ${priceBand.label} per 1M input` : ''}</p>
-        </div>
+        <h2 className="tpl-res__h2">Models for {names.join(' · ')}</h2>
+        <p className="tpl-res__ctx">{sel.length === 1 ? `One ${sel[0].a.kind}` : `${sel.length} jobs or capabilities`} selected{priceBand ? ` · models priced ${priceBand.label} per 1M input` : ''}</p>
         <ActiveChips />
         <TopPicks cands={cands} priceOf={priceOf} cmp={cmp} minV={settings.minV} />
         {groups.length > 0 && (
-          <div className="mp-note">
+          <p className="mib-note mib-note--inline">
+            <span className="mib-note__label">A group, not a merge</span>
             {groups.join(', ')} {groups.length === 1 ? 'is a group' : 'are groups'}: a heading for reading, not a merge. Each member keeps its own counts, never added together, because one post can be filed under two names.
-          </div>
+          </p>
         )}
         {all && (
-          <section className="mp-block mp-inter">
-            <h3>Reported working on all of them<span className="mp-k">{plain.map(({ a }) => a.name).join(' + ')}</span></h3>
-            <p className="mp-def">Each model here is reported working on every selected item, each by at least {settings.minV || 1} {settings.minV > 1 ? 'people' : 'person'}. Counts stay per item.</p>
-            {all.length ? (
-              <div className="mp-cards">
-                {all.map((r) => (
-                  <div key={r.key} className="mp-card mp-g-working">
-                    <div className="mp-card-head">
-                      <Badge ph={{ c: 'working', t: 'Working on all of them' }} />
-                      <span className="mp-price">{rate(priceOf(r))}<small> /1M in</small></span>
-                    </div>
-                    <div><div className="mp-prov">{providerOf(r)}</div><div className="mp-name">{shortName(r)}</div></div>
-                    <div className="mp-meta" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
-                      {plain.map(({ a }) => { const m = a.models.find((x) => x.key === r.key); return <span key={a.slug}>{a.name}: {peopleText(m)} · <Counts s={m.split} m={m} axis={a} /></span> })}
-                    </div>
-                    <div className="mp-card-foot">
-                      <span className="mp-actions">
-                        <ModelPageLink id={modelId(r)} className="mp-link" />
-                        <CompareBox id={modelId(r)} cmp={cmp} />
-                      </span>
-                    </div>
-                  </div>
-                ))}
+          <section className="tpl-jg mb-picker__all" aria-labelledby="g-all-h">
+            <header className="tpl-jg__head">
+              <span className="tpl-jg__icon">{ICON.job}</span>
+              <div>
+                <h3 className="tpl-jg__title" id="g-all-h">Reported working on all of them</h3>
+                <p className="tpl-jg__desc">{plain.map(({ a }) => a.name).join(' + ')} · each model here is reported working on every selected item, each by at least {settings.minV || 1} {settings.minV > 1 ? 'people' : 'person'}. Counts stay per item.</p>
               </div>
+              <p className="tpl-jg__n"><b>{all.length}</b> {all.length === 1 ? 'model' : 'models'}</p>
+            </header>
+            {all.length ? (
+              <ul className="tpl-picks">
+                {all.map((r) => {
+                  const id = modelId(r)
+                  return (
+                    <li key={r.key}>
+                      <article className="mib-record tpl-pick">
+                        <div className="tpl-pick__top">
+                          <Stamp ph={{ c: 'working', t: 'Working on all of them' }} />
+                          <span className="tpl-pick__price"><b>{rate(priceOf(r))}</b> /1M in</span>
+                        </div>
+                        <p className="mib-record__by tpl-pick__prov">{providerOf(r)}</p>
+                        <ModelName id={id}>{shortName(r)}</ModelName>
+                        <ul className="mb-picker__per">
+                          {plain.map(({ a }) => { const m = a.models.find((x) => x.key === r.key); return <li key={a.slug}><b>{a.name}</b> · {peopleText(m)} · <Counts s={m.split} m={m} axis={a} /></li> })}
+                        </ul>
+                        <CardActions id={id} cmp={cmp} name={shortName(r)} />
+                      </article>
+                    </li>
+                  )
+                })}
+              </ul>
             ) : <Relax>No model{priceBand ? ' in this price range' : ''} is reported working on all of them by {settings.minV || 1}+ people yet.</Relax>}
           </section>
         )}
-        {sel.slice(0, axesShown).map(({ a, group }) => {
-          const list = a.models.filter(inB).sort(sorter)
-          const empty = <Relax>No model{priceBand ? ' in this price range' : ''} has reports from {settings.minV}+ people here yet.</Relax>
-          return panel({ a, group, count: visibleCount(list), children: (
-            <>
-              {!group && <ParentNav a={a} />}
-              <Grouped list={list} priceOf={priceOf} cmp={cmp} settings={settings} openKey={a.kind + a.slug} open={open} toggleOpen={toggleOpen}
-                       whyFor={whyFor(a.kind, a.slug)} empty={empty} axis={a} />
-            </>
-          ) })
-        })}
-        {sel.length > axesShown && <div className="mp-center"><button type="button" className="mp-more" onClick={() => setAxesShown((n) => n + 6)}>Show more ({sel.length - axesShown} of {sel.length} left)</button></div>}
+        <GroupRail items={shown} />
+        <div className="tpl-groups">
+          {shown.map(({ a, group }, i) => {
+            const list = a.models.filter(inB).sort(sorter)
+            const empty = <Relax>No model{priceBand ? ' in this price range' : ''} has reports from {settings.minV}+ people here yet.</Relax>
+            return panel({ a, n: i + 1, group, count: visibleCount(list), children: (
+              <>
+                {!group && <ParentNav a={a} />}
+                <Grouped list={list} priceOf={priceOf} cmp={cmp} settings={settings} openKey={a.kind + a.slug} open={open} toggleOpen={toggleOpen}
+                         whyFor={whyFor(a.kind, a.slug)} empty={empty} axis={a} />
+              </>
+            ) })
+          })}
+        </div>
+        <MoreRows total={sel.length} />
       </>
     )
   }
@@ -994,22 +1063,31 @@ export default function ModelPicker() {
     const chip = ({ a, m }) => {
       const ph = phrase(m.split)
       return (
-        <button type="button" key={a.kind + a.slug} className={`mp-chip mp-axc mp-g-${ph.c}`} onClick={() => openAxis(a)}
-                title={`${ph.t} · ${peopleText(m)} · ${splitTitle(m.split)}`}>
-          {a.name} · {m.voices || `${m.reports} rep.`}
-        </button>
+        <li key={a.kind + a.slug}>
+          <button type="button" className="mib-chip mib-chip--sm" onClick={() => openAxis(a)}
+                  title={`${ph.t} · ${peopleText(m)} · ${splitTitle(m.split)}`}>
+            {a.name} <span className="mib-chip__count">{m.voices || `${m.reports} rep.`}</span>
+          </button>
+        </li>
       )
     }
+    const row = (g, label, items) => (
+      <>
+        <p className="tpl-jg__subhead">
+          <span className={`mib-stamp ${g.stamp} mib-stamp--sm mib-stamp--flat`}><span className="mib-stamp__glyph" aria-hidden="true">{g.glyph}</span>{label}</span>
+          <span className="tpl-jg__subcount">{items.length}</span>
+        </p>
+        {items.length ? <ul className="tpl-jg__chips mb-picker__chips">{items.map(chip)}</ul> : <p className="mb-picker__none">Nothing yet</p>}
+      </>
+    )
     return (
       <>
-        <div className="mp-res-head">
-          <h2>Models at {b.label} per 1M input</h2>
-          <p>{plural(ms.length, 'model')} on the board in this range, with what engineers reported them working and not working on</p>
-        </div>
+        <h2 className="tpl-res__h2">Models at {b.label} per 1M input</h2>
+        <p className="tpl-res__ctx">{plural(ms.length, 'model')} on the board in this range, with what engineers reported them working and not working on</p>
         <ActiveChips />
         <TopPicks cands={cands} priceOf={priceOf} cmp={cmp} minV={settings.minV} />
         {ms.length ? (
-          <div className="mp-cards mp-cards-wide">
+          <ul className="tpl-picks mb-picker__wide">
             {ms.map((r) => {
               const enough = r.axes.filter(({ m }) => m.voices >= settings.minV).sort((x, y) => y.m.voices - x.m.voices)
               const work = enough.filter(({ m }) => phrase(m.split).c === 'working').slice(0, 8)
@@ -1017,37 +1095,24 @@ export default function ModelPicker() {
               const other = enough.filter(({ m }) => ['mixed', 'neutral'].includes(phrase(m.split).c)).slice(0, 6)
               const id = modelId(r)
               return (
-                <div key={r.key} className="mp-card">
-                  <div className="mp-card-head">
-                    <div><div className="mp-prov">{providerOf(r)}</div><div className="mp-name">{shortName(r)}</div></div>
-                    <span className="mp-price">{rate(priceOf(r))}<small> /1M in</small></span>
-                  </div>
-                  <div className="mp-group-h mp-gh-working" style={{ marginTop: 6 }}><span className="mp-dot" style={{ background: 'var(--mp-good)' }} />Reported working on<span className="mp-n">{work.length}</span></div>
-                  <div className="mp-chips">{work.length ? work.map(chip) : <span className="mp-dim">Nothing yet</span>}</div>
-                  {settings.problems && bad.length > 0 && (
-                    <>
-                      <div className="mp-group-h mp-gh-problems"><span className="mp-dot" style={{ background: 'var(--mp-bad)' }} />Reported not working on<span className="mp-n">{bad.length}</span></div>
-                      <div className="mp-chips">{bad.map(chip)}</div>
-                    </>
-                  )}
-                  {other.length > 0 && (
-                    <>
-                      <div className="mp-group-h mp-gh-mixed"><span className="mp-dot" style={{ background: 'var(--mp-mixed)' }} />Mixed or no side taken<span className="mp-n">{other.length}</span></div>
-                      <div className="mp-chips">{other.map(chip)}</div>
-                    </>
-                  )}
-                  <div className="mp-card-foot">
-                    <span className="mp-actions">
-                      <ModelPageLink id={id} className="mp-link" />
-                      <CompareBox id={id} cmp={cmp} />
-                    </span>
-                  </div>
-                </div>
+                <li key={r.key}>
+                  <article className="mib-record tpl-pick">
+                    <div className="tpl-pick__top">
+                      <p className="mib-record__by tpl-pick__prov">{providerOf(r)}</p>
+                      <span className="tpl-pick__price"><b>{rate(priceOf(r))}</b> /1M in</span>
+                    </div>
+                    <ModelName id={id}>{shortName(r)}</ModelName>
+                    {row(GROUP_OF.working, 'Reported working on', work)}
+                    {settings.problems && bad.length > 0 && row(GROUP_OF.problems, 'Reported not working on', bad)}
+                    {other.length > 0 && row(GROUP_OF.mixed, 'Mixed or no side taken', other)}
+                    <CardActions id={id} cmp={cmp} name={shortName(r)} />
+                  </article>
+                </li>
               )
             })}
-          </div>
+          </ul>
         ) : <Relax>No model in this range has reports from {settings.minV}+ people yet.</Relax>}
-        <p className="mp-def" style={{ marginTop: 12 }}>
+        <p className="tpl-panelnote">
           Numbers on the chips are people reporting; hover one for its positive / negative / neutral counts, click it to see every model for it.
           {hidden > 0 && ` ${plural(hidden, 'more model is', 'more models are')} in this range with fewer than ${settings.minV} voices on everything.`}
         </p>
@@ -1083,63 +1148,89 @@ export default function ModelPicker() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idx, prices])
   const cmpModels = cmpIds.map((id) => idx?.byId.get(id)).filter(Boolean)
+  const minAt = Math.max(0, MIN_STEPS.indexOf(settings.minV))
+  const activeSettings = (settings.minV !== DEFAULTS.minV ? 1 : 0) + (settings.problems !== DEFAULTS.problems ? 1 : 0)
+    + (settings.kind !== DEFAULTS.kind ? 1 : 0) + (settings.view !== DEFAULTS.view ? 1 : 0) + (settings.sort !== DEFAULTS.sort ? 1 : 0)
+  const findLabel = filters.model ? 'Find alternatives' : 'Find models'
 
   // NOT A SOFT 404 (2026-10-21): an unknown /best-ai-model/<job> or
   // /alternatives/<model> said nothing and kept the site's default head.
   if (missing) return <NotFound what={missing} back={{ to: '/best-ai-model', label: 'Open the best AI model picker' }} />
 
   return (
-    <div className="mx">
-    {/* THE MODELS PAGES' MASTHEAD (feat/models-pages, 2026-11-30): in place of
-        the "Tools" pill and the accented heading - the reference sites' header,
-        not the house template. */}
-    <header className="mx-mast">
-      <div className="shell mx-mast-row">
-        <nav className="mx-trail" aria-label="Breadcrumb"><Link to="/ai-models">Models</Link> /</nav>
-        {/* ONE HEADING FOR EVERY VIEW (her call, 2026-10-21): a job's or a
-            model's page names itself in its title and its results' heading. */}
-        <h1 className="mx-name">Best AI model picker</h1>
-        <span className="mx-mast-meta">
-          {idx ? `${plural(idx.list.length, 'model')} engineers reported on · ` : ''}counted by person, never quoted · prices as providers advertise them
-        </span>
-        {/* THE SHORT ANSWER (2026-10-22, approved draft): a job's, a model's or a
-            provider's page says what it is in one line; the picker's own otherwise.
-            The job line names no model (her call: a count, not a verdict). */}
-        <p className="mx-lede">{
-          jobOnly ? `The best AI model for ${inSentence(ran.job.label)}, by what engineers reported: ${plural(jobAxis?.models.length || 0, 'model')}, each with how many people said it worked or failed.`
-            : capOnly ? `AI models engineers reported on for ${inSentence(ran.capability.label)}: ${plural(capAxis?.models.length || 0, 'model')}, each with how many people said it worked or failed.`
-            : altOnly ? `${ran.model.label} alternatives engineers reported working on the same jobs and capabilities, with each one's price.`
-            : ran?.provider ? `${ran.provider.label} alternatives: models from other providers that engineers reported working where ${ran.provider.label}'s ${plural(idx?.list.filter((r) => providerIdOf(r) === ran.provider.id).length || 0, 'model')} were used.`
-            : 'Find the best AI model for the job, or a cheaper alternative to the one you use.'
-        }{' '}
-        {/* ONE INTRO LINE (2026-11-03): its method link stays, here. */}
-        <Link to="/methodology">How we count reports</Link>.</p>
-        {!jobOnly && !capOnly && !altOnly && !ran?.provider && <Freshness style={{ margin: 0 }} />}
-      </div>
-    </header>
-    <div className={`shell section-tight stack stack-4 mp mp-layout${cmpIds.length ? ' mp-with-tray' : ''}`}>
+    <div className="mb-picker">
+      <section className="tpl-mx tpl-mx--picker" aria-labelledby="h1-k">
+        <div className="tpl-mx__inner">
+          <div className="tpl-mx__main">
+            <nav className="mib-breadcrumb" aria-label="Breadcrumb">
+              <ol>
+                <li><Link to="/ai-models">Models</Link></li>
+                <li><span aria-current="page">Best AI model picker</span></li>
+              </ol>
+            </nav>
+            {/* ONE HEADING FOR EVERY VIEW (her call, 2026-10-21): a job's or a
+                model's page names itself in its title and its results' heading. */}
+            <h1 className="tpl-mx__title" id="h1-k"><span className="mib-underline mib-underline--ink">Best AI model picker</span></h1>
+            <p className="tpl-mx__meta">
+              {idx ? `${plural(idx.list.length, 'model')} engineers reported on · ` : ''}counted by person, never quoted · prices as providers advertise them
+            </p>
+            {/* THE SHORT ANSWER (2026-10-22, approved draft): a job's, a model's or a
+                provider's page says what it is in one line; the picker's own otherwise.
+                The job line names no model (her call: a count, not a verdict). */}
+            <p className="tpl-mx__lead">
+              {jobOnly ? `The best AI model for ${inSentence(ran.job.label)}, by what engineers reported: ${plural(jobAxis?.models.length || 0, 'model')}, each with how many people said it worked or failed.`
+                : capOnly ? `AI models engineers reported on for ${inSentence(ran.capability.label)}: ${plural(capAxis?.models.length || 0, 'model')}, each with how many people said it worked or failed.`
+                : altOnly ? `${ran.model.label} alternatives engineers reported working on the same jobs and capabilities, with each one's price.`
+                : ran?.provider ? `${ran.provider.label} alternatives: models from other providers that engineers reported working where ${ran.provider.label}'s ${plural(idx?.list.filter((r) => providerIdOf(r) === ran.provider.id).length || 0, 'model')} were used.`
+                : <>Find <span className="mib-highlight">the best AI model for the job</span>, or a cheaper alternative to the one you use.</>}{' '}
+              <Link className="mib-link mib-link--quiet" to="/methodology">
+                <span className="mib-link__text">How we count reports</span><span className="mib-link__arrow" aria-hidden="true">→</span>
+              </Link>
+            </p>
+            {!jobOnly && !capOnly && !altOnly && !ran?.provider && <div className="tpl-updated"><Freshness style={{ margin: 0 }} /></div>}
+          </div>
+          <aside className="tpl-mx__margin" aria-label="Notes">
+            <Plate svg={benchArt} tone="t2" small num="Plate 1"
+                   caption={idx ? `The bench. ${plural(idx.list.length, 'model')} engineers reported on, across ${idx.axes.length.toLocaleString('en-GB')} ${idx.axes.length === 1 ? 'job or capability' : 'jobs and capabilities'}.` : 'The bench.'} />
+            <p className="mib-note mib-note--left">
+              <span className="mib-note__label">How the picks are made</span>
+              Each pick is one rule over the counts, never a score. A cheaper model with problems is never offered as an alternative.
+            </p>
+            <p className="mib-note">
+              <span className="mib-note__label">Prices</span>
+              Advertised input prices per 1M tokens, as providers publish them. No published price shows &ldquo;—&rdquo;, never $0.
+            </p>
+          </aside>
+        </div>
+      </section>
 
-      {unreadable && <Unreadable detail={unreadable} />}
-      {err && <Notice icon={<IconAlert />}>{err}</Notice>}
-      {!data && !err && !unreadable && <div className="skel" style={{ height: 220 }} />}
+      <div className="tpl-wrap tpl-pickwrap">
+        {unreadable && <Unreadable detail={unreadable} />}
+        {err && <Notice icon={<IconAlert />}>{err}</Notice>}
+        {!data && !err && !unreadable && <p className="mb-picker__wait" role="status">Loading what engineers reported…</p>}
 
-      {idx && (
-        <section className="mp-finder">
-          <div className="mp-finder-body">
-            <div className="mp-types" role="tablist" aria-label="Search by">
-              <span className="mp-types-lab">Search by:</span>
-              {TYPES.map((t) => (
-                <button type="button" key={t.id} role="tab" aria-selected={type === t.id}
-                        className={`mp-type${type === t.id ? ' mp-on' : ''}${filters[t.id] ? ' mp-has' : ''}`}
-                        onClick={() => { setType(t.id); setQ(''); setListOpen(true); setAct(0) }}>
-                  {ICON[t.id]}{t.plural}{filters[t.id] && <span className="mp-tick">✓</span>}
-                </button>
-              ))}
+        {idx && (
+          <form className="tpl-searchcard" role="search" aria-label="Model picker" onSubmit={(e) => { e.preventDefault(); run() }}>
+            <div className="tpl-searchcard__by">
+              <span className="tpl-searchcard__k" id="by-k">Search by</span>
+              <div className="mib-segmented tpl-byset" role="group" aria-labelledby="by-k">
+                {TYPES.map((t) => (
+                  <button type="button" key={t.id} className="tpl-by" aria-pressed={type === t.id} style={{ '--_dot': t.dot }}
+                          onClick={() => { setType(t.id); setQ(''); setListOpen(true); setAct(0) }}>
+                    <span className="mib-chip__dot" aria-hidden="true" />{t.plural}
+                    {filters[t.id] && <span className="mb-picker__tick" aria-label=" (chosen)">✓</span>}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="mp-searchrow">
-              <div className="mp-combo" ref={comboRef}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-                <input value={q} placeholder={TYPE[type].ph} role="combobox" aria-expanded={listOpen} aria-controls="mp-opts" autoComplete="off"
+            <div className="tpl-searchcard__row">
+              <div className="mib-search tpl-searchcard__q mb-picker__combo" ref={comboRef} data-filled={q ? '' : undefined}>
+                <svg className="mib-search__icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+                  <circle cx="7.5" cy="7.5" r="5" /><path d="M11.5 11.5 16 16" />
+                </svg>
+                <label className="mib-sr-only" htmlFor="pq-k">What to search for</label>
+                <input className="mib-search__input" id="pq-k" type="search" value={q} placeholder={TYPE[type].ph}
+                       role="combobox" aria-expanded={listOpen} aria-controls="pq-opts" aria-describedby="pqm-k" autoComplete="off"
                        onChange={(e) => { setQ(e.target.value); setListOpen(true); setAct(0) }}
                        onFocus={() => setListOpen(true)}
                        onKeyDown={(e) => {
@@ -1148,48 +1239,51 @@ export default function ModelPicker() {
                          else if (e.key === 'Enter') { e.preventDefault(); if (listOpen && q.trim() && shownOpts[act]) choose(shownOpts[act]); else run() }
                          else if (e.key === 'Escape') setListOpen(false)
                        }} />
-                {q && <button type="button" className="mp-x" aria-label="Clear the search" onClick={() => setQ('')}>✕</button>}
+                <button type="button" className="mib-search__clear" aria-label="Clear the search" onClick={() => setQ('')}>×</button>
                 {listOpen && (
-                  <div className="mp-opts" id="mp-opts" role="listbox">
+                  <div className="mb-picker__opts" id="pq-opts" role="listbox" aria-label={TYPE[type].plural}>
                     {shownOpts.length ? shownOpts.map((o, i) => (
                       <button type="button" key={o.id} role="option" aria-selected={i === act}
-                              className={`mp-opt${i === act ? ' mp-act' : ''}`}
-                              onMouseEnter={() => setAct(i)} onClick={() => choose(o)}>
-                        <span className="mp-opt-pre">{o.pre}</span>
-                        <span className="mp-opt-label">{o.label}{filters[type]?.id === o.id && <em> ✓ chosen</em>}</span>
-                        <span className="mp-opt-sub">{o.sub}</span>
+                              className="mb-picker__opt" onMouseEnter={() => setAct(i)} onClick={() => choose(o)}>
+                        <span className="mb-picker__opt-pre">{o.pre}</span>
+                        <span className="mb-picker__opt-label">{o.label}{filters[type]?.id === o.id && <em> ✓ chosen</em>}</span>
+                        <span className="mb-picker__opt-sub">{o.sub}</span>
                       </button>
-                    )) : <div className="mp-opt mp-dim">Nothing on the board matches &quot;{q}&quot;</div>}
+                    )) : <p className="mb-picker__opt mb-picker__opt--none">Nothing on the board matches &ldquo;{q}&rdquo;</p>}
                   </div>
                 )}
               </div>
-              <button type="button" className="mp-find mp-find-accent" disabled={!has(filters)} onClick={() => run()}>
-                {filters.model ? 'Find alternatives' : 'Find models'} <span aria-hidden="true">→</span>
+              <button type="submit" className="mib-btn mib-btn--primary tpl-searchcard__go" disabled={!has(filters)}>
+                <span>{findLabel}</span><span aria-hidden="true">→</span>
               </button>
             </div>
+            <p className="tpl-searchcard__msg" id="pqm-k" aria-live="polite">
+              {pending ? `Press ${findLabel} to see the results.` : ''}
+            </p>
 
             {/* WHAT FIND WILL SEARCH, while it differs from what is shown: once
                 it runs, the results' own heading lists the same filters. */}
             {pending && (
-              <div className="mp-tags">
-                <span className="mp-dim">Filters:</span>
-                {ORDER.filter((k) => filters[k]).map((k) => (
-                  <span key={k} className="mp-tag"><em>{TYPE[k].label}</em>{filters[k].label}
-                    <button type="button" aria-label={`Remove ${TYPE[k].label} filter`} onClick={() => removeFilter(k)}>✕</button>
-                  </span>
-                ))}
-                <button type="button" className="mp-textbtn" onClick={clearAll}>Clear all</button>
-                <span className="mp-dim mp-pending">Press {filters.model ? 'Find alternatives' : 'Find models'} to see the results.</span>
+              <div className="mib-active">
+                <span className="mib-active__label">To search</span>
+                <div className="mib-chip-group" role="list" aria-label="Filters to search">
+                  {ORDER.filter((k) => filters[k]).map((k) => (
+                    <span key={k} className="mib-chip mib-chip--removable mib-chip--sm" role="listitem">
+                      {TYPE[k].label}: {filters[k].label}
+                      <button type="button" className="mib-chip__remove" aria-label={`Remove ${TYPE[k].label} filter`} onClick={() => removeFilter(k)}>×</button>
+                    </span>
+                  ))}
+                </div>
+                <button type="button" className="mib-btn mib-btn--quiet mib-btn--sm mib-active__clear" onClick={clearAll}>Clear all</button>
               </div>
             )}
             {/* A WORKED EXAMPLE, built from what the board holds: one query with
-                each part highlighted in the colour and icon of the chip it comes
-                from, so a reader sees how the chips combine. Clicking it runs it. */}
+                each part in the colour of the button it comes from, so a reader
+                sees how they combine. Clicking it runs it. */}
             {exampleQuery && !ran && (
-              <button type="button" className="mp-example" onClick={() => tryExample(exampleQuery.f)}
-                      title="Run this example">
-                <span className="mp-sentence-lab">Example: how the chips combine</span>
-                <span className="mp-example-text">
+              <button type="button" className="tpl-example mb-picker__example" onClick={() => tryExample(exampleQuery.f)} title="Run this example">
+                <span className="tpl-example__k">Example: how they combine</span>
+                <span className="tpl-example__s">
                   I need a model for <Token t="job">{exampleQuery.job}</Token>
                   {exampleQuery.cap && <>{' '}good at <Token t="capability">{exampleQuery.cap}</Token></>}
                   {' '}under <Token t="price">{exampleQuery.priceBand}</Token>
@@ -1197,124 +1291,176 @@ export default function ModelPicker() {
                 </span>
               </button>
             )}
-            {!ran && <div className="mp-try">
-              <span className="mp-dim">Try:</span>
-              {examples.map((x) => <button type="button" key={x.label} className="mp-chip" onClick={() => tryExample(x.f)}>{x.label}</button>)}
-            </div>}
-          </div>
-        </section>
-      )}
-
-      {idx && ran && (
-        <div className="mp-results" ref={resultsRef}>
-          {/* ON A NARROW SCREEN THE SETTINGS FOLD INTO ONE BUTTON */}
-          <button type="button" className="mp-side-toggle" aria-expanded={sideOpen} onClick={() => setSideOpen((o) => !o)}>
-            {sideOpen ? 'Hide view and filters ▴' : 'View and filters ▾'}
-          </button>
-          <aside className={`mp-side mp-side2${sideOpen ? ' mp-side-open' : ''}`} aria-label="Filters">
-            <div className="mp-side-top">
-              <span>{ICON.filter}Filters</span>
-              <button type="button" className="mp-textbtn" disabled={!settingsChanged}
-                      onClick={() => { setSettings({ ...DEFAULTS, cheaper: !!ran.model }); setAxesShown(6); setOpen(new Set()) }}>Reset</button>
-            </div>
-            <fieldset className="mp-fs">
-              <legend>View</legend>
-              {VIEWS.map(([v, label]) => (
-                <label key={v} className="mp-radio"><input type="radio" name="mp-view" checked={settings.view === v} onChange={() => set({ view: v })} />{label}</label>
-              ))}
-            </fieldset>
-            <label className="mp-fs mp-fs-select">
-              <span className="mp-fs-l">Sort by</span>
-              <select value={settings.sort} onChange={(e) => set({ sort: e.target.value })}>
-                <option value="price">Cheapest</option>
-                <option value="voices">Most voices</option>
-              </select>
-            </label>
-            <div className="mp-fs">
-              <div className="mp-fs-row">
-                <span className="mp-fs-l">Minimum voices</span>
-                <select value={settings.minV} aria-label="Minimum voices" onChange={(e) => { set({ minV: Number(e.target.value) }); setAxesShown(6) }}>
-                  {[0, 2, 3, 5, 10].map((v) => <option key={v} value={v}>{v ? `${v}+` : 'Any'}</option>)}
-                </select>
-              </div>
-              <input type="range" className="mp-range" min="0" max="4" step="1" aria-label="Minimum voices"
-                     value={[0, 2, 3, 5, 10].indexOf(settings.minV)}
-                     style={{ '--pct': `${([0, 2, 3, 5, 10].indexOf(settings.minV) / 4) * 100}%` }}
-                     onChange={(e) => { set({ minV: [0, 2, 3, 5, 10][Number(e.target.value)] }); setAxesShown(6) }} />
-            </div>
-            <div className="mp-fs">
-              <label className="mp-check"><input type="checkbox" checked={settings.problems} onChange={(e) => set({ problems: e.target.checked })} /> Show reported not working</label>
-              {ran.model && <label className="mp-check"><input type="checkbox" checked={settings.cheaper} onChange={(e) => set({ cheaper: e.target.checked })} /> Cheaper only</label>}
-            </div>
-            {ran.model && !KINDS.some((k) => ran[k]) && (
-              <fieldset className="mp-fs">
-                <legend>Report type</legend>
-                {['all', ...KINDS].map((k) => (
-                  <label key={k} className="mp-radio"><input type="radio" name="mp-kind" checked={settings.kind === k} onChange={() => { set({ kind: k }); setAxesShown(6) }} />
-                    {{ all: 'All', job: 'Jobs', capability: 'Capabilities' }[k]}</label>
-                ))}
-              </fieldset>
+            {!ran && (
+              <p className="tpl-try">
+                <span className="tpl-try__k">Try:</span>
+                {examples.map((x) => <button type="button" key={x.label} className="mib-chip mib-chip--sm" onClick={() => tryExample(x.f)}>{x.label}</button>)}
+              </p>
             )}
-            <div className="mp-fs">
-              <span className="mp-fs-l">Evidence legend</span>
-              <ul className="mp-ev-legend">
-                <li><i style={{ background: 'var(--mp-good)' }} />Reported working</li>
-                <li><i style={{ background: 'var(--mp-mixed)' }} />Mixed reports</li>
-                <li><i style={{ background: 'var(--mp-bad)' }} />Reported not working</li>
-                <li><i style={{ background: 'var(--mp-neutral)' }} />No side taken</li>
-              </ul>
-              <span className="mp-dim mp-fs-note">The number in a donut is its reports; prices are advertised input per 1M tokens.</span>
+          </form>
+        )}
+
+        {idx && ran && (
+          <div className="mib-results tpl-picker" ref={resultsRef}>
+            <aside className={`mib-filters${sideOpen ? ' is-open' : ''}`} id="fp-k" aria-label="Filters">
+              <div className="mib-filters__head">
+                <p className="mib-eyebrow"><span className="mib-eyebrow__num">§</span>Index</p>
+                <h2 className="mib-filters__title">View and filters</h2>
+                <button type="button" className="mib-btn mib-btn--quiet mib-btn--sm mib-filters__clear" hidden={!settingsChanged}
+                        onClick={() => { setSettings({ ...DEFAULTS, cheaper: !!ran.model }); setAxesShown(6); setOpen(new Set()) }}>Reset</button>
+              </div>
+              <div className="mib-filters__facets">
+                <fieldset className="mib-facet">
+                  <legend className="mib-facet__legend"><span className="mib-facet__num">01</span><span className="mib-facet__name">View</span></legend>
+                  <ul className="mib-facet__list">
+                    {VIEWS.map(([v, label]) => (
+                      <li key={v}>
+                        <label className="mib-check mib-check--radio">
+                          <input className="mib-check__input" type="radio" name="view-k" checked={settings.view === v} onChange={() => set({ view: v })} />
+                          <span className="mib-check__box" aria-hidden="true" />
+                          <span className="mib-check__text"><span className="mib-leader__label">{label}</span></span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </fieldset>
+                <fieldset className="mib-facet">
+                  <legend className="mib-facet__legend"><span className="mib-facet__num">02</span><span className="mib-facet__name">Sort by</span></legend>
+                  <div className="mib-select mib-select--sm">
+                    <select aria-label="Sort cards by" value={settings.sort} onChange={(e) => set({ sort: e.target.value })}>
+                      <option value="price">Cheapest</option>
+                      <option value="voices">Most voices</option>
+                    </select>
+                  </div>
+                </fieldset>
+                <fieldset className="mib-facet">
+                  <legend className="mib-facet__legend"><span className="mib-facet__num">03</span><span className="mib-facet__name">Minimum voices</span></legend>
+                  <ul className="mib-facet__list">
+                    <li>
+                      <div className="mib-range mib-range--min">
+                        <div className="mib-range__top">
+                          <label className="mib-field__label" htmlFor="r-voices-k">At least this many people</label>
+                          <output className="mib-range__out" htmlFor="r-voices-k">{settings.minV ? `${settings.minV}+` : 'Any'}</output>
+                        </div>
+                        <div className="mib-range__track">
+                          <input type="range" id="r-voices-k" min={0} max={MIN_STEPS.length - 1} step={1} value={minAt}
+                                 aria-valuetext={settings.minV ? `${settings.minV} or more people` : 'Any number of people'}
+                                 style={{ '--_pct': `${(minAt / (MIN_STEPS.length - 1)) * 100}%` }}
+                                 onChange={(e) => { set({ minV: MIN_STEPS[Number(e.target.value)] }); setAxesShown(6) }} />
+                          <div className="mib-range__ruler" aria-hidden="true" />
+                        </div>
+                        <div className="mib-range__scale" aria-hidden="true"><span>Any</span><span>3</span><span>10</span></div>
+                      </div>
+                    </li>
+                  </ul>
+                </fieldset>
+                <fieldset className="mib-facet">
+                  <legend className="mib-facet__legend"><span className="mib-facet__num">04</span><span className="mib-facet__name">Show</span></legend>
+                  <ul className="mib-facet__list">
+                    <li>
+                      <label className="mib-check">
+                        <input className="mib-check__input" type="checkbox" checked={settings.problems} onChange={(e) => set({ problems: e.target.checked })} />
+                        <span className="mib-check__box" aria-hidden="true" />
+                        <span className="mib-check__text"><span className="mib-leader__label">Show reported not working</span></span>
+                      </label>
+                    </li>
+                    {ran.model && (
+                      <li>
+                        <label className="mib-check">
+                          <input className="mib-check__input" type="checkbox" checked={settings.cheaper} onChange={(e) => set({ cheaper: e.target.checked })} />
+                          <span className="mib-check__box" aria-hidden="true" />
+                          <span className="mib-check__text"><span className="mib-leader__label">Cheaper only</span></span>
+                        </label>
+                      </li>
+                    )}
+                  </ul>
+                </fieldset>
+                {ran.model && !KINDS.some((k) => ran[k]) && (
+                  <fieldset className="mib-facet">
+                    <legend className="mib-facet__legend"><span className="mib-facet__num">05</span><span className="mib-facet__name">Report type</span></legend>
+                    <ul className="mib-facet__list">
+                      {['all', ...KINDS].map((k) => (
+                        <li key={k}>
+                          <label className="mib-check mib-check--radio">
+                            <input className="mib-check__input" type="radio" name="type-k" checked={settings.kind === k} onChange={() => { set({ kind: k }); setAxesShown(6) }} />
+                            <span className="mib-check__box" aria-hidden="true" />
+                            <span className="mib-check__text"><span className="mib-leader__label">{{ all: 'All', job: 'Jobs', capability: 'Capabilities' }[k]}</span></span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  </fieldset>
+                )}
+              </div>
+              <div className="tpl-evlegend">
+                <p className="mib-facet__legend"><span className="mib-facet__num">0{ran.model && !KINDS.some((k) => ran[k]) ? 6 : 5}</span><span className="mib-facet__name">Evidence legend</span></p>
+                <ul>
+                  <li><span className="mib-tribar__key--working">▲</span>Reported working</li>
+                  <li><span className="mib-tribar__key--mixed">◆</span>Mixed reports</li>
+                  <li><span className="mib-tribar__key--problems">▼</span>Reported not working</li>
+                  <li><span className="mib-tribar__key--neutral">–</span>No side taken</li>
+                </ul>
+                <p>The big number on each card is its reports; prices are advertised input per 1M tokens. <a href="#mp-points">How we collect evidence</a></p>
+              </div>
+            </aside>
+            <div className="mib-results__main">
+              <button type="button" className="mib-btn mib-btn--secondary mib-filters-toggle tpl-vf" aria-controls="fp-k" aria-expanded={sideOpen} onClick={() => setSideOpen((o) => !o)}>
+                View and filters <span className="mib-badge-count" data-zero={activeSettings ? undefined : ''}>{activeSettings || ''}</span><span aria-hidden="true">{sideOpen ? '▴' : '▾'}</span>
+              </button>
+              <div>
+                {ran.provider ? <ProviderResults p={ran.provider} />
+                  : ran.model
+                  ? (idx.byId.get(ran.model.id) ? <ModelResults r={idx.byId.get(ran.model.id)} F={ran} /> : <Relax>That model is not on the board.</Relax>)
+                  : (ran.job || ran.capability) ? <AxisResults F={ran} />
+                    : <BudgetResults b={bandOf(ran)} />}
+              </div>
+              <ResultLinks />
+              <details className="mb-picker__why">
+                <summary>Why these results?</summary>
+                <p>We show models from what engineers publicly reported, narrowed by your job, capability, budget and model. Each model is grouped by what its reports say, counted once per person, and shown only with at least {settings.minV || 1} {settings.minV > 1 ? 'people' : 'person'} reporting. Prices are what providers advertise.</p>
+              </details>
             </div>
-            <div className="mp-side-links">
-              <a href="#mp-points">{ICON.info} How we collect evidence?</a>
-            </div>
-          </aside>
-          <div className="mp-main">
-            {ran.provider ? <ProviderResults p={ran.provider} />
-              : ran.model
-              ? (idx.byId.get(ran.model.id) ? <ModelResults r={idx.byId.get(ran.model.id)} F={ran} /> : <div className="mp-none">That model is not on the board.</div>)
-              : (ran.job || ran.capability) ? <AxisResults F={ran} />
-                : <BudgetResults b={bandOf(ran)} />}
-            <ResultLinks />
-            <details className="mp-why-box">
-              <summary>{ICON.info}<b>Why these results?</b></summary>
-              <p>We show models from what engineers publicly reported, narrowed by your job, capability, budget and model. Each model is grouped by what its reports say, counted once per person, and shown only with at least {settings.minV || 1} {settings.minV > 1 ? 'people' : 'person'} reporting. Prices are what providers advertise.</p>
-            </details>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* BEFORE A SEARCH, ONE LINE (2026-11-03): the illustrated empty box
-          took a screen's height to say where results will appear. */}
-      {idx && !ran && (
-        <p className="mp-start-line">Choose a job, model, capability or budget above, then press <b>Find models</b>.</p>
-      )}
+        {/* BEFORE A SEARCH, ONE LINE (2026-11-03). */}
+        {idx && !ran && (
+          <p className="tpl-start">Choose a job, model, capability or budget above, then press <b>Find models</b>.</p>
+        )}
 
-      {/* HOW THE PICKER COUNTS, as plain notes (2026-11-30): the icon cards
-          were the house template the Models pages leave behind. */}
-      <section className="mx-notes" id="mp-points" aria-label="How the picker counts">
-        <p><b>Counts, not quotes.</b> We count different engineers (voices) and source posts (reports). No quotes, links or authors are shown, and research-only sources aren&apos;t counted.</p>
-        <p><b>You choose how much evidence.</b> Starts at 3+ people. Choose &quot;Any&quot; to see all: 1–2 people are marked <span className="mp-thin">thin evidence</span>, and a single report gets no chart.</p>
-        <p><b>Working and problems, both shown.</b> Grouped as working, mixed, not working or no side taken. A cheaper model with problems is never offered as an alternative.</p>
-        <p><b>Prices are advertised.</b> Input prices per 1M tokens, as providers publish them. No published price shows &quot;—&quot;, never $0.</p>
-      </section>
+        {/* HOW THE PICKER COUNTS, as plain notes. */}
+        <ol className="tpl-method" id="mp-points" aria-label="How the picker counts">
+          <li><b>Counts, not quotes.</b> We count different engineers (voices) and source posts (reports). No quotes, links or authors are shown, and research-only sources aren&apos;t counted.</li>
+          <li><b>You choose how much evidence.</b> Starts at 3+ people. Choose &ldquo;Any&rdquo; to see all: 1–2 people are marked <span className="tpl-thin">thin evidence</span>, and a single report gets no chart.</li>
+          <li><b>Working and problems, both shown.</b> Grouped as working, mixed, not working or no side taken. A cheaper model with problems is never offered as an alternative.</li>
+          <li><b>Prices are advertised.</b> Input prices per 1M tokens, as providers publish them. No published price shows &ldquo;—&rdquo;, never $0.</li>
+        </ol>
 
-      {cmpModels.length > 0 && (
-        <div className="mp-tray" role="region" aria-label="Compare tray">
-          <span className="mp-tray-lab">Compare ({cmpModels.length}/{COMPARE_MAX})</span>
-          {cmpModels.map((r) => (
-            <span key={r.key} className="mp-tray-chip">{shortName(r)}
-              <button type="button" aria-label={`Remove ${shortName(r)}`} onClick={() => cmp.toggle(modelId(r))}>✕</button>
-            </span>
-          ))}
-          <button type="button" className="mp-textbtn" onClick={() => setCmpIds([])}>Clear</button>
-          <button type="button" className="mp-find" disabled={cmpModels.length < 2}
-                  onClick={() => navigate(comparePath(cmpModels.map(modelId), { from: 'reports' }))}>
-            {cmpModels.length < 2 ? 'Tick one more to compare' : 'Compare →'}
-          </button>
-        </div>
-      )}
-    </div>
+        {cmpModels.length > 0 && (
+          <div className={`mib-tray${trayOpen ? ' is-expanded' : ''}`} role="region" aria-label="Compare" ref={trayRef}>
+            <span className="mib-tray__count">Compare <b>{cmpModels.length}</b>/{COMPARE_MAX}</span>
+            <div className="mib-tray__items" role="list" aria-label="Chosen models">
+              {cmpModels.map((r, i) => (
+                <span key={r.key} className="mib-chip mib-chip--removable mib-chip--sm" role="listitem" style={{ '--_c': ['var(--compare-a)', 'var(--compare-b)', 'var(--compare-c)'][i] }}>
+                  <span className={`mib-chip__dot mib-marker mib-marker--sm ${['mib-marker--a', 'mib-marker--b', 'mib-marker--c'][i]}`} aria-hidden="true">{'ABC'[i]}</span>
+                  {shortName(r)}
+                  <button type="button" className="mib-chip__remove" aria-label={`Remove ${shortName(r)} from compare`} onClick={() => cmp.toggle(modelId(r))}>×</button>
+                </span>
+              ))}
+            </div>
+            <div className="mib-tray__actions">
+              <button type="button" className="mib-btn mib-btn--quiet mib-btn--sm mib-tray__expand" aria-expanded={trayOpen} onClick={() => setTrayOpen((v) => !v)}>{trayOpen ? 'Hide' : 'Show'}</button>
+              <button type="button" className="mib-btn mib-btn--quiet mib-btn--sm" onClick={() => setCmpIds([])}>Clear</button>
+              <button type="button" className="mib-btn mib-btn--primary mib-btn--sm" disabled={cmpModels.length < 2}
+                      onClick={() => navigate(comparePath(cmpModels.map(modelId), { from: 'reports' }))}>Compare</button>
+            </div>
+            <p className="mib-tray__msg" aria-live="polite">
+              {cmpModels.length < 2 ? 'Tick one more to compare.' : cmpModels.length >= COMPARE_MAX ? `Compare holds up to ${COMPARE_MAX} models.` : ''}
+            </p>
+          </div>
+        )}
+        <div className="mib-tray-space" aria-hidden="true" />
+      </div>
     </div>
   )
 }

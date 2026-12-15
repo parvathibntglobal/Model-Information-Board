@@ -41,6 +41,29 @@ export function setTheme(theme) {
   apply(theme)
 }
 
+/** The device's theme, read as index.html reads it: light only when the
+ *  device asks for light. */
+function deviceTheme() {
+  return window.matchMedia?.('(prefers-color-scheme: light)')?.matches ? 'light' : 'dark'
+}
+
+/** 'light' or 'dark' when the visitor chose one, 'system' while the device
+ *  decides. The design pages' edition switch shows it as Day / Night / Auto
+ *  (design/chrome/EditionSwitch.jsx, 2026-12-11). */
+export function themeChoice() {
+  return chosen() || 'system'
+}
+
+/** Back to the device's setting: forget the choice and apply the device's. */
+export function clearTheme() {
+  try {
+    localStorage.removeItem(KEY)
+  } catch {
+    /* storage blocked: nothing was kept */
+  }
+  apply(deviceTheme())
+}
+
 /** Follow the device's setting while the visitor has not chosen. Returns the
  * function that stops following. */
 export function followDevice() {

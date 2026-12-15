@@ -1,0 +1,18 @@
+/* ONE TYPE OF MODEL ON THE TEAM'S LIBRARY (anooj, 2026-12-14; local draft).
+ * T12 (handover batch 03) draws the page: models/TypeListing.jsx uses its mib-
+ * and tpl- classes as they come. These rules are only what the board's version
+ * adds: the record's count as a link to its reports, and the loading state.
+ * Tokens are the library's. */
+
+.mb-listing { min-width: 0; }
+
+/* the count opens the evidence feed: a link that still reads as the badge */
+.mb-listing .mib-evidence a.mib-evidence__text { color: inherit; text-decoration: underline dotted 1px; text-underline-offset: 3px; }
+.mb-listing .mib-evidence a.mib-evidence__text:hover { text-decoration-style: solid; }
+
+/* templates-07.css names a page block `.tpl-prov` too (a centred strip with
+   26px under it); the site loads every batch, so in the provider cloud that
+   margin doubled each row. The cloud keeps batch 03's rows only. */
+.mb-listing .tpl-provs__cloud .tpl-prov { max-width: none; margin: 0; }
+
+.mb-listing-wait { max-width: var(--container-wide); margin: 0 auto; padding: 48px var(--gutter); font: italic 400 14px/1.5 var(--font-sans); color: var(--text-tertiary); }

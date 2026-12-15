@@ -1,0 +1,75 @@
+/* =====================================================================
+   BATCH 03 · Group D · Embedded content (v0.6 Marginalia, borderless)
+   (no Task 03 ID) Media and video embed → the screening: a poster facade, loads only on request, with
+                                           transcript, credit and a fallback state
+   41 Embedded social post / external resource → the clipping: third-party content set as a quoted
+                                           clipping with its source line; loads nothing by default
+   40 Figure with caption and provenance stamp + P4 plate → the figure plate (column, wide, margin)
+   Frames are paper and tone, never an outlined iframe box.
+   ===================================================================== */
+
+/* ---------- media and video embed ------------------------------------------------------------- */
+.mib-media { margin: 2em 0; display: grid; gap: 10px; min-width: 0; }
+.mib-media__stage { position: relative; aspect-ratio: var(--_ratio, 16 / 9); border-radius: 3px; overflow: hidden; background: var(--ill-wall, var(--bg-sunken)); box-shadow: var(--mib-lift-1); }
+.mib-media__poster, .mib-media__stage iframe, .mib-media__stage video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.mib-media__poster > svg { width: 100%; height: 100%; display: block; }
+.mib-media__play { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 20px 0 14px; border: 0; border-radius: var(--radius-pill); cursor: pointer;
+  background: var(--bg-sheet); color: var(--text-primary); box-shadow: var(--mib-lift-2); font: 700 14px/1 var(--font-sans); white-space: nowrap; }
+.mib-media__play::before { content: ""; width: 26px; height: 26px; border-radius: 50%; background: var(--action) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cpath d='M10 7.5v11l9-5.5z' fill='white'/%3E%3C/svg%3E") center / 100% no-repeat; }
+.mib-media__play:hover { translate: -50% calc(-50% - 1px); }
+.mib-media__play:focus-visible { outline: none; box-shadow: var(--focus-ring), var(--mib-lift-2); }
+.mib-media__play small { font: 500 12px/1 var(--font-mono); color: var(--text-secondary); }
+.mib-media__privacy { position: absolute; left: 12px; bottom: 10px; right: 12px; margin: 0; font: italic 400 12px/1.35 var(--font-sans); color: var(--text-primary); text-shadow: 0 0 6px var(--bg-page), 0 0 2px var(--bg-page); }
+.mib-media__cap { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 18px; margin: 0; font: 400 13px/1.5 var(--font-sans); color: var(--text-secondary); }
+.mib-media__cap b { font: 700 10.5px/1 var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-primary); margin-right: 6px; }
+.mib-media__credit { font: 500 11.5px/1.4 var(--font-mono); color: var(--text-secondary); }
+.mib-media__transcript { margin-top: 2px; }
+/* loaded / failed */
+.mib-media[data-state="loaded"] .mib-media__poster, .mib-media[data-state="loaded"] .mib-media__play, .mib-media[data-state="loaded"] .mib-media__privacy { display: none; }
+.mib-media__fallback { position: absolute; inset: 0; display: none; place-content: center; justify-items: center; gap: 8px; padding: 18px; text-align: center; background: var(--bg-sunken); }
+.mib-media[data-state="failed"] .mib-media__fallback { display: grid; }
+.mib-media[data-state="failed"] .mib-media__poster, .mib-media[data-state="failed"] .mib-media__play, .mib-media[data-state="failed"] .mib-media__privacy { display: none; }
+.mib-media__fallback p { margin: 0; max-width: 40ch; font: italic 400 14px/1.5 var(--font-sans); color: var(--mib-graphite-text); }
+.mib-media__fallback b { font: 700 10.5px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); font-style: normal; }
+
+/* ---------- 41 external resource: the clipping ------------------------------------------------- */
+.mib-clipping { position: relative; display: grid; gap: 10px; margin: 2em 0; padding: 20px 22px 18px; max-width: 34rem; background: var(--bg-sheet); border-radius: 2px; box-shadow: var(--mib-lift-1); rotate: -.35deg; min-width: 0; }
+.mib-clipping__tape { position: absolute; top: -9px; left: 50%; width: 74px; height: 20px; translate: -50% 0; rotate: 2deg; background: color-mix(in srgb, var(--ill-mustard, var(--mib-highlight)) 38%, transparent); opacity: .85; }
+.mib-clipping__who { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 10px; margin: 0; }
+.mib-clipping__avatar { grid-row: 1 / span 2; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--bg-sunken); font: 800 13px/1 var(--font-display); color: var(--text-secondary); }
+.mib-clipping__name { font: 700 14.5px/1.2 var(--font-sans); color: var(--text-primary); }
+.mib-clipping__handle { font: 500 12px/1.3 var(--font-mono); color: var(--text-secondary); overflow-wrap: anywhere; }
+.mib-clipping__text { margin: 0; font: 400 16px/1.55 var(--font-sans); color: var(--text-primary); overflow-wrap: break-word; }
+.mib-clipping__media { margin: 0; }
+.mib-clipping__source { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; margin: 0; font: 500 11.5px/1.5 var(--font-mono); color: var(--text-secondary); }
+.mib-clipping__source a { color: var(--text-primary); }
+.mib-clipping__source a:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
+.mib-clipping__note { margin: 0; font: italic 400 12.5px/1.45 var(--font-sans); color: var(--mib-graphite-text); }
+/* repository / link resource: the same clipping, with a stats line set in mono */
+.mib-clipping--resource { rotate: .3deg; }
+.mib-clipping__stats { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; font: 600 12px/1.4 var(--font-mono); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+/* the original is gone: a pencilled slip, no content invented */
+.mib-clipping--gone { background: color-mix(in srgb, var(--mib-graphite) 8%, transparent); box-shadow: none; rotate: 0deg; }
+.mib-clipping--gone .mib-clipping__text { font-style: italic; color: var(--mib-graphite-text); }
+@media (prefers-reduced-motion: reduce) { .mib-clipping, .mib-clipping__tape { rotate: 0deg; } }
+@media (forced-colors: active) { .mib-clipping, .mib-clipping__tape { rotate: 0deg; } .mib-clipping { border: 1px solid CanvasText; } }
+
+/* ---------- 40 figure with caption and provenance stamp ------------------------------------------ */
+.mib-figure { margin: 2em 0; display: grid; gap: 10px; min-width: 0; }
+.mib-figure__art { position: relative; min-width: 0; }
+.mib-figure__art > svg, .mib-figure__art > img { display: block; width: 100%; height: auto; border-radius: 2px; }
+.mib-figure__art--lift > svg, .mib-figure__art--lift > img { box-shadow: var(--mib-lift-1); }
+.mib-figure figcaption { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; font: 400 13px/1.5 var(--font-sans); color: var(--text-secondary); }
+.mib-figure__num { font: 700 10.5px/1.6 var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-primary); }
+.mib-figure__prov { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 2px; }
+.mib-figure--wide { margin-left: calc(-1 * min(6vw, 80px)); margin-right: calc(-1 * min(6vw, 80px)); }
+.mib-figure--plate .mib-plate { max-width: 34rem; }
+.mib-figure--margin figcaption { grid-template-columns: minmax(0, 1fr); }
+.mib-figure--margin .mib-figure__prov { grid-column: 1; }
+/* image could not load: the alt text is shown in pencil where the picture would be */
+.mib-figure__fallback { display: none; place-content: center; min-height: 160px; padding: 20px; border-radius: 2px; background: color-mix(in srgb, var(--mib-graphite) 8%, transparent); text-align: center; }
+.mib-figure[data-state="failed"] .mib-figure__fallback { display: grid; gap: 6px; }
+.mib-figure[data-state="failed"] .mib-figure__art > :not(.mib-figure__fallback) { display: none; }
+.mib-figure__fallback b { font: 700 10.5px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-figure__fallback span { font: italic 400 14px/1.5 var(--font-sans); color: var(--mib-graphite-text); max-width: 46ch; }
+@container mib-article (max-width: 900px) { .mib-figure--wide { margin-left: 0; margin-right: 0; } }

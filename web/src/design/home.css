@@ -1,0 +1,244 @@
+/* THE HOME'S OWN RULES (2026-12-14), on top of the team's templates-04.css and
+   home-v2.css. Imported by home/Home.jsx only, so no other page carries them;
+   scoped under .mib-scope like every file in src/design (web/design-scope.js).
+   Every value is a library token; nothing here re-styles a library component. */
+
+/* ------------------------------------------------------------ shared bits */
+.mb-home .mb-skel { border-radius: 3px; background: var(--bg-sunken); animation: mb-home-skel 1.4s ease-in-out infinite alternate; }
+@keyframes mb-home-skel { from { opacity: .55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .mb-home .mb-skel { animation: none; } }
+.mb-home .mb-quiet { margin: 8px 0; color: var(--text-secondary); font-size: 15px; max-width: 62ch; }
+.mb-home .mb-colhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 14px; padding-bottom: 10px;
+  border-bottom: 1.5px solid var(--line-strong); font: 700 19px/1.2 var(--font-display); letter-spacing: -.01em; }
+.mb-home .mb-colhead small { font: 500 12px/1.3 var(--font-mono); color: var(--text-secondary); letter-spacing: 0; }
+.mb-home .mb-more { margin: 14px 0 0; }
+.mb-home .mb-subhead { margin: clamp(40px, 5vw, 64px) 0 14px; font: 700 clamp(1.3rem, 1.1rem + .7vw, 1.7rem)/1.15 var(--font-display); letter-spacing: -.02em; }
+.mb-home .mb-cap { margin-top: 10px; }
+
+/* -------------------------------------------------- masthead: the work picker */
+@keyframes mb-home-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes mb-home-pop { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
+.mb-home .mb-work { margin: clamp(28px, 3vw, 44px) 0 8px; padding-top: 22px; border-top: 1.5px solid var(--line-strong); }
+.mb-home .mb-work__q { margin: 0 0 12px; font: 700 12px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mb-home .mb-work__chips .mib-chip { --_h: 38px; padding: 0 16px; font-size: 14.5px; }
+.mb-home .mb-work__board { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0; margin-top: 18px;
+  border: 1.5px solid var(--line-strong); border-radius: 4px; background: var(--bg-card); overflow: hidden;
+  animation: mb-home-in 420ms var(--hv2-ease) both; }
+.mb-home .mb-work__path { padding: 22px 24px 8px; }
+.mb-home .mb-work__title { margin: 0 0 6px; font: 700 clamp(1.2rem, 1rem + .6vw, 1.5rem)/1.2 var(--font-display); letter-spacing: -.015em; }
+.mb-home .mb-work__steps { margin: 6px 0 0; }
+.mb-home .mb-work__steps .mib-step { padding: 12px 0 14px; }
+.mb-home .mb-work__steps .mib-step__title { margin: 0; font-size: 16px; }
+.mb-home .mb-work__steps .mib-step__body p { margin: 4px 0 0; }
+
+/* the picture beside each kind of work */
+.mb-home .mb-side { margin: 0; padding: 22px 24px; background: var(--bg-sunken); border-left: 1.5px solid var(--line-strong); display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mb-home .mb-side--art { padding: 0 0 18px; }
+.mb-home .mb-side--art figcaption { padding: 0 24px; }
+.mb-home .mb-side__k { margin: 0; font: 700 12px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mb-home .mb-side figcaption { margin-top: auto; font-size: 13px; line-height: 1.45; color: var(--text-secondary); }
+.mb-home .mb-pic { border-radius: 10px; overflow: hidden; background: var(--p-paper-200); box-shadow: 0 18px 30px -22px rgba(34, 30, 23, .5); }
+.mb-home .mb-pic img { display: block; width: 100%; height: auto; }
+.mb-home .mb-side__art { border-radius: 0; box-shadow: none; aspect-ratio: 1100 / 619; }
+.mb-home .mb-kp__art { aspect-ratio: 1344 / 756; }
+.mb-home .mb-toolchips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.mb-home .mb-toolchips li { padding: 9px 14px; border: 1.5px solid var(--line-strong); border-radius: 999px; background: var(--bg-card);
+  font: 600 15px/1 var(--font-sans); animation: mb-home-pop 500ms var(--hv2-ease) both; animation-delay: calc(var(--_i) * 45ms);
+  transition: transform 200ms var(--hv2-ease), background 200ms; }
+.mb-home .mb-toolchips li:hover { transform: translateY(-2px) rotate(-1deg); background: var(--mib-highlight); }
+.mb-home .mb-toolchips--soft li { font-weight: 500; font-size: 13px; padding: 6px 10px; border-width: 1px; }
+.mb-home .mb-minibars { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
+.mb-home .mb-minibars li { display: grid; grid-template-columns: minmax(90px, 150px) minmax(0, 1fr) 54px; gap: 10px; align-items: center; font-size: 13.5px; }
+.mb-home .mb-minibars span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.mb-home .mb-minibars i { display: block; height: 12px; width: var(--_w); min-width: 3px; border-radius: 2px; background: var(--action);
+  transform-origin: left center; animation: mb-home-bar 800ms var(--hv2-ease) both; animation-delay: calc(var(--_i) * 70ms); }
+.mb-home .mb-minibars b { text-align: right; font: 700 13px var(--font-mono); }
+.mb-home .mb-justin { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.mb-home .mb-justin li { display: grid; gap: 3px; padding-bottom: 10px; border-bottom: 1px dotted var(--line-subtle); animation: mb-home-in 420ms var(--hv2-ease) both; }
+.mb-home .mb-justin a { font-weight: 600; line-height: 1.3; color: var(--text-primary); text-decoration: none; }
+.mb-home .mb-justin a:hover { text-decoration: underline; }
+.mb-home .mb-justin small { font: 500 11.5px var(--font-mono); color: var(--text-tertiary); }
+
+/* the Office drawing's words and its little motions */
+.mb-home .mb-office__t { font: 700 9px var(--font-mono); fill: var(--ill-ink); letter-spacing: .02em; }
+.mb-home .mb-office__t--b { font-size: 10px; }
+.mb-home .mb-office__gauge { stroke: var(--line-strong); stroke-width: 5; stroke-linecap: round; }
+.mb-home .mb-office__gauge--on { stroke: var(--band-rust); }
+@media (prefers-reduced-motion: no-preference) {
+  .mb-home .mb-office__cloud { animation: mb-home-bob 3.2s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+  .mb-home .mb-office__desk--a rect.c-teal, .mb-home .mb-office__desk--c rect.c-teal { animation: mb-home-type 1.6s steps(4) infinite alternate; transform-box: fill-box; transform-origin: left center; }
+}
+@keyframes mb-home-bob { from { transform: translateY(0); } to { transform: translateY(-4px); } }
+@keyframes mb-home-type { from { transform: scaleX(.35); } to { transform: none; } }
+
+/* ------------------------------------------------------- start here tiles */
+.mb-home .mb-starts { margin: clamp(36px, 4vw, 56px) 0 8px; }
+.mb-home .mb-tiles { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.mb-home .mb-tile__a { position: relative; display: grid; grid-template-columns: 148px minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 16px; row-gap: 3px;
+  height: 100%; padding: 14px 40px 14px 14px; border: 1.5px solid var(--line-strong); border-radius: 4px; background: var(--bg-card);
+  color: var(--text-primary); text-decoration: none; transition: box-shadow 260ms var(--hv2-ease); }
+.mb-home .mb-tile__a:hover, .mb-home .mb-tile__a:focus-visible { box-shadow: 0 14px 22px -16px rgba(34, 30, 23, .55); }
+.mb-home .mb-tile__a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.mb-home .mb-tile__art { grid-row: 1 / span 3; align-self: center; border-radius: 6px; overflow: hidden; aspect-ratio: 3 / 2; background: var(--p-paper-200); }
+.mb-home .mb-tile__art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mb-home .mb-tile__k { font: 700 10.5px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mb-home .mb-tile__t { font: 700 1.15rem/1.2 var(--font-display); letter-spacing: -.01em; }
+.mb-home .mb-tile__line { font-size: 13px; line-height: 1.4; color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mb-home .mb-tile__ar { position: absolute; right: 14px; top: 14px; font-size: 18px; transition: transform 260ms var(--hv2-ease); }
+.mb-home .mb-tile__a:hover .mb-tile__ar { transform: translateX(3px); }
+
+/* ---------------------------------------------- pictures that look back
+   Under a pointer, a picture shifts a little inside its frame, as a model on
+   a table does when you lean over it. home/motion.js writes --lx and --ly
+   (-1 to 1) on the [data-look] element under the pointer, and only when
+   motion is allowed, which is when html has .hv2-motion. */
+html.hv2-motion .mb-home [data-look] img { transform: scale(1.06) translate(calc(var(--lx, 0) * -1.8%), calc(var(--ly, 0) * -1.8%)); transition: transform 600ms var(--hv2-ease); }
+html.hv2-motion .mb-home .mb-tile__a:hover img, html.hv2-motion .mb-home .mb-tile__a:focus-visible img { transform: scale(1.14) translate(calc(var(--lx, 0) * -1.8%), calc(var(--ly, 0) * -1.8%)); }
+
+/* ------------------------------------------------- the kite you can fly */
+.mb-home .mb-fly { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.mb-home .mb-fly__string { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.mb-home .mb-fly__string path { fill: none; stroke: var(--p-ink-700); stroke-width: 1.2; stroke-linecap: round; opacity: .75; }
+.mb-home .mb-fly__kite { position: absolute; left: 0; top: 0; height: auto; transform-origin: 41% 23%; pointer-events: auto; cursor: pointer;
+  filter: drop-shadow(0 7px 6px rgba(34, 30, 23, .25)); user-select: none; -webkit-user-drag: none; touch-action: manipulation; }
+.mb-home .mb-kp__office .mb-fly__string path { stroke: var(--p-ink-400); stroke-width: 1.3; opacity: 1; }
+.mb-home .mb-fly--close .mb-fly__string path { stroke: var(--p-paper-100); opacity: .7; }
+.mb-home .tpl-mx--home .tpl-mx__margin > .mb-photoplate .mib-plate__art { aspect-ratio: 4 / 3; }
+/* The headline's second sentence wraps in even lines, never one word alone. */
+.mb-home .tpl-mx--home .tpl-mx__title { text-wrap: balance; }
+
+/* ------------------------------------------------------- section bands
+   A section that is its own place gets a full-width band of its own colour
+   with torn paper edges (the library's .mib-tearband), not only white space. */
+.mb-home .mb-band { margin: clamp(72px, 8vw, 110px) calc(50% - 50vw) 0;
+  padding: clamp(56px, 7vw, 96px) max(var(--gutter), calc((100vw - var(--container-wide)) / 2 + var(--gutter))) clamp(64px, 8vw, 104px); }
+.mb-home .mb-kp.mb-band { --_band: var(--bg-sunken); }
+/* The night band is dark in both editions. data-theme on a section does not
+   re-resolve the tokens (the dark set is applied at the page root), so the
+   band sets the night edition's text, line and frame values itself. */
+.mb-home .mb-band--night { --_band: var(--p-navy-900);
+  --text-primary: var(--p-lav-50); --text-secondary: var(--p-lav-200); --text-tertiary: var(--p-lav-300);
+  --text-action: var(--p-green-200); --line-subtle: rgba(233,231,244,.14); --line-strong: rgba(233,231,244,.26);
+  --bg-sunken: var(--p-navy-800); --bg-card: var(--p-navy-800);
+  color: var(--text-primary); }
+.mb-home .mb-band + .tpl-sec, .mb-home .mb-band + .mb-band { margin-top: clamp(80px, 9vw, 120px); }
+
+/* -------------------------------------------------------- §2 kite pulse */
+.mb-home .mb-kp { position: relative; }
+.mb-home .mb-kp__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px clamp(28px, 4vw, 64px); align-items: start; }
+.mb-home .mb-kp__grid--b { margin-top: clamp(36px, 4vw, 56px); }
+.mb-home .mb-kp__answer { padding: 20px 2px 0; animation: mb-home-in 380ms var(--hv2-ease) both; }
+.mb-home .mb-kp__q { margin: 0 0 12px; font: 700 clamp(1.4rem, 1.1rem + 1.2vw, 2rem)/1.15 var(--font-display); letter-spacing: -.02em; }
+.mb-home .mb-kp__a { margin: 0 0 14px; font-size: 16.5px; line-height: 1.55; max-width: 56ch; }
+.mb-home .mb-kp__see { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.mb-home .mb-kp__see li { padding: 5px 10px; border-radius: 3px; background: var(--mib-highlight); font: 600 12px var(--font-mono); }
+.mb-home .mb-kp__office { position: relative; margin: 0; display: grid; gap: 12px; }
+.mb-home .mb-kp__days { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.mb-home .mb-kp__day { width: 100%; padding: 10px 0; border: 1.5px solid var(--line-strong); border-radius: 3px; background: var(--bg-card);
+  font: 700 13px var(--font-mono); color: var(--text-primary); cursor: pointer; transition: background 200ms, transform 200ms var(--hv2-ease); }
+.mb-home .mb-kp__day:hover { transform: translateY(-2px); }
+.mb-home .mb-kp__day[aria-selected="true"] { background: var(--text-primary); color: var(--bg-page); }
+.mb-home .mb-kp__day:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.mb-home .mb-kp__scene { margin-top: 14px; padding: 16px 18px; border-left: 3px solid var(--band-rust); background: var(--bg-card); animation: mb-home-in 360ms var(--hv2-ease) both; }
+.mb-home .mb-kp__scene p { margin: 0 0 8px; line-height: 1.5; }
+.mb-home .mb-kp__scene p:last-child { margin: 0; }
+.mb-home .mb-kp__scene b { display: inline-block; min-width: 44px; font: 700 11px var(--font-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--text-secondary); }
+.mb-home .mb-kp__who-is { font: 700 15px var(--font-display); }
+.mb-home .mb-kp__facts { display: grid; gap: 16px; align-content: start; }
+.mb-home .mb-kp__not { margin: 0; }
+.mb-home .mb-kp__acts { margin: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .mb-home .mb-work__board, .mb-home .mb-toolchips li, .mb-home .mb-minibars i, .mb-home .mb-justin li, .mb-home .mb-kp__answer, .mb-home .mb-kp__scene { animation: none; }
+}
+@media (max-width: 1100px) { .mb-home .mb-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) {
+  .mb-home .mb-work__board, .mb-home .mb-kp__grid { grid-template-columns: minmax(0, 1fr); }
+  .mb-home .mb-side { border-left: 0; border-top: 1.5px solid var(--line-strong); }
+}
+@media (max-width: 640px) {
+  .mb-home .mb-tiles { grid-template-columns: minmax(0, 1fr); }
+  .mb-home .mb-tile__a { grid-template-columns: 104px minmax(0, 1fr); }
+}
+
+/* --------------------------------------------------------------- §1 today */
+.mb-home .mb-shelf__tabs { margin-bottom: 18px; }
+.mb-home .mb-essay__art { aspect-ratio: 16 / 10; display: grid; place-items: center; overflow: hidden; padding: 0; }
+.mb-home .mb-essay__art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mb-home .mb-essay__none { font: 700 12px var(--font-mono); text-transform: uppercase; letter-spacing: .08em; color: var(--text-tertiary); }
+/* §4 podcasts and talks: a video's frame is 16:9, with a play mark over it */
+.mb-home .mb-video__art { position: relative; aspect-ratio: 16 / 9; }
+.mb-home .mb-video__art.is-missing img { visibility: hidden; }
+.mb-home .mb-video__play { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(12, 12, 14, .72); pointer-events: none; transition: background .15s; }
+.mb-home .mb-video__play::after { content: ''; position: absolute; left: 20px; top: 16px; border-style: solid; border-width: 10px 0 10px 16px; border-color: transparent transparent transparent #fff; }
+.mb-home .mb-video:hover .mb-video__play { background: rgba(12, 12, 14, .9); }
+.mb-home .tpl-essay__dek { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mb-home .mb-today__band { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px clamp(28px, 4vw, 56px); margin-top: clamp(40px, 5vw, 64px); }
+.mb-home .mb-ancards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mb-home .mb-heads li { min-width: 0; }
+
+.mb-home .mb-ind__lead { max-width: 64ch; color: var(--text-secondary); }
+.mb-home .mb-ind__list { list-style: none; margin: 14px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 28px; }
+.mb-home .mb-ind__list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px dotted var(--line-subtle); }
+.mb-home .mb-ind__list b { font: 500 12px var(--font-mono); }
+.mb-home .mb-ind__list b.is-none { color: var(--text-tertiary); }
+
+/* -------------------------------------------------------------- §2 models */
+.mb-home .mb-fresh small { font: 500 12px/1.35 var(--font-mono); color: var(--text-secondary); }
+
+.mb-home .mb-bench { margin: 0; }
+.mb-home .mb-bench__axes { margin-bottom: 18px; }
+.mb-home .mb-bars { list-style: none; margin: 10px 0 14px; padding: 0; display: grid; gap: 10px; }
+.mb-home .mb-bars li { display: grid; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) 64px; grid-template-areas: "name track v" ". rank rank"; gap: 2px 16px; align-items: center; }
+.mb-home .mb-bars__name { grid-area: name; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mb-home .mb-bars__track { grid-area: track; height: 14px; border-radius: 2px; background: var(--bg-sunken); overflow: hidden; }
+.mb-home .mb-bars__track i { display: block; height: 100%; width: var(--_w); background: var(--action); border-radius: 2px;
+  transform-origin: left center; animation: mb-home-bar 900ms var(--hv2-ease) both; animation-delay: calc(var(--_i) * 60ms); }
+.mb-home .mb-bars li:first-child .mb-bars__track i { background: var(--band-rust); }
+@keyframes mb-home-bar { from { transform: scaleX(0); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mb-home .mb-bars__track i { animation: none; } }
+.mb-home .mb-bars__v { grid-area: v; text-align: right; font: 700 16px var(--font-mono); font-variant-numeric: tabular-nums; }
+.mb-home .mb-bars__rank { grid-area: rank; font: 500 11px var(--font-mono); color: var(--text-tertiary); }
+
+.mb-home .mb-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(36px, 4vw, 56px) clamp(28px, 4vw, 56px); }
+.mb-home .mb-feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.mb-home .mb-feed li { padding-bottom: 14px; border-bottom: 1px dotted var(--line-subtle); }
+.mb-home .mb-feed__k { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 6px; font: 500 12px var(--font-mono); color: var(--text-secondary); }
+.mb-home .mb-feed__k time { margin-left: auto; }
+.mb-home .mb-feed__t { margin: 0; font-size: 16px; line-height: 1.45; }
+.mb-home .mb-feed__tags { margin: 6px 0 0; font: 500 11px var(--font-mono); color: var(--text-tertiary); text-transform: uppercase; letter-spacing: .05em; }
+.mb-home .mb-agents__lead { margin: 0 0 12px; color: var(--text-secondary); }
+.mb-home .mb-agents { list-style: none; margin: 0; padding: 0; }
+.mb-home .mb-agents li { display: grid; gap: 2px; padding: 10px 0; border-bottom: 1px dotted var(--line-subtle); }
+.mb-home .mb-agents a { font-weight: 600; }
+.mb-home .mb-agents small { font: 500 12px var(--font-mono); color: var(--text-secondary); }
+
+/* ----------------------------------------------------------- §4 questions */
+.mb-home .mb-notyet { margin-left: 8px; font: 500 11px var(--font-mono); color: var(--text-tertiary); text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
+
+/* ------------------------------------------------------------------ small */
+@media (max-width: 900px) {
+  .mb-home .mb-today__band, .mb-home .mb-panels { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .mb-home .mb-ancards { grid-template-columns: minmax(0, 1fr); }
+  .mb-home .mb-bars li { grid-template-columns: minmax(0, 1fr) 56px; grid-template-areas: "name v" "track track" "rank rank"; }
+}
+
+/* The Analysis cards' pictures: the News page sizes them in its own sheet
+   (styles/news-stories.css), which the home does not load. */
+.mb-home .tpl-ancard .rp-pic { overflow: hidden; border-radius: 3px; }
+.mb-home .tpl-ancard .rp-pic img { display: block; width: 100%; aspect-ratio: 3 / 2; height: auto; object-fit: cover; }
+/* the newest listings: name over its line, not the template's provider row */
+.mb-home .hv2-cat .mb-fresh li { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 9px 0; }
+.mb-home .mb-work__steps { margin: 6px 0 0; }
+
+/* the "one timeline" drawing beside the coding tools (the overview's own example) */
+.mb-home .mb-day { padding: 14px 16px; border: 1px dashed var(--line-strong); border-radius: 4px; background: var(--bg-card); }
+.mb-home .mb-day__k { margin: 0 0 10px; font: 600 12px var(--font-mono); color: var(--text-secondary); }
+.mb-home .mb-day__bar { position: relative; height: 30px; border-radius: 3px; background: var(--bg-sunken); }
+.mb-home .mb-day__bar i { position: absolute; top: 3px; bottom: 3px; left: var(--_s); right: calc(100% - var(--_e)); display: grid; place-items: center;
+  border-radius: 2px; background: var(--compare-a); color: var(--bg-page); font: 700 11.5px var(--font-mono); font-style: normal;
+  transform-origin: left center; animation: mb-home-bar 900ms var(--hv2-ease) both; }
+.mb-home .mb-day__bar i.is-b { background: var(--compare-b); animation-delay: 300ms; }
+.mb-home .mb-day__ticks { display: flex; justify-content: space-between; margin-top: 6px; font: 500 11px var(--font-mono); color: var(--text-tertiary); }
+@media (prefers-reduced-motion: reduce) { .mb-home .mb-day__bar i { animation: none; } }

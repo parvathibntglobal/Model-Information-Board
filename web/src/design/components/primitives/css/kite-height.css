@@ -1,0 +1,20 @@
+/* =====================================================================
+   PRIMITIVES · P12 Kite-height figure (from Concept B, The Proving Ground)
+   For benchmark and ranking contexts only. Each kite flies at its exact value on a ruled axis.
+   Required with every use: the exact value printed beside each kite, a caption naming the measure
+   and its source, and an accessible table (visually hidden or visible) with the same numbers.
+   Full chart component (axes options, many series) belongs to the Batch 02 chart work.
+   ===================================================================== */
+.mib-kiteheight { margin: 0; display: grid; gap: 8px; min-width: 0; }
+.mib-kiteheight__art { position: relative; max-width: var(--_max, 560px); }
+.mib-kiteheight__art > svg { display: block; width: 100%; height: auto; overflow: visible; }
+.mib-kiteheight .kh-grid { stroke: var(--mib-graphite); stroke-dasharray: 2 5; stroke-width: 1; opacity: .7; }
+.mib-kiteheight .kh-tick { font: 600 10px/1 var(--font-mono); fill: var(--text-secondary); }
+.mib-kiteheight .kh-value { font: 800 13px/1 var(--font-sans); fill: var(--text-primary); font-variant-numeric: tabular-nums; }
+.mib-kiteheight .kh-name { font: 600 11px/1 var(--font-sans); fill: var(--text-primary); }
+.mib-kiteheight .kh-plate { fill: var(--bg-sheet); filter: url(#mib-paper); }
+.mib-kiteheight .kh-ground { fill: var(--ill-sage-2); }
+.mib-kiteheight figcaption { font: 400 var(--type-caption-size)/1.45 var(--font-sans); color: var(--text-secondary); }
+.mib-kiteheight figcaption b { margin-right: 6px; font: 700 10.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-primary); }
+.mib-kiteheight .kh-break { fill: none; stroke: var(--mib-graphite); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.mib-kiteheight .kh-breaknote { font: italic 500 9.5px/1 var(--font-sans); fill: var(--mib-graphite-text); }

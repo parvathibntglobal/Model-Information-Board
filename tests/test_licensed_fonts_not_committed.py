@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PAPER = "web/src/assets/fonts/paper"
-FACES = {"cabinet-grotesk-700", "cabinet-grotesk-800",
+FACES = {"cabinet-grotesk-500", "cabinet-grotesk-700", "cabinet-grotesk-800",
          "switzer-400", "switzer-500", "switzer-600"}
 
 

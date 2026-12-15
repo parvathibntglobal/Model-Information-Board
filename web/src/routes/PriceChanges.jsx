@@ -1,17 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { BoardUnreadable, adminPriceChanges } from '../api'
 import { modelPagePath } from '../catalog/format'
-import { Badge, Stat, Unreadable } from '../components/ui'
-import PageLinks from '../components/PageLinks'
-
-/** Top right (2026-11-25): the public pricing table. */
-const PRICE_LINKS = [
-  { to: '/ai-model-pricing', label: 'Public page', title: 'AI model pricing & specs table, the public page' },
-]
+import { Plate } from '../design/kit/Art'
+import { Eyebrow } from '../design/kit/Eyebrow'
+import ledgerArt from '../design/art/methodology-ledger.svg.html?raw'
 import { useHead } from '../seo/head'
 import { PRIVATE } from '../seo/pages'
-import '../styles/price-changes.css'
+import '../design/price-changes.css'
 
 /**
  * PRICE CHANGELOG (2026-10-27, Parvathi): signed in. Every OpenRouter list-price
@@ -24,11 +20,10 @@ import '../styles/price-changes.css'
  * OpenRouter", and the date is when the poll saw it, not when it changed.
  * Confirm on the provider's own page before using a change anywhere public.
  *
- * THE VIEW (`show`) works like Benchmarks' changelog: a News-worthy menu for the
- * kinds of news (cuts, rises, now free), and pills for every change and the
- * kinds that are never news on their own (settling, no longer polled, bounced,
- * provider waves). Counts follow the provider and size filters, so a count is
- * what clicking it shows.
+ * THE VIEW (`show`) works like Benchmarks' changelog: the kinds of news (cuts,
+ * rises, now free), and every change with the kinds that are never news on
+ * their own (settling, no longer polled, bounced, provider waves). Counts follow
+ * the provider and size filters, so a count is what clicking it shows.
  *
  * A PROVIDER WAVE IS A LABEL (review on #579, 2026-10-28): it mostly measures
  * OpenRouter repricing a provider's models in bulk, so it adds context ("wave
@@ -36,25 +31,40 @@ import '../styles/price-changes.css'
  *
  * Filters live in the address (`?show=cut&provider=qwen&min=20&days=30`),
  * so a view can be sent to somebody.
+ *
+ * ON THE TEAM'S LIBRARY (P26, handover batch 07, provisional; anooj,
+ * 2026-12-15): the masthead with the ledger plate, the count, and the ledger as
+ * a table with the old price beside the new. P26 assumed one price per row and
+ * a filter by direction; the live page has up to three prices per change, two
+ * bases for a newsworthy move, flags and four filters, so a change is one group
+ * of rows (Input, Output, and Cached read when stated) and every filter stays.
+ * The newsworthy menu became a chip group beside the others, and each flag's
+ * definition, which was a hover only, is also written out under the table.
+ * P26's "announced" pencil price is not here: the poll sees only prices in
+ * effect.
  */
 
 const WINDOWS = [7, 30, 90, 365]
-// Badge tone, text and hover definition; the numbers are the server's (contract).
+// THE FIRST CHANGES, THEN "SHOW ALL" (2026-12-15): every change in 90 days is
+// about 900 groups of rows, which took a second to draw on each filter click.
+const FIRST = 60
+// Stamp ink, text and definition; the numbers are the server's (contract).
 const UNPOLLED = (r) => `The poll stopped seeing this model. Its last poll is over ${r.unpolled_hours} hours older than the newest poll, so this change can never settle. It may have left OpenRouter's list.`
 const FLAG = {
-  cut: ['pass', () => 'Cut', (r) => `Input or output price fell at least ${r.big_change_pct}%`],
-  rise: ['fail', () => 'Rise', (r) => `Input or output price rose at least ${r.big_change_pct}%`],
-  free: ['info', () => 'Now free', () => 'Both prices went to 0 from a paid price'],
-  wave: ['mute', (c) => `Wave of ${c.wave_size}`,
-    (r, c) => `Part of ${c.wave_size} ${c.provider} price changes the same day (UTC). Context only, never news on its own.`],
-  settling: ['warn', () => 'Settling', (r) => `Not yet held ${r.hold_hours} hours without another change. It may still revert`],
-  unpolled: ['warn', () => 'No longer polled', UNPOLLED],
-  bounced: ['mute', () => 'Bounced', (r) => `Back to the previous price within ${r.bounce_days} days. It was likely a host switch or an ended promotion`],
+  cut: ['launch', () => 'Cut', (r) => `Input or output price fell at least ${r.big_change_pct}%`],
+  rise: ['retiring', () => 'Rise', (r) => `Input or output price rose at least ${r.big_change_pct}%`],
+  free: ['benchmark', () => 'Now free', () => 'Both prices went to 0 from a paid price'],
+  wave: ['neutral', (c) => `Wave of ${c.wave_size}`,
+    (r, c) => (c ? `Part of ${c.wave_size} ${c.provider} price changes the same day (UTC). Context only, never news on its own.`
+      : `Part of ${r.wave_min_models} or more of one provider's price changes the same day (UTC). Context only, never news on its own.`)],
+  settling: ['upcoming', () => 'Settling', (r) => `Not yet held ${r.hold_hours} hours without another change. It may still revert`],
+  unpolled: ['upcoming', () => 'No longer polled', UNPOLLED],
+  bounced: ['neutral', () => 'Bounced', (r) => `Back to the previous price within ${r.bounce_days} days. It was likely a host switch or an ended promotion`],
   // THE SETTLED PRICE (2026-10-29): newsworthy is judged from the price that
   // held settle_days before, not the price just before (judge/price_changes.py).
-  unstable: ['warn', () => 'Unstable', (r) => `${r.unstable_changes} or more changes in ${r.unstable_days} days. The listed price is flipping between hosts or promotions, so no single change is news`],
-  reverted: ['mute', () => 'Did not last', (r) => `A later price within ${r.settle_days} days came back near the settled price. The move did not last`],
-  superseded: ['mute', () => 'Continued later', () => 'A later change moved on from the same settled price; that later change tells the move'],
+  unstable: ['upcoming', () => 'Unstable', (r) => `${r.unstable_changes} or more changes in ${r.unstable_days} days. The listed price is flipping between hosts or promotions, so no single change is news`],
+  reverted: ['neutral', () => 'Did not last', (r) => `A later price within ${r.settle_days} days came back near the settled price. The move did not last`],
+  superseded: ['neutral', () => 'Continued later', () => 'A later change moved on from the same settled price; that later change tells the move'],
 }
 
 // NEWS-WORTHY KINDS: each is a newsworthy change carrying that flag. The numbers
@@ -83,41 +93,6 @@ const matches = (c, show) => (
     : PILL_KEYS.has(show) ? c.flags.includes(show)
       : c.newsworthy && (show === 'news' || c.flags.includes(show)))
 
-function NewsMenu({ show, counts, rules, onPick }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef(null)
-  useEffect(() => {
-    if (!open) return undefined
-    const away = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
-    const esc = (e) => { if (e.key === 'Escape') setOpen(false) }
-    document.addEventListener('mousedown', away)
-    document.addEventListener('keydown', esc)
-    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc) }
-  }, [open])
-  const current = NEWS.find((f) => f.key === show)
-  return (
-    <div className="pc-news-wrap" ref={ref}>
-      <button type="button" className={`pc-chip pc-news-btn${current ? ' on' : ''}`} aria-haspopup="menu"
-              aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {current ? current.label : 'Newsworthy'} <span className="pc-chip-n">{counts[current?.key || 'news'] ?? 0}</span> ▾
-      </button>
-      {open && (
-        <div className="pc-news-menu" role="menu">
-          {NEWS.map((f) => (
-            <button key={f.key} type="button" role="menuitemradio" aria-checked={show === f.key}
-                    title={rules ? f.hint(rules) : undefined}
-                    className={`pc-news-item${show === f.key ? ' on' : ''}`} disabled={!counts[f.key]}
-                    onClick={() => { onPick(f.key); setOpen(false) }}>
-              <span className="pc-news-label">{f.label} <span className="pc-chip-n">{counts[f.key] ?? 0}</span></span>
-              {rules && <span className="dim pc-small">{f.hint(rules)}</span>}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
 // Per million tokens, as OpenRouter lists it. A price not stated stays "—".
 const fmtPrice = (v) => (v == null ? '—' : `$${v < 0.01 && v > 0 ? v.toPrecision(2) : +v.toFixed(4)}`)
 const fmtPct = (p) => (p == null ? '' : `${p > 0 ? '+' : ''}${p}%`)
@@ -125,19 +100,22 @@ const fmtSeen = (iso) => new Date(iso).toLocaleString('en-GB', {
   day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC',
 }) + ' UTC'
 const fmtDay = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const fmtTime = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC'
+const plural = (n, one, many) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 
 /** Whether the settled price differs from the one just before the change. */
 const settledDiffers = (c) => c.settled_before.price_in !== c.before.price_in
   || c.settled_before.price_out !== c.before.price_out
-
 
 /**
  * HOW A MOVE IS WRITTEN (2026-10-29, Parvathi): a figure a reader can take in,
  * never "+2784.6%". The exact percentage stays in the hover.
  *   old price under near_zero_price   "from near-zero" (a promotion ending)
  *   a rise of 100% or more            "3× higher", "2.5× higher"
- *   anything else                     a whole percent, "+18%", "−35%" (a cut
+ *   anything else                     a whole percent, "18%", "35%" (a cut
  *                                     never passes −100%, so it always reads)
+ * The direction is the arrow and a word beside it (P26), so the percent carries
+ * no sign of its own.
  */
 function moveText(before, after, pct, nearZero) {
   if (pct == null || before == null || after == null) return null
@@ -147,19 +125,95 @@ function moveText(before, after, pct, nearZero) {
     return `${x < 10 ? +x.toFixed(1) : Math.round(x)}× higher`
   }
   const whole = Math.round(pct)
-  return whole === 0 ? `${pct > 0 ? '+' : '−'}<1%` : `${whole > 0 ? '+' : '−'}${Math.abs(whole)}%`
+  return whole === 0 ? '<1%' : `${Math.abs(whole)}%`
 }
 
-function Move({ label, before, after, pct, nearZero }) {
-  const same = before === after
-  const text = same ? null : moveText(before, after, pct, nearZero)
+/** A move: arrow, figure and the word for screen readers; the exact percent on hover. */
+function Move({ before, after, pct, nearZero }) {
+  if (before === after) return <span className="mb-pc__same">unchanged</span>
+  const text = moveText(before, after, pct, nearZero)
+  if (!text) return <span className="mb-pc__same" title="A price that was 0 or not stated has no percentage">no figure</span>
+  const down = pct < 0
   return (
-    <div className={`pc-move${same ? ' pc-same' : ''}`}>
-      <span className="pc-k">{label}</span>
-      <span className="tnum">{fmtPrice(before)} → {fmtPrice(after)}</span>
-      {text && (
-        <span className={`pc-pct tnum ${pct < 0 ? 'pc-down' : 'pc-up'}`} title={`Exactly ${fmtPct(pct)}`}>{text}</span>
-      )}
+    <span className={`tpl-pc__ch ${down ? 'tpl-pc__ch--dn' : 'tpl-pc__ch--up'}`} title={`Exactly ${fmtPct(pct)}`}>
+      <span aria-hidden="true">{down ? '↓' : '↑'}</span> {text}<span className="mib-sr-only">{down ? ' down' : ' up'}</span>
+    </span>
+  )
+}
+
+function Flag({ kind, rules, change }) {
+  const f = FLAG[kind]
+  if (!f) return null
+  return <span className={`mib-stamp mib-stamp--${f[0]} mib-stamp--sm mib-stamp--flat`} title={f[2](rules, change)}>{f[1](change)}</span>
+}
+
+/** One change: a row per price, the seen date, model and flags spanning them. */
+function ChangeRows({ c, rules }) {
+  const settled = c.newsworthy && settledDiffers(c)
+  const lines = [
+    ['Input', 'price_in'],
+    ['Output', 'price_out'],
+    ...(c.before.price_cached_read != null || c.after.price_cached_read != null ? [['Cached read', 'price_cached_read']] : []),
+  ]
+  return lines.map(([label, k], i) => {
+    const showSettled = settled && k !== 'price_cached_read'
+    return (
+      <tr key={k} className={i ? 'mb-pc__cont' : undefined}>
+        {i === 0 && (
+          <>
+            <td rowSpan={lines.length}>
+              <time dateTime={c.seen_at} title={`Seen on OpenRouter at the poll at ${fmtSeen(c.seen_at)}`}>{fmtDay(c.seen_at)}</time>
+              <small className="mb-pc__time">{fmtTime(c.seen_at)}</small>
+            </td>
+            <th scope="rowgroup" rowSpan={lines.length} tabIndex={-1}>
+              {c.canonical_id ? <Link to={modelPagePath(c.canonical_id)}>{c.name}</Link> : c.name}
+              <small>{c.provider || 'provider not stated'}</small>
+            </th>
+          </>
+        )}
+        <td>{label}</td>
+        <td className="is-num">
+          {fmtPrice(c.before[k])}
+          {showSettled && <small className="mb-pc__settled">settled {fmtPrice(c.settled_before[k])}</small>}
+        </td>
+        <td className="is-num">{fmtPrice(c.after[k])}</td>
+        <td className="is-num">
+          <Move before={c.before[k]} after={c.after[k]} pct={c.change_pct[k]} nearZero={rules.near_zero_price} />
+          {showSettled && (
+            <small className="mb-pc__settled">
+              since settled{' '}
+              <Move before={c.settled_before[k]} after={c.after[k]} pct={c.settled_pct[k]} nearZero={rules.near_zero_price} />
+            </small>
+          )}
+        </td>
+        {i === 0 && (
+          <td rowSpan={lines.length}>
+            <div className="mb-pc__flags">
+            {c.newsworthy && (
+              <span className="mib-stamp mib-stamp--launch mib-stamp--sm mib-stamp--flat"
+                    title={`${NEWS_RULE(rules)}. Judged from the settled price, not the last step. Still unconfirmed.`}>
+                Newsworthy
+              </span>
+            )}
+            {c.flags.map((f) => <Flag key={f} kind={f} rules={rules} change={c} />)}
+            </div>
+          </td>
+        )}
+      </tr>
+    )
+  })
+}
+
+function Chips({ id, label, items, show, counts, rules, onPick }) {
+  return (
+    <div className="mib-chip-group" role="group" aria-labelledby={id}>
+      <span className="mib-chip mib-chip--tag" id={id}>{label}</span>
+      {items.map((f) => (
+        <button key={f.key} type="button" className="mib-chip mib-chip--sm" aria-pressed={show === f.key}
+                disabled={!counts[f.key]} title={f.hint(rules)} onClick={() => onPick(f.key)}>
+          {f.label}<span className="mib-chip__count">{counts[f.key]}</span>
+        </button>
+      ))}
     </div>
   )
 }
@@ -197,164 +251,227 @@ export default function PriceChanges() {
   const counts = useMemo(() => Object.fromEntries(
     [...SHOWS].map((k) => [k, scoped.filter((c) => matches(c, k)).length])), [scoped])
   const rows = useMemo(() => scoped.filter((c) => matches(c, show)), [scoped, show])
-
-  if (err) {
-    return (
-      <div className="shell section-tight stack stack-3 pc-page">
-        <div className="page-head-row">
-          <h1>Price changelog</h1>
-          <PageLinks links={PRICE_LINKS} />
-        </div>
-        {err instanceof BoardUnreadable
-          ? <Unreadable detail={err.message} compact />
-          : <p className="pc-error">{err.message}</p>}
-      </div>
-    )
+  const showing = [...NEWS, ...PILLS].find((f) => f.key === show)
+  // "Show all" holds for the view it was pressed on; any filter change starts at FIRST again.
+  const view = `${show}|${provider}|${min}|${days}`
+  const [allFor, setAllFor] = useState(null)
+  const shown = allFor === view ? rows : rows.slice(0, FIRST)
+  const showAll = () => {
+    setAllFor(view)
+    // the button goes; focus goes to the first change it brought in
+    requestAnimationFrame(() => {
+      const th = document.querySelectorAll('.mb-pc .tpl-pc th[scope="rowgroup"]')[FIRST]
+      ;(th?.querySelector('a') || th)?.focus()
+    })
   }
 
   return (
-    <div className="shell section-tight stack stack-3 pc-page">
-      <header className="stack stack-2">
-        <div className="page-head-row">
-          <h1>Price changelog</h1>
-          {/* No Admin section holds prices; the public table shows today's. */}
-          <PageLinks links={PRICE_LINKS} />
-        </div>
-        <p className="dim">
-          Every change to a tracked model&apos;s <strong>OpenRouter list price</strong>, as the registry poll saw it,
-          per million tokens.
-        </p>
-        {/* THE DETAIL, FOLDED (2026-10-29): it was seven lines above the list. */}
-        <details className="pc-howto">
-          <summary>How to read the dates and figures</summary>
-          <ul>
-            <li>
-              A date is the poll that <em>saw</em> the change. It happened some time after the poll before, and a
-              poll can start hours late, so there is no fixed bound.
-            </li>
-            <li>
-              A move is a whole percent (&ldquo;−35%&rdquo;, &ldquo;+18%&rdquo;). A price that doubled or more
-              shows how many times higher (&ldquo;3× higher&rdquo;), and one that started under{' '}
-              {data ? `$${data.rules.near_zero_price}` : 'a cent'} per million reads &ldquo;from near-zero&rdquo;,
-              usually a promotion ending. Hover a figure for the exact percentage. A price that was 0 or not stated has none.
-            </li>
-            <li>
-              Each row shows the step <strong>since the last poll</strong>. A newsworthy row also shows the move{' '}
-              <strong>since the settled price</strong> (what held {data ? data.rules.settle_days : 7} days before),
-              which is what makes it news.
-            </li>
-          </ul>
-        </details>
-        <div className="pc-caveat" role="note">
-          <strong>One source, not confirmed.</strong> OpenRouter can change its listed price without the provider
-          changing theirs (a different host, a promotion, a re-listing): check the provider&apos;s own pricing page
-          before using a change anywhere public. Only input, output and cached-read prices are tracked.
-        </div>
-      </header>
-
-      {!data ? <p className="dim">Loading…</p> : (
-        <>
-          <div className="pc-stats">
-            <Stat n={data.counts.changes} l={`changes in ${data.window_days} days`} />
-            <Stat n={data.counts.newsworthy} l="newsworthy" title={NEWS_RULE(data.rules)} />
-            <Stat n={data.counts.models} l="models changed" />
-            {data.newest_seen_at && <Stat n={fmtDay(data.newest_seen_at)} l="newest seen" />}
+    <div className="mb-pc">
+      <section className="tpl-mx tpl-mx--price" aria-labelledby="h1-pc">
+        <div className="tpl-mx__inner">
+          <div className="tpl-mx__main">
+            <nav className="mib-breadcrumb" aria-label="Breadcrumb">
+              <ol>
+                <li>Signed in</li>
+                <li aria-current="page">Price changelog</li>
+              </ol>
+            </nav>
+            <h1 className="tpl-mx__title" id="h1-pc">Price <span className="mib-underline mib-underline--ink">changelog</span></h1>
+            <p className="tpl-mx__meta">
+              {data && <>{plural(data.counts.changes, 'change', 'changes')} in {data.window_days} days · </>}
+              OpenRouter list price, USD per 1M tokens · signed-in page
+            </p>
+            {data ? (
+              <p className="tpl-mx__lead">
+                <span className="mib-circle">{data.counts.changes.toLocaleString('en-GB')}</span>{' '}
+                {data.counts.changes === 1 ? 'change' : 'changes'} to a tracked model&apos;s OpenRouter list price in the
+                last {data.window_days} days: {data.counts.newsworthy.toLocaleString('en-GB')} newsworthy, across{' '}
+                {plural(data.counts.models, 'model', 'models')}. <span className="mib-highlight">One source, not
+                confirmed</span>: check the provider&apos;s own pricing page before using a change anywhere public.
+              </p>
+            ) : (
+              <p className="tpl-mx__lead">
+                Every change to a tracked model&apos;s OpenRouter list price, as the registry poll saw it, per million
+                tokens.
+              </p>
+            )}
           </div>
-          {/* Rule 7: what these counts are counted over. */}
-          <p className="dim pc-small">
-            Counted over the registry's {data.population.models_with_history} models with price history
-            (of {data.population.registry_models} registry models). The rest of the catalogue keeps only
-            current prices, so its changes are not here.
-            {data.newest_poll_at && <> Newest poll: {fmtSeen(data.newest_poll_at)}.</>}
+          <aside className="tpl-mx__margin" aria-label="Notes">
+            <Plate svg={ledgerArt} tone="t2" small num="Plate 1" caption="The ledger. Each change with the old price beside the new." />
+            <p className="mib-note mib-note--left">
+              <span className="mib-note__label">One source</span>OpenRouter can change its listed price without the
+              provider changing theirs: a different host, a promotion, a re-listing. Only input, output and cached-read
+              prices are tracked.
+            </p>
+            <p className="mib-note">
+              <span className="mib-note__label">Public page</span>Today&apos;s prices are on the{' '}
+              <Link to="/ai-model-pricing">AI model pricing &amp; specs table</Link>. No Admin section holds prices.
+            </p>
+          </aside>
+        </div>
+      </section>
+
+      <div className="tpl-wrap tpl-pcw">
+        {err && (
+          <p className="mb-pc__wait" role="alert">
+            {err instanceof BoardUnreadable ? <><b>The board cannot be read.</b> {err.message}</> : err.message}
           </p>
+        )}
+        {!data && !err && <p className="mb-pc__wait">Reading the price changes…</p>}
 
-          <div className="pc-filters">
-            <div className="pc-chips" role="group" aria-label="Show changes of one kind">
-              {PILLS.map((f) => (
-                <button key={f.key} type="button" className={`pc-chip${show === f.key ? ' on' : ''}`}
-                        aria-pressed={show === f.key} onClick={() => set('show', f.key)} disabled={!counts[f.key]}
-                        title={f.hint(data.rules)}>
-                  {f.label} <span className="pc-chip-n">{counts[f.key]}</span>
-                </button>
-              ))}
-            </div>
-            <NewsMenu show={show} counts={counts} rules={data.rules}
-                      onPick={(k) => set('show', k === 'news' ? '' : k)} />
-            <label className="pc-sel">Provider
-              <select value={provider} onChange={(e) => set('provider', e.target.value)}>
-                <option value="">All</option>
-                {providers.map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
-            </label>
-            <label className="pc-sel">At least
-              <select value={min} onChange={(e) => set('min', Number(e.target.value))}>
-                {[0, 10, 20, 50].map((n) => <option key={n} value={n}>{n ? `${n}%` : 'any size'}</option>)}
-              </select>
-            </label>
-            <label className="pc-sel">Window
-              <select value={data.window_days} onChange={(e) => set('days', Number(e.target.value))}>
-                {WINDOWS.map((n) => <option key={n} value={n}>{n} days</option>)}
-              </select>
-            </label>
-          </div>
+        {data && (
+          <>
+            <section className="tpl-sec" aria-labelledby="h-pc-1">
+              <div className="tpl-sec__head">
+                <header className="tpl-chapter__head">
+                  <Eyebrow num={1} label="The count" />
+                  <h2 className="tpl-h2" id="h-pc-1">Changes in the last {data.window_days} days</h2>
+                </header>
+              </div>
+              <dl className="tpl-ustats mb-pc__stats">
+                {[
+                  ['Changes', data.counts.changes],
+                  ['Newsworthy', data.counts.newsworthy, NEWS_RULE(data.rules)],
+                  ['Models changed', data.counts.models],
+                ].map(([l, n, title]) => (
+                  <div key={l} className={`tpl-ustat${n ? '' : ' is-zero'}`} title={title}>
+                    <dt>{l}</dt><dd>{n.toLocaleString('en-GB')}</dd>
+                  </div>
+                ))}
+                {data.newest_seen_at && (
+                  <div className="tpl-ustat"><dt>Newest seen</dt><dd>{fmtDay(data.newest_seen_at)}</dd></div>
+                )}
+              </dl>
+              {/* Rule 7: what these counts are counted over. */}
+              <p className="tpl-caption">
+                Counted over the registry&apos;s {data.population.models_with_history.toLocaleString('en-GB')} models with
+                price history (of {data.population.registry_models.toLocaleString('en-GB')} registry models). The rest of
+                the catalogue keeps only current prices, so its changes are not here.
+                {data.newest_poll_at && <> Newest poll: {fmtSeen(data.newest_poll_at)}.</>} A zero is printed in grey,
+                not hidden.
+              </p>
+            </section>
 
-          {rows.length === 0 ? (
-            <p className="dim">No change matches these filters in the last {data.window_days} days.</p>
-          ) : (
-            <ul className="pc-list">
-              {rows.map((c) => (
-                <li key={`${c.model_version_id}-${c.seen_at}`} className={`pc-row card${c.newsworthy ? ' pc-news' : ''}`}>
-                  <div className="pc-head">
-                    <div className="stack stack-1">
-                      {c.canonical_id
-                        ? <Link to={modelPagePath(c.canonical_id)} className="pc-name">{c.name}</Link>
-                        : <span className="pc-name">{c.name}</span>}
-                      <span className="dim pc-small">
-                        {c.provider || 'provider not stated'} · seen on OpenRouter at the poll at {fmtSeen(c.seen_at)}
-                      </span>
+            <section className="tpl-sec" aria-labelledby="h-pc-2">
+              <div className="tpl-sec__head">
+                <header className="tpl-chapter__head">
+                  <Eyebrow num={2} label="The ledger" count={rows.length} />
+                  <h2 className="tpl-h2" id="h-pc-2">Every change, with the old price beside the new</h2>
+                </header>
+              </div>
+
+              {/* THE DETAIL, FOLDED (2026-10-29): it was seven lines above the list. */}
+              <details className="mib-details mb-pc__howto">
+                <summary><span className="mib-details__num" aria-hidden="true">?</span><span>How to read the dates and figures</span></summary>
+                <div className="mib-details__body">
+                  <ul className="mb-pc__list">
+                    <li>
+                      A date is the poll that <em>saw</em> the change. It happened some time after the poll before, and a
+                      poll can start hours late, so there is no fixed bound.
+                    </li>
+                    <li>
+                      A move is a whole percent with an arrow for its direction. A price that doubled or more shows how
+                      many times higher (&ldquo;3× higher&rdquo;), and one that started under ${data.rules.near_zero_price} per
+                      million reads &ldquo;from near-zero&rdquo;, usually a promotion ending. Hover a figure for the exact
+                      percentage. A price that was 0 or not stated has none.
+                    </li>
+                    <li>
+                      Each row shows the step <strong>since the last poll</strong>. A newsworthy row also shows the move{' '}
+                      <strong>since the settled price</strong> (what held {data.rules.settle_days} days before), which is
+                      what makes it news.
+                    </li>
+                  </ul>
+                </div>
+              </details>
+
+              <div className="mb-pc__bar">
+                <Chips id="pc-news" label="Newsworthy" items={NEWS} show={show} counts={counts} rules={data.rules}
+                       onPick={(k) => set('show', k === 'news' ? '' : k)} />
+                <Chips id="pc-every" label="Every change" items={PILLS} show={show} counts={counts} rules={data.rules}
+                       onPick={(k) => set('show', k)} />
+                <div className="mb-pc__sels">
+                  <div className="mib-field">
+                    <label className="mib-field__label" htmlFor="pc-provider">Provider</label>
+                    <div className="mib-select mib-select--sm">
+                      <select id="pc-provider" value={provider} onChange={(e) => set('provider', e.target.value)}>
+                        <option value="">All</option>
+                        {providers.map((p) => <option key={p} value={p}>{p}</option>)}
+                      </select>
                     </div>
-                    <div className="pc-flags">
-                      {c.newsworthy && (
-                        <Badge tone="pass" title={`${NEWS_RULE(data.rules)}. Judged from the settled price, not the last step${settledDiffers(c) ? '. See "Since the settled price" below' : ''}. Still unconfirmed.`}>
-                          Newsworthy
-                        </Badge>
-                      )}
-                      {c.flags.map((f) => FLAG[f] && (
-                        <Badge key={f} tone={FLAG[f][0]} title={FLAG[f][2](data.rules, c)}>{FLAG[f][1](c)}</Badge>
+                  </div>
+                  <div className="mib-field">
+                    <label className="mib-field__label" htmlFor="pc-min">At least</label>
+                    <div className="mib-select mib-select--sm">
+                      <select id="pc-min" value={min} onChange={(e) => set('min', Number(e.target.value))}>
+                        {[0, 10, 20, 50].map((n) => <option key={n} value={n}>{n ? `${n}%` : 'any size'}</option>)}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="mib-field">
+                    <label className="mib-field__label" htmlFor="pc-days">Window</label>
+                    <div className="mib-select mib-select--sm">
+                      <select id="pc-days" value={data.window_days} onChange={(e) => set('days', Number(e.target.value))}>
+                        {WINDOWS.map((n) => <option key={n} value={n}>{n} days</option>)}
+                      </select>
+                    </div>
+                  </div>
+                  <p className="mb-pc__count" role="status">
+                    {plural(rows.length, 'change', 'changes')}: {showing.label.toLowerCase()}
+                  </p>
+                </div>
+              </div>
+
+              {rows.length === 0 ? (
+                <p className="tpl-nores__p">No change matches these filters in the last {data.window_days} days.</p>
+              ) : (
+                <figure className="tpl-fig">
+                  <p className="tpl-figlabel"><b>Table 1</b>{showing.label}, newest first</p>
+                  <div className="tpl-tablewrap mib-table-scroll" role="region" aria-label="Price changes" tabIndex={0}>
+                    <table className="mib-table tpl-pc">
+                      <thead>
+                        <tr>
+                          <th scope="col">Seen</th><th scope="col">Model</th><th scope="col">Price</th>
+                          <th scope="col" className="is-num">Was</th><th scope="col" className="is-num">Now</th>
+                          <th scope="col" className="is-num">Change</th><th scope="col">Flags</th>
+                        </tr>
+                      </thead>
+                      {shown.map((c) => (
+                        <tbody key={`${c.model_version_id}-${c.seen_at}`}>
+                          <ChangeRows c={c} rules={data.rules} />
+                        </tbody>
                       ))}
+                    </table>
+                  </div>
+                  {shown.length < rows.length && (
+                    <div className="mib-showmore">
+                      <button type="button" className="mib-btn mib-btn--secondary mib-btn--sm" onClick={showAll}>
+                        Show all {plural(rows.length, 'change', 'changes')}
+                      </button>
+                      <span className="mib-showmore__status" aria-live="polite">Showing {FIRST} of {rows.length.toLocaleString('en-GB')}</span>
                     </div>
-                  </div>
-                  {/* TWO BASES, EACH NAMED (2026-10-29). The step since the last
-                      poll is what happened; a newsworthy row also shows the move
-                      from the settled price, which is what the badge is for. */}
-                  <span className="pc-basis">Since the last poll</span>
-                  <div className="pc-moves">
-                    <Move nearZero={data.rules.near_zero_price} label="Input" before={c.before.price_in} after={c.after.price_in} pct={c.change_pct.price_in} />
-                    <Move nearZero={data.rules.near_zero_price} label="Output" before={c.before.price_out} after={c.after.price_out} pct={c.change_pct.price_out} />
-                    {(c.before.price_cached_read != null || c.after.price_cached_read != null) && (
-                      <Move nearZero={data.rules.near_zero_price} label="Cached read" before={c.before.price_cached_read} after={c.after.price_cached_read}
-                            pct={c.change_pct.price_cached_read} />
-                    )}
-                  </div>
-                  {c.newsworthy && settledDiffers(c) && (
-                    <>
-                      <span className="pc-basis pc-basis-news"
-                            title={`What held ${data.rules.settle_days} days before this change. Newsworthy is judged from it, not from the last step.`}>
-                        Since the settled price
-                      </span>
-                      <div className="pc-moves">
-                        <Move nearZero={data.rules.near_zero_price} label="Input" before={c.settled_before.price_in} after={c.after.price_in} pct={c.settled_pct.price_in} />
-                        <Move nearZero={data.rules.near_zero_price} label="Output" before={c.settled_before.price_out} after={c.after.price_out} pct={c.settled_pct.price_out} />
-                      </div>
-                    </>
                   )}
-                </li>
-              ))}
-            </ul>
-          )}
+                  <figcaption className="tpl-caption">
+                    OpenRouter list prices, USD per 1M tokens. An arrow and a word as well as a colour mark each
+                    direction.
+                  </figcaption>
+                </figure>
+              )}
 
-        </>
-      )}
+              <details className="mib-details mb-pc__defs">
+                <summary><span className="mib-details__num" aria-hidden="true">≡</span><span>What the flags mean</span></summary>
+                <div className="mib-details__body">
+                  <dl className="mb-pc__dl">
+                    <div><dt>Newsworthy</dt><dd>{NEWS_RULE(data.rules)}. Judged from the settled price, not the last step. Still unconfirmed.</dd></div>
+                    {Object.keys(FLAG).map((k) => (
+                      <div key={k}><dt>{k === 'wave' ? 'Wave of N' : FLAG[k][1]()}</dt><dd>{FLAG[k][2](data.rules, null)}</dd></div>
+                    ))}
+                  </dl>
+                </div>
+              </details>
+            </section>
+          </>
+        )}
+      </div>
     </div>
   )
 }

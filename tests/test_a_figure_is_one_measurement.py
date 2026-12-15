@@ -35,6 +35,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 DB = ROOT / "web" / "src" / "board" / "db.js"
 VIEWS = ROOT / "web" / "src" / "board" / "views.js"
 STYLES = ROOT / "web" / "src" / "styles"
+DESIGN = ROOT / "web" / "src" / "design"
 
 
 def _css(name: str) -> str:
@@ -83,11 +84,13 @@ class TestEveryColourNamesATokenThatExists:
         #   defects that were not there. A check whose failures are mostly
         #   false gets switched off, which is worse than not having it.
         defined: set[str] = set()
-        for f in sorted(STYLES.glob("*.css")):
+        # The design library's stylesheets define tokens too (2026-12-11), and
+        # the design pages read them (src/design/alias.css: --bg: var(--bg-page)).
+        for f in [*sorted(STYLES.glob("*.css")), *sorted(DESIGN.rglob("*.css"))]:
             defined |= set(re.findall(
                 r"(--[a-z0-9-]+)\s*:", _strip_css_comments(f.read_text(encoding="utf-8"))
             ))
-        assert "--text-2" in defined and "--s4" in defined, (
+        assert "--text-2" in defined and "--s4" in defined and "--bg-page" in defined, (
             "the definition scan is not finding tokens that plainly exist"
         )
 
@@ -147,7 +150,7 @@ class TestEveryColourNamesATokenThatExists:
         """A known-failure list that has quietly become correct is a lie in the
         other direction, and it stops the next reader trusting the set."""
         defined: set[str] = set()
-        for f in sorted(STYLES.glob("*.css")):
+        for f in [*sorted(STYLES.glob("*.css")), *sorted(DESIGN.rglob("*.css"))]:
             defined |= set(re.findall(
                 r"(--[a-z0-9-]+)\s*:", _strip_css_comments(f.read_text(encoding="utf-8"))
             ))
@@ -161,7 +164,9 @@ class TestEveryColourNamesATokenThatExists:
     def test_the_tokens_this_board_actually_has_are_the_dark_ones(self):
         # Pins the premise of the test above. If the palette ever flips, the
         # fallbacks that were wrong become right and this file should be
-        # re-read rather than silently keep passing.
+        # re-read rather than silently keep passing. (The design pages'
+        # palette is src/design/alias.css, scoped to those pages; this pins
+        # the board's own.)
         tokens = _css("tokens.css")
         assert "--bg:" in tokens and "#0C0C0E" in tokens
         assert "--text:" in tokens and "#FFFFFF" in tokens

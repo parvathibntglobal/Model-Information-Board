@@ -1,0 +1,18 @@
+/* ── How we count reports on the team's library (T21, handover batch 06;
+   routes/Methodology.jsx). T21 draws the masthead with the ledger plate, the
+   section rail and the numbered sections with a note in the margin. Its one
+   figure is a bar of sample counts; the board's figure is the table of words,
+   which is the rule as code applies it. */
+
+/* T21 names the wrapper and its masthead variant and styles neither */
+.mb-mt, .mb-mt .tpl-mx--method { min-width: 0; }
+/* room for the title's ink underline, which sits below its line (as on T20) */
+.mb-mt .tpl-mx--method .tpl-mx__title { margin-bottom: 26px; }
+
+/* the table of words: wider than T21's 560px bar, so the two columns read as one sentence each */
+.mb-mt .mb-mt__fig { max-width: 68ch; margin: 18px 0 22px; }
+.mb-mt .mb-mt__fig .mib-table th[scope="row"] { white-space: normal; font-weight: 600; min-width: 14ch; }
+.mb-mt .tpl-msec .mib-note a,
+.mb-mt .tpl-mx__margin .mib-note a { text-decoration: underline; text-underline-offset: 2px; }
+/* T21 has its sample-data notice between the masthead and the rail; without it the rail needs its own room */
+.mb-mt .tpl-methodpage { margin-top: clamp(20px, 3vw, 36px); }

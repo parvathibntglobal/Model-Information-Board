@@ -450,30 +450,45 @@ WEB = ROOT / "web" / "src"
 #: and the note or tag it must use (web/src/kitePulseNote.js). A new surface that
 #: reads these payloads and is not here fails the next test.
 SURFACES = {
-    # the Blogs list, a post's page, its related posts
-    "board/views.js": ("kpTagHtml(p)", "kpTagHtml(q)", "kpNoteHtml(p,"),
+    # the Blogs list, a post's page, its related posts; and a post in the
+    # team's T09 frame (vPost 't09'): its note under the dek, its "Continue reading"
+    "board/views.js": ("kpTagHtml(p)", "kpTagHtml(q)", "kpNoteHtml(p,",
+                       "${esc(q.title)}${kpTagHtml(q)}</a></li>",
+                       "tpl-bloghead__dek\">${esc(p.dek)}</p>` : ''}${kpNoteHtml(p,"),
+    "blogs/EssayIndex.jsx": ("<KitePulseTag piece={p} />",),  # the Blogs list, in the library
     "blogs/Directory.jsx": ("<KitePulseTag piece={r.p} />",),
     "blogs/Guides.jsx": ("<KitePulseTag piece={p} />",),
     "components/BlogShowcase.jsx": ("<KitePulseTag piece={p} />",),
     "components/BlogsPanel.jsx": ("<KitePulseTag piece={p} />",),
-    "routes/IndustryBlogs.jsx": (
-        "<KitePulseTag piece={p} />",
-        '<KitePulseNote piece={post} kind="story" />',
-    ),
+    # AI in industries, split from routes/IndustryBlogs.jsx: a domain's cards,
+    # a story's page and its "keep reading"
+    "blogs/IndustryPage.jsx": ("<KitePulseTag piece={p} />",),
+    "blogs/IndustryStory.jsx": ("<KitePulseTag piece={p} />",
+                                '<KitePulseNote piece={post} kind="story" />'),
     "components/IndustryBlogsPanel.jsx": ("<KitePulseTag piece={p} />",),
-    "news/reports.jsx": ("<KitePulseTag piece={r} />",),  # the News page's report cards
+    "news/reports.jsx": ("<KitePulseTag piece={r} />",),  # the report cards (ReportCard)
+    # News and the home: AnalysisCard, AnalysisItem
+    "news/hubParts.jsx": ("<KitePulseTag piece={r} />",),
     "routes/NewsReport.jsx": ('<KitePulseNote piece={r} kind="report" />',),
     "components/NewsReportsPanel.jsx": ("<KitePulseTag piece={r.public} />",),
     "routes/Glossary.jsx": ("<KitePulseTag piece={t} />", "<KitePulseTag piece={r} />",
                             '<KitePulseNote piece={t} kind="entry" />'),
+    # the home: the essay shelf, the essays on models, the newest-essay tile
+    "home/Today.jsx": ("<KitePulseTag piece={p} />",),
+    "home/Models.jsx": ("<KitePulseTag piece={p} />",),
+    "home/Starts.jsx": ("<KitePulseTag piece={piece} />", "piece={essay}"),
 }
 #: Files that READ these payloads and render them through another file above, or
 #: not at all. Each says where its pieces are drawn.
 RENDERS_ELSEWHERE = {
-    "routes/Blogs.jsx": "board/views.js (vBlogs, vPost)",
-    "routes/NewsHub.jsx": "news/reports.jsx (ReportCard)",
+    "routes/Blogs.jsx": "board/views.js (vPost, its t09 frame) and blogs/EssayIndex.jsx (the list)",
+    "routes/NewsHub.jsx": "news/hubParts.jsx (AnalysisCard, AnalysisItem)",
     "routes/Admin.jsx": "components/BlogsPanel.jsx",
     "seo/pages.js": "the page head only: no card, no body",
+    "blogs/IndustryHub.jsx": ("lists the industries only; their stories are drawn in "
+                              "blogs/IndustryPage.jsx"),
+    "home/data.js": ("loads only; drawn in home/Today.jsx, home/Models.jsx, home/Starts.jsx "
+                     "and news/hubParts.jsx"),
 }
 _READERS = ("blogPosts", "newsReports", "newsReport", "industryBlogs", "industryBlogDomain",
             "industryBlogStory", "adminIndustryBlogs", "adminIndustryBlogStory",

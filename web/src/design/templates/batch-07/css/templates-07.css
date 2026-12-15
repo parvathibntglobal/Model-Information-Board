@@ -1,0 +1,147 @@
+/* Templates · Batch 07 (v1.1.0-wip) · PROVISIONAL, UNVERIFIED · P23 industries index · P24 industry detail · P25 AI Watch · P26 price changes ·
+   P27/P28 signed-in Benchmarks and News (public pages plus a slip). Layers on everything before it; changes nothing earlier.
+   Borderless: space, 1px hairlines, paper tone. Forest green only for actions, the current place and the key numeral. */
+
+/* ---------------------------------------------------------------- the provisional slip (every page) */
+.tpl-prov { max-width: var(--container-wide); margin: 0 auto 26px; padding: 0 var(--gutter); }
+.tpl-prov__inner { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; padding: 12px 16px; border-radius: 4px; background: color-mix(in srgb, var(--mib-highlight-ink, var(--text-action)) 9%, var(--bg-sunken)); }
+.tpl-prov__label { font: 700 10.5px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-primary); white-space: nowrap; }
+.tpl-prov__body { flex: 1 1 40ch; display: grid; gap: 4px; }
+.tpl-prov__body p { margin: 0; font: 400 13px/1.5 var(--font-sans); color: var(--text-secondary); }
+.tpl-prov__body b { font-weight: 600; color: var(--text-primary); }
+
+/* ---------------------------------------------------------------- P23 · industries index */
+.tpl-indbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; margin: 0 0 28px; }
+.tpl-indbar__f { flex: 0 1 360px; min-width: 0; }
+.tpl-icards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 0 32px; }
+.tpl-icards > li { border-bottom: 1px solid var(--line-subtle); }
+.tpl-icards > li[hidden] { display: none; }
+.tpl-icard { position: relative; padding: 18px 0 18px 40px; }
+.tpl-icard__no { position: absolute; left: 0; top: 21px; margin: 0; font: 600 11px var(--font-mono); color: var(--text-tertiary); }
+.tpl-icard__t { margin: 0 0 4px; font: 800 1.2rem/1.2 var(--font-display); }
+.tpl-icard__t a { color: var(--text-primary); text-decoration: none; }
+.tpl-icard__t a:hover { color: var(--text-action); text-decoration: underline; }
+.tpl-icard__d { margin: 0 0 8px; font: 400 14px/1.5 var(--font-sans); color: var(--text-secondary); }
+.tpl-icard__m { margin: 0; font: 500 11.5px var(--font-mono); color: var(--text-tertiary); }
+
+/* ---------------------------------------------------------------- P23 · refinement (v1.1.0-wip review). Scoped to body.tpl-p23 only:
+   P24–P28 and every shared token, component and earlier template are untouched. Space, type and paper tone only; no new borders. */
+/* 1–2 · hero: the margin holds one plate and one note, sized to the lead; the plate's top edge sits on the title's cap line */
+.tpl-p23 .tpl-mx { padding-top: 22px; padding-bottom: 0; }
+.tpl-p23 .tpl-mx__inner { grid-template-columns: minmax(0, 1fr) minmax(0, 500px); align-items: start; row-gap: 18px; column-gap: clamp(32px, 4vw, 56px); }
+.tpl-p23 .tpl-mx__title { margin: 12px 0 10px; }
+.tpl-p23 .tpl-mx__lead { max-width: 58ch; }
+.tpl-p23 .tpl-mx__margin { grid-template-columns: minmax(0, 270px) minmax(0, 1fr); gap: 12px 24px; align-items: end; padding: 24px 0 0; }
+.tpl-p23 .tpl-mx__margin .mib-plate { margin: 0; }
+.tpl-p23 .tpl-mx__margin .mib-note { margin: 0; }
+/* 5 · the two notices print as one compact sheet: the same label column, 4px apart, then the list */
+.tpl-p23 .tpl-notices { margin: 26px 0 30px; display: grid; gap: 4px; }
+.tpl-p23 .tpl-notices .tpl-proof, .tpl-p23 .tpl-notices .tpl-prov { margin: 0 auto; width: 100%; }
+.tpl-p23 .tpl-notices .tpl-proof__label, .tpl-p23 .tpl-notices .tpl-prov__label { flex: 0 0 13.5em; }
+.tpl-p23 .tpl-prov__inner { padding: 10px 16px; }
+.tpl-p23 .tpl-prov__body { gap: 2px 28px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.tpl-p23 .tpl-prov__body p:first-child { grid-column: 1 / -1; }
+/* 3 · the §1 head carries the sample-data note beside the title */
+.tpl-p23 .tpl-sec__head { margin-bottom: 18px; }
+.tpl-p23 .tpl-sec__head > .mib-note { max-width: 34ch; }
+/* 4 · search: the shared drawer field (sunken paper, ink baseline, green focus), the live count beside it, darker once filtering */
+.tpl-p23 .tpl-indbar { align-items: flex-end; gap: 10px 20px; margin: 0 0 18px; }
+.tpl-p23 .tpl-indbar__f { flex: 0 1 440px; }
+.tpl-p23 .tpl-indbar .mib-search__input::placeholder { color: var(--text-secondary); }
+.tpl-p23 .tpl-indbar__n { margin: 0 0 14px; font: 500 12px/1.3 var(--font-mono); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.tpl-p23 .tpl-indbar__n.is-filtered { color: var(--text-primary); font-weight: 700; }
+.tpl-p23 .tpl-indbar__n.is-none { color: var(--text-secondary); }
+.tpl-p23 .tpl-indnone { margin: 18px 0 0; font-size: 15px; color: var(--text-primary); }
+.tpl-p23 .tpl-indnone b { font-weight: 600; }
+/* 3 · cards: a larger, darker description and legible counts, in the same footprint (tighter vertical padding) */
+.tpl-p23 .tpl-icard { padding: 16px 0 16px 34px; }
+.tpl-p23 .tpl-icard__no { top: 20px; color: var(--text-secondary); }
+.tpl-p23 .tpl-icard__t { margin-bottom: 5px; }
+.tpl-p23 .tpl-icard__d { margin-bottom: 9px; font-size: 15px; line-height: 1.5; color: var(--text-primary); }
+.tpl-p23 .tpl-icard__m { line-height: 1.5; color: var(--text-secondary); }
+.tpl-p23 .tpl-icard__m b { font-weight: 700; color: var(--text-primary); }
+/* 6 · footer: the same content, less air above and inside it, a smaller plate */
+.tpl-p23 .tpl-wrap.tpl-ind { padding-bottom: 32px; }
+.tpl-p23 .mib-footer { margin-top: 40px; }
+.tpl-p23 .mib-footer__inner { padding-top: 34px; padding-bottom: 22px; row-gap: 22px; }
+.tpl-p23 .mib-footer__plate { max-width: 340px; justify-self: end; }
+.tpl-p23 .mib-footer__index { padding-top: 6px; }
+@media (max-width: 1179px) {
+  .tpl-p23 .tpl-mx__inner { grid-template-columns: minmax(0, 1fr) minmax(220px, 270px); }
+  .tpl-p23 .tpl-mx__margin { grid-template-columns: minmax(0, 1fr); align-items: start; padding-top: 24px; }
+}
+@media (max-width: 1039px) {
+  .tpl-p23 .mib-footer__plate { max-width: 340px; justify-self: start; }
+}
+@media (max-width: 860px) {
+  .tpl-p23 .tpl-mx__inner { grid-template-columns: minmax(0, 1fr) minmax(200px, 230px); }
+}
+@media (max-width: 700px) {
+  .tpl-p23 .tpl-mx__inner { grid-template-columns: minmax(0, 1fr); }
+  .tpl-p23 .tpl-mx__margin { padding-top: 0; grid-template-columns: minmax(0, 150px) minmax(0, 1fr); align-items: start; gap: 14px; }
+  .tpl-p23 .tpl-notices .tpl-proof__label, .tpl-p23 .tpl-notices .tpl-prov__label { flex-basis: auto; }
+  .tpl-p23 .tpl-prov__body { grid-template-columns: minmax(0, 1fr); }
+  .tpl-p23 .tpl-indbar__f { flex-basis: 100%; }
+  .tpl-p23 .tpl-indbar__n { margin: 0; }
+  .tpl-p23 .tpl-sec__head > .mib-note { max-width: none; }
+}
+
+/* ---------------------------------------------------------------- P24 · industry detail */
+.tpl-idetail .tpl-sec + .tpl-sec { margin-top: clamp(44px, 6vw, 72px); }
+.tpl-indtable th small { display: block; font: 500 11.5px var(--font-mono); color: var(--text-tertiary); }
+.tpl-iwork { list-style: none; margin: 0; padding: 0; max-width: 760px; }
+.tpl-iwork__row { display: grid; grid-template-columns: minmax(130px, 220px) minmax(0, 1fr) 44px; gap: 14px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--line-subtle); }
+.tpl-iwork__k { font: 600 15px/1.3 var(--font-sans); }
+.tpl-iwork__bar { display: block; height: 10px; background: var(--bg-sunken); border-radius: 2px; }
+.tpl-iwork__bar i { display: block; height: 100%; background: var(--series-1); border-radius: 2px; }
+.tpl-iwork__n { font: 700 15px var(--font-mono); text-align: right; font-variant-numeric: tabular-nums; }
+.tpl-iread { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 0 32px; }
+.tpl-iread__row { padding: 14px 0 16px; border-bottom: 1px solid var(--line-subtle); }
+.tpl-iread__k { margin: 0 0 6px; font: 600 10.5px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.tpl-iread__t { margin: 0; font: 700 1.05rem/1.3 var(--font-display); }
+.tpl-iread__t a { color: var(--text-primary); text-decoration: none; }
+.tpl-iread__t a:hover { color: var(--text-action); text-decoration: underline; }
+.tpl-iother { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 26px; font: 600 15px var(--font-sans); }
+.tpl-iother a { color: var(--text-primary); }
+.tpl-iother__all { margin: 0; }
+
+/* ---------------------------------------------------------------- P25 · AI Watch */
+.tpl-wadd { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 14px; margin: 0 0 12px; }
+.tpl-wadd__f { flex: 0 1 340px; min-width: 0; }
+.tpl-wcount { margin: 0 0 6px; display: block; }
+.tpl-wlist { list-style: none; margin: 0; padding: 0; }
+.tpl-wlist[hidden], .tpl-wrow[hidden], .tpl-wempty[hidden] { display: none; }
+.tpl-wrow { display: grid; grid-template-columns: minmax(170px, 1fr) minmax(0, 2fr) auto; gap: 6px 24px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--line-subtle); }
+.tpl-wrow__name { margin: 0; font: 800 1.15rem/1.2 var(--font-display); }
+.tpl-wrow__name a { color: var(--text-primary); text-decoration: none; }
+.tpl-wrow__name a:hover { color: var(--text-action); text-decoration: underline; }
+.tpl-wrow__prov { margin: 2px 0 0; font: 500 12px var(--font-mono); color: var(--text-secondary); }
+.tpl-wrow__facts { display: flex; flex-wrap: wrap; gap: 6px 26px; margin: 0; }
+.tpl-wrow__facts div { min-width: 0; }
+.tpl-wrow__facts dt, .tpl-wrow__k { display: block; font: 600 10.5px var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-secondary); }
+.tpl-wrow__facts dd { margin: 2px 0 0; font: 700 15px var(--font-mono); font-variant-numeric: tabular-nums; }
+.tpl-wrow__last { grid-column: 1 / 3; margin: 0; font: 400 13.5px/1.45 var(--font-sans); color: var(--text-secondary); }
+.tpl-wrow__last .tpl-wrow__k { margin-bottom: 2px; }
+.tpl-wrow__rm { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
+.tpl-wempty { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 24px; align-items: center; padding: 22px 0; }
+.tpl-wempty__t { margin: 0 0 6px; font: 800 1.3rem/1.2 var(--font-display); }
+.tpl-wempty__d { margin: 0; max-width: 52ch; font: 400 15px/1.55 var(--font-sans); color: var(--text-secondary); }
+
+/* ---------------------------------------------------------------- P26 · price changes */
+.tpl-ustats--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 640px; }
+.tpl-pcw .tpl-sec + .tpl-sec { margin-top: clamp(44px, 6vw, 72px); }
+.tpl-pc tr[hidden] { display: none; }
+.tpl-pc th small { display: block; font: 500 11.5px var(--font-mono); color: var(--text-tertiary); }
+.tpl-pc td { position: relative; }
+.tpl-pc__ch { white-space: nowrap; font-weight: 700; }
+.tpl-pc td .tpl-pencil { display: block; font-size: 11.5px; text-align: right; }
+
+@media (max-width: 760px) {
+  .tpl-wrow { grid-template-columns: minmax(0, 1fr) auto; }
+  .tpl-wrow__facts, .tpl-wrow__last { grid-column: 1 / -1; }
+  .tpl-wrow__rm { grid-column: 2; grid-row: 1; }
+  .tpl-wempty { grid-template-columns: minmax(0, 1fr); }
+  .tpl-iwork__row { grid-template-columns: minmax(0, 1fr) 40px; }
+  .tpl-iwork__bar { grid-column: 1 / -1; grid-row: 2; }
+  .tpl-ustats--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

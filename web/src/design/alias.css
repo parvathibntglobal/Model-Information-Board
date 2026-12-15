@@ -1,0 +1,125 @@
+/* ------------------------------------------------------------------
+   THE BOARD'S TOKEN NAMES, THE DESIGN LIBRARY'S VALUES (2026-12-11),
+   INSIDE THE DESIGN PAGES ONLY.
+
+   The design team's Phase 01 library (this folder, "Marginalia": paper
+   Day edition, navy Night edition) is worn by selected pages: Compare, a
+   model's profile, News and Blogs. Like every file here, this one is
+   scoped to `.mib-scope` at build time (web/design-scope.js), so the
+   selectors below reach those pages only; every other page keeps
+   src/styles/tokens.css as it was.
+
+   Inside the scope, this keeps the NAMES the board's own stylesheets were
+   written against (--bg, --surface, --text-2, --pass ...) and points each
+   at the library's semantic token, so parts of those pages not yet
+   rebuilt on the library's classes still take its palette, per edition.
+
+   --border-strong: the library defines it as a whole border shorthand and
+   never reads it; the board reads it as a colour in 150 places (counted
+   2026-12-11 over src/styles), so inside the scope it is the library's
+   strong line colour. --font-sans, --font-mono, --card-pad and the chart
+   --series-* slots are the library's own, with the same meaning.
+------------------------------------------------------------------- */
+:root{
+  /* surface + ink */
+  --bg:            var(--bg-page);
+  --bg-elev:       var(--bg-band);
+  --surface:       var(--bg-card);
+  /* NOT --bg-sunken: the library's problems red measures 4.45:1 on its
+     sunken paper (#B5462A on #EFE8DA, tests/test_ui_contrast_design.py), the open
+     item it records as VAL-81. The band paper is one step lighter and
+     passes; library components keep their own sunken surface. */
+  --surface-2:     var(--bg-band);
+  --surface-3:     var(--bg-hover);
+  --border:        var(--line-subtle);
+  --border-soft:   var(--line-subtle);
+  --border-strong: var(--line-strong);
+
+  --text:          var(--text-primary);
+  --text-2:        var(--text-secondary);
+  --text-3:        var(--text-tertiary);
+  /* The accent is the library's action green: actions and the current
+     place only (the library's rule 1). */
+  --accent:        var(--action);
+  --on-accent:     var(--text-on-action);
+
+  /* semantic - state, from the library's sentiment and status sets */
+  --pass:          var(--sentiment-working-text);
+  --pass-dim:      var(--sentiment-working-tint);
+  --warn:          var(--sentiment-mixed-text);
+  --warn-dim:      var(--sentiment-mixed-tint);
+  --fail:          var(--sentiment-problems-text);
+  --fail-dim:      var(--sentiment-problems-tint);
+  --info:          var(--status-benchmark-text);
+  --info-dim:      var(--status-benchmark-tint);
+
+  /* MODEL TYPES (--ty-*) ARE SET PER EDITION BELOW, NOT FROM THE LIBRARY.
+     The library's per-modality colours (--series-image ...) are chart FILLS;
+     painted as text on paper five of them measured 3.2-4.4:1 (2026-12-11,
+     tests/test_ui_contrast_design.py). These are the board's own text-tuned sets,
+     kept until the designer gives type colours for text (a design question,
+     not a new token). */
+
+  /* polarity as a diverging pair: the library's working / problems fills,
+     neutral between. Never colour alone: every mark carries its word or count. */
+  --div-pos: var(--sentiment-working-fill); --div-neg: var(--sentiment-problems-fill);
+  --div-mid: var(--sentiment-neutral-fill);
+
+  /* type: the board's steps, on the library's faces and scale */
+  --fs-display-lg: var(--type-display-size);
+  --fs-display:    var(--type-h1-size);
+  --fs-h2:         var(--type-h2-size);
+  --fs-h3:         var(--type-h3-size);
+  --fs-body:       var(--type-body-size);
+  --fs-sm:         var(--type-small-size);
+  --fs-xs:         var(--type-caption-size);
+  --fs-label:      var(--type-label-size);
+
+  /* space - 8px base (unchanged) */
+  --s1: 8px;  --s2: 16px; --s3: 24px; --s4: 32px;
+  --s5: 40px; --s6: 56px; --s7: 80px; --s8: 120px;
+  --gap: 16px;
+  --section-pad: 80px;
+
+  /* shape: the library's paper is cut, not pillowed */
+  --r-card: 6px;
+  --r-control: var(--radius-sm);
+  --r-sm: var(--radius-xs);
+  --r-sharp: 2px;
+  --r-pill: var(--radius-pill);
+
+  --maxw: var(--container-max);
+  --ease: var(--ease-standard);
+
+  /* THEME-AWARE HELPERS, per edition below:
+       --hi        a highlight colour as "r g b"   rgb(var(--hi) / .05)
+       --shadow-k  how strong black shadows are     rgb(0 0 0 / calc(.6 * var(--shadow-k)))  */
+  --shadow-card: var(--shadow-1), var(--shadow-2);
+  --shadow-lift: var(--shadow-1), var(--shadow-3);
+  --orb-1: var(--bg-sheet);
+  --orb-2: var(--bg-sunken);
+}
+
+/* Day edition (and the default): ink highlights, soft shadows. */
+:root,
+[data-theme="light"]{
+  --hi: 34 30 23;
+  --shadow-k: .35;
+  --ty-text: #2F5FD0; --ty-image: #A14716; --ty-video: #A23B92; --ty-speech: #1A6E50;
+  --ty-audio: #7A5D00; --ty-transcription: #1F6E9A; --ty-decisions: #6B46C1;
+}
+/* Night edition, chosen or followed from the device. */
+[data-theme="dark"]{
+  --hi: 233 231 244;
+  --shadow-k: 1;
+  --ty-text: #8AB4FF; --ty-image: #F5A97F; --ty-video: #E78FD8; --ty-speech: #7DD8B5;
+  --ty-audio: #F2D479; --ty-transcription: #9FD3F5; --ty-decisions: #C3A6FF;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --hi: 233 231 244;
+    --shadow-k: 1;
+    --ty-text: #8AB4FF; --ty-image: #F5A97F; --ty-video: #E78FD8; --ty-speech: #7DD8B5;
+    --ty-audio: #F2D479; --ty-transcription: #9FD3F5; --ty-decisions: #C3A6FF;
+  }
+}

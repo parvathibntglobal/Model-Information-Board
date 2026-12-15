@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { readPaths, robotsTxt, siteOf, sitemapXml } from './seo-build.js'
+import { designScope } from './design-scope.js'
 
 // The backend runs no CORS middleware, so in dev we proxy rather than ask them
 // to add one. Everything the app fetches is under /api, which is stripped here.
@@ -107,6 +108,12 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.VITE_API_TOKEN': JSON.stringify(token),
       'import.meta.env.VITE_SITE_URL': JSON.stringify(siteOpen ? canonicalSite : ''),
       'import.meta.env.VITE_YT_LANE_PROXY': JSON.stringify(ytLaneUrl ? '1' : ''),
+    },
+
+    // The design library applies only inside the pages that wear it
+    // (design-scope.js says why its files cannot do that by themselves).
+    css: {
+      postcss: { plugins: [designScope({ dir: fileURLToPath(new URL('./src/design/', import.meta.url)) })] },
     },
 
     server: {

@@ -1,0 +1,114 @@
+/* MIB × Kite · v2 site theme layer
+   Carries the visual refinements of the polished homepage (templates/batch-04/home/index-v2.html)
+   to every other page. Loaded LAST on each page, after its own template CSS.
+   - Same tokens, palette and fonts: nothing new is introduced, only scale, composition and states.
+   - Not loaded by home/index.html (kept as the original) or home/index-v2.html (the reference,
+     which carries the same treatments in its own home-v2.css).
+   - Header and footer are untouched, so they stay identical to the reference page.
+   - No entrance animation here (deferred); only hover/focus states, with reduced-motion respected. */
+
+:root { --v2-ease: cubic-bezier(.22, .9, .28, 1); }
+
+/* ------------------------------------------------------------------ 1 · editorial type scale */
+/* page titles: tighter, larger editorial display (page variants keep their own sizes) */
+.tpl-mx__title { font-size: clamp(2.5rem, 5.6vw, 4.8rem); line-height: .95; letter-spacing: -.045em; }
+.mib-masthead__title { font-size: clamp(2.6rem, 5.6vw, 4.6rem); line-height: .95; letter-spacing: -.045em; }
+.tpl-mx__lead, .mib-masthead__lead { font-size: clamp(1.06rem, 1rem + .36vw, 1.28rem); }
+/* section headings */
+.tpl-h2 { font-size: clamp(1.9rem, 3.7vw, 3.1rem); line-height: .98; letter-spacing: -.04em; max-width: 22ch; }
+.tpl-sec .tpl-h2 { max-width: 24ch; }
+.tpl-dek { font-size: clamp(1rem, .96rem + .24vw, 1.14rem); }
+/* figures as display numerals */
+.mib-databox__value { font-size: clamp(1.9rem, 2.6vw, 2.5rem); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+
+/* ------------------------------------------------------------------ 2 · masthead: the paper scene as a stage */
+.tpl-mx__inner { grid-template-columns: minmax(0, 1fr) minmax(240px, 330px); }
+.tpl-mx__margin > .mib-plate, .mib-masthead__margin > .mib-plate { transform: rotate(-1.2deg); transform-origin: 50% 60%; }
+.tpl-mx__margin > .mib-plate .mib-plate__frame, .mib-masthead__margin > .mib-plate .mib-plate__frame { filter: drop-shadow(0 10px 16px rgba(34, 30, 23, .16)); }
+[data-theme="dark"] .tpl-mx__margin > .mib-plate .mib-plate__frame, [data-theme="dark"] .mib-masthead__margin > .mib-plate .mib-plate__frame { filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .4)); }
+
+/* ------------------------------------------------------------------ 3 · search: the homepage's boxed search field */
+main .mib-search:not(.mib-search--drawer) {
+  height: 50px; padding: 0 6px 0 14px; gap: 10px;
+  background: var(--bg-sheet); border: 1.5px solid var(--text-primary); border-radius: 9px;
+  box-shadow: 3px 4px 0 -1px var(--line-strong);
+  transition: transform 200ms var(--v2-ease), box-shadow 200ms var(--v2-ease), border-color 160ms;
+}
+main .mib-search:not(.mib-search--drawer):hover { background: var(--bg-sheet); border-color: var(--text-primary); }
+main .mib-search:not(.mib-search--drawer):focus-within, main .mib-search.is-focus:not(.mib-search--drawer) {
+  transform: translate(-1px, -1px); border-color: var(--action);
+  box-shadow: 5px 6px 0 -1px var(--action-tint), 0 0 0 3px var(--action-tint);
+}
+main .mib-search--sm:not(.mib-search--drawer) { height: 40px; border-radius: 8px; box-shadow: 2px 3px 0 -1px var(--line-strong); }
+main .mib-search--lg:not(.mib-search--drawer) { height: 62px; }
+main .mib-search__input::placeholder { font-style: normal; }
+
+/* ------------------------------------------------------------------ 4 · buttons and links: paper lift, sliding arrows */
+main .mib-btn:not(.mib-btn--quiet):not(.mib-btn--icon) { transition: transform 200ms var(--v2-ease), box-shadow 200ms var(--v2-ease), background-color 160ms, color 160ms; }
+main .mib-btn:not(.mib-btn--quiet):not(.mib-btn--icon):not(:disabled):not([aria-disabled="true"]):hover { transform: translateY(-2px); box-shadow: 0 8px 14px -9px rgba(34, 30, 23, .5); }
+main .mib-btn:not(.mib-btn--quiet):not(.mib-btn--icon):active { transform: translateY(0); }
+main .mib-link__arrow { display: inline-block; transition: transform 220ms var(--v2-ease); }
+main .mib-link:hover .mib-link__arrow { transform: translateX(3px); }
+
+/* ------------------------------------------------------------------ 5 · cards: lift on hover when they lead somewhere */
+:is(.mib-record, .tpl-gcard, .tpl-icard, .tpl-guide, .tpl-acard, .tpl-ucard, .tpl-areacard, .al-card, .tpl-essay > article, .mib-story--item):has(a[href]) {
+  transition: transform 320ms var(--v2-ease), box-shadow 320ms var(--v2-ease);
+}
+:is(.mib-record, .tpl-gcard, .tpl-icard, .tpl-guide, .tpl-acard, .tpl-ucard, .tpl-areacard, .al-card, .tpl-essay > article):has(a[href]):hover { transform: translateY(-3px); }
+
+/* ------------------------------------------------------------------ 6 · questions: numbered display summaries that unfold */
+.mib-details { border-radius: 0; border-bottom: 1px solid var(--line-subtle); }
+.mib-details + .mib-details { margin-top: 0; }
+.mib-details[open] { background: transparent; }
+.mib-details > summary { padding: 15px 6px; font: 700 clamp(1rem, .95rem + .25vw, 1.14rem)/1.35 var(--font-display); letter-spacing: -.008em; border-radius: 0; }
+.mib-details > summary:hover { background: transparent; color: var(--text-action); }
+.mib-details > summary .mib-details__num { font: 800 .95rem/1.35 var(--font-display); color: var(--action); }
+@supports selector(::details-content) {
+  .mib-details { interpolate-size: allow-keywords; }
+  .mib-details::details-content { block-size: 0; overflow: clip; transition: block-size 380ms var(--v2-ease), content-visibility 380ms allow-discrete; }
+  .mib-details[open]::details-content { block-size: auto; }
+}
+
+/* ------------------------------------------------------------------ 7 · tool sections: the dark green machine panel (as Home §3)
+   Applied with class .v2-panel on a section that holds a working tool. The heading sits on the panel;
+   the tool itself stays a paper sheet, like product UI placed in a Kite scene. */
+.v2-panel {
+  --_band: var(--p-green-700);
+  margin: clamp(64px, 7vw, 100px) calc(50% - 50vw) 0 !important;
+  padding: clamp(52px, 6vw, 88px) max(var(--gutter), calc((100vw - var(--container-wide)) / 2 + var(--gutter))) !important;
+  color: var(--p-paper-100);
+}
+[data-theme="dark"] .v2-panel { --_band: #17382A; }
+.v2-panel + .tpl-sec, .v2-panel + * { margin-top: clamp(72px, 8vw, 110px); }
+.v2-panel .tpl-sec__head .tpl-h2 { color: var(--p-paper-100); }
+.v2-panel .tpl-sec__head .tpl-dek, .v2-panel .tpl-sec__head .mib-eyebrow { color: rgba(250, 243, 231, .8); }
+.v2-panel .tpl-sec__head .mib-eyebrow__num { color: var(--p-mustard-400); }
+.v2-panel .tpl-sec__head .mib-note { color: rgba(250, 243, 231, .82); }
+.v2-panel .tpl-sec__head .mib-note__label { color: var(--p-mustard-400); }
+.v2-panel .tpl-sec__head .mib-note::before, .v2-panel .tpl-sec__head .mib-note::after { filter: invert(1) brightness(1.6); opacity: .7; }
+.v2-panel .tpl-sec__head a { color: var(--p-paper-100); }
+.v2-panel > :not(.tpl-sec__head) {
+  color: var(--text-primary); background: var(--bg-sheet); border-radius: 8px;
+  padding: clamp(20px, 2.4vw, 32px); box-shadow: 0 30px 60px -30px rgba(0, 0, 0, .6);
+}
+.v2-panel a:focus-visible, .v2-panel .tpl-sec__head :focus-visible { outline: 2px solid var(--p-mustard-400); outline-offset: 2px; }
+body:has(.v2-panel) { overflow-x: clip; }
+
+/* ------------------------------------------------------------------ responsive */
+@media (max-width: 860px) {
+  .tpl-mx__inner { grid-template-columns: minmax(0, 1fr); }
+  .tpl-mx__margin > .mib-plate, .mib-masthead__margin > .mib-plate { transform: rotate(-.8deg); }
+}
+@media (max-width: 640px) {
+  .tpl-mx__title, .mib-masthead__title { font-size: clamp(2rem, 9vw, 2.6rem); overflow-wrap: break-word; }
+  .tpl-h2 { max-width: none; }
+  main .mib-search:not(.mib-search--drawer) { height: 46px; }
+  .v2-panel > :not(.tpl-sec__head) { padding: 16px; }
+}
+
+/* ------------------------------------------------------------------ reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  main .mib-btn, main .mib-search, main .mib-link__arrow,
+  :is(.mib-record, .tpl-gcard, .tpl-icard, .tpl-guide, .tpl-acard, .tpl-ucard, .tpl-areacard, .al-card, .tpl-essay > article) { transition: none !important; transform: none !important; }
+  .mib-details::details-content { transition: none !important; }
+}

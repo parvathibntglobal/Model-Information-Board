@@ -391,9 +391,12 @@ class TestTheSchemaSaysWhatItIsFor:
         # 'iai_kind' - Jev's shadow "kind of post" on AI Watch posts - was ADDED
         # 2026-12-13 by Parvathi (20261211T1300, appended to whatever the list holds)
         # and is PROPOSED with its rule-2 entry in CLAUDE.md (#747).
+        # 'site_picture' - the home page's pictures, made once by hand on
+        # 2026-12-14 and recorded from their manifest - was ADDED 2026-12-15 by
+        # anooj (20261216T1000) and is PROPOSED with #767 (Parvathi's review).
         assert (
             "spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', "
-            "'report_picture', 'browser_feed', 'iai_kind'))"
+            "'report_picture', 'browser_feed', 'iai_kind', 'site_picture'))"
             in self._tables()
         )
 

@@ -1,0 +1,104 @@
+/* =====================================================================
+   BATCH 02 · Group C (v0.5 Marginalia): evidence and comparison
+   33 Verdict / claim card → the claim slip: provider claim in PENCIL above, verdict in PRINT below
+      + evidence status marker (inline): "✓ Checked in 7 reports" (print) vs "✎ Provider claim" (pencil)
+   44 Model picker field   → two index cards with A/B identity markers and a pencil "versus"
+   43 Compare tray         → a slip clipped to the foot of the page
+      + comparison marker (A/B/C roundel): letter + compare colour, never colour alone
+   ===================================================================== */
+
+/* ---------- comparison marker ---------------------------------------------------------------- */
+.mib-marker { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--_c, var(--compare-a)); color: var(--bg-page); font: 800 11px/1 var(--font-sans); letter-spacing: 0; box-shadow: 0 0 0 1.5px var(--bg-page), 0 0 0 2.5px var(--_c, var(--compare-a)); }
+.mib-marker--a { --_c: var(--compare-a); } .mib-marker--b { --_c: var(--compare-b); } .mib-marker--c { --_c: var(--compare-c); }
+.mib-marker--sm { width: 16px; height: 16px; font-size: 9.5px; }
+.mib-marker--lg { width: 28px; height: 28px; font-size: 14px; }
+
+/* ---------- evidence status marker: print vs pencil --------------------------------------------- */
+.mib-evidence { display: inline-flex; align-items: baseline; gap: 5px; font: 600 12.5px/1.35 var(--font-sans); white-space: nowrap; }
+.mib-evidence__glyph { font-size: 11px; }
+.mib-evidence--checked { color: var(--text-primary); }
+.mib-evidence--checked .mib-evidence__glyph { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: var(--text-primary); color: var(--bg-page); font-size: 9.5px; font-weight: 800; align-self: center; }
+.mib-evidence--claim { color: var(--mib-graphite-text); font-style: italic; font-weight: 500; }
+.mib-evidence--claim .mib-evidence__text { background: linear-gradient(90deg, var(--mib-graphite) 50%, transparent 50%) 0 100% / 6px 1px repeat-x; padding-bottom: 1px; }
+/* a provider claim quoted in running text */
+.mib-claimtext { font-style: italic; color: var(--mib-graphite-text); background: linear-gradient(90deg, var(--mib-graphite) 50%, transparent 50%) 0 100% / 6px 1px repeat-x; padding-bottom: 1px; }
+
+/* ---------- 33 the claim slip ------------------------------------------------------------------ */
+.mib-claims { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; }
+.mib-claim { position: relative; display: grid; min-width: 0; background: var(--bg-sheet); border-radius: 2px; box-shadow: var(--mib-lift-1); }
+.mib-claim__said { position: relative; padding: 14px 18px 14px 44px; background: color-mix(in srgb, var(--mib-graphite) 8%, var(--bg-sheet)); border-radius: 2px 2px 0 0;   /* pencil half = a greyer paper tone, no fold line */ }
+.mib-claim__said::before { content: "✎"; position: absolute; left: 16px; top: 14px; font: 400 16px/1 var(--font-sans); color: var(--mib-graphite-text); }
+.mib-claim__who { margin: 0 0 4px; font: 600 10.5px/1.3 var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--mib-graphite-text); }
+.mib-claim__quote { margin: 0; font: italic 400 16px/1.45 var(--font-sans); color: var(--mib-graphite-text); }
+.mib-claim__found { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; align-items: start; padding: 14px 18px 16px; }
+.mib-claim__found .mib-stamp { grid-row: 1 / span 2; margin-top: 2px; }
+.mib-claim__finding { margin: 0; font: 400 14.5px/1.5 var(--font-sans); color: var(--text-primary); }
+.mib-claim__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font: 500 11.5px/1.5 var(--font-mono); color: var(--text-secondary); }
+/* not shown: nothing has been printed yet, so the verdict itself stays in pencil */
+.mib-claim--notshown .mib-claim__found { box-shadow: none; }
+.mib-claim--notshown .mib-claim__finding { font-style: italic; color: var(--mib-graphite-text); }
+.mib-stamp--holds    { --_c: var(--sentiment-working-text); }
+.mib-stamp--partly   { --_c: var(--sentiment-mixed-text); }
+.mib-stamp--notshown { --_c: var(--mib-graphite-text); border-style: dashed !important; }
+@container mib-results-main (max-width: 480px) { .mib-claim__found { grid-template-columns: minmax(0, 1fr); } .mib-claim__found .mib-stamp { grid-row: auto; justify-self: start; } .mib-claim__said { padding-left: 38px; } }
+
+/* ---------- 44 model picker: two index cards --------------------------------------------------- */
+.mib-picker { container: mib-picker / inline-size; display: grid; gap: 12px; min-width: 0; }
+.mib-picker__slots { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; gap: 0 14px; }
+.mib-picker__vs { align-self: center; font: italic 500 15px/1 var(--font-sans); color: var(--mib-graphite-text); }
+.mib-picker__slot { position: relative; min-width: 0; display: grid; gap: 6px; }
+.mib-picker__role { display: flex; align-items: center; gap: 7px; font: 700 10.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-picker__card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; width: 100%; min-height: 72px; padding: 12px 14px; text-align: left; cursor: pointer;
+  background: var(--bg-sheet); border: 0; border-radius: 3px; box-shadow: var(--mib-lift-1); color: var(--text-primary); font: inherit; }
+.mib-picker__slot[data-slot="b"] .mib-picker__card { --_c: var(--compare-b); }
+.mib-picker__card:hover { box-shadow: var(--mib-lift-2); }
+.mib-picker__card:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.mib-picker__card[data-empty] { background: var(--bg-sunken); box-shadow: inset 0 2px 3px -2px var(--ill-shade); }
+.mib-picker__name { font: 800 17px/1.15 var(--font-display); letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.mib-picker__card[data-empty] .mib-picker__name { font: italic 500 15px/1.2 var(--font-sans); color: var(--mib-graphite-text); }
+.mib-picker__meta { grid-column: 1; font: 400 12.5px/1.3 var(--font-sans); color: var(--text-secondary); }
+.mib-picker__chev { grid-column: 2; grid-row: 1 / span 2; width: 16px; height: 16px; color: var(--text-secondary); }
+.mib-picker__pop { position: absolute; z-index: 25; top: calc(100% + 6px); left: 0; right: 0; min-width: 240px; padding: 10px; background: var(--bg-sheet); border-radius: 3px; box-shadow: var(--mib-lift-2); }
+.mib-picker__pop[hidden] { display: none; }
+.mib-picker__options { list-style: none; margin: 8px 0 0; padding: 0; max-height: 240px; overflow: auto; display: grid; gap: 1px; }
+.mib-picker__option { width: 100%; padding: 7px 8px; border: 0; border-radius: 2px; background: none; text-align: left; cursor: pointer; font: 600 14px/1.25 var(--font-sans); color: var(--text-primary); }
+.mib-picker__option small { font: 400 12px/1.3 var(--font-sans); color: var(--text-secondary); }
+.mib-picker__option:hover, .mib-picker__option:focus-visible { outline: none; background: var(--bg-hover); box-shadow: inset 2px 0 0 var(--text-primary); }
+.mib-picker__option[aria-pressed="true"] { background: var(--mib-highlight); }
+.mib-picker__option:disabled { color: var(--text-tertiary); cursor: not-allowed; }
+.mib-picker__option:disabled small::after { content: " · already chosen"; }
+.mib-picker__none { margin: 8px 0 2px; font: italic 400 13px/1.3 var(--font-sans); color: var(--mib-graphite-text); }
+.mib-picker__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+@container mib-picker (max-width: 480px) {
+  .mib-picker__slots { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .mib-picker__vs { justify-self: center; }
+}
+
+/* ---------- 43 compare tray: a slip clipped to the foot of the page ---------------------------- */
+.mib-tray { position: fixed; z-index: 40; left: 50%; bottom: 16px; translate: -50% 0; width: min(760px, calc(100vw - 24px)); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 16px;
+  padding: 12px 16px; background: var(--bg-sheet); border-radius: 3px; box-shadow: var(--mib-lift-2); }
+.mib-tray[hidden] { display: none; }
+.mib-tray__clip { position: absolute; top: -14px; left: 22px; width: 12px; height: 30px; color: var(--mib-graphite); }
+.mib-tray__count { font: 600 12px/1.2 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); white-space: nowrap; }
+.mib-tray__count b { font: 800 18px/1 var(--font-sans); color: var(--text-primary); }
+.mib-tray__items { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.mib-tray__items .mib-chip__dot.mib-marker { margin-right: 2px; }
+.mib-tray__actions { display: flex; align-items: center; gap: 8px; }
+.mib-tray__msg { grid-column: 1 / -1; margin: 0; font: italic 400 12.5px/1.3 var(--font-sans); color: var(--mib-graphite-text); }
+.mib-tray__msg:empty { display: none; }
+.mib-tray__expand { display: none; }
+.mib-tray-space { height: var(--mib-tray-h, 0px); }
+@media (max-width: 640px) {
+  .mib-tray { grid-template-columns: minmax(0, 1fr) auto; bottom: 8px; }
+  .mib-tray__items { grid-column: 1 / -1; order: 3; display: none; }
+  .mib-tray.is-expanded .mib-tray__items { display: flex; }
+  .mib-tray__expand { display: inline-flex; }
+}
+
+/* ---------- 31 Alert / status row = the notice slip ---------------------------------------------- */
+.mib-notice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; padding: 10px 14px; border-radius: 3px; background: var(--status-upcoming-tint);   /* v0.6: tint + day count + stamp; no frame, no side bar */ }
+.mib-notice__days { font: 700 11px/1.2 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--status-upcoming-text); white-space: nowrap; }
+.mib-notice__days b { display: block; font: 700 22px/1 var(--font-sans); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.mib-notice__text { margin: 0; font: 400 14px/1.45 var(--font-sans); color: var(--text-primary); }
+.mib-notice__text small { display: block; font: 400 12px/1.4 var(--font-sans); color: var(--text-secondary); }
+@media (max-width: 520px) { .mib-notice { grid-template-columns: auto minmax(0, 1fr); } .mib-notice > :last-child { grid-column: 2; justify-self: start; } }

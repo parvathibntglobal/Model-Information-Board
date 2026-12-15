@@ -1,0 +1,38 @@
+/* ── AI model updates on the team's library (T16, handover batch 06;
+   routes/AiUpdates.jsx). T16 draws the masthead with the calendar plate, the
+   seven-day counts with grey zeros, the coming-up rows, the kind tabs and the
+   stamped cards by week. The board adds: a count that opens its kind, each
+   coming-up row's one line under its headline, "Only my models" beside the
+   tabs, the price headline's "verify with the provider", the outage notices,
+   and the closing note on where the headlines come from. */
+
+/* T16 names the page and its masthead and styles neither */
+.mb-up, .mb-up .tpl-mx--upd { min-width: 0; }
+/* The title's ink underline sits below the line and crossed the meta line in
+   T16 itself: room for it, as on the Blogs index (blogs.css). */
+.mb-up .tpl-mx__title { margin-bottom: 22px; }
+
+/* a seven-day count is a way into its kind: the figure, pressable */
+.mb-up .mb-up__statn { all: unset; cursor: pointer; border-radius: 3px; }
+.mb-up .mb-up__statn:hover { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+.mb-up .mb-up__statn:focus-visible { box-shadow: var(--focus-ring); }
+
+/* a coming-up row: the headline, then its one line */
+.mb-up .mb-up__comingt { min-width: 0; display: grid; gap: 4px; }
+.mb-up .tpl-coming__t a { color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.mb-up .tpl-coming__t a:focus-visible, .mb-up .tpl-ucard__t a:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
+
+/* the kind tabs, and "Only my models" at their end */
+.mb-up .mb-up__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin: 0 0 22px; }
+.mb-up .mb-up__bar .tpl-utabs { margin: 0; min-width: 0; overflow-x: auto; }
+
+/* a price headline's warning, under its line */
+.mb-up .mb-up__verify { margin: 8px 0 0; font-size: 12.5px; }
+
+/* the outage notices, the wait, and the lines that stand for an empty list */
+.mb-up .mb-up__notice { margin: 16px 0; padding: 10px 14px; border-radius: 4px; background: var(--bg-sunken); font: 400 14px/1.5 var(--font-sans); color: var(--text-primary); }
+.mb-up .mb-up__wait { margin: 16px 0; font: italic 400 14px/1.5 var(--font-sans); color: var(--text-tertiary); }
+
+/* the closing note's links */
+.mb-up .mb-up__more { margin: 0; padding-left: 18px; display: grid; gap: 4px; font: 400 14.5px/1.5 var(--font-sans); }
+.mb-up .tpl-endnotes { margin-top: clamp(48px, 6vw, 76px); }

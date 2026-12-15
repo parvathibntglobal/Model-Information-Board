@@ -1,0 +1,28 @@
+/* =====================================================================
+   THE DESIGN LIBRARY, IN ITS LOAD ORDER (2026-12-11).
+
+   The design team's Phase 01 handover (theme-component-library v1.0.0-rc,
+   handover status of 10 Dec 2026), applied to selected pages only: Compare,
+   a model's profile, News and Blogs. Shell.jsx imports this with those
+   pages, and web/design-scope.js confines every rule here to the
+   `.mib-scope` wrapper Shell renders, so no other page is touched. See
+   src/design/README.md for what was copied, what was changed and why.
+
+   Order is the library's (DEVELOPER-INTEGRATION-GUIDE.md section 2): theme,
+   primitives, the three component batches, then the template layers 01-07,
+   each assuming the ones before. Shell.jsx then imports theme-v2.css (the
+   v2 visual treatment, pending the designer's visual sign-off), board.css
+   and alias.css, in that order.
+   ===================================================================== */
+@import url("css/theme.css");
+@import url("components/primitives/css/primitives.css");
+@import url("components/batch-01/css/batch-01.css");
+@import url("components/batch-02/css/batch-02.css");
+@import url("components/batch-03/css/batch-03.css");
+@import url("templates/batch-01/css/templates.css");
+@import url("templates/batch-02/css/templates-02.css");
+@import url("templates/batch-03/css/templates-03.css");
+@import url("templates/batch-04/css/templates-04.css");
+@import url("templates/batch-05/css/templates-05.css");
+@import url("templates/batch-06/css/templates-06.css");
+@import url("templates/batch-07/css/templates-07.css");

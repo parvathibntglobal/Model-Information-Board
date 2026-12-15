@@ -67,7 +67,7 @@
    follow it sideways (Benchmarks.jsx keeps the two in step). Fixed column
    widths (<colgroup>) keep heading and cells lined up. */
 .bm-grid{border:1px solid var(--border);border-radius:var(--r-card);background:var(--surface)}
-.bm-head{position:sticky;top:64px;z-index:5;overflow-x:auto;background:var(--surface-2);
+.bm-head{position:sticky;top:68px;z-index:5;overflow-x:auto;background:var(--surface-2);
   border-bottom:1px solid var(--border);border-radius:var(--r-card) var(--r-card) 0 0}
 .bm-body{overflow-x:auto;scrollbar-width:none}
 .bm-body::-webkit-scrollbar{display:none}

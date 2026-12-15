@@ -1,0 +1,59 @@
+/* ── Trending in AI communities on the team's library (T17, handover batch 05;
+   routes/CommunityTrends.jsx). T17 draws the masthead with the notice-board
+   plate, the kind tabs, search and sort, the terms table with a line per row,
+   and the panel a term opens beside it. The board adds: the week-before
+   column once that week is whole, days not fully collected (shaded, never a
+   zero), counted against shown in the panel, embedded posts, and the closing
+   note on how a post is counted. */
+
+/* T17 names the page's wrapper and its master column and styles neither */
+.mb-ct, .mb-ct .tpl-md__master, .mb-ct .tpl-termfig { min-width: 0; }
+
+/* a row opens its term: the row is pressable, the open one is marked */
+.mb-ct .tpl-terms__t tbody tr { cursor: pointer; }
+.mb-ct .tpl-terms__t tr.mb-ct__on { background: color-mix(in srgb, var(--mib-highlight) 32%, transparent); }
+/* T17 makes the row header a flex box, which drops it out of the table's row
+   and sets its rule a few pixels off the other cells' (in T17 itself): a
+   table cell again, its labels spaced inline */
+.mb-ct .tpl-terms__t th[scope="row"] { display: table-cell; }
+.mb-ct .tpl-terms__t th[scope="row"] small, .mb-ct .tpl-terms__t th[scope="row"] .tpl-family { margin-left: 8px; }
+.mb-ct .tpl-terms__t tbody tr:last-child > th { border-bottom-color: transparent; }
+/* on a phone the kind goes under the name, so the line column stays on screen */
+@media (max-width: 640px) {
+  .mb-ct .tpl-terms__t th[scope="row"] small, .mb-ct .tpl-terms__t th[scope="row"] .tpl-family { display: block; margin-left: 0; }
+  .mb-ct .tpl-terms__t th[scope="row"] .tpl-family::before { content: none; }
+  .mb-ct .tpl-terms__t th[scope="row"] small:has(+ .tpl-family) { display: none; }
+  .mb-ct .tpl-terms__t thead th { white-space: normal; }
+}
+.mb-ct .tpl-term__a:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
+
+/* a day not fully collected: a band behind the marks, never a bar of 0 */
+.mb-ct .mb-ct__gap { fill: var(--bg-sunken); }
+.mb-ct .mb-ct__grid { stroke: var(--line-subtle); stroke-width: 1; }
+/* the days before the counted window, lighter than the window itself */
+.mb-ct .tpl-dbar.mb-ct__old { fill: var(--text-tertiary); opacity: .55; }
+
+/* the panel's own lines: what kind of model, and counted against shown; the
+   posts heading clear of the figure's caption above it */
+.mb-ct .tpl-detail .tpl-h3 { margin-top: 24px; }
+.mb-ct .mb-ct__model { margin: -2px 0 12px; font: 400 13px/1.45 var(--font-sans); color: var(--text-secondary); }
+.mb-ct .mb-ct__model a { color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.mb-ct .mb-ct__model a:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
+.mb-ct .mb-ct__counted { margin: 0 0 8px; font: 500 12px/1.5 var(--font-mono); color: var(--text-secondary); }
+
+/* a post we may only embed: a button where T17 has the link, the post under it */
+.mb-ct .mb-ct__post { min-width: 0; }
+.mb-ct .mb-ct__show { all: unset; grid-column: 1; cursor: pointer; color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.mb-ct .mb-ct__show:focus-visible { box-shadow: var(--focus-ring); border-radius: 2px; }
+.mb-ct .tpl-dposts .nx-embed { grid-column: 1 / -1; margin: 8px 0 0; }
+.mb-ct .tpl-dposts .nx-dim { grid-column: 1; font-size: 13px; color: var(--text-tertiary); }
+
+/* the waits, and the lines that stand for an empty chart or list */
+.mb-ct .mb-ct__wait { margin: 16px 0; font: italic 400 14px/1.5 var(--font-sans); color: var(--text-tertiary); }
+.mb-ct .mb-ct__dim { font: 400 13px/1.45 var(--font-sans); color: var(--text-tertiary); }
+
+/* the closing note: how a post is counted, and where to go next */
+.mb-ct .mb-ct__how { padding-left: 18px; display: grid; gap: 6px; list-style: disc; }
+.mb-ct .mb-ct__how li::marker { color: var(--text-tertiary); }
+.mb-ct .mb-ct__more { margin: 0; padding-left: 18px; display: grid; gap: 4px; font: 400 14.5px/1.5 var(--font-sans); }
+.mb-ct .tpl-endnotes { margin-top: clamp(48px, 6vw, 76px); }

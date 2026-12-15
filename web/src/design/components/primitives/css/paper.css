@@ -1,0 +1,76 @@
+/* =====================================================================
+   PRIMITIVES · PAPER
+   P4 Paper plate · P5 Torn-edge window (+ chapter tear) · P11 Paper-layer illustration · paper layering
+   Rules: illustration is a captioned plate about the page's subject, never a background.
+   Tears appear only on full-width chapter transitions and on plate windows.
+   ===================================================================== */
+
+/* ---------- P11 · Paper-layer illustration (inline SVG) -------------- */
+.mib-paperart { display: block; width: 100%; height: 100%; }
+.mib-paperart .c-wall { fill: var(--ill-wall); } .mib-paperart .c-sky { fill: var(--ill-sky); } .mib-paperart .c-cream { fill: var(--ill-cream); }
+.mib-paperart .c-teal { fill: var(--ill-teal); } .mib-paperart .c-coral { fill: var(--ill-coral); } .mib-paperart .c-mustard { fill: var(--ill-mustard); }
+.mib-paperart .c-sage { fill: var(--ill-sage); } .mib-paperart .c-sage2 { fill: var(--ill-sage-2); } .mib-paperart .c-sage3 { fill: var(--ill-sage-3); }
+.mib-paperart .c-lav { fill: var(--ill-lav); } .mib-paperart .c-rust { fill: var(--ill-rust); } .mib-paperart .c-ink { fill: var(--ill-ink); }
+.mib-paperart .c-wood { fill: var(--ill-wood); } .mib-paperart .c-wood2 { fill: var(--ill-wood-2); } .mib-paperart .c-cell { fill: var(--ill-cell); }
+.mib-paperart .c-screen { fill: var(--ill-screen); } .mib-paperart .c-star { fill: var(--ill-star); }
+.mib-paperart .cloud { fill: var(--ill-cream); }
+.mib-paperart .fig-skin { fill: var(--ill-skin); } .mib-paperart .fig-leg { fill: var(--ill-ink); }
+.mib-paperart .kite-a { fill: var(--ill-teal); } .mib-paperart .kite-b { fill: var(--ill-coral); }
+.mib-paperart .ka-1 { fill: var(--compare-a); } .mib-paperart .ka-2 { fill: color-mix(in oklab, var(--compare-a) 60%, var(--ill-cream)); }
+.mib-paperart .kb-1 { fill: var(--compare-b); } .mib-paperart .kb-2 { fill: color-mix(in oklab, var(--compare-b) 60%, var(--ill-cream)); }
+.mib-paperart .kstring, .mib-paperart .sketch { stroke: var(--mib-graphite); fill: none; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
+.mib-paperart .s-work { fill: var(--sentiment-working-fill); } .mib-paperart .s-mix { fill: var(--sentiment-mixed-fill); }
+.mib-paperart .s-prob { fill: var(--sentiment-problems-fill); } .mib-paperart .s-neu { fill: var(--sentiment-neutral-fill); }
+/* day and night versions of one composition */
+.mib-paperart .pa-day { opacity: var(--ill-day); transition: opacity var(--dur-slow) var(--ease-standard); }
+.mib-paperart .pa-night { opacity: var(--ill-night); transition: opacity var(--dur-slow) var(--ease-standard); }
+.mib-paperart .lampglow-r { fill: url(#mib-glow); } .mib-paperart .lampglow-l { fill: url(#mib-lamp); }
+
+/* ---------- P4 · Paper plate ------------------------------------------ */
+.mib-plate { margin: 0; display: grid; gap: 10px; min-width: 0; }
+.mib-plate__frame { filter: drop-shadow(0 12px 14px var(--ill-shade)); }
+.mib-plate__art { position: relative; overflow: hidden; aspect-ratio: var(--_ratio, 32 / 22); background: var(--ill-wall); border-radius: 3px; }
+.mib-plate__art > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mib-plate figcaption { font: 400 var(--type-caption-size)/1.45 var(--font-sans); color: var(--text-secondary); max-width: 46ch; }
+.mib-plate__num { margin-right: 8px; font: 700 10.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-primary); }
+.mib-plate--torn .mib-plate__art { border-radius: 0; clip-path: var(--mib-torn-1); }
+.mib-plate--torn.mib-plate--t2 .mib-plate__art { clip-path: var(--mib-torn-2); }
+.mib-plate--torn.mib-plate--t3 .mib-plate__art { clip-path: var(--mib-torn-3); }
+.mib-plate--wide .mib-plate__art { --_ratio: 32 / 14; }
+.mib-plate--small { gap: 6px; }
+.mib-plate--small figcaption { font-size: 12px; }
+
+/* ---------- P5 · Torn-edge window ------------------------------------ */
+.mib-torn { clip-path: var(--mib-torn-1); } .mib-torn--2 { clip-path: var(--mib-torn-2); } .mib-torn--3 { clip-path: var(--mib-torn-3); }
+
+/* Chapter tear: a full-width band whose top (and optionally bottom) edge is torn paper.
+   The edge is a mask that tiles horizontally, so it works at any width. */
+.mib-tearband { position: relative; background: var(--_band, var(--bg-band)); filter: drop-shadow(0 -1px 1.5px var(--mib-paper-edge)); }
+.mib-tearband::before, .mib-tearband--both::after {
+  content: ""; position: absolute; left: 0; right: 0; height: 16px; background: inherit; pointer-events: none;
+}
+.mib-tearband::before { top: -15px; -webkit-mask: var(--mib-tear-top) repeat-x left bottom / 240px 16px; mask: var(--mib-tear-top) repeat-x left bottom / 240px 16px; }
+.mib-tearband--both::after { bottom: -15px; -webkit-mask: var(--mib-tear-bottom) repeat-x left top / 240px 16px; mask: var(--mib-tear-bottom) repeat-x left top / 240px 16px; }
+/* thin torn strip between chapters */
+.mib-tear { height: 10px; margin: 44px 0 34px; }
+.mib-tear.mib-tearband { --_band: var(--bg-sunken); }
+
+/* ---------- Paper lift (v0.6, border policy) ----------------------------------------------
+   Surfaces are separated from the page by TONE and a restrained paper shadow, never by an outline.
+   --mib-lift-1: a sheet lying on the page (cards, slips, panels): a 1px natural paper edge below + soft contact shadow
+   --mib-lift-2: a sheet picked up / laid over the page (popovers, the tray, the contents sheet)
+   These are primitive values, not theme tokens. See docs/BORDER-AUDIT.md. */
+:root, [data-theme] {
+  --mib-lift-1: 0 1px 0 var(--mib-paper-edge), 0 1px 2px color-mix(in srgb, var(--ill-shade) 45%, transparent), 0 14px 26px -20px var(--ill-shade);
+  --mib-lift-2: 0 1px 0 var(--mib-paper-edge), 0 2px 4px color-mix(in srgb, var(--ill-shade) 40%, transparent), 0 26px 44px -26px var(--ill-shade);
+}
+/* ---------- Paper layering (physical detail) ------------------------ */
+/* A sheet with one sheet peeking behind it: used by the contents sheet, index cards, folders.
+   v0.6: the outlines are gone; the sheet behind is a darker paper TONE offset under the top sheet. */
+.mib-layered {
+  position: relative; background: var(--bg-sheet);
+  box-shadow: 5px 6px 0 -1px var(--bg-sunken), var(--mib-lift-2);
+}
+/* "laid down" entrance (Kite's dealt card), used by sheets that appear */
+@keyframes mib-lay { from { opacity: 0; transform: translateY(8px) rotate(-.8deg); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mib-paperart .pa-day, .mib-paperart .pa-night { transition: none; } }
