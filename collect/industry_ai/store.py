@@ -425,15 +425,15 @@ def clear_text(conn, retention: dict, *, now: datetime | None = None) -> int:
     return len(due)
 
 
-#: Which agent found a row, as judge/industry_ai/view.py's KEYWORD_ARM and WATCH_ARM
-#: decide it (collect never imports judge, so the predicate is written here too;
-#: tests/test_industry_ai_keep_only_kept.py pins the two together). `none`: no query
-#: key at all, which neither page counts.
-_KEYWORD_FOUND = "EXISTS (SELECT 1 FROM unnest(query_keys) AS qk WHERE left(qk, 6) <> 'watch:')"
-_GENERAL_FLAG = "coalesce('general_ai' = ANY(flags), false)"
+#: Which population a row is in, as judge/industry_ai/view.py's KEYWORD_ARM and
+#: WATCH_ARM decide it (collect never imports judge, so the predicate is written here
+#: too; tests/test_industry_ai_keep_only_kept.py pins the two together). `watch`: a
+#: watch list found it, whatever else did (iai-20); `keyword`: only keyword queries
+#: did (the old keyword search's archive); `none`: no query key at all.
+_WATCH_FOUND = "EXISTS (SELECT 1 FROM unnest(query_keys) AS qk WHERE left(qk, 6) = 'watch:')"
 ARM_OF_ROW = (
-    f"CASE WHEN {_KEYWORD_FOUND} AND NOT {_GENERAL_FLAG} THEN 'keyword' "
-    f"WHEN {_GENERAL_FLAG} OR cardinality(query_keys) > 0 THEN 'watch' ELSE 'none' END"
+    f"CASE WHEN {_WATCH_FOUND} THEN 'watch' "
+    "WHEN cardinality(query_keys) > 0 THEN 'keyword' ELSE 'none' END"
 )
 
 

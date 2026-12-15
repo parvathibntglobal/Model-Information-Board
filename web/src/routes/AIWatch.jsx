@@ -11,18 +11,17 @@ import { FLAG_LABEL, FilteredNotStored, Item, JEV_FILTER_LABEL, SORT_LABEL, shor
 import '../styles/industry-ai.css'
 
 /**
- * AI WATCH (2026-11-25, Parvathi; anooj's proposal on #667): what the OBSERVER
- * agent found - the newest posts of the watched communities, accounts and lists,
- * read with no keyword. Signed in. A post only the watch lists found is counted here;
- * one a keyword search found is the Industry AI agent's, never both
- * (judge/industry_ai/view.py KEYWORD_ARM / WATCH_ARM). Unrelated to AI in industries
- * for a reader, so the two pages do not link to each other (Parvathi, 2026-11-25).
+ * AI WATCH (2026-11-25, Parvathi; anooj's proposal on #667): what the AI Watch
+ * pipeline found - the newest posts of the watched communities, accounts and lists,
+ * read with no keyword. Signed in. Every post a watch list found is counted here,
+ * whether or not the old keyword search also found it (iai-20, 2026-12-15;
+ * judge/industry_ai/view.py WATCH_ARM). The keyword search saves no posts now.
  *
- * TABS: Feed (General AI posts, the observer's main yield; or every kept post),
+ * TABS: Feed (General AI posts, AI Watch's main yield; or every kept post),
  * Sources (each watched community, account and list: what it found, kept and lost),
  * People (one person across platforms, `watch.people`), Mentions (watched posts that
  * name an industry, linking to its page), Filtered (what the rules removed, and why).
- * The Info view explains the agent and lists its watch lists from the contract.
+ * The Info view explains the pipeline and lists its watch lists from the contract.
  *
  * Counts come from GET /ai-watch, posts from GET /ai-watch/posts; both say when they
  * were counted (rule 11). No number is written here: every figure is from the API.
@@ -88,8 +87,8 @@ function Select({ name, rows, value, onChange, labels }) {
   )
 }
 
-/** One list of the observer's posts, with its filters, in `scope`. */
-function Posts({ scope, params, update, note }) {
+/** One list of AI Watch's posts, with its filters, in `scope`. */
+function Posts({ scope, params, update }) {
   const [data, setData] = useState(null)
   const [err, setErr] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -151,7 +150,6 @@ function Posts({ scope, params, update, note }) {
           </button>
         </div>
       )}
-      {note && <p className="dim iai-note">{note}</p>}
       {sort === 'in_turn' && (
         <p className="dim iai-note">Sources in turn: platforms take turns, and within a platform each community, account
           or list gives its newest post, then its next newest, and so on, so a busy source cannot fill the first pages.
@@ -221,7 +219,6 @@ function SourceTable({ platform, rows, onOpen }) {
               {waits && <th scope="col" className="tnum" title="Saved, not yet labelled: the next run or a relabel labels them">Waiting</th>}
               {unreads && <th scope="col" className="tnum" title="A picture or video with too few words to judge: not read, so not filtered out">Not readable</th>}
               <th scope="col" className="tnum" title="Kept posts carrying a flag for review (product support, short reply, heavy poster...): a busy source that is mostly flagged is the one to read first">Flagged</th>
-              <th scope="col" className="tnum" title="Also found by an industry's keyword search, so counted by the Industry AI agent, not here">Also by keyword</th>
               <th scope="col">Newest post</th>
             </tr>
           </thead>
@@ -242,7 +239,6 @@ function SourceTable({ platform, rows, onOpen }) {
                 <td className="tnum" title={flagWords(r.flags)}>
                   {r.kept > 0 ? `${n(r.flagged)} (${Math.round((100 * r.flagged) / r.kept)}%)` : n(r.flagged)}
                 </td>
-                <td className="tnum">{n(r.also_keyword)}</td>
                 <td>{r.newest ? fmtDayUtc(r.newest) : '–'}</td>
               </tr>
             ))}
@@ -301,28 +297,20 @@ export default function AIWatch() {
     unread: data?.unread,
   }
   const last = data?.last_run
-  // A SOURCE'S KEPT IS NOT ALWAYS WHAT ITS LIST SHOWS (#673 review, point 4, rule 7):
-  // a kept post a keyword search also found belongs to the Industry AI agent, so the
-  // Feed leaves it out. Say how many, beside the list a source row opened.
-  const opened = (data?.sources || []).find((s) => (params.get('source') && s.key === params.get('source'))
-    || (params.get('account') && s.account === params.get('account')?.toLowerCase()))
-  const sourceNote = opened?.kept_keyword > 0
-    ? `${n(opened.kept_keyword)} more of ${opened.source}'s ${n(opened.kept)} kept posts are not listed here: a keyword search found them too, so the Industry AI agent counts them.`
-    : null
 
   return (
     <div className="shell section-tight stack stack-4">
       <header className="stack stack-1">
         <div className="iai-head-row">
           <div className="stack stack-1">
-            <span className="eyebrow">Observer agent</span>
+            <span className="eyebrow">Watched accounts and communities</span>
             <h1 className="iai-h1">AI Watch{showInfo && <span className="dim"> · Info</span>}</h1>
           </div>
           <div className="page-links">
             {/* No public page: AI Watch is signed in. */}
             <PageLinks links={[
-              { to: ADMIN.section('ai-in-industries'), label: 'Admin', title: 'Admin → Board & content → AI in industries' },
-              { to: ADMIN.scheduler('industry-ai'), label: 'Schedule', title: 'Admin → Scheduler → Industry AI' },
+              { to: ADMIN.section('ai-watch'), label: 'Admin', title: 'Admin → Board & content → AI Watch' },
+              { to: ADMIN.scheduler('industry-ai'), label: 'Schedule', title: 'Admin → Scheduler → AI Watch' },
             ]} />
             <button type="button" className="btn btn-ghost iai-info-btn" aria-pressed={showInfo}
                     onClick={() => update({ view: showInfo ? '' : 'info' })}>
@@ -336,7 +324,7 @@ export default function AIWatch() {
         </p>
         {data && !data.reason && (
           <p className="dim iai-note">
-            The observer agent is {data.enabled === true ? 'on' : data.enabled === false ? 'off in the contract (runs started by hand only)' : 'not set'}.
+            AI Watch is {data.enabled === true ? 'on' : data.enabled === false ? 'off in the contract (runs started by hand only)' : 'not set'}.
             {last && <> Last run {fmtDayUtc(last.finished_at || last.started_at) || '–'} ({last.mode}, {last.status}).</>}
             {countedAt(data.counted_at) && <> Counted at {countedAt(data.counted_at)}; recounted on a visit after 10 minutes, and recounted when over an hour old.</>}
           </p>
@@ -404,17 +392,16 @@ export default function AIWatch() {
                   </>
                 )}
               </details>
-              <Posts scope={feedScope} params={params} update={update} note={sourceNote} />
+              <Posts scope={feedScope} params={params} update={update} />
             </section>
           )}
 
           {tab === 'sources' && (
             <section className="stack stack-2" role="tabpanel">
               <p className="dim iai-note">
-                Every community, account and list the observer watches, from the contract, with what it found. Open a
+                Every community, account and list AI Watch reads, from the contract, with what it found. Open a
                 platform; click a source to read its posts. &quot;Found&quot; counts every post the source brought in,
-                kept or not, including posts an industry&apos;s keyword search also found (&quot;Also by
-                keyword&quot;, counted by the Industry AI agent, not here). &quot;Flagged&quot; is how many of its kept posts
+                kept or not. &quot;Flagged&quot; is how many of its kept posts
                 carry a flag for review, and their share of its kept posts; point at it to see which flags. A source that found
                 nothing is greyed: quiet, or worth checking.
                 {/* #720 review, point 5: the yields count deleted posts from the record each
@@ -466,8 +453,9 @@ export default function AIWatch() {
           {tab === 'mentions' && (
             <section className="stack stack-2" role="tabpanel">
               <p className="dim iai-note">
-                Watched posts that name an industry&apos;s keywords, filed under every industry they name, so a post can
-                count under two. Click an industry to read its posts.
+                Kept posts filed under an industry by code: at least two of that industry&apos;s keywords, one of them
+                near an AI term. A post is filed under every industry it names that way, so it can count under two.
+                Click an industry to read its posts.
               </p>
               <section className="card iai-card">
                 <Bars counts={Object.fromEntries(data.mentioned.map((m) => [m.key, m.items]))}

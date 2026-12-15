@@ -32,18 +32,24 @@ UNCONFIRMED = "unconfirmed"
 #: absence from UNCONFIRMED - a keyword query's own domain not confirmed - so the
 #: two are counted apart (rule 4). Flagged `general_ai` by the labeller.
 GENERAL = "general"
-#: THE TWO AGENTS' POPULATIONS (2026-11-25, Parvathi; anooj's proposal on #667).
-#: A row's `query_keys` say which agent found it: `iai:<domain>:...` is a keyword
-#: query, `watch:<platform>:<source>` a watch list. Each page counts ONE of them:
-#:   KEYWORD_ARM  /ai-in-industries - a keyword query found it (a watch list may
-#:                have found it too: it keeps the keyword agent's labels, #650);
-#:   WATCH_ARM    /ai-watch - ONLY watch lists found it (`rules.is_watch_only`),
-#:                or it is General AI, kept only because a watch list found it.
+#: THE TWO POPULATIONS. A row's `query_keys` say what found it: `iai:<domain>:...` is
+#: a keyword query, `watch:<platform>:<source>` a watch list.
+#:   WATCH_ARM    an AI WATCH POST: a watch list found it, whether or not a keyword
+#:                query found it too (iai-20, Parvathi 2026-12-15). AI Watch is the
+#:                only post pipeline, so every post a watch list found is labelled by
+#:                its rules (`rules.is_watched`) and read here. Until iai-20 a post a
+#:                keyword query also found kept the keyword agent's labels (#650), and
+#:                the 376 of them that named no industry reached AI Watch under those
+#:                labels (569 kept found both ways, shared database, 2026-12-15).
+#:   KEYWORD_ARM  the OLD KEYWORD SEARCH's posts: found by keyword queries and by no
+#:                watch list. The keyword search saves no posts since 2026-12-14
+#:                (keywords only find accounts now), so these are an archive: every
+#:                reader of `iai_item` uses WATCH_ARM, except the old /ai-in-industries
+#:                pages (tests/test_ai_watch_population.py names each reader).
 #: The two never overlap, so no post is counted on both pages (rule 7).
-_GENERAL_FLAG = "coalesce('general_ai' = ANY(flags), false)"
-_KEYWORD_FOUND = "EXISTS (SELECT 1 FROM unnest(query_keys) AS qk WHERE left(qk, 6) <> 'watch:')"
-KEYWORD_ARM = f"({_KEYWORD_FOUND} AND NOT {_GENERAL_FLAG})"
-WATCH_ARM = (f"({_GENERAL_FLAG} OR (cardinality(query_keys) > 0 AND NOT {_KEYWORD_FOUND}))")
+_WATCH_FOUND = "EXISTS (SELECT 1 FROM unnest(query_keys) AS qk WHERE left(qk, 6) = 'watch:')"
+KEYWORD_ARM = f"(cardinality(query_keys) > 0 AND NOT {_WATCH_FOUND})"
+WATCH_ARM = f"({_WATCH_FOUND})"
 #: THE BUCKET EXPRESSION is written out IN EACH QUERY below, identically, rather
 #: than held in one constant: scripts/audit_columns.py finds a column's reader by
 #: reading SQL literals that name the table and the column together (rule 9), and
@@ -1208,20 +1214,19 @@ def industry_ai_domain_view(
     }
 
 
-# ── AI WATCH: THE OBSERVER AGENT'S PAGE (2026-11-25, Parvathi; anooj's proposal on #667)
+# ── AI WATCH'S PAGE (2026-11-25, Parvathi; anooj's proposal on #667)
 #
-# /ai-watch, signed in. The posts only the watch lists found (WATCH_ARM): the newest
+# /ai-watch, signed in. Every post a watch list found (WATCH_ARM, iai-20): the newest
 # posts of the watched communities, accounts and lists, which mostly name no industry
 # (686 of 849 watch-only kept posts on 2026-11-25, two runs, anooj's count on #667).
-# /ai-in-industries counts the keyword agent's posts only, so no post is on both.
+# /ai-in-industries counts the old keyword search's archive only, so no post is on both.
 #
 #   ai_watch_view    counts: totals, by type and platform, every watched source's
 #                    yield, mapped people, the industries watched posts name, drops
 #   ai_watch_posts   a page of posts in one of WATCH_SCOPES, with its filters
 #
-# A SOURCE'S YIELD COUNTS EVERY POST THAT SOURCE FOUND, whichever page shows it: a post
-# a keyword query also found is in its source's `found`, and `also_keyword` says how
-# many, so the figure is the source's own and is never added to the page's totals.
+# A SOURCE'S YIELD COUNTS EVERY POST THAT SOURCE FOUND, so the figure is the source's
+# own and is never added to the page's totals.
 # X watch queries club several accounts each, so an X account's yield is read from the
 # handle in each post's link (`/<handle>/status/`), the way `rules.handle_of` reads it.
 
@@ -1245,7 +1250,7 @@ _DOMAIN_FLAG = "domain_from_terms:"
 
 def _watch_scope(scope: str) -> str:
     if scope == "general":
-        return "verdict = 'kept' AND 'general_ai' = ANY(flags)"
+        return f"verdict = 'kept' AND 'general_ai' = ANY(flags) AND {WATCH_ARM}"
     if scope == "mentions":
         return f"verdict = 'kept' AND cardinality(domains) > 0 AND {WATCH_ARM}"
     if scope == "kept":
@@ -1349,17 +1354,16 @@ def ai_watch_view(conn) -> dict[str, Any]:
         f"AND drop_stage = 'unread' AND {WATCH_ARM} GROUP BY 1")
 
     # EVERY SOURCE'S YIELD: what it found (kept or not), what was kept and filtered
-    # out, how many a keyword query also found, and its newest post.
-    # `waiting` (saved, not yet labelled, #663) so found = kept + filtered + waiting
-    # (#673 review, point 5); `kept_keyword`: kept posts a keyword query also found,
-    # which the Feed does not list (they are the keyword agent's; point 4).
+    # out, and its newest post. `waiting` (saved, not yet labelled, #663) so found =
+    # kept + filtered + waiting (#673 review, point 5). Since iai-20 every post a watch
+    # list found is an AI Watch post, so no source's kept post is listed elsewhere and
+    # the old "also by keyword" counts are gone.
     review = review_flags_sql(c)
     tally = (
         "count(*), count(*) FILTER (WHERE verdict = 'kept'), "
         "count(*) FILTER (WHERE verdict = 'dropped' AND drop_stage NOT IN ('pending', 'unread')), "
-        f"count(*) FILTER (WHERE {_KEYWORD_FOUND}), max(created_at), "
+        "max(created_at), "
         "count(*) FILTER (WHERE drop_stage = 'pending'), "
-        f"count(*) FILTER (WHERE verdict = 'kept' AND NOT ({WATCH_ARM})), "
         # Not readable (iai-5), so found = kept + filtered + waiting + unread.
         "count(*) FILTER (WHERE drop_stage = 'unread'), "
         # KEPT POSTS CARRYING A REVIEW FLAG (2026-11-27, AI Watch review, item 8): which
@@ -1416,12 +1420,10 @@ def ai_watch_view(conn) -> dict[str, Any]:
     def yield_of(row, flags: dict[str, int] | None) -> dict[str, Any]:
         if row is None:
             return {"found": 0, "kept": 0, "filtered": 0, "waiting": 0, "unread": 0,
-                    "also_keyword": 0, "kept_keyword": 0, "newest": None,
-                    "flagged": 0, "flags": {}}
-        f, k, d, a, newest, p, kk, u, fl = row
+                    "newest": None, "flagged": 0, "flags": {}}
+        f, k, d, newest, p, u, fl = row
         return {"found": int(f), "kept": int(k), "filtered": int(d), "waiting": int(p),
-                "unread": int(u), "also_keyword": int(a), "kept_keyword": int(kk),
-                "newest": newest.isoformat() if newest else None,
+                "unread": int(u), "newest": newest.isoformat() if newest else None,
                 "flagged": int(fl), "flags": dict(sorted((flags or {}).items()))}
 
     sources = []

@@ -3,10 +3,11 @@ on the disposable test database (TEST_DATABASE_URL).
 
 Labels are written straight into `iai_item`, so these pin the PAGES' SQL, not the rules
 that would have chosen the labels. What they pin:
-  * every stored post is on exactly one page: AI in industries when a keyword query
-    found it, AI Watch when only watch lists did or it is General AI (rule 7);
-  * a watched source's yield counts every post it found, says how many a keyword query
-    also found, and lists a source the contract no longer names apart;
+  * every stored post is on exactly one page: AI Watch when a watch list found it,
+    whatever else did (iai-20); the old keyword search's archive (AI in industries)
+    when only keyword queries did (rule 7);
+  * a watched source's yield counts every post it found, and lists a source the
+    contract no longer names apart;
   * an X account's yield is read from the handle in each post's link;
   * the post lists' scopes never overlap, filters narrow them, a post waiting for its
     labels (#663) is in none, and a bad scope is refused.
@@ -68,7 +69,8 @@ def page(conn):
     store.start_run(conn, "iai-aw", mode="harvest", domains=["marketing"],
                     platforms=["reddit", "x"], pipeline_version="test")
     store.upsert_items(conn, [
-        # The keyword agent's: found by a keyword query (and one by a watch list too).
+        # k1 is the keyword archive's (keyword queries only); k2, which a watch list
+        # found too, is an AI Watch post since iai-20.
         _item("reddit:t3_k1", ["iai:marketing:reddit:q"], hints=["marketing"]),
         _item("reddit:t3_k2", ["iai:marketing:reddit:q", REDDIT_KEY], hints=["marketing"]),
         # The observer's: General AI, a mention, a drop, a waiting post, a gone source.
@@ -82,7 +84,8 @@ def page(conn):
               url="https://x.com/Karpathy/status/1"),
     ], run_id="iai-aw")
     _label(conn, "reddit:t3_k1", domains=["marketing"])
-    _label(conn, "reddit:t3_k2", domains=["marketing"])
+    # As iai-20 labels it: an AI Watch post, filed by its own terms.
+    _label(conn, "reddit:t3_k2", domains=["marketing"], flags=["domain_from_terms:marketing"])
     _label(conn, "reddit:t3_g1", flags=["general_ai"])
     _label(conn, "reddit:t3_m1", domains=["marketing"], flags=["domain_from_terms:marketing"])
     _label(conn, "reddit:t3_d1", verdict="dropped", stage="sieve", reason="no_ai_term")
@@ -99,11 +102,11 @@ def test_every_post_is_on_exactly_one_page(page):
     iai, watch = industry_ai_view(page), ai_watch_view(page)
     (total,) = page.execute("SELECT count(*) FROM iai_item").fetchone()
     assert iai["collected"] + watch["collected"] == total == 8
-    assert (iai["collected"], iai["kept"]) == (2, 2)
-    assert (watch["kept"], watch["general"], watch["mentions"]) == (4, 3, 1)
+    assert (iai["collected"], iai["kept"]) == (1, 1)
+    assert (watch["kept"], watch["general"], watch["mentions"]) == (5, 3, 2)
     assert (watch["filtered"], watch["pending"]) == (1, 1)
-    assert watch["mentioned"][0]["key"] == "marketing" and watch["mentioned"][0]["items"] == 1
-    assert {d["key"]: d["kept"] for d in iai["domains"]}["marketing"] == 2
+    assert watch["mentioned"][0]["key"] == "marketing" and watch["mentioned"][0]["items"] == 2
+    assert {d["key"]: d["kept"] for d in iai["domains"]}["marketing"] == 1
 
 
 def test_a_sources_yield_counts_what_it_found_and_names_a_gone_source(page):
@@ -112,9 +115,9 @@ def test_a_sources_yield_counts_what_it_found_and_names_a_gone_source(page):
     src = ai_watch_view(page)["sources"]
     claude = next(s for s in src if s.get("key") == REDDIT_KEY)
     # k2 (also found by keyword), g1, m1, d1 and the waiting p1: found = kept + filtered
-    # + waiting, and k2 is kept but the keyword agent's (#673 review, points 4 and 5).
+    # + waiting (#673 review, point 5); k2 is an AI Watch post since iai-20.
     assert (claude["found"], claude["kept"], claude["filtered"], claude["waiting"]) == (5, 3, 1, 1)
-    assert (claude["also_keyword"], claude["kept_keyword"]) == (1, 1)
+    assert "also_keyword" not in claude and "kept_keyword" not in claude
     assert claude["listed"] and claude["source"] == "r/ClaudeAI"
     gone = next(s for s in src if s.get("key") == GONE_KEY)
     assert not gone["listed"] and gone["found"] == 1
@@ -209,7 +212,7 @@ def test_the_post_lists_never_overlap_and_filters_narrow_them(page):
 
     ids = {s: {it["id"] for it in ai_watch_posts(page, scope=s)["items"]} for s in WATCH_SCOPES}
     assert ids["general"] == {"reddit:t3_g1", "reddit:t3_o1", "x:1"}
-    assert ids["mentions"] == {"reddit:t3_m1"}
+    assert ids["mentions"] == {"reddit:t3_m1", "reddit:t3_k2"}
     assert ids["kept"] == ids["general"] | ids["mentions"]
     assert ids["dropped"] == {"reddit:t3_d1"}, "a post waiting for its labels is never listed"
     assert not ids["kept"] & ids["dropped"]
@@ -218,9 +221,9 @@ def test_the_post_lists_never_overlap_and_filters_narrow_them(page):
     assert ai_watch_posts(page, scope="kept", filters={"account": "KARPATHY"})["matching"] == 1
     assert ai_watch_posts(page, scope="kept", filters={"source": GONE_KEY})["matching"] == 1
     m = ai_watch_posts(page, scope="mentions", filters={"domain": "marketing"})
-    assert m["matching"] == 1 and m["facets"]["domain"] == [{"value": "marketing", "items": 1}]
+    assert m["matching"] == 2 and m["facets"]["domain"] == [{"value": "marketing", "items": 2}]
     assert {s: ai_watch_posts(page, scope=s)["matching"] for s in WATCH_SCOPES} == {
-        "general": 3, "mentions": 1, "kept": 4, "dropped": 1,
+        "general": 3, "mentions": 2, "kept": 5, "dropped": 1,
         # Not readable (iai-5): none here; test_industry_ai_media.py stores one.
         "unread": 0}
 
@@ -237,8 +240,8 @@ def test_admin_counts_each_agents_posts_as_its_page_does(page):
     from judge.industry_ai.view import industry_ai_admin
 
     arms = industry_ai_admin(page)["arms"]
-    assert arms == {"keyword": {"stored": 2, "kept": 2, "pending": 0, "unread": 0},
-                    "watch": {"stored": 6, "kept": 4, "pending": 1, "unread": 0}}
+    assert arms == {"keyword": {"stored": 1, "kept": 1, "pending": 0, "unread": 0},
+                    "watch": {"stored": 7, "kept": 5, "pending": 1, "unread": 0}}
 
 
 def test_the_last_run_shown_is_the_observers(page):

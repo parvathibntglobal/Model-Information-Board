@@ -172,10 +172,11 @@ def test_the_rules_version_moved_for_the_bar(raw):
     # "most useful first" (tests/test_industry_ai_useful_first.py); iai-17 (2026-12-09)
     # the blog review's labels, AI Watch's filters and stage 7 in shadow; iai-18
     # (2026-12-11) the AI Watch run review's flags and filing by terms; iai-19
-    # (2026-12-14) no show-bar flag on a post only the watch lists found.
+    # (2026-12-14) no show-bar flag on a post only the watch lists found; iai-20
+    # (2026-12-15) every post a watch list found is an AI Watch post.
     assert "iai-15" in raw["versions"] and "iai-16" in raw["versions"]
     assert "iai-17" in raw["versions"] and "iai-18" in raw["versions"]
-    assert raw["pipeline_version"] == "iai-19" and "iai-19" in raw["versions"]
+    assert raw["pipeline_version"] == "iai-20" and "iai-20" in raw["versions"]
 
 
 # ── the pipeline ─────────────────────────────────────────────────────────────
@@ -240,6 +241,11 @@ def test_a_watch_only_post_never_carries_the_bar_flag(cfg):
     assert "below_score_bar" in rk.flags
     assert "below_score_bar" not in rw.flags
     assert "words_under_60" in rw.score_signals
+    # iai-20: a post a keyword query ALSO found is an AI Watch post too.
+    b = item(text, iid="reddit:b1")
+    b.query_keys = {"watch:reddit:accounting", *kw.query_keys}
+    rb = evaluate([b], cfg, since=SINCE, now=NOW)[0][b.id]
+    assert rb.verdict == "kept" and "below_score_bar" not in rb.flags
 
 
 # ── no public page reads it yet ──────────────────────────────────────────────

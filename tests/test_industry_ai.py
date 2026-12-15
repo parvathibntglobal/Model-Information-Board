@@ -846,7 +846,7 @@ def test_the_workflow_runs_the_group_then_the_observer_apart():
     assert parsed[True]["workflow_run"]["workflows"] == ["Agent fetches"]
     steps = parsed["jobs"]["harvest"]["steps"]
     keyword = next(s for s in steps if (s.get("name") or "").startswith("Keyword run"))
-    observer = next(s for s in steps if (s.get("name") or "").startswith("Observer run"))
+    observer = next(s for s in steps if (s.get("name") or "").startswith("AI Watch run"))
     assert 'args="--no-watch"' in keyword["run"] and "--group $GROUP" in keyword["run"]
     # 2026-12-13: the keyword run is OFF unless the repository variable turns it on.
     assert "vars.INDUSTRY_AI_KEYWORD_ENABLED == '1'" in keyword["if"]

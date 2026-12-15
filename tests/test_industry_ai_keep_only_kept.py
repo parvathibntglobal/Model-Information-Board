@@ -63,8 +63,8 @@ ROWS = {
     "reddit:unread": (KW, "dropped", "unread", "media_unread", []),
     "reddit:pending": (KW, "dropped", "pending", "not_labelled", []),
     "reddit:w_sieve": (WATCH, "dropped", "sieve", "no_ai_term", []),
-    # General AI from a keyword query: the watch page's (WATCH_ARM), not the keyword's.
-    "reddit:general": (KW, "dropped", "filter", "bot", ["general_ai"]),
+    # Found by a keyword query AND a watch list: an AI Watch post (WATCH_ARM, iai-20).
+    "reddit:both": (KW + WATCH, "dropped", "filter", "bot", []),
 }
 
 
@@ -159,10 +159,10 @@ def test_every_deleted_row_leaves_a_row_without_its_text(stored):
     store.delete_dropped(stored, KEEP)
     left = _dropped(stored)
     assert set(left) == {"reddit:sieve", "reddit:filter", "reddit:aged", "reddit:w_sieve",
-                         "reddit:general"}, "exactly the deleted rows, never a kept stage"
+                         "reddit:both"}, "exactly the deleted rows, never a kept stage"
     stage, reason, arm, sha, times, keys = left["reddit:sieve"]
     assert (stage, reason, arm, times, keys) == ("sieve", "no_ai_term", "keyword", 1, list(KW))
-    assert left["reddit:general"][2] == "watch"
+    assert left["reddit:both"][2] == "watch"  # a watch list found it too (iai-20)
     assert len(sha) == 64
     # No text column exists to hold it.
     cols = {r[0] for r in stored.execute(
@@ -208,7 +208,8 @@ def test_ai_watch_yields_count_the_deleted_posts(stored):
     before = source(ai_watch_view(stored))
     store.delete_dropped(stored, KEEP)
     stored.commit()
-    assert source(ai_watch_view(stored)) == before == (1, 1)
+    # w_sieve, and `both` (a keyword query found it too: still this source's, iai-20).
+    assert source(ai_watch_view(stored)) == before == (2, 2)
 
 
 def test_the_pages_read_the_runs_record_for_their_own_agent(stored):

@@ -198,7 +198,7 @@ export function Item({ it, groupNames = {}, domainKey = null, domainNames = {} }
           {(it.terms || []).length > 0 && <><dt>Industry words</dt><dd>{it.terms.join(' · ')}</dd></>}
           {it.ai_terms.length > 0 && <><dt>AI terms</dt><dd>{it.ai_terms.join(' · ')}</dd></>}
           {it.groups.length > 0 && <><dt>Group</dt><dd>{it.groups.map((g) => groupNames[g] || g).join(' · ')}</dd></>}
-          {it.matched_pattern && <><dt>Type decided by</dt><dd><code>{it.matched_pattern}</code></dd></>}
+          {it.matched_pattern && <><dt>{it.verdict === 'dropped' ? 'Dropped by' : 'Type decided by'}</dt><dd><code>{it.matched_pattern}</code></dd></>}
           {it.verdict === 'dropped' && <><dt>Filtered at</dt><dd>{it.drop_stage}</dd></>}
           {flags.length > 0 && <><dt>Flags</dt><dd>{flags.map(flagLabel).join(' · ')}</dd></>}
           <dt>Found by</dt>

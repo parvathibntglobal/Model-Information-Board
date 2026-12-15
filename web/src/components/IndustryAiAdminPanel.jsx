@@ -83,7 +83,7 @@ export default function IndustryAiAdminPanel({ agent = 'industry' }) {
   const sw = feed?.switch?.state
   const items = data?.items
   const arm = data?.arms?.[isWatch ? 'watch' : 'keyword']
-  // AI Watch lists the observer's runs only: a keyword-only or relabel run read no
+  // AI Watch lists its own runs only: a keyword-only or relabel run read no
   // watch list (#673 review, point 1).
   const runs = (isWatch ? data?.watch_runs : data?.runs) || []
   const versions = Object.entries(data?.versions || {})
@@ -95,16 +95,16 @@ export default function IndustryAiAdminPanel({ agent = 'industry' }) {
       <div className="card-head">
         <div className="row" style={{ gap: 8 }}>
           <IconGrid width={14} height={14} style={{ color: 'var(--text-3)' }} />
-          <span className="label">{isWatch ? 'AI Watch' : 'AI in industries'} — the stored data</span>
+          <span className="label">{isWatch ? 'AI Watch' : 'AI in industries (archive)'} — the stored data</span>
         </div>
         <span className="label">read-only</span>
       </div>
       <div className="card-intro">
         <p className="dim" style={{ fontSize: 'var(--fs-xs)', maxWidth: '78ch', margin: 0, lineHeight: 1.6 }}>
           {isWatch
-            ? 'What the observer agent has stored from its watch lists, and whether it needs a hand: its switch, posts saved but not labelled, and the last runs against its own request caps.'
-            : 'What the Industry AI agent has stored from its keyword searches, and whether it needs a hand: labels made with older rules than the contract’s, posts saved but not labelled, the last runs against their request caps, and text retention.'}
-          {' '}The page itself is signed in; when the run is scheduled is under Scheduler (one workflow runs both agents).
+            ? 'What the AI Watch pipeline has stored from its watch lists, and whether it needs a hand: its switch, posts saved but not labelled, and the last runs against its own request caps.'
+            : 'The posts the old keyword search found alone, kept as an archive: it saves no new posts since 14 Dec 2026, and its keywords now only help find accounts to watch. No page but the old AI in industries pages shows them.'}
+          {' '}The page itself is signed in; when the run is scheduled is under Scheduler → AI Watch.
         </p>
       </div>
       <div className="card-body stack stack-4">
@@ -115,7 +115,7 @@ export default function IndustryAiAdminPanel({ agent = 'industry' }) {
         {data && (
           <div className="adm-plan-grid">
             <Cell k="Harvest (contract)" v={onOff(data.harvest_enabled)} sub="run.enabled: refuses every harvest when off" />
-            {isWatch && <Cell k="Observer (contract)" v={onOff(data.watch_enabled)} sub="watch.enabled: a hand-started run can still add it" />}
+            {isWatch && <Cell k="AI Watch (contract)" v={onOff(data.watch_enabled)} sub="watch.enabled: a hand-started run can still add it" />}
             <Cell k="Scheduled runs"
                   v={sw === 'on' ? onOff(true) : sw === 'off' ? onOff(false) : 'can’t be read here'}
                   sub={feed?.next_run ? `next due ${when(feed.next_run)}` : null} />
@@ -153,7 +153,7 @@ export default function IndustryAiAdminPanel({ agent = 'industry' }) {
             <div className="stack stack-1">
               <span className="label">{isWatch ? 'The last runs that read the watch lists' : 'The last runs'}</span>
               <div className="tablewrap"><table>
-                <thead><tr><th>Started</th><th>Run</th><th>Result</th><th>{isWatch ? 'Observer' : 'Keyword agent'}: used / cap</th><th>Rules</th><th>Detail</th></tr></thead>
+                <thead><tr><th>Started</th><th>Run</th><th>Result</th><th>{isWatch ? 'AI Watch' : 'Keyword search'}: used / cap</th><th>Rules</th><th>Detail</th></tr></thead>
                 <tbody>
                   {runs.length === 0 ? (
                     <tr><td colSpan={6} className="dim">{isWatch ? 'No run has read the watch lists yet.' : 'No run recorded yet.'}</td></tr>
@@ -164,7 +164,7 @@ export default function IndustryAiAdminPanel({ agent = 'industry' }) {
                       <td>{run.status === 'ok' ? <span className="run-ok">✓ ok</span>
                         : <Badge tone={run.status === 'running' ? 'info' : 'fail'}>{run.status}</Badge>}</td>
                       {/* EACH AGENT AGAINST ITS OWN CAP (#668 review, point 6, rule 7):
-                          the run's total per platform is split by the observer's own
+                          the run's total per platform is split by AI Watch's own
                           queries, so neither figure is set against the other's cap. */}
                       <td>{isWatch
                         ? <Requests used={run.requests_watch} caps={data.watch_caps} />
@@ -177,8 +177,8 @@ export default function IndustryAiAdminPanel({ agent = 'industry' }) {
               </table></div>
               <span className="dim" style={{ fontSize: 11 }}>
                 {isWatch
-                  ? 'The observer’s requests are its own watch queries, against its own caps (watch.max_requests); the keyword agent’s are under AI in industries.'
-                  : 'The keyword agent’s requests are what a run spent beyond the observer’s watch queries, against run.max_requests; the observer’s are under AI Watch.'}
+                  ? 'AI Watch’s requests are its own watch queries, against its own caps (watch.max_requests); an old keyword search’s are under AI in industries (archive).'
+                  : 'The keyword search’s requests are what a run spent beyond AI Watch’s watch queries, against run.max_requests; AI Watch’s are under AI Watch.'}
                 {' '}Reddit and X are metered.
               </span>
             </div>

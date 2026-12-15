@@ -22,7 +22,9 @@ def row(verdict="kept", reason=None, flags=(), domains=(), keys=W):
 
 def test_found_by_reads_the_query_keys():
     assert found_by(W) == WATCH
-    assert found_by(W + K) == KEYWORD
+    # Found by a watch list AND a keyword query: an AI Watch post (iai-20).
+    assert found_by(W + K) == WATCH
+    assert found_by(K) == KEYWORD
     assert found_by([]) == KEYWORD and found_by(None) == KEYWORD
 
 
@@ -77,8 +79,9 @@ def test_the_hide_lists_are_the_pages_own():
     assert "heavy_poster" in lists["Community trends"] and "heavy_poster" in lists["News"]
 
 
-def test_general_ai_is_listed_on_ai_watch_whatever_found_it():
+def test_a_watch_list_decides_the_page_not_the_flags():
     assert found_by(W + K, ["general_ai"]) == WATCH
+    assert found_by(W + K, []) == WATCH
     assert found_by(K, []) == KEYWORD
 
 

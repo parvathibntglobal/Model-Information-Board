@@ -132,7 +132,7 @@ def _kind_read_only(cfg, source_run: str) -> int:
                              + ("" if until else " that has not finished")
                              + ": --kind-read reads a finished harvest run's posts; "
                                "nothing asked")
-        say(f"Industry AI agent | run {run_id} | stage 7 only (--kind-read) for run "
+        say(f"AI Watch | run {run_id} | stage 7 only (--kind-read) for run "
             f"{source_run} | pipeline {cfg.pipeline_version}")
         iai_store.start_run(conn, run_id, mode="kind_read", domains=[], platforms=[],
                             pipeline_version=cfg.pipeline_version)
@@ -303,7 +303,7 @@ def print_counts(counts: dict, cfg) -> None:
 def _summary(run_id: str, mode: str, requests: dict, counts: dict, queries: list, cfg) -> str:
     """The issue comment: counts only, no text, no author, no host."""
     lines = [
-        f"**Industry AI run `{run_id}` ({mode})**",
+        f"**AI Watch run `{run_id}` ({mode})**",
         "",
         f"Items {counts['items']}, kept {counts['kept']}. "
         + (f"Filtered-out rows deleted: "
@@ -529,12 +529,12 @@ def main(argv: list[str] | None = None) -> int:
     watch.add_argument(
         "--watch",
         action="store_true",
-        help="also run the observer's watch lists, even while `watch.enabled` is false",
+        help="also run the AI Watch watch lists, even while `watch.enabled` is false",
     )
     watch.add_argument(
         "--watch-only",
         action="store_true",
-        help="run ONLY the observer's watch lists (its own dry run), no keyword queries",
+        help="run ONLY the AI Watch watch lists (the scheduled run), no keyword queries",
     )
     # THE OBSERVER IN ITS OWN RUN (2026-11-25): with `watch.enabled` true, a keyword
     # run would also read the watch lists; the daily schedule runs the keyword group
@@ -592,7 +592,7 @@ def main(argv: list[str] | None = None) -> int:
                    if watching else None)
     keyword_domains = [] if args.watch_only else domains
 
-    say(f"Industry AI agent | run {run_id} | pipeline {cfg.pipeline_version}"
+    say(f"AI Watch | run {run_id} | pipeline {cfg.pipeline_version}"
         + (f" | group {group}" if group else ""))
     say(
         f"  domains: {', '.join(keyword_domains) or '(none: watch lists only)'} | "
@@ -617,7 +617,7 @@ def main(argv: list[str] | None = None) -> int:
                 say(f"    {d:<24} {q}{extra}")
         if watching:
             wq = [(p, q) for p, q in cfg.watch_queries() if p in platforms]
-            say(f"\n  WATCH LISTS (the observer): {len(wq)} source(s)")
+            say(f"\n  WATCH LISTS (AI Watch): {len(wq)} source(s)")
             for p in sorted({p for p, _ in wq}):
                 qs = [q for pp, q in wq if pp == p]
                 cap = cfg.watch["max_requests"][p]
