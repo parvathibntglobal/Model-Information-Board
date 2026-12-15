@@ -9,15 +9,34 @@ import NotFound from '../components/NotFound'
 import { Posted, PolarityChip, SourceLine } from '../evidence/parts'
 import '../styles/evidence.css'
 import '../styles/models-pages.css'
+import { Eyebrow } from '../design/kit/Eyebrow'
+import { ToolMast } from '../design/kit/ToolMast'
+import benchArt from '../design/art/tools-assistants.svg.html?raw'
+import '../design/tools.css'
 
 /**
- * AI ASSISTANTS (/ai-assistants, 2026-11-12, PROPOSED): the registry's personal
- * assistants, workspaces and coding builders, grouped by
- * contract/assistant_groups.yaml, with what people report about each one.
+ * AI ASSISTANTS (/ai-assistants) ON THE TEAM'S LIBRARY (anooj, 2026-12-15;
+ * local draft). T02's assistants page (handover batch 05) draws it: the tool
+ * masthead with the bench plate, §1 what counts, §2 the assistants in three
+ * tabs, one per group of contract/assistant_groups.yaml. An assistant's own
+ * page (Detail, below) is T08 and not ported yet: it keeps the board's styles.
  *
  * THE LIST IS COUNTS ONLY: people and reports, no quote, link, handle or
  * platform name. NOTHING IS A SCORE OR A RANK: a card is two counts, the order
  * of a group is the contract file's, a comparison cell is three counts.
+ *
+ * NOT DRAWN: T02's working / mixed / problems bar on each card. The payload
+ * carries no such split per assistant, only per job in the comparison table,
+ * and a bar without its counts would be a number we do not have.
+ *
+ * SILENCE IS NOT CRITICISM (rule 4): an assistant nobody has reported on is
+ * named, never a card of zeros, and in one of three lines because they are
+ * different absences: "No reports yet" (searched, nobody reported), "Search
+ * starting" (added, first search not finished - #634 review) and "Not tracked
+ * yet" (we don't search for it - a gap in our coverage). T02 gives each a
+ * stamped card; a group of 31 with 23 untracked would then be mostly stamps,
+ * so the board's lines are kept, each under its stamp. A member the registry
+ * does not hold yet is COUNTED, never dropped (rule 6).
  *
  * AN ASSISTANT'S OWN PAGE ALSO SHOWS THE REPORTS BEHIND ITS JOBS AND PROBLEMS,
  * as judge/assistants.py sends them under the publication rules: a verified
@@ -25,14 +44,6 @@ import '../styles/models-pages.css'
  * platform's own embed, loaded when the reader clicks (evidence/parts.jsx
  * SourceLine, the evidence feed's); a withheld source is not shown and is
  * counted ("N reports from sources we don't show publicly"). No paraphrase yet.
- *
- * SILENCE IS NOT CRITICISM (rule 4): an assistant nobody has reported on is
- * listed by name, never as a card of zeros, and in one of three lines because
- * they are different absences: "No reports yet" (we have searched for it, and
- * nobody has reported), "Search starting" (added to our search, first search
- * not finished - #634 review, 2026-11-18) and "Not tracked yet" (we don't
- * search for it, so nothing is counted - a gap in our coverage). A member of the grouping the
- * registry does not hold yet is COUNTED, never dropped (rule 6).
  */
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -54,151 +65,112 @@ function NoReports({ state }) {
   return <p className="dim as-empty">No reports yet: we&apos;ve searched for this assistant, and nobody has reported on it so far. That&apos;s an absence, not a judgement on the assistant.</p>
 }
 
-function Silent({ list, label, note }) {
-  if (!list.length) return null
-  return (
-    <p className="as-silent">
-      <b>{label} ({list.length}):</b>{' '}
-      {list.map((a, i) => (
-        <span key={a.canonical_id}>{i > 0 && ', '}<Link to={idPath(a.canonical_id)}>{a.name}</Link></span>
-      ))}
-      . <span className="dim">{note}</span>
-    </p>
-  )
-}
+// The three absences, each with its stamp and its words.
+const SILENT = [
+  ['no_reports', 'No reports yet', 'neutral', 'We’ve searched for these, and nobody has reported on them so far. That’s an absence, not a judgement on these assistants.'],
+  ['search_starting', 'Search starting', 'upcoming', 'We’ve added these to our search, and the first search hasn’t finished yet, so nothing has been counted. That’s not a judgement on these assistants.'],
+  ['not_tracked', 'Not tracked yet', 'neutral', 'We don’t search for these yet, so nothing has been counted. That’s a gap in our coverage, not a judgement on these assistants.'],
+]
+const STAMP_CLASS = { neutral: 'mib-stamp mib-stamp--neutral mib-stamp--sm', upcoming: 'mib-stamp mib-stamp--upcoming mib-stamp--sm' }
 
 function Card({ a }) {
   return (
-    <Link to={idPath(a.canonical_id)} className="card card-hover as-card">
-      <div className="as-card-head">
-        <strong>{a.name}</strong>
-        {a.provider && <span className="dim">{a.provider}</span>}
-      </div>
-      <div className="as-tags"><Tags tags={a.tags} /></div>
-      <p className="tnum as-counts">
-        <b>{plural(a.people, 'person', 'people')}</b>, <b>{plural(a.reports, 'report')}</b>
-        {a.newest && <span className="dim"> · newest {fmtDayUtc(a.newest)}</span>}
+    <article className="tpl-acard">
+      <p className="tpl-acard__maker">
+        {a.provider || 'maker not recorded'}
+        {(a.tags || []).map((t) => <span key={t.key} className="tpl-sample-tag mb-as__tag">{t.label}</span>)}
       </p>
+      <h3 className="tpl-acard__name"><Link to={idPath(a.canonical_id)}>{a.name}</Link></h3>
       {a.top_jobs.length > 0 && (
-        <p className="dim as-jobs">Most discussed jobs: {a.top_jobs.map((j) => `${j.name} (${plural(j.people, 'person', 'people')})`).join(', ')}</p>
+        <p className="tpl-acard__desc">Most discussed: {a.top_jobs.map((j) => `${j.name} (${plural(j.people, 'person', 'people')})`).join(', ')}</p>
       )}
-    </Link>
+      <div className="tpl-acard__ev">
+        <p className="tpl-acard__n"><b>{a.people}</b> {a.people === 1 ? 'person' : 'people'} reporting</p>
+        <p className="tpl-acard__split">{plural(a.reports, 'report')}{a.newest && <> · newest {fmtDayUtc(a.newest)}</>}</p>
+      </div>
+    </article>
   )
 }
 
-function cell(c) {
-  if (!c || !c.reports) return <span className="dim">No reports</span>
-  return <span className="tnum">{c.working} working, {c.neutral} neutral, {c.problems} problems</span>
-}
-
-function Compare({ group, reported }) {
-  if (!reported.length) return null
+function Silent({ list, label, tone, note }) {
+  if (!list.length) return null
   return (
-    <div className="tablewrap as-compare">
-      <table>
-        <caption className="dim as-caption">How many reports say each job worked, was neutral, or had problems. Counts, not a ranking. Assistants with no reports aren&apos;t listed.</caption>
-        <thead>
-          <tr>
-            <th scope="col">Assistant</th>
-            {group.compare.map((r) => <th scope="col" key={`${r.kind}-${r.slug}`}>{r.name} <span className="dim">({r.kind})</span></th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {reported.map((a) => (
-            <tr key={a.canonical_id}>
-              <th scope="row"><Link to={idPath(a.canonical_id)}>{a.name}</Link></th>
-              {group.compare.map((r) => (
-                <td key={`${r.kind}-${r.slug}`}>{cell(r.cells.find((c) => c.canonical_id === a.canonical_id))}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="mb-as__silent">
+      <p className="mb-as__silent-k">
+        <span className={STAMP_CLASS[tone]}><span className="mib-stamp__glyph" aria-hidden="true">–</span>{label}</span>
+        <span className="mb-as__silent-n">{list.length}</span>
+      </p>
+      <p className="mb-as__silent-names">
+        {list.map((a, i) => <span key={a.canonical_id}>{i > 0 && ', '}<Link to={idPath(a.canonical_id)}>{a.name}</Link></span>)}
+      </p>
+      <p className="tpl-acard__none">{note}</p>
     </div>
   )
 }
 
-function Group({ g }) {
-  const reported = g.assistants.filter((a) => a.state === 'reports')
-  const searched = g.assistants.filter((a) => a.state === 'no_reports')
-  const starting = g.assistants.filter((a) => a.state === 'search_starting')
-  const untracked = g.assistants.filter((a) => a.state === 'not_tracked')
+/** One comparison cell: three counts, never a share or a score. */
+function Cell({ c }) {
+  if (!c || !c.reports) return <span className="tpl-pencil">no reports</span>
   return (
-    <div className="stack stack-3">
-      <p className="muted">{g.what}</p>
-      {reported.length > 0 && <div className="as-grid">{reported.map((a) => <Card key={a.canonical_id} a={a} />)}</div>}
-      <Silent list={searched} label="No reports yet"
-        note="We've searched for these, and nobody has reported on them so far. That's an absence, not a judgement on these assistants." />
-      <Silent list={starting} label="Search starting"
-        note="We've added these to our search, and the first search hasn't finished yet, so nothing has been counted. That's not a judgement on these assistants." />
-      <Silent list={untracked} label="Not tracked yet"
-        note="We don't search for these yet, so nothing has been counted. That's a gap in our coverage, not a judgement on these assistants." />
+    <span className="mib-tricount" role="group" aria-label={`${c.working} working, ${c.neutral} neutral, ${c.problems} problems`}>
+      <span className="mib-tricount__item mib-tribar__key--working"><span aria-hidden="true">▲</span>{c.working}</span>
+      <span className="mib-tricount__item mib-tribar__key--neutral"><span aria-hidden="true">○</span>{c.neutral}</span>
+      <span className="mib-tricount__item mib-tribar__key--problems"><span aria-hidden="true">▼</span>{c.problems}</span>
+    </span>
+  )
+}
+
+function Compare({ group, reported, n }) {
+  if (!reported.length || !group.compare.length) return null
+  return (
+    <figure className="tpl-fig mb-as__compare">
+      <p className="tpl-figlabel"><b>Table {n}</b>{group.title}: what reports say about each job</p>
+      <div className="tpl-tablewrap">
+        <table className="mib-table">
+          <thead>
+            <tr>
+              <th scope="col">Assistant</th>
+              {group.compare.map((r) => <th scope="col" key={`${r.kind}-${r.slug}`}>{r.name} <small>{r.kind}</small></th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {reported.map((a) => (
+              <tr key={a.canonical_id}>
+                <th scope="row"><Link to={idPath(a.canonical_id)}>{a.name}</Link></th>
+                {group.compare.map((r) => (
+                  <td key={`${r.kind}-${r.slug}`}><Cell c={r.cells.find((c) => c.canonical_id === a.canonical_id)} /></td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <figcaption className="tpl-caption">
+        ▲ working, ○ neutral, ▼ problems: reports that say the job worked, was neutral, or had problems; one report can say more than one.
+        Counts, not a ranking. Assistants with no reports aren&rsquo;t listed.
+      </figcaption>
+    </figure>
+  )
+}
+
+function Group({ g, n }) {
+  const reported = g.assistants.filter((a) => a.state === 'reports')
+  return (
+    <>
+      <p className="mb-as__what">{g.what}</p>
+      {reported.length > 0 && (
+        <ul className="tpl-acards">{reported.map((a) => <li key={a.canonical_id}><Card a={a} /></li>)}</ul>
+      )}
+      {SILENT.map(([state, label, tone, note]) => (
+        <Silent key={state} list={g.assistants.filter((a) => a.state === state)} label={label} tone={tone} note={note} />
+      ))}
       {g.not_in_registry > 0 && (
-        <p className="dim tnum">
-          {plural(g.not_in_registry, 'more assistant', 'more assistants')} in this group {g.not_in_registry === 1 ? "isn't" : "aren't"} in our registry yet.
+        <p className="tpl-acard__none">
+          {plural(g.not_in_registry, 'more assistant', 'more assistants')} in this group {g.not_in_registry === 1 ? 'isn’t' : 'aren’t'} in our registry yet.
         </p>
       )}
-      <Compare group={g} reported={reported} />
-    </div>
-  )
-}
-
-/** One choice of three: `tablist` and `tab`, arrow keys move, the choice is the address. */
-function GroupTabs({ groups, active, onPick }) {
-  const move = (e, i) => {
-    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
-    const to = e.key === 'Home' ? 0 : e.key === 'End' ? groups.length - 1
-      : step ? (i + step + groups.length) % groups.length : null
-    if (to === null) return
-    e.preventDefault()
-    onPick(groups[to].key)
-    document.getElementById(`as-tab-${groups[to].key}`)?.focus()
-  }
-  return (
-    <div className="tabstrip" role="tablist" aria-label="Kind of assistant">
-      {groups.map((g, i) => (
-        <button key={g.key} type="button" role="tab" id={`as-tab-${g.key}`}
-                aria-selected={g.key === active} aria-controls="as-panel"
-                tabIndex={g.key === active ? 0 : -1}
-                onClick={() => onPick(g.key)} onKeyDown={(e) => move(e, i)}>
-          {g.title} <span className="x">{g.assistants.filter((a) => a.state === 'reports').length}</span>
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/**
- * WHEN THE AGENTS WERE LAST FETCHED (#669 review, 2026-11-25). The agent fetch is
- * started by hand, so a page that has stopped getting reports would otherwise read
- * as a quiet one (rule 4). Switched off and never run are each said in words, never
- * shown as a date.
- *
- * THE NEWEST DATE IS NOT EVERY ASSISTANT'S DATE (#674 review): a run can cover some
- * agents only, so the line names how many of the tracked have a fetch and, when
- * they differ, the oldest of their dates beside the newest (rule 7).
- */
-function AgentFetchLine({ f }) {
-  if (!f) return null
-  if (f.state === 'off') {
-    return <p className="dim">The agent fetch is switched off, so no new reports are being collected for these assistants.</p>
-  }
-  if (f.state === 'never') {
-    return <p className="dim">The agent fetch hasn&apos;t completed a search yet, so any reports here come from other fetches.</p>
-  }
-  const when = (iso) => `${fmtDayUtc(iso)}${agoUtc(iso)}`
-  const who = f.fetched === f.tracked
-    ? `all ${f.tracked} tracked assistants`
-    : `${f.fetched} of the ${f.tracked} tracked assistants`
-  const sameDay = utcDay(f.oldest_at) === utcDay(f.last_at)
-  return (
-    <p className="dim">
-      {sameDay
-        ? <>The agent fetch last completed a search on {when(f.last_at)}, for {who}.</>
-        : <>The agent fetch has completed a search for {who}: most recently on {when(f.last_at)}, and longest ago on {when(f.oldest_at)}.</>}
-      {f.fetched < f.tracked && <> The others haven&apos;t been searched yet.</>}
-      {' '}The fetch is started by hand, so these dates can fall behind.
-    </p>
+      <Compare group={g} reported={reported} n={n} />
+    </>
   )
 }
 
@@ -222,73 +194,164 @@ function agoUtc(iso) {
   return days === 0 ? ' (today)' : ` (${plural(days, 'day')} ago)`
 }
 
+/**
+ * WHEN THE AGENTS WERE LAST FETCHED (#669 review, 2026-11-25). The agent fetch is
+ * started by hand, so a page that has stopped getting reports would otherwise read
+ * as a quiet one (rule 4). Switched off and never run are each said in words, never
+ * shown as a date. THE NEWEST DATE IS NOT EVERY ASSISTANT'S DATE (#674 review): a
+ * run can cover some agents only, so the line names how many of the tracked have a
+ * fetch and, when they differ, the oldest of their dates beside the newest (rule 7).
+ */
+function agentFetchLine(f) {
+  if (!f) return null
+  if (f.state === 'off') return 'The agent fetch is switched off, so no new reports are being collected for these assistants.'
+  if (f.state === 'never') return 'The agent fetch hasn’t completed a search yet, so any reports here come from other fetches.'
+  const when = (iso) => `${fmtDayUtc(iso)}${agoUtc(iso)}`
+  const who = f.fetched === f.tracked ? `all ${f.tracked} tracked assistants` : `${f.fetched} of the ${f.tracked} tracked assistants`
+  const sameDay = utcDay(f.oldest_at) === utcDay(f.last_at)
+  return (
+    <>
+      {sameDay
+        ? <>The agent fetch last completed a search on {when(f.last_at)}, for {who}.</>
+        : <>The agent fetch has completed a search for {who}: most recently on {when(f.last_at)}, and longest ago on {when(f.oldest_at)}.</>}
+      {f.fetched < f.tracked && <> The others haven&rsquo;t been searched yet.</>}
+      {' '}It is started by hand, so these dates can fall behind.
+    </>
+  )
+}
+
 function List() {
-  const [state, setState] = useState({ data: null, err: null, unreadable: null })
+  const [state, setState] = useState({ data: null, err: null })
   const [params, setParams] = useSearchParams()
   useHead(assistantsHead())
   useEffect(() => {
     let alive = true
     assistantsPage()
-      .then((d) => alive && setState({ data: d, err: null, unreadable: null }))
-      .catch((e) => alive && setState({
-        data: null,
-        err: e instanceof BoardUnreadable ? null : e.message,
-        unreadable: e instanceof BoardUnreadable ? e.message : null,
-      }))
+      .then((d) => alive && setState({ data: d, err: null }))
+      // An unreadable board says so in its own words (BoardUnreadable), as any refusal does.
+      .catch((e) => alive && setState({ data: null, err: e instanceof BoardUnreadable ? `The board could not be read: ${e.message}` : e.message }))
     return () => { alive = false }
   }, [])
-  const { data, err, unreadable } = state
-  // An unknown ?group= opens the first group rather than an empty panel.
+  const { data, err } = state
   const groups = data ? data.groups : []
+  // An unknown ?group= opens the first group rather than an empty panel.
   const asked = params.get('group')
   const active = (groups.find((g) => g.key === asked) || groups[0] || {}).key
-  const shown = groups.find((g) => g.key === active)
-  const pick = (key) => setParams(key === groups[0].key ? {} : { group: key }, { replace: true })
+  const at = Math.max(0, groups.findIndex((g) => g.key === active))
+  const shown = groups[at]
+  const pick = (key) => {
+    setParams(key === groups[0].key ? {} : { group: key }, { replace: true })
+    document.getElementById(`at-a-${key}`)?.focus()
+  }
+  const move = (e, i) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? groups.length - 1 : step ? (i + step + groups.length) % groups.length : null
+    if (to === null) return
+    e.preventDefault()
+    pick(groups[to].key)
+  }
+
+  // DISTINCT, by id: one assistant can sit in two groups.
+  const everyone = [...new Map(groups.flatMap((g) => g.assistants).map((a) => [a.canonical_id || a.name, a])).values()]
+  const withReports = everyone.filter((a) => a.state === 'reports')
+  const untracked = everyone.filter((a) => a.state === 'not_tracked').length
+  const most = Math.max(0, ...withReports.map((a) => a.people))
+  const leaders = withReports.filter((a) => a.people === most)
+
+  const lead = data && (
+    <>
+      The board lists {everyone.length} assistants in {plural(groups.length, 'group')}; {withReports.length} have reports.
+      {leaders.length === 1 && <> {leaders[0].name} has the most, <span className="mib-circle">{plural(most, 'person', 'people')}</span></>}
+      {leaders.length > 1 && <> {leaders.length} share the most, <span className="mib-circle">{plural(most, 'person', 'people')}</span> each</>}
+      {untracked > 0
+        ? <>{leaders.length ? ', and ' : ' '}<span className="mib-highlight">{untracked} {untracked === 1 ? 'is' : 'are'} not tracked yet</span>, which says nothing about how good they are.</>
+        : leaders.length ? '.' : ''}
+    </>
+  )
+
   return (
-    <div className="mx">
-    {/* THE MODELS PAGES' MASTHEAD (feat/models-pages, 2026-11-30). */}
-    <header className="mx-mast">
-      <div className="shell mx-mast-row">
-        <nav className="mx-trail" aria-label="Breadcrumb"><Link to="/ai-models">Models</Link> /</nav>
-        <h1 className="mx-name">AI assistants: what people report</h1>
-        <span className="mx-mast-meta">
-          {data ? (() => {
-            // DISTINCT, by id: one assistant can sit in two groups. Counted as
-            // "with reports", not "tracked": the fetch line below counts the
-            // tracked ones its search has covered, a different population.
-            const ids = (state) => new Set(groups.flatMap((g) => g.assistants)
-              .filter((a) => a.state === state).map((a) => a.canonical_id || a.name)).size
-            return `${ids('reports')} assistants with reports, in ${groups.length} groups · `
-          })() : ''}counted from public reports, never quoted
-        </span>
-        <p className="mx-lede">Assistants that work for you, with you, or code with you. The list is counted from our evidence collection; an assistant&apos;s own page shows the reports behind its counts.</p>
-      </div>
-    </header>
-    <div className="shell section-tight stack stack-4">
-      {unreadable && <Unreadable detail={unreadable} />}
-      {err && <Notice>{err}</Notice>}
-      {!data && !err && !unreadable && <p className="dim">Loading.</p>}
-      {data && (
-        <>
-          <AgentFetchLine f={data.agent_fetch} />
-          <p className="dim">{data.unit_note}</p>
-          <GroupTabs groups={groups} active={active} onPick={pick} />
-          <div id="as-panel" role="tabpanel" aria-labelledby={`as-tab-${active}`} key={active} className="stack stack-3">
-            <h2>{shown.title}</h2>
-            <Group g={shown} />
-          </div>
-          {data.unclassified.length > 0 && (
-            <section className="stack stack-2" aria-labelledby="as-unclassified">
-              <h2 id="as-unclassified">Not sorted into a group yet</h2>
-              <p className="muted">We track these, but haven&apos;t placed them in a group, so none is guessed.</p>
-              <ul>
-                {data.unclassified.map((u) => <li key={u.canonical_id}>{u.name}{u.provider && <span className="dim"> ({u.provider})</span>}</li>)}
-              </ul>
+    <div className="mb-tool mb-as">
+      <ToolMast
+        id="h1-a"
+        current="/ai-assistants"
+        title={['AI assistants', '']}
+        meta={data ? `${plural(everyone.length, 'assistant')} · ${withReports.length} with reports · counted by person` : 'counted by person'}
+        lead={lead || 'Assistants that work for you, with you, or code with you, and what people report about each.'}
+        updated={data ? agentFetchLine(data.agent_fetch) : null}
+        plate={{ svg: benchArt, caption: data ? `The bench. ${withReports.length} of ${everyone.length} assistants have reports; the rest still wait.` : 'The bench.' }}
+        notes={[
+          ['Not the model', 'An assistant is counted apart from the models it runs on: the same model can behave differently inside two products.'],
+          ['Counts here, reports there', 'This page shows counts only; an assistant’s own page shows the reports behind them.'],
+        ]}
+      />
+
+      <div className="tpl-wrap tpl-tools5">
+        {!data && <p className="mb-as__wait" role={err ? 'alert' : 'status'}>{err || 'Loading the assistants…'}</p>}
+
+        {data && (
+          <>
+            <section className="tpl-sec" aria-labelledby="h-a-1">
+              <div className="tpl-sec__head">
+                <header className="tpl-chapter__head">
+                  <Eyebrow num={1} label="What counts" />
+                  <h2 className="tpl-h2" id="h-a-1">Assistants, apart from their models</h2>
+                </header>
+              </div>
+              <div className="mib-prose tpl-aexplain">
+                <p>
+                  An AI assistant is a product built on one or more models: it adds memory, tools and a way of working. The board counts
+                  what people report about the assistant itself, separately from the models underneath.
+                </p>
+                <p>{data.unit_note}</p>
+                <p>Assistants are grouped by how they work: on your behalf in the background, inside a workspace, or building software for you.</p>
+              </div>
             </section>
-          )}
-        </>
-      )}
-    </div>
+
+            <section className="tpl-sec" aria-labelledby="h-a-2">
+              <div className="tpl-sec__head">
+                <header className="tpl-chapter__head">
+                  <Eyebrow num={2} label="The assistants" count={everyone.length} />
+                  <h2 className="tpl-h2" id="h-a-2">By how they work</h2>
+                </header>
+                <p className="mib-note mib-note--left">
+                  <span className="mib-note__label">Group order</span>Within a group, assistants keep the order of our grouping file, never a ranking.
+                </p>
+              </div>
+              <div className="mib-tabs">
+                <div className="mib-tabs__list" role="tablist" aria-label="Kind of assistant">
+                  {groups.map((g, i) => (
+                    <button key={g.key} type="button" role="tab" className="mib-tab" id={`at-a-${g.key}`}
+                            aria-selected={g.key === active} aria-controls="ap-a" tabIndex={g.key === active ? 0 : -1}
+                            onClick={() => pick(g.key)} onKeyDown={(e) => move(e, i)}>
+                      <span className="mib-tab__num">{String(i + 1).padStart(2, '0')}</span>
+                      <span className="mib-tab__label">{g.title}</span>
+                      <span className="mib-tab__count" title="with reports">{g.assistants.filter((a) => a.state === 'reports').length}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="mib-tabs__panel" role="tabpanel" id="ap-a" aria-labelledby={`at-a-${active}`} tabIndex={0} key={active}>
+                  {shown && <Group g={shown} n={1} />}
+                </div>
+              </div>
+            </section>
+
+            {data.unclassified.length > 0 && (
+              <section className="tpl-sec" aria-labelledby="h-a-3">
+                <div className="tpl-sec__head">
+                  <header className="tpl-chapter__head">
+                    <Eyebrow num={3} label="Unsorted" count={data.unclassified.length} />
+                    <h2 className="tpl-h2" id="h-a-3">Not sorted into a group yet</h2>
+                  </header>
+                </div>
+                <p className="mb-as__what">We track these, but haven&rsquo;t placed them in a group, so none is guessed.</p>
+                <ul className="mb-as__unsorted">
+                  {data.unclassified.map((u) => <li key={u.canonical_id}>{u.name}{u.provider && <small> {u.provider}</small>}</li>)}
+                </ul>
+              </section>
+            )}
+          </>
+        )}
+      </div>
     </div>
   )
 }

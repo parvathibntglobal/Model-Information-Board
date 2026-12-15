@@ -27,6 +27,9 @@ export function isDesignPage(pathname) {
   if (pathname === '/ai-models' || pathname === '/ai-models/') return true
   // Latest releases (models/LatestReleases.jsx, T02; anooj, 2026-12-15).
   if (pathname === '/ai-models/latest' || pathname === '/ai-models/latest/') return true
+  // AI assistants (routes/Assistants.jsx List, T02; anooj, 2026-12-15): the hub
+  // only. An assistant's own page (T08) is not ported yet.
+  if (pathname === '/ai-assistants' || pathname === '/ai-assistants/') return true
   // One type of model (models/TypeListing.jsx): /ai-models/<type>, a key of
   // catalog/types.js.
   if (/^\/ai-models\/[^/]+\/?$/.test(pathname) && MODEL_TYPES.some((t) => pathname.replace(/\/$/, '') === `/ai-models/${t.key}`)) return true

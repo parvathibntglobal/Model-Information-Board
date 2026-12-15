@@ -116,3 +116,23 @@
 .mb-latest .tpl-newest td { white-space: nowrap; }
 /* the wait and the refusal before the catalogue is read */
 .mb-latest__wait { max-width: var(--container-wide); margin: 0 auto; padding: 48px var(--gutter); font: italic 400 14px/1.5 var(--font-sans); color: var(--text-tertiary); }
+
+/* ── AI assistants (T02 assistants.html, routes/Assistants.jsx List). T02
+   draws the masthead, the explainer, the tabs and the cards. The board adds
+   the group's one-line description above the cards, the three absences as
+   named lines under their stamps (T02 draws a stamped card each), and the
+   per-job comparison table under them. */
+.mb-as .mb-as__what { margin: 0 0 18px; max-width: 72ch; font: 400 15px/1.55 var(--font-sans); color: var(--text-secondary); }
+.mb-as .mb-as__tag { margin-left: 6px; }
+.mb-as .mb-as__silent { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--border-hairline); max-width: 90ch; }
+.mb-as .mb-as__silent-k { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
+.mb-as .mb-as__silent-n { font: 600 12px var(--font-mono); color: var(--text-secondary); }
+.mb-as .mb-as__silent-names { margin: 0 0 4px; font: 400 15px/1.6 var(--font-sans); color: var(--text-primary); }
+.mb-as .mb-as__compare { margin-top: 32px; }
+.mb-as .mb-as__compare thead small { display: block; font: 400 11px var(--font-sans); color: var(--text-tertiary); }
+.mb-as .mb-as__compare th[scope=row] { min-width: 140px; }
+.mb-as .mb-as__compare td { white-space: nowrap; }
+.mb-as .mb-as__unsorted { margin: 0; padding-left: 18px; font: 400 15px/1.6 var(--font-sans); }
+.mb-as .mb-as__unsorted small { color: var(--text-tertiary); }
+/* the wait and the refusal before the assistants are read */
+.mb-as__wait { margin: 32px 0; font: italic 400 14px/1.5 var(--font-sans); color: var(--text-tertiary); }
