@@ -116,9 +116,15 @@ STAGE_BROWSER_FEED = "browser_feed"
 #: question per kept post, in shadow. Outside the cap, at the cost OpenRouter
 #: reports, under contract/industry_ai.yaml `kind_read.daily_budget_usd`.
 STAGE_IAI_KIND = "iai_kind"
+#: THE HOME PAGE'S PICTURES (2026-12-15, PROPOSED with #767): illustrations made
+#: once, by hand, on 2026-12-14, on the board's OpenRouter key. No code calls a
+#: model for them; scripts/record_site_pictures_spend.py writes one row per call
+#: from web/src/design/art/home/manifest.json, at the cost OpenRouter reported.
+#: Outside the cap.
+STAGE_SITE_PICTURE = "site_picture"
 RECORDED_STAGES = (
     *STAGES, STAGE_BLOG, STAGE_QUIZ, STAGE_FEED, STAGE_REPORT_PICTURE, STAGE_BROWSER_FEED,
-    STAGE_IAI_KIND,
+    STAGE_IAI_KIND, STAGE_SITE_PICTURE,
 )
 
 STAGE_LABELS = {
@@ -135,6 +141,9 @@ STAGE_LABELS = {
     ),
     STAGE_IAI_KIND: (
         "AI Watch post kinds, shadow (judge/industry_ai/kind_read.py) — outside the daily cap"
+    ),
+    STAGE_SITE_PICTURE: (
+        "Home page pictures, made once by hand (design/art/home/manifest.json) — outside the cap"
     ),
 }
 
