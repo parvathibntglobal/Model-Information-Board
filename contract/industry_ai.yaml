@@ -74,14 +74,14 @@ version: 1
 #        watch list found is an AI Watch post, a keyword query or not; and a post
 #        dropped on a pattern list carries the pattern that dropped it.
 # iai-21 (2026-12-15, Parvathi; anooj's answers on #760): "no AI term" is a flag, not
-#        a drop, for watched subreddits and Instagram; Kimi, Kling, VRAM, "agent mode"
-#        and "prompting" are AI terms; "Show HN" no longer marks a maker's launch.
+#        a drop, for watched subreddits and Instagram; Kimi, Kling, VRAM and "agent
+#        mode" are AI terms; "Show HN" no longer marks a maker's launch.
 pipeline_version: iai-21
 # WHAT EACH RULES VERSION CHANGED, one line each (#668, agreed by anooj 2026-11-25),
 # read by the AI in industries Info view so "Rules version iai-4" means something
 # on the page. Add a line whenever `pipeline_version` is bumped.
 versions:
-  iai-21: "2026-12-15: a post from a watched subreddit or Instagram account that names no AI term is kept and flagged no_ai_term instead of dropped (in run #40 about 50 of the 67 such Reddit drops were about AI; Hacker News, X and Bluesky keep the drop); Kimi, Kling, VRAM, \"agent mode\" and \"prompting\" count as AI terms; a post opening \"Show HN\" is no longer flagged a maker's launch for that alone; a Reddit flair is stored with its HTML entities read"
+  iai-21: "2026-12-15: a post from a watched subreddit or Instagram account that names no AI term is kept and flagged no_ai_term instead of dropped (in run #40 about 50 of the 67 such Reddit drops were about AI; Hacker News, X and Bluesky keep the drop); Kimi, Kling, VRAM and \"agent mode\" count as AI terms; a post opening \"Show HN\" is no longer flagged a maker's launch for that alone; a Reddit flair is stored with its HTML entities read"
   iai-20: "2026-12-15: AI Watch is the only post pipeline, so a post a watch list found is labelled by AI Watch's rules even when an old keyword search also found it (the watch window, filing by its own terms, no show-bar flag) and is listed on AI Watch; until now such a post kept the keyword agent's labels, and 376 of them that named no industry reached AI Watch under those labels. A post dropped as spam, promo, hiring or a sign-up ad now records the pattern that dropped it"
   iai-19: "2026-12-14: a post only the watch lists found carries no show-bar flag (below_score_bar): the bar was fitted to sift keyword search results, and posts now come only from sources a person chose; its signals are still stored. Posts a keyword query found keep the bar"
   iai-18: "2026-12-11: AI Watch review - flags for questions, solicitation and AI named only as the tool that made a picture; a watch-only post is filed under an industry only with two of its terms, one near an AI term; from the #747 review (2026-12-14), merged the same day as iai-18: a 'made with' credit counts only at the end of a line or the post, a Reddit post is dropped removed_or_deleted on Reddit's own removed_by_category (its text is no longer overwritten), and heavy_poster counts an account's keyword-found and community-found posts apart; from the 2026-12-14 review: a watch-only post whose AI-to-industry distance cannot be measured is not filed under the industry (General AI), and a Reddit flair a subreddit takes off is cleared"
@@ -935,18 +935,20 @@ ai_terms:
   - Hermes Agent
   # iai-21 (2026-12-15, #760, anooj: "add the missing words"): words that named AI in
   # the posts the sieve dropped from watched subreddits in run #40 (14 Dec). Model and
-  # tool names: Kimi, Kling; local models' memory: VRAM; and "agent mode", "prompting".
+  # tool names: Kimi, Kling; local models' memory: VRAM; and "agent mode".
   # ("coding agent" and "system prompt" were already listed.) The bare words "agent"
   # and "prompt" are NOT added: the iai-9 hand check judged them too ambiguous ("the
   # agent skills course is for insurance agents", tests/test_industry_ai_ai_terms.py),
   # and a bare word near an industry term would file a post by it ("an insurance
   # agent"). "Astra" is left out too: also a car (Opel / Vauxhall Astra), which would
   # count under Automotive. A term matches its plural, so none needs a plural entry.
+  # "prompting" was proposed and left out (#766 review, point 3): of the 12 newest
+  # stored drops containing it, 4 used the ordinary verb (a company's falling sales
+  # "prompting" a cut to its outlook), which would pass the AI gate on every platform.
   - Kimi
   - Kling
   - VRAM
   - agent mode
-  - prompting
   - AlphaFold
   - AlphaDev
   - AlphaEvolve

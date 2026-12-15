@@ -114,6 +114,28 @@ def settle_runs(conn, live_hours: int) -> tuple[int, list[str]]:
     return marked, live
 
 
+#: The advisory lock every writing run takes to check for a live run and claim its own
+#: record in one step (`claim_run`; #766 review, point 1). Any fixed number; it only
+#: has to be the same for every run of this lane.
+RUN_LOCK = 74_020_214
+
+
+def claim_run(conn, run_id: str, *, mode: str, domains: list[str], platforms: list[str],
+              pipeline_version: str, live_hours: int) -> tuple[int, list[str]]:
+    """CHECK AND CLAIM IN ONE STEP (#766 review, point 1): under a transaction-wide
+    advisory lock, close dead runs (`settle_runs`), and when none is live, insert this
+    run's `running` record. Two runs starting together cannot both pass, since the
+    second waits for the first's commit and then sees its record. Returns (records
+    closed, live run ids); with a live run, nothing is inserted and the caller refuses.
+    The CALLER COMMITS, which releases the lock."""
+    conn.execute("SELECT pg_advisory_xact_lock(%s)", (RUN_LOCK,))
+    marked, live = settle_runs(conn, live_hours)
+    if not live:
+        start_run(conn, run_id, mode=mode, domains=domains, platforms=platforms,
+                  pipeline_version=pipeline_version)
+    return marked, live
+
+
 def finish_run(
     conn,
     run_id: str,
@@ -125,9 +147,15 @@ def finish_run(
     counts: dict,
     detail: str | None,
 ) -> None:
+    """Close this run's record. A RECORD THE NEXT RUN ALREADY MARKED DEAD (`settle_runs`)
+    keeps that note (#766 review, point 7): a run that outlived `run.live_run_hours`
+    and then finished (a laptop run has no job timeout) takes its own status, with its
+    detail after the note, so the record still says another run judged it dead."""
     conn.execute(
         "UPDATE iai_run SET finished_at = %s, status = %s, requests = %s, quota = %s, "
-        "queries = %s, counts = %s, detail = %s WHERE id = %s",
+        "queries = %s, counts = %s, detail = CASE WHEN status = 'error' AND detail LIKE "
+        "'%%marked by the next run%%' THEN detail || ' Then it finished: ' || "
+        "coalesce(%s, '') ELSE %s END WHERE id = %s",
         (
             datetime.now(UTC),
             status,
@@ -135,6 +163,7 @@ def finish_run(
             json.dumps(quota),
             json.dumps(queries),
             json.dumps(counts),
+            detail,
             detail,
             run_id,
         ),

@@ -102,12 +102,14 @@ def test_the_public_readers_hide_the_flag():
 
 
 def test_the_added_words_name_ai(cfg):
-    found = ai_terms_found("Kling 4.5 and Kimi on 24GB of VRAM; agent mode, prompting tips", cfg)
-    assert {"Kling", "Kimi", "VRAM", "agent mode", "prompting"} <= set(found)
+    found = ai_terms_found("Kling 4.5 and Kimi on 24GB of VRAM; agent mode", cfg)
+    assert {"Kling", "Kimi", "VRAM", "agent mode"} <= set(found)
 
 
 def test_the_bare_words_agent_and_prompt_still_name_no_ai(cfg):
     assert ai_terms_found("Our insurance agent sent a prompt reply.", cfg) == []
+    # #766 review, point 3: "prompting" is an ordinary verb too.
+    assert ai_terms_found("Falling sales are prompting a cut to the outlook.", cfg) == []
 
 
 # ── Show HN, the flair, quiet accounts, Instagram's order ────────────────────
@@ -174,6 +176,16 @@ def test_instagram_starts_somewhere_else_each_day_and_asks_everyone_once():
     assert rotated([], date(2026, 12, 16)) == ([], 0)
 
 
+@pytest.mark.parametrize("n", [37, 74, 111])
+def test_the_rotation_still_rotates_when_the_list_shares_the_steps_factor(n):
+    """#766 review, point 6: at a multiple of 37 a step of 37 starts at 0 every day."""
+    from collect.industry_ai.harvest import rotated
+
+    accounts = [f"a{i}" for i in range(n)]
+    starts = {rotated(accounts, date(2026, 12, 16) + timedelta(days=d))[1] for d in range(n)}
+    assert len(starts) == n, "every account is the first on some day"
+
+
 # ── one writing run at a time ───────────────────────────────────────────────
 
 
@@ -210,6 +222,63 @@ def test_a_dead_run_is_closed_and_a_live_one_is_reported(conn):
     assert store.settle_runs(conn, 3) == (0, ["live"]), "a closed record is not closed twice"
 
 
+def test_a_run_is_checked_and_claimed_in_one_step(conn, test_dsn):
+    """#766 review, point 1: the second of two runs starting together waits on the
+    lock, then sees the first's record and claims nothing."""
+    import threading
+
+    from collect.db import connect
+    from collect.industry_ai import store
+
+    marked, live = store.claim_run(conn, "first", mode="harvest", domains=[], platforms=[],
+                                   pipeline_version="test", live_hours=3)
+    assert (marked, live) == (0, [])  # claimed; the lock is held until commit
+    got = {}
+
+    def second():
+        other = connect(test_dsn)
+        try:
+            got["out"] = store.claim_run(other, "second", mode="relabel", domains=[],
+                                         platforms=[], pipeline_version="test", live_hours=3)
+            other.commit()
+        finally:
+            other.close()
+
+    t = threading.Thread(target=second)
+    t.start()
+    t.join(timeout=2)
+    assert t.is_alive(), "the second run waits while the first holds the lock"
+    conn.commit()
+    t.join(timeout=10)
+    assert got["out"] == (0, ["first"])
+    ids = [r[0] for r in conn.execute("SELECT id FROM iai_run").fetchall()]
+    assert ids == ["first"], "the refused run left no record"
+
+
+def test_a_run_marked_dead_keeps_the_note_when_it_finishes(conn):
+    """#766 review, point 7."""
+    from collect.industry_ai import store
+
+    store.start_run(conn, "slow", mode="harvest", domains=[], platforms=[],
+                    pipeline_version="test")
+    conn.execute("UPDATE iai_run SET started_at = now() - interval '5 hours' WHERE id = 'slow'")
+    store.settle_runs(conn, 3)
+    store.finish_run(conn, "slow", status="ok", requests={}, quota={}, queries=[], counts={},
+                     detail="12 new item(s)")
+    status, detail = conn.execute("SELECT status, detail FROM iai_run WHERE id = 'slow'").fetchone()
+    assert status == "ok"
+    assert "marked by the next run" in detail
+    assert detail.endswith("Then it finished: 12 new item(s)")
+
+
+def test_the_news_readers_leave_out_posts_kept_on_the_flag():
+    """#766 review, points 2 and 5: neither shown nor counted, nor given to the writer."""
+    from judge import news_reports, news_stories
+
+    for sql in (news_stories._POSTS_SQL, news_reports._POSTS_SQL):
+        assert "NOT coalesce('no_ai_term' = ANY(flags), false)" in sql
+
+
 def test_the_contract_sets_the_live_run_hours(cfg):
     assert cfg.run["live_run_hours"] == 3
 
@@ -230,3 +299,16 @@ def test_the_log_leads_with_ai_watch_and_skips_empty_keyword_buckets(cfg, capsys
     out = capsys.readouterr().out
     assert "AI Watch: General AI 2; filed under an industry by its own terms: Finance" in out
     assert "Legal" not in out, "a keyword bucket with nothing kept is left out"
+    # #766 review, point 4: General AI says how many of its posts name no AI term.
+    script.print_counts({**counts, "kept_no_ai_term": 1}, cfg)
+    assert "General AI 2 (of which 1 name no AI term" in capsys.readouterr().out
+
+
+def test_the_counts_say_how_many_kept_posts_name_no_ai_term(cfg):
+    from collect.industry_ai.pipeline import counts
+
+    flagged = post(NO_AI, "watch:reddit:r/ClaudeAI", iid="reddit:f")
+    named = post("Claude fixed our flaky queue worker in an afternoon.",
+                 "watch:reddit:r/ClaudeAI", iid="reddit:n")
+    results, _ = evaluate([flagged, named], cfg, since=SINCE, now=NOW)
+    assert counts([flagged, named], results)["kept_no_ai_term"] == 1

@@ -366,7 +366,8 @@ export default function AIWatch() {
             <div><b className="tnum">{n(data.collected)}</b>
               <span>{data.filtered_storage?.since ? 'posts stored' : 'posts collected'}</span></div>
             <div><b className="tnum">{n(data.kept)}</b><span>kept</span></div>
-            <div><b className="tnum">{n(data.general)}</b><span>General AI</span></div>
+            <div><b className="tnum">{n(data.general)}</b><span>General AI{data.general_no_ai_term > 0
+              && ` (of which ${n(data.general_no_ai_term)} name no AI term)`}</span></div>
             <div><b className="tnum">{n(data.mentions)}</b><span>mention an industry</span></div>
             <div><b className="tnum">{n(data.filtered)}</b><span>filtered out</span></div>
             <div><b className="tnum">{n(data.authors)}</b><span>authors</span></div>

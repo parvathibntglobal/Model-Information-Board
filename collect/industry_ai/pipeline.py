@@ -642,6 +642,9 @@ def counts(items: list[Item], results: dict[str, Result]) -> dict:
     return {
         "items": len(items),
         "kept": len(kept),
+        # Kept only on the `no_ai_term` flag (iai-21; #766 review, point 4): said beside
+        # General AI in the run log, so it never reads as posts about AI (rule 7).
+        "kept_no_ai_term": sum(1 for i in kept if "no_ai_term" in results[i].flags),
         "dropped": dict(sorted(dropped.items())),
         "watch_sources": watch_sources(kept, by_id, results),
         "domains": {

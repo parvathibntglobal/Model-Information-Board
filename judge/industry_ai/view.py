@@ -817,8 +817,11 @@ def ai_watch_view(conn) -> dict[str, Any]:
     kept_w = f"verdict = 'kept' AND {WATCH_ARM}"
     # AUTHORS as the summary counts them: a mapped person (`person:<key>`) is one
     # author on every platform; anyone else is one per (platform, account).
-    general, mentions_n, authors = conn.execute(
+    general, general_no_ai, mentions_n, authors = conn.execute(
         "SELECT count(*) FILTER (WHERE 'general_ai' = ANY(flags)), "
+        # Of those, the posts kept only on the `no_ai_term` flag (iai-21; #766 review,
+        # point 4): General AI that names no AI term, said beside the figure (rule 7).
+        "count(*) FILTER (WHERE 'general_ai' = ANY(flags) AND 'no_ai_term' = ANY(flags)), "
         "count(*) FILTER (WHERE cardinality(domains) > 0), "
         "count(DISTINCT coalesce(person, platform || ':' || author_id)) "
         "  FILTER (WHERE person IS NOT NULL OR author_id IS NOT NULL) FROM ("
@@ -996,6 +999,8 @@ def ai_watch_view(conn) -> dict[str, Any]:
         "unread_pictures_by_read": unread_pictures,
         "unread_pictures_would_pass": int(picture_would_pass),
         "general": int(general),
+        # Read by web/src/routes/AIWatch.jsx, beside General AI (#766 review, point 4).
+        "general_no_ai_term": int(general_no_ai),
         "mentions": int(mentions_n),
         "authors": int(authors),
         "by_type": by_type,

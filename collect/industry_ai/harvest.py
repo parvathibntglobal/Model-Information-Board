@@ -19,6 +19,7 @@ The sieve, dedupe, filters and labels are pipeline.py's.
 from __future__ import annotations
 
 import html
+import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -559,10 +560,18 @@ INSTAGRAM_ROTATION_STEP = 37
 def rotated(sources: list[str], day) -> tuple[list[str], int]:
     """`sources` started at a place that moves `INSTAGRAM_ROTATION_STEP` each day
     (`_harvest_watch`), wrapping round: every source still asked once, in list order
-    from there. Returns (the order, the index it starts at)."""
+    from there. Returns (the order, the index it starts at).
+
+    THE STEP SHARES NO FACTOR WITH THE LIST'S LENGTH (#766 review, point 6): with 74
+    accounts a step of 37 would start at 0 or 37 only, and at a multiple of 37 at 0
+    every day - the same tail unread, silently (rule 12). So a step that does is moved
+    up to the next one that does not, and every start is reached."""
     if not sources:
         return sources, 0
-    start = (day.toordinal() * INSTAGRAM_ROTATION_STEP) % len(sources)
+    n, step = len(sources), INSTAGRAM_ROTATION_STEP
+    while math.gcd(step, n) != 1:
+        step += 1
+    start = (day.toordinal() * step) % n
     return sources[start:] + sources[:start], start
 
 

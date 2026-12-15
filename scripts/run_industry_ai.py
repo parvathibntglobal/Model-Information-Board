@@ -137,17 +137,17 @@ def _kind_read_only(cfg, source_run: str) -> int:
                              + ("" if until else " that has not finished")
                              + ": --kind-read reads a finished harvest run's posts; "
                                "nothing asked")
-        # ONE WRITING RUN AT A TIME (relabel fix 3, #760), as a harvest or relabel.
-        _, live = iai_store.settle_runs(conn, int(cfg.run["live_run_hours"]))
+        # ONE WRITING RUN AT A TIME (relabel fix 3, #760): checked and claimed in one
+        # locked step, as a harvest or a relabel (#766 review, point 1).
+        _, live = iai_store.claim_run(conn, run_id, mode="kind_read", domains=[], platforms=[],
+                                      pipeline_version=cfg.pipeline_version,
+                                      live_hours=int(cfg.run["live_run_hours"]))
         conn.commit()
         if live:
             raise SystemExit(f"refused: run(s) {', '.join(live)} are still running; "
                              "nothing asked")
         say(f"AI Watch | run {run_id} | stage 7 only (--kind-read) for run "
             f"{source_run} | pipeline {cfg.pipeline_version}")
-        iai_store.start_run(conn, run_id, mode="kind_read", domains=[], platforms=[],
-                            pipeline_version=cfg.pipeline_version)
-        conn.commit()
         # ONE RUN'S POSTS ONLY: no retries of other runs' posts (`retry=False`); the
         # scheduled runs ask those.
         kinds = _run_stage7(conn, run_id, cfg, since=since, until=until, retry=False)
@@ -282,7 +282,10 @@ def print_counts(counts: dict, cfg) -> None:
     filed = sorted(((bucket_name(d, cfg), c["from_watch"]) for d, c in counts["domains"].items()
                     if c.get("from_watch")), key=lambda x: -x[1])
     general = (counts["domains"].get("general") or {}).get("kept", 0)
-    say(f"  AI Watch: General AI {general}; filed under an industry by its own terms: "
+    no_ai = counts.get("kept_no_ai_term", 0)
+    say(f"  AI Watch: General AI {general}"
+        + (f" (of which {no_ai} name no AI term: kept on the no_ai_term flag)" if no_ai else "")
+        + "; filed under an industry by its own terms: "
         + (", ".join(f"{name} {n}" for name, n in filed) or "none"))
     for d, c in counts["domains"].items():
         if not c["kept"]:
@@ -688,10 +691,16 @@ def main(argv: list[str] | None = None) -> int:
         # writer stores refuses here, not after the harvest has spent its caps.
         with psycopg.connect(dsn, connect_timeout=20) as conn:
             missing = iai_store.missing_columns(conn)
-            # ONE WRITING RUN AT A TIME (relabel fix 3, #760): a dead run's record is
-            # closed; a live one refuses this run before any request.
+            # ONE WRITING RUN AT A TIME (relabel fix 3, #760; #766 review, point 1): a dead
+            # run's record is closed, and THIS RUN'S RECORD IS CLAIMED in the same locked
+            # step, before any request - so a relabel started while a harvest fetches sees
+            # the harvest's record, and two runs starting together cannot both pass.
             if not missing:
-                marked, live = iai_store.settle_runs(conn, int(cfg.run["live_run_hours"]))
+                marked, live = iai_store.claim_run(
+                    conn, run_id, mode="relabel" if args.relabel else "harvest",
+                    domains=domains, platforms=platforms,
+                    pipeline_version=cfg.pipeline_version,
+                    live_hours=int(cfg.run["live_run_hours"]))
                 conn.commit()
                 if marked:
                     say(f"  {marked} run record(s) still 'running' after "
@@ -723,17 +732,30 @@ def main(argv: list[str] | None = None) -> int:
         from collect.registry.sources import load_sources
 
         say("\n1 Harvest")
-        got = harvest(
-            cfg,
-            domains=keyword_domains,
-            platforms=platforms,
-            contract=load_sources(),
-            store=raw_store(),
-            client_factory=build_client,
-            since=since,
-            log=say,
-            watch_since=watch_since,
-        )
+        try:
+            got = harvest(
+                cfg,
+                domains=keyword_domains,
+                platforms=platforms,
+                contract=load_sources(),
+                store=raw_store(),
+                client_factory=build_client,
+                since=since,
+                log=say,
+                watch_since=watch_since,
+            )
+        except BaseException as e:
+            # THE RECORD WAS CLAIMED BEFORE THE FETCH (#766 review, point 1), so a fetch
+            # that fails closes it - never left `running` to block the next run for
+            # `run.live_run_hours`. A dry run claimed nothing.
+            if not args.dry_run:
+                with psycopg.connect(dsn, connect_timeout=20) as conn:
+                    iai_store.finish_run(conn, run_id, status="error", requests={}, quota={},
+                                         queries=[], counts={},
+                                         detail=f"the harvest failed before anything was "
+                                                f"stored: {type(e).__name__}: {e}"[:500])
+                    conn.commit()
+            raise
         for n in got.notes:
             say(f"  {n}")
         requests, quota = got.requests, got.quota
@@ -777,15 +799,8 @@ def main(argv: list[str] | None = None) -> int:
     # failure measured on 27-28 Nov was the idle-in-transaction limit (see below).
     with psycopg.connect(dsn, connect_timeout=20, keepalives=1, keepalives_idle=60,
                          keepalives_interval=15, keepalives_count=4) as conn:
-        iai_store.start_run(
-            conn,
-            run_id,
-            mode="relabel" if args.relabel else "harvest",
-            domains=domains,
-            platforms=platforms,
-            pipeline_version=cfg.pipeline_version,
-        )
-        conn.commit()
+        # THE RUN'S RECORD IS ALREADY `running`: claimed before any request, under the
+        # lock (`iai_store.claim_run`, #766 review, point 1).
         # STAGE 7 READS THE POSTS THIS RUN STORED FIRST (2026-12-09; 2026-12-14): those
         # whose `first_seen_at` (now() at insert, never moved by a re-sighting) is at or
         # after this moment, read from the database's own clock before anything is
