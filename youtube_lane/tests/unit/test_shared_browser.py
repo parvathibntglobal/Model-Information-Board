@@ -177,6 +177,21 @@ def test_status_reads_all_platforms_and_skips_other_files(root):
     assert next(p for p in s["platforms"] if p["platform"] == "youtube")["never_run"]
 
 
+def test_a_verdict_taken_back_reads_as_not_judged(root):
+    # verdicts.CLEAR, as collect/browser_feeds/verdicts.py load reads it: the post
+    # comes back to To do, and never shows the word "clear" as its verdict
+    from lane_admin import _verdicts
+
+    (root / "state").mkdir()
+    lines = [{"session_id": "x-1", "post_id": "7", "verdict": "useful"},
+             {"session_id": "x-1", "post_id": "7", "verdict": "clear"},
+             {"session_id": "x-1", "post_id": "8", "verdict": "clear"},
+             {"session_id": "x-1", "post_id": "9", "verdict": "not_useful", "note": "n"}]
+    (root / "state" / "x-verdicts.jsonl").write_text(
+        "\n".join(json.dumps(v) for v in lines), encoding="utf-8")
+    assert _verdicts(root, "x") == {("x-1", "9"): {"verdict": "not_useful", "note": "n"}}
+
+
 def test_admin_reads_run_in_read_only_transactions():
     text = (LANE / "port" / "lane_admin.py").read_text(encoding="utf-8")
     assert "default_transaction_read_only=on" in text

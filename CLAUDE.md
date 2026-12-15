@@ -1327,6 +1327,13 @@ These are the rules a helpful refactor will otherwise quietly violate.
      place). Three addresses were guessed and each cost a slot or a stop
      (2026-12-10/11); dev.to's, LessWrong's and Quora's have not yet been
      seen on a signed-in page, and nothing in code enforces that they are.
+     **PROPOSED 2026-12-15 (anooj; for Parvathi's review with #761, not in
+     force until it merges): new accounts from keyword searches**
+     (`account_search` in the same contract, `browser_feeds.py
+     search-accounts`) run only through the API adapters named there, each
+     built through its terms gate, and never in the signed-in browser and
+     never on a search page. This sentence's "nothing is searched" is about
+     the browser; it is not permission to search from it.
   2. A person signs in, in plain Chrome with no automation; the tool never sees
      a password. A person does every act that changes the account (follow,
      like, bookmark, "Not interested", join); the tool reads, and records what

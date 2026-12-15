@@ -2828,6 +2828,51 @@ columns:
       reviewed: false
       state: read
       why: 'The person''s optional words. Written by decide(), read by the sync (passed to article_review.py --note) and the page. Migration 20261215T1200.'
+  lane_decision:
+    applied_at:
+      reviewed: false
+      state: read
+      why: 'When the lane applied the decision; NULL while it waits. Written by judge/lane_admin_copy.py mark_item_applied() from scripts/sync_lane_admin.py, read by open_items() and items_by_target() for the To do page. Migration 20261215T1600.'
+    applied_status:
+      reviewed: false
+      state: read
+      why: 'What the lane recorded (post_verdict: the verdict written). Written by mark_item_applied(), read by items_by_target() for the page. Migration 20261215T1600.'
+    apply_error:
+      reviewed: false
+      state: read
+      why: 'Why the lane could not apply the decision. Written by mark_item_applied(), read by items_by_target() so the page shows it and a person decides again. Migration 20261215T1600.'
+    decided_at:
+      reviewed: false
+      state: read
+      why: 'When the person pressed the button. Written by decide_item(), read by items_by_target() for the page. Migration 20261215T1600.'
+    decided_by:
+      reviewed: false
+      state: read
+      why: 'The name the person typed; required. Written by decide_item(), read by items_by_target() for the page and by the sync, which writes it into the verdict''s note. Migration 20261215T1600.'
+    decision:
+      reviewed: false
+      state: read
+      why: 'post_verdict: useful | not_useful. Written by decide_item(), read by open_items() (the verdict the sync records) and the page. Migration 20261215T1600.'
+    decision_id:
+      reviewed: false
+      state: read
+      why: 'Row id. Written by the sequence, read by open_items() and mark_item_applied(). Migration 20261215T1600.'
+    kind:
+      reviewed: false
+      state: read
+      why: 'What is decided (post_verdict today). Written by decide_item(), read by open_items() (which applier the sync calls) and items_by_target(). Migration 20261215T1600.'
+    note:
+      reviewed: false
+      state: read
+      why: 'The person''s optional words. Written by decide_item(), read by the sync (into the verdict''s note) and the page. Migration 20261215T1600.'
+    platform:
+      reviewed: false
+      state: read
+      why: 'The feed the item belongs to. Written by decide_item(), read by open_items() (whose verdicts file) and items_by_target(). Migration 20261215T1600.'
+    target:
+      reviewed: false
+      state: read
+      why: 'Which item: post_verdict "<session_id>|<post_id>". Written by decide_item(), read by open_items() (the sync finds the post) and items_by_target(). Migration 20261215T1600.'
   local_model_file:
     bytes:
       reviewed: true

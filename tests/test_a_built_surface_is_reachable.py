@@ -193,6 +193,9 @@ class TestEveryAdminEndpointHasAWayIn:
         # `threadRadarLatest` is called from there and failed here until
         # this line: the caller existed, this test did not look for it.
         callers += list((ROOT / "web" / "src" / "kitepulse").rglob("*.jsx"))
+        # Browser sources keeps its admin panels in web/src/ytlane/, mounted from
+        # Admin.jsx (BrowserTodo, PlatformPage); `laneTodo` is called from Todo.jsx.
+        callers += list((ROOT / "web" / "src" / "ytlane").rglob("*.jsx"))
         used ="\n".join(p.read_text(encoding="utf-8") for p in callers)
         orphans = sorted(f for f in admin_fns if f not in used)
         assert not orphans, (

@@ -841,6 +841,18 @@ export const decideLaneArticle = (id, decision, by, note) =>
     { method: 'POST', body: { decision, by, note: note || null } })
 export const withdrawLaneArticleDecision = (id) =>
   request(`/admin/lane/articles/${encodeURIComponent(id)}/decide`, { method: 'DELETE' })
+// ADMIN -> BROWSER SOURCES -> TO DO (2026-12-15, PROPOSED): what waits on a person,
+// and a decision on one item other than an article (a feed post's verdict), which
+// the lane applies at its next copy as it does an article's.
+export const laneTodo = () => request('/admin/lane/todo')
+// One feed's accounts (always the board's copy: the lane's admin has no such read).
+export const laneAccounts = (params) => laneCopy('accounts', params)
+export const decideLaneItem = (kind, platform, target, decision, by, note) =>
+  request('/admin/lane/decisions',
+    { method: 'POST', body: { kind, platform, target, decision, by, note: note || null } })
+export const withdrawLaneItem = (kind, platform, target) =>
+  request(`/admin/lane/decisions?${new URLSearchParams({ kind, platform, target })}`,
+    { method: 'DELETE' })
 // Admin -> AI in industries blogs: every stored story with its state, a story in
 // any state for the preview, and the decision (approve / reject / move_back).
 export const adminIndustryBlogs = () => request('/admin/industry-blogs')

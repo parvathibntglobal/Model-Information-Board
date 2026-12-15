@@ -41,6 +41,15 @@
         # record what a person did after the review; a count not given is not recorded
     python scripts/browser_feeds.py seed-move x "day 2" --draft <draft.txt>
         # after following a draft group BY HAND: move it into the seed list (safe to re-run)
+    python scripts/browser_feeds.py accounts x     # follow / unfollow decisions (here or from
+        # the deployed Admin) the seed list does not reflect yet: do these by hand
+    python scripts/browser_feeds.py search-accounts x   # search the lane's keywords on X's,
+        # Reddit's or GitHub's API; the accounts found go to the Accounts tab to decide
+    python scripts/browser_feeds.py follow   x @handle [--note "<why>"]   # decide here
+    python scripts/browser_feeds.py unfollow x @handle [--note "<why>"]
+    python scripts/browser_feeds.py seed-add    x @handle [--note "<why>"]   # AFTER following
+        # it by hand: the seed list names it
+    python scripts/browser_feeds.py seed-remove x @handle   # AFTER unfollowing it by hand
 
 Needs BROWSER_FEEDS_DIR (a folder outside any repository) and USER_AGENT.
 `run` is also started by the machine's own scheduler (scripts/
@@ -61,8 +70,9 @@ from typing import Any, NamedTuple
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from collect.browser_feeds import config as feeds_config  # noqa: E402
 from collect.browser_feeds import (  # noqa: E402
+    account_search,
+    accounts,
     feeds,
     guard,
     jev,
@@ -80,6 +90,7 @@ from collect.browser_feeds import (  # noqa: E402
     verdicts,
     virality,
 )
+from collect.browser_feeds import config as feeds_config  # noqa: E402
 from collect.browser_feeds.reparse import reparse  # noqa: E402
 from collect.browser_feeds.seeds import SeedError, move_group  # noqa: E402
 from collect.browser_feeds.state import (  # noqa: E402
@@ -196,6 +207,125 @@ def cmd_acted(root: Path, key: str, args) -> None:
     print(f"{key}: recorded after {rec['session_id']}: {done}")
     if entry.get("followed") or entry.get("unfollowed"):
         print("  and update the seed list to match (seed-move, or edit it by hand)")
+
+
+def cmd_accounts(cfg, root: Path, key: str) -> None:
+    """Decisions the seed list does not reflect yet; the person acts by hand."""
+    plat = _platform(cfg, key)
+    seeds = guard.seed_accounts(plat)
+    followed = None if seeds is None else {accounts.fold(a) for a in seeds}
+    todo = accounts.waiting(accounts.load(root, key), followed)
+    if followed is None:
+        print(f"{key}: no seed list, so every decision is listed")
+    if not todo:
+        print(f"{key}: nothing to follow or unfollow by hand")
+    for e in todo:
+        why = f" ({e['note']})" if e.get("note") else ""
+        print(f"  {e['decision']:<9} {e['account']}  decided {e['at'][:10]} via {e['via']}{why}")
+    if todo:
+        print(f"after each, by hand: browser_feeds.py seed-add|seed-remove {key} <account>")
+
+
+def cmd_search_accounts(cfg, root: Path, key: str) -> None:
+    """Search the lane's keywords on one platform's API and record the accounts
+    found (collect/browser_feeds/account_search.py). A person decides on the
+    Accounts tab; nothing is followed here."""
+    from collect.http import build_client
+    from collect.rawstore import RawStore
+
+    _platform(cfg, key)
+    sp = (cfg.account_search.platforms if cfg.account_search else {}).get(key)
+    if sp is None:
+        raise StateError(f"{key}: not in account_search.platforms, so it is not searched")
+    keywords = selection.load_lane_inputs(cfg.selection)["keywords"]
+    now = datetime.now().astimezone()
+    for line in account_search.retention(cfg, root, now):
+        print(line)
+    asked, left = account_search.plan(keywords, account_search.load(root, key),
+                                      pages=sp.pages, max_calls=sp.max_calls_per_run)
+    # THE PLAN BEFORE ANY CALL (#761 review, point 2).
+    print(f"{key}: {len(asked) + len(left)} keyword(s); searching {len(asked)}, up to "
+          f"{len(asked) * sp.pages} call(s) (cap {sp.max_calls_per_run})"
+          + (f"; {len(left)} left out by the cap, recorded as not searched" if left else ""))
+    nightly_wait(sp.waits_for, key)
+    if key in ("x", "reddit") and not os.environ.get(account_search.BOARD_DB_ENV):
+        print(f"{key}: {account_search.BOARD_DB_ENV} is not set, so the quota readings go to "
+              "this machine's file only, not to Admin -> API usage")
+    store = RawStore(account_search.raw_root(root), remote=None)
+    with build_client() as client:
+        searcher = account_search.searcher_for(key, sp, client=client, store=store)
+        lines = account_search.search(root, key, keywords, searcher, source=sp.source,
+                                      pages=sp.pages, max_calls=sp.max_calls_per_run)
+    for e in lines:
+        if e["not_searched"]:
+            print(f"  {e['keyword']!r}: not searched ({e['not_searched']})")
+        elif e["error"]:
+            print(f"  {e['keyword']!r}: FAILED {e['error']}")
+        else:
+            accts = {f["account"] for f in e["finds"]}
+            cut = f"; CUT SHORT: {e['truncated']}" if e["truncated"] else ""
+            print(f"  {e['keyword']!r}: {len(e['finds'])} posts, {len(accts)} accounts, "
+                  f"{e['calls']} call(s){cut}")
+    found = account_search.found(account_search.load(root, key))
+    print(f"{key}: {len(found)} accounts found in the last {cfg.account_search.keep_days} "
+          "days; decide on the Accounts tab")
+
+
+def nightly_wait(waits_for: tuple[str, ...], key: str, *, still_running=None) -> None:
+    """Refuse while a nightly run of a `waits_for` workflow is going (#761 review,
+    point 2): X and Reddit share the RapidAPI keys and their per-minute limits with
+    those runs. Asked through GitHub's API, as scripts/nightly_guard.py asks; a
+    question that cannot be asked refuses rather than reading as "not running"."""
+    if not waits_for:
+        return
+    if still_running is None:
+        still_running = _nightly_checker()
+    for name in waits_for:
+        try:
+            busy, why = still_running(name)
+        except Exception as e:  # noqa: BLE001 - an unanswered question is not "not running"
+            raise StateError(f"{key}: could not ask GitHub whether {name} is running "
+                             f"({type(e).__name__}: {e}); refusing rather than guessing") from e
+        if busy:
+            raise StateError(f"{key}: {why}; the search shares its RapidAPI key, so it "
+                             "waits (account_search.platforms.<p>.waits_for). Try again later.")
+    print(f"{key}: no nightly run of {', '.join(waits_for)} is going")
+
+
+def _nightly_checker():
+    import subprocess
+
+    from scripts import nightly_guard
+
+    token = os.environ.get("GH_TOKEN")
+    if not token:
+        r = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, check=False)
+        token = r.stdout.strip()
+    repo = os.environ.get("GITHUB_REPOSITORY")
+    if not repo:
+        r = subprocess.run(["git", "-C", str(ROOT), "remote", "get-url", "origin"],
+                           capture_output=True, text=True, check=False)
+        url = r.stdout.strip().removesuffix(".git")
+        repo = "/".join(url.replace(":", "/").split("/")[-2:]) if url else ""
+    if not token or "/" not in repo:
+        raise StateError("could not ask GitHub whether a nightly run is going (no GH_TOKEN "
+                         "or `gh auth token`, or no origin remote); refusing rather than "
+                         "guessing that none is")
+    gh = nightly_guard.GitHub(token, repo)
+    return nightly_guard.running_checker(gh, nightly_guard.load_contract())
+
+
+def search_after_run(cfg, root: Path, key: str) -> None:
+    """`account_search.after_each_run`: search after a run of a searched platform.
+    A failure is reported and never fails the run."""
+    if not (cfg.account_search and cfg.account_search.after_each_run
+            and key in cfg.account_search.platforms):
+        return
+    try:
+        cmd_search_accounts(cfg, root, key)
+    except Exception as e:  # noqa: BLE001 - the run itself has finished; say why, go on
+        print(f"{key}: account search after the run did not run: {type(e).__name__}: {e}",
+              file=sys.stderr)
 
 
 def cmd_maker(cfg, root: Path, key: str, handle: str, note: str | None) -> None:
@@ -604,6 +734,18 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("platform")
     sp.add_argument("handle", help="the account a person ruled a tool's or company's own")
     sp.add_argument("--note")
+    for name in ("follow", "unfollow", "seed-add"):
+        sp = sub.add_parser(name)
+        sp.add_argument("platform")
+        sp.add_argument("account")
+        sp.add_argument("--note")
+    sp = sub.add_parser("seed-remove")
+    sp.add_argument("platform")
+    sp.add_argument("account")
+    sp = sub.add_parser("accounts")
+    sp.add_argument("platform")
+    sp = sub.add_parser("search-accounts")
+    sp.add_argument("platform")
     sp = sub.add_parser("seed-move")
     sp.add_argument("platform")
     sp.add_argument("group", help='the group header without "# ", e.g. "day 2"')
@@ -620,6 +762,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "run":
             try:
                 session.run(cfg, _platform(cfg, args.platform), root, feed_name=args.feed)
+                search_after_run(cfg, root, args.platform)
             finally:  # a run that asked Jev and then failed still spent
                 cmd_spend(root)
                 copy_lane_admin()  # a failed run's pause is worth showing too
@@ -678,6 +821,28 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "acted":
             _platform(cfg, args.platform)
             cmd_acted(root, args.platform, args)
+        elif args.cmd == "accounts":
+            cmd_accounts(cfg, root, args.platform)
+        elif args.cmd == "search-accounts":
+            cmd_search_accounts(cfg, root, args.platform)
+            copy_lane_admin()
+        elif args.cmd in ("follow", "unfollow"):
+            _platform(cfg, args.platform)
+            e = accounts.record(root, args.platform, args.account, args.cmd, args.note,
+                                via="command")
+            then = "seed-add" if args.cmd == "follow" else "seed-remove"
+            print(f"{args.platform}: {e['decision']} {e['account']} recorded; "
+                  f"do it by hand, then {then}")
+        elif args.cmd == "seed-add":
+            plat = _platform(cfg, args.platform)
+            added = accounts.seed_add(plat, args.account, args.note)
+            print(f"{args.platform}: {accounts.fold(args.account)} "
+                  f"{'added to' if added else 'already on'} {plat.seed_list}")
+        elif args.cmd == "seed-remove":
+            plat = _platform(cfg, args.platform)
+            n = accounts.seed_remove(plat, args.account)
+            print(f"{args.platform}: {accounts.fold(args.account)} taken off {plat.seed_list} "
+                  f"({n} line{'s' if n != 1 else ''})")
         elif args.cmd == "seed-move":
             plat = _platform(cfg, args.platform)
             if not plat.seed_list:

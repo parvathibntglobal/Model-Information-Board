@@ -31,6 +31,14 @@ Approve or Reject of an article is stored here, in `lane_article_decision`
 port/article_review.py and closes it (`open_decisions`, `mark_applied`). Still
 nothing here reaches the lane: the lane collects. The articles copy carries each
 article's text (`texts`), so the page can show one to read before deciding.
+
+ACCOUNTS (PROPOSED 2026-12-15, feat/browser-sources-admin). The `feed_accounts`
+section is not a lane admin read: the sync computes it with the feeds' own code
+(collect/browser_feeds/accounts.py board_payload) - each feed's followed accounts,
+every account with a post in a kept session, and what the trust rule says of it.
+A person's follow / unfollow is a `lane_decision` of kind `account`; the lane
+records it, a person does it in the signed-in browser, and the account reads
+"by hand" until the copied seed list agrees.
 """
 from __future__ import annotations
 
@@ -47,7 +55,7 @@ FEEDS_CONTRACT = ROOT / "contract" / "browser_feeds.yaml"
 #: One row per section; the table's CHECK holds the same list
 #: (contract/migrations/20261214T1800_lane_admin_copy.sql).
 SECTIONS = ("overview", "videos", "channels", "trust_list", "articles", "browser",
-            "feeds", "feed_posts")
+            "feeds", "feed_posts", "feed_accounts")
 
 #: The browser feeds the lane's admin lists (lane_admin.FEED_PLATFORMS).
 FEED_PLATFORMS = ("x", "reddit", "github", "dailydev", "substack", "medium")
@@ -426,3 +434,396 @@ def feed_posts(got: dict, *, platform: str, status: str | None = None,
     return {"platform": platform, "counts": counts, "total": len(rows),
             "sessions": block.get("sessions") or [], "items": _page(rows, limit, offset),
             "copy": got["copy"]}
+
+
+# ── every other decision (lane_decision), applied by the lane at its next copy ──
+#
+# PROPOSED 2026-12-15, feat/browser-sources-admin. One table for every kind of
+# decision but an article's (which keeps lane_article_decision, #759), one kind at
+# a time as the lane learns to apply it. Today: a feed post's verdict.
+
+#: kind -> the decisions it takes. The table's CHECKs hold the same lists
+#: (contract/migrations/20261215T1600_lane_decision.sql); the sync holds one
+#: applier per kind (scripts/sync_lane_admin.py APPLIERS).
+#: kind -> its decisions. `account` is a feed account to follow or unfollow: the
+#: lane records it (collect/browser_feeds/accounts.py) and a person does it by hand
+#: in the signed-in browser; its target is the account as the feed folds it.
+ITEM_DECISIONS = {"post_verdict": ("useful", "not_useful"), "account": ("follow", "unfollow")}
+
+_ITEM_DECIDE_SQL = """
+INSERT INTO lane_decision (kind, platform, target, decision, decided_by, note)
+VALUES (%s, %s, %s, %s, %s, %s)
+ON CONFLICT (kind, platform, target) WHERE applied_at IS NULL DO UPDATE
+   SET decision = EXCLUDED.decision, decided_by = EXCLUDED.decided_by,
+       note = EXCLUDED.note, decided_at = now()
+RETURNING decision_id, kind, platform, target, decision, decided_by, note, decided_at,
+          applied_at, applied_status, apply_error
+"""
+
+_ITEM_COLS = ("decision_id", "kind", "platform", "target", "decision", "decided_by", "note",
+              "decided_at", "applied_at", "applied_status", "apply_error")
+
+# Written out, not joined from _ITEM_COLS, so the column audit sees each read.
+_ITEM_SELECT = ("SELECT decision_id, kind, platform, target, decision, decided_by, note, "
+                "decided_at, applied_at, applied_status, apply_error FROM lane_decision ")
+
+
+def post_target(session_id: str, post_id: str) -> str:
+    """The `target` of a post's verdict: "<session_id>|<post_id>". A session id
+    holds no "|", so the post id is everything after the first one."""
+    if not session_id or "|" in session_id or not post_id:
+        raise DecisionRefused(f"cannot name the post {session_id!r} / {post_id!r}")
+    return f"{session_id}|{post_id}"
+
+
+def split_target(target: str) -> tuple[str, str]:
+    """(session_id, post_id) of a post_verdict target."""
+    session_id, _, post_id = target.partition("|")
+    return session_id, post_id
+
+
+def _item_row(r) -> dict:
+    d = dict(zip(_ITEM_COLS, r, strict=True))
+    for k in ("decided_at", "applied_at"):
+        if d[k] is not None:
+            d[k] = d[k].isoformat()
+    d["waiting"] = d["applied_at"] is None
+    return d
+
+
+def decide_item(conn, kind: str, platform: str, target: str, decision: str, *, by: str,
+                note: str | None, known: set[str] | None) -> dict:
+    """Store a person's decision on one item, replacing their open one.
+
+    Refuses an unknown kind or decision, a platform that is not a feed, an empty
+    name, a note over NOTE_MAX, and an item the board's copy does not list
+    (`known`, the targets the copy holds for that platform; None means the copy
+    could not be read, which refuses too)."""
+    if kind not in ITEM_DECISIONS:
+        raise DecisionRefused(f"kind must be one of {', '.join(ITEM_DECISIONS)}; got {kind!r}")
+    if decision not in ITEM_DECISIONS[kind]:
+        raise DecisionRefused(f"{kind}: decision must be one of "
+                              f"{', '.join(ITEM_DECISIONS[kind])}; got {decision!r}")
+    if platform not in FEED_PLATFORMS:
+        raise DecisionRefused(f"unknown platform {platform!r}")
+    by = (by or "").strip()
+    if not by:
+        raise DecisionRefused("type your name: every decision records who made it")
+    note = (note or "").strip() or None
+    if note is not None and len(note) > NOTE_MAX:
+        raise DecisionRefused(f"the note is {len(note)} characters; at most {NOTE_MAX}")
+    if known is None or target not in known:
+        raise DecisionRefused(f"{platform} {target!r} is not in the board's copy of the feeds")
+    _claim_item(conn, kind, platform, target)
+    return _item_row(conn.execute(_ITEM_DECIDE_SQL,
+                                  (kind, platform, target, decision, by, note)).fetchone())
+
+
+def withdraw_item(conn, kind: str, platform: str, target: str) -> bool:
+    """Take back the open decision on one item. True when there was one. Refused
+    (DecisionBusy) while the lane is applying it."""
+    _claim_item(conn, kind, platform, target)
+    cur = conn.execute("DELETE FROM lane_decision WHERE kind = %s AND platform = %s "
+                       "AND target = %s AND applied_at IS NULL", (kind, platform, target))
+    return cur.rowcount > 0
+
+
+def _claim_item(conn, kind: str, platform: str, target: str) -> None:
+    """As `_claim`, for an item decision: lock its open row in the caller's
+    transaction, or refuse at once while the lane is applying it."""
+    import psycopg
+
+    try:
+        conn.execute("SELECT decision_id FROM lane_decision WHERE kind = %s AND platform = %s "
+                     "AND target = %s AND applied_at IS NULL FOR UPDATE NOWAIT",
+                     (kind, platform, target))
+    except psycopg.errors.LockNotAvailable:
+        raise DecisionBusy(BUSY) from None
+
+
+def lock_open_item(conn, decision_id: int) -> dict | None:
+    """As `lock_open`, for an item decision: lock it for the length of its apply
+    and return it as it is now, or None when it was taken back or closed."""
+    r = conn.execute(_ITEM_SELECT + "WHERE decision_id = %s AND applied_at IS NULL FOR UPDATE",
+                     (decision_id,)).fetchone()
+    return _item_row(r) if r else None
+
+
+def open_items(conn) -> list[dict]:
+    """Every item decision the lane has not applied yet, oldest first."""
+    rows = conn.execute(_ITEM_SELECT + "WHERE applied_at IS NULL "
+                        "ORDER BY decided_at, decision_id").fetchall()
+    return [_item_row(r) for r in rows]
+
+
+def mark_item_applied(conn, decision_id: int, *, status: str | None = None,
+                      error: str | None = None) -> None:
+    """Close one item decision with exactly one of `status` (what the lane
+    recorded) and `error`. A closed row is left alone."""
+    if (status is None) == (error is None):
+        raise ValueError("mark_item_applied needs exactly one of status and error")
+    conn.execute("UPDATE lane_decision SET applied_at = now(), applied_status = %s, "
+                 "apply_error = %s WHERE decision_id = %s AND applied_at IS NULL",
+                 (status, error, decision_id))
+
+
+def items_by_target(conn) -> dict[tuple[str, str, str], dict]:
+    """{(kind, platform, target): its latest decision}: the open one when there is
+    one, else the most recently decided."""
+    rows = conn.execute(
+        "SELECT DISTINCT ON (kind, platform, target) decision_id, kind, platform, target, "
+        "decision, decided_by, note, decided_at, applied_at, applied_status, apply_error "
+        "FROM lane_decision ORDER BY kind, platform, target, (applied_at IS NULL) DESC, "
+        "decided_at DESC, decision_id DESC"
+    ).fetchall()
+    return {(r[1], r[2], r[3]): _item_row(r) for r in rows}
+
+
+def post_targets(got: dict, platform: str) -> set[str]:
+    """The targets the feed-posts copy holds for one platform: what may be decided."""
+    block = got["payload"].get(platform) or {}
+    return {f"{it['session_id']}|{it['post_id']}"
+            for it in block.get("items") or []
+            if it.get("session_id") and it.get("post_id") not in (None, "")
+            and "|" not in it["session_id"]}
+
+
+def account_targets(got: dict, platform: str) -> set[str]:
+    """The accounts the accounts copy names for one platform: what may be decided."""
+    block = got["payload"].get(platform) or {}
+    return ({r["account"] for r in block.get("rows") or [] if r.get("account")}
+            | set(block.get("followed") or []))
+
+
+#: What the trust rule suggests that a person can act on (collect/browser_feeds/trust.py).
+SUGGESTS = {"promote": "follow", "demote": "unfollow"}
+
+#: The account list's filters, in the order the page offers them.
+ACCOUNT_SHOWS = ("all", "followed", "not_followed", "suggested", "found", "open")
+
+
+def _account_state(row: dict, d: dict | None, by_hand: set[str]) -> str | None:
+    """Where a decision on this account stands, or None when there is none to show:
+    decided (waits for the lane) / error (the lane could not record it; decide
+    again) / by_hand (recorded on the lane's machine; someone follows or unfollows
+    it in the browser, then the seed list says so)."""
+    if d and d["waiting"]:
+        return "decided"
+    if d and d.get("apply_error"):
+        return "error"
+    if row["account"] in by_hand:
+        return "by_hand"
+    return None
+
+
+def feed_accounts(got: dict, *, platform: str, item_decisions: dict | None,
+                  show: str = "all", q: str | None = None) -> dict:
+    """One feed's accounts for Admin -> Browser sources -> <platform> -> Accounts.
+
+    `followed` None means the lane's machine has no seed list for this feed, which
+    is not "follows nobody" (rule 6); every count is over the accounts the copy
+    names, which are the followed ones, every account with a post in a kept
+    session and, on a searched platform, every account a keyword search found
+    (rule 7: the page says so). `search` is None on a platform not searched."""
+    if show not in ACCOUNT_SHOWS:
+        raise ValueError(f"show must be one of {', '.join(ACCOUNT_SHOWS)}")
+    block = got["payload"].get(platform)
+    if block is None:
+        return {"platform": platform, "rule": None, "followed": None, "rows": [], "total": 0,
+                "counts": None, "search": None, "keyword_library": None, "copy": got["copy"]}
+    idec = item_decisions or {}
+    by_hand = set(block.get("waiting") or [])
+    lane = {e["account"]: e for e in block.get("decided") or []}
+    rows = []
+    for r in block.get("rows") or []:
+        d = idec.get(("account", platform, r["account"]))
+        rows.append({**r, "suggests": SUGGESTS.get(r.get("tag_verdicts")),
+                     "decision": d, "lane_decision": lane.get(r["account"]),
+                     "state": _account_state(r, d, by_hand)})
+    counts = {"all": len(rows),
+              "followed": sum(1 for r in rows if r["followed"]),
+              "not_followed": sum(1 for r in rows if not r["followed"]),
+              "suggested": sum(1 for r in rows if r["suggests"]),
+              "found": sum(1 for r in rows if r.get("found")),
+              "open": sum(1 for r in rows if r["state"])}
+    keep = {"all": lambda r: True,
+            "followed": lambda r: r["followed"],
+            "not_followed": lambda r: not r["followed"],
+            "suggested": lambda r: bool(r["suggests"]),
+            "found": lambda r: bool(r.get("found")),
+            "open": lambda r: bool(r["state"])}[show]
+    rows = [r for r in rows if keep(r) and _has(q, r["account"])]
+    if show == "found":
+        # Most found posts first: the count is on every row, so the order is
+        # checkable against it (no score).
+        rows.sort(key=lambda r: (-r["found"]["posts"], r["account"]))
+    followed = block.get("followed")
+    return {"platform": platform, "rule": block.get("rule"),
+            "followed": None if followed is None else len(followed),
+            "rows": rows, "total": len(rows), "counts": counts,
+            "search": block.get("search"), "keyword_library": block.get("keyword_library"),
+            "copy": got["copy"]}
+
+
+# ── To do: everything that waits on a person, the platforms side by side ────
+
+#: The platforms in the order the rail lists them, every one at the same weight.
+#: YouTube's work is its articles; each feed's is its selected posts.
+TODO_PLATFORMS = ("youtube", "x", "reddit", "github", "dailydev", "substack", "medium")
+
+#: How long a decided item stays under "Decided" once the lane has applied it.
+DECIDED_DAYS = 7
+
+
+def _turns(queues: dict[str, list]) -> list:
+    """The platforms take turns: one item from each in rail order, then again, so
+    no platform waits behind another's whole queue."""
+    out, i = [], 0
+    while any(i < len(q) for q in queues.values()):
+        for p in TODO_PLATFORMS:
+            q = queues.get(p) or []
+            if i < len(q):
+                out.append(q[i])
+        i += 1
+    return out
+
+
+def _recent(d: dict, now: datetime) -> bool:
+    t = _started(d.get("decided_at"))
+    return t is not None and t >= now - timedelta(days=DECIDED_DAYS)
+
+
+def _account_items(p: str, block: dict, idec: dict, now: datetime,
+                   decided: list[dict]) -> list[dict]:
+    """A feed's accounts the trust rule suggests following or unfollowing that no
+    person has decided on yet. A board decision waiting for the lane goes to
+    `decided`; one the lane could not record comes back with its error."""
+    lane = {e["account"] for e in block.get("decided") or []}
+    q = []
+    for r in block.get("rows") or []:
+        d = idec.get(("account", p, r["account"]))
+        s = SUGGESTS.get(r.get("tag_verdicts"))
+        item = {"key": f"account:{p}:{r['account']}", "kind": "account", "platform": p,
+                "target": r["account"], "suggests": s, "followed": r.get("followed"),
+                "seen": r.get("seen"), "verdicts": r.get("verdicts"), "jev": r.get("jev"),
+                "decision": d}
+        if d and d["waiting"]:
+            decided.append(item)
+        elif d and not d.get("apply_error"):
+            if _recent(d, now):
+                decided.append(item)
+        elif s and r["account"] not in lane:
+            q.append(item)
+    return q
+
+
+def todo(articles_got: dict, posts_got: dict, browser_got: dict | None, *,
+         article_decisions: dict[int, dict] | None, item_decisions: dict | None,
+         accounts_got: dict | None = None,
+         now: datetime | None = None, days: int | None = None) -> dict:
+    """The To do page: a queue of what waits on a person, the platforms taking
+    turns, and what was decided lately.
+
+    WAITS ON A PERSON: a YouTube article in `waiting`; a feed post selection made
+    SELECTED that has no verdict in the feeds and whose text the copy still holds.
+    A post whose text was cleared cannot be read, so it is counted apart as
+    `cleared`, never silently left out. An item whose decision waits for the lane
+    leaves the queue for "Decided"; one the lane could not apply comes back to the
+    queue with its error.
+
+    `article_decisions` / `item_decisions` None means this database cannot record
+    that kind yet: the items still show, and `decides` says which kinds can be
+    decided (rule 6: "cannot record" is not "nothing decided"). `browser_got` None
+    means no browser copy: each platform's `state` is then None, not "ready"."""
+    now = now or datetime.now(UTC)
+    posts = blank_old_text(posts_got["payload"], now=now,
+                           days=days if days is not None else retention_days())
+    adec = article_decisions or {}
+    idec = item_decisions or {}
+    states = {p.get("platform"): p
+              for p in ((browser_got or {}).get("payload") or {}).get("platforms") or []}
+    accounts = (accounts_got or {}).get("payload") or {}
+
+    queues: dict[str, list] = {}
+    decided: list[dict] = []
+    summary: dict[str, dict] = {}
+
+    arts = sorted(articles_got["payload"].get("items") or [],
+                  key=lambda a: (a.get("created_at") or "", a.get("article_id") or 0))
+    q, waiting_lane = [], 0
+    for a in arts:
+        d = adec.get(a.get("article_id"))
+        item = {"key": f"article:{a.get('article_id')}", "kind": "article", "platform": "youtube",
+                "article_id": a.get("article_id"), "title": a.get("title"),
+                "channel": a.get("channel"), "yt_video_id": a.get("yt_video_id"),
+                "duration_sec": a.get("duration_sec"), "created_at": a.get("created_at"),
+                "skip_sample": a.get("skip_sample"), "decision": d}
+        if d and d["waiting"]:
+            waiting_lane += 1
+            decided.append(item)
+        elif a.get("status") == "waiting":
+            q.append(item)
+        elif d and _recent(d, now):
+            decided.append(item)
+    queues["youtube"] = q
+    summary["youtube"] = {"waiting": len(q), "waiting_lane": waiting_lane, "cleared": 0,
+                          "accounts": None, "by_hand": None}
+
+    for p in FEED_PLATFORMS:
+        rows = sorted((posts.get(p) or {}).get("items") or [],
+                      key=lambda x: (x.get("started_at") or "", -(x.get("position") or 0)),
+                      reverse=True)
+        q, waiting_lane, cleared = [], 0, 0
+        for x in rows:
+            if x.get("status") != "SELECTED" or not x.get("session_id"):
+                continue
+            target = f"{x['session_id']}|{x.get('post_id')}"
+            d = idec.get(("post_verdict", p, target))
+            item = {"key": f"post:{p}:{target}", "kind": "post", "platform": p,
+                    "target": target, "author": x.get("author"),
+                    "community": x.get("community"), "post_kind": x.get("kind"),
+                    "created_at": x.get("created_at"), "time_text": x.get("time_text"),
+                    "started_at": x.get("started_at"), "text": x.get("text"),
+                    "text_cut": x.get("text_cut"), "engagement": x.get("engagement"),
+                    "url": x.get("url"), "reason": x.get("reason"),
+                    "answered_by": x.get("answered_by"), "verdict": x.get("verdict"),
+                    "decision": d}
+            if d and d["waiting"]:
+                waiting_lane += 1
+                decided.append(item)
+            elif x.get("verdict"):
+                if d and _recent(d, now):
+                    decided.append(item)
+            elif x.get("text_cleared"):
+                cleared += 1
+            else:
+                q.append(item)
+        acc = accounts.get(p)
+        before = len(decided)
+        aq = _account_items(p, acc, idec, now, decided) if acc else []
+        waiting_lane += sum(1 for it in decided[before:] if it["decision"]["waiting"])
+        queues[p] = q + aq
+        summary[p] = {"waiting": len(q) + len(aq), "waiting_lane": waiting_lane,
+                      "cleared": cleared, "accounts": len(aq) if acc else None,
+                      "by_hand": len(acc.get("waiting") or []) if acc else None}
+
+    platforms = []
+    for p in TODO_PLATFORMS:
+        st = states.get(p)
+        platforms.append({**summary[p], "platform": p,
+                          "state": st.get("state") if st else None,
+                          "paused_reason": (st.get("paused") or {}).get("reason") if st else None})
+
+    decided.sort(key=lambda it: it["decision"].get("decided_at") or "", reverse=True)
+    return {
+        "platforms": platforms,
+        "items": _turns(queues),
+        "decided": decided,
+        "decides": {"article": article_decisions is not None,
+                    "post_verdict": item_decisions is not None,
+                    "account": item_decisions is not None},
+        "copy": articles_got["copy"],
+        "posts_copy": posts_got["copy"],
+        "browser_copy": (browser_got or {}).get("copy"),
+        "accounts_copy": (accounts_got or {}).get("copy"),
+    }

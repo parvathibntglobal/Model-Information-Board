@@ -43,15 +43,20 @@ def fake_lane(feeds_dir: bool = True):
     return la
 
 
-def test_every_section_is_read_unfiltered_and_without_the_lanes_folders():
+def test_every_section_is_read_unfiltered_and_without_the_lanes_folders(monkeypatch):
     seen = {}
     la = fake_lane()
     videos, channels = la.videos, la.channels
     la.videos = lambda **k: (seen.__setitem__("videos", k), videos(**k))[1]
     la.channels = lambda **k: (seen.__setitem__("channels", k), channels(**k))[1]
+    # the accounts come from the feeds' own code over the feeds folder, not the lane's
+    # admin; stubbed here so the test does not read this machine's seed lists
+    monkeypatch.setattr(sla, "feed_accounts",
+                        lambda root: (seen.__setitem__("accounts", root), {"x": {}})[1])
     got, skipped = sla.read_sections(la)
     assert set(got) == {"overview", "videos", "channels", "trust_list", "articles", "browser",
-                        "feeds", "feed_posts"} and skipped == {}
+                        "feeds", "feed_posts", "feed_accounts"} and skipped == {}
+    assert seen["accounts"] == pathlib.Path("C:/somewhere/feeds")
     assert seen["videos"]["status"] is None and seen["videos"]["limit"] >= 1_000_000
     assert seen["channels"]["hide_news"] is False   # the board hides news itself, from news_ids
     assert got["channels"]["news_ids"] == ["N"]
@@ -63,7 +68,7 @@ def test_every_section_is_read_unfiltered_and_without_the_lanes_folders():
 
 def test_without_the_feeds_folder_those_sections_are_named_and_not_copied():
     got, skipped = sla.read_sections(fake_lane(feeds_dir=False))
-    assert set(skipped) == {"browser", "feeds", "feed_posts"}
+    assert set(skipped) == {"browser", "feeds", "feed_posts", "feed_accounts"}
     assert "BROWSER_FEEDS_DIR" in skipped["browser"]
     assert "browser" not in got and "videos" in got
 

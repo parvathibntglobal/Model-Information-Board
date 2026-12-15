@@ -256,6 +256,14 @@ fields:
     routes:
     - /admin/usage
     state: no_consumer
+  decides_reason:
+    # Why this database cannot record one kind of To do decision yet (a migration
+    # has not run; 2026-12-15, feat/browser-sources-admin). Read by
+    # web/src/ytlane/Todo.jsx Deck, shown above the item.
+    reviewed: false
+    routes:
+    - /admin/lane/todo
+    state: consumed
   decisions:
     # Whether this database can record lane article decisions (#759); read by
     # web/src/ytlane/LaneAdmin.jsx ArticleReview, which shows no buttons when false.
@@ -940,6 +948,15 @@ fields:
     reviewed: false
     routes:
     - /assistants/{ident:path}
+    state: consumed
+  target:
+    # Which item a To do decision was taken back on (2026-12-15,
+    # feat/browser-sources-admin). The deck clears its own record instead of
+    # reading it; the detector's reader is Todo.jsx's `item.target` on queue items,
+    # a same-named field in /admin/lane/todo.
+    reviewed: false
+    routes:
+    - /admin/lane/decisions
     state: consumed
   text:
     reviewed: false

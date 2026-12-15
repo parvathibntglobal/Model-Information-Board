@@ -34,9 +34,11 @@ VERDICTS = ("useful", "not_useful")
 #: Takes a post's verdict back: appended like a verdict, so the file keeps the
 #: history, and `load` then reads the post as not judged.
 CLEAR = "clear"
-#: Where a person gave the verdict: the `judge` command, or a button on the
-#: review page that `hand` serves (judge_page.py).
-VIA = ("command", "page")
+#: Where a person gave the verdict: the `judge` command, a button on the review
+#: page that `hand` serves (judge_page.py), or the deployed Admin's To do, stored
+#: on the board and recorded here by scripts/sync_lane_admin.py (2026-12-15,
+#: PROPOSED, feat/browser-sources-admin).
+VIA = ("command", "page", "board")
 
 
 def verdicts_path(root: Path, platform: str) -> Path:

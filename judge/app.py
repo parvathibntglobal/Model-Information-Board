@@ -5141,6 +5141,132 @@ def admin_lane_feed_posts(platform: str, status: str | None = None,
                                       limit=limit, offset=offset)
 
 
+# ADMIN -> BROWSER SOURCES -> TO DO (PROPOSED 2026-12-15, feat/browser-sources-admin):
+# everything that waits on a person, the platforms taking turns, built from the
+# board's copy (judge/lane_admin_copy.py todo). A post's verdict is stored in
+# `lane_decision` and applied by the lane at its next copy, as an article's
+# Approve / Reject is (#759).
+
+_NO_ITEM_DECISION_TABLE = ("Deciding feed posts is not in this database yet: "
+                           "migration 20261215T1600_lane_decision.sql has not run here.")
+
+
+def _lane_item_decisions(conn) -> dict | None:
+    """{(kind, platform, target): latest decision}, or None when the table is not
+    here yet (rule 6, as _lane_decisions)."""
+    import psycopg
+
+    from judge import lane_admin_copy
+
+    try:
+        with conn.transaction():
+            return lane_admin_copy.items_by_target(conn)
+    except psycopg.errors.UndefinedTable:
+        return None
+
+
+def _lane_copy_or_none(section: str) -> dict | None:
+    """A copy the page can do without: None when it has not been made (a board
+    whose lane copied before the section existed), never an empty one."""
+    try:
+        return _lane_copy(section)
+    except HTTPException:
+        return None
+
+
+@app.get("/admin/lane/accounts")
+def admin_lane_accounts(platform: str, show: str = "all", q: str | None = None) -> dict:
+    """One feed's accounts: the followed list, every account with a post in a
+    kept session, what the trust rule says of each, and the decisions on them."""
+    from judge import lane_admin_copy
+    if platform not in lane_admin_copy.FEED_PLATFORMS:
+        raise HTTPException(status_code=404, detail=f"unknown platform {platform!r}")
+    if show not in lane_admin_copy.ACCOUNT_SHOWS:
+        raise HTTPException(status_code=400, detail=(
+            f"show must be one of {', '.join(lane_admin_copy.ACCOUNT_SHOWS)}"))
+    got = _lane_copy("feed_accounts")
+    with _conn() as conn:
+        idec = _lane_item_decisions(conn)
+    out = lane_admin_copy.feed_accounts(got, platform=platform, item_decisions=idec,
+                                        show=show, q=q)
+    return {**out, "decides_reason": None if idec is not None else _NO_ITEM_DECISION_TABLE}
+
+
+@app.get("/admin/lane/todo")
+def admin_lane_todo() -> dict:
+    """What waits on a person across the browser sources. No browser copy is not
+    an error: the platforms' states then read as unknown."""
+    from judge import lane_admin_copy
+
+    articles = _lane_copy("articles")
+    posts = _lane_copy("feed_posts")
+    browser = _lane_copy_or_none("browser")
+    accounts = _lane_copy_or_none("feed_accounts")
+    with _conn() as conn:
+        adec = _lane_decisions(conn)
+        idec = _lane_item_decisions(conn)
+    out = lane_admin_copy.todo(articles, posts, browser, article_decisions=adec,
+                               item_decisions=idec, accounts_got=accounts)
+    reasons = [r for r, ok in ((_NO_DECISION_TABLE, adec is not None),
+                               (_NO_ITEM_DECISION_TABLE, idec is not None)) if not ok]
+    return {**out, "decides_reason": " ".join(reasons) or None}
+
+
+class _DecideLaneItem(BaseModel):
+    kind: str
+    platform: str
+    target: str
+    decision: str
+    by: str
+    note: str | None = None
+
+
+@app.post("/admin/lane/decisions")
+def admin_lane_decide_item(body: _DecideLaneItem) -> dict:
+    """Store a person's decision on one item (a feed post's verdict, or an account
+    to follow or unfollow), checked against the board's copy of that kind. The
+    lane applies it at its next copy; deciding again before then replaces it."""
+    import psycopg
+
+    from judge import lane_admin_copy
+
+    if body.kind == "account":
+        known = lane_admin_copy.account_targets(_lane_copy("feed_accounts"), body.platform)
+    else:
+        known = lane_admin_copy.post_targets(_lane_copy("feed_posts"), body.platform)
+    try:
+        with _conn() as conn:
+            return lane_admin_copy.decide_item(conn, body.kind, body.platform, body.target,
+                                               body.decision, by=body.by, note=body.note,
+                                               known=known)
+    except lane_admin_copy.DecisionRefused as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except lane_admin_copy.DecisionBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except psycopg.errors.UndefinedTable:
+        raise HTTPException(status_code=503, detail=_NO_ITEM_DECISION_TABLE) from None
+
+
+@app.delete("/admin/lane/decisions")
+def admin_lane_withdraw_item(kind: str, platform: str, target: str) -> dict:
+    """Take back an item decision the lane has not applied yet."""
+    import psycopg
+
+    from judge import lane_admin_copy
+
+    try:
+        with _conn() as conn:
+            withdrawn = lane_admin_copy.withdraw_item(conn, kind, platform, target)
+    except lane_admin_copy.DecisionBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except psycopg.errors.UndefinedTable:
+        raise HTTPException(status_code=503, detail=_NO_ITEM_DECISION_TABLE) from None
+    if not withdrawn:
+        raise HTTPException(status_code=404, detail=(
+            f"{platform} {target!r} has no decision waiting for the lane"))
+    return {"target": target, "withdrawn": True}
+
+
 @app.get("/admin/industry-blogs")
 @admin_cache.kept("industry-blogs", fresh=60, max_age=600)
 def admin_industry_blogs() -> dict:

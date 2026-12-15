@@ -547,7 +547,13 @@ def _verdicts(root: Path, platform: str) -> dict[tuple[str, str], dict[str, Any]
                 v = json.loads(line)
             except ValueError:
                 continue
-            out[(v.get("session_id"), str(v.get("post_id")))] = {
+            key = (v.get("session_id"), str(v.get("post_id")))
+            if v.get("verdict") == "clear":
+                # taken back (verdicts.CLEAR): not judged, as verdicts.load reads it,
+                # so the post comes back to To do rather than showing "clear"
+                out.pop(key, None)
+                continue
+            out[key] = {
                 "verdict": v.get("verdict"),
                 "note": v.get("note"),
             }
