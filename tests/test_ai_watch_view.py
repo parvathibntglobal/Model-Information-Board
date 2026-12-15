@@ -266,6 +266,11 @@ def test_the_flag_group_word_stage_and_run_filters(page):
     assert facets["run"] == [{"value": "iai-aw", "items": 5}]
     names = ai_watch_posts(page, scope="kept")["group_names"]
     assert all("/" in k for k in names)
+    # #763 review, point 3: with an industry picked, each post shows that industry's
+    # matched words; with none picked, none (a post can match several).
+    picked = ai_watch_posts(page, scope="mentions", filters={"domain": "marketing"})["items"]
+    assert {i["id"]: i["terms"] for i in picked}["reddit:t3_m1"] == ["seo", "ad copy"]
+    assert all(i["terms"] == [] for i in ai_watch_posts(page, scope="kept")["items"])
 
 
 def test_admin_counts_each_agents_posts_as_its_page_does(page):

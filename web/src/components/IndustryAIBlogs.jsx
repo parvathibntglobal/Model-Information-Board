@@ -97,7 +97,11 @@ export default function IndustryAIBlogs({ stats, kept }) {
   if (stats.reason) return <p className="iai-error">{stats.reason}</p>
   const rows = stats.domains
   const written = rows.filter((d) => d.written > 0).sort((a, b) => b.written - a.written || a.name.localeCompare(b.name))
-  const none = rows.filter((d) => d.written === 0).sort((a, b) => (kept[b.key] || 0) - (kept[a.key] || 0))
+  // `kept` is null when AI Watch's counts could not be read (#763 review, point 1):
+  // then every count reads "–" / "not read", never 0, and the list keeps its order.
+  const known = kept != null
+  const none = rows.filter((d) => d.written === 0)
+    .sort((a, b) => (known ? (kept[b.key] || 0) - (kept[a.key] || 0) : 0) || a.name.localeCompare(b.name))
   const sum = (f) => rows.reduce((s, d) => s + f(d), 0)
   const total = sum((d) => d.written)
   const states = { approved: sum((d) => d.states.approved || 0), pending: sum((d) => d.states.pending || 0), rejected: sum((d) => d.states.rejected || 0) }
@@ -185,7 +189,7 @@ export default function IndustryAIBlogs({ stats, kept }) {
                     </button>
                   </td>
                   <td className="dim">{platformsLine(d.platforms) || '–'}</td>
-                  <td className="tnum">{kept[d.key] == null ? '–' : n(kept[d.key])}</td>
+                  <td className="tnum">{!known ? '–' : n(kept[d.key] || 0)}</td>
                   <td>{day(d.latest_written)}</td>
                   <td>{day(d.last_approved)}</td>
                 </tr>
@@ -204,7 +208,8 @@ export default function IndustryAIBlogs({ stats, kept }) {
               <Link key={d.key} className="card iai-tile iai-card-link" to={`/ai-watch?tab=mentions&domain=${encodeURIComponent(d.key)}`}
                     aria-label={`Open ${d.name}`}>
                 <div className="iai-card-title"><span>{d.name}</span><span className="iai-go" aria-hidden="true">→</span></div>
-                <p className="dim iai-note">{kept[d.key] ? `${n(kept[d.key])} AI Watch posts filed` : 'No AI Watch posts filed yet'}</p>
+                <p className="dim iai-note">{!known ? 'AI Watch not read'
+                  : kept[d.key] ? `${n(kept[d.key])} AI Watch posts filed` : 'No AI Watch posts filed yet'}</p>
               </Link>
             ))}
           </div>

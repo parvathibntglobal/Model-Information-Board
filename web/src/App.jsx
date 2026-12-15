@@ -25,6 +25,13 @@ function MovedTo({ path }) {
   return <Navigate to={path + search} replace />
 }
 
+/** /ai-in-industries/<key> -> that industry on AI Watch's Mentions tab (the old
+ *  domain pages were removed on 2026-12-15; #763 review, point 5). */
+function IndustryMoved() {
+  const { key } = useParams()
+  return <Navigate to={`/ai-watch?tab=mentions&domain=${encodeURIComponent(key || '')}`} replace />
+}
+
 /** /catalog, /catalog/new, /catalog/model/<id> -> /ai-models, /ai-models/latest, /ai-models/<id>. */
 function CatalogMoved() {
   const rest = (useParams()['*'] || '').replace(/^model\//, '').replace(/^new$/, 'latest')
@@ -223,6 +230,10 @@ export default function App() {
           <Route path="/seo-keywords" element={<Require session={session}><Keywords /></Require>} />
           <Route path="/price-changes" element={<Require session={session}><PriceChanges /></Require>} />
           <Route path="/ai-watch" element={<Require session={session}><AIWatch /></Require>} />
+          {/* THE OLD AI IN INDUSTRIES PAGES (removed 2026-12-15): a bookmark lands on
+              AI Watch's Mentions tab, the industry picked where one was named. */}
+          <Route path="/ai-in-industries" element={<Navigate to="/ai-watch?tab=mentions" replace />} />
+          <Route path="/ai-in-industries/:key" element={<IndustryMoved />} />
           {/* 2026-11-24 (Parvathi): the news list is public as the "General AI news"
               tab of AI updates; /news stays signed in, the same list plus what is
               for the team - each source's last read and its error text. A story's

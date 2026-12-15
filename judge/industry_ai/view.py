@@ -644,9 +644,10 @@ def _in_turn(w: str) -> tuple[str, str]:
 
 def _items(conn, w: str, params: dict, *, sort: str, offset: int, limit: int,
            key: str | None) -> list[dict[str, Any]]:
-    """A page of posts, each as both pages list it. `key` is the domain whose matched
-    words and groups are shown; None (the AI Watch page) shows a post's groups under
-    every domain it names and no matched words."""
+    """A page of AI Watch's posts. `key` is the industry picked on the Mentions tab
+    (#763 review, point 3): each post then shows that industry's matched words. None
+    (no industry picked) shows a post's groups under every industry it names and no
+    matched words, since a post can match several."""
     # ONE STRING LITERAL from SELECT to FROM iai_item (adjacent pieces only, no `+`):
     # scripts/audit_columns.py finds each column's reader by reading it whole (rule 9).
     terms = "matched_terms -> %(d)s -> 'terms'" if key else "NULL::jsonb"
@@ -829,7 +830,7 @@ def ai_watch_view(conn) -> dict[str, Any]:
     by_platform = counts(f"SELECT platform, count(*) FROM iai_item WHERE {kept_w} GROUP BY 1")
     general_by_type = counts(
         "SELECT content_type, count(*) FROM iai_item "
-        "WHERE verdict = 'kept' AND 'general_ai' = ANY(flags) GROUP BY 1")
+        f"WHERE verdict = 'kept' AND 'general_ai' = ANY(flags) AND {WATCH_ARM} GROUP BY 1")
     mentioned = counts(
         f"SELECT substr(f, {len(_DOMAIN_FLAG) + 1}), count(*) FROM iai_item, unnest(flags) AS f "
         f"WHERE {kept_w} AND left(f, {len(_DOMAIN_FLAG)}) = '{_DOMAIN_FLAG}' GROUP BY 1")
@@ -1169,6 +1170,9 @@ def ai_watch_posts(
                         for k, d in contract["domains"].items()
                         for gk, g in ((d or {}).get("groups") or {}).items()},
         "excerpt_chars": EXCERPT_CHARS,
-        "items": _items(conn, w, params, sort=sort, offset=offset, limit=limit, key=None),
+        # THE PICKED INDUSTRY'S WORDS (#763 review, point 3): with an industry picked,
+        # each post shows the words that filed it there, as the domain pages did.
+        "items": _items(conn, w, params, sort=sort, offset=offset, limit=limit,
+                        key=f.get("domain")),
         "rules_version": contract.get("pipeline_version"),
     }

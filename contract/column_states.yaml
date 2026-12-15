@@ -2291,7 +2291,7 @@ columns:
       reviewed: true
       state: read
       why: >-
-        The AI terms an item named, written by store.write_labels. READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in), and counted there as the "AI terms that matched" breakdown and filter.
+        The AI terms an item named, written by store.write_labels. READ by judge/industry_ai/view.py _items (line 645, from ai_watch_posts), shown on each post's details on /ai-watch (web/src/industry-ai/posts.jsx:198), and by ai_watch_posts' "AI term" filter and facet (since 2026-12-15). Until 2026-12-15 the old domain pages (industry_ai_domain_view, removed) read it too.
     author_id:
       reviewed: true
       state: read
@@ -2306,12 +2306,12 @@ columns:
       reviewed: true
       state: read
       why: >-
-        The item this one duplicates (stage 3 dedupe), written by store.write_labels. READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in), as "a copy of".
+        The item this one duplicates (stage 3 dedupe), written by store.write_labels. READ by judge/industry_ai/view.py _items (line 645, from ai_watch_posts), shown on each post's details on /ai-watch (web/src/industry-ai/posts.jsx:209) as "A copy of". Until 2026-12-15 the old domain pages (industry_ai_domain_view, removed) read it too.
     canonical_url:
       reviewed: true
       state: read
       why: >-
-        The normalised article link used for cross-platform dedupe, written by store.write_labels. READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in), when it differs from the post's own link.
+        The normalised article link used for cross-platform dedupe, written by store.write_labels. READ by judge/industry_ai/view.py _items (line 645, from ai_watch_posts), shown on each post's details on /ai-watch (web/src/industry-ai/posts.jsx:211) when it differs from the post's own link. Until 2026-12-15 the old domain pages (industry_ai_domain_view, removed) read it too.
     content_type:
       reviewed: true
       state: read_not_by_query
@@ -2456,12 +2456,12 @@ columns:
       reviewed: true
       state: read_not_by_query
       why: >-
-        Which terms matched per domain and group, written by store.write_labels (#644 review, point 2). READ by judge/industry_ai/view.py ai_watch_posts (2026-12-15): AI Watch's "Industry word" filter and its facet, whose SQL is assembled from pieces (the filter clause and the facet's FROM list), so the audit, which reads one literal naming the table and the column together, cannot see it. Until 2026-12-15 it was read by industry_ai_domain_view, the old domain pages (removed). Since iai-17 (2026-12-09) each domain also carries "where" (term -> title, body, hashtag, media) and a top-level "_ai_terms" key carries the AI terms' places: DECLARED UNREAD for now - the intended reader is the blog writer's candidate check (why a post's domain matched; 13 of 140 posts in the 2026-12-09 blog review were accidental matches), which reads it when that check is built; the page reads only -> <domain> -> 'terms'.
+        Which terms matched per domain and group, written by store.write_labels (#644 review, point 2). READ by judge/industry_ai/view.py _items (line 645, from ai_watch_posts): with an industry picked on AI Watch's Mentions tab, each post shows that industry's matched words (web/src/industry-ai/posts.jsx:197; #763 review, point 3). Also read by ai_watch_posts' "Industry word" filter and facet (2026-12-15). NOT BY A QUERY THE AUDIT SEES: _items puts the column into its SELECT through a variable (`{terms}`), and the filter and facet are assembled from pieces, so no single literal names the table and the column together. Until 2026-12-15 the old domain pages (industry_ai_domain_view, removed) read it. Since iai-17 (2026-12-09) each domain also carries "where" (term -> title, body, hashtag, media) and a top-level "_ai_terms" key carries the AI terms' places: DECLARED UNREAD for now - the intended reader is the blog writer's candidate check (why a post's domain matched; 13 of 140 posts in the 2026-12-09 blog review were accidental matches), which reads it when that check is built; the page reads only -> <domain> -> 'terms'.
     matched_pattern:
       reviewed: true
       state: read
       why: >-
-        The contract pattern that decided the content type, written by store.write_labels. READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in), beside the content type. Since iai-20 (2026-12-15) a post dropped on a contract pattern list (spam, promo, hiring, sign-up ad) carries the pattern that dropped it (collect/industry_ai/rules.py drop_pattern), AI Watch lists no dropped post, so these are READ as counts by reason and pattern by judge/industry_ai/view.py ai_watch_view (`dropped_by_pattern`), shown in "What was not kept" on /ai-watch (web/src/routes/AIWatch.jsx).
+        The contract pattern that decided the content type, written by store.write_labels. READ by judge/industry_ai/view.py _items (line 645, from ai_watch_posts), shown on each post's details on /ai-watch (web/src/industry-ai/posts.jsx:200) beside the content type. Until 2026-12-15 the old domain pages (industry_ai_domain_view, removed) read it too. Since iai-20 (2026-12-15) a post dropped on a contract pattern list (spam, promo, hiring, sign-up ad) carries the pattern that dropped it (collect/industry_ai/rules.py drop_pattern), AI Watch lists no dropped post, so these are READ as counts by reason and pattern by judge/industry_ai/view.py ai_watch_view (`dropped_by_pattern`), shown in "What was not kept" on /ai-watch (web/src/routes/AIWatch.jsx).
     pipeline_version:
       reviewed: true
       state: read

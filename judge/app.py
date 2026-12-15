@@ -5326,8 +5326,8 @@ def ai_watch_page() -> dict:
     """The AI Watch page (2026-11-25): what the observer agent's watch lists hold -
     the posts only they found, by type and platform, every watched source's yield,
     mapped people, the industries the posts name, and what was filtered out.
-    COUNTS ONLY, as /industry-ai. Signed-in only (not a public read: judge/gate.py).
-    See judge/industry_ai/view.py ai_watch_view."""
+    COUNTS ONLY: no post text, link or author. Signed-in only (not a public read:
+    judge/gate.py). See judge/industry_ai/view.py ai_watch_view."""
     from judge.industry_ai import cache
     from judge.industry_ai.view import ai_watch_view
 

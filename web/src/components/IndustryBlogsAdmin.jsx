@@ -26,7 +26,9 @@ const VIEWS = [['stories', 'Stories'], ['overview', 'Overview'], ['writing', 'Ho
 
 function Overview() {
   const [stats, setStats] = useState(null)
-  const [filed, setFiled] = useState({})
+  // null until AI Watch's counts are read: "not read" is never shown as 0 (rule 6;
+  // #763 review, point 1).
+  const [filed, setFiled] = useState(null)
   const [err, setErr] = useState(null)
   useEffect(() => {
     let alive = true

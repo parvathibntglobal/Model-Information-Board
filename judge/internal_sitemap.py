@@ -133,6 +133,9 @@ ROUTES: dict[str, str] = {
     "/reviews/*": excluded("redirects; AI model reviews was removed 2026-12-01"),
     "/reports/*": excluded("redirects to the removed /reviews"),
     "/model-picker": excluded("redirect to /best-ai-model"),
+    "/ai-in-industries": excluded("redirect to /ai-watch?tab=mentions; the old AI in "
+                                  "industries pages were removed 2026-12-15"),
+    "/ai-in-industries/:key": excluded("redirect to that industry on /ai-watch?tab=mentions"),
     "/model-finder": excluded("redirect to /ai-model-pricing"),
     "/ai-models": "static",
     "/ai-models/*": "catalogue",
