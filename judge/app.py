@@ -5090,6 +5090,8 @@ def admin_lane_article_decide(article_id: int, body: _DecideLaneArticle) -> dict
                                           note=body.note, known_ids=known)
     except lane_admin_copy.DecisionRefused as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except lane_admin_copy.DecisionBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except psycopg.errors.UndefinedTable:
         raise HTTPException(status_code=503, detail=_NO_DECISION_TABLE) from None
 
@@ -5104,6 +5106,8 @@ def admin_lane_article_withdraw(article_id: int) -> dict:
     try:
         with _conn() as conn:
             withdrawn = lane_admin_copy.withdraw(conn, article_id)
+    except lane_admin_copy.DecisionBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except psycopg.errors.UndefinedTable:
         raise HTTPException(status_code=503, detail=_NO_DECISION_TABLE) from None
     if not withdrawn:

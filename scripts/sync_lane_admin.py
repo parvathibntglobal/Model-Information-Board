@@ -116,14 +116,26 @@ def apply_decisions(conn, *, run=_review) -> list[dict]:
 
     One decision at a time, each committed as it closes, so a failure part way
     leaves the applied ones closed and the rest open for the next copy. Returns
-    one line per decision: {decision_id, article_id, decision, status | error}."""
+    one line per decision: {decision_id, article_id, decision, status | error}.
+
+    Each row is LOCKED for the length of its apply and re-read under the lock
+    (lane_admin_copy.lock_open): a decision changed since the list was read is
+    applied as it now reads, one taken back is skipped, and a person who changes
+    or takes it back DURING the apply is refused (409) rather than recorded as
+    something the lane did not do (Parvathi, #759 review)."""
     from judge import lane_admin_copy as copy
 
     if not LANE_PYTHON.is_file():
         raise SystemExit(f"{LANE_PYTHON.relative_to(ROOT)} is missing: the lane's "
                          "decisions need its own interpreter")
+    ids = [d["decision_id"] for d in copy.open_decisions(conn)]
+    conn.commit()
     done = []
-    for d in copy.open_decisions(conn):
+    for decision_id in ids:
+        d = copy.lock_open(conn, decision_id)
+        if d is None:            # taken back, or closed by another copy, meanwhile
+            conn.commit()
+            continue
         note = f"{d['decided_by']} (board Admin): {d['note'] or ''}".strip()
         try:
             code, out, err = run([d["decision"], str(d["article_id"]), "--note", note])

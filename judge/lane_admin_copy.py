@@ -273,6 +273,48 @@ class DecisionRefused(ValueError):
     """A decision the board will not store; the message says why."""
 
 
+class DecisionBusy(RuntimeError):
+    """The lane is applying this article's open decision right now (it holds the
+    row's lock, `lock_open`); changing or taking it back must wait until it closes."""
+
+
+BUSY = ("the lane is applying this decision now; once it has, the article shows "
+        "what was applied and you can decide again")
+
+# THE APPLY WINDOW (Parvathi, #759 review, 2026-12-15). The lane's copy applies an
+# open decision through article_review.py, which takes up to 180 s, and only then
+# closes the row. A person changing or taking back that decision in between would
+# be recorded as something the lane never did. So the lane holds the row's lock
+# (FOR UPDATE) for the whole apply, re-reading it under the lock, and `decide` /
+# `withdraw` ask for the same lock with NOWAIT: refused while the lane holds it,
+# never blocked behind a 180 s call.
+_LOCK_ARTICLE_SQL = ("SELECT decision_id FROM lane_article_decision "
+                     "WHERE article_id = %s AND applied_at IS NULL FOR UPDATE NOWAIT")
+
+
+def _claim(conn, article_id: int) -> None:
+    """Lock the article's open decision, if any, in the caller's transaction (held
+    until it ends), or refuse at once when the lane holds it. A refusal leaves that
+    transaction aborted; the caller rolls it back, as the routes' connection does."""
+    import psycopg
+
+    try:
+        conn.execute(_LOCK_ARTICLE_SQL, (article_id,))
+    except psycopg.errors.LockNotAvailable:
+        raise DecisionBusy(BUSY) from None
+
+
+def lock_open(conn, decision_id: int) -> dict | None:
+    """The lane's side: lock one open decision for the length of its apply and
+    return it AS IT IS NOW (a person may have changed it since the list was read),
+    or None when it was taken back or closed meanwhile. Waits for a person's
+    decide / withdraw in flight, which is short; the lock ends with the caller's
+    transaction, after `mark_applied`."""
+    r = conn.execute(_SELECT + "WHERE decision_id = %s AND applied_at IS NULL FOR UPDATE",
+                     (decision_id,)).fetchone()
+    return _row(r) if r else None
+
+
 _DECIDE_SQL = """
 INSERT INTO lane_article_decision (article_id, decision, decided_by, note)
 VALUES (%s, %s, %s, %s)
@@ -320,12 +362,15 @@ def decide(conn, article_id: int, decision: str, *, by: str, note: str | None,
         raise DecisionRefused(f"the note is {len(note)} characters; at most {NOTE_MAX}")
     if known_ids is None or article_id not in known_ids:
         raise DecisionRefused(f"article {article_id} is not in the board's copy of the lane")
+    _claim(conn, article_id)
     return _row(conn.execute(_DECIDE_SQL, (article_id, decision, by, note)).fetchone())
 
 
 def withdraw(conn, article_id: int) -> bool:
     """Take back the open decision on one article before the lane applies it.
-    True when there was one. An applied decision is history and stays."""
+    True when there was one. An applied decision is history and stays. Refused
+    (DecisionBusy) while the lane is applying it."""
+    _claim(conn, article_id)
     cur = conn.execute("DELETE FROM lane_article_decision "
                        "WHERE article_id = %s AND applied_at IS NULL", (article_id,))
     return cur.rowcount > 0
