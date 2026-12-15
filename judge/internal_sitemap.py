@@ -37,7 +37,6 @@ it (anonymously for a public page, signed in for a signed-in one):
     /evidence/<id>     /feed?model=<id> (its first page) and /feed/summary
     /glossary/<slug>   /glossary-terms/<slug>
     /ai-community/<k>  /community-trends/term/<k>
-    /ai-in-industries/<k>  /industry-ai/<k> (its first page of posts)
     /blogs/videos/<id> /video-articles/<id>
 
 The rest are fingerprinted from the data their page is built from, read once
@@ -134,6 +133,9 @@ ROUTES: dict[str, str] = {
     "/reviews/*": excluded("redirects; AI model reviews was removed 2026-12-01"),
     "/reports/*": excluded("redirects to the removed /reviews"),
     "/model-picker": excluded("redirect to /best-ai-model"),
+    "/ai-in-industries": excluded("redirect to /ai-watch?tab=mentions; the old AI in "
+                                  "industries pages were removed 2026-12-15"),
+    "/ai-in-industries/:key": excluded("redirect to that industry on /ai-watch?tab=mentions"),
     "/model-finder": excluded("redirect to /ai-model-pricing"),
     "/ai-models": "static",
     "/ai-models/*": "catalogue",
@@ -155,8 +157,6 @@ ROUTES: dict[str, str] = {
     "/benchmarks": "static",
     "/seo-keywords": excluded("an admin tool, not content"),
     "/price-changes": "static",
-    "/ai-in-industries": "static",
-    "/ai-in-industries/:key": "industry_domain",
     "/ai-watch": "static",
     "/news": "static",
     "/news/:id": "news_item",
@@ -198,7 +198,6 @@ STATIC: dict[str, tuple[str, str]] = {
     "/ai-news-headlines": ("/ai-news-headlines", PUBLIC),
     "/news": ("/news", SIGNED_IN),
     "/ai-watch": ("/ai-watch", SIGNED_IN),
-    "/ai-in-industries": ("/ai-in-industries", SIGNED_IN),
     "/price-changes": ("/price-changes", SIGNED_IN),
     "/benchmarks": ("/benchmarks", SIGNED_IN),
 }
@@ -495,14 +494,6 @@ def _community_terms(get) -> Iterable[dict]:
                         {"page": Fetch(f"/community-trends/term/{segments(t['key'])}", PUBLIC)})
 
 
-def _industry_domains(get) -> Iterable[dict]:
-    for d in get("industry").get("domains") or []:
-        if d.get("key"):
-            yield _plan(f"/ai-in-industries/{segments(d['key'])}", "industry_domain",
-                        "/ai-in-industries/:key", SIGNED_IN,
-                        {"page": Fetch(f"/industry-ai/{segments(d['key'])}", SIGNED_IN)})
-
-
 #: family -> its plans, from `get(list read)`. Glossary terms come in with the
 #: indexable list (every term, no threshold), so they are built by
 #: `_evidence_pages` under the family "glossary".
@@ -523,7 +514,6 @@ FAMILIES: dict[str, Callable[[Callable[[str], Any]], Iterable[dict]]] = {
     "news_item": _news_items,
     "news_story": _news_stories,
     "community_term": _community_terms,
-    "industry_domain": _industry_domains,
 }
 
 

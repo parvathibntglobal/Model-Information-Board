@@ -756,24 +756,17 @@ export const adminSeoKeywordPlan = () => request('/admin/seo-keyword-plan')
 export const adminPriceChanges = (days) => request(`/admin/price-changes${days ? `?days=${days}` : ''}`)
 // The News page: fresh AI headlines (judge/news.py). Signed in.
 export const newsFeed = (days) => request(`/news${days ? `?days=${days}` : ''}`)
-// AI in industries: the Industry AI agent's counts per domain (judge/industry_ai/view.py). Signed in.
-export const industryAi = () => request('/industry-ai')
-// Its Info view: keywords, queries and settings from contract/industry_ai.yaml. Signed in.
+// AI Watch's Info view: keywords, filing and settings from contract/industry_ai.yaml. Signed in.
+// (The old AI in industries summary and domain pages were removed on 2026-12-15.)
 export const industryAiInfo = () => request('/industry-ai/info')
 // Its stage 7 run log (judge/industry_ai/view.py kind_read_runs): the kind-of-post runs, answers and spend. Signed in.
 export const industryAiKindRuns = () => request('/industry-ai/kind-runs')
-// Its Blogs tab: stories written per industry, their states and the posts used (judge/industry_blogs.py stats). Signed in.
+// Admin -> AI in industries blogs, Overview: stories per industry, their states and the posts used (judge/industry_blogs.py stats). Signed in.
 export const industryAiBlogs = () => request('/industry-ai/blogs')
 // The writing standard (industry_blogs/WRITING.md), by section, read from the file. Signed in.
 export const industryAiBlogsWriting = () => request('/industry-ai/blogs/writing')
 export const adminIndustryAi = () => request('/admin/industry-ai')
-// One domain's page: its counts, breakdowns and posts (excerpts), filtered. Signed in.
-export const industryAiDomain = (key, opts = {}) => {
-  const q = new URLSearchParams()
-  Object.entries(opts).forEach(([k, v]) => { if (v !== '' && v != null) q.set(k, String(v)) })
-  return request(`/industry-ai/${encodeURIComponent(key)}?${q}`)
-}
-// AI Watch (2026-11-25): the observer agent's counts and posts (judge/industry_ai/view.py). Signed in.
+// AI Watch (2026-11-25): its counts and posts (judge/industry_ai/view.py). Signed in.
 export const aiWatch = () => request('/ai-watch')
 export const aiWatchPosts = (opts = {}) => {
   const q = new URLSearchParams(Object.entries(opts).filter(([, v]) => v !== '' && v != null))
@@ -852,6 +845,13 @@ export const decideLaneItem = (kind, platform, target, decision, by, note) =>
     { method: 'POST', body: { kind, platform, target, decision, by, note: note || null } })
 export const withdrawLaneItem = (kind, platform, target) =>
   request(`/admin/lane/decisions?${new URLSearchParams({ kind, platform, target })}`,
+    { method: 'DELETE' })
+// A person's answer to a channel trust suggestion (trust | untrust | keep).
+export const decideLaneTrust = (platform, target, decision, by, note) =>
+  request('/admin/lane/trust',
+    { method: 'POST', body: { platform, target, decision, by, note: note || null } })
+export const withdrawLaneTrust = (platform, target) =>
+  request(`/admin/lane/trust?${new URLSearchParams({ platform, target })}`,
     { method: 'DELETE' })
 // Admin -> AI in industries blogs: every stored story with its state, a story in
 // any state for the preview, and the decision (approve / reject / move_back).

@@ -42,7 +42,13 @@ observer (below) also reads **Instagram**, by watched account only (since 2026-1
 - **`groups`:** a domain may hold groups, each with its own terms, exclusions and
   queries. Engineering has two: *Software & AI* and *Physical*.
 
-A signed-in **AI in industries** page (`/ai-in-industries`) shows how much data has
+> **Removed 2026-12-15** (anooj on #760): the AI in industries pages below, which
+> showed the old keyword search's posts, are gone with that search. Its posts stay in
+> `iai_item` as a hidden archive; AI Watch (`/ai-watch`) is the only post page, and the
+> stories' overview and writing notes moved to Admin -> AI in industries blogs. The
+> sections are kept as a record.
+
+A signed-in **AI in industries** page (`/ai-in-industries`) showed how much data had
 been collected for each domain, by content type. It shows **counts only, never post
 text.** Each card opens that domain's own page (§4), which lists the posts as excerpts.
 Since 2026-11-25 it counts the **keyword agent's** posts only; the observer's are on
@@ -443,7 +449,7 @@ can become a drop for long posts once its hits are hand-checked (rule 8).
 
 ---
 
-## 4. The "AI in industries" page
+## 4. The "AI in industries" page (removed 2026-12-15)
 
 - **Route:** `/ai-in-industries`, signed-in (`web/src/routes/IndustryAI.jsx`).
 - **API:** `GET /industry-ai` (`judge/industry_ai/view.py`), which reads `iai_item` and

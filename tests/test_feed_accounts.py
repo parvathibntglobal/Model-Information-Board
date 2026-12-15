@@ -28,7 +28,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 MIGRATIONS = [ROOT / "contract" / "migrations" / name for name in (
     "20261214T1800_lane_admin_copy.sql", "20261215T1200_lane_article_decision.sql",
-    "20261215T1600_lane_decision.sql", "20261215T1700_lane_admin_copy_feed_accounts.sql")]
+    "20261215T1600_lane_decision.sql", "20261215T1700_lane_admin_copy_feed_accounts.sql",
+    "20261216T0900_lane_trust_decision.sql")]
 COPY = {"read_at": "2026-12-15T06:00:00+00:00", "copied_at": "2026-12-15T06:00:05+00:00"}
 NOW = datetime(2026, 12, 15, 8, 0, tzinfo=UTC)
 

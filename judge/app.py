@@ -2798,7 +2798,6 @@ def _internal_sitemap_read(name: str):
         "stories_all": stories_all,
         "edition": news_edition_page,
         "trends": community_trends_page,
-        "industry": industry_ai_page,
     }
     return readers[name]()
 
@@ -5196,7 +5195,7 @@ def admin_lane_accounts(platform: str, show: str = "all", q: str | None = None) 
 def admin_lane_todo() -> dict:
     """What waits on a person across the browser sources. No browser copy is not
     an error: the platforms' states then read as unknown."""
-    from judge import lane_admin_copy
+    from judge import lane_admin_copy, lane_trust
 
     articles = _lane_copy("articles")
     posts = _lane_copy("feed_posts")
@@ -5205,15 +5204,97 @@ def admin_lane_todo() -> dict:
     with _conn() as conn:
         adec = _lane_decisions(conn)
         idec = _lane_item_decisions(conn)
+        tdec = _lane_trust_decisions(conn)
+    channels = lane_trust.todo_part(articles, adec, tdec, lane_trust.rule(),
+                                    channels_got=_lane_copy_or_none("channels"))
     try:
         out = lane_admin_copy.todo(articles, posts, browser, article_decisions=adec,
-                                   item_decisions=idec, accounts_got=accounts)
+                                   item_decisions=idec, accounts_got=accounts,
+                                   channels=channels, trust_decides=tdec is not None)
     except lane_admin_copy.QuotaMismatch as exc:
         # a copy half-updated across a contract change: say so, not an error page
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     reasons = [r for r, ok in ((_NO_DECISION_TABLE, adec is not None),
-                               (_NO_ITEM_DECISION_TABLE, idec is not None)) if not ok]
+                               (_NO_ITEM_DECISION_TABLE, idec is not None),
+                               (_NO_TRUST_DECISION_TABLE, tdec is not None)) if not ok]
     return {**out, "decides_reason": " ".join(reasons) or None}
+
+
+# A CHANNEL TO TRUST, OR TO TAKE TRUST AWAY FROM (PROPOSED 2026-12-16,
+# feat/channel-trust-suggestions): To do suggests it from the channel's approved and
+# rejected articles (contract/lane_trust.yaml, judge/lane_trust.py); the person's
+# answer is stored in lane_trust_decision and the lane applies it at its next copy.
+
+_NO_TRUST_DECISION_TABLE = ("Answering channel trust suggestions is not in this database "
+                            "yet: migration 20261216T0900_lane_trust_decision.sql has not "
+                            "run here.")
+
+
+def _lane_trust_decisions(conn) -> dict | None:
+    """{channel_id: latest decision}, or None when the table is not here yet
+    (rule 6, as _lane_decisions)."""
+    import psycopg
+
+    from judge import lane_trust
+
+    try:
+        with conn.transaction():
+            return lane_trust.latest_by_channel(conn)
+    except psycopg.errors.UndefinedTable:
+        return None
+
+
+class _DecideLaneTrust(BaseModel):
+    platform: str
+    target: str
+    decision: str
+    by: str
+    note: str | None = None
+
+
+@app.post("/admin/lane/trust")
+def admin_lane_trust_decide(body: _DecideLaneTrust) -> dict:
+    """Store a person's answer to one channel's trust suggestion, checked against
+    the board's copy as it stands now. The lane applies trust / untrust at its next
+    copy; a keep ("Not now") changes nothing and is closed when stored."""
+    import psycopg
+
+    from judge import lane_admin_copy, lane_trust
+
+    with _conn() as conn:
+        adec = _lane_decisions(conn)
+    recs = lane_trust.records(_lane_copy("articles"), adec, _lane_copy_or_none("channels"))
+    try:
+        with _conn() as conn:
+            return lane_trust.decide(conn, body.platform, body.target, body.decision,
+                                     by=body.by, note=body.note, records_now=recs,
+                                     r=lane_trust.rule())
+    except lane_admin_copy.DecisionRefused as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except lane_admin_copy.DecisionBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except psycopg.errors.UndefinedTable:
+        raise HTTPException(status_code=503, detail=_NO_TRUST_DECISION_TABLE) from None
+
+
+@app.delete("/admin/lane/trust")
+def admin_lane_trust_withdraw(platform: str, target: str) -> dict:
+    """Take back a trust / untrust the lane has not applied yet."""
+    import psycopg
+
+    from judge import lane_admin_copy, lane_trust
+
+    try:
+        with _conn() as conn:
+            withdrawn = lane_trust.withdraw(conn, platform, target)
+    except lane_admin_copy.DecisionBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except psycopg.errors.UndefinedTable:
+        raise HTTPException(status_code=503, detail=_NO_TRUST_DECISION_TABLE) from None
+    if not withdrawn:
+        raise HTTPException(status_code=404, detail=(
+            f"channel {target} has no trust decision waiting for the lane"))
+    return {"target": target, "withdrawn": True}
 
 
 class _DecideLaneItem(BaseModel):
@@ -5346,23 +5427,6 @@ def news_story_group_page(key: str) -> dict:
         raise HTTPException(status_code=404, detail="no such story") from exc
 
 
-@app.get("/industry-ai")
-def industry_ai_page() -> dict:
-    """The "AI in industries" page: how much data the Industry AI agent holds per
-    domain - kept items by content type, platform and month, distinct authors,
-    reach, and what was filtered out and why. COUNTS ONLY: no post text, link or
-    author leaves this route. Signed-in only (not a public read: judge/gate.py).
-    See judge/industry_ai/view.py and contract/industry_ai.yaml."""
-    from judge.industry_ai import cache
-    from judge.industry_ai.view import industry_ai_view
-
-    def build() -> dict:
-        with _conn() as conn:
-            return industry_ai_view(conn)
-
-    # Kept for a few minutes, never a wait on a refresh (judge/industry_ai/cache.py).
-    return cache.cached(("summary",), build)
-
 
 def _warm_admin() -> None:
     """Work out the slowest Admin sections in the background at startup, so the
@@ -5389,15 +5453,12 @@ def _warm_admin() -> None:
 
 
 def _warm_industry_ai() -> None:
-    """Work out the summary and each collecting domain's first view in the
-    background at startup, so the first visitor does not wait. A failure only logs."""
+    """Work out AI Watch's counts and first pages in the background at startup, so
+    the first visitor does not wait. A failure only logs. (The old AI in industries
+    summary and domain pages were removed on 2026-12-15.)"""
 
     def run() -> None:
         try:
-            summary = industry_ai_page()
-            for d in summary.get("domains", []):
-                if d.get("kept"):
-                    industry_ai_domain_page(d["key"])
             # AI Watch (2026-11-25): its counts and the first page of each tab's posts.
             ai_watch_page()
             for scope in ("general", "kept", "mentions"):
@@ -5417,14 +5478,10 @@ def _warm_industry_ai() -> None:
 
 @app.get("/industry-ai/info")
 def industry_ai_info_page() -> dict:
-    """The "AI in industries" Info view: what the agent searches for and how it
-    decides - every domain's keywords, ambiguous terms, exclusions and queries,
-    the AI terms, the run and watch settings and the filter patterns - read from
-    contract/industry_ai.yaml as it stands. No database read and no post data.
-    Signed-in only (not a public read: judge/gate.py).
-
-    DECLARED BEFORE `/industry-ai/{key}` ON PURPOSE: FastAPI takes the first
-    route that matches, so after it "info" would be read as a domain key."""
+    """AI Watch's Info view: how it decides - every domain's keywords (for filing),
+    ambiguous terms and exclusions, the AI terms, the run and watch settings and the
+    filter patterns - read from contract/industry_ai.yaml as it stands. No database
+    read and no post data. Signed-in only (not a public read: judge/gate.py)."""
     from judge.industry_ai.view import industry_ai_info
 
     return industry_ai_info()
@@ -5435,7 +5492,7 @@ def industry_ai_kind_runs() -> dict:
     """Stage 7's run log for the Info view (iai-17, shadow): each observer run's
     "kind of post" summary, the answers stored by state and kind, and the stage's
     spend (judge/industry_ai/view.py `kind_read_runs`). Counts only. Signed-in only
-    (not a public read: judge/gate.py). Declared before `/industry-ai/{key}`."""
+    (not a public read: judge/gate.py)."""
     from judge.industry_ai.view import kind_read_runs
 
     with _conn() as conn:
@@ -5447,7 +5504,7 @@ def industry_ai_blogs_page() -> dict:
     """The "AI in industries" Blogs tab (2026-12-04, Parvathi): per industry, the
     stories written and their states, the formats used and the posts they were
     written from (judge/industry_blogs.py `stats`). Counts only. Signed-in only (not
-    a public read: judge/gate.py). Declared before `/industry-ai/{key}`, as Info is.
+    a public read: judge/gate.py).
 
     Kept under the blogs' cache keys, so an Admin decision forgets it like the public
     pages; a story stored by scripts/industry_blogs.py shows within 10 minutes."""
@@ -5476,61 +5533,13 @@ def industry_ai_blogs_writing() -> dict:
     return industry_blogs.writing_guide()
 
 
-@app.get("/industry-ai/{key}")
-def industry_ai_domain_page(
-    key: str,
-    scope: str = "kept",
-    sort: str = "newest",
-    offset: int = 0,
-    limit: int = 25,
-    type: str | None = None,  # noqa: A002 - the page's own filter name
-    kind: str | None = None,
-    platform: str | None = None,
-    stage: str | None = None,
-    reason: str | None = None,
-    flag: str | None = None,
-    group: str | None = None,
-    term: str | None = None,
-    ai_term: str | None = None,
-    query: str | None = None,
-    month: str | None = None,
-    q: str | None = None,
-) -> dict:
-    """One domain of the "AI in industries" page, opened from its card: the same
-    counts, every breakdown the stored labels allow, and a page of its posts - an
-    EXCERPT of each with its link, author id, date, engagement and labels. Unlike
-    the summary above, this route DOES carry post text, so it stays signed-in only
-    (not a public read: judge/gate.py). See judge/industry_ai/view.py."""
-    from judge.industry_ai.view import BadFilter, DomainNotFound, industry_ai_domain_view
-
-    filters = {"type": type, "kind": kind, "platform": platform, "stage": stage,
-               "reason": reason, "flag": flag, "group": group, "term": term,
-               "ai_term": ai_term, "query": query, "month": month, "q": q}
-    from judge.industry_ai import cache
-
-    def build() -> dict:
-        with _conn() as conn:
-            return industry_ai_domain_view(conn, key, scope=scope, filters=filters,
-                                           sort=sort, offset=offset, limit=limit)
-
-    # One kept answer per view - domain, tab, filters, order and page - for a few
-    # minutes; a bad domain or filter raises and is never kept (judge/industry_ai/cache.py).
-    view = (key, scope, sort, offset, limit, tuple(sorted((k, v) for k, v in filters.items() if v)))
-    try:
-        return cache.cached(("domain", *view), build)
-    except DomainNotFound as exc:
-        raise HTTPException(status_code=404, detail=f"no domain '{exc}'") from exc
-    except BadFilter as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
 @app.get("/ai-watch")
 def ai_watch_page() -> dict:
     """The AI Watch page (2026-11-25): what the observer agent's watch lists hold -
     the posts only they found, by type and platform, every watched source's yield,
     mapped people, the industries the posts name, and what was filtered out.
-    COUNTS ONLY, as /industry-ai. Signed-in only (not a public read: judge/gate.py).
-    See judge/industry_ai/view.py ai_watch_view."""
+    COUNTS ONLY: no post text, link or author. Signed-in only (not a public read:
+    judge/gate.py). See judge/industry_ai/view.py ai_watch_view."""
     from judge.industry_ai import cache
     from judge.industry_ai.view import ai_watch_view
 

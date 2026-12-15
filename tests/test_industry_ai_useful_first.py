@@ -11,7 +11,9 @@ What these pin:
   * the bar never reads the order's points (rule 8: the order hides nothing).
 
 The order itself is SQL on the stored names (judge/industry_ai/view.py
-`_USEFUL_ORDER`), pinned on the test database in test_industry_ai_domain_view.py.
+`_USEFUL_ORDER`), until the domain pages that used it were removed on 2026-12-15;
+the signals are still recorded by name.
+
 The patterns' error rates are measured on a blind pool, not here:
 docs/measurements/iai-score-bar-2026-12-04.md, sections 4 and 5.
 """

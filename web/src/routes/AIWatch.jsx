@@ -125,6 +125,9 @@ function Posts({ scope, params, update }) {
   const f = data.facets || {}
   const names = data.domain_names || {}
   const groupNames = data.group_names || {}
+  // A post's groups come back as the bare group key (judge/industry_ai/view.py _items),
+  // the filter's values as "<industry>/<group>": one name map for each.
+  const postGroupNames = Object.fromEntries(Object.entries(groupNames).map(([k, v]) => [k.split('/')[1], v]))
   const active = FILTERS.filter((x) => filters[x])
   const last = Math.min(offset + PAGE, data.matching)
   const word = (name, v) => ({ type: TYPE_LABEL, platform: PLATFORM_LABEL, kind: KIND_LABEL, stage: STAGE_LABEL,
@@ -181,7 +184,9 @@ function Posts({ scope, params, update }) {
         ? <p className="dim">No posts match{active.length ? ' these filters' : ''}.</p>
         : <p className="dim iai-note">Showing {n(offset + 1)}–{n(last)} of {n(data.matching)}{loading ? ' · loading…' : ''}</p>}
       <ul className="iai-items">
-        {data.items.map((it) => <Item key={it.id} it={it} domainNames={names} groupNames={groupNames} />)}
+        {data.items.map((it) => (
+          <Item key={it.id} it={it} domainNames={names} groupNames={postGroupNames} domainKey={filters.domain || null} />
+        ))}
       </ul>
       {data.matching > PAGE && (
         <div className="iai-pager">
@@ -349,7 +354,7 @@ export default function AIWatch() {
         )}
       </header>
 
-      {showInfo && <IndustryAIInfo agent="watch" />}
+      {showInfo && <IndustryAIInfo />}
 
       {!showInfo && err && <p className="iai-error">Could not load: {err}</p>}
       {!showInfo && !data && !err && <p className="dim">Loading…</p>}
