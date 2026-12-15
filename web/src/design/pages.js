@@ -36,6 +36,8 @@ export function isDesignPage(pathname) {
   if (pathname === '/ai-news-headlines' || pathname === '/ai-news-headlines/') return true
   // Discussions (routes/Discussions.jsx, T20; anooj, 2026-12-15): one page.
   if (pathname === '/discussions' || pathname === '/discussions/') return true
+  // How we count reports (routes/Methodology.jsx, T21; anooj, 2026-12-15).
+  if (pathname === '/methodology' || pathname === '/methodology/') return true
   // AI assistants (routes/Assistants.jsx; anooj, 2026-12-15): the hub (T02) and
   // each assistant's own page, /ai-assistants/<provider>/<name> (T08).
   if (pathname === '/ai-assistants' || pathname.startsWith('/ai-assistants/')) return true
