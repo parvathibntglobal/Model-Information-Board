@@ -662,7 +662,7 @@ def _items(conn, w: str, params: dict, *, sort: str, offset: int, limit: int,
         "engagement, link, canonical_url, share_count, content_type, matched_pattern, "
         f"stage_guess, flags, domains, groups, {terms}, "
         "ai_terms, query_keys, domain_hints, verdict, drop_stage, drop_reason, "
-        "first_seen_at, text_cleared_at, canonical_of, media_text_from "
+        "first_seen_at, text_cleared_at, canonical_of, media_text_from, thread_parts "
         f"FROM iai_item {join} WHERE {w} ORDER BY {order} OFFSET %(off)s LIMIT %(lim)s",
         {**params, **({"d": key} if key else {}), "off": offset, "lim": limit},
     ).fetchall()
@@ -711,6 +711,10 @@ def _items(conn, w: str, params: dict, *, sort: str, offset: int, limit: int,
                 # own words may show no AI term (#680 review, point 2). Read by
                 # web/src/industry-ai/posts.jsx `MatchedInMedia`. [] = none recorded.
                 "media_text_from": list(r[29] or []),
+                # HOW MANY X POSTS THIS ONE JOINS (iai-22): the thread's first post and
+                # the author's replies under it. Read by web/src/industry-ai/posts.jsx
+                # (Details, "Thread"). None = not read from a timeline.
+                "thread_parts": r[30],
             }
         )
     return items

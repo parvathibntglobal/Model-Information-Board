@@ -87,6 +87,10 @@ class Item:
     ocr_text: str | None = None
     ocr_confidence: tuple[int, ...] = ()
     ocr_status: str | None = None
+    #: How many X posts this one joins (iai-22): the thread's first post and the
+    #: author's own replies under it, read from the timeline. 1 for a post on its own;
+    #: None where it was not read from a timeline (search, other platforms; rule 6).
+    thread_parts: int | None = None
 
     @property
     def text(self) -> str:

@@ -3033,6 +3033,10 @@ CREATE TABLE IF NOT EXISTS iai_item (
   -- moderators, its author or Reddit. '' = Reddit reported it empty (not removed);
   -- NULL = not reported, or not Reddit.
   removed_by       text,
+  -- How many X posts this one joins (iai-22, 20261215T1500): a thread's first post
+  -- and the author's own replies under it, read from the timeline. 1 = on its own;
+  -- NULL = not read from a timeline.
+  thread_parts     integer,
   -- 'instagram' since 2026-11-25 (20261125T1200_iai_item_instagram.sql): the
   -- observer's Instagram arm.
   CONSTRAINT iai_item_platform_ck
@@ -3149,6 +3153,16 @@ CREATE TABLE IF NOT EXISTS coding_item (
 
 CREATE INDEX IF NOT EXISTS coding_item_created_idx ON coding_item (created_at);
 CREATE INDEX IF NOT EXISTS coding_item_topic_idx ON coding_item (topic);
+
+-- EACH WATCHED X ACCOUNT'S USER ID (iai-22, 20261215T1500): looked up once from its
+-- handle (lower-cased) and kept, so the timeline is read with no lookup. Written by
+-- collect/industry_ai/store.py `save_x_accounts`, read by `x_accounts`.
+CREATE TABLE IF NOT EXISTS iai_x_account (
+  handle        text PRIMARY KEY,
+  user_id       text NOT NULL,
+  screen_name   text,
+  looked_up_at  timestamptz NOT NULL DEFAULT now()
+);
 
 -- STAGE 7, SHADOW (iai-17, 2026-12-09): a decision model's answer to "what kind of
 -- post is this?" for a kept AI Watch post (judge/industry_ai/kind_read.py; contract

@@ -125,6 +125,11 @@ def test_a_clubbed_account_query_too_long_for_x_is_refused(raw):
 
 
 def test_watch_queries_and_x_pages(cfg):
+    # The clubbed searches (`watch.x_read: search`); timeline mode, one query per
+    # account, is tests/test_aiwatch_x_timeline.py's.
+    import dataclasses
+
+    cfg = dataclasses.replace(cfg, watch={**cfg.watch, "x_read": "search"})
     q = cfg.watch_queries()
     by = {}
     for p, s in q:
