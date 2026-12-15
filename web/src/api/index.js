@@ -833,6 +833,14 @@ export const laneCopy = (section, params) => {
   const qs = kept.length ? `?${new URLSearchParams(kept)}` : ''
   return request(`/admin/lane/${section}${qs}`)
 }
+// One lane article with its text, and a person's Approve / Reject, which the
+// lane applies at its next copy (DELETE takes back one not yet applied).
+export const laneArticle = (id) => request(`/admin/lane/articles/${encodeURIComponent(id)}`)
+export const decideLaneArticle = (id, decision, by, note) =>
+  request(`/admin/lane/articles/${encodeURIComponent(id)}/decide`,
+    { method: 'POST', body: { decision, by, note: note || null } })
+export const withdrawLaneArticleDecision = (id) =>
+  request(`/admin/lane/articles/${encodeURIComponent(id)}/decide`, { method: 'DELETE' })
 // Admin -> AI in industries blogs: every stored story with its state, a story in
 // any state for the preview, and the decision (approve / reject / move_back).
 export const adminIndustryBlogs = () => request('/admin/industry-blogs')

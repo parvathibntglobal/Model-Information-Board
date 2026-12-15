@@ -52,6 +52,14 @@ fields:
     routes:
     - /assistants
     state: consumed
+  article_id:
+    # Which lane article a decision was taken back on (2026-12-15, #759). The
+    # Admin's Take back reloads the article instead of reading it; the detector's
+    # reader is LaneAdmin.jsx's `a.article_id` on list rows, a different payload.
+    reviewed: false
+    routes:
+    - /admin/lane/articles/{article_id}/decide
+    state: consumed
   # Blogs -> Videos' list (judge/video_articles.py published); read by
   # web/src/ytlane/VideosHub.jsx VideoFeed. Feat/yt-video-articles-public.
   articles:
@@ -248,6 +256,19 @@ fields:
     routes:
     - /admin/usage
     state: no_consumer
+  decisions:
+    # Whether this database can record lane article decisions (#759); read by
+    # web/src/ytlane/LaneAdmin.jsx ArticleReview, which shows no buttons when false.
+    reviewed: false
+    routes:
+    - /admin/lane/articles
+    state: consumed
+  decisions_reason:
+    # Why it cannot (the migration has not run); LaneAdmin.jsx ArticleReview.
+    reviewed: false
+    routes:
+    - /admin/lane/articles
+    state: consumed
   denominator:
     reviewed: false
     routes:
@@ -1059,4 +1080,11 @@ fields:
     reviewed: false
     routes:
     - /admin/discussed-models
+    state: consumed
+  withdrawn:
+    # A lane article decision taken back (#759). The Admin reloads rather than
+    # reading it; the detector's reader is a same-named field in VideosHub.jsx.
+    reviewed: false
+    routes:
+    - /admin/lane/articles/{article_id}/decide
     state: consumed
