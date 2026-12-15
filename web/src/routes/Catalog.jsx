@@ -221,15 +221,16 @@ export default function Catalog() {
   const byId = useMemo(() => Object.fromEntries((view?.models || []).map((m) => [m.id, m])), [view])
 
   if (modelId) return <ModelPage id={modelId} />
-  // LATEST RELEASES HAS ITS OWN LAYOUT (2026-11-30, feat/models-pages): a
-  // masthead, charts and a table, not this page's template (models/LatestReleases).
+  // LATEST RELEASES IS ON THE TEAM'S LIBRARY (anooj, 2026-12-15): T02's
+  // latest-releases page, in models/LatestReleases.
   if (isNew) {
     if (view && !view.reason) return <LatestReleases view={view} byId={byId} names={names} />
     return (
-      <div className="mx"><div className="shell mx-body">
-        {!view && !state.err && <div className="skel" style={{ height: 260 }} />}
-        {(state.err || view?.reason) && <p className="mx-empty">{state.err || view.reason}</p>}
-      </div></div>
+      <div className="mb-tool mb-latest">
+        <p className="mb-latest__wait" role={state.err || view?.reason ? 'alert' : 'status'}>
+          {state.err || view?.reason || 'Loading the latest releases…'}
+        </p>
+      </div>
     )
   }
   if (rest === 'new') return <Navigate to={`/ai-models/latest${sp.toString() ? `?${sp}` : ''}`} replace />

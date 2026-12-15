@@ -25,8 +25,10 @@ export function isDesignPage(pathname) {
   if (pathname === '/') return true
   // The Models hub (anooj, 2026-12-14): `/ai-models` exactly, never as a prefix.
   if (pathname === '/ai-models' || pathname === '/ai-models/') return true
+  // Latest releases (models/LatestReleases.jsx, T02; anooj, 2026-12-15).
+  if (pathname === '/ai-models/latest' || pathname === '/ai-models/latest/') return true
   // One type of model (models/TypeListing.jsx): /ai-models/<type>, a key of
-  // catalog/types.js. Latest releases (/ai-models/latest) is not ported yet.
+  // catalog/types.js.
   if (/^\/ai-models\/[^/]+\/?$/.test(pathname) && MODEL_TYPES.some((t) => pathname.replace(/\/$/, '') === `/ai-models/${t.key}`)) return true
   if (PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return true
   // A news story (routes/NewsStory.jsx). `/news` itself is the team's feed.

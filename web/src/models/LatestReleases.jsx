@@ -1,48 +1,65 @@
 import { Link } from 'react-router-dom'
-import { fmtCtx, fmtDate, fmtUnitUsd, fmtUsd, modelPagePath } from '../catalog/format'
+import { evidencePath, fmtDate, fmtUnitUsd, fmtUsd, modelPagePath } from '../catalog/format'
 import { MODEL_TYPES, typeLabel } from '../catalog/types'
-import { roundedTop } from './nearest'
-import '../styles/models-pages.css'
+import FeedLink from '../components/FeedLink'
+import { Eyebrow } from '../design/kit/Eyebrow'
+import { ToolMast } from '../design/kit/ToolMast'
+import calendarArt from '../design/art/tools-calendar.svg.html?raw'
+import '../design/tools.css'
 
 /**
- * LATEST AI MODEL RELEASES (/ai-models/latest). Redrawn 2026-11-30 (anooj,
- * feat/models-pages, step 1) the way Artificial Analysis lays out model data:
- * a masthead, two charts, one table - not the site's card grid.
+ * LATEST AI MODEL RELEASES (/ai-models/latest) ON THE TEAM'S LIBRARY (anooj,
+ * 2026-12-15; local draft). T02's latest-releases page (handover batch 05)
+ * draws it: the tool masthead with the calendar plate, then
  *
- *   releases per week   every listed model counted by the Monday-starting
- *                       week OpenRouter first listed it, split by output type,
- *                       over WEEKS weeks
- *   who released        providers by models first listed in the last DAYS days
- *   the table           the newest listings (GET /model-catalog
- *                       `new_releases`), grouped by week: price, context,
- *                       type and engineer reports since
+ *   §1 by week     Fig. 1, listings per week stacked by type, and Fig. 2, who
+ *                  listed them, over the SAME WEEKS weeks (was 30 days for the
+ *                  providers, 12 weeks for the weeks; the template pairs them
+ *                  on one window, so the two figures now add up to one total)
+ *   §2 the list    the newest listings (GET /model-catalog `new_releases`),
+ *                  grouped by the week OpenRouter first listed them
  *
- * Every figure is a count (listings, voices, reports) or a listed value
- * (price, context). A model listed with no date is not counted in the charts,
- * and the page says how many (rule 6).
+ * Every figure is a count (listings, people, reports) or a listed value
+ * (price). A model listed with no date is in no chart, and the caption says
+ * how many (rule 6). An unpublished price says so, never $0 (rule 6).
+ *
+ * NOT CARRIED OVER from the board's own page: the input price and context
+ * columns. T02's table has output price only; both are one click away on
+ * Pricing & specs, and the caption says so.
  */
 
 const WEEKS = 12
-const DAYS = 30
 const PROVIDERS = 10
+
+// Each type's series colour, written out so every custom property is literal.
+const DOT = {
+  text: 'var(--series-text)',
+  image: 'var(--series-image)',
+  video: 'var(--series-video)',
+  speech: 'var(--series-speech)',
+  audio: 'var(--series-audio)',
+  transcription: 'var(--series-transcription)',
+  decisions: 'var(--series-decision)',
+  other: 'var(--series-9)',
+}
+const kindLabel = (t) => (t === 'other' ? 'Other or none' : typeLabel(t))
 
 function weekOf(iso) {
   const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`)
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7))
   return d.toISOString().slice(0, 10)
 }
+const dayMonth = (iso) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const longDay = (iso) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
-/** NO PRICE IS INVENTED (rule 6): an unpublished price says so, a free model says free. */
-function price(m, side) {
-  if (m.price_state === 'free') return 'Free'
-  const v = side === 'in' ? m.price_in : m.price_out
-  if (m.price_state === 'not_published' || v == null) return null
-  return fmtUsd(v)
+/** The first of a model's types this page knows, else "other": a model is counted once. */
+function kindOf(m) {
+  return MODEL_TYPES.map((t) => t.key).find((k) => (m.types || []).includes(k)) || 'other'
 }
 
-/** Listings per week, stacked by output type, over the last WEEKS weeks. */
-function PerWeek({ models }) {
-  const dated = models.filter((m) => m.listed_at)
+/** The window, the per-week counts by type, and the providers, from one pass. */
+function tally(models, names) {
   const last = weekOf(new Date().toISOString())
   const weeks = []
   for (let i = WEEKS - 1; i >= 0; i -= 1) {
@@ -50,112 +67,135 @@ function PerWeek({ models }) {
     d.setUTCDate(d.getUTCDate() - 7 * i)
     weeks.push(d.toISOString().slice(0, 10))
   }
-  const types = MODEL_TYPES.map((t) => t.key)
-  const count = Object.fromEntries(weeks.map((w) => [w, {}]))
-  for (const m of dated) {
+  const byWeek = Object.fromEntries(weeks.map((w) => [w, {}]))
+  const byKind = {}
+  const byProvider = {}
+  let inWindow = 0
+  for (const m of models) {
+    if (!m.listed_at) continue
     const w = weekOf(m.listed_at)
-    if (!count[w]) continue
-    const t = types.find((k) => (m.types || []).includes(k)) || 'other'
-    count[w][t] = (count[w][t] || 0) + 1
+    if (!byWeek[w]) continue
+    const k = kindOf(m)
+    byWeek[w][k] = (byWeek[w][k] || 0) + 1
+    byKind[k] = (byKind[k] || 0) + 1
+    const p = names[m.provider] || m.provider || 'provider not recorded'
+    byProvider[p] = (byProvider[p] || 0) + 1
+    inWindow += 1
   }
-  const totals = weeks.map((w) => Object.values(count[w]).reduce((a, b) => a + b, 0))
-  const max = Math.max(1, ...totals)
-  const used = types.filter((t) => weeks.some((w) => count[w][t]))
-  const W = 560, H = 230, L = 30, B = 30, T = 20
-  const bw = (W - L) / weeks.length
+  const totals = weeks.map((w) => Object.values(byWeek[w]).reduce((a, b) => a + b, 0))
+  const kinds = [...MODEL_TYPES.map((t) => t.key), 'other'].filter((k) => byKind[k])
+  const providers = Object.entries(byProvider).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  return { weeks, byWeek, byKind, kinds, totals, providers, inWindow, undated: models.filter((m) => !m.listed_at).length }
+}
+
+/** Fig. 1: listings per week, stacked by type. */
+function PerWeek({ t }) {
+  const max = Math.max(1, ...t.totals)
+  const step = max <= 6 ? 1 : Math.ceil(max / 4)
+  const top = Math.ceil(max / step) * step
+  const X0 = 34, X1 = 630, BASE = 184, TOP = 14
+  const band = (X1 - X0) / t.weeks.length
+  const cw = band * 0.82
+  const y = (v) => BASE - (v / top) * (BASE - TOP)
+  const grid = []
+  for (let v = 0; v <= top; v += step) grid.push(v)
   return (
-    <section className="mx-chart">
-      <h2 className="mx-chart-h">
-        Models listed per week
-        <span className="mx-chart-note">
-          {totals.reduce((a, b) => a + b, 0)} listed in the last {WEEKS} weeks, by the week OpenRouter first listed them
-          {models.length - dated.length ? ` · ${models.length - dated.length} with no listing date, not counted` : ''}
-        </span>
-      </h2>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Models listed per week, by output type">
-        {[0, 0.5, 1].map((f) => {
-          const y = T + (1 - f) * (H - T - B)
-          return <g key={f}><line x1={L} x2={W} y1={y} y2={y} className="mx-grid" /><text x={L - 6} y={y + 4} textAnchor="end" className="mx-tick">{Math.round(max * f)}</text></g>
-        })}
-        {weeks.map((w, i) => {
-          let y = H - B
-          // Columns are capped at 24px with the band's leftover as air; each
-          // segment above the first leaves a 2px gap over the one below, and
-          // the top one ends rounded (dataviz mark spec, 2026-12-01).
-          const cw = Math.min(24, bw - 6)
-          const cx = L + i * bw + (bw - cw) / 2
-          const segs = used.filter((t) => count[w][t])
+    <figure className="tpl-fig">
+      <p className="tpl-figlabel"><b>Fig. 1</b>New listings each week, by type</p>
+      <ul className="tpl-wk__keys" aria-label="Key">
+        {t.kinds.map((k) => (
+          <li key={k}><span className="tpl-wk__key" style={{ '--_c': DOT[k] }} aria-hidden="true" />{kindLabel(k)} <b>{t.byKind[k]}</b></li>
+        ))}
+      </ul>
+      <svg className="tpl-sc" viewBox="0 0 640 220" role="img"
+           aria-label={`New listings per week by type, ${WEEKS} weeks from ${longDay(t.weeks[0])}; the newest are listed in Table 1.`}>
+        {grid.map((v) => (
+          <g key={v}>
+            <line x1="30" x2={X1} y1={y(v)} y2={y(v)} className="tpl-sc__grid" />
+            <text x="22" y={y(v) + 4} textAnchor="end" className="tpl-sc__tick">{v}</text>
+          </g>
+        ))}
+        {t.weeks.map((w, i) => {
+          const x = X0 + i * band + (band - cw) / 2
+          let run = 0
           return (
             <g key={w}>
-              {segs.map((t, k) => {
-                const n = count[w][t]
-                const h = (n / max) * (H - T - B)
-                y -= h
-                const hh = Math.max(0, h - (k > 0 ? 2 : 0))
-                const tip = <title>{`Week of ${fmtDate(w)}: ${n} ${typeLabel(t)}`}</title>
-                return k === segs.length - 1
-                  ? <path key={t} d={roundedTop(cx, y, cw, hh)} className={`mx-seg t-${t}`}>{tip}</path>
-                  : <rect key={t} x={cx} y={y} width={cw} height={hh} className={`mx-seg t-${t}`}>{tip}</rect>
+              {t.kinds.filter((k) => t.byWeek[w][k]).map((k) => {
+                const n = t.byWeek[w][k]
+                const r = <rect key={k} x={x} y={y(run + n)} width={cw} height={y(run) - y(run + n)} className="tpl-wk__seg" style={{ '--_c': DOT[k] }}>
+                  <title>{`Week of ${dayMonth(w)}: ${n} ${kindLabel(k).toLowerCase()}`}</title>
+                </rect>
+                run += n
+                return r
               })}
-              {i % 2 === weeks.length % 2 && <text x={L + i * bw + bw / 2} y={H - B + 14} textAnchor="middle" className="mx-tick">{new Date(`${w}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</text>}
-              <text x={L + i * bw + bw / 2} y={H - B - (totals[i] / max) * (H - T - B) - 4} textAnchor="middle" className="mx-tick">{totals[i] || ''}</text>
+              {i % 2 === 0 && <text x={x + cw / 2} y="200" textAnchor="middle" className="tpl-sc__tick">{dayMonth(w)}</text>}
             </g>
           )
         })}
       </svg>
-      <p className="mx-chart-foot mx-legend">
-        {used.map((t) => <span key={t}><i className={`mx-key mx-seg t-${t}`} /> {typeLabel(t)}</span>)}
-      </p>
-    </section>
+      <figcaption className="tpl-caption">
+        By the week OpenRouter first listed each model, {dayMonth(t.weeks[0])} to {longDay(t.weeks[t.weeks.length - 1])}; a model with several types is counted once, under its first.
+        {t.undated ? ` ${plural(t.undated, 'listed model has', 'listed models have')} no listing date and ${t.undated === 1 ? 'is' : 'are'} not counted.` : ''} Colour marks type only.
+      </figcaption>
+    </figure>
   )
 }
 
-/** Providers by models first listed in the last DAYS days. */
-function WhoReleased({ models, names }) {
-  const since = Date.now() - DAYS * 864e5
-  const counts = {}
-  for (const m of models) {
-    if (!m.listed_at || new Date(m.listed_at).getTime() < since) continue
-    const p = names[m.provider] || m.provider || 'provider not recorded'
-    counts[p] = (counts[p] || 0) + 1
-  }
-  const rows = Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  const top = rows.slice(0, PROVIDERS)
-  const max = Math.max(1, ...top.map(([, n]) => n))
+/** Fig. 2: who listed them, the same weeks. Ties share a place. */
+function WhoListed({ t }) {
+  const rows = t.providers.slice(0, PROVIDERS)
+  const max = Math.max(1, ...rows.map(([, n]) => n))
   return (
-    <section className="mx-chart">
-      <h2 className="mx-chart-h">
-        Who released models
-        <span className="mx-chart-note">
-          models first listed in the last {DAYS} days, by provider{rows.length > PROVIDERS ? ` · ${rows.length - PROVIDERS} more providers with fewer` : ''}
-        </span>
-      </h2>
-      {top.length === 0 ? <p className="mx-empty">No model was listed in the last {DAYS} days.</p> : (
-        <ol className="mx-bars">
-          {top.map(([p, n]) => (
-            <li key={p}>
-              <span className="mx-bar-name">{p}</span>
-              <span className="mx-bar-track"><i className="mx-bar is-out" style={{ width: `${(n / max) * 100}%` }} /></span>
-              <span className="mx-bar-val tnum">{n}</span>
-            </li>
-          ))}
-        </ol>
+    <figure className="tpl-fig">
+      <p className="tpl-figlabel"><b>Fig. 2</b>Who listed them, same {WEEKS} weeks</p>
+      {rows.length === 0 ? <p className="tpl-caption">No model was listed in these {WEEKS} weeks.</p> : (
+        <div className="tpl-std">
+          <div className="mib-standings">
+            <div className="mib-standings__axis" aria-hidden="true">
+              <span>models</span>
+              <span className="mib-standings__ticks"><span style={{ '--_at': '0%' }}>0</span><span style={{ '--_at': '100%' }}>{max}</span></span>
+            </div>
+            <ol className="mib-standings__list" aria-label="Listings by provider">
+              {rows.map(([p, n]) => (
+                <li key={p} className="mib-standings__row">
+                  <span className="mib-standings__rank">{String(1 + t.providers.filter(([, c]) => c > n).length).padStart(2, '0')}</span>
+                  <span className="mib-standings__name">{p}<small>{n} listed</small></span>
+                  <span className="mib-standings__track" aria-hidden="true"><span className="mib-standings__bar" style={{ '--_v': n / max }} /></span>
+                  <span className="mib-standings__value">{n}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
       )}
-    </section>
+      <figcaption className="tpl-caption">
+        Models listed per provider in the same weeks; places share a number when the counts tie. Bars start at zero.
+        {t.providers.length > PROVIDERS ? ` ${plural(t.providers.length - PROVIDERS, 'more provider', 'more providers')} listed fewer.` : ''}
+      </figcaption>
+    </figure>
   )
 }
 
-/** A price that is not per token (an image, a second of video) is the model's own unit. */
-function OtherPrice({ m }) {
-  if (m.type_price) return <span className="mx-dim">{fmtUsd(m.type_price.usd_per_million)} / 1M {m.type_price.label.toLowerCase()}</span>
-  if (m.unit_price) {
-    const f = m.unit_price.figures[0]
-    return <span className="mx-dim" title={`LiteLLM's community list, host ${m.unit_price.source_key}, read ${m.unit_price.retrieved_at}`}>{f.label}: {fmtUnitUsd(f.usd)} (LiteLLM)</span>
-  }
-  return null
+/** Output price per 1M tokens, or the model's own unit; never an invented $0 (rule 6). */
+function Output({ m }) {
+  const other = m.type_price
+    ? <small>{fmtUsd(m.type_price.usd_per_million)} / 1M {m.type_price.label.toLowerCase()}</small>
+    : m.unit_price
+      ? <small title={`LiteLLM's community list, host ${m.unit_price.source_key}, read ${m.unit_price.retrieved_at}`}>{m.unit_price.figures[0].label}: {fmtUnitUsd(m.unit_price.figures[0].usd)} (LiteLLM)</small>
+      : null
+  if (m.price_state === 'free') return <>Free{other}</>
+  // A $0 output beside a priced input is a model billed on what it reads
+  // (transcription, routing): the input price says so, or "$0" reads as free.
+  const paidIn = m.price_out === 0 && m.price_in > 0 ? <small>input {fmtUsd(m.price_in)} / 1M</small> : null
+  if (m.price_state !== 'not_published' && m.price_out != null) return <>{fmtUsd(m.price_out)}{paidIn}{other}</>
+  return other ? <>{other}</> : <span className="tpl-pencil">no price listed</span>
 }
+
+/** "A, B and C" */
+const andList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
 
 export default function LatestReleases({ view, byId, names }) {
+  const t = tally(view.models || [], names)
   const newest = (view.new_releases || []).map((id) => byId[id]).filter(Boolean)
   const groups = []
   for (const m of newest) {
@@ -163,74 +203,127 @@ export default function LatestReleases({ view, byId, names }) {
     if (!groups.length || groups[groups.length - 1].week !== w) groups.push({ week: w, models: [] })
     groups[groups.length - 1].models.push(m)
   }
-  return (
-    <div className="mx">
-      <header className="mx-mast">
-        <div className="shell mx-mast-row">
-          <nav className="mx-trail" aria-label="Breadcrumb"><Link to="/ai-models">Models</Link> /</nav>
-          <h1 className="mx-name">Latest AI model releases</h1>
-          <span className="mx-mast-meta">
-            the {newest.length} most recently listed of {view.listed} models from {view.providers.length} providers ·
-            listings read {fmtDate(view.polled_at.slice(0, 10))} from OpenRouter
-          </span>
-        </div>
-      </header>
-      <div className="shell mx-body">
-        <div className="mx-charts">
-          <PerWeek models={view.models || []} />
-          <WhoReleased models={view.models || []} names={names} />
-        </div>
+  const unreported = newest.filter((m) => !m.voices).length
+  const busiest = Math.max(0, ...t.totals)
+  const busyWeeks = t.weeks.filter((w, i) => busiest && t.totals[i] === busiest)
+  const most = t.providers[0]?.[1] || 0
+  const leaders = t.providers.filter(([, n]) => n === most).map(([p]) => p)
+  const read = view.polled_at ? fmtDate(view.polled_at.slice(0, 10)) : 'date not recorded'
 
-        <section aria-labelledby="lr-table">
-          <div className="mx-tablebar">
-            <h2 id="lr-table" className="mx-count">Newest listings <span className="mx-dim">{newest.length}</span></h2>
-            <span className="mx-dim">newest first · engineer voices and reports counted on this board since each was listed</span>
+  const lead = t.inWindow ? (
+    <>
+      <span className="mib-circle">{t.inWindow}</span> models were listed in the {WEEKS} weeks from {longDay(t.weeks[0])}
+      {t.byKind.text ? `, ${t.byKind.text} of them text` : ''}.{' '}
+      <span className="mib-highlight">
+        {busyWeeks.length === 1
+          ? `The busiest week was ${longDay(busyWeeks[0])}, with ${plural(busiest, 'listing', 'listings')}`
+          : `${busyWeeks.length} weeks tied as the busiest, with ${plural(busiest, 'listing', 'listings')} each`}
+      </span>
+      {leaders.length === 1
+        ? `; ${leaders[0]} listed the most, ${most}.`
+        : leaders.length <= 3
+          ? `; ${andList(leaders)} listed the most, ${most} each.`
+          : `; ${leaders.length} providers tied for the most, ${most} each.`}
+    </>
+  ) : `No model was listed in the ${WEEKS} weeks from ${longDay(t.weeks[0])}.`
+
+  return (
+    <div className="mb-tool mb-latest">
+      <ToolMast
+        id="h1-n"
+        current="/ai-models/latest"
+        title={['Latest', ' releases']}
+        meta={`${plural(t.inWindow, 'listing', 'listings')} · ${WEEKS} weeks from ${dayMonth(t.weeks[0])} · ${plural(t.providers.length, 'provider', 'providers')} · newest first`}
+        lead={lead}
+        updated={<>Listings read {read} from <a href="https://openrouter.ai/models" target="_blank" rel="noreferrer">OpenRouter</a>, of {view.listed} models from {view.providers.length} providers.</>}
+        plate={{ svg: calendarArt, caption: `The calendar. ${plural(t.inWindow, 'listing', 'listings')} over ${WEEKS} weeks.` }}
+        notes={[
+          ['Listed is not launched', 'The date OpenRouter first listed a model, which can follow its announcement by days.'],
+          ['Reports lag listings', newest.length ? `${unreported} of the ${newest.length} newest have no engineer reports yet.` : 'No listing has had time to gather reports.'],
+        ]}
+      />
+
+      <div className="tpl-wrap tpl-tools5">
+        <section className="tpl-sec" aria-labelledby="h-n-1">
+          <div className="tpl-sec__head">
+            <header className="tpl-chapter__head">
+              <Eyebrow num={1} label="By week" />
+              <h2 className="tpl-h2" id="h-n-1">When models were listed</h2>
+            </header>
           </div>
-          <div className="mx-table-wrap">
-            <table className="mx-table">
-              <thead>
-                <tr>
-                  <th>Listed</th><th>Model</th><th>Type</th>
-                  <th className="is-num">Input / 1M</th><th className="is-num">Output / 1M</th>
-                  <th className="is-num">Context</th><th className="is-num">Engineer reports</th>
-                </tr>
-              </thead>
-              {groups.map((g) => (
-                <tbody key={g.week}>
-                  <tr className="mx-group">
-                    <th colSpan={7}>
-                      {g.week === 'undated' ? 'No listing date' : `Week of ${fmtDate(g.week)}`}
-                      <span className="mx-dim"> · {g.models.length} {g.models.length === 1 ? 'model' : 'models'}</span>
-                    </th>
+          <div className="tpl-figpair">
+            <PerWeek t={t} />
+            <WhoListed t={t} />
+          </div>
+        </section>
+
+        <section className="tpl-sec" aria-labelledby="h-n-2">
+          <div className="tpl-sec__head">
+            <header className="tpl-chapter__head">
+              <Eyebrow num={2} label="The list" count={newest.length} />
+              <h2 className="tpl-h2" id="h-n-2">Newest listings</h2>
+            </header>
+            <p className="mib-note mib-note--left">
+              <span className="mib-note__label">Grouped by week</span>Each week is a printed group heading in the table, so it reads in order on a phone too.
+            </p>
+          </div>
+          <figure className="tpl-fig">
+            <p className="tpl-figlabel"><b>Table 1</b>Newest listings, grouped by week</p>
+            <div className="tpl-tablewrap">
+              <table className="mib-table tpl-newest">
+                <thead>
+                  <tr>
+                    <th scope="col">Model</th>
+                    <th scope="col">Type</th>
+                    <th scope="col" className="is-num">Output · 1M</th>
+                    <th scope="col" className="is-num">People reporting</th>
+                    <th scope="col">Listed</th>
                   </tr>
-                  {g.models.map((m) => (
-                    <tr key={m.id}>
-                      <td className="tnum mx-dim">{m.listed_at ? fmtDate(m.listed_at.slice(0, 10)) : 'not recorded'}</td>
-                      <td className="mx-model">
-                        <Link to={modelPagePath(m.id)}>{m.name.split(': ').slice(-1)[0]}</Link>
-                        <span className="mx-dim">{names[m.provider] || m.provider}</span>
-                        <OtherPrice m={m} />
-                      </td>
-                      <td className="mx-io">{(m.types || []).map(typeLabel).join(', ')}{m.inputs?.some((i) => i !== 'text') ? ` · reads ${m.inputs.filter((i) => i !== 'text').join(', ')}` : ''}</td>
-                      <td className="is-num tnum">{price(m, 'in') ?? <span className="mx-dim">not published</span>}</td>
-                      <td className="is-num tnum">{price(m, 'out') ?? <span className="mx-dim">not published</span>}</td>
-                      <td className="is-num tnum">{m.context ? fmtCtx(m.context) : <span className="mx-dim">not stated</span>}</td>
-                      <td className="is-num tnum">
-                        {m.voices
-                          ? <Link to={modelPagePath(m.id)}>{m.reports} <span className="mx-dim">from {m.voices} {m.voices === 1 ? 'voice' : 'voices'}</span></Link>
-                          : <span className="mx-dim">none yet</span>}
-                      </td>
+                </thead>
+                {groups.map((g) => (
+                  <tbody key={g.week}>
+                    <tr className="tpl-wkrow">
+                      <th scope="rowgroup" colSpan={5}>
+                        {g.week === 'undated' ? 'No listing date' : `Week of ${longDay(g.week)}`} · {g.models.length} listed
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              ))}
-            </table>
-          </div>
-          <p className="mx-foot">
-            Listed by <a href="https://openrouter.ai/models" target="_blank" rel="noreferrer">OpenRouter</a>. A type is the
-            output it lists; prices are list prices. A voice is one person, however often they posted.
-            {view.aliases_left_out ? ` ${view.aliases_left_out} "latest" aliases are left out, each a pointer to a model listed under its own name.` : ''}
-          </p>
+                    {g.models.map((m) => (
+                      <tr key={m.id}>
+                        <th scope="row">
+                          <Link to={modelPagePath(m.id)}>{m.name.split(': ').slice(-1)[0]}</Link>
+                          <small>{names[m.provider] || m.provider}</small>
+                        </th>
+                        <td>
+                          {(m.types || []).length
+                            ? m.types.map((k) => <span key={k} className="mib-modality" style={{ '--_c': DOT[k] || DOT.other }}>{typeLabel(k)}</span>)
+                            : <span className="tpl-pencil">none listed</span>}
+                        </td>
+                        <td className="is-num"><Output m={m} /></td>
+                        <td className="is-num">
+                          {m.voices
+                            ? (
+                              <FeedLink to={evidencePath(m.id)} title={`Read the ${plural(m.reports, 'report', 'reports')} behind this count`}
+                                        fallback={<>{m.voices}</>}>
+                                {m.voices}
+                              </FeedLink>
+                            )
+                            : <span className="tpl-pencil">none yet</span>}
+                          {m.voices > 0 && <small>{plural(m.reports, 'report', 'reports')}</small>}
+                        </td>
+                        <td>{m.listed_at ? <time dateTime={m.listed_at.slice(0, 10)}>{dayMonth(m.listed_at)}</time> : <span className="tpl-pencil">not recorded</span>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                ))}
+              </table>
+            </div>
+            <figcaption className="tpl-caption">
+              Newest first. &ldquo;None yet&rdquo; means no engineer has reported, not a verdict. People are counted by person:
+              someone who posted about a model several times counts once. Prices are OpenRouter&rsquo;s list prices; input prices and
+              context windows are on <Link to="/ai-model-pricing">Pricing &amp; specs</Link>.
+              {view.aliases_left_out ? ` ${view.aliases_left_out} "latest" aliases are left out, each a pointer to a model listed under its own name.` : ''}
+            </figcaption>
+          </figure>
         </section>
       </div>
     </div>

@@ -104,3 +104,15 @@
 .mb-vram__method .mb-vram__dim { font-size: 13px; color: var(--text-secondary); }
 /* T02 names the page wrap and the results block and styles neither */
 .mb-vram .tpl-memwrap, .mb-vram .tpl-memres { min-width: 0; }
+
+/* ── Latest releases (T02 latest.html, models/LatestReleases.jsx). T02 draws
+   every part; the board adds a second line in two cells, which T02 does not
+   have: a price in the model's own unit under the output price, and the
+   report count under the people count. */
+.mb-latest .tpl-newest td small { display: block; font: 400 12px var(--font-sans); color: var(--text-tertiary); }
+.mb-latest .tpl-newest .mib-modality + .mib-modality { margin-left: 6px; }
+/* the model's name keeps room for itself; a narrow screen scrolls the table */
+.mb-latest .tpl-newest th[scope=row] { min-width: 150px; }
+.mb-latest .tpl-newest td { white-space: nowrap; }
+/* the wait and the refusal before the catalogue is read */
+.mb-latest__wait { max-width: var(--container-wide); margin: 0 auto; padding: 48px var(--gutter); font: italic 400 14px/1.5 var(--font-sans); color: var(--text-tertiary); }

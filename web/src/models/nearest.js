@@ -28,9 +28,3 @@ export function nearestPoint(evt, svg, viewW, viewH, pts, sx, sy, reach = 14) {
   }
   return bestD <= reach * reach ? best : null
 }
-
-/** A column with a 4px rounded top and a square base (dataviz mark spec). */
-export function roundedTop(x, y, w, h, r = 4) {
-  const k = Math.max(0, Math.min(r, h, w / 2))
-  return `M${x},${y + h}V${y + k}Q${x},${y} ${x + k},${y}H${x + w - k}Q${x + w},${y} ${x + w},${y + k}V${y + h}Z`
-}
