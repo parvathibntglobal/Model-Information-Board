@@ -1,0 +1,44 @@
+# WHEN TO DO SUGGESTS TRUSTING A CHANNEL, OR TAKING TRUST AWAY
+# (PROPOSED 2026-12-16, anooj: "if a channel is scoring high then ... suggest that
+# account to be trusted account and I'll add them from the admin"; for Parvathi's
+# review with feat/channel-trust-suggestions).
+#
+# A SUGGESTION, NEVER A CHANGE. judge/lane_trust.py reads each YouTube channel's
+# record of a PERSON'S article decisions (approved over decided, from the board's
+# copy of the lane's articles and the decisions stored on the board) and puts a
+# suggestion on Admin -> Browser sources -> To do. Nothing changes until a person
+# presses Trust there; the lane then sets the channel's trust_tag at its next copy
+# (youtube_lane/port/channel_trust.py, run by scripts/sync_lane_admin.py). "Not
+# now" changes nothing and hides the suggestion until the channel has
+# `min_decided` more decisions.
+#
+# WHY A PERSON'S DECISIONS AND NOT SELECTION'S. A trusted channel's uploads are
+# selected WITHOUT the model (multi_signal_selection_agent), so the evidence for
+# trusting one must not come from the model's own answers (Parvathi, #762 review,
+# point 1: a count raised by a prompt's preference would become a gate). The
+# article decisions are a person's reading of what the channel produced.
+#
+# WHAT TRUST DOES NOT DO: it does not shorten approving. Every article from a
+# trusted channel is still approved or rejected by a person; trust adds articles
+# (every upload is selected), it does not remove any.
+#
+# THE SCORE is the Wilson interval of approved over decided at `wilson_z`, the
+# same interval contract/board_ordering.yaml orders the board with:
+#   suggest trusting   a channel not trusted whose LOWER bound >= promote_at
+#   suggest removing   a trusted channel whose UPPER bound < demote_below
+# Both only with at least `min_decided` decisions. The lower bound keeps a channel
+# with few decisions from being trusted on luck (2 of 2 is 0.34, 10 of 10 is
+# 0.72); the upper bound keeps one rejection from taking trust away (4 of 5 is
+# 0.38 to 0.96). Taking trust away is deliberately slow: 1 approved of 8 decided
+# has an upper bound of 0.47 and is suggested; 1 of 6 is 0.56 and is not. On 2026-12-15 (82 articles in the copy, 69 decided): AI Engineer
+# 11 of 11 (lower 0.74, already trusted), Y Combinator 6 of 7 (0.49), every other
+# channel 5 or fewer decisions.
+youtube:
+  promote_at: 0.70
+  demote_below: 0.50
+  min_decided: 5
+  wilson_z: 1.96
+  # The tag a channel gets when trust is taken away: the team's tags
+  # (trusted, reliable, mixed, ...). `reliable` keeps the channel's credibility in
+  # selection's score while the model checks each video again.
+  untrust_to: reliable

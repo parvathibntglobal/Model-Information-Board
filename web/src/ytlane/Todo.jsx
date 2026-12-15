@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Badge, Notice } from '../components/ui'
 import { IconAlert } from '../components/Icons'
 import {
-  decideLaneArticle, decideLaneItem, laneArticle, laneTodo, withdrawLaneArticleDecision, withdrawLaneItem,
+  decideLaneArticle, decideLaneItem, decideLaneTrust, laneArticle, laneTodo, withdrawLaneArticleDecision,
+  withdrawLaneItem, withdrawLaneTrust,
 } from '../api'
 import { laneConfigured } from './api'
 import { ArticleBody } from './markdown'
@@ -21,8 +22,9 @@ import '../styles/yt-admin.css'
  * (scripts/sync_lane_admin.py): an article through port/article_review.py, a
  * post's verdict through collect/browser_feeds/verdicts.py, an account to follow
  * or unfollow through collect/browser_feeds/accounts.py (then a person does it in
- * the signed-in browser). Until then the item says it waits for the lane (rule 4:
- * a stored click is not an applied one).
+ * the signed-in browser), a channel to trust or to take trust away from through
+ * youtube_lane/port/channel_trust.py (judge/lane_trust.py suggests it). Until then
+ * the item says it waits for the lane (rule 4: a stored click is not an applied one).
  *
  * Keys: A approve / useful / follow, R reject / not useful / unfollow, S skip,
  * J next, K back.
@@ -37,8 +39,13 @@ const WORDS = {
   post: { yes: ['useful', 'Useful'], no: ['not_useful', 'Not useful'], kind: 'post_verdict' },
   account: { yes: ['follow', 'Follow'], no: ['unfollow', 'Unfollow'], kind: 'account' },
 }
+// A channel's buttons follow its suggestion: the suggested change, or Not now.
+const wordsOf = (it) => (it.kind === 'channel'
+  ? { yes: [it.suggests, it.suggests === 'untrust' ? 'Remove trust' : 'Trust'], no: ['keep', 'Not now'], kind: 'channel' }
+  : WORDS[it.kind])
 export const SAID = {
   approve: 'approved', reject: 'rejected', useful: 'useful', not_useful: 'not useful', follow: 'follow', unfollow: 'unfollow',
+  trust: 'trust', untrust: 'remove trust', keep: 'not now',
 }
 const ENG = {
   likes: 'likes', views: 'views', replies: 'replies', reposts: 'reposts', bookmarks: 'bookmarks', score: 'points',
@@ -101,7 +108,7 @@ function Deck({ d, reload }) {
   const kindLeft = (k) => d.items.filter((it) => it.kind === k && !done[it.key]).length
   const paused = d.platforms.filter((p) => p.state === 'paused' || p.state === 'switched_off')
   const cannot = d.decides_reason   // a migration not run here: which kind cannot be decided, and why
-  const canDecide = (it) => !laneConfigured && it && d.decides[WORDS[it.kind].kind]
+  const canDecide = (it) => !laneConfigured && it && d.decides[wordsOf(it).kind]
   const byHand = d.platforms.reduce((n, p) => n + (p.by_hand || 0), 0)
 
   const decide = useCallback((word) => {
@@ -109,7 +116,9 @@ function Deck({ d, reload }) {
     setBusy(true); setMsg(null)
     const call = item.kind === 'article'
       ? decideLaneArticle(item.article_id, word, by.trim(), note)
-      : decideLaneItem(WORDS[item.kind].kind, item.platform, item.target, word, by.trim(), note)
+      : item.kind === 'channel'
+        ? decideLaneTrust(item.platform, item.target, word, by.trim(), note)
+        : decideLaneItem(WORDS[item.kind].kind, item.platform, item.target, word, by.trim(), note)
     call.then(() => {
       setDone((m) => ({ ...m, [item.key]: word }))
       setLast({ item, word })
@@ -123,7 +132,9 @@ function Deck({ d, reload }) {
     const it = last.item
     const call = it.kind === 'article'
       ? withdrawLaneArticleDecision(it.article_id)
-      : withdrawLaneItem(WORDS[it.kind].kind, it.platform, it.target)
+      : it.kind === 'channel'
+        ? withdrawLaneTrust(it.platform, it.target)
+        : withdrawLaneItem(WORDS[it.kind].kind, it.platform, it.target)
     call.then(() => {
       setDone((m) => { const c = { ...m }; delete c[it.key]; return c })
       const i = queue.findIndex((x) => x.key === it.key)
@@ -147,7 +158,7 @@ function Deck({ d, reload }) {
       if (k === 'j' || k === 's') { mv(1); e.preventDefault() }
       else if (k === 'k') { mv(-1); e.preventDefault() }
       else if (it && (k === 'a' || k === 'r')) {
-        const w = WORDS[it.kind]
+        const w = wordsOf(it)
         dec((k === 'a' ? w.yes : w.no)[0]); e.preventDefault()
       }
     }
@@ -176,6 +187,7 @@ function Deck({ d, reload }) {
                 <span className="bs-row-n tnum">{fmt(n)}</span>
                 <span className="bs-row-sub">
                   {WORK[p.platform] || WORK.default}
+                  {p.channels > 0 && <> · {p.channels} channel{p.channels === 1 ? '' : 's'} to trust or not</>}
                   {p.accounts > 0 && <> · {p.accounts} account{p.accounts === 1 ? '' : 's'}</>}
                   {p.waiting_lane > 0 && <> · {p.waiting_lane} waiting for the lane</>}
                   {p.by_hand > 0 && <> · {p.by_hand} to do by hand</>}
@@ -191,6 +203,12 @@ function Deck({ d, reload }) {
         <h3 className="bs-rail-h2">By kind of work</h3>
         <dl className="bs-kinds">
           <div><dt>Articles to approve</dt><dd className="tnum">{fmt(kindLeft('article'))}</dd></div>
+          <div><dt>Channels to trust or not</dt>
+            {d.trust?.available === false
+              ? <><dd className="bs-notyet">not in this copy</dd><p className="bs-kind-why">{d.trust.why}.</p></>
+              : <dd className="tnum">{fmt(kindLeft('channel'))}</dd>}
+            <p className="bs-kind-why">YouTube channels whose articles you approve often enough to trust, or a trusted one
+              {' '}whose articles you reject often enough to take trust away. Nothing changes until you answer.</p></div>
           <div><dt>Posts to judge</dt><dd className="tnum">{fmt(kindLeft('post'))}</dd>
             <p className="bs-kind-why">Selected posts no person has judged yet. A verdict measures selection; it changes no status.</p></div>
           <div><dt>Accounts to decide</dt><dd className="tnum">{fmt(kindLeft('account'))}</dd>
@@ -229,9 +247,11 @@ function Deck({ d, reload }) {
 
         {last && (
           <div className="bs-last" role="status">
-            <Badge tone="info">{SAID[last.word]}, waiting for the lane</Badge>
+            {last.word === 'keep'
+              ? <Badge tone="info">not now, recorded</Badge>
+              : <Badge tone="info">{SAID[last.word]}, waiting for the lane</Badge>}
             <span className="bs-last-what">{label(last.item)}</span>
-            <button type="button" className="btn btn-ghost" onClick={undo} disabled={busy}>Take back</button>
+            {last.word !== 'keep' && <button type="button" className="btn btn-ghost" onClick={undo} disabled={busy}>Take back</button>}
           </div>
         )}
 
@@ -242,15 +262,15 @@ function Deck({ d, reload }) {
 
         {item ? (
           <>
-            <Item key={item.key} it={item} />
+            <Item key={item.key} it={item} rule={d.trust?.rule} />
             <div className="bs-decide">
               <input className="input bs-note" placeholder="Note (optional): what you saw" value={note} maxLength={1000}
                 onChange={(e) => setNote(e.target.value)} aria-label="Note" />
               <div className="bs-buttons">
                 <button type="button" className="btn btn-primary" disabled={busy || !by.trim() || !canDecide(item)}
-                  onClick={() => decide(WORDS[item.kind].yes[0])}>{WORDS[item.kind].yes[1]} <kbd>A</kbd></button>
+                  onClick={() => decide(wordsOf(item).yes[0])}>{wordsOf(item).yes[1]} <kbd>A</kbd></button>
                 <button type="button" className="btn btn-ghost" disabled={busy || !by.trim() || !canDecide(item)}
-                  onClick={() => decide(WORDS[item.kind].no[0])}>{WORDS[item.kind].no[1]} <kbd>R</kbd></button>
+                  onClick={() => decide(wordsOf(item).no[0])}>{wordsOf(item).no[1]} <kbd>R</kbd></button>
                 <button type="button" className="btn btn-ghost" onClick={() => move(1)}>Skip <kbd>S</kbd></button>
                 <button type="button" className="btn btn-ghost bs-back" onClick={() => move(-1)} disabled={at === 0}>Back <kbd>K</kbd></button>
               </div>
@@ -273,11 +293,13 @@ function Deck({ d, reload }) {
 }
 
 const label = (it) => (it.kind === 'article' ? it.title
-  : it.kind === 'account' ? `${NAMES[it.platform]} account ${it.target}`
-    : `${NAMES[it.platform]} post by ${it.author || 'an unknown author'}`)
+  : it.kind === 'channel' ? `YouTube channel ${it.channel || it.target}`
+    : it.kind === 'account' ? `${NAMES[it.platform]} account ${it.target}`
+      : `${NAMES[it.platform]} post by ${it.author || 'an unknown author'}`)
 
-function Item({ it }) {
+function Item({ it, rule }) {
   if (it.kind === 'article') return <ArticleItem it={it} />
+  if (it.kind === 'channel') return <ChannelItem it={it} rule={rule} />
   if (it.kind === 'account') return <AccountItem it={it} />
   return <PostItem it={it} />
 }
@@ -306,6 +328,46 @@ function AccountItem({ it }) {
         </dl>
         <p className="dim bs-hint">Follow and Unfollow are recorded on the lane’s machine at its next copy; someone then does it in
           {' '}{name}’s signed-in browser. Nothing here follows anyone.</p>
+      </div>
+    </article>
+  )
+}
+
+const pct = (x) => (x == null ? '—' : `${Math.round(x * 100)}%`)
+
+function ChannelItem({ it, rule }) {
+  const up = it.suggests === 'trust'
+  const n = it.approved + it.rejected
+  return (
+    <article className="bs-item">
+      <p className="bs-item-meta"><b>YouTube</b> · channel · tagged <b>{it.tag}</b> now</p>
+      <h2 className="bs-item-title bs-item-who">{it.channel || it.target}</h2>
+      <p className="bs-item-links">
+        <a className="mb-link" href={`https://www.youtube.com/channel/${encodeURIComponent(it.target)}`} target="_blank" rel="noopener noreferrer">Open the channel ↗</a>
+      </p>
+      <Again d={it.decision} />
+      <div className="bs-item-body">
+        <p>{up
+          ? <>Suggested: <b>trust</b> this channel, from your decisions on its articles.</>
+          : <>Suggested: <b>take trust away</b> from this channel, from your decisions on its articles.</>}</p>
+        <dl className="bs-record">
+          <div><dt>Its articles</dt><dd className="tnum">{it.approved} approved of {n} decided</dd></div>
+          <div><dt>Rejected</dt><dd className="tnum">{it.rejected}</dd></div>
+        </dl>
+        {rule && (
+          <p className="dim bs-hint">
+            {up
+              ? <>Trusted means selection takes every upload from this channel without asking the model. Each article is
+                {' '}still approved here, so trust adds work rather than removing it. Suggested when at least {rule.min_decided} of
+                {' '}its articles are decided and approvals are high enough that the cautious estimate of its approval rate
+                {' '}(the Wilson lower bound) is {pct(rule.promote_at)} or more.</>
+              : <>Taking trust away tags it <b>{rule.untrust_to}</b>: selection asks the model about each video again.
+                {' '}Suggested when at least {rule.min_decided} of its articles are decided and rejections are frequent enough
+                {' '}that even the generous estimate of its approval rate (the Wilson upper bound) is under {pct(rule.demote_below)}.</>}
+            {' '}Not now changes nothing and hides it until {rule.min_decided} more of its articles are decided.
+            {' '}The rule is in contract/lane_trust.yaml.
+          </p>
+        )}
       </div>
     </article>
   )
@@ -410,10 +472,12 @@ function DecidedList({ items }) {
           <li key={it.key}>
             <span className="bs-decided-what">
               <b>{NAMES[it.platform]}</b> · {it.kind === 'article' ? it.title
-                : it.kind === 'account' ? `account ${it.target}` : `post by ${it.author || 'an unknown author'}`}
+                : it.kind === 'channel' ? `channel ${it.channel || it.target}`
+                  : it.kind === 'account' ? `account ${it.target}` : `post by ${it.author || 'an unknown author'}`}
             </span>
             <span className="bs-decided-state">
               {x.waiting ? <Badge tone="info">{SAID[x.decision]}, waiting for the lane</Badge>
+                : x.decision === 'keep' ? <Badge tone="info">not now</Badge>
                 : x.apply_error ? <Badge tone="fail" title={x.apply_error}>{SAID[x.decision]}, not applied</Badge>
                   : <Badge tone="pass">{SAID[x.decision]}, applied</Badge>}
               <span className="dim tnum"> {x.decided_by}, {when(x.decided_at)}</span>

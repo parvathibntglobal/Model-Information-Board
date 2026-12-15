@@ -8,7 +8,10 @@ with no model check (multi_signal_selection_agent, auto-select). So the list
 is a person's decision: this refuses to write unless the file says
 `status: approved` and names `approved_by` and `approved_on`. A proposal is
 never written. Only the channels in the file are touched; every other row
-keeps its tag. The result is written to var/apply_trust_list/<UTC time>.json.
+keeps its tag. A channel a person decided on from the board's To do on or after
+`approved_on` (var/channel_trust/decisions.jsonl, port/channel_trust.py) keeps
+its tag too, and is listed as kept. The result is written to
+var/apply_trust_list/<UTC time>.json.
 """
 
 import json
@@ -38,7 +41,18 @@ if APPLY and not approved:
 url = os.environ.get("POSTGRES_URL") or os.environ.get("DATABASE_URL")
 if not url:
     sys.exit("POSTGRES_URL / DATABASE_URL is not set (see .env)")
-changes, missing = [], []
+# A board decision (port/channel_trust.py, from Admin -> Browser sources -> To do)
+# made on or after the list's approval wins: re-running this list never undoes it.
+BOARD_LOG = pathlib.Path("var/channel_trust/decisions.jsonl")
+board_last: dict[str, str] = {}
+if BOARD_LOG.is_file():
+    for line in BOARD_LOG.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            e = json.loads(line)
+            board_last[e["channel_id"]] = max(board_last.get(e["channel_id"], ""), e["at"][:10])
+approved_on = str(doc.get("approved_on") or "")
+
+changes, missing, kept = [], [], []
 with psycopg.connect(url) as conn:
     for ch in doc["channels"]:
         tag = ch.get("tag") or ch["proposed_tag"]
@@ -47,6 +61,10 @@ with psycopg.connect(url) as conn:
                 f"refused: {ch['name']} has tag {tag!r}, "
                 f"not one of the team's trust_tags {sorted(TAGS)}"
             )
+        on = board_last.get(ch["channel_id"])
+        if on and on >= approved_on:
+            kept.append({"channel_id": ch["channel_id"], "name": ch["name"], "board_on": on})
+            continue
         row = conn.execute(
             "SELECT trust_tag FROM channels WHERE yt_channel_id = %s", (ch["channel_id"],)
         ).fetchone()
@@ -61,6 +79,8 @@ with psycopg.connect(url) as conn:
         print(f"{c['name']}: {c['from']} -> {c['to']}")
     if missing:
         print(f"not in the database, skipped: {missing}")
+    for k in kept:
+        print(f"{k['name']}: kept, a board decision on {k['board_on']} is newer than this list")
     if APPLY:
         with conn.transaction():
             for c in changes:
@@ -81,6 +101,7 @@ stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
             "approved_by": doc.get("approved_by"),
             "changes": changes,
             "missing": missing,
+            "kept_for_board_decision": kept,
         },
         indent=1,
     ),
