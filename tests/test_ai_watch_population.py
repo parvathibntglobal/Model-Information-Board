@@ -39,9 +39,6 @@ WHOLE_TABLE = {
     # (`found_by`, which mirrors WATCH_ARM in Python).
     "collect/industry_ai/relabel_preview.py": "the relabel dry run reads every stored post",
     "scripts/audit_columns.py": "the column audit finds each column's readers",
-    # Asked on the PR that added this test: the coding lane is anooj's, and its study
-    # reads every stored post, kept or dropped.
-    "scripts/coding_lane_phase0.py": "the coding lane's read-only study of every stored post",
     # Looks a post up by its own link, to embed a Reddit post a story already cites.
     "judge/industry_blogs.py": "looks up a cited Reddit post by its link",
 }
