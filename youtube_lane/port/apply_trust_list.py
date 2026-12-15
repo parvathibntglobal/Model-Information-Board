@@ -8,26 +8,27 @@ with no model check (multi_signal_selection_agent, auto-select). So the list
 is a person's decision: this refuses to write unless the file says
 `status: approved` and names `approved_by` and `approved_on`. A proposal is
 never written. Only the channels in the file are touched; every other row
-keeps its tag. A channel a person decided on from the board's To do on or after
-`approved_on` (var/channel_trust/decisions.jsonl, port/channel_trust.py) keeps
-its tag too, and is listed as kept. The result is written to
-var/apply_trust_list/<UTC time>.json.
+keeps its tag. A channel a person decided on from the board's To do at or after
+`approved_on` (a date, or a time with a timezone; port/channel_trust_log.py,
+which also finds the log) keeps its tag too, and is listed as kept. The result
+is written to youtube_lane/var/apply_trust_list/<UTC time>.json, wherever the
+command runs from.
 """
 
 import json
 import os
-import pathlib
 import sys
 from datetime import UTC, datetime
 
+import channel_trust_log as trust_log
 import psycopg
 import yaml
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(trust_log.LANE / ".env")
 sys.stdout.reconfigure(encoding="utf-8")
 APPLY = "--apply" in sys.argv
-LIST = pathlib.Path(__file__).resolve().parent.parent / "config" / "trusted_channels.yaml"
+LIST = trust_log.LANE / "config" / "trusted_channels.yaml"
 TAGS = {"trusted", "reliable", "mixed", "dubious", "unknown", "untrusted"}
 
 doc = yaml.safe_load(LIST.read_text(encoding="utf-8"))
@@ -42,15 +43,11 @@ url = os.environ.get("POSTGRES_URL") or os.environ.get("DATABASE_URL")
 if not url:
     sys.exit("POSTGRES_URL / DATABASE_URL is not set (see .env)")
 # A board decision (port/channel_trust.py, from Admin -> Browser sources -> To do)
-# made on or after the list's approval wins: re-running this list never undoes it.
-BOARD_LOG = pathlib.Path("var/channel_trust/decisions.jsonl")
-board_last: dict[str, str] = {}
-if BOARD_LOG.is_file():
-    for line in BOARD_LOG.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            e = json.loads(line)
-            board_last[e["channel_id"]] = max(board_last.get(e["channel_id"], ""), e["at"][:10])
-approved_on = str(doc.get("approved_on") or "")
+# made at or after the list's approval wins: re-running this list never undoes it.
+# The log's path and the time comparison are channel_trust_log's (#765 review,
+# point 2): whole times, and a path that does not depend on the working folder.
+board_last = trust_log.board_last()
+list_approved = trust_log.approved_at(doc.get("approved_on")) if approved else None
 
 changes, missing, kept = [], [], []
 with psycopg.connect(url) as conn:
@@ -62,8 +59,12 @@ with psycopg.connect(url) as conn:
                 f"not one of the team's trust_tags {sorted(TAGS)}"
             )
         on = board_last.get(ch["channel_id"])
-        if on and on >= approved_on:
-            kept.append({"channel_id": ch["channel_id"], "name": ch["name"], "board_on": on})
+        # an unapproved list (a dry run) is compared as if approved now: it would
+        # be newer than every logged board decision, so the preview shows the
+        # list's tag winning, as it will once a person approves the list
+        if trust_log.board_wins(on, list_approved or datetime.now(UTC)):
+            kept.append({"channel_id": ch["channel_id"], "name": ch["name"],
+                         "board_on": on.isoformat()})
             continue
         row = conn.execute(
             "SELECT trust_tag FROM channels WHERE yt_channel_id = %s", (ch["channel_id"],)
@@ -90,7 +91,7 @@ with psycopg.connect(url) as conn:
                     (c["to"], c["channel_id"]),
                 )
 
-out = pathlib.Path("var/apply_trust_list")
+out = trust_log.LANE / "var" / "apply_trust_list"
 out.mkdir(parents=True, exist_ok=True)
 stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
 (out / f"{stamp}.json").write_text(

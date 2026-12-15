@@ -207,8 +207,15 @@ function Deck({ d, reload }) {
             {d.trust?.available === false
               ? <><dd className="bs-notyet">not in this copy</dd><p className="bs-kind-why">{d.trust.why}.</p></>
               : <dd className="tnum">{fmt(kindLeft('channel'))}</dd>}
-            <p className="bs-kind-why">YouTube channels whose articles you approve often enough to trust, or a trusted one
-              {' '}whose articles you reject often enough to take trust away. Nothing changes until you answer.</p></div>
+            <p className="bs-kind-why">YouTube channels whose articles you approve often enough, and most of whose videos
+              {' '}selection already picks, to trust; or a trusted one whose articles you reject often enough to take trust
+              {' '}away. Nothing changes until you answer.</p>
+            {d.trust?.selection_why && <p className="bs-kind-why">No trust suggestions: {d.trust.selection_why}.</p>}
+            {(d.trust?.withheld || []).filter((w) => w.why === 'below_floor').map((w) => (
+              <p key={w.key} className="bs-kind-why"><b>{w.channel || w.target}</b>: {w.approved} of {w.approved + w.rejected}
+                {' '}articles approved, but selection picked {w.selection.selected} of the {w.selection.scored} videos it scored,
+                {' '}too few to trust it yet.</p>
+            ))}</div>
           <div><dt>Posts to judge</dt><dd className="tnum">{fmt(kindLeft('post'))}</dd>
             <p className="bs-kind-why">Selected posts no person has judged yet. A verdict measures selection; it changes no status.</p></div>
           <div><dt>Accounts to decide</dt><dd className="tnum">{fmt(kindLeft('account'))}</dd>
@@ -353,6 +360,7 @@ function ChannelItem({ it, rule }) {
         <dl className="bs-record">
           <div><dt>Its articles</dt><dd className="tnum">{it.approved} approved of {n} decided</dd></div>
           <div><dt>Rejected</dt><dd className="tnum">{it.rejected}</dd></div>
+          {up && <div><dt>Selection’s picks</dt><dd><Picked sel={it.selection} /></dd></div>}
         </dl>
         {rule && (
           <p className="dim bs-hint">
@@ -360,7 +368,8 @@ function ChannelItem({ it, rule }) {
               ? <>Trusted means selection takes every upload from this channel without asking the model. Each article is
                 {' '}still approved here, so trust adds work rather than removing it. Suggested when at least {rule.min_decided} of
                 {' '}its articles are decided and approvals are high enough that the cautious estimate of its approval rate
-                {' '}(the Wilson lower bound) is {pct(rule.promote_at)} or more.</>
+                {' '}(the Wilson lower bound) is {pct(rule.promote_at)} or more, and selection already picks enough of the
+                {' '}videos it scored that the cautious estimate of that share is {pct(rule.min_selected_share)} or more.</>
               : <>Taking trust away tags it <b>{rule.untrust_to}</b>: selection asks the model about each video again.
                 {' '}Suggested when at least {rule.min_decided} of its articles are decided and rejections are frequent enough
                 {' '}that even the generous estimate of its approval rate (the Wilson upper bound) is under {pct(rule.demote_below)}.</>}
@@ -370,6 +379,19 @@ function ChannelItem({ it, rule }) {
         )}
       </div>
     </article>
+  )
+}
+
+/** "9 of the 11 videos it scored (14 collected since 11 Dec; 3 not scored yet)". */
+function Picked({ sel }) {
+  if (!sel) return <span className="dim">not in this copy</span>
+  const waiting = sel.collected - sel.scored
+  const since = sel.first_collected
+    ? ` since ${new Date(sel.first_collected).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
+    : ''
+  return (
+    <span className="tnum">{sel.selected} of the {sel.scored} videos it scored ({sel.collected} collected{since}
+      {waiting > 0 ? `; ${waiting} not scored yet` : ''})</span>
   )
 }
 

@@ -836,7 +836,7 @@ def todo(articles_got: dict, posts_got: dict, browser_got: dict | None, *,
                     "account": item_decisions is not None,
                     "channel": trust_decides},
         "trust": None if channels is None else {
-            k: channels[k] for k in ("available", "why", "rule")},
+            k: channels[k] for k in ("available", "why", "selection_why", "withheld", "rule")},
         "copy": articles_got["copy"],
         "posts_copy": posts_got["copy"],
         "browser_copy": (browser_got or {}).get("copy"),

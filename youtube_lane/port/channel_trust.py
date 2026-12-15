@@ -13,9 +13,10 @@ One channel, one transaction: `channels.trust_tag` is set only when it still
 reads `--expect` (the tag the person saw); otherwise nothing is written and the
 command fails, so a tag changed since (by apply_trust_list.py, or by hand) is
 never overwritten by a decision made on the old one. Every write is appended to
-var/channel_trust/decisions.jsonl, which apply_trust_list.py reads so a later
-run of the trusted-channel list does not undo a newer board decision. The record
-is printed as the last line, as JSON.
+youtube_lane/var/channel_trust/decisions.jsonl (channel_trust_log.LOG, found from
+this file's location, whatever folder the command runs in), which
+apply_trust_list.py reads so a later run of the trusted-channel list does not
+undo a newer board decision. The record is printed as the last line, as JSON.
 
 A `trusted` tag makes the team's selection pick EVERY upload of the channel with
 no model check (multi_signal_selection_agent, auto-select): this is a person's
@@ -25,18 +26,17 @@ decision, never this command's.
 import argparse
 import json
 import os
-import pathlib
 import sys
 from datetime import UTC, datetime
 
 import psycopg
+from channel_trust_log import LANE, LOG
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(LANE / ".env")
 sys.stdout.reconfigure(encoding="utf-8")
 
 TAGS = {"trusted", "reliable", "mixed", "dubious", "unknown", "untrusted"}
-LOG = pathlib.Path("var/channel_trust/decisions.jsonl")
 
 
 def main(argv=None) -> int:

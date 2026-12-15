@@ -31,8 +31,8 @@ MIGRATIONS = [ROOT / "contract" / "migrations" / name for name in (
     "20261216T0900_lane_trust_decision.sql")]
 COPY = {"read_at": "2026-12-16T06:00:00+00:00", "copied_at": "2026-12-16T06:00:05+00:00"}
 NOW = datetime(2026, 12, 16, 8, 0, tzinfo=UTC)
-RULE = lt.Rule(promote_at=0.70, demote_below=0.50, min_decided=5, wilson_z=1.96,
-               untrust_to="reliable")
+RULE = lt.Rule(promote_at=0.70, demote_below=0.50, min_decided=5, min_selected_share=0.50,
+               wilson_z=1.96, untrust_to="reliable")
 
 from scripts import sync_lane_admin as sla  # noqa: E402
 
@@ -54,12 +54,27 @@ def arts(cid, name, tag, approved, rejected, waiting=0, start=1):
 
 #: Good: 10 of 10 approved, not trusted (suggest trust). Bad: trusted, 1 of 8
 #: (upper bound 0.47: suggest untrust; 1 of 6 would be 0.56, nothing). Few: 3 of 3
-#: (too few). Fine: trusted, 5 of 6 (nothing).
+#: (too few). Fine: trusted, 5 of 6 (nothing). Mid: 10 of 10 approved, but
+#: selection picked 3 of the 10 videos it scored (held back by the floor).
 ITEMS = (arts("UCgood", "Good", "unknown", 10, 0, waiting=1)
          + arts("UCbad", "Bad", "trusted", 1, 7, start=100)
          + arts("UCfew", "Few", "reliable", 3, 0, start=200)
-         + arts("UCfine", "Fine", "trusted", 5, 1, start=300))
+         + arts("UCfine", "Fine", "trusted", 5, 1, start=300)
+         + arts("UCmid", "Mid", "unknown", 10, 0, start=400))
 ARTICLES = got({"items": ITEMS})
+
+
+def chan(cid, selected, skipped, videos):
+    return {"yt_channel_id": cid, "videos": videos, "selected": selected, "skipped": skipped,
+            "first_collected": "2026-12-11T04:22:56+00:00"}
+
+
+#: The board's copy of the lane's channels. Good: 9 of 10 scored (lower bound 0.60).
+CHANNELS = got({"items": [chan("UCgood", 9, 1, 14), chan("UCbad", 4, 0, 30),
+                          chan("UCfew", 2, 0, 2), chan("UCfine", 6, 0, 9),
+                          chan("UCmid", 3, 7, 12)]})
+SEL_GOOD = {"selected": 9, "scored": 10, "collected": 14,
+            "first_collected": "2026-12-11T04:22:56+00:00"}
 
 
 # ------------------------------------------------------------- the rule
@@ -77,13 +92,15 @@ def test_the_contract_holds_every_key_and_the_code_none():
     ({"demote_below": 0.8}, "below promote_at"),
     ({"min_decided": 0}, "whole number"),
     ({"min_decided": True}, "whole number"),
+    ({"min_selected_share": None}, "missing"),
+    ({"min_selected_share": 0}, "between 0 and 1"),
     ({"wilson_z": -1}, "positive"),
     ({"untrust_to": "trusted"}, "other than trusted"),
     ({"untrust_to": "great"}, "team's tags"),
 ])
 def test_the_rule_refuses_a_contract_it_cannot_trust(tmp_path, change, match):
-    r = {"promote_at": 0.7, "demote_below": 0.5, "min_decided": 5, "wilson_z": 1.96,
-         "untrust_to": "reliable", **change}
+    r = {"promote_at": 0.7, "demote_below": 0.5, "min_decided": 5, "min_selected_share": 0.5,
+         "wilson_z": 1.96, "untrust_to": "reliable", **change}
     r = {k: v for k, v in r.items() if v is not None}
     p = tmp_path / "lane_trust.yaml"
     p.write_text(json.dumps({"youtube": r}), encoding="utf-8")
@@ -98,41 +115,84 @@ def test_wilson_bounds_match_the_figures_the_contract_quotes():
     assert round(lt.wilson(6, 7, 1.96)[0], 2) == 0.49
     lo, hi = lt.wilson(4, 5, 1.96)
     assert (round(lo, 2), round(hi, 2)) == (0.38, 0.96)
+    # the selection floor's figures, 2026-12-15 (contract comment)
+    assert round(lt.wilson(6, 11, 1.96)[0], 2) == 0.28
+    assert round(lt.wilson(8, 11, 1.96)[0], 2) == 0.43
 
 
 def test_suggest_needs_enough_decisions_and_a_known_tag():
-    assert lt.suggest(10, 0, "unknown", RULE) == "trust"
-    assert lt.suggest(10, 0, "trusted", RULE) is None          # already trusted
-    assert lt.suggest(4, 0, "unknown", RULE) is None           # 4 of 4 is too few
-    assert lt.suggest(10, 0, None, RULE) is None               # unknown tag: no suggestion
-    assert lt.suggest(1, 7, "trusted", RULE) == "untrust"
-    assert lt.suggest(1, 5, "trusted", RULE) is None           # 1 of 6: upper bound 0.56
-    assert lt.suggest(4, 1, "trusted", RULE) is None           # one rejection takes nothing away
-    assert lt.suggest(6, 1, "unknown", RULE) is None           # 6 of 7: lower bound 0.49
+    assert lt.suggest(10, 0, "unknown", RULE, SEL_GOOD) == "trust"
+    assert lt.suggest(10, 0, "trusted", RULE, SEL_GOOD) is None   # already trusted
+    assert lt.suggest(4, 0, "unknown", RULE, SEL_GOOD) is None    # 4 of 4 is too few
+    assert lt.suggest(10, 0, None, RULE, SEL_GOOD) is None        # unknown tag: no suggestion
+    assert lt.suggest(1, 7, "trusted", RULE, None) == "untrust"
+    assert lt.suggest(1, 5, "trusted", RULE, None) is None        # 1 of 6: upper bound 0.56
+    assert lt.suggest(4, 1, "trusted", RULE, None) is None        # one rejection takes nothing
+    assert lt.suggest(6, 1, "unknown", RULE, SEL_GOOD) is None    # 6 of 7: lower bound 0.49
+
+
+def test_trust_also_needs_selection_to_pick_most_of_what_it_scored():
+    def sel(selected, scored):
+        return {"selected": selected, "scored": scored, "collected": 50,
+                "first_collected": None}
+    assert lt.suggest(10, 0, "unknown", RULE, sel(9, 10)) == "trust"    # lower bound 0.60
+    assert lt.suggest(10, 0, "unknown", RULE, sel(6, 11)) is None       # 0.28
+    assert lt.suggest(10, 0, "unknown", RULE, sel(3, 3)) is None        # 3 of 3 is 0.44
+    assert lt.suggest(10, 0, "unknown", RULE, sel(0, 0)) is None        # nothing scored
+    assert lt.suggest(10, 0, "unknown", RULE, None) is None             # no counts: not a yes
+    # taking trust away ignores it: a trusted channel's picks are automatic
+    assert lt.suggest(1, 7, "trusted", RULE, sel(0, 10)) == "untrust"
+
+
+def test_scored_is_selected_plus_skipped_not_everything_collected():
+    s = lt.selection(CHANNELS)["UCmid"]
+    assert (s["selected"], s["scored"], s["collected"]) == (3, 10, 12)
+    # a copy made before the lane read SKIPPED per channel has no counts at all
+    old = got({"items": [{k: v for k, v in c.items() if k != "skipped"}
+                         for c in CHANNELS["payload"]["items"]]})
+    assert lt.selection(old) is None and lt.selection(None) is None
 
 
 # ------------------------------------------------------------- the queue
 
 
-def part(tdec=None, adec=None, articles=ARTICLES):
-    return lt.todo_part(articles, adec or {}, tdec or {}, RULE, now=NOW)
+def part(tdec=None, adec=None, articles=ARTICLES, channels=CHANNELS):
+    return lt.todo_part(articles, adec or {}, tdec or {}, RULE, channels_got=channels, now=NOW)
 
 
 def test_good_is_suggested_for_trust_and_bad_for_untrust_and_no_figure_leaves():
     out = part()
     assert [(i["target"], i["suggests"], i["approved"], i["rejected"]) for i in out["queue"]] == [
         ("UCbad", "untrust", 1, 7), ("UCgood", "trust", 10, 0)]
-    assert out["available"] is True
+    assert out["queue"][1]["selection"] == SEL_GOOD
+    assert out["available"] is True and out["selection_why"] is None
     # the bounds decide and are discarded: no payload field carries one
     flat = json.dumps(out)
     assert "lower" not in flat and "upper" not in flat and "wilson" not in flat
 
 
+def test_a_channel_the_floor_holds_back_is_listed_with_its_counts():
+    out = part()
+    assert [(w["target"], w["why"], w["selection"]["selected"], w["selection"]["scored"])
+            for w in out["withheld"]] == [("UCmid", "below_floor", 3, 10)]
+    t = lc.todo(ARTICLES, got({}), None, article_decisions={}, item_decisions={},
+                channels=out, trust_decides=True, now=NOW, days=30)
+    assert [w["target"] for w in t["trust"]["withheld"]] == ["UCmid"]
+
+
+def test_without_selection_counts_no_trust_is_suggested_and_the_page_says_why():
+    out = part(channels=None)
+    assert [i["suggests"] for i in out["queue"]] == ["untrust"]      # Bad only
+    assert "SKIPPED counts" in out["selection_why"]
+    assert {(w["target"], w["why"]) for w in out["withheld"]} == {
+        ("UCgood", "no_counts"), ("UCmid", "no_counts")}
+
+
 def test_a_waiting_article_decision_counts_as_that_decision():
-    recs = lt.records(ARTICLES, {11: {"decision": "reject", "waiting": True}})
+    recs = lt.records(ARTICLES, {11: {"decision": "reject", "waiting": True}}, CHANNELS)
     assert (recs["UCgood"]["approved"], recs["UCgood"]["rejected"]) == (10, 1)
     # an applied one is already in the copy's status, and is not counted twice
-    recs = lt.records(ARTICLES, {11: {"decision": "reject", "waiting": False}})
+    recs = lt.records(ARTICLES, {11: {"decision": "reject", "waiting": False}}, CHANNELS)
     assert (recs["UCgood"]["approved"], recs["UCgood"]["rejected"]) == (10, 0)
 
 
@@ -207,9 +267,10 @@ def test_the_routes_are_signed_in():
     ("youtube", "UCgood", "untrust", "A", "not suggested for untrust"),
     ("youtube", "UCfew", "trust", "A", "not suggested for trust"),
     ("youtube", "UCfine", "keep", "A", "not suggested for keep"),
+    ("youtube", "UCmid", "trust", "A", "selection picked 3 of 10 scored"),
 ])
 def test_decide_refuses_before_touching_the_database(platform, target, decision, by, match):
-    recs = lt.records(ARTICLES, {})
+    recs = lt.records(ARTICLES, {}, CHANNELS)
     with pytest.raises(lc.DecisionRefused, match=match):
         lt.decide(None, platform, target, decision, by=by, note=None, records_now=recs, r=RULE)
 
@@ -233,7 +294,7 @@ def conn(test_dsn):
 
 def decide(conn, target="UCgood", decision="trust", by="A", note=None):
     return lt.decide(conn, "youtube", target, decision, by=by, note=note,
-                     records_now=lt.records(ARTICLES, {}), r=RULE)
+                     records_now=lt.records(ARTICLES, {}, CHANNELS), r=RULE)
 
 
 def test_a_decision_records_the_counts_and_tag_it_was_made_on(conn):
@@ -324,6 +385,7 @@ def client(conn, monkeypatch):
         conn.commit()
     monkeypatch.setattr(appmod, "_conn", one)
     lc.store(conn, "articles", ARTICLES["payload"], datetime.now(UTC))
+    lc.store(conn, "channels", CHANNELS["payload"], datetime.now(UTC))
     lc.store(conn, "feed_posts", {}, datetime.now(UTC))
     conn.commit()
     return TestClient(appmod.app)

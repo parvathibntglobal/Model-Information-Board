@@ -245,8 +245,11 @@ def channels(
     base = (
         "SELECT c.yt_channel_id, c.name, c.handle, c.trust_tag, c.score, c.subscribers_est, "
         "coalesce(c.is_subscribed, false) AS is_subscribed, "
-        "count(v.*)::int AS videos, "
-        "count(v.*) FILTER (WHERE v.status = 'SELECTED')::int AS selected, "
+        # DISTINCT: the join to video_articles repeats a video once per article
+        "count(DISTINCT v.yt_video_id)::int AS videos, "
+        "count(DISTINCT v.yt_video_id) FILTER (WHERE v.status = 'SELECTED')::int AS selected, "
+        "count(DISTINCT v.yt_video_id) FILTER (WHERE v.status = 'SKIPPED')::int AS skipped, "
+        "min(v.created_at) AS first_collected, "
         "count(a.*) FILTER (WHERE a.status = 'completed')::int AS approved_articles "
         "FROM channels c LEFT JOIN videos v ON v.yt_channel_id = c.yt_channel_id "
         "LEFT JOIN video_articles a ON a.yt_video_id = v.yt_video_id "

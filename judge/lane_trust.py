@@ -15,9 +15,16 @@ THE COUNTS ARE SHOWN, THE BOUNDS ARE NOT. The Wilson bounds decide whether a
 suggestion appears and are discarded there; no payload field carries one (the
 page says the rule in words and shows the counts it was computed from).
 
+TRUST ALSO NEEDS SELECTION'S OWN PICKS (#765 review, point 1): the share of the
+channel's scored videos selection picked, from the board's copy of the lane's
+channels, must clear `min_selected_share` by its Wilson lower bound. The counts
+ride on every channel item; the bound does not.
+
 A copy made before the lane's articles read carried channel ids has none: the
 answer then says so (`available` false and why), never "no channel qualifies"
-(rule 6).
+(rule 6). A channels copy without SKIPPED counts cannot apply the selection floor:
+a channel the article rule would suggest trusting is listed as `withheld` with
+why, never left out without a word.
 """
 
 from __future__ import annotations
@@ -48,17 +55,24 @@ NO_CHANNEL_IDS = ("the board's copy of the lane's articles does not carry channe
                   "yet; it will after the lane's next copy made with "
                   "feat/channel-trust-suggestions")
 
+NO_SELECTION_COUNTS = ("the board's copy of the lane's channels does not carry selection's "
+                       "SKIPPED counts yet, so no channel can be checked against the "
+                       "selection floor and none is suggested for trust; it will after the "
+                       "lane's next copy made with feat/channel-trust-suggestions")
+
 
 @dataclass(frozen=True)
 class Rule:
     promote_at: float
     demote_below: float
     min_decided: int
+    min_selected_share: float
     wilson_z: float
     untrust_to: str
 
 
-_KEYS = ("promote_at", "demote_below", "min_decided", "wilson_z", "untrust_to")
+_KEYS = ("promote_at", "demote_below", "min_decided", "min_selected_share", "wilson_z",
+         "untrust_to")
 
 
 def rule(path: Path = CONTRACT, platform: str = "youtube") -> Rule:
@@ -72,7 +86,7 @@ def rule(path: Path = CONTRACT, platform: str = "youtube") -> Rule:
     extra = sorted(set(r) - set(_KEYS))
     if missing or extra:
         raise ValueError(f"{path.name} {platform}: missing {missing}, unknown {extra}")
-    for k in ("promote_at", "demote_below"):
+    for k in ("promote_at", "demote_below", "min_selected_share"):
         v = r[k]
         if isinstance(v, bool) or not isinstance(v, int | float) or not 0 < v < 1:
             raise ValueError(f"{path.name} {platform}.{k} must be a number between 0 and 1")
@@ -87,7 +101,8 @@ def rule(path: Path = CONTRACT, platform: str = "youtube") -> Rule:
     if r["untrust_to"] not in TAGS or r["untrust_to"] == TRUSTED:
         raise ValueError(f"{path.name} {platform}.untrust_to must be one of the team's tags "
                          f"other than {TRUSTED}: {[t for t in TAGS if t != TRUSTED]}")
-    return Rule(float(r["promote_at"]), float(r["demote_below"]), md, float(z), r["untrust_to"])
+    return Rule(float(r["promote_at"]), float(r["demote_below"]), md,
+                float(r["min_selected_share"]), float(z), r["untrust_to"])
 
 
 def wilson(k: int, n: int, z: float) -> tuple[float, float]:
@@ -101,9 +116,10 @@ def wilson(k: int, n: int, z: float) -> tuple[float, float]:
     return (c - h) / d, (c + h) / d
 
 
-def suggest(approved: int, rejected: int, tag: str | None, r: Rule) -> str | None:
-    """'trust', 'untrust' or None for one channel's record. A channel with no tag
-    in the copy gets none: its tag is unknown, not "not trusted" (rule 6)."""
+def by_articles(approved: int, rejected: int, tag: str | None, r: Rule) -> str | None:
+    """What a person's article decisions alone say: 'trust', 'untrust' or None. A
+    channel with no tag in the copy gets none: its tag is unknown, not "not
+    trusted" (rule 6)."""
     n = approved + rejected
     if tag is None or n < r.min_decided:
         return None
@@ -115,21 +131,59 @@ def suggest(approved: int, rejected: int, tag: str | None, r: Rule) -> str | Non
     return None
 
 
-def records(articles_got: dict, article_decisions: dict[int, dict] | None) -> dict | None:
-    """{channel_id: {channel, tag, approved, rejected}} from the articles copy, a
-    waiting board decision on an article counting as that decision. None when the
-    copy carries no channel ids (made before this change)."""
+def selection_clears(sel: dict | None, r: Rule) -> bool:
+    """Does selection already pick enough of the channel's scored videos to trust it?
+    No counts, or nothing scored, is not a yes (rule 6)."""
+    if not sel or sel["scored"] <= 0:
+        return False
+    return wilson(sel["selected"], sel["scored"], r.wilson_z)[0] >= r.min_selected_share
+
+
+def suggest(approved: int, rejected: int, tag: str | None, r: Rule,
+            selection: dict | None) -> str | None:
+    """'trust', 'untrust' or None for one channel's record. Trust needs the article
+    rule AND the selection floor; taking trust away needs the article rule only."""
+    s = by_articles(approved, rejected, tag, r)
+    if s == "trust" and not selection_clears(selection, r):
+        return None
+    return s
+
+
+def selection(channels_got: dict | None) -> dict[str, dict] | None:
+    """{channel_id: {selected, scored, collected, first_collected}} from the board's
+    copy of the lane's channels. None when there is no channels copy, or it was
+    made before the lane read SKIPPED per channel."""
+    if channels_got is None:
+        return None
+    items = channels_got["payload"].get("items") or []
+    if any("skipped" not in c for c in items):
+        return None
+    return {c["yt_channel_id"]: {"selected": c["selected"],
+                                 "scored": c["selected"] + c["skipped"],
+                                 "collected": c["videos"],
+                                 "first_collected": c.get("first_collected")}
+            for c in items}
+
+
+def records(articles_got: dict, article_decisions: dict[int, dict] | None,
+            channels_got: dict | None) -> dict | None:
+    """{channel_id: {channel, tag, approved, rejected, selection}} from the articles
+    copy, a waiting board decision on an article counting as that decision, and the
+    channels copy's selection counts (None where the copy has none for it). None
+    when the articles copy carries no channel ids (made before this change)."""
     items = articles_got["payload"].get("items") or []
     if items and not any("channel_id" in a for a in items):
         return None
     adec = article_decisions or {}
+    sel = selection(channels_got) or {}
     out: dict[str, dict] = {}
     for a in items:
         cid = a.get("channel_id")
         if not cid:
             continue
         rec = out.setdefault(cid, {"channel_id": cid, "channel": a.get("channel"),
-                                   "tag": a.get("channel_tag"), "approved": 0, "rejected": 0})
+                                   "tag": a.get("channel_tag"), "approved": 0, "rejected": 0,
+                                   "selection": sel.get(cid)})
         d = adec.get(a.get("article_id"))
         if d and d.get("waiting"):
             state = "approved" if d["decision"] == "approve" else "rejected"
@@ -150,29 +204,36 @@ def _held(rec: dict, latest: dict | None, r: Rule) -> bool:
 
 def todo_part(articles_got: dict, article_decisions: dict[int, dict] | None,
               trust_decisions: dict[str, dict] | None, r: Rule, *,
-              now: datetime | None = None) -> dict:
-    """The channel items for To do: {"queue", "decided", "available", "why", "rule"}.
+              channels_got: dict | None, now: datetime | None = None) -> dict:
+    """The channel items for To do: {"queue", "decided", "withheld", "available",
+    "why", "selection_why", "rule"}.
 
     Queue: a suggestion no person has answered, or one whose decision the lane
     could not apply (shown with its error). Decided: a decision waiting for the
-    lane, or one applied or kept in the last DECIDED_DAYS. `trust_decisions` None
-    means this database cannot record them yet: the suggestions still show."""
+    lane, or one applied or kept in the last DECIDED_DAYS. Withheld: a channel the
+    article rule alone would suggest trusting that the selection floor holds back,
+    or cannot check (no counts). `trust_decisions` None means this database cannot
+    record them yet: the suggestions still show."""
     now = now or datetime.now(UTC)
     words = {"promote_at": r.promote_at, "demote_below": r.demote_below,
-             "min_decided": r.min_decided, "untrust_to": r.untrust_to}
-    recs = records(articles_got, article_decisions)
+             "min_decided": r.min_decided, "min_selected_share": r.min_selected_share,
+             "untrust_to": r.untrust_to}
+    recs = records(articles_got, article_decisions, channels_got)
     if recs is None:
-        return {"queue": [], "decided": [], "available": False, "why": NO_CHANNEL_IDS,
-                "rule": words}
+        return {"queue": [], "decided": [], "withheld": [], "available": False,
+                "why": NO_CHANNEL_IDS, "selection_why": None, "rule": words}
+    sel_why = NO_SELECTION_COUNTS if selection(channels_got) is None else None
     tdec = trust_decisions or {}
-    queue, decided = [], []
+    queue, decided, withheld = [], [], []
     for cid, rec in sorted(recs.items(), key=lambda kv: (kv[1]["channel"] or "", kv[0])):
         d = tdec.get(cid)
-        s = suggest(rec["approved"], rec["rejected"], rec["tag"], r)
+        s = suggest(rec["approved"], rec["rejected"], rec["tag"], r, rec["selection"])
         item = {"key": f"channel:youtube:{cid}", "kind": "channel", "platform": "youtube",
                 "target": cid, "channel": rec["channel"], "tag": rec["tag"],
-                "approved": rec["approved"], "rejected": rec["rejected"], "suggests": s,
-                "decision": d}
+                "approved": rec["approved"], "rejected": rec["rejected"],
+                "selection": rec["selection"], "suggests": s, "decision": d}
+        if s is None and by_articles(rec["approved"], rec["rejected"], rec["tag"], r) == "trust":
+            withheld.append({**item, "why": "below_floor" if rec["selection"] else "no_counts"})
         recent = bool(d) and copy._recent(d, now)
         if d and d["waiting"]:
             decided.append(item)
@@ -189,7 +250,8 @@ def todo_part(articles_got: dict, article_decisions: dict[int, dict] | None,
             decided.append(item)
         elif s:
             queue.append(item)
-    return {"queue": queue, "decided": decided, "available": True, "why": None, "rule": words}
+    return {"queue": queue, "decided": decided, "withheld": withheld, "available": True,
+            "why": None, "selection_why": sel_why, "rule": words}
 
 
 # ── storing a person's answer ────────────────────────────────────────────────
@@ -247,6 +309,12 @@ def _claim(conn, platform: str, target: str) -> None:
         raise copy.DecisionBusy(copy.BUSY) from None
 
 
+def _picked(sel: dict | None) -> str:
+    if not sel:
+        return "selection's counts not in the copy"
+    return f"selection picked {sel['selected']} of {sel['scored']} scored"
+
+
 def decide(conn, platform: str, target: str, decision: str, *, by: str, note: str | None,
            records_now: dict | None, r: Rule) -> dict:
     """Store a person's answer to one channel's suggestion.
@@ -272,12 +340,12 @@ def decide(conn, platform: str, target: str, decision: str, *, by: str, note: st
     rec = records_now.get(target)
     if rec is None:
         raise copy.DecisionRefused(f"channel {target} has no articles in the board's copy")
-    s = suggest(rec["approved"], rec["rejected"], rec["tag"], r)
+    s = suggest(rec["approved"], rec["rejected"], rec["tag"], r, rec["selection"])
     if s is None or decision not in ANSWERS[s]:
         raise copy.DecisionRefused(
             f"{rec['channel'] or target} is not suggested for {decision} now "
-            f"({rec['approved']} approved, {rec['rejected']} rejected, tag {rec['tag']}); "
-            "reload To do")
+            f"({rec['approved']} approved, {rec['rejected']} rejected, tag {rec['tag']}, "
+            f"{_picked(rec['selection'])}); reload To do")
     _claim(conn, platform, target)
     if decision == "keep":
         conn.execute("DELETE FROM lane_trust_decision "

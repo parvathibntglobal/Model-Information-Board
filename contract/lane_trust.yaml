@@ -30,13 +30,36 @@
 # with few decisions from being trusted on luck (2 of 2 is 0.34, 10 of 10 is
 # 0.72); the upper bound keeps one rejection from taking trust away (4 of 5 is
 # 0.38 to 0.96). Taking trust away is deliberately slow: 1 approved of 8 decided
-# has an upper bound of 0.47 and is suggested; 1 of 6 is 0.56 and is not. On 2026-12-15 (82 articles in the copy, 69 decided): AI Engineer
-# 11 of 11 (lower 0.74, already trusted), Y Combinator 6 of 7 (0.49), every other
-# channel 5 or fewer decisions.
+# has an upper bound of 0.47 and is suggested; 1 of 6 is 0.56 and is not. On
+# 2026-12-15 (82 articles in the copy, 69 decided): AI Engineer 11 of 11 (lower
+# 0.74, already trusted), Y Combinator 6 of 7 (0.49), every other channel 5 or
+# fewer decisions.
+#
+# AND SELECTION MUST ALREADY PICK MOST OF ITS VIDEOS (Parvathi, #765 review,
+# point 1). Trust makes selection take EVERY upload, so a channel whose few
+# articles are good but whose uploads selection mostly skips would flood the
+# queue with videos the model judged off-topic. Trust is suggested only when the
+# Wilson LOWER bound of selected over SCORED videos (SELECTED + SKIPPED) is at
+# least `min_selected_share`; To do shows both counts beside the suggestion.
+#   Scored, not collected: most collected videos have not been scored yet (on
+#   2026-12-15 the lane held 2,246 videos: 2,077 NEW, 105 SELECTED, 64 SKIPPED),
+#   so a share of everything collected would measure how far selection has run,
+#   not what it makes of the channel. The page shows the collected count too.
+#   Here the model's answers ADD a condition to a person's evidence; they never
+#   raise a channel on their own, so point 1 of #762 still holds.
+#   Removing trust ignores it: a trusted channel's picks are automatic and say
+#   nothing about the model's view.
+#   On 2026-12-15, from the lane's database: Y Combinator 6 selected of 11 scored
+#   (12 collected since 2026-12-11; lower bound 0.28) would not be suggested even
+#   once its article record passed `promote_at`; 60 Minutes 8 of 11 (0.43) not
+#   either; AI Engineer, trusted, 10 of 12 scored of 60 collected.
+#   A copy made before the lane read SKIPPED per channel cannot apply the floor,
+#   so it suggests no trust and To do says why (rule 6).
 youtube:
   promote_at: 0.70
   demote_below: 0.50
   min_decided: 5
+  min_selected_share: 0.50
   wilson_z: 1.96
   # The tag a channel gets when trust is taken away: the team's tags
   # (trusted, reliable, mixed, ...). `reliable` keeps the channel's credibility in

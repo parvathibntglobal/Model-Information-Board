@@ -5206,7 +5206,8 @@ def admin_lane_todo() -> dict:
         adec = _lane_decisions(conn)
         idec = _lane_item_decisions(conn)
         tdec = _lane_trust_decisions(conn)
-    channels = lane_trust.todo_part(articles, adec, tdec, lane_trust.rule())
+    channels = lane_trust.todo_part(articles, adec, tdec, lane_trust.rule(),
+                                    channels_got=_lane_copy_or_none("channels"))
     out = lane_admin_copy.todo(articles, posts, browser, article_decisions=adec,
                                item_decisions=idec, accounts_got=accounts,
                                channels=channels, trust_decides=tdec is not None)
@@ -5259,7 +5260,7 @@ def admin_lane_trust_decide(body: _DecideLaneTrust) -> dict:
 
     with _conn() as conn:
         adec = _lane_decisions(conn)
-    recs = lane_trust.records(_lane_copy("articles"), adec)
+    recs = lane_trust.records(_lane_copy("articles"), adec, _lane_copy_or_none("channels"))
     try:
         with _conn() as conn:
             return lane_trust.decide(conn, body.platform, body.target, body.decision,
