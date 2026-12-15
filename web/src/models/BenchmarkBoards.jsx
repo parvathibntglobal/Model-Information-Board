@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { benchmarkAxes, modelPath } from '../api'
 import { modelPagePath } from '../catalog/format'
-import '../styles/models-pages.css'
 
 /**
  * EVERY BENCHMARK, ONE LEADERBOARD AT A TIME (/ai-benchmarks, feat/models-pages
  * step 4, 2026-11-30, anooj: "repurpose" the page as the one full benchmark
  * page, linked from the Models hub). The per-model view stays at
- * /ai-benchmarks/<model>.
+ * /ai-benchmarks/<model>. On the team's library since 2026-12-14 (T02
+ * benchmarks.html, tab 01 "By benchmark"); its rules are in
+ * design/benchmarks.css under .mb-bench.
  *
  * THE SAME VALUES AS THE HUB'S CHART AND THE MODEL VIEW (judge/benchmarks.py
  * `chart_axes`, rearranged from `charts`): per benchmark, each tracked model's
@@ -20,7 +21,13 @@ import '../styles/models-pages.css'
  * Vals AI), which are two harnesses; nothing here ranks one board's figure
  * against another's. Within a board the rows follow the board's own score, in
  * the direction it says is better, and the position shown is the board's own
- * printed place and "out of" - never a number of ours (rule 3).
+ * printed place and "out of" - never a number of ours (rule 3). T02 numbers
+ * its rows 01, 02, ...; here the first column is the board's printed place, or
+ * a dash where it prints none, for that reason.
+ *
+ * THE BAR IS ON A FIXED 0-100 AXIS: the stored percent the figure is shown
+ * from, as on the model view. (It was scaled to the board's top row before
+ * 2026-12-14, which made the first bar full whatever its score.)
  *
  * The choice is the address: ?b=<benchmark>&board=<board name>.
  */
@@ -31,6 +38,8 @@ const fmtDay = (iso) => {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 }
 const nameOf = (v) => String(v.label || v.id).split(': ').slice(-1)[0]
+const NEW_TAB = <span className="mib-sr-only"> (opens in a new tab)</span>
+const TICKS = [0, 25, 50, 75, 100]
 
 /** THE BOARD'S ORDER: its printed position where it prints one, so a tie
  *  keeps the board's own order; its score, in its better direction, for a
@@ -55,37 +64,66 @@ function boardsOf(axis) {
     .sort((a, b) => b.values.length - a.values.length || a.label.localeCompare(b.label))
 }
 
+//: Rows before "Show all": a reading cap, not a filter - the button always
+//: says how many there are. A board can list over a hundred tracked models.
+const FIRST_ROWS = 25
+
 function Leaderboard({ axis, board }) {
-  const top = board.values.length ? Math.max(...board.values.map((v) => v.percent)) : 100
+  const [all, setAll] = useState(false)
   const dated = board.values.map((v) => v.source_date).filter(Boolean).sort().pop()
+  const rows = all ? board.values : board.values.slice(0, FIRST_ROWS)
   return (
-    <section className="mx-chart" aria-labelledby="bb-board-h">
-      <h2 id="bb-board-h" className="mx-chart-h">
-        {axis.label}
-        <span className="mx-chart-note">
-          {board.label} · {board.values.length} tracked {board.values.length === 1 ? 'model' : 'models'} on this board, in the board&apos;s
-          own order ({axis.better === 'lower' ? 'lower' : 'higher'} is better) · each figure as the board prints it
-          {dated ? ` · board dated ${fmtDay(dated)}` : ''}
-        </span>
-      </h2>
-      <ol className="mx-bars bb-board">
-        {board.values.map((v) => (
-          <li key={v.id}>
-            <span className="bb-place tnum" title={v.board_rank ? 'The board’s own printed position' : 'The board prints no position for this row'}>
-              {v.board_rank ? `#${v.board_rank}` : '–'}
-            </span>
-            <Link className="mx-bar-name" to={`/ai-benchmarks/${modelPath(v.id)}`} title={`Every benchmark for ${nameOf(v)}`}>{nameOf(v)}</Link>
-            <span className="mx-bar-track"><i className="mx-bar is-out" style={{ width: `${(v.percent / Math.max(1, top)) * 100}%` }} /></span>
-            <a className="mx-bar-val tnum" href={v.url} target="_blank" rel="noopener noreferrer"
-               title={`${v.source_label}${v.source_date ? `, ${fmtDay(v.source_date)}` : v.collected_at ? `, read ${fmtDay(v.collected_at)}` : ''}`}>{v.display}</a>
-          </li>
-        ))}
-      </ol>
-      <p className="mx-chart-foot">
-        # is the board&apos;s own position{board.values[0]?.board_out_of ? `, out of ${board.values[0].board_out_of} it lists` : ''};
-        only the models this site tracks are shown, so the board&apos;s places have gaps. A figure opens the board.
+    <figure className="tpl-fig mb-bench__board">
+      <p className="tpl-figlabel">
+        {/* The board's label usually names the benchmark already ("Vals AI ·
+            Vibe Code Bench"), and the picker above names it too. */}
+        <b>Fig. 1</b>{board.label}: {board.values.length} tracked {board.values.length === 1 ? 'model' : 'models'}, in the board&apos;s own order
       </p>
-    </section>
+      <div className="tpl-std">
+        <div className="mib-standings">
+          <div className="mib-standings__axis" aria-hidden="true">
+            <span>Published score · {axis.better === 'lower' ? 'lower' : 'higher'} is better</span>
+            <span className="mib-standings__ticks">
+              {TICKS.map((t) => <span key={t} style={{ '--_at': `${t}%` }}>{t}</span>)}
+            </span>
+          </div>
+          <ol className="mib-standings__list" aria-label={`${axis.label}, ${board.label}`}>
+            {rows.map((v) => (
+              <li key={v.id} className="mib-standings__row">
+                <span className="mib-standings__rank" title={v.board_rank ? 'The board’s own printed position' : 'The board prints no position for this row'}>
+                  {v.board_rank ? `#${v.board_rank}` : '–'}
+                </span>
+                <span className="mib-standings__name">
+                  <Link to={`/ai-benchmarks/${modelPath(v.id)}`} title={`Every benchmark for ${nameOf(v)}`}>{nameOf(v)}</Link>
+                </span>
+                <span className="mib-standings__track" aria-hidden="true">
+                  <span className="mib-standings__bar" style={{ '--_v': Math.max(0, Math.min(100, v.percent)) / 100 }} />
+                </span>
+                <span className="mib-standings__value">
+                  <a href={v.url} target="_blank" rel="noopener noreferrer"
+                     title={`${v.source_label}${v.source_date ? `, ${fmtDay(v.source_date)}` : v.collected_at ? `, read ${fmtDay(v.collected_at)}` : ''}`}>
+                    {v.display}{NEW_TAB}
+                  </a>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
+      {board.values.length > FIRST_ROWS && (
+        <div className="mib-showmore">
+          <span className="mib-showmore__status" aria-live="polite">Showing {rows.length} of {board.values.length} models</span>
+          <button type="button" className="mib-btn mib-btn--secondary mib-btn--sm" onClick={() => setAll((v) => !v)}>
+            {all ? `Show the first ${FIRST_ROWS}` : `Show all ${board.values.length}`}
+          </button>
+        </div>
+      )}
+      <figcaption className="tpl-caption">
+        # is the board&apos;s own position{board.values[0]?.board_out_of ? `, out of ${board.values[0].board_out_of} it lists` : ''};
+        only the models this site tracks are shown, so the board&apos;s places have gaps. Each figure as the board
+        prints it{dated ? `, board dated ${fmtDay(dated)}` : ''}; a figure opens the board.
+      </figcaption>
+    </figure>
   )
 }
 
@@ -104,9 +142,9 @@ export default function BenchmarkBoards() {
     for (const a of axes) { if (!by.has(a.section)) by.set(a.section, []); by.get(a.section).push(a) }
     return [...by.entries()]
   }, [axes])
-  if (err) return <p className="mx-empty">{err}</p>
-  if (!data) return <div className="skel" style={{ height: 420 }} />
-  if (!axes.length) return <p className="mx-empty">No benchmark figures are published yet.</p>
+  if (err) return <p className="mb-tool__empty">{err}</p>
+  if (!data) return <p className="mb-tool__wait" role="status">Reading the benchmarks…</p>
+  if (!axes.length) return <p className="mb-tool__empty">No benchmark figures are published yet.</p>
 
   const axis = axes.find((a) => a.key === sp.get('b')) || axes[0]
   const boards = boardsOf(axis)
@@ -116,44 +154,57 @@ export default function BenchmarkBoards() {
     for (const [k, v] of Object.entries(patch)) { if (v == null) next.delete(k); else next.set(k, v) }
     setSp(next, { replace: true })
   }
+  const open = (a, b) => {
+    choose({ b: a.key, board: b.label })
+    document.getElementById('h-b-1')?.scrollIntoView({ block: 'start' })
+  }
 
   return (
-    <>
-      <div className="mx-filters">
-        {sections.map(([section, list]) => (
-          <div key={section} className="mx-filter">
-            <span className="mx-filter-label">{section}</span>
-            {list.map((a) => (
-              <button key={a.key} type="button" className={`mx-chip${a.key === axis.key ? ' is-on' : ''}`}
-                      aria-pressed={a.key === axis.key} onClick={() => choose({ b: a.key, board: null })}>{a.label}</button>
-            ))}
+    <section className="tpl-bsel" aria-label="By benchmark">
+      <div className="mb-bench__pick">
+        <div className="mib-field tpl-bsel__f">
+          <label className="mib-field__label" htmlFor="bs-b">Benchmark, by area</label>
+          <div className="mib-select">
+            <select id="bs-b" value={axis.key} onChange={(e) => choose({ b: e.target.value, board: null })}>
+              {sections.map(([section, list]) => (
+                <optgroup key={section} label={section}>
+                  {list.map((a) => <option key={a.key} value={a.key}>{a.label}</option>)}
+                </optgroup>
+              ))}
+            </select>
           </div>
-        ))}
+        </div>
         {boards.length > 1 && (
-          <div className="mx-filter">
-            <span className="mx-filter-label">Board</span>
-            {boards.map((b) => (
-              <button key={b.label} type="button" className={`mx-chip${b.label === board.label ? ' is-on' : ''}`}
-                      aria-pressed={b.label === board.label} onClick={() => choose({ board: b.label })}>
-                {b.label} <span className="mx-dim">{b.values.length}</span>
-              </button>
-            ))}
-            <span className="mx-dim bb-two">{axis.label} is run by {boards.length} boards; their figures are not compared with each other.</span>
-          </div>
+          <fieldset className="tpl-memf">
+            <legend className="mib-field__label">Board</legend>
+            <div className="mib-segmented mib-segmented--sm">
+              {boards.map((b) => (
+                <label key={b.label} className="mib-segmented__opt">
+                  <input type="radio" name="bb-board" value={b.label} checked={b.label === board.label}
+                         onChange={() => choose({ board: b.label })} />
+                  <span>{b.label} · {b.values.length}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
         )}
       </div>
+      {boards.length > 1 && (
+        <p className="tpl-panelnote">{axis.label} is run by {boards.length} boards; their figures are not compared with each other.</p>
+      )}
 
-      <Leaderboard axis={axis} board={board} />
+      {/* Keyed by board, so "show all" closes again when the board changes. */}
+      <Leaderboard key={`${axis.key}|${board.label}`} axis={axis} board={board} />
 
-      <section aria-labelledby="bb-all-h">
-        <div className="mx-tablebar">
-          <h2 id="bb-all-h" className="mx-count">Every benchmark <span className="mx-dim">{axes.length}</span></h2>
-          <span className="mx-dim">each board&apos;s first-placed tracked model, by the board&apos;s own position</span>
-        </div>
-        <div className="mx-table-wrap">
-          <table className="mx-table">
+      <figure className="tpl-fig mb-bench__all">
+        <p className="tpl-figlabel"><b>Table 1</b>Every benchmark ({axes.length}): each board&apos;s first-placed tracked model, by the board&apos;s own position</p>
+        <div className="tpl-tablewrap">
+          <table className="mib-table">
             <thead>
-              <tr><th>Benchmark</th><th>Area</th><th>Board</th><th className="is-num">Tracked models</th><th>First on the board</th><th className="is-num">Its figure</th></tr>
+              <tr>
+                <th scope="col">Benchmark</th><th scope="col">Area</th><th scope="col">Board</th>
+                <th scope="col" className="is-num">Tracked models</th><th scope="col">First on the board</th><th scope="col" className="is-num">Its figure</th>
+              </tr>
             </thead>
             {axes.map((a) => (
               <tbody key={a.key}>
@@ -161,17 +212,15 @@ export default function BenchmarkBoards() {
                   const lead = b.values[0]
                   return (
                     <tr key={b.label}>
-                      <td className="mx-model">{i === 0 && <button type="button" className="bb-link" onClick={() => { choose({ b: a.key, board: b.label }); window.scrollTo({ top: 0 }) }}>{a.label}</button>}</td>
-                      <td className="mx-io">{i === 0 ? a.section : ''}</td>
-                      <td className="mx-io">
-                        <button type="button" className="bb-link bb-link-dim" onClick={() => { choose({ b: a.key, board: b.label }); window.scrollTo({ top: 0 }) }}>{b.label}</button>
-                      </td>
-                      <td className="is-num tnum">{b.values.length}</td>
+                      <th scope="row">{i === 0 && <button type="button" className="mb-bench__link" onClick={() => open(a, b)}>{a.label}</button>}</th>
+                      <td className="mb-bench__dim">{i === 0 ? a.section : ''}</td>
+                      <td><button type="button" className="mb-bench__link is-dim" onClick={() => open(a, b)}>{b.label}</button></td>
+                      <td className="is-num">{b.values.length}</td>
                       <td>
                         <Link to={modelPagePath(lead.id)}>{nameOf(lead)}</Link>
-                        {lead.board_rank && <span className="mx-dim"> · #{lead.board_rank}{lead.board_out_of ? ` of ${lead.board_out_of}` : ''}</span>}
+                        {lead.board_rank && <span className="mb-bench__dim"> · #{lead.board_rank}{lead.board_out_of ? ` of ${lead.board_out_of}` : ''}</span>}
                       </td>
-                      <td className="is-num tnum"><a href={lead.url} target="_blank" rel="noopener noreferrer">{lead.display}</a></td>
+                      <td className="is-num"><a href={lead.url} target="_blank" rel="noopener noreferrer">{lead.display}{NEW_TAB}</a></td>
                     </tr>
                   )
                 })}
@@ -179,12 +228,12 @@ export default function BenchmarkBoards() {
             ))}
           </table>
         </div>
-        <p className="mx-foot">
+        <figcaption className="tpl-caption">
           Only figures out of 100 are listed here; ratings, error rates and other units are on each model&apos;s own view.
           {data.withheld_for_review > 0 ? ` ${data.withheld_for_review} ${data.withheld_for_review === 1 ? 'figure is' : 'figures are'} not shown yet, across all models, while a person checks ${data.withheld_for_review === 1 ? 'it' : 'them'}.` : ''}
           {data.updated_at ? ` Read ${fmtDay(data.updated_at)}.` : ''}
-        </p>
-      </section>
-    </>
+        </figcaption>
+      </figure>
+    </section>
   )
 }

@@ -1,16 +1,28 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { aiBenchmarks, modelPath } from '../api'
 import BenchmarkBoards from '../models/BenchmarkBoards'
 import { useHead } from '../seo/head'
 import { aiBenchmarks as aiBenchmarksHead } from '../seo/pages'
-import '../styles/benchmark-charts.css'
+import { Eyebrow } from '../design/kit/Eyebrow'
+import { ToolMast } from '../design/kit/ToolMast'
+import ledgerArt from '../design/art/tools-ledger.svg.html?raw'
+import '../design/tools.css'
+import '../design/benchmarks.css'
 
 /**
  * AI BENCHMARKS (/ai-benchmarks, 2026-10-30, Parvathi): a public page. Pick a model and see
  * all of its published benchmark scores in ONE column chart - every category
  * together, and each of its setting rows ("GPT 6 Astra (max)") as its own
- * column beside the model's own row.
+ * column beside the model's own row. On the team's library since 2026-12-14
+ * (T02, handover batch 05 `tools/benchmarks.html`): the two views are its two
+ * tabs, "By benchmark" (models/BenchmarkBoards.jsx) and "By model".
+ *
+ * WHAT IS NOT TAKEN FROM T02, and why. Its "By model" tab lists a model's
+ * scores on different boards as one ranked list, numbered 01, 02, ... highest
+ * first: a rank of our own across benchmarks, which this page has never drawn
+ * (below). Its §2 "Price beside the scores" is not on this page and is not
+ * added. The column chart, the positions table and the sources stay.
  *
  * THE SAME VALUES AS THE SIGNED-IN BENCHMARKS TABLE (judge/benchmarks.py
  * charts, built from table()), so a run that changes the table changes these
@@ -22,11 +34,11 @@ import '../styles/benchmark-charts.css'
  * (`score_unit: percent`, sent as `chart`): a leaderboard position, or a score in
  * another unit, goes in the table under the chart instead.
  *
- * COLOUR FOLLOWS THE SERIES (the dataviz rules): eight categorical slots,
- * checked with the palette validator on this site's surfaces. A series keeps
- * its slot while it is shown; turning one on takes the lowest free slot, so
- * nothing on screen is repainted. At most eight at once - a model can have
- * twelve rows - and four to start, so the chart opens readable.
+ * COLOUR FOLLOWS THE SERIES (the dataviz rules): the library's eight
+ * categorical slots, --series-1 to --series-8. A series keeps its slot while it
+ * is shown; turning one on takes the lowest free slot, so nothing on screen is
+ * repainted. At most eight at once - a model can have twelve rows - and four to
+ * start, so the chart opens readable.
  *
  * EVERY VALUE NAMES ITS SOURCE, LINK AND DATE (CLAUDE.md, the Benchmarks
  * exception, condition 4): in each column's tooltip, and as links under the chart.
@@ -39,11 +51,11 @@ import '../styles/benchmark-charts.css'
 const TICKS = [0, 25, 50, 75, 100]
 const MAX_SHOWN = 8
 const FIRST_SHOWN = 4
-// THE EIGHT SERIES COLOURS, written out (styles/benchmark-charts.css defines them):
-// a name built at run time is one tests/test_a_figure_is_one_measurement.py cannot check.
-const SERIES = ['var(--bc-s1)', 'var(--bc-s2)', 'var(--bc-s3)', 'var(--bc-s4)',
-  'var(--bc-s5)', 'var(--bc-s6)', 'var(--bc-s7)', 'var(--bc-s8)']
-const NEW_TAB = <span className="sr-only"> (opens in a new tab)</span>
+// THE EIGHT SERIES COLOURS, written out: a name built at run time is one
+// tests/test_a_figure_is_one_measurement.py cannot check.
+const SERIES = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)',
+  'var(--series-5)', 'var(--series-6)', 'var(--series-7)', 'var(--series-8)']
+const NEW_TAB = <span className="mib-sr-only"> (opens in a new tab)</span>
 
 const fmtDay = (iso) => {
   if (!iso) return null
@@ -86,13 +98,13 @@ function Tooltip({ tip }) {
   if (!tip) return null
   const { v, s, x, y, below } = tip
   return (
-    <div className={`bc-tip${below ? ' below' : ''}`} style={{ left: x, top: y }} role="status">
-      <strong>{v.label}</strong>
-      <span><i className="bc-swatch" style={{ background: SERIES[s.slot] }} />{s.label}</span>
-      <span className="bc-tip-value tnum">{v.display} <span className="dim">out of 100</span></span>
-      <span className="dim">{sourceLine(v)}</span>
-      {v.variant && <span className="dim">Setup: {v.variant}</span>}
-      {v.setting_not_stated && <span className="dim">The board does not say which setting was used.</span>}
+    <div className={`mb-bench__tip${below ? ' is-below' : ''}`} style={{ left: x, top: y }} role="status">
+      <b>{v.label}</b>
+      <span><i className="mb-bench__swatch" style={{ background: SERIES[s.slot] }} />{s.label}</span>
+      <span className="mb-bench__tipval">{v.display} <span className="mb-bench__dim">out of 100</span></span>
+      <span className="mb-bench__dim">{sourceLine(v)}</span>
+      {v.variant && <span className="mb-bench__dim">Setup: {v.variant}</span>}
+      {v.setting_not_stated && <span className="mb-bench__dim">The board does not say which setting was used.</span>}
     </div>
   )
 }
@@ -116,33 +128,33 @@ function ColumnChart({ sections, shown }) {
     setTip({ v, s, below, x: box.left + box.width / 2, y: below ? box.top + 12 : box.top })
   }
   return (
-    <div className="bc-scroll" onScroll={() => setTip(null)}>
-      <div className="bc-plot" style={{ minWidth: `${Math.max(640, benches * (single ? 48 : 64))}px` }}
+    <div className="mb-bench__scroll" onScroll={() => setTip(null)}>
+      <div className="mb-bench__plot" style={{ minWidth: `${Math.max(640, benches * (single ? 48 : 64))}px` }}
         onMouseLeave={() => setTip(null)}>
-        <div className="bc-yaxis" aria-hidden="true">
+        <div className="mb-bench__yaxis" aria-hidden="true">
           {TICKS.map((t) => <span key={t} style={{ bottom: `${t}%` }}>{t}</span>)}
         </div>
-        <div className="bc-area">
-          <div className="bc-gridlines" aria-hidden="true">
-            {TICKS.map((t) => <i key={t} style={{ bottom: `${t}%` }} className={t === 0 ? 'base' : ''} />)}
+        <div className="mb-bench__area">
+          <div className="mb-bench__grid" aria-hidden="true">
+            {TICKS.map((t) => <i key={t} style={{ bottom: `${t}%` }} className={t === 0 ? 'is-base' : undefined} />)}
           </div>
-          <div className="bc-sections">
+          <div className="mb-bench__sections">
             {sections.map((sec) => (
-              <div key={sec.key} className="bc-section" style={{ flexGrow: sec.benches.length }}>
-                <div className="bc-clusters">
+              <div key={sec.key} className="mb-bench__section" style={{ flexGrow: sec.benches.length }}>
+                <div className="mb-bench__clusters">
                   {sec.benches.map((b) => (
-                    <div key={b.key} className="bc-cluster">
-                      <div className="bc-cols">
+                    <div key={b.key} className="mb-bench__cluster">
+                      <div className="mb-bench__cols">
                         {shown.map((s) => {
                           const v = s.byKey.get(b.key)
-                          if (!v) return <span key={s.id} className="bc-col-gap" />
+                          if (!v) return <span key={s.id} className="mb-bench__gap" />
                           return (
-                            <button key={s.id} type="button" className="bc-col"
+                            <button key={s.id} type="button" className="mb-bench__col"
                               style={{ height: `${v.percent}%`, background: SERIES[s.slot] }}
                               aria-label={`${b.label}, ${s.label}: ${v.display} out of 100, from ${sourceLine(v)}`}
                               onMouseEnter={(e) => show(e, v, s)} onFocus={(e) => show(e, v, s)}
                               onBlur={() => setTip(null)}>
-                              {single && <span className="bc-col-value tnum">{v.display}</span>}
+                              {single && <span className="mb-bench__colval">{v.display}</span>}
                             </button>
                           )
                         })}
@@ -150,10 +162,10 @@ function ColumnChart({ sections, shown }) {
                     </div>
                   ))}
                 </div>
-                <div className="bc-xlabels" aria-hidden="true">
+                <div className="mb-bench__xlabels" aria-hidden="true">
                   {sec.benches.map((b) => <span key={b.key}>{b.label}</span>)}
                 </div>
-                <div className="bc-section-label">{sec.label}</div>
+                <div className="mb-bench__seclabel">{sec.label}</div>
               </div>
             ))}
           </div>
@@ -164,23 +176,28 @@ function ColumnChart({ sections, shown }) {
   )
 }
 
+/** The rows a reader can turn on and off: library checkboxes with each row's colour. */
 function Legend({ series, onToggle }) {
   const count = series.filter((s) => s.slot != null).length
   return (
-    <div className="bc-legend" role="group" aria-label="Rows shown in the chart">
+    <ul className="mb-bench__legend" aria-label="Rows shown in the chart">
       {series.map((s) => {
         const on = s.slot != null
         const full = !on && count >= MAX_SHOWN
         return (
-          <button key={s.id} type="button" className={`bc-chip${on ? ' on' : ''}`} aria-pressed={on}
-            disabled={full || (on && count === 1)} onClick={() => onToggle(s.id)}
-            title={full ? `At most ${MAX_SHOWN} at once: turn one off to add this.` : s.label}>
-            <i className="bc-swatch" style={on ? { background: SERIES[s.slot] } : undefined} />
-            {s.short}
-          </button>
+          <li key={s.id}>
+            <label className="mib-check" title={full ? `At most ${MAX_SHOWN} at once: turn one off to add this.` : s.label}>
+              <input className="mib-check__input" type="checkbox" checked={on}
+                     disabled={full || (on && count === 1)} onChange={() => onToggle(s.id)} />
+              <span className="mib-check__box" aria-hidden="true" />
+              <span className="mib-check__text">
+                <span className="mib-check__dot" style={{ '--_dot': on ? SERIES[s.slot] : 'transparent' }} aria-hidden="true" /> {s.short}
+              </span>
+            </label>
+          </li>
         )
       })}
-    </div>
+    </ul>
   )
 }
 
@@ -233,30 +250,29 @@ const COMPARE = {
 }
 
 function Position({ v, colour }) {
-  if (!v) return <span className="dim bc-small" title="This board gives a score but no position.">No position</span>
+  if (!v) return <span className="mb-bench__dim" title="This board gives a score but no position.">No position</span>
   const n = Number(v.display)
   const at = v.rank_out_of > 1 && Number.isFinite(n)
     ? Math.min(100, Math.max(0, ((n - 1) / (v.rank_out_of - 1)) * 100)) : null
-  const podium = Number.isFinite(n) && n <= 3 ? ` podium p${n}` : ''
   return (
-    <span className="bc-lb-pos" title={`${rankText(v)} on the board\n${sourceLine(v)}`}>
-      <span className={`bc-lb-badge tnum${podium}`}>#{v.display}</span>
-      <span className="bc-lb-pos-meta">
-        <span className="dim bc-small tnum">
+    <span className="mb-bench__pos" title={`${rankText(v)} on the board\n${sourceLine(v)}`}>
+      <b className="mb-bench__posn">#{v.display}</b>
+      <span className="mb-bench__posmeta">
+        <span className="mb-bench__dim">
           {v.rank_out_of ? `of ${v.rank_out_of}` : 'board size not given'}{v.tied ? ' · tied' : ''}
           {/* A MOVE: where the board placed it before, as printed - not a
               difference of ours (judge/benchmarks.py _moved). */}
           {v.moved && (
-            <span className={`bc-lb-move ${v.moved.direction}`}
+            <span className={`mb-bench__move ${v.moved.direction === 'up' ? 'is-up' : 'is-down'}`}
               title={`Was #${v.moved.was}${v.moved.was_out_of ? ` of ${v.moved.was_out_of}` : ''} before the read on ${fmtDay(v.moved.on)}`}>
-              <span aria-hidden="true">{v.moved.direction === 'up' ? '▲' : '▼'}</span>
-              <span className="sr-only">{v.moved.direction === 'up' ? 'Moved up' : 'Moved down'}, </span>
-              was #{v.moved.was}
+              <span aria-hidden="true">{v.moved.direction === 'up' ? ' ▲' : ' ▼'}</span>
+              <span className="mib-sr-only">{v.moved.direction === 'up' ? 'Moved up' : 'Moved down'}, </span>
+              {' '}was #{v.moved.was}
             </span>
           )}
         </span>
         {at != null && (
-          <span className="bc-lb-track" aria-hidden="true"><i style={{ left: `${at}%`, background: colour }} /></span>
+          <span className="mb-bench__postrack" aria-hidden="true"><i style={{ left: `${at}%`, background: colour }} /></span>
         )}
       </span>
     </span>
@@ -264,25 +280,15 @@ function Position({ v, colour }) {
 }
 
 function Score({ v, colour }) {
-  if (!v) return <span className="dim">—</span>
+  if (!v) return <span className="mb-bench__dim">—</span>
   return (
-    <span className="bc-lb-score" title={sourceLine(v)}>
-      <span className="bc-lb-score-n tnum">{v.display}</span>
+    <span className="mb-bench__score" title={sourceLine(v)}>
+      <b>{v.display}</b>
       {/* A word error rate (2026-11-03): the one score where less is better. */}
-      {v.better === 'lower' && v.metric !== 'rank' && <span className="dim bc-small">lower is better</span>}
-      {v.chart && <span className="bc-lb-meter" aria-hidden="true"><i style={{ width: `${v.percent}%`, background: colour }} /></span>}
+      {v.better === 'lower' && v.metric !== 'rank' && <span className="mb-bench__dim">lower is better</span>}
+      {v.chart && <span className="mb-bench__meter" aria-hidden="true"><i style={{ width: `${v.percent}%`, background: colour }} /></span>}
     </span>
   )
-}
-
-/** "Leaderboard positions ↓": a smooth scroll to the table (an instant one when
- *  less motion is asked for). */
-function jumpTo(e) {
-  const el = document.getElementById('leaderboard-positions')
-  if (!el) return
-  e.preventDefault()
-  const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' })
 }
 
 function Leaderboard({ series }) {
@@ -322,118 +328,124 @@ function Leaderboard({ series }) {
   // The first lines, then the rest on asking: a model with many variants has dozens.
   const visible = everything ? rows : rows.slice(0, FIRST_LINES)
 
-  const colour = (s) => (s.slot != null ? SERIES[s.slot] : 'var(--text-3)')
-  const header = (key, label, cls = '') => (
-    <th scope="col" className={cls} aria-sort={sort === key ? (key === 'name' || key === 'position' ? 'ascending' : 'descending') : undefined}>
-      <button type="button" className={`bc-lb-sort${sort === key ? ' on' : ''}`} onClick={() => setSort(key)}>
-        {label}{sort === key ? <span aria-hidden="true"> ↓</span> : null}
-      </button>
-    </th>
-  )
+  const colour = (s) => (s.slot != null ? SERIES[s.slot] : 'var(--text-tertiary)')
 
   return (
-    <section className="bc-lb card" id="leaderboard-positions" aria-labelledby="bc-lb-h">
-      <div className="bc-lb-head">
-        <div className="stack stack-1">
+    <section className="tpl-sec mb-bench__lb" aria-labelledby="leaderboard-positions">
+      <div className="tpl-sec__head">
+        <header className="tpl-chapter__head">
+          <Eyebrow num={2} label="Positions" count={String(all.length)} />
           {/* LEADERBOARD POSITIONS (2026-10-30, Parvathi; was "Leaderboard"): this
               model's place on each benchmark's own board, not a ranking of models. */}
-          <h2 id="bc-lb-h" className="bc-h2"><span aria-hidden="true">🏆 </span>Leaderboard positions</h2>
-          <p className="dim bc-small">
+          <h2 className="tpl-h2 mb-tool__anchor" id="leaderboard-positions">Leaderboard positions</h2>
+          <p className="tpl-dek">
             Each board&apos;s own position and score for every variant. A position depends on which models a board
             lists, so it is not a score; the line beside it runs from first place to last.
           </p>
-        </div>
-        <div className="bc-lb-tools">
-          {series.length > 1 && (
-            <label className="bc-lb-field">
-              <span>Variant</span>
-              <select value={variant} onChange={(e) => setVariant(e.target.value)}>
-                <option value="all">All variants</option>
-                {series.map((s) => <option key={s.id} value={s.id}>{s.short}</option>)}
-              </select>
-            </label>
-          )}
-          <label className="bc-lb-field">
-            <span>Sort</span>
-            <select value={sort} onChange={(e) => setSort(e.target.value)}>
-              {SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-            </select>
-          </label>
-          {series.length > 1 && (
-            <label className="bc-lb-switch">
-              <input type="checkbox" checked={bestOnly} onChange={(e) => setBestOnly(e.target.checked)} />
-              <span>Best placing per benchmark</span>
-            </label>
-          )}
-        </div>
+        </header>
       </div>
 
       {podium.boards > 0 && (
-        <ul className="bc-podium" aria-label="Podium">
+        <ul className="mb-bench__podium" aria-label="Podium">
           {['1st', '2nd', '3rd'].map((label, i) => (
-            <li key={label} className={`bc-podium-place p${i + 1}`}>
-              <span className="bc-podium-n tnum">{podium.counts[i]}</span>
-              <span className="bc-podium-l">{label} place</span>
-            </li>
+            <li key={label}><b>{podium.counts[i]}</b><span>{label} place</span></li>
           ))}
-          <li className="bc-podium-of dim bc-small">
+          <li className="mb-bench__podiumof">
             of the {podium.boards} {podium.boards === 1 ? 'board' : 'boards'} that place this model,
             counting each board once at its best-placed variant
           </li>
         </ul>
       )}
 
-      <div className="bc-lb-cats" role="group" aria-label="Category">
-        {[['all', 'All'], ...categories].map(([k, l]) => (
-          <button key={k} type="button" className={`bc-cat${category === k ? ' on' : ''}`} aria-pressed={category === k}
-            onClick={() => setCategory(k)}>{l}</button>
-        ))}
-        <span className="dim bc-small bc-lb-count tnum">{rows.length} {rows.length === 1 ? 'line' : 'lines'}</span>
+      <div className="mb-bench__tools">
+        <fieldset className="tpl-memf">
+          <legend className="mib-field__label">Category · {rows.length} {rows.length === 1 ? 'line' : 'lines'}</legend>
+          <div className="mib-segmented mib-segmented--sm">
+            {[['all', 'All'], ...categories].map(([k, l]) => (
+              <label key={k} className="mib-segmented__opt">
+                <input type="radio" name="bc-cat" value={k} checked={category === k} onChange={() => setCategory(k)} />
+                <span>{l}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {series.length > 1 && (
+          <div className="mib-field">
+            <label className="mib-field__label" htmlFor="bc-var">Variant</label>
+            <div className="mib-select mib-select--sm">
+              <select id="bc-var" value={variant} onChange={(e) => setVariant(e.target.value)}>
+                <option value="all">All variants</option>
+                {series.map((s) => <option key={s.id} value={s.id}>{s.short}</option>)}
+              </select>
+            </div>
+          </div>
+        )}
+        <div className="mib-field">
+          <label className="mib-field__label" htmlFor="bc-sort">Sort</label>
+          <div className="mib-select mib-select--sm">
+            <select id="bc-sort" value={sort} onChange={(e) => setSort(e.target.value)}>
+              {SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+          </div>
+        </div>
+        {series.length > 1 && (
+          <label className="mib-check mb-bench__best">
+            <input className="mib-check__input" type="checkbox" checked={bestOnly} onChange={(e) => setBestOnly(e.target.checked)} />
+            <span className="mib-check__box" aria-hidden="true" />
+            <span className="mib-check__text">Best placing per benchmark</span>
+          </label>
+        )}
       </div>
 
-      <div className="bc-table-wrap">
-        <table className="bc-lb-table">
-          <thead>
-            <tr>
-              {header('position', 'Position', 'w-pos')}
-              {header('name', 'Benchmark')}
-              <th scope="col">Variant</th>
-              {header('score', 'Score', 'w-score')}
-              <th scope="col">Source</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((r) => {
-              const src = r.score || r.rank
-              const when = sourceLine(src).slice(src.source_label.length + 2)
-              return (
-                <tr key={r.id}>
-                  <td><Position v={r.rank} colour={colour(r.s)} /></td>
-                  <td>
-                    <span className="bc-lb-bench">{r.label}</span>
-                    <span className="bc-lb-cat">{r.section_label}</span>
-                  </td>
-                  <td>
-                    <span className="bc-lb-variant" title={r.s.label}>
-                      <i className="bc-swatch" style={{ background: colour(r.s) }} />{r.s.short}
-                    </span>
-                  </td>
-                  <td><Score v={r.score} colour={colour(r.s)} /></td>
-                  <td className="bc-lb-src">
-                    <a href={src.url} target="_blank" rel="noopener noreferrer nofollow">{src.source_label}{NEW_TAB}</a>
-                    {when && <span className="dim">{when}</span>}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-        {rows.length === 0 && <p className="dim bc-small bc-lb-empty">Nothing matches these filters.</p>}
-      </div>
+      <figure className="tpl-fig">
+        <p className="tpl-figlabel"><b>Table 1</b>Every position and score this model&apos;s rows have, as each board prints them</p>
+        <div className="tpl-tablewrap">
+          <table className="mib-table mb-bench__table">
+            <thead>
+              <tr>
+                <th scope="col" aria-sort={sort === 'position' ? 'ascending' : undefined}>Position</th>
+                <th scope="col" aria-sort={sort === 'name' ? 'ascending' : undefined}>Benchmark</th>
+                <th scope="col">Variant</th>
+                <th scope="col" aria-sort={sort === 'score' ? 'descending' : undefined}>Score</th>
+                <th scope="col">Source</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((r) => {
+                const src = r.score || r.rank
+                const when = sourceLine(src).slice(src.source_label.length + 2)
+                return (
+                  <tr key={r.id}>
+                    <td><Position v={r.rank} colour={colour(r.s)} /></td>
+                    <th scope="row">
+                      {r.label}
+                      <small>{r.section_label}</small>
+                    </th>
+                    <td>
+                      <span className="mb-bench__variant" title={r.s.label}>
+                        <i className="mb-bench__swatch" style={{ background: colour(r.s) }} />{r.s.short}
+                      </span>
+                    </td>
+                    <td><Score v={r.score} colour={colour(r.s)} /></td>
+                    <td className="mb-bench__src">
+                      <a href={src.url} target="_blank" rel="noopener noreferrer nofollow">{src.source_label}{NEW_TAB}</a>
+                      {when && <small>{when}</small>}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+          {rows.length === 0 && <p className="mb-tool__empty">Nothing matches these filters.</p>}
+        </div>
+      </figure>
       {rows.length > FIRST_LINES && (
-        <button type="button" className="bc-lb-more" onClick={() => setEverything((x) => !x)}>
-          {everything ? 'Show fewer' : `Show all ${rows.length} lines`}
-        </button>
+        <div className="mib-showmore">
+          <span className="mib-showmore__status" aria-live="polite">Showing {visible.length} of {rows.length} lines</span>
+          <button type="button" className="mib-btn mib-btn--secondary mib-btn--sm" onClick={() => setEverything((x) => !x)}>
+            {everything ? 'Show fewer' : `Show all ${rows.length} lines`}
+          </button>
+        </div>
       )}
     </section>
   )
@@ -447,15 +459,20 @@ function Sources({ values }) {
   // FOLDED: a model with many rows draws on a dozen boards. Each column's tooltip
   // names its own source and date; this list carries the links.
   return (
-    <details className="bc-sources">
-      <summary>Sources ({seen.size} {seen.size === 1 ? 'leaderboard' : 'leaderboards'})</summary>
-      <ul>
-        {[...seen.values()].map((v) => (
-          <li key={v.url}>
-            <a href={v.url} target="_blank" rel="noopener noreferrer nofollow">{sourceLine(v)}{NEW_TAB}</a>
-          </li>
-        ))}
-      </ul>
+    <details className="mib-details mb-bench__sources">
+      <summary>
+        <span className="mib-details__num">↗</span>
+        <span>Sources ({seen.size} {seen.size === 1 ? 'leaderboard' : 'leaderboards'})</span>
+      </summary>
+      <div className="mib-details__body">
+        <ul>
+          {[...seen.values()].map((v) => (
+            <li key={v.url}>
+              <a href={v.url} target="_blank" rel="noopener noreferrer nofollow">{sourceLine(v)}{NEW_TAB}</a>
+            </li>
+          ))}
+        </ul>
+      </div>
     </details>
   )
 }
@@ -534,111 +551,129 @@ export default function BenchmarkCharts() {
   const others = models.filter((m) => !m.tracked)
 
   const byModel = !!wanted
+  const tabs = [
+    ['board', 'By benchmark', () => navigate('/ai-benchmarks')],
+    ['model', 'By model', () => (models.length ? goTo((model || models[0]).id, false) : null)],
+  ]
+  const at = byModel ? 'model' : 'board'
+
   return (
-    <div className="mx">
-    {/* THE MODELS PAGES' MASTHEAD (feat/models-pages, 2026-11-30), with the
-        page's two views: every benchmark (the root) and one model's. */}
-    <header className="mx-mast">
-      <div className="shell mx-mast-row">
-        <nav className="mx-trail" aria-label="Breadcrumb"><Link to="/ai-models">Models</Link> /</nav>
-        <h1 className="mx-name">{byModel && model ? `${model.label}: AI benchmarks` : 'AI model benchmarks'}</h1>
-        <span className="mx-mast-meta">
-          every value as a public leaderboard prints it, with the board&apos;s name, link and date · one board at a time
-          {data?.updated_at ? ` · updated ${fmtDay(data.updated_at)}` : ''}
-        </span>
-        <p className="mx-lede">
-          {byModel
-            ? 'One model’s published benchmark scores and its position on each leaderboard.'
-            : 'Every benchmark we follow, with each leaderboard’s tracked models in that board’s own order. Pick a model to see all of its scores together.'}
-        </p>
-        <span className="mx-views" role="group" aria-label="View">
-          <Link to="/ai-benchmarks" className={`mx-chip${byModel ? '' : ' is-on'}`} aria-current={byModel ? undefined : 'page'}>By benchmark</Link>
-          <Link to={models.length ? `/ai-benchmarks/${modelPath((model || models[0]).id)}` : '/ai-benchmarks'}
-                className={`mx-chip${byModel ? ' is-on' : ''}`} aria-current={byModel ? 'page' : undefined}>By model</Link>
-        </span>
-      </div>
-    </header>
-    <div className="shell section-tight stack stack-3 bc-page">
+    <div className="mb-tool mb-bench">
+      <ToolMast
+        id="h1-b"
+        current="/ai-benchmarks"
+        title={byModel && model ? [model.label, ': AI benchmarks'] : ['AI model benchmarks', '']}
+        meta={`Every value as a public leaderboard prints it, with the board’s name, link and date${models.length ? ` · ${models.length.toLocaleString('en-GB')} models on the boards` : ''}`}
+        lead={byModel
+          ? 'One model’s published benchmark scores and its position on each leaderboard.'
+          : 'Every benchmark we follow, with each leaderboard’s tracked models in that board’s own order. Pick a model to see all of its scores together.'}
+        updated={data?.updated_at ? <>Updated {fmtDay(data.updated_at)}: the last read that changed a value.</> : null}
+        plate={{ svg: ledgerArt, caption: 'The ledger. Each figure copied as its board prints it.' }}
+        notes={[
+          ['Not re-run', 'This site runs no benchmark. Every figure is the board’s own, with its name, link and date.'],
+          ['One board at a time', 'Benchmarks test different things, so compare within a benchmark, not across.'],
+        ]}
+      />
 
-      {!byModel && <BenchmarkBoards />}
-
-      {byModel && err && <p className="bc-error" role="alert">The charts can&apos;t be loaded right now. Please try again later.</p>}
-      {byModel && !err && !data && <p className="dim" aria-live="polite">Loading the charts…</p>}
-      {byModel && data && models.length === 0 && <p className="dim">No published benchmark scores yet.</p>}
-
-      {byModel && model && (
-        <>
-          <div className="bc-controls">
-            <label className="bc-select">
-              <span>Model</span>
-              <select value={model.id} onChange={(e) => pick(e.target.value)}>
-                {tracked.length > 0 && (
-                  <optgroup label="Tracked models">
-                    {tracked.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                  </optgroup>
-                )}
-                {others.length > 0 && (
-                  <optgroup label="Other models on the leaderboards">
-                    {others.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                  </optgroup>
-                )}
-              </select>
-            </label>
-            <ul className="bc-stats">
-              <li><strong className="tnum">{model.benchmarks_scored}</strong> {model.benchmarks_scored === 1 ? 'benchmark' : 'benchmarks'}</li>
-              {model.series.length > 1 && <li><strong className="tnum">{model.series.length}</strong> variants</li>}
-              {/* The last run that CHANGED the table (`updated_at`), not the last
-                  attempt: a failed run no longer moves the date, and a run in
-                  progress no longer hides it (judge/benchmarks.py _last_update). */}
-              {data.updated_at && <li>Updated <strong>{fmtDay(data.updated_at)}</strong></li>}
-            </ul>
-            {/* The way down to the positions table, so it is not missed under the chart. */}
-            <a href="#leaderboard-positions" className="bc-jump" onClick={jumpTo}>
-              <span aria-hidden="true">🏆</span> Leaderboard positions <span aria-hidden="true">↓</span>
-            </a>
+      <div className="tpl-wrap tpl-tools5">
+        <section className="tpl-sec" aria-labelledby="h-b-1">
+          <div className="tpl-sec__head">
+            <header className="tpl-chapter__head">
+              <Eyebrow num={1} label="Standings" />
+              <h2 className="tpl-h2 mb-tool__anchor" id="h-b-1">Read a board, or read a model</h2>
+            </header>
           </div>
+          <div className="mib-tabs">
+            <div className="mib-tabs__list" role="tablist" aria-label="Read the standings">
+              {tabs.map(([k, label, go], i) => (
+                <button key={k} type="button" role="tab" className="mib-tab" id={`bt-b-${k}`}
+                        aria-selected={at === k} aria-controls="bp-b" tabIndex={at === k ? 0 : -1}
+                        onClick={go}
+                        onKeyDown={(e) => {
+                          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+                          tabs[(i + 1) % tabs.length][2]()
+                        }}>
+                  <span className="mib-tab__num">{String(i + 1).padStart(2, '0')}</span>
+                  <span className="mib-tab__label">{label}</span>
+                </button>
+              ))}
+            </div>
+            <div className="mib-tabs__panel tpl-bpanel" role="tabpanel" id="bp-b" aria-labelledby={`bt-b-${at}`} tabIndex={0}>
+              {!byModel && <BenchmarkBoards />}
 
-          <figure className="bc-chart card">
-            <figcaption className="bc-chart-head">
-              <span className="bc-chart-title">{model.label}: benchmark scores</span>
-              {anyBar ? (
-                <span className="dim bc-small">
-                  Each column is one benchmark&apos;s score out of 100{series.length > 1 ? ', one per setting' : ''}.
-                  Benchmarks test different things, so compare within a benchmark, not across.
-                </span>
-              ) : (
-                // Image, video and speech models (2026-11-03): arena ratings and
-                // error rates, none of them a score out of 100 to draw.
-                <span className="dim bc-small">
-                  This model has no score out of 100 to chart: its ratings, error rates and leaderboard
-                  positions are listed below.
-                </span>
+              {byModel && err && <p className="mb-tool__empty" role="alert">The charts can&apos;t be loaded right now. Please try again later.</p>}
+              {byModel && !err && !data && <p className="mb-tool__wait" aria-live="polite">Loading the charts…</p>}
+              {byModel && data && models.length === 0 && <p className="mb-tool__empty">No published benchmark scores yet.</p>}
+
+              {byModel && model && (
+                <section className="tpl-bsel" aria-label="By model">
+                  <div className="mb-bench__pick">
+                    <div className="mib-field tpl-bsel__f">
+                      <label className="mib-field__label" htmlFor="bm-b">Model</label>
+                      <div className="mib-select">
+                        <select id="bm-b" value={model.id} onChange={(e) => pick(e.target.value)}>
+                          {tracked.length > 0 && (
+                            <optgroup label="Tracked models">
+                              {tracked.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                            </optgroup>
+                          )}
+                          {others.length > 0 && (
+                            <optgroup label="Other models on the leaderboards">
+                              {others.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                            </optgroup>
+                          )}
+                        </select>
+                      </div>
+                    </div>
+                    <dl className="mb-bench__stats">
+                      <div><dt>Benchmarks</dt><dd>{model.benchmarks_scored}</dd></div>
+                      {model.series.length > 1 && <div><dt>Variants</dt><dd>{model.series.length}</dd></div>}
+                      {/* The last run that CHANGED the table (`updated_at`), not the last
+                          attempt: a failed run no longer moves the date, and a run in
+                          progress no longer hides it (judge/benchmarks.py _last_update). */}
+                      {data.updated_at && <div><dt>Updated</dt><dd>{fmtDay(data.updated_at)}</dd></div>}
+                    </dl>
+                    {/* The way down to the positions table, so it is not missed under the chart. */}
+                    <a href="#leaderboard-positions" className="mib-link mb-bench__jump">Leaderboard positions ↓</a>
+                  </div>
+
+                  <figure className="tpl-fig mb-bench__chart">
+                    <p className="tpl-figlabel"><b>Fig. 1</b>{model.label}: benchmark scores out of 100</p>
+                    {anyBar && series.length > 1 && <Legend series={series} onToggle={toggle} />}
+                    {anyBar && (charted.length
+                      ? <ColumnChart sections={sections} shown={shown} />
+                      : <p className="mb-tool__empty">No percentage scores for the rows shown; their other scores and leaderboard positions are below.</p>)}
+                    <figcaption className="tpl-caption">
+                      {anyBar
+                        ? <>Each column is one benchmark&apos;s score out of 100{series.length > 1 ? ', one per setting' : ''}.
+                            Benchmarks test different things, so compare within a benchmark, not across.
+                            {series.length > 1 ? ` Turn rows on or off above${series.length > MAX_SHOWN ? ` (up to ${MAX_SHOWN} at once)` : ''}.` : ''}
+                            {' '}Hover or focus a column for its value and source.</>
+                        // Image, video and speech models (2026-11-03): arena ratings and
+                        // error rates, none of them a score out of 100 to draw.
+                        : <>This model has no score out of 100 to chart: its ratings, error rates and leaderboard
+                            positions are listed below.</>}
+                    </figcaption>
+                  </figure>
+                </section>
               )}
-              {anyBar && series.length > 1 && (
-                <span className="dim bc-small">
-                  Turn rows on or off below{series.length > MAX_SHOWN ? ` (up to ${MAX_SHOWN} at once)` : ''}. Hover a column for its value and source.
-                </span>
-              )}
-            </figcaption>
-            {anyBar && series.length > 1 && <Legend series={series} onToggle={toggle} />}
-            {anyBar && (charted.length
-              ? <ColumnChart sections={sections} shown={shown} />
-              : <p className="dim">No percentage scores for the rows shown; their other scores and leaderboard positions are below.</p>)}
-          </figure>
+            </div>
+          </div>
+        </section>
 
-          <Leaderboard series={series} />
-
-          <Sources values={series.flatMap((s) => s.values)} />
-
-          {data.withheld_for_review > 0 && (
-            <p className="dim bc-small">
-              {data.withheld_for_review} value{data.withheld_for_review === 1 ? ' is' : 's are'} not shown here
-              yet, across all models, while a person checks {data.withheld_for_review === 1 ? 'it' : 'them'}.
-            </p>
-          )}
-        </>
-      )}
-    </div>
+        {byModel && model && (
+          <>
+            <Leaderboard series={series} />
+            <Sources values={series.flatMap((s) => s.values)} />
+            {data.withheld_for_review > 0 && (
+              <p className="tpl-panelnote">
+                {data.withheld_for_review} value{data.withheld_for_review === 1 ? ' is' : 's are'} not shown here
+                yet, across all models, while a person checks {data.withheld_for_review === 1 ? 'it' : 'them'}.
+              </p>
+            )}
+          </>
+        )}
+      </div>
     </div>
   )
 }
