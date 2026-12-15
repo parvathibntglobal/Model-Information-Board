@@ -61,3 +61,86 @@
 .yta-review-head{align-items:flex-start;justify-content:space-between;gap:var(--s2)}
 .yta-review-head h3{margin:0}
 .yta-review-text{max-height:60vh;overflow:auto;max-width:85ch}
+
+/* Browser sources -> To do (2026-12-15, ytlane/Todo.jsx): a triage deck. Left, what
+   waits on a person, one row a platform at the same size; right, one item read in
+   full and decided. Amber is "waits on you", info is "decided here, waiting for the
+   lane", pass and fail are applied and not applied. */
+.bs-todo{display:grid;grid-template-columns:minmax(250px,290px) minmax(0,1fr);gap:var(--s5);align-items:start}
+.bs-rail{position:sticky;top:var(--s3);display:flex;flex-direction:column;gap:var(--s2)}
+.bs-rail-h{font-size:var(--fs-h3);margin:0}
+.bs-rail-h2{font-size:var(--fs-sm);font-weight:600;margin:var(--s3) 0 0;color:var(--text)}
+.bs-rail-list{display:flex;flex-direction:column;gap:6px}
+.bs-row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:baseline;text-align:left;
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r-control);padding:9px 12px;
+  color:var(--text-2);font:inherit;cursor:pointer;transition:background .15s var(--ease),border-color .15s var(--ease)}
+.bs-row:hover{background:var(--surface-2);border-color:var(--border-strong)}
+.bs-row[aria-pressed="true"]{background:var(--surface-2);border-color:var(--text-3);color:var(--text)}
+.bs-row-name{font-weight:600;color:var(--text)}
+.bs-row-n{font-size:1.125rem;font-weight:600;color:var(--text-3)}
+.bs-row.has .bs-row-n{color:var(--warn)}
+.bs-row-sub{grid-column:1 / -1;font-size:var(--fs-xs);color:var(--text-3);line-height:1.4}
+.bs-amber{color:var(--warn)}
+.bs-kinds{margin:0;display:flex;flex-direction:column;gap:10px}
+.bs-kinds > div{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:baseline}
+.bs-kinds dt{font-size:var(--fs-sm);color:var(--text)}
+.bs-kinds dd{margin:0;font-weight:600;color:var(--text-2)}
+.bs-kinds .bs-notyet{font-weight:400;font-size:var(--fs-xs);color:var(--text-3)}
+.bs-kind-why{grid-column:1 / -1;margin:0;font-size:var(--fs-xs);color:var(--text-3);line-height:1.45}
+.bs-rail-copy{font-size:var(--fs-xs);color:var(--text-3);margin:var(--s2) 0 0;line-height:1.45}
+
+.bs-work{display:flex;flex-direction:column;gap:var(--s3);min-width:0}
+.bs-work-head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:var(--s2)}
+.bs-progress{margin:0;color:var(--text-2)}
+.bs-progress b{color:var(--text)}
+.bs-by{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-xs);color:var(--text-3)}
+.bs-by .input{min-width:240px}
+.bs-last{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--border);
+  border-radius:var(--r-control);background:var(--surface);animation:bs-in .32s var(--ease) both}
+.bs-last-what{flex:1 1 240px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-2);font-size:var(--fs-sm)}
+@keyframes bs-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.bs-last{animation:none}}
+
+.bs-item{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);padding:var(--s4);
+  display:flex;flex-direction:column;gap:var(--s2);box-shadow:var(--shadow-card)}
+.bs-item-meta{margin:0;font-size:var(--fs-sm);color:var(--text-3)}
+.bs-item-meta b{color:var(--text-2);font-weight:600}
+.bs-item-title{margin:0;font-size:var(--fs-h2);line-height:1.2;max-width:34ch;text-wrap:balance}
+.bs-item-who{font-size:var(--fs-h3)}
+.bs-item-links{margin:0;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:var(--fs-sm)}
+.bs-item-body{max-width:72ch}
+.bs-item-body.essay{max-height:min(62vh,760px);overflow:auto;padding-right:var(--s2)}
+.bs-summary{font-size:1.0625rem;color:var(--text);margin-top:0}
+.bs-post-text{margin:0;white-space:pre-line;color:var(--text);line-height:1.6}
+.bs-why{margin:0;font-size:var(--fs-sm);color:var(--text-2);max-width:72ch}
+.bs-hint{font-size:var(--fs-xs);margin:0}
+
+.bs-decide{position:sticky;bottom:0;z-index:1;display:flex;flex-direction:column;gap:8px;padding:var(--s2) 0;
+  background:var(--bg)}
+.bs-note{width:100%;max-width:72ch}
+.bs-buttons{display:flex;flex-wrap:wrap;gap:8px}
+.bs-buttons .bs-back{margin-left:auto}
+.bs-buttons kbd{font:500 var(--fs-xs)/1 var(--font-mono);padding:2px 5px;margin-left:6px;border-radius:4px;
+  border:1px solid currentColor;opacity:.7}
+
+.bs-empty{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s2);padding:var(--s4) 0}
+.bs-empty-lead{margin:0;font-size:var(--fs-h3);color:var(--text)}
+.bs-decided{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;width:100%}
+.bs-decided li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:8px 0;
+  border-bottom:1px solid var(--border-soft);font-size:var(--fs-sm)}
+.bs-decided-what{min-width:0;flex:1 1 280px;color:var(--text-2)}
+.bs-decided-what b{color:var(--text)}
+.bs-decided-more summary{cursor:pointer;font-size:var(--fs-sm);color:var(--text-2)}
+.bs-decided-more[open] summary{margin-bottom:var(--s1)}
+
+@media (max-width:960px){
+  .bs-todo{grid-template-columns:1fr}
+  .bs-rail{position:static}
+  .bs-rail-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+}
+
+/* Browser sources -> one platform (ytlane/Platform.jsx): the same five stages each. */
+.bs-nothere{border:1px dashed var(--border-strong);border-radius:var(--r-card);padding:var(--s3) var(--s4);max-width:78ch}
+.bs-nothere p{margin:0;color:var(--text-2);line-height:1.6}
+.bs-nothere .bs-nothere-h{color:var(--text);font-weight:600;margin-bottom:6px}
+.bs-state{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px}

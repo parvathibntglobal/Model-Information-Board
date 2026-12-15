@@ -32,7 +32,9 @@ import ThreadRadarPanel from '../kitepulse/admin/ThreadRadarPanel'
 import { KITE_PULSE_OPEN } from '../kitepulse/shared/status'
 import ReaderPanel from '../ytlane/ReaderPanel'
 import { laneConfigured } from '../ytlane/api'
-import { FEED_TABS, LaneArticles, LaneBrowser, LaneChannels, LaneDashboard, LaneFeed, LaneVideos } from '../ytlane/LaneAdmin'
+import { FEED_TABS, LaneBrowser } from '../ytlane/LaneAdmin'
+import BrowserTodo from '../ytlane/Todo'
+import PlatformPage from '../ytlane/Platform'
 import { IconAlert, IconArrow, IconClock, IconFilter, IconGauge, IconGrid, IconHeart, IconLayers, IconSearch } from '../components/Icons'
 import { useHead } from '../seo/head'
 import { PRIVATE } from '../seo/pages'
@@ -218,7 +220,7 @@ function CollectEvidence() {
 const GROUP_ICONS = {
   Health: IconHeart, Evidence: IconFilter, 'Board & content': IconGrid, Operations: IconClock,
   SEO: IconSearch, Outreach: IconArrow, Articles: IconGrid,
-  Overview: IconGauge, Content: IconLayers, Collection: IconClock, 'Browser feeds': IconFilter,
+  'Waiting on you': IconClock, Platforms: IconLayers, Shared: IconGauge,
 }
 
 const SECTIONS = [
@@ -480,58 +482,59 @@ const KITE_SECTIONS = [
 // server's /yt-lane proxy (web/vite.config.js), or on the deployed board from the
 // board's copy (/admin/lane/*); nothing here writes.
 //
-// THE LANE'S OWN ADMIN (2026-12-14), modelled on the team's admin app: a
-// dashboard, the video and channel lists, every article, and the browser that
-// YouTube now shares with the five browser feeds (ytlane/LaneAdmin.jsx).
+// BROWSER SOURCES (renamed from "YouTube lane", anooj 2026-12-15): opens on To do,
+// everything that waits on a person (ytlane/Todo.jsx); then one entry a platform,
+// each with the same five stages (ytlane/Platform.jsx), so no platform reads as
+// the main one; then what the platforms share.
+//
+// OLD LINKS KEEP WORKING: the section ids are the old ones (`yt-dashboard` is
+// YouTube, `yt-feed-x` is X), and `yt-videos`, `yt-channels` and `yt-articles` are
+// `hidden` sections that open YouTube at the stage they became, with YouTube
+// lit in the nav (`parent`).
+const PLATFORM_BLURB = 'Collect, select, accounts, keywords, output'
 const YT_SECTIONS = [
   {
+    id: 'bs-todo',
+    group: 'Waiting on you',
+    title: 'To do',
+    blurb: 'Every item that waits on a person, the platforms taking turns: read it, decide it',
+    render: () => <BrowserTodo />,
+  },
+  {
     id: 'yt-dashboard',
-    group: 'Overview',
-    title: 'Dashboard',
-    blurb: 'Every stage of the lane with its count, where videos came from, the latest runs',
-    render: () => <LaneDashboard />,
+    group: 'Platforms',
+    title: 'YouTube',
+    blurb: PLATFORM_BLURB,
+    render: () => <PlatformPage platform="youtube" />,
   },
+  ...FEED_TABS.map(([platform, title]) => ({
+    id: `yt-feed-${platform}`,
+    title,
+    blurb: platform === 'medium' ? `${PLATFORM_BLURB} · paused since 10 Dec` : PLATFORM_BLURB,
+    render: () => <PlatformPage platform={platform} />,
+  })),
   {
-    id: 'yt-videos',
-    group: 'Content',
-    title: 'Videos',
-    blurb: 'Every stored video: selection status, source, captions and article',
-    render: () => <LaneVideos />,
-  },
-  {
-    id: 'yt-channels',
-    title: 'Channels',
-    blurb: 'Channels with their links, subscriptions and what selection took from them',
-    render: () => <LaneChannels />,
-  },
-  {
-    id: 'yt-articles',
-    title: 'Articles',
-    blurb: 'Every article in every state: waiting, approved, rejected',
-    render: () => <LaneArticles />,
+    id: 'yt-browser',
+    group: 'Shared',
+    title: 'Browser control',
+    blurb: 'One browser for every platform: who holds it, which platform is paused, every run',
+    render: () => <LaneBrowser />,
   },
   // The Reader reads the lane's readers' API itself, so it exists only where the
   // lane does; on the deployed board approved articles are on Blogs -> Videos.
   ...(laneConfigured ? [{
     id: 'yt-reader',
     title: 'Reader',
-    blurb: 'Approved articles as readers see them',
+    blurb: 'Approved YouTube articles as readers see them',
     render: () => <ReaderPanel />,
   }] : []),
-  {
-    id: 'yt-browser',
-    group: 'Collection',
-    title: 'Browser control',
-    blurb: 'YouTube and the browser feeds on one browser: who holds it, which platform is paused, every run',
-    render: () => <LaneBrowser />,
-  },
-  // One section per browser feed (anooj 2026-12-14): what each collected and what selection made of it.
-  ...FEED_TABS.map(([platform, title, blurb], i) => ({
-    id: `yt-feed-${platform}`,
-    ...(i === 0 ? { group: 'Browser feeds' } : {}),
-    title,
-    blurb,
-    render: () => <LaneFeed platform={platform} />,
+  ...[['yt-videos', 'select'], ['yt-channels', 'accounts'], ['yt-articles', 'output']].map(([id, stage]) => ({
+    id,
+    hidden: true,
+    parent: 'yt-dashboard',
+    title: 'YouTube',
+    blurb: PLATFORM_BLURB,
+    render: () => <PlatformPage platform="youtube" stage={stage} />,
   })),
 ]
 
@@ -566,11 +569,13 @@ const PROJECTS = [
   // deployed board, which never reaches the lane (CLAUDE.md, sixth exception),
   // they read the board's copy that scripts/sync_lane_admin.py writes on the
   // lane's machine (2026-12-14, PROPOSED; judge/lane_admin_copy.py), and each says
-  // when that copy was read.
+  // when that copy was read. Named "Browser sources" since 2026-12-15 (anooj);
+  // `?p=youtube-lane`, the old id, still opens it (`aliases`).
   {
-    id: 'youtube-lane',
-    name: 'YouTube lane',
-    blurb: 'YouTube and the browser feeds: videos, channels, articles, the shared browser and each feed’s posts',
+    id: 'browser-sources',
+    aliases: ['youtube-lane'],
+    name: 'Browser sources',
+    blurb: 'YouTube, X, Reddit, GitHub, daily.dev and Substack: what waits on you, then each platform from collection to output',
     sections: YT_SECTIONS,
   },
 ]
@@ -636,7 +641,8 @@ export default function Admin() {
   const [recounts, setRecounts] = useState(0)
   const wanted = params.get('s')
   // No project named and no section that belongs to one: the project list.
-  const project = OPENABLE.find((pr) => pr.id === params.get('p')) || (wanted && projectOf(wanted)) || null
+  const project = OPENABLE.find((pr) => pr.id === params.get('p') || pr.aliases?.includes(params.get('p')))
+    || (wanted && projectOf(wanted)) || null
   const sections = project ? project.sections : []
   // A section with `href` is a link out and has nothing to render here.
   const active = project ? (sections.find((x) => x.id === wanted && !x.href) || sections[0]) : null
@@ -694,7 +700,10 @@ export default function Admin() {
               <span className="adm-project-name">{pr.name}</span>
               <span className="muted">{pr.blurb}</span>
               <span className="adm-project-meta">
-                {pr.sections.length} {pr.sections.length === 1 ? 'section' : 'sections'}
+                {(() => {
+                  const shown = pr.sections.filter((sec) => !sec.hidden).length
+                  return `${shown} ${shown === 1 ? 'section' : 'sections'}`
+                })()}
                 <IconArrow width={14} height={14} />
               </span>
             </button>
@@ -727,7 +736,8 @@ export default function Admin() {
               sections under it on a guide line, so what belongs to what is
               visible. A group label opens each run of SECTIONS - it only names
               the order there, it never moves a section. */}
-          {sections.reduce((runs, sec) => {
+          {/* A `hidden` section is an old link's target: reachable by its id, not listed. */}
+          {sections.filter((sec) => !sec.hidden).reduce((runs, sec) => {
             if (sec.group || !runs.length) runs.push({ group: sec.group, items: [] })
             runs[runs.length - 1].items.push(sec)
             return runs
@@ -744,7 +754,7 @@ export default function Admin() {
                 <button
                   key={sec.id}
                   type="button"
-                  aria-current={sec.id === active.id ? 'page' : undefined}
+                  aria-current={sec.id === active.id || sec.id === active.parent ? 'page' : undefined}
                   onClick={() => sec.href ? navigate(sec.href) : setParams(
                     sec.id === sections[0].id ? { p: project.id } : { p: project.id, s: sec.id },
                     // REPLACE, NOT PUSH. Switching panels is not navigation a

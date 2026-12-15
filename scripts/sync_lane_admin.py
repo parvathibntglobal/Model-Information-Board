@@ -149,6 +149,61 @@ def _short(d: dict) -> dict:
     return {k: d[k] for k in ("decision_id", "article_id", "decision")}
 
 
+# ── every other decision (lane_decision, PROPOSED 2026-12-15, feat/browser-sources-admin) ──
+
+
+def _apply_post_verdict(root: pathlib.Path, d: dict) -> str:
+    """Record one board verdict in the feed's own verdicts file, through
+    collect/browser_feeds/verdicts.py record(via="board"), as `judge` records one
+    typed on this machine. Returns the verdict written. Refuses, by raising, a
+    session this machine has no record of and a post id the record does not hold
+    exactly once: the board's copy may be older than the folder."""
+    from collect.browser_feeds import verdicts
+    from collect.browser_feeds.state import StateError, session_record_paths
+    from judge import lane_admin_copy as copy
+
+    session_id, post_id = copy.split_target(d["target"])
+    paths = [p for p in session_record_paths(root, d["platform"]) if p.stem == session_id]
+    if len(paths) != 1:
+        raise StateError(f"{len(paths)} session records named {session_id} on this machine")
+    rec = json.loads(paths[0].read_text(encoding="utf-8"))
+    at = [p["position"] for p in rec.get("posts") or [] if str(p.get("post_id")) == post_id]
+    if len(at) != 1:
+        raise StateError(f"{session_id} holds post {post_id} {len(at)} times, not once")
+    who = f"{d['decided_by']} (board Admin)"
+    note = f"{who}: {d['note']}" if d.get("note") else who
+    entries = verdicts.record(root, d["platform"], rec, at, d["decision"], note, via="board")
+    return entries[0]["verdict"]
+
+
+#: kind -> how the lane applies it. One entry per kind in
+#: judge/lane_admin_copy.py ITEM_DECISIONS (tests/test_lane_decision.py pins that).
+APPLIERS = {"post_verdict": _apply_post_verdict}
+
+
+def apply_item_decisions(conn, root: pathlib.Path, *, appliers=None) -> list[dict]:
+    """Apply every open lane_decision row and close it on the board: with what the
+    lane recorded, or with the error that stopped it (the page shows it and a
+    person decides again). Committed one at a time, as apply_decisions is."""
+    from judge import lane_admin_copy as copy
+
+    appliers = APPLIERS if appliers is None else appliers
+    done = []
+    for d in copy.open_items(conn):
+        short = {k: d[k] for k in ("decision_id", "kind", "platform", "target", "decision")}
+        try:
+            status = appliers[d["kind"]](root, d)
+        except Exception as e:  # noqa: BLE001 - recorded on the row, shown on the page
+            why = f"{type(e).__name__}: {e}"[:500]
+            copy.mark_item_applied(conn, d["decision_id"], error=why)
+            done.append({**short, "error": why})
+        else:
+            copy.mark_item_applied(conn, d["decision_id"], status=status)
+            done.append({**short, "status": status})
+        conn.commit()
+    return done
+
+
 def _lane_env() -> None:
     """Point this process's lane reads at the lane: its DATABASE_URL and feeds
     folder from youtube_lane/.env, whatever this shell has."""
@@ -270,6 +325,7 @@ def _copy(write: bool) -> int:
         writeguard.check(board, command="sync_lane_admin --write")
     _lane_env()
     applied, waiting = _decisions(board, write)
+    items_applied, items_waiting = _item_decisions(board, write)
     la = _lane_admin()
     read_at = datetime.now(UTC)
     sections, skipped = read_sections(la)
@@ -279,6 +335,12 @@ def _copy(write: bool) -> int:
     for d in waiting:
         print(f"decision    {d['decision']} article {d['article_id']} by {d['decided_by']}: "
               "would apply (dry run)")
+    for a in items_applied:
+        verdict = f"-> {a['status']}" if "status" in a else f"NOT APPLIED: {a['error']}"
+        print(f"decision    {a['kind']} {a['decision']} {a['platform']} {a['target']} {verdict}")
+    for d in items_waiting:
+        print(f"decision    {d['kind']} {d['decision']} {d['platform']} {d['target']} "
+              f"by {d['decided_by']}: would apply (dry run)")
     with psycopg.connect(board, connect_timeout=15) as conn:
         for name, payload in sections.items():
             copy.store(conn, name, payload, read_at)
@@ -308,6 +370,30 @@ def _decisions(board: str, write: bool) -> tuple[list[dict], list[dict]]:
         except psycopg.errors.UndefinedTable:
             conn.rollback()
             print("decision    none: no lane_article_decision table on the board yet")
+            return [], []
+
+
+def _item_decisions(board: str, write: bool) -> tuple[list[dict], list[dict]]:
+    """(applied, waiting) for lane_decision, as _decisions is for articles. The
+    feed decisions need the feeds' folder; without BROWSER_FEEDS_DIR they are not
+    applied, stay open, and the run says so."""
+    import psycopg
+
+    from judge import lane_admin_copy as copy
+
+    raw = os.environ.get("BROWSER_FEEDS_DIR", "").strip()
+    with psycopg.connect(board, connect_timeout=15) as conn:
+        try:
+            if not write:
+                return [], copy.open_items(conn)
+            if not raw:
+                print("decision    feed decisions NOT APPLIED: youtube_lane/.env has no "
+                      "BROWSER_FEEDS_DIR; they stay open for the next copy")
+                return [], []
+            return apply_item_decisions(conn, pathlib.Path(raw)), []
+        except psycopg.errors.UndefinedTable:
+            conn.rollback()
+            print("decision    none: no lane_decision table on the board yet")
             return [], []
 
 

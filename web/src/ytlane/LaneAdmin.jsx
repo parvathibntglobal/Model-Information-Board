@@ -78,7 +78,7 @@ function Frame({ children }) {
    exists only where the lane does; on the deployed board its title is plain. */
 function ArticleLink({ id, children }) {
   if (!laneConfigured) return children
-  return <Link className="mb-link" to={`/admin?p=youtube-lane&s=yt-reader&a=${id}`}>{children}</Link>
+  return <Link className="mb-link" to={`/admin?p=browser-sources&s=yt-reader&a=${id}`}>{children}</Link>
 }
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', {

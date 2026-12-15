@@ -3266,3 +3266,34 @@ CREATE UNIQUE INDEX IF NOT EXISTS lane_article_decision_open_uq
 
 CREATE INDEX IF NOT EXISTS lane_article_decision_article_idx
     ON lane_article_decision (article_id, decided_at DESC);
+
+-- A PERSON'S DECISIONS ON THE BROWSER SOURCES (PROPOSED 2026-12-15,
+-- feat/browser-sources-admin; migration 20261215T1600_lane_decision.sql says what
+-- each column holds). Every kind but an article's Approve / Reject, one kind at a
+-- time as each is built (post_verdict today). Written by POST
+-- /admin/lane/decisions (judge/lane_admin_copy.py decide_item); the lane's machine
+-- applies open rows at its next copy (scripts/sync_lane_admin.py) and records the
+-- outcome. At most one open row an item.
+CREATE TABLE IF NOT EXISTS lane_decision (
+    decision_id     bigserial PRIMARY KEY,
+    kind            text NOT NULL CHECK (kind IN ('post_verdict')),
+    platform        text NOT NULL
+                    CHECK (platform IN ('x', 'reddit', 'github', 'dailydev', 'substack', 'medium')),
+    target          text NOT NULL CHECK (position('|' IN target) > 1),
+    decision        text NOT NULL,
+    decided_by      text NOT NULL CHECK (length(btrim(decided_by)) > 0),
+    note            text,
+    decided_at      timestamptz NOT NULL DEFAULT now(),
+    applied_at      timestamptz,
+    applied_status  text,
+    apply_error     text,
+    CHECK (kind <> 'post_verdict' OR decision IN ('useful', 'not_useful')),
+    CHECK (applied_at IS NOT NULL OR (applied_status IS NULL AND apply_error IS NULL)),
+    CHECK (applied_at IS NULL OR applied_status IS NOT NULL OR apply_error IS NOT NULL)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS lane_decision_open_uq
+    ON lane_decision (kind, platform, target) WHERE applied_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS lane_decision_target_idx
+    ON lane_decision (kind, platform, target, decided_at DESC);
