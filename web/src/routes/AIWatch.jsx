@@ -6,8 +6,8 @@ import { aiWatch, aiWatchPosts } from '../api'
 import { useHead } from '../seo/head'
 import { PRIVATE } from '../seo/pages'
 import { fmtDayUtc } from '../dates'
-import { Bars, KIND_LABEL, PLATFORM_LABEL, REASON_LABEL, TYPE_LABEL, countedAt, jumpTo, n } from '../industry-ai/parts'
-import { FLAG_LABEL, FilteredNotStored, Item, JEV_FILTER_LABEL, SORT_LABEL, shorten } from '../industry-ai/posts'
+import { Bars, KIND_LABEL, PLATFORM_LABEL, REASON_LABEL, STAGE_LABEL, TYPE_LABEL, countedAt, jumpTo, n } from '../industry-ai/parts'
+import { FLAG_LABEL, FilteredNotStored, Item, JEV_FILTER_LABEL, SORT_LABEL, flagLabel, shorten } from '../industry-ai/posts'
 import '../styles/industry-ai.css'
 
 /**
@@ -16,6 +16,9 @@ import '../styles/industry-ai.css'
  * read with no keyword. Signed in. Every post a watch list found is counted here,
  * whether or not the old keyword search also found it (iai-20, 2026-12-15;
  * judge/industry_ai/view.py WATCH_ARM). The keyword search saves no posts now.
+ *
+ * KEPT POSTS ONLY (Parvathi, 2026-12-15): dropped and not-readable posts are counted
+ * (the totals and "What was not kept"), never listed.
  *
  * TABS: Feed (General AI posts, AI Watch's main yield; or every kept post),
  * Sources (each watched community, account and list: what it found, kept and lost),
@@ -27,11 +30,8 @@ import '../styles/industry-ai.css'
  * were counted (rule 11). No number is written here: every figure is from the API.
  */
 
-const TABS = ['feed', 'sources', 'people', 'mentions', 'filtered', 'unread']
-const TAB_LABEL = {
-  feed: 'Feed', sources: 'Sources', people: 'People', mentions: 'Mentions an industry', filtered: 'Filtered out',
-  unread: 'Not readable',
-}
+const TABS = ['feed', 'sources', 'people', 'mentions']
+const TAB_LABEL = { feed: 'Feed', sources: 'Sources', people: 'People', mentions: 'Mentions an industry' }
 /** What a not-readable post's media was (`media_kind`, collect/industry_ai/media.py). */
 const MEDIA_LABEL = { image: 'A picture', gallery: 'Several pictures', video: 'A video' }
 /** What reading a not-readable picture's text did (`ocr_status`, #679 step 3, shadow
@@ -40,10 +40,21 @@ const PICTURE_READ_LABEL = {
   ok: 'Text read', no_text: 'No text found', failed: 'Could not be read', too_large: 'Too large',
   over_cap: 'Over the run’s limit', refused: 'Refused by robots.txt', not_tried: 'Not tried',
 }
-const FILTERS = ['type', 'platform', 'kind', 'reason', 'domain', 'jev', 'source', 'account', 'person', 'q']
+// The filters the industry pages had and AI Watch lacked - flag, sub-group, industry
+// word, AI term, use-case stage - and "found in run" (Parvathi, 2026-12-15).
+const FILTERS = ['type', 'platform', 'kind', 'flag', 'domain', 'group', 'term', 'ai_term', 'stage', 'jev',
+  'run', 'source', 'account', 'person', 'q']
 const FILTER_LABEL = {
-  type: 'Content type', platform: 'Platform', kind: 'Kind', reason: 'Reason', domain: 'Industry',
+  type: 'Content type', platform: 'Platform', kind: 'Post form', domain: 'Industry', flag: 'Flag',
+  group: 'Sub-group', term: 'Industry word', ai_term: 'AI term', stage: 'Use-case stage', run: 'Found in run',
   source: 'Source', account: 'X account', person: 'Person', q: 'Text contains', jev: 'Jev says',
+}
+/** A run id ("iai-20261214T132211-71ec88") as its UTC start: "14 Dec 2026, 13:22 UTC". */
+function runWords(id) {
+  const m = /^iai-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})/.exec(String(id))
+  if (!m) return id
+  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m[2]) - 1]
+  return `${Number(m[3])} ${month} ${m[1]}, ${m[4]}:${m[5]} UTC`
 }
 const PAGE = 25
 /** AI Watch's orders (judge/industry_ai/view.py WATCH_SORTS): the domain pages' four,
@@ -68,10 +79,12 @@ function sourceWords(name, v) {
   }
   if (name === 'account') return `@${v}`
   if (name === 'person') return personName(v)
+  if (name === 'flag') return flagLabel(v)
+  if (name === 'run') return runWords(v)
   return v
 }
 
-function Select({ name, rows, value, onChange, labels }) {
+function Select({ name, rows, value, onChange, labels, word }) {
   const options = (rows || []).filter((r) => r.value)
   if (!options.length && !value) return null
   return (
@@ -80,7 +93,7 @@ function Select({ name, rows, value, onChange, labels }) {
       <select value={value} onChange={(e) => onChange({ [name]: e.target.value })}>
         <option value="">Any</option>
         {options.map((o) => (
-          <option key={o.value} value={o.value}>{shorten(labels?.[o.value] || o.value)} ({n(o.items)})</option>
+          <option key={o.value} value={o.value}>{shorten(labels?.[o.value] || (word ? word(o.value) : o.value))} ({n(o.items)})</option>
         ))}
       </select>
     </label>
@@ -111,10 +124,11 @@ function Posts({ scope, params, update }) {
   if (!data) return <p id={POSTS_ID} className="dim iai-anchor">Loading posts…</p>
   const f = data.facets || {}
   const names = data.domain_names || {}
+  const groupNames = data.group_names || {}
   const active = FILTERS.filter((x) => filters[x])
   const last = Math.min(offset + PAGE, data.matching)
-  const word = (name, v) => ({ type: TYPE_LABEL, platform: PLATFORM_LABEL, kind: KIND_LABEL, reason: REASON_LABEL,
-    domain: names, jev: JEV_FILTER_LABEL }[name]?.[v] || sourceWords(name, v))
+  const word = (name, v) => ({ type: TYPE_LABEL, platform: PLATFORM_LABEL, kind: KIND_LABEL, stage: STAGE_LABEL,
+    domain: names, group: groupNames, jev: JEV_FILTER_LABEL }[name]?.[v] || sourceWords(name, v))
 
   return (
     <section id={POSTS_ID} className="stack stack-2 iai-anchor">
@@ -126,9 +140,14 @@ function Posts({ scope, params, update }) {
         <Select name="type" rows={f.type} value={filters.type} onChange={update} labels={TYPE_LABEL} />
         <Select name="platform" rows={f.platform} value={filters.platform} onChange={update} labels={PLATFORM_LABEL} />
         <Select name="kind" rows={f.kind} value={filters.kind} onChange={update} labels={KIND_LABEL} />
-        {scope === 'dropped' && <Select name="reason" rows={f.reason} value={filters.reason} onChange={update} labels={REASON_LABEL} />}
+        <Select name="flag" rows={f.flag} value={filters.flag} onChange={update} word={flagLabel} />
         {scope !== 'general' && <Select name="domain" rows={f.domain} value={filters.domain} onChange={update} labels={names} />}
+        {scope !== 'general' && <Select name="group" rows={f.group} value={filters.group} onChange={update} labels={groupNames} />}
+        <Select name="term" rows={f.term} value={filters.term} onChange={update} />
+        <Select name="ai_term" rows={f.ai_term} value={filters.ai_term} onChange={update} />
+        <Select name="stage" rows={f.stage} value={filters.stage} onChange={update} labels={STAGE_LABEL} />
         <Select name="jev" rows={f.jev} value={filters.jev} onChange={update} labels={JEV_FILTER_LABEL} />
+        <Select name="run" rows={f.run} value={filters.run} onChange={update} word={runWords} />
         <label className="iai-filter">
           <span>Order</span>
           <select value={sort} onChange={(e) => update({ sort: e.target.value === 'in_turn' ? '' : e.target.value })}>
@@ -162,7 +181,7 @@ function Posts({ scope, params, update }) {
         ? <p className="dim">No posts match{active.length ? ' these filters' : ''}.</p>
         : <p className="dim iai-note">Showing {n(offset + 1)}–{n(last)} of {n(data.matching)}{loading ? ' · loading…' : ''}</p>}
       <ul className="iai-items">
-        {data.items.map((it) => <Item key={it.id} it={it} domainNames={names} />)}
+        {data.items.map((it) => <Item key={it.id} it={it} domainNames={names} groupNames={groupNames} />)}
       </ul>
       {data.matching > PAGE && (
         <div className="iai-pager">
@@ -293,8 +312,7 @@ export default function AIWatch() {
     ...Object.keys(byPlatform).filter((p) => !PLATFORM_ORDER.includes(p))]
   const counts = {
     feed: data?.general, sources: data?.sources?.filter((s) => s.listed).length,
-    people: data?.people?.length, mentions: data?.mentions, filtered: data?.filtered,
-    unread: data?.unread,
+    people: data?.people?.length, mentions: data?.mentions,
   }
   const last = data?.last_run
 
@@ -352,6 +370,35 @@ export default function AIWatch() {
           </div>
           {data.collected === 0 && <p className="dim">Nothing collected yet: no run has read the watch lists.</p>}
           <FilteredNotStored s={data.filtered_storage} />
+          {/* WHAT WAS NOT KEPT, COUNTED AND NEVER LISTED (Parvathi, 2026-12-15): the
+              signed-in page lists kept posts only; dropped and not-readable posts are
+              counted here by reason, so an absence still has its count (rule 4). */}
+          <details className="iai-more">
+            <summary>What was not kept: {n(data.filtered)} filtered out, {n(data.unread)} not readable (counted, not listed)</summary>
+            <h3 className="iai-sub">Filtered out, by reason</h3>
+            <Bars counts={sorted(Object.fromEntries(data.dropped.map((r) => [r.reason, r.items])))} labels={REASON_LABEL} />
+            <h3 className="iai-sub">Not readable: a picture or a video with too few words</h3>
+            <p className="dim iai-note">
+              This page reads words only. These posts&apos; content is in a picture or a video, and their few words
+              cannot say whether they are about AI, so they are not counted as filtered out: nobody read them.
+            </p>
+            {Object.keys(data.unread_by_media || {}).length > 0 && (
+              <Bars counts={sorted(data.unread_by_media)} labels={MEDIA_LABEL} />
+            )}
+            {Object.keys(data.unread_pictures_by_read || {}).some((k) => k !== 'not_tried') && (
+              <>
+                <h3 className="iai-sub">The text in their pictures (shadow mode)</h3>
+                <p className="dim iai-note">
+                  The first picture of a not-readable picture post is read for its text, where the picture&apos;s host
+                  allows it. That text decides nothing yet: it is counted, and checked by hand, before it can.{' '}
+                  With their picture&apos;s text,{' '}
+                  <span className="tnum">{data.unread_pictures_would_pass}</span> would have passed the AI and
+                  industry word check.
+                </p>
+                <Bars counts={sorted(data.unread_pictures_by_read)} labels={PICTURE_READ_LABEL} />
+              </>
+            )}
+          </details>
 
           <div className="iai-tabbar" role="tablist" aria-label="What to show">
             {TABS.map((t) => (
@@ -467,49 +514,6 @@ export default function AIWatch() {
             </section>
           )}
 
-          {tab === 'filtered' && (
-            <section className="stack stack-2" role="tabpanel">
-              <section className="card iai-card">
-                <h2>Filtered out, by reason</h2>
-                <p className="dim iai-note">What the rules removed from the watch lists&apos; posts. Click a reason to see its posts.</p>
-                <FilteredNotStored s={data.filtered_storage} />
-                <Bars counts={sorted(Object.fromEntries(data.dropped.map((r) => [r.reason, r.items])))}
-                      labels={REASON_LABEL} picked={params.get('reason') || undefined}
-                      onPick={(v) => show({ reason: v })} />
-              </section>
-              <Posts scope="dropped" params={params} update={update} />
-            </section>
-          )}
-
-          {tab === 'unread' && (
-            <section className="stack stack-2" role="tabpanel">
-              <section className="card iai-card">
-                <h2>Not readable: a picture or a video with too few words</h2>
-                <p className="dim iai-note">
-                  This page reads words only. These posts&apos; content is in a picture or a video, and their few words
-                  cannot say whether they are about AI, so they are not counted as filtered out: nobody read them. Open
-                  one to see it on its platform.
-                </p>
-                {Object.keys(data.unread_by_media || {}).length > 0 && (
-                  <Bars counts={sorted(data.unread_by_media)} labels={MEDIA_LABEL} />
-                )}
-                {Object.keys(data.unread_pictures_by_read || {}).some((k) => k !== 'not_tried') && (
-                  <>
-                    <h3>The text in their pictures (shadow mode)</h3>
-                    <p className="dim iai-note">
-                      The first picture of a not-readable picture post is read for its text, where the picture&apos;s host
-                      allows it. That text decides nothing yet: it is counted, and checked by hand, before it can.{' '}
-                      With their picture&apos;s text,{' '}
-                      <span className="tnum">{data.unread_pictures_would_pass}</span> would have passed the AI and
-                      industry word check.
-                    </p>
-                    <Bars counts={sorted(data.unread_pictures_by_read)} labels={PICTURE_READ_LABEL} />
-                  </>
-                )}
-              </section>
-              <Posts scope="unread" params={params} update={update} />
-            </section>
-          )}
         </>
       )}
     </div>

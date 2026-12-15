@@ -5174,7 +5174,7 @@ def _warm_industry_ai() -> None:
                     industry_ai_domain_page(d["key"])
             # AI Watch (2026-11-25): its counts and the first page of each tab's posts.
             ai_watch_page()
-            for scope in ("general", "kept", "mentions", "dropped", "unread"):
+            for scope in ("general", "kept", "mentions"):
                 ai_watch_posts_page(scope=scope)
             # The public community trends (2026-12-01): one count serves every view.
             _trends_state()
@@ -5324,23 +5324,29 @@ def ai_watch_posts_page(
     type: str | None = None,  # noqa: A002 - the page's own filter name
     platform: str | None = None,
     kind: str | None = None,
-    reason: str | None = None,
     domain: str | None = None,
     source: str | None = None,
     account: str | None = None,
     person: str | None = None,
     jev: str | None = None,
     q: str | None = None,
+    stage: str | None = None,
+    flag: str | None = None,
+    group: str | None = None,
+    term: str | None = None,
+    ai_term: str | None = None,
+    run: str | None = None,
 ) -> dict:
-    """A page of the observer's posts - an EXCERPT of each with its link, as a
+    """A page of AI Watch's KEPT posts - an EXCERPT of each with its link, as a
     domain's page lists them. Carries post text, so signed-in only (judge/gate.py).
     See judge/industry_ai/view.py ai_watch_posts."""
     from judge.industry_ai import cache
     from judge.industry_ai.view import BadFilter, ai_watch_posts
 
-    filters = {"type": type, "platform": platform, "kind": kind, "reason": reason,
+    filters = {"type": type, "platform": platform, "kind": kind,
                "domain": domain, "source": source, "account": account, "person": person,
-               "jev": jev, "q": q}
+               "jev": jev, "q": q, "stage": stage, "flag": flag, "group": group,
+               "term": term, "ai_term": ai_term, "run": run}
 
     def build() -> dict:
         with _conn() as conn:

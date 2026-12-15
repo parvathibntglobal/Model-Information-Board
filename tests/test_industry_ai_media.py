@@ -306,8 +306,9 @@ def test_the_pages_count_not_readable_apart_from_filtered_out(conn):
     assert [d["reason"] for d in w["dropped"]] == ["no_ai_term"]
     src = next(s for s in w["sources"] if s.get("key") == REDDIT_KEY)
     assert src["found"] == src["kept"] + src["filtered"] + src["waiting"] + src["unread"] == 3
-    assert [i["id"] for i in ai_watch_posts(conn, scope="unread")["items"]] == ["reddit:u"]
-    assert "reddit:u" not in {i["id"] for i in ai_watch_posts(conn, scope="dropped")["items"]}
+    # AI Watch lists kept posts only (2026-12-15): the not-readable post is counted
+    # above and listed nowhere.
+    assert "reddit:u" not in {i["id"] for i in ai_watch_posts(conn, scope="kept")["items"]}
 
     # Admin counts the same bucket for each agent (#676 review, point 3).
     from judge.industry_ai.view import industry_ai_admin

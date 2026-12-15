@@ -214,8 +214,10 @@ def test_the_post_lists_never_overlap_and_filters_narrow_them(page):
     assert ids["general"] == {"reddit:t3_g1", "reddit:t3_o1", "x:1"}
     assert ids["mentions"] == {"reddit:t3_m1", "reddit:t3_k2"}
     assert ids["kept"] == ids["general"] | ids["mentions"]
-    assert ids["dropped"] == {"reddit:t3_d1"}, "a post waiting for its labels is never listed"
-    assert not ids["kept"] & ids["dropped"]
+    # KEPT POSTS ONLY (2026-12-15): a dropped post and one waiting for its labels are
+    # counted (ai_watch_view) and listed in no scope.
+    assert WATCH_SCOPES == ("general", "mentions", "kept")
+    assert not {"reddit:t3_d1", "reddit:t3_p1"} & set().union(*ids.values())
 
     assert ai_watch_posts(page, scope="kept", filters={"platform": "x"})["matching"] == 1
     assert ai_watch_posts(page, scope="kept", filters={"account": "KARPATHY"})["matching"] == 1
@@ -223,16 +225,46 @@ def test_the_post_lists_never_overlap_and_filters_narrow_them(page):
     m = ai_watch_posts(page, scope="mentions", filters={"domain": "marketing"})
     assert m["matching"] == 2 and m["facets"]["domain"] == [{"value": "marketing", "items": 2}]
     assert {s: ai_watch_posts(page, scope=s)["matching"] for s in WATCH_SCOPES} == {
-        "general": 3, "mentions": 2, "kept": 5, "dropped": 1,
-        # Not readable (iai-5): none here; test_industry_ai_media.py stores one.
-        "unread": 0}
+        "general": 3, "mentions": 2, "kept": 5}
 
 
 def test_a_bad_scope_is_refused(page):
     from judge.industry_ai.view import BadFilter, ai_watch_posts
 
-    with pytest.raises(BadFilter):
-        ai_watch_posts(page, scope="everything")
+    for scope in ("everything", "dropped", "unread"):
+        with pytest.raises(BadFilter):
+            ai_watch_posts(page, scope=scope)
+
+
+def test_the_flag_group_word_stage_and_run_filters(page):
+    """The filters the industry pages had and AI Watch lacked (2026-12-15), and "found
+    in run", each with its values offered as a facet."""
+    from judge.industry_ai.view import ai_watch_posts
+
+    page.execute("UPDATE iai_item SET groups = %s, stage_guess = 'pilot', ai_terms = %s, "
+                 "matched_terms = %s::jsonb WHERE id = 'reddit:t3_m1'",
+                 (["marketing/seo"], ["ChatGPT"],
+                  '{"marketing": {"terms": ["seo", "ad copy"]}, "_ai_terms": {"where": {}}}'))
+    page.execute("UPDATE iai_item SET flags = flags || '{support_chatter}' "
+                 "WHERE id = 'reddit:t3_g1'")
+    page.commit()
+
+    def got(**f):
+        return {i["id"] for i in ai_watch_posts(page, scope="kept", filters=f)["items"]}
+
+    assert got(flag="support_chatter") == {"reddit:t3_g1"}
+    m1 = {"reddit:t3_m1"}
+    assert got(group="marketing/seo") == got(stage="pilot") == got(term="ad copy") == m1
+    assert got(ai_term="ChatGPT") == {"reddit:t3_m1"}
+    assert got(run="iai-aw") == got()
+    facets = ai_watch_posts(page, scope="kept")["facets"]
+    flags = {r["value"] for r in facets["flag"]}
+    assert "support_chatter" in flags and not any(":" in v for v in flags)
+    assert {r["value"] for r in facets["term"]} == {"seo", "ad copy"}
+    assert facets["group"] == [{"value": "marketing/seo", "items": 1}]
+    assert facets["run"] == [{"value": "iai-aw", "items": 5}]
+    names = ai_watch_posts(page, scope="kept")["group_names"]
+    assert all("/" in k for k in names)
 
 
 def test_admin_counts_each_agents_posts_as_its_page_does(page):

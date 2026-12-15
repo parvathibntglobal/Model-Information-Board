@@ -1223,15 +1223,24 @@ def industry_ai_domain_view(
 #
 #   ai_watch_view    counts: totals, by type and platform, every watched source's
 #                    yield, mapped people, the industries watched posts name, drops
-#   ai_watch_posts   a page of posts in one of WATCH_SCOPES, with its filters
+#   ai_watch_posts   a page of KEPT posts in one of WATCH_SCOPES, with its filters
 #
 # A SOURCE'S YIELD COUNTS EVERY POST THAT SOURCE FOUND, so the figure is the source's
 # own and is never added to the page's totals.
 # X watch queries club several accounts each, so an X account's yield is read from the
 # handle in each post's link (`/<handle>/status/`), the way `rules.handle_of` reads it.
 
-#: The AI Watch page's post lists.
-WATCH_SCOPES = ("general", "mentions", "kept", "dropped", "unread")
+#: The AI Watch page's post lists. KEPT POSTS ONLY (Parvathi, 2026-12-15): the signed-in
+#: page does not list dropped or not-readable posts; it counts them (`ai_watch_view`).
+WATCH_SCOPES = ("general", "mentions", "kept")
+#: Flags that carry a value after a colon (`domain_from_terms:finance`, `person:...`,
+#: `cluster_of:<id>`): the Industry and Person filters read the first two, and the
+#: third names one post, so none is offered as a flag of its own.
+_VALUED_FLAG = "position(':' in fl) > 0"
+#: How many values the long facets (industry words, AI terms) offer, most used first.
+WATCH_FACET_TOP = 40
+#: How many runs the "Found in run" filter offers, newest first.
+WATCH_RUNS_OFFERED = 12
 #: AI Watch's "Jev says" filter value for the posts `kind_read.hide` names (shadow).
 JEV_WOULD_HIDE = "would_hide"
 #: `/i/status/` is X's anonymous form and names nobody (`rules.handle_of`; #673
@@ -1255,12 +1264,7 @@ def _watch_scope(scope: str) -> str:
         return f"verdict = 'kept' AND cardinality(domains) > 0 AND {WATCH_ARM}"
     if scope == "kept":
         return f"verdict = 'kept' AND {WATCH_ARM}"
-    if scope == "unread":
-        # A picture or video with too few words to judge (iai-5): listed with its link
-        # so a person can look at it; never among what was filtered out.
-        return f"verdict = 'dropped' AND drop_stage = 'unread' AND {WATCH_ARM}"
-    # Not a post waiting for its labels (#663), nor one not readable: neither was judged.
-    return f"verdict = 'dropped' AND drop_stage NOT IN ('pending', 'unread') AND {WATCH_ARM}"
+    raise BadFilter(f"scope must be one of {', '.join(WATCH_SCOPES)}")
 
 
 def _watched_sources(watch: dict) -> list[dict[str, Any]]:
@@ -1521,13 +1525,29 @@ def ai_watch_posts(
     f = {k: str(v) for k, v in (filters or {}).items() if v not in (None, "")}
     clauses, params = [_watch_scope(scope)], {}
     for name, column in (("type", "content_type"), ("platform", "platform"),
-                         ("reason", "drop_reason")):
+                         ("stage", "stage_guess"), ("run", "first_run_id")):
         if name in f:
             clauses.append(f"{column} = %({name})s")
             params[name] = f[name]
     if "kind" in f:
         clauses.append(f"({_KIND}) = %(kind)s")
         params["kind"] = f["kind"]
+    # THE FILTERS THE INDUSTRY PAGES HAD AND AI WATCH LACKED (Parvathi, 2026-12-15): a
+    # flag, a sub-group, an industry word and an AI term, so a flag or a filing can be
+    # checked by hand; and "found in run", so one run's new posts can be read apart.
+    if "flag" in f:
+        clauses.append("%(flag)s = ANY(flags)")
+        params["flag"] = f["flag"]
+    if "group" in f:
+        clauses.append("%(group)s = ANY(groups)")
+        params["group"] = f["group"]
+    if "term" in f:
+        clauses.append("EXISTS (SELECT 1 FROM jsonb_each(coalesce(matched_terms, '{}'::jsonb)) "
+                       "AS mt(d, v) WHERE mt.d <> '_ai_terms' AND mt.v -> 'terms' ? %(term)s)")
+        params["term"] = f["term"]
+    if "ai_term" in f:
+        clauses.append("%(ai_term)s = ANY(ai_terms)")
+        params["ai_term"] = f["ai_term"]
     if "domain" in f:
         clauses.append("%(domain)s = ANY(flags)")
         params["domain"] = _DOMAIN_FLAG + f["domain"]
@@ -1590,11 +1610,13 @@ def ai_watch_posts(
                                  {**params, **extra}).fetchone()
         return [{"value": JEV_WOULD_HIDE, "items": int(hidden)}, *rows] if hidden else rows
 
-    def facet(expr: str) -> list:
+    def facet(expr: str, frm: str = "", where: str = "", top: int | None = None,
+              order: str = "2 DESC, 1") -> list:
+        limit = f" LIMIT {int(top)}" if top else ""
         return [{"value": None if v is None else str(v), "items": int(n)}
                 for v, n in conn.execute(
-                    f"SELECT {expr}, count(*) FROM iai_item WHERE {w} "
-                    "GROUP BY 1 ORDER BY 2 DESC, 1", params).fetchall()]
+                    f"SELECT {expr}, count(*) FROM iai_item{frm} WHERE {w}{where} "
+                    f"GROUP BY 1 ORDER BY {order}{limit}", params).fetchall()]
 
     (matching,) = conn.execute(f"SELECT count(*) FROM iai_item WHERE {w}", params).fetchone()
     # Each scope's unfiltered size is in `ai_watch_view` (the page's tab counts).
@@ -1605,7 +1627,15 @@ def ai_watch_posts(
             "type": facet("content_type"),
             "platform": facet("platform"),
             "kind": facet(_KIND),
-            "reason": facet("drop_reason") if scope == "dropped" else [],
+            "stage": [x for x in facet("stage_guess") if x["value"]],
+            "flag": facet("fl", ", unnest(flags) AS fl", f" AND NOT {_VALUED_FLAG}"),
+            "group": facet("g", ", unnest(groups) AS g"),
+            "term": facet("t", ", jsonb_each(coalesce(matched_terms, '{}'::jsonb)) AS mt(d, v), "
+                          "jsonb_array_elements_text(coalesce(mt.v -> 'terms', '[]'::jsonb)) AS t",
+                          " AND mt.d <> '_ai_terms'", top=WATCH_FACET_TOP),
+            "ai_term": facet("a", ", unnest(ai_terms) AS a", top=WATCH_FACET_TOP),
+            # Run ids start with their UTC start time, so the newest sort first.
+            "run": facet("first_run_id", top=WATCH_RUNS_OFFERED, order="1 DESC"),
             "jev": jev_facet(),
             "domain": [
                 {"value": v, "items": int(n)}
@@ -1617,6 +1647,11 @@ def ai_watch_posts(
             ],
         },
         "domain_names": {k: (d or {}).get("name", k) for k, d in contract["domains"].items()},
+        # "<domain>/<group>" -> its name, as `groups` stores it (the Group filter and
+        # each post's details read it).
+        "group_names": {f"{k}/{gk}": (g or {}).get("name", gk)
+                        for k, d in contract["domains"].items()
+                        for gk, g in ((d or {}).get("groups") or {}).items()},
         "excerpt_chars": EXCERPT_CHARS,
         "items": _items(conn, w, params, sort=sort, offset=offset, limit=limit, key=None),
         "rules_version": contract.get("pipeline_version"),
