@@ -3033,7 +3033,7 @@ CREATE TABLE IF NOT EXISTS iai_item (
   -- moderators, its author or Reddit. '' = Reddit reported it empty (not removed);
   -- NULL = not reported, or not Reddit.
   removed_by       text,
-  -- How many X posts this one joins (iai-22, 20261215T1500): a thread's first post
+  -- How many X posts this one joins (#768, 20261215T1500): a thread's first post
   -- and the author's own replies under it, read from the timeline. 1 = on its own;
   -- NULL = not read from a timeline.
   thread_parts     integer,
@@ -3154,7 +3154,7 @@ CREATE TABLE IF NOT EXISTS coding_item (
 CREATE INDEX IF NOT EXISTS coding_item_created_idx ON coding_item (created_at);
 CREATE INDEX IF NOT EXISTS coding_item_topic_idx ON coding_item (topic);
 
--- EACH WATCHED X ACCOUNT'S USER ID (iai-22, 20261215T1500): looked up once from its
+-- EACH WATCHED X ACCOUNT'S USER ID (#768, 20261215T1500): looked up once from its
 -- handle (lower-cased) and kept, so the timeline is read with no lookup. Written by
 -- collect/industry_ai/store.py `save_x_accounts`, read by `x_accounts`.
 CREATE TABLE IF NOT EXISTS iai_x_account (

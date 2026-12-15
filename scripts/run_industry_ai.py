@@ -734,7 +734,7 @@ def main(argv: list[str] | None = None) -> int:
         from collect.registry.sources import load_sources
 
         say("\n1 Harvest")
-        # THE STORED X USER IDS (iai-22): an account whose id is stored costs no lookup.
+        # THE STORED X USER IDS (#768): an account whose id is stored costs no lookup.
         # A dry run reads them too (read only); a database without the table (a dry run
         # before the migration) gives none, and every account is looked up.
         x_ids: dict[str, str] = {}
@@ -801,7 +801,7 @@ def main(argv: list[str] | None = None) -> int:
             say(f"  quota: {quota}")
 
     if not args.dry_run and not args.relabel and getattr(got, "x_ids_found", None):
-        # SAVED AS SOON AS THE HARVEST ENDS (iai-22): the lookups are spent, so a later
+        # SAVED AS SOON AS THE HARVEST ENDS (#768): the lookups are spent, so a later
         # failure must not lose them and make the next run pay again.
         with psycopg.connect(dsn, connect_timeout=20) as conn:
             n = iai_store.save_x_accounts(conn, got.x_ids_found)

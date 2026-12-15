@@ -711,7 +711,7 @@ def _items(conn, w: str, params: dict, *, sort: str, offset: int, limit: int,
                 # own words may show no AI term (#680 review, point 2). Read by
                 # web/src/industry-ai/posts.jsx `MatchedInMedia`. [] = none recorded.
                 "media_text_from": list(r[29] or []),
-                # HOW MANY X POSTS THIS ONE JOINS (iai-22): the thread's first post and
+                # HOW MANY X POSTS THIS ONE JOINS (#768): the thread's first post and
                 # the author's replies under it. Read by web/src/industry-ai/posts.jsx
                 # (Details, "Thread"). None = not read from a timeline.
                 "thread_parts": r[30],

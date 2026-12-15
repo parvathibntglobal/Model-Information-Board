@@ -45,10 +45,10 @@ _COLUMNS = (
     "flair",
     # What Reddit said about a removed post (20261214T1000_iai_item_removed_by.sql).
     "removed_by",
-    # How many X posts one thread joined (iai-22, 20261215T1500_iai_x_timeline.sql).
+    # How many X posts one thread joined (#768, 20261215T1500_iai_x_timeline.sql).
     "thread_parts",
 )
-#: The stored X user ids (iai-22, same migration): handle -> id, looked up once.
+#: The stored X user ids (#768, same migration): handle -> id, looked up once.
 X_ACCOUNT_COLUMNS = ("handle", "user_id", "screen_name", "looked_up_at")
 #: Written by the picture-text reader, never by the upsert (#679 step 3): a re-found
 #: post must not bring a cleared picture text back. Checked by `missing_columns`.
@@ -93,7 +93,7 @@ def missing_columns(conn) -> list[str]:
 
 
 def x_accounts(conn) -> dict[str, str]:
-    """The stored X user ids, handle lower-cased -> id (iai-22): read before an AI
+    """The stored X user ids, handle lower-cased -> id (#768): read before an AI
     Watch run, so a listed account's timeline costs no lookup."""
     return {h: uid for h, uid in conn.execute("SELECT handle, user_id FROM iai_x_account")}
 

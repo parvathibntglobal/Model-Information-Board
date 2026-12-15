@@ -199,7 +199,7 @@ DEFAULT_PROVIDER = "twitter241"
 #: `Latest`, 2-3 pages each, returning 23-40 posts per query.
 SEARCH_PATH = "/search-v2"
 
-#: AN ACCOUNT'S TIMELINE, AND ITS NUMERIC ID FROM A HANDLE (iai-22, 2026-12-15). Called
+#: AN ACCOUNT'S TIMELINE, AND ITS NUMERIC ID FROM A HANDLE (#768, 2026-12-15). Called
 #: once each on that day by hand, all 200: `/user?username=<handle>` answers the
 #: account with its `rest_id` at `result.data.user_result.result`, and
 #: `/user-tweets?user=<rest_id>&count=20` answers 20 posts newest first (21 with the
@@ -542,7 +542,7 @@ class XRun:
     #: Read by collect/industry_ai/harvest.py `provider_failed` (#688 review), so a
     #: run of gone accounts does not stop the watch list.
     answered_errors: int = 0
-    #: A TIMELINE read only (`XHarvester.user_tweets`, iai-22): the pinned post's id
+    #: A TIMELINE read only (`XHarvester.user_tweets`, #768): the pinned post's id
     #: on each page (the same post on every page; it is skipped when deciding how far
     #: back a page reached, never dropped here), and whether paging stopped at the
     #: page cap while the account still had posts inside the window (`cut_at_cap`,
@@ -950,7 +950,7 @@ class XHarvester:
         return run
 
     def lookup_user(self, handle: str, run: XRun) -> tuple[str, str | None] | None:
-        """`(user id, screen name)` for a handle, or None (iai-22). One request,
+        """`(user id, screen name)` for a handle, or None (#768). One request,
         recorded on `run` as a search call is (`search_calls`), so its failure is read
         by `failure_of` like any other. None with no failure recorded means the
         provider answered with no account: the handle is wrong or gone, an ANSWER
@@ -978,7 +978,7 @@ class XHarvester:
         return str(user_id), name
 
     def user_tweets(self, user_id: str, *, since: datetime, run: XRun) -> XRun:
-        """One account's timeline, newest first, paged back to `since` (iai-22).
+        """One account's timeline, newest first, paged back to `since` (#768).
 
         Stops when a page's oldest post (the pinned post aside) is older than `since`,
         when there is no next page, or at `max_pages` - and in that last case, with the

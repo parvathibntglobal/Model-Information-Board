@@ -96,7 +96,7 @@ class Harvest:
     #: queries ("x", "watch x"), only where one fired. Written to `iai_run.counts`
     #: by scripts/run_industry_ai.py, which also prints the matching note (#717).
     adapter_counts: dict[str, dict[str, int]] = field(default_factory=dict)
-    #: X user ids this run looked up (iai-22, `watch.x_read: timeline`): handle,
+    #: X user ids this run looked up (#768, `watch.x_read: timeline`): handle,
     #: lower-cased -> (user id, screen name as X answered). Saved by
     #: scripts/run_industry_ai.py (`store.save_x_accounts`), so each is looked up once.
     x_ids_found: dict[str, tuple[str, str | None]] = field(default_factory=dict)
@@ -304,7 +304,7 @@ def _x_item(post, thread_parts: int | None = None) -> Item:
 
 
 def fold_threads(posts: list, user_id: str, max_chars: int) -> tuple[list[tuple[Any, int]], dict]:
-    """ONE POST PER THREAD (iai-22, Parvathi 2026-12-15): the account's own replies
+    """ONE POST PER THREAD (#768, Parvathi 2026-12-15): the account's own replies
     under its own post are joined onto the thread's first post, in time order.
 
     Returns ([(post, parts)], tally). The first post keeps its id, link, date,
@@ -502,7 +502,7 @@ def harvest(
 
     With `watch_since`, the observer's watch lists run too, after the keyword
     queries, under their OWN caps (`watch.max_requests`), reading back to
-    `watch_since`. `x_ids` (iai-22): the stored X user ids, handle lower-cased -> id,
+    `watch_since`. `x_ids` (#768): the stored X user ids, handle lower-cased -> id,
     so an X timeline is read with no lookup (`store.x_accounts`)."""
     out = Harvest()
     # KEYWORD QUERIES RUN ONLY ON THE KEYWORD PLATFORMS. A watch-only platform
@@ -722,7 +722,7 @@ def _harvest_watch(cfg, out, platforms, rows, contract, store, client_factory, s
             for it in items or []:
                 out.add(it, domain=None, key=stat.key)
         _shape_note(runner, f"watch {platform}", out)
-        # THE ID LOOKUPS ARE SPENT, AND COUNTED (iai-22): outside the timeline's cap
+        # THE ID LOOKUPS ARE SPENT, AND COUNTED (#768): outside the timeline's cap
         # (`watch.x_lookup_max` is theirs), but every one is a metered request.
         lookups = getattr(runner, "lookups", 0)
         if lookups:
@@ -957,7 +957,7 @@ class _X(_Runner):
             max_pages=pages,
         )
         self._by_pages: dict[int, Any] = {}
-        #: TIMELINE READS (iai-22): the stored ids (set by `_harvest_watch`), this
+        #: TIMELINE READS (#768): the stored ids (set by `_harvest_watch`), this
         #: run's lookups (counted apart from the timeline's cap), and what was dropped
         #: or joined, summed over the accounts for one note (`timeline_notes`).
         self.x_ids: dict[str, str] = {}
@@ -1013,7 +1013,7 @@ class _X(_Runner):
                 failure_of(run), provider_failed(run))
 
     def _timeline(self, query, harvester, pages):
-        """One account's timeline (`watch.x_read: timeline`, iai-22): its user id,
+        """One account's timeline (`watch.x_read: timeline`, #768): its user id,
         stored or looked up once; its posts back to the window's start; only its own
         posts and its own threads kept, each thread one post (`fold_threads`)."""
         from collect.adapters.x import XRun, is_repost, post_time, replied_user_id

@@ -1,4 +1,4 @@
-"""AI Watch reads X by timeline (iai-22, Parvathi 2026-12-15).
+"""AI Watch reads X by timeline (#768, Parvathi 2026-12-15).
 
 X's search answered 503 from 12 Dec. The provider's timeline (`/user-tweets`) reads one
 account's posts by its user id (`/user`, looked up once and stored). The pages here are

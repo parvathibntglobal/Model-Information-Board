@@ -96,10 +96,10 @@ WATCH_KEYS = {"enabled", "lookback_days", "max_age_days", "max_requests", "x_pag
               # iai-21 (#760): the watch sources whose posts are kept and flagged when
               # they name no AI term, instead of dropped.
               "no_ai_term_flag_sources",
-              # iai-22 (2026-12-15): how X is read, and the timeline's own limits.
+              # #768 (2026-12-15): how X is read, and the timeline's own limits.
               "x_read", "x_timeline_pages", "x_lookup_max", "x_thread_max_chars",
               *WATCH_PLATFORMS}
-#: How AI Watch may read X (`watch.x_read`, iai-22): each account's timeline by its
+#: How AI Watch may read X (`watch.x_read`, #768): each account's timeline by its
 #: user id, or the clubbed `from:` searches.
 X_READS = ("timeline", "search")
 #: The platforms whose watched ACCOUNTS a person can be mapped across (Reddit watches
@@ -347,7 +347,7 @@ class Config:
         (`from:` accounts) gets `watch.x_pages`: one prolific account fills a page,
         so the window is paged rather than its first page read (probe 2026-11-20:
         swyx 16 of 20 posts on one page over five accounts). A TIMELINE query (one
-        account, `from:<handle>`, iai-22) gets `watch.x_timeline_pages`."""
+        account, `from:<handle>`, #768) gets `watch.x_timeline_pages`."""
         if is_timeline_x(query):
             return int(self.watch["x_timeline_pages"])
         if is_watch_x(query):
@@ -371,7 +371,7 @@ class Config:
         """Every (platform, query) the observer asks, in file order. No network.
 
         Reddit: `r/<sub>` (a listing, newest first). X: one `from:<handle>` per account
-        when `watch.x_read` is `timeline` (iai-22: that account's timeline); under
+        when `watch.x_read` is `timeline` (#768: that account's timeline); under
         `search`, accounts clubbed with OR as `(from:a OR from:b ...)`, and harvest
         adds `since:` and the suffix. Bluesky:
         `from:<handle>`. Hacker News: `hn:list:<tag>` or `hn:author:<name>`.
@@ -402,7 +402,7 @@ def is_watch_x(query: str) -> bool:
 
 
 def is_timeline_x(query: str) -> bool:
-    """One X account's timeline (`watch.x_read: timeline`, iai-22): `from:<handle>`,
+    """One X account's timeline (`watch.x_read: timeline`, #768): `from:<handle>`,
     never clubbed, never with a space."""
     return query.startswith("from:") and " " not in query
 
