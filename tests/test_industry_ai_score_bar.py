@@ -173,10 +173,11 @@ def test_the_rules_version_moved_for_the_bar(raw):
     # the blog review's labels, AI Watch's filters and stage 7 in shadow; iai-18
     # (2026-12-11) the AI Watch run review's flags and filing by terms; iai-19
     # (2026-12-14) no show-bar flag on a post only the watch lists found; iai-20
-    # (2026-12-15) every post a watch list found is an AI Watch post.
+    # (2026-12-15) every post a watch list found is an AI Watch post; iai-21 (the
+    # same day) the run and labelling fixes from #760's answers.
     assert "iai-15" in raw["versions"] and "iai-16" in raw["versions"]
     assert "iai-17" in raw["versions"] and "iai-18" in raw["versions"]
-    assert raw["pipeline_version"] == "iai-20" and "iai-20" in raw["versions"]
+    assert raw["pipeline_version"] == "iai-21" and "iai-21" in raw["versions"]
 
 
 # ── the pipeline ─────────────────────────────────────────────────────────────

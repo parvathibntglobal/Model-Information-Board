@@ -182,6 +182,8 @@ def test_a_post_through_on_its_media_text_is_flagged_and_others_are_not(cfg):
     through = post(NO_AI, media_text=WITH_AI, kinds=["quoted_post"], iid="q")
     own = post(WITH_AI.replace("monthly", "weekly"), iid="o")
     dropped = post(NO_AI, iid="d")
+    # A source that keeps the drop (since iai-21 a watched subreddit flags instead).
+    dropped.query_keys = {"watch:hackernews:hn:list:front_page"}
     results, _ = evaluate([through, own, dropped], cfg, since=NOW - timedelta(days=90), now=NOW)
     assert results[through.id].reason != "no_ai_term"
     assert MEDIA_TEXT_FLAG in results[through.id].flags

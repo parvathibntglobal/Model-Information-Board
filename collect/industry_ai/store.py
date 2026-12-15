@@ -94,6 +94,26 @@ def start_run(
     )
 
 
+def settle_runs(conn, live_hours: int) -> tuple[int, list[str]]:
+    """BEFORE A RUN WRITES (relabel fix 3, #760; anooj: "first - two relabels writing
+    the same rows is the only one of these that can corrupt data"). A run record still
+    `running` after `live_hours` (`run.live_run_hours`, the job's own limit) belongs to
+    a run that died - its process ended without finishing it, as the first iai-19
+    relabel did on 2026-12-14 - so it is marked `error`, saying so. A record still
+    `running` and younger than that may be a live run: its ids are returned, and the
+    caller refuses to start. Returns (records marked, live run ids)."""
+    marked = conn.execute(
+        "UPDATE iai_run SET status = 'error', finished_at = now(), "
+        "detail = coalesce(detail || ' ', '') || 'Still running after ' || %s || "
+        "' hours, so its process ended without finishing it; marked by the next run.' "
+        "WHERE status = 'running' AND started_at < now() - make_interval(hours => %s)",
+        (str(live_hours), live_hours),
+    ).rowcount
+    live = [r[0] for r in conn.execute(
+        "SELECT id FROM iai_run WHERE status = 'running' ORDER BY started_at").fetchall()]
+    return marked, live
+
+
 def finish_run(
     conn,
     run_id: str,

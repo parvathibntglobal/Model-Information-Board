@@ -73,11 +73,15 @@ version: 1
 # iai-20 (2026-12-15, Parvathi): AI Watch is the only post pipeline, so every post a
 #        watch list found is an AI Watch post, a keyword query or not; and a post
 #        dropped on a pattern list carries the pattern that dropped it.
-pipeline_version: iai-20
+# iai-21 (2026-12-15, Parvathi; anooj's answers on #760): "no AI term" is a flag, not
+#        a drop, for watched subreddits and Instagram; Kimi, Kling, VRAM, "agent mode"
+#        and "prompting" are AI terms; "Show HN" no longer marks a maker's launch.
+pipeline_version: iai-21
 # WHAT EACH RULES VERSION CHANGED, one line each (#668, agreed by anooj 2026-11-25),
 # read by the AI in industries Info view so "Rules version iai-4" means something
 # on the page. Add a line whenever `pipeline_version` is bumped.
 versions:
+  iai-21: "2026-12-15: a post from a watched subreddit or Instagram account that names no AI term is kept and flagged no_ai_term instead of dropped (in run #40 about 50 of the 67 such Reddit drops were about AI; Hacker News, X and Bluesky keep the drop); Kimi, Kling, VRAM, \"agent mode\" and \"prompting\" count as AI terms; a post opening \"Show HN\" is no longer flagged a maker's launch for that alone; a Reddit flair is stored with its HTML entities read"
   iai-20: "2026-12-15: AI Watch is the only post pipeline, so a post a watch list found is labelled by AI Watch's rules even when an old keyword search also found it (the watch window, filing by its own terms, no show-bar flag) and is listed on AI Watch; until now such a post kept the keyword agent's labels, and 376 of them that named no industry reached AI Watch under those labels. A post dropped as spam, promo, hiring or a sign-up ad now records the pattern that dropped it"
   iai-19: "2026-12-14: a post only the watch lists found carries no show-bar flag (below_score_bar): the bar was fitted to sift keyword search results, and posts now come only from sources a person chose; its signals are still stored. Posts a keyword query found keep the bar"
   iai-18: "2026-12-11: AI Watch review - flags for questions, solicitation and AI named only as the tool that made a picture; a watch-only post is filed under an industry only with two of its terms, one near an AI term; from the #747 review (2026-12-14), merged the same day as iai-18: a 'made with' credit counts only at the end of a line or the post, a Reddit post is dropped removed_or_deleted on Reddit's own removed_by_category (its text is no longer overwritten), and heavy_poster counts an account's keyword-found and community-found posts apart; from the 2026-12-14 review: a watch-only post whose AI-to-industry distance cannot be measured is not filed under the industry (General AI), and a Reddit flair a subreddit takes off is cleared"
@@ -289,6 +293,13 @@ run:
   # subtly wrong" is a sentence about the tool, not a credit).
   - '\b(made|created|generated|drawn|painted|animated|rendered) (with|using|by|in|on) (the help of )?(?!ai\b|an ai\b|artificial intelligence\b)[\w.+-]+(?: [\w.+-]+){0,2}\s*[.!]?\s*$'
   - '#(made|created|generated)with\w*'
+  # ONE WRITING RUN AT A TIME (iai-21, 2026-12-15; #760's relabel fix 3, anooj: "two
+  # relabels writing the same rows is the only one of these that can corrupt data").
+  # Before any request, a run record still `running` after this many hours is marked
+  # `error` (its process died, as the first iai-19 relabel did on 2026-12-14), and a
+  # younger one refuses the run. 3: the harvest job's own limit is 180 minutes
+  # (.github/workflows/industry-ai-harvest.yml timeout-minutes).
+  live_run_hours: 3
   busy_account_day_max: 5
   # FLAG `link_only` (iai-17, Parvathi 2026-12-09): a post on one of `platforms` that
   # links to an article (not a social host: an X picture or video is a t.co link too)
@@ -922,6 +933,20 @@ ai_terms:
   - Higgsfield
   - Magnific
   - Hermes Agent
+  # iai-21 (2026-12-15, #760, anooj: "add the missing words"): words that named AI in
+  # the posts the sieve dropped from watched subreddits in run #40 (14 Dec). Model and
+  # tool names: Kimi, Kling; local models' memory: VRAM; and "agent mode", "prompting".
+  # ("coding agent" and "system prompt" were already listed.) The bare words "agent"
+  # and "prompt" are NOT added: the iai-9 hand check judged them too ambiguous ("the
+  # agent skills course is for insurance agents", tests/test_industry_ai_ai_terms.py),
+  # and a bare word near an industry term would file a post by it ("an insurance
+  # agent"). "Astra" is left out too: also a car (Opel / Vauxhall Astra), which would
+  # count under Automotive. A term matches its plural, so none needs a plural entry.
+  - Kimi
+  - Kling
+  - VRAM
+  - agent mode
+  - prompting
   - AlphaFold
   - AlphaDev
   - AlphaEvolve
@@ -1180,7 +1205,11 @@ flag_patterns:
     - '\blive on product ?hunt\b|\bproducthunt\.com/(posts|products)/'
     - '\bjust launched\b'
     - '\b(excited|thrilled|proud|happy) to (announce|launch|share|introduce)\b[^.!?]{0,60}\b(my|our)\b'
-    - '\AShow HN\b'
+    # "Show HN" AT THE START WAS A PATTERN HERE until iai-21 (2026-12-15, #760's relabel
+    # fix 5, anooj: "a flag on 237 of 237 posts tells the reader nothing"): AI Watch
+    # reads Hacker News' Show HN list, every post of which is a maker's launch, so the
+    # flag marked the whole list. A Show HN post is still flagged when its own words
+    # pitch it as the patterns above say ("I built ... try it", "just launched").
   promo_referral:
     platforms: all
     patterns:
@@ -2256,6 +2285,17 @@ watch:
   # quarantined subreddit (its body gives the reason; #691 review). A timeout, a
   # refused connection, a 5xx, a 429, any other 401/403 or an unreadable page counts.
   stop_after_failures: 5
+  # "NO AI TERM" IS A FLAG, NOT A DROP, FOR POSTS THESE SOURCES FOUND (iai-21,
+  # 2026-12-15; Parvathi, anooj on #760). The sieve dropped every post naming none of
+  # the AI terms; on watched sources that gate was measured wrong: in run #40 (14 Dec),
+  # about 50 of the 67 posts it dropped from watched subreddits were about AI, in words
+  # the term list lacks (new model names, "agent", "prompt", "VRAM"), so it becomes a
+  # flag there (rule 8). Instagram has no such count yet, so it is flagged too until one
+  # exists (anooj). Hacker News keeps the drop: its 30 drops in run #40 were all right
+  # (general Show HN posts). X and Bluesky keep it: not measured, and chosen accounts.
+  # A flagged post goes on through every later step; Jev reads it like any kept post.
+  # Community trends and the News page hide the flag, as they never saw these posts.
+  no_ai_term_flag_sources: ["watch:reddit:", "watch:instagram:"]
 
 # ── THE DOMAINS: our 20 persona umbrellas (anooj, 2026-11-20) ─────────────────
 # Generated from the persona keyword work; edit freely here from now on.

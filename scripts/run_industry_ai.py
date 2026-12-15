@@ -137,6 +137,12 @@ def _kind_read_only(cfg, source_run: str) -> int:
                              + ("" if until else " that has not finished")
                              + ": --kind-read reads a finished harvest run's posts; "
                                "nothing asked")
+        # ONE WRITING RUN AT A TIME (relabel fix 3, #760), as a harvest or relabel.
+        _, live = iai_store.settle_runs(conn, int(cfg.run["live_run_hours"]))
+        conn.commit()
+        if live:
+            raise SystemExit(f"refused: run(s) {', '.join(live)} are still running; "
+                             "nothing asked")
         say(f"AI Watch | run {run_id} | stage 7 only (--kind-read) for run "
             f"{source_run} | pipeline {cfg.pipeline_version}")
         iai_store.start_run(conn, run_id, mode="kind_read", domains=[], platforms=[],
@@ -268,7 +274,19 @@ def print_counts(counts: dict, cfg) -> None:
         say("  dropped, by stage and reason:")
         for k, n in counts["dropped"].items():
             say(f"    {k:<32} {n}")
+    # AI WATCH FIRST (iai-21, #760's relabel fix 4): what AI Watch kept - General AI,
+    # and the posts filed under each industry by their own terms (`from_watch`). A
+    # keyword bucket with nothing kept is left out: since 2026-12-14 the keyword search
+    # saves no posts, so on an AI Watch run or a relabel every one of them read
+    # "kept 0", twenty lines ahead of the figures that mattered.
+    filed = sorted(((bucket_name(d, cfg), c["from_watch"]) for d, c in counts["domains"].items()
+                    if c.get("from_watch")), key=lambda x: -x[1])
+    general = (counts["domains"].get("general") or {}).get("kept", 0)
+    say(f"  AI Watch: General AI {general}; filed under an industry by its own terms: "
+        + (", ".join(f"{name} {n}" for name, n in filed) or "none"))
     for d, c in counts["domains"].items():
+        if not c["kept"]:
+            continue
         name = bucket_name(d, cfg)
         types =", ".join(f"{t} {n}" for t, n in sorted(c["by_type"].items(), key=lambda x: -x[1]))
         plats = ", ".join(
@@ -670,12 +688,25 @@ def main(argv: list[str] | None = None) -> int:
         # writer stores refuses here, not after the harvest has spent its caps.
         with psycopg.connect(dsn, connect_timeout=20) as conn:
             missing = iai_store.missing_columns(conn)
+            # ONE WRITING RUN AT A TIME (relabel fix 3, #760): a dead run's record is
+            # closed; a live one refuses this run before any request.
+            if not missing:
+                marked, live = iai_store.settle_runs(conn, int(cfg.run["live_run_hours"]))
+                conn.commit()
+                if marked:
+                    say(f"  {marked} run record(s) still 'running' after "
+                        f"{cfg.run['live_run_hours']} hours marked 'error' (their process ended).")
         if missing:
             raise SystemExit(
                 f"iai_item has no column(s) {', '.join(missing)}: a migration has not been "
                 "applied to this database. Run `python -m collect.cli db migrate` first. "
                 "Nothing was requested."
             )
+        if live:
+            raise SystemExit(
+                f"refused: run(s) {', '.join(live)} started under {cfg.run['live_run_hours']} "
+                "hours ago and are still running. Two runs writing the same rows can "
+                "overwrite each other's labels; wait for it to finish. Nothing was requested.")
     cfg = dataclasses.replace(cfg, extra_ai_terms=_registry_names(dsn))
     is_bot = _bot_check()
 

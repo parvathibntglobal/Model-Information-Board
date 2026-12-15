@@ -62,6 +62,8 @@ export const FLAG_LABEL = {
   question_post: 'A question',
   solicitation: 'Recruiting or soliciting',
   made_with_only: 'AI only as the tool that made it',
+  // iai-21: kept though it names no AI term (a watched subreddit or Instagram account).
+  no_ai_term: 'Names no AI term',
   voice_first_hand: 'First-hand voice',
   voice_second_hand: 'Second-hand voice',
   undated: 'No date',

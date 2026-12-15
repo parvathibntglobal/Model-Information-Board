@@ -120,7 +120,11 @@ show:
   # change that records that check.
   hide_flags: [low_engagement, heavy_poster, market_chatter, for_sale, github_tracking,
                support_chatter, repeat_author, reply_fragment, weak_ai_long_post,
-               ai_far_from_industry, link_share, cross_post]
+               ai_far_from_industry, link_share, cross_post, no_ai_term]
+  # `no_ai_term` (iai-21, 2026-12-15): a post from a watched subreddit or Instagram
+  # account that names no AI term, kept and flagged where it used to be dropped
+  # (contract/industry_ai.yaml watch.no_ai_term_flag_sources). Hidden here, so these
+  # pages show what they showed before; whether to show any of them is a later call.
   # Only these content types are shown. `discussion` - a question, an opinion,
   # or a post no type pattern matched - is counted, never shown.
   types: [how_to, use_case, tool_or_product, research, news]

@@ -56,8 +56,8 @@ WATCH_ARM = f"({_WATCH_FOUND})"
 RUN_FLAGS = ("ai_far_from_industry", "reply_fragment", "heavy_poster", "weak_ai_long_post",
              "generic_ai_only", "below_score_bar", "ai_only_in_hashtags", "undated",
              "reply_parent_missing", "cluster_lead", "heavy_poster_community",
-             "link_only", "busy_account_day", "made_with_only", "flair_question", "flair_humor",
-             "flair_promotion", "flair_showcase", "flair_news")
+             "link_only", "busy_account_day", "made_with_only", "no_ai_term", "flair_question",
+             "flair_humor", "flair_promotion", "flair_showcase", "flair_news")
 #: DESCRIPTIVE LABELS, NOT REVIEW FLAGS (iai-17; collect/industry_ai/config.py
 #: LABEL_FLAGS, copied since judge never imports collect): what a post is, not a sign
 #: of noise, so a watch source's "flagged" count leaves them out.

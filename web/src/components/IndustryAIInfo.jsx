@@ -328,7 +328,7 @@ function KindRead({ k }) {
 function FilterWords({ info }) {
   const { run, watch } = info
   const all = [
-    ['No AI term', 'It names none of the AI terms below.'],
+    ['No AI term', 'It names none of the AI terms below. A post from a watched subreddit or Instagram account is kept and flagged instead (see the flags below).'],
     ['Older than the watch window', <>A post posted more than{' '}
       <span className="tnum">{watch.max_age_days ?? '–'}</span> days before it was first seen.</>],
     ['Same article shared elsewhere', 'The same article linked from several posts: kept once, the copies counted as shares.'],
@@ -470,6 +470,11 @@ function FilterWords({ info }) {
             us&rdquo;, looking for a partner, co-founder, broker, intermediary, investor or a team to build with.</dd></div>
           <div><dt>{FLAG_LABEL.made_with_only}</dt><dd>The only AI the post names is the tool that made it
             (&ldquo;Made with ChatGPT&rdquo; under a picture): a picture or a story, not a post about AI.</dd></div>
+          <div><dt>{FLAG_LABEL.no_ai_term}</dt><dd>The post names none of the AI terms, and it came from a watched
+            subreddit or Instagram account, where that check was measured wrong: in the 14 Dec run, about 50 of
+            the 67 posts it dropped from watched subreddits were about AI in words the list lacks (new model
+            names, &ldquo;agent&rdquo;, &ldquo;prompt&rdquo;). So it is kept and flagged there, and dropped
+            elsewhere. Community trends and the News page hide it.</dd></div>
           <div><dt>{FLAG_LABEL.voice_first_hand}, {FLAG_LABEL.voice_second_hand.toLowerCase()}</dt><dd>First-hand: the author did
             it or speaks from their own work (&ldquo;I&apos;ve been in graphic design for 36 years&rdquo;). Second-hand:
             someone else did it (&ldquo;my daughter used&hellip;&rdquo;, &ldquo;someone built&hellip;&rdquo;), or a

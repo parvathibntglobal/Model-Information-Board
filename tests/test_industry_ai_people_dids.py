@@ -133,7 +133,12 @@ def test_a_handle_whose_query_answered_empty_gets_a_note(cfg):
         QueryStat("watch:x:(from:emollick OR from:karpathy)", "watch", "x",
                   "(from:emollick OR from:karpathy)", items=1),
     ]
-    out.items = {"x:1": _x_item("emollick", "1")}
+    # simonw's four Hacker News posts came back, one dated inside the window (iai-21:
+    # quiet means nothing dated inside it, not only nothing returned).
+    hn = Item(id="hackernews:9", platform="hackernews", external_id="9",
+              url="https://news.ycombinator.com/item?id=9", title="t", body="t",
+              created_at=datetime.now(UTC), query_keys={"watch:hackernews:hn:author:simonw"})
+    out.items = {"x:1": _x_item("emollick", "1"), hn.id: hn}
     notes = quiet_people(cfg, out)
     assert any("bluesky: emollick.bsky.social (ethan_mollick)" in n for n in notes)
     assert any("x: karpathy (andrej_karpathy)" in n for n in notes), "X: no post of his came back"
