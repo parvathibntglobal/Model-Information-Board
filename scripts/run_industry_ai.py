@@ -3,7 +3,11 @@
 
     python scripts/run_industry_ai.py --plan        # list queries and caps; no network
     python scripts/run_industry_ai.py --dry-run     # harvest and count; write nothing
-    python scripts/run_industry_ai.py               # harvest, label, store
+    python scripts/run_industry_ai.py --watch-only  # the AI Watch run: harvest, label,
+                                                    # store (the scheduled run)
+    python scripts/run_industry_ai.py --no-watch    # a keyword run (off since 2026-12-13);
+                                                    # a writing run that does both arms
+                                                    # is refused (#760)
     python scripts/run_industry_ai.py --relabel     # re-apply the rules to stored AI Watch
                                                     # posts (not the keyword archive);
                                                     # no network
@@ -597,6 +601,19 @@ def main(argv: list[str] | None = None) -> int:
     watch_since = (datetime.now(UTC) - timedelta(days=int(cfg.watch["lookback_days"]))
                    if watching else None)
     keyword_domains = [] if args.watch_only else domains
+    # ONE ARM PER RUN THAT WRITES (#760 re-review, point 1). The keyword search saves no
+    # posts since 2026-12-14, and a run that harvested the watch lists AND keyword
+    # queries would label its new AI Watch posts against the keyword archive (the
+    # whole collection), where one can be folded into a post no page shows. So a
+    # harvest that writes is the AI Watch run (`--watch-only`) or a keyword run
+    # (`--no-watch`), never both; a dry run writes nothing and may still do both.
+    if harvesting and watching and keyword_domains:
+        raise SystemExit(
+            "refused: this run would harvest the watch lists AND keyword queries. The "
+            "keyword search saves no posts since 2026-12-14, and labelling AI Watch posts "
+            "beside the keyword archive can fold one into a post no page shows. Run "
+            "--watch-only for AI Watch, or --no-watch for a keyword run (--dry-run may do "
+            "both: it writes nothing).")
 
     say(f"AI Watch | run {run_id} | pipeline {cfg.pipeline_version}"
         + (f" | group {group}" if group else ""))

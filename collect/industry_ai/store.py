@@ -232,8 +232,9 @@ def upsert_items(conn, items: list[Item], *, run_id: str) -> int:
 
 
 def load_items(conn, *, ai_watch_only: bool = False) -> list[Item]:
-    """Every stored item whose text is still held, for labelling over the whole
-    collection.
+    """Every stored item whose text is still held, for labelling: the whole collection
+    on a keyword run, AI Watch posts only on `--relabel` and the AI Watch run
+    (`ai_watch_only`, below).
 
     `ai_watch_only` (iai-20, #760): only rows a watch list found. The old keyword
     search's posts are a hidden archive, so they take no part in labelling AI Watch

@@ -114,6 +114,17 @@ def test_the_relabel_and_the_ai_watch_run_load_ai_watch_posts_only(stored):
     assert {it.id for it in store.load_items(stored)} == set(ROWS)
 
 
+def test_the_dry_run_and_the_relabel_read_the_same_rows(stored):
+    """#760 re-review, point 3: the dry run filters stored labels in Python
+    (relabel_preview.found_by), the relabel in SQL (store._WATCH_FOUND). The two
+    spellings of "a watch list found it" must pick the same rows."""
+    from collect.industry_ai import relabel_preview as rp
+
+    by_python = {k for k, v in rp.stored_labels(stored).items()
+                 if rp.found_by(v["query_keys"]) == rp.WATCH}
+    assert by_python == set(store.labels_of(stored, ai_watch_only=True))
+
+
 def test_its_agent_split_is_the_views_row_for_row(stored):
     from judge.industry_ai.view import KEYWORD_ARM, WATCH_ARM
 
