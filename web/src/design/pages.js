@@ -38,6 +38,9 @@ export function isDesignPage(pathname) {
   if (pathname === '/discussions' || pathname === '/discussions/') return true
   // How we count reports (routes/Methodology.jsx, T21; anooj, 2026-12-15).
   if (pathname === '/methodology' || pathname === '/methodology/') return true
+  // The signed-in pages, each as it is ported (anooj, 2026-12-15): the price
+  // changelog (routes/PriceChanges.jsx, P26).
+  if (pathname === '/price-changes' || pathname === '/price-changes/') return true
   // AI assistants (routes/Assistants.jsx; anooj, 2026-12-15): the hub (T02) and
   // each assistant's own page, /ai-assistants/<provider>/<name> (T08).
   if (pathname === '/ai-assistants' || pathname.startsWith('/ai-assistants/')) return true
