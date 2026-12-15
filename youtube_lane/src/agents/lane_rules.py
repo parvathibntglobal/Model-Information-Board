@@ -35,7 +35,11 @@ src/ai_pis/module_9_2.py, copied unchanged).
    format outside the three values, raises nothing and says so in the
    breakdown (format_unknown): a missing label is not read as "other". The
    factor moves the score, so it moves the order, the news bar and the
-   duplicate pick; SELECTED or SKIPPED stays the model's answer.
+   duplicate pick; SELECTED or SKIPPED stays the model's answer. The selection
+   prompt (prompts/multi_signal_selection_prompt.txt) is also told, with each
+   video's feedType, to prefer an AI podcast or interview from these sources
+   when it is otherwise undecided, and not to raise its scores for the format,
+   so the factor is applied once, here.
 
 Every number is a setting (settings table, then env, then the default here).
 """

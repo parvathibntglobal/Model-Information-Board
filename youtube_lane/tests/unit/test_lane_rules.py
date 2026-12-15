@@ -226,6 +226,23 @@ def test_the_factor_is_a_setting(monkeypatch):
     assert _one("interview", score=30)[1]["importance_score"] == 60.0
 
 
+def test_the_model_sees_each_videos_source_and_the_priority():
+    """The prompt prefers podcasts/interviews only from the three sources, so the
+    payload must carry feedType, and the prompt must name the rule's sources."""
+    from pathlib import Path
+
+    from src.agents.multi_signal_selection_agent import build_llm_payload
+
+    item = build_llm_payload([{"yt_video_id": "a", "feed_type": "KEYWORD"}], {})[0]
+    assert item["feedType"] == "KEYWORD"
+    prompt = (
+        Path(__file__).resolve().parents[2] / "prompts" / "multi_signal_selection_prompt.txt"
+    ).read_text(encoding="utf-8")
+    assert "feedType HOME, SUBSCRIPTION or KEYWORD only" in prompt
+    assert '"format": "podcast" | "interview" | "other"' in prompt
+    assert set(lr.PRIORITY_SOURCES) == {"HOME", "SUBSCRIPTION", "KEYWORD"}
+
+
 def test_a_raised_news_channel_video_can_clear_the_news_bar():
     """Rule 4 runs before rule 2, so the bar reads the raised score."""
     r = [

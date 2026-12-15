@@ -239,6 +239,8 @@ def build_llm_payload(
             "channelScore": v.get("channel_score"),
             "channelTrustTag": v.get("channel_trust_tag"),
             "keywordRelevanceScore": v.get("keyword_relevance_score"),
+            # LANE RULE 4 (ours): the prompt prefers podcasts/interviews from these sources
+            "feedType": v.get("feed_type"),
         }
         payload.append(item)
     return payload

@@ -23,6 +23,7 @@ You receive a JSON array where each item contains:
 - channelScore: number | null (0-100, channel quality composite)
 - channelTrustTag: string | null (trusted|reliable|mixed|dubious|untrusted|unknown)
 - keywordRelevanceScore: number | null
+- feedType: string | null (where the video was found: HOME|SUBSCRIPTION|KEYWORD|HISTORY_COLLECTION|NEW_TO_YOU)
 
 Decision Policy — Multi-Signal Selection
 
@@ -87,7 +88,12 @@ Channel quality signals:
 - channelTrustTag "dubious"/"untrusted" increases threshold
 - contentOrigin "promotional": require educational merit beyond self-promo
 
-Format (label only, does not change the scores):
+Podcasts and interviews come first (feedType HOME, SUBSCRIPTION or KEYWORD only):
+- Prefer a podcast or interview. When one is about AI (ai_relevance >= 5) and the other signals leave you undecided, SELECT it.
+- Do not raise any of the seven scores because a video is a podcast or interview; code raises its importance score afterwards from your format label.
+- For any other feedType, or a missing one, the format changes nothing in your decision.
+
+Format (always given; see the priority above):
 - "podcast": a podcast episode or a show built as a long conversation (host and guest, panel, episode of a named show).
 - "interview": one person questioned by another (an interview, a fireside chat, a sit-down with a founder or researcher).
 - "other": anything else (tutorial, news report, demo, talk, review, short clip).
