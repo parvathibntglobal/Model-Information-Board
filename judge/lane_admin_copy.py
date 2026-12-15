@@ -286,6 +286,11 @@ RETURNING decision_id, article_id, decision, decided_by, note, decided_at,
 _COLS = ("decision_id", "article_id", "decision", "decided_by", "note", "decided_at",
          "applied_at", "applied_status", "apply_error")
 
+# Written out, not joined from _COLS, so the column audit (tests/test_column_states.py)
+# sees each read; _row's strict zip fails loudly if the two ever differ in length.
+_SELECT = ("SELECT decision_id, article_id, decision, decided_by, note, decided_at, "
+           "applied_at, applied_status, apply_error FROM lane_article_decision ")
+
 
 def _row(r) -> dict:
     d = dict(zip(_COLS, r, strict=True))
@@ -328,8 +333,7 @@ def withdraw(conn, article_id: int) -> bool:
 
 def open_decisions(conn) -> list[dict]:
     """Every decision the lane has not applied yet, oldest first."""
-    rows = conn.execute(f"SELECT {', '.join(_COLS)} FROM lane_article_decision "
-                        "WHERE applied_at IS NULL ORDER BY decided_at, decision_id").fetchall()
+    rows = conn.execute(_SELECT + "WHERE applied_at IS NULL ORDER BY decided_at, decision_id").fetchall()
     return [_row(r) for r in rows]
 
 
@@ -350,7 +354,8 @@ def decisions_by_article(conn) -> dict[int, dict]:
     """{article_id: its latest decision}: the open one when there is one, else the
     most recently decided."""
     rows = conn.execute(
-        f"SELECT DISTINCT ON (article_id) {', '.join(_COLS)} FROM lane_article_decision "
+        "SELECT DISTINCT ON (article_id) decision_id, article_id, decision, decided_by, note, "
+        "decided_at, applied_at, applied_status, apply_error FROM lane_article_decision "
         "ORDER BY article_id, (applied_at IS NULL) DESC, decided_at DESC, decision_id DESC"
     ).fetchall()
     return {r[1]: _row(r) for r in rows}
