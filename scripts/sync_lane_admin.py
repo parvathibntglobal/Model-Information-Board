@@ -129,8 +129,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--write", action="store_true", help="store the copy; without it, a dry run")
     ap.add_argument("--after-run", action="store_true",
                     help="called after a run: report a failure and exit 0")
+    ap.add_argument("--clear-old-text", action="store_true",
+                    help="only blank old feed-post text in the board's stored copy (nightly)")
     args = ap.parse_args(argv)
     try:
+        if args.clear_old_text:
+            return _clear_old_text()
         return _copy(args.write)
     except (SystemExit, Exception) as e:   # noqa: BLE001 - reported, then decided below
         if isinstance(e, SystemExit) and e.code in (0, None):
@@ -142,6 +146,28 @@ def main(argv: list[str] | None = None) -> int:
                   "The board keeps its last copy.", file=sys.stderr)
             return 0
         return 1
+
+
+def _clear_old_text() -> int:
+    """Blank, in the board's stored copy, the text of feed posts past retention.
+    Needs nothing from the lane; run nightly (.github/workflows/scheduled-fetches.yml)."""
+    import psycopg
+
+    from judge import lane_admin_copy as copy
+    from judge import writeguard
+    from scripts.sync_yt_video_articles import _board_dsn
+
+    board = _board_dsn()
+    writeguard.check(board, command="sync_lane_admin --clear-old-text")
+    with psycopg.connect(board, connect_timeout=15) as conn:
+        try:
+            n = copy.clear_old_text(conn)
+        except psycopg.errors.UndefinedTable:
+            print("lane admin copy: no lane_admin_copy table on this database; nothing to clear")
+            return 0
+    print(f"lane admin copy: old text cleared from {n} stored post(s) "
+          f"(past {copy.retention_days()} days)")
+    return 0
 
 
 def _copy(write: bool) -> int:

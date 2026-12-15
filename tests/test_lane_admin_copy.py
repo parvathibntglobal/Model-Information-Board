@@ -95,6 +95,37 @@ def test_store_blanks_old_feed_text_before_writing():
     assert '"text": ""' in c.calls[0][1]
 
 
+class _OneRowConn(_Conn):
+    """Answers the clearing SELECT with one stored payload; records the rest."""
+
+    def __init__(self, payload):
+        super().__init__()
+        self.payload = payload
+
+    def execute(self, sql, params=None):
+        self.calls.append((sql, params))
+        row = (self.payload,) if "SELECT payload" in sql else None
+        return type("R", (), {"fetchone": lambda _s: row})()
+
+
+def test_serving_the_feed_posts_clears_the_stored_row_first():
+    """The route's read goes through clear_old_text before load, in one
+    transaction (judge/app.py, _lane_copy)."""
+    src = (ROOT / "judge" / "app.py").read_text(encoding="utf-8")
+    body = src[src.index("def _lane_copy("):src.index("def admin_lane_overview(")]
+    assert body.index("clear_old_text(conn)") < body.index("load(conn, section)")
+    c = _OneRowConn({"x": {"items": [post(1, days_ago=40), post(2, days_ago=1)]}})
+    assert lc.clear_old_text(c, now=NOW, days=30) == 1
+    sql, params = c.calls[-1]
+    assert sql.startswith("UPDATE lane_admin_copy") and '"text": ""' in params[0]
+
+
+def test_nothing_is_written_when_no_stored_text_is_old():
+    c = _OneRowConn({"x": {"items": [post(1, days_ago=2)]}})
+    assert lc.clear_old_text(c, now=NOW, days=30) == 0
+    assert not any(sql.startswith("UPDATE") for sql, _ in c.calls)
+
+
 def test_the_sections_match_the_tables_check():
     for path in (MIGRATION, ROOT / "contract" / "tables.sql"):
         sql = path.read_text(encoding="utf-8")
@@ -224,3 +255,35 @@ def test_the_table_refuses_an_unknown_section(conn):
     with pytest.raises(psycopg.errors.CheckViolation):
         conn.execute("INSERT INTO lane_admin_copy (section, payload, read_at) "
                      "VALUES ('everything', '{}'::jsonb, now())")
+
+
+def _stored_texts(conn) -> list[str]:
+    payload = conn.execute(
+        "SELECT payload FROM lane_admin_copy WHERE section = 'feed_posts'").fetchone()[0]
+    return [it["text"] for block in payload.values() for it in block["items"]]
+
+
+def test_a_stored_copy_past_retention_holds_no_text_in_the_row(conn):
+    """#756 review: retention holds in the database, not only in what is served.
+    A copy stored while its posts were fresh, and never replaced, loses their text
+    in the row itself once they pass retention."""
+    lc.store(conn, "feed_posts",
+             {"x": {"items": [post(1, days_ago=1), post(2, days_ago=20)]},
+              "reddit": {"items": [post(3, days_ago=5)]}},
+             NOW, now=NOW, days=30)
+    conn.commit()
+    assert _stored_texts(conn) == ["words", "words", "words"]
+    later = NOW + timedelta(days=15)          # posts are now 16, 35 and 20 days old
+    assert lc.clear_old_text(conn, now=later, days=30) == 1
+    conn.commit()
+    assert _stored_texts(conn) == ["words", "", "words"]
+    copy = lc.load(conn, "feed_posts")
+    assert copy["payload"]["x"]["items"][1]["text_cleared"] is True
+    assert datetime.fromisoformat(copy["copy"]["read_at"]) == NOW   # the copy's time is kept
+    # a second pass finds nothing new and writes nothing
+    assert lc.clear_old_text(conn, now=later, days=30) == 0
+
+
+def test_clearing_with_no_copy_writes_nothing(conn):
+    assert lc.clear_old_text(conn, now=NOW, days=30) == 0
+    assert conn.execute("SELECT count(*) FROM lane_admin_copy").fetchone()[0] == 0

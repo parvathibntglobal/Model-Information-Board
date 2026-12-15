@@ -576,9 +576,17 @@ These are the rules a helpful refactor will otherwise quietly violate.
    - **Feed posts carry their text** (anooj, 2026-12-14), at most 700
      characters each, as the local admin shows them, with author, community,
      selection's answer and a person's verdict. A post whose session started
-     more than `retention.clear_text_after_days` ago has no text in the copy,
-     and the board blanks it again when it serves an older copy, so a copy
-     nobody replaced loses its text on time.
+     more than `retention.clear_text_after_days` ago has no text in the copy.
+     **Retention holds in the database, not only on the page** (Parvathi, #756
+     review, 2026-12-15): a copy keeps its text until the next copy replaces
+     it, and copies stop whenever the lane's machine stops, so the board blanks
+     old text IN THE STORED ROW (`lane_admin_copy.clear_old_text`) whenever the
+     feed posts are served and every night (`scripts/sync_lane_admin.py
+     --clear-old-text`, in `.github/workflows/scheduled-fetches.yml`). No ruling
+     on these platforms' terms limits where read text is kept (anooj,
+     2026-12-15): the team's go-ahead covers the feeds, and the developer terms'
+     storage clauses (delete what is deleted, or no longer needed) apply the
+     same on either machine; the 30 days apply here as there.
    - **Videos and channels the signed-in YouTube session met are in it**
      (Home, subscriptions), as the local admin lists them. The public page
      still takes only `publish` above.
@@ -1330,8 +1338,9 @@ These are the rules a helpful refactor will otherwise quietly violate.
      browser-read post on a page is a separate change, not this one.
      **PROPOSED 2026-12-14 (anooj, feat/lane-admin-on-board; not in force
      until it merges):** the lane's admin copy may hold post text on the
-     board's database, behind the Admin sign-in and under this retention.
-     Its conditions are in the YouTube lane's entry under rule 2.
+     board's database, behind the Admin sign-in and under this retention,
+     which the board enforces in the stored row itself, nightly and on every
+     read. Its conditions are in the YouTube lane's entry under rule 2.
   7. It runs from that machine's own scheduler, never from GitHub Actions or a
      hosted service.
   8. **Steering has a stopping point.** The person's follows, likes and "Not

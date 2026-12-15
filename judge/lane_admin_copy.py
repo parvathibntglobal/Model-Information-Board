@@ -132,6 +132,37 @@ def store(conn, section: str, payload: dict, read_at: datetime, *, now: datetime
     conn.execute(_STORE_SQL, (section, json.dumps(payload, default=str), read_at))
 
 
+_CLEAR_SELECT_SQL = "SELECT payload FROM lane_admin_copy WHERE section = 'feed_posts' FOR UPDATE"
+_CLEAR_UPDATE_SQL = "UPDATE lane_admin_copy SET payload = %s::jsonb WHERE section = 'feed_posts'"
+
+
+def clear_old_text(conn, *, now: datetime | None = None, days: int | None = None) -> int:
+    """Blank old post text IN THE STORED ROW (#756 review, 2026-12-15), not only
+    in what is served. A copy keeps its text until the next copy replaces it, and
+    copies stop whenever the lane's machine stops running jobs, so without this
+    the board's database would hold text past `retention.clear_text_after_days`
+    while the lane's own machine had deleted it. Called when the feed posts are
+    served and nightly (scripts/sync_lane_admin.py --clear-old-text). Returns how
+    many posts' stored text changed; writes nothing when none did, or when no copy
+    exists."""
+    row = conn.execute(_CLEAR_SELECT_SQL).fetchone()
+    if row is None:
+        return 0
+    before = row[0] or {}
+    after = blank_old_text(before, now=now or datetime.now(UTC),
+                           days=days if days is not None else retention_days())
+    changed = sum(
+        1
+        for platform, block in after.items()
+        for old, new in zip((before.get(platform) or {}).get("items") or [], block["items"],
+                            strict=True)
+        if old != new
+    )
+    if changed:
+        conn.execute(_CLEAR_UPDATE_SQL, (json.dumps(after, default=str),))
+    return changed
+
+
 def load(conn, section: str) -> dict:
     """{payload, copy: {read_at, copied_at}} for one section. NoCopy when none has
     been written: the page says so, never "nothing collected" (rule 4)."""

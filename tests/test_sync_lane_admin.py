@@ -75,6 +75,16 @@ def test_a_write_takes_the_write_guard(monkeypatch, capsys):
     assert sla.main(["--write", "--after-run"]) == 0
 
 
+def test_clearing_old_text_takes_the_write_guard_and_needs_no_lane(monkeypatch, capsys):
+    """#756 review: the nightly clear writes the board's row, so it is guarded like
+    --write; it reads nothing from the lane (the runner has no lane)."""
+    monkeypatch.setenv(syva.BOARD_DSN_KEY, "postgresql://u:p@db.example.net:5432/board")
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.setattr(sla, "_lane_env", lambda: (_ for _ in ()).throw(AssertionError("read")))
+    assert sla.main(["--clear-old-text"]) == 1
+    assert "refusing `sync_lane_admin --clear-old-text`" in capsys.readouterr().err
+
+
 def test_a_copy_after_a_run_never_fails_the_run(monkeypatch, tmp_path, capsys):
     monkeypatch.delenv(syva.BOARD_DSN_KEY, raising=False)
     monkeypatch.setattr(syva, "BOARD_ENV", tmp_path / ".env")   # no board address anywhere

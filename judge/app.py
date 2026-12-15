@@ -4970,6 +4970,9 @@ def _lane_copy(section: str) -> dict:
 
     try:
         with _conn() as conn:
+            if section == "feed_posts":
+                # retention holds in the row, not only in the answer (#756 review)
+                lane_admin_copy.clear_old_text(conn)
             return lane_admin_copy.load(conn, section)
     except psycopg.errors.UndefinedTable:
         raise HTTPException(status_code=503, detail=_NO_LANE_COPY_TABLE) from None
