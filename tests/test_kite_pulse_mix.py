@@ -467,7 +467,8 @@ SURFACES = {
                                 '<KitePulseNote piece={post} kind="story" />'),
     "components/IndustryBlogsPanel.jsx": ("<KitePulseTag piece={p} />",),
     "news/reports.jsx": ("<KitePulseTag piece={r} />",),  # the report cards (ReportCard)
-    "news/hubParts.jsx": ("<KitePulseTag piece={r} />",),  # News and the home: AnalysisCard, AnalysisItem
+    # News and the home: AnalysisCard, AnalysisItem
+    "news/hubParts.jsx": ("<KitePulseTag piece={r} />",),
     "routes/NewsReport.jsx": ('<KitePulseNote piece={r} kind="report" />',),
     "components/NewsReportsPanel.jsx": ("<KitePulseTag piece={r.public} />",),
     "routes/Glossary.jsx": ("<KitePulseTag piece={t} />", "<KitePulseTag piece={r} />",
@@ -484,8 +485,10 @@ RENDERS_ELSEWHERE = {
     "routes/NewsHub.jsx": "news/hubParts.jsx (AnalysisCard, AnalysisItem)",
     "routes/Admin.jsx": "components/BlogsPanel.jsx",
     "seo/pages.js": "the page head only: no card, no body",
-    "blogs/IndustryHub.jsx": "lists the industries only; their stories are drawn in blogs/IndustryPage.jsx",
-    "home/data.js": "loads only; drawn in home/Today.jsx, home/Models.jsx, home/Starts.jsx and news/hubParts.jsx",
+    "blogs/IndustryHub.jsx": ("lists the industries only; their stories are drawn in "
+                              "blogs/IndustryPage.jsx"),
+    "home/data.js": ("loads only; drawn in home/Today.jsx, home/Models.jsx, home/Starts.jsx "
+                     "and news/hubParts.jsx"),
 }
 _READERS = ("blogPosts", "newsReports", "newsReport", "industryBlogs", "industryBlogDomain",
             "industryBlogStory", "adminIndustryBlogs", "adminIndustryBlogStory",
