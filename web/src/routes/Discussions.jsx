@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { discussionsPage, modelCatalog, postDiscussion } from '../api'
+import { Art, Plate } from '../design/kit/Art'
+import { Eyebrow } from '../design/kit/Eyebrow'
+import tableArt from '../design/art/discussions-table.svg.html?raw'
+import drawerArt from '../design/art/drawer-empty.svg.html?raw'
 import { useHead } from '../seo/head'
 import { discussionsIndex } from '../seo/pages'
-import '../styles/discussions.css'
+import '../design/discussions.css'
 
 /**
  * DISCUSSIONS (2026-10-20, Parvathi): readers' own experience with AI models,
@@ -11,9 +15,17 @@ import '../styles/discussions.css'
  * typed is lost and nothing appears unreviewed. Discussions are shown beside
  * the reports and NEVER added to the counts.
  *
+ * ON THE TEAM'S LIBRARY (T20, handover batch 06; anooj, 2026-12-15): the
+ * masthead with the round-table plate, the three steps, the topic tiles with
+ * the newest posts under them, and the form beside them. T20 draws only an
+ * empty board; a post and its replies are the board's own card (`mb-dc__post`),
+ * in the library's type and inks. T20's form asks the reader to sign in; ours
+ * needs no account, so it keeps the board's fields: a name, an optional model,
+ * and the hidden field a bot fills.
+ *
  * THE TOPICS AND THEIR COPY ARE THE CONTRACT'S (contract/discussions.yaml),
  * served by `/discussions`, so the page is the same keywords the file names -
- * measured ones only - and a topic with no posts yet still has its section.
+ * measured ones only - and a topic with no posts yet still has its tile.
  *
  * NEWEST FIRST, WITH REPLIES (2026-10-20): the server sends each topic's posts
  * newest first by when they were written, each with its approved replies
@@ -25,9 +37,9 @@ import '../styles/discussions.css'
  */
 
 const STEPS = [
-  ['1', 'Pick a topic', 'Coding agents, AI agents, RAG, a model comparison, local LLMs, pricing, prompting or model drift.'],
-  ['2', 'Say what you ran', 'The job, the model, and what happened - worked, failed, or somewhere in between.'],
-  ['3', 'A person reviews it', 'Every post is read before it appears. It sits beside the reports and is never added to the counts.'],
+  ['01', 'Pick a topic', 'Coding agents, AI agents, RAG, a model comparison, local LLMs, pricing, prompting or model drift.'],
+  ['02', 'Say what you ran', 'The job, the model, and what happened - worked, failed, or somewhere in between.'],
+  ['03', 'A person reviews it', 'Every post is read before it appears. It sits beside the reports and is never added to the counts.'],
 ]
 
 const GUIDE = [
@@ -39,6 +51,7 @@ const GUIDE = [
 
 // UTC, as every other date on the site (web/src/dates.js; 2026-12-07).
 const fmtDay = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '')
+const plural = (n, one, many) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 
 /**
  * REPLYING (2026-10-20): a box under a post, opened by its Reply button. A
@@ -66,29 +79,31 @@ function ReplyBox({ post, limits, onClose }) {
 
   if (state.sent) {
     return (
-      <div className="dc-reply-box">
-        <p className="dc-ok" role="status">Thank you - your reply is waiting for review. It appears under this post once a person has read it.</p>
-        <button type="button" className="dc-link" onClick={onClose}>Close</button>
+      <div className="mb-dc__replybox">
+        <p className="tpl-dform__msg" role="status">Thank you - your reply is waiting for review. It appears under this post once a person has read it.</p>
+        <button type="button" className="mib-btn mib-btn--secondary mib-btn--sm" onClick={onClose}>Close</button>
       </div>
     )
   }
   return (
-    <form className="dc-reply-box" onSubmit={send} aria-label={`Reply to ${post.title}`}>
-      <textarea value={f.body} onChange={set('body')} maxLength={L.body_max} rows={3} required autoFocus
-                placeholder="Write a reply - what did you find on the same job?" />
-      <div className="dc-reply-row">
-        <input value={f.author_name} onChange={set('author_name')} maxLength={L.name_max} required
-               placeholder="Your name" aria-label="Your name" />
+    <form className="mb-dc__replybox" onSubmit={send} aria-label={`Reply to ${post.title}`}>
+      <label className="mib-sr-only" htmlFor={`dcr-${post.id}`}>Your reply</label>
+      <textarea className="tpl-tokarea mb-dc__replyta" id={`dcr-${post.id}`} value={f.body} onChange={set('body')} maxLength={L.body_max}
+                rows={3} required autoFocus placeholder="Write a reply - what did you find on the same job?" />
+      <div className="mb-dc__replyrow">
+        <label className="mib-sr-only" htmlFor={`dcn-${post.id}`}>Your name</label>
+        <input className="mib-num tpl-dform__in mb-dc__replyname" id={`dcn-${post.id}`} value={f.author_name} onChange={set('author_name')}
+               maxLength={L.name_max} required placeholder="Your name" />
         {/* the honeypot, as on the post form */}
-        <label className="dc-trap" aria-hidden="true">
+        <label className="mb-dc__trap" aria-hidden="true">
           Website <input tabIndex={-1} autoComplete="off" value={f.website} onChange={set('website')} />
         </label>
-        <button type="submit" className="btn btn-primary" disabled={!ready || state.sending}>
+        <button type="submit" className="mib-btn mib-btn--primary mib-btn--sm" disabled={!ready || state.sending}>
           {state.sending ? 'Sending…' : 'Reply for review'}
         </button>
-        <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+        <button type="button" className="mib-btn mib-btn--secondary mib-btn--sm" onClick={onClose}>Cancel</button>
       </div>
-      {state.err && <p className="dc-err" role="alert">{state.err}</p>}
+      {state.err && <p className="tpl-dform__msg mb-dc__err" role="alert">{state.err}</p>}
     </form>
   )
 }
@@ -97,26 +112,28 @@ function Post({ p, modelName, limits, topicName }) {
   const [replying, setReplying] = useState(false)
   const replies = p.replies || []
   return (
-    <article className="dc-post">
-      {topicName && <span className="dc-topic-tag">{topicName}</span>}
-      <h3>{p.title}</h3>
-      <p className="dc-body">{p.body}</p>
-      <div className="dc-meta">
+    <article className="mb-dc__post" aria-labelledby={`dcp-${p.id}`}>
+      <p className="mb-dc__meta">
+        {topicName && <span className="mb-dc__topic">{topicName}</span>}
+        {p.created_at && <time dateTime={p.created_at}>{fmtDay(p.created_at)}</time>}
+      </p>
+      <h3 className="mb-dc__t" id={`dcp-${p.id}`}>{p.title}</h3>
+      <p className="mb-dc__body">{p.body}</p>
+      <p className="mb-dc__by">
         <span>{p.author_name || 'A reader'}</span>
-        {p.model_id && <span className="dc-model">{modelName(p.model_id)}</span>}
-        {p.created_at && <span>{fmtDay(p.created_at)}</span>}
-        <span>{replies.length ? `${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span>
-        {!replying && <button type="button" className="dc-link dc-reply-btn" onClick={() => setReplying(true)}>Reply</button>}
-      </div>
+        {p.model_id && <span>on <b>{modelName(p.model_id)}</b></span>}
+        <span>{replies.length ? plural(replies.length, 'reply', 'replies') : 'No replies yet'}</span>
+        {!replying && <button type="button" className="mb-dc__replybtn" onClick={() => setReplying(true)}>Reply</button>}
+      </p>
       {replies.length > 0 && (
-        <ol className="dc-replies" aria-label="Replies">
+        <ol className="mb-dc__replies" aria-label="Replies">
           {replies.map((r) => (
-            <li key={r.id} className="dc-reply">
-              <p className="dc-body">{r.body}</p>
-              <div className="dc-meta">
+            <li key={r.id} className="mb-dc__reply">
+              <p className="mb-dc__body">{r.body}</p>
+              <p className="mb-dc__by">
                 <span>{r.author_name || 'A reader'}</span>
-                {r.created_at && <span>{fmtDay(r.created_at)}</span>}
-              </div>
+                {r.created_at && <time dateTime={r.created_at}>{fmtDay(r.created_at)}</time>}
+              </p>
             </li>
           ))}
         </ol>
@@ -147,64 +164,63 @@ function Compose({ topics, models, topic, setTopic, limits, formRef }) {
     }
   }
 
+  const bodyLen = f.body.trim().length
   return (
-    <form className="dc-form" onSubmit={submit} ref={formRef} id="start" aria-labelledby="dc-form-h">
-      <h2 id="dc-form-h">Start a discussion</h2>
-      <p className="dc-dim">Share what you found with an AI model in real work. A person reads every post before it appears.</p>
-
-      <label className="dc-field">
-        <span>Topic</span>
-        <select value={topic} onChange={(e) => setTopic(e.target.value)} required>
-          <option value="" disabled>Choose a topic</option>
-          {topics.map((t) => <option key={t.slug} value={t.slug}>{t.name}</option>)}
-        </select>
-      </label>
-
-      <label className="dc-field">
-        <span>Model <em>optional</em></span>
-        <select value={f.model_id} onChange={set('model_id')}>
-          <option value="">Not about one model</option>
-          {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-        </select>
-      </label>
-
-      <label className="dc-field">
-        <span>Title</span>
-        <input value={f.title} onChange={set('title')} maxLength={L.title_max} required
-               placeholder="e.g. Opus 5 held the plan across a 40-file refactor" />
-        <small>{f.title.trim().length}/{L.title_max}</small>
-      </label>
-
-      <label className="dc-field">
-        <span>Your experience</span>
-        <textarea value={f.body} onChange={set('body')} maxLength={L.body_max} rows={7} required
-                  placeholder="What was the job, which model did you use, and what happened? What would you tell someone choosing a model for the same work?" />
-        <small>{f.body.trim().length < L.body_min ? `at least ${L.body_min} characters` : `${f.body.trim().length}/${L.body_max}`}</small>
-      </label>
-
-      <label className="dc-field">
-        <span>Name</span>
-        <input value={f.author_name} onChange={set('author_name')} maxLength={L.name_max} required
-               placeholder="Shown with your post - a first name or a handle is enough" />
-      </label>
-
-      {/* THE HONEYPOT: hidden from people and from screen readers; a bot that
-          fills every field fills this one, and the server refuses the post. */}
-      <label className="dc-trap" aria-hidden="true">
-        Website <input tabIndex={-1} autoComplete="off" value={f.website} onChange={set('website')} />
-      </label>
-
-      <div className="dc-actions">
-        <button type="submit" className="btn btn-primary" disabled={!ready || state.sending}>
+    <aside className="tpl-dform" id="dc-form" aria-labelledby="dc-form-h" ref={formRef} tabIndex={-1}>
+      <h2 className="tpl-dform__h" id="dc-form-h">Start a discussion</h2>
+      <form onSubmit={submit}>
+        <div className="mib-field">
+          <label className="mib-field__label" htmlFor="dcf-title">Title</label>
+          <input className="mib-num tpl-dform__in" id="dcf-title" type="text" value={f.title} onChange={set('title')}
+                 maxLength={L.title_max} required placeholder="e.g. Opus 5 held the plan across a 40-file refactor" />
+          <span className="mib-field__hint">{f.title.trim().length}/{L.title_max}</span>
+        </div>
+        <div className="mib-field">
+          <label className="mib-field__label" htmlFor="dcf-topic">Topic</label>
+          <div className="mib-select">
+            <select id="dcf-topic" value={topic} onChange={(e) => setTopic(e.target.value)} required>
+              <option value="" disabled>Choose a topic</option>
+              {topics.map((t) => <option key={t.slug} value={t.slug}>{t.name}</option>)}
+            </select>
+          </div>
+        </div>
+        <div className="mib-field">
+          <label className="mib-field__label" htmlFor="dcf-model">Model, if it is about one</label>
+          <div className="mib-select">
+            <select id="dcf-model" value={f.model_id} onChange={set('model_id')}>
+              <option value="">Not about one model</option>
+              {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+          </div>
+        </div>
+        <div className="mib-field">
+          <label className="mib-field__label" htmlFor="dcf-body">What happened</label>
+          <textarea className="tpl-tokarea tpl-dform__ta" id="dcf-body" value={f.body} onChange={set('body')} maxLength={L.body_max} rows={6} required
+                    placeholder="What was the job, which model did you use, and what happened? What would you tell someone choosing a model for the same work?" />
+          <span className="mib-field__hint">{bodyLen < L.body_min ? `At least ${L.body_min} characters` : `${bodyLen}/${L.body_max}`}</span>
+        </div>
+        <div className="mib-field">
+          <label className="mib-field__label" htmlFor="dcf-name">Name</label>
+          <input className="mib-num tpl-dform__in" id="dcf-name" type="text" value={f.author_name} onChange={set('author_name')}
+                 maxLength={L.name_max} required placeholder="Shown with your post: a first name or a handle" />
+        </div>
+        {/* THE HONEYPOT: hidden from people and from screen readers; a bot that
+            fills every field fills this one, and the server refuses the post. */}
+        <label className="mb-dc__trap" aria-hidden="true">
+          Website <input tabIndex={-1} autoComplete="off" value={f.website} onChange={set('website')} />
+        </label>
+        <p className="tpl-dform__msg" role="status">
+          {state.sent && 'Thank you - your post is waiting for review. It appears here once a person has read it.'}
+        </p>
+        {state.err && <p className="tpl-dform__msg mb-dc__err" role="alert">{state.err}</p>}
+        <button type="submit" className="mib-btn mib-btn--primary" disabled={!ready || state.sending}>
           {state.sending ? 'Sending…' : 'Post for review'}
         </button>
-        <span className="dc-dim">No account needed. We store no email and no address.</span>
-      </div>
-      {state.sent && (
-        <p className="dc-ok" role="status">Thank you - your post is waiting for review. It appears here once a person has read it.</p>
-      )}
-      {state.err && <p className="dc-err" role="alert">{state.err}</p>}
-    </form>
+        <p className="tpl-dform__note">No account needed. We store no email and no address.</p>
+      </form>
+      <h3 className="mb-dc__gh">Posting guidelines</h3>
+      <ul className="mb-dc__guide">{GUIDE.map((g) => <li key={g}>{g}</li>)}</ul>
+    </aside>
   )
 }
 
@@ -214,6 +230,7 @@ export default function Discussions() {
   const [err, setErr] = useState(null)
   const [models, setModels] = useState([])
   const [topic, setTopic] = useState('')
+  const [filter, setFilter] = useState('')
   const formRef = useRef(null)
 
   useEffect(() => {
@@ -232,92 +249,156 @@ export default function Discussions() {
   const modelName = (id) => names[id] || id
   const startOn = (slug) => {
     if (slug) setTopic(slug)
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    const el = formRef.current
+    if (!el) return
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    el.focus({ preventScroll: true })
   }
 
   const topics = data?.topics || []
-  const [filter, setFilter] = useState('')
   // EVERY TOPIC'S POSTS IN ONE LIST, NEWEST FIRST by when they were written,
   // each knowing its topic's name for the label on the card.
   const feed = useMemo(() => topics
     .flatMap((t) => t.posts.map((p) => ({ ...p, topic: t.slug, topicName: t.name })))
     .sort((x, y) => String(y.created_at).localeCompare(String(x.created_at))), [topics])
+  const replyCount = feed.reduce((n, p) => n + (p.replies || []).length, 0)
+  const withPosts = topics.filter((t) => t.posts.length).length
   const current = topics.find((t) => t.slug === filter) || null
   const shown = filter ? feed.filter((p) => p.topic === filter) : feed
-  return (
-    <div className="shell section-tight stack stack-4 dc">
-      <header className="dc-hero">
-        <span className="go-badge go-blogs page-tag">Discussions</span>
-        <h1>AI model discussions from real work</h1>
-        <p className="dc-lead">
-          Talk to other engineers about the AI models you actually use. Which is the best LLM for coding on your
-          codebase, which AI agents held up, how RAG behaved on your documents, whether a local LLM or an open
-          source LLM was enough, and what the API really cost. An LLM comparison from your own runs - Claude vs
-          Gemini, Opus vs Sonnet - helps the next person more than any ranking.
-        </p>
-        <div className="dc-hero-cta">
-          <a href="#start" className="btn btn-primary" onClick={(e) => { e.preventDefault(); startOn(topic) }}>Start a discussion</a>
-        </div>
-      </header>
 
-      <section className="dc-steps" aria-label="How discussions work">
-        {STEPS.map(([n, t, d]) => (
-          <div key={n} className="dc-step"><b>{n}</b><div><h2>{t}</h2><p>{d}</p></div></div>
-        ))}
+  return (
+    <div className="mb-dc">
+      <section className="tpl-mx tpl-mx--disc" aria-labelledby="h1-dc">
+        <div className="tpl-mx__inner">
+          <div className="tpl-mx__main">
+            <nav className="mib-breadcrumb" aria-label="Breadcrumb">
+              <ol>
+                <li>Community</li>
+                <li><span aria-current="page">Discussions</span></li>
+              </ol>
+            </nav>
+            <h1 className="tpl-mx__title" id="h1-dc">AI model discussions from <span className="mib-underline mib-underline--ink">real work</span></h1>
+            {data && (
+              <p className="tpl-mx__meta">
+                {plural(topics.length, 'topic', 'topics')} · {plural(feed.length, 'post', 'posts')} · {plural(replyCount, 'reply', 'replies')} · every one read by a person first
+              </p>
+            )}
+            {data && (feed.length ? (
+              <p className="tpl-mx__lead">
+                <span className="mib-circle">{feed.length.toLocaleString('en-GB')}</span> {feed.length === 1 ? 'discussion' : 'discussions'} in{' '}
+                {plural(withPosts, 'topic', 'topics')} of {topics.length}; the newest written on <span className="mib-highlight">{fmtDay(feed[0].created_at)}</span>.
+              </p>
+            ) : (
+              <p className="tpl-mx__lead">
+                <span className="mib-circle">{topics.length}</span> topics, <span className="mib-highlight">none with a post yet</span>: the discussions
+                board is new. Start one, and it appears here once a person has read it.
+              </p>
+            ))}
+            {err && <p className="mb-dc__wait" role="alert">The discussions could not be read: {err}</p>}
+            {!data && !err && <p className="mb-dc__wait" role="status">Reading the discussions…</p>}
+            {data && (
+              <p className="tpl-dstart">
+                <a href="#dc-form" className="mib-btn mib-btn--primary" onClick={(e) => { e.preventDefault(); startOn(topic) }}>Start a discussion</a>
+              </p>
+            )}
+          </div>
+          <aside className="tpl-mx__margin" aria-label="Notes">
+            <Plate svg={tableArt} tone="t2" small num="Plate 1"
+                   caption={data ? `The round table. ${plural(topics.length, 'topic', 'topics')} laid out, ${feed.length ? plural(feed.length, 'post', 'posts') : 'no posts yet'}.` : 'The round table.'} />
+            <p className="mib-note mib-note--left"><span className="mib-note__label">Not a report</span>A discussion is a conversation. It sits beside the counted reports and is never added to them.</p>
+            <p className="mib-note"><span className="mib-note__label">Read first</span>A person reads every post and reply before it appears. Nothing typed is lost, and nothing appears unread.</p>
+          </aside>
+        </div>
       </section>
 
-      {err && <p className="dc-err">The discussions could not be read: {err}</p>}
-      {!data && !err && <div className="skel" style={{ height: 220 }} />}
-
-      {data && (
-        <>
-          {/* THE CHIPS ARE THE FILTER (2026-10-20): "All" and one per topic, each
-              with its count. Below them ONE list, newest first across every
-              topic - a topic with no posts adds no empty card. */}
-          <nav className="dc-topics" aria-label="Discussion topics">
-            <button type="button" className={`dc-topic${filter ? '' : ' dc-on'}`} aria-pressed={!filter}
-                    onClick={() => setFilter('')}>
-              <b>All discussions</b>
-              <span>{feed.length ? `${feed.length} ${feed.length === 1 ? 'discussion' : 'discussions'}` : 'None yet'}</span>
-            </button>
-            {topics.map((t) => (
-              <button key={t.slug} type="button" className={`dc-topic${filter === t.slug ? ' dc-on' : ''}`}
-                      aria-pressed={filter === t.slug} onClick={() => setFilter(filter === t.slug ? '' : t.slug)}>
-                <b>{t.name}</b>
-                <span>{t.posts.length ? `${t.posts.length} ${t.posts.length === 1 ? 'discussion' : 'discussions'}` : 'Be the first to post'}</span>
-              </button>
-            ))}
-          </nav>
-
-          <div className="dc-grid">
-            <div className="dc-main">
-              {current && (
-                <div className="dc-intro">
-                  <p className="dc-blurb">{current.blurb}</p>
-                  <button type="button" className="btn btn-ghost dc-new" onClick={() => startOn(current.slug)}>Post on this topic</button>
-                </div>
-              )}
-              {shown.length
-                ? <div className="dc-posts">{shown.map((p) => <Post key={p.id} p={p} modelName={modelName} limits={data.limits} topicName={filter ? null : p.topicName} />)}</div>
-                : (
-                  <p className="dc-empty">
-                    {current ? `No discussions on ${current.name.toLowerCase()} yet.` : 'No discussions yet.'}{' '}
-                    <button type="button" className="dc-link" onClick={() => startOn(current ? current.slug : '')}>Start the first one.</button>
-                  </p>
-                )}
-            </div>
-
-            <aside className="dc-side">
-              <Compose topics={topics} models={models} topic={topic} setTopic={setTopic} limits={data.limits} formRef={formRef} />
-              <div className="dc-guide">
-                <h2>Posting guidelines</h2>
-                <ul>{GUIDE.map((g) => <li key={g}>{g}</li>)}</ul>
-                <p className="dc-dim">Discussions sit beside the counted reports and are never added to them.</p>
-              </div>
-            </aside>
+      <div className="tpl-wrap tpl-disc">
+        <section className="tpl-sec" aria-labelledby="h-dc-1">
+          <div className="tpl-sec__head">
+            <header className="tpl-chapter__head">
+              <Eyebrow num={1} label="How it works" />
+              <h2 className="tpl-h2" id="h-dc-1">Three steps to a first post</h2>
+            </header>
           </div>
-        </>
-      )}
+          <ol className="tpl-dsteps">
+            {STEPS.map(([n, t, d]) => (
+              <li key={n} className="tpl-dstep">
+                <p className="tpl-dstep__n">{n}</p>
+                <h3 className="tpl-dstep__t">{t}</h3>
+                <p className="tpl-dstep__d">{d}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        {data && (
+          <section className="tpl-sec" aria-labelledby="h-dc-2">
+            <div className="tpl-sec__head">
+              <header className="tpl-chapter__head">
+                <Eyebrow num={2} label="Topics" count={topics.length} />
+                <h2 className="tpl-h2" id="h-dc-2">Choose a topic</h2>
+              </header>
+              <p className="tpl-dek">
+                Talk to other engineers about the AI models you actually use. Which is the best LLM for coding on your
+                codebase, which AI agents held up, how RAG behaved on your documents, whether a local LLM or an open
+                source LLM was enough, and what the API really cost. An LLM comparison from your own runs - Claude vs
+                Gemini, Opus vs Sonnet - helps the next person more than any ranking.
+              </p>
+            </div>
+            <div className="tpl-dgrid">
+              <div className="mb-dc__main">
+                {/* THE TILES ARE THE FILTER (2026-10-20): "All" and one per topic, each
+                    with its count. Below them ONE list, newest first across every
+                    topic - a topic with no posts adds no empty card. */}
+                <ul className="tpl-dtiles" aria-label="Topics">
+                  <li>
+                    <button type="button" className="tpl-dtile" aria-pressed={!filter} onClick={() => setFilter('')}>
+                      <b>All topics</b><span>Every discussion, newest first</span>
+                      <small>{feed.length ? plural(feed.length, 'post', 'posts') : 'No posts yet'}</small>
+                    </button>
+                  </li>
+                  {topics.map((t) => (
+                    <li key={t.slug}>
+                      <button type="button" className="tpl-dtile" aria-pressed={filter === t.slug}
+                              onClick={() => setFilter(filter === t.slug ? '' : t.slug)}>
+                        <b>{t.name}</b>
+                        <small>{t.posts.length ? plural(t.posts.length, 'post', 'posts') : '0 posts · Be the first to post'}</small>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {current && (
+                  <div className="mb-dc__intro">
+                    <p className="mb-dc__blurb">{current.blurb}</p>
+                    <button type="button" className="mib-btn mib-btn--secondary mib-btn--sm" onClick={() => startOn(current.slug)}>Post on this topic</button>
+                  </div>
+                )}
+                {shown.length ? (
+                  <ol className="mb-dc__posts" aria-label={current ? `Discussions on ${current.name}` : 'Discussions, newest first'}>
+                    {shown.map((p) => (
+                      <li key={p.id}><Post p={p} modelName={modelName} limits={data.limits} topicName={filter ? null : p.topicName} /></li>
+                    ))}
+                  </ol>
+                ) : (
+                  // ABSENCE IS SAID (rule 4): an empty topic is a new board, not a quiet one.
+                  <div className="tpl-absence" role="note">
+                    <Art className="mb-dc__sketch" svg={drawerArt} />
+                    <div>
+                      <p className="tpl-absence__k">No posts yet</p>
+                      <p className="tpl-absence__t">{current ? <>Nobody has started a discussion in {current.name}.</> : 'Nobody has started a discussion yet.'}</p>
+                      <p className="tpl-absence__p">
+                        Be the first:{' '}
+                        <a href="#dc-form" className="mib-link" onClick={(e) => { e.preventDefault(); startOn(current ? current.slug : '') }}>start a discussion</a>.
+                        An empty topic is a new board, not a quiet one.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+              <Compose topics={topics} models={models} topic={topic} setTopic={setTopic} limits={data.limits} formRef={formRef} />
+            </div>
+          </section>
+        )}
+      </div>
     </div>
   )
 }

@@ -1,0 +1,55 @@
+/* ── Discussions on the team's library (T20, handover batch 06;
+   routes/Discussions.jsx). T20 draws the masthead with the round-table plate,
+   the three steps, the topic tiles, the empty drawer and the form. It draws no
+   post, so a post and its replies are the board's own card here, in the
+   library's type and inks. The board adds too: the model a post is about, the
+   name it is signed with, replies held for review, and the posting guidelines
+   under the form. */
+
+/* T20 names the wrapper and the tiles' column and styles neither */
+.mb-dc, .mb-dc .tpl-mx--disc, .mb-dc .tpl-disc, .mb-dc .mb-dc__main, .mb-dc .mb-dc__sketch { min-width: 0; }
+/* room for the title's ink underline, which sits below its line (as on T16) */
+.mb-dc .tpl-mx--disc .tpl-mx__title { margin-bottom: 28px; }
+.mb-dc .tpl-sec__head .tpl-dek { max-width: 72ch; }
+
+/* a tile's name and count, with no line between them when T20's second line is absent */
+.mb-dc .tpl-dtile { align-content: start; }
+
+/* a topic's own line, above its posts */
+.mb-dc .mb-dc__intro { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 0 0 22px; }
+.mb-dc .mb-dc__blurb { margin: 0; flex: 1 1 32ch; max-width: 64ch; font: 400 15px/1.6 var(--font-sans); color: var(--text-secondary); }
+
+/* a post: topic and date, title, the reader's words, who wrote it and on which model */
+.mb-dc .mb-dc__posts { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.mb-dc .mb-dc__post { padding: 18px 20px 16px; background: var(--bg-sheet); border-radius: 3px; box-shadow: var(--shadow-0); }
+.mb-dc .mb-dc__meta { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 8px; font: 500 11px/1.3 var(--font-mono); letter-spacing: .04em; text-transform: uppercase; color: var(--text-secondary); }
+.mb-dc .mb-dc__topic { color: var(--text-action); }
+.mb-dc .mb-dc__t { margin: 0 0 8px; font: 750 1.15rem/1.3 var(--font-display); letter-spacing: -.01em; overflow-wrap: anywhere; }
+.mb-dc .mb-dc__body { margin: 0 0 10px; max-width: 68ch; font: 400 15px/1.6 var(--font-sans); color: var(--text-primary); white-space: pre-line; overflow-wrap: anywhere; }
+.mb-dc .mb-dc__by { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0; font: 400 13px/1.45 var(--font-sans); color: var(--text-secondary); }
+.mb-dc .mb-dc__by b { font-weight: 600; color: var(--text-primary); }
+.mb-dc .mb-dc__replybtn { all: unset; cursor: pointer; margin-left: auto; font: 600 13px var(--font-sans); color: var(--text-action); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.mb-dc .mb-dc__replybtn:focus-visible { box-shadow: var(--focus-ring); border-radius: 2px; }
+
+/* replies under their post, oldest first, set in from a rule */
+.mb-dc .mb-dc__replies { list-style: none; margin: 14px 0 0; padding: 0 0 0 16px; border-left: 2px solid var(--line-subtle); display: grid; gap: 12px; }
+.mb-dc .mb-dc__reply .mb-dc__body { margin-bottom: 6px; font-size: 14px; }
+
+/* the reply box under a post */
+.mb-dc .mb-dc__replybox { margin-top: 14px; display: grid; gap: 10px; }
+.mb-dc .mb-dc__replyta { min-height: 90px; font-family: var(--font-sans); background: var(--bg-page); }
+.mb-dc .mb-dc__replyrow { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 12px; }
+.mb-dc .mb-dc__replyname { flex: 1 1 160px; width: auto; }
+
+/* the form's error, and the guidelines under it */
+.mb-dc .mb-dc__err { color: var(--text-primary); font-style: normal; }
+.mb-dc .tpl-dform:focus-visible { outline: none; box-shadow: var(--shadow-1), var(--focus-ring); }
+.mb-dc .mb-dc__gh { margin: 22px 0 8px; padding-top: 16px; border-top: 1px solid var(--line-subtle); font: 700 1rem var(--font-display); }
+.mb-dc .mb-dc__guide { margin: 0; padding-left: 18px; display: grid; gap: 6px; list-style: disc; font: 400 13px/1.5 var(--font-sans); color: var(--text-secondary); }
+.mb-dc .mb-dc__guide li::marker { color: var(--text-tertiary); }
+
+/* THE HONEYPOT: off screen for people and screen readers; a bot fills it */
+.mb-dc .mb-dc__trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+/* the wait while the topics load */
+.mb-dc .mb-dc__wait { margin: 16px 0; font: italic 400 14px/1.5 var(--font-sans); color: var(--text-tertiary); }
