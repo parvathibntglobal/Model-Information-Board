@@ -54,6 +54,7 @@ import yaml
 from judge import kite_pulse_mix as kpm
 from judge import news, news_stories
 from judge.feed import checks as fc
+from judge.industry_ai.view import WATCH_ARM
 
 #: reports-2 (2026-12-14): the Kite Pulse checks (judge/kite_pulse_mix.py).
 PIPELINE_VERSION = "reports-2"
@@ -133,10 +134,14 @@ def rules(contract: dict[str, Any] | None = None) -> dict[str, Any]:
 
 # ── the material ─────────────────────────────────────────────────────────────
 
-_POSTS_SQL = """
+# AI WATCH POSTS ONLY (iai-20, Parvathi 2026-12-15): the old keyword search's posts
+# are an archive no reader shows (judge/industry_ai/view.py WATCH_ARM;
+# tests/test_ai_watch_population.py names every reader of iai_item).
+_POSTS_SQL = f"""
 SELECT id, platform, external_id, url, title, body, created_at, domains
 FROM iai_item
 WHERE verdict = 'kept' AND text_cleared_at IS NULL AND created_at >= %s AND created_at <= %s
+  AND {WATCH_ARM}
 ORDER BY created_at DESC
 LIMIT %s
 """

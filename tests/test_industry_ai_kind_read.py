@@ -213,12 +213,14 @@ def run_start():
 
 def test_only_ai_watch_posts_this_run_harvested(conn, run_start):
     _store(conn, "reddit:t3_new", [WATCH_KEY])
-    _store(conn, "reddit:t3_kw", [KEYWORD_KEY, WATCH_KEY])  # on AI in industries
-    _store(conn, "reddit:t3_gen", [KEYWORD_KEY, WATCH_KEY], flags=["general_ai"])  # AI Watch
+    # A keyword query found it too: an AI Watch post since iai-20, flag or not.
+    _store(conn, "reddit:t3_kw", [KEYWORD_KEY, WATCH_KEY])
+    _store(conn, "reddit:t3_gen", [KEYWORD_KEY, WATCH_KEY], flags=["general_ai"])
+    _store(conn, "reddit:t3_kwonly", [KEYWORD_KEY])  # the old keyword search's archive
     _store(conn, "reddit:t3_old", [WATCH_KEY], seen_days_ago=20)  # the backlog
     _store(conn, "reddit:t3_drop", [WATCH_KEY], verdict="dropped")
     got = _ids(kind_read.candidates(conn, since=run_start))
-    assert sorted(got) == ["reddit:t3_gen", "reddit:t3_new"]
+    assert sorted(got) == ["reddit:t3_gen", "reddit:t3_kw", "reddit:t3_new"]
 
 
 def test_a_post_stored_earlier_and_found_again_is_not_this_runs(conn, run_start):

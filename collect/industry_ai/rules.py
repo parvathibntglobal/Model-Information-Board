@@ -796,13 +796,6 @@ def is_watched_account(item: Item) -> bool:
     return any(k.startswith(WATCH_ACCOUNT_KEYS) for k in item.query_keys)
 
 
-def is_watch_only(item: Item) -> bool:
-    """Found by watch lists and by NO keyword query. Only these get the observer's own
-    rules (the watch window, option A); a post a keyword query also found keeps the
-    keyword agent's (#650 review)."""
-    return bool(item.query_keys) and all(k.startswith(WATCH_KEY_PREFIX) for k in item.query_keys)
-
-
 def sieve(item: Item, cfg: Config) -> tuple[str | None, dict[str, dict], list[str]]:
     """(drop reason or None, domain -> what matched, AI terms found). Needs an AI
     term and a term of ANY domain or group; which domain it is gets decided in
@@ -966,6 +959,18 @@ def _any_naming_ai(patterns, text: str, cfg: Config) -> re.Pattern | None:
     return None
 
 
+def drop_pattern(item: Item, cfg: Config, reason: str | None) -> str | None:
+    """THE PATTERN THAT DROPPED A POST (iai-20, the 2026-12-14 AI Watch run review): for
+    a drop on a contract pattern list (spam, promo, hiring, sign-up ad), the first
+    pattern of that list the post's text matches, as `filter_reason` asked them, so a
+    wrong pattern can be traced to the posts it dropped. None for every other reason:
+    those are not one pattern (a length, a language, a bot list, Reddit's own mark)."""
+    patterns = {"spam": cfg.spam, "promo": cfg.promo, "hiring": cfg.hiring,
+                "signup_ad": cfg.ads}.get(reason or "")
+    hit = _any(patterns, item.text) if patterns else None
+    return hit.pattern if hit else None
+
+
 def filter_reason(
     item: Item, cfg: Config, *, is_bot=lambda item: False
 ) -> tuple[str | None, list[str]]:
@@ -1076,8 +1081,12 @@ def label(item: Item, matched: dict[str, dict], cfg: Config) -> Verdict:
     matched, as "<domain>/<group>".
     """
     confirmed = {d for d in item.domain_hints if d in matched}
-    if is_watch_only(item):
-        # A post ONLY watch lists found has no finding query to say its domain
+    if is_watched(item):
+        # AN AI WATCH POST - since iai-20 any post a watch list found, whether or not a
+        # keyword query found it too (Parvathi, 2026-12-15: AI Watch is the only post
+        # pipeline; until then a post a keyword query also found took the keyword
+        # agent's rule, and 376 such General AI posts reached AI Watch under it).
+        # A watched post has no finding query to say its domain
         # (option A, anooj, 2026-11-20): it is filed under EVERY domain whose own
         # terms it names WELL ENOUGH (iai-18, 2026-12-11: at least
         # `run.term_filing_min_terms` different terms, one near an AI term; one word
@@ -1091,14 +1100,13 @@ def label(item: Item, matched: dict[str, dict], cfg: Config) -> Verdict:
                          if feed or _filed_by_terms(item.text, matched[d], cfg))
         flags = [f"domain_from_terms:{d}" for d in domains]
     else:
-        # A keyword query found it (and maybe a watch list too): the keyword agent's
-        # rule, the same label whether or not a watch list also found it (#650 review).
+        # ONLY keyword queries found it: the old keyword search's rule, kept for its
+        # archive (a relabel still reads those posts; no run saves new ones).
         domains = sorted(confirmed)
         flags = [f"also_matches:{d}" for d in sorted(matched) if d not in item.domain_hints]
-    if is_watched(item) and (not matched or (is_watch_only(item) and not domains)):
-        # Naming no industry at all (or, found only by watch lists, none well enough), it
-        # is General AI - kept only because a watch list found it - a different absence
-        # from "domain unconfirmed" (rule 4).
+    if is_watched(item) and not domains:
+        # Naming no industry well enough, it is General AI - kept only because a watch
+        # list found it - a different absence from "domain unconfirmed" (rule 4).
         flags.append("general_ai")
     groups = sorted(f"{d}/{g}" for d in domains for g in matched[d]["groups"])
     text = item.text

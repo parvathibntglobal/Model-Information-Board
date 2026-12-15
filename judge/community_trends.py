@@ -1,10 +1,10 @@
 """Community trends: how many AI Watch posts named each AI tool, model or topic,
 day by day (public, /ai-community; 2026-12-01, anooj, feat/community-trends).
 
-THE POPULATION. Every kept AI Watch post (judge/industry_ai/view.py `WATCH_ARM`:
-only a watch list found it, or it is General AI) - the communities, accounts and
-lists the observer agent watches. Keyword-query posts (AI in industries) are not
-in it: they are what our queries asked for, not what the communities talked about.
+THE POPULATION. Every kept AI Watch post (judge/industry_ai/view.py `WATCH_ARM`: a
+watch list found it, iai-20) - the communities, accounts and lists AI Watch reads.
+The old keyword search's posts (its archive) are not in it: they are what our
+queries asked for, not what the communities talked about.
 
 THREE KINDS OF ROW, AND NEVER TWO ROWS FOR ONE NAME:
   term    an AI term the labeller matched in the post (`iai_item.ai_terms`), case

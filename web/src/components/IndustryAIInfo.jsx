@@ -7,7 +7,7 @@ import { scheduleWords, when } from '../scheduleWords'
 
 /**
  * AI IN INDUSTRIES -> INFO (2026-11-24, Parvathi): what the page's two agents -
- * the Industry AI agent (by keyword) and the observer agent (watch lists) -
+ * the old keyword search (its archive) and AI Watch (watch lists) -
  * search for and how they decide, read from contract/industry_ai.yaml as it
  * stands (judge/industry_ai/view.py industry_ai_info). Every domain's keywords,
  * ambiguous terms, exclusions and queries; the AI terms; the run and watch
@@ -20,7 +20,7 @@ import { scheduleWords, when } from '../scheduleWords'
  *
  * ONE AGENT PER PAGE (2026-11-25): `agent="industry"` (AI in industries) shows the
  * keyword agent - its industries, keywords and caps; `agent="watch"` (AI Watch,
- * routes/AIWatch.jsx) shows the observer agent - its watch lists and people. The
+ * routes/AIWatch.jsx) shows AI Watch - its watch lists and people. The
  * rules both share (AI terms, filters, retention, patterns) are on both.
  */
 
@@ -201,7 +201,7 @@ function WhenItRuns({ watchOn, isWatch }) {
       <h2>When it runs</h2>
       {state.err && <p className="dim">The schedule could not be read: {state.err}</p>}
       {!state.data && !state.err && <p className="dim">Reading the schedule…</p>}
-      {state.data && !f && <p className="dim">This backend does not report the Industry AI schedule.</p>}
+      {state.data && !f && <p className="dim">This backend does not report the AI Watch schedule.</p>}
       {f && (
         <>
           <p className="iai-def">
@@ -219,11 +219,11 @@ function WhenItRuns({ watchOn, isWatch }) {
               </>
             ) : <b>{scheduleWords(s.crons)}.</b>}{' '}
             {isWatch
-              ? <>Each run is the observer&apos;s own run; the keyword run goes before it only when its own switch
-                (INDUSTRY_AI_KEYWORD_ENABLED) is on
-                {watchOn === false && ' (the observer is off in the contract, so only a run started by hand reads the watch lists)'}.</>
-              : <>The keyword run, for one group of industries, goes only when its own switch
-                (INDUSTRY_AI_KEYWORD_ENABLED) is on; the observer agent&apos;s own run follows it.</>}
+              ? <>Each run reads the watch lists. Keyword searches no longer save posts: the industry keywords
+                only help find accounts to watch
+                {watchOn === false && ' (AI Watch is off in the contract, so only a run started by hand reads the watch lists)'}.</>
+              : <>The keyword search saves no posts since 14 Dec 2026: these pages show its archive, and its
+                keywords now only help find accounts for AI Watch.</>}
             {' '}A scheduled run harvests only while its on/off switch is on; it can also be started by hand.
           </p>
           <dl className="iai-settings">
@@ -289,7 +289,7 @@ function KindRead({ k, isWatch }) {
         <span className={`iai-tag${k.enabled ? ' iai-tag-on' : ''}`}>{k.enabled ? 'on, in shadow' : 'off'}</span>
       </div>
       <p className="iai-def">
-        The last step. Each post the code keeps{isWatch ? '' : ' on AI Watch (the observer agent’s posts only)'} is
+        The last step. Each post the code keeps{isWatch ? '' : ' on AI Watch (AI Watch’s posts only)'} is
         sent to <span className="mono">{k.model}</span> with one question: what kind of post is it? It picks one answer
         from a fixed list and writes no text. <b>Nothing depends on the answer yet:</b> no label, flag or list leaves a
         post out on it; AI Watch&apos;s &quot;Jev says&quot; filter only lists by it. It is stored and measured
@@ -461,7 +461,7 @@ function FilterWords({ info, isWatch }) {
           {isWatch ? (
             <>
               <div><dt>General AI</dt><dd>A watched post that names an AI term but no industry: general AI news and
-                opinion. Most of what the observer keeps.</dd></div>
+                opinion. Most of what AI Watch keeps.</dd></div>
               <div><dt>Mentions an industry</dt><dd>A watched post that names an industry well enough is filed under
                 that industry and shown under Mentions: at least two of the industry&apos;s keywords, one of them near
                 an AI term. Naming it more loosely, the post stays General AI.</dd></div>
@@ -527,7 +527,9 @@ function FilterWords({ info, isWatch }) {
             counted as short, because we store only its title and description, not the article. A post below the bar is
             kept and counted; each industry page says how many such posts it does not list. The bar is checked so far only on the
             posts its points were set from, so community trends and the News page do not use it yet. No language model
-            takes part.</dd></div>
+            takes part.{isWatch && <> <b>It does not apply to AI Watch:</b> since iai-19 a post a watch list found
+            never carries this flag, because it was built to sift keyword search results and AI Watch&apos;s sources
+            are chosen by people. Only the old keyword search&apos;s archive carries it.</>}</dd></div>
           <div><dt>{FLAG_LABEL.support_chatter}</dt><dd>A Reddit post that opens on an AI tool&apos;s account rather
             than its use: usage or rate limits, quota resets, billing and refunds, a ban, an error message, an
             outage. Not flagged when the post also says what someone did with the tool (a workflow, a saving, a
@@ -687,7 +689,7 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
         <h2>How it works</h2>
         <ul className="iai-glance">
           {isWatch
-            ? <li><span className="dim">Observer agent</span><b>{onOff(watch.enabled)}</b></li>
+            ? <li><span className="dim">AI Watch</span><b>{onOff(watch.enabled)}</b></li>
             : <li><span className="dim">Harvests</span><b>{run.enabled === true ? 'allowed' : run.enabled === false ? 'refused' : 'not set'}</b></li>}
           <li><span className="dim">Runs</span><b>{daysWords(cadenceDays(run.cadence)) || run.cadence || '–'}</b></li>
           {isWatch
@@ -703,14 +705,14 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
           {info.kind_read && <> At the end, a decision model gives each kept AI Watch post a kind, in shadow: nothing
             depends on its answer yet (&quot;Kind of post&quot; below).</>}{' '}
           {isWatch
-            ? 'It has its own run (see "When it runs"), and its posts go through the same steps.'
-            : 'It has its own run, one group of industries a run (see "When it runs"); the observer agent runs separately, after it.'}
+            ? 'It has its own run (see "When it runs"). Every post a watch list found is an AI Watch post, whether or not the old keyword search found it too (iai-20).'
+            : 'The keyword search saves no posts since 14 Dec 2026: what is here is its archive. AI Watch has its own run (see "When it runs").'}
         </p>
         <div className="iai-agents">
           {isWatch ? (
             <div className="iai-agent">
               <div className="iai-agent-head">
-                <h3>Observer agent</h3>
+                <h3>AI Watch</h3>
                 <span className={`iai-tag${watch.enabled ? ' iai-tag-on' : ''}`}>{watch.enabled ? 'on' : 'off'}</span>
               </div>
               <p className="dim iai-def">
@@ -719,8 +721,8 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
                 would not have guessed. A watched post needs an AI term; an industry keyword is optional.
               </p>
               <p className="dim iai-note">
-                A watched post that names an industry&apos;s keywords is listed under Mentions; one that names
-                none is General AI. Each run reads
+                A watched post that names at least two of an industry&apos;s keywords, one near an AI term, is
+                listed under Mentions; one that does not is General AI. Code files it; no model does. Each run reads
                 back <span className="tnum">{watch.lookback_days ?? '–'}</span> days, with its own request caps, and a
                 watched post is kept if it was under <span className="tnum">{watch.max_age_days ?? '–'}</span> days
                 old when first seen.
@@ -729,7 +731,7 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
           ) : (
             <div className="iai-agent">
               <div className="iai-agent-head">
-                <h3>Industry AI agent</h3>
+                <h3>Keyword search (archive)</h3>
                 <span className={`iai-tag${run.enabled ? ' iai-tag-on' : ''}`}>
                   {run.enabled === true ? 'harvests allowed' : run.enabled === false ? 'harvests refused' : 'not set'}
                 </span>
@@ -786,7 +788,7 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
         )}
         {!isWatch && caps.length > 0 && (
           <>
-            <h3 className="iai-sub">Industry AI agent: request cap per platform, per run</h3>
+            <h3 className="iai-sub">Keyword search: request cap per platform, per run</h3>
             <ul className="iai-caps">
               {caps.map(([p, n]) => <li key={p}><span>{plat(p)}</span><b className="tnum">{n}</b></li>)}
             </ul>
@@ -848,9 +850,9 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
 
       {isWatch && (
         <section className="card iai-card" id="iai-sources">
-          <h2>Watch lists (observer agent)</h2>
+          <h2>Watch lists</h2>
           <p className="dim iai-def">
-            What the observer agent reads on each run: the newest posts of these communities, accounts and lists.
+            What AI Watch reads on each run: the newest posts of these communities, accounts and lists.
           </p>
           <dl className="iai-settings">
             <div><dt>Switch</dt><dd>{onOff(watch.enabled)}</dd></div>

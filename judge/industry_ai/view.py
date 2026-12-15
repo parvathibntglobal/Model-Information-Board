@@ -32,18 +32,24 @@ UNCONFIRMED = "unconfirmed"
 #: absence from UNCONFIRMED - a keyword query's own domain not confirmed - so the
 #: two are counted apart (rule 4). Flagged `general_ai` by the labeller.
 GENERAL = "general"
-#: THE TWO AGENTS' POPULATIONS (2026-11-25, Parvathi; anooj's proposal on #667).
-#: A row's `query_keys` say which agent found it: `iai:<domain>:...` is a keyword
-#: query, `watch:<platform>:<source>` a watch list. Each page counts ONE of them:
-#:   KEYWORD_ARM  /ai-in-industries - a keyword query found it (a watch list may
-#:                have found it too: it keeps the keyword agent's labels, #650);
-#:   WATCH_ARM    /ai-watch - ONLY watch lists found it (`rules.is_watch_only`),
-#:                or it is General AI, kept only because a watch list found it.
+#: THE TWO POPULATIONS. A row's `query_keys` say what found it: `iai:<domain>:...` is
+#: a keyword query, `watch:<platform>:<source>` a watch list.
+#:   WATCH_ARM    an AI WATCH POST: a watch list found it, whether or not a keyword
+#:                query found it too (iai-20, Parvathi 2026-12-15). AI Watch is the
+#:                only post pipeline, so every post a watch list found is labelled by
+#:                its rules (`rules.is_watched`) and read here. Until iai-20 a post a
+#:                keyword query also found kept the keyword agent's labels (#650), and
+#:                the 376 of them that named no industry reached AI Watch under those
+#:                labels (569 kept found both ways, shared database, 2026-12-15).
+#:   KEYWORD_ARM  the OLD KEYWORD SEARCH's posts: found by keyword queries and by no
+#:                watch list. The keyword search saves no posts since 2026-12-14
+#:                (keywords only find accounts now), so these are an archive: every
+#:                reader of `iai_item` uses WATCH_ARM, except the old /ai-in-industries
+#:                pages (tests/test_ai_watch_population.py names each reader).
 #: The two never overlap, so no post is counted on both pages (rule 7).
-_GENERAL_FLAG = "coalesce('general_ai' = ANY(flags), false)"
-_KEYWORD_FOUND = "EXISTS (SELECT 1 FROM unnest(query_keys) AS qk WHERE left(qk, 6) <> 'watch:')"
-KEYWORD_ARM = f"({_KEYWORD_FOUND} AND NOT {_GENERAL_FLAG})"
-WATCH_ARM = (f"({_GENERAL_FLAG} OR (cardinality(query_keys) > 0 AND NOT {_KEYWORD_FOUND}))")
+_WATCH_FOUND = "EXISTS (SELECT 1 FROM unnest(query_keys) AS qk WHERE left(qk, 6) = 'watch:')"
+KEYWORD_ARM = f"(cardinality(query_keys) > 0 AND NOT {_WATCH_FOUND})"
+WATCH_ARM = f"({_WATCH_FOUND})"
 #: THE BUCKET EXPRESSION is written out IN EACH QUERY below, identically, rather
 #: than held in one constant: scripts/audit_columns.py finds a column's reader by
 #: reading SQL literals that name the table and the column together (rule 9), and
@@ -1208,25 +1214,33 @@ def industry_ai_domain_view(
     }
 
 
-# ── AI WATCH: THE OBSERVER AGENT'S PAGE (2026-11-25, Parvathi; anooj's proposal on #667)
+# ── AI WATCH'S PAGE (2026-11-25, Parvathi; anooj's proposal on #667)
 #
-# /ai-watch, signed in. The posts only the watch lists found (WATCH_ARM): the newest
+# /ai-watch, signed in. Every post a watch list found (WATCH_ARM, iai-20): the newest
 # posts of the watched communities, accounts and lists, which mostly name no industry
 # (686 of 849 watch-only kept posts on 2026-11-25, two runs, anooj's count on #667).
-# /ai-in-industries counts the keyword agent's posts only, so no post is on both.
+# /ai-in-industries counts the old keyword search's archive only, so no post is on both.
 #
 #   ai_watch_view    counts: totals, by type and platform, every watched source's
 #                    yield, mapped people, the industries watched posts name, drops
-#   ai_watch_posts   a page of posts in one of WATCH_SCOPES, with its filters
+#   ai_watch_posts   a page of KEPT posts in one of WATCH_SCOPES, with its filters
 #
-# A SOURCE'S YIELD COUNTS EVERY POST THAT SOURCE FOUND, whichever page shows it: a post
-# a keyword query also found is in its source's `found`, and `also_keyword` says how
-# many, so the figure is the source's own and is never added to the page's totals.
+# A SOURCE'S YIELD COUNTS EVERY POST THAT SOURCE FOUND, so the figure is the source's
+# own and is never added to the page's totals.
 # X watch queries club several accounts each, so an X account's yield is read from the
 # handle in each post's link (`/<handle>/status/`), the way `rules.handle_of` reads it.
 
-#: The AI Watch page's post lists.
-WATCH_SCOPES = ("general", "mentions", "kept", "dropped", "unread")
+#: The AI Watch page's post lists. KEPT POSTS ONLY (Parvathi, 2026-12-15): the signed-in
+#: page does not list dropped or not-readable posts; it counts them (`ai_watch_view`).
+WATCH_SCOPES = ("general", "mentions", "kept")
+#: Flags that carry a value after a colon (`domain_from_terms:finance`, `person:...`,
+#: `cluster_of:<id>`): the Industry and Person filters read the first two, and the
+#: third names one post, so none is offered as a flag of its own.
+_VALUED_FLAG = "position(':' in fl) > 0"
+#: How many values the long facets (industry words, AI terms) offer, most used first.
+WATCH_FACET_TOP = 40
+#: How many runs the "Found in run" filter offers, newest first.
+WATCH_RUNS_OFFERED = 12
 #: AI Watch's "Jev says" filter value for the posts `kind_read.hide` names (shadow).
 JEV_WOULD_HIDE = "would_hide"
 #: `/i/status/` is X's anonymous form and names nobody (`rules.handle_of`; #673
@@ -1245,17 +1259,12 @@ _DOMAIN_FLAG = "domain_from_terms:"
 
 def _watch_scope(scope: str) -> str:
     if scope == "general":
-        return "verdict = 'kept' AND 'general_ai' = ANY(flags)"
+        return f"verdict = 'kept' AND 'general_ai' = ANY(flags) AND {WATCH_ARM}"
     if scope == "mentions":
         return f"verdict = 'kept' AND cardinality(domains) > 0 AND {WATCH_ARM}"
     if scope == "kept":
         return f"verdict = 'kept' AND {WATCH_ARM}"
-    if scope == "unread":
-        # A picture or video with too few words to judge (iai-5): listed with its link
-        # so a person can look at it; never among what was filtered out.
-        return f"verdict = 'dropped' AND drop_stage = 'unread' AND {WATCH_ARM}"
-    # Not a post waiting for its labels (#663), nor one not readable: neither was judged.
-    return f"verdict = 'dropped' AND drop_stage NOT IN ('pending', 'unread') AND {WATCH_ARM}"
+    raise BadFilter(f"scope must be one of {', '.join(WATCH_SCOPES)}")
 
 
 def _watched_sources(watch: dict) -> list[dict[str, Any]]:
@@ -1332,6 +1341,20 @@ def ai_watch_view(conn) -> dict[str, Any]:
             "GROUP BY 1 ORDER BY 2 DESC"
         ).fetchall()
     ]
+    # WHICH PATTERN DROPPED THEM (iai-20, #760 review point 2): a drop on a contract
+    # pattern list records its pattern (`matched_pattern`, rules.drop_pattern). AI Watch
+    # lists no dropped post, so the patterns are COUNTED here, by reason and pattern,
+    # and a wrong pattern shows as its count. A drop labelled before iai-20 has none
+    # and is not counted here; its reason is in `dropped` above.
+    dropped_by_pattern = [
+        {"reason": r, "pattern": pat, "items": int(n)}
+        for r, pat, n in conn.execute(
+            "SELECT drop_reason, matched_pattern, count(*) FROM iai_item "
+            "WHERE verdict = 'dropped' AND drop_stage = 'filter' "
+            f"AND matched_pattern IS NOT NULL AND {WATCH_ARM} "
+            "GROUP BY 1, 2 ORDER BY 3 DESC, 1, 2"
+        ).fetchall()
+    ]
     # NOT READABLE PICTURES, by what reading their picture's text did (#679 step 3,
     # shadow mode): `not_tried` is a NULL ocr_status said as itself, never folded into
     # "no text" (rule 4); `would_pass` is how many carry picture_text_would_pass.
@@ -1349,17 +1372,16 @@ def ai_watch_view(conn) -> dict[str, Any]:
         f"AND drop_stage = 'unread' AND {WATCH_ARM} GROUP BY 1")
 
     # EVERY SOURCE'S YIELD: what it found (kept or not), what was kept and filtered
-    # out, how many a keyword query also found, and its newest post.
-    # `waiting` (saved, not yet labelled, #663) so found = kept + filtered + waiting
-    # (#673 review, point 5); `kept_keyword`: kept posts a keyword query also found,
-    # which the Feed does not list (they are the keyword agent's; point 4).
+    # out, and its newest post. `waiting` (saved, not yet labelled, #663) so found =
+    # kept + filtered + waiting (#673 review, point 5). Since iai-20 every post a watch
+    # list found is an AI Watch post, so no source's kept post is listed elsewhere and
+    # the old "also by keyword" counts are gone.
     review = review_flags_sql(c)
     tally = (
         "count(*), count(*) FILTER (WHERE verdict = 'kept'), "
         "count(*) FILTER (WHERE verdict = 'dropped' AND drop_stage NOT IN ('pending', 'unread')), "
-        f"count(*) FILTER (WHERE {_KEYWORD_FOUND}), max(created_at), "
+        "max(created_at), "
         "count(*) FILTER (WHERE drop_stage = 'pending'), "
-        f"count(*) FILTER (WHERE verdict = 'kept' AND NOT ({WATCH_ARM})), "
         # Not readable (iai-5), so found = kept + filtered + waiting + unread.
         "count(*) FILTER (WHERE drop_stage = 'unread'), "
         # KEPT POSTS CARRYING A REVIEW FLAG (2026-11-27, AI Watch review, item 8): which
@@ -1416,12 +1438,10 @@ def ai_watch_view(conn) -> dict[str, Any]:
     def yield_of(row, flags: dict[str, int] | None) -> dict[str, Any]:
         if row is None:
             return {"found": 0, "kept": 0, "filtered": 0, "waiting": 0, "unread": 0,
-                    "also_keyword": 0, "kept_keyword": 0, "newest": None,
-                    "flagged": 0, "flags": {}}
-        f, k, d, a, newest, p, kk, u, fl = row
+                    "newest": None, "flagged": 0, "flags": {}}
+        f, k, d, newest, p, u, fl = row
         return {"found": int(f), "kept": int(k), "filtered": int(d), "waiting": int(p),
-                "unread": int(u), "also_keyword": int(a), "kept_keyword": int(kk),
-                "newest": newest.isoformat() if newest else None,
+                "unread": int(u), "newest": newest.isoformat() if newest else None,
                 "flagged": int(fl), "flags": dict(sorted((flags or {}).items()))}
 
     sources = []
@@ -1481,6 +1501,8 @@ def ai_watch_view(conn) -> dict[str, Any]:
         "general_by_type": general_by_type,
         "by_platform": by_platform,
         "dropped": dropped,
+        # Read by web/src/routes/AIWatch.jsx, "What was not kept" (#760 review).
+        "dropped_by_pattern": dropped_by_pattern,
         # Read by web/src/industry-ai/posts.jsx `FilteredNotStored` (2026-12-05).
         "filtered_storage": _filtered_storage(conn, "watch", c),
         # The industries watched posts name, each a count of kept posts; a post naming
@@ -1519,13 +1541,29 @@ def ai_watch_posts(
     f = {k: str(v) for k, v in (filters or {}).items() if v not in (None, "")}
     clauses, params = [_watch_scope(scope)], {}
     for name, column in (("type", "content_type"), ("platform", "platform"),
-                         ("reason", "drop_reason")):
+                         ("stage", "stage_guess"), ("run", "first_run_id")):
         if name in f:
             clauses.append(f"{column} = %({name})s")
             params[name] = f[name]
     if "kind" in f:
         clauses.append(f"({_KIND}) = %(kind)s")
         params["kind"] = f["kind"]
+    # THE FILTERS THE INDUSTRY PAGES HAD AND AI WATCH LACKED (Parvathi, 2026-12-15): a
+    # flag, a sub-group, an industry word and an AI term, so a flag or a filing can be
+    # checked by hand; and "found in run", so one run's new posts can be read apart.
+    if "flag" in f:
+        clauses.append("%(flag)s = ANY(flags)")
+        params["flag"] = f["flag"]
+    if "group" in f:
+        clauses.append("%(group)s = ANY(groups)")
+        params["group"] = f["group"]
+    if "term" in f:
+        clauses.append("EXISTS (SELECT 1 FROM jsonb_each(coalesce(matched_terms, '{}'::jsonb)) "
+                       "AS mt(d, v) WHERE mt.d <> '_ai_terms' AND mt.v -> 'terms' ? %(term)s)")
+        params["term"] = f["term"]
+    if "ai_term" in f:
+        clauses.append("%(ai_term)s = ANY(ai_terms)")
+        params["ai_term"] = f["ai_term"]
     if "domain" in f:
         clauses.append("%(domain)s = ANY(flags)")
         params["domain"] = _DOMAIN_FLAG + f["domain"]
@@ -1588,11 +1626,13 @@ def ai_watch_posts(
                                  {**params, **extra}).fetchone()
         return [{"value": JEV_WOULD_HIDE, "items": int(hidden)}, *rows] if hidden else rows
 
-    def facet(expr: str) -> list:
+    def facet(expr: str, frm: str = "", where: str = "", top: int | None = None,
+              order: str = "2 DESC, 1") -> list:
+        limit = f" LIMIT {int(top)}" if top else ""
         return [{"value": None if v is None else str(v), "items": int(n)}
                 for v, n in conn.execute(
-                    f"SELECT {expr}, count(*) FROM iai_item WHERE {w} "
-                    "GROUP BY 1 ORDER BY 2 DESC, 1", params).fetchall()]
+                    f"SELECT {expr}, count(*) FROM iai_item{frm} WHERE {w}{where} "
+                    f"GROUP BY 1 ORDER BY {order}{limit}", params).fetchall()]
 
     (matching,) = conn.execute(f"SELECT count(*) FROM iai_item WHERE {w}", params).fetchone()
     # Each scope's unfiltered size is in `ai_watch_view` (the page's tab counts).
@@ -1603,7 +1643,15 @@ def ai_watch_posts(
             "type": facet("content_type"),
             "platform": facet("platform"),
             "kind": facet(_KIND),
-            "reason": facet("drop_reason") if scope == "dropped" else [],
+            "stage": [x for x in facet("stage_guess") if x["value"]],
+            "flag": facet("fl", ", unnest(flags) AS fl", f" AND NOT {_VALUED_FLAG}"),
+            "group": facet("g", ", unnest(groups) AS g"),
+            "term": facet("t", ", jsonb_each(coalesce(matched_terms, '{}'::jsonb)) AS mt(d, v), "
+                          "jsonb_array_elements_text(coalesce(mt.v -> 'terms', '[]'::jsonb)) AS t",
+                          " AND mt.d <> '_ai_terms'", top=WATCH_FACET_TOP),
+            "ai_term": facet("a", ", unnest(ai_terms) AS a", top=WATCH_FACET_TOP),
+            # Run ids start with their UTC start time, so the newest sort first.
+            "run": facet("first_run_id", top=WATCH_RUNS_OFFERED, order="1 DESC"),
             "jev": jev_facet(),
             "domain": [
                 {"value": v, "items": int(n)}
@@ -1615,6 +1663,11 @@ def ai_watch_posts(
             ],
         },
         "domain_names": {k: (d or {}).get("name", k) for k, d in contract["domains"].items()},
+        # "<domain>/<group>" -> its name, as `groups` stores it (the Group filter and
+        # each post's details read it).
+        "group_names": {f"{k}/{gk}": (g or {}).get("name", gk)
+                        for k, d in contract["domains"].items()
+                        for gk, g in ((d or {}).get("groups") or {}).items()},
         "excerpt_chars": EXCERPT_CHARS,
         "items": _items(conn, w, params, sort=sort, offset=offset, limit=limit, key=None),
         "rules_version": contract.get("pipeline_version"),

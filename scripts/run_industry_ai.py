@@ -3,8 +3,13 @@
 
     python scripts/run_industry_ai.py --plan        # list queries and caps; no network
     python scripts/run_industry_ai.py --dry-run     # harvest and count; write nothing
-    python scripts/run_industry_ai.py               # harvest, label, store
-    python scripts/run_industry_ai.py --relabel     # re-apply the rules to stored items;
+    python scripts/run_industry_ai.py --watch-only  # the AI Watch run: harvest, label,
+                                                    # store (the scheduled run)
+    python scripts/run_industry_ai.py --no-watch    # a keyword run (off since 2026-12-13);
+                                                    # a writing run that does both arms
+                                                    # is refused (#760)
+    python scripts/run_industry_ai.py --relabel     # re-apply the rules to stored AI Watch
+                                                    # posts (not the keyword archive);
                                                     # no network
     python scripts/run_industry_ai.py --relabel-dry-run
                                 # what --relabel WOULD change (verdicts, flags, the
@@ -132,7 +137,7 @@ def _kind_read_only(cfg, source_run: str) -> int:
                              + ("" if until else " that has not finished")
                              + ": --kind-read reads a finished harvest run's posts; "
                                "nothing asked")
-        say(f"Industry AI agent | run {run_id} | stage 7 only (--kind-read) for run "
+        say(f"AI Watch | run {run_id} | stage 7 only (--kind-read) for run "
             f"{source_run} | pipeline {cfg.pipeline_version}")
         iai_store.start_run(conn, run_id, mode="kind_read", domains=[], platforms=[],
                             pipeline_version=cfg.pipeline_version)
@@ -303,7 +308,7 @@ def print_counts(counts: dict, cfg) -> None:
 def _summary(run_id: str, mode: str, requests: dict, counts: dict, queries: list, cfg) -> str:
     """The issue comment: counts only, no text, no author, no host."""
     lines = [
-        f"**Industry AI run `{run_id}` ({mode})**",
+        f"**AI Watch run `{run_id}` ({mode})**",
         "",
         f"Items {counts['items']}, kept {counts['kept']}. "
         + (f"Filtered-out rows deleted: "
@@ -461,8 +466,11 @@ def _relabel_dry_run(cfg, dsn, since) -> int:
             raise SystemExit(
                 f"iai_item has no column(s) {', '.join(missing)}: the rules this would "
                 "preview cannot run here until the migrations are applied.")
-        items = iai_store.load_items(conn)
-        stored = rp.stored_labels(conn)
+        # AI WATCH POSTS ONLY (iai-20, #760), as `--relabel` reads them: the keyword
+        # archive is hidden and is neither relabelled nor compared against.
+        items = iai_store.load_items(conn, ai_watch_only=True)
+        stored = {k: v for k, v in rp.stored_labels(conn).items()
+                  if rp.found_by(v["query_keys"]) == rp.WATCH}
         cleared = rp.not_rechecked(conn)
     cfg = dataclasses.replace(cfg, extra_ai_terms=_registry_names(dsn))
     t = time.perf_counter()
@@ -500,7 +508,9 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--plan", action="store_true", help="list queries and caps; no network")
     mode.add_argument("--dry-run", action="store_true", help="harvest and count; write nothing")
     mode.add_argument(
-        "--relabel", action="store_true", help="re-apply the rules to every stored item; no network"
+        "--relabel", action="store_true",
+        help="re-apply the rules to every stored AI Watch post (the keyword archive is left as "
+             "it is); no network"
     )
     mode.add_argument(
         "--relabel-dry-run", action="store_true",
@@ -529,12 +539,14 @@ def main(argv: list[str] | None = None) -> int:
     watch.add_argument(
         "--watch",
         action="store_true",
-        help="also run the observer's watch lists, even while `watch.enabled` is false",
+        help="with --dry-run only: add the AI Watch watch lists to a keyword run, even while "
+             "`watch.enabled` is false (a writing run of both arms is refused, #760; use "
+             "--watch-only for the AI Watch run)",
     )
     watch.add_argument(
         "--watch-only",
         action="store_true",
-        help="run ONLY the observer's watch lists (its own dry run), no keyword queries",
+        help="run ONLY the AI Watch watch lists (the scheduled run), no keyword queries",
     )
     # THE OBSERVER IN ITS OWN RUN (2026-11-25): with `watch.enabled` true, a keyword
     # run would also read the watch lists; the daily schedule runs the keyword group
@@ -591,8 +603,21 @@ def main(argv: list[str] | None = None) -> int:
     watch_since = (datetime.now(UTC) - timedelta(days=int(cfg.watch["lookback_days"]))
                    if watching else None)
     keyword_domains = [] if args.watch_only else domains
+    # ONE ARM PER RUN THAT WRITES (#760 re-review, point 1). The keyword search saves no
+    # posts since 2026-12-14, and a run that harvested the watch lists AND keyword
+    # queries would label its new AI Watch posts against the keyword archive (the
+    # whole collection), where one can be folded into a post no page shows. So a
+    # harvest that writes is the AI Watch run (`--watch-only`) or a keyword run
+    # (`--no-watch`), never both; a dry run writes nothing and may still do both.
+    if harvesting and watching and keyword_domains:
+        raise SystemExit(
+            "refused: this run would harvest the watch lists AND keyword queries. The "
+            "keyword search saves no posts since 2026-12-14, and labelling AI Watch posts "
+            "beside the keyword archive can fold one into a post no page shows. Run "
+            "--watch-only for AI Watch, or --no-watch for a keyword run (--dry-run may do "
+            "both: it writes nothing).")
 
-    say(f"Industry AI agent | run {run_id} | pipeline {cfg.pipeline_version}"
+    say(f"AI Watch | run {run_id} | pipeline {cfg.pipeline_version}"
         + (f" | group {group}" if group else ""))
     say(
         f"  domains: {', '.join(keyword_domains) or '(none: watch lists only)'} | "
@@ -617,7 +642,7 @@ def main(argv: list[str] | None = None) -> int:
                 say(f"    {d:<24} {q}{extra}")
         if watching:
             wq = [(p, q) for p, q in cfg.watch_queries() if p in platforms]
-            say(f"\n  WATCH LISTS (the observer): {len(wq)} source(s)")
+            say(f"\n  WATCH LISTS (AI Watch): {len(wq)} source(s)")
             for p in sorted({p for p, _ in wq}):
                 qs = [q for pp, q in wq if pp == p]
                 cap = cfg.watch["max_requests"][p]
@@ -756,13 +781,21 @@ def main(argv: list[str] | None = None) -> int:
             conn.commit()
             saved = new
             store_s = time.perf_counter() - t_store
-            items = iai_store.load_items(conn)
+            # AI WATCH POSTS ONLY (iai-20, #760; Parvathi and anooj, 2026-12-15): on
+            # --relabel and on the AI Watch run, the old keyword search's posts - a
+            # hidden archive - are neither labelled nor compared against, so no AI
+            # Watch post is folded into a post no page shows. A keyword run (off since
+            # 2026-12-13, `--no-watch`) still reads every row.
+            ai_watch_only = bool(args.relabel or args.watch_only)
+            items = iai_store.load_items(conn, ai_watch_only=ai_watch_only)
             # ONLY THIS RUN'S NEW POSTS ARE LABELLED (2026-12-14, Parvathi), with the
             # older rows this run's read changed (`changed`); the rest are read to
-            # compare against, as stored, never re-judged. `--relabel` labels all.
+            # compare against, as stored, never re-judged. `--relabel` labels every
+            # AI Watch post.
             fresh_ids = (None if args.relabel
                          else iai_store.to_label(conn, kind_since) | changed)
-            stored = None if args.relabel else iai_store.labels_of(conn)
+            stored = (None if args.relabel
+                      else iai_store.labels_of(conn, ai_watch_only=ai_watch_only))
             # NOTHING IS HELD ACROSS THE LABELLING (2026-11-29): `load_items` opened a
             # read transaction, and labelling the whole collection takes many minutes.
             # The shared database ends a session idle in a transaction after 15 minutes

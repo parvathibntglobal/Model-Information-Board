@@ -244,15 +244,43 @@ def test_the_watch_window_is_measured_from_first_sight_not_from_now(cfg):
     assert r.verdict == "kept", r.reason
 
 
-def test_a_post_a_keyword_query_also_found_keeps_the_run_window_and_its_label(cfg):
-    it = watched(AI_SEO, key="watch:reddit:r/ChatGPTPro", platform="reddit")
-    it.query_keys.add("iai:marketing:reddit:SEO content AI")
-    it.domain_hints = {"marketing"}
-    it.created_at = NOW - timedelta(days=30)
-    r, _ = one(cfg, it)
-    assert r.verdict == "kept", r.reason  # the run window (365 days), not the watch's 7
-    assert r.domains == ["marketing"]  # the keyword agent's label: confirmed hints only
-    assert not [f for f in r.flags if f.startswith("domain_from_terms:")]
+def test_a_post_a_keyword_query_also_found_is_an_ai_watch_post(cfg):
+    """iai-20 (Parvathi, 2026-12-15): AI Watch is the only post pipeline, so a post a
+    watch list found takes AI Watch's rules even when a keyword query found it too.
+    Until then it took the keyword agent's (#650): the run window, and its industry
+    from the query's hint, and 376 such General AI posts reached AI Watch that way."""
+    def both(days):
+        it = watched(AI_SEO, key="watch:reddit:r/ChatGPTPro", platform="reddit")
+        it.query_keys.add("iai:marketing:reddit:SEO content AI")
+        it.domain_hints = {"marketing"}
+        it.created_at = NOW - timedelta(days=days)
+        return it
+
+    old, _ = one(cfg, both(cfg.watch["max_age_days"] + 9))
+    assert old.verdict == "dropped" and old.reason == "outside_watch_window"
+    r, _ = one(cfg, both(2))
+    w = watched(AI_SEO, key="watch:reddit:r/ChatGPTPro", platform="reddit")
+    w.created_at = NOW - timedelta(days=2)
+    rw, _ = one(cfg, w)
+    # Filed exactly as the same post found by the watch list alone: by its own terms.
+    assert (r.verdict, r.domains, sorted(r.flags)) == (rw.verdict, rw.domains, sorted(rw.flags))
+    assert not [f for f in r.flags if f.startswith("also_matches:")]
+
+
+def test_an_ai_watch_post_is_never_folded_into_an_archive_post(cfg):
+    """#760 (Parvathi and anooj, 2026-12-15): labelled beside the old keyword search's
+    posts, an AI Watch post the same author posted again was dropped as a copy of
+    the earlier, keyword-found one - a post no page shows - and vanished from AI
+    Watch (27 such on the shared database). So `--relabel` and the AI Watch run load
+    AI Watch posts only (store.load_items / labels_of `ai_watch_only`), and the same
+    pair labelled without the archive keeps the AI Watch post."""
+    archive = watched(AI_SEO, key="iai:marketing:reddit:q", platform="reddit", iid="reddit:old")
+    archive.created_at = NOW - timedelta(days=5)
+    post = watched(AI_SEO, key="watch:reddit:r/ChatGPTPro", platform="reddit", iid="reddit:new")
+    together, _ = evaluate([archive, post], cfg, since=SINCE, now=NOW)
+    assert together[post.id].verdict == "dropped" and together[post.id].stage == "dedupe"
+    alone, _ = evaluate([post], cfg, since=SINCE, now=NOW)
+    assert alone[post.id].verdict == "kept", alone[post.id].reason
 
 
 # ── harvest ──────────────────────────────────────────────────────────────────

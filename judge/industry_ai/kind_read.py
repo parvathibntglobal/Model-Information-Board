@@ -348,9 +348,10 @@ def candidates(conn, *, since: datetime, until: datetime | None = None,
     missing window must not quietly become "everything".
 
     AI WATCH'S OWN DEFINITION (2026-12-10): the posts `judge/industry_ai/view.py`
-    `WATCH_ARM` puts on AI Watch - General AI, or found by watch lists only. It was
-    "any watch key", which also asked about posts a keyword query found (they are on
-    AI in industries) and on 2026-12-09 asked ~94 such posts on the local run.
+    `WATCH_ARM` puts on AI Watch. Since iai-20 (2026-12-15) that is any post a watch
+    list found, whether or not a keyword query found it too: AI Watch is the only post
+    pipeline, and the keyword search saves no posts. (From 2026-12-10 until then it was
+    General AI or found by watch lists only.)
 
     RETRIES (`retry_since`, 2026-12-10): a post asked before with no answer for a
     reason that can pass, first stored at or after `retry_since`, whether or not this

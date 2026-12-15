@@ -13,10 +13,13 @@ because they hold post text (Reddit and X words never enter the repo):
     <out>/summary.json       the counts below, each with its population
     <out>/pool_UNLABELLED.xlsx, pool_ids.txt, manifest.json
 
-THE POPULATION. Every `iai_item` row whose text has not been cleared and whose
-title or body contains one of the prefilter strings (a plain substring
-prefilter; the contract's matcher then decides). That is whatever the Industry
-AI lane happened to collect, by its own queries, on the date of the run: it is
+THE POPULATION. Every AI Watch post (`iai_item` rows a watch list found,
+judge/industry_ai/view.py WATCH_ARM; anooj on #760, 2026-12-15: the old keyword
+search's posts are an archive no reader uses) whose text has not been cleared and
+whose title or body contains one of the prefilter strings (a plain substring
+prefilter; the contract's matcher then decides). Runs before 2026-12-15 read every
+stored row, the keyword archive included, so their counts are not comparable.
+That is whatever AI Watch happened to collect from its watch lists on the date of the run: it is
 NOT a sample of what people write about system prompts, and no rate from it may
 be read as one (rule 7).
 
@@ -55,6 +58,7 @@ from collect.coding_lane.rules import (  # noqa: E402
     topic_match,
     word_count,
 )
+from judge.industry_ai.view import WATCH_ARM  # noqa: E402
 
 SEED = "coding-sysprompts-2026-12-11"
 #: Plain lowercase substrings, no regex: a broad net the matcher narrows.
@@ -159,12 +163,12 @@ def main() -> None:
         options="-c statement_timeout=300000 -c default_transaction_read_only=on",
     ) as c:
         cut = c.execute("SELECT now()").fetchone()[0]
-        total_sql = "SELECT count(*) FROM iai_item WHERE text_cleared_at IS NULL"
+        total_sql = f"SELECT count(*) FROM iai_item WHERE text_cleared_at IS NULL AND {WATCH_ARM}"
         total = c.execute(total_sql).fetchone()[0]
         rows = c.execute(
             f"""SELECT id, platform, url, created_at, first_seen_at,
                        coalesce(title,''), coalesce(body,''), verdict, engagement
-                FROM iai_item WHERE text_cleared_at IS NULL AND ({where})""",
+                FROM iai_item WHERE text_cleared_at IS NULL AND {WATCH_ARM} AND ({where})""",
             PREFILTER,
         ).fetchall()
 
@@ -211,7 +215,8 @@ def main() -> None:
         "pipeline_version": cfg.pipeline_version,
         "commit": git_head(),
         "population": (
-            f"iai_item rows with uncleared text on the shared DB at {cut:%Y-%m-%d %H:%MZ}"
+            f"AI Watch posts (iai_item rows a watch list found) with uncleared text on "
+            f"the shared DB at {cut:%Y-%m-%d %H:%MZ}"
         ),
         "population_n": total,
         "prefiltered": len(view),

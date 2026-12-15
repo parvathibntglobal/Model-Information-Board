@@ -38,9 +38,9 @@ from collect.industry_ai.rules import (
     canonical_url,
     copy_text,
     cross_post_text,
+    drop_pattern,
     filter_reason,
     is_article_link,
-    is_watch_only,
     is_watched,
     is_watched_account,
     label,
@@ -316,8 +316,9 @@ def evaluate(
         # THE WATCH WINDOW IS ASKED FIRST for a watch-only post (2026-12-09): asked
         # second, the first local run's 353 Bluesky posts older than the run window
         # were all filed under `outside_window`, the keyword agent's reason. Both are
-        # still asked, so what is dropped is unchanged; only the reason is.
-        if (is_watch_only(it) and it.created_at is not None
+        # still asked, so what is dropped is unchanged; only the reason is. Since
+        # iai-20 a post a keyword query also found takes it too (`rules.is_watched`).
+        if (is_watched(it) and it.created_at is not None
                 and it.created_at < (it.first_seen_at or now) - max_age):
             # Its own reason, so the log says WHICH window dropped it.
             r.verdict, r.stage, r.reason = "dropped", "window", "outside_watch_window"
@@ -374,6 +375,9 @@ def evaluate(
             continue
         if why:
             r.verdict, r.stage, r.reason = "dropped", "filter", why
+            # Which contract pattern dropped it (iai-20), in the column that holds the
+            # pattern that decided a kept post's type: a dropped post has no type.
+            r.matched_pattern = drop_pattern(it, cfg, why)
             continue
         v = label(it, matched[it.id], cfg)
         r.domains, r.groups, r.content_type = v.domains, v.groups, v.content_type
@@ -443,8 +447,9 @@ def evaluate(
         # chose; its minus points repeat the flags and its type points repeat the
         # decision model's kind. So a watch-only post carries no `below_score_bar`,
         # and `busy_account_day` below then leaves the earliest posts unflagged. Its
-        # signals are still stored by name.
-        if not is_watch_only(it) and below_bar(sig, cfg.score):
+        # signals are still stored by name. Since iai-20 this is every post a watch
+        # list found, a keyword query or not (`rules.is_watched`).
+        if not is_watched(it) and below_bar(sig, cfg.score):
             r.flags = sorted(set(r.flags) | {"below_score_bar"})
         # MOST USEFUL FIRST (iai-16, anooj 2026-12-07): the bar's signals and the
         # order's own, STORED BY NAME so judge/ can order a Kept tab without importing

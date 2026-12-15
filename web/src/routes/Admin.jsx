@@ -337,15 +337,15 @@ const SECTIONS = [
   // contract's rules, posts waiting, the last runs and their requests.
   {
     id: 'ai-in-industries',
-    title: 'AI in industries',
-    blurb: 'The keyword agent’s data: rules version, runs and requests, posts waiting, text retention',
+    title: 'AI in industries (archive)',
+    blurb: 'The old keyword search’s posts, kept as an archive: it saves no new posts since 14 Dec 2026',
     render: () => <IndustryAiAdminPanel agent="industry" />,
   },
-  // AI WATCH (2026-11-25): the observer agent’s own section, as its page is its own.
+  // AI WATCH (2026-11-25): the AI Watch pipeline's own section, as its page is its own.
   {
     id: 'ai-watch',
     title: 'AI Watch',
-    blurb: 'The observer agent’s data: its switch, runs and requests against its caps, posts waiting',
+    blurb: 'The AI Watch pipeline’s data: its switch, runs and requests against its caps, posts waiting',
     render: () => <IndustryAiAdminPanel agent="watch" />,
   },
   {

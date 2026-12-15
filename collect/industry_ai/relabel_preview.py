@@ -15,8 +15,8 @@ Before it runs on the shared database the team sees, from this report:
     and how many are kept, is reported so the team can decide what to do with them.
 
 Each count is split by where the post is listed, as judge/industry_ai/view.py
-`WATCH_ARM` splits it: AI Watch (General AI, or found by watch lists only) or AI in
-industries. A row a failed run left unlabelled is counted apart, under its first
+`WATCH_ARM` splits it: AI Watch (a watch list found it, iai-20) or the old keyword
+search's archive. A row a failed run left unlabelled is counted apart, under its first
 label. Read-only: it opens no transaction that writes.
 """
 
@@ -28,17 +28,15 @@ from typing import Any
 from collect.industry_ai.rules import WATCH_KEY_PREFIX
 
 WATCH = "AI Watch"
-KEYWORD = "AI in industries"
+KEYWORD = "Keyword archive"
 
 
 def found_by(query_keys, flags=()) -> str:
-    """Where a post is listed, as `view.WATCH_ARM` reads it: AI Watch when it is
-    General AI or was found by watch lists only; AI in industries otherwise (a post
-    with no key is in no watch bucket). Read on the STORED flags, so a post is
-    counted where it is listed now."""
+    """Where a post is listed, as `view.WATCH_ARM` reads it: AI Watch when a watch
+    list found it (iai-20: whether or not a keyword query found it too); the keyword
+    archive otherwise. `flags` no longer decide it and are kept for the callers."""
     keys = list(query_keys or [])
-    watch_only = bool(keys) and all(k.startswith(WATCH_KEY_PREFIX) for k in keys)
-    return WATCH if "general_ai" in (flags or ()) or watch_only else KEYWORD
+    return WATCH if any(k.startswith(WATCH_KEY_PREFIX) for k in keys) else KEYWORD
 
 
 def stored_labels(conn) -> dict[str, dict[str, Any]]:
