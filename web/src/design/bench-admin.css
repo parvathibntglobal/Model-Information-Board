@@ -1,0 +1,129 @@
+/* ── Benchmarks, the signed-in page, on the team's library (routes/Benchmarks.jsx).
+   The handover's template for this address (P27, batch 07, provisional) is the
+   public page, so the library's parts are used with this page's own content:
+   masthead, sections, tabs, chips, segmented set, checkboxes, tables, stamps
+   and the shell block. What the library has no part for is here, under .mb-bm:
+   the wide two-part table (a heading strip that stays under the header and
+   carries the sideways scrollbar, and the rows that follow it), its cells and
+   badges, and the run log's live dot. */
+
+/* the wrapper and the masthead variant are named and styled by nobody else */
+.mb-bm, .mb-bm .tpl-mx--bench { min-width: 0; }
+/* room for the title's ink underline, which sits below its line (as on T20) */
+.mb-bm .tpl-mx--bench .tpl-mx__title { margin-bottom: 26px; }
+.mb-bm .tpl-mx__margin .mib-note a { text-decoration: underline; text-underline-offset: 2px; }
+.mb-bm .mb-bm__fail { margin: 24px 0 48px; }
+
+/* shared text */
+.mb-bm .mb-bm__prose { margin: 0 0 14px; max-width: 72ch; font: 400 15px/1.6 var(--font-sans); color: var(--text-secondary); }
+.mb-bm .mb-bm__prose code { font: 500 13px var(--font-mono); color: var(--text-primary); }
+.mb-bm .mb-bm__wait { margin: 8px 0; font: 400 15px/1.6 var(--font-sans); color: var(--text-secondary); }
+.mb-bm .mb-bm__error { margin: 8px 0 0; font: 500 14px/1.5 var(--font-sans); color: var(--sentiment-problems-text); }
+.mb-bm .mb-bm__dim { color: var(--text-secondary); }
+.mb-bm .mb-bm__sub { margin-top: 2px; font: 400 12.5px/1.4 var(--font-sans); color: var(--text-secondary); }
+.mb-bm .mb-bm__url { font: 500 11.5px/1.4 var(--font-mono); overflow-wrap: anywhere; }
+.mb-bm .mb-bm__mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.mb-bm .mb-bm__nowrap { white-space: nowrap; }
+.mb-bm .mb-bm__h3 { margin: 26px 0 8px; font: 700 1.05rem/1.2 var(--font-display); color: var(--text-primary); }
+.mb-bm .mb-bm__stamps { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mb-bm .mb-bm__panel { display: grid; gap: 14px; min-width: 0; }
+.mb-bm .mb-bm__panel > * { margin: 0; }
+.mb-bm .mb-bm__tabpanel { min-width: 0; }
+
+/* ── the run and its log ─────────────────────────────────────────────────── */
+.mb-bm .mb-bm__actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.mb-bm .mb-bm__term { margin: 18px 0 0; }
+.mb-bm .mb-bm__term .mib-code__label { align-items: center; }
+.mb-bm .mb-bm__log { max-height: 460px; overflow: auto; font-size: 12.5px; line-height: 1.55; }
+.mb-bm .mb-bm__log code { white-space: pre; }
+.mb-bm .mb-bm__dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--text-tertiary); }
+.mb-bm .mb-bm__dot.is-live { background: var(--sentiment-working-text); animation: mb-bm-live 1.4s ease-in-out infinite; }
+@keyframes mb-bm-live { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .mb-bm .mb-bm__dot.is-live { animation: none; } }
+
+/* ── filters above a list ────────────────────────────────────────────────── */
+.mb-bm .mb-bm__bar { display: grid; gap: 12px; }
+.mb-bm .mb-bm__bar .mib-chip--tag { min-width: 7.5rem; }
+.mb-bm .mb-bm__sels { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; }
+.mb-bm .mb-bm__stats { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 640px; }
+
+/* ── the wide table ──────────────────────────────────────────────────────── */
+/* No box with its own scroll downwards: the page scrolls, the heading strip
+   stays under the header and carries the sideways scrollbar, and the rows
+   follow it sideways (Benchmarks.jsx keeps the two in step). Fixed column
+   widths (<colgroup>) keep heading and cells lined up. */
+.mb-bm .mb-bm__grid { min-width: 0; border-top: 2.5px solid var(--text-primary); }
+.mb-bm .mb-bm__head { position: sticky; top: var(--header-h); z-index: 5; overflow-x: auto; scrollbar-width: thin; background: var(--bg-sheet); }
+.mb-bm .mb-bm__body { overflow-x: auto; scrollbar-width: none; }
+.mb-bm .mb-bm__body::-webkit-scrollbar { display: none; }
+.mb-bm .mb-bm__table { table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+.mb-bm .mb-bm__table th, .mb-bm .mb-bm__table td { padding: 7px 12px; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mb-bm .mb-bm__table thead th { background: var(--bg-sheet); }
+.mb-bm .mb-bm__table .is-num { text-align: right; }
+.mb-bm .mb-bm__sec { text-align: center; border-left: 1px solid var(--line-subtle); }
+/* a heading wraps between its words rather than being cut off */
+.mb-bm .mb-bm__table th.mb-bm__col { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.3; }
+.mb-bm .mb-bm__col .mib-sort { text-align: right; }
+.mb-bm .mb-bm__col .mib-sort__label { white-space: normal; }
+/* the library rules every fifth row heavier; here that line would fall inside a
+   model's setting rows, so the heavier line sits above each model instead */
+.mb-bm .mb-bm__grid .mb-bm__table tbody tr.mb-bm__row:nth-child(n of .mb-bm__row) > * { border-bottom-color: var(--line-subtle); }
+.mb-bm .mb-bm__grid .mb-bm__table tbody tr.mb-bm__row:not(.mb-bm__child) > * { border-top: 1px solid color-mix(in srgb, var(--text-primary) 38%, transparent); }
+.mb-bm .mb-bm__grid .mb-bm__table tbody tr:first-child > * { border-top: 0; }
+.mb-bm .mb-bm__modelh, .mb-bm .mb-bm__model { position: sticky; left: 0; z-index: 1; text-align: left; background: var(--bg-sheet); border-right: 1px solid var(--line-subtle); }
+.mb-bm .mb-bm__modelh { z-index: 3; }
+.mb-bm .mb-bm__model { font-weight: 600; color: var(--text-primary); }
+.mb-bm .mb-bm__model > * { vertical-align: middle; }
+.mb-bm .mb-bm__model .mib-stamp { margin-left: 8px; }
+.mb-bm .mb-bm__row:hover > * { background: var(--bg-hover); }
+.mb-bm .mb-bm__child .mb-bm__model { background: var(--bg-sunken); }
+.mb-bm .mb-bm__setting { padding-left: 40px; font: 400 12px var(--font-mono); color: var(--text-secondary); }
+.mb-bm .mb-bm__table .mib-table__grouprow th { padding-left: 12px; }
+.mb-bm .mb-bm__grouplabel { position: sticky; left: 12px; }
+.mb-bm .mb-bm__twisty { width: 20px; margin-right: 4px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--text-tertiary); font: inherit; }
+.mb-bm .mb-bm__twisty:hover { color: var(--text-primary); }
+.mb-bm .mb-bm__twisty:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
+.mb-bm .mb-bm__n { margin-left: 8px; padding: 0 6px; border: 1px solid var(--line-subtle); border-radius: 999px; font: 500 10px var(--font-mono); color: var(--text-tertiary); }
+
+/* a cell: the source's value, linked to the source */
+.mb-bm .mb-bm__c { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.mb-bm .mb-bm__v { color: var(--text-primary); text-decoration: none; }
+.mb-bm .mb-bm__v:hover { text-decoration: underline; text-underline-offset: 3px; }
+.mb-bm .mb-bm__v:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
+.mb-bm .mb-bm__c.is-empty { color: var(--text-tertiary); }
+.mb-bm .mb-bm__c.is-dropped { font: 500 11px var(--font-sans); color: var(--sentiment-problems-text); }
+.mb-bm .mb-bm__c.is-otherboard .mb-bm__v { opacity: .55; }
+.mb-bm .mb-bm__c.is-flag, .mb-bm .mb-bm__list tr.is-flag > :first-child { box-shadow: inset 2px 0 0 var(--sentiment-mixed-text); }
+.mb-bm .mb-bm__boardtag { margin-left: 5px; font: 400 9.5px var(--font-sans); color: var(--text-tertiary); vertical-align: 1px; }
+.mb-bm .mb-bm__badge { margin-left: 6px; padding: 0 5px; border-radius: 999px; font: 600 10px var(--font-sans); vertical-align: 1px; background: var(--bg-sunken); color: var(--text-secondary); }
+.mb-bm .mb-bm__badge--new { color: var(--text-action); }
+.mb-bm .mb-bm__badge--source { color: var(--text-secondary); }
+.mb-bm .mb-bm__badge--changed { color: var(--text-secondary); }
+.mb-bm .mb-bm__badge.is-better { color: var(--sentiment-working-text); }
+.mb-bm .mb-bm__badge.is-worse { color: var(--sentiment-problems-text); }
+
+/* ── the lists: changelog, runs, unmatched, review, sources ─────────────── */
+.mb-bm .mb-bm__list { font-size: 13.5px; }
+.mb-bm .mb-bm__list .is-num { text-align: right; }
+.mb-bm .mb-bm__sources { min-width: 980px; }
+.mb-bm .mb-bm__srclink { font-weight: 600; color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.mb-bm .mb-bm__srclink:hover { text-decoration-color: currentColor; }
+.mb-bm .mb-bm__sources .mb-bm__stamps { margin-top: 6px; }
+.mb-bm .mb-bm__dir { font-size: 12px; }
+.mb-bm .mb-bm__dir.is-better { color: var(--sentiment-working-text); }
+.mb-bm .mb-bm__dir.is-worse { color: var(--sentiment-problems-text); }
+.mb-bm .mb-bm__decide { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mb-bm .mb-bm__decisions { min-width: 0; }
+.mb-bm .mb-bm__tiers { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font: 400 14px/1.5 var(--font-sans); color: var(--text-primary); }
+
+/* a run in the changelog, folded: its number is wider than a fold's usual one */
+.mb-bm .mb-bm__runs { display: grid; min-width: 0; }
+.mb-bm .mb-bm__run > summary { grid-template-columns: 4.2em minmax(0, 1fr) auto; }
+.mb-bm .mb-bm__run .mib-details__body { padding: 2px 0 16px; }
+.mb-bm .mb-bm__runmeta { display: block; font: 400 12.5px/1.4 var(--font-mono); color: var(--text-secondary); }
+
+@media (max-width: 640px) {
+  .mb-bm .mb-bm__stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .mb-bm .mb-bm__bar .mib-chip--tag { min-width: 0; }
+  .mb-bm .mb-bm__modelh, .mb-bm .mb-bm__model { min-width: 150px; }
+}

@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   BoardUnreadable,
   benchmarksChanges,
@@ -11,18 +12,20 @@ import {
   startBenchmarksRun,
   undoBenchmarkName,
 } from '../api'
-import { Unreadable } from '../components/ui'
-import PageLinks, { ADMIN } from '../components/PageLinks'
+import { ADMIN } from '../components/PageLinks'
+import { Plate } from '../design/kit/Art'
+import { Eyebrow } from '../design/kit/Eyebrow'
+import ledgerArt from '../design/art/tools-ledger.svg.html?raw'
+import { useHead } from '../seo/head'
+import { PRIVATE } from '../seo/pages'
+import '../design/bench-admin.css'
 
-/** Top right (2026-11-25): the public page, its Admin section and its schedule. */
+/** The public page, its Admin section and its schedule (2026-11-25; a margin note since 2026-12-15). */
 const BENCH_LINKS = [
   { to: '/ai-benchmarks', label: 'Public page', title: 'AI benchmarks, the public page' },
   { to: ADMIN.section('ai-benchmarks'), label: 'Admin', title: 'Admin → Board & content → AI benchmarks' },
   { to: ADMIN.scheduler('benchmarks'), label: 'Schedule', title: 'Admin → Scheduler → Benchmarks' },
 ]
-import { useHead } from '../seo/head'
-import { PRIVATE } from '../seo/pages'
-import '../styles/benchmarks.css'
 
 /**
  * BENCHMARKS (2026-10-22, Parvathi): signed in. Published benchmark results for
@@ -43,6 +46,11 @@ import '../styles/benchmarks.css'
  *
  * THE RUN BUTTON starts a background run (judge/benchmarks.py start_run) and the
  * terminal below shows its log live. Admin edits of single cells come in phase 2.
+ *
+ * ON THE TEAM'S LIBRARY (2026-12-15): the library's masthead, sections, tabs,
+ * chips, tables, stamps and shell block, with this page's own content and every
+ * control it had. The handover's batch-07 template for this address (P27) is the
+ * public page with a provisional note, so it is not followed here.
  */
 
 const TABS = [
@@ -57,6 +65,18 @@ const TABS = [
 const fmtWhen = (iso) => (iso
   ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   : '')
+const fmtN = (n) => (n == null ? '—' : Number(n).toLocaleString('en-GB'))
+
+/** A library stamp. The tone is the colour; the words always say what it means. */
+function Stamp({ tone = 'neutral', title, children }) {
+  return <span className={`mib-stamp mib-stamp--${tone} mib-stamp--sm mib-stamp--flat`} title={title}>{children}</span>
+}
+
+// Keys quoted: they are change-type names, not reads of API fields (scripts/audit_api_fields.py).
+const TYPE_TONE = { 'added': 'launch', 'removed': 'retiring', 'updated': 'upcoming', 'source_changed': 'upcoming' }
+const NEWS_TONE = { 'debut': 'benchmark', 'fresh': 'working', 'mover': 'mixed', 'dropped': 'problems' }
+const STATUS_TONE = { 'ok': 'launch', 'partial': 'upcoming', 'error': 'retiring', 'running': 'benchmark' }
+const TIER_TONE = { 1: 'launch', 2: 'benchmark', 3: 'neutral' }
 
 function cellTitle(cell, column) {
   if (!cell) return 'No source publishes this yet.'
@@ -95,24 +115,24 @@ function Cell({ cell, column, dropped, scoreCell }) {
     // The benchmark's own board no longer lists the model: blank, but not
     // "never measured" (PR #581 review).
     return (
-      <td className="bm-c bm-empty bm-dropped"
+      <td className="mb-bm__c is-dropped"
           title={`Dropped from ${dropped.source_label} on ${fmtWhen(dropped.on)} - the board no longer lists this model. Last value: ${dropped.last}`}>
         dropped
       </td>
     )
   }
-  if (!cell) return <td className="bm-c bm-empty" title={cellTitle(null, column)}>—</td>
+  if (!cell) return <td className="mb-bm__c is-empty" title={cellTitle(null, column)}>—</td>
   const recent = ['new', 'source', 'changed'].find((b) => cell.badges?.includes(b)) || null
   const otherBoard = column.metric === 'rank' && scoreCell && scoreCell.source !== cell.source
   const title = otherBoard
     ? `${cellTitle(cell, column)}\n\nThis rank is on ${cell.rank_board}; the score in this row is from ${scoreCell.source_label}, so it is not that score's place.`
     : cellTitle(cell, column)
   return (
-    <td className={`bm-c${cell.needs_review ? ' bm-flag' : ''}${otherBoard ? ' bm-otherboard' : ''}`} title={title}>
-      <a href={cell.url} target="_blank" rel="noreferrer noopener nofollow" className="bm-v">{cell.display}</a>
-      {otherBoard && <span className="bm-boardtag">{boardName(cell.rank_board)}</span>}
+    <td className={`mb-bm__c${cell.needs_review ? ' is-flag' : ''}${otherBoard ? ' is-otherboard' : ''}`} title={title}>
+      <a href={cell.url} target="_blank" rel="noreferrer noopener nofollow" className="mb-bm__v">{cell.display}</a>
+      {otherBoard && <span className="mb-bm__boardtag">{boardName(cell.rank_board)}</span>}
       {recent && (
-        <span className={`bm-badge bm-${recent}${cell.direction ? ` bm-${cell.direction}` : ''}`}>
+        <span className={`mb-bm__badge mb-bm__badge--${recent}${cell.direction === 'better' ? ' is-better' : cell.direction === 'worse' ? ' is-worse' : ''}`}>
           {recent === 'new' ? 'new' : recent === 'source' ? 'source' : cell.direction === 'better' ? '▲' : cell.direction === 'worse' ? '▼' : '•'}
         </span>
       )}
@@ -149,24 +169,29 @@ function useBenchData(tab, refreshKey) {
 // (its process failed to start); the page stops waiting (PR #573 review).
 const NEVER_STARTED_MS = 60_000
 
-function Terminal({ log, running, title, onClose }) {
+function Terminal({ log, running, run, title, onClose }) {
   const ref = useRef(null)
   useEffect(() => {
     if (ref.current) ref.current.scrollTop = ref.current.scrollHeight
   }, [log])
   return (
-    <div className="bm-term-wrap">
-      <div className="bm-term-bar">
-        <span className={`bm-dot${running ? ' bm-dot-live' : ''}`} aria-hidden="true" />
-        <span>{title}</span>
+    <figure className="mib-code mib-code--shell mb-bm__term" aria-label="The run's log">
+      <div className="mib-code__bar">
+        <p className="mib-code__label">
+          <span className={`mb-bm__dot${running ? ' is-live' : ''}`} aria-hidden="true" />
+          <b>{run ? `Run #${run.id}` : 'Terminal'}</b>
+          <span className="mib-code__file">{title}</span>
+        </p>
         {onClose && (
-          <button type="button" className="bm-term-close" onClick={onClose} aria-label="Close the log">
-            Close ✕
-          </button>
+          <div className="mib-code__tools">
+            <button type="button" className="mib-code__btn" onClick={onClose} aria-label="Close the log">Close ✕</button>
+          </div>
         )}
       </div>
-      <pre className="bm-term" ref={ref} aria-live="polite">{log || (running ? 'Starting…' : '')}</pre>
-    </div>
+      <pre className="mib-code__pre mb-bm__log" ref={ref} aria-live="polite" tabIndex={0}>
+        <code>{log || (running ? 'Starting…' : '')}</code>
+      </pre>
+    </figure>
   )
 }
 
@@ -237,38 +262,33 @@ function RunPanel({ onFinished, viewRun, clearView, savedPages }) {
     setWatch(null); setLog(''); setRun(null); setError(null); setDone(true)
   }
   const title = run
-    ? `Run #${run.id}${run.dry_run ? ' (dry run)' : ''} · ${run.status}${run.finished_at ? ` · finished ${fmtWhen(run.finished_at)}` : ''}`
-    : running ? 'Waiting for the run to start…' : 'Terminal'
+    ? `${run.dry_run ? 'dry run · ' : ''}${run.status}${run.finished_at ? ` · finished ${fmtWhen(run.finished_at)}` : ''}`
+    : running ? 'waiting for the run to start…' : ''
   return (
-    <section className="bm-run card" aria-label="Run">
-      <div className="bm-run-head">
-        <div className="stack stack-1">
-          <h2 className="bm-h2">Run</h2>
-          <p className="muted bm-small">
-            Fetches every enabled source once, politely (robots.txt, an identifying User-Agent), and publishes what
-            changed. The terminal shows the run&apos;s log as it happens.
-          </p>
-        </div>
-        <div className="bm-actions">
-          <button type="button" className="btn btn-primary" disabled={busy || running} onClick={() => start({})}>
-            {running ? 'Running…' : 'Run now'}
-          </button>
-          <button type="button" className="btn btn-ghost" disabled={busy || running} onClick={() => start({ dryRun: true })}
-                  title="Everything except publish: shows what would change">
-            Preview (dry run)
-          </button>
-          <button type="button" className="btn btn-ghost" disabled={busy || running || !savedPages}
-                  onClick={() => start({ useSnapshot: true })}
-                  title={savedPages
-                    ? "Re-parse each source's last saved copy; no site is asked"
-                    : 'No page has been saved yet - make a real run first'}>
-            Re-parse saved pages
-          </button>
-        </div>
+    <>
+      <p className="mb-bm__prose">
+        Fetches every enabled source once, politely (robots.txt, an identifying User-Agent), and publishes what
+        changed. The terminal shows the run&apos;s log as it happens.
+      </p>
+      <div className="mb-bm__actions">
+        <button type="button" className="mib-btn mib-btn--primary" disabled={busy || running} onClick={() => start({})}>
+          {running ? 'Running…' : 'Run now'}
+        </button>
+        <button type="button" className="mib-btn mib-btn--secondary" disabled={busy || running} onClick={() => start({ dryRun: true })}
+                title="Everything except publish: shows what would change">
+          Preview (dry run)
+        </button>
+        <button type="button" className="mib-btn mib-btn--secondary" disabled={busy || running || !savedPages}
+                onClick={() => start({ useSnapshot: true })}
+                title={savedPages
+                  ? "Re-parse each source's last saved copy; no site is asked"
+                  : 'No page has been saved yet - make a real run first'}>
+          Re-parse saved pages
+        </button>
       </div>
-      {error && <p className="bm-error" role="alert">{error}</p>}
-      {(watch || log) && <Terminal log={log} running={running} title={title} onClose={running ? null : close} />}
-    </section>
+      {error && <p className="mb-bm__error" role="alert">{error}</p>}
+      {(watch || log) && <Terminal log={log} running={running} run={run} title={title} onClose={running ? null : close} />}
+    </>
   )
 }
 
@@ -303,18 +323,18 @@ function sortRows(rows, columns, sort) {
   })
 }
 
-// Every heading shows an arrow, so it reads as sortable: ↕ not sorted, ↓ best
-// first (A-Z for the model name), ↑ worst first (Z-A). A third click resets.
+// Every heading is the library's sort button: both arrows when not sorted, one
+// when it is. Best first (A-Z for the model name), then worst first (Z-A), then
+// a third click resets.
 function SortHeader({ id, label, sort, setSort, className, title, rowSpan }) {
   const on = sort?.key === id
   const next = () => setSort(!on ? { key: id, dir: 'best' } : sort.dir === 'best' ? { key: id, dir: 'worst' } : null)
-  const arrow = !on ? '↕' : sort.dir === 'best' ? '↓' : '↑'
   return (
     <th className={className} title={title} rowSpan={rowSpan} scope="col"
         aria-sort={on ? (sort.dir === 'best' ? 'descending' : 'ascending') : 'none'}>
-      <button type="button" className={`bm-sort${on ? ' on' : ''}`} onClick={next}>
-        <span className="bm-sort-label">{label}</span>
-        <span className="bm-arrow" aria-hidden="true">{arrow}</span>
+      <button type="button" className="mib-sort" onClick={next}>
+        <span className="mib-sort__label">{label}</span>
+        <span className="mib-sort__icon" aria-hidden="true" />
       </button>
     </th>
   )
@@ -373,6 +393,16 @@ const readView = () => {
 }
 const inView = (column, view) => view === 'both' || (view === 'rank') === (column.metric === 'rank')
 
+function Check({ checked, onChange, children }) {
+  return (
+    <label className="mib-check">
+      <input type="checkbox" className="mib-check__input" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span className="mib-check__box" aria-hidden="true" />
+      <span className="mib-check__text">{children}</span>
+    </label>
+  )
+}
+
 function BenchTable({ data }) {
   const [section, setSection] = useState('all')
   const [view, setViewState] = useState(readView)
@@ -409,7 +439,7 @@ function BenchTable({ data }) {
   const widths = useMemo(() => columnWidths(data.rows, data.sections.flatMap((s) => s.columns)), [data])
   const width = MODEL_WIDTH + columns.reduce((sum, c) => sum + widths[c.key], 0)
 
-  // The heading sits in its own strip that stays under the app bar while the
+  // The heading sits in its own strip that stays under the header while the
   // page scrolls, and carries the sideways scrollbar; the rows scroll sideways
   // with it. Fixed column widths keep the two lined up exactly.
   const headRef = useRef(null)
@@ -422,52 +452,65 @@ function BenchTable({ data }) {
 
   const n = data.counts
   return (
-    <div className="stack stack-2">
-      <p className="bm-totals">
-        <b>{n.models + n.registry_models}</b> models <span className="muted">({n.models} tracked · {n.registry_models} registry)</span>
-        {' · '}<b>{n.columns}</b> benchmark columns <span className="muted">({n.benchmarks} benchmarks)</span>
-        {' · '}<b>{n.filled_cells}</b> values
+    <div className="mb-bm__panel">
+      <dl className="tpl-ustats mb-bm__stats">
+        {[
+          ['Models', n.models + n.registry_models],
+          ['Benchmark columns', n.columns],
+          ['Values', n.filled_cells],
+        ].map(([l, v]) => (
+          <div key={l} className={`tpl-ustat${v ? '' : ' is-zero'}`}><dt>{l}</dt><dd>{fmtN(v)}</dd></div>
+        ))}
+      </dl>
+      {/* Rule 7: what each count is counted over. */}
+      <p className="tpl-caption">
+        Models: {fmtN(n.models)} tracked and {fmtN(n.registry_models)} registry models a source published. Columns: a
+        score or a rank on one of {fmtN(n.benchmarks)} benchmarks. Values: cells with a source&apos;s value, setting
+        rows included.
       </p>
-      <div className="bm-filters">
-        <div className="bm-chips" role="group" aria-label="Sections">
+
+      <div className="mb-bm__bar">
+        <div className="mib-chip-group" role="group" aria-labelledby="bm-sec-label">
+          <span className="mib-chip mib-chip--tag" id="bm-sec-label">Section</span>
           {[{ key: 'all', label: 'All sections' }, ...data.sections].map((s) => (
-            <button key={s.key} type="button" className={`bm-chip${section === s.key ? ' on' : ''}`}
+            <button key={s.key} type="button" className="mib-chip mib-chip--sm"
                     aria-pressed={section === s.key} onClick={() => setSection(s.key)}>
               {s.label}
             </button>
           ))}
         </div>
-        <div className="bm-chips" role="group" aria-label="Show scores, ranks or both">
-          {VIEWS.map((v) => (
-            <button key={v.key} type="button" className={`bm-chip${view === v.key ? ' on' : ''}`}
-                    aria-pressed={view === v.key} onClick={() => setView(v.key)}
-                    title={v.key === 'rank' ? 'Each board’s own printed rank, where the board gives one' : undefined}>
-              {v.label}
-            </button>
-          ))}
-        </div>
-        <div className="bm-toggles">
-          <label><input type="checkbox" checked={showSettings} onChange={(e) => setShowSettings(e.target.checked)} /> Setting rows</label>
-          <label><input type="checkbox" checked={hideEmpty} onChange={(e) => setHideEmpty(e.target.checked)} /> Hide empty columns</label>
+        <div className="mb-bm__sels">
+          <fieldset className="mib-segmented mib-segmented--sm">
+            <legend className="mib-sr-only">Show scores, ranks or both</legend>
+            {VIEWS.map((v) => (
+              <label key={v.key} className="mib-segmented__opt"
+                     title={v.key === 'rank' ? 'Each board’s own printed rank, where the board gives one' : undefined}>
+                <input type="radio" name="bm-view" value={v.key} checked={view === v.key} onChange={() => setView(v.key)} />
+                <span>{v.label}</span>
+              </label>
+            ))}
+          </fieldset>
+          <Check checked={showSettings} onChange={setShowSettings}>Setting rows</Check>
+          <Check checked={hideEmpty} onChange={setHideEmpty}>Hide empty columns</Check>
         </div>
       </div>
 
       {columns.length === 0 ? (
-        <p className="muted">No source has published a value for these columns yet.</p>
+        <p className="mb-bm__wait">No source has published a value for these columns yet.</p>
       ) : (
-        <div className="bm-grid">
-          <div className="bm-head" ref={headRef} onScroll={follow(headRef, bodyRef)}>
-            <table className="bm-table" style={{ width }}>
+        <div className="mb-bm__grid">
+          <div className="mb-bm__head" ref={headRef} onScroll={follow(headRef, bodyRef)}>
+            <table className="mib-table mb-bm__table" style={{ width }}>
               <Cols columns={columns} widths={widths} />
               <thead>
                 <tr>
-                  <SortHeader id="model" label="Model" sort={sort} setSort={setSort} className="bm-model-h" rowSpan={2}
+                  <SortHeader id="model" label="Model" sort={sort} setSort={setSort} className="mb-bm__modelh" rowSpan={2}
                               title="Sort by name: A-Z, then Z-A, then the usual order (tracked models first)" />
-                  {sections.map((s) => <th key={s.key} colSpan={s.columns.length} className="bm-sec" scope="colgroup">{s.label}</th>)}
+                  {sections.map((s) => <th key={s.key} colSpan={s.columns.length} className="mb-bm__sec" scope="colgroup">{s.label}</th>)}
                 </tr>
                 <tr>
                   {columns.map((c) => (
-                    <SortHeader key={c.key} id={c.key} label={c.label} sort={sort} setSort={setSort} className="bm-col"
+                    <SortHeader key={c.key} id={c.key} label={c.label} sort={sort} setSort={setSort} className="mb-bm__col is-num"
                                 title={`${c.label}${c.benchmark_version ? ` (${c.benchmark_version})` : ''} · ${c.better} is better · updates: ${c.volatility}. `
                                   + (c.setup_note ? `${c.setup_note} ` : '')
                                   + 'Click to sort by value: best first, then worst first, then the usual order. A model sorts '
@@ -477,58 +520,58 @@ function BenchTable({ data }) {
               </thead>
             </table>
           </div>
-          <div className="bm-body" ref={bodyRef} onScroll={follow(bodyRef, headRef)}>
-          <table className="bm-table" style={{ width }}>
-            <Cols columns={columns} widths={widths} />
-            <tbody>
-              {rows.map((row, i) => {
-                const open = showSettings && !collapsed[row.row_id]
-                const firstRegistry = !sort && row.group === 'registry' && rows[i - 1]?.group !== 'registry'
-                return (
-                  <Fragment key={row.row_id}>
-                    {firstRegistry && (
-                      <tr className="bm-group">
-                        <th scope="rowgroup" colSpan={columns.length + 1}>
-                          <span className="bm-group-label">
-                            Other models (not tracked)
-                            <span className="muted"> · registry models, listed here because a source published them</span>
-                          </span>
+          <div className="mb-bm__body" ref={bodyRef} onScroll={follow(bodyRef, headRef)}>
+            <table className="mib-table mb-bm__table" style={{ width }}>
+              <Cols columns={columns} widths={widths} />
+              <tbody>
+                {rows.map((row, i) => {
+                  const open = showSettings && !collapsed[row.row_id]
+                  const firstRegistry = !sort && row.group === 'registry' && rows[i - 1]?.group !== 'registry'
+                  return (
+                    <Fragment key={row.row_id}>
+                      {firstRegistry && (
+                        <tr className="mib-table__grouprow">
+                          <th scope="rowgroup" colSpan={columns.length + 1}>
+                            <span className="mb-bm__grouplabel">
+                              Other models (not tracked)
+                              <small>registry models, listed here because a source published them</small>
+                            </span>
+                          </th>
+                        </tr>
+                      )}
+                      <tr className="mb-bm__row">
+                        <th scope="row" className="mb-bm__model">
+                          {showSettings && row.children.length > 0 && (
+                            <button type="button" className="mb-bm__twisty" aria-expanded={open}
+                                    aria-label={`${open ? 'Hide' : 'Show'} ${row.label} settings`}
+                                    onClick={() => setCollapsed((c) => ({ ...c, [row.row_id]: open }))}>
+                              {open ? '▾' : '▸'}
+                            </button>
+                          )}
+                          <span>{row.label}</span>
+                          {row.children.length > 0 && <span className="mb-bm__n">{row.children.length}</span>}
+                          {sort && row.group === 'tracked' && <Stamp>tracked</Stamp>}
                         </th>
+                        {columns.map((c) => <Cell key={c.key} cell={row.cells[c.key]} column={c}
+                          dropped={row.dropped?.[c.key]} scoreCell={row.cells[`${c.benchmark}_score`]} />)}
                       </tr>
-                    )}
-                    <tr className="bm-row">
-                      <th scope="row" className="bm-model">
-                        {showSettings && row.children.length > 0 && (
-                          <button type="button" className="bm-twisty" aria-expanded={open}
-                                  aria-label={`${open ? 'Hide' : 'Show'} ${row.label} settings`}
-                                  onClick={() => setCollapsed((c) => ({ ...c, [row.row_id]: open }))}>
-                            {open ? '▾' : '▸'}
-                          </button>
-                        )}
-                        <span>{row.label}</span>
-                        {row.children.length > 0 && <span className="bm-n">{row.children.length}</span>}
-                        {sort && row.group === 'tracked' && <span className="bm-tracked">tracked</span>}
-                      </th>
-                      {columns.map((c) => <Cell key={c.key} cell={row.cells[c.key]} column={c}
-                        dropped={row.dropped?.[c.key]} scoreCell={row.cells[`${c.benchmark}_score`]} />)}
-                    </tr>
-                    {open && row.children.map((child) => (
-                      <tr key={child.row_id} className="bm-row bm-child">
-                        <th scope="row" className="bm-model bm-setting">{child.dated ? child.label : `(${child.setting})`}</th>
-                        {columns.map((c) => <Cell key={c.key} cell={child.cells[c.key]} column={c}
-                          dropped={child.dropped?.[c.key]} scoreCell={child.cells[`${c.benchmark}_score`]} />)}
-                      </tr>
-                    ))}
-                  </Fragment>
-                )
-              })}
-            </tbody>
-          </table>
+                      {open && row.children.map((child) => (
+                        <tr key={child.row_id} className="mb-bm__row mb-bm__child">
+                          <th scope="row" className="mb-bm__model mb-bm__setting">{child.dated ? child.label : `(${child.setting})`}</th>
+                          {columns.map((c) => <Cell key={c.key} cell={child.cells[c.key]} column={c}
+                            dropped={child.dropped?.[c.key]} scoreCell={child.cells[`${c.benchmark}_score`]} />)}
+                        </tr>
+                      ))}
+                    </Fragment>
+                  )
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
       {hideEmpty && emptyColumns.length > 0 && (
-        <p className="muted bm-small">
+        <p className="tpl-caption">
           {emptyColumns.length} column{emptyColumns.length === 1 ? ' has' : 's have'} no value from any source yet,
           for any model in this table: {emptyColumns.map((c) => c.label).join(', ')}. An empty column means no source
           we read lists these models there - not a low result.
@@ -540,7 +583,7 @@ function BenchTable({ data }) {
 
 /* ── changelog, runs, unmatched, review ──────────────────────────────────── */
 
-// The changelog's filter pills. The server filters the WHOLE changelog (judge
+// The changelog's filter chips. The server filters the WHOLE changelog (judge
 // CHANGE_KINDS) and counts each kind. "Score/Rank changes" are a value that
 // moved on the same source; "Moved up/down" is any change with a direction,
 // including another source taking the cell over.
@@ -558,6 +601,7 @@ const CHANGE_FILTERS = [
 
 // NEWS-WORTHY (judge NEWS_KINDS): what happened, not just what the board read.
 // The numbers in the hints are the server's (contract news rules), never a copy here.
+// A chip group of its own since 2026-12-15 (it was a drop-down menu), as on Price changes.
 const NEWS_FILTERS = [
   { key: 'news', label: 'All news-worthy', hint: () => 'Debuts, fresh results, movers and drops together' },
   { key: 'debut', label: 'Debuts', hint: (r) => `A model released in the last ${r.debut_days} days showing up on a benchmark` },
@@ -567,36 +611,16 @@ const NEWS_FILTERS = [
 ]
 const NEWS_LABEL = { debut: 'debut', fresh: 'fresh', mover: 'mover', dropped: 'dropped' }
 
-function NewsMenu({ filter, counts, rules, onPick }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef(null)
-  useEffect(() => {
-    if (!open) return undefined
-    const away = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
-    const esc = (e) => { if (e.key === 'Escape') setOpen(false) }
-    document.addEventListener('mousedown', away)
-    document.addEventListener('keydown', esc)
-    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc) }
-  }, [open])
-  const current = NEWS_FILTERS.find((f) => f.key === filter)
+function Chips({ id, label, items, filter, counts, rules, onPick }) {
   return (
-    <div className="bm-news" ref={ref}>
-      <button type="button" className={`bm-chip bm-news-btn${current ? ' on' : ''}`} aria-haspopup="menu"
-              aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {current ? current.label : 'News-worthy'} <span className="bm-chip-n">{counts[current?.key || 'news'] ?? 0}</span> ▾
-      </button>
-      {open && (
-        <div className="bm-news-menu" role="menu">
-          {NEWS_FILTERS.map((f) => (
-            <button key={f.key} type="button" role="menuitemradio" aria-checked={filter === f.key}
-                    className={`bm-news-item${filter === f.key ? ' on' : ''}`} disabled={!counts[f.key]}
-                    onClick={() => { onPick(f.key); setOpen(false) }}>
-              <span className="bm-news-label">{f.label} <span className="bm-chip-n">{counts[f.key] ?? 0}</span></span>
-              {rules && <span className="muted bm-small">{f.hint(rules)}</span>}
-            </button>
-          ))}
-        </div>
-      )}
+    <div className="mib-chip-group" role="group" aria-labelledby={id}>
+      <span className="mib-chip mib-chip--tag" id={id}>{label}</span>
+      {items.map((f) => (
+        <button key={f.key} type="button" className="mib-chip mib-chip--sm" aria-pressed={filter === f.key}
+                disabled={!counts[f.key]} title={f.hint && rules ? f.hint(rules) : undefined} onClick={() => onPick(f.key)}>
+          {f.label}<span className="mib-chip__count">{fmtN(counts[f.key] ?? 0)}</span>
+        </button>
+      ))}
     </div>
   )
 }
@@ -641,25 +665,19 @@ function Changelog({ data: all }) {
     return () => { alive = false }
   }, [filter, all])
   const data = filter === 'all' ? all : filtered
-  if (!all) return <p className="muted">Loading…</p>
-  if (all.error) return <p className="bm-error">{all.error}</p>
-  if (!all.entries.length) return <p className="muted">No changes yet. The first run will add every value it finds.</p>
+  if (!all) return <p className="mb-bm__wait">Loading…</p>
+  if (all.error) return <p className="mb-bm__error" role="alert">{all.error}</p>
+  if (!all.entries.length) return <p className="mb-bm__wait">No changes yet. The first run will add every value it finds.</p>
   const counts = { ...all.counts, all: all.total }
   const pills = (
-    <div className="bm-filters">
-      <div className="bm-chips" role="group" aria-label="Show changes of one kind">
-        {CHANGE_FILTERS.map((f) => (
-          <button key={f.key} type="button" className={`bm-chip${filter === f.key ? ' on' : ''}`}
-                  aria-pressed={filter === f.key} onClick={() => setFilter(f.key)} disabled={!counts[f.key]}>
-            {f.label} <span className="bm-chip-n">{counts[f.key]}</span>
-          </button>
-        ))}
-      </div>
-      <NewsMenu filter={filter} counts={counts} rules={all.news_rules} onPick={setFilter} />
+    <div className="mb-bm__bar">
+      <Chips id="bm-ch-every" label="Every change" items={CHANGE_FILTERS} filter={filter} counts={counts} onPick={setFilter} />
+      <Chips id="bm-ch-news" label="News-worthy" items={NEWS_FILTERS} filter={filter} counts={counts}
+             rules={all.news_rules} onPick={setFilter} />
     </div>
   )
-  if (!data) return <div className="stack stack-3">{pills}<p className="muted">Loading…</p></div>
-  if (data.error) return <div className="stack stack-3">{pills}<p className="bm-error">{data.error}</p></div>
+  if (!data) return <div className="mb-bm__panel">{pills}<p className="mb-bm__wait">Loading…</p></div>
+  if (data.error) return <div className="mb-bm__panel">{pills}<p className="mb-bm__error" role="alert">{data.error}</p></div>
   const last = older.length ? older[older.length - 1] : data
   const loadOlder = () => {
     setLoadingOlder(true)
@@ -674,52 +692,64 @@ function Changelog({ data: all }) {
     byRun[byRun.length - 1].items.push(e)
   }
   return (
-    <div className="stack stack-3">
+    <div className="mb-bm__panel">
       {pills}
-      {byRun.length === 0 && <p className="muted">No changes of this kind yet.</p>}
-      {byRun.map(({ run, items }) => {
-        const initial = (all.baseline_runs || []).includes(run)
-        const open = openRuns[run] ?? (filter !== 'all' || !initial)
-        return (
-          <div key={run} className="bm-log card">
-            <div className="bm-log-head">
-              <strong>Run #{run}</strong>
-              <span className="muted bm-small">{items[0].reason?.replace('_', ' ')}{items[0].actor ? ` · by ${items[0].actor}` : ''}</span>
-              <span className="muted">{fmtWhen(items[0].changed_at)} · {items.length} entr{items.length === 1 ? 'y' : 'ies'}
-                {initial ? ' · first import' : ''}</span>
-              <button type="button" className="btn btn-ghost bm-small" onClick={() => setOpenRuns((o) => ({ ...o, [run]: !open }))}>
-                {open ? 'Hide' : 'Show'}
-              </button>
-            </div>
-            {open && (
-              <table className="bm-list">
-                <thead><tr><th>Change</th><th>Row</th><th>Column</th><th>Old</th><th>New</th><th>Source</th></tr></thead>
-                <tbody>
-                  {items.map((e) => (
-                    <tr key={e.id} className={e.needs_review ? 'bm-flag' : ''}>
-                      <td><span className={`bm-type bm-t-${e.type}`}>{e.type.replace('_', ' ')}</span>
-                        {e.direction === 'better' && <span className="bm-better"> ▲</span>}
-                        {e.direction === 'worse' && <span className="bm-worse"> ▼</span>}
-                        {e.news && <span className={`bm-newstag bm-news-${e.news}`}>{NEWS_LABEL[e.news]}</span>}</td>
-                      <td>{e.row}</td>
-                      <td>{e.column || <span className="muted">{e.note}</span>}
-                        {e.column && e.note && <div className="muted bm-small">{e.note}</div>}</td>
-                      <td className="bm-num" title={sideTitle(e, 'old')}>{withOutOf(e.old, e.old_out_of)}</td>
-                      <td className="bm-num" title={sideTitle(e, 'new')}>{withOutOf(e.new, e.new_out_of)}</td>
-                      <td className="muted">{e.new_detail?.source_label || e.old_detail?.source_label || ''}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        )
-      })}
-      {last.error && <p className="bm-error">{last.error}</p>}
+      {byRun.length === 0 && <p className="mb-bm__wait">No changes of this kind yet.</p>}
+      <div className="mb-bm__runs">
+        {byRun.map(({ run, items }) => {
+          const initial = (all.baseline_runs || []).includes(run)
+          const open = openRuns[run] ?? (filter !== 'all' || !initial)
+          return (
+            <details key={run} className="mib-details mb-bm__run" open={open}
+                     onToggle={(ev) => { const now = ev.currentTarget.open; if (now !== open) setOpenRuns((o) => ({ ...o, [run]: now })) }}>
+              <summary>
+                <span className="mib-details__num" aria-hidden="true">#{run}</span>
+                <span>
+                  Run #{run} · {fmtWhen(items[0].changed_at)} · {items.length} entr{items.length === 1 ? 'y' : 'ies'}
+                  {initial ? ' · first import' : ''}
+                  <span className="mb-bm__runmeta">{items[0].reason?.replace('_', ' ')}{items[0].actor ? ` · by ${items[0].actor}` : ''}</span>
+                </span>
+              </summary>
+              {open && (
+                <div className="mib-details__body">
+                  <div className="mib-table-scroll">
+                    <table className="mib-table mb-bm__list">
+                      <thead><tr><th scope="col">Change</th><th scope="col">Row</th><th scope="col">Column</th><th scope="col" className="is-num">Old</th><th scope="col" className="is-num">New</th><th scope="col">Source</th></tr></thead>
+                      <tbody>
+                        {items.map((e) => (
+                          <tr key={e.id} className={e.needs_review ? 'is-flag' : undefined}>
+                            <td>
+                              <span className="mb-bm__stamps">
+                                <Stamp tone={TYPE_TONE[e.type]}>{e.type.replace('_', ' ')}</Stamp>
+                                {e.direction === 'better' && <span className="mb-bm__dir is-better">▲<span className="mib-sr-only"> better</span></span>}
+                                {e.direction === 'worse' && <span className="mb-bm__dir is-worse">▼<span className="mib-sr-only"> worse</span></span>}
+                                {e.news && <Stamp tone={NEWS_TONE[e.news]}>{NEWS_LABEL[e.news]}</Stamp>}
+                              </span>
+                            </td>
+                            <td>{e.row}</td>
+                            <td>{e.column || <span className="mb-bm__dim">{e.note}</span>}
+                              {e.column && e.note && <div className="mb-bm__sub">{e.note}</div>}</td>
+                            <td className="is-num mb-bm__mono" title={sideTitle(e, 'old')}>{withOutOf(e.old, e.old_out_of)}</td>
+                            <td className="is-num mb-bm__mono" title={sideTitle(e, 'new')}>{withOutOf(e.new, e.new_out_of)}</td>
+                            <td className="mb-bm__dim">{e.new_detail?.source_label || e.old_detail?.source_label || ''}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </details>
+          )
+        })}
+      </div>
+      {last.error && <p className="mb-bm__error" role="alert">{last.error}</p>}
       {last.more && (
-        <button type="button" className="btn btn-ghost bm-small" style={{ alignSelf: 'flex-start' }} onClick={loadOlder} disabled={loadingOlder}>
-          {loadingOlder ? 'Loading…' : 'Load older runs'}
-        </button>
+        <div className="mib-showmore">
+          <button type="button" className="mib-btn mib-btn--secondary mib-btn--sm" onClick={loadOlder} disabled={loadingOlder}>
+            {loadingOlder ? 'Loading…' : 'Load older runs'}
+          </button>
+        </div>
       )}
     </div>
   )
@@ -731,9 +761,9 @@ function Runs({ data, onView }) {
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [olderError, setOlderError] = useState(null)
   useEffect(() => { setOlder([]); setOlderError(null) }, [data])
-  if (!data) return <p className="muted">Loading…</p>
-  if (data.error) return <p className="bm-error">{data.error}</p>
-  if (!data.runs.length) return <p className="muted">No runs yet.</p>
+  if (!data) return <p className="mb-bm__wait">Loading…</p>
+  if (data.error) return <p className="mb-bm__error" role="alert">{data.error}</p>
+  if (!data.runs.length) return <p className="mb-bm__wait">No runs yet.</p>
   const all = [...data.runs, ...older.flatMap((d) => d.runs)]
   const more = older.length ? older[older.length - 1].more : data.more
   const loadOlder = () => {
@@ -744,35 +774,46 @@ function Runs({ data, onView }) {
       .finally(() => setLoadingOlder(false))
   }
   return (
-    <div className="stack stack-3">
-      <table className="bm-list">
-        <thead><tr><th>Run</th><th>Started</th><th>Trigger</th><th>Status</th><th>Sources</th><th>Cells</th><th>Changes</th><th /></tr></thead>
-        <tbody>
-          {all.map((r) => {
-            const sources = Object.entries(r.sources || {})
-            const ok = sources.filter(([, s]) => s.status === 'OK').length
-            return (
-              <tr key={r.id}>
-                <td>#{r.id}{r.dry_run && <span className="bm-pill">dry run</span>}</td>
-                <td>{fmtWhen(r.started_at)}</td>
-                <td className="muted">{r.trigger.replace('_', ' ')}{r.scope !== 'all' && ` · ${r.scope}`}</td>
-                <td><span className={`bm-status bm-s-${r.status}`}>{r.status.replace('_', ' ')}</span></td>
-                <td title={sources.map(([k, s]) => `${k}: ${s.status}${s.errors?.length ? ` - ${s.errors[0]}` : ''}`).join('\n')}>
-                  {sources.length ? `${ok} of ${sources.length} read` : '—'}
-                </td>
-                <td className="bm-num">{r.totals?.cells ?? '—'}</td>
-                <td className="bm-num">{r.totals?.changes ?? '—'}</td>
-                <td><button type="button" className="btn btn-ghost bm-small" onClick={() => onView(r.id)}>Log</button></td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-      {olderError && <p className="bm-error">{olderError}</p>}
+    <div className="mb-bm__panel">
+      <div className="mib-table-scroll">
+        <table className="mib-table mb-bm__list">
+          <thead>
+            <tr>
+              <th scope="col">Run</th><th scope="col">Started</th><th scope="col">Trigger</th><th scope="col">Status</th>
+              <th scope="col">Sources</th><th scope="col" className="is-num">Cells</th><th scope="col" className="is-num">Changes</th>
+              <th scope="col"><span className="mib-sr-only">Log</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {all.map((r) => {
+              const sources = Object.entries(r.sources || {})
+              const ok = sources.filter(([, s]) => s.status === 'OK').length
+              return (
+                <tr key={r.id}>
+                  <td className="mb-bm__mono"><span className="mb-bm__stamps">#{r.id}{r.dry_run && <Stamp>dry run</Stamp>}</span></td>
+                  <td className="mb-bm__nowrap">{fmtWhen(r.started_at)}</td>
+                  <td className="mb-bm__dim">{r.trigger.replace('_', ' ')}{r.scope !== 'all' && ` · ${r.scope}`}</td>
+                  <td><Stamp tone={STATUS_TONE[r.status]}>{r.status.replace('_', ' ')}</Stamp></td>
+                  <td title={sources.map(([k, s]) => `${k}: ${s.status}${s.errors?.length ? ` - ${s.errors[0]}` : ''}`).join('\n')}>
+                    {sources.length ? `${ok} of ${sources.length} read` : '—'}
+                  </td>
+                  <td className="is-num mb-bm__mono">{fmtN(r.totals?.cells)}</td>
+                  <td className="is-num mb-bm__mono">{fmtN(r.totals?.changes)}</td>
+                  <td><button type="button" className="mib-btn mib-btn--quiet mib-btn--sm" onClick={() => onView(r.id)}
+                              aria-label={`Show the log of run #${r.id}`}>Log</button></td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      {olderError && <p className="mb-bm__error" role="alert">{olderError}</p>}
       {more && (
-        <button type="button" className="btn btn-ghost bm-small" style={{ alignSelf: 'flex-start' }} onClick={loadOlder} disabled={loadingOlder}>
-          {loadingOlder ? 'Loading…' : 'Show older runs'}
-        </button>
+        <div className="mib-showmore">
+          <button type="button" className="mib-btn mib-btn--secondary mib-btn--sm" onClick={loadOlder} disabled={loadingOlder}>
+            {loadingOlder ? 'Loading…' : 'Show older runs'}
+          </button>
+        </div>
       )}
     </div>
   )
@@ -799,40 +840,40 @@ function UnmatchedRow({ group, onDone }) {
       <td>
         <strong>{group.name}</strong>
         {group.similar_to.length > 0 && (
-          <div className="bm-small">looks like: {group.similar_to.map((t) => t.name).join(' · ')}</div>
+          <div className="mb-bm__sub">looks like: {group.similar_to.map((t) => t.name).join(' · ')}</div>
         )}
         {group.raw_names.some((n) => n !== group.name) && (
-          <div className="muted bm-small">as written: {group.raw_names.join(' · ')}</div>
+          <div className="mb-bm__sub">as written: {group.raw_names.join(' · ')}</div>
         )}
       </td>
-      <td className="bm-small">{group.sources.length} · <span className="muted">{group.sources.join(', ')}</span></td>
-      <td className="muted bm-small">{group.reasons.map((r) => r.replaceAll('_', ' ')).join(', ')}</td>
+      <td>{group.sources.length} · <span className="mb-bm__dim">{group.sources.join(', ')}</span></td>
+      <td className="mb-bm__dim">{group.reasons.map((r) => r.replaceAll('_', ' ')).join(', ')}</td>
       <td>
         {group.decidable ? (
-          <div className="bm-decide">
+          <div className="mb-bm__decide">
             {group.similar_to.map((t) => (
-              <button key={t.id} type="button" className="btn btn-ghost bm-small" disabled={busy}
+              <button key={t.id} type="button" className="mib-btn mib-btn--secondary mib-btn--sm" disabled={busy}
                       title={t.id} onClick={() => act('alias', t.id)}>
                 Same model as {t.name}
               </button>
             ))}
-            <button type="button" className="btn btn-quiet bm-small" disabled={busy} onClick={() => act('ignore')}>Ignore</button>
+            <button type="button" className="mib-btn mib-btn--quiet mib-btn--sm" disabled={busy} onClick={() => act('ignore')}>Ignore</button>
           </div>
-        ) : <span className="muted bm-small">a setting word for a known model - see Review</span>}
-        {error && <div className="bm-error">{error}</div>}
+        ) : <span className="mb-bm__dim">a setting word for a known model - see Review</span>}
+        {error && <div className="mb-bm__error" role="alert">{error}</div>}
       </td>
     </tr>
   )
 }
 
 function Unmatched({ data, onChanged }) {
-  if (!data) return <p className="muted">Loading…</p>
-  if (data.error) return <p className="bm-error">{data.error}</p>
+  if (!data) return <p className="mb-bm__wait">Loading…</p>
+  if (data.error) return <p className="mb-bm__error" role="alert">{data.error}</p>
   const names = Object.fromEntries((data.targets || []).map((t) => [t.id, t.name]))
   const undo = async (key) => { await undoBenchmarkName(key); onChanged() }
   return (
-    <div className="stack stack-3">
-      <p className="muted bm-small">
+    <div className="mb-bm__panel">
+      <p className="mb-bm__prose">
         Only models in the registry are considered. Registry and tracked models are matched exactly; listed here
         are names that look almost the same as a registry name (same numbers, only words like &quot;Claude&quot; or
         &quot;Instruct&quot; differ) - confirm with <b>Same model as</b> or Ignore - and known models whose setting or
@@ -840,30 +881,35 @@ function Unmatched({ data, onChanged }) {
         Names of models that are not in the registry are not listed (each run&apos;s log counts them). Earlier
         decisions stay below and can be undone.
       </p>
-      {data.groups.length === 0 ? <p className="muted">Nothing unmatched.</p> : (
-        <table className="bm-list">
-          <thead><tr><th>Name</th><th>Sources</th><th>Why</th><th>Decide</th></tr></thead>
-          <tbody>
-            {data.groups.map((g) => <UnmatchedRow key={g.key} group={g} onDone={onChanged} />)}
-          </tbody>
-        </table>
-      )}
-      {data.decisions.length > 0 && (
-        <div className="stack stack-1">
-          <h3 className="bm-h3">Decisions ({data.decisions.length})</h3>
-          <table className="bm-list">
-            <thead><tr><th>Name</th><th>Decision</th><th>When</th><th /></tr></thead>
+      {data.groups.length === 0 ? <p className="mb-bm__wait">Nothing unmatched.</p> : (
+        <div className="mib-table-scroll">
+          <table className="mib-table mb-bm__list">
+            <thead><tr><th scope="col">Name</th><th scope="col">Sources</th><th scope="col">Why</th><th scope="col">Decide</th></tr></thead>
             <tbody>
-              {data.decisions.map((d) => (
-                <tr key={d.key}>
-                  <td>{d.name}</td>
-                  <td>{ACTION_LABEL[d.action]}{d.action === 'alias' && <> <b>{names[d.target] || d.target}</b></>}</td>
-                  <td className="muted bm-small">{fmtWhen(d.at)}</td>
-                  <td><button type="button" className="btn btn-quiet bm-small" onClick={() => undo(d.key)}>Undo</button></td>
-                </tr>
-              ))}
+              {data.groups.map((g) => <UnmatchedRow key={g.key} group={g} onDone={onChanged} />)}
             </tbody>
           </table>
+        </div>
+      )}
+      {data.decisions.length > 0 && (
+        <div className="mb-bm__decisions">
+          <h3 className="mb-bm__h3">Decisions <span className="mb-bm__dim">{data.decisions.length}</span></h3>
+          <div className="mib-table-scroll">
+            <table className="mib-table mb-bm__list">
+              <thead><tr><th scope="col">Name</th><th scope="col">Decision</th><th scope="col">When</th><th scope="col"><span className="mib-sr-only">Undo</span></th></tr></thead>
+              <tbody>
+                {data.decisions.map((d) => (
+                  <tr key={d.key}>
+                    <td>{d.name}</td>
+                    <td>{ACTION_LABEL[d.action]}{d.action === 'alias' && <> <b>{names[d.target] || d.target}</b></>}</td>
+                    <td className="mb-bm__dim mb-bm__nowrap">{fmtWhen(d.at)}</td>
+                    <td><button type="button" className="mib-btn mib-btn--quiet mib-btn--sm" onClick={() => undo(d.key)}
+                                aria-label={`Undo the decision on ${d.name}`}>Undo</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>
@@ -871,27 +917,29 @@ function Unmatched({ data, onChanged }) {
 }
 
 function Review({ data }) {
-  if (!data) return <p className="muted">Loading…</p>
-  if (data.error) return <p className="bm-error">{data.error}</p>
-  if (!data.items.length) return <p className="muted">No open review items.</p>
+  if (!data) return <p className="mb-bm__wait">Loading…</p>
+  if (data.error) return <p className="mb-bm__error" role="alert">{data.error}</p>
+  if (!data.items.length) return <p className="mb-bm__wait">No open review items.</p>
   return (
-    <div className="stack stack-2">
-      <p className="muted bm-small">Flags from the checks. Each value stays published; resolving them (accept, override,
+    <div className="mb-bm__panel">
+      <p className="mb-bm__prose">Flags from the checks. Each value stays published; resolving them (accept, override,
         suppress) comes with the admin edits in phase 2.</p>
-      <table className="bm-list">
-        <thead><tr><th>Check</th><th>Source</th><th>Row</th><th>Message</th><th>Run</th></tr></thead>
-        <tbody>
-          {data.items.map((i) => (
-            <tr key={i.id}>
-              <td><span className="bm-type">{i.check.replaceAll('_', ' ')}</span></td>
-              <td className="muted">{i.source || '—'}</td>
-              <td>{i.row || '—'}{i.column ? <span className="muted"> · {i.column}</span> : null}</td>
-              <td>{i.message}</td>
-              <td className="muted">#{i.run_id}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="mib-table-scroll">
+        <table className="mib-table mb-bm__list">
+          <thead><tr><th scope="col">Check</th><th scope="col">Source</th><th scope="col">Row</th><th scope="col">Message</th><th scope="col">Run</th></tr></thead>
+          <tbody>
+            {data.items.map((i) => (
+              <tr key={i.id}>
+                <td><Stamp>{i.check.replaceAll('_', ' ')}</Stamp></td>
+                <td className="mb-bm__dim">{i.source || '—'}</td>
+                <td>{i.row || '—'}{i.column ? <span className="mb-bm__dim"> · {i.column}</span> : null}</td>
+                <td>{i.message}</td>
+                <td className="mb-bm__dim mb-bm__mono">#{i.run_id}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }
@@ -902,7 +950,7 @@ const hasLicense = (license) => Boolean(license) && !/^not stated/i.test(license
 
 // The tiers, in the words sources.yaml and the server use (2026-10-27).
 function TierBadge({ tier }) {
-  return tier ? <span className={`bm-tier bm-tier-${tier}`}>Tier {tier}</span> : null
+  return tier ? <Stamp tone={TIER_TONE[tier]}>Tier {tier}</Stamp> : null
 }
 
 function Sources({ sources }) {
@@ -914,68 +962,116 @@ function Sources({ sources }) {
   const tiers = [...new Map(list.filter((s) => s.tier).map((s) => [s.tier, s.tier_label])).entries()].sort()
   const count = (tier) => list.filter((s) => s.tier === tier).length
   return (
-    <div className="stack stack-2">
-      <p className="muted bm-small">
+    <div className="mb-bm__panel">
+      <p className="mb-bm__prose">
         Every page a run reads, hardcoded in <code>contract/benchmarks/sources.yaml</code>. A run asks only these
         pages (and each site&apos;s robots.txt); no other site is searched or visited. Each source is fetched once per run.
       </p>
-      <div className="bm-tiers">
+      <ul className="mb-bm__tiers">
         {tiers.map(([tier, label]) => (
-          <div key={tier} className="bm-small"><TierBadge tier={tier} /> {label} · {count(tier)} source{count(tier) === 1 ? '' : 's'}</div>
+          <li key={tier}><TierBadge tier={tier} /> {label} · {count(tier)} source{count(tier) === 1 ? '' : 's'}</li>
         ))}
         {!tiers.some(([t]) => t === 3) && (
-          <div className="bm-small"><TierBadge tier={3} /> another third party · none used now</div>
+          <li><TierBadge tier={3} /> another third party · none used now</li>
         )}
-        <p className="muted bm-small">
-          A cell shows the highest tier that has a value for it. A lower tier fills a cell only when no higher tier
-          has one, and its value is still listed in the cell&apos;s hover when a higher tier is shown.
-        </p>
+      </ul>
+      <p className="tpl-caption">
+        A cell shows the highest tier that has a value for it. A lower tier fills a cell only when no higher tier
+        has one, and its value is still listed in the cell&apos;s hover when a higher tier is shown.
+      </p>
+      <div className="mib-table-scroll">
+        <table className="mib-table mb-bm__list mb-bm__sources">
+          <thead><tr><th scope="col">Source</th><th scope="col">Tier</th><th scope="col">Fills</th><th scope="col">Fetched by</th><th scope="col">Read as</th><th scope="col">Last run</th></tr></thead>
+          <tbody>
+            {list.map((s) => (
+              <tr key={s.key}>
+                <td>
+                  <a className="mb-bm__srclink" href={s.url} target="_blank" rel="noreferrer noopener nofollow">{s.label}</a>
+                  <div className="mb-bm__sub mb-bm__url">{s.url}</div>
+                  <span className="mb-bm__stamps">
+                    <Stamp tone={s.state === 'enabled' ? 'launch' : 'retiring'}>{s.state}</Stamp>
+                    {s.in_table && <Stamp tone="launch">in the table</Stamp>}
+                  </span>
+                  {s.why && <div className="mb-bm__sub">{s.why}</div>}
+                  {s.attribution && (
+                    <div className="mb-bm__sub">{s.attribution}{hasLicense(s.license) ? ` · ${s.license}` : ''}</div>
+                  )}
+                </td>
+                <td>
+                  <TierBadge tier={s.tier} />
+                  <div>{s.tier_label}</div>
+                  {s.tier_note && <div className="mb-bm__sub">{s.tier_note}</div>}
+                  <div className="mb-bm__sub">priority {s.priority} within the tier</div>
+                </td>
+                <td>{s.fills.length ? s.fills.join(', ') : <span className="mb-bm__dim">—</span>}</td>
+                <td>{s.fetcher}
+                  <div className="mb-bm__sub">{s.kind}</div></td>
+                <td>{s.readers.join(', ') || '—'}</td>
+                <td>
+                  {s.last ? (
+                    <>
+                      <div>run #{s.last.run_id} · {s.last.status}{s.last.http_status ? ` · HTTP ${s.last.http_status}` : ''}</div>
+                      <div className="mb-bm__sub">{s.last.rows ?? 0} rows read · {s.last.matched ?? 0} models matched · {s.last.values ?? 0} values</div>
+                      {s.last.error && <div className="mb-bm__error">{s.last.error}</div>}
+                    </>
+                  ) : <span className="mb-bm__dim">not read yet</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
-      <table className="bm-list">
-        <thead><tr><th>Source</th><th>Tier</th><th>Fills</th><th>Fetched by</th><th>Read as</th><th>Last run</th></tr></thead>
-        <tbody>
-          {list.map((s) => (
-            <tr key={s.key}>
-              <td>
-                <a href={s.url} target="_blank" rel="noreferrer noopener nofollow">{s.label}</a>
-                <div className="muted bm-small">{s.url}</div>
-                <span className={`bm-status bm-s-${s.state === 'enabled' ? 'ok' : 'error'}`}>
-                  {s.state}
-                </span>
-                {s.in_table && <span className="bm-status bm-s-ok">in the table</span>}
-                {s.why && <div className="muted bm-small">{s.why}</div>}
-                {s.attribution && (
-                  <div className="muted bm-small">{s.attribution}{hasLicense(s.license) ? ` · ${s.license}` : ''}</div>
-                )}
-              </td>
-              <td className="bm-small">
-                <TierBadge tier={s.tier} />
-                <div>{s.tier_label}</div>
-                {s.tier_note && <div className="muted">{s.tier_note}</div>}
-                <div className="muted">priority {s.priority} within the tier</div>
-              </td>
-              <td>{s.fills.length ? s.fills.join(', ') : <span className="muted">—</span>}</td>
-              <td className="bm-small">{s.fetcher}
-                <div className="muted">{s.kind}</div></td>
-              <td className="bm-small">{s.readers.join(', ') || '—'}</td>
-              <td className="bm-small">
-                {s.last ? (
-                  <>
-                    <div>run #{s.last.run_id} · {s.last.status}{s.last.http_status ? ` · HTTP ${s.last.http_status}` : ''}</div>
-                    <div className="muted">{s.last.rows ?? 0} rows read · {s.last.matched ?? 0} models matched · {s.last.values ?? 0} values</div>
-                    {s.last.error && <div className="bm-error">{s.last.error}</div>}
-                  </>
-                ) : <span className="muted">not read yet</span>}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   )
 }
 
 /* ── the page ────────────────────────────────────────────────────────────── */
+
+function Masthead({ table }) {
+  const n = table?.counts
+  const last = table?.last_run
+  return (
+    <section className="tpl-mx tpl-mx--bench" aria-labelledby="h1-bm">
+      <div className="tpl-mx__inner">
+        <div className="tpl-mx__main">
+          <nav className="mib-breadcrumb" aria-label="Breadcrumb">
+            <ol>
+              <li>Signed in</li>
+              <li aria-current="page">Benchmarks</li>
+            </ol>
+          </nav>
+          <h1 className="tpl-mx__title" id="h1-bm">Benchmark <span className="mib-underline mib-underline--ink">results</span></h1>
+          <p className="tpl-mx__meta">
+            {n && <>{fmtN(n.models + n.registry_models)} models · {fmtN(n.columns)} columns · {fmtN(n.filled_cells)} values · </>}
+            public leaderboards, as printed · signed-in page
+          </p>
+          <p className="tpl-mx__lead">
+            Published results for the {n ? fmtN(n.models) : 'tracked'} tracked text models
+            {n ? ` and ${fmtN(n.registry_models)} other models (text, image, video and speech)` : ''}, from public
+            leaderboards. Each cell shows the most trusted source&apos;s value: <span className="mib-highlight">the
+            benchmark&apos;s own leaderboard first</span>. Scores are percentages to two decimals; ratings and ranks are as
+            the board prints them. Hover a value for its source, the source&apos;s own text and the date.
+          </p>
+        </div>
+        <aside className="tpl-mx__margin" aria-label="Notes">
+          <Plate svg={ledgerArt} tone="t2" small num="Plate 1" caption="The ledger. Each source's value, as it printed it." />
+          <p className="mib-note mib-note--left">
+            <span className="mib-note__label">Last published run</span>
+            {last
+              ? <>Run #{last.id}, {last.status}, {fmtWhen(last.finished_at || last.started_at)}{n ? ` · ${fmtN(n.setting_rows)} setting rows` : ''}. Sources and their attribution are on the Sources tab.</>
+              : table ? 'No run has been published yet.' : 'Reading…'}
+          </p>
+          <p className="mib-note">
+            <span className="mib-note__label">Elsewhere</span>
+            {BENCH_LINKS.map((l, i) => (
+              <Fragment key={l.to}>{i > 0 && ' · '}<Link to={l.to} title={l.title}>{l.label}</Link></Fragment>
+            ))}
+          </p>
+        </aside>
+      </div>
+    </section>
+  )
+}
 
 export default function Benchmarks() {
   useHead(PRIVATE.benchmarks)
@@ -984,66 +1080,74 @@ export default function Benchmarks() {
   const [viewRun, setViewRun] = useState(null)
   const { table, error, extra } = useBenchData(tab, refreshKey)
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), [])
+  const move = (e, i) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
+    if (!step) return
+    e.preventDefault()
+    const [id] = TABS[(i + step + TABS.length) % TABS.length]
+    setTab(id)
+    document.getElementById(`bm-t-${id}`)?.focus()
+  }
 
   if (error) {
     return (
-      <div className="shell section-tight stack stack-3">
-        <div className="page-head-row">
-          <h1 style={{ fontSize: 'var(--fs-display)' }}>Benchmarks</h1>
-          <PageLinks links={BENCH_LINKS} />
+      <div className="mb-bm">
+        <Masthead table={null} />
+        <div className="tpl-wrap">
+          <p className="mb-bm__error mb-bm__fail" role="alert">
+            {error instanceof BoardUnreadable ? <><b>The board cannot be read.</b> {error.message}</> : error.message}
+          </p>
         </div>
-        {error instanceof BoardUnreadable
-          ? <Unreadable detail={error.message} compact />
-          : <p className="bm-error">{error.message}</p>}
       </div>
     )
   }
 
-  const last = table?.last_run
   return (
-    <div className="shell section-tight stack stack-4 bm-page">
-      <div className="stack stack-1">
-        <div className="page-head-row">
-          <div className="stack stack-1">
-            <span className="eyebrow">Signed in</span>
-            <h1 style={{ fontSize: 'var(--fs-display)' }}>Benchmarks</h1>
+    <div className="mb-bm">
+      <Masthead table={table} />
+      <div className="tpl-wrap">
+        <section className="tpl-sec" aria-labelledby="h-bm-1" id="bm-run">
+          <div className="tpl-sec__head">
+            <header className="tpl-chapter__head">
+              <Eyebrow num={1} label="Run" />
+              <h2 className="tpl-h2" id="h-bm-1">Fetch every source once</h2>
+            </header>
           </div>
-          <PageLinks links={BENCH_LINKS} />
-        </div>
-        <p className="muted">
-          Published results for the {table?.counts.models ?? 'tracked'} tracked text models
-          {table ? ` and ${table.counts.registry_models} other models (text, image, video and speech)` : ''}, from
-          public leaderboards. Each cell shows the most trusted source&apos;s value (the benchmark&apos;s own
-          leaderboard first); scores are percentages to two decimals, and ratings and ranks are as the board prints
-          them. Hover a value for its source, the source&apos;s own text and the date.
-        </p>
-        {last && (
-          <p className="muted bm-small">
-            Last published run #{last.id}, {last.status}, {fmtWhen(last.finished_at || last.started_at)}
-            {table && <> · {table.counts.setting_rows} setting rows · sources and their attribution are on the Sources tab</>}
-          </p>
-        )}
+          <RunPanel onFinished={refresh} viewRun={viewRun} clearView={() => setViewRun(null)}
+                    savedPages={table?.counts.saved_pages ?? 0} />
+        </section>
+
+        <section className="tpl-sec" aria-labelledby="h-bm-2">
+          <div className="tpl-sec__head">
+            <header className="tpl-chapter__head">
+              <Eyebrow num={2} label="The board" />
+              <h2 className="tpl-h2" id="h-bm-2">Every value, and how each got there</h2>
+            </header>
+          </div>
+          <div className="mib-tabs">
+            <div className="mib-tabs__list" role="tablist" aria-label="Benchmarks views">
+              {TABS.map(([id, label], i) => (
+                <button key={id} type="button" role="tab" className="mib-tab" id={`bm-t-${id}`}
+                        aria-selected={tab === id} aria-controls="bm-panel" tabIndex={tab === id ? 0 : -1}
+                        onClick={() => setTab(id)} onKeyDown={(e) => move(e, i)}>
+                  <span className="mib-tab__label">{label}</span>
+                </button>
+              ))}
+            </div>
+            <div className="mib-tabs__panel mb-bm__tabpanel" role="tabpanel" id="bm-panel" aria-labelledby={`bm-t-${tab}`}>
+              {tab === 'table' && (table ? <BenchTable data={table} /> : <p className="mb-bm__wait">Loading…</p>)}
+              {tab === 'changes' && <Changelog data={extra.changes} />}
+              {tab === 'runs' && <Runs data={extra.runs} onView={(id) => {
+                setViewRun(id)
+                document.getElementById('bm-run')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }} />}
+              {tab === 'unmatched' && <Unmatched data={extra.unmatched} onChanged={refresh} />}
+              {tab === 'review' && <Review data={extra.review} />}
+              {tab === 'sources' && (table ? <Sources sources={table.sources} /> : <p className="mb-bm__wait">Loading…</p>)}
+            </div>
+          </div>
+        </section>
       </div>
-
-      <RunPanel onFinished={refresh} viewRun={viewRun} clearView={() => setViewRun(null)}
-                savedPages={table?.counts.saved_pages ?? 0} />
-
-      <nav className="bm-tabs" aria-label="Benchmarks views">
-        {TABS.map(([id, label]) => (
-          <button key={id} type="button" className={`bm-tab${tab === id ? ' on' : ''}`}
-                  aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>
-            {label}
-          </button>
-        ))}
-      </nav>
-
-      {tab === 'table' && (table ? <BenchTable data={table} /> : <p className="muted">Loading…</p>)}
-      {tab === 'changes' && <Changelog data={extra.changes} />}
-      {tab === 'runs' && <Runs data={extra.runs} onView={(id) => { setViewRun(id); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />}
-      {tab === 'unmatched' && <Unmatched data={extra.unmatched} onChanged={refresh} />}
-      {tab === 'review' && <Review data={extra.review} />}
-      {tab === 'sources' && (table ? <Sources sources={table.sources} /> : <p className="muted">Loading…</p>)}
-
     </div>
   )
 }
