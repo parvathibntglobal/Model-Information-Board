@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { videoArticle, videoArticles } from '../api'
+import { Eyebrow } from '../design/kit/Eyebrow'
 import { ArticleBody } from './markdown'
-import '../styles/yt-reader.css'
+import '../design/blogs.css'
+import '../design/videos.css'
 
 /**
  * BLOGS -> VIDEOS (PROPOSED 2026-12-14, anooj, feat/yt-video-articles-public).
@@ -12,11 +14,11 @@ import '../styles/yt-reader.css'
  * (judge/video_articles.py, /video-articles). This page reads the board only,
  * never the lane, so it is the same on the deployed site and on a dev server.
  *
- * Laid out like the team's reader app (their wireframes, screen "Feeds", and the
- * article-detail wireframe): categories and topics over a list of videos; a
- * video's page puts the player first, then tags, title, summary, key takeaways,
- * the article and where it came from. Drawn in the Blogs pages' own look
- * (board.css `.essay`, `es-*`), because it sits under /blogs.
+ * ON THE TEAM'S LIBRARY (2026-12-15), like the other Blogs pages: the list in the
+ * essay index's frame (masthead, chip filters, cards), a video's page in the
+ * post frame (T09: head, sheet, side rail, footer). Same content as before:
+ * categories and topics over the list; the player first, then the title,
+ * summary, key takeaways, the article, where it came from and related videos.
  *
  * No speakers section: who speaks comes from the lane's audio step, which is not
  * built, and the captions carry no names.
@@ -26,6 +28,7 @@ const thumb = (a) => a.thumbnail_url || `https://i.ytimg.com/vi/${encodeURICompo
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null)
 // Words counted in the body, at 230 a minute: the blog posts' own rate (board/views.js).
 const readMinutes = (body) => Math.max(1, Math.round((body || '').split(/\s+/).filter(Boolean).length / 230))
+const watchUrl = (a) => `https://www.youtube.com/watch?v=${encodeURIComponent(a.yt_video_id)}`
 
 function useLoad(fn, deps) {
   const [st, setSt] = useState({ data: null, err: null, loading: true })
@@ -45,13 +48,7 @@ const HOW_MADE = 'Each article was written by a language model from the video’
 
 export default function VideosHub({ rest }) {
   const id = rest.startsWith('videos/') ? decodeURIComponent(rest.slice('videos/'.length)) : null
-  return (
-    <div className="essay ytv-page">
-      <div className="es-wrap">
-        {id ? <VideoArticle id={id} /> : <VideoFeed />}
-      </div>
-    </div>
-  )
+  return <div className="mb-blogs mb-vid">{id ? <VideoArticle id={id} /> : <VideoFeed />}</div>
 }
 
 /* ------------------------------------------------------------------ feed */
@@ -62,17 +59,22 @@ function counted(all, key) {
   return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
 }
 
-function Pills({ label, items, value, onChange, total }) {
+/** One choice at a time, or All: the chips the Blogs list uses. */
+function Chips({ id, label, items, value, onChange, total }) {
   return (
-    <div className="es-tags ytr-pills" role="group" aria-label={label}>
-      <button type="button" className="es-tag" aria-pressed={!value} onClick={() => onChange('')}>
-        All <span className="n">{total}</span>
-      </button>
-      {items.map(([c, k]) => (
-        <button key={c} type="button" className="es-tag" aria-pressed={value === c} onClick={() => onChange(value === c ? '' : c)}>
-          {c} <span className="n">{k}</span>
+    <div className="tpl-postbar mb-vid__bar" role="group" aria-labelledby={id}>
+      <span className="tpl-index__k" id={id}>{label}</span>
+      <div className="mib-chip-group">
+        <button type="button" className="mib-chip mib-chip--sm" aria-pressed={!value} onClick={() => onChange('')}>
+          All<span className="mib-chip__count">{total}</span>
         </button>
-      ))}
+        {items.map(([c, k]) => (
+          <button key={c} type="button" className="mib-chip mib-chip--sm" aria-pressed={value === c}
+                  onClick={() => onChange(value === c ? '' : c)}>
+            {c}<span className="mib-chip__count">{k}</span>
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
@@ -86,68 +88,115 @@ function VideoFeed() {
   const topics = useMemo(() => counted(all, 'topics'), [all])
   const shown = all.filter((a) => (!cat || (a.categories || []).includes(cat)) && (!topic || (a.topics || []).includes(topic)))
   const reason = list.data?.reason
+  const channels = new Set(all.map((a) => a.channel_name).filter(Boolean)).size
 
   return (
     <>
-      <div className="es-crumb"><Link to="/blogs">All posts</Link></div>
-      <header className="es-hub">
-        <h1>Videos</h1>
-        <p className="es-dek">Long-form talks from YouTube, each written up as an article you can read in a few minutes.</p>
-      </header>
-      <p className="ytv-note">{HOW_MADE}</p>
-
-      {list.err && <div className="es-draft" role="alert"><b>The videos could not be read.</b> {list.err.message}</div>}
-      {reason && <div className="es-draft" role="alert"><b>No videos are shown.</b> {reason}</div>}
-
-      {cats.length > 0 && (
-        <section className="ytv-band" aria-label="Categories">
-          <h2 className="ytv-h">Categories</h2>
-          <Pills label="Filter by category" items={cats} value={cat} onChange={setCat} total={all.length} />
-        </section>
-      )}
-      {topics.length > 0 && (
-        <section className="ytv-band" aria-label="Topics">
-          <h2 className="ytv-h">Topics</h2>
-          <Pills label="Filter by topic" items={topics} value={topic} onChange={setTopic} total={all.length} />
-        </section>
-      )}
-
-      <section className="ytv-band" aria-label="Videos">
-        <h2 className="ytv-h">
-          Videos <span className="ytv-count">{shown.length}{cat ? ` in ${cat}` : ''}{topic ? ` on ${topic}` : ''}</span>
-        </h2>
-        {list.loading && <span className="skel" style={{ height: 320, display: 'block' }} />}
-        {!list.loading && !list.err && !reason && all.length === 0 && (
-          <p className="ytv-note">No video article has been approved and published yet.</p>
-        )}
-        <ol className="ytv-list">
-          {shown.map((a) => <VideoCard key={a.article_id} a={a} />)}
-        </ol>
+      <section className="tpl-mx" aria-labelledby="vid-title">
+        <div className="tpl-mx__inner">
+          <div className="tpl-mx__main">
+            <nav className="mib-breadcrumb" aria-label="Breadcrumb">
+              <ol>
+                <li><Link to="/">Home</Link></li>
+                <li><Link to="/blogs">Blogs</Link></li>
+                <li><span aria-current="page">Videos</span></li>
+              </ol>
+            </nav>
+            <h1 className="tpl-mx__title" id="vid-title">
+              <span className="mib-underline mib-underline--ink">Videos</span>
+            </h1>
+            <p className="tpl-mx__meta">
+              {list.data ? `${all.length} ${all.length === 1 ? 'video' : 'videos'} · ${channels} ${channels === 1 ? 'channel' : 'channels'} · from YouTube` : 'Reading the videos…'}
+            </p>
+            <p className="tpl-mx__lead">
+              Long-form talks from YouTube, each written up as an article <span className="mib-highlight">you can read
+              in a few minutes</span>, with the video one click away.
+            </p>
+            <aside className="mib-callout mib-callout--disclosure" role="note" aria-label="How an article is made">
+              <p className="mib-callout__label">Approved by a person</p>
+              <p className="mib-callout__body">{HOW_MADE}</p>
+            </aside>
+          </div>
+        </div>
       </section>
+
+      <div className="tpl-wrap tpl-blogs">
+        {list.err && <p className="mb-blogs__err" role="alert"><b>The videos could not be read.</b> {list.err.message}</p>}
+        {reason && <p className="mb-blogs__err" role="alert"><b>No videos are shown.</b> {reason}</p>}
+
+        {cats.length > 0 && <Chips id="vid-cat" label="Category" items={cats} value={cat} onChange={setCat} total={all.length} />}
+        {topics.length > 0 && <Chips id="vid-topic" label="Topic" items={topics} value={topic} onChange={setTopic} total={all.length} />}
+
+        <section className="tpl-sec" aria-labelledby="vid-list">
+          <div className="tpl-sec__head">
+            <header className="tpl-chapter__head">
+              <Eyebrow num={1} label="Videos" count={shown.length} />
+              <h2 className="tpl-h2" id="vid-list">
+                {cat || topic ? [cat, topic].filter(Boolean).join(' · ') : 'Every approved video'}
+              </h2>
+            </header>
+          </div>
+          <p className="tpl-postcount" role="status">
+            {list.data ? `${shown.length} of ${all.length} videos` : ''}
+          </p>
+          {list.loading && (
+            <ol className="tpl-guides__list tpl-posts" aria-hidden="true">
+              {[0, 1, 2].map((i) => <li key={i}><div className="mb-blogs__skel" /></li>)}
+            </ol>
+          )}
+          {!list.loading && !list.err && !reason && all.length === 0 && (
+            <p className="tpl-nores__p">No video article has been approved and published yet.</p>
+          )}
+          {shown.length > 0 && (
+            <ol className="tpl-guides__list tpl-posts">
+              {shown.map((a) => <VideoCard key={a.article_id} a={a} />)}
+            </ol>
+          )}
+        </section>
+      </div>
     </>
   )
 }
 
 function VideoCard({ a }) {
+  const href = `/blogs/videos/${encodeURIComponent(a.article_id)}`
   return (
     <li>
-      <Link className="ytv-card" to={`/blogs/videos/${encodeURIComponent(a.article_id)}`}>
-        <img className="ytv-thumb" src={thumb(a)} alt="" loading="lazy" decoding="async" />
-        <span className="ytv-body">
-          <span className="ytv-title">{a.title}</span>
-          {(a.tags || []).length > 0 && <span className="ytv-tagline">{a.tags.slice(0, 4).join(' | ')}</span>}
-          <span className="ytv-meta">
-            <span>YouTube</span>
-            {a.channel_name && <span>{a.channel_name}</span>}
-            {a.video_published_at && <span>{day(a.video_published_at)}</span>}
-          </span>
-        </span>
-      </Link>
+      <article className="tpl-guide tpl-post">
+        <div className="tpl-guide__art mb-post__art">
+          <img src={thumb(a)} alt="" loading="lazy" decoding="async" />
+        </div>
+        <div className="tpl-guide__body">
+          <p className="tpl-guide__kicker">{['YouTube', a.channel_name].filter(Boolean).join(' · ')}</p>
+          <h3 className="tpl-guide__title">
+            <Link to={href}><span className="mib-highlight--swipe">{a.title}</span></Link>
+          </h3>
+          {(a.tags || []).length > 0 && <p className="tpl-guide__dek">{a.tags.slice(0, 4).join(' · ')}</p>}
+          {a.video_published_at && <p className="tpl-guide__meta">Video from {day(a.video_published_at)}</p>}
+        </div>
+      </article>
     </li>
   )
 }
 
 /* --------------------------------------------------------------- article */
+
+function RailList({ id, title, items }) {
+  return (
+    <nav className="tpl-railcard" aria-labelledby={id}>
+      <h2 className="tpl-railcard__title" id={id}>{title}</h2>
+      <ol className="tpl-contlist">
+        {items.map((r) => (
+          <li key={r.article_id}>
+            <Link to={`/blogs/videos/${encodeURIComponent(r.article_id)}`}>
+              <span>{r.channel_name || 'YouTube'}</span>{r.title}
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  )
+}
 
 function VideoArticle({ id }) {
   const art = useLoad(() => videoArticle(id), [id])
@@ -155,75 +204,91 @@ function VideoArticle({ id }) {
   useEffect(() => { setPlaying(false); window.scrollTo(0, 0) }, [id])
   const a = art.data && !art.data.withdrawn ? art.data : null
   const rel = a?.related
+  const all = <p className="tpl-bloghead__all"><Link className="mib-link mib-link--mono" to="/blogs/videos">← All videos</Link></p>
+
+  if (!a) {
+    return (
+      <div className="tpl-wrap mb-vid__alone">
+        {all}
+        {art.err && (art.err.status === 404 || art.err.status === 422
+          ? <p className="tpl-nores__p">There is no video article at this address.</p>
+          : <p className="mb-blogs__err" role="alert"><b>This article could not be read.</b> {art.err.message}</p>)}
+        {art.data?.withdrawn && <p className="tpl-nores__p">This article has been withdrawn.</p>}
+        {art.loading && <div className="mb-blogs__skel" aria-hidden="true" />}
+      </div>
+    )
+  }
 
   return (
-    <div className="ytv-article">
-      <div className="es-crumb"><Link to="/blogs/videos">All videos</Link></div>
-      {art.err && (art.err.status === 404 || art.err.status === 422
-        ? <div className="es-draft"><b>There is no video article at this address.</b></div>
-        : <div className="es-draft" role="alert"><b>This article could not be read.</b> {art.err.message}</div>)}
-      {art.data?.withdrawn && <div className="es-draft"><b>This article has been withdrawn.</b></div>}
-      {art.loading && <span className="skel" style={{ height: 360, display: 'block' }} />}
-      {a && (
-        <>
-          <figure className="ytv-video">
+    <article className="tpl-blog mb-post" aria-labelledby="vid-h1">
+      <header>
+        <div className="tpl-bloghead__inner">
+          {all}
+          <p className="tpl-kickerfmt">{['Video', ...(a.categories || []).slice(0, 1)].join(' · ')}</p>
+          <h1 className="tpl-bloghead__title" id="vid-h1">{a.title}</h1>
+          {a.summary && <p className="tpl-bloghead__dek">{a.summary}</p>}
+          <p className="tpl-bloghead__meta">
+            {a.channel_name && (a.yt_channel_id
+              ? <a href={`https://www.youtube.com/channel/${encodeURIComponent(a.yt_channel_id)}`} target="_blank" rel="noopener noreferrer">{a.channel_name} on YouTube</a>
+              : <span>{a.channel_name}</span>)}
+            {a.channel_name && ' · '}
+            <a href={watchUrl(a)} target="_blank" rel="noopener noreferrer">
+              {a.video_published_at ? `Video from ${day(a.video_published_at)}` : 'The video'} on YouTube
+            </a>
+            {' · '}{readMinutes(a.body)} min read
+          </p>
+          {(a.tags || []).length > 0 && (
+            <ul className="tpl-bloghead__tags" aria-label="Tags">
+              {a.tags.map((t) => <li key={t}><span className="mib-chip mib-chip--sm mb-chip--still">{t}</span></li>)}
+            </ul>
+          )}
+        </div>
+      </header>
+      <div className="tpl-blog__body">
+        <div className="tpl-blog__sheet">
+          <figure className="mb-vid__video">
             {playing ? (
               <iframe title={`Video: ${a.title}`}
                 src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(a.yt_video_id)}?autoplay=1&rel=0`}
                 allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
             ) : (
-              <button type="button" className="ytr-poster" onClick={() => setPlaying(true)}>
+              <button type="button" className="mb-vid__poster" onClick={() => setPlaying(true)}>
                 <img src={thumb(a)} alt="" />
-                <span className="ytr-play">
+                <span className="mb-vid__play">
                   <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="currentColor" /></svg>
                   Play the video
                 </span>
               </button>
             )}
+            <figcaption className="tpl-caption">The video plays from YouTube only when you press play. Thumbnail from YouTube.</figcaption>
           </figure>
 
-          {(a.tags || []).length > 0 && <div className="ytv-tagrow">{a.tags.map((t) => <span key={t}>{t}</span>)}</div>}
-          <h1>{a.title}</h1>
-          {a.summary && <p className="es-dek">{a.summary}</p>}
-          <div className="es-byline">
-            {a.channel_name && (a.yt_channel_id
-              ? <a className="ytv-byline-link" href={`https://www.youtube.com/channel/${encodeURIComponent(a.yt_channel_id)}`} target="_blank" rel="noopener noreferrer">{a.channel_name} on YouTube</a>
-              : <span>{a.channel_name}</span>)}
-            <a className="ytv-byline-link" href={`https://www.youtube.com/watch?v=${encodeURIComponent(a.yt_video_id)}`} target="_blank" rel="noopener noreferrer">
-              {a.video_published_at ? `Video from ${day(a.video_published_at)}` : 'The video'} on YouTube
-            </a>
-            <span>{readMinutes(a.body)} min read</span>
-          </div>
-
           {(a.key_takeaways || []).length > 0 && (
-            <aside className="ytv-takeaways" aria-label="Key takeaways">
-              <h2>Key takeaways</h2>
-              <ul>{a.key_takeaways.map((t, i) => <li key={i}>{t}</li>)}</ul>
+            <aside className="mib-callout mb-vid__takeaways" aria-label="Key takeaways">
+              <p className="mib-callout__label">Key takeaways</p>
+              <ul className="mib-callout__body">{a.key_takeaways.map((t, i) => <li key={i}>{t}</li>)}</ul>
             </aside>
           )}
 
-          <ArticleBody text={a.body} />
+          <div className="essay mb-essay"><div className="es-article">
+            <ArticleBody text={a.body} />
+          </div></div>
 
-          <p className="ytv-source">
-            Source: {a.channel_name ? `${a.channel_name} on YouTube` : 'YouTube'} ·{' '}
-            <a href={`https://www.youtube.com/watch?v=${encodeURIComponent(a.yt_video_id)}`} target="_blank" rel="noopener noreferrer">Watch on YouTube</a>
-            {' '}· Thumbnail from YouTube. {HOW_MADE}
-          </p>
-
-          {rel?.from_channel?.length > 0 && (
-            <section className="ytv-band" aria-label="More from this channel">
-              <h2 className="ytv-h">More from {rel.channel}</h2>
-              <ol className="ytv-list">{rel.from_channel.map((r) => <VideoCard key={r.article_id} a={r} />)}</ol>
-            </section>
-          )}
-          {rel?.in_category?.length > 0 && (
-            <section className="ytv-band" aria-label="More in this category">
-              <h2 className="ytv-h">More in {rel.category}</h2>
-              <ol className="ytv-list">{rel.in_category.map((r) => <VideoCard key={r.article_id} a={r} />)}</ol>
-            </section>
-          )}
-        </>
-      )}
-    </div>
+          <footer className="mb-post__foot">
+            <p>
+              Source: {a.channel_name ? `${a.channel_name} on YouTube` : 'YouTube'} ·{' '}
+              <a href={watchUrl(a)} target="_blank" rel="noopener noreferrer">Watch on YouTube</a>.
+            </p>
+            <p>{HOW_MADE}</p>
+          </footer>
+        </div>
+        {(rel?.from_channel?.length > 0 || rel?.in_category?.length > 0) && (
+          <aside className="tpl-blog__rail" aria-label="Side rail">
+            {rel?.from_channel?.length > 0 && <RailList id="vid-ch" title={`More from ${rel.channel}`} items={rel.from_channel} />}
+            {rel?.in_category?.length > 0 && <RailList id="vid-cat-rel" title={`More in ${rel.category}`} items={rel.in_category} />}
+          </aside>
+        )}
+      </div>
+    </article>
   )
 }

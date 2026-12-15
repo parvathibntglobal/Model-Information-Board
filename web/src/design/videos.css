@@ -1,0 +1,35 @@
+/* Blogs -> Videos on the team's library (ytlane/VideosHub.jsx). The list and a
+   video's page use the Blogs pages' parts (design/blogs.css and the T09 post
+   frame); here only what those have no part for: the filter rows, the player
+   with its poster, the key takeaways and the caption article's own text
+   (ytlane/markdown.jsx draws it as .ytr-body). Library tokens only. */
+
+.mb-vid .mb-vid__bar { margin: 0 0 12px; }
+.mb-vid .tpl-postcount { margin: 0 0 12px; }
+.mb-vid .mb-vid__alone { padding-top: clamp(28px, 4vw, 48px); padding-bottom: 88px; }
+
+/* the player: the poster first, the embed only when asked for */
+.mb-vid .mb-vid__video { margin: 0 0 clamp(22px, 3vw, 32px); }
+.mb-vid .mb-vid__video iframe,
+.mb-vid .mb-vid__poster { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 4px; background: var(--bg-sunken); }
+.mb-vid .mb-vid__poster { position: relative; padding: 0; overflow: hidden; cursor: pointer; }
+.mb-vid .mb-vid__poster img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: .9; transition: opacity var(--dur-fast) ease; }
+.mb-vid .mb-vid__poster:hover img { opacity: 1; }
+.mb-vid .mb-vid__poster:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.mb-vid .mb-vid__play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; background: var(--text-primary); color: var(--bg-page); font: 600 14px/1 var(--font-sans); box-shadow: var(--mib-lift-1); }
+.mb-vid .mb-vid__video .tpl-caption { margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { .mb-vid .mb-vid__poster img { transition: none; } }
+
+/* key takeaways: the library callout, holding a list */
+.mb-vid .mb-vid__takeaways { margin: 0 0 clamp(24px, 3vw, 34px); max-width: 72ch; }
+.mb-vid .mb-vid__takeaways .mib-callout__body { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+
+/* the caption article (.ytr-body): its headings and lists in the essay's type */
+.mb-vid .ytr-body > h3 { margin: 2.2rem 0 .5rem; font: 700 clamp(1.2rem, 1.1rem + .5vw, 1.45rem)/1.25 var(--font-display); letter-spacing: -.015em; color: var(--text-primary); }
+.mb-vid .ytr-body > h3:first-child { margin-top: 0; }
+.mb-vid .ytr-body ul, .mb-vid .ytr-body ol { margin: 1rem 0; padding-left: 1.3rem; color: var(--text-primary); }
+.mb-vid .ytr-body li + li { margin-top: .4rem; }
+.mb-vid .ytr-body .es-highlight blockquote p { margin: 0; }
+.mb-vid .ytr-body .es-highlight blockquote p + p { margin-top: .5rem; }
+
+.mb-vid .tpl-bloghead__meta a { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
