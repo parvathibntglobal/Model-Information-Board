@@ -61,7 +61,18 @@ def test_every_section_is_read_unfiltered_and_without_the_lanes_folders(monkeypa
     assert seen["channels"]["hide_news"] is False   # the board hides news itself, from news_ids
     assert got["channels"]["news_ids"] == ["N"]
     assert "root" not in got["browser"] and "root" not in got["feeds"]
-    assert got["feed_posts"]["x"] == {"items": [{"post_id": 1}], "sessions": [{"session_id": "s1"}]}
+    # the block as the lane returns it, plus exactly what feed_quota adds (#764): the
+    # rule, and each post's mark. No session records sit under this stand-in root, so
+    # no post is in a weekly quota.
+    from collect.browser_feeds import config as feeds_config
+    from collect.browser_feeds import sample
+
+    rule = feeds_config.load().review.quota
+    assert got["feed_posts"]["x"] == {
+        "items": [{"post_id": 1, "in_quota": False}],
+        "sessions": [{"session_id": "s1"}],
+        "quota": {"method": sample.QUOTA_METHOD, "selected": rule.selected,
+                  "skipped": rule.skipped}}
     # the texts ride with the articles so the board can show one before a decision
     assert got["articles"]["texts"]["1"]["body"] == "b"
 
