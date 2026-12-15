@@ -232,7 +232,7 @@ def test_ai_watch_yields_count_the_deleted_posts(stored):
 
 
 def test_the_pages_read_the_runs_record_for_their_own_agent(stored):
-    from judge.industry_ai.view import _filtered_storage, industry_ai_view
+    from judge.industry_ai.view import _filtered_storage
 
     gone = store.delete_dropped(stored, KEEP)
     store.finish_run(stored, "iai-k", status="ok", requests={}, quota={}, queries=[],
@@ -245,12 +245,6 @@ def test_the_pages_read_the_runs_record_for_their_own_agent(stored):
     assert {(r["stage"], r["reason"], r["items"]) for r in kw["last"]["by_reason"]} == {
         ("filter", "spam", 1), ("sieve", "no_ai_term", 1), ("window", "outside_window", 1)}
     assert _filtered_storage(stored, "watch", _deleting())["last"]["deleted"] == 2
-
-    # "Found by its searches" would now count only what is stored: withheld (rule 6).
-    view = industry_ai_view(stored)
-    assert view["filtered_storage"]["since"] == kw["since"]
-    card = {d["key"]: d for d in view["domains"]}["marketing"]
-    assert card["found"] is None
 
 
 def test_an_agent_the_run_deleted_nothing_of_reads_zero(stored):

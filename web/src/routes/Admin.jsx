@@ -19,8 +19,8 @@ import ModelProposal from '../components/ModelProposal'
 import SchedulerTabs from '../components/SchedulerTabs'
 import { AiBenchmarksPanel, AiUpdatesPanel } from '../components/PublicSectionPanels'
 import IndustryAiAdminPanel from '../components/IndustryAiAdminPanel'
+import IndustryBlogsAdmin from '../components/IndustryBlogsAdmin'
 import BlogsPanel from '../components/BlogsPanel'
-import IndustryBlogsPanel from '../components/IndustryBlogsPanel'
 import QuizPanel from '../components/QuizPanel'
 import FeedSummaryPanel from '../components/FeedSummaryPanel'
 import NewsEditionPanel from '../components/NewsEditionPanel'
@@ -334,21 +334,12 @@ const SECTIONS = [
     blurb: 'The public updates page: decisions, the home page and the timing',
     render: () => <AiUpdatesPanel />,
   },
-  // AI IN INDUSTRIES (2026-11-25, Parvathi): a signed-in page, so not what a
-  // public page holds but the state of its data - labels against the
-  // contract's rules, posts waiting, the last runs and their requests.
-  {
-    id: 'ai-in-industries',
-    title: 'AI in industries (archive)',
-    blurb: 'The old keyword search’s posts, kept as an archive: it saves no new posts since 14 Dec 2026',
-    render: () => <IndustryAiAdminPanel agent="industry" />,
-  },
   // AI WATCH (2026-11-25): the AI Watch pipeline's own section, as its page is its own.
   {
     id: 'ai-watch',
     title: 'AI Watch',
     blurb: 'The AI Watch pipeline’s data: its switch, runs and requests against its caps, posts waiting',
-    render: () => <IndustryAiAdminPanel agent="watch" />,
+    render: () => <IndustryAiAdminPanel />,
   },
   {
     id: 'blogs',
@@ -361,8 +352,8 @@ const SECTIONS = [
     // industries, written by hand for now, approved here one by one.
     id: 'industry-blogs',
     title: 'AI in industries blogs',
-    blurb: 'Stories on AI in one industry each, for Blogs → AI in industries, approved here one by one (proposed)',
-    render: () => <IndustryBlogsPanel />,
+    blurb: 'Stories on AI in one industry each, for Blogs → AI in industries: approve them, see each industry\'s stories and how they are written',
+    render: () => <IndustryBlogsAdmin />,
   },
   {
     id: 'quiz',

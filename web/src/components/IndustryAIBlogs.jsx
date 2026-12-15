@@ -4,7 +4,8 @@ import { fmtDayUtc } from '../dates'
 import { n } from '../industry-ai/parts'
 
 /**
- * THE BLOGS TAB of the signed-in "AI in industries" page (2026-12-04, Parvathi):
+ * THE OVERVIEW of Admin -> AI in industries blogs (2026-12-04, Parvathi; the old
+ * signed-in "AI in industries" page's Blogs tab until 2026-12-15):
  * per industry, how many stories are written and in which state, the formats they
  * use, and the posts they were written from (judge/industry_blogs.py `stats`,
  * GET /industry-ai/blogs). The public story cards no longer say "From N posts"
@@ -96,7 +97,11 @@ export default function IndustryAIBlogs({ stats, kept }) {
   if (stats.reason) return <p className="iai-error">{stats.reason}</p>
   const rows = stats.domains
   const written = rows.filter((d) => d.written > 0).sort((a, b) => b.written - a.written || a.name.localeCompare(b.name))
-  const none = rows.filter((d) => d.written === 0).sort((a, b) => (kept[b.key] || 0) - (kept[a.key] || 0))
+  // `kept` is null when AI Watch's counts could not be read (#763 review, point 1):
+  // then every count reads "–" / "not read", never 0, and the list keeps its order.
+  const known = kept != null
+  const none = rows.filter((d) => d.written === 0)
+    .sort((a, b) => (known ? (kept[b.key] || 0) - (kept[a.key] || 0) : 0) || a.name.localeCompare(b.name))
   const sum = (f) => rows.reduce((s, d) => s + f(d), 0)
   const total = sum((d) => d.written)
   const states = { approved: sum((d) => d.states.approved || 0), pending: sum((d) => d.states.pending || 0), rejected: sum((d) => d.states.rejected || 0) }
@@ -125,10 +130,11 @@ export default function IndustryAIBlogs({ stats, kept }) {
         Stories are approved one by one in <Link to={ADMIN.section('industry-blogs')}>Admin → AI in industries blogs</Link>;
         only published ones appear under <Link to="/blogs/ai-in-industries">Blogs → AI in industries</Link>.
         Posts used are the X and Reddit posts a story embeds and the posts it cites, counted once per industry and
-        only from stories that are not rejected, over every story ever written. Posts kept now is what the industry
-        holds today, inside the collecting window, so the two columns cover different periods. A story can also use a
-        post kept under another industry, so posts used is shown beside posts kept now, not as a share of them.{' '}
-        <Link to="/ai-in-industries?view=info&about=blogs">How the stories are written →</Link>
+        only from stories that are not rejected, over every story ever written. Posts filed now is what AI Watch
+        holds for the industry today, so the two columns cover different periods. A story can also use a
+        post kept under another industry, so posts used is shown beside posts filed now, not as a share of them.
+        Posts filed now are AI Watch&apos;s kept posts filed under the industry by its keywords.{' '}
+        <Link to={`${ADMIN.section('industry-blogs')}&ib=writing`}>How the stories are written →</Link>
       </p>
 
       <div className="iai-filterbar">
@@ -160,7 +166,7 @@ export default function IndustryAIBlogs({ stats, kept }) {
                 <th scope="col">Formats</th>
                 <th scope="col" className="tnum">Posts used</th>
                 <th scope="col">By platform</th>
-                <th scope="col" className="tnum">Posts kept now</th>
+                <th scope="col" className="tnum">Posts filed now</th>
                 <th scope="col">Latest written</th>
                 <th scope="col">Last approved</th>
               </tr>
@@ -183,7 +189,7 @@ export default function IndustryAIBlogs({ stats, kept }) {
                     </button>
                   </td>
                   <td className="dim">{platformsLine(d.platforms) || '–'}</td>
-                  <td className="tnum">{kept[d.key] == null ? '–' : n(kept[d.key])}</td>
+                  <td className="tnum">{!known ? '–' : n(kept[d.key] || 0)}</td>
                   <td>{day(d.latest_written)}</td>
                   <td>{day(d.last_approved)}</td>
                 </tr>
@@ -196,13 +202,14 @@ export default function IndustryAIBlogs({ stats, kept }) {
       {view === 'industries' && none.length > 0 && (
         <div className="stack stack-2">
           <h2 className="iai-h2">No stories yet</h2>
-          <p className="dim iai-note">Industries that are collecting but have no story, most posts kept first.</p>
+          <p className="dim iai-note">Industries with no story yet, most AI Watch posts filed first. Open one to read its posts on AI Watch.</p>
           <div className="iai-tiles">
             {none.map((d) => (
-              <Link key={d.key} className="card iai-tile iai-card-link" to={`/ai-in-industries/${encodeURIComponent(d.key)}`}
+              <Link key={d.key} className="card iai-tile iai-card-link" to={`/ai-watch?tab=mentions&domain=${encodeURIComponent(d.key)}`}
                     aria-label={`Open ${d.name}`}>
                 <div className="iai-card-title"><span>{d.name}</span><span className="iai-go" aria-hidden="true">→</span></div>
-                <p className="dim iai-note">{kept[d.key] ? `${n(kept[d.key])} posts kept` : 'No posts kept yet'}</p>
+                <p className="dim iai-note">{!known ? 'AI Watch not read'
+                  : kept[d.key] ? `${n(kept[d.key])} AI Watch posts filed` : 'No AI Watch posts filed yet'}</p>
               </Link>
             ))}
           </div>

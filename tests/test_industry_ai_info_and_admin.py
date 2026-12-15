@@ -2,8 +2,8 @@
 
 Asked for on #668's review, point 7: neither read had a test, and one of them
 holds a redaction (`_run_detail`) that a change to the run script's wording would
-quietly undo. Also the route order, which only a comment held: `/industry-ai/info`
-must answer the Info payload, never "no such domain 'info'".
+quietly undo. Also that `/industry-ai/info` answers the Info payload (the domain
+route that once shadowed it was removed on 2026-12-15).
 
 The Admin read runs on the disposable test database; the rest needs none.
 """
@@ -37,7 +37,7 @@ def _open(monkeypatch):
 
 
 def test_the_info_route_is_not_read_as_a_domain_key():
-    """Declared before `/industry-ai/{key}`: "info" is never a domain."""
+    """`/industry-ai/info` answers the Info payload."""
     from judge.app import app
 
     r = TestClient(app).get("/industry-ai/info")
@@ -136,13 +136,13 @@ def test_the_admin_read_on_an_empty_store_and_after_two_runs(conn):
     empty = industry_ai_admin(conn)
     assert empty["items"] == {"stored": 0, "kept": 0, "pending": 0, "text_cleared": 0,
                               "text_due": 0}
-    assert empty["runs"] == [] and empty["versions"] == {}
+    assert empty["watch_runs"] == [] and empty["versions"] == {}
     assert "pipeline_version" not in empty, "the field is `rules_version` (#668 review)"
 
     store.start_run(conn, "r-old", mode="harvest", domains=["retail"], platforms=["x"],
                     pipeline_version="iai-1")
     store.finish_run(conn, "r-old", status="error", requests={"x": 3}, quota={},
-                     queries=[], counts={},
+                     queries=[{"domain": "watch", "platform": "x", "requests": 3}], counts={},
                      detail="nothing saved. OperationalError: host db.internal refused")
     store.start_run(conn, "r-new", mode="harvest", domains=["retail"], platforms=["x"],
                     pipeline_version="iai-4")
@@ -155,7 +155,7 @@ def test_the_admin_read_on_an_empty_store_and_after_two_runs(conn):
     conn.commit()
 
     out = industry_ai_admin(conn)
-    new, old = out["runs"]
+    new, old = out["watch_runs"]
     assert new["rules_version"] == "iai-4" and new["status"] == "ok"
     assert new["requests_keyword"] == {"x": 30} and new["requests_watch"] == {"x": 10}
     assert new["detail"] == "2 new item(s); text cleared on 0 row(s)"

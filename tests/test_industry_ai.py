@@ -509,9 +509,10 @@ def test_batched_writes_count_new_rows_and_label_every_one(conn, cfg):
     assert pending == 0, "every row got its labels"
 
 
-def test_store_label_and_the_page_counts_only(conn, cfg):
+def test_store_and_label_a_keyword_run(conn, cfg):
+    """The store and the labels of a keyword run. Its summary page went with the old
+    AI in industries pages (2026-12-15); the labels are read from the table."""
     from collect.industry_ai import store
-    from judge.industry_ai.view import industry_ai_view
 
     store.start_run(
         conn,
@@ -550,22 +551,15 @@ def test_store_label_and_the_page_counts_only(conn, cfg):
     )
     conn.commit()
 
-    view = industry_ai_view(conn)
-    finance = next(d for d in view["domains"] if d["key"] == "finance")
-    assert view["collected"] == 2 and view["kept"] == 1
-    assert finance["kept"] == 1 and finance["by_type"] == {"use_case": 1}
-    assert {r["reason"] for r in view["dropped"]} == {"spam"}
-    engineering = next(d for d in view["domains"] if d["key"] == "engineering")
-    assert [g["key"] for g in engineering["groups"]] == ["software_ai", "physical"]
+    labels = {r[0]: r[1:] for r in conn.execute(
+        "SELECT id, verdict, drop_reason, domains, content_type FROM iai_item").fetchall()}
+    assert labels["reddit:1"] == ("kept", None, ["finance"], "use_case")
+    assert labels["reddit:2"][:2] == ("dropped", "spam")
     row = conn.execute(
         "SELECT matched_terms, ai_terms FROM iai_item WHERE id = 'reddit:1'"
     ).fetchone()
     assert "finance" in row[0] and row[1]
-    assert view["last_run"]["status"] == "ok"
-    # COUNTS ONLY: no post text, link or author anywhere in the payload.
-    blob = repr(view)
-    for leak in ("fraud detection model", "signals group", "https://e.x", "t2_a", "t2_b"):
-        assert leak not in blob
+    assert conn.execute("SELECT status FROM iai_run WHERE id = 'iai-test'").fetchone()[0] == "ok"
 
 
 # ── #644 review: structure, matched terms, fairness, switches, X ─────────────

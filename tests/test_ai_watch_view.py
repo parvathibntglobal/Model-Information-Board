@@ -97,16 +97,17 @@ def page(conn):
 
 
 def test_every_post_is_on_exactly_one_page(page):
-    from judge.industry_ai.view import ai_watch_view, industry_ai_view
+    from judge.industry_ai.view import KEYWORD_ARM, ai_watch_view
 
-    iai, watch = industry_ai_view(page), ai_watch_view(page)
+    watch = ai_watch_view(page)
     (total,) = page.execute("SELECT count(*) FROM iai_item").fetchone()
-    assert iai["collected"] + watch["collected"] == total == 8
-    assert (iai["collected"], iai["kept"]) == (1, 1)
+    archive = page.execute(f"SELECT count(*), count(*) FILTER (WHERE verdict = 'kept') "
+                           f"FROM iai_item WHERE {KEYWORD_ARM}").fetchone()
+    assert archive[0] + watch["collected"] == total == 8
+    assert archive == (1, 1)
     assert (watch["kept"], watch["general"], watch["mentions"]) == (5, 3, 2)
     assert (watch["filtered"], watch["pending"]) == (1, 1)
     assert watch["mentioned"][0]["key"] == "marketing" and watch["mentioned"][0]["items"] == 2
-    assert {d["key"]: d["kept"] for d in iai["domains"]}["marketing"] == 1
 
 
 def test_a_sources_yield_counts_what_it_found_and_names_a_gone_source(page):
@@ -265,6 +266,11 @@ def test_the_flag_group_word_stage_and_run_filters(page):
     assert facets["run"] == [{"value": "iai-aw", "items": 5}]
     names = ai_watch_posts(page, scope="kept")["group_names"]
     assert all("/" in k for k in names)
+    # #763 review, point 3: with an industry picked, each post shows that industry's
+    # matched words; with none picked, none (a post can match several).
+    picked = ai_watch_posts(page, scope="mentions", filters={"domain": "marketing"})["items"]
+    assert {i["id"]: i["terms"] for i in picked}["reddit:t3_m1"] == ["seo", "ad copy"]
+    assert all(i["terms"] == [] for i in ai_watch_posts(page, scope="kept")["items"])
 
 
 def test_admin_counts_each_agents_posts_as_its_page_does(page):
@@ -291,7 +297,8 @@ def test_the_last_run_shown_is_the_observers(page):
     page.commit()
     assert ai_watch_view(page)["last_run"]["mode"] == "harvest"
     admin = industry_ai_admin(page)
-    assert len(admin["runs"]) == 2 and len(admin["watch_runs"]) == 1
+    # Admin lists AI Watch's runs only: the relabel read no watch list.
+    assert len(admin["watch_runs"]) == 1 and "runs" not in admin
 
 
 def test_an_x_link_naming_nobody_is_no_account(page):

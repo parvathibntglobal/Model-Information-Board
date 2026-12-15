@@ -362,34 +362,6 @@ def test_an_x_account_query_carries_since_and_both_suffixes(cfg):
 # ── the page ─────────────────────────────────────────────────────────────────
 
 
-def test_the_page_buckets_are_one_expression_written_twice():
-    """judge/industry_ai/view.py writes the bucket CASE out in each query (the column
-    audit reads SQL literals, so a shared constant hid `flags` and `domains` from it).
-    Both copies must be identical, or two figures on the page could disagree."""
-    import ast
-    from pathlib import Path
-
-    src = (Path(__file__).resolve().parents[1] / "judge" / "industry_ai" / "view.py").read_text(
-        encoding="utf-8"
-    )
-    # Every string literal, adjacent pieces already joined by the parser.
-    tree = ast.parse(src)
-    inside_fstring = {id(v) for n in ast.walk(tree) if isinstance(n, ast.JoinedStr)
-                      for v in n.values}
-    texts = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.JoinedStr):
-            texts.append("".join(v.value for v in node.values if isinstance(v, ast.Constant)))
-        elif (isinstance(node, ast.Constant) and isinstance(node.value, str)
-              and id(node) not in inside_fstring):
-            texts.append(node.value)
-    start, end = "CASE WHEN cardinality(domains)", "ELSE domains END"
-    cases = [t[t.index(start):t.index(end) + len(end)] for t in texts if start in t and end in t]
-    assert len(cases) == 2, cases
-    assert cases[0] == cases[1]
-    assert "'general_ai' = ANY(flags)" in cases[0] and "ARRAY['general']" in cases[0]
-
-
 @pytest.fixture
 def conn(test_dsn):
     from collect.db import apply_schema, connect
@@ -410,9 +382,10 @@ def conn(test_dsn):
 
 def test_the_page_counts_watched_posts_apart_and_general_ai_on_its_own(conn, cfg):
     """Through the real store and the page builders: no watched post inside a domain's own
-    figures, and since 2026-11-25 the watch lists' posts on AI Watch, not AI in industries."""
+    figures, and since 2026-11-25 the watch lists' posts on AI Watch. The keyword post is
+    the archive's (KEYWORD_ARM), which no page lists since 2026-12-15."""
     from collect.industry_ai import store
-    from judge.industry_ai.view import ai_watch_view, industry_ai_view
+    from judge.industry_ai.view import KEYWORD_ARM, ai_watch_view
 
     store.start_run(conn, "iai-obs", mode="harvest", domains=["marketing"],
                     platforms=["x"], pipeline_version=cfg.pipeline_version)
@@ -432,13 +405,9 @@ def test_the_page_counts_watched_posts_apart_and_general_ai_on_its_own(conn, cfg
     store.write_labels(conn, results, pipeline_version=cfg.pipeline_version)
     conn.commit()
 
-    view = industry_ai_view(conn)
-    by = {d["key"]: d for d in view["domains"]}
-    assert by["marketing"]["kept"] == 1 and "from_watch" not in by["marketing"]
-    assert sum(by["marketing"]["by_type"].values()) == 1
-    assert by["security_it"]["kept"] == 0
-    assert "general" not in view and view["unconfirmed"]["kept"] == 0
-    assert (view["collected"], view["kept"]) == (1, 1), "the keyword post only"
+    archive = conn.execute(
+        f"SELECT id, verdict, domains FROM iai_item WHERE {KEYWORD_ARM}").fetchall()
+    assert archive == [("x:k2", "kept", ["marketing"])], "the keyword post only"
 
     watch = ai_watch_view(conn)
     assert (watch["kept"], watch["general"], watch["mentions"]) == (2, 1, 1)
