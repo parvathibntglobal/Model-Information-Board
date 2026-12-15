@@ -539,7 +539,9 @@ def main(argv: list[str] | None = None) -> int:
     watch.add_argument(
         "--watch",
         action="store_true",
-        help="also run the AI Watch watch lists, even while `watch.enabled` is false",
+        help="with --dry-run only: add the AI Watch watch lists to a keyword run, even while "
+             "`watch.enabled` is false (a writing run of both arms is refused, #760; use "
+             "--watch-only for the AI Watch run)",
     )
     watch.add_argument(
         "--watch-only",

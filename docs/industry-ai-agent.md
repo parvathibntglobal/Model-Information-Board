@@ -188,8 +188,11 @@ and their same post on X and Bluesky stayed two items.
   and a handle can belong to only one person.
 
 **Runs:**
-- `--watch` adds the watch lists to a run.
-- `--watch-only` runs only them; it's the observer's own dry run.
+- `--watch-only` runs only them: the AI Watch run, the one the schedule runs. It
+  runs them even while `watch.enabled` is false.
+- `--watch` adds the watch lists to a keyword run, **with `--dry-run` only**. Since
+  #760 a run that writes is one arm or the other, never both, so a writing run with
+  `--watch` is refused.
 - A scheduled run includes them once `watch.enabled` is true.
 
 ---
@@ -919,8 +922,9 @@ configuration and running.
   pages carry every post's full text and would stay in `raw_blob` for good;
   `scripts/run_industry_ai.py` builds its store with `remote=None` whatever the
   environment says. (This line used to say the opposite.)
-- **Both agents in one hand-started run:** the workflow's `watch` box adds the
-  observer's watch lists (`--watch`) without switching them on for the schedule.
+- **AI Watch by hand while it is off in the contract:** the workflow's `watch` box
+  runs the AI Watch step (`--watch-only`) even while `watch.enabled` is false,
+  without switching it on for the schedule. One run never writes both arms (#760).
 - **Confirm the RapidAPI keys** (Reddit, X) are in the repository secrets.
 
 ### 2. Fill the config (`contract/industry_ai.yaml`)
