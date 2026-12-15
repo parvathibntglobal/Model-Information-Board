@@ -192,6 +192,9 @@ function Deck({ d, reload }) {
                   {p.waiting_lane > 0 && <> · {p.waiting_lane} waiting for the lane</>}
                   {p.by_hand > 0 && <> · {p.by_hand} to do by hand</>}
                   {p.cleared > 0 && <> · {p.cleared} too old to read</>}
+                  {p.outside_quota > 0 && <> · {p.outside_quota} more not in a weekly quota</>}
+                  {p.judged_outside > 0 && <> · {p.judged_outside} judged outside the quota, set aside by the measure</>}
+                  {p.unmarked > 0 && <> · <span className="bs-amber">{p.unmarked} not marked in or out of the quota in this copy</span></>}
                   {off && <> · <span className="bs-amber">{p.state === 'paused' ? 'paused' : 'switched off'}</span></>}
                   {p.state == null && <> · state not copied</>}
                 </span>
@@ -217,7 +220,11 @@ function Deck({ d, reload }) {
                 {' '}too few to trust it yet.</p>
             ))}</div>
           <div><dt>Posts to judge</dt><dd className="tnum">{fmt(kindLeft('post'))}</dd>
-            <p className="bs-kind-why">Selected posts no person has judged yet. A verdict measures selection; it changes no status.</p></div>
+            <p className="bs-kind-why">
+              {d.quota
+                ? <>Each week, per platform, a fixed random {d.quota.selected} posts selection kept and {d.quota.skipped} it skipped, not yet judged.</>
+                : <>This copy does not say which posts the weekly quota holds, so no post is listed here; it will after the lane’s next copy.</>}
+              {' '}A verdict measures selection; it changes no status. Any other post can be judged on its platform’s Select stage.</p></div>
           <div><dt>Accounts to decide</dt><dd className="tnum">{fmt(kindLeft('account'))}</dd>
             <p className="bs-kind-why">Accounts the trust rule suggests following or unfollowing. The rule needs enough judged
               {' '}posts from an account before it suggests anything; any account can be decided under its platform’s Accounts.</p></div>
@@ -459,9 +466,9 @@ function PostItem({ it }) {
         {Object.entries(it.engagement || {}).map(([k, v]) => <span key={k}>{fmt(v)} {ENG[k] || k.replace(/_/g, ' ')}</span>)}
         {it.url && <a className="mb-link" href={it.url} target="_blank" rel="noopener noreferrer">Open on {name} ↗</a>}
       </p>
-      {it.reason && (
-        <p className="bs-why"><span className="dim">Why selection kept it{it.answered_by?.startsWith('fallback') ? ' (code’s fallback, no model answer)' : ''}:</span> {it.reason}</p>
-      )}
+      {/* No status and no reason (2026-12-15): this post is in the week's random
+          quota, selected or skipped, and the verdict measures selection. */}
+      <p className="bs-why dim">Is this post useful to us? Selection’s answer is hidden so it does not steer yours.</p>
     </article>
   )
 }

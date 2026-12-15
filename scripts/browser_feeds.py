@@ -182,9 +182,11 @@ def cmd_review(cfg, root: Path, key: str, record_path: Path | None) -> Path:
     return path
 
 
-def _sample_lines(root: Path, key: str, judged: dict) -> list[str]:
-    m = sample.measure(sample.samples(root, key), judged, review.records(root, key))
-    return sample.report_lines(m)
+def _sample_lines(cfg, root: Path, key: str, judged: dict) -> list[str]:
+    recs = review.records(root, key)
+    m = sample.measure(sample.samples(root, key), judged, recs)
+    q = sample.quota_measure(key, recs, judged, cfg.review.quota)
+    return sample.report_lines(m) + sample.quota_lines(q)
 
 
 def cmd_hand(cfg, root: Path, key: str) -> None:
@@ -195,7 +197,7 @@ def cmd_hand(cfg, root: Path, key: str) -> None:
     # Served on this machine while the window is open, so the verdict buttons work.
     with judge_page.serve(cfg, plat, root, rec) as url:
         session.login(cfg, plat, root, url=url)
-    print(*_sample_lines(root, key, verdicts.load(root, key)), sep="\n")
+    print(*_sample_lines(cfg, root, key, verdicts.load(root, key)), sep="\n")
     print(f'record what you did: browser_feeds.py acted {key} --bookmarked <n> ... --note "<what>"')
 
 
@@ -628,9 +630,9 @@ def cmd_model_names(cfg) -> None:
         print("  new:", ", ".join(added[:20]) + (" ..." if len(added) > 20 else ""))
 
 
-def cmd_verdicts(root: Path, key: str) -> None:
+def cmd_verdicts(cfg, root: Path, key: str) -> None:
     judged = verdicts.load(root, key)
-    print(f"{key}:", *_sample_lines(root, key, judged), sep="\n")
+    print(f"{key}:", *_sample_lines(cfg, root, key, judged), sep="\n")
     m = verdicts.measure(review.records(root, key), judged)
     print("every verdict, sampled or picked by a person (not a fair measure of selection):")
     print(*verdicts.report_lines(m), sep="\n")
@@ -815,7 +817,7 @@ def main(argv: list[str] | None = None) -> int:
             cmd_trend(root, args.platform)
         elif args.cmd == "verdicts":
             _platform(cfg, args.platform)
-            cmd_verdicts(root, args.platform)
+            cmd_verdicts(cfg, root, args.platform)
         elif args.cmd == "maker":
             cmd_maker(cfg, root, args.platform, args.handle, args.note)
         elif args.cmd == "acted":

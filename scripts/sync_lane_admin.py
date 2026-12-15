@@ -378,8 +378,27 @@ def read_sections(la) -> tuple[dict[str, dict], dict[str, str]]:
             if k in ("items", "sessions")}
         for p in la.FEED_PLATFORMS
     }
+    feed_quota(root, got["feed_posts"])
     got["feed_accounts"] = feed_accounts(root)
     return got, skipped
+
+
+def feed_quota(root: pathlib.Path, feed_posts: dict) -> None:
+    """Mark each copied post `in_quota` (true / false) and give each feed's block
+    its `quota` rule, IN PLACE, with the feeds' own code
+    (collect/browser_feeds/sample.py quota_members over the session records,
+    the set `verdicts` measures). The board's To do reads the mark: judge/ never
+    imports collect/, so the set is computed once, here (#764 review)."""
+    from collect.browser_feeds import config as feeds_config
+    from collect.browser_feeds import review, sample
+
+    rule = feeds_config.load().review.quota
+    for p, block in feed_posts.items():
+        members = sample.quota_members(p, sample.quota_rows(review.records(root, p)), rule)
+        for it in block.get("items") or []:
+            it["in_quota"] = (it.get("session_id"), str(it.get("post_id"))) in members
+        block["quota"] = {"method": sample.QUOTA_METHOD, "selected": rule.selected,
+                          "skipped": rule.skipped}
 
 
 def feed_accounts(root: pathlib.Path) -> dict:

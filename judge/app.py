@@ -5207,9 +5207,13 @@ def admin_lane_todo() -> dict:
         tdec = _lane_trust_decisions(conn)
     channels = lane_trust.todo_part(articles, adec, tdec, lane_trust.rule(),
                                     channels_got=_lane_copy_or_none("channels"))
-    out = lane_admin_copy.todo(articles, posts, browser, article_decisions=adec,
-                               item_decisions=idec, accounts_got=accounts,
-                               channels=channels, trust_decides=tdec is not None)
+    try:
+        out = lane_admin_copy.todo(articles, posts, browser, article_decisions=adec,
+                                   item_decisions=idec, accounts_got=accounts,
+                                   channels=channels, trust_decides=tdec is not None)
+    except lane_admin_copy.QuotaMismatch as exc:
+        # a copy half-updated across a contract change: say so, not an error page
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     reasons = [r for r, ok in ((_NO_DECISION_TABLE, adec is not None),
                                (_NO_ITEM_DECISION_TABLE, idec is not None),
                                (_NO_TRUST_DECISION_TABLE, tdec is not None)) if not ok]
