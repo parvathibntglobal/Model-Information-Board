@@ -28,6 +28,9 @@ export function isDesignPage(pathname) {
   if (pathname === '/ai-models' || pathname === '/ai-models/') return true
   // Latest releases (models/LatestReleases.jsx, T02; anooj, 2026-12-15).
   if (pathname === '/ai-models/latest' || pathname === '/ai-models/latest/') return true
+  // AI model updates (routes/AiUpdates.jsx, T16; anooj, 2026-12-15), exactly:
+  // `/ai-news` above is a prefix only with a slash after it.
+  if (pathname === '/ai-news-headlines' || pathname === '/ai-news-headlines/') return true
   // AI assistants (routes/Assistants.jsx; anooj, 2026-12-15): the hub (T02) and
   // each assistant's own page, /ai-assistants/<provider>/<name> (T08).
   if (pathname === '/ai-assistants' || pathname.startsWith('/ai-assistants/')) return true
