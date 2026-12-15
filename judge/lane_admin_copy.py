@@ -724,13 +724,19 @@ def _account_items(p: str, block: dict, idec: dict, now: datetime,
     return q
 
 
+class QuotaMismatch(ValueError):
+    """The feeds' copies name different quota rules: a copy half-updated across a
+    contract change. The route answers 409 with this message (#764 review)."""
+
+
 def _one_rule(rules: dict[str, dict | None]) -> dict | None:
     """The quota rule the feeds' copies name: {selected, skipped}, or None when
     none names one. The contract has one rule for every feed, so two different
     ones mean copies from two contract versions, which is refused, not picked."""
     named = {(r.get("selected"), r.get("skipped")) for r in rules.values() if r}
     if len(named) > 1:
-        raise ValueError(f"the feeds' copies name different quota rules: {sorted(named)}")
+        raise QuotaMismatch(f"the feeds' copies name different quota rules {sorted(named)}; "
+                            "copy again from one checkout (scripts/sync_lane_admin.py --write)")
     if not named:
         return None
     sel, skip = named.pop()

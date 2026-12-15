@@ -129,7 +129,7 @@ def test_a_copy_made_before_the_lane_marked_the_quota_queues_nothing_and_says_so
 def test_copies_naming_two_different_quota_rules_are_refused():
     posts = got({"x": {"items": [], "quota": RULE},
                  "reddit": {"items": [], "quota": {**RULE, "selected": 3}}})
-    with pytest.raises(ValueError, match="different quota rules"):
+    with pytest.raises(lc.QuotaMismatch, match="different quota rules"):
         lc.todo(ARTICLES, posts, None, article_decisions={}, item_decisions={}, now=NOW,
                 days=30)
 
@@ -387,6 +387,16 @@ def test_the_route_refuses_what_decide_item_refuses(client):
     body = {"kind": "post_verdict", "platform": "x", "target": "x-1|nope",
             "decision": "useful", "by": "A"}
     assert client.post("/admin/lane/decisions", json=body).status_code == 400
+
+
+def test_copies_naming_two_quota_rules_answer_409_with_the_way_out(client, conn):
+    """#764 review: a half-updated copy reads as a named problem, not an error page."""
+    posts = {"x": {"items": [], "quota": RULE},
+             "reddit": {"items": [], "quota": {**RULE, "selected": 3}}}
+    lc.store(conn, "feed_posts", posts, datetime.now(UTC))
+    conn.commit()
+    r = client.get("/admin/lane/todo")
+    assert r.status_code == 409 and "copy again from one checkout" in r.json()["detail"]
 
 
 def test_without_the_table_the_queue_shows_and_says_why(client, conn):
