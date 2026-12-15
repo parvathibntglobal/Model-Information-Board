@@ -681,6 +681,11 @@ def main(argv: list[str] | None = None) -> int:
     dsn = settings().database_url
     if args.relabel_dry_run:
         return _relabel_dry_run(cfg, dsn, since)
+    # BEFORE THE CLAIM (#766 re-review, point 1): what can fail before the harvest - a
+    # malformed bot list - fails here, before this run's record exists, so it never
+    # leaves a `running` record to refuse every run for `run.live_run_hours`.
+    cfg = dataclasses.replace(cfg, extra_ai_terms=_registry_names(dsn))
+    is_bot = _bot_check()
     if not args.dry_run:
         if not dsn:
             raise SystemExit("DATABASE_URL is not set; nothing to write to")
@@ -716,9 +721,6 @@ def main(argv: list[str] | None = None) -> int:
                 f"refused: run(s) {', '.join(live)} started under {cfg.run['live_run_hours']} "
                 "hours ago and are still running. Two runs writing the same rows can "
                 "overwrite each other's labels; wait for it to finish. Nothing was requested.")
-    cfg = dataclasses.replace(cfg, extra_ai_terms=_registry_names(dsn))
-    is_bot = _bot_check()
-
     requests: dict = {}
     quota: dict = {}
     queries: list[dict] = []

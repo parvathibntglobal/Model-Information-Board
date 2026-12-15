@@ -758,9 +758,17 @@ WATCH_RUN = ("EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(queries, '[]':
 _DOMAIN_FLAG = "domain_from_terms:"
 
 
+#: A POST KEPT ONLY ON THE `no_ai_term` FLAG (iai-21): names no AI term, kept because a
+#: watched subreddit or Instagram account found it. Left out of the default General AI
+#: feed and its chart, old or new (#766, anooj's answer C); in "Every kept post" and
+#: under the Flag filter, and counted beside General AI (`general_no_ai_term`).
+_NO_AI_TERM_ONLY = "coalesce('no_ai_term' = ANY(flags), false)"
+
+
 def _watch_scope(scope: str) -> str:
     if scope == "general":
-        return f"verdict = 'kept' AND 'general_ai' = ANY(flags) AND {WATCH_ARM}"
+        return (f"verdict = 'kept' AND 'general_ai' = ANY(flags) AND NOT {_NO_AI_TERM_ONLY} "
+                f"AND {WATCH_ARM}")
     if scope == "mentions":
         return f"verdict = 'kept' AND cardinality(domains) > 0 AND {WATCH_ARM}"
     if scope == "kept":
@@ -833,7 +841,8 @@ def ai_watch_view(conn) -> dict[str, Any]:
     by_platform = counts(f"SELECT platform, count(*) FROM iai_item WHERE {kept_w} GROUP BY 1")
     general_by_type = counts(
         "SELECT content_type, count(*) FROM iai_item "
-        f"WHERE verdict = 'kept' AND 'general_ai' = ANY(flags) AND {WATCH_ARM} GROUP BY 1")
+        f"WHERE verdict = 'kept' AND 'general_ai' = ANY(flags) AND NOT {_NO_AI_TERM_ONLY} "
+        f"AND {WATCH_ARM} GROUP BY 1")
     mentioned = counts(
         f"SELECT substr(f, {len(_DOMAIN_FLAG) + 1}), count(*) FROM iai_item, unnest(flags) AS f "
         f"WHERE {kept_w} AND left(f, {len(_DOMAIN_FLAG)}) = '{_DOMAIN_FLAG}' GROUP BY 1")
