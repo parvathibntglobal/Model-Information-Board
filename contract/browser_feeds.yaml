@@ -552,11 +552,15 @@ review:
   # amount instead: per platform and ISO week (of the session's start, UTC), the
   # `selected` SELECTED posts and the `skipped` SKIPPED posts with the lowest
   # fixed random rank (collect/browser_feeds/sample.py quota_members). The rank
-  # is a hash of the platform, session and post, so the draw is stored nowhere,
-  # never depends on a verdict, and To do and the measure (`verdicts`) compute
-  # the same set. A post that arrives later in the week with a lower rank takes
-  # a place: what is judged before then is kept and counted apart. To do shows
-  # neither the status nor selection's reason, so neither steers a verdict.
+  # is a hash of the platform, session and post, so the draw is stored nowhere and
+  # never depends on a verdict. The lane's copy to the board marks each post in or
+  # out of the quota with that function (scripts/sync_lane_admin.py feed_quota),
+  # and the measure (`verdicts`) uses the same function, so both hold one set. A
+  # post that arrives later in the week with a lower rank takes a place: a post
+  # judged before then is kept, counted as `judged_outside` and left out of the
+  # rate. The measure reports each week apart; its all-weeks line is unweighted
+  # (every week's quota is the same size). To do shows neither the status nor
+  # selection's reason, so neither steers a verdict.
   # Every other post can still be judged on its platform's Select stage.
   quota:
     selected: 10

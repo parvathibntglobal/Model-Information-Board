@@ -41,9 +41,14 @@ def got(payload: dict) -> dict:
     return {"payload": payload, "copy": COPY}
 
 
-def post(session, pid, status="SELECTED", started=FRESH, verdict=None, pos=1):
+def post(session, pid, status="SELECTED", started=FRESH, verdict=None, pos=1, in_quota=True):
+    """A copied post as the lane's copy marks it (scripts/sync_lane_admin.py feed_quota)."""
     return {"session_id": session, "post_id": pid, "position": pos, "status": status,
-            "started_at": started, "text": f"text {pid}", "author": "a", "verdict": verdict}
+            "started_at": started, "text": f"text {pid}", "author": "a", "verdict": verdict,
+            "in_quota": in_quota}
+
+
+RULE = {"method": "browser_feeds.quota/1", "selected": 10, "skipped": 5}
 
 
 ARTICLES = got({"items": [
@@ -54,8 +59,8 @@ ARTICLES = got({"items": [
 POSTS = got({
     "x": {"items": [post("x-1", "a"), post("x-1", "b", pos=2), post("x-1", "c", "SKIPPED"),
                     post("x-1", "d", verdict={"verdict": "useful"}),
-                    post("x-0", "e", started=OLD)]},
-    "reddit": {"items": [post("reddit-1", "r")]},
+                    post("x-0", "e", started=OLD)], "quota": RULE},
+    "reddit": {"items": [post("reddit-1", "r")], "quota": RULE},
 })
 
 
@@ -85,19 +90,48 @@ def test_only_unjudged_readable_posts_in_the_quota_wait_and_cleared_ones_are_cou
     assert out["quota"] == {"selected": 10, "skipped": 5}
 
 
-def test_a_post_outside_its_weeks_quota_is_counted_not_queued_and_shows_no_status():
-    from collect.browser_feeds import sample
-    from collect.browser_feeds.config import Quota
+def _x(items):
+    posts = got({"x": {"items": items, "quota": RULE}})
+    out = lc.todo(ARTICLES, posts, None, article_decisions={}, item_decisions={}, now=NOW,
+                  days=30)
+    return out, next(p for p in out["platforms"] if p["platform"] == "x")
 
-    out = todo(quota=Quota(selected=1, skipped=1))
-    x = next(p for p in out["platforms"] if p["platform"] == "x")
-    # a and b are SELECTED in one week: the quota takes the lower-ranked of the two
-    first = min(("a", "b"), key=lambda pid: sample.quota_rank("x", "x-1", pid))
+
+def test_a_post_outside_its_weeks_quota_is_counted_not_queued_and_shows_no_status():
+    out, x = _x([post("x-1", "a"), post("x-1", "b", pos=2, in_quota=False),
+                 post("x-1", "c", "SKIPPED")])
     queued = [i for i in out["items"] if i["platform"] == "x"]
-    assert {i["target"] for i in queued} == {f"x-1|{first}", "x-1|c"}
-    assert (x["waiting"], x["outside_quota"]) == (2, 1)
+    assert {i["target"] for i in queued} == {"x-1|a", "x-1|c"}
+    assert (x["waiting"], x["outside_quota"], x["judged_outside"]) == (2, 1, 0)
     for it in queued:   # nothing that would steer the verdict that measures selection
-        assert not {"status", "reason", "answered_by"} & set(it)
+        assert not {"status", "reason", "answered_by", "in_quota"} & set(it)
+
+
+def test_a_verdict_outside_the_quota_is_counted_as_set_aside():
+    """#764 review, point 2: a post judged and then pushed out of the quota, or
+    judged on its Select stage, is counted, never silently gone."""
+    _, x = _x([post("x-1", "a", verdict={"verdict": "useful"}, in_quota=False),
+               post("x-1", "b", verdict={"verdict": "useful"})])
+    assert (x["judged_outside"], x["outside_quota"], x["waiting"]) == (1, 0, 0)
+
+
+def test_a_copy_made_before_the_lane_marked_the_quota_queues_nothing_and_says_so():
+    """Rule 12: no mark is not "in the quota". The page says the copy names no quota."""
+    unmarked = [{k: v for k, v in post("x-1", pid).items() if k != "in_quota"}
+                for pid in ("a", "b")]
+    posts = got({"x": {"items": unmarked}})
+    out = lc.todo(ARTICLES, posts, None, article_decisions={}, item_decisions={}, now=NOW,
+                  days=30)
+    x = next(p for p in out["platforms"] if p["platform"] == "x")
+    assert (x["waiting"], x["unmarked"], out["quota"]) == (0, 2, None)
+
+
+def test_copies_naming_two_different_quota_rules_are_refused():
+    posts = got({"x": {"items": [], "quota": RULE},
+                 "reddit": {"items": [], "quota": {**RULE, "selected": 3}}})
+    with pytest.raises(ValueError, match="different quota rules"):
+        lc.todo(ARTICLES, posts, None, article_decisions={}, item_decisions={}, now=NOW,
+                days=30)
 
 
 def test_a_decision_waiting_for_the_lane_leaves_the_queue_and_an_error_brings_it_back():
@@ -326,8 +360,8 @@ def client(conn, monkeypatch):
         conn.commit()
     monkeypatch.setattr(appmod, "_conn", one)
     lc.store(conn, "articles", ARTICLES["payload"], datetime.now(UTC))
-    fresh = {p: {"items": [{**i, "started_at": datetime.now(UTC).isoformat()}
-                           for i in b["items"]]} for p, b in POSTS["payload"].items()}
+    fresh = {p: {**b, "items": [{**i, "started_at": datetime.now(UTC).isoformat()}
+                                for i in b["items"]]} for p, b in POSTS["payload"].items()}
     lc.store(conn, "feed_posts", fresh, datetime.now(UTC))
     conn.commit()
     return TestClient(appmod.app)

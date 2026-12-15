@@ -26,8 +26,16 @@ ISO week, the `review.quota` lowest-ranked SELECTED and SKIPPED posts, the rank 
 fixed hash of the post (`quota_members`). That is bottom-k sampling: at any time
 the members are an equal-chance draw of the week's posts of that status so far,
 and once the week is over they are an equal-chance draw of all of them. Nothing
-is written, so the board's To do (judge/lane_admin_copy.py) and the measure here
-(`quota_measure`) compute the same set from the same fields.
+is written. ONE DEFINITION (#764 review): the lane's copy to the board
+(scripts/sync_lane_admin.py feed_quota) marks each post `in_quota` with
+`quota_members`, and the board's To do (judge/lane_admin_copy.py) reads that
+mark; the measure here (`quota_measure`) uses the same function on the same
+records. The board never computes the set itself (judge/ never imports collect/).
+
+THE MEASURE IS PER WEEK (#764 review, point 1). Each week's quota is the same
+size whatever the week's volume, so adding weeks together weights every week
+equally, not every post. `quota_measure` keeps each week's counts beside the
+week's posts with the status, and the pooled line says it is unweighted.
 """
 
 from __future__ import annotations
@@ -199,8 +207,9 @@ def quota_rank(platform: str, session_id: str, post_id: Any) -> int:
 
 
 def quota_rows(recs: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Session records -> the flat rows quota_members reads, as the board's posts
-    copy carries them (session_id, started_at, post_id, promoted, status)."""
+    """Session records -> the flat rows quota_members reads (session_id,
+    started_at, post_id, promoted, status), with whether the session's words
+    were cleared (`text_cleared`), which the measure counts and the draw ignores."""
     return [
         {
             "session_id": r.get("session_id"),
@@ -208,6 +217,7 @@ def quota_rows(recs: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
             "post_id": p.get("post_id"),
             "promoted": p.get("promoted"),
             "status": (p.get("selection") or {}).get("status"),
+            "text_cleared": bool(r.get("text_cleared_at")),
         }
         for r in recs
         for p in r.get("posts", [])
@@ -235,15 +245,29 @@ def quota_members(
     return out
 
 
+#: What quota_measure counts, per week and status. A post is in exactly one of
+#: in_quota / outside; judged, useful and cleared are among in_quota, and
+#: judged_outside among outside.
+QUOTA_COUNTS = ("with_status", "in_quota", "judged", "useful", "cleared", "judged_outside")
+
+
 def quota_measure(platform: str, recs: list[dict[str, Any]], judged: dict[str, dict[str, Any]],
                   rule: Quota) -> dict[str, Any]:
-    """Per status, over every week: posts with the status, in the quota, judged,
-    useful. The status is the one on the session record now, as `measure` reads
-    it. `judged` is verdicts.load's latest verdict per post id."""
+    """Per ISO week and status: posts with the status, in the quota, judged and
+    useful among those, `cleared` (in the quota, words cleared before anyone
+    judged it: a short week, not a smaller draw) and `judged_outside` (judged,
+    but not in the quota now: judged on its platform's Select stage, or pushed
+    out by a later post with a lower rank). judged_outside is counted and kept
+    out of the rate: posts that were EVER in a bottom-k set are not an
+    equal-chance draw. The status is the one on the session record now, as
+    `measure` reads it. `judged` is verdicts.load's latest verdict per post id.
+
+    `pooled` adds the weeks together and is UNWEIGHTED: every week's quota is the
+    same size, so a quiet week counts as much as a busy one (#764 review)."""
     rows = quota_rows(recs)
     members = quota_members(platform, rows, rule)
-    out: dict[str, Counter] = {st: Counter() for st in QUOTA_STATUSES}
-    weeks = set()
+    weeks: dict[str, dict[str, Counter]] = defaultdict(
+        lambda: {st: Counter() for st in QUOTA_STATUSES})
     for x in rows:
         st = x["status"]
         if st not in QUOTA_STATUSES or x.get("promoted") is True or not x.get("post_id"):
@@ -251,17 +275,33 @@ def quota_measure(platform: str, recs: list[dict[str, Any]], judged: dict[str, d
         week = quota_week(x.get("started_at"))
         if not week:
             continue
-        weeks.add(week)
-        c = out[st]
+        c = weeks[week][st]
         c["with_status"] += 1
+        v = (judged.get(x["post_id"]) or {}).get("verdict")
         if (x["session_id"], str(x["post_id"])) in members:
             c["in_quota"] += 1
-            v = (judged.get(x["post_id"]) or {}).get("verdict")
             if v is not None:
                 c["judged"] += 1
                 c["useful"] += v == "useful"
-    return {"weeks": len(weeks), "rule": {"selected": rule.selected, "skipped": rule.skipped},
-            "by_status": {st: dict(out[st]) for st in QUOTA_STATUSES}}
+            elif x.get("text_cleared"):
+                c["cleared"] += 1
+        elif v is not None:
+            c["judged_outside"] += 1
+    by_week = {w: {st: {k: weeks[w][st][k] for k in QUOTA_COUNTS} for st in QUOTA_STATUSES}
+               for w in sorted(weeks)}
+    pooled = {st: {k: sum(by_week[w][st][k] for w in by_week) for k in QUOTA_COUNTS}
+              for st in QUOTA_STATUSES}
+    return {"weeks": len(by_week), "rule": {"selected": rule.selected, "skipped": rule.skipped},
+            "by_week": by_week, "pooled": pooled}
+
+
+def _quota_line(label: str, c: dict[str, int]) -> str:
+    extra = "".join(
+        f"; {c[k]} {words}" for k, words in (
+            ("cleared", "in the quota whose words were cleared before anyone judged them"),
+            ("judged_outside", "judged outside the quota, set aside")) if c[k])
+    return (f"  {label:22} {c['useful']} useful of {c['judged']} judged; "
+            f"{c['in_quota']} in the quota of {c['with_status']} posts with the status{extra}")
 
 
 def quota_lines(m: dict[str, Any]) -> list[str]:
@@ -269,11 +309,12 @@ def quota_lines(m: dict[str, Any]) -> list[str]:
     if not m["weeks"]:
         return ["weekly quota: no labelled post in any week yet"]
     lines = [f"weekly quota ({r['selected']} SELECTED and {r['skipped']} SKIPPED a week), "
-             f"{m['weeks']} week(s), by each post's status now:"]
-    for st, c in m["by_status"].items():
-        lines.append(
-            f"  {st:16} {c.get('useful', 0)} useful of {c.get('judged', 0)} judged; "
-            f"{c.get('in_quota', 0)} in the quota of {c.get('with_status', 0)} "
-            "posts with the status"
-        )
+             f"{m['weeks']} week(s), by each post's status now.",
+             "  all weeks together, UNWEIGHTED (each week's quota counts the same, "
+             "whatever the week's size):"]
+    lines += [_quota_line(st, m["pooled"][st]) for st in QUOTA_STATUSES]
+    lines.append("  each week:")
+    for w, by in m["by_week"].items():
+        lines += [_quota_line(f"{w} {st}", by[st])
+                  for st in QUOTA_STATUSES if by[st]["with_status"]]
     return lines

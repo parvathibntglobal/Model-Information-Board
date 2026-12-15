@@ -4,11 +4,15 @@ post was "hectic"; collect/browser_feeds/sample.py quota_members).
 Per platform and ISO week, the contract's `review.quota` of SELECTED and SKIPPED
 posts with the lowest fixed random rank. These tests pin that the draw is fixed,
 never depends on a verdict or on a post's words, takes the counts the contract
-gives, and that the measure counts over exactly the set To do queues.
+gives, that the lane's copy marks exactly that set for the board, and that the
+measure reports each week apart and counts what it sets aside (#764 review).
 """
 from __future__ import annotations
 
 import copy
+import json
+import pathlib
+import sys
 
 import pytest
 import yaml
@@ -16,7 +20,10 @@ import yaml
 from collect.browser_feeds import config as feeds_config
 from collect.browser_feeds import sample
 from collect.browser_feeds.config import Quota
-from judge import lane_admin_copy as lc
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from scripts import sync_lane_admin as sla  # noqa: E402
 
 WEEK_A = "2026-12-14T09:00:00+05:30"   # Mon, ISO week 2026-W51
 WEEK_B = "2026-12-21T09:00:00+05:30"   # the next Monday, W52
@@ -35,7 +42,7 @@ def week_of(n, status, started=WEEK_A, sid="x-1"):
 
 
 def test_the_contract_asks_ten_selected_and_five_skipped_a_week():
-    assert lc.quota_rule() == Quota(selected=10, skipped=5)
+    assert feeds_config.load().review.quota == Quota(selected=10, skipped=5)
     raw = yaml.safe_load(feeds_config.CONFIG_PATH.read_text(encoding="utf-8"))
     assert raw["review"]["quota"] == {"selected": 10, "skipped": 5}
 
@@ -113,18 +120,76 @@ def test_the_week_is_the_sessions_start_in_utc():
 # ------------------------------------------------------------------ the measure
 
 
-def test_the_measure_counts_over_the_set_to_do_queues():
+def rec(sid, started, n_sel, n_skip, cleared=False):
+    r = {"session_id": sid, "platform": "x", "started_at": started, "selection": {"n": 1},
+         "posts": [{"post_id": f"{sid}-s{i}", "position": i + 1,
+                    "selection": {"status": "SELECTED"}} for i in range(n_sel)]
+         + [{"post_id": f"{sid}-k{i}", "position": n_sel + i + 1,
+             "selection": {"status": "SKIPPED"}} for i in range(n_skip)]}
+    if cleared:
+        r["text_cleared_at"] = "2027-01-20T00:00:00+00:00"
+    return r
+
+
+def test_the_measure_counts_over_the_set_to_do_queues_and_counts_what_it_sets_aside():
     rule = Quota(selected=2, skipped=1)
-    recs = [{"session_id": "x-1", "started_at": WEEK_A, "posts": [
-        {"post_id": f"s{i}", "selection": {"status": "SELECTED"}} for i in range(6)] + [
-        {"post_id": f"k{i}", "selection": {"status": "SKIPPED"}} for i in range(4)]}]
+    recs = [rec("x-1", WEEK_A, 6, 4)]
     members = sample.quota_members("x", sample.quota_rows(recs), rule)
-    picked_sel = sorted(pid for _, pid in members if pid.startswith("s"))
-    outside = next(f"s{i}" for i in range(6) if f"s{i}" not in picked_sel)
+    picked_sel = sorted(pid for _, pid in members if "-s" in pid)
+    outside = next(f"x-1-s{i}" for i in range(6) if f"x-1-s{i}" not in picked_sel)
     judged = {picked_sel[0]: {"verdict": "useful"}, picked_sel[1]: {"verdict": "not_useful"},
-              outside: {"verdict": "useful"}}   # judged on its platform page: not counted here
+              outside: {"verdict": "useful"}}   # judged outside the quota: set aside, counted
     m = sample.quota_measure("x", recs, judged, rule)
-    assert m["weeks"] == 1
-    assert m["by_status"]["SELECTED"] == {"with_status": 6, "in_quota": 2, "judged": 2, "useful": 1}
-    assert m["by_status"]["SKIPPED"] == {"with_status": 4, "in_quota": 1}
-    assert any("1 useful of 2 judged" in line for line in sample.quota_lines(m))
+    assert m["weeks"] == 1 and list(m["by_week"]) == ["2026-W51"]
+    assert m["pooled"]["SELECTED"] == {"with_status": 6, "in_quota": 2, "judged": 2, "useful": 1,
+                                       "cleared": 0, "judged_outside": 1}
+    assert m["pooled"]["SKIPPED"]["in_quota"] == 1
+    lines = sample.quota_lines(m)
+    assert any("1 useful of 2 judged" in x and "1 judged outside the quota, set aside" in x
+               for x in lines)
+
+
+def test_each_week_is_reported_apart_and_the_pooled_line_says_it_is_unweighted():
+    """#764 review, point 1: a busy week and a quiet week give the same size of
+    sample, so all weeks added together weight every week equally."""
+    rule = Quota(selected=2, skipped=1)
+    recs = [rec("x-1", WEEK_A, 30, 0), rec("x-2", WEEK_B, 3, 0)]
+    m = sample.quota_measure("x", recs, {}, rule)
+    assert {w: m["by_week"][w]["SELECTED"]["with_status"] for w in m["by_week"]} == {
+        "2026-W51": 30, "2026-W52": 3}
+    lines = sample.quota_lines(m)
+    assert any("UNWEIGHTED" in x for x in lines)
+    assert any(x.strip().startswith("2026-W51 SELECTED") and "of 30 posts" in x for x in lines)
+    assert any(x.strip().startswith("2026-W52 SELECTED") and "of 3 posts" in x for x in lines)
+
+
+def test_a_quota_post_whose_words_were_cleared_unjudged_is_counted_as_cleared():
+    """#764 review, point 3: a short week reads as not judged in time."""
+    rule = Quota(selected=2, skipped=1)
+    m = sample.quota_measure("x", [rec("x-1", WEEK_A, 5, 0, cleared=True)], {}, rule)
+    c = m["by_week"]["2026-W51"]["SELECTED"]
+    assert (c["in_quota"], c["judged"], c["cleared"]) == (2, 0, 2)
+    assert any("2 in the quota whose words were cleared" in x for x in sample.quota_lines(m))
+
+
+# ------------------------------------------------------------------ the copy's mark
+
+
+def test_the_lanes_copy_marks_exactly_the_set_the_measure_counts(tmp_path):
+    """One definition (#764 review): the board reads `in_quota`, never computes it."""
+    d = tmp_path / "sessions" / "2026-12-14"
+    d.mkdir(parents=True)
+    r = rec("x-20261214T090000", WEEK_A, 14, 7)
+    (d / f"{r['session_id']}.json").write_text(json.dumps(r), encoding="utf-8")
+    items = [{"session_id": r["session_id"], "post_id": p["post_id"],
+              "status": p["selection"]["status"]} for p in r["posts"]]
+    items.append({"session_id": "x-unknown", "post_id": "z", "status": "SELECTED"})
+    feed_posts = {"x": {"items": items, "sessions": []}}
+    sla.feed_quota(tmp_path, feed_posts)
+    rule = feeds_config.load().review.quota
+    members = sample.quota_members("x", sample.quota_rows([r]), rule)
+    marked = {(i["session_id"], i["post_id"]) for i in items if i["in_quota"] is True}
+    assert marked == members and len(marked) == rule.selected + rule.skipped
+    assert all(i["in_quota"] in (True, False) for i in items)   # every post marked
+    assert feed_posts["x"]["quota"] == {"method": sample.QUOTA_METHOD,
+                                        "selected": rule.selected, "skipped": rule.skipped}
