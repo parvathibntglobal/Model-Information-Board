@@ -4,6 +4,7 @@ import { Badge, Notice } from '../components/ui'
 import { IconAlert } from '../components/Icons'
 import { laneBrowser, laneFeedPosts } from './api'
 import { LaneArticles, LaneChannels, LaneDashboard, LaneFeed, LaneVideos } from './LaneAdmin'
+import FeedAccounts from './Accounts'
 import '../styles/yt-admin.css'
 
 /**
@@ -71,12 +72,14 @@ function FeedStage({ platform, stage }) {
   if (stage === 'select') return <LaneFeed platform={platform} />
   if (stage === 'accounts') {
     return (
-      <NotHere title="Accounts are not decided here yet.">
-        The accounts {name} follows are its seed list. The feed suggests accounts to follow and to unfollow from how often their
-        {' '}posts were judged useful: <code>scripts/browser_feeds.py trust {platform}</code>. A person follows or unfollows by
-        {' '}hand in the feed’s own signed-in browser and records it with <code>acted</code>. Suggesting new accounts from keyword
-        {' '}searches after each fetch is not built.
-      </NotHere>
+      <div className="stack stack-3">
+        <FeedAccounts platform={platform} />
+        <NotHere title="Not built: new accounts from keyword searches.">
+          {name} lists only accounts it has already shown. Suggesting new ones by searching keywords after each fetch is the next
+          {' '}piece; until then an account is added by following it by hand and naming it with{' '}
+          <code>scripts/browser_feeds.py seed-add {platform} &lt;account&gt;</code>.
+        </NotHere>
+      </div>
     )
   }
   if (stage === 'keywords') {

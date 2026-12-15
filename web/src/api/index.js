@@ -845,6 +845,8 @@ export const withdrawLaneArticleDecision = (id) =>
 // and a decision on one item other than an article (a feed post's verdict), which
 // the lane applies at its next copy as it does an article's.
 export const laneTodo = () => request('/admin/lane/todo')
+// One feed's accounts (always the board's copy: the lane's admin has no such read).
+export const laneAccounts = (params) => laneCopy('accounts', params)
 export const decideLaneItem = (kind, platform, target, decision, by, note) =>
   request('/admin/lane/decisions',
     { method: 'POST', body: { kind, platform, target, decision, by, note: note || null } })

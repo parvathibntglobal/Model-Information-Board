@@ -5161,6 +5161,33 @@ def _lane_item_decisions(conn) -> dict | None:
         return None
 
 
+def _lane_copy_or_none(section: str) -> dict | None:
+    """A copy the page can do without: None when it has not been made (a board
+    whose lane copied before the section existed), never an empty one."""
+    try:
+        return _lane_copy(section)
+    except HTTPException:
+        return None
+
+
+@app.get("/admin/lane/accounts")
+def admin_lane_accounts(platform: str, show: str = "all", q: str | None = None) -> dict:
+    """One feed's accounts: the followed list, every account with a post in a
+    kept session, what the trust rule says of each, and the decisions on them."""
+    from judge import lane_admin_copy
+    if platform not in lane_admin_copy.FEED_PLATFORMS:
+        raise HTTPException(status_code=404, detail=f"unknown platform {platform!r}")
+    if show not in lane_admin_copy.ACCOUNT_SHOWS:
+        raise HTTPException(status_code=400, detail=(
+            f"show must be one of {', '.join(lane_admin_copy.ACCOUNT_SHOWS)}"))
+    got = _lane_copy("feed_accounts")
+    with _conn() as conn:
+        idec = _lane_item_decisions(conn)
+    out = lane_admin_copy.feed_accounts(got, platform=platform, item_decisions=idec,
+                                        show=show, q=q)
+    return {**out, "decides_reason": None if idec is not None else _NO_ITEM_DECISION_TABLE}
+
+
 @app.get("/admin/lane/todo")
 def admin_lane_todo() -> dict:
     """What waits on a person across the browser sources. No browser copy is not
@@ -5169,15 +5196,13 @@ def admin_lane_todo() -> dict:
 
     articles = _lane_copy("articles")
     posts = _lane_copy("feed_posts")
-    try:
-        browser = _lane_copy("browser")
-    except HTTPException:
-        browser = None
+    browser = _lane_copy_or_none("browser")
+    accounts = _lane_copy_or_none("feed_accounts")
     with _conn() as conn:
         adec = _lane_decisions(conn)
         idec = _lane_item_decisions(conn)
     out = lane_admin_copy.todo(articles, posts, browser, article_decisions=adec,
-                               item_decisions=idec)
+                               item_decisions=idec, accounts_got=accounts)
     reasons = [r for r, ok in ((_NO_DECISION_TABLE, adec is not None),
                                (_NO_ITEM_DECISION_TABLE, idec is not None)) if not ok]
     return {**out, "decides_reason": " ".join(reasons) or None}
@@ -5194,13 +5219,17 @@ class _DecideLaneItem(BaseModel):
 
 @app.post("/admin/lane/decisions")
 def admin_lane_decide_item(body: _DecideLaneItem) -> dict:
-    """Store a person's decision on one item (a feed post's verdict today). The
+    """Store a person's decision on one item (a feed post's verdict, or an account
+    to follow or unfollow), checked against the board's copy of that kind. The
     lane applies it at its next copy; deciding again before then replaces it."""
     import psycopg
 
     from judge import lane_admin_copy
 
-    known = lane_admin_copy.post_targets(_lane_copy("feed_posts"), body.platform)
+    if body.kind == "account":
+        known = lane_admin_copy.account_targets(_lane_copy("feed_accounts"), body.platform)
+    else:
+        known = lane_admin_copy.post_targets(_lane_copy("feed_posts"), body.platform)
     try:
         with _conn() as conn:
             return lane_admin_copy.decide_item(conn, body.kind, body.platform, body.target,

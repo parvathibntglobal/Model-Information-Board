@@ -19,10 +19,13 @@ import '../styles/yt-admin.css'
  *
  * A decision is stored on the board and the lane applies it at its next copy
  * (scripts/sync_lane_admin.py): an article through port/article_review.py, a
- * post's verdict through collect/browser_feeds/verdicts.py. Until then the item
- * says it waits for the lane (rule 4: a stored click is not an applied one).
+ * post's verdict through collect/browser_feeds/verdicts.py, an account to follow
+ * or unfollow through collect/browser_feeds/accounts.py (then a person does it in
+ * the signed-in browser). Until then the item says it waits for the lane (rule 4:
+ * a stored click is not an applied one).
  *
- * Keys: A approve / useful, R reject / not useful, S skip, J next, K back.
+ * Keys: A approve / useful / follow, R reject / not useful / unfollow, S skip,
+ * J next, K back.
  */
 
 const NAMES = {
@@ -32,13 +35,16 @@ const WORK = { youtube: 'articles to approve', default: 'posts to judge' }
 const WORDS = {
   article: { yes: ['approve', 'Approve'], no: ['reject', 'Reject'], kind: 'article' },
   post: { yes: ['useful', 'Useful'], no: ['not_useful', 'Not useful'], kind: 'post_verdict' },
+  account: { yes: ['follow', 'Follow'], no: ['unfollow', 'Unfollow'], kind: 'account' },
 }
-const SAID = { approve: 'approved', reject: 'rejected', useful: 'useful', not_useful: 'not useful' }
+export const SAID = {
+  approve: 'approved', reject: 'rejected', useful: 'useful', not_useful: 'not useful', follow: 'follow', unfollow: 'unfollow',
+}
 const ENG = {
   likes: 'likes', views: 'views', replies: 'replies', reposts: 'reposts', bookmarks: 'bookmarks', score: 'points',
   comments: 'comments', upvotes: 'upvotes', restacks: 'restacks', stars: 'stars', claps: 'claps',
 }
-const BY_KEY = 'browserSourcesDecidedBy'
+export const BY_KEY = 'browserSourcesDecidedBy'
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', {
   day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
@@ -95,14 +101,15 @@ function Deck({ d, reload }) {
   const kindLeft = (k) => d.items.filter((it) => it.kind === k && !done[it.key]).length
   const paused = d.platforms.filter((p) => p.state === 'paused' || p.state === 'switched_off')
   const cannot = d.decides_reason   // a migration not run here: which kind cannot be decided, and why
-  const canDecide = (it) => !laneConfigured && it && d.decides[WORDS[it.kind].kind === 'post_verdict' ? 'post_verdict' : 'article']
+  const canDecide = (it) => !laneConfigured && it && d.decides[WORDS[it.kind].kind]
+  const byHand = d.platforms.reduce((n, p) => n + (p.by_hand || 0), 0)
 
   const decide = useCallback((word) => {
     if (!item || busy || !by.trim() || !canDecide(item)) return
     setBusy(true); setMsg(null)
     const call = item.kind === 'article'
       ? decideLaneArticle(item.article_id, word, by.trim(), note)
-      : decideLaneItem('post_verdict', item.platform, item.target, word, by.trim(), note)
+      : decideLaneItem(WORDS[item.kind].kind, item.platform, item.target, word, by.trim(), note)
     call.then(() => {
       setDone((m) => ({ ...m, [item.key]: word }))
       setLast({ item, word })
@@ -116,7 +123,7 @@ function Deck({ d, reload }) {
     const it = last.item
     const call = it.kind === 'article'
       ? withdrawLaneArticleDecision(it.article_id)
-      : withdrawLaneItem('post_verdict', it.platform, it.target)
+      : withdrawLaneItem(WORDS[it.kind].kind, it.platform, it.target)
     call.then(() => {
       setDone((m) => { const c = { ...m }; delete c[it.key]; return c })
       const i = queue.findIndex((x) => x.key === it.key)
@@ -169,7 +176,9 @@ function Deck({ d, reload }) {
                 <span className="bs-row-n tnum">{fmt(n)}</span>
                 <span className="bs-row-sub">
                   {WORK[p.platform] || WORK.default}
+                  {p.accounts > 0 && <> · {p.accounts} account{p.accounts === 1 ? '' : 's'}</>}
                   {p.waiting_lane > 0 && <> · {p.waiting_lane} waiting for the lane</>}
+                  {p.by_hand > 0 && <> · {p.by_hand} to do by hand</>}
                   {p.cleared > 0 && <> · {p.cleared} too old to read</>}
                   {off && <> · <span className="bs-amber">{p.state === 'paused' ? 'paused' : 'switched off'}</span></>}
                   {p.state == null && <> · state not copied</>}
@@ -184,9 +193,12 @@ function Deck({ d, reload }) {
           <div><dt>Articles to approve</dt><dd className="tnum">{fmt(kindLeft('article'))}</dd></div>
           <div><dt>Posts to judge</dt><dd className="tnum">{fmt(kindLeft('post'))}</dd>
             <p className="bs-kind-why">Selected posts no person has judged yet. A verdict measures selection; it changes no status.</p></div>
-          <div><dt>Accounts to follow</dt><dd className="bs-notyet">not here yet</dd>
-            <p className="bs-kind-why">The feeds suggest follows and unfollows with <code>scripts/browser_feeds.py trust</code>;
-              YouTube’s trust list is a proposal under YouTube → Channels.</p></div>
+          <div><dt>Accounts to decide</dt><dd className="tnum">{fmt(kindLeft('account'))}</dd>
+            <p className="bs-kind-why">Accounts the trust rule suggests following or unfollowing. The rule needs enough judged
+              {' '}posts from an account before it suggests anything; any account can be decided under its platform’s Accounts.</p></div>
+          <div><dt>Follows to do by hand</dt><dd className="tnum">{fmt(byHand)}</dd>
+            <p className="bs-kind-why">Decided and recorded on the lane’s machine; someone follows or unfollows each in the feed’s
+              {' '}signed-in browser, and it leaves this count when the seed list says so.</p></div>
           <div><dt>Keywords to accept</dt><dd className="bs-notyet">not here yet</dd>
             <p className="bs-kind-why">YouTube mines candidates by hand with <code>port/keyword_mining_by_hand.py</code>.
               The feeds mine none: not built.</p></div>
@@ -218,7 +230,7 @@ function Deck({ d, reload }) {
         {last && (
           <div className="bs-last" role="status">
             <Badge tone="info">{SAID[last.word]}, waiting for the lane</Badge>
-            <span className="bs-last-what">{last.item.title || `${NAMES[last.item.platform]} post by ${last.item.author || 'an unknown author'}`}</span>
+            <span className="bs-last-what">{label(last.item)}</span>
             <button type="button" className="btn btn-ghost" onClick={undo} disabled={busy}>Take back</button>
           </div>
         )}
@@ -260,8 +272,43 @@ function Deck({ d, reload }) {
   )
 }
 
+const label = (it) => (it.kind === 'article' ? it.title
+  : it.kind === 'account' ? `${NAMES[it.platform]} account ${it.target}`
+    : `${NAMES[it.platform]} post by ${it.author || 'an unknown author'}`)
+
 function Item({ it }) {
-  return it.kind === 'article' ? <ArticleItem it={it} /> : <PostItem it={it} />
+  if (it.kind === 'article') return <ArticleItem it={it} />
+  if (it.kind === 'account') return <AccountItem it={it} />
+  return <PostItem it={it} />
+}
+
+/** "3 useful of 20 judged": the count and its denominator, never a rate alone. */
+export function Record({ pair, what }) {
+  const [u, n] = pair || [0, 0]
+  if (!n) return <span className="dim">none {what}</span>
+  return <span className="tnum">{u} useful of {n} {what}</span>
+}
+
+function AccountItem({ it }) {
+  const name = NAMES[it.platform] || it.platform
+  return (
+    <article className="bs-item">
+      <p className="bs-item-meta">
+        <b>{name}</b> · account · {it.followed ? 'followed now' : 'not followed'} · {fmt(it.seen)} post{it.seen === 1 ? '' : 's'} in kept sessions
+      </p>
+      <h2 className="bs-item-title bs-item-who">{it.target}</h2>
+      <Again d={it.decision} />
+      <div className="bs-item-body">
+        <p>The trust rule suggests you <b>{it.suggests}</b> it, from people’s verdicts on its posts.</p>
+        <dl className="bs-record">
+          <div><dt>People’s verdicts</dt><dd><Record pair={it.verdicts} what="judged" /></dd></div>
+          <div><dt>Jev’s reading (shadow)</dt><dd><Record pair={it.jev} what="read" /></dd></div>
+        </dl>
+        <p className="dim bs-hint">Follow and Unfollow are recorded on the lane’s machine at its next copy; someone then does it in
+          {' '}{name}’s signed-in browser. Nothing here follows anyone.</p>
+      </div>
+    </article>
+  )
 }
 
 function Again({ d }) {
@@ -362,7 +409,8 @@ function DecidedList({ items }) {
         return (
           <li key={it.key}>
             <span className="bs-decided-what">
-              <b>{NAMES[it.platform]}</b> · {it.title || `post by ${it.author || 'an unknown author'}`}
+              <b>{NAMES[it.platform]}</b> · {it.kind === 'article' ? it.title
+                : it.kind === 'account' ? `account ${it.target}` : `post by ${it.author || 'an unknown author'}`}
             </span>
             <span className="bs-decided-state">
               {x.waiting ? <Badge tone="info">{SAID[x.decision]}, waiting for the lane</Badge>

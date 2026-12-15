@@ -41,6 +41,13 @@
         # record what a person did after the review; a count not given is not recorded
     python scripts/browser_feeds.py seed-move x "day 2" --draft <draft.txt>
         # after following a draft group BY HAND: move it into the seed list (safe to re-run)
+    python scripts/browser_feeds.py accounts x     # follow / unfollow decisions (here or from
+        # the deployed Admin) the seed list does not reflect yet: do these by hand
+    python scripts/browser_feeds.py follow   x @handle [--note "<why>"]   # decide here
+    python scripts/browser_feeds.py unfollow x @handle [--note "<why>"]
+    python scripts/browser_feeds.py seed-add    x @handle [--note "<why>"]   # AFTER following
+        # it by hand: the seed list names it
+    python scripts/browser_feeds.py seed-remove x @handle   # AFTER unfollowing it by hand
 
 Needs BROWSER_FEEDS_DIR (a folder outside any repository) and USER_AGENT.
 `run` is also started by the machine's own scheduler (scripts/
@@ -61,8 +68,8 @@ from typing import Any, NamedTuple
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from collect.browser_feeds import config as feeds_config  # noqa: E402
 from collect.browser_feeds import (  # noqa: E402
+    accounts,
     feeds,
     guard,
     jev,
@@ -80,6 +87,7 @@ from collect.browser_feeds import (  # noqa: E402
     verdicts,
     virality,
 )
+from collect.browser_feeds import config as feeds_config  # noqa: E402
 from collect.browser_feeds.reparse import reparse  # noqa: E402
 from collect.browser_feeds.seeds import SeedError, move_group  # noqa: E402
 from collect.browser_feeds.state import (  # noqa: E402
@@ -196,6 +204,23 @@ def cmd_acted(root: Path, key: str, args) -> None:
     print(f"{key}: recorded after {rec['session_id']}: {done}")
     if entry.get("followed") or entry.get("unfollowed"):
         print("  and update the seed list to match (seed-move, or edit it by hand)")
+
+
+def cmd_accounts(cfg, root: Path, key: str) -> None:
+    """Decisions the seed list does not reflect yet; the person acts by hand."""
+    plat = _platform(cfg, key)
+    seeds = guard.seed_accounts(plat)
+    followed = None if seeds is None else {accounts.fold(a) for a in seeds}
+    todo = accounts.waiting(accounts.load(root, key), followed)
+    if followed is None:
+        print(f"{key}: no seed list, so every decision is listed")
+    if not todo:
+        print(f"{key}: nothing to follow or unfollow by hand")
+    for e in todo:
+        why = f" ({e['note']})" if e.get("note") else ""
+        print(f"  {e['decision']:<9} {e['account']}  decided {e['at'][:10]} via {e['via']}{why}")
+    if todo:
+        print(f"after each, by hand: browser_feeds.py seed-add|seed-remove {key} <account>")
 
 
 def cmd_maker(cfg, root: Path, key: str, handle: str, note: str | None) -> None:
@@ -604,6 +629,16 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("platform")
     sp.add_argument("handle", help="the account a person ruled a tool's or company's own")
     sp.add_argument("--note")
+    for name in ("follow", "unfollow", "seed-add"):
+        sp = sub.add_parser(name)
+        sp.add_argument("platform")
+        sp.add_argument("account")
+        sp.add_argument("--note")
+    sp = sub.add_parser("seed-remove")
+    sp.add_argument("platform")
+    sp.add_argument("account")
+    sp = sub.add_parser("accounts")
+    sp.add_argument("platform")
     sp = sub.add_parser("seed-move")
     sp.add_argument("platform")
     sp.add_argument("group", help='the group header without "# ", e.g. "day 2"')
@@ -678,6 +713,25 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "acted":
             _platform(cfg, args.platform)
             cmd_acted(root, args.platform, args)
+        elif args.cmd == "accounts":
+            cmd_accounts(cfg, root, args.platform)
+        elif args.cmd in ("follow", "unfollow"):
+            _platform(cfg, args.platform)
+            e = accounts.record(root, args.platform, args.account, args.cmd, args.note,
+                                via="command")
+            then = "seed-add" if args.cmd == "follow" else "seed-remove"
+            print(f"{args.platform}: {e['decision']} {e['account']} recorded; "
+                  f"do it by hand, then {then}")
+        elif args.cmd == "seed-add":
+            plat = _platform(cfg, args.platform)
+            added = accounts.seed_add(plat, args.account, args.note)
+            print(f"{args.platform}: {accounts.fold(args.account)} "
+                  f"{'added to' if added else 'already on'} {plat.seed_list}")
+        elif args.cmd == "seed-remove":
+            plat = _platform(cfg, args.platform)
+            n = accounts.seed_remove(plat, args.account)
+            print(f"{args.platform}: {accounts.fold(args.account)} taken off {plat.seed_list} "
+                  f"({n} line{'s' if n != 1 else ''})")
         elif args.cmd == "seed-move":
             plat = _platform(cfg, args.platform)
             if not plat.seed_list:

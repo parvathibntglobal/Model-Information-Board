@@ -158,3 +158,23 @@
 .bs-nothere p{margin:0;color:var(--text-2);line-height:1.6}
 .bs-nothere .bs-nothere-h{color:var(--text);font-weight:600;margin-bottom:6px}
 .bs-state{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+
+/* Browser sources -> <feed> -> Accounts (Accounts.jsx); the record inside a To do account item */
+.bs-record{margin:var(--s2) 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--s2)}
+.bs-record > div{display:flex;flex-direction:column;gap:2px}
+.bs-record dt{font-size:var(--fs-xs);color:var(--text-3)}
+.bs-record dd{margin:0;color:var(--text)}
+.bs-acc-head{display:flex;flex-direction:column;gap:6px;max-width:80ch}
+.bs-acc-lead{margin:0;color:var(--text)}
+.bs-acc-rule{margin:0;font-size:var(--fs-sm);line-height:1.5}
+.bs-acc-tools{flex-wrap:wrap;align-items:end;gap:var(--s2)}
+.bs-acc-n{margin-left:6px;color:var(--text-3);font-weight:400}
+.btn-primary .bs-acc-n{color:inherit;opacity:.75}
+.bs-acc-q{min-width:200px;flex:0 1 260px}
+.bs-acc-table td{vertical-align:middle}
+.bs-acc-name{font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--text);word-break:break-all}
+.bs-acc-dec{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
+.bs-acc-dec > .btn{padding:2px 12px;min-height:0}
+.bs-acc-top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:var(--s3)}
+.bs-acc-top .bs-acc-head{flex:1 1 480px}
+.bs-acc-table td{padding-top:8px;padding-bottom:8px}
