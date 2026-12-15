@@ -333,7 +333,8 @@ def withdraw(conn, article_id: int) -> bool:
 
 def open_decisions(conn) -> list[dict]:
     """Every decision the lane has not applied yet, oldest first."""
-    rows = conn.execute(_SELECT + "WHERE applied_at IS NULL ORDER BY decided_at, decision_id").fetchall()
+    rows = conn.execute(_SELECT + "WHERE applied_at IS NULL "
+                        "ORDER BY decided_at, decision_id").fetchall()
     return [_row(r) for r in rows]
 
 
