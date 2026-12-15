@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { assistantsPage, assistantDetail, modelPath, BoardUnreadable } from '../api'
-import { Badge, Notice, Unreadable } from '../components/ui'
 import { useHead } from '../seo/head'
 import { assistantsPage as assistantsHead } from '../seo/pages'
 import { fmtDayUtc } from '../dates'
 import NotFound from '../components/NotFound'
-import { Posted, PolarityChip, SourceLine } from '../evidence/parts'
+import { Posted, SourceLine } from '../evidence/parts'
 import '../styles/evidence.css'
-import '../styles/models-pages.css'
+import { Art } from '../design/kit/Art'
 import { Eyebrow } from '../design/kit/Eyebrow'
 import { ToolMast } from '../design/kit/ToolMast'
 import benchArt from '../design/art/tools-assistants.svg.html?raw'
+import drawerArt from '../design/art/assistant-drawer.svg.html?raw'
 import '../design/tools.css'
 
 /**
@@ -19,7 +19,9 @@ import '../design/tools.css'
  * local draft). T02's assistants page (handover batch 05) draws it: the tool
  * masthead with the bench plate, §1 what counts, §2 the assistants in three
  * tabs, one per group of contract/assistant_groups.yaml. An assistant's own
- * page (Detail, below) is T08 and not ported yet: it keeps the board's styles.
+ * page (Detail, below) is T08 (handover batch 02): its masthead, what was
+ * reported, each job beside its reports, and the empty drawer when nothing
+ * is counted.
  *
  * THE LIST IS COUNTS ONLY: people and reports, no quote, link, handle or
  * platform name. NOTHING IS A SCORE OR A RANK: a card is two counts, the order
@@ -49,21 +51,6 @@ import '../design/tools.css'
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const idPath = (canonical) => `/ai-assistants/${modelPath(canonical)}`
 const SHOWN = 3
-
-function Tags({ tags }) {
-  if (!tags || !tags.length) return null
-  return <>{tags.map((t) => <Badge key={t.key} tone="info">{t.label}</Badge>)}</>
-}
-
-function NoReports({ state }) {
-  if (state === 'not_tracked') {
-    return <p className="dim as-empty">Not tracked yet: we don&apos;t search for this assistant yet, so nothing has been counted. That&apos;s a gap in our coverage, not a judgement on the assistant.</p>
-  }
-  if (state === 'search_starting') {
-    return <p className="dim as-empty">Search starting: we&apos;ve added this assistant to our search, and the first search hasn&apos;t finished yet, so nothing has been counted. That&apos;s not a judgement on the assistant.</p>
-  }
-  return <p className="dim as-empty">No reports yet: we&apos;ve searched for this assistant, and nobody has reported on it so far. That&apos;s an absence, not a judgement on the assistant.</p>
-}
 
 // The three absences, each with its stamp and its words.
 const SILENT = [
@@ -356,179 +343,310 @@ function List() {
   )
 }
 
+// A report's side, in the template's words and shapes. The extractor's label,
+// never ours; an unknown label says so rather than borrowing a side (rule 12).
+const SIDE = {
+  positive: ['is-working', '▲', 'Positive'],
+  negative: ['is-problems', '▼', 'Negative'],
+  both: ['is-mixed', '◆', 'Mixed'],
+  neutral: ['is-neutral', '–', 'Neutral'],
+}
+const FIRST_TASKS = 10
+const FIRST_CAPS = 25
+
+/** One report, as T08's quote card; the source is the evidence feed's own SourceLine. */
+function Quote({ it }) {
+  const [cls, mark, word] = SIDE[it.polarity] || ['is-neutral', '○', 'Unlabelled']
+  return (
+    <li className={`tpl-quote ${cls}`}>
+      <p className="tpl-quote__meta">
+        <Posted at={it.posted_at} />
+        <span className="tpl-quote__sent"><span aria-hidden="true">{mark}</span> {word}</span>
+      </p>
+      {it.text && <blockquote className="tpl-quote__text"><p>{it.text}</p></blockquote>}
+      <SourceLine source={it.source} />
+    </li>
+  )
+}
+
 /** The reports behind one job's or problem's counts: 3 at first, the rest on request. */
 function Support({ ev }) {
   const [all, setAll] = useState(false)
   if (!ev) return null
   const list = all ? ev.items : ev.items.slice(0, SHOWN)
   return (
-    <div className="stack stack-2 as-support">
-      {list.map((it, i) => (
-        <article className="ev-item" key={i}>
-          <div className="ev-meta">
-            <Posted at={it.posted_at} />
-            <PolarityChip polarity={it.polarity} />
-          </div>
-          {it.text && <blockquote className="ev-text as-quote">{it.text}</blockquote>}
-          <SourceLine source={it.source} />
-        </article>
-      ))}
+    <div className="mb-ad__support">
+      {list.length > 0 && <ol className="tpl-task__quotes">{list.map((it, i) => <Quote key={i} it={it} />)}</ol>}
       {ev.items.length > SHOWN && (
-        <button type="button" className="btn btn-ghost" aria-expanded={all} onClick={() => setAll(!all)}>
+        <button type="button" className="mib-btn mib-btn--quiet mib-btn--sm mb-ad__more" aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? 'Show fewer' : `Show ${ev.items.length - SHOWN} more`}
         </button>
       )}
       {ev.omitted > 0 && (
-        <p className="dim as-omitted">{plural(ev.omitted, 'report')} from sources we don&apos;t show publicly: counted above, not shown.</p>
+        <p className="mb-ad__aside">{plural(ev.omitted, 'report')} from sources we don&apos;t show publicly: counted, not shown.</p>
       )}
       {ev.unlinked > 0 && (
-        <p className="dim as-omitted">{plural(ev.unlinked, 'report')} with no link to the original: counted above, not shown, because we show a quote only with its link.</p>
+        <p className="mb-ad__aside">{plural(ev.unlinked, 'report')} with no link to the original: counted, not shown, because we show a quote only with its link.</p>
       )}
     </div>
   )
 }
 
-function Rows({ rows, empty }) {
-  if (!rows.length) return <p className="dim">{empty}</p>
+/** A list of T08 task rows, the first FIRST_TASKS shown and the rest one click away. */
+function Tasks({ rows, count, label }) {
+  const [all, setAll] = useState(false)
+  const list = all ? rows : rows.slice(0, FIRST_TASKS)
   return (
-    <div className="tablewrap">
-      <table>
-        <thead><tr><th scope="col">Name</th><th scope="col">People</th><th scope="col">Reports</th><th scope="col">Working</th><th scope="col">Neutral</th><th scope="col">Problems</th></tr></thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.slug}>
-              <th scope="row">{r.name}</th>
-              <td className="tnum">{r.people}</td>
-              <td className="tnum">{r.reports}</td>
-              <td className="tnum">{r.working}</td>
-              <td className="tnum">{r.neutral}</td>
-              <td className="tnum">{r.problems}</td>
+    <>
+      <ol className="tpl-tasks">
+        {list.map((r, i) => (
+          <li key={r.slug} className="tpl-task">
+            <div className="tpl-task__label">
+              <p className="tpl-task__no">{String(i + 1).padStart(2, '0')}</p>
+              <h3 className="tpl-task__title">{r.name}</h3>
+              <p className="tpl-task__count">{count(r)}</p>
+            </div>
+            <Support ev={r.evidence} />
+          </li>
+        ))}
+      </ol>
+      {rows.length > FIRST_TASKS && (
+        <div className="mib-showmore">
+          <span className="mib-showmore__status" aria-live="polite">Showing {list.length} of {rows.length} {label}</span>
+          <button type="button" className="mib-btn mib-btn--secondary mib-btn--sm" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? `Show the first ${FIRST_TASKS}` : `Show all ${rows.length}`}
+          </button>
+        </div>
+      )}
+    </>
+  )
+}
+
+function Capabilities({ rows }) {
+  const [all, setAll] = useState(false)
+  if (!rows.length) return <p>No capabilities reported yet. That&apos;s a gap in what we&apos;ve collected, not a judgement on the assistant.</p>
+  const list = all ? rows : rows.slice(0, FIRST_CAPS)
+  return (
+    <figure className="tpl-fig">
+      <p className="tpl-figlabel"><b>Table 1</b>Every capability reported, most people first</p>
+      <div className="tpl-tablewrap">
+        <table className="mib-table">
+          <thead>
+            <tr>
+              <th scope="col">Capability</th>
+              <th scope="col" className="is-num">People</th><th scope="col" className="is-num">Reports</th>
+              <th scope="col" className="is-num">Working</th><th scope="col" className="is-num">Neutral</th><th scope="col" className="is-num">Problems</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {list.map((r) => (
+              <tr key={r.slug}>
+                <th scope="row">{r.name}</th>
+                <td className="is-num">{r.people}</td>
+                <td className="is-num">{r.reports}</td>
+                <td className="is-num">{r.working}</td>
+                <td className="is-num">{r.neutral}</td>
+                <td className="is-num">{r.problems}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {rows.length > FIRST_CAPS && (
+        <div className="mib-showmore">
+          <span className="mib-showmore__status" aria-live="polite">Showing {list.length} of {rows.length} capabilities</span>
+          <button type="button" className="mib-btn mib-btn--secondary mib-btn--sm" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? `Show the first ${FIRST_CAPS}` : `Show all ${rows.length}`}
+          </button>
+        </div>
+      )}
+      <figcaption className="tpl-caption">Working, neutral and problems count reports; one report can say more than one. Counts, not a ranking.</figcaption>
+    </figure>
+  )
+}
+
+// SILENCE IS NOT CRITICISM (rule 4): three absences, three panels. Only "not
+// tracked yet" has T08's drawer sketch, because its tab is drawn reading that.
+const ABSENT = {
+  not_tracked: {
+    kicker: 'Not tracked yet',
+    title: 'Nothing has been counted, because we have not looked yet.',
+    lead: 'We don’t search for this assistant yet, so nothing has been counted.',
+    mark: 'That’s a gap in our coverage, not a judgement on the assistant.',
+    none: 'means no one has been asked. It does not mean that people found nothing to say.',
+  },
+  search_starting: {
+    kicker: 'Search starting',
+    title: 'Nothing has been counted yet: the first search is still running.',
+    lead: 'We’ve added this assistant to our search, and the first search hasn’t finished yet, so nothing has been counted.',
+    mark: 'That’s not a judgement on the assistant.',
+    none: 'means the search has not finished. It does not mean that people found nothing to say.',
+  },
+  no_reports: {
+    kicker: 'No reports yet',
+    title: 'We have looked, and nobody has reported on it so far.',
+    lead: 'We’ve searched for this assistant, and nobody has reported on it so far.',
+    mark: 'That’s an absence, not a judgement on the assistant.',
+    none: 'means nobody has written about it where we look. It is not a verdict either way.',
+  },
+}
+
+function Absent({ state, name }) {
+  const t = ABSENT[state] || ABSENT.no_reports
+  return (
+    <section className={state === 'not_tracked' ? 'tpl-untracked' : 'tpl-untracked mb-ad__textonly'} aria-labelledby="nt-a">
+      {state === 'not_tracked' && <Art svg={drawerArt} className="tpl-untracked__art" />}
+      <div className="tpl-untracked__text">
+        <p className="tpl-kicker">{t.kicker}</p>
+        <h2 className="tpl-untracked__title" id="nt-a">{t.title}</h2>
+        <p className="tpl-untracked__lead">{t.lead} <span className="mib-highlight">{t.mark}</span></p>
+        <dl className="tpl-means">
+          <div><dt>No reports</dt><dd>{t.none}</dd></div>
+          <div><dt>No verdict</dt><dd>There is no score, rank or rating for {name} on this board, good or bad.</dd></div>
+          <div><dt>No evaluation</dt><dd>The board has not tested {name}, and does not test assistants itself.</dd></div>
+        </dl>
+      </div>
+    </section>
   )
 }
 
 function Detail({ id }) {
-  const [state, setState] = useState({ data: null, err: null, unreadable: null, notFound: false })
+  const [state, setState] = useState({ data: null, err: null, notFound: false })
   useHead(assistantsHead(state.data?.assistant?.name || null, id))
   useEffect(() => {
     let alive = true
-    setState({ data: null, err: null, unreadable: null, notFound: false })
+    setState({ data: null, err: null, notFound: false })
     assistantDetail(id)
-      .then((d) => alive && setState({ data: d, err: null, unreadable: null, notFound: false }))
+      .then((d) => alive && setState({ data: d, err: null, notFound: false }))
       .catch((e) => alive && setState({
         data: null,
         notFound: e.status === 404,
-        err: e.status === 404 || e instanceof BoardUnreadable ? null : e.message,
-        unreadable: e instanceof BoardUnreadable ? e.message : null,
+        err: e.status === 404 ? null : e instanceof BoardUnreadable ? `The board could not be read: ${e.message}` : e.message,
       }))
     return () => { alive = false }
   }, [id])
-  const { data, err, unreadable, notFound } = state
+  const { data, err, notFound } = state
   if (notFound) return <NotFound />
   if (!data) {
     return (
-      <div className="shell section-tight stack stack-4">
-        {unreadable && <Unreadable detail={unreadable} />}
-        {err && <Notice>{err}</Notice>}
-        {!unreadable && !err && <p className="dim">Loading.</p>}
+      <div className="mb-tool mb-ad">
+        <p className="mb-ad__wait" role={err ? 'alert' : 'status'}>{err || 'Loading the assistant…'}</p>
       </div>
     )
   }
   const a = data.assistant
   const e = data.evidence
+  const reported = data.state === 'reports'
   return (
-    <div className="mx">
-    {/* THE MODELS PAGES' MASTHEAD (feat/models-pages, 2026-11-30). */}
-    <header className="mx-mast">
-      <div className="shell mx-mast-row">
-        <nav className="mx-trail" aria-label="Breadcrumb"><Link to="/ai-models">Models</Link> / <Link to="/ai-assistants">AI assistants</Link> /</nav>
-        <h1 className="mx-name">{a.name}</h1>
-        <span className="mx-mast-meta">
-          {a.provider && <>{a.provider} · </>}{data.group.title}
-          {data.freshness.updated_at && <> · updated {fmtDayUtc(data.freshness.updated_at)}</>}
-          {data.freshness.newest_report_at && <> · newest report written {fmtDayUtc(data.freshness.newest_report_at)}</>}
-        </span>
-        <p className="mx-lede">{data.group.what}</p>
-        <div className="as-tags"><Tags tags={data.tags} /></div>
-      </div>
-    </header>
-    <div className="shell section-tight stack stack-4">
+    <article className="tpl-assist mb-tool mb-ad" aria-labelledby="h1-ad">
+      <section className="tpl-mx tpl-mx--assistant" aria-labelledby="h1-ad">
+        <div className="tpl-mx__inner">
+          <div className="tpl-mx__main">
+            <nav className="mib-breadcrumb" aria-label="Breadcrumb">
+              <ol>
+                <li><Link to="/ai-models">Models</Link></li>
+                <li><Link to="/ai-assistants">AI assistants</Link></li>
+                <li><span aria-current="page">{a.name}</span></li>
+              </ol>
+            </nav>
+            <h1 className="tpl-mx__title" id="h1-ad">{a.name}</h1>
+            <p className="tpl-mx__meta">
+              {a.provider && <>{a.provider} · </>}{data.group.title}
+              {data.freshness.updated_at && <> · updated {fmtDayUtc(data.freshness.updated_at)}</>}
+              {data.freshness.newest_report_at && <> · newest report written {fmtDayUtc(data.freshness.newest_report_at)}</>}
+            </p>
+            <p className="tpl-mx__lead">
+              {data.group.what}
+              {(data.tags || []).map((t) => <small key={t.key} className="tpl-sample-tag mb-as__tag">{t.label}</small>)}
+            </p>
+          </div>
+          <aside className="tpl-mx__margin" aria-label="Notes">
+            <p className="mib-note mib-note--left">
+              <span className="mib-note__label">Counted, not rated</span>
+              {reported
+                ? 'Every figure here is a count of what people reported. The page gives no verdict on the assistant.'
+                : 'Nothing about this assistant is counted yet, and the page gives no verdict on it.'}
+            </p>
+          </aside>
+        </div>
+      </section>
 
-      {data.state !== 'reports' ? <NoReports state={data.state} /> : (
-        <section className="stack stack-2">
-          <h2>What was reported</h2>
-          <p className="tnum">
-            <b>{plural(e.people, 'person', 'people')}</b>, <b>{plural(e.reports, 'report')}</b>, from <b>{plural(e.platforms, 'platform')}</b>
-            {e.newest && <span className="dim"> · newest report {fmtDayUtc(e.newest)}</span>}
-          </p>
-          <p className="dim">Each person is counted once, however often they posted; a report is one post or article. Platforms we don&apos;t name publicly aren&apos;t in the platform count.</p>
-          <p className="dim">{data.quotes_note}</p>
-        </section>
-      )}
-
-      {data.state === 'reports' && (
-        <>
-          <section className="stack stack-3">
-            <h2>Best tasks</h2>
-            <p className="dim">What people used it for, most people first. Each count is of reports that say it worked, was neutral, or had problems; the reports are listed below.</p>
-            {data.best_for.length === 0 && <p className="dim">No jobs reported yet. That&apos;s a gap in what we&apos;ve collected, not a judgement on the assistant.</p>}
-            {data.best_for.map((r) => (
-              <article key={r.slug} className="card card-body stack stack-2">
-                <h3>{r.name}</h3>
-                <p className="tnum">
-                  <b>{plural(r.people, 'person', 'people')}</b>, <b>{plural(r.reports, 'report')}</b>: {r.working} working, {r.neutral} neutral, {r.problems} problems
-                </p>
-                <Support ev={r.evidence} />
-              </article>
-            ))}
-          </section>
-
-          <section className="stack stack-3">
-            <h2>Problems reported</h2>
-            {data.problems.length > 0 ? (
-              <>
-                <p className="dim">Capabilities where at least {data.problems_min_people} different people reported problems.</p>
-                {data.problems.map((p) => (
-                  <article key={p.slug} className="card card-body stack stack-2">
-                    <h3>{p.name}</h3>
-                    <p className="tnum">
-                      <b>{plural(p.people_with_problems, 'person', 'people')}</b> reported problems
-                      {' '}({plural(p.people_it_works_for, 'person', 'people')} reported it working){p.latest && <span className="dim">, latest {fmtDayUtc(p.latest)}</span>}
+      <div className="tpl-assist__body">
+        {!reported ? <Absent state={data.state} name={a.name} /> : (
+          <>
+            <section className="tpl-asec tpl-reported" aria-labelledby="wr-a">
+              <h2 className="tpl-h2" id="wr-a">What was reported</h2>
+              <p className="tpl-reported__line">
+                <span>
+                  <b>{plural(e.people, 'person', 'people')}</b>, <b>{plural(e.reports, 'report')}</b>, from <b>{plural(e.platforms, 'platform')}</b>
+                  {e.newest && <> · newest report {fmtDayUtc(e.newest)}</>}
+                </span>
+              </p>
+              <div className="mib-annotated">
+                <div className="mib-annotated__row">
+                  <div className="mib-prose">
+                    <p>Each person is counted once, however often they posted; a report is one post or article. Platforms we don&apos;t name publicly aren&apos;t in the platform count.</p>
+                    <p>{data.quotes_note}</p>
+                  </div>
+                  <div className="mib-annotated__margin">
+                    <p className="mib-note mib-note--left">
+                      <span className="mib-note__label">Not a rating</span>
+                      These are counts of what people said, sorted by job. A count is not a verdict, and the page does not give one.
                     </p>
-                    <Support ev={p.evidence} />
-                  </article>
-                ))}
-              </>
-            ) : (
-              <p className="dim">No capability has problems reported by {data.problems_min_people ?? 'enough'} or more people. That is a count against a threshold, not a clean bill of health.</p>
-            )}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section className="tpl-asec" aria-labelledby="bt-a">
+              <h2 className="tpl-h2" id="bt-a">Best tasks</h2>
+              <p className="tpl-dek">What people used it for, most people first. Each count is of reports that say it worked, was neutral, or had problems; the reports are listed beside them.</p>
+              {data.best_for.length === 0
+                ? <p>No jobs reported yet. That&apos;s a gap in what we&apos;ve collected, not a judgement on the assistant.</p>
+                : <Tasks rows={data.best_for} label="tasks"
+                         count={(r) => <><b>{plural(r.people, 'person', 'people')}</b>, <b>{plural(r.reports, 'report')}</b>: {r.working} working, {r.neutral} neutral, {r.problems} problems</>} />}
+            </section>
+
+            <section className="tpl-asec" aria-labelledby="pr-a">
+              <h2 className="tpl-h2" id="pr-a">Problems reported</h2>
+              {data.problems.length > 0 ? (
+                <>
+                  <p className="tpl-dek">Capabilities where at least {data.problems_min_people} different people reported problems, most people first.</p>
+                  <Tasks rows={data.problems} label="capabilities"
+                         count={(p) => <><b>{plural(p.people_with_problems, 'person', 'people')}</b> reported problems ({plural(p.people_it_works_for, 'person', 'people')} reported it working){p.latest && <>, latest {fmtDayUtc(p.latest)}</>}</>} />
+                </>
+              ) : (
+                <p className="tpl-dek">No capability has problems reported by {data.problems_min_people ?? 'enough'} or more people. That is a count against a threshold, not a clean bill of health.</p>
+              )}
+            </section>
+
+            <section className="tpl-asec" aria-labelledby="cp-a">
+              <h2 className="tpl-h2" id="cp-a">Capabilities</h2>
+              <Capabilities rows={data.capabilities} />
+            </section>
+          </>
+        )}
+
+        <div className="tpl-assist__pair">
+          <section className="tpl-asec" aria-labelledby="hg-a">
+            <h2 className="tpl-h3 tpl-asec__title" id="hg-a">How-to guides</h2>
+            {data.guides.length > 0
+              ? <ul className="mb-ad__guides">{data.guides.map((g) => <li key={g.path}><Link className="tpl-a" to={g.path}>{g.title}</Link></li>)}</ul>
+              : <p>{data.guides_note}</p>}
           </section>
-
-          <section className="stack stack-2">
-            <h2>Capabilities</h2>
-            <Rows rows={data.capabilities} empty="No capabilities reported yet. That's a gap in what we've collected, not a judgement on the assistant." />
+          <section className="tpl-asec" aria-labelledby="fe-a">
+            <h2 className="tpl-h3 tpl-asec__title" id="fe-a">The full evidence</h2>
+            <p>Signed in, you also see reports from sources we don&apos;t show publicly.</p>
+            <p>
+              <Link className="mib-link mib-link--mono" to={`/models/${modelPath(a.canonical_id)}`} rel="nofollow">
+                <span className="mib-link__text">See the quoted evidence (sign-in required)</span>
+                <span className="mib-link__arrow" aria-hidden="true">→</span>
+              </Link>
+            </p>
           </section>
-        </>
-      )}
-
-      <section className="stack stack-2">
-        <h2>How-to guides</h2>
-        {data.guides.length > 0
-          ? <ul>{data.guides.map((g) => <li key={g.path}><Link to={g.path}>{g.title}</Link></li>)}</ul>
-          : <p className="dim">{data.guides_note}</p>}
-      </section>
-
-      <section className="stack stack-2">
-        <h2>The full evidence</h2>
-        <p className="dim">Signed in, you also see reports from sources we don&apos;t show publicly.</p>
-        <p><Link to={`/models/${modelPath(a.canonical_id)}`} rel="nofollow">See the quoted evidence (sign-in required)</Link></p>
-      </section>
-    </div>
-    </div>
+        </div>
+      </div>
+    </article>
   )
 }
 

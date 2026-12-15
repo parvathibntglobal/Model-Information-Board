@@ -136,3 +136,28 @@
 .mb-as .mb-as__unsorted small { color: var(--text-tertiary); }
 /* the wait and the refusal before the assistants are read */
 .mb-as__wait { margin: 32px 0; font: italic 400 14px/1.5 var(--font-sans); color: var(--text-tertiary); }
+
+/* ── An assistant's own page (T08, routes/Assistants.jsx Detail). T08 draws
+   the masthead, the reported line, the task rows, the quote cards, the empty
+   drawer and the closing pair. The board adds: the evidence feed's SourceLine
+   inside each card (Reddit and X only as their own embed), the "show more"
+   under a job's first three reports, the counted-not-shown lines, and the
+   problems and capabilities sections, which T08 does not have. */
+.mb-ad .mb-as__tag { margin-left: 6px; }
+/* T08 names its masthead, its reported section and the drawer's text column and styles none */
+.mb-ad .tpl-mx--assistant, .mb-ad .tpl-reported, .mb-ad .tpl-untracked__text { min-width: 0; }
+.mb-ad .mb-ad__support { min-width: 0; }
+.mb-ad .tpl-quote .ev-source { margin-top: 2px; }
+.mb-ad .tpl-quote .ev-source a { font: 500 12.5px/1.3 var(--font-sans); color: var(--text-secondary); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.mb-ad .tpl-quote .ev-when { font: inherit; color: inherit; }
+.mb-ad .tpl-quote.is-mixed .tpl-quote__sent { color: var(--text-secondary); }
+.mb-ad .mb-ad__more { margin-top: 10px; }
+.mb-ad .mb-ad__aside { margin: 10px 0 0; font: italic 400 13.5px/1.5 var(--font-sans); color: var(--text-tertiary); }
+.mb-ad .mb-ad__textonly { grid-template-columns: minmax(0, 1fr); }
+.mb-ad .mb-ad__guides { margin: 0; padding-left: 18px; font: 400 15.5px/1.6 var(--font-sans); }
+/* the wait and the refusal before the assistant is read */
+.mb-ad__wait { max-width: var(--container-wide); margin: 0 auto; padding: 48px var(--gutter); font: italic 400 14px/1.5 var(--font-sans); color: var(--text-tertiary); }
+/* The library's every-fifth-row rule (its selector list counts five classes)
+   outranks its last-row rule, so a table cut at 25 rows ended on a heavy
+   line. Six classes here, so the last row ends clean. */
+.mb-ad.mb-tool.tpl-assist .tpl-tablewrap .mib-table tbody tr:last-child > * { border-bottom-color: transparent; }
