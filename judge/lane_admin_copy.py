@@ -599,7 +599,7 @@ def account_targets(got: dict, platform: str) -> set[str]:
 SUGGESTS = {"promote": "follow", "demote": "unfollow"}
 
 #: The account list's filters, in the order the page offers them.
-ACCOUNT_SHOWS = ("all", "followed", "not_followed", "suggested", "open")
+ACCOUNT_SHOWS = ("all", "followed", "not_followed", "suggested", "found", "open")
 
 
 def _account_state(row: dict, d: dict | None, by_hand: set[str]) -> str | None:
@@ -622,14 +622,15 @@ def feed_accounts(got: dict, *, platform: str, item_decisions: dict | None,
 
     `followed` None means the lane's machine has no seed list for this feed, which
     is not "follows nobody" (rule 6); every count is over the accounts the copy
-    names, which are the followed ones and every account with a post in a kept
-    session (rule 7: the page says so)."""
+    names, which are the followed ones, every account with a post in a kept
+    session and, on a searched platform, every account a keyword search found
+    (rule 7: the page says so). `search` is None on a platform not searched."""
     if show not in ACCOUNT_SHOWS:
         raise ValueError(f"show must be one of {', '.join(ACCOUNT_SHOWS)}")
     block = got["payload"].get(platform)
     if block is None:
         return {"platform": platform, "rule": None, "followed": None, "rows": [], "total": 0,
-                "counts": None, "copy": got["copy"]}
+                "counts": None, "search": None, "copy": got["copy"]}
     idec = item_decisions or {}
     by_hand = set(block.get("waiting") or [])
     lane = {e["account"]: e for e in block.get("decided") or []}
@@ -643,17 +644,24 @@ def feed_accounts(got: dict, *, platform: str, item_decisions: dict | None,
               "followed": sum(1 for r in rows if r["followed"]),
               "not_followed": sum(1 for r in rows if not r["followed"]),
               "suggested": sum(1 for r in rows if r["suggests"]),
+              "found": sum(1 for r in rows if r.get("found")),
               "open": sum(1 for r in rows if r["state"])}
     keep = {"all": lambda r: True,
             "followed": lambda r: r["followed"],
             "not_followed": lambda r: not r["followed"],
             "suggested": lambda r: bool(r["suggests"]),
+            "found": lambda r: bool(r.get("found")),
             "open": lambda r: bool(r["state"])}[show]
     rows = [r for r in rows if keep(r) and _has(q, r["account"])]
+    if show == "found":
+        # Most found posts first: the count is on every row, so the order is
+        # checkable against it (no score).
+        rows.sort(key=lambda r: (-r["found"]["posts"], r["account"]))
     followed = block.get("followed")
     return {"platform": platform, "rule": block.get("rule"),
             "followed": None if followed is None else len(followed),
-            "rows": rows, "total": len(rows), "counts": counts, "copy": got["copy"]}
+            "rows": rows, "total": len(rows), "counts": counts,
+            "search": block.get("search"), "copy": got["copy"]}
 
 
 # ── To do: everything that waits on a person, the platforms side by side ────

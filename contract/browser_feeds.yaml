@@ -263,6 +263,40 @@ trust:
   # fixed before any run on 2026-12-10). Theirs is their model's select/skip.
   jev_useful_at: 0.5
 
+account_search:
+  # NEW ACCOUNTS FROM KEYWORD SEARCHES (anooj, 2026-12-15: "continue with the
+  # keyword search account suggestion"). The trust rule above only ever sees
+  # accounts a feed already showed. This searches the lane's keywords (the
+  # YouTube lane's relevance_keywords, read into selection.lane_inputs_file by
+  # `browser_feeds.py lane-inputs`; the same list YouTube searches, so every
+  # platform searches the same words) and records each account whose post came
+  # back, with the keyword and the post's link (collect/browser_feeds/
+  # account_search.py). A person reads them on the Accounts tab and decides
+  # follow or not; following stays a person's act in the signed-in browser.
+  #
+  # Only through an API the board already uses, each built through its
+  # adapter's terms gate (`source` names its contract/sources.yaml row), never
+  # through a platform's search page: robots.txt disallows the search pages of
+  # X (/search), Reddit (/search) and GitHub (/*?q=*), asked 2026-12-15 with
+  # the board's User-Agent. daily.dev, Substack and Medium allowed theirs on
+  # the same day; none has an adapter here, so none is searched yet.
+  #
+  # Nothing found is dropped or ranked away (rule 8): every account comes back
+  # with its counts, and the page orders by how many found posts it has. No
+  # post text is kept: an account, the keyword, the post's link and date.
+  # The API pages are kept in the lane's own raw store (<BROWSER_FEEDS_DIR>/raw),
+  # content-hash addressed, as every adapter keeps them.
+  #
+  # `after_each_run: false` = only `browser_feeds.py search-accounts <p>` runs
+  # it, by hand. true = also after each `run` of a searched platform. Each
+  # keyword is one search call per platform (`pages` pages), on the RapidAPI
+  # meters for X and Reddit.
+  after_each_run: false
+  platforms:
+    x: { source: x, pages: 1 }
+    reddit: { source: reddit, pages: 1 }
+    github: { source: github, pages: 1 }
+
 selection:
   # SELECTED / SKIPPED, THE YOUTUBE LANE'S SELECTION, ADOPTED WHOLE (anooj,
   # 2026-12-11: "start making our logic just like that, even with the

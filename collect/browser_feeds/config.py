@@ -165,6 +165,25 @@ class Trust:
 
 
 @dataclass(frozen=True)
+class SearchPlatform:
+    """One platform's keyword search for new accounts (account_search.py)."""
+
+    source: str  # its contract/sources.yaml row: the adapter's terms gate asks it
+    pages: int
+
+
+@dataclass(frozen=True)
+class AccountSearch:
+    after_each_run: bool
+    platforms: dict  # platform key -> SearchPlatform
+
+
+#: The platforms account_search.py can search: one API adapter each. A platform
+#: listed in the contract beyond these is refused, not ignored.
+SEARCHABLE = ("x", "reddit", "github")
+
+
+@dataclass(frozen=True)
 class Relevance:
     """The Industry AI tiers, a RECORDED FIELD since 2026-12-14 (tiers.py): they
     decide nothing; condition 8 counts Tier 1 + 2 (Parvathi, #746 review)."""
@@ -266,6 +285,7 @@ class Config:
     virality: Virality
     junk: Junk
     trust: Trust
+    account_search: AccountSearch
     relevance: Relevance
     selection: Selection
     platforms: dict[str, Platform]
@@ -381,6 +401,7 @@ def parse(raw: Any) -> Config:
     virality = _virality(need(raw, "virality", dict, ""), problems, need)
     junk = _junk(need(raw, "junk", dict, ""), problems, need)
     trust = _trust(need(raw, "trust", dict, ""), problems, need)
+    account_search = _account_search(need(raw, "account_search", dict, ""), problems, need)
     selection = _selection(need(raw, "selection", dict, ""), problems, need)
     for key in need(raw, "platforms", dict, "") or {}:
         if virality is not None and key in ENGAGEMENT_COUNTS and key not in virality.weights:
@@ -518,6 +539,7 @@ def parse(raw: Any) -> Config:
         virality=virality,
         junk=junk,
         trust=trust,
+        account_search=account_search,
         relevance=relevance,
         selection=selection,
         platforms=platforms,
@@ -716,6 +738,36 @@ def _trust(t: dict | None, problems: list[str], need) -> Trust | None:
         min_evaluated=n,
         jev_useful_at=float(rates["jev_useful_at"]),
     )
+
+
+def _account_search(a: dict | None, problems: list[str], need) -> AccountSearch | None:
+    if a is None:
+        return None
+    w = "account_search."
+    after = need(a, "after_each_run", bool, w)
+    unknown = set(a) - {"after_each_run", "platforms"}
+    if unknown:
+        problems.append(f"{w[:-1]}: unknown keys {sorted(unknown)}")
+    plats: dict[str, SearchPlatform] = {}
+    for key, p in (need(a, "platforms", dict, w) or {}).items():
+        pw = f"{w}platforms.{key}."
+        if key not in SEARCHABLE:
+            problems.append(f"{pw[:-1]}: no search adapter; only {', '.join(SEARCHABLE)}")
+            continue
+        if not isinstance(p, dict):
+            problems.append(f"{pw[:-1]}: not a mapping")
+            continue
+        source = need(p, "source", str, pw)
+        pages = need(p, "pages", int, pw)
+        if source is not None and not source.strip():
+            problems.append(f"{pw}source: must not be empty")
+        if pages is not None and pages < 1:
+            problems.append(f"{pw}pages: must be at least 1, got {pages}")
+        if source and source.strip() and pages is not None and pages >= 1:
+            plats[key] = SearchPlatform(source=source.strip(), pages=pages)
+    if after is None:
+        return None
+    return AccountSearch(after_each_run=after, platforms=plats)
 
 
 #: Flag names junk.py sets itself; a pattern may not take one.

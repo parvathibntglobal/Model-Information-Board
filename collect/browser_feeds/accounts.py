@@ -30,7 +30,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from collect.browser_feeds import guard, review, trust, verdicts
+from collect.browser_feeds import account_search, guard, review, trust, verdicts
 from collect.browser_feeds.state import StateError, person_note
 
 DECISIONS = ("follow", "unfollow")
@@ -162,6 +162,23 @@ def board_payload(cfg, plat, root: Path) -> dict[str, Any]:
         rows.append({"account": acct, "followed": True, "seen": 0,
                      **{s: (0, 0) for s in trust.SOURCES},
                      **{f"tag_{s}": "too_few" for s in trust.SOURCES}})
+    search = None
+    if cfg.account_search is not None and plat.key in cfg.account_search.platforms:
+        # Accounts the keyword searches found (account_search.py): beside the
+        # feed's own evidence when the feed showed them too, a row of their own
+        # when only a search did. None when this platform is not searched, which
+        # is not "searched and found nobody" (rule 6).
+        lines = account_search.load(root, plat.key)
+        by = {r["account"]: r for r in rows}
+        for acct, f in account_search.found(lines).items():
+            if acct in by:
+                by[acct]["found"] = f
+            else:
+                rows.append({"account": acct, "followed": acct in (followed or set()),
+                             "seen": 0, **{s: (0, 0) for s in trust.SOURCES},
+                             **{f"tag_{s}": "too_few" for s in trust.SOURCES}, "found": f})
+        search = {**account_search.summary(lines),
+                  "after_each_run": cfg.account_search.after_each_run}
     decided = load(root, plat.key)
     return {
         "rule": {
@@ -174,4 +191,5 @@ def board_payload(cfg, plat, root: Path) -> dict[str, Any]:
         "rows": [{**r, "verdicts": list(r["verdicts"]), "jev": list(r["jev"])} for r in rows],
         "decided": sorted(decided.values(), key=lambda e: e["at"]),
         "waiting": [e["account"] for e in waiting(decided, followed)],
+        "search": search,
     }

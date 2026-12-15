@@ -43,6 +43,8 @@
         # after following a draft group BY HAND: move it into the seed list (safe to re-run)
     python scripts/browser_feeds.py accounts x     # follow / unfollow decisions (here or from
         # the deployed Admin) the seed list does not reflect yet: do these by hand
+    python scripts/browser_feeds.py search-accounts x   # search the lane's keywords on X's,
+        # Reddit's or GitHub's API; the accounts found go to the Accounts tab to decide
     python scripts/browser_feeds.py follow   x @handle [--note "<why>"]   # decide here
     python scripts/browser_feeds.py unfollow x @handle [--note "<why>"]
     python scripts/browser_feeds.py seed-add    x @handle [--note "<why>"]   # AFTER following
@@ -69,6 +71,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from collect.browser_feeds import (  # noqa: E402
+    account_search,
     accounts,
     feeds,
     guard,
@@ -221,6 +224,46 @@ def cmd_accounts(cfg, root: Path, key: str) -> None:
         print(f"  {e['decision']:<9} {e['account']}  decided {e['at'][:10]} via {e['via']}{why}")
     if todo:
         print(f"after each, by hand: browser_feeds.py seed-add|seed-remove {key} <account>")
+
+
+def cmd_search_accounts(cfg, root: Path, key: str) -> None:
+    """Search the lane's keywords on one platform's API and record the accounts
+    found (collect/browser_feeds/account_search.py). A person decides on the
+    Accounts tab; nothing is followed here."""
+    from collect.http import build_client
+    from collect.rawstore import RawStore
+
+    _platform(cfg, key)
+    sp = (cfg.account_search.platforms if cfg.account_search else {}).get(key)
+    if sp is None:
+        raise StateError(f"{key}: not in account_search.platforms, so it is not searched")
+    keywords = selection.load_lane_inputs(cfg.selection)["keywords"]
+    store = RawStore(root / "raw", remote=None)
+    with build_client() as client:
+        searcher = account_search.searcher_for(key, sp, client=client, store=store)
+        lines = account_search.search(root, key, keywords, searcher, source=sp.source)
+    for e in lines:
+        if e["error"]:
+            print(f"  {e['keyword']!r}: FAILED {e['error']}")
+        else:
+            accts = {f["account"] for f in e["finds"]}
+            print(f"  {e['keyword']!r}: {len(e['finds'])} posts, {len(accts)} accounts, "
+                  f"{e['calls']} call(s)")
+    found = account_search.found(account_search.load(root, key))
+    print(f"{key}: {len(found)} accounts found by search so far; decide on the Accounts tab")
+
+
+def search_after_run(cfg, root: Path, key: str) -> None:
+    """`account_search.after_each_run`: search after a run of a searched platform.
+    A failure is reported and never fails the run."""
+    if not (cfg.account_search and cfg.account_search.after_each_run
+            and key in cfg.account_search.platforms):
+        return
+    try:
+        cmd_search_accounts(cfg, root, key)
+    except Exception as e:  # noqa: BLE001 - the run itself has finished; say why, go on
+        print(f"{key}: account search after the run did not run: {type(e).__name__}: {e}",
+              file=sys.stderr)
 
 
 def cmd_maker(cfg, root: Path, key: str, handle: str, note: str | None) -> None:
@@ -639,6 +682,8 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("account")
     sp = sub.add_parser("accounts")
     sp.add_argument("platform")
+    sp = sub.add_parser("search-accounts")
+    sp.add_argument("platform")
     sp = sub.add_parser("seed-move")
     sp.add_argument("platform")
     sp.add_argument("group", help='the group header without "# ", e.g. "day 2"')
@@ -655,6 +700,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "run":
             try:
                 session.run(cfg, _platform(cfg, args.platform), root, feed_name=args.feed)
+                search_after_run(cfg, root, args.platform)
             finally:  # a run that asked Jev and then failed still spent
                 cmd_spend(root)
                 copy_lane_admin()  # a failed run's pause is worth showing too
@@ -715,6 +761,9 @@ def main(argv: list[str] | None = None) -> int:
             cmd_acted(root, args.platform, args)
         elif args.cmd == "accounts":
             cmd_accounts(cfg, root, args.platform)
+        elif args.cmd == "search-accounts":
+            cmd_search_accounts(cfg, root, args.platform)
+            copy_lane_admin()
         elif args.cmd in ("follow", "unfollow"):
             _platform(cfg, args.platform)
             e = accounts.record(root, args.platform, args.account, args.cmd, args.note,

@@ -22,6 +22,9 @@ import '../styles/yt-admin.css'
 const STAGES = [
   ['collect', 'Collect'], ['select', 'Select'], ['accounts', 'Accounts'], ['keywords', 'Keywords'], ['output', 'Output'],
 ]
+// The feeds whose accounts a keyword search can add (contract account_search,
+// collect/browser_feeds/config.py SEARCHABLE).
+const SEARCHED = ['x', 'reddit', 'github']
 const NAMES = {
   youtube: 'YouTube', x: 'X', reddit: 'Reddit', github: 'GitHub', dailydev: 'daily.dev', substack: 'Substack', medium: 'Medium',
 }
@@ -74,11 +77,14 @@ function FeedStage({ platform, stage }) {
     return (
       <div className="stack stack-3">
         <FeedAccounts platform={platform} />
-        <NotHere title="Not built: new accounts from keyword searches.">
-          {name} lists only accounts it has already shown. Suggesting new ones by searching keywords after each fetch is the next
-          {' '}piece; until then an account is added by following it by hand and naming it with{' '}
-          <code>scripts/browser_feeds.py seed-add {platform} &lt;account&gt;</code>.
-        </NotHere>
+        {!SEARCHED.includes(platform) && (
+          <NotHere title="Not built: new accounts from keyword searches.">
+            {name} lists only accounts it has already shown. X, Reddit and GitHub are searched through the APIs the board
+            {' '}already uses; {name} has no such adapter here. Its search page was allowed by robots.txt when asked on
+            {' '}15 Dec 2026, so reading it in the signed-in browser is the way to build it. Until then an account is added by
+            {' '}following it by hand and naming it with <code>scripts/browser_feeds.py seed-add {platform} &lt;account&gt;</code>.
+          </NotHere>
+        )}
       </div>
     )
   }

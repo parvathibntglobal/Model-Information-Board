@@ -16,11 +16,16 @@ import '../styles/yt-admin.css'
  * the lane records them at its next copy and someone does each by hand in the
  * feed's signed-in browser, so an account reads "to do by hand" until the feed's
  * seed list agrees (judge/lane_admin_copy.py feed_accounts).
+ *
+ * On a platform the lane searches (contract account_search), the accounts its
+ * keyword searches found are listed too, with the keywords and their posts'
+ * links (collect/browser_feeds/account_search.py), and decided the same way.
  */
 
 const NAMES = { x: 'X', reddit: 'Reddit', github: 'GitHub', dailydev: 'daily.dev', substack: 'Substack', medium: 'Medium' }
 const SHOWS = [
-  ['all', 'All'], ['followed', 'Followed'], ['not_followed', 'Not followed'], ['suggested', 'Suggested'], ['open', 'Decided, not done'],
+  ['all', 'All'], ['followed', 'Followed'], ['not_followed', 'Not followed'], ['suggested', 'Suggested'],
+  ['found', 'Found by search'], ['open', 'Decided, not done'],
 ]
 const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', {
   day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
@@ -73,6 +78,9 @@ export default function FeedAccounts({ platform }) {
   }
   const r = d.rule
   const decides = !laneConfigured && !d.decides_reason
+  const s = d.search
+  const shows = SHOWS.filter(([k]) => k !== 'found' || s)
+  const cols = s ? 8 : 7
 
   return (
     <div className="stack stack-3">
@@ -82,8 +90,10 @@ export default function FeedAccounts({ platform }) {
             {d.followed == null
               ? <>The lane’s machine has no seed list for {name}, so whom it follows is not known here.</>
               : <>{name} follows <b className="tnum">{d.followed}</b> account{d.followed === 1 ? '' : 's'} (its seed list).</>}
-            {' '}{d.counts?.all ?? 0} accounts are listed: the followed ones and every account with a post in a kept session.
+            {' '}{d.counts?.all ?? 0} accounts are listed: the followed ones, every account with a post in a kept session
+            {s ? ', and every account a keyword search found' : ''}.
           </p>
+          {s && <SearchLine s={s} />}
           {r && (
             <p className="dim bs-acc-rule">
               The trust rule suggests following an account whose posts people judged useful more than {Math.round(r.promote_above * 100)}% of the time,
@@ -100,7 +110,7 @@ export default function FeedAccounts({ platform }) {
 
       <div className="row bs-acc-tools">
         <div className="row adm-chiptabs" role="group" aria-label="Show">
-          {SHOWS.map(([k, l]) => (
+          {shows.map(([k, l]) => (
             <button key={k} type="button" aria-pressed={show === k}
               className={`btn ${show === k ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setShow(k)}>
               {l}{d.counts ? <span className="tnum bs-acc-n">{d.counts[k]}</span> : null}
@@ -118,10 +128,10 @@ export default function FeedAccounts({ platform }) {
       <div className="tablewrap"><table className="bs-acc-table">
         <thead><tr>
           <th>Account</th><th>Followed</th><th className="r">Posts seen</th><th>People’s verdicts</th><th>Jev (shadow)</th>
-          <th>Rule says</th><th>Decision</th>
+          <th>Rule says</th>{s && <th>Found by search</th>}<th>Decision</th>
         </tr></thead>
         <tbody>
-          {d.rows.length === 0 && <tr><td colSpan={7} className="dim">No account matches.</td></tr>}
+          {d.rows.length === 0 && <tr><td colSpan={cols} className="dim">No account matches.</td></tr>}
           {d.rows.map((row) => (
             <tr key={row.account}>
               <td className="bs-acc-name">{row.account}</td>
@@ -131,6 +141,7 @@ export default function FeedAccounts({ platform }) {
               <td><Record pair={row.jev} what="read" /></td>
               <td>{row.suggests ? <Badge tone="warn">{row.suggests}</Badge>
                 : <span className="dim">{row.tag_verdicts === 'too_few' ? 'too few judged' : 'nothing'}</span>}</td>
+              {s && <td><Found f={row.found} /></td>}
               <td><DecisionCell row={row} busy={busy === row.account} can={decides && Boolean(by.trim())}
                 onAct={act} onTakeBack={takeBack} /></td>
             </tr>
@@ -140,6 +151,39 @@ export default function FeedAccounts({ platform }) {
       <p className="dim yta-note">Copied from the lane’s machine at {when(d.copy?.read_at)}. A decision is recorded there at the next copy.
         {!by.trim() && ' Type your name to decide.'}</p>
     </div>
+  )
+}
+
+function SearchLine({ s }) {
+  if (!s.searches) {
+    return (
+      <p className="dim bs-acc-rule">
+        Not searched yet: <code>scripts/browser_feeds.py search-accounts</code> searches the lane’s keywords on this
+        {' '}platform’s API{s.after_each_run ? ', and so does every run' : ', by hand only'}.
+      </p>
+    )
+  }
+  return (
+    <p className="dim bs-acc-rule">
+      Keyword searches: <span className="tnum">{s.searches}</span> run for {s.keywords.length} keyword{s.keywords.length === 1 ? '' : 's'}
+      {' '}({s.keywords.join(', ')}), the last {when(s.last_at)}, {s.after_each_run ? 'after every run' : 'by hand only'}.
+      {s.failed > 0 && <> <span className="bs-acc-fail">{s.failed} failed</span>, the last with: {s.last_error}</>}
+      {' '}A find is a post the search returned; following one is still your call.
+    </p>
+  )
+}
+
+function Found({ f }) {
+  if (!f) return <span className="dim">—</span>
+  return (
+    <span className="bs-acc-found">
+      <span><span className="tnum">{f.posts}</span> post{f.posts === 1 ? '' : 's'} for {f.keywords.join(', ')}</span>
+      <span className="bs-acc-links">
+        {f.links.map((u, i) => (
+          <a key={u} href={u} target="_blank" rel="noreferrer">post {i + 1}</a>
+        ))}
+      </span>
+    </span>
   )
 }
 
