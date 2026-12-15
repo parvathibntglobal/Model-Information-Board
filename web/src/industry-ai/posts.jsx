@@ -2,9 +2,8 @@ import { fmtDayUtc } from '../dates'
 import { KIND_LABEL, PLATFORM_LABEL, REASON_LABEL, STAGE_LABEL, TYPE_LABEL, n } from './parts'
 
 /**
- * ONE POST, as every Industry AI list shows it (2026-11-25): a domain's page
- * (routes/IndustryAIDomain.jsx) and AI Watch (routes/AIWatch.jsx). Moved here from
- * the domain page so the two pages can never show a post differently.
+ * ONE POST, as AI Watch's lists show it (routes/AIWatch.jsx; 2026-11-25). The old
+ * domain pages that shared it were removed on 2026-12-15.
  */
 
 export const SORT_LABEL = {

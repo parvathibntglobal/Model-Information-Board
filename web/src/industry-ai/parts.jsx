@@ -1,7 +1,7 @@
 /**
- * Shared by the "AI in industries" summary (routes/IndustryAI.jsx) and one
- * domain's page (routes/IndustryAIDomain.jsx): the labels and the bar list, so
- * the two pages can never name a type, platform or reason differently.
+ * The labels and the bar list AI Watch's page, Info and Admin share, so they can
+ * never name a type, platform or reason differently. (The old AI in industries
+ * pages that also used them were removed on 2026-12-15.)
  */
 
 export const TYPE_LABEL = {

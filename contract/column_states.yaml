@@ -2291,7 +2291,7 @@ columns:
       reviewed: true
       state: read
       why: >-
-        The AI terms an item named, written by store.write_labels. READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in), and counted there as the "AI terms that matched" breakdown and filter.
+        The AI terms an item named, written by store.write_labels. READ by judge/industry_ai/view.py _items (line 645, from ai_watch_posts), shown on each post's details on /ai-watch (web/src/industry-ai/posts.jsx:198), and by ai_watch_posts' "AI term" filter and facet (since 2026-12-15). Until 2026-12-15 the old domain pages (industry_ai_domain_view, removed) read it too.
     author_id:
       reviewed: true
       state: read
@@ -2306,12 +2306,12 @@ columns:
       reviewed: true
       state: read
       why: >-
-        The item this one duplicates (stage 3 dedupe), written by store.write_labels. READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in), as "a copy of".
+        The item this one duplicates (stage 3 dedupe), written by store.write_labels. READ by judge/industry_ai/view.py _items (line 645, from ai_watch_posts), shown on each post's details on /ai-watch (web/src/industry-ai/posts.jsx:209) as "A copy of". Until 2026-12-15 the old domain pages (industry_ai_domain_view, removed) read it too.
     canonical_url:
       reviewed: true
       state: read
       why: >-
-        The normalised article link used for cross-platform dedupe, written by store.write_labels. READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in), when it differs from the post's own link.
+        The normalised article link used for cross-platform dedupe, written by store.write_labels. READ by judge/industry_ai/view.py _items (line 645, from ai_watch_posts), shown on each post's details on /ai-watch (web/src/industry-ai/posts.jsx:211) when it differs from the post's own link. Until 2026-12-15 the old domain pages (industry_ai_domain_view, removed) read it too.
     content_type:
       reviewed: true
       state: read_not_by_query
@@ -2434,9 +2434,9 @@ columns:
         The outcome of one picture read: ok, no_text, failed, too_large, over_cap, refused (robots.txt); NULL = not tried. Written by store.write_picture_reads; read by store.ocr_status_of (which posts a run may try again) and by judge/industry_ai/view.py ai_watch_view (the "not readable" pictures counted by status, so "not tried" never reads as "no text").
     score_signals:
       reviewed: true
-      state: read
+      state: write_only
       why: >-
-        The show bar's and the "most useful first" order's signals a kept post showed when labelled (iai-16, anooj 2026-12-07; collect/industry_ai/score.py signals_of, order_signals_of), names only, never points (rule 3). Written by store.write_labels from pipeline.evaluate. Read by judge/industry_ai/view.py `_USEFUL_ORDER`, which sums the contract's score.points and score.order_points inside the ORDER BY of a domain's Kept tab sorted "most useful first" and selects nothing of it. NULL = not scored (dropped, or labelled before iai-16): those posts come last on that order, and the page says so (rule 6).
+        The show bar's and the "most useful first" order's signals a kept post showed when labelled (iai-16, anooj 2026-12-07; collect/industry_ai/score.py signals_of, order_signals_of), names only, never points (rule 3). Written by store.write_labels from pipeline.evaluate. DECLARED UNREAD since 2026-12-15: its only reader, `_USEFUL_ORDER` (the old domain pages' "most useful first" order), went with those pages. Kept by name for an order fitted on AI Watch posts, if the team asks for one (the show bar no longer applies to AI Watch posts, iai-19). NULL = not scored (dropped, or labelled before iai-16).
     reply_to:
       reviewed: true
       state: read
@@ -2454,14 +2454,14 @@ columns:
         Why Reddit no longer shows a post, from its listing's own removed_by_category (moderator, deleted, reddit, ...; #747 review, 2026-12-14), so the post's text is kept as it was rather than overwritten with "[removed]". Written by store.upsert_items, refreshed on every sighting of a Reddit post whose payload carries the field, so a restored post is kept again; a payload without the field, or another platform, leaves it as it was. Read by store.load_items into rules.evaluate's filter, which drops a Reddit post `removed_or_deleted` when it is non-empty. '' = Reddit reported it empty (not removed); NULL = never reported, or not a Reddit post (rule 6).
     matched_terms:
       reviewed: true
-      state: read
+      state: read_not_by_query
       why: >-
-        Which terms matched per domain and group, written by store.write_labels (#644 review, point 2). READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in): the domain's matched words on each post, and the "industry words that matched" breakdown and filter. Since iai-17 (2026-12-09) each domain also carries "where" (term -> title, body, hashtag, media) and a top-level "_ai_terms" key carries the AI terms' places: DECLARED UNREAD for now - the intended reader is the blog writer's candidate check (why a post's domain matched; 13 of 140 posts in the 2026-12-09 blog review were accidental matches), which reads it when that check is built; the page reads only -> <domain> -> 'terms'.
+        Which terms matched per domain and group, written by store.write_labels (#644 review, point 2). READ by judge/industry_ai/view.py _items (line 645, from ai_watch_posts): with an industry picked on AI Watch's Mentions tab, each post shows that industry's matched words (web/src/industry-ai/posts.jsx:197; #763 review, point 3). Also read by ai_watch_posts' "Industry word" filter and facet (2026-12-15). NOT BY A QUERY THE AUDIT SEES: _items puts the column into its SELECT through a variable (`{terms}`), and the filter and facet are assembled from pieces, so no single literal names the table and the column together. Until 2026-12-15 the old domain pages (industry_ai_domain_view, removed) read it. Since iai-17 (2026-12-09) each domain also carries "where" (term -> title, body, hashtag, media) and a top-level "_ai_terms" key carries the AI terms' places: DECLARED UNREAD for now - the intended reader is the blog writer's candidate check (why a post's domain matched; 13 of 140 posts in the 2026-12-09 blog review were accidental matches), which reads it when that check is built; the page reads only -> <domain> -> 'terms'.
     matched_pattern:
       reviewed: true
       state: read
       why: >-
-        The contract pattern that decided the content type, written by store.write_labels. READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in), beside the content type. Since iai-20 (2026-12-15) a post dropped on a contract pattern list (spam, promo, hiring, sign-up ad) carries the pattern that dropped it (collect/industry_ai/rules.py drop_pattern), AI Watch lists no dropped post, so these are READ as counts by reason and pattern by judge/industry_ai/view.py ai_watch_view (`dropped_by_pattern`), shown in "What was not kept" on /ai-watch (web/src/routes/AIWatch.jsx).
+        The contract pattern that decided the content type, written by store.write_labels. READ by judge/industry_ai/view.py _items (line 645, from ai_watch_posts), shown on each post's details on /ai-watch (web/src/industry-ai/posts.jsx:200) beside the content type. Until 2026-12-15 the old domain pages (industry_ai_domain_view, removed) read it too. Since iai-20 (2026-12-15) a post dropped on a contract pattern list (spam, promo, hiring, sign-up ad) carries the pattern that dropped it (collect/industry_ai/rules.py drop_pattern), AI Watch lists no dropped post, so these are READ as counts by reason and pattern by judge/industry_ai/view.py ai_watch_view (`dropped_by_pattern`), shown in "What was not kept" on /ai-watch (web/src/routes/AIWatch.jsx).
     pipeline_version:
       reviewed: true
       state: read
@@ -2873,6 +2873,59 @@ columns:
       reviewed: false
       state: read
       why: 'Which item: post_verdict "<session_id>|<post_id>". Written by decide_item(), read by open_items() (the sync finds the post) and items_by_target(). Migration 20261215T1600.'
+  lane_trust_decision:
+    applied_at:
+      reviewed: false
+      state: read
+      why: 'When the lane applied the decision (or when a keep was stored); NULL while it waits. Written by judge/lane_trust.py mark_applied() from scripts/sync_lane_admin.py and by decide() for a keep, read by open_decisions() and latest_by_channel() for To do. Migration 20261216T0900.'
+    applied_status:
+      reviewed: false
+      state: read
+      why: 'The tag the lane wrote, or kept. Written by mark_applied() and decide(), read by latest_by_channel() for the page. Migration 20261216T0900.'
+    apply_error:
+      reviewed: false
+      state: read
+      why: 'Why the lane could not apply the decision. Written by mark_applied(), read by latest_by_channel() so To do shows it and the suggestion returns. Migration 20261216T0900.'
+    approved:
+      reviewed: false
+      state: read
+      why: 'The channel''s approved articles when the person decided. Written by decide(), read by latest_by_channel(): after a keep, the suggestion stays hidden until the channel has min_decided more decisions. Migration 20261216T0900.'
+    decided_at:
+      reviewed: false
+      state: read
+      why: 'When the person pressed the button. Written by decide(), read by latest_by_channel() for the page. Migration 20261216T0900.'
+    decided_by:
+      reviewed: false
+      state: read
+      why: 'The name the person typed; required. Written by decide(), read by the page and by the sync, which writes it into channel_trust.py --note. Migration 20261216T0900.'
+    decision:
+      reviewed: false
+      state: read
+      why: 'trust | untrust | keep. Written by decide(), read by open_decisions() (which tag the sync writes) and the page. Migration 20261216T0900.'
+    decision_id:
+      reviewed: false
+      state: read
+      why: 'Row id. Written by the sequence, read by lock_open() and mark_applied(). Migration 20261216T0900.'
+    note:
+      reviewed: false
+      state: read
+      why: 'The person''s optional words. Written by decide(), read by the sync (into channel_trust.py --note) and the page. Migration 20261216T0900.'
+    platform:
+      reviewed: false
+      state: read
+      why: 'youtube (the only one built). Written by decide(), read by latest_by_channel(). Migration 20261216T0900.'
+    rejected:
+      reviewed: false
+      state: read
+      why: 'The channel''s rejected articles when the person decided. Written by decide(), read by latest_by_channel() with approved (the keep rule). Migration 20261216T0900.'
+    tag_before:
+      reviewed: false
+      state: read
+      why: 'The channel''s trust_tag in the board''s copy when the person decided. Written by decide(), read by the sync, which passes it to channel_trust.py --expect so a tag changed since is refused. Migration 20261216T0900.'
+    target:
+      reviewed: false
+      state: read
+      why: 'The channel''s YouTube id. Written by decide(), read by open_decisions() (the channel the sync sets) and latest_by_channel(). Migration 20261216T0900.'
   local_model_file:
     bytes:
       reviewed: true

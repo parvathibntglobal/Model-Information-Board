@@ -21,11 +21,11 @@ that is rolled back, so what it prints is what --write would store.
 browser feeds' runner: a failed copy prints why and exits 0, so a copy never
 fails the run it follows. Run by hand without it, a failure exits 1.
 
-THE LANE IS READ, AND WRITTEN IN ONE WAY ONLY. lane_admin opens every query
+THE LANE IS READ, AND WRITTEN IN TWO WAYS ONLY. lane_admin opens every query
 READ ONLY. Its address is DATABASE_URL in youtube_lane/.env, and the feeds'
 folder is BROWSER_FEEDS_DIR there; neither is ever printed.
 
-The one write (PROPOSED 2026-12-15, anooj, feat/lane-article-approvals): a
+The first write (PROPOSED 2026-12-15, anooj, feat/lane-article-approvals): a
 person's Approve or Reject of an article, made in the deployed Admin and stored
 on the board in lane_article_decision, is applied here BEFORE the copy is read,
 by running the lane's own youtube_lane/port/article_review.py approve|reject
@@ -35,6 +35,13 @@ Each decision is then closed on the board with the article's new status, or
 with the error that stopped it (shown on the page; the person decides again).
 The board never calls the lane: the lane collects the decisions. A dry run lists
 the open decisions and applies none.
+
+The second write (PROPOSED 2026-12-16, anooj, feat/channel-trust-suggestions): a
+person's Trust / Remove trust on a YouTube channel, suggested on To do and stored
+in lane_trust_decision, is applied the same way, by running the lane's own
+youtube_lane/port/channel_trust.py set <channel> <tag> --expect <tag seen>, which
+sets channels.trust_tag in one transaction and appends to
+var/channel_trust/decisions.jsonl.
 
 THE BOARD'S DATABASE is VIDEO_ARTICLES_DATABASE_URL, from the environment or the
 `.env` beside this repository: the one address every lane copy writes to
@@ -237,6 +244,81 @@ def apply_item_decisions(conn, root: pathlib.Path, *, appliers=None) -> list[dic
     return done
 
 
+# ── a channel's trust (lane_trust_decision, PROPOSED 2026-12-16, feat/channel-trust-suggestions) ──
+
+
+def _trust_cmd(cmd: list[str]) -> tuple[int, str, str]:
+    """Run port/channel_trust.py in the lane's folder, as _review runs article_review.py."""
+    import subprocess
+
+    env = {k: v for k, v in os.environ.items() if k not in BOARD_KEYS}
+    p = subprocess.run([str(LANE_PYTHON), "port/channel_trust.py", *cmd],
+                       cwd=ROOT / "youtube_lane", env=env, capture_output=True,
+                       text=True, encoding="utf-8", errors="replace",
+                       timeout=APPLY_TIMEOUT_S, check=False)
+    return p.returncode, p.stdout, p.stderr
+
+
+def apply_trust_decisions(conn, *, run=_trust_cmd) -> list[dict]:
+    """Apply every open trust / untrust to the lane's channels.trust_tag and close it
+    on the board with the tag written, or the error (the page shows it; the
+    suggestion returns). Locked, re-read and committed one at a time, as
+    apply_decisions is. channel_trust.py refuses when the channel's tag is no
+    longer the one the person saw (`--expect`)."""
+    from judge import lane_trust
+
+    if not LANE_PYTHON.is_file():
+        raise SystemExit(f"{LANE_PYTHON.relative_to(ROOT)} is missing: the lane's "
+                         "decisions need its own interpreter")
+    r = lane_trust.rule()
+    ids = [d["decision_id"] for d in lane_trust.open_decisions(conn)]
+    conn.commit()
+    done = []
+    for decision_id in ids:
+        d = lane_trust.lock_open(conn, decision_id)
+        if d is None:
+            conn.commit()
+            continue
+        short = {k: d[k] for k in ("decision_id", "target", "decision")}
+        tag = lane_trust.tag_for(d["decision"], r)
+        note = f"{d['decided_by']} (board Admin): {d['note'] or ''}".strip()
+        try:
+            code, out, err = run(["set", d["target"], tag, "--expect", d["tag_before"],
+                                  "--note", note, "--board-decision", str(d["decision_id"])])
+        except Exception as e:  # noqa: BLE001 - a timeout or a missing file is this decision's error
+            code, out, err = -1, "", f"{type(e).__name__}: {e}"
+        rec = _record(out) if code == 0 else None
+        if rec and rec.get("tag_after") == tag:
+            lane_trust.mark_applied(conn, d["decision_id"], status=tag)
+            done.append({**short, "status": tag})
+        else:
+            why = (err.strip().splitlines() or [""])[-1] if code != 0 else (
+                f"the lane answered tag {rec.get('tag_after')!r}, not {tag!r}"
+                if rec else "the lane printed no decision record")
+            why = (why or f"exit {code}")[:500]
+            lane_trust.mark_applied(conn, d["decision_id"], error=why)
+            done.append({**short, "error": why})
+        conn.commit()
+    return done
+
+
+def _trust_decisions(board: str, write: bool) -> tuple[list[dict], list[dict]]:
+    """(applied, waiting) for lane_trust_decision, as _decisions is for articles."""
+    import psycopg
+
+    from judge import lane_trust
+
+    with psycopg.connect(board, connect_timeout=15) as conn:
+        try:
+            if write:
+                return apply_trust_decisions(conn), []
+            return [], lane_trust.open_decisions(conn)
+        except psycopg.errors.UndefinedTable:
+            conn.rollback()
+            print("decision    none: no lane_trust_decision table on the board yet")
+            return [], []
+
+
 def _lane_env() -> None:
     """Point this process's lane reads at the lane: its DATABASE_URL and feeds
     folder from youtube_lane/.env, whatever this shell has."""
@@ -374,6 +456,7 @@ def _copy(write: bool) -> int:
     _lane_env()
     applied, waiting = _decisions(board, write)
     items_applied, items_waiting = _item_decisions(board, write)
+    trust_applied, trust_waiting = _trust_decisions(board, write)
     la = _lane_admin()
     read_at = datetime.now(UTC)
     sections, skipped = read_sections(la)
@@ -389,6 +472,12 @@ def _copy(write: bool) -> int:
     for d in items_waiting:
         print(f"decision    {d['kind']} {d['decision']} {d['platform']} {d['target']} "
               f"by {d['decided_by']}: would apply (dry run)")
+    for a in trust_applied:
+        verdict = f"-> {a['status']}" if "status" in a else f"NOT APPLIED: {a['error']}"
+        print(f"decision    channel {a['decision']} {a['target']} {verdict}")
+    for d in trust_waiting:
+        print(f"decision    channel {d['decision']} {d['target']} by {d['decided_by']}: "
+              "would apply (dry run)")
     with psycopg.connect(board, connect_timeout=15) as conn:
         for name, payload in list(sections.items()):
             try:

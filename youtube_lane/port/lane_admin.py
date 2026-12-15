@@ -245,8 +245,11 @@ def channels(
     base = (
         "SELECT c.yt_channel_id, c.name, c.handle, c.trust_tag, c.score, c.subscribers_est, "
         "coalesce(c.is_subscribed, false) AS is_subscribed, "
-        "count(v.*)::int AS videos, "
-        "count(v.*) FILTER (WHERE v.status = 'SELECTED')::int AS selected, "
+        # DISTINCT: the join to video_articles repeats a video once per article
+        "count(DISTINCT v.yt_video_id)::int AS videos, "
+        "count(DISTINCT v.yt_video_id) FILTER (WHERE v.status = 'SELECTED')::int AS selected, "
+        "count(DISTINCT v.yt_video_id) FILTER (WHERE v.status = 'SKIPPED')::int AS skipped, "
+        "min(v.created_at) AS first_collected, "
         "count(a.*) FILTER (WHERE a.status = 'completed')::int AS approved_articles "
         "FROM channels c LEFT JOIN videos v ON v.yt_channel_id = c.yt_channel_id "
         "LEFT JOIN video_articles a ON a.yt_video_id = v.yt_video_id "
@@ -290,6 +293,9 @@ def articles(status: str | None = None) -> dict[str, Any]:
         _rows(
             "SELECT a.article_id, a.title, a.status, a.source, a.created_at, a.updated_at, "
             "a.yt_video_id, v.title AS video_title, v.duration_sec, c.name AS channel, "
+            # the channel's id and trust tag: the board's To do suggests trusting a
+            # channel from its approved articles (judge/lane_trust.py)
+            "v.yt_channel_id AS channel_id, c.trust_tag AS channel_tag, "
             "length(coalesce(t.subtitle, ''))::int AS caption_chars, "
             "EXISTS (SELECT 1 FROM skip_audit_draw d "
             "  WHERE d.yt_video_id = a.yt_video_id AND d.drawn) AS skip_sample "

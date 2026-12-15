@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { adminSchedules, industryAiInfo, industryAiKindRuns } from '../api'
 // One set of platform labels for every AI in industries view (#668 review).
 import { PLATFORM_LABEL } from '../industry-ai/parts'
@@ -6,22 +6,18 @@ import { FLAG_LABEL, JEV_KIND_LABEL } from '../industry-ai/posts'
 import { scheduleWords, when } from '../scheduleWords'
 
 /**
- * AI IN INDUSTRIES -> INFO (2026-11-24, Parvathi): what the page's two agents -
- * the old keyword search (its archive) and AI Watch (watch lists) -
- * search for and how they decide, read from contract/industry_ai.yaml as it
- * stands (judge/industry_ai/view.py industry_ai_info). Every domain's keywords,
- * ambiguous terms, exclusions and queries; the AI terms; the run and watch
- * settings; the filter patterns.
+ * AI WATCH -> INFO (2026-11-24, Parvathi; the AI in industries Info until 2026-12-15):
+ * what AI Watch reads and how it decides, read from contract/industry_ai.yaml as it
+ * stands (judge/industry_ai/view.py industry_ai_info): the watch lists, the AI terms,
+ * the run and watch settings, the filters, Jev and the patterns.
  *
  * NO NUMBER IS WRITTEN IN THIS FILE (rule 11): windows, caps and switches all
  * come from the payload, so the page cannot disagree with the contract. Every
  * figure here is a SETTING or a count of configured terms, never a count of
  * collected posts - those live on the counts view.
  *
- * ONE AGENT PER PAGE (2026-11-25): `agent="industry"` (AI in industries) shows the
- * keyword agent - its industries, keywords and caps; `agent="watch"` (AI Watch,
- * routes/AIWatch.jsx) shows AI Watch - its watch lists and people. The
- * rules both share (AI terms, filters, retention, patterns) are on both.
+ * AI WATCH ONLY since 2026-12-15: the keyword half (the industries' searches and caps)
+ * went with the old AI in industries pages.
  */
 
 const TYPE_LABEL = {
@@ -42,9 +38,6 @@ const plat = (p) => PLATFORM_LABEL[p] || p
 const personName = (k) => k.split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
 const handle = (p, h) => (p === 'x' ? `@${h}` : h)
 
-/** A list folded under its heading, closed until clicked (Parvathi, 2026-11-24).
- *  `heading` keeps the look it had as a plain heading; `open` is true when the
- *  keyword search hits something inside, so a match is never hidden. */
 /** A link to a section of this page; scrolls rather than changing the route. */
 function JumpTo({ id, children }) {
   return (
@@ -55,6 +48,7 @@ function JumpTo({ id, children }) {
   )
 }
 
+/** A list folded under its heading, closed until clicked (Parvathi, 2026-11-24). */
 function Collapse({ heading, open, className = 'iai-sub', children }) {
   return (
     <details className="iai-collapse" open={open || undefined}>
@@ -64,8 +58,6 @@ function Collapse({ heading, open, className = 'iai-sub', children }) {
   )
 }
 
-const hits = (list, q) => Boolean(q) && (list || []).some((t) => String(t || '').toLowerCase().includes(q))
-
 function Chips({ items, mono }) {
   if (!items?.length) return <p className="dim iai-none">None.</p>
   return (
@@ -73,87 +65,6 @@ function Chips({ items, mono }) {
       {items.map((t, i) => <li key={`${t}-${i}`} className="iai-chip">{t}</li>)}
     </ul>
   )
-}
-
-function Queries({ queries, q }) {
-  const rows = Object.entries(queries || {}).flatMap(([p, q]) => [
-    ...(q.subreddits?.length ? [[`${plat(p)} communities`, q.subreddits.map((s) => `r/${s}`)]] : []),
-    ...(q.search?.length ? [[`${plat(p)} searches`, q.search]] : []),
-  ])
-  if (!rows.length) return <p className="dim iai-none">No queries listed.</p>
-  return (
-    <div className="iai-queries">
-      {rows.map(([label, list]) => (
-        <Collapse key={label} className="iai-q-label" open={hits(list, q)}
-                  heading={<>{label} <span className="dim tnum">({list.length})</span></>}>
-          <Chips items={list} mono />
-        </Collapse>
-      ))}
-    </div>
-  )
-}
-
-/** One domain's or group's terms: the same shape at both levels. */
-function TermBlock({ b, q }) {
-  return (
-    <>
-      <Collapse open={hits(b.terms, q)}
-                heading={<>Keywords <span className="tnum">({b.terms.length})</span></>}>
-        <Chips items={b.terms} />
-      </Collapse>
-      {b.ambiguous.length > 0 && (
-        <Collapse open={hits(b.ambiguous.map((a) => a.term), q)}
-                  heading={<>Ambiguous keywords <span className="tnum">({b.ambiguous.length})</span></>}>
-          <p className="dim iai-def">Counted only when one of the context words appears nearby.</p>
-          <ul className="iai-ambig">
-            {b.ambiguous.map((a) => (
-              <li key={a.term}><b>{a.term}</b> <span className="dim">needs</span> {a.context.join(', ')}</li>
-            ))}
-          </ul>
-        </Collapse>
-      )}
-      {b.exclude_phrases.length > 0 && (
-        <Collapse heading={<>Excluded phrases <span className="tnum">({b.exclude_phrases.length})</span></>}>
-          <Chips items={b.exclude_phrases} mono />
-        </Collapse>
-      )}
-      <h4 className="iai-sub">Queries</h4>
-      <Queries queries={b.queries} q={q} />
-    </>
-  )
-}
-
-function Domain({ d, open, q }) {
-  const total = d.terms.length + d.groups.reduce((s, g) => s + g.terms.length, 0)
-  return (
-    <details className="card iai-domain" open={open}>
-      <summary>
-        <span className="iai-domain-name">{d.name}</span>
-        <span className={`iai-tag${d.active ? ' iai-tag-on' : ''}`}>{d.active ? 'active' : 'off'}</span>
-        {d.kind && <span className="dim iai-kind">{d.kind}</span>}
-        <span className="dim tnum iai-domain-n">{total} keyword{total === 1 ? '' : 's'}</span>
-      </summary>
-      <div className="iai-domain-body">
-        {d.definition && <p className="dim iai-def">{d.definition}</p>}
-        <TermBlock b={d} q={q} />
-        {d.groups.map((g) => (
-          <section key={g.key} className="iai-group">
-            <h3 className="iai-group-name">{g.name}</h3>
-            {g.definition && <p className="dim iai-def">{g.definition}</p>}
-            <TermBlock b={g} q={q} />
-          </section>
-        ))}
-      </div>
-    </details>
-  )
-}
-
-/** Does a domain (or one of its groups) mention `q` in a name, keyword or query? */
-function matches(d, q) {
-  if (!q) return true
-  const hay = (b) => [b.name, ...(b.terms || []), ...(b.ambiguous || []).map((a) => a.term),
-    ...Object.values(b.queries || {}).flatMap((x) => [...(x.search || []), ...(x.subreddits || [])])]
-  return [d, ...d.groups].some((b) => hay(b).some((s) => String(s || '').toLowerCase().includes(q)))
 }
 
 /**
@@ -182,7 +93,7 @@ function cadenceDays(c) {
 }
 const cap = (t) => t && t[0].toUpperCase() + t.slice(1)
 
-function WhenItRuns({ watchOn, isWatch }) {
+function WhenItRuns({ watchOn }) {
   const [state, setState] = useState({ data: null, err: null })
   useEffect(() => {
     let alive = true
@@ -218,12 +129,9 @@ function WhenItRuns({ watchOn, isWatch }) {
                   after midnight and show the next day&apos;s date.</>}
               </>
             ) : <b>{scheduleWords(s.crons)}.</b>}{' '}
-            {isWatch
-              ? <>Each run reads the watch lists. Keyword searches no longer save posts: the industry keywords
-                only help find accounts to watch
-                {watchOn === false && ' (AI Watch is off in the contract, so only a run started by hand reads the watch lists)'}.</>
-              : <>The keyword search saves no posts since 14 Dec 2026: these pages show its archive, and its
-                keywords now only help find accounts for AI Watch.</>}
+            Each run reads the watch lists. Keyword searches no longer save posts: the industry keywords
+            only file posts and help find accounts to watch
+            {watchOn === false && ' (AI Watch is off in the contract, so only a run started by hand reads the watch lists)'}.
             {' '}A scheduled run harvests only while its on/off switch is on; it can also be started by hand.
           </p>
           <dl className="iai-settings">
@@ -262,7 +170,7 @@ const tokensOf = (v) => (v == null ? 'not reported' : Number(v).toLocaleString()
  *  settings and THE PROMPT come from the Info payload (`kind_read`, built by the same
  *  function that makes each call); the run log and totals from /industry-ai/kind-runs.
  *  No number is written here (rule 11). */
-function KindRead({ k, isWatch }) {
+function KindRead({ k }) {
   const [state, setState] = useState({ data: null, err: null })
   useEffect(() => {
     let alive = true
@@ -289,7 +197,7 @@ function KindRead({ k, isWatch }) {
         <span className={`iai-tag${k.enabled ? ' iai-tag-on' : ''}`}>{k.enabled ? 'on, in shadow' : 'off'}</span>
       </div>
       <p className="iai-def">
-        The last step. Each post the code keeps{isWatch ? '' : ' on AI Watch (AI Watch’s posts only)'} is
+        The last step. Each post the code keeps is
         sent to <span className="mono">{k.model}</span> with one question: what kind of post is it? It picks one answer
         from a fixed list and writes no text. <b>Nothing depends on the answer yet:</b> no label, flag or list leaves a
         post out on it; AI Watch&apos;s &quot;Jev says&quot; filter only lists by it. It is stored and measured
@@ -417,15 +325,11 @@ function KindRead({ k, isWatch }) {
 /** The words for each reason a post is dropped, as the counts view names them
  *  (IndustryAI.jsx REASON_LABEL), with what each one means. Settings come from
  *  the payload, so no number is written here (rule 11). */
-function FilterWords({ info, isWatch }) {
+function FilterWords({ info }) {
   const { run, watch } = info
   const all = [
     ['No AI term', 'It names none of the AI terms below.'],
-    !isWatch && ['No industry term', <>It names none of the industry&apos;s keywords, or only an ambiguous keyword without
-      one of its context words within <span className="tnum">{run.context_window_words ?? '–'}</span> words.</>],
-    !isWatch && ['Older than the run window', <>Posted more than <span className="tnum">{run.window_days ?? '–'}</span> days
-      before the run.</>],
-    isWatch && ['Watched post older than the watch window', <>A post only watch lists found, posted more than{' '}
+    ['Older than the watch window', <>A post posted more than{' '}
       <span className="tnum">{watch.max_age_days ?? '–'}</span> days before it was first seen.</>],
     ['Same article shared elsewhere', 'The same article linked from several posts: kept once, the copies counted as shares.'],
     ['Same author, same post again', 'One person posting the same thing twice.'],
@@ -458,19 +362,11 @@ function FilterWords({ info, isWatch }) {
       </Collapse>
       <Collapse heading="How a kept post is labelled">
         <dl className="iai-words">
-          {isWatch ? (
-            <>
-              <div><dt>General AI</dt><dd>A watched post that names an AI term but no industry: general AI news and
-                opinion. Most of what AI Watch keeps.</dd></div>
-              <div><dt>Mentions an industry</dt><dd>A watched post that names an industry well enough is filed under
-                that industry and shown under Mentions: at least two of the industry&apos;s keywords, one of them near
-                an AI term. Naming it more loosely, the post stays General AI.</dd></div>
-            </>
-          ) : (
-            <div><dt>Industry</dt><dd>Every industry whose keywords the post names. A post found by one
-              industry&apos;s search but naming none of its keywords is counted as <b>Domain unconfirmed</b>, apart
-              from every industry.</dd></div>
-          )}
+          <div><dt>General AI</dt><dd>A watched post that names an AI term but no industry: general AI news and
+            opinion. Most of what AI Watch keeps.</dd></div>
+          <div><dt>Mentions an industry</dt><dd>A watched post that names an industry well enough is filed under
+            that industry and shown under Mentions: at least two of the industry&apos;s keywords, one of them near
+            an AI term. Naming it more loosely, the post stays General AI.</dd></div>
           <div><dt>Content type</dt><dd>The first type whose pattern matches, in this order:{' '}
             {info.types.map((t) => TYPE_LABEL[t] || t).join(', ')}. A post that matches none is a Discussion.</dd></div>
           <div><dt>Use case</dt><dd>Someone describing what they or their team use AI for. It counts only when the
@@ -527,9 +423,9 @@ function FilterWords({ info, isWatch }) {
             counted as short, because we store only its title and description, not the article. A post below the bar is
             kept and counted; each industry page says how many such posts it does not list. The bar is checked so far only on the
             posts its points were set from, so community trends and the News page do not use it yet. No language model
-            takes part.{isWatch && <> <b>It does not apply to AI Watch:</b> since iai-19 a post a watch list found
+            takes part. <b>It does not apply to AI Watch:</b> since iai-19 a post a watch list found
             never carries this flag, because it was built to sift keyword search results and AI Watch&apos;s sources
-            are chosen by people. Only the old keyword search&apos;s archive carries it.</>}</dd></div>
+            are chosen by people. Only the old keyword search&apos;s archive carries it.</dd></div>
           <div><dt>{FLAG_LABEL.support_chatter}</dt><dd>A Reddit post that opens on an AI tool&apos;s account rather
             than its use: usage or rate limits, quota resets, billing and refunds, a ban, an error message, an
             outage. Not flagged when the post also says what someone did with the tool (a workflow, a saving, a
@@ -641,12 +537,9 @@ function Retention({ info }) {
   )
 }
 
-export default function IndustryAIInfo({ agent = 'industry' }) {
-  const isWatch = agent === 'watch'
+export default function IndustryAIInfo() {
   const [info, setInfo] = useState(null)
   const [err, setErr] = useState(null)
-  const [scope, setScope] = useState('active')
-  const [q, setQ] = useState('')
 
   useEffect(() => {
     let alive = true
@@ -654,17 +547,10 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
     return () => { alive = false }
   }, [])
 
-  const needle = q.trim().toLowerCase()
-  const shown = useMemo(() => (info?.domains || [])
-    .filter((d) => scope === 'all' || d.active)
-    .filter((d) => matches(d, needle)), [info, scope, needle])
-
   if (err) return <p className="iai-error">Could not load: {err}</p>
   if (!info) return <p className="dim">Loading…</p>
 
   const { run, watch } = info
-  const active = info.domains.filter((d) => d.active)
-  const caps = Object.entries(run.max_requests || {})
   const watchCaps = watch.max_requests || {}
   const src = watch.sources || {}
   const people = watch.people || []
@@ -679,7 +565,7 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
         <span className="dim">On this page:</span>
         {[
           ['iai-how', 'How it works'], ['iai-when', 'When it runs'],
-          ['iai-sources', isWatch ? 'Watch lists' : 'Industries and keywords'], ['iai-terms', 'AI terms'],
+          ['iai-sources', 'Watch lists'], ['iai-terms', 'AI terms'],
           ['iai-filters', 'Filters and labels'], ...(info.kind_read ? [['iai-kind', 'Kind of post (Jev)']] : []),
           ['iai-retention', 'Text kept'], ['iai-patterns', 'Patterns'],
         ].map(([id, label]) => <JumpTo key={id} id={id}>{label}</JumpTo>)}
@@ -688,13 +574,9 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
       <section className="card iai-card" id="iai-how">
         <h2>How it works</h2>
         <ul className="iai-glance">
-          {isWatch
-            ? <li><span className="dim">AI Watch</span><b>{onOff(watch.enabled)}</b></li>
-            : <li><span className="dim">Harvests</span><b>{run.enabled === true ? 'allowed' : run.enabled === false ? 'refused' : 'not set'}</b></li>}
+          <li><span className="dim">AI Watch</span><b>{onOff(watch.enabled)}</b></li>
           <li><span className="dim">Runs</span><b>{daysWords(cadenceDays(run.cadence)) || run.cadence || '–'}</b></li>
-          {isWatch
-            ? <li><span className="dim">Collects posts up to</span><b className="tnum">{watch.max_age_days ?? '–'} days old</b></li>
-            : <li><span className="dim">Collects posts from the last</span><b className="tnum">{run.window_days ?? '–'} days</b></li>}
+          <li><span className="dim">Collects posts up to</span><b className="tnum">{watch.max_age_days ?? '–'} days old</b></li>
           {info.kind_read && (
             <li><span className="dim">Kind of post (Jev)</span>
               <b>{info.kind_read.enabled ? 'on, in shadow' : 'off'}</b></li>)}
@@ -704,12 +586,10 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
           <b>Code decides</b> what is kept, dropped, labelled and shown.
           {info.kind_read && <> At the end, a decision model gives each kept AI Watch post a kind, in shadow: nothing
             depends on its answer yet (&quot;Kind of post&quot; below).</>}{' '}
-          {isWatch
-            ? 'It has its own run (see "When it runs"). Every post a watch list found is an AI Watch post, whether or not the old keyword search found it too (iai-20).'
-            : 'The keyword search saves no posts since 14 Dec 2026: what is here is its archive. AI Watch has its own run (see "When it runs").'}
+          It has its own run (see &quot;When it runs&quot;). Every post a watch list found is an AI Watch post,
+          whether or not the old keyword search found it too (iai-20).
         </p>
         <div className="iai-agents">
-          {isWatch ? (
             <div className="iai-agent">
               <div className="iai-agent-head">
                 <h3>AI Watch</h3>
@@ -728,31 +608,11 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
                 old when first seen.
               </p>
             </div>
-          ) : (
-            <div className="iai-agent">
-              <div className="iai-agent-head">
-                <h3>Keyword search (archive)</h3>
-                <span className={`iai-tag${run.enabled ? ' iai-tag-on' : ''}`}>
-                  {run.enabled === true ? 'harvests allowed' : run.enabled === false ? 'harvests refused' : 'not set'}
-                </span>
-              </div>
-              <p className="dim iai-def">
-                Finds posts <b>by keyword</b>. Each industry has its own keywords and its own searches on{' '}
-                {Object.keys(run.max_requests || {}).map(plat).join(', ')}. A post is kept only if it names an AI term{' '}
-                <i>and</i> one of the industry&apos;s keywords, and was posted within the last{' '}
-                <span className="tnum">{run.window_days ?? '–'}</span> days.
-              </p>
-              <p className="dim iai-note">
-                Searches <span className="tnum">{active.length}</span> of <span className="tnum">{info.domains.length}</span>{' '}
-                industries and roles now: the active ones under &quot;Industries and keywords&quot; below.
-              </p>
-            </div>
-          )}
         </div>
 
         <h3 className="iai-sub">What happens to every post</h3>
         <ol className="iai-steps">
-          <li><b>Harvest</b>: the agent&apos;s queries, within each platform&apos;s request cap.</li>
+          <li><b>Harvest</b>: the watch lists, within each platform&apos;s request cap.</li>
           <li><b>Sieve</b>: the AI term, keyword and date tests above.</li>
           <li><b>Dedupe</b>: the same article shared on several platforms, the same author repeating a post, or
             near-identical text count once.</li>
@@ -761,13 +621,12 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
           <li><b>Label</b>: the industry or industries its keywords confirm, and a content type (
             {info.types.map((t) => TYPE_LABEL[t] || t).join(', ')}).</li>
           {info.kind_read && (
-            <li><b>Kind of post</b> (in shadow, {onOff(info.kind_read.enabled)}{!isWatch && ', AI Watch posts only'}):
+            <li><b>Kind of post</b> (in shadow, {onOff(info.kind_read.enabled)}):
               Jev, a decision model, says what kind each kept post is; nothing depends on its answer yet.{' '}
               <JumpTo id="iai-kind">See its prompt</JumpTo>.</li>)}
-          <li><b>Store</b>: the counts tabs show counts only (the Blogs tab also links each story&apos;s posts;
-            see &quot;Writing blogs&quot; above). An industry&apos;s own page lists its posts, each
-            with its text up to its first <span className="tnum">{info.excerpt_chars ?? '–'}</span> characters (most
-            posts are shorter, so are shown whole) and a link to the original.</li>
+          <li><b>Store</b>: AI Watch lists its kept posts, each with its text up to its first{' '}
+            <span className="tnum">{info.excerpt_chars ?? '–'}</span> characters (most posts are shorter, so are
+            shown whole) and a link to the original. Dropped posts are counted, never listed.</li>
         </ol>
         <dl className="iai-settings">
           <div><dt>Shortest post kept</dt><dd className="tnum">{run.min_text_chars ?? '–'} characters</dd></div>
@@ -779,47 +638,9 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
             <p className="iai-def iai-changelog">{info.versions[info.rules_version]}</p>
           </Collapse>
         )}
-        {run.pages_per_query?.x_clubbed != null && run.x_clubbed_min_keywords != null && (
-          <p className="dim iai-note">An X search that groups at least{' '}
-            <span className="tnum">{run.x_clubbed_min_keywords}</span> keywords reads{' '}
-            <span className="tnum">{run.pages_per_query.x_clubbed}</span> pages of results; any other search reads{' '}
-            {Object.entries(run.pages_per_query).filter(([k]) => k !== 'x_clubbed')
-              .map(([k, n]) => `${n} ${n === 1 ? 'page' : 'pages'} on ${plat(k)}`).join(' and ')}.</p>
-        )}
-        {!isWatch && caps.length > 0 && (
-          <>
-            <h3 className="iai-sub">Keyword search: request cap per platform, per run</h3>
-            <ul className="iai-caps">
-              {caps.map(([p, n]) => <li key={p}><span>{plat(p)}</span><b className="tnum">{n}</b></li>)}
-            </ul>
-            <p className="dim iai-note">Reddit and X requests are metered and share their monthly quota with
-              the model fetches.</p>
-          </>
-        )}
       </section>
 
-      <WhenItRuns watchOn={watch.enabled} isWatch={isWatch} />
-
-      {!isWatch && (
-        <section className="stack stack-2" id="iai-sources">
-          <div className="iai-domains-head">
-            <h2 className="iai-h2">Industries and keywords</h2>
-            <div className="iai-domains-tools">
-              <button type="button" className={`chip${scope === 'active' ? ' chip-on' : ''}`}
-                      onClick={() => setScope('active')}>Active <span className="x">{active.length}</span></button>
-              <button type="button" className={`chip${scope === 'all' ? ' chip-on' : ''}`}
-                      onClick={() => setScope('all')}>All <span className="x">{info.domains.length}</span></button>
-              <input className="iai-search" type="search" value={q} placeholder="Find a keyword or query…"
-                     aria-label="Find a keyword or query" onChange={(e) => setQ(e.target.value)} />
-            </div>
-          </div>
-          {shown.length === 0 && (
-            <p className="dim">No {scope === 'active' ? 'active ' : ''}industry mentions &quot;{q}&quot;.
-              {scope === 'active' && ' Try All.'}</p>
-          )}
-          {shown.map((d) => <Domain key={d.key} d={d} q={needle} open={Boolean(needle) || shown.length === 1} />)}
-        </section>
-      )}
+      <WhenItRuns watchOn={watch.enabled} />
 
       <section className="card iai-card" id="iai-terms">
         <h2>AI terms</h2>
@@ -848,7 +669,7 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
         )}
       </section>
 
-      {isWatch && (
+      {(
         <section className="card iai-card" id="iai-sources">
           <h2>Watch lists</h2>
           <p className="dim iai-def">
@@ -903,9 +724,9 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
         </section>
       )}
 
-      <FilterWords info={info} isWatch={isWatch} />
+      <FilterWords info={info} />
 
-      {info.kind_read && <KindRead k={info.kind_read} isWatch={isWatch} />}
+      {info.kind_read && <KindRead k={info.kind_read} />}
 
       <Retention info={info} />
 

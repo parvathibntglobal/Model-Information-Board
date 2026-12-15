@@ -5,25 +5,26 @@ import { industryAiBlogsWriting } from '../api'
 import Markdown from '../industry-ai/markdown'
 
 /**
- * "WRITING BLOGS", the second part of the AI in industries Info view (2026-12-07,
- * Parvathi: "a separate section, easy to read"). `?view=info&about=blogs`.
+ * "HOW THEY ARE WRITTEN" in Admin -> AI in industries blogs (`&ib=writing`; 2026-12-07,
+ * Parvathi: "a separate section, easy to read"; the old AI in industries Info view's
+ * second part until 2026-12-15).
  *
  * How the AI in industries stories are made from the kept posts, for a reader who
  * might otherwise take the collecting's "code only" to cover the stories too. It
- * carries NO FIGURES: the Blogs tab has the live counts, so nothing here goes stale
+ * carries NO FIGURES: the Overview has the live counts, so nothing here goes stale
  * (rule 11). The writing rules themselves are read from industry_blogs/WRITING.md on
  * each visit (GET /industry-ai/blogs/writing), never copied here.
  */
 
 const FACTS = [
   { title: 'A person approves every story', text: 'A language model drafts each story. Nothing is public until a person approves it in Admin.' },
-  { title: 'Written from the kept posts', text: "The same posts the collecting keeps, chosen for substance, each read in full before it is used." },
+  { title: "Written from AI Watch's kept posts", text: 'The posts AI Watch keeps from its watch lists, chosen for substance, each read in full before it is used.' },
   { title: 'In our own words', text: "Never a source's wording. A number, a name or a claim always comes from a source the story cites." },
   { title: 'X and Reddit only as embeds', text: 'Shown as the platforms’ own posts, never quoted. Other sources are numbered references.' },
 ]
 
 const STEPS = [
-  { title: 'Choose the posts', text: "From the industry's kept posts, plus posts another industry kept that also match it. A flag lowers a post's priority but never rules it out. Substance outranks engagement." },
+  { title: 'Choose the posts', text: "From AI Watch's kept posts filed under the industry, plus posts filed under another industry that also match it. A flag lowers a post's priority but never rules it out. Substance outranks engagement." },
   { title: 'Write the story', text: "In the format the material suits: field report, guide, tutorial, explainer, debate, myth versus reality and others. GitHub, Hacker News, dev.to and Bluesky posts are numbered references; Instagram is not used." },
   { title: 'Check and store', text: "Code checks the structure (every part present, allowed markup only, embeds as embeds, the reference count, a well-formed cover) and stores the story waiting. Numbers, copying and faithfulness are checked by the approver for now." },
   { title: 'Approve', text: 'A person approves, rejects or moves back each story. Only approved stories appear under Blogs → AI in industries.' },
@@ -113,11 +114,11 @@ export default function IndustryAIBlogsInfo() {
       <section className="stack stack-2" aria-labelledby="bi-where">
         <h3 id="bi-where" className="iai-kicker">Where to see them</h3>
         <div className="iai-facts">
-          <Link className="card iai-fact iai-card-link" to="/ai-in-industries?tab=blogs">
-            <b>Blogs tab <span className="iai-go" aria-hidden="true">→</span></b>
-            <p className="dim">Stories per industry and their state, formats used, posts used beside posts kept, and the industries with no story yet.</p>
+          <Link className="card iai-fact iai-card-link" to={`${ADMIN.section('industry-blogs')}&ib=overview`}>
+            <b>Overview <span className="iai-go" aria-hidden="true">→</span></b>
+            <p className="dim">Stories per industry and their state, formats used, posts used beside AI Watch posts filed, and the industries with no story yet.</p>
           </Link>
-          <Link className="card iai-fact iai-card-link" to="/ai-in-industries?tab=blogs&blogs=posts">
+          <Link className="card iai-fact iai-card-link" to={`${ADMIN.section('industry-blogs')}&ib=overview&blogs=posts`}>
             <b>Posts by story <span className="iai-go" aria-hidden="true">→</span></b>
             <p className="dim">Each story with the posts it used, embedded or cited, and the other stories using the same post.</p>
           </Link>

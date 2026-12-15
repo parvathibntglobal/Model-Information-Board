@@ -28,7 +28,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 MIGRATIONS = [ROOT / "contract" / "migrations" / name for name in (
     "20261214T1800_lane_admin_copy.sql", "20261215T1200_lane_article_decision.sql",
-    "20261215T1600_lane_decision.sql", "20261215T1700_lane_admin_copy_feed_accounts.sql")]
+    "20261215T1600_lane_decision.sql", "20261215T1700_lane_admin_copy_feed_accounts.sql",
+    "20261216T0900_lane_trust_decision.sql")]
 COPY = {"read_at": "2026-12-15T06:00:00+00:00", "copied_at": "2026-12-15T06:00:05+00:00"}
 NOW = datetime(2026, 12, 15, 8, 0, tzinfo=UTC)
 FRESH = "2026-12-14T09:00:00+05:30"
@@ -99,7 +100,8 @@ def test_a_decision_waiting_for_the_lane_leaves_the_queue_and_an_error_brings_it
 def test_a_database_without_the_tables_says_it_cannot_decide_not_that_nothing_was():
     out = lc.todo(ARTICLES, POSTS, None, article_decisions=None, item_decisions=None,
                   now=NOW, days=30)
-    assert out["decides"] == {"article": False, "post_verdict": False, "account": False}
+    assert out["decides"] == {"article": False, "post_verdict": False, "account": False,
+                              "channel": False}
     assert len(out["items"]) == 5                    # the work still shows
     assert all(p["state"] is None for p in out["platforms"])   # no browser copy: unknown
 
@@ -318,7 +320,8 @@ def client(conn, monkeypatch):
 
 def test_a_verdict_is_stored_waiting_and_leaves_the_queue(client):
     before = client.get("/admin/lane/todo").json()
-    assert before["decides"] == {"article": True, "post_verdict": True, "account": True}
+    assert before["decides"] == {"article": True, "post_verdict": True, "account": True,
+                                 "channel": True}
     assert before["decides_reason"] is None and before["browser_copy"] is None
     body = {"kind": "post_verdict", "platform": "x", "target": "x-1|a",
             "decision": "useful", "by": "A"}
@@ -342,7 +345,8 @@ def test_without_the_table_the_queue_shows_and_says_why(client, conn):
     conn.execute("DROP TABLE lane_decision")
     conn.commit()
     out = client.get("/admin/lane/todo").json()
-    assert out["decides"] == {"article": True, "post_verdict": False, "account": False}
+    assert out["decides"] == {"article": True, "post_verdict": False, "account": False,
+                              "channel": True}
     assert "20261215T1600" in out["decides_reason"]
     body = {"kind": "post_verdict", "platform": "x", "target": "x-1|a",
             "decision": "useful", "by": "A"}

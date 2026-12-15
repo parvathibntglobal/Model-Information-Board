@@ -159,7 +159,6 @@ LISTS = {
     "stories_all": {"stories": [{"key": "big-launch"}, {"key": "small-news"}]},
     "edition": {"edition": {"paragraphs": {"big-launch": {"text": "Approved words."}}}},
     "trends": {"rows": [{"key": "mcp", "recent": 9}]},
-    "industry": {"domains": [{"key": "health"}]},
 }
 
 #: The fixed pages' endpoints, kept small: the real map is tested above.
@@ -200,9 +199,10 @@ def test_collect_lists_each_page_once_from_every_family():
             "/best-ai-model/coding", "/alternatives/gpt-x", "/compare/gpt-x-vs-m",
             "/ai-assistants/anthropic/claude-code", "/ai-assistants/acme/agent",
             "/evidence/openai/gpt-x", "/blogs/new-post", "/ai-news/reports/r1", "/news/n1",
-            "/ai-news/big-launch", "/ai-community/mcp", "/ai-in-industries/health"} <= set(by)
+            "/ai-news/big-launch", "/ai-community/mcp"} <= set(by)
     assert "/blogs/old-copy" not in by  # posts are read fresh, not from the cache
-    assert by["/ai-in-industries/health"]["access"] == sm.SIGNED_IN
+    # The old AI in industries pages were removed on 2026-12-15 (#760's follow-up).
+    assert not any(p.startswith("/ai-in-industries") for p in by)
     assert by["/news"]["access"] == sm.SIGNED_IN and by["/ai-news"]["access"] == sm.PUBLIC
     assert by["/blogs/new-post"]["recorded"] == "2026-12-01T09:15:00Z"
     assert by["/blogs/videos/7"]["access"] == sm.PUBLIC

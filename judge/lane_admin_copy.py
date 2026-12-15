@@ -719,7 +719,8 @@ def _account_items(p: str, block: dict, idec: dict, now: datetime,
 
 def todo(articles_got: dict, posts_got: dict, browser_got: dict | None, *,
          article_decisions: dict[int, dict] | None, item_decisions: dict | None,
-         accounts_got: dict | None = None,
+         accounts_got: dict | None = None, channels: dict | None = None,
+         trust_decides: bool = False,
          now: datetime | None = None, days: int | None = None) -> dict:
     """The To do page: a queue of what waits on a person, the platforms taking
     turns, and what was decided lately.
@@ -734,7 +735,12 @@ def todo(articles_got: dict, posts_got: dict, browser_got: dict | None, *,
     `article_decisions` / `item_decisions` None means this database cannot record
     that kind yet: the items still show, and `decides` says which kinds can be
     decided (rule 6: "cannot record" is not "nothing decided"). `browser_got` None
-    means no browser copy: each platform's `state` is then None, not "ready"."""
+    means no browser copy: each platform's `state` is then None, not "ready".
+
+    `channels` is judge/lane_trust.py todo_part: the YouTube channels suggested for
+    trust or for taking it away, ahead of the articles in YouTube's turn. None
+    means the suggestions were not computed; `trust_decides` says whether this
+    database can record an answer (lane_trust_decision exists)."""
     now = now or datetime.now(UTC)
     posts = blank_old_text(posts_got["payload"], now=now,
                            days=days if days is not None else retention_days())
@@ -765,9 +771,15 @@ def todo(articles_got: dict, posts_got: dict, browser_got: dict | None, *,
             q.append(item)
         elif d and _recent(d, now):
             decided.append(item)
-    queues["youtube"] = q
-    summary["youtube"] = {"waiting": len(q), "waiting_lane": waiting_lane, "cleared": 0,
-                          "accounts": None, "by_hand": None}
+    cq = (channels or {}).get("queue") or []
+    for it in (channels or {}).get("decided") or []:
+        decided.append(it)
+        waiting_lane += 1 if it["decision"]["waiting"] else 0
+    queues["youtube"] = cq + q
+    summary["youtube"] = {"waiting": len(cq) + len(q), "waiting_lane": waiting_lane,
+                          "cleared": 0, "accounts": None, "by_hand": None,
+                          "channels": len(cq) if channels and channels.get("available")
+                          else None}
 
     for p in FEED_PLATFORMS:
         rows = sorted((posts.get(p) or {}).get("items") or [],
@@ -821,7 +833,10 @@ def todo(articles_got: dict, posts_got: dict, browser_got: dict | None, *,
         "decided": decided,
         "decides": {"article": article_decisions is not None,
                     "post_verdict": item_decisions is not None,
-                    "account": item_decisions is not None},
+                    "account": item_decisions is not None,
+                    "channel": trust_decides},
+        "trust": None if channels is None else {
+            k: channels[k] for k in ("available", "why", "selection_why", "withheld", "rule")},
         "copy": articles_got["copy"],
         "posts_copy": posts_got["copy"],
         "browser_copy": (browser_got or {}).get("copy"),

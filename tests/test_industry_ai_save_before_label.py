@@ -109,15 +109,12 @@ def test_a_labelling_failure_keeps_the_harvest_and_says_so(wired, conn, monkeypa
     assert detail.startswith("2 new item(s) SAVED before the error")
     assert "labelling broke" in detail
 
-    # THE PAGE: the two unjudged posts are waiting, not "filtered out" (#663 review).
-    from judge.industry_ai.view import industry_ai_view
+    # THE TWO UNJUDGED POSTS ARE WAITING, not "filtered out" (#663 review): stored as
+    # pending, which every count reads apart from the drops.
+    def count(where):
+        return conn.execute(f"SELECT count(*) FROM iai_item WHERE {where}").fetchone()[0]
 
-    page = industry_ai_view(conn)
-    assert page["pending"] == 2
-    assert page["dropped"] == []
-    assert page["kept"] == 0
-    assert page["collected"] == page["kept"] + page["pending"] + sum(
-        r["items"] for r in page["dropped"])
+    assert count("drop_stage = 'pending'") == 2 and count("verdict = 'kept'") == 0
 
 
 def test_an_unmigrated_database_refuses_before_any_request(wired, conn, monkeypatch):
