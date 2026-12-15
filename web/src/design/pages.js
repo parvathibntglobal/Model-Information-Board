@@ -14,7 +14,10 @@ import { MODEL_TYPES } from '../catalog/types'
 // Benchmarks (routes/BenchmarkCharts.jsx, T02): every board, and one model's
 // view at /ai-benchmarks/<model>. The evidence feed (routes/Evidence.jsx, T07;
 // anooj, 2026-12-15): the newest reports at /evidence, and one model's feed.
-const PREFIXES = ['/compare', '/blogs', '/ai-news', '/glossary', '/best-ai-model', '/alternatives', '/ai-benchmarks', '/evidence']
+// Trending in AI communities (routes/CommunityTrends.jsx, T17; anooj,
+// 2026-12-15): the terms at /ai-community, and a term's panel at
+// /ai-community/<key>.
+const PREFIXES = ['/compare', '/blogs', '/ai-news', '/glossary', '/best-ai-model', '/alternatives', '/ai-benchmarks', '/evidence', '/ai-community']
 
 // The tool pages on T02 (handover batch 05), added as each is ported. Each
 // exactly, with or without a closing slash, never as a prefix.
