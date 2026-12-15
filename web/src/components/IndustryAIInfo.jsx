@@ -162,6 +162,26 @@ function matches(d, q) {
  * `industry-ai` feed) - the same source as Admin -> Scheduler, so no time is
  * written here. A run list GitHub did not give is said, never "no run yet".
  */
+// THE DAYS IT RUNS ON, IN WORDS (#753 review, point 1): from the guard's `run_days`
+// (contract/nightly_guard.yaml) for "When it runs", and from the contract's
+// `run.cadence` for "How it works" (tests/test_nightly_guard.py checks the two agree;
+// a new cadence value goes in `cadenceDays` and in that test).
+// No list, no days worded (rule 6).
+const DAY_WORD = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' }
+function daysWords(days, prep = 'on') {
+  if (!Array.isArray(days) || !days.length) return null
+  if (days.length === 7) return 'daily'
+  const names = days.map((d) => DAY_WORD[d] || d)
+  return names.length === 1 ? `${prep} ${names[0]}`
+    : `${prep} ${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+}
+const ALL_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+function cadenceDays(c) {
+  if (c === 'mon_wed_fri') return ['mon', 'wed', 'fri']
+  return c === 'daily' ? ALL_DAYS : null
+}
+const cap = (t) => t && t[0].toUpperCase() + t.slice(1)
+
 function WhenItRuns({ watchOn, isWatch }) {
   const [state, setState] = useState({ data: null, err: null })
   useEffect(() => {
@@ -187,16 +207,23 @@ function WhenItRuns({ watchOn, isWatch }) {
           <p className="iai-def">
             {s.unreadable ? <b>On a schedule that can’t be read here.</b> : (s.starts_after || []).length > 0 ? (
               <>
-                <b>Daily, when {s.starts_after.join(' or ')} finishes</b>
+                {/* "FOR Mon, Wed and Fri" (#753 review, round 2): a chained run starts when
+                    the agent fetch finishes, often after midnight UTC, and the guard counts
+                    it for the day its window opened, so the run log shows the next day. */}
+                <b>{daysWords(s.run_days, 'for') ? `${cap(daysWords(s.run_days, 'for'))}, when` : 'When'} {s.starts_after.join(' or ')} finishes</b>
                 {s.waits_for && !s.starts_after.includes(s.waits_for) && <>, never while {s.waits_for} is still running</>}
                 {(s.crons || []).length > 0 && <>; a backup run is due {scheduleWords(s.crons)}, for a day that one does not start it</>}.
+                {(s.run_days || []).length > 0 && s.run_days.length < 7 && s.window_opens_utc && <> A run
+                  counts for the day its window opened ({s.window_opens_utc} UTC), so a chained run can start
+                  after midnight and show the next day&apos;s date.</>}
               </>
             ) : <b>{scheduleWords(s.crons)}.</b>}{' '}
             {isWatch
-              ? <>Each day two runs go one after the other: the keyword run, then the observer&apos;s own run
+              ? <>Each run is the observer&apos;s own run; the keyword run goes before it only when its own switch
+                (INDUSTRY_AI_KEYWORD_ENABLED) is on
                 {watchOn === false && ' (the observer is off in the contract, so only a run started by hand reads the watch lists)'}.</>
-              : <>Each day two runs go one after the other: the keyword run, for one group of industries, then the
-                observer agent&apos;s own run.</>}
+              : <>The keyword run, for one group of industries, goes only when its own switch
+                (INDUSTRY_AI_KEYWORD_ENABLED) is on; the observer agent&apos;s own run follows it.</>}
             {' '}A scheduled run harvests only while its on/off switch is on; it can also be started by hand.
           </p>
           <dl className="iai-settings">
@@ -662,7 +689,7 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
           {isWatch
             ? <li><span className="dim">Observer agent</span><b>{onOff(watch.enabled)}</b></li>
             : <li><span className="dim">Harvests</span><b>{run.enabled === true ? 'allowed' : run.enabled === false ? 'refused' : 'not set'}</b></li>}
-          <li><span className="dim">Runs</span><b>daily</b></li>
+          <li><span className="dim">Runs</span><b>{daysWords(cadenceDays(run.cadence)) || run.cadence || '–'}</b></li>
           {isWatch
             ? <li><span className="dim">Collects posts up to</span><b className="tnum">{watch.max_age_days ?? '–'} days old</b></li>
             : <li><span className="dim">Collects posts from the last</span><b className="tnum">{run.window_days ?? '–'} days</b></li>}
@@ -676,8 +703,8 @@ export default function IndustryAIInfo({ agent = 'industry' }) {
           {info.kind_read && <> At the end, a decision model gives each kept AI Watch post a kind, in shadow: nothing
             depends on its answer yet (&quot;Kind of post&quot; below).</>}{' '}
           {isWatch
-            ? 'It has its own daily run, after the keyword run (see "When it runs"), and its posts go through the same steps.'
-            : 'It has its own daily run, one group of industries a day (see "When it runs"); the observer agent runs separately, after it.'}
+            ? 'It has its own run (see "When it runs"), and its posts go through the same steps.'
+            : 'It has its own run, one group of industries a run (see "When it runs"); the observer agent runs separately, after it.'}
         </p>
         <div className="iai-agents">
           {isWatch ? (

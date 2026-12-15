@@ -27,7 +27,8 @@ from scripts import nightly_guard as ng
 from scripts import queue_cancellations as q
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-GROUP_FILES = ["agent-fetches.yml", "scheduled-fetches.yml", "topic-harvest.yml"]
+GROUP_FILES = ["agent-fetches.yml", "coding-lane.yml", "scheduled-fetches.yml",
+               "topic-harvest.yml"]
 NOW = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
 JOB_DONE = [{"name": "fetch", "status": "completed", "conclusion": "success"}]
 

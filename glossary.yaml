@@ -1573,6 +1573,55 @@ terms:
       before cost does, so they matter when choosing a provider.
     related: [batch-api, ai-gateway, throughput, bring-your-own-key]
 
+  # KITE PULSE TERMS (2026-12-14, anooj; contract/kite_pulse_mix.yaml): a few terms on
+  # the ground of the company's product, each ending with one sentence on how Kite
+  # Pulse shows it. Product facts from the Complete Product Overview only.
+  - slug: ai-plan-usage-limit
+    term: "AI plan usage limit"
+    aka: ["plan usage limit", "usage window"]
+    category: deployment
+    teaser: "A cap a subscription plan puts on how much one person can use an AI tool within a rolling time window."
+    definition: >-
+      An AI plan usage limit is a cap a subscription plan puts on how much one person can use an AI tool.
+      It differs from an API rate limit, which caps a program's requests to a model. Flat coding plans
+      count use within rolling windows, such as a few hours or a week. When a window is used up, the tool
+      stops or slows until it resets. A developer who hits it mid-task can lose hours of work. The limit
+      is per account, so the team rarely sees it coming. Kite Pulse is the product of the company behind
+      this board. It shows how much of each Claude plan limit each person has used, worst first
+      (kitepulse.com).
+    related: [rate-limit, agentic-coding, inference-cost]
+
+  - slug: shared-ai-seat
+    term: "Shared AI seat"
+    aka: ["seat sharing", "shared AI account"]
+    category: deployment
+    teaser: "One paid account for an AI tool used by more than one person, often to save on seats."
+    definition: >-
+      A shared AI seat is one paid account for an AI tool that more than one person uses. Teams share
+      seats to save money or to give a newcomer quick access. The account's usage limit is then split
+      between people who cannot see each other's use. One person's long agent session can use up the
+      window for everyone else. Costs and activity can no longer be traced to a person or a project. Some
+      vendors' terms also tie an account to one named user. A personal account used for
+      work raises the same tracing problem from the other side. Kite Pulse is the product of the company
+      behind this board. It counts each tool's accounts and marks those used by more than one person
+      (kitepulse.com).
+    related: [ai-plan-usage-limit, ai-spend-attribution, agentic-coding]
+
+  - slug: ai-spend-attribution
+    term: "AI spend attribution"
+    aka: ["AI cost attribution"]
+    category: deployment
+    teaser: "Splitting what a team spends on AI tools by person, project, tool and model instead of one combined bill."
+    definition: >-
+      AI spend attribution is splitting a team's spending on AI tools by person, project, tool and model.
+      Without it, several subscriptions and API keys arrive as one combined bill. Nobody can then say which
+      project or workflow drove the cost. Attribution usually starts from token counts, multiplied by each
+      vendor's list price. Flat subscriptions make the result an estimate rather than billed spend. Budgets
+      per team or project only work once spend can be attributed. It also shows idle seats and tools that
+      few people use. Kite Pulse is the product of the company behind this board. It shows token use and
+      an estimated cost by person, project, tool and model (kitepulse.com).
+    related: [inference-cost, token, shared-ai-seat, ai-plan-usage-limit]
+
   - slug: batch-api
     term: "Batch API"
     aka: []

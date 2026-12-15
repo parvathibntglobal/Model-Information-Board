@@ -5,6 +5,7 @@ import NotFound from '../components/NotFound'
 import { useHead } from '../seo/head'
 import { aiGlossaryHead, aiGlossaryTermHead } from '../seo/pages'
 import '../styles/glossary.css'
+import { KitePulseNote, KitePulseTag } from '../components/KitePulseNote'
 
 /**
  * THE AI GLOSSARY (2026-10-20): what each concept IS, in one short paragraph.
@@ -110,6 +111,7 @@ function GlossaryIndex() {
                       <h3>{t.term}</h3>
                       {t.aka?.length > 0 && <span className="gl-aka">{t.aka.join(' · ')}</span>}
                       <p>{t.teaser}</p>
+                      <KitePulseTag piece={t} />
                       <span className="gl-cat">{catName[t.category]}</span>
                     </Link>
                   </li>
@@ -145,6 +147,7 @@ function GlossaryTerm() {
           <span className="eyebrow">{t.category_name}</span>
           <h1>What is {t.term}?</h1>
           {t.aka?.length > 0 && <p className="gl-aka">Also called {t.aka.join(', ')}</p>}
+          <KitePulseNote piece={t} kind="entry" />
           <p className="gl-def">{t.definition}</p>
 
           <section className="gl-related">
@@ -155,6 +158,7 @@ function GlossaryTerm() {
                   <Link to={`/glossary/${r.slug}`} className="gl-card gl-card-sm">
                     <h3>{r.term}</h3>
                     <p>{r.teaser}</p>
+                    <KitePulseTag piece={r} />
                   </Link>
                 </li>
               ))}

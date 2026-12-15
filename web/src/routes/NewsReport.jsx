@@ -8,6 +8,7 @@ import { useHead } from '../seo/head'
 import { newsReportHead } from '../seo/pages'
 import '../styles/news-stories.css'
 import '../styles/news-paper.css'
+import { KitePulseNote } from '../components/KitePulseNote'
 
 /**
  * ONE OF OUR REPORTS (/ai-news/reports/<slug>, 2026-11-30, PROPOSED). The
@@ -61,6 +62,9 @@ export default function NewsReport() {
           )}
           <h1 className="nx-story-title">{r.headline}</h1>
           <p className="nx-story-excerpt">{r.standfirst}</p>
+          {/* A KITE PULSE REPORT (2026-12-14, contract/kite_pulse_mix.yaml) says so
+              before it is read: its closing section is about our company's product. */}
+          <KitePulseNote piece={r} kind="report" />
           <ReportPicture pic={r.picture} label={data.picture_label} lead />
           <ReportBody r={r} />
 

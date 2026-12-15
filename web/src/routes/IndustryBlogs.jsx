@@ -7,6 +7,7 @@ import NotFound from '../components/NotFound'
 import { useHead } from '../seo/head'
 import { industryBlogStory as storyHead, industryBlogsDomain, industryBlogsHub } from '../seo/pages'
 import '../styles/industry-blogs.css'
+import { KitePulseNote, KitePulseTag } from '../components/KitePulseNote'
 
 /**
  * BLOGS -> AI IN INDUSTRIES (2026-12-01, PROPOSED with feat/industry-blogs).
@@ -151,6 +152,7 @@ function StoryCard({ p, variant = 'card' }) {
         <p className="ib-card-hook">{p.hook}</p>
         <h3 className="ib-card-title"><Link to={href}>{p.title} {p.accent}</Link></h3>
         <p className="ib-card-dek">{p.dek}</p>
+        <KitePulseTag piece={p} />
         <p className="ib-meta">
           <span>Industry Desk</span>
           <span>{p.read_minutes} min read</span>
@@ -352,6 +354,7 @@ function Story({ domain, slug }) {
         <p className="ib-hook">{post.hook}</p>
         <h1 className="ib-title">{post.title} <em>{post.accent}</em></h1>
         <p className="ib-dek">{post.dek}</p>
+        <KitePulseNote piece={post} kind="story" />
         <p className="ib-byline">
           <span className="ib-av" aria-hidden="true" />
           <span>By <b>Model Information Board</b></span>
@@ -397,7 +400,7 @@ function Story({ domain, slug }) {
             {state.data.related.map((p) => (
               <Link key={p.slug} className="ib-rel" to={to(p.domain, p.slug)}>
                 <Cover cover={p.cover} />
-                <span className="ib-rel-body"><small>{p.kind}</small><b>{p.title} {p.accent}</b></span>
+                <span className="ib-rel-body"><small>{p.kind}</small><b>{p.title} {p.accent}</b><KitePulseTag piece={p} /></span>
               </Link>
             ))}
           </div>

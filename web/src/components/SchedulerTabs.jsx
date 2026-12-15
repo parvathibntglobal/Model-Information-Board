@@ -17,6 +17,7 @@ const TABS = [
   ['benchmarks', 'Benchmarks'],
   ['registry-poll', 'AI updates feeds'],
   ['industry-ai', 'Industry AI & AI Watch'],
+  ['coding-lane', 'Coding lane'],
 ]
 
 export default function SchedulerTabs() {

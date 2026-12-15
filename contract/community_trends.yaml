@@ -103,9 +103,16 @@ show:
   # rest are the lane's other review flags - collect/industry_ai/config.py
   # FLAG_NAMES, plus `repeat_author` and `cross_post` (pipeline.py, dedupe) and
   # `link_share` (rules.py) - each a reason a reader would not want the post.
-  # `generic_ai_only` (iai-14, anooj 2026-12-04): a post whose only AI words are
-  # generic ("AI", "machine learning"...) with no industry near them. On the
-  # 2026-12-04 labelling pool it hid none of the 10 posts this rule shows.
+  # NOT `generic_ai_only` (iai-14), taken out 2026-12-14 (#753; Parvathi, agreed by
+  # anooj): it was added on 2026-12-04 and means "only generic AI words AND no
+  # industry near them", a test for the industry pages. This page reads AI Watch
+  # posts, which are General AI by design (14,151 of 14,505 kept watch-only posts,
+  # shared database, 2026-12-14), so on them it mostly meant "said AI, not a model
+  # name". It was never measured on watched posts; on the 2026-12-04 pool, drawn
+  # from both arms, a reader wanted 8 of the 24 it flagged against 56 of the 125 it
+  # did not - too weak to hide on (rule 8). Hiding is display only: no count moves.
+  # It makes 286 more posts showable (anooj, shared database, 2026-12-14), and a few
+  # of them go into the next hand check, labelled before anyone looks at the flag.
   # NOT `below_score_bar` (iai-15's show bar), ON PURPOSE (anooj, 2026-12-07, #719
   # review point 1): the bar's shipped points were checked only in sample, so it
   # gates no public page until a fresh pool, labelled before anyone looks at
@@ -113,7 +120,7 @@ show:
   # change that records that check.
   hide_flags: [low_engagement, heavy_poster, market_chatter, for_sale, github_tracking,
                support_chatter, repeat_author, reply_fragment, weak_ai_long_post,
-               ai_far_from_industry, link_share, cross_post, generic_ai_only]
+               ai_far_from_industry, link_share, cross_post]
   # Only these content types are shown. `discussion` - a question, an opinion,
   # or a post no type pattern matched - is counted, never shown.
   types: [how_to, use_case, tool_or_product, research, news]
@@ -142,6 +149,11 @@ show:
   # "in a hand check of <checked> shown posts on <date>, readers wanted <wanted>".
   # Replace the whole block when the rule is re-measured; never edit one number.
   # (`date`, not `on`: YAML reads a bare `on:` key as the boolean true.)
+  # SINCE THIS CHECK (#753 review, 2026-12-14): the rule's own settings changed
+  # once - `generic_ai_only` was added to `hide_flags` on 2026-12-04 and taken out
+  # again on 2026-12-14 - so they are again the ones checked here. The CODE's labels
+  # the rule reads (types and flags) have changed since, through rules versions
+  # iai-14 to iai-19, so these figures describe the labels of 2026-12-01.
   measured:
     date: "2026-12-01"
     checked: 100

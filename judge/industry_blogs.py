@@ -34,6 +34,8 @@ from pathlib import Path
 import nh3
 import yaml
 
+from judge import kite_pulse_mix as kpm
+
 ROOT = Path(__file__).resolve().parents[1]
 DOMAINS_FILE = ROOT / "contract" / "industry_ai.yaml"
 
@@ -311,8 +313,30 @@ def validate(doc: dict, known: dict[str, dict] | None = None) -> None:
         )
     if not all(isinstance(s, str) and _SLUG.match(s) for s in doc["related"]):
         bad.append("related must be story slugs")
+    # A KITE PULSE STORY (2026-12-14, contract/kite_pulse_mix.yaml): the product
+    # named only in its closing section, under a heading naming it, with its
+    # address; figures there from the product overview alone.
+    if kpm.applies("industry_blogs"):
+        bad += kpm.piece_problems(_kp_parts(doc))[1]
     if bad:
         raise StoryRefused(slug, bad)
+
+
+def _plain(fragment: str) -> str:
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", fragment or "")).split())
+
+
+def _kp_parts(doc: dict) -> list:
+    """The story in reading order for the Kite Pulse check: its header (hook,
+    title, dek, the cover's description) and the body before the first h2, then
+    one part per h2. The reference list is left out: it is a list of sources."""
+    chunks = re.split(r"<h2\b[^>]*>(.*?)</h2>", _REFS.sub("", doc["body_html"]), flags=re.S | re.I)
+    head = " ".join(str(doc.get(k) or "") for k in ("hook", "title", "dek"))
+    head += " " + str((doc.get("cover") or {}).get("alt") or "")
+    parts = [kpm.Part("", _plain(head + " " + chunks[0]))]
+    for i in range(1, len(chunks), 2):
+        parts.append(kpm.Part(_plain(chunks[i]), _plain(chunks[i + 1])))
+    return parts
 
 
 def store(conn, docs: list[dict], *, writer: str) -> dict:
@@ -326,6 +350,26 @@ def store(conn, docs: list[dict], *, writer: str) -> dict:
             validate(d, known)
         except StoryRefused as e:
             refused.append({"slug": e.slug, "reasons": e.reasons})
+    # THE MIX (contract/kite_pulse_mix.yaml): 1-2 Kite Pulse stories in every 5
+    # stored, counted over the pending and approved ones and then this batch in
+    # its own order. A story that breaks it refuses the batch, like any refusal.
+    if not refused and kpm.applies("industry_blogs"):
+        seen = kpm.recent(conn, "industry_blogs")
+        # A slug already stored is left as it is below, so it is not a new piece.
+        slugs = [d["slug"] for d in docs]
+        there = {
+            s
+            for (s,) in conn.execute(
+                "SELECT slug FROM industry_blog_post WHERE slug = ANY(%s)", (slugs,)
+            ).fetchall()
+        }
+        for d in docs:
+            if d["slug"] in there:
+                continue
+            is_kp = kpm.names_product(" ".join(p.heading + " " + p.text for p in _kp_parts(d)))
+            if why := kpm.window_problem(seen, is_kp, "industry_blogs"):
+                refused.append({"slug": d["slug"], "reasons": [why]})
+            seen.append(is_kp)
     if refused:
         return {"stored": [], "already": [], "refused": refused}
     stored, already = [], []
@@ -334,8 +378,11 @@ def store(conn, docs: list[dict], *, writer: str) -> dict:
     with conn.transaction():
         for d in docs:
             cur = conn.execute(
-                "INSERT INTO industry_blog_post (slug, domain, status, doc, writer) "
-                "VALUES (%s, %s, 'pending', %s, %s) ON CONFLICT (slug) DO NOTHING",
+                # stored_at: this insert's own moment, so a batch has an order (the
+                # Kite Pulse mix reads it); now() gives the whole batch one time.
+                "INSERT INTO industry_blog_post (slug, domain, status, doc, writer, stored_at) "
+                "VALUES (%s, %s, 'pending', %s, %s, clock_timestamp()) "
+                "ON CONFLICT (slug) DO NOTHING",
                 (d["slug"], d["domain"], Jsonb(d), writer),
             )
             (stored if cur.rowcount else already).append(d["slug"])
@@ -356,6 +403,9 @@ def card(doc: dict) -> dict:
         "read_minutes": doc["read_minutes"],
         "written_on": doc["written_on"],
         "cover": {"svg": doc["cover"]["svg"], "alt": doc["cover"]["alt"]},
+        # The story ends on our product: its card says so (#752 review point 1).
+        # Set by `_approved` from the full story, body included; never defaulted.
+        "kite_pulse": doc["kite_pulse"],
         # No source count: the cards showed "From N posts" until 2026-12-04, when it
         # was taken off the public page (it described how a story was assembled,
         # not anything a reader could use). Each story lists its sources at the end.
@@ -365,17 +415,22 @@ def card(doc: dict) -> dict:
 def _approved(conn, domain: str, slugs: list[str] | None = None) -> list[dict]:
     """One industry's approved stories, WITHOUT their bodies and contents (a card
     needs neither, and the body is most of a story's size), or only `slugs`."""
+    # `kite_pulse` is read from the WHOLE story (the product is named only in its
+    # closing section, inside the body the card leaves out), with the mix module's
+    # own pattern.
     sql = (
-        "SELECT doc - 'body_html' - 'toc' FROM industry_blog_post "
+        "SELECT (doc - 'body_html' - 'toc') "
+        "|| jsonb_build_object('kite_pulse', doc::text ~* %s) FROM industry_blog_post "
         "WHERE status = 'approved' AND domain = %s"
     )
-    args: tuple = (domain,)
+    args: tuple = (kpm.NAME_SQL, domain)
     if slugs is not None:
         sql += " AND slug = ANY(%s)"
-        args = (domain, slugs)
+        args = (kpm.NAME_SQL, domain, slugs)
     # The story's place in its industry's edition (`position`, set by whoever
     # wrote it): a landing page places the stories in this order, the first as
-    # its lead. Stories stored in one batch share `stored_at`, so it cannot order them.
+    # its lead. `stored_at` is the order they were stored in (until 2026-12-14 a
+    # batch shared one), which is not the edition's order.
     rows = conn.execute(sql + " ORDER BY (doc->>'position')::int, stored_at, slug", args).fetchall()
     return [r[0] for r in rows]
 
@@ -449,7 +504,8 @@ def find(conn, key: str, slug: str, *, include_drafts: bool = False) -> dict | N
     if row is None or (row[1] != "approved" and not include_drafts):
         return None
     doc, status = row
-    doc = {**doc, "embeds": _resolve_embeds(conn, doc["embeds"])}
+    doc = {**doc, "embeds": _resolve_embeds(conn, doc["embeds"]),
+           "kite_pulse": kpm.is_piece(doc)}
     shown = {d["slug"]: d for d in _approved(conn, key, list(doc["related"]))}
     related = [card(shown[s]) for s in doc["related"] if s in shown]
     known = domains()
@@ -466,8 +522,9 @@ def for_review(conn) -> dict:
     known = domains()
     rows = conn.execute(
         "SELECT slug, domain, status, doc->>'title', doc->>'kind', writer, stored_at, "
-        "decided_by, decided_at, decision_note FROM industry_blog_post "
-        "ORDER BY domain, (doc->>'position')::int, slug"
+        "decided_by, decided_at, decision_note, doc::text ~* %s FROM industry_blog_post "
+        "ORDER BY domain, (doc->>'position')::int, slug",
+        (kpm.NAME_SQL,),
     ).fetchall()
     return {
         "posts": [
@@ -483,6 +540,8 @@ def for_review(conn) -> dict:
                 "decided_by": r[7],
                 "decided_at": r[8].isoformat() if r[8] else None,
                 "decision_note": r[9],
+                # Admin's list tags a story ending on our product, as the public cards do.
+                "kite_pulse": r[10],
             }
             for r in rows
         ]

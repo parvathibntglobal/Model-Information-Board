@@ -1069,6 +1069,183 @@ columns:
     w_final:
       reviewed: false
       state: read
+  coding_item:
+    author_id:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (scripts/run_coding_lane.py; the AI coding ecosystem lane, PROPOSED 2026-12-11). Its only read today is that statement's own ON CONFLICT ... DO UPDATE, which the audit counts as a read; NO CONSUMER YET. Intended reader: the lane's review export (a blind pool of stored posts for hand labels, then the Kite Pulse content it feeds), not built until the first local fetch has been read.
+    body:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    body_source:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    coding_platforms:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    created_at:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py sort_key: newest first within a group, a NULL date last and shown as 'date unknown' (rule 6).
+    engagement:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    external_id:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (scripts/run_coding_lane.py; the AI coding ecosystem lane, PROPOSED 2026-12-11). Its only read today is that statement's own ON CONFLICT ... DO UPDATE, which the audit counts as a read; NO CONSUMER YET. Intended reader: the lane's review export (a blind pool of stored posts for hand labels, then the Kite Pulse content it feeds), not built until the first local fetch has been read.
+    first_run_id:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (scripts/run_coding_lane.py; the AI coding ecosystem lane, PROPOSED 2026-12-11). Its only read today is that statement's own ON CONFLICT ... DO UPDATE, which the audit counts as a read; NO CONSUMER YET. Intended reader: the lane's review export (a blind pool of stored posts for hand labels, then the Kite Pulse content it feeds), not built until the first local fetch has been read.
+    first_seen_at:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (scripts/run_coding_lane.py; the AI coding ecosystem lane, PROPOSED 2026-12-11). Its only read today is that statement's own ON CONFLICT ... DO UPDATE, which the audit counts as a read; NO CONSUMER YET. Intended reader: the lane's review export (a blind pool of stored posts for hand labels, then the Kite Pulse content it feeds), not built until the first local fetch has been read.
+    flags:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    general_terms:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    id:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    last_run_id:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (scripts/run_coding_lane.py; the AI coding ecosystem lane, PROPOSED 2026-12-11). Its only read today is that statement's own ON CONFLICT ... DO UPDATE, which the audit counts as a read; NO CONSUMER YET. Intended reader: the lane's review export (a blind pool of stored posts for hand labels, then the Kite Pulse content it feeds), not built until the first local fetch has been read.
+    last_seen_at:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (scripts/run_coding_lane.py; the AI coding ecosystem lane, PROPOSED 2026-12-11). Its only read today is that statement's own ON CONFLICT ... DO UPDATE, which the audit counts as a read; NO CONSUMER YET. Intended reader: the lane's review export (a blind pool of stored posts for hand labels, then the Kite Pulse content it feeds), not built until the first local fetch has been read.
+    link:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    pipeline_version:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    query_keys:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    signals:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    strong_terms:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py group_of: a post carrying any is listed first (contract order.groups, anooj 2026-12-11), and listed by scripts/export_coding_lane.py.
+    title:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    topic:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered (WHERE topic = ...).
+    url:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+    words:
+      reviewed: true
+      state: read
+      why: >-
+        Written by collect/coding_lane/store.py upsert_items (the AI coding ecosystem lane, PROPOSED 2026-12-11). Read by collect/coding_lane/view.py ordered, which scripts/export_coding_lane.py writes to the reading listing and posts.jsonl outside the repo.
+  coding_run:
+    detail:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    finished_at:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    id:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    pipeline_version:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    platforms:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    queries:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    quota:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    requests:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    started_at:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    status:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
+    topic:
+      reviewed: true
+      state: write_only
+      why: >-
+        Written by collect/coding_lane/store.py start_run / finish_run (scripts/run_coding_lane.py, PROPOSED 2026-12-11). NO CONSUMER YET: the run's record is printed by the script as it runs. Intended reader: the lane's review export, which reports each query's yield from the stored record.
   coverage_gap:
     detail:
       reviewed: false
@@ -2532,6 +2709,27 @@ columns:
     started_at:
       reviewed: false
       state: read
+  kite_pulse_skip:
+    at:
+      reviewed: true
+      state: defaulted
+      why: 'DEFAULT clock_timestamp(), never named by the INSERT (judge/kite_pulse_mix.py record_skip). Read by kite_pulse_mix.recent, which places the skip in the section''s sequence, and by skips() for scripts/kite_pulse_skip.py list. Migration 20261214T1600.'
+    id:
+      reviewed: true
+      state: read
+      why: 'bigserial, never named by the INSERT; the checker counts record_skip''s RETURNING id as a write. Returned by record_skip and printed by scripts/kite_pulse_skip.py record; read by skips() for its list. Migration 20261214T1600.'
+    reason:
+      reviewed: true
+      state: read
+      why: 'Why no real problem from the sources fitted. Written by kite_pulse_mix.record_skip, read by skips() and printed by scripts/kite_pulse_skip.py list. Migration 20261214T1600.'
+    section:
+      reviewed: true
+      state: read
+      why: 'The content section, as contract/kite_pulse_mix.yaml names it. Written by record_skip, read by recent() and skips(). Migration 20261214T1600.'
+    skipped_by:
+      reviewed: true
+      state: read
+      why: 'Who skipped. Written by record_skip, read by skips() and printed by scripts/kite_pulse_skip.py list. Migration 20261214T1600.'
   label:
     capability_key:
       reviewed: false
@@ -2960,8 +3158,8 @@ columns:
       why: 'judge/industry_blogs.py: who wrote the story, shown in Admin by for_review(). Migration 20261201T1000.'
     stored_at:
       reviewed: true
-      state: defaulted
-      why: 'DEFAULT now(), never named by the INSERT. Read by judge/industry_blogs.py to order the stories and shown in Admin. Migration 20261201T1000.'
+      state: read
+      why: 'Written by the INSERT in judge/industry_blogs.py as clock_timestamp() since 2026-12-14 (#752), so the stories of one batch keep their order; DEFAULT now() stays for any other writer. Read by judge/industry_blogs.py to order the stories, by judge/kite_pulse_mix.py recent() for the Kite Pulse window, and shown in Admin. Migration 20261201T1000.'
     decided_by:
       reviewed: true
       state: read
@@ -2992,8 +3190,8 @@ columns:
       why: 'judge/news_reports.py: orders reports, newest first, and caps reports per day. Migration 20261130T1500.'
     created_at:
       reviewed: true
-      state: defaulted
-      why: 'DEFAULT now(), never named by the INSERT. Read by judge/news_reports.py to order two reports of one day. Migration 20261130T1500.'
+      state: read
+      why: 'Written by the INSERT in judge/news_reports.py as clock_timestamp() since 2026-12-14 (#752), so the reports of one ingest keep their order; DEFAULT now() stays for any other writer. Read by judge/news_reports.py to order two reports of one day, and by judge/kite_pulse_mix.py recent() for the Kite Pulse window. Migration 20261130T1500.'
     writer:
       reviewed: true
       state: read
