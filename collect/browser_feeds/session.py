@@ -36,6 +36,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from collect.browser_feeds import (
+    account_search,
     feeds,
     guard,
     jev,
@@ -257,14 +258,17 @@ def run(
     """One session. Returns its record, or None when the guard refused.
 
     Before anything else, sessions older than `retention.clear_text_after_days`
-    lose their words (state.clear_old_text), so retention runs whenever the
-    command does, refused or not.
+    lose their words (state.clear_old_text), and old account searches and their
+    pages go (account_search.retention), so retention runs whenever the command
+    does, refused or not.
     """
     now = now or datetime.now().astimezone()
     for sid in clear_old_text(
         root, cfg.clear_text_after_days, now, exchange_dir=cfg.selection.exchange_dir
     ):
         print(f"retention: cleared the words of {sid}")
+    for line in account_search.retention(cfg, root, now):
+        print(line)
     if plat.capture_only:
         print(
             f"{plat.key}: not run - capture_only: there is no parser yet. "
@@ -518,6 +522,8 @@ def capture(
         root, cfg.clear_text_after_days, now, exchange_dir=cfg.selection.exchange_dir
     ):
         print(f"retention: cleared the words of {sid}")
+    for line in account_search.retention(cfg, root, now):
+        print(line)
     st = load_state(plat.key, root)
     reasons = guard.refusals(cfg, plat, st, now)
     if reasons:

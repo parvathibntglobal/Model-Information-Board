@@ -161,6 +161,28 @@ def prune_raw(root: Path, clear_after_days: int, now: datetime) -> int:
     return gone
 
 
+def retention(cfg, root: Path, now: datetime) -> list[str]:
+    """Both prunes, for every searched platform, as lines to print.
+
+    Called from the feeds' own retention step (session.run and session.capture,
+    beside state.clear_old_text) as well as from `search-accounts`, so the search
+    pages, which hold post text, leave on time even when nobody searches for weeks
+    (#761 review). With no account_search section there is no record; the raw
+    pages are still cleared, since a section taken out leaves its pages behind."""
+    out = []
+    a = getattr(cfg, "account_search", None)
+    for key in sorted(a.platforms) if a else []:
+        dropped = prune(root, key, a.keep_days, now)
+        if dropped:
+            out.append(f"retention: {key}: dropped {dropped} account search(es) "
+                       f"older than {a.keep_days} days")
+    deleted = prune_raw(root, cfg.clear_text_after_days, now)
+    if deleted:
+        out.append(f"retention: deleted {deleted} account search page(s) older than "
+                   f"{cfg.clear_text_after_days} days")
+    return out
+
+
 # ── running and recording ─────────────────────────────────────────────────
 
 

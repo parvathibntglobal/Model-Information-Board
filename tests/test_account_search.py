@@ -302,6 +302,39 @@ def test_search_pages_older_than_the_text_retention_are_deleted(tmp_path):
     assert acs.prune_raw(tmp_path / "nowhere", 30, now) == 0
 
 
+@pytest.mark.parametrize("entry", ["run", "capture"])
+def test_a_feed_run_clears_old_searches_even_when_nobody_searches(tmp_path, capsys, entry):
+    """Searching is by hand, so retention cannot wait for a search: every feed
+    run (and capture) prunes the record and the search pages too (#761 review)."""
+    from collect.browser_feeds import session
+
+    raw = raw_contract()
+    raw["selection"]["model_names_file"] = ""
+    raw["selection"]["exchange_dir"] = str(tmp_path / "exchange")
+    if entry == "capture":
+        raw["platforms"]["x"]["account_label"] = ""  # the guard refuses: no browser
+    cfg = feeds_config.parse(raw)
+    plat = next(p for p in cfg.platforms.values() if p.capture_only) if entry == "run" \
+        else cfg.platforms["x"]
+    now = datetime.fromisoformat(START)
+
+    run_search(tmp_path, "reddit", ["old"], fake({"old": [("u/o", "https://r/1", None)]}),
+               clock=clock_from("2026-11-01T09:00:00+05:30"))
+    run_search(tmp_path, "reddit", ["new"], fake({"new": [("u/n", "https://r/2", None)]}),
+               clock=clock_from())
+    page = acs.raw_root(tmp_path) / "raw" / "ab" / "old.json"
+    page.parent.mkdir(parents=True)
+    page.write_text("{}", encoding="utf-8")
+    stamp = (now - timedelta(days=cfg.clear_text_after_days + 1)).timestamp()
+    os.utime(page, (stamp, stamp))
+
+    getattr(session, entry)(cfg, plat, tmp_path, now=now)
+    out = capsys.readouterr().out
+    assert not page.exists()
+    assert [e["keyword"] for e in acs.load(tmp_path, "reddit")] == ["new"]
+    assert "dropped 1 account search" in out and "deleted 1 account search page" in out
+
+
 # ---------------------------------------------- spend in one place (review point 5)
 
 

@@ -239,11 +239,8 @@ def cmd_search_accounts(cfg, root: Path, key: str) -> None:
         raise StateError(f"{key}: not in account_search.platforms, so it is not searched")
     keywords = selection.load_lane_inputs(cfg.selection)["keywords"]
     now = datetime.now().astimezone()
-    dropped = account_search.prune(root, key, cfg.account_search.keep_days, now)
-    deleted = account_search.prune_raw(root, cfg.clear_text_after_days, now)
-    if dropped or deleted:
-        print(f"{key}: dropped {dropped} search(es) older than {cfg.account_search.keep_days} "
-              f"days; deleted {deleted} search page(s) older than {cfg.clear_text_after_days}")
+    for line in account_search.retention(cfg, root, now):
+        print(line)
     asked, left = account_search.plan(keywords, account_search.load(root, key),
                                       pages=sp.pages, max_calls=sp.max_calls_per_run)
     # THE PLAN BEFORE ANY CALL (#761 review, point 2).
