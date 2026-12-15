@@ -150,12 +150,33 @@ def found(lines: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     } for acct, a in out.items()}
 
 
+def by_keyword(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each keyword's searches: how often it was searched, how many failed, and the
+    distinct posts and accounts its successful searches returned."""
+    out: dict[str, dict[str, Any]] = {}
+    for e in lines:
+        k = out.setdefault(e["keyword"], {"keyword": e["keyword"], "searches": 0, "failed": 0,
+                                          "posts": set(), "accounts": set(), "last_at": e["at"],
+                                          "last_error": None})
+        k["searches"] += 1
+        k["last_at"] = max(k["last_at"], e["at"])
+        if e.get("error"):
+            k["failed"] += 1
+            k["last_error"] = e["error"]
+        for f in e.get("finds") or []:
+            k["posts"].add(f["link"])
+            k["accounts"].add(f["account"])
+    return [{**k, "posts": len(k["posts"]), "accounts": len(k["accounts"])}
+            for k in sorted(out.values(), key=lambda k: k["keyword"])]
+
+
 def summary(lines: list[dict[str, Any]]) -> dict[str, Any]:
     """What was searched, for the page to say beside the finds (rule 7)."""
     return {
         "searches": len(lines),
         "failed": sum(1 for e in lines if e.get("error")),
         "keywords": sorted({e["keyword"] for e in lines}),
+        "by_keyword": by_keyword(lines),
         "last_at": max((e["at"] for e in lines), default=None),
         "last_error": next((e["error"] for e in reversed(lines) if e.get("error")), None),
     }

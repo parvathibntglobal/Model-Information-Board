@@ -630,7 +630,7 @@ def feed_accounts(got: dict, *, platform: str, item_decisions: dict | None,
     block = got["payload"].get(platform)
     if block is None:
         return {"platform": platform, "rule": None, "followed": None, "rows": [], "total": 0,
-                "counts": None, "search": None, "copy": got["copy"]}
+                "counts": None, "search": None, "keyword_library": None, "copy": got["copy"]}
     idec = item_decisions or {}
     by_hand = set(block.get("waiting") or [])
     lane = {e["account"]: e for e in block.get("decided") or []}
@@ -661,7 +661,8 @@ def feed_accounts(got: dict, *, platform: str, item_decisions: dict | None,
     return {"platform": platform, "rule": block.get("rule"),
             "followed": None if followed is None else len(followed),
             "rows": rows, "total": len(rows), "counts": counts,
-            "search": block.get("search"), "copy": got["copy"]}
+            "search": block.get("search"), "keyword_library": block.get("keyword_library"),
+            "copy": got["copy"]}
 
 
 # ── To do: everything that waits on a person, the platforms side by side ────

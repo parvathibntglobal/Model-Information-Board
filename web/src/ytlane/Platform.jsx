@@ -5,6 +5,7 @@ import { IconAlert } from '../components/Icons'
 import { laneBrowser, laneFeedPosts } from './api'
 import { LaneArticles, LaneChannels, LaneDashboard, LaneFeed, LaneVideos } from './LaneAdmin'
 import FeedAccounts from './Accounts'
+import FeedKeywords from './Keywords'
 import '../styles/yt-admin.css'
 
 /**
@@ -90,10 +91,13 @@ function FeedStage({ platform, stage }) {
   }
   if (stage === 'keywords') {
     return (
-      <NotHere title="Not built.">
-        The {name} feed reads its home feed only: it searches no keywords and mines none from what it collects. YouTube’s keyword
-        {' '}mining is the model to follow.
-      </NotHere>
+      <div className="stack stack-3">
+        <FeedKeywords platform={platform} />
+        <NotHere title={`Not built: new keywords mined from ${name} posts.`}>
+          YouTube’s keyword mining reads collected video titles by hand (<code>youtube_lane/port/keyword_mining_by_hand.py</code>);
+          {' '}{name}’s posts are not offered to it yet, so every keyword here came from YouTube.
+        </NotHere>
+      </div>
     )
   }
   return (

@@ -147,6 +147,19 @@ def seed_remove(plat, account: str) -> int:
 # ── what the board's copy carries ────────────────────────────────────────
 
 
+def keyword_library(cfg) -> dict[str, Any] | None:
+    """The lane's keyword library as this machine last read it (selection's
+    lane_inputs_file): what Round 1 matches on every feed and what account_search
+    searches. None when the file is missing, which is not "no keywords" (rule 6)."""
+    from collect.browser_feeds import selection
+
+    try:
+        inputs = selection.load_lane_inputs(cfg.selection)
+    except selection.LaneInputsMissing:
+        return None
+    return {"keywords": sorted(inputs["keywords"]), "read_at": inputs.get("read_at")}
+
+
 def board_payload(cfg, plat, root: Path) -> dict[str, Any]:
     """One feed's accounts for the deployed Admin: the rule, the followed list,
     every account with evidence and what the rule says of it, and the decisions
@@ -181,6 +194,7 @@ def board_payload(cfg, plat, root: Path) -> dict[str, Any]:
                   "after_each_run": cfg.account_search.after_each_run}
     decided = load(root, plat.key)
     return {
+        "keyword_library": keyword_library(cfg),
         "rule": {
             "promote_above": used.promote_above,
             "demote_below": used.demote_below,

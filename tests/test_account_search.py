@@ -120,6 +120,11 @@ def test_every_keyword_is_one_line_and_a_failed_call_is_not_found_nobody(tmp_pat
     assert all(set(f) == {"account", "link", "posted_at"} for e in stored for f in e["finds"])
     s = acs.summary(stored)
     assert s["searches"] == 2 and s["failed"] == 1 and "429" in s["last_error"]
+    per = {k["keyword"]: k for k in s["by_keyword"]}
+    a = per["agents"]
+    assert (a["searches"], a["posts"], a["accounts"]) == (1, 1, 1)
+    assert per["evals"]["failed"] == 1 and per["evals"]["posts"] == 0
+    assert "429" in per["evals"]["last_error"]
 
 
 def test_no_keywords_and_an_unsearched_platform_are_refused(tmp_path):
@@ -182,6 +187,19 @@ def test_the_payload_puts_finds_beside_the_feeds_evidence(tmp_path):
     # Not searched is not "searched and found nobody" (rule 6).
     plat_dd = SimpleNamespace(**{**plat.__dict__, "key": "dailydev"})
     assert accounts.board_payload(cfg, plat_dd, tmp_path)["search"] is None
+
+
+def test_the_keyword_library_travels_and_a_missing_file_is_not_no_keywords(tmp_path):
+    cfg, plat = feeds_root(tmp_path)
+    lib = tmp_path / "lane-inputs.json"
+    sel = SimpleNamespace(**{**cfg.selection.__dict__, "lane_inputs_file": str(lib)})
+    cfg2 = SimpleNamespace(**{**cfg.__dict__, "selection": sel})
+    assert accounts.board_payload(cfg2, plat, tmp_path)["keyword_library"] is None
+    lib.write_text(json.dumps({"read_at": "2026-12-15T09:00:00+05:30", "source": "lane",
+                               "interests": [], "keywords": ["evals", "agents"]}),
+                   encoding="utf-8")
+    out = accounts.board_payload(cfg2, plat, tmp_path)["keyword_library"]
+    assert out == {"keywords": ["agents", "evals"], "read_at": "2026-12-15T09:00:00+05:30"}
 
 
 def test_a_searched_platform_with_no_search_yet_says_so(tmp_path):
