@@ -1,0 +1,69 @@
+/* ── The evidence feed on the team's library (T07 "the research ledger",
+   handover batch 02; routes/Evidence.jsx). T07 draws the masthead, the four
+   figures, the area cards, the index bar, the ledger drawers and entries,
+   the summary sheet and the end notes. The board adds: the topics row inside
+   an area, each report's source as the evidence feed's own SourceLine
+   (Reddit and X only as their own embed), what code checks under "Written
+   up", and the /evidence index - the newest reports across every model
+   beside the list of models, which T07 does not have. */
+
+/* T07 names the page, its masthead, the areas section and a source bar's
+   name, and styles none of them; a long platform name may shrink */
+.mb-ev.tpl-evfeed, .mb-ev .tpl-mx--ledger, .mb-ev .tpl-areas { min-width: 0; }
+.mb-ev .tpl-srcbars__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* the source line inside an entry, in the entry link's own type */
+.mb-ev .tpl-entry__src .ev-source { font: 400 12.5px/1.4 var(--font-sans); color: var(--text-secondary); }
+.mb-ev .tpl-entry__src .ev-source a { font: 500 13px/1.35 var(--font-sans); color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.mb-ev .tpl-entry__src .ev-source a:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
+.mb-ev .tpl-entry__age .ev-when { font: inherit; color: inherit; }
+/* "Show the original post on Reddit" reads as the entry's link, inside its
+   column, not as the board's old ghost button */
+.mb-ev .tpl-entry__src .ev-show { all: unset; cursor: pointer; font: 500 13px/1.35 var(--font-sans); color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; overflow-wrap: anywhere; }
+.mb-ev .tpl-entry__src .ev-show:focus-visible { box-shadow: var(--focus-ring); border-radius: 2px; }
+/* an opened embed is a post, not a link: it takes the entry's whole width */
+.mb-ev .tpl-entry:has(.ev-embed) .tpl-entry__src { grid-column: 1 / -1; }
+.mb-ev .tpl-entry__src .ev-embed { width: 100%; max-width: 560px; }
+
+/* the stream names the model each report is about, above its words */
+.mb-ev .mb-ev__model { display: inline-block; margin: 0 0 4px; font: 600 12px/1.3 var(--font-mono); color: var(--text-secondary); text-decoration: none; }
+.mb-ev .mb-ev__model:hover { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; }
+.mb-ev .mb-ev__model:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
+
+/* a topic says whether it is a job or a capability */
+.mb-ev .mb-ev__kind { margin-right: 5px; font: italic 400 11px/1 var(--font-sans); color: var(--text-secondary); }
+
+/* what code checks, folded under the written-up figure */
+.mb-ev .mb-ev__how { margin-top: 4px; font: 400 12.5px/1.45 var(--font-sans); color: var(--text-secondary); }
+.mb-ev .mb-ev__how summary { cursor: pointer; font-weight: 600; color: var(--text-primary); }
+.mb-ev .mb-ev__how summary:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
+.mb-ev .mb-ev__how ul { margin: 6px 0 0; padding-left: 16px; display: grid; gap: 4px; }
+
+/* the approved summary's paragraphs and the heading over its cited reports */
+.mb-ev .mb-ev__sumtext { max-width: 68ch; }
+.mb-ev .mb-ev__sumtext p { margin: 0 0 1em; font: 400 16px/1.6 var(--font-sans); }
+.mb-ev .mb-ev__sumtext sup { margin-left: 3px; }
+.mb-ev .mb-ev__sumtext sup a { padding: 0 1px; font: 600 11px/1 var(--font-mono); color: var(--text-secondary); }
+.mb-ev .mb-ev__h3 { margin: 28px 0 4px; font: 800 1.02rem/1.25 var(--font-display); }
+
+/* the wait, the refusal and the lines that stand for an empty list */
+.mb-ev .mb-ev__wait { margin: 16px 0; font: italic 400 14px/1.5 var(--font-sans); color: var(--text-tertiary); }
+
+/* /evidence: the stream beside the list of models */
+.mb-ev .mb-ev__split { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: clamp(32px, 4vw, 56px); align-items: start; }
+.mb-ev .mb-ev__stream { min-width: 0; }
+.mb-ev .mb-ev__side { position: sticky; top: calc(var(--header-h) + 16px); display: grid; gap: 12px; min-width: 0; }
+.mb-ev .mb-ev__pick { list-style: none; margin: 0; padding: 0; max-height: 70vh; overflow-y: auto; overscroll-behavior: contain; }
+.mb-ev .mb-ev__pick a { display: grid; gap: 2px; padding: 9px 4px; border-bottom: 1px solid var(--line-subtle); color: var(--text-primary); text-decoration: none; }
+.mb-ev .mb-ev__pick a:hover { background: var(--bg-hover); }
+.mb-ev .mb-ev__pick a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.mb-ev .mb-ev__pickname { font: 600 14.5px/1.3 var(--font-sans); }
+.mb-ev .mb-ev__pickn { font: 500 11.5px/1.3 var(--font-mono); color: var(--text-secondary); }
+.mb-ev .mb-ev__follow { margin-left: 8px; padding: 1px 6px; border-radius: 3px; background: var(--bg-sunken); font: 600 10px/1.4 var(--font-mono); letter-spacing: .04em; text-transform: uppercase; color: var(--text-secondary); }
+
+@media (max-width: 900px) {
+  /* a phone reaches the model list first: the stream below it is long */
+  .mb-ev .mb-ev__split { grid-template-columns: minmax(0, 1fr); }
+  .mb-ev .mb-ev__side { position: static; order: -1; }
+  .mb-ev .mb-ev__pick { max-height: 46vh; }
+}

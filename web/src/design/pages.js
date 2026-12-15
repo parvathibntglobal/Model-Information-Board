@@ -12,8 +12,9 @@ import { MODEL_TYPES } from '../catalog/types'
 // model picker (routes/ModelPicker.jsx, T04): its own page, a job's or a
 // capability's page under it, and a model's or a provider's alternatives.
 // Benchmarks (routes/BenchmarkCharts.jsx, T02): every board, and one model's
-// view at /ai-benchmarks/<model>.
-const PREFIXES = ['/compare', '/blogs', '/ai-news', '/glossary', '/best-ai-model', '/alternatives', '/ai-benchmarks']
+// view at /ai-benchmarks/<model>. The evidence feed (routes/Evidence.jsx, T07;
+// anooj, 2026-12-15): the newest reports at /evidence, and one model's feed.
+const PREFIXES = ['/compare', '/blogs', '/ai-news', '/glossary', '/best-ai-model', '/alternatives', '/ai-benchmarks', '/evidence']
 
 // The tool pages on T02 (handover batch 05), added as each is ported. Each
 // exactly, with or without a closing slash, never as a prefix.
