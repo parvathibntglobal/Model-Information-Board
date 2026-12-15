@@ -1,8 +1,9 @@
 // THE DESIGN LIBRARY IS SCOPED TO THE PAGES THAT WEAR IT (2026-12-11).
 //
 // The design team's Phase 01 library (src/design/) is applied to selected
-// pages only: Compare, a model's profile, News and Blogs. Loading its CSS only
-// with those pages is not enough on its own: a stylesheet a lazy chunk added
+// pages only: those `isDesignPage` in src/design/pages.js says yes to, which
+// is the one list. Loading its CSS only with those pages is not enough on its
+// own: a stylesheet a lazy chunk added
 // stays in the document after the reader moves on, so its `:root` tokens and
 // element rules would then restyle every other page.
 //

@@ -1,7 +1,7 @@
 """On the design pages, every text colour must be readable on every surface.
 
 The design team's Phase 01 library (`web/src/design/`) is worn by selected
-pages only (Compare, a model's profile, News, Blogs; `design/pages.js`). Inside
+pages only: those `isDesignPage` in `web/src/design/pages.js` says yes to. Inside
 them, `design/alias.css` keeps the board's token names (--bg, --text-2, --pass
 ...) and points each at a semantic token of the library
 (`design/css/tokens.css`), which sets it per edition: Day (`:root`,

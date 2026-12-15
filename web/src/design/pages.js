@@ -1,7 +1,9 @@
-// THE PAGES THAT WEAR THE DESIGN LIBRARY (anooj, 2026-12-11): Compare, a
-// model's profile, News and Blogs. Every other page keeps the board's own
-// look, header and footer. Kept apart from Shell.jsx so the first download
-// can ask the question without fetching the library's CSS.
+// THE PAGES THAT WEAR THE DESIGN LIBRARY (anooj, from 2026-12-11): the ones
+// `isDesignPage` below says yes to. That function is the list; notes elsewhere
+// point here rather than naming pages, so they cannot fall behind it. Every
+// other page keeps the board's own look between the library's masthead and
+// footer, which frame every page (Shell.jsx). Kept apart from Shell.jsx so the
+// first download can ask the question without fetching the library's CSS.
 //
 // To add a page: add its path here. App.jsx then renders it inside
 // design/Shell.jsx, and the library's styles reach it (web/design-scope.js).
