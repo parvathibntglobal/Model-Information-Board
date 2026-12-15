@@ -514,15 +514,39 @@ def decide_item(conn, kind: str, platform: str, target: str, decision: str, *, b
         raise DecisionRefused(f"the note is {len(note)} characters; at most {NOTE_MAX}")
     if known is None or target not in known:
         raise DecisionRefused(f"{platform} {target!r} is not in the board's copy of the feeds")
+    _claim_item(conn, kind, platform, target)
     return _item_row(conn.execute(_ITEM_DECIDE_SQL,
                                   (kind, platform, target, decision, by, note)).fetchone())
 
 
 def withdraw_item(conn, kind: str, platform: str, target: str) -> bool:
-    """Take back the open decision on one item. True when there was one."""
+    """Take back the open decision on one item. True when there was one. Refused
+    (DecisionBusy) while the lane is applying it."""
+    _claim_item(conn, kind, platform, target)
     cur = conn.execute("DELETE FROM lane_decision WHERE kind = %s AND platform = %s "
                        "AND target = %s AND applied_at IS NULL", (kind, platform, target))
     return cur.rowcount > 0
+
+
+def _claim_item(conn, kind: str, platform: str, target: str) -> None:
+    """As `_claim`, for an item decision: lock its open row in the caller's
+    transaction, or refuse at once while the lane is applying it."""
+    import psycopg
+
+    try:
+        conn.execute("SELECT decision_id FROM lane_decision WHERE kind = %s AND platform = %s "
+                     "AND target = %s AND applied_at IS NULL FOR UPDATE NOWAIT",
+                     (kind, platform, target))
+    except psycopg.errors.LockNotAvailable:
+        raise DecisionBusy(BUSY) from None
+
+
+def lock_open_item(conn, decision_id: int) -> dict | None:
+    """As `lock_open`, for an item decision: lock it for the length of its apply
+    and return it as it is now, or None when it was taken back or closed."""
+    r = conn.execute(_ITEM_SELECT + "WHERE decision_id = %s AND applied_at IS NULL FOR UPDATE",
+                     (decision_id,)).fetchone()
+    return _item_row(r) if r else None
 
 
 def open_items(conn) -> list[dict]:

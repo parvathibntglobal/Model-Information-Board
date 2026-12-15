@@ -214,8 +214,15 @@ def apply_item_decisions(conn, root: pathlib.Path, *, appliers=None) -> list[dic
     from judge import lane_admin_copy as copy
 
     appliers = APPLIERS if appliers is None else appliers
+    ids = [d["decision_id"] for d in copy.open_items(conn)]
+    conn.commit()
     done = []
-    for d in copy.open_items(conn):
+    for decision_id in ids:
+        # locked for the length of its apply and re-read, as apply_decisions does
+        d = copy.lock_open_item(conn, decision_id)
+        if d is None:
+            conn.commit()
+            continue
         short = {k: d[k] for k in ("decision_id", "kind", "platform", "target", "decision")}
         try:
             status = appliers[d["kind"]](root, d)

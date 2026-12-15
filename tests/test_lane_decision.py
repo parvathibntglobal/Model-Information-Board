@@ -247,6 +247,39 @@ def test_the_sync_records_the_verdict_through_the_feeds_own_code(conn, feeds):
     assert lines[1]["note"] == "A (board Admin)"
 
 
+def test_a_decision_is_locked_for_its_apply_and_read_as_it_now_is(conn, feeds, test_dsn):
+    """#759 review point 2, for item decisions: during the apply a change or a take-back
+    is refused; just before the lock, a change is applied as it now reads and a
+    take-back is skipped."""
+    decide(conn)
+    decide(conn, target="x-1|b")
+    conn.commit()
+    real = lc.open_items
+    with psycopg.connect(test_dsn, connect_timeout=10) as person:
+        def listed(c):
+            rows = real(c)
+            decide(person, decision="not_useful")              # x-1|a changed
+            lc.withdraw_item(person, "post_verdict", "x", "x-1|b")
+            person.commit()
+            return rows
+
+        def during(root, d):
+            with pytest.raises(lc.DecisionBusy):
+                decide(person, decision="useful")
+            person.rollback()
+            with pytest.raises(lc.DecisionBusy):
+                lc.withdraw_item(person, "post_verdict", "x", d["target"])
+            person.rollback()
+            return d["decision"]
+        lc.open_items = listed
+        try:
+            done = sla.apply_item_decisions(conn, feeds, appliers={"post_verdict": during})
+        finally:
+            lc.open_items = real
+    assert [(x["target"], x["decision"], x["status"]) for x in done] == [
+        ("x-1|a", "not_useful", "not_useful")]
+
+
 def test_a_post_this_machine_cannot_find_closes_with_its_error(conn, feeds):
     lc.decide_item(conn, "post_verdict", "x", "x-9|a", "useful", by="A", note=None,
                    known={"x-9|a"})
