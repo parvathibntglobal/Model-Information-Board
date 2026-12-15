@@ -349,7 +349,7 @@ export default function AIWatch() {
         )}
       </header>
 
-      {showInfo && <IndustryAIInfo agent="watch" />}
+      {showInfo && <IndustryAIInfo />}
 
       {!showInfo && err && <p className="iai-error">Could not load: {err}</p>}
       {!showInfo && !data && !err && <p className="dim">Loading…</p>}

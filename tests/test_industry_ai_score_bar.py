@@ -269,12 +269,14 @@ def test_no_public_page_is_gated_by_the_bar_until_a_fresh_pool_checks_it():
     assert "below_score_bar" not in _POSTS_SQL
 
 
-def test_the_industry_ai_pages_count_below_bar_posts_and_list_them_nowhere():
-    """anooj, 2026-12-07: no tab for posts below the bar. They stay stored and counted
-    (the domain payload's `below_bar`, the card's posts kept); no page lists them."""
-    from judge.industry_ai.view import SCOPES
+def test_no_page_lists_the_archive_that_carries_the_bar():
+    """The show bar now marks only the old keyword search's archive (iai-19: never an
+    AI Watch post), and the pages that listed that archive were removed on 2026-12-15.
+    AI Watch lists kept posts only, none of which carries the bar."""
+    from judge.industry_ai import view
 
-    assert SCOPES == ("kept", "dropped")
+    assert view.WATCH_SCOPES == ("general", "mentions", "kept")
+    assert not hasattr(view, "industry_ai_domain_view") and not hasattr(view, "SCOPES")
 
 
 def _find(node, key):

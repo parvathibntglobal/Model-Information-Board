@@ -1,4 +1,4 @@
-/* AI in industries: the summary (routes/IndustryAI.jsx, counts only) and one domain's page (routes/IndustryAIDomain.jsx, which lists posts). */
+/* AI Watch (routes/AIWatch.jsx) and the AI in industries blogs in Admin; once also the old AI in industries pages (removed 2026-12-15). */
 
 .iai-h1{font-size:var(--fs-display);margin:0}
 .iai-lede{max-width:72ch;margin:0}
@@ -104,7 +104,7 @@
 .iai-words > div{display:contents}
 .iai-words dt{font-weight:600;color:var(--text)}
 .iai-words dd{margin:0;color:var(--text-2)}
-/* One domain's page (routes/IndustryAIDomain.jsx): breakdowns as filters, then posts. */
+/* Post lists: breakdowns as filters, then posts (AI Watch; first built for the old domain pages). */
 .iai-open{color:inherit;text-decoration:none}
 .iai-open:hover{color:var(--accent)}
 .iai-open-btn{align-self:flex-start;margin-top:var(--s2)}

@@ -99,7 +99,6 @@ const SIGNED_IN_GROUPS = [
   { head: 'Feeds', items: [
     { to: '/news', label: 'News', desc: 'Each source’s last read and errors', nofollow: true },
     { to: '/updates', label: 'Updates', desc: 'Our registry, prices and benchmarks', nofollow: true },
-    { to: '/ai-in-industries', label: 'AI in industries', desc: 'AI across industries and roles', nofollow: true },
     { to: '/ai-watch', label: 'AI Watch', desc: 'What the people we watch say', nofollow: true },
   ] },
 ]

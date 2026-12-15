@@ -1,23 +1,21 @@
-"""The "AI in industries" page: how much data the Industry AI agent holds.
+"""AI Watch's views over `iai_item`: its page (`ai_watch_view`, `ai_watch_posts`),
+its Info (`industry_ai_info`, `kind_read_runs`) and its Admin section
+(`industry_ai_admin`). Every figure is a count over `iai_item` (rule 3), computed
+live when the page asks (rule 11), and each comes with its denominator - items
+collected and items filtered out by reason - so "few kept" never reads as "nothing
+found" (rules 4 and 7).
 
-`industry_ai_view` (the summary) is COUNTS ONLY, BY CONSTRUCTION: nothing it
-returns could identify a post - no title, no text, no URL, no author.
-`industry_ai_domain_view` (one domain's page, 2026-11-24) is the one that DOES
-list posts, as excerpts with their links; see its section below. Every figure is a count over
-`iai_item` (rule 3), computed live when the page asks (rule 11), and each comes
-with its denominator - items collected and items filtered out by reason - so
-"few kept" never reads as "nothing found" (rules 4 and 7).
+THE OLD AI IN INDUSTRIES PAGES ARE GONE (2026-12-15, anooj on #760): their summary
+and domain views read the old keyword search's posts (KEYWORD_ARM), an archive no
+page shows now. KEYWORD_ARM stays only for Admin's count of that archive.
 
 Reads `iai_item` and `iai_run`, which collect/industry_ai/ writes; never
 imports collect/ (tests/test_lane_boundary.py), so the domain names and
-definitions are read from contract/industry_ai.yaml directly. For the same reason
-"most useful first" orders by the signals the pipeline STORED (`score_signals`,
-iai-16) rather than recomputing them.
+definitions are read from contract/industry_ai.yaml directly.
 """
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 from typing import Any
@@ -25,13 +23,6 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACT = ROOT / "contract" / "industry_ai.yaml"
 
-#: The page's type order, the contract's precedence order.
-UNCONFIRMED = "unconfirmed"
-#: A kept post the OBSERVER found (a watched community, account or list) that names
-#: no industry at all: general AI news and opinion (anooj, 2026-11-20). A different
-#: absence from UNCONFIRMED - a keyword query's own domain not confirmed - so the
-#: two are counted apart (rule 4). Flagged `general_ai` by the labeller.
-GENERAL = "general"
 #: THE TWO POPULATIONS. A row's `query_keys` say what found it: `iai:<domain>:...` is
 #: a keyword query, `watch:<platform>:<source>` a watch list.
 #:   WATCH_ARM    an AI WATCH POST: a watch list found it, whether or not a keyword
@@ -44,9 +35,10 @@ GENERAL = "general"
 #:   KEYWORD_ARM  the OLD KEYWORD SEARCH's posts: found by keyword queries and by no
 #:                watch list. The keyword search saves no posts since 2026-12-14
 #:                (keywords only find accounts now), so these are an archive: every
-#:                reader of `iai_item` uses WATCH_ARM, except the old /ai-in-industries
-#:                pages (tests/test_ai_watch_population.py names each reader).
-#: The two never overlap, so no post is counted on both pages (rule 7).
+#:                reader of `iai_item` uses WATCH_ARM (tests/test_ai_watch_population.py
+#:                names each reader). The old /ai-in-industries pages that showed them
+#:                were removed on 2026-12-15; only Admin still counts the archive.
+#: The two never overlap, so no post is counted in both (rule 7).
 _WATCH_FOUND = "EXISTS (SELECT 1 FROM unnest(query_keys) AS qk WHERE left(qk, 6) = 'watch:')"
 KEYWORD_ARM = f"(cardinality(query_keys) > 0 AND NOT {_WATCH_FOUND})"
 WATCH_ARM = f"({_WATCH_FOUND})"
@@ -71,9 +63,6 @@ RUN_FLAGS = ("ai_far_from_industry", "reply_fragment", "heavy_poster", "weak_ai_
 #: of noise, so a watch source's "flagged" count leaves them out.
 LABEL_FLAGS = ("voice_first_hand", "voice_second_hand", "cluster_lead", "flair_showcase",
                "flair_news")
-#: A kept post below the show bar (iai-15, collect/industry_ai/score.py): counted on
-#: the cards, listed under its own tab, left out of the "kept" list and its charts.
-BELOW_BAR = "coalesce('below_score_bar' = ANY(flags), false)"
 _FLAG_NAME = re.compile(r"^[a-z_]+$")
 
 
@@ -96,26 +85,6 @@ def _contract() -> dict:
     if not isinstance(raw, dict) or "domains" not in raw or "type_order" not in raw:
         raise ValueError("contract/industry_ai.yaml needs `domains` and `type_order`")
     return raw
-
-
-def _count_by(conn, column: str, where: str = f"verdict = 'kept' AND {KEYWORD_ARM}"
-              ) -> dict[str, dict[str, int]]:
-    """domain -> value -> kept items, with "general" or "unconfirmed" for an empty
-    `domains` (the bucket expression; see GENERAL)."""
-    out: dict[str, dict[str, int]] = {}
-    for domain, value, n in conn.execute(
-        "SELECT d, v, count(*) FROM ("
-        "  SELECT CASE WHEN cardinality(domains) = 0 AND 'general_ai' = ANY(flags) "
-        "THEN ARRAY['general'] WHEN cardinality(domains) = 0 THEN ARRAY['unconfirmed'] "
-        f"ELSE domains END AS ds, flags AS fl, {column} AS v FROM iai_item WHERE {where}"
-        ") x, unnest(ds) AS d "
-        # A post a WATCH LIST filed under this domain by its terms is never in the
-        # domain's own figures (anooj, 2026-11-20, (a)); it is on /ai-watch.
-        "WHERE NOT ('domain_from_terms:' || d = ANY(fl)) GROUP BY 1, 2"
-    ).fetchall():
-        if value is not None:
-            out.setdefault(domain, {})[str(value)] = int(n)
-    return out
 
 
 #: FILTERED-OUT ROWS ARE DELETED (contract `retention.delete_dropped`, anooj
@@ -155,173 +124,6 @@ def _filtered_storage(conn, arm: str, contract: dict) -> dict[str, Any]:
                 {"stage": k.split(":", 1)[0], "reason": k.split(":", 1)[1], "items": int(n)}
                 for k, n in sorted((last[2] or {}).items(), key=lambda kv: -kv[1])
             ],
-        },
-    }
-
-
-def industry_ai_view(conn) -> dict[str, Any]:
-    contract = _contract()
-    try:
-        total, kept = conn.execute(
-            "SELECT count(*), count(*) FILTER (WHERE verdict = 'kept') FROM iai_item "
-            f"WHERE {KEYWORD_ARM}"
-        ).fetchone()
-    except Exception as e:  # noqa: BLE001 - an unmigrated database is a state, not a crash
-        conn.rollback()
-        return {
-            "domains": [],
-            "reason": f"the Industry AI tables could not be read "
-            f"({type(e).__name__}) - run `python -m collect.cli db migrate`",
-        }
-
-    by_type = _count_by(conn, "content_type")
-    by_platform = _count_by(conn, "platform")
-    by_stage = _count_by(conn, "stage_guess")
-    # No by-month counts here since 2026-11-24: the summary's cards dropped the month
-    # chart (one spike, the harvest window), and the domain page counts its own months.
-    # AUTHORS: a person mapped in `watch.people` is ONE author on every platform -
-    # their `person:<key>` flag, set by collect/industry_ai/pipeline.py, which counts
-    # the same way. Anyone else is one author per (platform, account).
-    rows = conn.execute(
-        "SELECT d, count(*), count(DISTINCT coalesce(person, platform || ':' || author_id)) "
-        "  FILTER (WHERE person IS NOT NULL OR author_id IS NOT NULL), "
-        "  coalesce(sum(share_count), 0), "
-        "  count(*) FILTER (WHERE created_at IS NULL), "
-        # Kept posts below the show bar (iai-15): part of "kept", listed apart.
-        "  count(*) FILTER (WHERE 'below_score_bar' = ANY(fl)) FROM ("
-        "  SELECT CASE WHEN cardinality(domains) = 0 AND 'general_ai' = ANY(flags) "
-        "THEN ARRAY['general'] WHEN cardinality(domains) = 0 THEN ARRAY['unconfirmed'] "
-        "ELSE domains END AS ds, flags AS fl, platform, author_id, share_count, created_at, "
-        "(SELECT min(f) FROM unnest(flags) AS f WHERE left(f, 7) = 'person:') AS person "
-        f"  FROM iai_item WHERE verdict = 'kept' AND {KEYWORD_ARM}"
-        ") x, unnest(ds) AS d WHERE NOT ('domain_from_terms:' || d = ANY(fl)) GROUP BY 1"
-    ).fetchall()
-    stats = {
-        d: {"kept": int(n), "authors": int(a), "reach": int(r), "undated": int(u),
-            "below_bar": int(b)}
-        for d, n, a, r, u, b in rows
-    }
-    # THE WATCH LISTS' POSTS ARE NOT COUNTED HERE (2026-11-25): a watched post filed
-    # under a domain by its words, and General AI, are on /ai-watch (`ai_watch_view`).
-    found = {
-        d: int(n)
-        for d, n in conn.execute(
-            "SELECT d, count(*) FROM iai_item, unnest(domain_hints) AS d GROUP BY 1"
-        ).fetchall()
-    }
-    storage = _filtered_storage(conn, "keyword", contract)
-    if storage["since"]:
-        # "Found by its searches" counted stored rows; once filtered-out rows are
-        # deleted it would count only what was kept, and read as everything found.
-        # Not shown, and `filtered_storage` says why (rule 6).
-        found = {}
-    # SAVED BUT NOT YET LABELLED IS NOT "FILTERED OUT" (#663 review, Parvathi). The store
-    # inserts every new row as verdict 'dropped', drop_stage 'pending', and labelling
-    # overwrites both. A run whose labelling failed leaves its harvest in that state:
-    # nothing judged those posts, so they are counted apart, never as a reason our rules
-    # dropped something (rules 4 and 6). NOT READABLE IS NOT "FILTERED OUT" EITHER
-    # (2026-11-25, iai-5): a picture or video with too few words to judge (drop_stage
-    # 'unread') was not read, so it is counted apart too.
-    # collected = kept + dropped + pending + unread.
-    dropped = [
-        {"stage": s, "reason": r, "items": int(n)}
-        for s, r, n in conn.execute(
-            "SELECT drop_stage, drop_reason, count(*) FROM iai_item WHERE verdict = 'dropped' "
-            f"AND drop_stage NOT IN ('pending', 'unread') AND {KEYWORD_ARM} "
-            "GROUP BY 1, 2 ORDER BY 3 DESC"
-        ).fetchall()
-    ]
-    pending, unread = conn.execute(
-        "SELECT count(*) FILTER (WHERE drop_stage = 'pending'), "
-        "count(*) FILTER (WHERE drop_stage = 'unread') FROM iai_item "
-        f"WHERE verdict = 'dropped' AND {KEYWORD_ARM}"
-    ).fetchone()
-    # KEPT ITEMS PER GROUP, "<domain>/<group>" (#644 review, point 3).
-    by_group: dict[str, dict[str, int]] = {}
-    for g, n in conn.execute(
-        "SELECT g, count(*) FROM iai_item, unnest(groups) AS g WHERE verdict = 'kept' "
-        f"AND {KEYWORD_ARM} "
-        "AND NOT ('domain_from_terms:' || split_part(g, '/', 1) = ANY(flags)) GROUP BY 1"
-    ).fetchall():
-        d, _, gk = g.partition("/")
-        by_group.setdefault(d, {})[gk] = int(n)
-    last = conn.execute(
-        "SELECT id, mode, status, started_at, finished_at, requests FROM iai_run "
-        "ORDER BY started_at DESC LIMIT 1"
-    ).fetchone()
-
-    def block(
-        key: str,
-        name: str,
-        definition: str | None,
-        kind: str | None = None,
-        active: bool | None = None,
-        groups: dict | None = None,
-    ) -> dict:
-        s = stats.get(key, {"kept": 0, "authors": 0, "reach": 0, "undated": 0, "below_bar": 0})
-        return {
-            "key": key,
-            "name": name,
-            "definition": definition,
-            "kind": kind,
-            "active": active,
-            # Each group's kept items, in the contract's order (0 when none).
-            "groups": [
-                {
-                    "key": gk,
-                    "name": (g or {}).get("name", gk),
-                    "kept": by_group.get(key, {}).get(gk, 0),
-                }
-                for gk, g in (groups or {}).items()
-            ],
-            # How many items its queries found (before any rule), and how many
-            # were kept under it: the denominator beside the count (rule 7).
-            "found": found.get(key),
-            **s,
-            "by_type": by_type.get(key, {}),
-            "by_platform": by_platform.get(key, {}),
-            "by_stage": by_stage.get(key, {}),
-        }
-
-    domains = [
-        block(
-            k,
-            d.get("name", k),
-            d.get("definition"),
-            d.get("kind"),
-            d.get("active"),
-            d.get("groups"),
-        )
-        for k, d in contract["domains"].items()
-    ]
-    return {
-        "domains": domains,
-        # Kept, but no finding domain's terms confirmed it: counted here, never
-        # in a domain's total (rule 6).
-        "unconfirmed": block(UNCONFIRMED, "Domain unconfirmed", None),
-        "collected": int(total),
-        "kept": int(kept),
-        "dropped": dropped,
-        # Whether filtered-out posts are still stored (since 2026-12-05 they are
-        # deleted): read by web/src/industry-ai/posts.jsx `FilteredNotStored`.
-        "filtered_storage": storage,
-        # Saved, waiting to be labelled (a run's labelling failed): read by
-        # web/src/routes/IndustryAI.jsx, the totals row and its note.
-        "pending": int(pending),
-        # A picture or video with too few words to judge (iai-5): read by
-        # web/src/routes/IndustryAI.jsx, the totals row.
-        "unread": int(unread),
-        "types": list(contract["type_order"]),
-        "pipeline_version": contract.get("pipeline_version"),
-        "last_run": None
-        if last is None
-        else {
-            "id": last[0],
-            "mode": last[1],
-            "status": last[2],
-            "started_at": last[3].isoformat() if last[3] else None,
-            "finished_at": last[4].isoformat() if last[4] else None,
-            "requests": last[5] or {},
         },
     }
 
@@ -666,7 +468,6 @@ def industry_ai_admin(conn) -> dict[str, Any]:
         "rules_version": c.get("pipeline_version"),
         "harvest_enabled": run.get("enabled"),
         "watch_enabled": watch.get("enabled"),
-        "caps": run.get("max_requests") or {},
         "watch_caps": watch.get("max_requests") or {},
         "retention": {
             "clear_text_after_days": ret.get("clear_text_after_days"),
@@ -699,8 +500,11 @@ def industry_ai_admin(conn) -> dict[str, Any]:
         }
         versions = {
             v: int(n) for v, n in conn.execute(
+                # AI WATCH POSTS ONLY (2026-12-15): the keyword archive stays on the
+                # rules that last labelled it and is never relabelled, so it is not
+                # "behind" - it is counted apart, in `arms.keyword`.
                 "SELECT pipeline_version, count(*) FROM iai_item "
-                "WHERE drop_stage IS DISTINCT FROM 'pending' GROUP BY 1 ORDER BY 1"
+                f"WHERE drop_stage IS DISTINCT FROM 'pending' AND {WATCH_ARM} GROUP BY 1 ORDER BY 1"
             ).fetchall()
         }
         due = None
@@ -719,11 +523,6 @@ def industry_ai_admin(conn) -> dict[str, Any]:
                  "unread": bool(ret.get("unread")),
                  "kept": list(ret.get("kept_domains") or [])},
             ).fetchone()
-        runs = conn.execute(
-            "SELECT started_at, finished_at, mode, status, pipeline_version, requests, detail, "
-            "queries "
-            "FROM iai_run ORDER BY started_at DESC LIMIT %s", (ADMIN_RUNS,)
-        ).fetchall()
         # Admin -> AI Watch lists the observer's runs only (#673 review, point 1).
         watch_runs = conn.execute(
             "SELECT started_at, finished_at, mode, status, pipeline_version, requests, detail, "
@@ -742,20 +541,16 @@ def industry_ai_admin(conn) -> dict[str, Any]:
         # Labelled rows by the rules version that labelled them; `pending` rows
         # carry none yet and are counted apart.
         versions=versions,
-        runs=[_admin_run(r) for r in runs],
         watch_runs=[_admin_run(r) for r in watch_runs],
     )
     return out
-# ── ONE DOMAIN, IN DETAIL (2026-11-24, Parvathi) ──────────────────────────────
+# ── A PAGE OF POSTS (2026-11-24, Parvathi; the domain pages' lists until 2026-12-15) ─
 #
-# The page a domain card opens (/ai-in-industries/<key>): the same counts as the
-# card, every breakdown the stored labels allow, and the posts themselves - each
-# post's text UP TO ITS FIRST `EXCERPT_CHARS` CHARACTERS, with its link, author id,
-# date, engagement and every label the rules gave it. MOST POSTS ARE SHORTER, SO
+# Each post's text UP TO ITS FIRST `EXCERPT_CHARS` CHARACTERS, with its link, author
+# id, date, engagement and every label the rules gave it. MOST POSTS ARE SHORTER, SO
 # ARE SHOWN WHOLE (#665 review: on 2026-11-25, 5,476 of the 7,693 stored posts with
 # text were 600 characters or fewer - every Bluesky and dev.to post, most X posts).
-# SIGNED-IN ONLY, like the summary (judge/gate.py), and unlike the summary it does
-# carry post text: the summary above stays counts-only.
+# SIGNED-IN ONLY (judge/gate.py): it carries post text.
 #
 # WHAT A ROW IS - post, comment, issue, article - is not a stored column. It is
 # read from the platform's own id and link, exactly, where they say it:
@@ -769,20 +564,10 @@ def industry_ai_admin(conn) -> dict[str, Any]:
 
 EXCERPT_CHARS = 600
 PAGE_MAX = 100
-#: Two tabs since 2026-11-25: the watch lists' posts filed here by their words
-#: (`from_watch`) moved to /ai-watch with the rest of the observer's posts. Since
-#: iai-15 `kept` lists the kept posts at or above the show bar; those below it are
-#: counted (`below_bar` in the payload) and not listed - their tab was removed on
-#: 2026-12-07 (anooj). `_scope_where` still knows "below_bar", for that count only.
-SCOPES = ("kept", "dropped")
 SORTS = ("newest", "oldest", "engaged", "first_seen")
 #: AI Watch's lists add `in_turn` and open on it (2026-11-27, the AI Watch review,
 #: item 8): sources take turns, so a busy community cannot fill the first screens.
 WATCH_SORTS = ("in_turn", *SORTS)
-#: A domain page's Kept tab adds `useful`, "most useful first" (anooj, 2026-12-07;
-#: `_USEFUL_ORDER`). Not on Dropped, whose posts the bar never scored, nor on AI Watch,
-#: whose posts the blind pool that measured it held only in part.
-DOMAIN_SORTS = (*SORTS, "useful")
 
 #: The row kind, from the platform's own id and link (see above).
 _KIND = (
@@ -807,51 +592,8 @@ _ENGAGED = (
 )
 
 
-class DomainNotFound(LookupError):
-    pass
-
-
 class BadFilter(ValueError):
     pass
-
-
-def _scope_where(key: str, scope: str) -> tuple[str, dict]:
-    """The rows a domain page lists, by the same rules the summary counts with.
-    The keyword agent's posts only: General AI is on /ai-watch."""
-    # THE SHOW BAR (iai-15): `kept` lists the kept posts at or above the bar and
-    # `below_bar` the rest; together they are the card's "posts kept".
-    bar = {"kept": f"NOT {BELOW_BAR}", "below_bar": BELOW_BAR}
-    if key == UNCONFIRMED:
-        if scope not in bar:
-            raise BadFilter(f"'{key}' holds kept items only")
-        return (
-            "verdict = 'kept' AND cardinality(domains) = 0 AND NOT ('general_ai' = ANY(flags)) "
-            f"AND {KEYWORD_ARM} AND {bar[scope]}",
-            {},
-        )
-    # `@>`, NEVER `= ANY(...)`, ON domains AND domain_hints (2026-12-08). The two
-    # mean the same here, but only `@>` can use the GIN index on each array, and
-    # every count and list on a domain page goes through this WHERE: written as
-    # `%(d)s = ANY(domains)`, each of the page's ~15 queries read all of iai_item
-    # (235 MB heap), which pg_stat_statements showed as the shared database's
-    # heaviest reads (39 calls each of a dozen of them in 58 min, 2026-12-08,
-    # ~1.17M blocks per query). EXPLAIN with `@>` on 'finance': a bitmap scan of
-    # iai_item_domains_idx (~4,300 rows), not a sequential scan.
-    if scope in bar:
-        return (
-            "verdict = 'kept' AND domains @> ARRAY[%(d)s]::text[] "
-            f"AND NOT ('domain_from_terms:' || %(d)s = ANY(flags)) AND {bar[scope]}",
-            {"d": key},
-        )
-    # NOT A POST WAITING FOR ITS LABELS (#665 review, point 2): since #663 a post
-    # saved before a labelling failure is stored as verdict 'dropped', drop_stage
-    # 'pending'. It was never filtered out, so it is never counted or listed here; nor
-    # is a post not readable (drop_stage 'unread', iai-5), which was never read.
-    return (
-        "verdict = 'dropped' AND drop_stage NOT IN ('pending', 'unread') "
-        "AND domain_hints @> ARRAY[%(d)s]::text[]",
-        {"d": key},
-    )
 
 
 def _like(text: str) -> str:
@@ -865,20 +607,6 @@ _ORDER = {
     "engaged": f"{_ENGAGED} DESC, created_at DESC NULLS LAST, id",
     "first_seen": "first_seen_at DESC, id",
 }
-#: MOST USEFUL FIRST (anooj, 2026-12-07; DOMAIN_SORTS, the Kept tab only). The points of
-#: the signals a post recorded when labelled (`score_signals`, iai-16), summed from
-#: `%(useful_points)s` (`_useful_points`: the contract's score.points and
-#: score.order_points) INSIDE the ORDER BY and selected nowhere: rule 3's first
-#: exception, the page says in words what it rewards. Newest first among equals. A post
-#: with no signals recorded (labelled before iai-16) cannot be placed, so it comes after
-#: every post that can, newest first, and the page says how many (rule 6) - never
-#: ranked as if it had scored nothing.
-_USEFUL_ORDER = (
-    "(score_signals IS NULL), "
-    "(SELECT coalesce(sum(p.v::int), 0) FROM unnest(score_signals) AS s(name) "
-    "JOIN jsonb_each_text(%(useful_points)s::jsonb) AS p(k, v) ON p.k = s.name) DESC, "
-    "created_at DESC NULLS LAST, id"
-)
 
 
 def _in_turn(w: str) -> tuple[str, str]:
@@ -914,19 +642,6 @@ def _in_turn(w: str) -> tuple[str, str]:
     return prefix, "JOIN turn ON turn.t_id = iai_item.id"
 
 
-def _useful_points(contract: dict) -> str:
-    """The points "most useful first" sums, as JSON for `_USEFUL_ORDER`: the show bar's
-    `score.points` less `score.order_leaves_out` (Bluesky's -1 until the platform points
-    are re-fitted, #726 review), and the order's `score.order_points`
-    (contract/industry_ai.yaml). All three are required there and checked by
-    collect/industry_ai/config.py `_score`, which every run and the suite load; it also
-    refuses a name in both mappings. A missing block raises here too (rule 12)."""
-    score = contract["score"]
-    left_out = set(score["order_leaves_out"])
-    bar = {k: v for k, v in score["points"].items() if k not in left_out}
-    return json.dumps({**bar, **score["order_points"]})
-
-
 def _items(conn, w: str, params: dict, *, sort: str, offset: int, limit: int,
            key: str | None) -> list[dict[str, Any]]:
     """A page of posts, each as both pages list it. `key` is the domain whose matched
@@ -938,8 +653,6 @@ def _items(conn, w: str, params: dict, *, sort: str, offset: int, limit: int,
     if sort == "in_turn":
         prefix, join = _in_turn(w)
         order = "turn.t_k, turn.t_platform"
-    elif sort == "useful":
-        prefix, join, order = "", "", _USEFUL_ORDER
     else:
         prefix, join, order = "", "", _ORDER[sort]
     rows = conn.execute(
@@ -1002,224 +715,11 @@ def _items(conn, w: str, params: dict, *, sort: str, offset: int, limit: int,
     return items
 
 
-def industry_ai_domain_view(
-    conn,
-    key: str,
-    *,
-    scope: str = "kept",
-    filters: dict | None = None,
-    sort: str = "newest",
-    offset: int = 0,
-    limit: int = 25,
-) -> dict[str, Any]:
-    """One domain's page: its counts, every breakdown, and a page of its posts."""
-    contract = _contract()
-    domains = contract["domains"]
-    if key not in domains and key != UNCONFIRMED:
-        raise DomainNotFound(key)
-    if scope not in SCOPES:
-        raise BadFilter(f"scope must be one of {', '.join(SCOPES)}")
-    if sort not in DOMAIN_SORTS:
-        raise BadFilter(f"sort must be one of {', '.join(DOMAIN_SORTS)}")
-    if sort == "useful" and scope != "kept":
-        raise BadFilter("sort 'useful' orders the Kept tab only")
-    if offset < 0 or not 1 <= limit <= PAGE_MAX:
-        raise BadFilter(f"offset must be 0 or more, and limit 1 to {PAGE_MAX}")
-    d = domains.get(key) or {}
-    f = {k: str(v) for k, v in (filters or {}).items() if v not in (None, "")}
-
-    where, params = _scope_where(key, scope)
-    params = {**params, "d": key}
-    clauses = [where]
-    for name, column in (
-        ("type", "content_type"),
-        ("platform", "platform"),
-        ("stage", "stage_guess"),
-        ("reason", "drop_reason"),
-    ):
-        if name in f:
-            clauses.append(f"{column} = %({name})s")
-            params[name] = f[name]
-    if "kind" in f:
-        clauses.append(f"({_KIND}) = %(kind)s")
-        params["kind"] = f["kind"]
-    if "flag" in f:
-        clauses.append("%(flag)s = ANY(flags)")
-        params["flag"] = f["flag"]
-    if "group" in f:
-        clauses.append("%(group)s = ANY(groups)")
-        params["group"] = f"{key}/{f['group']}"
-    if "term" in f:
-        clauses.append("matched_terms -> %(d)s -> 'terms' ? %(term)s")
-        params["term"] = f["term"]
-    if "ai_term" in f:
-        clauses.append("%(ai_term)s = ANY(ai_terms)")
-        params["ai_term"] = f["ai_term"]
-    if "query" in f:
-        clauses.append("%(query)s = ANY(query_keys)")
-        params["query"] = f["query"]
-    if "month" in f:
-        clauses.append("to_char(created_at, 'YYYY-MM') = %(month)s")
-        params["month"] = f["month"]
-    if "q" in f:
-        clauses.append("(coalesce(title, '') || ' ' || coalesce(body, '')) ILIKE %(q)s")
-        params["q"] = _like(f["q"])
-    w = " AND ".join(f"({c})" for c in clauses)
-
-    def facet(expr: str = "", *, unnest: str | None = None, top: int | None = None) -> list:
-        if unnest:
-            sql = (
-                f"SELECT v, count(*) FROM iai_item, unnest({unnest}) AS v WHERE {w} "
-                "GROUP BY 1 ORDER BY 2 DESC, 1"
-            )
-        else:
-            sql = f"SELECT {expr}, count(*) FROM iai_item WHERE {w} GROUP BY 1 ORDER BY 2 DESC, 1"
-        if top:
-            sql += f" LIMIT {int(top)}"
-        return [
-            {"value": None if v is None else str(v), "items": int(n)}
-            for v, n in conn.execute(sql, params).fetchall()
-        ]
-
-    head = conn.execute(
-        "SELECT count(*), count(DISTINCT platform || ':' || author_id) "
-        "FILTER (WHERE author_id IS NOT NULL), "
-        "count(*) FILTER (WHERE created_at IS NULL), "
-        "count(*) FILTER (WHERE link IS NOT NULL), "
-        "count(*) FILTER (WHERE text_cleared_at IS NOT NULL), "
-        f"min(created_at), max(created_at) FROM iai_item WHERE {w}",
-        params,
-    ).fetchone()
-
-    all_flags = facet(unnest="flags")
-    flags = [x for x in all_flags if not x["value"].startswith("person:")]
-    people = sum(x["items"] for x in all_flags if x["value"].startswith("person:"))
-    terms = [
-        {"value": t, "items": int(n)}
-        for t, n in conn.execute(
-            "SELECT t, count(*) FROM iai_item, jsonb_array_elements_text("
-            "coalesce(matched_terms -> %(d)s -> 'terms', '[]'::jsonb)) AS t "
-            f"WHERE {w} GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 30",
-            params,
-        ).fetchall()
-    ]
-    groups = [
-        {"value": g.partition("/")[2], "items": int(n)}
-        for g, n in conn.execute(
-            f"SELECT g, count(*) FROM iai_item, unnest(groups) AS g WHERE {w} "
-            "AND split_part(g, '/', 1) = %(d)s GROUP BY 1 ORDER BY 2 DESC",
-            params,
-        ).fetchall()
-    ]
-    engagement = {
-        k: int(n)
-        for k, n in conn.execute(
-            "SELECT k, sum(v::numeric) FROM iai_item, jsonb_each_text(engagement) AS e(k, v) "
-            f"WHERE {w} AND k <> 'upvote_ratio' AND v ~ '^[0-9]+$' GROUP BY 1 ORDER BY 2 DESC",
-            params,
-        ).fetchall()
-    }
-
-    # Every scope's size, unfiltered, so each tab carries its denominator (rule 7).
-    sizes: dict[str, int] = {}
-    for s in SCOPES:
-        try:
-            sw, sp = _scope_where(key, s)
-        except BadFilter:
-            continue
-        sizes[s] = int(
-            conn.execute(f"SELECT count(*) FROM iai_item WHERE {sw}", {**sp, "d": key}).fetchone()[
-                0
-            ]
-        )
-    # KEPT POSTS BELOW THE SHOW BAR: counted, never listed (anooj, 2026-12-07: no tab
-    # for them). The rows stay stored and counted on the cards; the Kept tab's note
-    # says how many are not listed (rule 4). Read by IndustryAIDomain.jsx.
-    bw, bp = _scope_where(key, "below_bar")
-    below_bar = int(
-        conn.execute(f"SELECT count(*) FROM iai_item WHERE {bw}", {**bp, "d": key}).fetchone()[0]
-    )
-    found = None
-    if key in domains:
-        found = int(
-            conn.execute(
-                "SELECT count(*) FROM iai_item WHERE domain_hints @> ARRAY[%(d)s]::text[]",
-                {"d": key},
-            ).fetchone()[0]
-        )
-    storage = _filtered_storage(conn, "keyword", contract)
-    if storage["since"]:
-        found = None  # stored rows only, once filtered-out rows are deleted (rule 6)
-
-    if sort == "useful":
-        params = {**params, "useful_points": _useful_points(contract)}
-    items = _items(conn, w, params, sort=sort, offset=offset, limit=limit, key=key)
-    # POSTS "MOST USEFUL FIRST" CANNOT PLACE (rule 6): matching posts with no signals
-    # recorded, labelled before iai-16. They come last on that order; the Kept tab's
-    # note says how many. Read by IndustryAIDomain.jsx, only under that order, so it is
-    # counted only there (#726 review: one query less on every other load); None under
-    # any other order means not counted, never zero.
-    unplaced = None
-    if sort == "useful":
-        unplaced = int(conn.execute(
-            f"SELECT count(*) FROM iai_item WHERE {w} AND score_signals IS NULL", params
-        ).fetchone()[0])
-
-    def iso(t):
-        return t.isoformat() if t else None
-
-    bucket_names = {UNCONFIRMED: "Domain unconfirmed"}
-    return {
-        "name": d.get("name") or bucket_names.get(key, key),
-        "definition": d.get("definition"),
-        "kind": d.get("kind"),
-        "active": d.get("active"),
-        "group_names": {gk: (g or {}).get("name", gk) for gk, g in (d.get("groups") or {}).items()},
-        "domain_terms": list(d.get("domain_terms") or []),
-        "found": found,
-        # Read by web/src/industry-ai/posts.jsx `FilteredNotStored` (2026-12-05).
-        "filtered_storage": storage,
-        "scopes": sizes,
-        "below_bar": below_bar,
-        "unplaced": unplaced,
-        "matching": int(head[0]),
-        "authors": int(head[1]),
-        "undated": int(head[2]),
-        "with_link": int(head[3]),
-        "text_cleared": int(head[4]),
-        "first_posted": iso(head[5]),
-        "last_posted": iso(head[6]),
-        "mapped_people_items": people,
-        "engagement": engagement,
-        "facets": {
-            "type": facet("content_type"),
-            "kind": facet(_KIND),
-            "platform": facet("platform"),
-            "stage": facet("stage_guess"),
-            "reason": facet("drop_reason") if scope == "dropped" else [],
-            "month": sorted(
-                facet("to_char(created_at, 'YYYY-MM')"), key=lambda x: x["value"] or ""
-            ),
-            "flag": flags,
-            "term": terms,
-            "ai_term": facet(unnest="ai_terms", top=30),
-            "group": groups,
-            "query": facet(unnest="query_keys", top=25),
-        },
-        "excerpt_chars": EXCERPT_CHARS,
-        "items": items,
-        # The contract's pipeline_version, named apart from /coverage's unread
-        # `pipeline_version` field (contract/api_fields.yaml declares by name).
-        "rules_version": contract.get("pipeline_version"),
-    }
-
-
 # ── AI WATCH'S PAGE (2026-11-25, Parvathi; anooj's proposal on #667)
 #
 # /ai-watch, signed in. Every post a watch list found (WATCH_ARM, iai-20): the newest
 # posts of the watched communities, accounts and lists, which mostly name no industry
 # (686 of 849 watch-only kept posts on 2026-11-25, two runs, anooj's count on #667).
-# /ai-in-industries counts the old keyword search's archive only, so no post is on both.
 #
 #   ai_watch_view    counts: totals, by type and platform, every watched source's
 #                    yield, mapped people, the industries watched posts name, drops

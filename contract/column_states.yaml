@@ -2434,9 +2434,9 @@ columns:
         The outcome of one picture read: ok, no_text, failed, too_large, over_cap, refused (robots.txt); NULL = not tried. Written by store.write_picture_reads; read by store.ocr_status_of (which posts a run may try again) and by judge/industry_ai/view.py ai_watch_view (the "not readable" pictures counted by status, so "not tried" never reads as "no text").
     score_signals:
       reviewed: true
-      state: read
+      state: write_only
       why: >-
-        The show bar's and the "most useful first" order's signals a kept post showed when labelled (iai-16, anooj 2026-12-07; collect/industry_ai/score.py signals_of, order_signals_of), names only, never points (rule 3). Written by store.write_labels from pipeline.evaluate. Read by judge/industry_ai/view.py `_USEFUL_ORDER`, which sums the contract's score.points and score.order_points inside the ORDER BY of a domain's Kept tab sorted "most useful first" and selects nothing of it. NULL = not scored (dropped, or labelled before iai-16): those posts come last on that order, and the page says so (rule 6).
+        The show bar's and the "most useful first" order's signals a kept post showed when labelled (iai-16, anooj 2026-12-07; collect/industry_ai/score.py signals_of, order_signals_of), names only, never points (rule 3). Written by store.write_labels from pipeline.evaluate. DECLARED UNREAD since 2026-12-15: its only reader, `_USEFUL_ORDER` (the old domain pages' "most useful first" order), went with those pages. Kept by name for an order fitted on AI Watch posts, if the team asks for one (the show bar no longer applies to AI Watch posts, iai-19). NULL = not scored (dropped, or labelled before iai-16).
     reply_to:
       reviewed: true
       state: read
@@ -2454,9 +2454,9 @@ columns:
         Why Reddit no longer shows a post, from its listing's own removed_by_category (moderator, deleted, reddit, ...; #747 review, 2026-12-14), so the post's text is kept as it was rather than overwritten with "[removed]". Written by store.upsert_items, refreshed on every sighting of a Reddit post whose payload carries the field, so a restored post is kept again; a payload without the field, or another platform, leaves it as it was. Read by store.load_items into rules.evaluate's filter, which drops a Reddit post `removed_or_deleted` when it is non-empty. '' = Reddit reported it empty (not removed); NULL = never reported, or not a Reddit post (rule 6).
     matched_terms:
       reviewed: true
-      state: read
+      state: read_not_by_query
       why: >-
-        Which terms matched per domain and group, written by store.write_labels (#644 review, point 2). READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in): the domain's matched words on each post, and the "industry words that matched" breakdown and filter. Since iai-17 (2026-12-09) each domain also carries "where" (term -> title, body, hashtag, media) and a top-level "_ai_terms" key carries the AI terms' places: DECLARED UNREAD for now - the intended reader is the blog writer's candidate check (why a post's domain matched; 13 of 140 posts in the 2026-12-09 blog review were accidental matches), which reads it when that check is built; the page reads only -> <domain> -> 'terms'.
+        Which terms matched per domain and group, written by store.write_labels (#644 review, point 2). READ by judge/industry_ai/view.py ai_watch_posts (2026-12-15): AI Watch's "Industry word" filter and its facet, whose SQL is assembled from pieces (the filter clause and the facet's FROM list), so the audit, which reads one literal naming the table and the column together, cannot see it. Until 2026-12-15 it was read by industry_ai_domain_view, the old domain pages (removed). Since iai-17 (2026-12-09) each domain also carries "where" (term -> title, body, hashtag, media) and a top-level "_ai_terms" key carries the AI terms' places: DECLARED UNREAD for now - the intended reader is the blog writer's candidate check (why a post's domain matched; 13 of 140 posts in the 2026-12-09 blog review were accidental matches), which reads it when that check is built; the page reads only -> <domain> -> 'terms'.
     matched_pattern:
       reviewed: true
       state: read
