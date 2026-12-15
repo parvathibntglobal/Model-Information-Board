@@ -1341,6 +1341,20 @@ def ai_watch_view(conn) -> dict[str, Any]:
             "GROUP BY 1 ORDER BY 2 DESC"
         ).fetchall()
     ]
+    # WHICH PATTERN DROPPED THEM (iai-20, #760 review point 2): a drop on a contract
+    # pattern list records its pattern (`matched_pattern`, rules.drop_pattern). AI Watch
+    # lists no dropped post, so the patterns are COUNTED here, by reason and pattern,
+    # and a wrong pattern shows as its count. A drop labelled before iai-20 has none
+    # and is not counted here; its reason is in `dropped` above.
+    dropped_by_pattern = [
+        {"reason": r, "pattern": pat, "items": int(n)}
+        for r, pat, n in conn.execute(
+            "SELECT drop_reason, matched_pattern, count(*) FROM iai_item "
+            "WHERE verdict = 'dropped' AND drop_stage = 'filter' "
+            f"AND matched_pattern IS NOT NULL AND {WATCH_ARM} "
+            "GROUP BY 1, 2 ORDER BY 3 DESC, 1, 2"
+        ).fetchall()
+    ]
     # NOT READABLE PICTURES, by what reading their picture's text did (#679 step 3,
     # shadow mode): `not_tried` is a NULL ocr_status said as itself, never folded into
     # "no text" (rule 4); `would_pass` is how many carry picture_text_would_pass.
@@ -1487,6 +1501,8 @@ def ai_watch_view(conn) -> dict[str, Any]:
         "general_by_type": general_by_type,
         "by_platform": by_platform,
         "dropped": dropped,
+        # Read by web/src/routes/AIWatch.jsx, "What was not kept" (#760 review).
+        "dropped_by_pattern": dropped_by_pattern,
         # Read by web/src/industry-ai/posts.jsx `FilteredNotStored` (2026-12-05).
         "filtered_storage": _filtered_storage(conn, "watch", c),
         # The industries watched posts name, each a count of kept posts; a post naming

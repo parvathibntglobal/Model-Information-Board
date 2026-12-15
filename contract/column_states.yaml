@@ -2461,7 +2461,7 @@ columns:
       reviewed: true
       state: read
       why: >-
-        The contract pattern that decided the content type, written by store.write_labels. READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in), beside the content type. Since iai-20 (2026-12-15) a post dropped on a contract pattern list (spam, promo, hiring, sign-up ad) carries the pattern that dropped it (collect/industry_ai/rules.py drop_pattern), shown as "Dropped by" in the post's details on AI Watch (web/src/industry-ai/posts.jsx).
+        The contract pattern that decided the content type, written by store.write_labels. READ by judge/industry_ai/view.py industry_ai_domain_view (2026-11-24): shown on each post of a domain's page (/ai-in-industries/<key>, signed in), beside the content type. Since iai-20 (2026-12-15) a post dropped on a contract pattern list (spam, promo, hiring, sign-up ad) carries the pattern that dropped it (collect/industry_ai/rules.py drop_pattern), AI Watch lists no dropped post, so these are READ as counts by reason and pattern by judge/industry_ai/view.py ai_watch_view (`dropped_by_pattern`), shown in "What was not kept" on /ai-watch (web/src/routes/AIWatch.jsx).
     pipeline_version:
       reviewed: true
       state: read

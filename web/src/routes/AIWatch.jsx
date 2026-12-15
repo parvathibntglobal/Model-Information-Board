@@ -377,6 +377,29 @@ export default function AIWatch() {
             <summary>What was not kept: {n(data.filtered)} filtered out, {n(data.unread)} not readable (counted, not listed)</summary>
             <h3 className="iai-sub">Filtered out, by reason</h3>
             <Bars counts={sorted(Object.fromEntries(data.dropped.map((r) => [r.reason, r.items])))} labels={REASON_LABEL} />
+            {/* WHICH PATTERN DROPPED THEM (iai-20, #760 review point 2): counted, so a
+                wrong pattern shows as a number; only drops labelled since iai-20 carry one. */}
+            {(data.dropped_by_pattern || []).length > 0 && (
+              <>
+                <h3 className="iai-sub">Which pattern dropped them</h3>
+                <p className="dim iai-note">Posts dropped on a contract pattern (spam, promo, hiring, sign-up ad), by the pattern that
+                  matched. Only posts labelled since rules version iai-20 record it.</p>
+                <div className="iai-table-wrap">
+                  <table className="iai-table">
+                    <thead><tr><th scope="col">Reason</th><th scope="col">Pattern</th><th scope="col" className="tnum">Posts</th></tr></thead>
+                    <tbody>
+                      {data.dropped_by_pattern.map((r) => (
+                        <tr key={`${r.reason}-${r.pattern}`}>
+                          <td>{REASON_LABEL[r.reason] || r.reason}</td>
+                          <td><code>{r.pattern}</code></td>
+                          <td className="tnum">{n(r.items)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
             <h3 className="iai-sub">Not readable: a picture or a video with too few words</h3>
             <p className="dim iai-note">
               This page reads words only. These posts&apos; content is in a picture or a video, and their few words
