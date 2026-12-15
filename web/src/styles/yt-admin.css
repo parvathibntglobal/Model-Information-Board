@@ -138,6 +138,7 @@
   border-bottom:1px solid var(--border-soft);font-size:var(--fs-sm)}
 .bs-decided-what{min-width:0;flex:1 1 280px;color:var(--text-2)}
 .bs-decided-what b{color:var(--text)}
+.bs-decided-state{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:var(--fs-sm)}
 .bs-decided-more summary{cursor:pointer;font-size:var(--fs-sm);color:var(--text-2)}
 .bs-decided-more[open] summary{margin-bottom:var(--s1)}
 

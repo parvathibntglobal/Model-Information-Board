@@ -39,7 +39,7 @@ export default function PlatformPage({ platform, stage: fixed }) {
   }
   return (
     <div className="stack stack-3">
-      <div className="row adm-chiptabs bs-stages" role="tablist" aria-label={`${NAMES[platform]} stages`}>
+      <div className="row adm-chiptabs" role="tablist" aria-label={`${NAMES[platform]} stages`}>
         {STAGES.map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={stage === k}
             className={`btn ${stage === k ? 'btn-primary' : 'btn-ghost'}`} onClick={() => go(k)}

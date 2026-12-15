@@ -127,11 +127,19 @@ def test_nothing_is_written_when_no_stored_text_is_old():
 
 
 def test_the_sections_match_the_tables_check():
-    for path in (MIGRATION, ROOT / "contract" / "tables.sql"):
-        sql = path.read_text(encoding="utf-8")
-        block = sql[sql.index("CREATE TABLE IF NOT EXISTS lane_admin_copy"):]
-        listed = re.search(r"section IN \(([^)]*)\)", block).group(1)
-        assert tuple(re.findall(r"'([a-z_]+)'", listed)) == lc.SECTIONS, path.name
+    """The sections the code stores are the ones the database takes: tables.sql
+    (a fresh database), and the NEWEST migration that sets the section CHECK (a
+    migrated one; 20261215T1700 replaced the list 20261214T1800 created)."""
+    tables = (ROOT / "contract" / "tables.sql").read_text(encoding="utf-8")
+    block = tables[tables.index("CREATE TABLE IF NOT EXISTS lane_admin_copy"):]
+    listed = re.search(r"section IN \(([^)]*)\)", block).group(1)
+    assert tuple(re.findall(r"'([a-z_]+)'", listed)) == lc.SECTIONS, "tables.sql"
+    setters = sorted(p for p in (ROOT / "contract" / "migrations").glob("*.sql")
+                     if "lane_admin_copy_section_check" in p.read_text(encoding="utf-8")
+                     or p == MIGRATION)
+    newest = setters[-1].read_text(encoding="utf-8")
+    listed = re.findall(r"section IN \(([^)]*)\)", newest)[-1]
+    assert set(re.findall(r"'([a-z_]+)'", listed)) == set(lc.SECTIONS), setters[-1].name
 
 
 # ---------------------------------------------------------------- the views
