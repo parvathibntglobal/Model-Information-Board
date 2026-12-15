@@ -19,18 +19,29 @@ The draw is seeded by the session id and written ONCE, beside the session, as
 browser_feeds.sample/1) were drawn per Industry AI tier, with rare tiers
 over-drawn on purpose: they are not an equal-chance draw of a status, so the
 measure leaves them out and says how many it left out.
+
+THE WEEKLY QUOTA (2026-12-15, anooj): what To do asks a person to judge. 15 a
+session asked more than a person could judge, so To do takes, per platform and
+ISO week, the `review.quota` lowest-ranked SELECTED and SKIPPED posts, the rank a
+fixed hash of the post (`quota_members`). That is bottom-k sampling: at any time
+the members are an equal-chance draw of the week's posts of that status so far,
+and once the week is over they are an equal-chance draw of all of them. Nothing
+is written, so the board's To do (judge/lane_admin_copy.py) and the measure here
+(`quota_measure`) compute the same set from the same fields.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import random
 from collections import Counter, defaultdict
-from datetime import datetime
+from collections.abc import Iterable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from collect.browser_feeds.config import Sample
+from collect.browser_feeds.config import Quota, Sample
 from collect.browser_feeds.state import session_path
 
 METHOD = "browser_feeds.sample/2"
@@ -158,3 +169,111 @@ def report_lines(m: dict[str, Any]) -> list[str]:
             f"{c['drawn']} drawn of {c['with_status']} posts with the status"
         )
     return lines + ([note] if note else [])
+
+
+# ── the weekly quota (To do) ─────────────────────────────────────────────
+
+QUOTA_METHOD = "browser_feeds.quota/1"
+QUOTA_STATUSES = {"SELECTED": "selected", "SKIPPED": "skipped"}
+
+
+def quota_week(started_at: Any) -> str | None:
+    """The ISO week of a session's start, in UTC, as '2026-W51'; None when the
+    start is missing or unreadable (such a post is in no week, so in no quota)."""
+    if not isinstance(started_at, str) or not started_at.strip():
+        return None
+    try:
+        t = datetime.fromisoformat(started_at)
+    except ValueError:
+        return None
+    if t.tzinfo is None:
+        return None  # a start with no zone cannot be placed in a UTC week
+    y, w, _ = t.astimezone(UTC).isocalendar()
+    return f"{y}-W{w:02d}"
+
+
+def quota_rank(platform: str, session_id: str, post_id: Any) -> int:
+    """A post's fixed random rank: the same on every machine and every read."""
+    h = hashlib.sha256(f"{QUOTA_METHOD}|{platform}|{session_id}|{post_id}".encode())
+    return int.from_bytes(h.digest()[:8], "big")
+
+
+def quota_rows(recs: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Session records -> the flat rows quota_members reads, as the board's posts
+    copy carries them (session_id, started_at, post_id, promoted, status)."""
+    return [
+        {
+            "session_id": r.get("session_id"),
+            "started_at": r.get("started_at"),
+            "post_id": p.get("post_id"),
+            "promoted": p.get("promoted"),
+            "status": (p.get("selection") or {}).get("status"),
+        }
+        for r in recs
+        for p in r.get("posts", [])
+    ]
+
+
+def quota_members(
+    platform: str, rows: Iterable[dict[str, Any]], rule: Quota
+) -> set[tuple[str, str]]:
+    """(session id, post id) of the posts in the quota: per ISO week and status,
+    the `rule` count of organic posts with the lowest quota_rank. Text is not
+    asked for, so clearing a post's words after the retention never changes
+    which posts were in a week's quota."""
+    pools: dict[tuple[str, str], list[tuple[int, str, str]]] = defaultdict(list)
+    for x in rows:
+        st, sid, pid = x.get("status"), x.get("session_id"), x.get("post_id")
+        week = quota_week(x.get("started_at"))
+        if st not in QUOTA_STATUSES or not sid or not pid or x.get("promoted") is True or not week:
+            continue
+        pools[(week, st)].append((quota_rank(platform, sid, pid), sid, str(pid)))
+    out: set[tuple[str, str]] = set()
+    for (_, st), pool in pools.items():
+        n = getattr(rule, QUOTA_STATUSES[st])
+        out.update((sid, pid) for _, sid, pid in sorted(pool)[:n])
+    return out
+
+
+def quota_measure(platform: str, recs: list[dict[str, Any]], judged: dict[str, dict[str, Any]],
+                  rule: Quota) -> dict[str, Any]:
+    """Per status, over every week: posts with the status, in the quota, judged,
+    useful. The status is the one on the session record now, as `measure` reads
+    it. `judged` is verdicts.load's latest verdict per post id."""
+    rows = quota_rows(recs)
+    members = quota_members(platform, rows, rule)
+    out: dict[str, Counter] = {st: Counter() for st in QUOTA_STATUSES}
+    weeks = set()
+    for x in rows:
+        st = x["status"]
+        if st not in QUOTA_STATUSES or x.get("promoted") is True or not x.get("post_id"):
+            continue
+        week = quota_week(x.get("started_at"))
+        if not week:
+            continue
+        weeks.add(week)
+        c = out[st]
+        c["with_status"] += 1
+        if (x["session_id"], str(x["post_id"])) in members:
+            c["in_quota"] += 1
+            v = (judged.get(x["post_id"]) or {}).get("verdict")
+            if v is not None:
+                c["judged"] += 1
+                c["useful"] += v == "useful"
+    return {"weeks": len(weeks), "rule": {"selected": rule.selected, "skipped": rule.skipped},
+            "by_status": {st: dict(out[st]) for st in QUOTA_STATUSES}}
+
+
+def quota_lines(m: dict[str, Any]) -> list[str]:
+    r = m["rule"]
+    if not m["weeks"]:
+        return ["weekly quota: no labelled post in any week yet"]
+    lines = [f"weekly quota ({r['selected']} SELECTED and {r['skipped']} SKIPPED a week), "
+             f"{m['weeks']} week(s), by each post's status now:"]
+    for st, c in m["by_status"].items():
+        lines.append(
+            f"  {st:16} {c.get('useful', 0)} useful of {c.get('judged', 0)} judged; "
+            f"{c.get('in_quota', 0)} in the quota of {c.get('with_status', 0)} "
+            "posts with the status"
+        )
+    return lines

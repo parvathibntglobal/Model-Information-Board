@@ -49,6 +49,8 @@ from typing import Any
 
 import yaml
 
+from collect.browser_feeds import sample
+
 ROOT = Path(__file__).resolve().parents[1]
 FEEDS_CONTRACT = ROOT / "contract" / "browser_feeds.yaml"
 
@@ -81,6 +83,19 @@ _LOAD_SQL = "SELECT payload, read_at, copied_at FROM lane_admin_copy WHERE secti
 
 class NoCopy(LookupError):
     """No copy of this section has been written to this database yet."""
+
+
+def quota_rule(path: Path = FEEDS_CONTRACT):
+    """`review.quota` from the feeds' contract: what To do asks a person to judge
+    each week (collect/browser_feeds/sample.py quota_members). Required, checked
+    by the feeds' own parser, no default in code (rules 5 and 12)."""
+    from collect.browser_feeds.config import quota_of
+
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    rule, problems = quota_of((raw.get("review") or {}).get("quota"))
+    if rule is None:
+        raise ValueError(f"{path.name}: " + "; ".join(problems))
+    return rule
 
 
 def retention_days(path: Path = FEEDS_CONTRACT) -> int:
@@ -720,12 +735,17 @@ def _account_items(p: str, block: dict, idec: dict, now: datetime,
 def todo(articles_got: dict, posts_got: dict, browser_got: dict | None, *,
          article_decisions: dict[int, dict] | None, item_decisions: dict | None,
          accounts_got: dict | None = None,
-         now: datetime | None = None, days: int | None = None) -> dict:
+         now: datetime | None = None, days: int | None = None, quota=None) -> dict:
     """The To do page: a queue of what waits on a person, the platforms taking
     turns, and what was decided lately.
 
-    WAITS ON A PERSON: a YouTube article in `waiting`; a feed post selection made
-    SELECTED that has no verdict in the feeds and whose text the copy still holds.
+    WAITS ON A PERSON: a YouTube article in `waiting`; a feed post in its week's
+    quota (contract review.quota, collect/browser_feeds/sample.py quota_members:
+    a fixed random few SELECTED and SKIPPED posts per platform per week) that has
+    no verdict and whose text the copy still holds. A post outside the quota is
+    counted as `outside_quota`, never silently left out (rule 4): it can still be
+    judged on its platform's Select stage. A post item carries neither its status
+    nor selection's reason, so neither steers the verdict that measures them.
     A post whose text was cleared cannot be read, so it is counted apart as
     `cleared`, never silently left out. An item whose decision waits for the lane
     leaves the queue for "Decided"; one the lane could not apply comes back to the
@@ -769,13 +789,15 @@ def todo(articles_got: dict, posts_got: dict, browser_got: dict | None, *,
     summary["youtube"] = {"waiting": len(q), "waiting_lane": waiting_lane, "cleared": 0,
                           "accounts": None, "by_hand": None}
 
+    rule = quota if quota is not None else quota_rule()
     for p in FEED_PLATFORMS:
         rows = sorted((posts.get(p) or {}).get("items") or [],
                       key=lambda x: (x.get("started_at") or "", -(x.get("position") or 0)),
                       reverse=True)
-        q, waiting_lane, cleared = [], 0, 0
+        members = sample.quota_members(p, rows, rule)
+        q, waiting_lane, cleared, outside = [], 0, 0, 0
         for x in rows:
-            if x.get("status") != "SELECTED" or not x.get("session_id"):
+            if x.get("status") not in sample.QUOTA_STATUSES or not x.get("session_id"):
                 continue
             target = f"{x['session_id']}|{x.get('post_id')}"
             d = idec.get(("post_verdict", p, target))
@@ -785,15 +807,15 @@ def todo(articles_got: dict, posts_got: dict, browser_got: dict | None, *,
                     "created_at": x.get("created_at"), "time_text": x.get("time_text"),
                     "started_at": x.get("started_at"), "text": x.get("text"),
                     "text_cut": x.get("text_cut"), "engagement": x.get("engagement"),
-                    "url": x.get("url"), "reason": x.get("reason"),
-                    "answered_by": x.get("answered_by"), "verdict": x.get("verdict"),
-                    "decision": d}
+                    "url": x.get("url"), "verdict": x.get("verdict"), "decision": d}
             if d and d["waiting"]:
                 waiting_lane += 1
                 decided.append(item)
             elif x.get("verdict"):
                 if d and _recent(d, now):
                     decided.append(item)
+            elif (x["session_id"], str(x.get("post_id"))) not in members:
+                outside += 1
             elif x.get("text_cleared"):
                 cleared += 1
             else:
@@ -804,7 +826,8 @@ def todo(articles_got: dict, posts_got: dict, browser_got: dict | None, *,
         waiting_lane += sum(1 for it in decided[before:] if it["decision"]["waiting"])
         queues[p] = q + aq
         summary[p] = {"waiting": len(q) + len(aq), "waiting_lane": waiting_lane,
-                      "cleared": cleared, "accounts": len(aq) if acc else None,
+                      "cleared": cleared, "outside_quota": outside,
+                      "accounts": len(aq) if acc else None,
                       "by_hand": len(acc.get("waiting") or []) if acc else None}
 
     platforms = []
@@ -822,6 +845,9 @@ def todo(articles_got: dict, posts_got: dict, browser_got: dict | None, *,
         "decides": {"article": article_decisions is not None,
                     "post_verdict": item_decisions is not None,
                     "account": item_decisions is not None},
+        # The rule the post queue was drawn by, for the page to say in words
+        # (web/src/ytlane/Todo.jsx, the "Posts to judge" line).
+        "quota": {"selected": rule.selected, "skipped": rule.skipped},
         "copy": articles_got["copy"],
         "posts_copy": posts_got["copy"],
         "browser_copy": (browser_got or {}).get("copy"),

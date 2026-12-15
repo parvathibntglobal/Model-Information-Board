@@ -544,6 +544,23 @@ review:
   # person's pick for an article) and are counted apart from it.
   sample:
     size: 15
+  # WHAT TO DO ASKS A PERSON TO JUDGE (anooj, 2026-12-15: judging every post was
+  # "hectic"). Until this, To do listed every SELECTED post with no verdict: 234
+  # on 2026-12-15 over X, Reddit, GitHub, daily.dev and Substack (lane's feeds
+  # folder, 7, 7, 4, 6 and 5 sessions), and the per-session sample above would
+  # have been 248, since it draws 15 from every session. So To do takes a fixed
+  # amount instead: per platform and ISO week (of the session's start, UTC), the
+  # `selected` SELECTED posts and the `skipped` SKIPPED posts with the lowest
+  # fixed random rank (collect/browser_feeds/sample.py quota_members). The rank
+  # is a hash of the platform, session and post, so the draw is stored nowhere,
+  # never depends on a verdict, and To do and the measure (`verdicts`) compute
+  # the same set. A post that arrives later in the week with a lower rank takes
+  # a place: what is judged before then is kept and counted apart. To do shows
+  # neither the status nor selection's reason, so neither steers a verdict.
+  # Every other post can still be judged on its platform's Select stage.
+  quota:
+    selected: 10
+    skipped: 5
 
 retention:
   # A post's words are kept this long, as in the Industry AI lane; then the

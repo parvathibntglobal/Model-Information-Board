@@ -311,12 +311,45 @@ class Sample:
 
 
 @dataclass(frozen=True)
+class Quota:
+    """The posts To do asks a person to judge, per platform per ISO week: a fixed
+    random `selected` of that week's SELECTED posts and `skipped` of its SKIPPED
+    ones (sample.quota_members; anooj, 2026-12-15)."""
+
+    selected: int
+    skipped: int
+
+
+QUOTA_KEYS = ("selected", "skipped")
+
+
+def quota_of(q: Any, where: str = "review.quota.") -> tuple[Quota | None, list[str]]:
+    """`review.quota`, checked: both counts required, whole numbers, at least 0,
+    and not both 0 (a quota of nothing would empty To do and read as "nothing
+    waits"). No default in code (rules 5 and 12). Shared by parse() and the
+    board's To do (judge/lane_admin_copy.py), which reads the contract alone."""
+    if not isinstance(q, dict):
+        return None, [f"{where.rstrip('.')}: missing, or not a mapping"]
+    problems = [f"{where}{k}: unknown key" for k in q if k not in QUOTA_KEYS]
+    vals = {}
+    for k in QUOTA_KEYS:
+        v = q.get(k)
+        if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+            problems.append(f"{where}{k}: must be a whole number, at least 0; got {v!r}")
+        vals[k] = v
+    if not problems and not any(vals.values()):
+        problems.append(f"{where}: selected and skipped are both 0, so To do would ask nothing")
+    return (None if problems else Quota(**vals)), problems
+
+
+@dataclass(frozen=True)
 class Review:
     bookmark_max: int  # SELECTED posts, highest importance first
     follow_min_selected_posts: int
     unfollow_min_posts: int
     unfollow_max_selected_posts: int
     sample: Sample
+    quota: Quota
 
 
 def load(path: Path | None = None) -> Config:
@@ -971,9 +1004,11 @@ def _review(rv: dict | None, problems: list[str], need) -> Review | None:
         if gone in rv:
             problems.append(f"{w}{gone}: removed with the tiers (SELECTED / SKIPPED since 12-11)")
     sample = _sample(need(rv, "sample", dict, w), problems, need)
-    if None in ints.values() or sample is None:
+    quota, qp = quota_of(rv.get("quota"), f"{w}quota.")
+    problems.extend(qp)
+    if None in ints.values() or sample is None or quota is None:
         return None
-    return Review(sample=sample, **ints)
+    return Review(sample=sample, quota=quota, **ints)
 
 
 def _pictures(key: str, pc: dict | None, problems: list[str], need, w: str) -> Pictures | None:

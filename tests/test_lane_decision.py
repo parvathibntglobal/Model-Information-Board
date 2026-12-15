@@ -71,16 +71,33 @@ def todo(**kw):
 def test_the_platforms_take_turns_and_the_oldest_article_comes_first():
     keys = [i["key"] for i in todo()["items"]]
     assert keys == ["article:2", "post:x:x-1|a", "post:reddit:reddit-1|r",
-                    "article:1", "post:x:x-1|b"]
+                    "article:1", "post:x:x-1|c", "post:x:x-1|b"]
 
 
-def test_only_selected_unjudged_readable_posts_wait_and_cleared_ones_are_counted():
+def test_only_unjudged_readable_posts_in_the_quota_wait_and_cleared_ones_are_counted():
     out = todo()
     x = next(p for p in out["platforms"] if p["platform"] == "x")
-    # c is SKIPPED, d has a verdict, e's text was cleared (its session is past 30 days)
-    assert (x["waiting"], x["cleared"]) == (2, 1)
+    # a and b SELECTED, c SKIPPED: all inside the quota (10 and 5 a week);
+    # d has a verdict, e's text was cleared (its session is past 30 days)
+    assert (x["waiting"], x["cleared"], x["outside_quota"]) == (3, 1, 0)
     assert [p["platform"] for p in out["platforms"]] == list(lc.TODO_PLATFORMS)
     assert next(p for p in out["platforms"] if p["platform"] == "github")["waiting"] == 0
+    assert out["quota"] == {"selected": 10, "skipped": 5}
+
+
+def test_a_post_outside_its_weeks_quota_is_counted_not_queued_and_shows_no_status():
+    from collect.browser_feeds import sample
+    from collect.browser_feeds.config import Quota
+
+    out = todo(quota=Quota(selected=1, skipped=1))
+    x = next(p for p in out["platforms"] if p["platform"] == "x")
+    # a and b are SELECTED in one week: the quota takes the lower-ranked of the two
+    first = min(("a", "b"), key=lambda pid: sample.quota_rank("x", "x-1", pid))
+    queued = [i for i in out["items"] if i["platform"] == "x"]
+    assert {i["target"] for i in queued} == {f"x-1|{first}", "x-1|c"}
+    assert (x["waiting"], x["outside_quota"]) == (2, 1)
+    for it in queued:   # nothing that would steer the verdict that measures selection
+        assert not {"status", "reason", "answered_by"} & set(it)
 
 
 def test_a_decision_waiting_for_the_lane_leaves_the_queue_and_an_error_brings_it_back():
@@ -93,14 +110,14 @@ def test_a_decision_waiting_for_the_lane_leaves_the_queue_and_an_error_brings_it
     assert "post:x:x-1|a" not in keys and keys[0] == "article:2"
     assert [i["key"] for i in out["decided"]] == ["post:x:x-1|a"]
     x = next(p for p in out["platforms"] if p["platform"] == "x")
-    assert (x["waiting"], x["waiting_lane"]) == (1, 1)
+    assert (x["waiting"], x["waiting_lane"]) == (2, 1)
 
 
 def test_a_database_without_the_tables_says_it_cannot_decide_not_that_nothing_was():
     out = lc.todo(ARTICLES, POSTS, None, article_decisions=None, item_decisions=None,
                   now=NOW, days=30)
     assert out["decides"] == {"article": False, "post_verdict": False, "account": False}
-    assert len(out["items"]) == 5                    # the work still shows
+    assert len(out["items"]) == 6                    # the work still shows
     assert all(p["state"] is None for p in out["platforms"])   # no browser copy: unknown
 
 
