@@ -4,6 +4,7 @@ import { blogPosts } from '../api'
 import { useHead } from '../seo/head'
 import { guidesHead } from '../seo/pages'
 import '../styles/guides.css'
+import { KitePulseTag } from '../components/KitePulseNote'
 import { GUIDE_LABEL, GUIDE_TABS, formatOf, isMigrationGuide } from './guideKinds'
 
 /**
@@ -52,6 +53,7 @@ function Card({ p, big }) {
         <span className="gh-kicker">{GUIDE_LABEL[formatOf(p)] || p.kicker || 'Guide'}{isMigrationGuide(p) && a && b ? ` · ${a} · ${b}` : ''}</span>
         <b className="gh-title">{p.title}</b>
         {p.dek && <span className="gh-dek">{p.dek}</span>}
+        <KitePulseTag piece={p} />
         <span className="gh-meta mono">{[dateOf(p), p.read ? `${p.read} min read` : null].filter(Boolean).join(' · ')}</span>
       </div>
     </Link>

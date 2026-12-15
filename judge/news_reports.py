@@ -51,10 +51,14 @@ from typing import Any
 
 import yaml
 
+from judge import kite_pulse_mix as kpm
 from judge import news, news_stories
 from judge.feed import checks as fc
 
-PIPELINE_VERSION = "reports-1"
+#: reports-2 (2026-12-14): the Kite Pulse checks (judge/kite_pulse_mix.py).
+PIPELINE_VERSION = "reports-2"
+#: The product overview's ref in a pack: the source a Kite Pulse section cites.
+KP_REF = "product:kite-pulse"
 CONTRACT = Path(__file__).resolve().parents[1] / "contract" / "news_reports.yaml"
 
 
@@ -382,6 +386,36 @@ def export_pack(
         except Exception as exc:  # noqa: BLE001
             unavailable["reports"] = f"{type(exc).__name__}: {exc}"
 
+    # 7. KITE PULSE (2026-12-14, anooj; contract/kite_pulse_mix.yaml): the product
+    # overview as a citable source - the only one a Kite Pulse section's product
+    # facts and its address may come from - and whether the next report must,
+    # may or must not be a Kite Pulse piece, read from our own stored reports.
+    kite_pulse = None
+    if kpm.applies("news_reports"):
+        kp = kpm.rules()
+        refs[KP_REF] = _ref(
+            "product",
+            kp["name"],
+            f"{kp['name']} ({kp['domain']}). " + kpm.overview_text(),
+            credit={"kind": "link", "label": kp["name"], "title": kp["name"], "url": kp["url"]},
+            own_words=True,
+        )
+        if reports_conn is None:
+            unavailable["kite_pulse"] = (
+                "no reports database given (export --reports-dsn), so the Kite Pulse slot "
+                "is not known; ingest checks it"
+            )
+        else:
+            try:
+                which = kpm.slot(kpm.recent(reports_conn, "news_reports"), "news_reports")
+                kite_pulse = {
+                    "slot": which,
+                    "ref": KP_REF,
+                    "brief": kpm.brief("news_reports", which),
+                }
+            except Exception as exc:  # noqa: BLE001
+                unavailable["kite_pulse"] = f"{type(exc).__name__}: {exc}"
+
     return {
         "made_at": now.isoformat(),
         "pipeline_version": PIPELINE_VERSION,
@@ -394,6 +428,7 @@ def export_pack(
         "models": list(models.values()),
         "stories": stories,
         "refs": refs,
+        "kite_pulse": kite_pulse,
     }
 
 
@@ -630,6 +665,15 @@ def check(report: dict[str, Any], pack: dict[str, Any]) -> dict[str, Any]:
     else:
         part("picture", [])
 
+    # A KITE PULSE REPORT (contract/kite_pulse_mix.yaml): the product named only in
+    # its closing section, under a subhead naming it, with its address; figures
+    # there from the product overview alone. The headline and standfirst are the
+    # report's opening, so naming the product there is caught too.
+    is_kp = False
+    if kpm.applies("news_reports"):
+        is_kp, kp_problems = kpm.piece_problems(_kp_parts(report))
+        part("kite_pulse", kp_problems)
+
     ok = all(p["ok"] for p in parts)
     named = {m["id"]: m for m in pack["models"]}
     in_report = sorted(
@@ -652,16 +696,36 @@ def check(report: dict[str, Any], pack: dict[str, Any]) -> dict[str, Any]:
             "sources": [_credit(usable[s]) for s in sources if s in usable],
             "models": [named[m] for m in in_report],
             "words": words,
+            # Read by web/src/routes/NewsReport.jsx, which says so above the
+            # report, and by kite_pulse_mix.recent through the stored text.
+            "kite_pulse": is_kp,
         }
     return {"ok": ok, "parts": parts, "public": public}
+
+
+def _kp_parts(report: dict[str, Any]) -> list[kpm.Part]:
+    """The report in reading order for the Kite Pulse check: the headline and
+    standfirst, then one part per subhead with the blocks under it."""
+    parts = [kpm.Part("", f"{report.get('headline') or ''} {report.get('standfirst') or ''}")]
+    for block in report.get("body") or []:
+        if "h" in block:
+            parts.append(kpm.Part(str(block["h"]), ""))
+            continue
+        text = block.get("p") or block.get("quote") or ""
+        last = parts[-1]
+        parts[-1] = kpm.Part(last.heading, f"{last.text} {text}".strip())
+    return parts
 
 
 # ── storing and deciding ─────────────────────────────────────────────────────
 
 _INSERT = """
+-- created_at is the moment of THIS insert (clock_timestamp), not the transaction's
+-- start (now()): reports stored in one transaction must still have an order, which
+-- the Kite Pulse mix reads (judge/kite_pulse_mix.py, `recent`).
 INSERT INTO news_report (id, slug, report_date, writer, status, report, checks, public,
-                         pipeline_version)
-VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                         pipeline_version, created_at)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, clock_timestamp())
 """
 _SELECT = """
 SELECT id, slug, report_date, created_at, writer, status, report, checks, public, decided_by,
@@ -740,6 +804,18 @@ def store(
             f"{today} reports already stored for {now.date()}; "
             f"the contract's per_day_max allows {r['per_day_max']}"
         )
+    # THE MIX (contract/kite_pulse_mix.yaml): 1-2 Kite Pulse reports in every 5
+    # stored, counted over the proposed and approved ones. Asked before any
+    # picture is paid for; a report that breaks it is stored refused, with why.
+    if verdict["ok"] and kpm.applies("news_reports"):
+        why = kpm.window_problem(
+            kpm.recent(conn, "news_reports", skip_slug=slug),
+            bool(verdict["public"]["kite_pulse"]),
+            "news_reports",
+        )
+        if why:
+            verdict["parts"].append({"id": "kite_pulse_mix", "ok": False, "problems": [why]})
+            verdict["ok"], verdict["public"] = False, None
     # SALTED WITH THE MOMENT (2026-11-30): a retry of the same report in the same
     # minute once collided with the refused attempt before it, and the failed
     # insert rolled back the paid picture made for it.
@@ -877,6 +953,10 @@ def _with_addresses(conn, reports: list[dict[str, Any] | None]) -> None:
 def _served(row: dict[str, Any]) -> dict[str, Any]:
     return {
         **row["public"],
+        # Computed as it is served, the way the window counts it, so a report
+        # stored before `public.kite_pulse` existed carries the flag too (#752
+        # review point 1: every card and page says so before it is read).
+        "kite_pulse": kpm.is_piece(row["public"]),
         "id": row["id"],
         "report_date": row["report_date"],
         "approved_at": row["decided_at"],

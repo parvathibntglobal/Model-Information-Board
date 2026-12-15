@@ -115,9 +115,12 @@ def store_drafts(conn, posts: list[dict], run_id: str | None = None) -> dict[str
         # it UPDATED - the standard Postgres way to tell the two apart.
         row = conn.execute(
             "INSERT INTO blog_post (slug, state, doc, plan_key, run_id, generated_at, stored_at) "
-            "VALUES (%s, 'pending', %s, %s, %s, %s, now()) "
+            # clock_timestamp: each row's own moment, so posts stored in one
+            # transaction keep an order (judge/kite_pulse_mix.py reads it).
+            "VALUES (%s, 'pending', %s, %s, %s, %s, clock_timestamp()) "
             "ON CONFLICT (slug) DO UPDATE SET doc = EXCLUDED.doc, plan_key = EXCLUDED.plan_key, "
-            "run_id = EXCLUDED.run_id, generated_at = EXCLUDED.generated_at, stored_at = now() "
+            "run_id = EXCLUDED.run_id, generated_at = EXCLUDED.generated_at, "
+            "stored_at = clock_timestamp() "
             "WHERE blog_post.state = 'pending' AND blog_post.generated_at IS NOT NULL "
             "AND EXCLUDED.generated_at IS NOT NULL "
             "AND EXCLUDED.generated_at > blog_post.generated_at "
@@ -151,9 +154,13 @@ def published(conn) -> list[dict]:
         "                   ORDER BY decided_at DESC LIMIT 1) a ON true "
         "WHERE p.state = 'approved'",
     )
+    from judge import kite_pulse_mix as kpm
     from judge.publication import public_post
 
-    return _order([public_post({**doc, "published_at": at.isoformat() if at else None})
+    # `kite_pulse`: the post ends on our product, so every card and its page say so
+    # before it is read (#752 review point 1). The window's own test, on the doc.
+    return _order([public_post({**doc, "published_at": at.isoformat() if at else None,
+                                "kite_pulse": kpm.is_piece(doc)})
                    for doc, at in rows])
 
 
@@ -176,10 +183,12 @@ def for_review(conn) -> list[dict]:
         "LEFT JOIN LATERAL (SELECT reason, decided_at FROM blog_post_review "
         "                   WHERE slug = p.slug ORDER BY decided_at DESC LIMIT 1) r ON true",
     )
+    from judge import kite_pulse_mix as kpm
     from judge.publication import with_credits
 
     return _order([with_credits(
-        {**doc, "review": state, "run_id": run_id, "stored_at": stored_at.isoformat(),
+        {**doc, "kite_pulse": kpm.is_piece(doc),
+         "review": state, "run_id": run_id, "stored_at": stored_at.isoformat(),
          "review_reason": reason, "decided_at": decided_at.isoformat() if decided_at else None})
         for doc, state, run_id, stored_at, reason, decided_at in rows])
 

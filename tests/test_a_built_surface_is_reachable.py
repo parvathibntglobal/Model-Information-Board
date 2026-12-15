@@ -73,6 +73,11 @@ NOT_ADMIN_PANELS = {
     # The home page's updates strip (2026-10-29): mounted by routes/Landing.jsx
     # under the hero, reading the published updates.
     "UpdatesStrip",
+    # The Kite Pulse note and tag (2026-12-14, #752): two small parts, not a panel,
+    # used inside the blog, industry and News surfaces and Admin's review lists.
+    # Admin mounts `<KitePulseTag>`, which is not the file's name, so the tag walk
+    # cannot see the file; tests/test_kite_pulse_mix.py checks every use.
+    "KitePulseNote",
     # Two Board & content sections in one module (2026-11-02): AiBenchmarksPanel
     # and AiUpdatesPanel, each mounted by name in routes/Admin.jsx. The file's
     # own name is no component, so the tag walk cannot see it.
