@@ -267,6 +267,22 @@ def test_a_post_a_keyword_query_also_found_is_an_ai_watch_post(cfg):
     assert not [f for f in r.flags if f.startswith("also_matches:")]
 
 
+def test_an_ai_watch_post_is_never_folded_into_an_archive_post(cfg):
+    """#760 (Parvathi and anooj, 2026-12-15): labelled beside the old keyword search's
+    posts, an AI Watch post the same author posted again was dropped as a copy of
+    the earlier, keyword-found one - a post no page shows - and vanished from AI
+    Watch (27 such on the shared database). So `--relabel` and the AI Watch run load
+    AI Watch posts only (store.load_items / labels_of `ai_watch_only`), and the same
+    pair labelled without the archive keeps the AI Watch post."""
+    archive = watched(AI_SEO, key="iai:marketing:reddit:q", platform="reddit", iid="reddit:old")
+    archive.created_at = NOW - timedelta(days=5)
+    post = watched(AI_SEO, key="watch:reddit:r/ChatGPTPro", platform="reddit", iid="reddit:new")
+    together, _ = evaluate([archive, post], cfg, since=SINCE, now=NOW)
+    assert together[post.id].verdict == "dropped" and together[post.id].stage == "dedupe"
+    alone, _ = evaluate([post], cfg, since=SINCE, now=NOW)
+    assert alone[post.id].verdict == "kept", alone[post.id].reason
+
+
 # ── harvest ──────────────────────────────────────────────────────────────────
 
 

@@ -231,9 +231,15 @@ def upsert_items(conn, items: list[Item], *, run_id: str) -> int:
     return new
 
 
-def load_items(conn) -> list[Item]:
+def load_items(conn, *, ai_watch_only: bool = False) -> list[Item]:
     """Every stored item whose text is still held, for labelling over the whole
     collection.
+
+    `ai_watch_only` (iai-20, #760): only rows a watch list found. The old keyword
+    search's posts are a hidden archive, so they take no part in labelling AI Watch
+    posts - above all in dedupe, where an AI Watch post folded into a kept archive
+    post vanished from AI Watch as a copy of a post no page shows (27 such on the
+    shared database on 2026-12-15).
 
     A row whose text RETENTION cleared (`text_cleared_at`) is left out: its empty
     text would be re-judged ("no AI term") and the drop counts would shift, so it
@@ -244,6 +250,7 @@ def load_items(conn) -> list[Item]:
         "engagement, link, discovery_ref, domain_hints, query_keys, first_seen_at, media_kind, "
         "media_text, media_text_from, ocr_text, ocr_confidence, ocr_status, reply_to, flair, "
         "removed_by FROM iai_item WHERE text_cleared_at IS NULL"
+        + (f" AND {_WATCH_FOUND}" if ai_watch_only else "")
     ).fetchall():
         out.append(
             Item(
@@ -320,12 +327,14 @@ def changed_by_read(before: dict[str, tuple], after: dict[str, tuple]) -> set[st
     return {i for i, v in before.items() if i in after and after[i] != v}
 
 
-def labels_of(conn) -> dict[str, tuple[str, list[str]]]:
+def labels_of(conn, *, ai_watch_only: bool = False) -> dict[str, tuple[str, list[str]]]:
     """The stored verdict and flags of every row with its text: what a harvest run
     compares its new posts against (#747 re-review, point 2), so an older post counts
-    as it is shown, not as today's rules would judge it."""
+    as it is shown, not as today's rules would judge it. `ai_watch_only`: as
+    `load_items`, only rows a watch list found."""
     return {r[0]: (r[1], list(r[2] or [])) for r in conn.execute(
-        "SELECT id, verdict, flags FROM iai_item WHERE text_cleared_at IS NULL")}
+        "SELECT id, verdict, flags FROM iai_item WHERE text_cleared_at IS NULL"
+        + (f" AND {_WATCH_FOUND}" if ai_watch_only else ""))}
 
 
 def to_label(conn, since) -> set[str]:

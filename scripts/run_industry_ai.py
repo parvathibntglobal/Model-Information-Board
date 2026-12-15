@@ -4,7 +4,8 @@
     python scripts/run_industry_ai.py --plan        # list queries and caps; no network
     python scripts/run_industry_ai.py --dry-run     # harvest and count; write nothing
     python scripts/run_industry_ai.py               # harvest, label, store
-    python scripts/run_industry_ai.py --relabel     # re-apply the rules to stored items;
+    python scripts/run_industry_ai.py --relabel     # re-apply the rules to stored AI Watch
+                                                    # posts (not the keyword archive);
                                                     # no network
     python scripts/run_industry_ai.py --relabel-dry-run
                                 # what --relabel WOULD change (verdicts, flags, the
@@ -461,8 +462,11 @@ def _relabel_dry_run(cfg, dsn, since) -> int:
             raise SystemExit(
                 f"iai_item has no column(s) {', '.join(missing)}: the rules this would "
                 "preview cannot run here until the migrations are applied.")
-        items = iai_store.load_items(conn)
-        stored = rp.stored_labels(conn)
+        # AI WATCH POSTS ONLY (iai-20, #760), as `--relabel` reads them: the keyword
+        # archive is hidden and is neither relabelled nor compared against.
+        items = iai_store.load_items(conn, ai_watch_only=True)
+        stored = {k: v for k, v in rp.stored_labels(conn).items()
+                  if rp.found_by(v["query_keys"]) == rp.WATCH}
         cleared = rp.not_rechecked(conn)
     cfg = dataclasses.replace(cfg, extra_ai_terms=_registry_names(dsn))
     t = time.perf_counter()
@@ -500,7 +504,9 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--plan", action="store_true", help="list queries and caps; no network")
     mode.add_argument("--dry-run", action="store_true", help="harvest and count; write nothing")
     mode.add_argument(
-        "--relabel", action="store_true", help="re-apply the rules to every stored item; no network"
+        "--relabel", action="store_true",
+        help="re-apply the rules to every stored AI Watch post (the keyword archive is left as "
+             "it is); no network"
     )
     mode.add_argument(
         "--relabel-dry-run", action="store_true",
@@ -756,13 +762,21 @@ def main(argv: list[str] | None = None) -> int:
             conn.commit()
             saved = new
             store_s = time.perf_counter() - t_store
-            items = iai_store.load_items(conn)
+            # AI WATCH POSTS ONLY (iai-20, #760; Parvathi and anooj, 2026-12-15): on
+            # --relabel and on the AI Watch run, the old keyword search's posts - a
+            # hidden archive - are neither labelled nor compared against, so no AI
+            # Watch post is folded into a post no page shows. A keyword run (off since
+            # 2026-12-13, `--no-watch`) still reads every row.
+            ai_watch_only = bool(args.relabel or args.watch_only)
+            items = iai_store.load_items(conn, ai_watch_only=ai_watch_only)
             # ONLY THIS RUN'S NEW POSTS ARE LABELLED (2026-12-14, Parvathi), with the
             # older rows this run's read changed (`changed`); the rest are read to
-            # compare against, as stored, never re-judged. `--relabel` labels all.
+            # compare against, as stored, never re-judged. `--relabel` labels every
+            # AI Watch post.
             fresh_ids = (None if args.relabel
                          else iai_store.to_label(conn, kind_since) | changed)
-            stored = None if args.relabel else iai_store.labels_of(conn)
+            stored = (None if args.relabel
+                      else iai_store.labels_of(conn, ai_watch_only=ai_watch_only))
             # NOTHING IS HELD ACROSS THE LABELLING (2026-11-29): `load_items` opened a
             # read transaction, and labelling the whole collection takes many minutes.
             # The shared database ends a session idle in a transaction after 15 minutes

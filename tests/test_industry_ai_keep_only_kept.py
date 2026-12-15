@@ -106,6 +106,14 @@ def test_switched_off_it_deletes_nothing_and_says_none(stored):
     assert _ids(stored) == before
 
 
+def test_the_relabel_and_the_ai_watch_run_load_ai_watch_posts_only(stored):
+    """#760: the keyword archive is neither labelled nor compared against."""
+    watch = {it.id for it in store.load_items(stored, ai_watch_only=True)}
+    assert watch == {"reddit:w_sieve", "reddit:both"}
+    assert set(store.labels_of(stored, ai_watch_only=True)) == watch
+    assert {it.id for it in store.load_items(stored)} == set(ROWS)
+
+
 def test_its_agent_split_is_the_views_row_for_row(stored):
     from judge.industry_ai.view import KEYWORD_ARM, WATCH_ARM
 
