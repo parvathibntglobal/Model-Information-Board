@@ -27,6 +27,7 @@ The model fetch's job stops by 355 minutes, so even a start 10 hours late ends i
 
 - **it is a chained start and the run that finished wasn't the night's real run.** A test started by hand, or a late schedule run that stood down, starts nothing.
 - **a workflow it waits for is still running.** The AI Watch run's backup cron run stands down while a model or agent run is going; the chain starts it after them.
+  - **A run that never started is not waited for.** A run that is `queued`, has no job at all, and was created more than `stale_queued_hours` ago (24, in `contract/nightly_guard.yaml`) is passed over, and the guard's line names it ("passed over … run N … queued for H h with no job started"). This is from #505: run 47900492320 stayed queued from 7 Dec 2026, GitHub refused to cancel it, and the coding lane stood down behind it for 9 days.
 - **it already did real work tonight.** For a schedule start, "tonight" begins at 04:00 UTC (the model cron), not "the last 12 hours". For a chained start, it begins when the run that finished was created.
 
 A run you start by hand from the Actions tab is never stopped.

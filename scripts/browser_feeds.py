@@ -314,7 +314,10 @@ def _nightly_checker():
                          "or `gh auth token`, or no origin remote); refusing rather than "
                          "guessing that none is")
     gh = nightly_guard.GitHub(token, repo)
-    return nightly_guard.running_checker(gh, nightly_guard.load_contract())
+    return nightly_guard.running_checker(
+        gh, nightly_guard.load_contract(),
+        stale_queued_hours=nightly_guard.load_stale_queued_hours(),
+    )
 
 
 def search_after_run(cfg, root: Path, key: str) -> None:
