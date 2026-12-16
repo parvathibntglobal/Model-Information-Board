@@ -63,7 +63,7 @@ export const READS = {
   blogs: () => once('blogs', () => blogPosts()),
   industries: () => once('industries', industryBlogs),
   axes: () => once('axes', benchmarkAxes),
-  feed: () => once('feed', () => evidenceRecent(1)),
+  feed: () => once('feed', () => evidenceRecent(1, { written: 'only' })),
   faq: () => once('faq', faqPage),
   // The approved write-ups of long-form videos, newest video first. Where the
   // YouTube lane is reachable (a dev server with YT_LANE_URL set, through its
