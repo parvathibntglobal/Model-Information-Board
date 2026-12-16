@@ -45,7 +45,14 @@ _COLUMNS = (
     "flair",
     # What Reddit said about a removed post (20261214T1000_iai_item_removed_by.sql).
     "removed_by",
+    # How many X posts one thread joined (#768, 20261215T1500_iai_x_timeline.sql).
+    "thread_parts",
 )
+#: The stored X user ids (#768, same migration): handle -> id, looked up once.
+X_ACCOUNT_COLUMNS = ("handle", "user_id", "screen_name", "looked_up_at")
+#: Written by `finish_run` (#769, 20261215T1600_iai_run_log.sql): the run's printed log.
+#: Checked by `missing_columns`, so a run refuses before any request without it.
+RUN_COLUMNS = ("log",)
 #: Written by the picture-text reader, never by the upsert (#679 step 3): a re-found
 #: post must not bring a cleared picture text back. Checked by `missing_columns`.
 OCR_COLUMNS = ("ocr_text", "ocr_confidence", "ocr_status")
@@ -73,15 +80,40 @@ def missing_columns(conn) -> list[str]:
     reopens with every new column; this checks all of them, not only the
     newest. A missing table is all of them missing.
     """
-    have: dict[str, set[str]] = {"iai_item": set(), "iai_dropped": set()}
+    have: dict[str, set[str]] = {"iai_item": set(), "iai_dropped": set(),
+                                 "iai_x_account": set(), "iai_run": set()}
     for table, column in conn.execute(
         "SELECT table_name, column_name FROM information_schema.columns "
-        "WHERE table_schema = current_schema() AND table_name IN ('iai_item', 'iai_dropped')"
+        "WHERE table_schema = current_schema() "
+        "AND table_name IN ('iai_item', 'iai_dropped', 'iai_x_account', 'iai_run')"
     ):
         have[table].add(column)
     item_columns = (*_COLUMNS, *OCR_COLUMNS, *LABEL_COLUMNS)
     return ([c for c in item_columns if c not in have["iai_item"]]
-            + [f"iai_dropped.{c}" for c in DROPPED_COLUMNS if c not in have["iai_dropped"]])
+            + [f"iai_dropped.{c}" for c in DROPPED_COLUMNS if c not in have["iai_dropped"]]
+            + [f"iai_x_account.{c}" for c in X_ACCOUNT_COLUMNS
+               if c not in have["iai_x_account"]]
+            + [f"iai_run.{c}" for c in RUN_COLUMNS if c not in have["iai_run"]])
+
+
+def x_accounts(conn) -> dict[str, str]:
+    """The stored X user ids, handle lower-cased -> id (#768): read before an AI
+    Watch run, so a listed account's timeline costs no lookup."""
+    return {h: uid for h, uid in conn.execute("SELECT handle, user_id FROM iai_x_account")}
+
+
+def save_x_accounts(conn, found: dict[str, tuple[str, str | None]]) -> int:
+    """Store the ids a run looked up (`Harvest.x_ids_found`), handle lower-cased. A
+    handle already stored keeps its id (it is the account's, and never changes).
+    Returns how many were sent."""
+    if not found:
+        return 0
+    with conn.cursor() as cur:
+        cur.executemany(
+            "INSERT INTO iai_x_account (handle, user_id, screen_name, looked_up_at) "
+            "VALUES (%s, %s, %s, now()) ON CONFLICT (handle) DO NOTHING",
+            [(h.lower(), uid, name) for h, (uid, name) in sorted(found.items())])
+    return len(found)
 
 
 def start_run(
@@ -146,14 +178,17 @@ def finish_run(
     queries: list[dict],
     counts: dict,
     detail: str | None,
+    log: str | None = None,
 ) -> None:
-    """Close this run's record. A RECORD THE NEXT RUN ALREADY MARKED DEAD (`settle_runs`)
+    """Close this run's record, with its printed log (`log`, #769: `iai_run.log`; None
+    where the caller kept none). A RECORD THE NEXT RUN ALREADY MARKED DEAD (`settle_runs`)
     keeps that note (#766 review, point 7): a run that outlived `run.live_run_hours`
     and then finished (a laptop run has no job timeout) takes its own status, with its
     detail after the note, so the record still says another run judged it dead."""
     conn.execute(
         "UPDATE iai_run SET finished_at = %s, status = %s, requests = %s, quota = %s, "
-        "queries = %s, counts = %s, detail = CASE WHEN status = 'error' AND detail LIKE "
+        "queries = %s, counts = %s, log = %s, "
+        "detail = CASE WHEN status = 'error' AND detail LIKE "
         "'%%marked by the next run%%' THEN detail || ' Then it finished: ' || "
         "coalesce(%s, '') ELSE %s END WHERE id = %s",
         (
@@ -163,11 +198,20 @@ def finish_run(
             json.dumps(quota),
             json.dumps(queries),
             json.dumps(counts),
+            log,
             detail,
             detail,
             run_id,
         ),
     )
+
+
+def save_log(conn, run_id: str, log: str) -> None:
+    """The run's log so far, on its record (#769 review, point 1): written at each stage
+    boundary - once the harvest is saved, once the labels are in - so a run cancelled or
+    stopped at the job's time limit keeps everything up to its last finished stage.
+    `finish_run` writes the whole log at the end. In the caller's transaction."""
+    conn.execute("UPDATE iai_run SET log = %s WHERE id = %s", (log, run_id))
 
 
 #: A ROW STORED FROM A SHAPE THE ADAPTER COULD NOT READ, seen again readable: it
@@ -186,7 +230,7 @@ _STALE = ("(iai_item.text_cleared_at IS NULL AND ("
           "OR (iai_item.title = '' AND iai_item.body = '' "
           "AND (EXCLUDED.title <> '' OR EXCLUDED.body <> ''))))")
 #: The columns a stale row takes from the readable copy.
-_REFILLED = ("title", "body", "created_at", "lang", "link")
+_REFILLED = ("title", "body", "created_at", "lang", "link", "thread_parts")
 
 #: The upsert, one row's worth. Sent for every item in ONE batched `executemany`.
 _UPSERT = (
@@ -266,6 +310,7 @@ def upsert_items(conn, items: list[Item], *, run_id: str) -> int:
             "reply_to": it.reply_to,
             "flair": it.flair,
             "removed_by": it.removed_by,
+            "thread_parts": it.thread_parts,
         })
     if not rows:
         return 0

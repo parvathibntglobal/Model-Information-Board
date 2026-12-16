@@ -15,7 +15,13 @@ import httpx
 
 from collect.adapters import x as x_module
 from collect.adapters.documents import _as_timestamp
-from collect.adapters.x import UNRECOGNISED_PAGE, XHarvester, XRun, _post_of_item
+from collect.adapters.x import (
+    NOT_OK_PAGE,
+    UNRECOGNISED_PAGE,
+    XHarvester,
+    XRun,
+    _post_of_item,
+)
 from collect.assemble.prose import x_post_prose
 from collect.industry_ai import media
 from collect.industry_ai.harvest import failure_of, x_link
@@ -156,6 +162,25 @@ def test_a_page_whose_every_item_is_unreadable_is_an_error(monkeypatch):
     assert run.unparseable_entries == 2
     assert _harvest_verdict(run.http_errors - run.recovered, len(run.posts)) == "error"
     assert UNRECOGNISED_PAGE in failure_of(run)
+
+
+def test_a_page_that_says_it_did_not_answer_is_an_error_with_its_words(monkeypatch):
+    """#772 review, point 1: `ok` anything but true is the provider not answering,
+    never "answered with nothing", whatever `items` holds."""
+    cases = [
+        ({"ok": False, "count": 0, "items": [], "next_cursor": ""}, "(ok=False)"),
+        ({"ok": False, "items": [_item(0)]}, "(ok=False)"),  # items are not read
+        ({"ok": False, "message": "rate limited"}, "(ok=False): rate limited"),
+        ({"ok": "false", "error": "x" * 500}, "(ok='false'): " + "x" * 160),
+        ({"count": 0, "items": [], "next_cursor": ""}, "(ok=None)"),  # flat, no ok at all
+    ]
+    for body, tail in cases:
+        h, _ = _harvester([body], monkeypatch)
+        run = h.search("q")
+        assert run.posts == [] and run.http_errors == 1, body
+        assert run.failures == [f"{NOT_OK_PAGE} {tail}"], body
+        assert _harvest_verdict(run.http_errors - run.recovered, len(run.posts)) == "error"
+        assert NOT_OK_PAGE in failure_of(run)
 
 
 def test_a_page_in_no_shape_this_adapter_reads_is_an_error(monkeypatch):

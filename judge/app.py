@@ -5663,6 +5663,21 @@ def admin_industry_ai() -> dict:
         return industry_ai_admin(conn)
 
 
+@app.get("/admin/industry-ai/runs/{run_id}/log")
+def admin_industry_ai_run_log(run_id: str) -> dict:
+    """One AI Watch run's printed log (#769): Admin -> AI Watch, each run's "Log". Read
+    one run at a time, never in the cached list. Signed-in (an /admin route): the log
+    names sources and accounts. 404 for a run that is not an AI Watch run.
+    See judge/industry_ai/view.py run_log."""
+    from judge.industry_ai.view import run_log
+
+    with _conn() as conn:
+        got = run_log(conn, run_id)
+    if got is None:
+        raise HTTPException(status_code=404, detail="no such AI Watch run")
+    return got
+
+
 @app.get("/news/{item_id}")
 def news_story(item_id: str) -> dict:
     """One story's page: what its source gave (title, summary, picture), the

@@ -766,6 +766,9 @@ export const industryAiBlogs = () => request('/industry-ai/blogs')
 // The writing standard (industry_blogs/WRITING.md), by section, read from the file. Signed in.
 export const industryAiBlogsWriting = () => request('/industry-ai/blogs/writing')
 export const adminIndustryAi = () => request('/admin/industry-ai')
+/** One AI Watch run's printed log (#769), read when its "Log" is opened. */
+export const adminIndustryAiRunLog = (runId) =>
+  request(`/admin/industry-ai/runs/${encodeURIComponent(runId)}/log`)
 // AI Watch (2026-11-25): its counts and posts (judge/industry_ai/view.py). Signed in.
 export const aiWatch = () => request('/ai-watch')
 export const aiWatchPosts = (opts = {}) => {

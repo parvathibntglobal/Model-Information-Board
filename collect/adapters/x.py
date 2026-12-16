@@ -220,6 +220,17 @@ SEARCH_PATH = "/search-v2"
 #: stage line names it and marks the stage `error` when nothing came back.
 UNRECOGNISED_PAGE = "response shape not recognised"
 
+#: AN ACCOUNT'S TIMELINE, AND ITS NUMERIC ID FROM A HANDLE (#768, 2026-12-15). Called
+#: once each on that day by hand, all 200: `/user?username=<handle>` answers the
+#: account with its `rest_id` at `result.data.user_result.result`, and
+#: `/user-tweets?user=<rest_id>&count=20` answers 20 posts newest first (21 with the
+#: pinned post, which comes first on every page), paged by the same `Bottom` cursor
+#: as search. Its posts are the search result's own shape, read by `_post_of`
+#: unchanged. A page may also carry a "who to follow" carousel of accounts (10 on
+#: the first test page), which is not a post (`_timeline_results`).
+USER_PATH = "/user"
+TIMELINE_PATH = "/user-tweets"
+
 #: ONE more attempt for a failure that may pass, after this wait (`_get`).
 #: In code beside `collect/http.py` DEFAULT_CONNECT_RETRIES, its sibling for
 #: connection failures. Each retry is one more metered request: the failed
@@ -552,6 +563,10 @@ class XRun:
     #: Read by collect/industry_ai/harvest.py `provider_failed` (#688 review), so a
     #: run of gone accounts does not stop the watch list.
     answered_errors: int = 0
+    #: A TIMELINE read only (`XHarvester.user_tweets`, #768): whether paging stopped at
+    #: the page cap while the account still had posts inside the window (rule 4: an
+    #: account cut off must not read as one that posted less).
+    cut_at_cap: bool = False
 
     @property
     def items_fetched(self) -> int:
@@ -931,6 +946,15 @@ class XHarvester:
                 break
 
             flat = _flat_items(payload)
+            refusal = _not_ok(payload, flat)
+            if refusal is not None:
+                # THE PROVIDER SAID IT DID NOT ANSWER (#772 review, point 1): a flat
+                # page whose `ok` is not true is a failure with its own words, never
+                # "answered with nothing", whatever its `items` hold.
+                run.http_errors += 1
+                run.failures.append(refusal)
+                log.error("x: %s for %r", refusal, query)
+                break
             if flat is not None:
                 read = [(item, _post_of_item(item, run)) for item in flat]
                 cursor = _flat_cursor(payload)
@@ -968,6 +992,104 @@ class XHarvester:
             if run.next_cursor:
                 run.truncated_by = run.truncated_by or "query-budget"
 
+        run.finished_at = self._clock()
+        return run
+
+    def lookup_user(self, handle: str, run: XRun) -> tuple[str, str | None] | None:
+        """`(user id, screen name)` for a handle, or None (#768). One request,
+        recorded on `run` as a search call is (`search_calls`), so its failure is read
+        by `failure_of` like any other. None with no failure recorded means the
+        provider answered with no account: the handle is wrong or gone, an ANSWER
+        (`answered_errors`), so a few gone accounts do not stop the watch list."""
+        response = self._get(USER_PATH, {"username": handle}, run)
+        run.search_calls += 1
+        if response is None:
+            return None
+        try:
+            payload = response.json()
+        except ValueError:
+            run.http_errors += 1
+            run.failures.append("user lookup not JSON")
+            return None
+        data = ((payload.get("result") or {}).get("data")
+                if isinstance(payload, dict) else None)
+        if not isinstance(data, dict):
+            # Not "no such account": an answer we cannot read (#768 review, point 1), so
+            # a moved shape never marks every listed account as gone.
+            run.http_errors += 1
+            run.failures.append("page shape not recognised")
+            return None
+        user = ((data.get("user_result") or {}).get("result") or {})
+        user_id = user.get("rest_id")
+        if not user_id:
+            run.http_errors += 1
+            run.answered_errors += 1
+            run.failures.append("no such account")
+            return None
+        name = (user.get("core") or {}).get("screen_name") or (
+            user.get("legacy") or {}).get("screen_name")
+        return str(user_id), name
+
+    def user_tweets(self, user_id: str, *, since: datetime, run: XRun) -> XRun:
+        """One account's timeline, newest first, paged back to `since` (#768).
+
+        Stops when a page's oldest post (the pinned post aside) is older than `since`,
+        when there is no next page, or at `max_pages` - and in that last case, with the
+        account still posting inside the window, `run.cut_at_cap` says so. Every page
+        is stored before anything is read, as search's are. Nothing is dropped here:
+        the pinned post, posts older than `since`, retweets and replies all go into
+        `run.posts`, and the caller decides (collect/industry_ai/harvest.py)."""
+        cursor: str | None = None
+        for page in range(1, self._max_pages + 1):
+            params: dict[str, Any] = {"user": user_id, "count": self._count}
+            if cursor:
+                params["cursor"] = cursor
+            response = self._get(TIMELINE_PATH, params, run)
+            run.search_calls += 1
+            run.pages_fetched = page
+            if response is None:
+                break
+            stored = self._store.put(response.content, namespace=RAW)
+            run.discovery_refs.append(stored.ref)
+            run.pages_stored += 1
+            try:
+                payload = response.json()
+            except ValueError:
+                run.http_errors += 1
+                run.failures.append("timeline page not JSON")
+                break
+            if not _is_timeline_page(payload):
+                # A PAGE IN A SHAPE WE DO NOT KNOW IS A FAILURE, NEVER "NO POSTS" (#768
+                # review, point 1): the provider moved search to a flat `items` shape
+                # overnight 15-16 Dec, and the model fetch then read 14 of 14 X searches
+                # as ok with 0 posts. An account with no posts still answers a timeline.
+                run.http_errors += 1
+                run.failures.append("page shape not recognised")
+                break
+            # The pinned post comes first on every page and may be old: it is skipped
+            # when deciding how far back a page reached, never dropped here.
+            pinned = _pinned_ids(payload)
+            found, oldest = 0, None
+            for result in _timeline_results(payload):
+                post = _post_of(result, run)
+                if post is None:
+                    run.unparseable_entries += 1
+                    continue
+                run.posts.append(post)
+                found += 1
+                when = post_time(post)
+                if post.post_id not in pinned and when is not None:
+                    oldest = when if oldest is None else min(oldest, when)
+            run.result_count = (run.result_count or 0) + found
+            cursor = _next_cursor(payload)
+            run.next_cursor = cursor
+            if not found or not cursor or (oldest is not None and oldest < since):
+                run.exhausted = True
+                break
+        else:
+            if run.next_cursor:
+                run.truncated_by = run.truncated_by or "query-budget"
+                run.cut_at_cap = True
         run.finished_at = self._clock()
         return run
 
@@ -1127,6 +1249,79 @@ def _tweet_results(payload: Any) -> list[dict[str, Any]]:
     return found
 
 
+def _timeline_results(payload: Any) -> list[dict[str, Any]]:
+    """`_tweet_results` without the accounts a timeline page carries beside its posts
+    (a "who to follow" carousel: `__typename` `User`, which `_tweet_results` takes for
+    a post because it has a `rest_id` and a `core`). Search pages carry none, so
+    search keeps its own reader unchanged."""
+    return [r for r in _tweet_results(payload) if r.get("__typename") != "User"]
+
+
+def _is_timeline_page(payload: Any) -> bool:
+    """Whether a 200 answer is a timeline page we know how to read: `result.timeline`
+    with its `instructions` list (an account with no posts answers one too), or at
+    least one post `_timeline_results` can find. Anything else - the flat `items`
+    shape search moved to on 15-16 Dec, an error body - is not (#768 review, point 1)."""
+    if not isinstance(payload, dict):
+        return False
+    timeline = (payload.get("result") or {}).get("timeline") if isinstance(
+        payload.get("result"), dict) else None
+    if isinstance(timeline, dict) and isinstance(timeline.get("instructions"), list):
+        return True
+    return bool(_timeline_results(payload))
+
+
+def _pinned_ids(payload: Any) -> set[str]:
+    """The pinned post's id on a timeline page: the tweet under the
+    `TimelinePinEntry` instruction. Empty where the account pinned nothing."""
+    out: set[str] = set()
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            if "TimelinePinEntry" in (node.get("__typename"), node.get("type")):
+                out.update(str(r["rest_id"]) for r in _tweet_results(node) if r.get("rest_id"))
+                return
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(payload)
+    return out
+
+
+def replied_user_id(post: XPost) -> str | None:
+    """The id of the account a reply answers, from the post's payload: the 2026-12-04
+    shape's `reply_to_user_results`, else `legacy.in_reply_to_user_id_str`. None for
+    a post that answers no one, or where neither path says (rule 6)."""
+    result = json.loads(post.payload) if post.payload else {}
+    user = ((result.get("reply_to_user_results") or {}).get("result") or {})
+    uid = user.get("rest_id") or (result.get("legacy") or {}).get("in_reply_to_user_id_str")
+    return str(uid) if uid else None
+
+
+def is_repost(post: XPost) -> bool:
+    """A retweet: the post carries the post it reposts (`retweeted_status_result`, in
+    either shape), or its text is X's own `RT @` form. None were on the two test pages
+    of 2026-12-15, so this is the search suffix's `-is:retweet` kept, not a measured
+    case."""
+    result = json.loads(post.payload) if post.payload else {}
+    legacy = result.get("legacy") or {}
+    return bool(result.get("retweeted_status_result") or legacy.get("retweeted_status_result")
+                or post.text.startswith("RT @"))
+
+
+def post_time(post: XPost) -> datetime | None:
+    """A post's time from X's legacy timestamp (`_legacy_date`'s form), else None."""
+    if not post.created_at:
+        return None
+    try:
+        return datetime.strptime(post.created_at, "%a %b %d %H:%M:%S %z %Y")
+    except ValueError:
+        return None
+
+
 def _next_cursor(payload: Any) -> str | None:
     """The `Bottom` cursor, wherever it sits. None where there is no next page."""
     cursors: list[str] = []
@@ -1278,6 +1473,36 @@ def _flat_items(payload: Any) -> list[Any] | None:
     if isinstance(payload, dict) and isinstance(payload.get("items"), list):
         return payload["items"]
     return None
+
+
+#: How a page that says it did not answer is recorded in `XRun.failures`.
+NOT_OK_PAGE = "provider answered without ok: true"
+#: The fields a not-ok page may explain itself in, read in this order; at most
+#: this many characters of it go into the failure.
+_NOT_OK_FIELDS = ("message", "error", "detail")
+_NOT_OK_CHARS = 160
+
+
+def _not_ok(payload: Any, flat: list[Any] | None) -> str | None:
+    """The failure to record when the page says it did not answer, else None.
+
+    A flat page (`items` a list) must carry `ok: true`; any page that carries an
+    `ok` at all must carry it as true. Anything else - false, missing on a flat
+    page, a string - is the provider not answering, with its own message where
+    it gave one (#772 review, point 1)."""
+    if not isinstance(payload, dict):
+        return None
+    if flat is None and "ok" not in payload:
+        return None
+    ok = payload.get("ok")
+    if ok is True:
+        return None
+    said = next(
+        (str(payload[k]) for k in _NOT_OK_FIELDS if isinstance(payload.get(k), (str, dict))),
+        None,
+    )
+    tail = f": {said[:_NOT_OK_CHARS]}" if said else ""
+    return f"{NOT_OK_PAGE} (ok={ok!r}){tail}"
 
 
 def _flat_cursor(payload: dict[str, Any]) -> str | None:

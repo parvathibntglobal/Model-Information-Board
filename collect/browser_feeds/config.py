@@ -89,6 +89,9 @@ class FeedSpec:
     url: str  # where the page is opened
     tab: str | None = None  # X: the timeline tab clicked and checked before reading
     from_seed: str | None = None  # Reddit: a URL with {communities} from the seed list
+    #: How long a session waits for `tab` to be visible before it stops (X, 2026-12-16):
+    #: required with `tab`, no default in code. See session._select_tab.
+    tab_wait_seconds: float | None = None
 
 
 #: Platforms whose page has timeline tabs this branch has clicked on a live page.
@@ -730,7 +733,7 @@ def _feeds(key: str, raw: Any, feed_url: str | None, problems: list[str], w: str
         if not isinstance(f, dict):
             problems.append(f"{fw[:-1]}: not a mapping")
             continue
-        unknown = set(f) - {"url", "tab", "from_seed"}
+        unknown = set(f) - {"url", "tab", "from_seed", "tab_wait_seconds"}
         if unknown:
             problems.append(f"{fw[:-1]}: unknown keys {sorted(unknown)}")
         if not re.fullmatch(r"[a-z_]+", str(name)):
@@ -743,6 +746,16 @@ def _feeds(key: str, raw: Any, feed_url: str | None, problems: list[str], w: str
             problems.append(f"{fw}tab: must name the tab as the page shows it")
         if tab is not None and key not in TAB_PLATFORMS:
             problems.append(f"{fw}tab: tabs are not read for {key!r}")
+        # THE WAIT FOR THE TAB IS SAID, NOT DEFAULTED (2026-12-16): X stopped a session
+        # with "tab 'Following' not found" on a page whose tabs were there at load; the
+        # lookup counted once, at once, after the reading pause. A named tab therefore
+        # names how long to wait for it to be visible.
+        wait = f.get("tab_wait_seconds")
+        if tab is not None and (not _number(wait) or not 0 < wait <= 120):
+            problems.append(f"{fw}tab_wait_seconds: a tab needs how long to wait for it, "
+                            f"seconds above 0 and at most 120, got {wait!r}")
+        if tab is None and wait is not None:
+            problems.append(f"{fw}tab_wait_seconds: only with a tab")
         if seed is not None:
             if key not in SEED_FEED_PLATFORMS:
                 problems.append(f"{fw}from_seed: a seed-built page is not read for {key!r}")
@@ -750,7 +763,8 @@ def _feeds(key: str, raw: Any, feed_url: str | None, problems: list[str], w: str
                 problems.append(f"{fw}from_seed: must be an https:// URL")
             elif "{communities}" not in seed:
                 problems.append(f"{fw}from_seed: must hold {{communities}}")
-        out[name] = FeedSpec(name, seed or url or "", tab, seed)
+        out[name] = FeedSpec(name, seed or url or "", tab, seed,
+                             float(wait) if tab is not None and _number(wait) else None)
     return out
 
 

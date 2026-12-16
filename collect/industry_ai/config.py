@@ -96,7 +96,12 @@ WATCH_KEYS = {"enabled", "lookback_days", "max_age_days", "max_requests", "x_pag
               # iai-21 (#760): the watch sources whose posts are kept and flagged when
               # they name no AI term, instead of dropped.
               "no_ai_term_flag_sources",
+              # #768 (2026-12-15): how X is read, and the timeline's own limits.
+              "x_read", "x_timeline_pages", "x_lookup_max", "x_thread_max_chars",
               *WATCH_PLATFORMS}
+#: How AI Watch may read X (`watch.x_read`, #768): each account's timeline by its
+#: user id, or the clubbed `from:` searches.
+X_READS = ("timeline", "search")
 #: The platforms whose watched ACCOUNTS a person can be mapped across (Reddit watches
 #: communities, not people).
 PEOPLE_PLATFORMS = ("x", "bluesky", "hackernews")
@@ -152,6 +157,8 @@ RUN_KEYS = {
     # iai-21 (2026-12-15, #760's relabel fix 3): how long a run record may stay
     # `running` before the next run treats its process as dead.
     "live_run_hours",
+    # #769 (2026-12-15): the longest run log kept on the run's record.
+    "log_max_chars",
 }
 #: Reddit's own search orders (collect/adapters/reddit.py SEARCH_SORTS).
 REDDIT_SEARCH_SORTS = ("RELEVANCE", "NEW", "TOP")
@@ -341,7 +348,10 @@ class Config:
         one page of 20 cannot hold six keywords' worth of posts). A WATCH query
         (`from:` accounts) gets `watch.x_pages`: one prolific account fills a page,
         so the window is paged rather than its first page read (probe 2026-11-20:
-        swyx 16 of 20 posts on one page over five accounts)."""
+        swyx 16 of 20 posts on one page over five accounts). A TIMELINE query (one
+        account, `from:<handle>`, #768) gets `watch.x_timeline_pages`."""
+        if is_timeline_x(query):
+            return int(self.watch["x_timeline_pages"])
         if is_watch_x(query):
             return int(self.watch["x_pages"])
         pages = self.run["pages_per_query"]
@@ -362,15 +372,20 @@ class Config:
     def watch_queries(self) -> list[tuple[str, str]]:
         """Every (platform, query) the observer asks, in file order. No network.
 
-        Reddit: `r/<sub>` (a listing, newest first). X: accounts clubbed with OR as
-        `(from:a OR from:b ...)`; harvest adds `since:` and the suffix. Bluesky:
+        Reddit: `r/<sub>` (a listing, newest first). X: one `from:<handle>` per account
+        when `watch.x_read` is `timeline` (#768: that account's timeline); under
+        `search`, accounts clubbed with OR as `(from:a OR from:b ...)`, and harvest
+        adds `since:` and the suffix. Bluesky:
         `from:<handle>`. Hacker News: `hn:list:<tag>` or `hn:author:<name>`.
         Instagram: `ig:<handle>` (one feed request; the id is in `instagram_ids`)."""
         w = self.watch
         out = [("reddit", f"r/{s}") for s in w["reddit"]]
         accts, n = list(w["x"]), int(w["x_club_max"])
-        out += [("x", "(" + " OR ".join(f"from:{a}" for a in accts[i:i + n]) + ")")
-                for i in range(0, len(accts), n)]
+        if w["x_read"] == "timeline":
+            out += [("x", f"from:{a}") for a in accts]
+        else:
+            out += [("x", "(" + " OR ".join(f"from:{a}" for a in accts[i:i + n]) + ")")
+                    for i in range(0, len(accts), n)]
         out += [("bluesky", f"from:{h}") for h in w["bluesky"]]
         out += [("hackernews", f"hn:list:{t}") for t in w["hackernews"]["lists"]]
         out += [("hackernews", f"hn:author:{a}") for a in w["hackernews"]["authors"]]
@@ -383,8 +398,15 @@ class Config:
 
 
 def is_watch_x(query: str) -> bool:
-    """An X watch query names accounts with `from:`; a keyword query never does."""
-    return query.startswith("(from:")
+    """An X watch query names accounts with `from:`; a keyword query never does.
+    Either form: a clubbed search `(from:a OR ...)` or one account's timeline."""
+    return query.startswith("(from:") or is_timeline_x(query)
+
+
+def is_timeline_x(query: str) -> bool:
+    """One X account's timeline (`watch.x_read: timeline`, #768): `from:<handle>`,
+    never clubbed, never with a space."""
+    return query.startswith("from:") and " " not in query
 
 
 def _need(block: dict, key: str, where: str) -> Any:
@@ -531,8 +553,12 @@ def _watch(raw: Any, suffix: dict[str, str]) -> dict[str, Any]:
     if not isinstance(raw["enabled"], bool):
         raise IndustryAIConfigError("watch.enabled must be true or false")
     for key in ("lookback_days", "max_age_days", "x_pages", "x_club_max", "cross_post_hours",
-                "stop_after_failures"):
+                "stop_after_failures", "x_timeline_pages", "x_lookup_max",
+                "x_thread_max_chars"):
         _whole(raw[key], f"watch.{key}")
+    if raw["x_read"] not in X_READS:
+        raise IndustryAIConfigError(
+            f"watch.x_read must be one of {list(X_READS)}, got {raw['x_read']!r}")
     # A run reading further back than a post may be kept would pay for posts the
     # labelling drops the same run (iai-17).
     if int(raw["lookback_days"]) > int(raw["max_age_days"]):
@@ -565,6 +591,10 @@ def _watch(raw: Any, suffix: dict[str, str]) -> dict[str, Any]:
         "x_pages": int(raw["x_pages"]),
         "x_club_max": int(raw["x_club_max"]),
         "x_suffix": raw["x_suffix"].strip(),
+        "x_read": raw["x_read"],
+        "x_timeline_pages": int(raw["x_timeline_pages"]),
+        "x_lookup_max": int(raw["x_lookup_max"]),
+        "x_thread_max_chars": int(raw["x_thread_max_chars"]),
         "cross_post_hours": int(raw["cross_post_hours"]),
         "stop_after_failures": int(raw["stop_after_failures"]),
         "no_ai_term_flag_sources": _flag_sources(raw["no_ai_term_flag_sources"]),
@@ -666,7 +696,7 @@ def parse(raw: dict) -> Config:
     for key in ("window_days", "min_text_chars", "context_window_words", "x_clubbed_min_keywords",
                 "unread_media_max_chars", "ai_near_industry_words", "reply_min_own_words",
                 "heavy_poster_min_posts", "long_post_words", "busy_account_day_max",
-                "term_filing_min_terms", "live_run_hours"):
+                "term_filing_min_terms", "live_run_hours", "log_max_chars"):
         _whole(run[key], f"run.{key}")
     # iai-18: each "made with" credit must compile, so a typo fails here, not mid-run.
     for pat in _strings(run["made_with_credit"], "run.made_with_credit", allow_empty=False):

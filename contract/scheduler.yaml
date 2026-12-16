@@ -42,6 +42,16 @@ first_fetch_thread_cap: 100
 #: `rank_due`, by when a fetch last started). The cost per thread is unchanged:
 #: median $0.0017 a call (#632 review, above); the daily extraction budget still
 #: stops a run that would pass it.
+#:
+#: EXPECTED EFFECT, AN ESTIMATE (2026-12-16, #772 review): about 3 nights for
+#: the due list to turn over at 25, about 4 at 50. Night of 15-16 Dec at 25:
+#: 18 of 51 due models finished in the 300 min, so 51/18 = 2.8 nights, about
+#: 17 min a model. A fit over 604 fetch_log runs since 16 Nov (9.8 min + 0.12
+#: min a thread; only 9 of them read 26-50 threads) puts a refresh that reads
+#: the full 50 about 3 min longer: 300/20 = 15 models a night, 51/15 = 3.4
+#: nights. That is the bound with every refresh reading the full cap; fewer do,
+#: so the real figure sits between. To be replaced by the measured models a
+#: night and longest gap between refreshes after a week at 50 (on #772).
 refresh_thread_cap: 50
 
 #: FRESH EVIDENCE ONLY: days back a thread's newest dated post may be, for a

@@ -207,6 +207,7 @@ export function Item({ it, groupNames = {}, domainKey = null, domainNames = {} }
             {it.domain_hints.length > 1 && ` (searched for under ${it.domain_hints.length} domains)`}</dd>
           {others.length > 0 && <><dt>{domainKey ? 'Also filed under' : 'Names the industries'}</dt><dd>{others.map((x) => domainNames[x] || x.replace(/_/g, ' ')).join(', ')}</dd></>}
           {eng.length > 3 && <><dt>Engagement</dt><dd className="tnum">{eng.map(([k, v]) => `${n(v)} ${ENGAGEMENT_LABEL[k] || k}`).join(' · ')}</dd></>}
+          {it.thread_parts > 1 && <><dt>Thread</dt><dd>{it.thread_parts} posts by the author, joined into one</dd></>}
           {it.share_count > 0 && <><dt>Shares & copies</dt><dd>{n(it.share_count)}</dd></>}
           {it.duplicate_of && <><dt>A copy of</dt><dd>{it.duplicate_of}</dd></>}
           {it.link && <><dt>Linked article</dt><dd><a href={it.link} target="_blank" rel="noopener noreferrer nofollow">{shorten(it.link, 80)}</a></dd></>}

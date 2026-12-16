@@ -153,7 +153,7 @@ returned captionless posts on 9-17 Nov 2026). Needs `INSTAGRAM_PROVIDER` set
 | Platform | What is watched | How |
 |---|---|---|
 | Reddit | communities | `list_subreddit`, newest first |
-| X | AI personalities (accounts) | `(from:a OR from:b …) since:<date>`, paged over `watch.lookback_days` (`watch.x_pages`), with `watch.x_suffix` (replies excluded in the first test runs) |
+| X | AI personalities (accounts) | **Since #768 (`watch.x_read: timeline`):** each account's own timeline by its stored user id (`/user-tweets`; the id looked up once with `/user` and kept in `iai_x_account`), at most `watch.x_timeline_pages` pages, back to `watch.lookback_days`. Reposts, replies to other accounts and posts older than the window are not kept; the author's own replies under a post are joined onto it (`thread_parts`). **`watch.x_read: search`** goes back to `(from:a OR from:b …) since:<date>`, paged (`watch.x_pages`), with `watch.x_suffix` |
 | Bluesky | accounts | `from:<handle>` search |
 | Hacker News | Show HN, Ask HN, front page, and authors | Algolia tags; an author's stories **and** comments |
 
