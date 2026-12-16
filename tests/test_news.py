@@ -420,6 +420,27 @@ def test_a_name_naming_two_models_is_dropped_and_a_free_listing_is_its_model(con
     assert labels["acme/m-2"] == "M 2"
 
 
+def test_a_name_after_another_makers_word_is_not_this_model(conn):
+    """"Gemini Transcribe 1" is Google's; the catalogue's "Transcribe 1" is another
+    maker's, and three stories carried its counts (2026-12-16)."""
+    for cid, name in [("fishy/transcribe-1", "Fishy Sound: Transcribe 1"),
+                      ("cohere/transcribe-2", "Cohere: Transcribe 2"),
+                      ("google/gemini-9", "Google: Gemini 9")]:
+        conn.execute("INSERT INTO model_catalog (canonical_id, provider, name, input_modalities, "
+                     "output_modalities, pricing, last_seen_at) "
+                     "VALUES (%s, 'x', %s, '{text}', '{text}', '{}', now())", (cid, name))
+    names, _ = view.model_names(conn, min_chars=3)
+    found = view.mentioned_models
+    assert found("The models, Gemini Transcribe 1 and Live 1", names, 6) == []
+    assert found("Google's Transcribe 1 is out", names, 6) == []
+    # Its own maker's word, an ordinary word and a lower-case word all keep the link.
+    assert found("Cohere Transcribe 2 is out", names, 6) == ["cohere/transcribe-2"]
+    assert found("Sound’s Transcribe 1 is out", names, 6) == ["fishy/transcribe-1"]
+    assert found("Releases Transcribe 1, with transcribe 1", names, 6) == ["fishy/transcribe-1"]
+    assert found("Google’s Gemini 9 and Transcribe 1", names, 6) == [
+        "google/gemini-9", "fishy/transcribe-1"]
+
+
 def test_a_story_page_lists_its_models_and_says_so_when_it_has_none(conn, contract, monkeypatch,
                                                                    tmp_path):
     p = tmp_path / "news_sources.yaml"

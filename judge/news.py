@@ -236,6 +236,40 @@ def _clean_name(name: str) -> str:
     return _FREE_SUFFIX.sub("", _PROVIDER_PREFIX.sub("", name or "")).strip()
 
 
+def _maker(cid: str) -> str:
+    return cid.split("/", 1)[0]
+
+
+class ModelNames(dict):
+    """{lowercase name: canonical id}, with `brands`: {a maker's word: the
+    makers that use it}. `mentioned_models` reads `brands` to refuse a name
+    that is the tail of ANOTHER maker's product name."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.brands: dict[str, set[str]] = {}
+
+
+_WORD_BEFORE = re.compile(r"([^\W\d_][\w\-]*)(?:['’]s)?\s+$")
+
+
+def _another_makers(text: str, start: int, cid: str, brands: dict[str, set[str]]) -> bool:
+    """Is the name at `start` the tail of another maker's product name?
+
+    "Gemini Transcribe 1" is Google's; the catalogue's "Transcribe 1" is Fish
+    Audio's, and three stories about the first carried the second's counts
+    (found 2026-12-16; 3 of the 2,016 stories of the 45 days before). So: a
+    name straight after a CAPITALISED word that belongs to some maker, and not
+    to this model's, is not this model. "Cohere Transcribe 2" and "Google's
+    Lyria 4" stay. A refusal costs a missing link; the wrong link put one
+    model's counts under a story about another."""
+    m = _WORD_BEFORE.search(text, max(0, start - 60), start)
+    if not m or not m.group(1)[0].isupper():
+        return False
+    makers = brands.get(m.group(1).lower())
+    return bool(makers) and _maker(cid) not in makers
+
+
 def model_names(conn, *, min_chars: int) -> tuple[dict[str, str], dict[str, str]]:
     """({lowercase name: canonical id}, {canonical id: display name}).
 
@@ -273,7 +307,18 @@ def model_names(conn, *, min_chars: int) -> tuple[dict[str, str], dict[str, str]
         for name in [surface, *(variants or [])]:
             if "/" not in (name or ""):  # an API id is not how a story names a model
                 add(name, cid)
-    names = {n: next(iter(ids)) for n, ids in found.items() if len(ids) == 1}
+    names = ModelNames({n: next(iter(ids)) for n, ids in found.items() if len(ids) == 1})
+    # Whose word is it? The last word of each maker's label and the first word
+    # of each of its model names ("Google", "Gemini", "Nano") -> that maker.
+    raw = conn.execute("SELECT canonical_id, name FROM model_catalog").fetchall()
+    for cid, full in raw:
+        prefix = _PROVIDER_PREFIX.match(full or "")
+        words = [catalog[cid].split(" ")[0]] if catalog.get(cid) else []
+        if prefix:
+            words.append(prefix.group(0).rstrip(": ").split(" ")[-1])
+        for w in words:
+            if len(w) >= 3 and w.isalpha():
+                names.brands.setdefault(w.lower(), set()).add(_maker(cid))
     labels = dict(catalog)
     for cid, display in registry:
         labels.setdefault(cid, _clean_name(display))
@@ -299,9 +344,14 @@ def mentioned_models(text: str, names: dict[str, str], limit: int,
     if not text or not names:
         return []
     pattern = pattern or name_pattern(names)
+    # A plain dict (a test's, or one model's own names) carries no brands and
+    # is matched as before; `model_names` always returns them.
+    brands = getattr(names, "brands", None)
     out: list[str] = []
     for m in pattern.finditer(text):
         cid = names.get(" ".join(m.group(1).split()).lower())
+        if cid and brands and _another_makers(text, m.start(1), cid, brands):
+            continue
         if cid and cid not in out:
             out.append(cid)
             if len(out) >= limit:
