@@ -142,7 +142,9 @@ def test_the_log_so_far_is_saved_at_a_stage_boundary(conn):
 def test_the_script_saves_the_log_at_both_stage_boundaries_and_on_a_cancel():
     src = (ROOT / "scripts" / "run_industry_ai.py").read_text(encoding="utf-8")
     assert src.count("iai_store.save_log(conn, run_id, run_log(cfg))") == 2
-    assert "except BaseException as e:\n            # BASEEXCEPTION, NOT EXCEPTION" in src
+    # The harvest's handler and the labelling block's (#769 review): matched on the code,
+    # not on the comment beside it, so rewording the comment cannot fail this.
+    assert src.count("except BaseException as e:") == 2
 
 
 def test_a_run_refuses_before_any_request_without_the_column(conn):
