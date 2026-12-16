@@ -661,17 +661,20 @@ only its text.
 - **Which domains run** is set in the contract (`active`). `--domains` narrows within
   the active ones and refuses an inactive one.
 - **Workflow:** `.github/workflows/industry-ai-harvest.yml`.
-  - **Daily since 2026-11-25** (weekly on Wednesdays before). It starts when the model
-    fetch finishes, never beside it: the two share RapidAPI's Reddit plan and its
-    per-minute limit. A 17:00 UTC cron is the backup, and the nightly guard
-    (`contract/nightly_guard.yaml`) stands it down while a model fetch runs or once it
-    harvested that day.
-  - Two runs: one rotation group (`--group auto`, `--no-watch`), then the observer
-    (`--watch-only`), each its own `iai_run` row. Its own concurrency group.
+  - Named "AI Watch" in Actions (was "Industry AI harvest" until 2026-12-16).
+  - **Mon, Wed and Fri since #753** (2026-12-14; daily from 2026-11-25, weekly before).
+    It starts when the nightly agent fetch finishes, never beside the model or agent
+    fetch: they share RapidAPI's Reddit plan and its per-minute limit. A 17:00 UTC
+    cron is the backup, and the nightly guard (`contract/nightly_guard.yaml`) stands
+    it down on other days, while a model or agent fetch runs, or once it ran that day.
+    Its finish starts the coding lane.
+  - The AI Watch run (`--watch-only`), its own `iai_run` row. The keyword run
+    (`--no-watch`) runs before it only when `INDUSTRY_AI_KEYWORD_ENABLED=1`, off since
+    2026-12-13. Its own concurrency group.
   - **Off until `INDUSTRY_AI_ENABLED=1`.** A manual start defaults to a dry run.
   - Shared staging database. No shared raw store (#656): the search pages stay on
     the runner and go when the run ends.
-- **Admin:** the "Industry AI" scheduler tab (`judge/sections_status.py` `FEEDS`).
+- **Admin:** the "AI Watch" scheduler tab (`judge/sections_status.py` `FEEDS`).
 
 ---
 

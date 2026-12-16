@@ -17,7 +17,7 @@ A REF names one piece of material in the pack:
 
     news:<headline id>     a headline and its publisher's brief (quotable, with
                            credit; its picture may lead the report)
-    post:<iai_item id>     an AI Watch / Industry AI post, shown only as the
+    post:<iai_item id>     an AI Watch post, shown only as the
                            public pages may show it (Reddit and X as embeds by
                            id); its text is never quoted
     feed:<model>:<doc id>  an evidence-feed report: our checked paraphrase and

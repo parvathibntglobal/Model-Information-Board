@@ -1916,9 +1916,9 @@ terms_rulings:
       watch list) and `/user-feeds2?id=&count=12` (a named account's newest
       posts). Instagram HTML is never fetched by this repository.
 
-      WHAT IT IS FOR, AND THE LIMIT. The Industry AI OBSERVER only: the newest
+      WHAT IT IS FOR, AND THE LIMIT. AI Watch (the Industry AI observer) only: the newest
       posts of the accounts in contract/industry_ai.yaml `watch.instagram`, for
-      counts on the SIGNED-IN Industry AI page. Not board evidence, no keyword
+      counts on the SIGNED-IN AI Watch page. Not board evidence, no keyword
       search, and nothing reaches a public page: `instagram` is in
       contract/publication.yaml `withheld_from_public` and
       `derived_posts.embed_only`, so it is neither shown nor quoted, and the

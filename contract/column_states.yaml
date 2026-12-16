@@ -2336,17 +2336,17 @@ columns:
       reviewed: true
       state: read
       why: >-
-        Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for the AI in industries page (kept items per confirmed domain; empty means domain unconfirmed).
+        Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for AI Watch (kept items per confirmed domain; empty means domain unconfirmed).
     drop_reason:
       reviewed: true
       state: read
       why: >-
-        Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for the AI in industries page (filtered out, by reason).
+        Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for AI Watch (filtered out, by reason).
     drop_stage:
       reviewed: true
       state: read
       why: >-
-        Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for the AI in industries page (filtered out, by stage).
+        Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for AI Watch (filtered out, by stage).
     engagement:
       reviewed: true
       state: read
@@ -2476,7 +2476,7 @@ columns:
       reviewed: true
       state: read
       why: >-
-        Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for the AI in industries page (kept items per platform).
+        Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for AI Watch (kept items per platform).
     query_keys:
       reviewed: true
       state: read
@@ -2486,7 +2486,7 @@ columns:
       reviewed: true
       state: read
       why: >-
-        Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for the AI in industries page (reach: copies and shares deduped onto an item).
+        Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for AI Watch (reach: copies and shares deduped onto an item).
     stage_guess:
       reviewed: true
       state: read_not_by_query
@@ -2511,7 +2511,7 @@ columns:
       reviewed: true
       state: read
       why: >-
-        Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for the AI in industries page (kept or dropped).
+        Written by collect/industry_ai/store.py; read by judge/industry_ai/view.py for AI Watch (kept or dropped).
   iai_kind_read:
     code_type:
       reviewed: true

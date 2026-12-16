@@ -160,7 +160,7 @@ async def _lifespan(_app: FastAPI):
     # The public updates reads, built now so the first visitor does not wait
     # (in the background: startup is not held up, and a failure only logs).
     _warm_public_updates()
-    # The "AI in industries" pages, likewise (judge/industry_ai/cache.py).
+    # AI Watch's counts and first pages, likewise (judge/industry_ai/cache.py).
     _warm_industry_ai()
     # The slowest Admin sections, likewise (judge/admin_cache.py).
     _warm_admin()
@@ -4594,7 +4594,7 @@ def news_page(days: int | None = None, request: Request = None) -> dict:
 def news_stories_page(days: int | None = None) -> dict:
     """The public News page (/ai-news, 2026-11-29): headlines grouped by event,
     each with how many sources carried it by kind, the board's engineer reports
-    on the models it names, and how many AI Watch / AI in Industries posts
+    on the models it names, and how many AI Watch posts
     discuss it - COUNTS, no post shown on this list. Grouped and matched by code
     (judge/news_stories.py); kept a few minutes (judge/industry_ai/cache.py)."""
     from judge import news_stories
@@ -4816,7 +4816,7 @@ def admin_news_report_picture(pid: str):
 _NO_STORIES_TABLE = "The stories' table is not in this database yet."
 
 # KEPT (2026-12-01, Parvathi: "add cache for pages"). The public reads below are
-# kept in the page cache the AI in industries pages use (judge/industry_ai/cache.py:
+# kept in the page cache AI Watch uses (judge/industry_ai/cache.py:
 # fresh for 10 minutes, then sent at once while one background refresh replaces
 # it), under keys starting "industry-blogs". A decision in Admin forgets them, so
 # an approved story shows on the next load. A story stored or changed by
