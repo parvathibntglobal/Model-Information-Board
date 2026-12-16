@@ -21,6 +21,9 @@ What the trust rule says about an account (trust.py) is shown beside it and
 decides nothing: on 2026-12-15 no account on any of the five feeds had reached
 the rule's `min_evaluated` posts, so every suggestion read `too_few`. A person
 may decide without a suggestion; the counts are there to decide with.
+Since 2026-12-16 the rule also reads the feed's own selection, and an account
+not followed whose posts keep being SELECTED is marked worth a look below the
+rule's bar (trust.py); keyword searches for accounts are switched off.
 """
 
 from __future__ import annotations
@@ -172,26 +175,25 @@ def board_payload(cfg, plat, root: Path) -> dict[str, Any]:
     rows, used = trust.table(ev, cfg.trust)
     seen = {r["account"] for r in rows}
     for acct in sorted((followed or set()) - seen):
-        rows.append({"account": acct, "followed": True, "seen": 0,
-                     **{s: (0, 0) for s in trust.SOURCES},
-                     **{f"tag_{s}": "too_few" for s in trust.SOURCES}})
+        rows.append(trust.empty_row(acct, True))
     search = None
     if cfg.account_search is not None and plat.key in cfg.account_search.platforms:
         # Accounts the keyword searches found (account_search.py): beside the
         # feed's own evidence when the feed showed them too, a row of their own
         # when only a search did. None when this platform is not searched, which
-        # is not "searched and found nobody" (rule 6).
+        # is not "searched and found nobody" (rule 6). With the search switched
+        # off (`enabled: false`) what earlier searches found is still listed,
+        # until `keep_days` passes, and `enabled` says no new search will run.
         lines = account_search.load(root, plat.key)
         by = {r["account"]: r for r in rows}
         for acct, f in account_search.found(lines).items():
             if acct in by:
                 by[acct]["found"] = f
             else:
-                rows.append({"account": acct, "followed": acct in (followed or set()),
-                             "seen": 0, **{s: (0, 0) for s in trust.SOURCES},
-                             **{f"tag_{s}": "too_few" for s in trust.SOURCES}, "found": f})
+                rows.append({**trust.empty_row(acct, acct in (followed or set())), "found": f})
         search = {**account_search.summary(lines, keep_days=cfg.account_search.keep_days),
-                  "after_each_run": cfg.account_search.after_each_run}
+                  "after_each_run": cfg.account_search.after_each_run,
+                  "enabled": cfg.account_search.enabled}
     decided = load(root, plat.key)
     return {
         "keyword_library": keyword_library(cfg),
@@ -200,10 +202,14 @@ def board_payload(cfg, plat, root: Path) -> dict[str, Any]:
             "demote_below": used.demote_below,
             "min_evaluated": used.min_evaluated,
             "jev_useful_at": used.jev_useful_at,
+            "suggest_at_selected": used.suggest_at_selected,
         },
         "followed": None if followed is None else sorted(followed),
-        "rows": [{**r, "verdicts": list(r["verdicts"]), "jev": list(r["jev"])} for r in rows],
+        "rows": [{**r, **{s: list(r[s]) for s in trust.SOURCES}} for r in rows],
         "decided": sorted(decided.values(), key=lambda e: e["at"]),
         "waiting": [e["account"] for e in waiting(decided, followed)],
         "search": search,
+        # False where the parser records no quoted posts: an empty `quoted_by`
+        # there is "not recorded", not "nobody quoted it" (rule 6).
+        "quotes_recorded": plat.key in trust.QUOTES_RECORDED,
     }
