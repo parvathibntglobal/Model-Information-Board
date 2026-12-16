@@ -552,7 +552,9 @@ def capture(
     (one mouse move, wheel scrolls, a feed's tab). It parses nothing: it keeps
     each page as scrolled and the JSON the page's own app loaded from the
     feed's site, in `<session>.capture.json.gz`, cleared with the words of a
-    session after retention.clear_text_after_days.
+    session after retention.clear_text_after_days. A capture an error stopped
+    also keeps the page at the stop, under `stop_page`, never among the pages
+    (`_capture_file`).
     """
     now = now or datetime.now().astimezone()
     for sid in clear_old_text(
@@ -596,6 +598,7 @@ def capture(
         return record
 
     pages: list[str] = []
+    stop_page: str | None = None
     kept: list[dict[str, Any]] = []
     outcome, stop_reason, hit = "captured", None, None
     with browser_lock(root, f"capture {session_id}", cfg.lock_wait_seconds), _playwright() as p:
@@ -670,9 +673,11 @@ def capture(
         except Exception as exc:  # noqa: BLE001 - any failure is recorded and pauses
             outcome = "error"
             stop_reason = f"error: {type(exc).__name__}: {exc}"[:500]
-            # The page at the stop, after the pages kept so far (as `run` keeps it).
+            # The page at the stop, kept APART from `pages` (#771 review): `pages` is the
+            # feed as scrolled, for a parser to be written from, and an error page
+            # (perhaps under a dialog) is not one more scroll of it.
             with contextlib.suppress(Exception):
-                pages.append(page.content())
+                stop_page = page.content()
         finally:
             with contextlib.suppress(Exception):
                 ctx.close()
@@ -684,20 +689,31 @@ def capture(
     record["responses"] = [
         {k: v for k, v in e.items() if k != "body"} | {"kept": "body" in e} for e in kept
     ]
-    if pages:
-        data = json.dumps({"pages": pages, "responses": kept}, ensure_ascii=False)
-        _keep(root, record, "capture", ".capture.json.gz", gzip.compress(data.encode(), mtime=0))
+    if pages or stop_page is not None:
+        _keep(root, record, "capture", ".capture.json.gz", _capture_file(pages, stop_page, kept))
     st.sessions[-1]["outcome"] = outcome
     objected = outcome != "captured" and _stop(cfg, st, record, hit, outcome, ended)
     save_state(plat.key, root, st)
     path = write_session_record(root, record)
     print(
-        f"{plat.key} ({spec.name} feed): {outcome}, {len(pages)} pages, "
+        f"{plat.key} ({spec.name} feed): {outcome}, {len(pages)} pages"
+        f"{' and the page at the stop' if stop_page is not None else ''}, "
         f"{len(kept)} data responses from the feed's site -> {path}"
     )
     if stop_reason:
         print(f"  {_STOPPED[objected]}: {stop_reason}")
     return record
+
+
+def _capture_file(pages: list[str], stop_page: str | None, responses: list[dict]) -> bytes:
+    """`<session>.capture.json.gz`: `pages` is the feed as scrolled, for a parser to
+    be written from; `stop_page` is the page when an error stopped the capture, or
+    null when none did. Kept under its own key (#771 review), so a parser's author
+    never reads an error page as one more scroll of the feed."""
+    data = json.dumps(
+        {"pages": pages, "stop_page": stop_page, "responses": responses}, ensure_ascii=False
+    )
+    return gzip.compress(data.encode(), mtime=0)
 
 
 def _keep(root: Path, record: dict[str, Any], name: str, suffix: str, data: bytes) -> None:

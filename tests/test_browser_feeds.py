@@ -379,6 +379,20 @@ def test_only_the_apps_own_data_from_the_feeds_site_is_kept():
     assert not own("https://substack.com/home", feed, "document", "application/json")
 
 
+def test_a_captures_stop_page_is_kept_apart_from_the_feeds_pages():
+    """#771 review: `pages` is the feed as scrolled, for a parser to be written
+    from; the page at an error's stop is under its own key, never one more page."""
+    stopped = json.loads(gzip.decompress(session._capture_file(["p1", "p2"], "at stop", [])))
+    assert stopped == {"pages": ["p1", "p2"], "stop_page": "at stop", "responses": []}
+    clean = json.loads(gzip.decompress(session._capture_file(["p1"], None, [])))
+    assert clean["pages"] == ["p1"] and clean["stop_page"] is None  # said, not left out
+    # the capture's error handler sets stop_page and never appends to pages
+    src = Path(session.__file__).read_text(encoding="utf-8")
+    body = src.split("def capture(", 1)[1].split("finally:", 1)[0]
+    handler = body.rsplit("except Exception", 1)[1]
+    assert "stop_page = page.content()" in handler and "pages.append" not in handler
+
+
 def test_retention_clears_a_capture_too(tmp_path):
     now = datetime(2026, 12, 9, 12, tzinfo=TZ)
     rec = {"session_id": "substack-20261101T100000", "platform": "substack", "posts": []}
