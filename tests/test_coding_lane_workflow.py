@@ -213,7 +213,8 @@ def test_an_expired_terms_ruling_skips_the_platform_and_records_it(monkeypatch):
     monkeypatch.setitem(h._RUNNERS, "hackernews", _Fine)
     cfg = dataclasses.replace(cfg)
     got = h.harvest(cfg, topic="agent_instructions", platforms=["x", "hackernews"],
-                    contract=_Contract(), store=None, client_factory=None, log=lambda s: None)
+                    contract=_Contract(), store=None, client_factory=None, scheduled=False,
+                    log=lambda s: None)
     skipped = [q for q in got.queries if q.platform == "x"]
     assert skipped and {q.status for q in skipped} == {"skipped"}
     assert all("expired" in q.detail for q in skipped)
@@ -281,3 +282,109 @@ def test_the_workflow_prints_githubs_rate_limit_before_and_after_and_never_fails
         assert "gh api rate_limit" in steps[name]["run"]
         assert "GITHUB_STEP_SUMMARY" in steps[name]["run"]
     assert "always()" in steps[after]["if"]
+
+
+# ── a scheduled run: feeds harvested by hand, and each platform's time (#755) ─
+
+
+class _Quiet:
+    def __init__(self, *a):
+        pass
+
+    def run(self, query, cfg, topic):
+        return [], 1, "", None
+
+    def close(self):
+        pass
+
+
+def _manual_feeds():
+    from collect.registry.sources import load_sources
+
+    return [f["id"] for f in load_sources().feeds if f.get("harvest") == "manual"]
+
+
+def test_a_scheduled_run_leaves_the_hand_harvested_feeds_out_and_a_hand_run_reads_them():
+    """Substack refuses the runner, so its feeds carry `harvest: manual`; on the runner
+    each was an error every run (dry run 2026-12-15). The workflow's run (--shared) is
+    scheduled and leaves them out before any request; a run by hand reads them."""
+    from collect.coding_lane import harvest as h
+    from collect.coding_lane.config import load
+
+    cfg = load()
+    manual = _manual_feeds()
+    assert manual, "no `harvest: manual` feed in contract/sources.yaml: this test is empty"
+    scheduled = [q for _, q in h.plan(cfg, ["feeds"], scheduled=True)]
+    by_hand_run = [q for _, q in h.plan(cfg, ["feeds"], scheduled=False)]
+    assert not set(manual) & set(scheduled)
+    assert set(manual) <= set(by_hand_run)
+    assert len(scheduled) + len(manual) == len(by_hand_run)
+    assert h.by_hand(cfg, scheduled=True) == manual
+    assert h.by_hand(cfg, scheduled=False) == []
+
+
+def test_an_unknown_harvest_value_is_refused_not_read_as_scheduled(monkeypatch):
+    from collect.coding_lane import harvest as h
+    from collect.coding_lane.config import load
+    from collect.registry import sources as reg
+
+    real = reg.load_sources()
+
+    class _Typo:
+        feeds = [dict(real.feeds[0], harvest="manaul")]
+
+    monkeypatch.setattr(reg, "load_sources", lambda: _Typo())
+    with pytest.raises(ValueError, match="manaul"):
+        h.plan(load(), ["feeds"], scheduled=True)
+
+
+def test_a_left_out_feed_is_named_in_the_run_detail_and_never_counted_as_refused(monkeypatch):
+    from collect.coding_lane import harvest as h
+    from collect.coding_lane.config import load
+
+    monkeypatch.setitem(h._RUNNERS, "feeds", _Quiet)
+    got = h.harvest(load(), topic="agent_instructions", platforms=["feeds"],
+                    contract=_Contract(), store=None, client_factory=None, scheduled=True,
+                    log=lambda s: None)
+    manual = _manual_feeds()
+    assert got.left_out == manual
+    assert not {q.query for q in got.queries} & set(manual)
+    assert {q.status for q in got.queries} <= {"ok", "capped"}
+    assert any(n.startswith(f"feeds: {len(manual)} feed(s) harvested by hand") for n in got.notes)
+    status, detail = _script().outcome(got)
+    assert status == "ok" and f"feeds: {len(manual)} harvested by hand" in detail
+
+
+def test_each_platforms_time_is_recorded_logged_and_printed_at_the_end(monkeypatch):
+    from collect.coding_lane import harvest as h
+    from collect.coding_lane.config import load
+
+    monkeypatch.setitem(h._RUNNERS, "hackernews", _Quiet)
+    ticks = iter([100.0, 172.4])
+    logged = []
+    got = h.harvest(load(), topic="agent_instructions", platforms=["hackernews"],
+                    contract=_Contract(), store=None, client_factory=None, scheduled=False,
+                    log=logged.append, clock=lambda: next(ticks))
+    assert got.seconds == {"hackernews": 72.4}
+    assert logged[-1].endswith(", 1m 12s")
+    assert _script().timing(got) == "time per platform: hackernews 1m 12s; fetch total 1m 12s"
+    assert h.duration(41.3) == "41.3s"
+
+
+def test_a_skipped_platform_still_has_its_time(monkeypatch):
+    """A platform whose runner is refused still gets a time (a few ms), so the line
+    names every platform the run was given."""
+    from collect.coding_lane import harvest as h
+    from collect.coding_lane.config import load
+
+    class _Refused:
+        def __init__(self, *a):
+            raise RuntimeError("refused")
+
+    monkeypatch.setitem(h._RUNNERS, "hackernews", _Refused)
+    ticks = iter([5.0, 5.2])
+    got = h.harvest(load(), topic="agent_instructions", platforms=["hackernews"],
+                    contract=_Contract(), store=None, client_factory=None, scheduled=False,
+                    log=lambda s: None, clock=lambda: next(ticks))
+    assert got.seconds == {"hackernews": 0.2}
+    assert {q.status for q in got.queries} == {"skipped"}

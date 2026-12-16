@@ -26,10 +26,18 @@ No language model takes part (rule 2). No page shows it yet.
 - **Twice a day?** The Industry AI harvest sometimes runs twice. A second *real*
   harvest in one day starts a second lane run. It stays inside the contract's request
   caps and its writes are upserts by post id, so a post is stored once.
-- **Time:** the job stops at 240 minutes. GitHub issue and discussion searches
-  (cap 2,100 requests, about 27 a minute) are the long part, about 80 minutes by the
-  caps and the adapter's pacing. That is an estimate; no run on a hosted runner has
-  measured it. Read the first runs' times and move this note.
+- **Time:** the job stops at 240 minutes. The estimate was about 80 minutes, from the
+  caps (GitHub 2,100 requests at about 27 a minute) and the adapter's pacing. **One
+  measured run, 2026-12-15** (run 49462159216, a hand-started dry run, all platforms):
+  the fetch step took 23 minutes, with 343 GitHub requests of the 2,100 allowed. One
+  run is not yet the figure to set the timeout from (#755): each run now prints
+  `time per platform: ...` near the end of its log, inside the summary page's last 80
+  lines, so the next runs give each platform's time.
+- **Feeds harvested by hand:** the workflow's run (`--shared`) leaves out the feeds
+  `contract/sources.yaml` marks `harvest: manual` (the `*.substack.com` ones: Substack
+  refuses the runner), before any request, and names them in `coding_run.detail`, as
+  `scripts/harvest_blogs.py --scheduled` does. Before this they were tried and refused
+  on every run (16 errors in the 2026-12-15 dry run). A `--dsn` run by hand reads them.
 
 ## Where it writes
 
