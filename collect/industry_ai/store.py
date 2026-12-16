@@ -206,6 +206,14 @@ def finish_run(
     )
 
 
+def save_log(conn, run_id: str, log: str) -> None:
+    """The run's log so far, on its record (#769 review, point 1): written at each stage
+    boundary - once the harvest is saved, once the labels are in - so a run cancelled or
+    stopped at the job's time limit keeps everything up to its last finished stage.
+    `finish_run` writes the whole log at the end. In the caller's transaction."""
+    conn.execute("UPDATE iai_run SET log = %s WHERE id = %s", (log, run_id))
+
+
 #: A ROW STORED FROM A SHAPE THE ADAPTER COULD NOT READ, seen again readable: it
 #: has no date and this copy has one, and retention has not cleared it. On
 #: 2026-12-04 X moved the post's text and date (collect/adapters/x.py, module

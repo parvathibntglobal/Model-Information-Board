@@ -872,6 +872,11 @@ def main(argv: list[str] | None = None) -> int:
             # requests are spent by now, so a labelling failure must not roll the posts
             # back with it. A new row waits as verdict 'dropped' / drop_stage 'pending'
             # (store._UPSERT) until the next run or a --relabel labels it.
+            # THE LOG SO FAR GOES WITH IT (#769 review, point 1): a run cancelled or
+            # stopped at the job's time limit never reaches `finish_run`, and those are
+            # the runs whose log is most needed (26 Nov: stopped at 180 minutes before
+            # labelling). Saved again once the labels are in; `finish_run` writes it whole.
+            iai_store.save_log(conn, run_id, run_log(cfg))
             conn.commit()
             saved = new
             store_s = time.perf_counter() - t_store
@@ -933,6 +938,8 @@ def main(argv: list[str] | None = None) -> int:
             # THE LABELS ARE COMMITTED BEFORE ANY PICTURE IS FETCHED: the downloads are
             # network work, and the shared database closes a transaction left idle for
             # 15 minutes (2026-11-26, #678); a picture failure must not cost the labels.
+            # The log so far, with the label counts, goes in the same commit (#769).
+            iai_store.save_log(conn, run_id, run_log(cfg))
             conn.commit()
             labelled = True
             pictures = ""
@@ -1009,7 +1016,10 @@ def main(argv: list[str] | None = None) -> int:
                 log=run_log(cfg),
             )
             conn.commit()
-        except Exception as e:
+        except BaseException as e:
+            # BASEEXCEPTION, NOT EXCEPTION (#769 review, point 1): a cancelled job's
+            # interrupt (KeyboardInterrupt) is not an Exception, and it skipped this
+            # record's close and its log; the harvest's handler already caught it.
             conn.rollback()
             # Rolled back: the labels, the deletion of filtered-out rows and the text
             # clearing. NOT the harvest, if it was saved - so the run says which, and how

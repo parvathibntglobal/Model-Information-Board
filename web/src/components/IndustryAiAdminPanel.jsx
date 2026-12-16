@@ -204,7 +204,7 @@ export default function IndustryAiAdminPanel() {
                 </tbody>
               </table></div>
               <span className="dim" style={{ fontSize: 11 }}>
-                Each run&apos;s log is what it printed, kept on its record (runs before 15 Dec 2026 kept none).
+                Each run&apos;s log is what it printed, kept on its record (runs from before this change kept none).
                 {' '}AI Watch&apos;s requests are its own watch queries, against its own caps (watch.max_requests).
                 {' '}Reddit and X are metered.
               </span>

@@ -124,6 +124,27 @@ def test_the_admin_list_says_which_runs_have_a_log_and_carries_none(conn):
     assert "a line" not in json.dumps(runs), "the list never carries the log itself"
 
 
+def test_the_log_so_far_is_saved_at_a_stage_boundary(conn):
+    """#769 review, point 1: a run stopped before `finish_run` keeps its log so far."""
+    from collect.industry_ai import store
+    from judge.industry_ai.view import run_log
+
+    store.start_run(conn, "killed", mode="harvest", domains=[], platforms=["x"],
+                    pipeline_version="test")
+    conn.execute("UPDATE iai_run SET queries = %s WHERE id = 'killed'",
+                 (json.dumps([{"domain": "watch", "platform": "x", "query": "from:a"}]),))
+    store.save_log(conn, "killed", "1 Harvest\n  watch x: 1 request(s)")
+    status, = conn.execute("SELECT status FROM iai_run WHERE id = 'killed'").fetchone()
+    assert status == "running"  # never finished
+    assert run_log(conn, "killed")["log"].endswith("watch x: 1 request(s)")
+
+
+def test_the_script_saves_the_log_at_both_stage_boundaries_and_on_a_cancel():
+    src = (ROOT / "scripts" / "run_industry_ai.py").read_text(encoding="utf-8")
+    assert src.count("iai_store.save_log(conn, run_id, run_log(cfg))") == 2
+    assert "except BaseException as e:\n            # BASEEXCEPTION, NOT EXCEPTION" in src
+
+
 def test_a_run_refuses_before_any_request_without_the_column(conn):
     from collect.industry_ai import store
 
