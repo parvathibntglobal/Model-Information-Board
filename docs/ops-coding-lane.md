@@ -39,6 +39,14 @@ No language model takes part (rule 2). No page shows it yet.
   `scripts/harvest_blogs.py --scheduled` does. Before this they were tried and refused
   on every run (16 errors in the 2026-12-15 dry run). A `--dsn` run by hand reads them.
 
+  **WHO READS THEM FOR THE LANE'S COUNTS: NOBODY YET (2026-12-16, #770 review).** A
+  `--dsn` run writes only to a database on localhost, and every `--shared` run leaves
+  these feeds out, a hand-started one too (which feeds are left out follows `--shared`,
+  not where the run happens). So no run puts them into the shared `coding_item`, and
+  **the lane's counts on the shared database include no post from these 16 feeds**:
+  "no posts from them" there means never read, not none written. Until a person is
+  named here to run them by hand into the shared tables, and how often, that holds.
+
 ## Where it writes
 
 The shared staging database, tables `coding_run` and `coding_item` only (migration
