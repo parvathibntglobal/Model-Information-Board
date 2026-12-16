@@ -2868,8 +2868,9 @@ def test_trust_gathers_each_source_apart_and_leaves_ads_and_bad_answers_out():
     ev = trust.gather("x", [_trust_rec()], judged, {"@beta"}, _tr())
     a, b = ev["@alpha"], ev["@beta"]
     assert (a.followed, a.seen, b.followed, b.seen) == (False, 3, True, 2)
-    assert a.rows == {"verdicts": [True, True, False], "jev": [True, False]}
-    assert b.rows == {"verdicts": [], "jev": []}  # an invalid Jev answer is no evidence
+    assert a.rows == {"verdicts": [True, True, False], "jev": [True, False], "selection": []}
+    # an invalid Jev answer is no evidence
+    assert b.rows == {"verdicts": [], "jev": [], "selection": []}
     rows, used = trust.table(ev, _tr(), min_evaluated=3)
     assert used.min_evaluated == 3
     assert rows == [
@@ -2879,10 +2880,93 @@ def test_trust_gathers_each_source_apart_and_leaves_ads_and_bad_answers_out():
             "seen": 3,
             "verdicts": (2, 3),
             "jev": (1, 2),
+            "selection": (0, 0),
             "tag_verdicts": "steady",
             "tag_jev": "too_few",
+            "tag_selection": "too_few",
+            "worth_a_look": False,
+            "quoted_by": [],
         }
     ]  # @beta has no evidence, so no row
+
+
+def _sel_post(pid, author, status, by="claude-code-by-hand", **more):
+    return {"post_id": pid, "author": author, "promoted": False,
+            "selection": {"status": status, "answered_by": by}, **more}
+
+
+def test_trust_reads_selection_only_where_the_model_answered():
+    rec = {"session_id": "s", "posts": [
+        _sel_post("1", "gamma", "SELECTED"),
+        _sel_post("2", "gamma", "SKIPPED"),
+        _sel_post("3", "gamma", "SELECTED", by="trusted"),       # the list's pass, not the model's
+        _sel_post("4", "gamma", "SKIPPED", by="fallback"),       # code-only, while a reply waited
+        _sel_post("5", "gamma", "SKIPPED", by="fallback:no reply"),
+        _sel_post("6", "gamma", "MAYBE"),                        # neither word
+        {"post_id": "7", "author": "gamma", "promoted": False,
+         "selection": {"status": "SELECTED"}},                   # nobody named as answering
+        {"post_id": "8", "author": "gamma", "promoted": False},  # never selected at all
+        _sel_post("9", "gamma", "SELECTED", promoted=True),
+    ]}
+    rec["posts"][-1]["promoted"] = True
+    ev = trust.gather("x", [rec], {}, set(), _tr())
+    assert ev["@gamma"].seen == 8
+    assert ev["@gamma"].rows["selection"] == [True, False]
+
+
+def test_trust_applies_the_teams_rule_to_selection_and_marks_worth_a_look_below_it():
+    def rec(author, selected, skipped):
+        return [_sel_post(f"{author}{i}", author, "SELECTED") for i in range(selected)] + [
+            _sel_post(f"{author}s{i}", author, "SKIPPED") for i in range(skipped)]
+
+    posts = rec("rising", 16, 4) + rec("fading", 4, 16) + rec("few", 3, 1) + rec("two", 2, 0)
+    cfg = _tr()
+    assert (cfg.min_evaluated, cfg.suggest_at_selected) == (20, 3)
+    ev = trust.gather("x", [{"session_id": "s", "posts": posts}], {}, {"@fading"}, cfg)
+    rows = {r["account"]: r for r in trust.table(ev, cfg)[0]}
+    assert rows["@rising"]["tag_selection"] == "promote"     # 0.80 over 20, not followed
+    assert rows["@fading"]["tag_selection"] == "demote"      # 0.20 over 20, followed
+    assert rows["@few"]["tag_selection"] == "too_few" and rows["@few"]["selection"] == (3, 4)
+    # Below the bar: a count, for accounts not followed only.
+    assert rows["@few"]["worth_a_look"] is True
+    assert rows["@two"]["worth_a_look"] is False             # 2 selected, under 3
+    assert rows["@fading"]["worth_a_look"] is False          # followed, whatever its count
+    assert rows["@rising"]["worth_a_look"] is True
+    assert all(r["tag_verdicts"] == "too_few" for r in rows.values())  # never mixed
+    text = "\n".join(trust.table_lines(list(rows.values()), cfg))
+    assert ("worth a look (not followed, at least 3 posts SELECTED): "
+            "2 of 3 accounts not followed") in text
+
+
+def test_trust_lists_who_a_followed_account_quotes_and_nobody_else():
+    posts = [
+        _sel_post("1", "Seed", "SELECTED", quoted_post={"author": "Quoted", "url": None}),
+        _sel_post("2", "seed", "SKIPPED", quoted_post={"author": "quoted", "url": None}),
+        _sel_post("3", "stranger", "SELECTED", quoted_post={"author": "Other", "url": None}),
+        _sel_post("4", "seed", "SELECTED", quoted_post={"author": None, "url": None}),
+        _sel_post("5", "seed", "SELECTED", quoted_post={"author": "Seed", "url": None}),
+    ]
+    ev = trust.gather("x", [{"session_id": "s", "posts": posts}], {}, {"@seed"}, _tr())
+    assert ev["@quoted"].quoted_by == {"@seed"} and ev["@quoted"].seen == 0
+    assert "@other" not in ev                      # quoted by an account nobody follows
+    assert ev["@seed"].quoted_by == set()          # quoting itself suggests nothing
+    rows = {r["account"]: r for r in trust.table(ev, _tr())[0]}
+    assert rows["@quoted"]["quoted_by"] == ["@seed"]      # listed with no post of its own
+    assert rows["@quoted"]["selection"] == (0, 0) and rows["@quoted"]["worth_a_look"] is False
+    assert trust.empty_row("@x", True).keys() == rows["@quoted"].keys()
+
+
+def test_the_trust_config_needs_a_whole_suggest_at_selected():
+    for bad, said in ((0, "at least 1"), (True, "expected a number"), (2.5, "expected int")):
+        raw = _raw()
+        raw["trust"]["suggest_at_selected"] = bad
+        with pytest.raises(feeds_config.ConfigError) as e:
+            feeds_config.parse(raw)
+        assert "trust.suggest_at_selected" in str(e.value) and said in str(e.value)
+    raw = _raw()
+    raw["trust"].pop("suggest_at_selected")
+    with pytest.raises(feeds_config.ConfigError, match="trust.suggest_at_selected: missing"):
+        feeds_config.parse(raw)
 
 
 def test_trust_prior_never_lets_a_post_rate_its_own_account():
@@ -2903,6 +2987,8 @@ def test_trust_prior_never_lets_a_post_rate_its_own_account():
             "between": [False],
             "no other evidence": [True],
         },
+        # no post here carries a selection, so no judged post has other evidence by it
+        "selection": {"no other evidence": [True, True, False, True]},
     }
 
 

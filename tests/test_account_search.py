@@ -379,6 +379,9 @@ def test_the_payload_puts_finds_beside_the_feeds_evidence(tmp_path):
     assert rows["@kept"]["found"]["keywords"] == ["agents"], "followed is marked, not removed"
     assert out["search"]["searches"] == 1 and out["search"]["after_each_run"] is False
     assert out["search"]["keep_days"] == cfg.account_search.keep_days
+    # Switched off, the earlier finds are still listed and the page is told so.
+    assert out["search"]["enabled"] is False
+    assert rows["@new"]["selection"] == [0, 0] and rows["@new"]["worth_a_look"] is False
     # Not searched is not "searched and found nobody" (rule 6).
     plat_dd = SimpleNamespace(**{**plat.__dict__, "key": "dailydev"})
     assert accounts.board_payload(cfg, plat_dd, tmp_path)["search"] is None
@@ -438,7 +441,8 @@ def test_a_failed_search_after_a_run_never_fails_the_run(tmp_path, monkeypatch, 
 
     cfg = feeds_config.load()
     on = SimpleNamespace(**{**cfg.__dict__, "account_search": feeds_config.AccountSearch(
-        after_each_run=True, keep_days=30, platforms=cfg.account_search.platforms)})
+        enabled=True, after_each_run=True, keep_days=30,
+        platforms=cfg.account_search.platforms)})
 
     def boom(*a):
         raise RuntimeError("no key")
@@ -446,3 +450,42 @@ def test_a_failed_search_after_a_run_never_fails_the_run(tmp_path, monkeypatch, 
     bf.search_after_run(on, tmp_path, "x")
     err = capsys.readouterr().err
     assert "account search after the run did not run: RuntimeError: no key" in err
+
+
+# ── the switch (2026-12-16: keyword searches for accounts are AI Watch's) ──
+
+
+def test_the_contract_has_the_search_switched_off_and_the_switch_is_required():
+    assert feeds_config.load().account_search.enabled is False
+    raw = raw_contract()
+    raw["account_search"].pop("enabled")
+    with pytest.raises(feeds_config.ConfigError) as e:
+        feeds_config.parse(raw)
+    assert "account_search.enabled: missing" in str(e.value)
+
+
+def test_a_switched_off_search_refuses_before_reading_keywords_or_calling(tmp_path, monkeypatch):
+    from scripts import browser_feeds as bf
+
+    cfg = feeds_config.load()
+    monkeypatch.setattr(bf.selection, "load_lane_inputs",
+                        lambda *a: pytest.fail("read the keywords while switched off"))
+    monkeypatch.setattr(bf, "nightly_wait",
+                        lambda *a, **k: pytest.fail("asked GitHub while switched off"))
+    monkeypatch.setattr(acs, "searcher_for",
+                        lambda *a, **k: pytest.fail("built a searcher while switched off"))
+    for key in sorted(cfg.account_search.platforms):
+        with pytest.raises(bf.StateError, match="account_search.enabled is false"):
+            bf.cmd_search_accounts(cfg, tmp_path, key)
+
+
+def test_a_switched_off_search_never_runs_after_a_run_even_when_asked_to(tmp_path, monkeypatch):
+    from scripts import browser_feeds as bf
+
+    cfg = feeds_config.load()
+    off = SimpleNamespace(**{**cfg.__dict__, "account_search": feeds_config.AccountSearch(
+        enabled=False, after_each_run=True, keep_days=30,
+        platforms=cfg.account_search.platforms)})
+    monkeypatch.setattr(bf, "cmd_search_accounts",
+                        lambda *a: pytest.fail("searched while switched off"))
+    bf.search_after_run(off, tmp_path, "x")

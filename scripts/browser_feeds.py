@@ -43,8 +43,9 @@
         # after following a draft group BY HAND: move it into the seed list (safe to re-run)
     python scripts/browser_feeds.py accounts x     # follow / unfollow decisions (here or from
         # the deployed Admin) the seed list does not reflect yet: do these by hand
-    python scripts/browser_feeds.py search-accounts x   # search the lane's keywords on X's,
-        # Reddit's or GitHub's API; the accounts found go to the Accounts tab to decide
+    python scripts/browser_feeds.py search-accounts x   # REFUSED while the contract's
+        # account_search.enabled is false: keyword searches for accounts are AI Watch's.
+        # `trust x` lists what the feed itself suggests (selected posts, quoted accounts)
     python scripts/browser_feeds.py follow   x @handle [--note "<why>"]   # decide here
     python scripts/browser_feeds.py unfollow x @handle [--note "<why>"]
     python scripts/browser_feeds.py seed-add    x @handle [--note "<why>"]   # AFTER following
@@ -239,6 +240,12 @@ def cmd_search_accounts(cfg, root: Path, key: str) -> None:
     sp = (cfg.account_search.platforms if cfg.account_search else {}).get(key)
     if sp is None:
         raise StateError(f"{key}: not in account_search.platforms, so it is not searched")
+    if not cfg.account_search.enabled:
+        # Refused before the keywords are read or anything is asked: no call is
+        # made on a key the search shares (contract/browser_feeds.yaml says why).
+        raise StateError(f"{key}: account_search.enabled is false in contract/browser_feeds.yaml, "
+                         "so no keyword search for accounts runs; `browser_feeds.py trust "
+                         f"{key}` lists the accounts the feed itself suggests")
     keywords = selection.load_lane_inputs(cfg.selection)["keywords"]
     now = datetime.now().astimezone()
     for line in account_search.retention(cfg, root, now):
@@ -323,7 +330,8 @@ def _nightly_checker():
 def search_after_run(cfg, root: Path, key: str) -> None:
     """`account_search.after_each_run`: search after a run of a searched platform.
     A failure is reported and never fails the run."""
-    if not (cfg.account_search and cfg.account_search.after_each_run
+    if not (cfg.account_search and cfg.account_search.enabled
+            and cfg.account_search.after_each_run
             and key in cfg.account_search.platforms):
         return
     try:

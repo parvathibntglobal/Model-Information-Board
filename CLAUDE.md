@@ -1334,6 +1334,12 @@ These are the rules a helpful refactor will otherwise quietly violate.
      built through its terms gate, and never in the signed-in browser and
      never on a search page. This sentence's "nothing is searched" is about
      the browser; it is not permission to search from it.
+     **SWITCHED OFF 2026-12-16 (anooj, agreed with Parvathi the same day;
+     PROPOSED with the PR that sets `account_search.enabled: false`):** AI
+     Watch's account discovery does the same step on the same X and Reddit
+     keys, so keyword searches for accounts are AI Watch's alone. The feeds'
+     account suggestions come from pages the signed-in browser already read
+     (`trust:` in the same contract), with no API call.
   2. A person signs in, in plain Chrome with no automation; the tool never sees
      a password. A person does every act that changes the account (follow,
      like, bookmark, "Not interested", join); the tool reads, and records what
