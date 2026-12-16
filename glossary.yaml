@@ -4738,7 +4738,7 @@ terms:
       together. The generator turns random noise into samples such as images. The discriminator looks at
       real examples and generated ones and tries to tell them apart. Each network improves by competing
       with the other, until the fakes become hard to distinguish from real data. GANs were introduced in
-      2014 and produced the first strikingly realistic synthetic faces. Training is notoriously unstable,
+      2014, and later versions produced the first strikingly realistic synthetic faces. Training is notoriously unstable,
       and a generator can fall into mode collapse, producing only a narrow set of outputs. Diffusion models
       have since taken over much image generation, though GANs remain fast at producing a sample.
     related: [generative-model, mode-collapse, diffusion-model, deepfake]
