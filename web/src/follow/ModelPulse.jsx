@@ -41,7 +41,7 @@ function WeekDetail({ id, week }) {
       <header className="lv-win-h">
         <h3>Week of {fmtShort(w.from)}</h3>
         {/* An open window ends on a day that has not come: say where it starts, never that date. */}
-      <span>{w.state === 'open' ? `From ${fmtShort(w.from)}, so far` : `${fmtShort(w.from)} – ${fmtShort(w.to)}`}</span>
+        <span>{w.state === 'open' ? `From ${fmtShort(w.from)}, so far` : `${fmtShort(w.from)} – ${fmtShort(w.to)}`}</span>
       </header>
       <Period w={w} modelId={id} />
     </div>

@@ -473,7 +473,7 @@ def headline_models(title: str, summary: str | None, names: dict[str, str],
     limit is "no limit": a text can name no more models than there are."""
     text = f"{title}. {summary or ''}"
     named = news.mentioned_models(text, names, len(names), pattern)
-    return (news.mentioned_models(title, names, max_models, pattern),
+    return (news.mentioned_models(title, names, max_models, pattern, trace=False),
             named[:max_models], named)
 
 
@@ -685,6 +685,7 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
             "models": set(all_models), "title_models": set(title_models),
             "all_models": all_models, "named_models": named_models,
         })
+    news.log_refused(names, "story grouping")
     # An undated headline is placed by when we first saw it and grouped on
     # that - it says so on the page (rule 6), it is never treated as fresh.
     stories = group(items, df_titles=df_titles, r=r)
