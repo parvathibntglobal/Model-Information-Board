@@ -132,6 +132,9 @@ class DueModel:
     thread_cap: int
     #: None on a first fetch; the last successful fetch otherwise.
     last_success: datetime | None
+    #: When a fetch of this model last STARTED, whatever it ended as; None where
+    #: none ever did. Read by `rank_due`'s order and nothing else.
+    last_attempt: datetime | None = None
 
 
 def rank_due(
@@ -140,10 +143,11 @@ def rank_due(
     *,
     rules: Policy | None = None,
 ) -> list[DueModel]:
-    """The tracked, in-window models due a fetch, first-fetch first then oldest.
+    """The tracked, in-window models due a fetch, the longest untried first.
 
     `rows` each carry: model_version_id, display_name, tracked (bool),
-    in_window (bool), last_success (datetime | None).
+    in_window (bool), last_success (datetime | None), and optionally
+    last_attempt (datetime | None; absent reads as never tried).
 
     ⚠ ABSENT IS NOT DUE-NOW BY DEFAULT AND NOT NEVER-DUE EITHER (rule 6). A row
       missing `in_window` is treated as not in window - the scheduler fetches
@@ -160,16 +164,25 @@ def rank_due(
         mv_id = r["model_version_id"]
         name = r.get("display_name") or mv_id
         last = r.get("last_success")
+        tried = r.get("last_attempt")
         if last is None:
             due.append(DueModel(mv_id, name, "first fetch", rules.first_fetch_thread_cap,
-                                  None))
+                                  None, tried))
         elif last <= cutoff:
             reason = f"refresh ({(now - last).days} days since last success)"
-            due.append(DueModel(mv_id, name, reason, rules.refresh_thread_cap, last))
-    #: FIRST FETCHES FIRST (no last_success), then the longest-stale. `min`
-    #: datetime stands in for "never", so first fetches sort ahead of every
-    #: refresh, and among refreshes the oldest success comes first. Never skips.
-    due.sort(key=lambda d: d.last_success or datetime.min.replace(tzinfo=now.tzinfo))
+            due.append(DueModel(mv_id, name, reason, rules.refresh_thread_cap, last, tried))
+    #: THE LONGEST UNTRIED FIRST, THEN THE LONGEST UNSUCCESSFUL (2026-12-16, anooj).
+    #: Was the oldest success alone. From 9 to 15 Dec the X arm failed on every
+    #: run, so no run ended ok, no model's success moved, and each night the same
+    #: oldest-success models went first while 15-35 of 42-51 due were left when
+    #: the time ran out (fetch_log; 13 models ran only on 13 Dec). Ordered by when
+    #: a fetch last STARTED, a model the night did not reach goes ahead of one it
+    #: tried, so the due list turns over in a few nights whatever the runs end
+    #: as. A model never tried (a new arrival's first fetch) still comes first.
+    #: A failed model stays due (its success did not move) and waits its turn.
+    #: `min` datetime stands in for "never". Never skips.
+    never = datetime.min.replace(tzinfo=now.tzinfo)
+    due.sort(key=lambda d: (d.last_attempt or never, d.last_success or never))
     return due
 
 

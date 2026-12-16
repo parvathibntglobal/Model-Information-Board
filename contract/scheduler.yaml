@@ -34,7 +34,15 @@ cadence_hours: 60
 first_fetch_thread_cap: 100
 
 #: FETCH_MAX_THREADS for a refresh: most of the backlog is already extracted.
-refresh_thread_cap: 25
+#:
+#: 50 SINCE 2026-12-16 (anooj; was 25), WITH THE JOB'S TIME LIMITS UNCHANGED
+#: (`--job-limit-minutes 320 --deadline-minutes 300`). So a refresh reads up to
+#: twice the threads, fewer models fit in a night, and the ones the night does
+#: not reach stay due and go first the next night (judge/scheduler.py
+#: `rank_due`, by when a fetch last started). The cost per thread is unchanged:
+#: median $0.0017 a call (#632 review, above); the daily extraction budget still
+#: stops a run that would pass it.
+refresh_thread_cap: 50
 
 #: FRESH EVIDENCE ONLY: days back a thread's newest dated post may be, for a
 #: fetch to extract it (2026-10-26, anooj). The goal is fresh data twice a
