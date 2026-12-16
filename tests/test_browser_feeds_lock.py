@@ -39,6 +39,27 @@ def test_the_lock_is_removed_when_the_block_raises(tmp_path):
     assert not (tmp_path / lock.LOCK_NAME).exists()
 
 
+def test_the_exit_leaves_a_lock_that_is_no_longer_its_own(tmp_path):
+    """#773 review: in the accepted three-run race this run's lock can be
+    replaced while it runs; its exit must not then remove the other run's."""
+    said: list[str] = []
+    with lock.browser_lock(tmp_path, "run x-1", 0, say=said.append):
+        (tmp_path / lock.LOCK_NAME).unlink()
+        _write(tmp_path, holder="run reddit-1", pid=os.getpid(), at="t")
+    assert lock.read_holder(tmp_path)["holder"] == "run reddit-1"
+    assert said and "run reddit-1" in said[-1] and "left the browser lock" in said[-1]
+
+
+def test_a_lock_whose_write_failed_is_still_removed(tmp_path, monkeypatch):
+    def fail(fd, data):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(lock.os, "write", fail)
+    with pytest.raises(OSError, match="disk full"), lock.browser_lock(tmp_path, "run x-1", 0):
+        pytest.fail("must not enter")
+    assert not (tmp_path / lock.LOCK_NAME).exists()
+
+
 def test_a_live_holder_is_refused_by_name_and_left_alone(tmp_path):
     _write(tmp_path, holder="run reddit-1", pid=os.getpid(), at="t")
     with (

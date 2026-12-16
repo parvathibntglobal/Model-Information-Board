@@ -184,6 +184,15 @@ def _release_if_dead(root: Path, say: Callable[[str], None]) -> bool:
     Rename first, then check that the renamed file is the one judged dead: two
     waiters can judge the same dead lock, and the slower one's rename may catch
     the faster one's NEW lock. That lock is put back as it was.
+
+    ACCEPTED RACE (#773 review, 2026-12-16): if a THIRD run creates a lock in
+    the moment between that rename and the put-back, the put-back finds the
+    path taken and the faster waiter's lock is dropped, so two runs believe
+    they hold the browser. It needs three starts within a few milliseconds of
+    one another, and every scheduled start has a random delay of up to 20
+    minutes (scripts/register_browser_tasks.ps1). What it can no longer do is
+    spread: a run's exit removes only a lock that still says it is that run's
+    (`browser_lock`), so the faster waiter cannot remove the third run's lock.
     """
     path = root / LOCK_NAME
     try:
@@ -232,7 +241,8 @@ def browser_lock(
 
     Waits up to `wait_seconds` for a live holder, releases a dead one's lock at
     once, and raises `make_error(message)` naming the holder when the wait runs
-    out. Removes its own lock on the way out, however the block ends.
+    out. Removes its own lock on the way out, however the block ends, and only
+    its own: a lock that by then says another run holds it is left in place.
     """
     if not isinstance(wait_seconds, int) or isinstance(wait_seconds, bool) or wait_seconds < 0:
         raise ValueError(f"wait_seconds must be a whole number of 0 or more, got {wait_seconds!r}")
@@ -264,21 +274,44 @@ def browser_lock(
                 )
                 next_say += SAY_EVERY_SECONDS
             time.sleep(min(POLL_SECONDS, max(0.1, wait_seconds - waited)))
+    mine: bytes | None = None
     try:
         pid = os.getpid()
-        os.write(
-            fd,
-            json.dumps(
-                {
-                    "holder": holder,
-                    "pid": pid,
-                    "pid_started": _process_started(pid),
-                    "at": datetime.now().astimezone().isoformat(),
-                }
-            ).encode(),
-        )
-        os.close(fd)
+        body = json.dumps(
+            {
+                "holder": holder,
+                "pid": pid,
+                "pid_started": _process_started(pid),
+                "at": datetime.now().astimezone().isoformat(),
+            }
+        ).encode()
+        try:
+            os.write(fd, body)
+        finally:
+            os.close(fd)
+        mine = body
         yield
     finally:
-        with contextlib.suppress(FileNotFoundError):
-            path.unlink()
+        _remove_own(path, mine, say)
+
+
+def _remove_own(path: Path, mine: bytes | None, say: Callable[[str], None]) -> None:
+    """Remove the lock this run created, and no other run's.
+
+    `mine` is what this run wrote, or None when the write did not complete:
+    then the file is still the one this run created with O_EXCL a moment ago
+    (a lock that names no usable pid is never released by a waiter), so it is
+    removed."""
+    if mine is not None:
+        try:
+            now = path.read_bytes()
+        except FileNotFoundError:
+            return
+        if now != mine:
+            say(
+                "left the browser lock in place on the way out: it is no longer this "
+                f"run's, it names {describe(read_holder(path.parent))}"
+            )
+            return
+    with contextlib.suppress(FileNotFoundError):
+        path.unlink()
