@@ -163,8 +163,9 @@ def test_lookup_reads_the_id_and_a_missing_account_is_an_answer():
     run = xa.XRun(query="from:a", search_type="timeline", started_at=NOW)
     assert harvester([]).lookup_user("Someone", run) == (ACCOUNT, "Someone")
     gone = xa.XRun(query="from:b", search_type="timeline", started_at=NOW)
-    assert harvester([], user={"result": {"data": {"user_result": {}}}}).lookup_user(
-        "b", gone) is None
+    # The provider's real answer for a handle that does not exist (#768 review, 16 Dec):
+    # `data` is there and empty, with no `user_result` at all.
+    assert harvester([], user={"result": {"data": {}}}).lookup_user("b", gone) is None
     assert gone.answered_errors == 1 and gone.failures == ["no such account"]
 
 
