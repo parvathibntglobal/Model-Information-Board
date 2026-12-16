@@ -475,8 +475,12 @@ def test_a_job_with_no_named_pages_is_refused(root):
         pytest.fail("must not enter")
 
 
-def test_no_identifying_user_agent_refuses(root, monkeypatch):
+def test_no_identifying_user_agent_refuses(root, monkeypatch, tmp_path_factory):
     monkeypatch.undo()  # the real gate, not the test one
+    # ...but the test's rules, not the shipped ones: the shipped quiet hours
+    # (0-7) refused this test before the gate whenever it ran in them (CI at
+    # 05:46 UTC, 2026-12-16).
+    monkeypatch.setattr(sb, "STOPS_PATH", _rules(tmp_path_factory))
     monkeypatch.setenv("BROWSER_FEEDS_DIR", str(root))
     monkeypatch.setenv("USER_AGENT", "")
     with (
