@@ -118,6 +118,25 @@ queue_cancellations:
   group: arxiv-requests
   lookback_days: 7
 
+# A RUN THAT NEVER STARTED DOES NOT HOLD THE CHAIN FOR EVER (PROPOSED 2026-12-16,
+# anooj; asked for by Parvathi on #505; for review). `waits_for` counts a run that
+# is not `completed` as still going. AI Watch run 47900492320 was created by the
+# chain on 2026-12-07 19:25Z and stayed `queued` with 0 jobs; GitHub refused to
+# cancel it, and from 14 to 15 Dec all 4 automatic coding-lane starts stood down
+# behind it (the one hand start ran).
+# A run of a waited-for workflow that is `queued`, has NO job at all, and was
+# created more than this many hours ago is passed over: the guard does not wait
+# for it, and its line says so and names the run (scripts/nightly_guard.py,
+# running_checker). The browser feeds' check reads the same key.
+# WHY 24: a run really waiting its turn is queued behind one job of the shared
+# concurrency group, and the longest job limit there is 355 minutes (the model
+# fetch), so a healthy wait is under 6 hours. 24 is four times that and still
+# clears a stuck run by the next night. NOT MEASURED: how long real runs have
+# waited queued; the 6 hours is the job limit, not a count of waits.
+# Required, nothing defaulted (rule 12). A queued run whose creation time
+# cannot be read still counts as going.
+stale_queued_hours: 24
+
 workflows:
   # THE AGENT FETCH (2026-12-14): started by a nightly model run's finish, never by
   # a cron. Its window is unused (a `workflow_run` start counts from the model run's

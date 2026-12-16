@@ -406,6 +406,8 @@ class _FakeGH:
         # job_status None = no main job yet
         defaults = ("Scheduled fetches", "completed")
         self.runs = [r + defaults[len(r) - 4 :] for r in runs]
+        #: run id -> created_at, for the runs a test dates; absent = no time given
+        self.created: dict[int, str] = {}
 
     def get(self, path):
         if "/jobs" in path:
@@ -417,6 +419,7 @@ class _FakeGH:
         return {
             "workflow_runs": [
                 {"id": i, "event": ev, "display_title": t, "status": s}
+                | ({"created_at": self.created[i]} if i in self.created else {})
                 for i, ev, _, _, t, s in self.runs
             ]
         }
@@ -477,19 +480,111 @@ def test_this_run_and_uncounted_events_are_ignored():
     assert ng.real_work_checker(gh, this_run_id=20)(weekly_only, SINCE) is False
 
 
+CHECK_NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+
+
+def _checker(gh, e, hours=24):
+    return ng.running_checker(gh, e, stale_queued_hours=hours, now=lambda: CHECK_NOW)
+
+
 def test_only_a_going_nightly_agent_run_holds_the_industry_ai_backup():
     e = _entries()
     going = ("workflow_run", "in_progress", None, "Agent fetches", "in_progress")
-    check = ng.running_checker(_FakeGH([(5, *going)]), e)
+    check = _checker(_FakeGH([(5, *going)]), e)
     assert check("agent-fetches.yml")[0] is True
     # A hand-started test that is going does not hold the harvest off.
     test = ("workflow_dispatch", "in_progress", None, "Agent fetches", "in_progress")
-    assert ng.running_checker(_FakeGH([(5, *test)]), e)("agent-fetches.yml")[0] is False
+    assert _checker(_FakeGH([(5, *test)]), e)("agent-fetches.yml")[0] is False
     # Nor does a finished run, or a run whose guard already stood it down.
     done = ("workflow_run", "completed", "success", "Agent fetches", "completed")
-    assert ng.running_checker(_FakeGH([(5, *done)]), e)("agent-fetches.yml")[0] is False
+    assert _checker(_FakeGH([(5, *done)]), e)("agent-fetches.yml")[0] is False
     closing = ("workflow_run", "completed", "skipped", "Agent fetches", "in_progress")
-    assert ng.running_checker(_FakeGH([(5, *closing)]), e)("agent-fetches.yml")[0] is False
+    assert _checker(_FakeGH([(5, *closing)]), e)("agent-fetches.yml")[0] is False
+
+
+# A run that never started (#505, run 47900492320) ---------------------------
+
+STUCK = ("workflow_run", None, None, "Industry AI harvest", "queued")
+FILE = "industry-ai-harvest.yml"
+
+
+def _stuck(created, *more):
+    gh = _FakeGH([(47900492320, *STUCK), *more])
+    if created is not None:
+        gh.created[47900492320] = created
+    return gh
+
+
+def test_a_run_queued_past_the_limit_with_no_job_is_passed_over_and_named():
+    busy, why = _checker(_stuck("2026-12-07T19:25:43Z"), _entries())(FILE)
+    assert busy is False
+    assert ng.PASSED_OVER in why and "47900492320" in why
+    assert "queued for 209 h with no job started" in why and "24 h" in why
+
+
+def test_a_run_queued_within_the_limit_still_holds():
+    # 23 h 59 min before CHECK_NOW, and exactly 24 h: neither is over the limit.
+    for created in ("2026-12-15T12:01:00Z", "2026-12-15T12:00:00Z"):
+        busy, why = _checker(_stuck(created), _entries())(FILE)
+        assert busy is True and ng.PASSED_OVER not in why
+
+
+def test_a_queued_run_with_no_readable_time_still_holds():
+    """Rule 6: a missing time is not read as old."""
+    for created in (None, "", "not a time", "2026-12-07T19:25:43"):
+        busy, _ = _checker(_stuck(created), _entries())(FILE)
+        assert busy is True
+
+
+def test_an_old_run_that_has_a_job_or_is_in_progress_still_holds():
+    e = _entries()
+    old = "2026-12-07T19:25:43Z"
+    # Queued, but its guard job exists: it started, so it is not this case.
+    gh = _FakeGH([(7, "workflow_run", "queued", None, "Industry AI harvest", "queued")])
+    gh.created[7] = old
+    assert _checker(gh, e)(FILE)[0] is True
+    # In progress with no job listed: never passed over.
+    gh = _FakeGH([(7, "workflow_run", None, None, "Industry AI harvest", "in_progress")])
+    gh.created[7] = old
+    assert _checker(gh, e)(FILE)[0] is True
+
+
+def test_a_going_run_behind_a_stuck_one_holds_and_the_stuck_one_is_still_named():
+    going = (8, "workflow_run", "in_progress", None, "AI Watch", "in_progress")
+    busy, why = _checker(_stuck("2026-12-07T19:25:43Z", going), _entries())(FILE)
+    assert busy is True and "run 8 " in why
+    assert ng.PASSED_OVER in why and "47900492320" in why
+
+
+def test_the_guards_line_says_which_run_it_passed_over():
+    e = _entries()
+    lane = e["coding-lane.yml"]
+    check = _checker(_stuck("2026-12-07T19:25:43Z"), e)
+
+    def still_running(file):
+        return check(file) if file == FILE else (False, f"no nightly run of {file} is going")
+
+    run, why = ng.guard_decision(lane, "schedule", _at(16, 21, 0), NEVER,
+                                 still_running=still_running)
+    assert run is True
+    assert ng.PASSED_OVER in why and "47900492320" in why
+    # Standing down for its own reason, it still says so.
+    run, why = ng.guard_decision(lane, "schedule", _at(16, 21, 0), lambda *_: True,
+                                 still_running=still_running)
+    assert run is False and "47900492320" in why
+
+
+def test_the_limit_is_required_and_never_defaulted():
+    assert ng.load_stale_queued_hours() == 24
+    for bad in ({}, {"stale_queued_hours": None}, {"stale_queued_hours": 0},
+                {"stale_queued_hours": True}, {"stale_queued_hours": "24"},
+                {"stale_queued_hours": 2.5}, None):
+        with pytest.raises(ng.GuardConfigError, match="stale_queued_hours"):
+            ng.parse_stale_queued_hours(bad)
+    import inspect
+
+    assert inspect.signature(ng.running_checker).parameters["stale_queued_hours"].default \
+        is inspect.Parameter.empty
 
 
 # ── the workflows ───────────────────────────────────────────────────────────

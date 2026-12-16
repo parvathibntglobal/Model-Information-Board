@@ -162,6 +162,25 @@ def load_contract(path: Path = CONTRACT) -> dict[str, Entry]:
     return parse_contract(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
+#: Marks a guard line that names a run it did not wait for (see running_checker).
+PASSED_OVER = "passed over"
+
+
+def parse_stale_queued_hours(raw) -> int:
+    """`stale_queued_hours`, required and never defaulted (rule 12)."""
+    hours = raw.get("stale_queued_hours") if isinstance(raw, dict) else None
+    if isinstance(hours, bool) or not isinstance(hours, int) or hours < 1:
+        raise GuardConfigError(
+            "nightly_guard.yaml: `stale_queued_hours` is required and must be a whole "
+            f"number of hours >= 1, not {hours!r}"
+        )
+    return hours
+
+
+def load_stale_queued_hours(path: Path = CONTRACT) -> int:
+    return parse_stale_queued_hours(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+
 def window_start(entry: Entry, now: datetime) -> datetime:
     """The most recent `window_opens_utc` at or before `now`: never a rolling span."""
     h, m = entry.window_opens
@@ -210,6 +229,7 @@ def guard_decision(
         if not trigger.ok:
             return False, f"{trigger.why}; this `workflow_run` start of {entry.file} stands down"
         since = trigger.created
+    notes: list[str] = []
     if entry.waits_for:
         if still_running is None:
             raise ValueError(
@@ -223,12 +243,16 @@ def guard_decision(
                     f"{why}; {entry.file} never runs beside it (`waits_for`), "
                     f"so this `{event}` run stands down"
                 )
+            if PASSED_OVER in why:
+                # A run it did not wait for is said on the line, never silent.
+                notes.append(why)
+    said = "".join(f"; {n}" for n in notes)
     if did_real_work(entry, since):
         return False, (
             f"{entry.file} already did real work since {since:%Y-%m-%d %H:%M}Z; "
-            f"this `{event}` run stands down (contract/nightly_guard.yaml)"
+            f"this `{event}` run stands down (contract/nightly_guard.yaml){said}"
         )
-    return True, f"no real run of {entry.file} since {since:%Y-%m-%d %H:%M}Z"
+    return True, f"no real run of {entry.file} since {since:%Y-%m-%d %H:%M}Z{said}"
 
 
 def trigger_verdict(
@@ -322,24 +346,62 @@ def real_work_checker(gh, *, this_run_id: int | None = None):
     return did_real_work
 
 
-def running_checker(gh, entries: dict[str, Entry]) -> Callable[[str], tuple[bool, str]]:
+def _queued_hours(run: dict, now: datetime) -> float | None:
+    """Hours since the run was created, or None when its time cannot be read."""
+    try:
+        created = datetime.fromisoformat(str(run["created_at"]).replace("Z", "+00:00"))
+    except (KeyError, ValueError):
+        return None
+    if created.tzinfo is None:
+        return None
+    return (now - created).total_seconds() / 3600
+
+
+def running_checker(
+    gh,
+    entries: dict[str, Entry],
+    *,
+    stale_queued_hours: int,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> Callable[[str], tuple[bool, str]]:
     """Is a nightly run of `file` still going? A run still in its own guard counts:
-    if it is about to stand down, the night's real run of it already started us."""
-    main_job = main_job_reader(gh)
+    if it is about to stand down, the night's real run of it already started us.
+
+    A RUN THAT NEVER STARTED IS PASSED OVER, AND SAID (#505, 2026-12-16). Run
+    47900492320 of the AI Watch workflow was created on 2026-12-07 and stayed
+    `queued` with 0 jobs; GitHub refused to cancel it, and for 9 days every
+    automatic coding-lane start stood down behind it. A run whose status is
+    `queued`, that has NO job at all, and that was created more than
+    `stale_queued_hours` (contract) ago is not waited for, and the line returned
+    names it, with PASSED_OVER in it, whether or not another run is going. A
+    queued run whose creation time cannot be read still counts as going.
+    """
 
     def still_running(file: str) -> tuple[bool, str]:
         other = entries[file]
         runs = gh.get(f"/repos/{gh.repo}/actions/workflows/{file}/runs?per_page=20")[
             "workflow_runs"
         ]
+        passed: list[str] = []
         for r in runs:
             if r["status"] == "completed" or not counted_start(other, r):
                 continue
-            job = main_job(r["id"], other.job)
+            jobs = gh.get(f"/repos/{gh.repo}/actions/runs/{r['id']}/jobs?per_page=50")["jobs"]
+            job = next((j for j in jobs if j["name"] == other.job), None)
             if job is not None and job["status"] == "completed" and job["conclusion"] == "skipped":
                 continue
-            return True, f"{file} run {r['id']} ({r.get('display_title')!r}) is still going"
-        return False, f"no nightly run of {file} is going"
+            hours = _queued_hours(r, now()) if r["status"] == "queued" and not jobs else None
+            if hours is not None and hours > stale_queued_hours:
+                passed.append(
+                    f"{PASSED_OVER} {file} run {r['id']} ({r.get('display_title')!r}): queued "
+                    f"for {hours:.0f} h with no job started, over the {stale_queued_hours} h "
+                    "of `stale_queued_hours`"
+                )
+                continue
+            return True, "; ".join(
+                [f"{file} run {r['id']} ({r.get('display_title')!r}) is still going", *passed]
+            )
+        return False, "; ".join([f"no nightly run of {file} is going", *passed])
 
     return still_running
 
@@ -370,7 +432,9 @@ def main(argv: list[str] | None = None) -> int:
         datetime.now(UTC),
         real_work_checker(gh, this_run_id=run_id),
         trigger=trigger,
-        still_running=running_checker(gh, entries),
+        still_running=running_checker(
+            gh, entries, stale_queued_hours=load_stale_queued_hours()
+        ),
     )
     print(("::notice::" if not run else "") + why)
     out = os.environ.get("GITHUB_OUTPUT")
