@@ -209,4 +209,7 @@ def board_payload(cfg, plat, root: Path) -> dict[str, Any]:
         "decided": sorted(decided.values(), key=lambda e: e["at"]),
         "waiting": [e["account"] for e in waiting(decided, followed)],
         "search": search,
+        # False where the parser records no quoted posts: an empty `quoted_by`
+        # there is "not recorded", not "nobody quoted it" (rule 6).
+        "quotes_recorded": plat.key in trust.QUOTES_RECORDED,
     }

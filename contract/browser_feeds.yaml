@@ -365,16 +365,18 @@ account_search:
   # (never DATABASE_URL, which on the lane's machine is the lane's database);
   # unset, only the machine's file is written and the command says so.
   #
-  # TWO SEPARATE LISTS (point 5). AI Watch's account discovery
-  # (feat/iai-account-discovery) also finds X accounts from keyword searches on
-  # the same RapidAPI key. The two feed different lists - this one the browser
-  # feeds' seed lists, that one the AI Watch watch list - from different
-  # keyword sets, and each is decided separately: a decision in one list says
-  # nothing about the other.
-  # SWITCHED OFF 2026-12-16 (anooj, agreed with Parvathi the same day). AI
-  # Watch's account discovery searches keywords on the same X and Reddit keys
-  # for the same purpose, with far larger keyword sets, so that step is AI
-  # Watch's alone; the two lanes may show each other's accounts as suggestions.
+  # TWO SEPARATE LISTS (point 5, written 2026-12-15 while this search ran). An
+  # account discovery branch (feat/iai-account-discovery) also found X accounts
+  # from keyword searches. The two fed different lists from different keyword
+  # sets, and each is decided separately: a decision in one list says nothing
+  # about the other.
+  # SWITCHED OFF 2026-12-16 (anooj, agreed with Parvathi the same day; her
+  # wording, #781 review). Keyword searches for accounts are the ACCOUNT
+  # DISCOVERY AGENT's alone. It is separate from AI Watch, which collects posts
+  # from pre-listed accounts and communities and searches no keywords, and it
+  # is under construction, so nothing about its keyword sets or keys is stated
+  # here. Sharing accounts between the lanes and the discovery agent is
+  # UNDECIDED AND NOT BUILT.
   # The feeds now take account suggestions from what the signed-in browser
   # already read (`trust:` above: selected posts of accounts not followed, and
   # whom the followed accounts quote), which costs no API call.

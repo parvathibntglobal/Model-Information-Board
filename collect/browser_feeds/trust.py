@@ -139,10 +139,25 @@ def gather(platform, recs, judged, follows, cfg: Trust) -> dict[str, Evidence]:
     return out
 
 
-def worth_a_look(selected: int, followed: bool, cfg: Trust) -> bool:
+def worth_a_look(rows: list[bool], followed: bool, cfg: Trust) -> bool:
     """Not followed, with at least `suggest_at_selected` SELECTED posts. A mark
-    for a person, below the rule's bar; it follows nobody and ranks nothing."""
-    return not followed and selected >= cfg.suggest_at_selected
+    for a person, below the rule's bar; it follows nobody and ranks nothing.
+
+    NOT WHEN THE RULE'S OWN NUMBERS ALREADY SAY IT IS MOSTLY SKIPPED (#781
+    review, point 1): with at least `min_evaluated` posts judged and a rate
+    under `demote_below`, 3 selected of 60 is not a suggestion. No new
+    threshold: these are the two numbers that demote a followed account."""
+    if followed or sum(rows) < cfg.suggest_at_selected:
+        return False
+    return not (len(rows) >= cfg.min_evaluated and sum(rows) / len(rows) < cfg.demote_below)
+
+
+#: The platforms whose parser records the post a post quotes (`quoted_post`,
+#: parse.py): X only. Anywhere else an empty `quoted_by` means "not recorded",
+#: never "nobody quoted it" (rule 6); tests/test_browser_feeds.py checks this
+#: against the parser's own Post field, so a second platform cannot be added
+#: there and forgotten here.
+QUOTES_RECORDED = ("x",)
 
 
 def tag(rows: list[bool], followed: bool, cfg: Trust) -> str:
@@ -171,7 +186,7 @@ def table(evidence: dict[str, Evidence], cfg: Trust, min_evaluated: int | None =
                 "seen": ev.seen,
                 **{s: (sum(ev.rows[s]), len(ev.rows[s])) for s in SOURCES},
                 **{f"tag_{s}": tag(ev.rows[s], ev.followed, c) for s in SOURCES},
-                "worth_a_look": worth_a_look(sum(ev.rows["selection"]), ev.followed, c),
+                "worth_a_look": worth_a_look(ev.rows["selection"], ev.followed, c),
                 "quoted_by": sorted(ev.quoted_by),
             }
         )

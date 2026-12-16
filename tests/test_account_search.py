@@ -452,7 +452,8 @@ def test_a_failed_search_after_a_run_never_fails_the_run(tmp_path, monkeypatch, 
     assert "account search after the run did not run: RuntimeError: no key" in err
 
 
-# ── the switch (2026-12-16: keyword searches for accounts are AI Watch's) ──
+# ── the switch (2026-12-16: keyword searches for accounts are the account
+#    discovery agent's, which is separate from AI Watch) ──
 
 
 def test_the_contract_has_the_search_switched_off_and_the_switch_is_required():

@@ -44,7 +44,8 @@
     python scripts/browser_feeds.py accounts x     # follow / unfollow decisions (here or from
         # the deployed Admin) the seed list does not reflect yet: do these by hand
     python scripts/browser_feeds.py search-accounts x   # REFUSED while the contract's
-        # account_search.enabled is false: keyword searches for accounts are AI Watch's.
+        # account_search.enabled is false: keyword searches for accounts are the account
+        # discovery agent's (separate from AI Watch).
         # `trust x` lists what the feed itself suggests (selected posts, quoted accounts)
     python scripts/browser_feeds.py follow   x @handle [--note "<why>"]   # decide here
     python scripts/browser_feeds.py unfollow x @handle [--note "<why>"]

@@ -2956,6 +2956,35 @@ def test_trust_lists_who_a_followed_account_quotes_and_nobody_else():
     assert trust.empty_row("@x", True).keys() == rows["@quoted"].keys()
 
 
+def test_worth_a_look_is_not_given_where_the_rules_own_numbers_say_mostly_skipped():
+    # #781 review, point 1: 3 SELECTED of 60 judged is not a suggestion.
+    cfg = _tr()
+    assert trust.worth_a_look([True] * 3 + [False], False, cfg) is True          # 3 of 4
+    assert trust.worth_a_look([True] * 3 + [False] * 57, False, cfg) is False    # 3 of 60, 0.05
+    assert trust.worth_a_look([True] * 5 + [False] * 15, False, cfg) is False    # 5 of 20, 0.25
+    assert trust.worth_a_look([True] * 6 + [False] * 14, False, cfg) is True     # exactly 0.30
+    # Under min_evaluated a low rate does not take the mark away: too few to rate.
+    assert trust.worth_a_look([True] * 3 + [False] * 16, False, cfg) is True     # 3 of 19
+    assert trust.worth_a_look([True] * 30, True, cfg) is False                   # followed
+    assert trust.worth_a_look([True] * 2, False, cfg) is False
+
+
+def test_quotes_recorded_names_exactly_the_platforms_whose_parser_records_them():
+    import ast
+    import re
+
+    from collect.browser_feeds import parse
+
+    tree = ast.parse(Path(parse.__file__).read_text(encoding="utf-8"))
+    records = set()
+    for fn in ast.walk(tree):
+        m = isinstance(fn, ast.FunctionDef) and re.fullmatch(r"_([a-z]+?)\d*_post", fn.name)
+        if m and any(kw.arg == "quoted_post" for call in ast.walk(fn)
+                     if isinstance(call, ast.Call) for kw in call.keywords):
+            records.add(m.group(1))
+    assert records == set(trust.QUOTES_RECORDED) == {"x"}
+
+
 def test_the_trust_config_needs_a_whole_suggest_at_selected():
     for bad, said in ((0, "at least 1"), (True, "expected a number"), (2.5, "expected int")):
         raw = _raw()

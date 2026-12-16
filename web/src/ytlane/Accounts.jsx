@@ -94,6 +94,9 @@ export default function FeedAccounts({ platform }) {
             {s ? ', and every account a keyword search found' : ''}.
           </p>
           {s && <SearchLine s={s} />}
+          {d.quotes_recorded === false && (
+            <p className="dim bs-acc-rule">Quoted posts aren’t recorded for {name}, so no account here shows who quoted it.</p>
+          )}
           {r && (
             <p className="dim bs-acc-rule">
               The trust rule suggests following an account whose posts people judged useful more than {Math.round(r.promote_above * 100)}% of the time,
