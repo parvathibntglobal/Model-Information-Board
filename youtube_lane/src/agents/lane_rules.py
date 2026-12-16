@@ -45,6 +45,27 @@ src/ai_pis/module_9_2.py, copied unchanged).
    when it is otherwise undecided, and not to raise its scores for the format,
    so the factor is applied once, here.
 
+   EDUCATIONAL JOINS THEM (anooj, 2026-12-16: Home "should show podcasts more,
+   or deeply educational and industry related"). A fourth label, "educational"
+   (a lecture, a keynote or conference talk, a course, or an in-depth tutorial
+   that teaches), is raised by the same factor from the same three sources. A
+   short how-to or a demo stays "other". "Industry related" is not a label: the
+   prompt tells the model to prefer AI in a named industry or company on Home,
+   and the factor is not applied for it.
+5. A Home video needs AI as its subject (anooj, 2026-12-16: "AI or
+   AI-in-industry only"; the 60-day window stays for every format). The team's
+   prompt selects a video when ANY one signal reaches 7, so on Home a trending
+   clip with no AI content came in on virality or user interest alone. Measured
+   2026-12-16 over the 33 SELECTED Home videos in the lane: 4 had the model's
+   ai_relevance at 0-2 (a self-help talk, a business leader's clip, a trade deal,
+   a founder's pep talk) and the other 29 had 7 or more. A SELECTED Home video
+   whose ai_relevance is below HOME_MIN_AI_RELEVANCE (5, the bar rule 4's
+   prompt line already uses for "about AI") is made SKIPPED, with the reason
+   saying why. The score is the model's own; code only compares it. A result
+   with no readable ai_relevance is left as the model answered and counted
+   (home_ai_unknown), never read as 0. Other sources are untouched. Runs after
+   rule 2 and before rule 4, so a skipped video is not raised.
+
 Every number is a setting (settings table, then env, then the default here).
 """
 
@@ -150,8 +171,8 @@ def skip_news_channels(results: list[dict[str, Any]], video_map: dict[str, dict[
 # 4. Podcasts and interviews
 # ---------------------------------------------------------------------------
 
-FORMATS = ("podcast", "interview", "other")
-PRIORITY_FORMATS = ("podcast", "interview")
+FORMATS = ("podcast", "interview", "educational", "other")
+PRIORITY_FORMATS = ("podcast", "interview", "educational")
 PRIORITY_SOURCES = ("HOME", "SUBSCRIPTION", "KEYWORD")
 
 # Recorded beside the model's label as a check; they decide nothing.
@@ -199,6 +220,41 @@ def apply_podcast_priority(
         r["importance_score"] = round(min(100.0, before * factor), 2)
         bd.update({"format_factor": factor, "importance_before_format": before})
         counts["raised"] += 1
+    return counts
+
+
+# ---------------------------------------------------------------------------
+# 5. A Home video needs AI as its subject
+# ---------------------------------------------------------------------------
+
+
+def home_needs_ai(
+    results: list[dict[str, Any]], video_map: dict[str, dict[str, Any]]
+) -> dict[str, int]:
+    """SKIPPED for a SELECTED Home video whose ai_relevance is below the bar, in
+    place. Returns {"skipped": n, "unknown": n} (unknown = no readable score)."""
+    bar = _num("HOME_MIN_AI_RELEVANCE", 5)
+    counts = {"skipped": 0, "unknown": 0}
+    for r in results:
+        v = video_map.get(r.get("yt_video_id", ""), {})
+        if (v.get("feed_type") or "").upper() != "HOME" or r.get("final_status") != "SELECTED":
+            continue
+        if not isinstance(r.get("breakdown"), dict):
+            r["breakdown"] = {}
+        signals = r.get("signals") if isinstance(r.get("signals"), dict) else {}
+        ai = signals.get("ai_relevance")
+        if isinstance(ai, bool) or not isinstance(ai, (int, float)):
+            r["breakdown"]["home_ai_unknown"] = True
+            counts["unknown"] += 1
+            continue
+        if ai < bar:
+            r["final_status"] = "SKIPPED"
+            r["reason"] = (
+                f"Skipped: from Home, and AI is not its subject (AI relevance {ai:g}, "
+                f"Home needs {bar:g})."
+            )
+            r["breakdown"]["home_not_ai_skipped"] = True
+            counts["skipped"] += 1
     return counts
 
 

@@ -21,6 +21,7 @@ def _defaults(monkeypatch):
         "NEWS_CHANNEL_MIN_IMPORTANCE",
         "DUPLICATE_TITLE_SIMILARITY",
         "PODCAST_INTERVIEW_FACTOR",
+        "HOME_MIN_AI_RELEVANCE",
     ):
         monkeypatch.delenv(k, raising=False)
 
@@ -177,7 +178,7 @@ def _one(fmt, feed_type="HOME", score=60, title="Building agents"):
     return counts["raised"], r[0]
 
 
-@pytest.mark.parametrize("fmt", ["podcast", "interview", " Podcast "])
+@pytest.mark.parametrize("fmt", ["podcast", "interview", "educational", " Podcast "])
 @pytest.mark.parametrize("feed_type", ["HOME", "SUBSCRIPTION", "KEYWORD"])
 def test_podcast_or_interview_from_the_three_sources_scores_one_and_a_half(fmt, feed_type):
     raised, r = _one(fmt, feed_type)
@@ -255,7 +256,8 @@ def test_the_model_sees_each_videos_source_and_the_priority():
         Path(__file__).resolve().parents[2] / "prompts" / "multi_signal_selection_prompt.txt"
     ).read_text(encoding="utf-8")
     assert "feedType HOME, SUBSCRIPTION or KEYWORD only" in prompt
-    assert '"format": "podcast" | "interview" | "other"' in prompt
+    assert '"format": "podcast" | "interview" | "educational" | "other"' in prompt
+    assert set(lr.FORMATS) == {"podcast", "interview", "educational", "other"}
     assert set(lr.PRIORITY_SOURCES) == {"HOME", "SUBSCRIPTION", "KEYWORD"}
 
 
@@ -283,3 +285,63 @@ def test_a_news_channel_podcast_still_needs_the_full_news_bar():
     assert lr.skip_news_channels(r, vm) == 1 and r[0]["final_status"] == "SKIPPED"
     lr.apply_podcast_priority(r, vm)
     assert r[0]["importance_score"] == 90.0 and r[0]["final_status"] == "SKIPPED"
+
+
+# 5. A Home video needs AI as its subject ------------------------------------
+
+
+def _home(ai, feed_type="HOME", status="SELECTED"):
+    r = [{"yt_video_id": "a", "final_status": status, "reason": "the model's",
+          "signals": {"ai_relevance": ai, "virality": 9}, "breakdown": {}}]
+    counts = lr.home_needs_ai(r, {"a": {"feed_type": feed_type}})
+    return counts, r[0]
+
+
+@pytest.mark.parametrize("ai", [0, 2, 4])
+def test_a_home_video_not_about_ai_is_skipped_with_the_reason(ai):
+    counts, r = _home(ai)
+    assert counts == {"skipped": 1, "unknown": 0}
+    assert r["final_status"] == "SKIPPED" and r["breakdown"]["home_not_ai_skipped"] is True
+    assert f"AI relevance {ai}" in r["reason"] and "Home needs 5" in r["reason"]
+
+
+@pytest.mark.parametrize("ai", [5, 7, 10])
+def test_a_home_video_about_ai_stays_as_the_model_answered(ai):
+    counts, r = _home(ai)
+    assert counts == {"skipped": 0, "unknown": 0}
+    assert r["final_status"] == "SELECTED" and r["reason"] == "the model's"
+
+
+@pytest.mark.parametrize("feed_type", ["SUBSCRIPTION", "KEYWORD", "HISTORY_COLLECTION", None])
+def test_other_sources_are_not_touched_by_the_home_rule(feed_type):
+    counts, r = _home(0, feed_type)
+    assert counts == {"skipped": 0, "unknown": 0} and r["final_status"] == "SELECTED"
+
+
+def test_a_skipped_home_video_is_left_alone():
+    counts, r = _home(0, status="SKIPPED")
+    assert counts["skipped"] == 0 and r["reason"] == "the model's"
+
+
+@pytest.mark.parametrize("ai", [None, "7", True])
+def test_a_missing_ai_score_is_counted_never_read_as_zero(ai):
+    counts, r = _home(ai)
+    assert counts == {"skipped": 0, "unknown": 1}
+    assert r["final_status"] == "SELECTED" and r["breakdown"]["home_ai_unknown"] is True
+
+
+def test_the_home_bar_is_a_setting(monkeypatch):
+    monkeypatch.setenv("HOME_MIN_AI_RELEVANCE", "8")
+    assert _home(7)[0]["skipped"] == 1
+
+
+def test_the_home_rule_runs_after_the_news_bar_and_before_the_raise():
+    """A Home video skipped for not being about AI must not be raised as a podcast."""
+    import inspect
+
+    import src.agents.multi_signal_selection_agent as agent
+
+    src_text = inspect.getsource(agent.run_multi_signal_selection)
+    news = src_text.index("skip_news_channels(all_results")
+    home = src_text.index("home_needs_ai(all_results")
+    assert news < home < src_text.index("apply_podcast_priority(all_results")

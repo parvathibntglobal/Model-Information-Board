@@ -88,15 +88,21 @@ Channel quality signals:
 - channelTrustTag "dubious"/"untrusted" increases threshold
 - contentOrigin "promotional": require educational merit beyond self-promo
 
-Podcasts and interviews come first (feedType HOME, SUBSCRIPTION or KEYWORD only):
-- Prefer a podcast or interview. When one is about AI (ai_relevance >= 5) and the other signals leave you undecided, SELECT it.
-- Do not raise any of the seven scores because a video is a podcast or interview; code raises its importance score afterwards from your format label.
+Podcasts, interviews and educational videos come first (feedType HOME, SUBSCRIPTION or KEYWORD only):
+- Prefer a podcast, an interview or an educational video. When one is about AI (ai_relevance >= 5) and the other signals leave you undecided, SELECT it.
+- Do not raise any of the seven scores because of a video's format; code raises its importance score afterwards from your format label.
 - For any other feedType, or a missing one, the format changes nothing in your decision.
+
+Home (feedType HOME) needs AI as its subject:
+- The "ANY single signal >= 7" override does not apply to Home. SELECT a Home video only when AI, or AI in an industry or a business, is what it is about (ai_relevance >= 5). Virality, freshness or user interest alone do not select it; code skips a Home video below 5.
+- Among Home videos about AI, prefer in this order: podcasts and interviews; educational videos that teach in depth; AI in a named industry or company (its leaders, a case study, how a business uses it).
+- On Home, SKIP a short launch promo or a news round-up unless the release is major, and SKIP self-help, get-rich listicles and hype, even when AI is mentioned.
 
 Format (always given; see the priority above):
 - "podcast": a podcast episode or a show built as a long conversation (host and guest, panel, episode of a named show).
 - "interview": one person questioned by another (an interview, a fireside chat, a sit-down with a founder or researcher).
-- "other": anything else (tutorial, news report, demo, talk, review, short clip).
+- "educational": a lecture, a keynote or conference talk, a course, or an in-depth tutorial that teaches (usually 20 minutes or more).
+- "other": anything else (a short how-to, news report, demo, review, short clip).
 Judge from the title, description and duration together; a title that only mentions the word "podcast" or "interview" is not enough on its own.
 
 Output JSON Schema
@@ -106,7 +112,7 @@ Return exactly this structure with ALL fields for EVERY video:
     {
       "videoId": "string",
       "status": "SELECTED" | "SKIPPED",
-      "format": "podcast" | "interview" | "other",
+      "format": "podcast" | "interview" | "educational" | "other",
       "scores": {
         "ai_relevance": 8,
         "virality": 6,
@@ -128,7 +134,7 @@ Rules:
 - Every input videoId must have exactly one decision.
 - Use exact input videoId verbatim.
 - All 7 scores must be integers in [0, 10].
-- format must be exactly one of "podcast", "interview", "other".
+- format must be exactly one of "podcast", "interview", "educational", "other".
 - composite_score is a float (one decimal place).
 - reason must be a clear human-readable sentence, <=200 chars.
 - rationale must cite concrete evidence (title keywords, engagement numbers, channel quality).
