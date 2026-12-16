@@ -19,15 +19,25 @@
 # platform at 2. Lifting a pause stays a person's step; nothing scheduled
 # resumes anything.
 #
-#   x 09:01 13:05 19:05      reddit 09:21 13:25 19:25   substack 09:41 13:45 19:45
-#   dailydev 10:01 14:05 20:05   github 10:21 14:25 20:25   quora 10:41 14:45 20:45
-#   devto 11:01 15:05 21:05      lesswrong 11:21 15:25 21:25
+#   x 09:01 13:45 19:05      reddit 09:21 14:05 19:25   substack 09:41 14:25 19:45
+#   dailydev 10:01 14:45 20:05   github 10:21 15:05 20:25   quora 10:41 15:25 20:45
+#   devto 11:01 15:45 21:05      lesswrong 11:21 16:05 21:25
+#   (YouTube, from the lane: home 11:45, subscriptions 16:45)
+#
+# SINCE 2026-12-16 THE TASKS ARE REGISTERED BY scripts/register_browser_tasks.ps1,
+# which holds these times and is the place to change them. Each slot starts up
+# to 20 min late at random (the YouTube team's scheduler did the same, with
+# 30), so the afternoon slots moved 40 min later: 4 h 44 min after the
+# morning ones, a morning run up to 44 min late (that delay plus a wait for
+# the lock, lock_wait_seconds below) still leaves min_gap_minutes. Each task
+# stops after 1 h (YouTube 2 h), and the lock that run held is then released
+# by the next run, since its process has ended.
 #
 # The morning slots were 07:05-09:25 until 2026-12-11. That morning the laptop
 # slept with its lid closed from 23:31 to 08:29 and woke for none of them
 # (Modern Standby; all eight tasks "has not yet run"), so they moved after
-# 9 am (anooj). Each sits 4 h 4 min before its afternoon slot, so a morning run
-# that starts a little late still leaves min_gap_minutes before the next.
+# 9 am (anooj). Each sat 4 h 4 min before its afternoon slot until 2026-12-16
+# (4 h 44 min since, above).
 # Medium's task was removed when Medium was switched off (it blocks this
 # browser; see its block). X, Reddit, daily.dev, Substack and GitHub run full
 # sessions (`run`); daily.dev since its parser landed, 2026-12-10, Substack
@@ -41,8 +51,16 @@
 
 enabled: true # master switch: false stops every platform
 
-# Where the run waits for another session to release the one browser lock.
-lock_wait_seconds: 0 # 0 = refuse at once and name the holder
+# How long a run waits for another session (a feed, or YouTube) to release the
+# one browser lock, saying every minute who holds it, before it refuses and
+# names the holder. 0 refuses at once, as it did until 2026-12-16. 1800 is the
+# YouTube team's own wait for its lock (anooj 2026-12-16: "adopt everything we
+# can" from their scheduler): with each task's random start delay, two slots
+# can now meet, and the later one waits rather than losing its slot. A lock
+# whose process has ended is released at once, whatever this says
+# (collect/browser_feeds/lock.py); it refused every run until a person
+# deleted it, twice on 2026-12-16.
+lock_wait_seconds: 1800
 
 user_agent:
   # Append the board's USER_AGENT (with its contact URL) to the browser's own

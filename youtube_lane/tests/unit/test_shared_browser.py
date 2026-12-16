@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib as _contextlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -47,6 +48,11 @@ def _rules(tmp_path_factory, **override):
         }
     )
     data["sessions_per_day"] = 100
+    data["min_gap_minutes"] = 0
+    data["lock_wait_seconds"] = 0
+    # quiet hours that never hold the hour the test runs in
+    h = sb._now().hour
+    data["quiet_hours"] = {"start": (h + 2) % 24, "end": (h + 3) % 24}
     data.update(override)
     p = tmp_path_factory.mktemp("rules") / "browser_stops.yaml"
     p.write_text(yaml.safe_dump(data), encoding="utf-8")
@@ -79,18 +85,107 @@ def test_unset_dir_refuses_rather_than_a_private_lock(monkeypatch):
 def test_clean_run_records_ok_and_releases_the_lock(root):
     with sb.youtube_session("home") as sid:
         held = json.loads((root / "browser.lock").read_text(encoding="utf-8"))
-        # the feeds' lock format: holder, pid, at
-        assert set(held) == {"holder", "pid", "at"} and sid in held["holder"]
+        # the feeds' lock format, written by the feeds' own code
+        assert set(held) == {"holder", "pid", "pid_started", "at"} and sid in held["holder"]
     assert not (root / "browser.lock").exists()
     st = sb.load_state(root)
     assert st["sessions"][-1]["outcome"] == "ok" and st["paused"] is None
 
 
-def test_a_feed_holding_the_lock_refuses_youtube_at_once(root):
-    (root / "browser.lock").write_text(json.dumps({"holder": "run x-1", "pid": 1, "at": "t"}))
+def test_a_live_feed_holding_the_lock_refuses_youtube_naming_it(root):
+    # a running process (this one) holds it, so the lock is never released
+    (root / "browser.lock").write_text(
+        json.dumps({"holder": "run x-1", "pid": os.getpid(), "at": "t"})
+    )
     with pytest.raises(sb.SharedBrowserRefused, match="run x-1"), sb.youtube_session("home"):
         pytest.fail("must not enter")
     assert (root / "browser.lock").exists()  # the other holder's lock is left alone
+    assert sb.load_state(root)["sessions"] == []  # a refusal is not a session
+
+
+def _ended_pid() -> int:
+    """The pid of a process that has run and ended."""
+    import subprocess
+    import sys
+
+    p = subprocess.Popen([sys.executable, "-c", "pass"])
+    p.wait()
+    return p.pid
+
+
+def test_a_dead_holders_lock_is_released_and_youtube_runs(root, caplog):
+    pid = _ended_pid()
+    (root / "browser.lock").write_text(
+        json.dumps({"holder": "run reddit-1", "pid": pid, "at": "t"})
+    )
+    with caplog.at_level("WARNING"), sb.youtube_session("home"):
+        pass
+    assert "released the browser lock of run reddit-1" in caplog.text
+    assert sb.load_state(root)["sessions"][-1]["outcome"] == "ok"
+
+
+def test_the_gap_refuses_a_second_session_and_names_when(root, tmp_path_factory, monkeypatch):
+    monkeypatch.setattr(sb, "STOPS_PATH", _rules(tmp_path_factory, min_gap_minutes=240))
+    with sb.youtube_session("home"):
+        pass
+    with (
+        pytest.raises(sb.SharedBrowserRefused, match="min gap 240 min: the last YouTube session"),
+        sb.youtube_session("subscriptions"),
+    ):
+        pytest.fail("must not enter")
+    assert len(sb.load_state(root)["sessions"]) == 1
+
+
+def test_quiet_hours_refuse_and_wrap_midnight(root, tmp_path_factory, monkeypatch):
+    h = sb._now().hour
+    quiet = {"start": h, "end": (h + 1) % 24}
+    monkeypatch.setattr(sb, "STOPS_PATH", _rules(tmp_path_factory, quiet_hours=quiet))
+    with pytest.raises(sb.SharedBrowserRefused, match="quiet hours"), sb.youtube_session("home"):
+        pytest.fail("must not enter")
+    assert sb.in_quiet_hours((23, 6), 2) and sb.in_quiet_hours((23, 6), 23)
+    assert not sb.in_quiet_hours((23, 6), 6) and not sb.in_quiet_hours((0, 7), 7)
+
+
+def test_every_reason_is_given_not_only_the_first(root, tmp_path_factory, monkeypatch):
+    h = sb._now().hour
+    monkeypatch.setattr(
+        sb,
+        "STOPS_PATH",
+        _rules(
+            tmp_path_factory,
+            sessions_per_day=1,
+            min_gap_minutes=60,
+            quiet_hours={"start": h, "end": (h + 1) % 24},
+        ),
+    )
+    sb.save_state(
+        root,
+        {
+            "sessions": [{"id": "a", "started_at": sb._now().isoformat(), "outcome": "ok"}],
+            "paused": None,
+            "stops": [],
+            "resumes": [],
+            "switched_off": None,
+        },
+    )
+    reasons = sb.refusals(sb.stops_config(), sb.load_state(root))
+    assert [r.split(" ")[0] for r in reasons] == ["quiet", "1", "min"]
+
+
+@pytest.mark.parametrize(
+    "override, key",
+    [
+        ({"min_gap_minutes": None}, "min_gap_minutes"),
+        ({"min_gap_minutes": -1}, "min_gap_minutes"),
+        ({"lock_wait_seconds": "1800"}, "lock_wait_seconds"),
+        ({"quiet_hours": None}, "quiet_hours"),
+        ({"quiet_hours": {"start": 3, "end": 3}}, "quiet_hours"),
+        ({"quiet_hours": {"start": 0, "end": 24}}, "quiet_hours"),
+    ],
+)
+def test_a_missing_or_bad_schedule_rule_refuses(tmp_path_factory, override, key):
+    with pytest.raises(sb.SharedBrowserRefused, match=key):
+        sb.stops_config(_rules(tmp_path_factory, **override))
 
 
 def test_sign_in_wall_pauses_and_the_next_run_refuses(root):
@@ -281,6 +376,9 @@ def test_the_shipped_stop_rules_parse_and_list_no_cleared_objection():
     assert cfg["challenge_texts"] and cfg["challenge_url_contains"] and cfg["sign_in_url_contains"]
     assert cfg["objections_cleared"] == ()
     assert cfg["sessions_per_day"] == 2 and cfg["robots_on_disallow"] == "stop"
+    # the feeds' own figures for one signed-in account (contract/browser_feeds.yaml)
+    assert cfg["min_gap_minutes"] == 240 and cfg["quiet_hours"] == (0, 7)
+    assert cfg["lock_wait_seconds"] == 1800
     # every job that opens Chrome through browser_profile_lock has its pages named
     assert set(cfg["robots_pages"]) == {
         "home_recommendations_collector",
