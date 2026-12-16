@@ -300,6 +300,14 @@ run:
   # younger one refuses the run. 3: the harvest job's own limit is 180 minutes
   # (.github/workflows/industry-ai-harvest.yml timeout-minutes).
   live_run_hours: 3
+  # THE RUN'S PRINTED LOG IS KEPT ON ITS RECORD (`iai_run.log`, Parvathi and anooj,
+  # 2026-12-15): the requests per source, drops by reason, each source's kept and
+  # flagged posts, the AI Watch summary. Until then it lived only in the GitHub
+  # Actions log, which is deleted after 90 days. Counts, source names and notes; no
+  # post text. Admin -> AI Watch shows it per run. Longer than this is cut, and the
+  # cut is said at the end. 200,000: run #40's whole job log (2026-12-14, read from GitHub
+  # Actions on 2026-12-15) was 1,177 lines, about 66,000 characters with setup included.
+  log_max_chars: 200000
   busy_account_day_max: 5
   # FLAG `link_only` (iai-17, Parvathi 2026-12-09): a post on one of `platforms` that
   # links to an article (not a social host: an X picture or video is a t.co link too)

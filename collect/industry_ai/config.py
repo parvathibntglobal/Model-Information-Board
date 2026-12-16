@@ -157,6 +157,8 @@ RUN_KEYS = {
     # iai-21 (2026-12-15, #760's relabel fix 3): how long a run record may stay
     # `running` before the next run treats its process as dead.
     "live_run_hours",
+    # #769 (2026-12-15): the longest run log kept on the run's record.
+    "log_max_chars",
 }
 #: Reddit's own search orders (collect/adapters/reddit.py SEARCH_SORTS).
 REDDIT_SEARCH_SORTS = ("RELEVANCE", "NEW", "TOP")
@@ -694,7 +696,7 @@ def parse(raw: dict) -> Config:
     for key in ("window_days", "min_text_chars", "context_window_words", "x_clubbed_min_keywords",
                 "unread_media_max_chars", "ai_near_industry_words", "reply_min_own_words",
                 "heavy_poster_min_posts", "long_post_words", "busy_account_day_max",
-                "term_filing_min_terms", "live_run_hours"):
+                "term_filing_min_terms", "live_run_hours", "log_max_chars"):
         _whole(run[key], f"run.{key}")
     # iai-18: each "made with" credit must compile, so a typo fails here, not mid-run.
     for pat in _strings(run["made_with_credit"], "run.made_with_credit", allow_empty=False):

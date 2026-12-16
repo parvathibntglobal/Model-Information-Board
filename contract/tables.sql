@@ -2926,6 +2926,9 @@ CREATE TABLE IF NOT EXISTS iai_run (
   -- The counts by stage, domain, type and platform after this run.
   counts          jsonb NOT NULL DEFAULT '{}',
   detail          text,
+  -- The run's printed log (#769, 20261215T1600): counts, source names and notes, cut
+  -- at run.log_max_chars. NULL = before this column, or no log kept.
+  log             text,
   CONSTRAINT iai_run_mode_ck CHECK (mode IN ('harvest', 'relabel', 'kind_read')),
   CONSTRAINT iai_run_status_ck CHECK (status IN ('running', 'ok', 'error'))
 );

@@ -454,7 +454,24 @@ def _admin_run(r) -> dict[str, Any]:
         # its own cap. Each figure is shown against its own cap.
         **_requests_by_agent(r[5] or {}, r[7] or []),
         "detail": _run_detail(r[3], r[6]),
+        # THE PRINTED LOG IS READ ONE RUN AT A TIME (#769, `run_log`): the list says only
+        # whether a run has one, so the cached Admin payload stays small.
+        "id": r[8],
+        "has_log": bool(r[9]),
     }
+
+
+def run_log(conn, run_id: str) -> dict[str, Any] | None:
+    """One AI Watch run's printed log (#769), for Admin -> AI Watch. None when there is no
+    such AI Watch run; `log` None when the run kept none (a run before the column).
+    Signed-in only: an /admin route (the log names sources and accounts)."""
+    row = conn.execute(
+        f"SELECT id, started_at, status, log FROM iai_run WHERE id = %s AND {WATCH_RUN}",
+        (run_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return {"id": row[0], "started_at": row[1].isoformat(), "status": row[2], "log": row[3]}
 
 
 def industry_ai_admin(conn) -> dict[str, Any]:
@@ -526,7 +543,8 @@ def industry_ai_admin(conn) -> dict[str, Any]:
         # Admin -> AI Watch lists the observer's runs only (#673 review, point 1).
         watch_runs = conn.execute(
             "SELECT started_at, finished_at, mode, status, pipeline_version, requests, detail, "
-            f"queries FROM iai_run WHERE {WATCH_RUN} ORDER BY started_at DESC LIMIT %s",
+            f"queries, id, log IS NOT NULL FROM iai_run WHERE {WATCH_RUN} "
+            "ORDER BY started_at DESC LIMIT %s",
             (ADMIN_RUNS,),
         ).fetchall()
     except Exception as e:  # noqa: BLE001 - an unmigrated database is a state, not a crash
