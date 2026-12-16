@@ -48,7 +48,7 @@ from collect.browser_feeds import (
     tiers,
     virality,
 )
-from collect.browser_feeds.config import Config, Platform
+from collect.browser_feeds.config import Config, FeedSpec, Platform
 from collect.browser_feeds.parse import PARSER_VERSION, SELECTORS, SHOW_MORE, Feed
 from collect.browser_feeds.state import (
     StateError,
@@ -235,16 +235,48 @@ def login(cfg: Config, plat: Platform, root: Path, url: str | None = None) -> No
         print(f"{plat.key}: window closed")
 
 
-def _select_tab(page, plat: Platform, tab: str) -> None:
+def _select_tab(page, plat: Platform, spec: FeedSpec) -> None:
     """Click the feed's timeline tab and check it is selected; raise if not, so a
-    session never reads the other tab while its record names this one (rule 12)."""
+    session never reads the other tab while its record names this one (rule 12).
+
+    WAITS for the tab to be visible, up to the feed's `tab_wait_seconds` (2026-12-16):
+    the lookup used to count once, at once, and stopped a signed-in X session with
+    "tab 'Following' not found" though the page held both tabs at load. The tab is
+    still found only by its role and its name as shown; a tab that does not appear in
+    time still stops the session, and the error says what the page had instead
+    (`_tabs_seen`), because the page kept for a person is the one at the stop."""
+    tab = spec.tab
     loc = page.get_by_role("tab", name=tab, exact=True)
-    if loc.count() == 0:
-        raise RuntimeError(f"tab {tab!r} not found on the page")
+    try:
+        loc.first.wait_for(state="visible", timeout=int(1000 * spec.tab_wait_seconds))
+    except Exception as exc:  # noqa: BLE001 - Playwright's TimeoutError; said, then stopped
+        raise RuntimeError(
+            f"tab {tab!r} not visible within {spec.tab_wait_seconds:g} s "
+            f"({type(exc).__name__}); {_tabs_seen(page)}"
+        ) from None
     loc.first.click()
     page.wait_for_timeout(_draw_ms(plat))
     if loc.first.get_attribute("aria-selected") != "true":
         raise RuntimeError(f"tab {tab!r} clicked but not selected")
+
+
+def _tabs_seen(page) -> str:
+    """What the page had when a tab was not found, for the session's stop reason: the
+    tab names the accessibility tree offers, the tab elements in the markup (a dialog
+    that hides the page from the tree leaves them in the markup only), and any dialog
+    open. Each part that cannot be read says so rather than reading as none (rule 4)."""
+
+    def part(label, read):
+        try:
+            return f"{label} {read()}"
+        except Exception as exc:  # noqa: BLE001 - a closed page; said, never fatal
+            return f"{label} unreadable ({type(exc).__name__})"
+
+    return "; ".join([
+        part("tabs offered:", lambda: page.get_by_role("tab").all_inner_texts()),
+        part("tab elements in the markup:", lambda: page.locator('[role="tab"]').count()),
+        part("dialogs open:", lambda: page.locator('[role="dialog"]').count()),
+    ])
 
 
 def run(
@@ -344,7 +376,7 @@ def run(
             _refused(record)
             page.wait_for_timeout(_draw_ms(plat))
             if spec.tab:
-                _select_tab(page, plat, spec.tab)
+                _select_tab(page, plat, spec)
             page.mouse.move(VIEWPORT["width"] / 2, VIEWPORT["height"] / 2)
             for i in range(plat.max_scrolls + 1):
                 last_html = page.content()
@@ -385,6 +417,11 @@ def run(
         except Exception as exc:  # noqa: BLE001 - any failure is recorded and pauses
             outcome = "error"
             stop_reason = f"error: {type(exc).__name__}: {exc}"[:500]
+            # THE PAGE KEPT IS THE PAGE AT THE STOP (2026-12-16): it was the copy taken
+            # straight after load, so a tab that vanished during the reading pause left
+            # a kept page that still showed it. Kept as it was if the page cannot answer.
+            with contextlib.suppress(Exception):
+                last_html = page.content()
         finally:
             with contextlib.suppress(Exception):
                 ctx.close()
@@ -515,7 +552,9 @@ def capture(
     (one mouse move, wheel scrolls, a feed's tab). It parses nothing: it keeps
     each page as scrolled and the JSON the page's own app loaded from the
     feed's site, in `<session>.capture.json.gz`, cleared with the words of a
-    session after retention.clear_text_after_days.
+    session after retention.clear_text_after_days. A capture an error stopped
+    also keeps the page at the stop, under `stop_page`, never among the pages
+    (`_capture_file`).
     """
     now = now or datetime.now().astimezone()
     for sid in clear_old_text(
@@ -559,6 +598,7 @@ def capture(
         return record
 
     pages: list[str] = []
+    stop_page: str | None = None
     kept: list[dict[str, Any]] = []
     outcome, stop_reason, hit = "captured", None, None
     with browser_lock(root, f"capture {session_id}", cfg.lock_wait_seconds), _playwright() as p:
@@ -583,7 +623,7 @@ def capture(
             _refused(record)
             page.wait_for_timeout(_draw_ms(plat))
             if spec.tab:
-                _select_tab(page, plat, spec.tab)
+                _select_tab(page, plat, spec)
             page.mouse.move(VIEWPORT["width"] / 2, VIEWPORT["height"] / 2)
             for i in range(plat.max_scrolls + 1):
                 html = page.content()
@@ -633,6 +673,11 @@ def capture(
         except Exception as exc:  # noqa: BLE001 - any failure is recorded and pauses
             outcome = "error"
             stop_reason = f"error: {type(exc).__name__}: {exc}"[:500]
+            # The page at the stop, kept APART from `pages` (#771 review): `pages` is the
+            # feed as scrolled, for a parser to be written from, and an error page
+            # (perhaps under a dialog) is not one more scroll of it.
+            with contextlib.suppress(Exception):
+                stop_page = page.content()
         finally:
             with contextlib.suppress(Exception):
                 ctx.close()
@@ -644,20 +689,31 @@ def capture(
     record["responses"] = [
         {k: v for k, v in e.items() if k != "body"} | {"kept": "body" in e} for e in kept
     ]
-    if pages:
-        data = json.dumps({"pages": pages, "responses": kept}, ensure_ascii=False)
-        _keep(root, record, "capture", ".capture.json.gz", gzip.compress(data.encode(), mtime=0))
+    if pages or stop_page is not None:
+        _keep(root, record, "capture", ".capture.json.gz", _capture_file(pages, stop_page, kept))
     st.sessions[-1]["outcome"] = outcome
     objected = outcome != "captured" and _stop(cfg, st, record, hit, outcome, ended)
     save_state(plat.key, root, st)
     path = write_session_record(root, record)
     print(
-        f"{plat.key} ({spec.name} feed): {outcome}, {len(pages)} pages, "
+        f"{plat.key} ({spec.name} feed): {outcome}, {len(pages)} pages"
+        f"{' and the page at the stop' if stop_page is not None else ''}, "
         f"{len(kept)} data responses from the feed's site -> {path}"
     )
     if stop_reason:
         print(f"  {_STOPPED[objected]}: {stop_reason}")
     return record
+
+
+def _capture_file(pages: list[str], stop_page: str | None, responses: list[dict]) -> bytes:
+    """`<session>.capture.json.gz`: `pages` is the feed as scrolled, for a parser to
+    be written from; `stop_page` is the page when an error stopped the capture, or
+    null when none did. Kept under its own key (#771 review), so a parser's author
+    never reads an error page as one more scroll of the feed."""
+    data = json.dumps(
+        {"pages": pages, "stop_page": stop_page, "responses": responses}, ensure_ascii=False
+    )
+    return gzip.compress(data.encode(), mtime=0)
 
 
 def _keep(root: Path, record: dict[str, Any], name: str, suffix: str, data: bytes) -> None:

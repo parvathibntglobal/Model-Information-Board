@@ -161,6 +161,103 @@ def test_a_feed_that_cannot_be_read_on_its_platform_is_refused():
     assert "x.feeds.lists.from_seed: a seed-built page is not read for 'x'" in joined
 
 
+def test_every_shipped_tab_says_how_long_to_wait_for_it():
+    x = feeds_config.parse(_raw()).platforms["x"].feeds
+    assert x["home"].tab_wait_seconds == 20 and x["following"].tab_wait_seconds == 20
+
+
+@pytest.mark.parametrize(
+    ("feed", "problem"),
+    [
+        ({"tab": "Following"}, "a tab needs how long to wait for it"),
+        ({"tab": "Following", "tab_wait_seconds": 0}, "a tab needs how long to wait for it"),
+        ({"tab": "Following", "tab_wait_seconds": 600}, "a tab needs how long to wait for it"),
+        ({"tab": "Following", "tab_wait_seconds": True}, "a tab needs how long to wait for it"),
+        ({"tab_wait_seconds": 20}, "only with a tab"),
+    ],
+)
+def test_a_tab_wait_that_is_missing_or_out_of_range_is_refused(feed, problem):
+    raw = _raw()
+    raw["platforms"]["x"]["feeds"] = {"following": feed}
+    with pytest.raises(feeds_config.ConfigError) as e:
+        feeds_config.parse(raw)
+    assert any(f"x.feeds.following.tab_wait_seconds: {problem}" in p for p in e.value.problems)
+
+
+class _Tab:
+    """A tab that becomes visible on a given wait_for call (None: never)."""
+
+    def __init__(self, page, visible_on):
+        self.page, self.visible_on, self.selected = page, visible_on, False
+
+    @property
+    def first(self):
+        return self
+
+    def wait_for(self, state, timeout):
+        self.page.waits.append((state, timeout))
+        if self.visible_on is None:
+            raise TimeoutError(f"Timeout {timeout}ms exceeded.")
+
+    def click(self):
+        self.selected = True
+
+    def get_attribute(self, name):
+        return "true" if name == "aria-selected" and self.selected else "false"
+
+    def all_inner_texts(self):
+        return self.page.offered
+
+    def count(self):
+        return self.page.counts.get(self.page.last_css, 0)
+
+
+class _Page:
+    def __init__(self, visible_on=1, offered=(), counts=None, tree_fails=False):
+        self.tab = _Tab(self, visible_on)
+        self.offered, self.counts, self.tree_fails = list(offered), counts or {}, tree_fails
+        self.waits, self.last_css = [], None
+
+    def get_by_role(self, role, name=None, exact=None):
+        if name is None and self.tree_fails:
+            raise RuntimeError("Target page, context or browser has been closed")
+        return self.tab
+
+    def locator(self, css):
+        self.last_css = css
+        return self.tab
+
+    def wait_for_timeout(self, ms):
+        pass
+
+
+def test_select_tab_waits_for_the_tab_and_checks_it_is_selected():
+    cfg = feeds_config.parse(_raw())
+    plat = cfg.platforms["x"]
+    page = _Page(visible_on=1)
+    session._select_tab(page, plat, plat.feeds["following"])
+    assert page.waits == [("visible", 20_000)] and page.tab.selected
+
+
+def test_a_tab_that_never_shows_stops_the_session_saying_what_the_page_had():
+    cfg = feeds_config.parse(_raw())
+    plat = cfg.platforms["x"]
+    page = _Page(visible_on=None, offered=[],
+                 counts={'[role="tab"]': 4, '[role="dialog"]': 1})
+    with pytest.raises(RuntimeError) as e:
+        session._select_tab(page, plat, plat.feeds["following"])
+    msg = str(e.value)
+    assert msg.startswith("tab 'Following' not visible within 20 s (TimeoutError)")
+    assert "tabs offered: []" in msg
+    assert "tab elements in the markup: 4" in msg and "dialogs open: 1" in msg
+    assert not page.tab.selected  # never clicked: no other feed read under this name
+
+
+def test_a_page_part_that_cannot_be_read_says_so_rather_than_none():
+    page = _Page(tree_fails=True)
+    assert "tabs offered: unreadable (RuntimeError)" in session._tabs_seen(page)
+
+
 def _reddit(tmp_path, seeds):
     raw = _raw()
     seed = tmp_path / "seed-reddit.txt"
@@ -280,6 +377,20 @@ def test_only_the_apps_own_data_from_the_feeds_site_is_kept():
     assert not own("https://evilsubstack.com/api", feed, "fetch", "application/json")
     assert not own("https://substack.com/img.png", feed, "fetch", "image/png")
     assert not own("https://substack.com/home", feed, "document", "application/json")
+
+
+def test_a_captures_stop_page_is_kept_apart_from_the_feeds_pages():
+    """#771 review: `pages` is the feed as scrolled, for a parser to be written
+    from; the page at an error's stop is under its own key, never one more page."""
+    stopped = json.loads(gzip.decompress(session._capture_file(["p1", "p2"], "at stop", [])))
+    assert stopped == {"pages": ["p1", "p2"], "stop_page": "at stop", "responses": []}
+    clean = json.loads(gzip.decompress(session._capture_file(["p1"], None, [])))
+    assert clean["pages"] == ["p1"] and clean["stop_page"] is None  # said, not left out
+    # the capture's error handler sets stop_page and never appends to pages
+    src = Path(session.__file__).read_text(encoding="utf-8")
+    body = src.split("def capture(", 1)[1].split("finally:", 1)[0]
+    handler = body.rsplit("except Exception", 1)[1]
+    assert "stop_page = page.content()" in handler and "pages.append" not in handler
 
 
 def test_retention_clears_a_capture_too(tmp_path):
