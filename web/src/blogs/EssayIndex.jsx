@@ -111,6 +111,10 @@ function Masthead({ n, formats, guides, children }) {
               <span className="mib-link__text">AI in industries</span>
               <span className="mib-link__arrow" aria-hidden="true">→</span>
             </Link>
+            <Link className="mib-link mib-link--mono" to="/blogs/videos">
+              <span className="mib-link__text">Videos</span>
+              <span className="mib-link__arrow" aria-hidden="true">→</span>
+            </Link>
             <Link className="mib-link mib-link--mono" to="/glossary">
               <span className="mib-link__text">Glossary</span>
               <span className="mib-link__arrow" aria-hidden="true">→</span>

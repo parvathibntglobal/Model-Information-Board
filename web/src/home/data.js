@@ -1,8 +1,8 @@
 /**
- * THE HOME'S READS (2026-12-14). Every section of the home but one reads one
- * of the board's public endpoints, the same ones its own page reads; nothing
- * here is computed on the server for the home alone. The exception is §4's
- * videos, which come from the YouTube lane (its entry below says how).
+ * THE HOME'S READS (2026-12-14). Every section of the home reads one of the
+ * board's public endpoints, the same ones its own page reads; nothing here is
+ * computed on the server for the home alone. §4's videos read the YouTube
+ * lane instead where a dev server can reach it (its entry below says how).
  *
  * Each read is made at most once per visit and shared: the essays shelf and
  * the model-related essays come from one `/blog-posts` read. A section asks
@@ -12,8 +12,9 @@
 import { useEffect, useState } from 'react'
 import {
   benchmarkAxes, blogPosts, evidenceRecent, faqPage, industryBlogs, modelCatalog, newsFeed, newsReports,
+  videoArticles,
 } from '../api'
-import { listArticles } from '../ytlane/api'
+import { laneConfigured, listArticles } from '../ytlane/api'
 
 /** How many saved videos §4 shows: the large first card and five beside it. */
 export const VIDEOS = 6
@@ -29,6 +30,31 @@ function once(key, load) {
   return memo.get(key)
 }
 
+/**
+ * §4's videos from the BOARD (2026-12-16): the approved write-ups the board
+ * copies from the lane (judge/video_articles.py, `/video-articles`), the list
+ * Blogs → Videos shows. Reshaped to the lane reader's `{ items, total }`, the
+ * newest video first, so §4 draws one shape from either source. A `reason`
+ * from the board (it could not read its table) is an error here, never an
+ * empty list: "nothing approved" and "could not read" must not look alike.
+ */
+async function boardVideos() {
+  const r = await videoArticles()
+  if (r?.reason) throw new Error(r.reason)
+  const all = [...(r?.articles || [])].sort((a, b) =>
+    String(b.video_published_at || '').localeCompare(String(a.video_published_at || '')))
+  return {
+    total: all.length,
+    // `page`: the write-up's own page on the board. Only these items carry it,
+    // so a card opens the write-up when the board is the source (Rest.jsx).
+    items: all.slice(0, VIDEOS).map((a) => ({
+      ...a,
+      published_at: a.video_published_at,
+      'page': `/blogs/videos/${encodeURIComponent(a.article_id)}`,
+    })),
+  }
+}
+
 export const READS = {
   catalog: () => once('catalog', modelCatalog),
   // A week of headlines: the newest for §1, the labs' and releases' for §2.
@@ -39,11 +65,13 @@ export const READS = {
   axes: () => once('axes', benchmarkAxes),
   feed: () => once('feed', () => evidenceRecent(1)),
   faq: () => once('faq', faqPage),
-  // The YouTube lane's approved write-ups, newest video first (its reader
-  // route returns only what a person approved). Not the board's API: it is
-  // reached through the dev server's /yt-lane proxy, which exists only when
-  // YT_LANE_URL is set, and §4 is not drawn without it (ytlane/api.js).
-  videos: () => once('videos', () => listArticles({ sort_by: 'date', limit: VIDEOS })),
+  // The approved write-ups of long-form videos, newest video first. Where the
+  // YouTube lane is reachable (a dev server with YT_LANE_URL set, through its
+  // /yt-lane proxy) they come from the lane's reader route; everywhere else,
+  // the deployed site included, from the board's own copy (boardVideos).
+  videos: () => once('videos', () => (laneConfigured
+    ? listArticles({ sort_by: 'date', limit: VIDEOS })
+    : boardVideos())),
 }
 
 /** `{ data, error }` for one read, asked only once `when` is true. */
