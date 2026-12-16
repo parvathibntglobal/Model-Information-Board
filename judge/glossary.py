@@ -35,18 +35,28 @@ PATH = ROOT / "glossary.yaml"
 NEWSROOM = ROOT / "blog_rules.yaml"
 
 #: The groups the index filters by, in the order it shows them.
+#: Seven groups added 2026-12-16 (anooj), when the glossary grew past the
+#: language-model terms to AI as a whole: ml, networks, language, media, rl,
+#: hardware, governance.
 CATEGORIES = {
     "foundations": "Foundations",
+    "ml": "Machine learning and data",
+    "networks": "Neural network architectures",
+    "language": "Language processing",
+    "media": "Vision, speech and media",
     "prompting": "Prompting and context",
     "reasoning": "Reasoning",
     "decisions": "Decision models",
     "decoding": "Decoding and sampling",
     "retrieval": "Retrieval and RAG",
     "training": "Training and tuning",
+    "rl": "Reinforcement learning and robotics",
     "inference": "Inference and serving",
+    "hardware": "Hardware and compute",
     "agents": "Agents and tools",
     "evaluation": "Evaluation",
     "safety": "Safety and security",
+    "governance": "Policy and governance",
     "deployment": "Running models locally",
     "web": "AI and the web",
 }
@@ -187,11 +197,34 @@ def load(path: Path | None = None) -> list[dict]:
     with _CACHE_LOCK:
         hit = _CACHE.get(path)
     if hit is not None and hit[0] == stamp:
-        return copy.deepcopy(hit[1])
+        return _copy(hit[1])
     entries = _read(path)
     with _CACHE_LOCK:
         _CACHE[path] = (stamp, entries)
-    return copy.deepcopy(entries)
+    return _copy(entries)
+
+
+def _copy(entries: list[dict]) -> list[dict]:
+    """Each caller's own copy, made by hand rather than by `copy.deepcopy`.
+
+    An entry's values are strings and lists of strings, so a new dict with new
+    lists is as safe as a deep copy. Measured 2026-12-16 at 721 terms:
+    `deepcopy` took about 250 ms a call on a laptop, on every term page and on
+    the index, cached or not. Anything else (a nested mapping a later field might
+    add) still gets a deep copy, so the guarantee does not depend on the shape.
+    """
+    out = []
+    for e in entries:
+        c: dict[str, Any] = {}
+        for k, v in e.items():
+            if v is None or isinstance(v, str | int | float | bool):
+                c[k] = v
+            elif isinstance(v, list) and all(isinstance(x, str) for x in v):
+                c[k] = list(v)
+            else:
+                c[k] = copy.deepcopy(v)
+        out.append(c)
+    return out
 
 
 def _read(path: Path) -> list[dict]:
