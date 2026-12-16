@@ -94,7 +94,7 @@ Podcasts, interviews and educational videos come first (feedType HOME, SUBSCRIPT
 - For any other feedType, or a missing one, the format changes nothing in your decision.
 
 Home (feedType HOME) needs AI as its subject:
-- The "ANY single signal >= 7" override does not apply to Home. SELECT a Home video only when AI, or AI in an industry or a business, is what it is about (ai_relevance >= 5). Virality, freshness or user interest alone do not select it; code skips a Home video below 5.
+- The "ANY single signal >= 7" override does not apply to Home. SELECT a Home video only when AI, or AI in an industry or a business, is what it is about. Virality, freshness or user interest alone do not select it. Score ai_relevance from the video's subject alone, as for any other source.
 - Among Home videos about AI, prefer in this order: podcasts and interviews; educational videos that teach in depth; AI in a named industry or company (its leaders, a case study, how a business uses it).
 - On Home, SKIP a short launch promo or a news round-up unless the release is major, and SKIP self-help, get-rich listicles and hype, even when AI is mentioned.
 

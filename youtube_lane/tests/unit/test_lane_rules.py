@@ -301,7 +301,7 @@ def _home(ai, feed_type="HOME", status="SELECTED"):
 def test_a_home_video_not_about_ai_is_skipped_with_the_reason(ai):
     counts, r = _home(ai)
     assert counts == {"skipped": 1, "unknown": 0}
-    assert r["final_status"] == "SKIPPED" and r["breakdown"]["home_not_ai_skipped"] is True
+    assert r["final_status"] == "SKIPPED" and r["breakdown"] == {}
     assert f"AI relevance {ai}" in r["reason"] and "Home needs 5" in r["reason"]
 
 
@@ -327,7 +327,18 @@ def test_a_skipped_home_video_is_left_alone():
 def test_a_missing_ai_score_is_counted_never_read_as_zero(ai):
     counts, r = _home(ai)
     assert counts == {"skipped": 0, "unknown": 1}
-    assert r["final_status"] == "SELECTED" and r["breakdown"]["home_ai_unknown"] is True
+    assert r["final_status"] == "SELECTED" and r["breakdown"] == {}
+
+
+def test_the_prompt_does_not_tell_the_model_where_the_home_bar_is():
+    """#776 review: a model told the bar can score a video it wants at exactly 5."""
+    from pathlib import Path
+
+    prompt = (
+        Path(__file__).resolve().parents[2] / "prompts" / "multi_signal_selection_prompt.txt"
+    ).read_text(encoding="utf-8")
+    home = prompt[prompt.index("Home (feedType HOME)") : prompt.index("Format (always given")]
+    assert "5" not in home and "code skips" not in home
 
 
 def test_the_home_bar_is_a_setting(monkeypatch):

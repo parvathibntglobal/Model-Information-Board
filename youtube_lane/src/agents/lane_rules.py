@@ -63,8 +63,14 @@ src/ai_pis/module_9_2.py, copied unchanged).
    prompt line already uses for "about AI") is made SKIPPED, with the reason
    saying why. The score is the model's own; code only compares it. A result
    with no readable ai_relevance is left as the model answered and counted
-   (home_ai_unknown), never read as 0. Other sources are untouched. Runs after
-   rule 2 and before rule 4, so a skipped video is not raised.
+   in the run's LANE_RULES log line, never read as 0. Other sources are
+   untouched. Runs after rule 2 and before rule 4, so a skipped video is not
+   raised. No breakdown flag is written (#776 review, rule 9): the reason text
+   is what a person reads, stored in videos.skip_reason and shown by the
+   lane's Admin (port/lane_admin.py). The prompt does not name the bar
+   (#776 review), so the model scores the subject without aiming at it; the
+   spread of Home's ai_relevance at 3-4, 5-6 and 7+ is reported on #776 over
+   the first runs.
 
 Every number is a setting (settings table, then env, then the default here).
 """
@@ -239,12 +245,9 @@ def home_needs_ai(
         v = video_map.get(r.get("yt_video_id", ""), {})
         if (v.get("feed_type") or "").upper() != "HOME" or r.get("final_status") != "SELECTED":
             continue
-        if not isinstance(r.get("breakdown"), dict):
-            r["breakdown"] = {}
         signals = r.get("signals") if isinstance(r.get("signals"), dict) else {}
         ai = signals.get("ai_relevance")
         if isinstance(ai, bool) or not isinstance(ai, (int, float)):
-            r["breakdown"]["home_ai_unknown"] = True
             counts["unknown"] += 1
             continue
         if ai < bar:
@@ -253,7 +256,6 @@ def home_needs_ai(
                 f"Skipped: from Home, and AI is not its subject (AI relevance {ai:g}, "
                 f"Home needs {bar:g})."
             )
-            r["breakdown"]["home_not_ai_skipped"] = True
             counts["skipped"] += 1
     return counts
 
