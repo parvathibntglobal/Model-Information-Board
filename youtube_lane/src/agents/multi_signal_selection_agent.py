@@ -787,18 +787,24 @@ def run_multi_signal_selection(
     # (2026-12-15): a podcast or interview from Home, Subscriptions or a keyword
     # search scores x1.5, after the age factor and after the news bar (a news
     # channel still needs 80 on its own score), before the duplicate pick.
+    # 2026-12-16: an educational video is raised the same way, and rule 5 skips
+    # a Home video whose AI relevance is below the bar, before the raise.
     from src.agents.lane_rules import (
         apply_age_decay,
         apply_podcast_priority,
+        home_needs_ai,
         run_duplicate_resolution,
         skip_news_channels,
     )
     aged = apply_age_decay(all_results, video_map)
     news_skipped = skip_news_channels(all_results, video_map)
+    home = home_needs_ai(all_results, video_map)
     podcasts = apply_podcast_priority(all_results, video_map)
     logger.info(
-        "LANE_RULES age_lowered=%d news_skipped=%d podcast_raised=%d format_unknown=%d",
-        aged, news_skipped, podcasts["raised"], podcasts["unknown"],
+        "LANE_RULES age_lowered=%d news_skipped=%d home_not_ai=%d home_ai_unknown=%d "
+        "format_raised=%d format_unknown=%d",
+        aged, news_skipped, home["skipped"], home["unknown"],
+        podcasts["raised"], podcasts["unknown"],
     )
 
     # 6. Persist
