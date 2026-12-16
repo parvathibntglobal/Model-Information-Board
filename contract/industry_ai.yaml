@@ -2052,7 +2052,7 @@ watch:
   # garymarcus.bsky.social (1), randomwalker.bsky.social (1), melaniemitchell (5).
   bluesky: [simonwillison.net, emollick.bsky.social, natolambert.bsky.social, minimaxir.bsky.social, vickiboykis.com, garymarcus.bsky.social, melaniemitchell.bsky.social, randomwalker.bsky.social]
   # INSTAGRAM (anooj, 2026-11-25): WATCHED ACCOUNTS ONLY - no keyword search. Read for
-  # the signed-in Industry AI page; never shown publicly or quoted
+  # the signed-in AI Watch page; never shown publicly or quoted
   # (contract/publication.yaml). Route and terms: collect/adapters/instagram.py, ruling
   # `instagram-via-rapidapi-scraper` in contract/sources.yaml.
   #   WHERE THEY CAME FROM: the "fits the observer" section of

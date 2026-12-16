@@ -3,8 +3,11 @@
 # A scheduled or chained start on another day stands down in the guard job; a hand
 # start always runs.
 #
-# THE AI WATCH PIPELINE (renamed from "Industry AI" on 2026-12-15; the workflow keeps
-# its name because the coding lane starts when "Industry AI harvest" finishes).
+# THE AI WATCH PIPELINE (renamed from "Industry AI" on 2026-12-15). The workflow is
+# named "AI Watch" since 2026-12-16 (was "Industry AI harvest"); the coding lane
+# starts when it finishes and names it in its `workflow_run` trigger, so the two
+# change together. The file name stays: contract/nightly_guard.yaml and the
+# browser feeds' `waits_for` name the file, not the workflow.
 # scripts/run_industry_ai.py `--watch-only` reads the AI Watch watch lists in
 # contract/industry_ai.yaml, labels the posts with the code rules there, asks Jev
 # (a decision model, in shadow) what kind each new kept post is, and stores them in
@@ -35,7 +38,7 @@
 # Writes are to `iai_item` and `iai_run` only. judge/writeguard refuses a
 # remote write unless ENVIRONMENT=staging, which is why it is set here.
 
-name: Industry AI harvest
+name: AI Watch
 
 on:
   # AFTER THE MODEL AND AGENT FETCHES, NEVER BESIDE EITHER (#669 review, 2026-11-25;

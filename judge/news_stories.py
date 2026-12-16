@@ -11,7 +11,7 @@ per event, and under it every source that carried it. Beside each story:
   engineers   board reports on the models the story names, working / problems /
               neutral, dated since the story broke - the board's own counts
               (judge/verdict.py COUNTED), every source (rule 7: `since` travels)
-  community   AI Watch and AI in Industries posts (`iai_item`, kept) that discuss
+  community   AI Watch posts (`iai_item`, kept, WATCH_ARM) that discuss
               the same event, matched by code - shown only as the public pages
               may show them (contract/publication.yaml `assistants_page`)
   two sides   for a story naming a model: one report of it working and one of
@@ -308,7 +308,7 @@ def reddit_address(url: str | None, post_id: str) -> str | None:
 
 def with_reddit_addresses(conn, pointers: list[dict]) -> None:
     """Add `url`, the post's full address, to each Reddit embed pointer that
-    lacks one, IN PLACE, from the Industry AI post it came from, else from the
+    lacks one, IN PLACE, from the AI Watch post it came from, else from the
     harvested document (an evidence-feed post). A post the database no longer
     holds keeps its id only, and the page falls back to the short address.
     Read-only; at most two lookups."""

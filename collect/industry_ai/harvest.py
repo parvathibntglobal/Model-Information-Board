@@ -1009,7 +1009,7 @@ class _X(_Runner):
         for k, n in shape_counts(run).items():
             self.shape[k] += n
         # The query's own line says it too, so the query that met a moved shape is
-        # named in the run record's `queries` (read by Admin -> Industry AI runs).
+        # named in the run record's `queries` (read by Admin -> AI Watch runs).
         detail = "; ".join([f"{pages} page(s)"]
                            + (["quota exhausted"] if run.quota_exhausted else [])
                            + shape_warnings(run))

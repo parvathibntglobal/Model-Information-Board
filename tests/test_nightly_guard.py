@@ -68,7 +68,7 @@ def test_the_contract_loads_and_names_its_workflows():
     assert model.waits_for == () and model.guard_events == {"schedule"}
     assert agents.waits_for == () and agents.guard_events == {"workflow_run"}
     assert "workflow_run" in agents.counts_events
-    # 2026-11-25 (#669 review), widened 2026-12-14: the Industry AI harvest never runs
+    # 2026-11-25 (#669 review), widened 2026-12-14: the AI Watch run never runs
     # beside the model or agent fetch, which share its RapidAPI Reddit plan and that
     # plan's per-minute limit.
     iai = e["industry-ai-harvest.yml"]
@@ -299,7 +299,7 @@ MODEL_PATH = ".github/workflows/scheduled-fetches.yml"
 def test_a_test_start_does_not_start_the_next_link():
     """#631 review, Parvathi: a test started by hand (with `max_models`) must not
     start the full run after it. 2026-12-14: a model test does not start the
-    agents, and an agent test does not start the Industry AI harvest."""
+    agents, and an agent test does not start the AI Watch run."""
     e = _entries()
     for finished, nxt in (
         (_finished("workflow_dispatch", "Scheduled fetches", path=MODEL_PATH), "agent-fetches.yml"),
@@ -347,7 +347,7 @@ def test_a_schedule_run_that_stood_down_starts_nothing():
 
 
 def test_the_chain_has_no_loop():
-    """2026-12-14: model fetch -> agent fetch -> Industry AI harvest. Until then the
+    """2026-12-14: model fetch -> agent fetch -> AI Watch run. Until then the
     agents started the model fetch; with both directions wired, every model run
     would start an agent run that starts another model run. Read from the
     workflows' own `on.workflow_run`, so a trigger added back is caught here."""

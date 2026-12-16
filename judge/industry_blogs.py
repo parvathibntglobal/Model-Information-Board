@@ -577,7 +577,8 @@ def _posts_used(doc: dict) -> list[dict]:
 
 
 def stats(conn) -> dict:
-    """For the signed-in AI in industries page (2026-12-04, Parvathi): per industry,
+    """For Admin -> AI in industries blogs (2026-12-04, Parvathi; the old AI in industries
+    page's Blogs tab until 2026-12-15): per industry,
     how many stories are written and in which state, the formats used, and the posts
     the stories were written from. COUNTS ONLY (rule 3), plus the MAPPING of each story
     to its posts (`stories`, 2026-12-04, Parvathi) - links and the stories' own

@@ -48,7 +48,7 @@
 #                  2026-11-25), never beside either: all three ask RapidAPI's Reddit
 #                  plan, which has a per-minute limit. Cron 17:00 UTC is its backup,
 #                  and it stands down while a model OR agent run is going.
-#   coding lane    starts when the Industry AI harvest finishes (2026-12-14); see its
+#   coding lane    starts when the AI Watch run finishes (2026-12-14); see its
 #                  entry below. Cron 21:00 UTC is its backup. Last in the chain.
 #   topic harvest  cron 19:00, independent; no extraction.
 # The model and agent fetches share the `arxiv-requests` concurrency group too, so
@@ -149,8 +149,9 @@ workflows:
     counts_events: [schedule, nightly_dispatch]
     run_days: [mon, tue, wed, thu, fri, sat, sun]
 
-  # THE INDUSTRY AI HARVEST (2026-11-25, rotation PR; #669 review; chained after the
-  # agents 2026-12-14). Mon, Wed and Fri since #753 (`run_days`; on the other days
+  # AI WATCH, the workflow in industry-ai-harvest.yml (2026-11-25, rotation PR;
+  # #669 review; chained after the agents 2026-12-14). Mon, Wed and Fri since #753
+  # (`run_days`; on the other days
   # a chained start stands down, and its finish still starts the coding lane below),
   # after the model and agent fetches: all three share
   # RapidAPI's Reddit plan and its per-minute limit, so it never starts while a
@@ -176,12 +177,12 @@ workflows:
     run_days: [mon, tue, wed, thu, fri, sat, sun]
 
   # THE AI CODING ECOSYSTEM LANE (2026-12-14, anooj; for review). Daily, LAST in the
-  # chain: model fetch -> agent fetch -> Industry AI harvest -> this. It asks the
+  # chain: model fetch -> agent fetch -> AI Watch run -> this. It asks the
   # RapidAPI Reddit plan and X's route like the three before it, so it never starts
-  # while any of them runs (`waits_for`, all three); the Industry AI harvest's finish
+  # while any of them runs (`waits_for`, all three); the AI Watch run's finish
   # starts it (`workflow_run`), and its 21:00 cron is the backup for a day nothing
   # chained. It writes `coding_item` / `coding_run` only and no extraction budget is
-  # spent. A second REAL Industry AI harvest in one day starts a second lane run
+  # spent. A second REAL AI Watch run in one day starts a second lane run
   # (a chained start counts from the harvest run's creation); it is bounded by the
   # contract's request caps and idempotent (upserts by post id). It joins the
   # `arxiv-requests` concurrency group, so queue_cancellations reports a lane run
