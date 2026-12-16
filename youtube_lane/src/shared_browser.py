@@ -7,12 +7,12 @@ YouTube stops the way a feed platform stops:
 
 1. ONE LOCK. Every YouTube browser collector already opens Chrome only inside
    `src.browser_lock.browser_profile_lock`; that now also takes
-   `$BROWSER_FEEDS_DIR/browser.lock`, the feeds' own lock, in the feeds'
-   format (collect/browser_feeds/session.py `browser_lock`): created with
-   O_EXCL, JSON {holder, pid, at}, refused AT ONCE naming the holder. A feed
-   run refuses while YouTube holds it, and YouTube refuses while a feed does.
-   The feeds' session (#746) agreed on 2026-12-14 to say before changing that
-   file's path or format.
+   `$BROWSER_FEEDS_DIR/browser.lock`, the feeds' own lock, taken by the
+   feeds' own code since 2026-12-16 (collect/browser_feeds/lock.py): created
+   with O_EXCL, JSON {holder, pid, pid_started, at}. A run waits up to
+   `lock_wait_seconds` for a live holder and then refuses naming it; a lock
+   whose process has ended is released, saying whose it was. Until 2026-12-16
+   it was refused AT ONCE and a dead holder's lock waited for a person.
 
 2. ONE KIND OF STOP. `$BROWSER_FEEDS_DIR/state/youtube.json` has the feeds'
    state keys (sessions, paused, stops, resumes, switched_off). Anything other
@@ -53,7 +53,7 @@ import contextlib
 import json
 import os
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -109,9 +109,24 @@ def stops_config(path: Path | None = None) -> dict[str, Any]:
         keep_case = key in ("challenge_selectors", "objections_cleared")
         out[key] = tuple(x.strip() if keep_case else _norm(x) for x in val)
     cap = data.get("sessions_per_day")
-    if not isinstance(cap, int) or isinstance(cap, bool) or cap < 1:
+    if not _whole(cap) or cap < 1:
         raise SharedBrowserRefused(f"{p}: `sessions_per_day` must be a whole number of 1 or more")
     out["sessions_per_day"] = cap
+    gap = data.get("min_gap_minutes")
+    if not _whole(gap) or gap < 0:
+        raise SharedBrowserRefused(f"{p}: `min_gap_minutes` must be a whole number of 0 or more")
+    out["min_gap_minutes"] = gap
+    wait = data.get("lock_wait_seconds")
+    if not _whole(wait) or wait < 0:
+        raise SharedBrowserRefused(f"{p}: `lock_wait_seconds` must be a whole number of 0 or more")
+    out["lock_wait_seconds"] = wait
+    quiet = data.get("quiet_hours")
+    q = (quiet.get("start"), quiet.get("end")) if isinstance(quiet, dict) else (None, None)
+    if not all(_whole(h) and 0 <= h <= 23 for h in q) or q[0] == q[1]:
+        raise SharedBrowserRefused(
+            f"{p}: `quiet_hours` must be {{start, end}}, two different hours 0-23"
+        )
+    out["quiet_hours"] = q
     robots = data.get("robots")
     if not isinstance(robots, dict) or robots.get("on_disallow") not in ("stop", "record"):
         raise SharedBrowserRefused(f"{p}: `robots.on_disallow` must be stop or record")
@@ -174,6 +189,74 @@ def sessions_today(st: dict[str, Any], now: datetime | None = None) -> int:
         if started.astimezone().date() == today:
             n += 1
     return n
+
+
+def _whole(v: Any) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def in_quiet_hours(quiet: tuple[int, int], hour: int) -> bool:
+    """The feeds' rule (collect/browser_feeds/config.py QuietHours): start
+    inclusive, end exclusive, machine-local, and the window may wrap midnight."""
+    start, end = quiet
+    if start < end:
+        return start <= hour < end
+    return hour >= start or hour < end
+
+
+def last_session_start(st: dict[str, Any]) -> datetime | None:
+    """When the latest recorded session started, whatever its outcome."""
+    starts = []
+    for s in st.get("sessions") or []:
+        try:
+            starts.append(datetime.fromisoformat(s["started_at"]).astimezone())
+        except (KeyError, TypeError, ValueError):
+            continue
+    return max(starts, default=None)
+
+
+def refusals(cfg: dict[str, Any], st: dict[str, Any], now: datetime | None = None) -> list[str]:
+    """Every reason YouTube may not start a session now, not only the first (the
+    feeds' guard.refusals). Read before Chrome opens and before the lock; a
+    refusal is not a session, so nothing is recorded and nothing pauses.
+
+    The gap and the quiet hours are the feeds' own two rules, added for YouTube
+    on 2026-12-16 when it moved from runs by hand to Windows tasks (anooj:
+    "adopt everything we can" from the team's scheduler, which kept a 60-minute
+    gap and quiet hours for its chip runs)."""
+    now = now or _now()
+    out: list[str] = []
+    if st.get("switched_off"):
+        off = st["switched_off"]
+        out.append(
+            f"YouTube is SWITCHED OFF since {off.get('at')} ({off.get('reason')}). Only the "
+            f"team turns it back on: session {off.get('session_id')} under "
+            f"objections_cleared in {STOPS_PATH}, then a resume with a note"
+        )
+    elif st.get("paused"):
+        p = st["paused"]
+        out.append(
+            f"YouTube is PAUSED since {p.get('at')} ({p.get('reason')}). A person checks "
+            'the profile, then: port/browser_control.py resume youtube --note "what you checked"'
+        )
+    if in_quiet_hours(cfg["quiet_hours"], now.hour):
+        start, end = cfg["quiet_hours"]
+        out.append(f"quiet hours ({start:02d}:00-{end:02d}:00 local); it is {now:%H:%M}")
+    ran = sessions_today(st, now)
+    if ran >= cfg["sessions_per_day"]:
+        out.append(
+            f"{ran} of {cfg['sessions_per_day']} YouTube sessions already ran today "
+            f"(sessions_per_day in {STOPS_PATH})"
+        )
+    last = last_session_start(st)
+    if last is not None:
+        ready = last + timedelta(minutes=cfg["min_gap_minutes"])
+        if now < ready:
+            out.append(
+                f"min gap {cfg['min_gap_minutes']} min: the last YouTube session started "
+                f"{last:%H:%M}, next at {ready:%H:%M}"
+            )
+    return out
 
 
 def _norm(s: str) -> str:
@@ -342,28 +425,25 @@ def lock_holder(root: Path) -> dict[str, Any] | None:
         return {"holder": "unreadable lock file", "pid": None, "at": None}
 
 
-@contextlib.contextmanager
-def _lock(root: Path, holder: str) -> Iterator[None]:
-    path = root / LOCK_NAME
-    root.mkdir(parents=True, exist_ok=True)
-    try:
-        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-    except FileExistsError:
-        held = path.read_text(encoding="utf-8", errors="replace") if path.exists() else "?"
-        raise SharedBrowserRefused(
-            f"the shared browser lock is held: {held}. If no browser from the lane or the "
-            f"feeds is open, the last run died holding it; delete {path} by hand."
-        ) from None
-    try:
-        os.write(
-            fd,
-            json.dumps({"holder": holder, "pid": os.getpid(), "at": _now().isoformat()}).encode(),
-        )
-        os.close(fd)
-        yield
-    finally:
-        with contextlib.suppress(FileNotFoundError):
-            path.unlink()
+def _lock(root: Path, holder: str, wait_seconds: int):
+    """The board's own lock, collect/browser_feeds/lock.py, so the lane and the
+    feeds take it by one piece of code (2026-12-16): a bounded wait for a live
+    holder, a dead holder's lock released, and a refusal naming the holder."""
+    import logging
+    import sys
+
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.append(str(REPO_ROOT))
+    from collect.browser_feeds.lock import browser_lock
+
+    log = logging.getLogger("yt.shared_browser")
+    return browser_lock(
+        root,
+        holder,
+        wait_seconds,
+        make_error=lambda msg: SharedBrowserRefused(f"shared {msg}"),
+        say=log.warning,
+    )
 
 
 # ── one YouTube browser session ──────────────────────────────────────────
@@ -384,25 +464,9 @@ def youtube_session(job: str) -> Iterator[str]:
             "is asked about a job's pages before Chrome opens, so name them there first"
         )
     st = load_state(root)
-    if st.get("switched_off"):
-        off = st["switched_off"]
-        raise SharedBrowserRefused(
-            f"YouTube is SWITCHED OFF since {off.get('at')} ({off.get('reason')}). Only the "
-            f"team turns it back on: session {off.get('session_id')} under "
-            f"objections_cleared in {STOPS_PATH}, then a resume with a note"
-        )
-    if st.get("paused"):
-        p = st["paused"]
-        raise SharedBrowserRefused(
-            f"YouTube is PAUSED since {p.get('at')} ({p.get('reason')}). A person checks "
-            'the profile, then: port/browser_control.py resume youtube --note "what you checked"'
-        )
-    ran = sessions_today(st)
-    if ran >= cfg["sessions_per_day"]:
-        raise SharedBrowserRefused(
-            f"{ran} of {cfg['sessions_per_day']} YouTube sessions already ran today "
-            f"(sessions_per_day in {STOPS_PATH})"
-        )
+    refused_now = refusals(cfg, st)
+    if refused_now:
+        raise SharedBrowserRefused("; ".join(refused_now))
 
     started = _now()
     session_id = f"{PLATFORM}-{started.strftime('%Y%m%dT%H%M%S')}"
@@ -418,20 +482,28 @@ def youtube_session(job: str) -> Iterator[str]:
             )
         _session_gate, _session_robots = gate, answers
         try:
-            with _session(root, job, session_id, started) as sid:
+            with _session(root, job, session_id, started, cfg["lock_wait_seconds"]) as sid:
                 yield sid
         finally:
             _session_gate, _session_robots = None, []
 
 
 @contextlib.contextmanager
-def _session(root: Path, job: str, session_id: str, started: datetime) -> Iterator[str]:
+def _session(
+    root: Path, job: str, session_id: str, started: datetime, wait_seconds: int
+) -> Iterator[str]:
     """The lock, the session record and the pause, once the refusals have passed."""
     from src.exceptions import AuthenticationRequiredError
 
     global _current_session
     outcome, reason = "ok", None
-    with _lock(root, f"run {session_id} ({job})"):
+    with _lock(root, f"run {session_id} ({job})", wait_seconds):
+        # Asked again once the lock is held: while this run waited, the other
+        # YouTube job may have run, and its session counts against the cap and
+        # the gap. Refused here, before the record, it is still not a session.
+        again = refusals(stops_config(), load_state(root))
+        if again:
+            raise SharedBrowserRefused("after waiting for the lock: " + "; ".join(again))
         _current_session = session_id
         try:
             yield session_id

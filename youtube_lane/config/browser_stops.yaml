@@ -52,6 +52,24 @@ challenge_selectors:
 # one session each, so a chip run on the same day is refused.
 sessions_per_day: 2
 
+# THE FEEDS' OTHER TWO RULES, FOR YOUTUBE TOO (anooj 2026-12-16, when YouTube
+# moved from runs by hand to Windows tasks: "adopt everything we can" from the
+# team's scheduler, whose chip runs kept a 60-minute gap and quiet hours
+# 00-06). The figures are the feeds' own for one signed-in account
+# (contract/browser_feeds.yaml): no session starts within min_gap_minutes of
+# the last one's start, whatever its outcome, and none starts inside the quiet
+# hours (machine-local, start inclusive, end exclusive). Both refuse before
+# Chrome opens, and a refusal is not a session.
+min_gap_minutes: 240
+quiet_hours: { start: 0, end: 7 }
+
+# How long a YouTube run waits for the one browser lock while a feed (or the
+# other YouTube job) holds it, before it refuses naming the holder. The team's
+# collectors waited 1800 s for their own lock (max_wait_seconds); the shared
+# lock waited 0 until 2026-12-16. A lock whose process has ended is released
+# without waiting (collect/browser_feeds/lock.py).
+lock_wait_seconds: 1800
+
 robots:
   # robots.txt is ASKED BEFORE CHROME OPENS, for the pages the job declares
   # below, with the board's identifying USER_AGENT (the lane's .env) and the

@@ -7,6 +7,21 @@ of the scheduler's 28 jobs (port/compare_dispatchers.py). This calls the
 dispatcher the scheduler calls, so a job runs exactly as at its cron time.
 Importing internal_api builds the app but starts no scheduler (that happens on
 the server's startup event).
+
+EXIT CODES (2026-12-16, for Windows Task Scheduler, port/youtube_scheduled.cmd;
+the feeds' scripts/browser_feeds_scheduled.cmd reports the same way):
+
+    0  every job ran, and every browser session it started ended clean
+    2  a browser job was REFUSED: paused, switched off, quiet hours, the daily
+       cap or the gap (src/shared_browser.py refusals), asked before the job
+       starts; or the collector recorded no session (the lock stayed held, or
+       robots.txt). Jobs after a refusal do not run.
+    1  a job failed, or a browser session it started did not end "ok" (YouTube
+       is then paused or switched off, and a person looks at it)
+
+The team's collectors catch their own errors and _run_job then reports
+SUCCESS, so a browser job's result is read from the session it recorded in
+$BROWSER_FEEDS_DIR/state/youtube.json, not from _run_job's answer.
 """
 
 import json
@@ -20,18 +35,63 @@ from dotenv import load_dotenv  # noqa: E402
 load_dotenv()
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper())
 
-from src.internal_api import _run_job  # noqa: E402
+#: The jobs that open Chrome (through browser_profile_lock): asked the shared
+#: browser's rules before they start, and judged by the session they record.
+BROWSER_JOBS = frozenset(
+    {"home", "subscriptions", "ai_filtered", "new_to_you", "auto_play", "chip_rotation"}
+)
 
-for job in sys.argv[1:]:
-    print(job, json.dumps(_run_job(job), default=str))
 
-# THE ADMIN COPY (2026-12-14, PROPOSED; scripts/sync_lane_admin.py in the board's
-# repository): after the jobs, copy the lane's admin to the board so the deployed
-# Admin -> YouTube lane shows what they did. In its own process, with this
-# interpreter; a copy that fails says why and never fails the jobs (--after-run).
-if sys.argv[1:]:
-    import subprocess
-    from pathlib import Path
+def _browser_state():
+    from src import shared_browser as sb
 
-    push = Path(__file__).resolve().parents[2] / "scripts" / "sync_lane_admin.py"
-    subprocess.run([sys.executable, str(push), "--write", "--after-run"], check=False)
+    root = sb.feeds_dir()
+    return sb, sb.load_state(root)
+
+
+def run(jobs, run_job=None):
+    """Run the jobs in order. Returns (exit code, whether any job ran)."""
+    if run_job is None:
+        from src.internal_api import _run_job as run_job
+
+    code, ran_any = 0, False
+    for job in jobs:
+        before = None
+        if job in BROWSER_JOBS:
+            sb, st = _browser_state()
+            refused = sb.refusals(sb.stops_config(), st)
+            if refused:
+                print(job, json.dumps({"ok": False, "status": "REFUSED", "reasons": refused}))
+                return max(code, 2), ran_any
+            before = len(st.get("sessions") or [])
+        result = run_job(job)
+        ran_any = True
+        print(job, json.dumps(result, default=str))
+        if not result.get("ok"):
+            code = 1
+        if before is not None:
+            _, st = _browser_state()
+            new = (st.get("sessions") or [])[before:]
+            if not new:
+                print(job, "recorded no browser session: refused inside the collector, see above")
+                code = max(code, 2)
+            elif any(s.get("outcome") != "ok" for s in new):
+                print(job, "browser session ended", [s.get("outcome") for s in new])
+                code = 1
+    return code, ran_any
+
+
+if __name__ == "__main__":
+    rc, ran_any = run(sys.argv[1:])
+    # THE ADMIN COPY (2026-12-14, PROPOSED; scripts/sync_lane_admin.py in the
+    # board's repository): after the jobs, copy the lane's admin to the board so
+    # the deployed Admin -> YouTube lane shows what they did. In its own process,
+    # with this interpreter; a copy that fails says why and never fails the jobs
+    # (--after-run). Not when nothing ran: nothing changed.
+    if ran_any:
+        import subprocess
+        from pathlib import Path
+
+        push = Path(__file__).resolve().parents[2] / "scripts" / "sync_lane_admin.py"
+        subprocess.run([sys.executable, str(push), "--write", "--after-run"], check=False)
+    sys.exit(rc)
