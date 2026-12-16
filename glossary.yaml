@@ -17,6 +17,13 @@
 # (blog_rules.yaml), the term named in the first sentence, no performance
 # figure, related terms that exist - and a file that fails is refused whole.
 #
+# WHO HAS READ THE 532 NEW DEFINITIONS (#775 review, 2026-12-16): Claude Code
+# wrote them, and the loader checks their shape, never whether a statement is
+# true. A person has read 24 of the 532 in full (the reviewer's sample: the 10
+# law, standard and edge entries and 14 drawn at random) and checked all 14
+# years they state. The other 508 are NOT hand-checked. Do not take all 721
+# as read by a person; correct an entry here when a reader finds an error.
+#
 # category: foundations, ml, networks, language, media, prompting, reasoning, decisions, decoding,
 #   retrieval, training, rl, inference, hardware, agents, evaluation, safety, governance, deployment, web
 #   (judge/glossary.py CATEGORIES, in the order the index shows them)
@@ -9447,8 +9454,8 @@ terms:
     teaser: "A tensor core is a specialised unit inside a GPU that multiplies small blocks of numbers in a single step to speed up neural networks."
     definition: >-
       A tensor core is a specialised circuit inside some GPUs that performs matrix multiplication on
-      small blocks of numbers in one step. Ordinary GPU cores handle one operation at a time, so these
-      units are much faster for the core arithmetic of deep learning. They work best on lower
+      small blocks of numbers in one step. Ordinary GPU arithmetic takes many steps for the same
+      work, so these units are much faster for the core arithmetic of deep learning. They work best on lower
       precision formats, such as half precision or eight-bit floats. Training frameworks use them
       automatically when a model uses a suitable number format. This is one reason mixed precision
       training became common. Using them often needs dimensions that fit the hardware's block sizes.
