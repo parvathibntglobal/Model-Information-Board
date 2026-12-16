@@ -1172,7 +1172,7 @@ export default function ModelPicker() {
                 model's page names itself in its title and its results' heading. */}
             <h1 className="tpl-mx__title" id="h1-k"><span className="mib-underline mib-underline--ink">Best AI model picker</span></h1>
             <p className="tpl-mx__meta">
-              {idx ? `${plural(idx.list.length, 'model')} engineers reported on · ` : ''}counted by person, never quoted · prices as providers advertise them
+              {idx ? `${idx.list.length} models and AI assistants with a report on a job or capability · ` : ''}counted by person, never quoted · prices as providers advertise them
             </p>
             {/* THE SHORT ANSWER (2026-10-22, approved draft): a job's, a model's or a
                 provider's page says what it is in one line; the picker's own otherwise.
@@ -1191,7 +1191,7 @@ export default function ModelPicker() {
           </div>
           <aside className="tpl-mx__margin" aria-label="Notes">
             <Plate svg={benchArt} tone="t2" small num="Plate 1"
-                   caption={idx ? `The bench. ${plural(idx.list.length, 'model')} engineers reported on, across ${idx.axes.length.toLocaleString('en-GB')} ${idx.axes.length === 1 ? 'job or capability' : 'jobs and capabilities'}.` : 'The bench.'} />
+                   caption={idx ? `The bench. ${idx.list.length} models and AI assistants with reports, across ${idx.axes.length.toLocaleString('en-GB')} ${idx.axes.length === 1 ? 'job or capability' : 'jobs and capabilities'}.` : 'The bench.'} />
             <p className="mib-note mib-note--left">
               <span className="mib-note__label">How the picks are made</span>
               Each pick is one rule over the counts, never a score. A cheaper model with problems is never offered as an alternative.

@@ -1156,6 +1156,53 @@ class TestTheNewestAcrossModels:
         with pytest.raises(ValueError):
             items.recent(conn, per_page=2, prompt_version="p1", page=0)
 
+    def test_written_up_means_what_it_means_on_a_models_own_feed(self, conn):
+        """The stream decides "written up" in SQL; a model's feed decides it in
+        Python (`excerpts_digest`). The two must agree report by report - on a
+        report with several entries, and on text outside ASCII."""
+        conn.execute("UPDATE board_entry SET quote = quote || ' — naïve ‘quoted’ 日本' "
+                     "WHERE document_id = 'd3'")
+        conn.commit()
+        _paraphrase_all(conn)
+        conn.execute("DELETE FROM feed_paraphrase WHERE document_id = 'd2'")
+        # A paraphrase written from other excerpts is not current: not written up.
+        conn.execute("UPDATE feed_paraphrase SET excerpts_digest = 'stale' "
+                     "WHERE document_id = 'd6'")
+        conn.commit()
+        own_only = {i["id"] for i in _feed(conn, written="only")["items"] if i["posted_at"]}
+        own_rest = {i["id"] for i in _feed(conn, written="rest")["items"] if i["posted_at"]}
+        only, rest = _recent(conn, written="only"), _recent(conn, written="rest")
+        assert {i["id"] for i in only["items"]} == own_only == {"d1", "d3"}
+        assert {i["id"] for i in rest["items"]} == own_rest == {"d2", "d6"}
+        assert all(i["paraphrase"] for i in only["items"])
+        assert not any(i["paraphrase"] for i in rest["items"])
+        assert only["written"] == rest["written"] == {"only": 2, "rest": 2}
+        assert only["matching"] == 2 and only["dated"] == 4
+
+    def test_each_filters_counts_are_taken_with_the_other_on(self, conn):
+        _paraphrase_all(conn)
+        conn.execute("DELETE FROM feed_paraphrase WHERE document_id = 'd2'")
+        conn.commit()
+        whole = _recent(conn)
+        assert whole["matching"] == whole["dated"] == 4
+        assert whole["written"] == {"only": 3, "rest": 1}
+        sides = {p: {i["id"] for i in _recent(conn, polarity=p)["items"]} for p in items.POLARITIES}
+        assert whole["by_polarity"] == {p: len(ids) for p, ids in sides.items()}
+        for p, ids in sides.items():
+            # The same reports the model's own feed lists for that side.
+            assert ids == {i["id"] for i in _feed(conn, polarity=p)["items"] if i["posted_at"]}
+            out = _recent(conn, polarity=p, written="only")
+            assert out["written"]["only"] + out["written"]["rest"] == len(ids)
+            assert out["matching"] == out["written"]["only"] == len(out["items"])
+        only = _recent(conn, written="only")
+        assert sum(only["by_polarity"].values()) >= only["matching"] == 3
+
+    def test_an_unknown_filter_is_refused(self, conn):
+        with pytest.raises(ValueError):
+            _recent(conn, written="some")
+        with pytest.raises(ValueError):
+            _recent(conn, polarity="mixed")
+
 
 def test_the_stream_is_a_public_read():
     from judge.gate import PUBLIC_READ_PATHS
