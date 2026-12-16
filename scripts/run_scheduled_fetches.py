@@ -88,6 +88,17 @@ LAST_SUCCESS = """
 """
 
 
+#: When a fetch of each model last STARTED, however it ended (or if it has not):
+#: the order of the due list (judge/scheduler.py `rank_due`), so a model a night
+#: did not reach goes ahead of one it tried (2026-12-16).
+LAST_ATTEMPT = """
+    SELECT model_version_id, max(at)
+      FROM fetch_log
+     WHERE kind = 'run'
+     GROUP BY model_version_id
+"""
+
+
 def due_rows(conn, which: str = "models") -> list[dict]:
     """The tracked, in-window models (or agents) with their last SUCCESSFUL fetch.
 
@@ -127,6 +138,7 @@ def due_rows(conn, which: str = "models") -> list[dict]:
         reg[r[0]] = reg[r[1]] = r
     # last successful fetch per model_version_id
     last = {r[0]: r[1] for r in conn.execute(LAST_SUCCESS).fetchall()}
+    tried = {r[0]: r[1] for r in conn.execute(LAST_ATTEMPT).fetchall()}
     rows = []
     for m in tracked:
         hit = reg.get(m.registry)
@@ -143,6 +155,7 @@ def due_rows(conn, which: str = "models") -> list[dict]:
             "tracked": True,
             "in_window": bool(in_window),
             "last_success": last.get(mv_id),
+            "last_attempt": tried.get(mv_id),
             # The agent run's turn-taking reads it; a model has none.
             **({"group": m.group} if which == "agents" else {}),
         })

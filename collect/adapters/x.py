@@ -95,6 +95,8 @@ shape) or `in_reply_to_status_id_str` (legacy).
    `thread_root_external_id = None`: unknown, never guessed from the parent
    (rule 6). Model-fetch X documents from 4 Dec on therefore carry no thread root
    (#717 review, point 3). Where a page still carries the legacy field, it is read.
+   The flat page of 16 Dec carries `conversation_id` again (14 of 20 items equal
+   their own id, so a root post names itself), and it is read.
 
 ⚠  THE THREAD ROOT IS OFTEN A POST WE DO NOT HAVE. A conversation id names a
    post that may be outside the search window or from a protected account.
@@ -145,6 +147,20 @@ with no date - nothing failed. `_post_of` reads the new paths first and
 `legacy` second, as `_author_of` does, and a post with no date or no text is
 counted on the run (`run.posts_without_date`, `run.posts_without_text`) so the
 next move is a warning, not a quiet day of empty rows.
+
+THE WHOLE PAGE CHANGED ON OR BEFORE 2026-12-16, AND THE COUNTERS ABOVE COULD NOT
+SEE IT. `/search-v2` (and `/search`, `/search-v3`) stopped sending GraphQL tweet
+results and began sending a flat page: `{ok, count, items, next_cursor,
+previous_cursor}`, each item a post with `id`, `text`, `created_at` (ISO),
+`timestamp` (epoch seconds), `lang`, `conversation_id`, `reply_to.post_id`,
+`author` (`id`, `username`, `followers`, ...), `stats` (`likes`, `reposts`,
+`replies`, `quotes`, `bookmarks`, `views`), `media[]` (`type`, `url`, ...) and
+`tags.links` (full URLs). Read on 2 pages of 20 items on 16 Dec; the longest
+`text` was 835 characters, so long posts are not cut at 280 there. The walker
+below found no tweet result in it, so every search returned zero posts and the
+stage said `ok` - nights of E2X with nothing in them. So `_flat_items` reads that
+page first and the walker second, and A 200 PAGE NEITHER CAN READ IS AN ERROR,
+not an empty result (`UNRECOGNISED_PAGE`, `search`).
 
 Three more things that sweep measured and this adapter honours:
 
@@ -198,6 +214,11 @@ DEFAULT_PROVIDER = "twitter241"
 #: log records 46 real queries against this provider with `type` of `Top` or
 #: `Latest`, 2-3 pages each, returning 23-40 posts per query.
 SEARCH_PATH = "/search-v2"
+
+#: The cause recorded in `XRun.failures` when a 200 page is not a shape this
+#: adapter reads (`search`). Read by the same readers as an HTTP failure: the E2X
+#: stage line names it and marks the stage `error` when nothing came back.
+UNRECOGNISED_PAGE = "response shape not recognised"
 
 #: AN ACCOUNT'S TIMELINE, AND ITS NUMERIC ID FROM A HANDLE (#768, 2026-12-15). Called
 #: once each on that day by hand, all 200: `/user?username=<handle>` answers the
@@ -924,17 +945,45 @@ class XHarvester:
                 log.error("x: search response for %r is not JSON", query)
                 break
 
+            flat = _flat_items(payload)
+            refusal = _not_ok(payload, flat)
+            if refusal is not None:
+                # THE PROVIDER SAID IT DID NOT ANSWER (#772 review, point 1): a flat
+                # page whose `ok` is not true is a failure with its own words, never
+                # "answered with nothing", whatever its `items` hold.
+                run.http_errors += 1
+                run.failures.append(refusal)
+                log.error("x: %s for %r", refusal, query)
+                break
+            if flat is not None:
+                read = [(item, _post_of_item(item, run)) for item in flat]
+                cursor = _flat_cursor(payload)
+            else:
+                results = _tweet_results(payload)
+                read = [(result, _post_of(result, run)) for result in results]
+                cursor = _next_cursor(payload)
+
             found = 0
-            for result in _tweet_results(payload):
-                post = _post_of(result, run)
+            for _, post in read:
                 if post is None:
                     run.unparseable_entries += 1
                     continue
                 run.posts.append(post)
                 found += 1
+
+            # A PAGE THIS ADAPTER CANNOT READ IS A FAILURE, NEVER "NO POSTS" (rule
+            # 12). Two cases: a flat page whose items all failed to read, and a
+            # page with no flat items, no tweet result and no cursor - which is
+            # how the 16 Dec page looked to the walker, night after night.
+            if (read and not found) or (flat is None and not read and not cursor):
+                run.http_errors += 1
+                run.failures.append(UNRECOGNISED_PAGE)
+                log.error("x: %s for %r (top-level keys: %s)", UNRECOGNISED_PAGE, query,
+                          sorted(payload)[:10] if isinstance(payload, dict)
+                          else type(payload).__name__)
+                break
             run.result_count = (run.result_count or 0) + found
 
-            cursor = _next_cursor(payload)
             run.next_cursor = cursor
             if not found or not cursor:
                 run.exhausted = True
@@ -1412,6 +1461,123 @@ def _post_of(result: dict[str, Any], run: XRun) -> XPost | None:
         metrics=metrics,
         author_from_legacy=from_legacy,
         payload=json.dumps(result, sort_keys=True, ensure_ascii=False),
+    )
+
+
+# ── the flat page (on or before 2026-12-16; module docstring) ──────────────
+
+
+def _flat_items(payload: Any) -> list[Any] | None:
+    """The flat page's `items`, or None where the page is not that shape. An EMPTY
+    list is a page that answered with nothing, which is not the same as None."""
+    if isinstance(payload, dict) and isinstance(payload.get("items"), list):
+        return payload["items"]
+    return None
+
+
+#: How a page that says it did not answer is recorded in `XRun.failures`.
+NOT_OK_PAGE = "provider answered without ok: true"
+#: The fields a not-ok page may explain itself in, read in this order; at most
+#: this many characters of it go into the failure.
+_NOT_OK_FIELDS = ("message", "error", "detail")
+_NOT_OK_CHARS = 160
+
+
+def _not_ok(payload: Any, flat: list[Any] | None) -> str | None:
+    """The failure to record when the page says it did not answer, else None.
+
+    A flat page (`items` a list) must carry `ok: true`; any page that carries an
+    `ok` at all must carry it as true. Anything else - false, missing on a flat
+    page, a string - is the provider not answering, with its own message where
+    it gave one (#772 review, point 1)."""
+    if not isinstance(payload, dict):
+        return None
+    if flat is None and "ok" not in payload:
+        return None
+    ok = payload.get("ok")
+    if ok is True:
+        return None
+    said = next(
+        (str(payload[k]) for k in _NOT_OK_FIELDS if isinstance(payload.get(k), (str, dict))),
+        None,
+    )
+    tail = f": {said[:_NOT_OK_CHARS]}" if said else ""
+    return f"{NOT_OK_PAGE} (ok={ok!r}){tail}"
+
+
+def _flat_cursor(payload: dict[str, Any]) -> str | None:
+    """The flat page's `next_cursor`. Page 2 of a 16 Dec query, asked with it,
+    held 20 items and none of page 1's."""
+    cursor = payload.get("next_cursor")
+    return cursor if isinstance(cursor, str) and cursor else None
+
+
+#: The flat page's `stats` names -> the `metrics` names every reader already uses
+#: (`XPost.engagement`).
+_FLAT_STATS = {"likes": "favorite_count", "replies": "reply_count",
+               "reposts": "retweet_count", "quotes": "quote_count",
+               "bookmarks": "bookmark_count", "views": "view_count"}
+
+
+def _flat_date(item: dict[str, Any]) -> str | None:
+    """`timestamp` (epoch seconds), else the ISO `created_at`, as X's legacy
+    timestamp - the one form every reader downstream parses (`_legacy_date`).
+    None for anything else, never a guess (rule 6)."""
+    seconds = item.get("timestamp")
+    if isinstance(seconds, int) and not isinstance(seconds, bool):
+        return _legacy_date(seconds * 1000)
+    iso = item.get("created_at")
+    if isinstance(iso, str):
+        with suppress(ValueError):
+            moment = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+            if moment.tzinfo is not None:
+                return _legacy_date(int(moment.timestamp() * 1000))
+    return None
+
+
+def _post_of_item(item: Any, run: XRun) -> XPost | None:
+    """One flat item -> an `XPost`, or None where there is no readable id.
+
+    The author is the stable numeric `author.id` (never the handle, as in
+    `_author_of`), an absent count stays None (rule 6), and the payload kept is
+    the item itself: `collect/assemble/prose.py` reads its top-level `text`."""
+    if not isinstance(item, dict):
+        return None
+    post_id = item.get("id")
+    if isinstance(post_id, bool) or not isinstance(post_id, str | int) \
+            or not str(post_id).isdigit():
+        return None
+    author = item.get("author") if isinstance(item.get("author"), dict) else {}
+    stats = item.get("stats") if isinstance(item.get("stats"), dict) else {}
+    reply = item.get("reply_to") if isinstance(item.get("reply_to"), dict) else {}
+
+    text = item.get("text") if isinstance(item.get("text"), str) else ""
+    created_at = _flat_date(item)
+    if not text.strip():
+        run.posts_without_text += 1
+    if not created_at:
+        run.posts_without_date += 1
+
+    metrics: dict[str, Any] = {}
+    for key, name in _FLAT_STATS.items():
+        value = stats.get(key)
+        metrics[name] = int(value) if isinstance(value, str) and value.isdigit() else value
+
+    author_id = author.get("id")
+    conversation = item.get("conversation_id")
+    replied_to = reply.get("post_id")
+    return XPost(
+        post_id=str(post_id),
+        text=text,
+        author_external_id=str(author_id) if author_id else None,
+        author_handle=author.get("username") or None,
+        created_at=created_at,
+        lang=item.get("lang") or None,
+        conversation_id=str(conversation) if conversation else None,
+        replied_to_id=str(replied_to) if replied_to else None,
+        metrics=metrics,
+        author_from_legacy=False,
+        payload=json.dumps(item, sort_keys=True, ensure_ascii=False),
     )
 
 

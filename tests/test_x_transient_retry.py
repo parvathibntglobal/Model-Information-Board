@@ -42,7 +42,10 @@ def _harvester(answers, monkeypatch):
         if isinstance(answer, type):
             raise answer("boom", request=request)
         status, remaining = answer if isinstance(answer, tuple) else (answer, 98000)
-        return httpx.Response(status, json={}, headers={
+        # An empty page in the provider's flat shape (2026-12-16): a 200 `{}` is
+        # now a page the adapter does not recognise, and is an error of its own.
+        return httpx.Response(status, json={"ok": True, "count": 0, "items": [],
+                                            "next_cursor": ""}, headers={
             "x-ratelimit-requests-remaining": str(remaining),
             "x-ratelimit-requests-limit": "100000"})
 

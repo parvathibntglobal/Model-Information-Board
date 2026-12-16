@@ -72,6 +72,22 @@ def test_an_ok_collect_only_run_counts_on_its_harvest(conn):
     assert "mv_collect" in got and "mv_collect_err" not in got
 
 
+def test_the_last_attempt_counts_every_run_whatever_it_ended_as(conn):
+    """2026-12-16: the due list is ordered by when a fetch last started, so a
+    failed run and one still going both count as tried; LAST_SUCCESS does not."""
+    from scripts.run_scheduled_fetches import LAST_ATTEMPT
+
+    _run(conn, "a1", "mv_failed", {"kind": "end", "status": "error"})
+    _run(conn, "a2", "mv_ok", {"kind": "end", "status": "ok", "threads_read": 3})
+    conn.execute("INSERT INTO fetch_log (id, run_id, seq, at, machine, payload, kind, "
+                 "model_version_id) VALUES ('a3-0', 'a3', 0, now(), 'test', '{}', 'run', "
+                 "'mv_running')")
+    conn.commit()
+    tried = {r[0] for r in conn.execute(LAST_ATTEMPT).fetchall()}
+    assert tried == {"mv_failed", "mv_ok", "mv_running"}
+    assert _successes(conn) == {"mv_ok"}
+
+
 def test_runs_from_before_the_field_are_judged_as_before(conn):
     _run(conn, "r4", "mv_old", {"kind": "end", "status": "ok"})
     _run(conn, "r5", "mv_err", {"kind": "end", "status": "error"})
