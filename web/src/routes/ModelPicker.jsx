@@ -10,6 +10,7 @@ import Freshness from '../components/Freshness'
 import NotFound from '../components/NotFound'
 import { SECTION_OF_KIND, evidencePath } from '../catalog/format'
 import FeedLink from '../components/FeedLink'
+import SharedSplitBar from '../components/SplitBar'
 import useModelHome from '../catalog/useModelHome'
 import { Plate } from '../design/kit/Art'
 import benchArt from '../design/art/picker-bench.svg.html?raw'
@@ -178,22 +179,12 @@ const Stamp = ({ ph, flat = false }) => {
   )
 }
 
-/** The split as the library's bar: positive, negative, neutral, one scale. One
- *  report gets no bar: a chart would make one person's experience look like a
- *  distribution. ("Said both" is in the counts' hover, never a fourth segment:
- *  those reports are already in the other three.) */
+/** The split as the one shared bar (components/SplitBar). One report gets no
+ *  bar: a chart would make one person's experience look like a distribution.
+ *  The counts are beside it on the card, so the bar carries no legend. */
 function SplitBar({ m }) {
-  const s = m.split
   if (m.voices <= 1 && m.reports <= 1) return <span className="mb-picker__single">single report</span>
-  return (
-    <div className="mib-tribar mib-tribar--sm">
-      <div className="mib-tribar__bar" role="img" aria-label={`${s.positive} positive, ${s.negative} negative, ${s.neutral} neutral reports`}>
-        <span className="mib-tribar__seg mib-tribar__seg--working" style={{ '--_v': s.positive }} />
-        <span className="mib-tribar__seg mib-tribar__seg--problems" style={{ '--_v': s.negative }} />
-        <span className="mib-tribar__seg mib-tribar__seg--neutral" style={{ '--_v': s.neutral }} />
-      </div>
-    </div>
-  )
+  return <SharedSplitBar split={m.split} legend={false} />
 }
 // THE REPORTS BEHIND A NUMBER (2026-10-21): the evidence feed for this model on
 // this job or capability (`axis` = { kind, slug }), one side for one count. The
