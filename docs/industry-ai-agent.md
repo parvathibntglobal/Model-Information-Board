@@ -6,6 +6,16 @@ are the team's, loaded in #645 (anooj). Keep this file in step with the code: a 
 to how a stage works is a change here too. The contract file itself is the source for
 which domains, terms and queries exist; this document describes how they are used.*
 
+> **Names (2026-12-16).** The pipeline is **AI Watch** wherever a person reads it:
+> the workflow (named "AI Watch", was "Industry AI harvest"), Admin, the Scheduler
+> and run summaries. The code keeps its old names on purpose, so files, tables and
+> settings stay put: `scripts/run_industry_ai.py`, `contract/industry_ai.yaml`,
+> `collect/industry_ai/` and `judge/industry_ai/`, the `iai_*` tables,
+> `INDUSTRY_AI_ENABLED`, the workflow file `industry-ai-harvest.yml`, the schedule
+> key `industry-ai` and the `/admin/industry-ai` routes. "Industry AI" in any of
+> those means AI Watch. The "AI in industries" blogs are a different thing and keep
+> their name.
+
 ## 1. Goal
 
 The **Industry AI agent** is a **separate part of the modelboard** that collects as

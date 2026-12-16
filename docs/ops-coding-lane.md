@@ -10,12 +10,12 @@ No language model takes part (rule 2). No page shows it yet.
 
 `.github/workflows/coding-lane.yml`, the last link of the nightly chain:
 
-    model fetch -> agent fetch -> Industry AI harvest -> coding lane
+    model fetch -> agent fetch -> AI Watch run -> coding lane
 
-- **Started by** the finish of "Industry AI harvest" (`workflow_run`), and by a
+- **Started by** the finish of "AI Watch" (`workflow_run`), and by a
   backup cron at 21:00 UTC for a day nothing chained. A hand start (Actions ->
   Coding lane -> Run workflow) always runs; `dry_run` is ticked by default.
-- **Never beside** the model fetch, the agent fetch or the Industry AI harvest: all
+- **Never beside** the model fetch, the agent fetch or the AI Watch run: all
   of them, and this lane, ask the RapidAPI Reddit plan (about 32 calls a minute).
   `contract/nightly_guard.yaml` lists all three under `waits_for`; the list form needs
   PR #750.
@@ -23,7 +23,7 @@ No language model takes part (rule 2). No page shows it yet.
   run per group, so a lane run waiting behind a long fetch can be cancelled when
   another queues; the guard job posts that to `SCHEDULER_ISSUE`
   (`scripts/queue_cancellations.py`). A hand start makes the day up.
-- **Twice a day?** The Industry AI harvest sometimes runs twice. A second *real*
+- **Twice a day?** The AI Watch run sometimes runs twice. A second *real*
   harvest in one day starts a second lane run. It stays inside the contract's request
   caps and its writes are upserts by post id, so a post is stored once.
 - **Time:** the job stops at 240 minutes. GitHub issue and discussion searches
@@ -59,11 +59,11 @@ place of the documented ones.
 | Name | Kind | What |
 |---|---|---|
 | `CODING_LANE_ENABLED` | repository variable | `1` turns the daily run on. Unset: the run says so and does nothing. |
-| `STAGING_DATABASE_URL`, `RAPIDAPI_KEY`, `X_RAPIDAPI_KEY` | secrets | already set for the Industry AI harvest; same ones |
+| `STAGING_DATABASE_URL`, `RAPIDAPI_KEY`, `X_RAPIDAPI_KEY` | secrets | already set for the AI Watch run; same ones |
 | `USER_AGENT`, `REDDIT_PROVIDER`, `SCRAPER_PROVIDER` | variables | already set; same ones |
 | `SCHEDULER_ISSUE` | variable | already set; the cancelled-run report |
 
-GitHub search uses the workflow's own `github.token`, as the Industry AI harvest does.
+GitHub search uses the workflow's own `github.token`, as the AI Watch run does.
 
 ## A source that cannot be asked
 

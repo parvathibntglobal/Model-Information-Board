@@ -7,7 +7,7 @@ There is no timer outside GitHub: anooj decided against one for now on 2026-11-1
 **Since 2026-12-14 the runs form one chain** (anooj: the agent fetch runs daily again, after being started by hand only from 2026-11-25). The model fetch's cron is the only trigger; each finish starts the next run, and nothing later in the chain starts anything earlier, so it cannot loop:
 
 ```
-model fetch (cron 04:00 UTC)  ->  agent fetch  ->  Industry AI harvest
+model fetch (cron 04:00 UTC)  ->  agent fetch  ->  AI Watch run
                               ->  evidence feed
 ```
 
@@ -15,7 +15,7 @@ model fetch (cron 04:00 UTC)  ->  agent fetch  ->  Industry AI harvest
 |---|---|
 | Model fetch | Its cron, 04:00 UTC. With GitHub's delay it started 14:19–20:14 UTC and ran about 5 hours (7 runs, 2026-12-07 to 2026-12-13). |
 | Agent fetch | When a nightly model run finishes. No cron. The 14 agents took 15–100 minutes a night (7 runs, 2026-11-18 to 2026-11-24). |
-| Industry AI harvest | When a nightly agent run finishes. Its 17:00 UTC cron is a backup, and it stands down while a model or agent run is going. |
+| AI Watch | When a nightly agent run finishes. Its 17:00 UTC cron is a backup, and it stands down while a model or agent run is going. |
 | Evidence feed | When the model fetch finishes, as before. |
 | Topic harvest | Cron 19:00 UTC, independent. |
 
@@ -26,16 +26,16 @@ The model fetch's job stops by 355 minutes, so even a start 10 hours late ends i
 `python scripts/nightly_guard.py --workflow <file>` is the first job (`guard`) of each of the four workflows, and the main job runs only when it says so. A `schedule` start, or a chained `workflow_run` start, ends without doing anything when:
 
 - **it is a chained start and the run that finished wasn't the night's real run.** A test started by hand, or a late schedule run that stood down, starts nothing.
-- **a workflow it waits for is still running.** The Industry AI harvest's backup cron run stands down while a model or agent run is going; the chain starts it after them.
+- **a workflow it waits for is still running.** The AI Watch run's backup cron run stands down while a model or agent run is going; the chain starts it after them.
 - **it already did real work tonight.** For a schedule start, "tonight" begins at 04:00 UTC (the model cron), not "the last 12 hours". For a chained start, it begins when the run that finished was created.
 
 A run you start by hand from the Actions tab is never stopped.
 
 ## Hand-started runs
 
-- **With `slot` left empty, it's a test.** It runs, holds nothing off, and when it finishes it starts nothing (the agents do not follow a model test, and the Industry AI harvest does not follow an agent test).
+- **With `slot` left empty, it's a test.** It runs, holds nothing off, and when it finishes it starts nothing (the agents do not follow a model test, and the AI Watch run does not follow an agent test).
 - **With `slot` set to `nightly`, it stands in for the night's run.** Use this when a night's run failed. Its run name ends in "(nightly)", it counts as that night's run, and its finish starts the next workflow in the chain.
-- **Its finish starts the next run even if that one already ran today.** A chained start counts from the creation of the run that finished, not from 04:00. So a model fetch rerun with `slot: nightly` starts a second agent run, and an agent rerun starts a second Industry AI harvest. Little is due on a second pass, so the cost is small; to rerun one link without the ones after it, leave `slot` empty. (Parvathi, #631 review, 2026-11-13, when the agents came first.)
+- **Its finish starts the next run even if that one already ran today.** A chained start counts from the creation of the run that finished, not from 04:00. So a model fetch rerun with `slot: nightly` starts a second agent run, and an agent rerun starts a second AI Watch run. Little is due on a second pass, so the cost is small; to rerun one link without the ones after it, leave `slot` empty. (Parvathi, #631 review, 2026-11-13, when the agents came first.)
 
 ## A run cancelled before it started
 
@@ -50,6 +50,6 @@ So the guard job of each of the three runs a step first, "Report runs cancelled 
 
 - Each run's first job, **guard**, says why it ran or why it stood down.
 - The model fetch runs once a day from its `schedule`.
-- The agent fetch runs once a day from `workflow_run`, right after a nightly model run; the Industry AI harvest follows it the same way.
+- The agent fetch runs once a day from `workflow_run`, right after a nightly model run; the AI Watch run follows it the same way.
 - A model `schedule` run that finds the models already ran that day ends in about a minute, with its main job skipped.
 - The model and agent fetches never show as running at the same time.
