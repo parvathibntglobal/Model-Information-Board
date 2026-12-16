@@ -420,6 +420,53 @@ def test_a_name_naming_two_models_is_dropped_and_a_free_listing_is_its_model(con
     assert labels["acme/m-2"] == "M 2"
 
 
+def test_a_name_after_another_makers_word_is_not_this_model(conn):
+    """"Gemini Transcribe 1" is Google's; the catalogue's "Transcribe 1" is another
+    maker's, and three stories carried its counts (2026-12-16)."""
+    for cid, name in [("fishy/transcribe-1", "Fishy Sound: Transcribe 1"),
+                      ("cohere/transcribe-2", "Cohere: Transcribe 2"),
+                      ("fishy-labs/echo-3", "Fishy Labs: Echo 3"),
+                      ("google/gemini-9", "Google: Gemini 9")]:
+        conn.execute("INSERT INTO model_catalog (canonical_id, provider, name, input_modalities, "
+                     "output_modalities, pricing, last_seen_at) "
+                     "VALUES (%s, 'x', %s, '{text}', '{text}', '{}', now())", (cid, name))
+    names, _ = view.model_names(conn, min_chars=3)
+    found = view.mentioned_models
+    assert found("The models, Gemini Transcribe 1 and Live 1", names, 6) == []
+    assert found("Google's Transcribe 1 is out", names, 6) == []
+    # Its own maker's word, an ordinary word and a lower-case word all keep the link.
+    assert found("Cohere Transcribe 2 is out", names, 6) == ["cohere/transcribe-2"]
+    assert found("Sound’s Transcribe 1 is out", names, 6) == ["fishy/transcribe-1"]
+    # A maker whose label has two words owns both: "Fishy" is also another maker's.
+    assert found("Fishy Echo 3 is out", names, 6) == ["fishy-labs/echo-3"]
+    assert found("Releases Transcribe 1, with transcribe 1", names, 6) == ["fishy/transcribe-1"]
+    assert found("Google’s Gemini 9 and Transcribe 1", names, 6) == [
+        "google/gemini-9", "fishy/transcribe-1"]
+
+
+def test_a_refused_match_leaves_a_trace(conn, caplog):
+    """#780 review, point 2: a refusal shows nowhere on a page, so the pair (the
+    word before, the name) is counted and logged."""
+    for cid, name in [("fishy/transcribe-1", "Fishy Sound: Transcribe 1"),
+                      ("google/gemini-9", "Google: Gemini 9")]:
+        conn.execute("INSERT INTO model_catalog (canonical_id, provider, name, input_modalities, "
+                     "output_modalities, pricing, last_seen_at) "
+                     "VALUES (%s, 'x', %s, '{text}', '{text}', '{}', now())", (cid, name))
+    names, _ = view.model_names(conn, min_chars=3)
+    with caplog.at_level("INFO", logger="judge.news"):
+        view.log_refused(names, "nothing yet")
+    assert not caplog.records  # nothing refused: nothing logged
+    view.mentioned_models("Gemini Transcribe 1 is out. Google's Transcribe 1.", names, 6)
+    view.mentioned_models("Gemini Transcribe 1 is out", names, 6, trace=False)  # a second pass
+    assert names.refused == {("gemini", "transcribe 1"): 1, ("google", "transcribe 1"): 1}
+    with caplog.at_level("INFO", logger="judge.news"):
+        view.log_refused(names, "a test")
+    line = caplog.records[-1].getMessage()
+    assert "a test: refused 2 match(es)" in line and "gemini + transcribe 1 x1" in line
+    # A plain dict has no guard and so nothing to trace.
+    view.log_refused({"gemini 9": "google/gemini-9"}, "plain")
+
+
 def test_a_story_page_lists_its_models_and_says_so_when_it_has_none(conn, contract, monkeypatch,
                                                                    tmp_path):
     p = tmp_path / "news_sources.yaml"
