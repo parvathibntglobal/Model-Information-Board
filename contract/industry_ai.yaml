@@ -1931,7 +1931,8 @@ watch:
   # X posts dated 4-10 Dec (the last week search answered): 85 accounts posted, 677
   # posts; with thread parts (9 of 21 posts on each test page, 2026-12-15) that is
   # about 112 pages for those 85 and 75 one-page reads for the rest, about 190 a run
-  # at `x_timeline_pages` 3. Three runs a week, about 3,300 a month of X's 100,000;
+  # at `x_timeline_pages` 3. Three runs a week: about 2,500 a month at that estimate
+  # (190 x 3 x 4.3), at most about 3,200 at this cap (250 x 3 x 4.3), of X's 100,000;
   # the provider read 95,993 left on 2026-12-15. Lookups have their own cap below.
   max_requests: {reddit: 43, x: 250, bluesky: 20, hackernews: 15, instagram: 200}
   # HOW AI WATCH READS X (#768, 2026-12-15). `timeline`: each account's own posts,
@@ -1939,7 +1940,10 @@ watch:
   # the run's window. `search`: the clubbed `from:` searches below (/search-v2), as
   # before. SEARCH ANSWERED 503 FROM 12 DEC, and X gave AI Watch 0 posts from 10 Dec;
   # three test calls on 2026-12-15 (the username lookup, two timeline pages, all 200)
-  # read with the existing parser. `search` is the way back: one line, no code change.
+  # read with the existing parser. `search` IS NOT A WAY BACK TODAY (2026-12-16, #768
+  # review): overnight 15-16 Dec the provider moved search to a new flat shape, which
+  # the search reader reads as 0 posts, recorded ok. Do not switch to it during an
+  # outage until search reads the new shape (#505).
   x_read: timeline
   # Timeline pages per account per run, at most (20 posts a page). Paging stops
   # sooner at the window's start or when the account has no older page; an account

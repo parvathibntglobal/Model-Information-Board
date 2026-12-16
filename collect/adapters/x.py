@@ -542,12 +542,9 @@ class XRun:
     #: Read by collect/industry_ai/harvest.py `provider_failed` (#688 review), so a
     #: run of gone accounts does not stop the watch list.
     answered_errors: int = 0
-    #: A TIMELINE read only (`XHarvester.user_tweets`, #768): the pinned post's id
-    #: on each page (the same post on every page; it is skipped when deciding how far
-    #: back a page reached, never dropped here), and whether paging stopped at the
-    #: page cap while the account still had posts inside the window (`cut_at_cap`,
-    #: rule 4: an account cut off must not read as one that posted less).
-    pinned_ids: set[str] = field(default_factory=set)
+    #: A TIMELINE read only (`XHarvester.user_tweets`, #768): whether paging stopped at
+    #: the page cap while the account still had posts inside the window (rule 4: an
+    #: account cut off must not read as one that posted less).
     cut_at_cap: bool = False
 
     @property
@@ -965,8 +962,15 @@ class XHarvester:
             run.http_errors += 1
             run.failures.append("user lookup not JSON")
             return None
-        user = ((((payload.get("result") or {}).get("data") or {}).get("user_result") or {})
-                .get("result") or {}) if isinstance(payload, dict) else {}
+        data = ((payload.get("result") or {}).get("data")
+                if isinstance(payload, dict) else None)
+        if not isinstance(data, dict):
+            # Not "no such account": an answer we cannot read (#768 review, point 1), so
+            # a moved shape never marks every listed account as gone.
+            run.http_errors += 1
+            run.failures.append("page shape not recognised")
+            return None
+        user = ((data.get("user_result") or {}).get("result") or {})
         user_id = user.get("rest_id")
         if not user_id:
             run.http_errors += 1
@@ -1005,8 +1009,17 @@ class XHarvester:
                 run.http_errors += 1
                 run.failures.append("timeline page not JSON")
                 break
+            if not _is_timeline_page(payload):
+                # A PAGE IN A SHAPE WE DO NOT KNOW IS A FAILURE, NEVER "NO POSTS" (#768
+                # review, point 1): the provider moved search to a flat `items` shape
+                # overnight 15-16 Dec, and the model fetch then read 14 of 14 X searches
+                # as ok with 0 posts. An account with no posts still answers a timeline.
+                run.http_errors += 1
+                run.failures.append("page shape not recognised")
+                break
+            # The pinned post comes first on every page and may be old: it is skipped
+            # when deciding how far back a page reached, never dropped here.
             pinned = _pinned_ids(payload)
-            run.pinned_ids |= pinned
             found, oldest = 0, None
             for result in _timeline_results(payload):
                 post = _post_of(result, run)
@@ -1193,6 +1206,20 @@ def _timeline_results(payload: Any) -> list[dict[str, Any]]:
     a post because it has a `rest_id` and a `core`). Search pages carry none, so
     search keeps its own reader unchanged."""
     return [r for r in _tweet_results(payload) if r.get("__typename") != "User"]
+
+
+def _is_timeline_page(payload: Any) -> bool:
+    """Whether a 200 answer is a timeline page we know how to read: `result.timeline`
+    with its `instructions` list (an account with no posts answers one too), or at
+    least one post `_timeline_results` can find. Anything else - the flat `items`
+    shape search moved to on 15-16 Dec, an error body - is not (#768 review, point 1)."""
+    if not isinstance(payload, dict):
+        return False
+    timeline = (payload.get("result") or {}).get("timeline") if isinstance(
+        payload.get("result"), dict) else None
+    if isinstance(timeline, dict) and isinstance(timeline.get("instructions"), list):
+        return True
+    return bool(_timeline_results(payload))
 
 
 def _pinned_ids(payload: Any) -> set[str]:

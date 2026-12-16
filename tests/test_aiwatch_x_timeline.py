@@ -178,9 +178,33 @@ def test_timeline_skips_the_carousel_and_stops_at_the_window():
     assert "77" not in ids  # the suggested account is not a post
     assert ids == ["50", "110", "50", "100"]  # the pinned post on every page
     assert run.pages_fetched == 2 and not run.cut_at_cap  # page 2 reached past `since`
-    assert run.pinned_ids == {"50"}
     assert h.calls[0] == (xa.TIMELINE_PATH, {"user": ACCOUNT, "count": xa.COUNT_PER_PAGE})
     assert h.calls[1][1]["cursor"] == "next"
+
+
+def test_a_page_in_an_unknown_shape_is_a_failure_not_an_empty_account():
+    """#768 review, point 1: search moved to a flat `items` shape on 15-16 Dec."""
+    flat = {"ok": True, "count": 1, "items": [{"id": "1", "text": "hi", "author": "a"}],
+            "next_cursor": "c"}
+    run = harvester([flat]).user_tweets(
+        ACCOUNT, since=NOW - timedelta(days=6), run=xa.XRun("from:a", "timeline", NOW))
+    assert run.posts == [] and not run.exhausted
+    assert run.failures == ["page shape not recognised"] and run.http_errors == 1
+    assert hv.failure_of(run) and hv.provider_failed(run)  # counts toward the stop
+
+
+def test_an_account_with_no_posts_is_still_an_answer():
+    empty = {"result": {"timeline": {"instructions": [{"__typename": "TimelineClearCache"}]}}}
+    run = harvester([empty]).user_tweets(
+        ACCOUNT, since=NOW - timedelta(days=6), run=xa.XRun("from:a", "timeline", NOW))
+    assert run.posts == [] and run.exhausted and run.failures == []
+
+
+def test_a_lookup_in_an_unknown_shape_is_not_a_gone_account():
+    run = xa.XRun(query="from:a", search_type="timeline", started_at=NOW)
+    got = harvester([], user={"ok": True, "items": []}).lookup_user("a", run)
+    assert got is None and run.failures == ["page shape not recognised"]
+    assert run.answered_errors == 0  # the provider failing, not "no such account"
 
 
 def test_an_old_pinned_post_does_not_stop_paging():
