@@ -55,7 +55,7 @@ from collect.assemble import prose  # noqa: E402
 from judge import fetch_console  # noqa: E402
 from judge.extract.client import extractor_model  # noqa: E402
 from judge.pipeline import EXTRACT_ATTEMPTS  # noqa: E402
-from judge.scheduler import count_by_provider, extract_enabled  # noqa: E402
+from judge.scheduler import count_by_provider, extract_enabled, x_failure_kind  # noqa: E402
 
 log = logging.getLogger(__name__)
 from collect.config import settings  # noqa: E402
@@ -1967,6 +1967,8 @@ def harvest_x(conn, prog: Progress, variants: list[str], *, max_queries: int,
     from collections import Counter
 
     from collect.adapters.queries.sieve import sieve as sieve_post
+    from collect.adapters.x import NOT_OK_PAGE as X_NOT_OK_PAGE
+    from collect.adapters.x import UNRECOGNISED_PAGE as X_UNRECOGNISED_PAGE
     from collect.adapters.x import shape_counts, shape_warnings
 
     # THE SCHEMA-MOVE DETECTORS (#717 review, point 1). They lived only in the
@@ -2060,6 +2062,15 @@ def harvest_x(conn, prog: Progress, variants: list[str], *, max_queries: int,
         detail += " — " + "; ".join(parts)
     # A failure a retry recovered from is not a failed harvest: only the
     # attempts that stayed failed decide the verdict.
+    # FOR THE PUBLIC SUMMARY'S X LINE (judge/scheduler.py `_x_line`): the posts
+    # seen and the KIND of each failure that stood - never the cause itself,
+    # which can carry the provider's own message. Not recorded on the skipped
+    # paths above, so a run that never searched X is not counted as 0 posts.
+    prog.record_summary(
+        x_posts=posts,
+        x_failures=sorted({x_failure_kind(c, unrecognised=X_UNRECOGNISED_PAGE,
+                                          not_ok=X_NOT_OK_PAGE)
+                           for c in failures}) or None)
     prog.stage("E2X", "Harvest · X", _harvest_verdict(errors - recovered, posts),
                posts=posts, pages=pages, sieve_kept=survived, sieve_dropped=dropped,
                documents_inserted=inserted, documents_undated=undated or None,

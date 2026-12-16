@@ -227,7 +227,90 @@ _SAFE_FIELDS = (
     # Threads and verified quotes by OpenRouter PROVIDER (the company serving the
     # extractor model, not a machine); `safe_record` keeps only its counted shape.
     "threads_by_provider",
+    # The X arm's posts seen and, where it failed, WHY as fixed kinds
+    # (`x_failure_kind`): never the provider's own message, which is free text.
+    # Absent when the arm did not run (rule 6); `safe_record` re-checks both.
+    "x_posts", "x_failures",
 )
+
+#: The kinds an X failure may be named as in a public summary. The adapter's
+#: causes are free text in places (a provider's message, cut to 160 characters),
+#: so only these and `HTTP <status>` / `no response (<ExceptionName>)` pass.
+X_SHAPE_NOT_RECOGNISED = "shape not recognised"
+X_NOT_OK = "provider said it did not answer"
+X_NOT_JSON = "answer not JSON"
+X_OTHER = "other"
+_X_FIXED_KINDS = frozenset({X_SHAPE_NOT_RECOGNISED, X_NOT_OK, X_NOT_JSON, X_OTHER})
+_X_HTTP_KIND = re.compile(r"HTTP [1-5]\d\d")
+_X_EXCEPTION_NAME = re.compile(r"[A-Z][A-Za-z]{2,39}")
+_X_NO_RESPONSE_KIND = re.compile(r"no response \([A-Z][A-Za-z]{2,39}\)")
+
+
+def x_failure_kind(cause, *, unrecognised: str, not_ok: str) -> str:
+    """One X failure cause as a kind that may reach the public issue.
+
+    `unrecognised` and `not_ok` are the adapter's own constants
+    (`collect.adapters.x.UNRECOGNISED_PAGE`, `NOT_OK_PAGE`), passed in because
+    `judge/` does not import `collect/`. A cause this does not know is
+    `X_OTHER`: counted, never quoted."""
+    if not isinstance(cause, str):
+        return X_OTHER
+    if _X_HTTP_KIND.fullmatch(cause):
+        return cause
+    if cause == unrecognised or "shape not recognised" in cause:
+        return X_SHAPE_NOT_RECOGNISED
+    if cause.startswith(not_ok):
+        return X_NOT_OK
+    if "not JSON" in cause:
+        return X_NOT_JSON
+    if _X_EXCEPTION_NAME.fullmatch(cause):
+        return f"no response ({cause})"
+    return X_OTHER
+
+
+def _safe_x_failures(value) -> list[str] | None:
+    """`x_failures` as a sorted list of allowed kinds, or None when it is not a
+    list. An entry that is not an allowed kind becomes `X_OTHER`: counted, so
+    the failure is not lost, and never shown (the issue is public)."""
+    if not isinstance(value, list):
+        return None
+
+    def allowed(v) -> bool:
+        return isinstance(v, str) and (
+            v in _X_FIXED_KINDS or bool(_X_HTTP_KIND.fullmatch(v))
+            or bool(_X_NO_RESPONSE_KIND.fullmatch(v)))
+
+    return sorted({v if allowed(v) else X_OTHER for v in value})
+
+
+def _x_line(records: list[dict]) -> str | None:
+    """One line saying on how many runs X returned no posts, and why.
+
+    Over the runs that REPORTED the X arm only: a run where the arm was skipped,
+    or that predates the field, is not in the denominator (rule 6). No line when
+    no reporting run saw 0 posts. A kind is counted once per run that named it,
+    so the counts can sum to more than the runs. A run that saw 0 posts and
+    recorded no failure is said apart: an answered search with nothing in it is
+    not a failure."""
+    said = [r for r in records
+            if isinstance(r.get("x_posts"), int) and not isinstance(r.get("x_posts"), bool)]
+    empty = [r for r in said if r["x_posts"] == 0]
+    if not empty:
+        return None
+    by_kind: dict[str, int] = {}
+    unexplained = 0
+    for r in empty:
+        kinds = _safe_x_failures(r.get("x_failures")) or []
+        for kind in kinds:
+            by_kind[kind] = by_kind.get(kind, 0) + 1
+        if not kinds:
+            unexplained += 1
+    parts = [f"{kind} on {n}"
+             for kind, n in sorted(by_kind.items(), key=lambda kv: (-kv[1], kv[0]))]
+    if unexplained:
+        parts.append(f"no failure recorded on {unexplained}")
+    return (f"X: 0 posts on {len(empty)} of {len(said)} run(s) that searched it "
+            f"({'; '.join(parts)}).")
 
 
 #: A thread whose final call's stream named no provider (`Completion.provider`
@@ -450,6 +533,11 @@ def summarise_runs(records: list[dict]) -> str:
     providers = _provider_line(records)
     if providers:
         lines += ["", providers]
+    # X GOING QUIET IS SAID HERE (#772): "X" under Harvest errors names the arm;
+    # this says how many runs it emptied and the kind of failure.
+    x_line = _x_line(records)
+    if x_line:
+        lines += ["", x_line]
     # MEDIA'S SHARE OF THE NIGHT (#602 item 8), in counts only - no spend on a
     # public issue; each run's `cost_usd` stays in its own fetch log.
     # ONLY THE KINDS THAT ARE MEDIA (#618/#620 review, Parvathi). It counted
@@ -493,6 +581,13 @@ def safe_record(end_record: dict) -> dict:
         out["threads_by_provider"] = _safe_by_provider(out["threads_by_provider"])
         if out["threads_by_provider"] is None:
             del out["threads_by_provider"]
+    if "x_failures" in out:
+        out["x_failures"] = _safe_x_failures(out["x_failures"])
+        if out["x_failures"] is None:
+            del out["x_failures"]
+    if "x_posts" in out and (not isinstance(out["x_posts"], int)
+                             or isinstance(out["x_posts"], bool)):
+        del out["x_posts"]
     for key in ("model", "model_version_id", "display_name"):
         if end_record.get(key):
             out[key] = end_record[key]
