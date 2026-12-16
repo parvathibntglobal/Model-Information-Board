@@ -549,7 +549,7 @@ def industry_ai_admin(conn) -> dict[str, Any]:
         ).fetchall()
     except Exception as e:  # noqa: BLE001 - an unmigrated database is a state, not a crash
         conn.rollback()
-        out["unreadable"] = (f"the Industry AI tables could not be read ({type(e).__name__}) "
+        out["unreadable"] = (f"the AI Watch tables could not be read ({type(e).__name__}) "
                              "- run `python -m collect.cli db migrate`")
         return out
     out.update(
@@ -838,7 +838,7 @@ def ai_watch_view(conn) -> dict[str, Any]:
         ).fetchone()
     except Exception as e:  # noqa: BLE001 - an unmigrated database is a state, not a crash
         conn.rollback()
-        return {"reason": f"the Industry AI tables could not be read ({type(e).__name__}) "
+        return {"reason": f"the AI Watch tables could not be read ({type(e).__name__}) "
                           "- run `python -m collect.cli db migrate`"}
 
     def counts(sql: str) -> dict[str, int]:

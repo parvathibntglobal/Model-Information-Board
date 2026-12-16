@@ -64,6 +64,34 @@ class TestWhatIsDue:
         ranked = [d.display_name for d in scheduler.rank_due(rows, NOW)]
         assert ranked == ["New", "Ancient", "Recent"]
 
+    def test_a_model_the_night_did_not_reach_goes_ahead_of_one_it_tried(self):
+        """2026-12-16: every run failed on X for a week, no success moved, and the
+        same oldest-success models went first every night."""
+        rows = [{**_row("tried", "Tried", last=NOW - timedelta(days=40)),
+                 "last_attempt": NOW - timedelta(days=1)},
+                {**_row("left", "Left", last=NOW - timedelta(days=8)),
+                 "last_attempt": NOW - timedelta(days=5)},
+                {**_row("new", "New"), "last_attempt": None}]
+        ranked = [d.display_name for d in scheduler.rank_due(rows, NOW)]
+        assert ranked == ["New", "Left", "Tried"]
+
+    def test_the_due_list_turns_over_even_when_every_run_fails(self):
+        """Six due, room for two a night, every run an error (so no success
+        moves): each model is tried once in three nights, none twice."""
+        tried: dict[str, datetime] = {}
+        rows = [_row(m, m.upper(), last=NOW - timedelta(days=10 + i))
+                for i, m in enumerate("abcdef")]
+        ran: list[str] = []
+        for night in range(3):
+            now = NOW + timedelta(days=night)
+            due = scheduler.rank_due(
+                [{**r, "last_attempt": tried.get(r["model_version_id"])} for r in rows], now)
+            assert len(due) == 6, "a failed model stays due"
+            for d in due[:2]:
+                tried[d.model_version_id] = now
+                ran.append(d.model_version_id)
+        assert sorted(ran) == list("abcdef")
+
     def test_a_missing_window_is_not_treated_as_in_window(self):
         assert scheduler.rank_due([{"model_version_id": "a", "display_name": "A",
                                     "tracked": True, "last_success": None}], NOW) == []
@@ -249,7 +277,8 @@ class TestThePolicyIsContract:
     def test_the_values_moved_unchanged(self):
         scheduler.policy.cache_clear()
         p = scheduler.policy()
-        assert (p.cadence_hours, p.first_fetch_thread_cap, p.refresh_thread_cap) == (60, 100, 25)
+        # The refresh cap was 25 until 2026-12-16 (anooj), now 50.
+        assert (p.cadence_hours, p.first_fetch_thread_cap, p.refresh_thread_cap) == (60, 100, 50)
         # Fresh evidence only, added 2026-10-26.
         assert p.extraction_window_days == 14
 

@@ -256,10 +256,14 @@ def x_link(payload) -> str | None:
     holds only a t.co short link, which differs on every post and is a social host, so
     two accounts linking one product page were never folded as one shared link. The
     same field the model fetch reads (scripts/fetch_model.py `payload_links`). The
-    first URL that is not X's own (a quoted post's status link)."""
-    legacy = _json(payload).get("legacy") or {}
-    for u in (legacy.get("entities") or {}).get("urls") or []:
-        url = (u or {}).get("expanded_url")
+    first URL that is not X's own (a quoted post's status link). The flat page of
+    2026-12-16 sends the full URLs as strings under `tags.links` (collect/adapters/
+    x.py, module docstring); the legacy entities are read where they are sent."""
+    post = _json(payload)
+    legacy = post.get("legacy") or {}
+    urls = [(u or {}).get("expanded_url") for u in (legacy.get("entities") or {}).get("urls") or []]
+    urls += [u for u in (post.get("tags") or {}).get("links") or [] if isinstance(u, str)]
+    for url in urls:
         if url and not re.match(r"https?://(www\.)?(x|twitter)\.com/", url):
             return url
     return None
@@ -1005,7 +1009,7 @@ class _X(_Runner):
         for k, n in shape_counts(run).items():
             self.shape[k] += n
         # The query's own line says it too, so the query that met a moved shape is
-        # named in the run record's `queries` (read by Admin -> Industry AI runs).
+        # named in the run record's `queries` (read by Admin -> AI Watch runs).
         detail = "; ".join([f"{pages} page(s)"]
                            + (["quota exhausted"] if run.quota_exhausted else [])
                            + shape_warnings(run))

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Run the Industry AI agent: harvest AI-in-industry data, label it, store it.
+"""Run AI Watch (in code, the Industry AI agent): harvest posts, label them, store them.
 
     python scripts/run_industry_ai.py --plan        # list queries and caps; no network
     python scripts/run_industry_ai.py --dry-run     # harvest and count; write nothing

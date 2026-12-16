@@ -102,9 +102,18 @@ def x(payload: str | dict | None) -> str | None:
         return "gallery"
     if types:
         return "image"
-    if t.get("card"):
+    # The flat page (collect/adapters/x.py, module docstring) sends no card, only
+    # the full URLs under `tags.links`; a post that links out is a link post there.
+    if t.get("card") or (_x_flat(t) and (t.get("tags") or {}).get("links")):
         return "link"
     return "none"
+
+
+def _x_flat(t: dict) -> bool:
+    """True for an item of the flat page of 2026-12-16 (collect/adapters/x.py,
+    module docstring): `author` and `stats` objects at the top, no `legacy`."""
+    return (isinstance(t.get("author"), dict) and isinstance(t.get("stats"), dict)
+            and "legacy" not in t)
 
 
 #: The 2026-12-04 shape's `media_info.__typename` -> the legacy `type` it replaced.
@@ -125,7 +134,21 @@ def _x_media(t: dict) -> list[dict] | None:
     AN ITEM WE CANNOT READ MAKES THE WHOLE LIST UNKNOWN (None), never a shorter list
     (#717 review, point 2; rule 6). If `media_info` moves again, skipping the item
     would turn every post's media into an empty list and store each as a definite
-    "none", which is the 4 Dec failure in another field."""
+    "none", which is the 4 Dec failure in another field.
+
+    THE FLAT PAGE OF 2026-12-16 puts it in a top-level `media[]` of `type`, `url`,
+    `preview_url`, `width`, `height` (and `duration_ms` on a video); its types on
+    16 Dec were `photo` and `video`. It sends no alt text, so `alt` is None there:
+    not sent, which is not "no alt text"."""
+    if _x_flat(t):
+        if not isinstance(t.get("media"), list):
+            return None
+        out = []
+        for m in t["media"]:
+            if not isinstance(m, dict) or not m.get("type"):
+                return None
+            out.append({"type": str(m["type"]), "alt": None, "url": m.get("url")})
+        return out
     if isinstance(t.get("media_entities"), list):
         out = []
         for m in t["media_entities"]:
@@ -226,6 +249,13 @@ def x_text(payload: str | dict | None) -> tuple[str | None, list[str]]:
         return None, []
     t = _x_tweet(t)
     parts: list[tuple[str, Any]] = [("alt_text", m["alt"]) for m in _x_media(t) or []]
+    # The flat page's quoted post. Not yet seen (None on 20 of 20 items, 16 Dec),
+    # so read only where it is an object carrying a `text`, as its own post does.
+    flat_quoted = t.get("quoted_post") if _x_flat(t) else None
+    if isinstance(flat_quoted, dict) and isinstance(flat_quoted.get("text"), str) \
+            and flat_quoted["text"].strip():
+        parts.append(("quoted_post", flat_quoted["text"]))
+        return _joined(parts)
     for key in _X_QUOTED_KEYS:
         quoted = _x_tweet((t.get(key) or {}).get("result"))
         if quoted and _x_full_text(quoted):

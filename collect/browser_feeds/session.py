@@ -26,9 +26,7 @@ import contextlib
 import gzip
 import hashlib
 import json
-import os
 import random
-import time
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -41,6 +39,7 @@ from collect.browser_feeds import (
     guard,
     jev,
     junk,
+    lock,
     pictures,
     review,
     robots,
@@ -66,40 +65,11 @@ VIEWPORT = {"width": 1280, "height": 900}
 # ── lock ─────────────────────────────────────────────────────────────────
 
 
-@contextlib.contextmanager
 def browser_lock(root: Path, holder: str, wait_seconds: int):
-    """One browser at a time across every platform and command."""
-    path = root / "browser.lock"
-    root.mkdir(parents=True, exist_ok=True)
-    deadline = time.monotonic() + wait_seconds
-    while True:
-        try:
-            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            break
-        except FileExistsError:
-            if time.monotonic() >= deadline:
-                held = path.read_text(encoding="utf-8", errors="replace") if path.exists() else "?"
-                raise StateError(
-                    f"the browser lock is held: {held}. If no browser from this tool is open, "
-                    f"the last run died holding it; delete {path} by hand."
-                ) from None
-            time.sleep(5)
-    try:
-        os.write(
-            fd,
-            json.dumps(
-                {
-                    "holder": holder,
-                    "pid": os.getpid(),
-                    "at": datetime.now().astimezone().isoformat(),
-                }
-            ).encode(),
-        )
-        os.close(fd)
-        yield
-    finally:
-        with contextlib.suppress(FileNotFoundError):
-            path.unlink()
+    """One browser at a time across every platform, command and the YouTube
+    lane (collect/browser_feeds/lock.py: a bounded wait, and a dead holder's
+    lock released). A lock still held when the wait ends is a StateError."""
+    return lock.browser_lock(root, holder, wait_seconds, make_error=StateError)
 
 
 # ── browser ──────────────────────────────────────────────────────────────

@@ -384,6 +384,9 @@ def x_post_prose(blob: str) -> str:
                                  because `SCRAPER_PROVIDER` is swappable and
                                  the ruling pins only which provider was
                                  reviewed, not what its envelope looks like.
+                                 The flat page of 2026-12-16 is that shape: its
+                                 items carry only `text` (collect/adapters/x.py,
+                                 module docstring).
 
     The refusal is still the value: a caller handed a search PAGE gets
     `NotAPayload` rather than a silently flattened envelope whose text fields

@@ -72,14 +72,14 @@ def test_the_lane_comes_last_and_never_runs_beside_the_reddit_askers():
 def test_the_lane_follows_only_a_harvest_that_ran_and_not_twice_for_one_harvest():
     e = ng.load_contract()
     lane = e["coding-lane.yml"]
-    harvest = _finished("workflow_run", "Industry AI harvest")
+    harvest = _finished("workflow_run", "AI Watch")
     t = ng.trigger_verdict(e, harvest, _job("success"))
     run, _ = ng.guard_decision(lane, "workflow_run", _at(14, 16), NEVER, trigger=t,
                                still_running=NOTHING_RUNS)
     assert run is True
     # A harvest that stood down, or a test started by hand, starts nothing.
     for finished, job in ((harvest, _job("skipped")),
-                          (_finished("workflow_dispatch", "Industry AI harvest"), _job("success"))):
+                          (_finished("workflow_dispatch", "AI Watch"), _job("success"))):
         t = ng.trigger_verdict(e, finished, job)
         run, _ = ng.guard_decision(lane, "workflow_run", _at(14, 16), NEVER, trigger=t,
                                    still_running=NOTHING_RUNS)
@@ -98,7 +98,7 @@ def test_the_lane_follows_only_a_harvest_that_ran_and_not_twice_for_one_harvest(
 def test_the_lane_workflow_is_switched_joins_the_arxiv_group_and_writes_to_staging():
     wf = _wf("coding-lane.yml")
     text = LANE.read_text(encoding="utf-8")
-    assert wf[True]["workflow_run"]["workflows"] == ["Industry AI harvest"]
+    assert wf[True]["workflow_run"]["workflows"] == ["AI Watch"]
     assert wf[True]["schedule"] == [{"cron": "0 21 * * *"}]
     assert wf["concurrency"] == {"group": "arxiv-requests", "cancel-in-progress": False}
     # The switch: unset = nothing on a schedule; a hand start always runs.
@@ -110,7 +110,7 @@ def test_the_lane_workflow_is_switched_joins_the_arxiv_group_and_writes_to_stagi
     assert env["DATABASE_URL"] == "${{ secrets.STAGING_DATABASE_URL }}"
     assert "scripts/run_coding_lane.py $args" in text
     assert "--topic agent_instructions --shared" in text
-    # The same GitHub token and provider keys as the Industry AI harvest.
+    # The same GitHub token and provider keys as the AI Watch run.
     iai = _wf("industry-ai-harvest.yml")["jobs"]["harvest"]["env"]
     for key in ("GITHUB_TOKEN", "GH_TOKEN", "RAPIDAPI_KEY", "X_RAPIDAPI_KEY", "USER_AGENT",
                 "REDDIT_PROVIDER", "SCRAPER_PROVIDER"):

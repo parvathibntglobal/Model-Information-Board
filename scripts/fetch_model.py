@@ -3259,8 +3259,12 @@ def payload_links(source: str, payload: dict) -> list[str]:
         return [u for u in urls if u]
     if source == "x":
         legacy = payload.get("legacy") or {}
+        # The flat page of 2026-12-16 sends full URLs as strings under `tags.links`
+        # (collect/adapters/x.py, module docstring); legacy entities where sent.
+        flat = [u for u in (payload.get("tags") or {}).get("links") or []
+                if isinstance(u, str) and u]
         return [u.get("expanded_url") for u in (legacy.get("entities") or {}).get("urls") or []
-                if u.get("expanded_url")]
+                if u.get("expanded_url")] + flat
     return []
 
 

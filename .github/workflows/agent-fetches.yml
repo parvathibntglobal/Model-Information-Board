@@ -9,11 +9,11 @@
 #
 # WHEN: when a nightly model fetch finishes (`workflow_run`; anooj 2026-12-14: "we
 # have to continue the stopped scheduled fetch for ai agents and coding platforms").
-# The chain is model fetch -> this -> Industry AI harvest, and nothing here starts
+# The chain is model fetch -> this -> AI Watch run, and nothing here starts
 # the model fetch, so it cannot loop (contract/nightly_guard.yaml). History: cron
 # 15:00 (2026-11-09), cron 04:00 ahead of the models (2026-11-13, #631), started by
 # hand only (2026-11-25, #669). A hand start with `slot: nightly` is a real run and
-# its finish starts the Industry AI harvest; with `slot` empty it is a test that
+# its finish starts the AI Watch run; with `slot` empty it is a test that
 # starts nothing and holds nothing off. Admin -> Scheduler links to the Run
 # workflow button for both.
 # Concurrency: the shared `arxiv-requests` group (see the block below).

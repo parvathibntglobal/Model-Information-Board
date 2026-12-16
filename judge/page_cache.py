@@ -10,7 +10,7 @@ can serve every anonymous visitor for a while.
 ONE CACHE FOR ALL OF THEM, as middleware (`install`), rather than a decorator per
 route: a public read added later is covered by naming it in
 `contract/page_cache.yaml`, and tests/test_page_cache.py fails until it is named.
-The paths that already keep their own answer (the AI in industries pages, News
+The paths that already keep their own answer (AI Watch, News
 stories, community trends, the updates reads, `/seo/indexable`, `/blog-posts`)
 are named there as `skip`, with the cache that keeps them.
 

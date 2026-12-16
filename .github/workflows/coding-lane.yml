@@ -14,17 +14,17 @@
 # the log and does nothing, as INDUSTRY_AI_ENABLED does. A hand start always runs.
 #
 # WHEN, AND WHY THERE. It runs AFTER THE WHOLE NIGHTLY CHAIN:
-#       model fetch -> agent fetch -> Industry AI harvest -> THIS
+#       model fetch -> agent fetch -> AI Watch run -> THIS
 # (the first three are chained by #750; this workflow needs #750's list form of
 # `waits_for` in contract/nightly_guard.yaml). Three things ask the RapidAPI Reddit
-# plan - the model fetch, the agent fetch and the Industry AI harvest - and the plan
+# plan - the model fetch, the agent fetch and the AI Watch run - and the plan
 # refuses past about 32 calls a minute while each process paces itself at 25
 # (contract/sources.yaml). This lane asks it too (reddit and x), so it never starts
 # while any of the three is going: the guard below stands it down while one runs
-# (`waits_for`, all three), and the Industry AI harvest's finish starts it
+# (`waits_for`, all three), and the AI Watch run's finish starts it
 # (`workflow_run`).
 #
-# THE INDUSTRY AI HARVEST OFTEN RUNS TWICE A DAY (its chained run and its 17:00
+# THE AI WATCH RUN OFTEN RUNS TWICE A DAY (its chained run and its 17:00
 # backup). That cannot start this lane twice for one night: the backup stands down
 # unless it is the day's first real harvest (its own guard), and a chained start of
 # this lane counts real work from the creation of the harvest run that finished, so a
@@ -61,14 +61,14 @@
 # `coding_run.detail` and in the run's summary, and the other platforms still run. A
 # run in which no query succeeded is stored as `error` and fails this workflow.
 #
-# GitHub: the same token as the Industry AI harvest (`github.token`, as GITHUB_TOKEN
+# GitHub: the same token as the AI Watch run (`github.token`, as GITHUB_TOKEN
 # and GH_TOKEN), for the issue search and the discussions search.
 
 name: Coding lane
 
 on:
   workflow_run:
-    workflows: ["Industry AI harvest"]
+    workflows: ["AI Watch"]
     types: [completed]
   schedule:
     # BACKUP, 21:00 UTC: for a day the harvest did no real work, so nothing chained.

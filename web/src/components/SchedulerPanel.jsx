@@ -234,7 +234,7 @@ export default function SchedulerPanel() {
                 <AgentLastRun a={data?.agent_runs} />
                 <span
                   className="dim" style={{ fontSize: 11 }}
-                  title="Each nightly model fetch's finish starts the agent fetch, and the agent fetch's finish starts the Industry AI harvest. A run started by hand with slot 'nightly' stands in for a night whose run failed, and its finish starts the Industry AI harvest. An empty slot is a test: it starts nothing and holds nothing off. It spends from the same daily extraction budget as the model fetch."
+                  title="Each nightly model fetch's finish starts the agent fetch, and the agent fetch's finish starts the AI Watch run. A run started by hand with slot 'nightly' stands in for a night whose run failed, and its finish starts the AI Watch run. An empty slot is a test: it starts nothing and holds nothing off. It spends from the same daily extraction budget as the model fetch."
                 >
                   Runs by itself when the night's model fetch finishes. To rerun a night by hand, type <code>nightly</code> in the <em>slot</em> box; leave it empty for a test.
                 </span>

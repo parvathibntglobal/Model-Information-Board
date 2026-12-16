@@ -51,13 +51,13 @@ FEEDS: tuple[dict[str, Any], ...] = (
         "feeds": "AI updates: new models and price changes",
     },
     {
-        # The Industry AI agent (2026-11-20) and, in the same workflow, its observer
-        # (AI Watch, 2026-11-25): one workflow, one switch.
+        # AI Watch (the Industry AI agent in code; 2026-11-20, observer 2026-11-25).
+        # Its keyword run shares the workflow and the switch and is off since
+        # 2026-12-13; the page it fed was removed 2026-12-15.
         "key": "industry-ai",
         "file": "industry-ai-harvest.yml",
         "variable": "INDUSTRY_AI_ENABLED",
-        "feeds": ("AI in industries (the keyword agent) and AI Watch (the observer agent's "
-                  "watch lists)"),
+        "feeds": "AI Watch, from its watch lists (the keyword run is off since 2026-12-13)",
     },
     {
         # The AI coding ecosystem lane (2026-12-14): feeds no public page yet; it is

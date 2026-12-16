@@ -88,7 +88,6 @@ const TEAM_GROUPS = [
   { head: 'Feeds', items: [
     { to: '/news', label: 'News', note: 'Each source’s last read and errors' },
     { to: '/updates', label: 'Updates', note: 'Our registry, prices and benchmarks' },
-    { to: '/ai-in-industries', label: 'AI in industries', note: 'AI across industries and roles' },
     { to: '/ai-watch', label: 'AI Watch', note: 'What the people we watch say' },
   ] },
 ]
