@@ -149,8 +149,9 @@ workflows:
     counts_events: [schedule, nightly_dispatch]
     run_days: [mon, tue, wed, thu, fri, sat, sun]
 
-  # AI WATCH, the workflow in industry-ai-harvest.yml (2026-11-25, rotation PR; #669 review; chained after the
-  # agents 2026-12-14). Mon, Wed and Fri since #753 (`run_days`; on the other days
+  # AI WATCH, the workflow in industry-ai-harvest.yml (2026-11-25, rotation PR;
+  # #669 review; chained after the agents 2026-12-14). Mon, Wed and Fri since #753
+  # (`run_days`; on the other days
   # a chained start stands down, and its finish still starts the coding lane below),
   # after the model and agent fetches: all three share
   # RapidAPI's Reddit plan and its per-minute limit, so it never starts while a
