@@ -48,6 +48,11 @@
 # automation flag, move the mouse at random, like / follow / watch to look
 # human, change the browser's fingerprint, rotate IPs, solve a challenge, or
 # use a second account. It reads, slowly, and stops when a platform objects.
+# Each scheduled task's random start delay (up to 20 minutes,
+# scripts/register_browser_tasks.ps1) is not on that list and is not disguise
+# (#773 review, 2026-12-16): it changes when a run starts, not how the browser
+# behaves on the page, and the browser still declares itself. Its purpose is
+# to keep slots from meeting at the lock.
 
 enabled: true # master switch: false stops every platform
 
