@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import html
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -95,25 +96,61 @@ class Harvest:
     requests: dict[str, int] = field(default_factory=dict)
     quota: dict[str, dict] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+    #: wall-clock seconds each platform took, from building its runner to its last
+    #: query, in run order. Read by scripts/run_coding_lane.py (`timing`), which prints
+    #: it at the end of the log, inside the workflow summary's last 80 lines (#755).
+    seconds: dict[str, float] = field(default_factory=dict)
+    #: feeds marked `harvest: manual` that a scheduled run left out before any request
+    #: (`by_hand`). Named in the run's detail (`outcome`), never counted as refused.
+    left_out: list[str] = field(default_factory=list)
 
 
-def feed_ids(cfg: Config) -> list[str]:
-    """The feeds a run reads: every reviewed feed for `all`, else the listed ids."""
-    ids = cfg.run["feeds"]["ids"]
-    if ids != "all":
-        return list(ids)
+def _feed_rows(cfg: Config) -> list[dict]:
+    """The feed rows the contract names: every reviewed feed for `all`, else the
+    listed ids. An unknown `harvest:` value is refused rather than read as "scheduled",
+    as scripts/harvest_blogs.py does: a typo would put a manual feed back on the runner,
+    where it is refused every night (rule 12)."""
     from collect.registry.sources import load_sources
 
-    return [f["id"] for f in load_sources().feeds]
+    rows = load_sources().feeds
+    ids = cfg.run["feeds"]["ids"]
+    if ids != "all":
+        by_id = {f["id"]: f for f in rows}
+        rows = [by_id.get(i, {"id": i}) for i in ids]
+    unknown = sorted({str(f["harvest"]) for f in rows if f.get("harvest") not in (None, "manual")})
+    if unknown:
+        raise ValueError(f"contract/sources.yaml: unknown `harvest:` value(s) {unknown}; "
+                         "the only one is `manual`")
+    return rows
 
 
-def plan(cfg: Config, platforms: list[str]) -> list[tuple[str, str]]:
+def by_hand(cfg: Config, *, scheduled: bool) -> list[str]:
+    """The feeds a SCHEDULED run leaves out: those marked `harvest: manual`.
+
+    Substack refuses robots.txt to GitHub's runners at *.substack.com addresses and
+    answers a developer machine (contract/sources.yaml, the note above the sixteen
+    rows), so those feeds are read by hand. On the runner each one was refused every
+    run, as an error (dry run 2026-12-15: 16 of 46 feeds). A run started by hand on a
+    developer machine (`scheduled=False`) reads them."""
+    if not scheduled:
+        return []
+    return [f["id"] for f in _feed_rows(cfg) if f.get("harvest") == "manual"]
+
+
+def feed_ids(cfg: Config, *, scheduled: bool) -> list[str]:
+    """The feeds a run reads: the contract's feeds less, on a scheduled run, `by_hand`."""
+    left = set(by_hand(cfg, scheduled=scheduled))
+    return [f["id"] for f in _feed_rows(cfg) if f["id"] not in left]
+
+
+def plan(cfg: Config, platforms: list[str], *, scheduled: bool) -> list[tuple[str, str]]:
     """(platform, query) in run order. A subreddit listing is `r/<name>`, a GitHub
-    discussion search `discussions:<terms>`, a feed its source id, the forum its id."""
+    discussion search `discussions:<terms>`, a feed its source id, the forum its id.
+    `scheduled`: the workflow's run, which leaves the hand-harvested feeds out."""
     out = []
     for p in platforms:
         if p == "feeds":
-            out += [("feeds", f) for f in feed_ids(cfg)]
+            out += [("feeds", f) for f in feed_ids(cfg, scheduled=scheduled)]
             continue
         if p == "forum":
             out.append(("forum", cfg.run["forum"]["id"]))
@@ -142,9 +179,11 @@ def _files(text: str, cfg: Config, topic: str) -> bool:
 
 
 def harvest(cfg: Config, *, topic: str, platforms: list[str], contract, store,
-            client_factory: Callable[..., Any], now: datetime | None = None,
-            log: Callable[[str], None] = print) -> Harvest:
-    """Run every planned query within its platform's cap; keep what the matcher files."""
+            client_factory: Callable[..., Any], scheduled: bool,
+            now: datetime | None = None, log: Callable[[str], None] = print,
+            clock: Callable[[], float] = time.monotonic) -> Harvest:
+    """Run every planned query within its platform's cap; keep what the matcher files.
+    `scheduled`: the workflow's run (`--shared`); it leaves `by_hand` feeds out."""
     unknown = set(platforms) - set(FETCH_PLATFORMS)
     if unknown:
         raise ValueError(f"no fetch for platform(s) {sorted(unknown)}")
@@ -155,57 +194,83 @@ def harvest(cfg: Config, *, topic: str, platforms: list[str], contract, store,
     sources.update({f["id"]: f for f in contract.feeds})
     rulings = contract.rulings
     for platform in platforms:
-        since = now - timedelta(days=window_of(cfg.run, platform))
-        cap = int(cfg.run["max_requests"][platform])
-        out.requests[platform] = 0
+        started = clock()
         try:
-            runner = _RUNNERS[platform](cfg, sources, rulings, store, client_factory, since)
-        except Exception as e:  # noqa: BLE001 - one refused platform must not stop the rest
-            reason = (str(e).splitlines() or [type(e).__name__])[0][:180]
-            out.notes.append(f"{platform}: skipped - {reason}")
-            for _, q in plan(cfg, [platform]):
-                out.queries.append(QueryStat(f"{platform}:{q}", platform, q, status="skipped",
-                                             detail=reason))
-            continue
-        try:
-            for _, q in plan(cfg, [platform]):
-                stat = QueryStat(f"{platform}:{q}", platform, q)
-                out.queries.append(stat)
-                if out.requests[platform] + _cost(cfg, platform, q) > cap:
-                    stat.status, stat.detail = "capped", f"{platform} request cap ({cap}) reached"
-                    continue
-                try:
-                    items, used, detail, failure = runner.run(q, cfg, topic)
-                except Exception as e:  # noqa: BLE001 - recorded on the query, run goes on
-                    stat.status, stat.detail = "error", f"{type(e).__name__}: {e}"[:200]
-                    continue
-                stat.requests, stat.detail = used, detail
-                out.requests[platform] += used
-                if failure:
-                    stat.status = "rate_limited" if "rate-limited" in failure else "error"
-                    stat.detail = "; ".join(x for x in (detail, failure) if x)
-                for it in items:
-                    stat.got += 1
-                    if it.created_at is not None and it.created_at < since:
-                        stat.outside_window += 1
-                        continue
-                    if not _files(f"{it.title}\n{it.body}", cfg, topic):
-                        stat.not_filed += 1
-                        continue
-                    stat.kept += 1
-                    it.query_keys.add(stat.key)
-                    if it.id in out.items:
-                        out.items[it.id].query_keys |= it.query_keys
-                    else:
-                        out.items[it.id] = it
-            if getattr(runner, "quota", None):
-                out.quota[platform] = runner.quota
+            _platform(cfg, platform, topic, sources, rulings, store, client_factory,
+                      now, scheduled, out)
         finally:
-            runner.close()
+            out.seconds[platform] = round(clock() - started, 1)
         mine = [s for s in out.queries if s.platform == platform]
         log(f"  {platform}: {out.requests[platform]} request(s), "
-            f"{sum(s.got for s in mine)} post(s) read, {sum(s.kept for s in mine)} kept")
+            f"{sum(s.got for s in mine)} post(s) read, {sum(s.kept for s in mine)} kept, "
+            f"{duration(out.seconds[platform])}")
     return out
+
+
+def duration(seconds: float) -> str:
+    """`12m 05s`, or `41.3s` under a minute."""
+    if seconds < 60:
+        return f"{seconds:.1f}s"
+    m, s = divmod(int(round(seconds)), 60)
+    return f"{m}m {s:02d}s"
+
+
+def _platform(cfg, platform, topic, sources, rulings, store, client_factory, now,
+              scheduled, out: Harvest) -> None:
+    """One platform's queries, into `out`."""
+    if platform == "feeds":
+        left = by_hand(cfg, scheduled=scheduled)
+        if left:
+            out.left_out += left
+            out.notes.append(f"feeds: {len(left)} feed(s) harvested by hand, left out of this "
+                             "scheduled run before any request: " + ", ".join(left))
+    since = now - timedelta(days=window_of(cfg.run, platform))
+    cap = int(cfg.run["max_requests"][platform])
+    out.requests[platform] = 0
+    try:
+        runner = _RUNNERS[platform](cfg, sources, rulings, store, client_factory, since)
+    except Exception as e:  # noqa: BLE001 - one refused platform must not stop the rest
+        reason = (str(e).splitlines() or [type(e).__name__])[0][:180]
+        out.notes.append(f"{platform}: skipped - {reason}")
+        for _, q in plan(cfg, [platform], scheduled=scheduled):
+            out.queries.append(QueryStat(f"{platform}:{q}", platform, q, status="skipped",
+                                         detail=reason))
+        return
+    try:
+        for _, q in plan(cfg, [platform], scheduled=scheduled):
+            stat = QueryStat(f"{platform}:{q}", platform, q)
+            out.queries.append(stat)
+            if out.requests[platform] + _cost(cfg, platform, q) > cap:
+                stat.status, stat.detail = "capped", f"{platform} request cap ({cap}) reached"
+                continue
+            try:
+                items, used, detail, failure = runner.run(q, cfg, topic)
+            except Exception as e:  # noqa: BLE001 - recorded on the query, run goes on
+                stat.status, stat.detail = "error", f"{type(e).__name__}: {e}"[:200]
+                continue
+            stat.requests, stat.detail = used, detail
+            out.requests[platform] += used
+            if failure:
+                stat.status = "rate_limited" if "rate-limited" in failure else "error"
+                stat.detail = "; ".join(x for x in (detail, failure) if x)
+            for it in items:
+                stat.got += 1
+                if it.created_at is not None and it.created_at < since:
+                    stat.outside_window += 1
+                    continue
+                if not _files(f"{it.title}\n{it.body}", cfg, topic):
+                    stat.not_filed += 1
+                    continue
+                stat.kept += 1
+                it.query_keys.add(stat.key)
+                if it.id in out.items:
+                    out.items[it.id].query_keys |= it.query_keys
+                else:
+                    out.items[it.id] = it
+        if getattr(runner, "quota", None):
+            out.quota[platform] = runner.quota
+    finally:
+        runner.close()
 
 
 # ── runners: one per platform, each through its sources.yaml gate ───────────────

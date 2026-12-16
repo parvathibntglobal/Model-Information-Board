@@ -277,7 +277,7 @@ def test_harvest_counts_what_it_does_not_keep_and_stops_at_the_cap(monkeypatch):
     _FakeRunner.calls = 0
     got = harvest_mod.harvest(cfg, topic="agent_instructions", platforms=["hackernews"],
                               contract=_Contract(), store=None, client_factory=None,
-                              log=lambda s: None)
+                              scheduled=False, log=lambda s: None)
     assert _FakeRunner.calls == 2 and got.requests["hackernews"] == 2
     ran = [q for q in got.queries if q.status == "ok"]
     assert all((q.got, q.kept, q.not_filed, q.outside_window) == (3, 1, 1, 1) for q in ran)
@@ -321,7 +321,7 @@ def test_a_throttled_query_is_rate_limited_not_an_error_or_a_quiet_day(monkeypat
     monkeypatch.setitem(harvest_mod._RUNNERS, "hackernews", _ThrottledRunner)
     got = harvest_mod.harvest(CFG, topic="agent_instructions", platforms=["hackernews"],
                               contract=_Contract(), store=None, client_factory=None,
-                              log=lambda s: None)
+                              scheduled=False, log=lambda s: None)
     assert {q.status for q in got.queries} == {"rate_limited"}
     assert all("rate-limited" in q.detail for q in got.queries)
     # What it did return is still kept: truncated, not discarded.
@@ -332,7 +332,8 @@ def test_the_plan_reaches_every_new_platform_within_its_cap():
     from collect.coding_lane.config import window_of
     from collect.registry.sources import load_sources
 
-    plan = harvest_mod.plan(CFG, ["github", "bluesky", "arxiv", "feeds", "forum"])
+    plan = harvest_mod.plan(CFG, ["github", "bluesky", "arxiv", "feeds", "forum"],
+                            scheduled=False)
     by = {}
     for p, q in plan:
         by.setdefault(p, []).append(q)

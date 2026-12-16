@@ -97,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(f"no fetch for {sorted(bad)}; fetch platforms are {FETCH_PLATFORMS}")
 
     if args.plan:
-        return print_plan(cfg, platforms, plan)
+        return print_plan(cfg, platforms, plan, scheduled=args.shared)
 
     if args.shared and args.dsn:
         raise SystemExit("--dsn and --shared name two databases; give one")
@@ -135,15 +135,20 @@ def main(argv: list[str] | None = None) -> int:
         from dotenv import load_dotenv
 
         load_dotenv(args.env_file, override=False)
-    return run(cfg, args.topic, platforms, dsn, dry_run=args.dry_run)
+    # --shared is the workflow's run on GitHub's runner: a scheduled run, which leaves
+    # the feeds harvested by hand out (collect/coding_lane/harvest.py `by_hand`).
+    return run(cfg, args.topic, platforms, dsn, dry_run=args.dry_run, scheduled=args.shared)
 
 
-def print_plan(cfg, platforms, plan) -> int:
-    from collect.coding_lane.harvest import _cost
+def print_plan(cfg, platforms, plan, *, scheduled: bool) -> int:
+    from collect.coding_lane.harvest import _cost, by_hand
 
     for p in platforms:
         cap = int(cfg.run["max_requests"][p])
-        rows = [(q, _cost(cfg, p, q)) for _, q in plan(cfg, [p])]
+        rows = [(q, _cost(cfg, p, q)) for _, q in plan(cfg, [p], scheduled=scheduled)]
+        if p == "feeds" and by_hand(cfg, scheduled=scheduled):
+            print(f"feeds: {len(by_hand(cfg, scheduled=scheduled))} feed(s) harvested by hand, "
+                  "left out of a scheduled run")
         total = sum(c for _, c in rows)
         extra = ""
         if p == "devto":
@@ -155,7 +160,8 @@ def print_plan(cfg, platforms, plan) -> int:
     return 0
 
 
-def run(cfg, topic: str, platforms: list[str], dsn: str, *, dry_run: bool) -> int:
+def run(cfg, topic: str, platforms: list[str], dsn: str, *, dry_run: bool,
+        scheduled: bool) -> int:
     import psycopg
 
     from collect.coding_lane import store
@@ -176,7 +182,7 @@ def run(cfg, topic: str, platforms: list[str], dsn: str, *, dry_run: bool) -> in
     print(f"harvest: topic {topic}, platforms {platforms}")
     got = harvest(cfg, topic=topic, platforms=platforms, contract=load_sources(),
                   store=RawStore(Path(settings().raw_store_path), remote=None),
-                  client_factory=build_client)
+                  client_factory=build_client, scheduled=scheduled)
     for n in got.notes:
         print(f"  {n}")
     print(f"\n{'platform':<11}{'req':>4}{'read':>6}{'old':>5}{'unfiled':>8}{'kept':>6}  "
@@ -188,13 +194,16 @@ def run(cfg, topic: str, platforms: list[str], dsn: str, *, dry_run: bool) -> in
     items = list(got.items.values())
     by = Counter(i.platform for i in items)
     print(f"\n{len(items)} distinct post(s) kept: {dict(by)}; requests {got.requests}")
+    print(timing(got))
     if got.quota:
         print(f"quota: {got.quota}")
+    status, detail = outcome(got)
     if dry_run:
+        if detail:
+            print(f"  {detail}")
         print("dry run: nothing written")
         return 0
 
-    status, detail = outcome(got)
     run_id = f"coding-{datetime.now(UTC):%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:6]}"
     with psycopg.connect(dsn) as conn:
         store.start_run(conn, run_id, topic=topic, platforms=platforms, cfg=cfg)
@@ -212,6 +221,17 @@ def run(cfg, topic: str, platforms: list[str], dsn: str, *, dry_run: bool) -> in
         print(f"  {detail}")
     # A run in which no query succeeded fails the workflow too, after it is recorded.
     return 0 if status == "ok" else 1
+
+
+def timing(got) -> str:
+    """Each platform's wall-clock time and the fetch's total, on one line near the end
+    of the log, so the workflow summary (the log's last 80 lines) carries it (#755)."""
+    from collect.coding_lane.harvest import duration
+
+    total = sum(got.seconds.values())
+    return ("time per platform: "
+            + ", ".join(f"{p} {duration(s)}" for p, s in got.seconds.items())
+            + f"; fetch total {duration(total)}")
 
 
 def outcome(got) -> tuple[str, str | None]:
@@ -239,6 +259,10 @@ def outcome(got) -> tuple[str, str | None]:
         if throttled:
             parts.append(f"{platform}: {len(throttled)} of {len(qs)} quer(ies) rate-limited, "
                          "results truncated")
+    # Feeds a scheduled run left out (`harvest: manual`) are named, never counted as
+    # refused or failed: the run did not try them.
+    if got.left_out:
+        parts.append(f"feeds: {len(got.left_out)} harvested by hand, left out of this run")
     detail = "; ".join(parts) or None
     # A throttled query that still returned posts answered, in part: its run is
     # truncated, which the detail says, not failed (Parvathi, #751 re-check).
