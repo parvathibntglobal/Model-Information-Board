@@ -734,6 +734,17 @@ def main(argv: list[str] | None = None) -> int:
         from collect.registry.sources import load_sources
 
         say("\n1 Harvest")
+        # THE STORED X USER IDS (#768): an account whose id is stored costs no lookup.
+        # A dry run reads them too (read only); a database without the table (a dry run
+        # before the migration) gives none, and every account is looked up.
+        x_ids: dict[str, str] = {}
+        if dsn and watch_since is not None and "x" in platforms:
+            try:
+                with psycopg.connect(dsn, connect_timeout=20) as conn:
+                    x_ids = iai_store.x_accounts(conn)
+            except psycopg.errors.UndefinedTable:
+                say("  no iai_x_account table on this database: every X account is "
+                    "looked up this run (migration 20261215T1500 not applied)")
         try:
             got = harvest(
                 cfg,
@@ -745,6 +756,7 @@ def main(argv: list[str] | None = None) -> int:
                 since=since,
                 log=say,
                 watch_since=watch_since,
+                x_ids=x_ids,
             )
         except BaseException as e:
             # THE RECORD WAS CLAIMED BEFORE THE FETCH (#766 review, point 1), so a fetch
@@ -788,6 +800,13 @@ def main(argv: list[str] | None = None) -> int:
         if quota:
             say(f"  quota: {quota}")
 
+    if not args.dry_run and not args.relabel and getattr(got, "x_ids_found", None):
+        # SAVED AS SOON AS THE HARVEST ENDS (#768): the lookups are spent, so a later
+        # failure must not lose them and make the next run pay again.
+        with psycopg.connect(dsn, connect_timeout=20) as conn:
+            n = iai_store.save_x_accounts(conn, got.x_ids_found)
+            conn.commit()
+        say(f"  {n} X user id(s) looked up and stored for later runs")
     if args.dry_run:
         results, counts = evaluate(fresh, cfg, since=since, is_bot=is_bot)
         say("\n2-5 Sieve | Dedupe | Filter | Label (this run's items only; nothing written)")

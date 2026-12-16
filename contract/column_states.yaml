@@ -2452,6 +2452,11 @@ columns:
       state: read
       why: >-
         Why Reddit no longer shows a post, from its listing's own removed_by_category (moderator, deleted, reddit, ...; #747 review, 2026-12-14), so the post's text is kept as it was rather than overwritten with "[removed]". Written by store.upsert_items, refreshed on every sighting of a Reddit post whose payload carries the field, so a restored post is kept again; a payload without the field, or another platform, leaves it as it was. Read by store.load_items into rules.evaluate's filter, which drops a Reddit post `removed_or_deleted` when it is non-empty. '' = Reddit reported it empty (not removed); NULL = never reported, or not a Reddit post (rule 6).
+    thread_parts:
+      reviewed: true
+      state: read
+      why: >-
+        How many X posts this one joins (#768, Parvathi 2026-12-15): AI Watch reads each watched X account's timeline, which returns a thread's every part, and collect/industry_ai/harvest.py fold_threads joins the author's own replies under a post onto that first post (its id, link, date and engagement kept; the text joined). Written by store.upsert_items (refreshed with the text on a stale row only). Read by judge/industry_ai/view.py _items into AI Watch's post card (web/src/industry-ai/posts.jsx, Details "Thread"). 1 = a post on its own; NULL = not read from a timeline (search, other platforms; rule 6).
     matched_terms:
       reviewed: true
       state: read_not_by_query
@@ -2631,6 +2636,28 @@ columns:
       state: read
       why: >-
         running, ok or error; read by judge/industry_ai/view.py (the last run).
+  iai_x_account:
+    handle:
+      reviewed: true
+      state: read
+      why: >-
+        A watched X handle, lower-cased (#768, 20261215T1500). Written by collect/industry_ai/store.py save_x_accounts; read by store.x_accounts, which scripts/run_industry_ai.py passes to the harvest so a listed account's timeline is read with no lookup.
+    user_id:
+      reviewed: true
+      state: read
+      why: >-
+        The account's numeric X id, from the provider's /user lookup (#768). The timeline (/user-tweets) is asked by it. Written by store.save_x_accounts; read by store.x_accounts.
+    screen_name:
+      reviewed: true
+      state: write_only
+      why: >-
+        The handle as X answered it at lookup (#768), kept to tell a later rename from the listed handle. DECLARED UNREAD: a renamed account is reported per run from the timeline posts' own author handle (harvest._X.timeline_notes), which needs no stored name; the intended reader is an Admin list of the stored ids, not built.
+    looked_up_at:
+      reviewed: true
+      state: write_only
+      why: >-
+        When the id was looked up (#768). DECLARED UNREAD: for a person checking how old an id is; the same intended Admin list as screen_name.
+
   internal_sitemap_page:
     # 2026-12-01 (PROPOSED, feat/internal-sitemap): the private sitemap's change
     # log. Written and read by judge/internal_sitemap.py record() in one

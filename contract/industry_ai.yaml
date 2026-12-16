@@ -1926,11 +1926,45 @@ watch:
   # X 17,100 (17% of the plan), Reddit 5,790 (0.6%), Instagram 6,000 (40%): the model
   # fetch keeps at least 82,900 X and 994,210 Reddit requests a month. Ceilings, not
   # spend: X paging stops at `since:`, and a short list asks less.
-  max_requests: {reddit: 43, x: 150, bluesky: 20, hackernews: 15, instagram: 200}
-  # X pages per clubbed account query, and how many accounts one query clubs.
+  # X 150 -> 250 (#768, 2026-12-15, the timeline switch below): one timeline page at
+  # least per account, 160 accounts. Measured on the shared database over the AI Watch
+  # X posts dated 4-10 Dec (the last week search answered): 85 accounts posted, 677
+  # posts; with thread parts (9 of 21 posts on each test page, 2026-12-15) that is
+  # about 112 pages for those 85 and 75 one-page reads for the rest, about 190 a run
+  # at `x_timeline_pages` 3. Three runs a week: about 2,500 a month at that estimate
+  # (190 x 3 x 4.3), at most about 3,200 at this cap (250 x 3 x 4.3), of X's 100,000;
+  # the provider read 95,993 left on 2026-12-15. Lookups have their own cap below.
+  max_requests: {reddit: 43, x: 250, bluesky: 20, hackernews: 15, instagram: 200}
+  # HOW AI WATCH READS X (#768, 2026-12-15). `timeline`: each account's own posts,
+  # newest first, by its numeric user id (the provider's /user-tweets), paged back to
+  # the run's window. `search`: the clubbed `from:` searches below (/search-v2), as
+  # before. SEARCH ANSWERED 503 FROM 12 DEC, and X gave AI Watch 0 posts from 10 Dec;
+  # three test calls on 2026-12-15 (the username lookup, two timeline pages, all 200)
+  # read with the existing parser. `search` IS NOT A WAY BACK TODAY (2026-12-16, #768
+  # review): overnight 15-16 Dec the provider moved search to a new flat shape, which
+  # the search reader reads as 0 posts, recorded ok. Do not switch to it during an
+  # outage until search reads the new shape (#505).
+  x_read: timeline
+  # Timeline pages per account per run, at most (20 posts a page). Paging stops
+  # sooner at the window's start or when the account has no older page; an account
+  # still posting inside the window at the cap is recorded as cut off (rule 4).
+  x_timeline_pages: 3
+  # User-id lookups per run, at most: an account's numeric id is looked up once and
+  # stored (iai_x_account), so after the first run this spends only on a newly
+  # listed account. A ceiling of its own, so the first run's 160 lookups never
+  # take the timeline's pages.
+  x_lookup_max: 200
+  # A THREAD IS ONE POST (#768, Parvathi 2026-12-15): the author's own replies under
+  # their post, on the timeline, are joined onto the thread's first post, which keeps
+  # its id, link, date and engagement; `iai_item.thread_parts` records how many posts
+  # were joined. The joined text stops at this many characters (the cut is recorded).
+  x_thread_max_chars: 4000
+  # X pages per clubbed account query, and how many accounts one query clubs
+  # (`x_read: search` only).
   x_pages: 10
   x_club_max: 10
-  # Replies excluded in the first test runs (anooj, 2026-11-20); kept later.
+  # Replies excluded in the first test runs (anooj, 2026-11-20); kept later
+  # (`x_read: search` only: a timeline's replies to others are dropped in code).
   x_suffix: "-filter:replies"
   # REDDIT: 20 from 2026-11-20; 35 added by anooj on 2026-11-25 from a subreddit table
   # anooj sent and two published lists (usefulai.com "Best AI Subreddits", updated

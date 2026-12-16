@@ -18,6 +18,7 @@ The sieve, dedupe, filters and labels are pipeline.py's.
 
 from __future__ import annotations
 
+import dataclasses
 import html
 import math
 import re
@@ -95,6 +96,10 @@ class Harvest:
     #: queries ("x", "watch x"), only where one fired. Written to `iai_run.counts`
     #: by scripts/run_industry_ai.py, which also prints the matching note (#717).
     adapter_counts: dict[str, dict[str, int]] = field(default_factory=dict)
+    #: X user ids this run looked up (#768, `watch.x_read: timeline`): handle,
+    #: lower-cased -> (user id, screen name as X answered). Saved by
+    #: scripts/run_industry_ai.py (`store.save_x_accounts`), so each is looked up once.
+    x_ids_found: dict[str, tuple[str, str | None]] = field(default_factory=dict)
 
     def add(self, item: Item, *, domain: str | None, key: str) -> None:
         """One item per id, however many queries found it; every finding
@@ -275,7 +280,7 @@ def bluesky_link(raw: dict | None) -> str | None:
     return None
 
 
-def _x_item(post) -> Item:
+def _x_item(post, thread_parts: int | None = None) -> Item:
     created = when(post.created_at) or x_id_time(post.post_id)
     replied = getattr(post, "replied_to_id", None)
     return Item(
@@ -294,7 +299,72 @@ def _x_item(post) -> Item:
         media_kind=media.x(getattr(post, "payload", None)),
         **_with_media_text(media.x_text(getattr(post, "payload", None))),
         picture_url=media.x_picture(getattr(post, "payload", None)),
+        thread_parts=thread_parts,
     )
+
+
+def fold_threads(posts: list, user_id: str, max_chars: int) -> tuple[list[tuple[Any, int]], dict]:
+    """ONE POST PER THREAD (#768, Parvathi 2026-12-15): the account's own replies
+    under its own post are joined onto the thread's first post, in time order.
+
+    Returns ([(post, parts)], tally). The first post keeps its id, link, date,
+    engagement and media; only its text grows, by each part's text after a blank line,
+    and stops at `max_chars` (`tally["cut_threads"]`). `parts` counts the posts joined,
+    1 for a post on its own. A part whose chain leads to a post not on the pages read
+    (older than the window, or past the page cap) has nothing to join and is dropped,
+    as search, which never returned it, dropped it (`tally["orphan_parts"]`).
+    Engagement is the first post's own; the parts' counts are not added (each part is
+    a separate post on X, with its own readers)."""
+    from collect.adapters.x import post_time, replied_user_id
+
+    by_id = {p.post_id: p for p in posts}
+
+    def parent(p):
+        if p.replied_to_id and replied_user_id(p) == user_id:
+            return by_id.get(p.replied_to_id, False)  # False: a parent not read
+        return None
+
+    def first_of(p):
+        seen = {p.post_id}
+        while True:
+            up = parent(p)
+            if up is None:
+                return p
+            if up is False or up.post_id in seen:
+                return None
+            seen.add(up.post_id)
+            p = up
+
+    roots: dict[str, list] = {}
+    tally = {"threads": 0, "joined_parts": 0, "orphan_parts": 0, "cut_threads": 0}
+    for p in posts:
+        top = first_of(p)
+        if top is None:
+            tally["orphan_parts"] += 1
+        elif top is p:
+            roots.setdefault(p.post_id, [])
+        else:
+            roots.setdefault(top.post_id, []).append(p)
+
+    def order(p):
+        t = post_time(p)
+        return (t.timestamp() if t else 0.0, int(p.post_id) if p.post_id.isdigit() else 0)
+
+    out = []
+    for rid, parts in roots.items():
+        root = by_id[rid]
+        if not parts:
+            out.append((root, 1))
+            continue
+        parts.sort(key=order)
+        text = "\n\n".join([root.text, *(p.text for p in parts)])
+        if len(text) > max_chars:
+            text = text[:max_chars].rstrip()
+            tally["cut_threads"] += 1
+        tally["threads"] += 1
+        tally["joined_parts"] += len(parts)
+        out.append((dataclasses.replace(root, text=text), 1 + len(parts)))
+    return out, tally
 
 
 def _github_item(hit) -> Item:
@@ -426,12 +496,14 @@ def harvest(
     since: datetime,
     log: Callable[[str], None] = print,
     watch_since: datetime | None = None,
+    x_ids: dict[str, str] | None = None,
 ) -> Harvest:
     """Run every planned query within its platform's cap. Returns all items.
 
     With `watch_since`, the observer's watch lists run too, after the keyword
     queries, under their OWN caps (`watch.max_requests`), reading back to
-    `watch_since`."""
+    `watch_since`. `x_ids` (#768): the stored X user ids, handle lower-cased -> id,
+    so an X timeline is read with no lookup (`store.x_accounts`)."""
     out = Harvest()
     # KEYWORD QUERIES RUN ONLY ON THE KEYWORD PLATFORMS. A watch-only platform
     # (Instagram, 2026-11-25) has no keyword queries and no `run.max_requests`;
@@ -493,7 +565,8 @@ def harvest(
             f"{sum(s.items for s in out.queries if s.platform == platform)} item(s)"
         )
     if watch_since is not None:
-        _harvest_watch(cfg, out, platforms, rows, contract, store, client_factory, watch_since, log)
+        _harvest_watch(cfg, out, platforms, rows, contract, store, client_factory, watch_since, log,
+                       x_ids=x_ids or {})
     return out
 
 
@@ -575,7 +648,8 @@ def rotated(sources: list[str], day) -> tuple[list[str], int]:
     return sources[start:] + sources[:start], start
 
 
-def _harvest_watch(cfg, out, platforms, rows, contract, store, client_factory, since, log) -> None:
+def _harvest_watch(cfg, out, platforms, rows, contract, store, client_factory, since, log,
+                   *, x_ids: dict[str, str]) -> None:
     """The observer's watch lists: one query key per source, `watch:<platform>:<source>`,
     each with its own yield; no domain hint. Own caps, so watching never spends the
     keyword queries' budget (anooj, 2026-11-20)."""
@@ -608,6 +682,8 @@ def _harvest_watch(cfg, out, platforms, rows, contract, store, client_factory, s
             out.queries += [QueryStat(f"watch:{platform}:{q}", "watch", platform, q,
                                       status="skipped", detail=reason) for q in wanted]
             continue
+        if platform == "x":
+            runner.x_ids, runner.found = x_ids, out.x_ids_found
         before = out.requests[platform]
         # A PROVIDER THAT IS DOWN STOPS COSTING THE RUN (2026-11-27): on 26 Nov
         # Instagram's provider failed for 64 accounts (49 timeouts, 15 HTTP 500s),
@@ -646,6 +722,12 @@ def _harvest_watch(cfg, out, platforms, rows, contract, store, client_factory, s
             for it in items or []:
                 out.add(it, domain=None, key=stat.key)
         _shape_note(runner, f"watch {platform}", out)
+        # THE ID LOOKUPS ARE SPENT, AND COUNTED (#768): outside the timeline's cap
+        # (`watch.x_lookup_max` is theirs), but every one is a metered request.
+        lookups = getattr(runner, "lookups", 0)
+        if lookups:
+            out.requests[platform] += lookups
+        out.notes += getattr(runner, "timeline_notes", lambda: [])()
         quota = getattr(runner, "quota", None)
         if quota:
             out.quota[platform] = quota
@@ -875,6 +957,17 @@ class _X(_Runner):
             max_pages=pages,
         )
         self._by_pages: dict[int, Any] = {}
+        #: TIMELINE READS (#768): the stored ids (set by `_harvest_watch`), this
+        #: run's lookups (counted apart from the timeline's cap), and what was dropped
+        #: or joined, summed over the accounts for one note (`timeline_notes`).
+        self.x_ids: dict[str, str] = {}
+        self.found: dict[str, tuple[str, str | None]] = {}
+        self.lookups = 0
+        self.timeline: dict[str, int] = {
+            "accounts": 0, "reposts": 0, "replies_to_others": 0, "not_by_account": 0,
+            "older": 0, "threads": 0, "joined_parts": 0, "orphan_parts": 0,
+            "cut_threads": 0, "cut_at_cap": 0}
+        self.renamed: list[str] = []
         #: The adapter's schema-move detectors, summed over this runner's queries
         #: (`x.shape_counts`). Read by `harvest` / `_harvest_watch` (`_shape_note`)
         #: into the run's notes and `Harvest.adapter_counts` (#717 review, point 1).
@@ -897,9 +990,13 @@ class _X(_Runner):
         return self.cfg.x_pages(query)
 
     def run(self, query):
+        from collect.industry_ai.config import is_timeline_x
+
         pages = self.cfg.x_pages(query)
         if pages not in self._by_pages:
             self._by_pages[pages] = self._build(pages)
+        if is_timeline_x(query):
+            return self._timeline(query, self._by_pages[pages], pages)
         run = self._by_pages[pages].search(self._full(query), search_type="Latest")
         if run.quota_limit is not None:
             self.quota = {"quota_limit": run.quota_limit, "quota_remaining": run.quota_remaining}
@@ -914,6 +1011,95 @@ class _X(_Runner):
                            + shape_warnings(run))
         return ([_x_item(p) for p in run.posts], max(run.search_calls, 1), detail,
                 failure_of(run), provider_failed(run))
+
+    def _timeline(self, query, harvester, pages):
+        """One account's timeline (`watch.x_read: timeline`, #768): its user id,
+        stored or looked up once; its posts back to the window's start; only its own
+        posts and its own threads kept, each thread one post (`fold_threads`)."""
+        from collect.adapters.x import XRun, is_repost, post_time, replied_user_id
+
+        handle = query.removeprefix("from:")
+        run = XRun(query=query, search_type="timeline", started_at=datetime.now(UTC))
+        user_id = self.x_ids.get(handle.lower())
+        if user_id is None:
+            if self.lookups >= int(self.cfg.watch["x_lookup_max"]):
+                return ([], 0, "not read", "not read: the user-id lookups reached "
+                        f"watch.x_lookup_max ({self.cfg.watch['x_lookup_max']}) this run",
+                        False)
+            calls = run.search_calls
+            got = harvester.lookup_user(handle, run)
+            self.lookups += run.search_calls - calls
+            if got is None:
+                return ([], 0, "user-id lookup", failure_of(run) or "no account",
+                        provider_failed(run))
+            user_id = got[0]
+            self.found[handle.lower()] = got
+            self.x_ids[handle.lower()] = user_id
+        before = run.search_calls
+        harvester.user_tweets(user_id, since=self.since, run=run)
+        used = run.search_calls - before
+        if run.quota_limit is not None:
+            self.quota = {"quota_limit": run.quota_limit, "quota_remaining": run.quota_remaining}
+        from collect.adapters.x import shape_counts, shape_warnings
+
+        for k, n in shape_counts(run).items():
+            self.shape[k] += n
+        t = self.timeline
+        t["accounts"] += 1
+        t["cut_at_cap"] += run.cut_at_cap
+        kept, seen = [], set()
+        for p in run.posts:
+            if p.post_id in seen:
+                continue  # the pinned post comes back on every page
+            seen.add(p.post_id)
+            when_ = post_time(p)
+            if is_repost(p):
+                t["reposts"] += 1
+            elif p.author_external_id and p.author_external_id != user_id:
+                t["not_by_account"] += 1
+            elif p.replied_to_id and replied_user_id(p) != user_id:
+                t["replies_to_others"] += 1
+            elif when_ is not None and when_ < self.since:
+                t["older"] += 1  # the pinned post when old, and the last page's tail
+            else:
+                kept.append(p)
+        names = {p.author_handle for p in kept if p.author_handle}
+        if names and handle.lower() not in {n.lower() for n in names}:
+            self.renamed.append(f"{handle} -> {', '.join(sorted(names))}")
+        folded, tally = fold_threads(kept, user_id, int(self.cfg.watch["x_thread_max_chars"]))
+        for k, n in tally.items():
+            t[k] += n
+        detail = "; ".join(
+            [f"{run.pages_fetched} timeline page(s)"]
+            + ([f"{tally['joined_parts']} thread part(s) joined into {tally['threads']}"]
+               if tally["threads"] else [])
+            + ([f"cut at {pages} page(s) with posts still inside the window"]
+               if run.cut_at_cap else [])
+            + (["quota exhausted"] if run.quota_exhausted else [])
+            + shape_warnings(run))
+        return ([_x_item(p, parts) for p, parts in folded], max(used, 1), detail,
+                failure_of(run), provider_failed(run))
+
+    def timeline_notes(self) -> list[str]:
+        """The run's notes for X timelines: what was joined and dropped, accounts cut
+        off at the page cap, handles that now post under another name."""
+        t = self.timeline
+        if not t["accounts"] and not self.lookups:
+            return []
+        notes = [
+            f"watch x: timelines of {t['accounts']} account(s), {self.lookups} user-id "
+            f"lookup(s); {t['joined_parts']} thread part(s) joined into {t['threads']} "
+            f"post(s) ({t['orphan_parts']} part(s) whose first post was not read, "
+            f"{t['cut_threads']} thread(s) cut at watch.x_thread_max_chars); not kept: "
+            f"{t['reposts']} repost(s), {t['replies_to_others']} reply(ies) to others, "
+            f"{t['not_by_account']} by another account, {t['older']} older than the window"]
+        if t["cut_at_cap"]:
+            notes.append(f"watch x: {t['cut_at_cap']} account(s) still posting inside the "
+                         f"window at watch.x_timeline_pages ({self.cfg.watch['x_timeline_pages']})"
+                         " - their older posts were not read")
+        notes += [f"watch x: {r} (the stored user id reads the account; update watch.x "
+                  "if the handle changed)" for r in self.renamed]
+        return notes
 
     def close(self):
         self.client.close()
