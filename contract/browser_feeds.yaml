@@ -629,9 +629,16 @@ platforms:
     # checks it is selected before reading; a tab not found or not selected
     # stops the session rather than reading the other feed (rule 12). `run x`
     # takes the feed whose last session is oldest; `--feed` names one.
+    #
+    # `tab_wait_seconds`: how long a session waits for its tab to be visible before
+    # it stops (2026-12-16). Until then the lookup counted once, at once, after the
+    # reading pause, and on 16 Dec it stopped a signed-in session with "tab
+    # 'Following' not found" although the page's tabs were there at load. The tab
+    # is still found only by its role and its name as the page shows it; a tab not
+    # visible within the wait still stops the session, now with what the page had.
     feeds:
-      home: { tab: "For you" }
-      following: { tab: "Following" }
+      home: { tab: "For you", tab_wait_seconds: 20 }
+      following: { tab: "Following", tab_wait_seconds: 20 }
     login_url: https://x.com/login
     robots_url: https://x.com/robots.txt
     sessions_per_day: 2

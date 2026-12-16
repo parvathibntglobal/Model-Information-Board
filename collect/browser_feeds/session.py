@@ -48,7 +48,7 @@ from collect.browser_feeds import (
     tiers,
     virality,
 )
-from collect.browser_feeds.config import Config, Platform
+from collect.browser_feeds.config import Config, FeedSpec, Platform
 from collect.browser_feeds.parse import PARSER_VERSION, SELECTORS, SHOW_MORE, Feed
 from collect.browser_feeds.state import (
     StateError,
@@ -235,16 +235,48 @@ def login(cfg: Config, plat: Platform, root: Path, url: str | None = None) -> No
         print(f"{plat.key}: window closed")
 
 
-def _select_tab(page, plat: Platform, tab: str) -> None:
+def _select_tab(page, plat: Platform, spec: FeedSpec) -> None:
     """Click the feed's timeline tab and check it is selected; raise if not, so a
-    session never reads the other tab while its record names this one (rule 12)."""
+    session never reads the other tab while its record names this one (rule 12).
+
+    WAITS for the tab to be visible, up to the feed's `tab_wait_seconds` (2026-12-16):
+    the lookup used to count once, at once, and stopped a signed-in X session with
+    "tab 'Following' not found" though the page held both tabs at load. The tab is
+    still found only by its role and its name as shown; a tab that does not appear in
+    time still stops the session, and the error says what the page had instead
+    (`_tabs_seen`), because the page kept for a person is the one at the stop."""
+    tab = spec.tab
     loc = page.get_by_role("tab", name=tab, exact=True)
-    if loc.count() == 0:
-        raise RuntimeError(f"tab {tab!r} not found on the page")
+    try:
+        loc.first.wait_for(state="visible", timeout=int(1000 * spec.tab_wait_seconds))
+    except Exception as exc:  # noqa: BLE001 - Playwright's TimeoutError; said, then stopped
+        raise RuntimeError(
+            f"tab {tab!r} not visible within {spec.tab_wait_seconds:g} s "
+            f"({type(exc).__name__}); {_tabs_seen(page)}"
+        ) from None
     loc.first.click()
     page.wait_for_timeout(_draw_ms(plat))
     if loc.first.get_attribute("aria-selected") != "true":
         raise RuntimeError(f"tab {tab!r} clicked but not selected")
+
+
+def _tabs_seen(page) -> str:
+    """What the page had when a tab was not found, for the session's stop reason: the
+    tab names the accessibility tree offers, the tab elements in the markup (a dialog
+    that hides the page from the tree leaves them in the markup only), and any dialog
+    open. Each part that cannot be read says so rather than reading as none (rule 4)."""
+
+    def part(label, read):
+        try:
+            return f"{label} {read()}"
+        except Exception as exc:  # noqa: BLE001 - a closed page; said, never fatal
+            return f"{label} unreadable ({type(exc).__name__})"
+
+    return "; ".join([
+        part("tabs offered:", lambda: page.get_by_role("tab").all_inner_texts()),
+        part("tab elements in the markup:", lambda: page.locator('[role="tab"]').count()),
+        part("dialogs open:", lambda: page.locator('[role="dialog"]').count()),
+    ])
 
 
 def run(
@@ -344,7 +376,7 @@ def run(
             _refused(record)
             page.wait_for_timeout(_draw_ms(plat))
             if spec.tab:
-                _select_tab(page, plat, spec.tab)
+                _select_tab(page, plat, spec)
             page.mouse.move(VIEWPORT["width"] / 2, VIEWPORT["height"] / 2)
             for i in range(plat.max_scrolls + 1):
                 last_html = page.content()
@@ -385,6 +417,11 @@ def run(
         except Exception as exc:  # noqa: BLE001 - any failure is recorded and pauses
             outcome = "error"
             stop_reason = f"error: {type(exc).__name__}: {exc}"[:500]
+            # THE PAGE KEPT IS THE PAGE AT THE STOP (2026-12-16): it was the copy taken
+            # straight after load, so a tab that vanished during the reading pause left
+            # a kept page that still showed it. Kept as it was if the page cannot answer.
+            with contextlib.suppress(Exception):
+                last_html = page.content()
         finally:
             with contextlib.suppress(Exception):
                 ctx.close()
@@ -583,7 +620,7 @@ def capture(
             _refused(record)
             page.wait_for_timeout(_draw_ms(plat))
             if spec.tab:
-                _select_tab(page, plat, spec.tab)
+                _select_tab(page, plat, spec)
             page.mouse.move(VIEWPORT["width"] / 2, VIEWPORT["height"] / 2)
             for i in range(plat.max_scrolls + 1):
                 html = page.content()
@@ -633,6 +670,9 @@ def capture(
         except Exception as exc:  # noqa: BLE001 - any failure is recorded and pauses
             outcome = "error"
             stop_reason = f"error: {type(exc).__name__}: {exc}"[:500]
+            # The page at the stop, after the pages kept so far (as `run` keeps it).
+            with contextlib.suppress(Exception):
+                pages.append(page.content())
         finally:
             with contextlib.suppress(Exception):
                 ctx.close()
