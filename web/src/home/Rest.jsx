@@ -11,10 +11,11 @@
  * It sits on a night band, dark in both editions, with torn paper edges: the
  * thumbnails are the brightest things in it, as in a screening room.
  *
- * THE LANE IS LOCAL TODAY. Its API is reached through the dev server's
- * /yt-lane proxy, which exists only when YT_LANE_URL is set. Without it the
- * section is not drawn and the home has four sections (Home.jsx), rather than
- * a heading over a box that can never fill.
+ * WHERE THE VIDEOS COME FROM (2026-12-16). The lane's API is reached only
+ * through a dev server's /yt-lane proxy (YT_LANE_URL). Everywhere else, the
+ * deployed site included, §4 reads the board's own copy of the same approved
+ * write-ups, the list Blogs → Videos shows (home/data.js). Until then §4 was
+ * left off the deployed home altogether.
  *
  * The questions keep the old home's FAQ (contract/faq.yaml via `/faq`), its
  * FAQPage structured data from the answers served, and the jump for `/#faq`.
@@ -68,6 +69,9 @@ export function Videos({ num }) {
       {!r.error && !items && <div className="mb-skel" style={{ height: 320 }} />}
       {items?.length === 0 && <p className="mb-quiet">No video write-up has been approved yet.</p>}
       {items?.length > 0 && <Shelf items={items} label="podcasts and talks" card={(v) => <VideoCard key={v.article_id} v={v} />} />}
+      <p className="tpl-essays__all">
+        <Link className="mib-link mib-link--mono" to="/blogs/videos"><span className="mib-link__text">All videos, written up to read</span><span className="mib-link__arrow" aria-hidden="true">→</span></Link>
+      </p>
     </section>
   )
 }

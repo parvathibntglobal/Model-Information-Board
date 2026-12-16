@@ -14,7 +14,7 @@
  *   §1           Today.jsx    the newest essays (and in industries), our analysis, headlines
  *   §2           KiteBand.jsx Kite Pulse, the company's product for teams
  *   §3           Models.jsx   newest + pairs, leaderboards, tools, feed, updates, essays, assistants
- *   §4, §5       Rest.jsx     podcasts and talks (YouTube lane, only where it is set up), the FAQ, the closing band
+ *   §4, §5       Rest.jsx     podcasts and talks (approved video write-ups), the FAQ, the closing band
  *
  * Loaded lazily from routes/Landing.jsx, so the home's styles and parts reach
  * a reader only on the home.
@@ -29,15 +29,14 @@ import KiteBand from './KiteBand'
 import Models from './Models'
 import { Close, Questions, Videos } from './Rest'
 import { useHomeMotion } from './motion'
-import { laneConfigured } from '../ytlane/api'
 
-// §4 exists only where the YouTube lane is reachable (Rest.jsx says why), and
-// the sections after it are numbered from what is actually on the page.
+// §4 is on every home since 2026-12-16: it reads the board's copy of the
+// approved write-ups where the YouTube lane is not reachable (home/data.js).
 const SECTIONS = [
   ['read', 'Read today'],
   ['kite-pulse', 'For teams'],
   ['models', 'Models'],
-  ...(laneConfigured ? [['videos', 'Podcasts']] : []),
+  ['videos', 'Podcasts'],
   ['faq', 'Questions'],
 ]
 const RAIL = SECTIONS.map(([id, label], i) => [id, `§${i + 1}`, label])
@@ -62,7 +61,7 @@ export default function Home() {
         <Today />
         <KiteBand />
         <Models />
-        {laneConfigured && <Videos num={numOf('videos')} />}
+        <Videos num={numOf('videos')} />
         <Questions num={numOf('faq')} />
       </div>
       <Close />

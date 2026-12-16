@@ -35,6 +35,8 @@ const SECTIONS = [
       { to: '/blogs/guides', label: 'Guides', note: 'Migration, developer guides and tutorials' },
       // 2026-12-01 (PROPOSED): stories about AI in one industry each.
       { to: '/blogs/ai-in-industries', label: 'AI in industries', note: 'Stories of AI in one industry each' },
+      // 2026-12-16: the approved write-ups of long-form YouTube videos.
+      { to: '/blogs/videos', label: 'Videos', note: 'Podcasts and talks, written up to read' },
       { to: '/glossary', label: 'AI glossary', note: 'The basics, a paragraph each' },
     ] },
   // NEWS (2026-11-29): headlines grouped by event, with who covered each one.
