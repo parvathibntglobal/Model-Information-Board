@@ -45,7 +45,13 @@ async function boardVideos() {
     String(b.video_published_at || '').localeCompare(String(a.video_published_at || '')))
   return {
     total: all.length,
-    items: all.slice(0, VIDEOS).map((a) => ({ ...a, published_at: a.video_published_at })),
+    // `page`: the write-up's own page on the board. Only these items carry it,
+    // so a card opens the write-up when the board is the source (Rest.jsx).
+    items: all.slice(0, VIDEOS).map((a) => ({
+      ...a,
+      published_at: a.video_published_at,
+      'page': `/blogs/videos/${encodeURIComponent(a.article_id)}`,
+    })),
   }
 }
 

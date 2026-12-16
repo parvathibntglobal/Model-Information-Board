@@ -33,23 +33,40 @@ const watchUrl = (id) => `https://www.youtube.com/watch?v=${encodeURIComponent(i
 // stands in for the rest, as the lane's own Videos tab does.
 const thumb = (v) => v.thumbnail_url || `https://i.ytimg.com/vi/${encodeURIComponent(v.yt_video_id)}/hqdefault.jpg`
 
+/**
+ * One video. From the board (`v.page` set, home/data.js) the title and the
+ * picture open our write-up, and "Watch on YouTube" is the link out (#778
+ * review). From the lane (a dev server) there is no page on the board to
+ * open, so both go to YouTube as before.
+ */
 function VideoCard({ v }) {
-  const url = watchUrl(v.yt_video_id)
-  const meta = [shortDay(v.published_at) && `Uploaded ${shortDay(v.published_at)}`, 'Watch on YouTube ↗'].filter(Boolean).join(' · ')
+  const out = { href: watchUrl(v.yt_video_id), target: '_blank', rel: 'noopener noreferrer' }
+  const day = shortDay(v.published_at) && `Uploaded ${shortDay(v.published_at)}`
+  const art = 'tpl-essay__art mb-essay__art mb-video__art'
+  const img = (
+    <>
+      <img src={thumb(v)} alt="" loading="lazy" decoding="async"
+           onError={(e) => { e.currentTarget.closest('.mb-video__art')?.classList.add('is-missing') }} />
+      <span className="mb-video__play" />
+    </>
+  )
   return (
     <li className="tpl-essay mb-video">
       <article>
-        <a className="tpl-essay__art mb-essay__art mb-video__art" href={url} target="_blank" rel="noopener noreferrer" tabIndex={-1} aria-hidden="true">
-          <img src={thumb(v)} alt="" loading="lazy" decoding="async"
-               onError={(e) => { e.currentTarget.closest('.mb-video__art')?.classList.add('is-missing') }} />
-          <span className="mb-video__play" />
-        </a>
+        {v.page
+          ? <Link className={art} to={v.page} tabIndex={-1} aria-hidden="true">{img}</Link>
+          : <a className={art} {...out} tabIndex={-1} aria-hidden="true">{img}</a>}
         {v.channel_name && <p className="tpl-essay__kicker">{v.channel_name}</p>}
         <h3 className="tpl-essay__title">
-          <a href={url} target="_blank" rel="noopener noreferrer"><span className="mib-highlight--swipe">{v.title}</span></a>
+          {v.page
+            ? <Link to={v.page}><span className="mib-highlight--swipe">{v.title}</span></Link>
+            : <a {...out}><span className="mib-highlight--swipe">{v.title}</span></a>}
         </h3>
         {v.summary && <p className="tpl-essay__dek">{v.summary}</p>}
-        <p className="tpl-essay__meta">{meta}</p>
+        <p className="tpl-essay__meta">
+          {day}{day && ' · '}
+          {v.page ? <a {...out}>Watch on YouTube ↗</a> : 'Watch on YouTube ↗'}
+        </p>
       </article>
     </li>
   )
