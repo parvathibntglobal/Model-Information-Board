@@ -49,8 +49,9 @@ is until the refusal is fixed: neither is withdrawn on a refusal.
 
 WHAT THE PUBLIC READS SEND: our article (title, summary, takeaways, body), its
 tags, categories and topics, the channel's name and id (for its link), the
-video's id, thumbnail link and upload date. No transcript, no count of anything,
-and nothing about why a withdrawn article was withdrawn.
+video's id, thumbnail link and upload date, and its format (the lane selection's
+label, NULL when it gave none; migration 20261217T1500). No transcript, no count
+of anything, and nothing about why a withdrawn article was withdrawn.
 """
 
 from __future__ import annotations
@@ -59,7 +60,10 @@ import json
 import re
 from collections.abc import Iterable
 from datetime import datetime
+from pathlib import Path
 from typing import Any
+
+import yaml
 
 _VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 _CHANNEL_ID = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -74,7 +78,10 @@ TITLE_MAX = 200
 #: withdrawn_reason) is not here.
 FIELDS = ("yt_video_id", "title", "summary", "body", "key_takeaways", "tags",
           "categories", "topics", "channel_name", "yt_channel_id", "thumbnail_url",
-          "video_published_at", "lane_updated_at")
+          "video_published_at", "lane_updated_at", "video_format")
+#: The lane selection's format labels (youtube_lane/src/agents/lane_rules.py
+#: FORMATS); the table's CHECK holds the same four. None = no label given.
+FORMATS = ("podcast", "interview", "educational", "other")
 #: Every reason a row may be withdrawn; the table's CHECK holds the same four.
 #: The sync's own three come back when the lane offers the article again;
 #: `person` never does.
@@ -91,18 +98,40 @@ _JSON = ("key_takeaways", "tags", "categories", "topics")
 _STORED_SQL = (
     "SELECT article_id, yt_video_id, title, summary, body, key_takeaways, tags, categories, "
     "topics, channel_name, yt_channel_id, thumbnail_url, video_published_at, lane_updated_at, "
-    "withdrawn_at, withdrawn_reason FROM yt_video_article")
+    "video_format, withdrawn_at, withdrawn_reason FROM yt_video_article")
 _INSERT_SQL = (
     "INSERT INTO yt_video_article (article_id, yt_video_id, title, summary, body, "
     "key_takeaways, tags, categories, topics, channel_name, yt_channel_id, thumbnail_url, "
-    "video_published_at, lane_updated_at) "
-    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)")
+    "video_published_at, lane_updated_at, video_format) "
+    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)")
 _UPDATE_SQL = (
     "UPDATE yt_video_article SET yt_video_id = %s, title = %s, summary = %s, body = %s, "
     "key_takeaways = %s, tags = %s, categories = %s, topics = %s, channel_name = %s, "
     "yt_channel_id = %s, thumbnail_url = %s, video_published_at = %s, lane_updated_at = %s, "
-    "synced_at = now(), withdrawn_at = NULL, withdrawn_reason = NULL, withdrawn_note = NULL "
+    "video_format = %s, synced_at = now(), withdrawn_at = NULL, withdrawn_reason = NULL, withdrawn_note = NULL "
     "WHERE article_id = %s")
+
+
+CONTRACT = Path(__file__).resolve().parents[1] / "contract" / "video_articles.yaml"
+
+
+def home_first(path: Path = CONTRACT) -> dict:
+    """`home_first` from the contract: which formats, uploaded within how many
+    days, the home page's video section shows first. Refuses a missing or
+    malformed rule rather than defaulting (rule 12): a default would order the
+    home page by a rule nobody wrote."""
+    raw = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("home_first")
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path.name}: home_first is missing")
+    formats, days = raw.get("formats"), raw.get("within_days")
+    if not (isinstance(formats, list) and formats
+            and all(f in FORMATS and f != "other" for f in formats)):
+        raise ValueError(f"{path.name}: home_first.formats must be a non-empty list of "
+                         f"{', '.join(f for f in FORMATS if f != 'other')}")
+    if not (isinstance(days, int) and not isinstance(days, bool) and days > 0):
+        raise ValueError(
+            f"{path.name}: home_first.within_days must be a positive whole number")
+    return {"formats": list(formats), "within_days": days}
 
 
 def validate(row: dict) -> list[str]:
@@ -132,6 +161,8 @@ def validate(row: dict) -> list[str]:
         reasons.append("yt_channel_id is neither null nor a YouTube channel id")
     if not isinstance(row.get("lane_updated_at"), datetime):
         reasons.append("no lane_updated_at")
+    if row.get("video_format") is not None and row.get("video_format") not in FORMATS:
+        reasons.append(f"video_format is neither null nor one of {', '.join(FORMATS)}")
     texts = [row.get("title"), row.get("summary"), row.get("body"),
              *(row.get("key_takeaways") or []), *(row.get("tags") or [])]
     if any(isinstance(t, str) and _MARKUP.search(t) for t in texts):
@@ -249,15 +280,16 @@ def withdraw(conn, article_id: int, note: str) -> str:
 #: The fields of a card, in the order the card queries below select them.
 CARD_KEYS = ("article_id", "yt_video_id", "title", "summary", "tags", "categories", "topics",
              "channel_name", "yt_channel_id", "thumbnail_url", "video_published_at",
-             "first_published_at")
+             "first_published_at", "video_format")
 _CARDS_SQL = (
     "SELECT article_id, yt_video_id, title, summary, tags, categories, topics, "
-    "channel_name, yt_channel_id, thumbnail_url, video_published_at, first_published_at "
-    "FROM yt_video_article WHERE withdrawn_at IS NULL")
+    "channel_name, yt_channel_id, thumbnail_url, video_published_at, first_published_at, "
+    "video_format FROM yt_video_article WHERE withdrawn_at IS NULL")
 _ONE_SQL = (
     "SELECT article_id, yt_video_id, title, summary, tags, categories, topics, "
     "channel_name, yt_channel_id, thumbnail_url, video_published_at, first_published_at, "
-    "key_takeaways, body, withdrawn_at FROM yt_video_article WHERE article_id = %s")
+    "video_format, key_takeaways, body, withdrawn_at FROM yt_video_article "
+    "WHERE article_id = %s")
 
 
 def _iso(v: Any) -> Any:

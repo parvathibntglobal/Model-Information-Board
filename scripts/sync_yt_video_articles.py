@@ -66,7 +66,8 @@ SELECT DISTINCT ON (va.yt_video_id)
           FROM video_system_topic_mappings m
           JOIN system_topics st ON st.id = m.system_topic_id AND st.active
          WHERE m.yt_video_id = va.yt_video_id) AS topics,
-       v.yt_channel_id
+       v.yt_channel_id,
+       v.importance_breakdown->>'format' AS video_format
   FROM video_articles va
   JOIN videos v ON v.yt_video_id = va.yt_video_id
   LEFT JOIN channels c ON c.yt_channel_id = v.yt_channel_id
@@ -137,6 +138,12 @@ def _list(v) -> list:
     return v if isinstance(v, list) else []
 
 
+def video_formats() -> tuple[str, ...]:
+    from judge.video_articles import FORMATS
+
+    return FORMATS
+
+
 def read_lane(conn, mode: str, feed_types: list[str]) -> tuple[list[dict], dict[int, str]]:
     if mode not in PUBLISH_MODES:
         raise ValueError(f"unknown publish mode {mode!r}")
@@ -151,6 +158,10 @@ def read_lane(conn, mode: str, feed_types: list[str]) -> tuple[list[dict], dict[
             "thumbnail_url": r[9] or None, "video_published_at": r[10],
             "lane_updated_at": r[11], "topics": _list(r[12]),
             "yt_channel_id": r[13] or None,
+            # The selection's label (lane rule 4). A value outside the four is
+            # stored as unknown, as the lane itself treats it (format_unknown),
+            # never refused: the article is fine, only the label is not.
+            "video_format": r[14] if r[14] in video_formats() else None,
         })
     status = {aid: st for aid, st in conn.execute("SELECT article_id, status FROM video_articles")}
     return approved, status

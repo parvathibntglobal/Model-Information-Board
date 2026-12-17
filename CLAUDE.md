@@ -656,6 +656,29 @@ These are the rules a helpful refactor will otherwise quietly violate.
      byline, and says the article was written by a language model from the
      captions, that code checked only its quotes, and that the person who
      approved it checked the rest, including who said what.
+     **PROPOSED 2026-12-17 (anooj; for Parvathi's review with the
+     feat/home-podcasts-first PR, not in force until it merges): the
+     selection's FORMAT label orders the home page's video section.** This is
+     a model's label taking part in ordering a public list, which this rule
+     forbids, so these are its conditions:
+     - The label is the selection's reading of the video (podcast,
+       interview, educational, other; lane rule 4), copied as it is into
+       `yt_video_article.video_format`. NULL when the selection gave none:
+       unknown, never "other" (rule 6). Code refuses any other value.
+     - It puts a video into one of TWO GROUPS by a rule in
+       `contract/video_articles.yaml` (`home_first`: the formats it names,
+       uploaded within `within_days`), each newest first. No score (rule 3),
+       and an unlabelled video is in the second group.
+     - The section says the rule in words, and every card the rule lifts
+       shows its label, so a reader can check the order against the labels.
+     - A person approved every article in the section before it was public,
+       but the label is on the video, not the article, it is **not checked by
+       code** (a talk labelled "podcast" is lifted), and **the approval
+       screens do not show it yet**. Until they do, a wrong label is seen
+       only on the home page itself, where `--withdraw` can take the card
+       down.
+     - It orders the home section only. Blogs -> Videos stays newest first,
+       every format.
    - **Where the data lives.** The lane's database is its own
      (`yt_lane_dev` on the local Postgres), not the board's. The published
      copies live in the board's database (`yt_video_article`).

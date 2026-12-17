@@ -41,16 +41,34 @@ function once(key, load) {
 async function boardVideos() {
   const r = await videoArticles()
   if (r?.reason) throw new Error(r.reason)
-  const all = [...(r?.articles || [])].sort((a, b) =>
-    String(b.video_published_at || '').localeCompare(String(a.video_published_at || '')))
+  const rule = r?.home_first
+  // No rule, no order: the board always sends one (contract/video_articles.yaml),
+  // so its absence is a broken read, never "newest first" (rule 12).
+  if (!rule || !Array.isArray(rule.formats) || !(rule.within_days > 0)) {
+    throw new Error('The board sent no rule for which videos come first.')
+  }
+  const newest = (a, b) => String(b.video_published_at || '').localeCompare(String(a.video_published_at || ''))
+  const all = [...(r?.articles || [])].sort(newest)
+  // TWO GROUPS BY A STATED RULE, NO SCORE (rule 3): the formats the contract
+  // names, uploaded within its window, newest first; then the rest, newest
+  // first. A video with no format is in the second group: unknown is never
+  // read as a podcast (rule 6). Rest.jsx says the rule in words and labels the
+  // lifted cards, so a reader can check the order.
+  const since = Date.now() - rule.within_days * 86400000
+  const first = (a) => rule.formats.includes(a.video_format)
+    && Date.parse(a.video_published_at || '') >= since
+  const ordered = [...all.filter(first), ...all.filter((a) => !first(a))]
   return {
     total: all.length,
+    rule,
     // `page`: the write-up's own page on the board. Only these items carry it,
     // so a card opens the write-up when the board is the source (Rest.jsx).
-    items: all.slice(0, VIDEOS).map((a) => ({
+    items: ordered.slice(0, VIDEOS).map((a) => ({
       ...a,
       published_at: a.video_published_at,
       'page': `/blogs/videos/${encodeURIComponent(a.article_id)}`,
+      // the label the card shows: only a format the rule lifts
+      lifted: first(a) ? a.video_format : null,
     })),
   }
 }
