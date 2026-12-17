@@ -4,19 +4,18 @@ import { adminAccountDiscovery, adminAccountDiscoveryLog } from '../api'
 import { Badge, Notice } from './ui'
 import { IconAlert, IconSearch } from './Icons'
 import { when } from '../scheduleWords'
-import { LABEL_WORDS, NOT_QUALIFIED_WORDS, asideWords } from '../industry-ai/discovery'
+import { STEP_WORDS, reasonWords } from '../industry-ai/discovery'
 
 /**
- * Admin -> Account discovery (PROPOSED, feat/iai-account-discovery, Parvathi 2026-12-10/11).
- * THE RUNS AND THE STATS ONLY (2026-12-11): the accounts themselves, their trust score
- * and the decisions are on the signed-in Discovered accounts page (/discovered-accounts).
+ * Admin -> Account discovery (PROPOSED, feat/iai-account-discovery; rebuilt 2026-12-16).
+ * THE RUNS AND THE COUNTS ONLY: the accounts and the decisions are on the signed-in
+ * Discovered accounts page (/discovered-accounts).
  *
- *   runs   each run's requests, counts and its full log (logs/discovery-<run_id>.log,
- *          read from the machine that ran it, as the model fetch's log is)
- *   stats  accounts by group and by domain, labels, accounts set aside or not
- *          qualified by reason, authors only sighted, the quality judge's spend for this stage
- *   yield  each query's queued and qualified accounts over the last runs, so a query
- *          that finds no genuine account can be dropped (2026-12-11)
+ *   runs       every run, dry runs and failed runs included, with the requests it
+ *              made, its counts and its log (read from the machine that ran it)
+ *   accounts   by status now
+ *   set aside  by step and reason, and whether for good
+ *   audit      of the set-asides a person read, how many they would have kept
  *
  * WIRED to GET /admin/account-discovery and GET /admin/account-discovery/log
  * (judge/industry_ai/discovery_view.py runs_view).
@@ -48,67 +47,53 @@ function RunLog({ runId, onClose }) {
 }
 
 function runAccounts(r) {
-  const a = r.counts?.accounts
+  const c = r.run_counts || {}
+  if (c.error) return c.error
+  const a = c.accounts
+  if (!a && c.named) return `${n(c.named.asked)} named account(s) re-run` + (c.model?.asked != null ? ` · ${n(c.model.kept)} to review · ${n(c.model.rated_low)} rated low` : '')
   if (!a) return '—'
-  const c = r.counts
-  if (c.queued == null) return `${n(a.candidates)} candidate(s), ${n(a.set_aside)} set aside, of ${n(a.authors)} author(s) returned`
-  const j = c.judge_decided
-  const sb = c.snowball
-  const judge = (j ? `; quality judge: ${n(j.kept)} kept, ${n(j.set_aside)} set aside, ${n(j.awaiting_judge)} awaiting` : '')
-    + (sb ? `; snowball: ${n(sb.referrals)} referral(s), ${n(sb.same_person)} same person` : '')
-  return `${n(c.qualified)} qualified, ${n(c.queued)} queued, ${n(c.sighted)} only sighted, ${n(a.set_aside)} set aside, of ${n(a.authors)} author(s) returned${judge}`
-}
-
-const STAGE_WORDS = { search: 'search results', lookup: 'its own recent posts', qualify: 'did not qualify', profile: 'its profile', judge: 'rated under the bar' }
-
-function QueryYield({ rows }) {
-  if (!rows.length) return <span className="dim">No run has recorded a query&apos;s yield yet.</span>
-  const none = rows.filter((q) => q.qualified === 0).length
-  return (
-    <details className="iai-collapse">
-      <summary className="label">Each query&apos;s yield over the last runs ({n(none)} of {n(rows.length)} found no qualified account)</summary>
-      <div className="iai-collapse-body">
-        <div className="tablewrap"><table>
-          <thead><tr><th>Query</th><th>Domain</th><th>Runs</th><th>Posts</th><th>Queued</th><th>Qualified</th></tr></thead>
-          <tbody>
-            {rows.map((q) => (
-              <tr key={`${q.arm}:${q.domain}:${q.query}`}>
-                <td className="mono" style={{ fontSize: 11 }}>{q.arm} · {q.query}</td>
-                <td className="dim">{(q.domain || '').replace(/_/g, ' ')}</td>
-                <td>{n(q.runs)}</td><td>{n(q.posts)}</td><td>{n(q.queued)}</td><td>{n(q.qualified)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table></div>
-      </div>
-    </details>
-  )
+  const parts = [`${n(a.authors)} author(s) found`, `${n(a.queued)} queued`, `${n(a.junk)} junk`]
+  if (a.low_post_engagement != null) parts.push(`${n(a.low_post_engagement)} held back on post engagement`)
+  if (c.lookup) parts.push(`${n(c.lookup.ok)} looked up`, `${n(c.lookup.to_the_model)} to the model`)
+  if (c.model?.asked != null) parts.push(`${n(c.model.kept)} to review`, `${n(c.model.rated_low)} rated low`)
+  return parts.join(' · ')
 }
 
 export default function AccountDiscoveryPanel() {
   const [data, setData] = useState(null)
   const [err, setErr] = useState(null)
   const [logRun, setLogRun] = useState(null)
+  // The live searches' runs, or the kept keyword posts' (their own tables, kept apart).
+  const [source, setSource] = useState('search')
 
-  useEffect(() => { adminAccountDiscovery().then(setData).catch((e) => setErr(e.message)) }, [])
-  const st = data?.stats
+  useEffect(() => {
+    setData(null)
+    setErr(null)
+    adminAccountDiscovery(source).then(setData).catch((e) => setErr(e.message))
+  }, [source])
+  const st = data?.status_totals
 
   return (
     <section className="card card-flush">
       <div className="card-head">
         <div className="row" style={{ gap: 8 }}>
           <IconSearch width={14} height={14} style={{ color: 'var(--text-3)' }} />
-          <span className="label">Account discovery — runs and stats</span>
+          <span className="label">Account discovery — runs and counts</span>
         </div>
         <span className="label">proposed</span>
       </div>
       <div className="card-intro">
         <p className="dim" style={{ fontSize: 'var(--fs-xs)', maxWidth: '78ch', margin: 0, lineHeight: 1.6 }}>
-          Keyword searches find genuine accounts that post their own real AI work in an industry; only accounts that
-          qualify on their own posts are kept, and no keyword post is saved. The accounts, their trust score and the
-          verifications are on{' '}
+          Keyword searches find accounts that share their own use of AI in an industry; code removes junk, one
+          model rates what is left and a person verifies each. No post is saved. The accounts are on{' '}
           <Link to="/discovered-accounts">Discovered accounts →</Link>
         </p>
+        <label className="disc-filter" style={{ marginTop: 8 }}>Found through
+          <select className="input" value={source} onChange={(e) => setSource(e.target.value)}>
+            <option value="search">Live keyword searches</option>
+            <option value="kept_posts">Kept keyword posts</option>
+          </select>
+        </label>
       </div>
       <div className="card-body stack stack-4">
         {err && <Notice icon={<IconAlert />}>This could not be read: {err}</Notice>}
@@ -127,75 +112,63 @@ export default function AccountDiscoveryPanel() {
                   ) : data.runs.map((r) => (
                     <tr key={r.id}>
                       <td>{when(r.started_at)}{r.finished_at && <div className="dim" style={{ fontSize: 11 }}>ended {when(r.finished_at)}</div>}</td>
-                      <td>{r.status === 'finished' ? <span className="run-ok">✓ finished</span>
-                        : <Badge tone={r.status === 'running' ? 'info' : 'fail'}>{r.status}</Badge>}</td>
-                      <td className="dim" style={{ fontSize: 11 }}>
-                        {Object.entries(r.requests || {}).filter(([, v]) => v).map(([k, v]) => `${k} ${n(v)}`).join(' · ') || '—'}
+                      <td>
+                        {r.status === 'finished' ? <span className="run-ok">✓ finished</span>
+                          : <Badge tone={r.status === 'running' ? 'info' : 'fail'}>{r.status}</Badge>}
+                        <div className="dim" style={{ fontSize: 11 }}>
+                          {r.mode === 'dry_run' ? 'dry run · ' : ''}{r.ran_here ? 'this machine' : 'another host'}
+                        </div>
                       </td>
                       <td className="dim" style={{ fontSize: 11 }}>
-                        {runAccounts(r)}{r.detail?.error ? ` · ${r.detail.error}` : ''}
+                        {Object.entries(r.requests || {}).map(([k, v]) => `${k.replace(/_/g, ' ')} ${n(v)}`).join(' · ') || 'none'}
                       </td>
-                      <td><button type="button" className="btn btn-ghost" onClick={() => setLogRun(r.id)}>Log</button></td>
+                      <td className="dim" style={{ fontSize: 11 }}>{runAccounts(r)}</td>
+                      <td>{r.ran_here
+                        ? <button type="button" className="btn btn-ghost" onClick={() => setLogRun(r.id)}>Log</button>
+                        : <span className="dim" style={{ fontSize: 11 }}>on its host</span>}</td>
                     </tr>
                   ))}
                 </tbody>
               </table></div>
               <span className="dim" style={{ fontSize: 11 }}>
-                X is metered (RapidAPI quota units); Bluesky search is free. The quality judge so far:{' '}
-                {n(data.judge_spend.calls)} call(s), ${data.judge_spend.usd.toFixed(4)} as OpenRouter reported
-                {data.judge_spend.unpriced ? ` (${n(data.judge_spend.unpriced)} unpriced, so a floor)` : ''}.
+                X is metered (RapidAPI quota units); Bluesky is free. The account model so far:{' '}
+                {n(data.model_spend.calls)} call(s), ${data.model_spend.usd.toFixed(4)} as OpenRouter reported
+                {data.model_spend.unpriced ? ` (${n(data.model_spend.unpriced)} unpriced, so a floor)` : ''}.
               </span>
             </div>
             {logRun && <RunLog runId={logRun} onClose={() => setLogRun(null)} />}
 
             <div className="stack stack-1">
-              <span className="label">Accounts now ({n(st.candidates)} kept or queued, {n(st.set_aside)} set aside or not qualified, {n(st.sighted)} only sighted)</span>
-              <div className="tablewrap"><table>
-                <thead><tr><th>Group</th><th>Accounts</th></tr></thead>
-                <tbody>
-                  {st.groups.map((g) => <tr key={g.key}><td>{g.title}</td><td>{n(g.total)}</td></tr>)}
-                </tbody>
-              </table></div>
+              <span className="label">Accounts now</span>
+              <span className="dim" style={{ fontSize: 'var(--fs-sm)' }}>
+                {n(st.queued)} queued · {n(st.to_review)} to review · {n(st.verified)} verified · {n(st.rejected)} rejected ·{' '}
+                {n(st.set_aside)} set aside after a lookup
+              </span>
             </div>
 
             <div className="stack stack-1">
-              <span className="label">Set aside or not qualified, by reason</span>
-              {st.set_aside_by_reason.length === 0 ? <span className="dim">None.</span> : (
+              <span className="label">Set aside, by step and reason</span>
+              {data.set_aside.length === 0 ? <span className="dim">None.</span> : (
                 <div className="tablewrap"><table>
-                  <thead><tr><th>Reason</th><th>Decided from</th><th>Accounts</th></tr></thead>
+                  <thead><tr><th>Step</th><th>Reason</th><th>Accounts</th><th>For how long</th></tr></thead>
                   <tbody>
-                    {st.set_aside_by_reason.map((r) => (
-                      <tr key={`${r.stage}:${r.reason}`}>
-                        <td>{r.stage === 'qualify' ? (NOT_QUALIFIED_WORDS[r.reason] || r.reason) : asideWords(r.reason)}</td>
-                        <td className="dim">{STAGE_WORDS[r.stage] || r.stage}</td>
+                    {data.set_aside.map((r) => (
+                      <tr key={`${r.step}:${r.reason}:${r.final}`}>
+                        <td className="dim">{STEP_WORDS[r.step] || r.step}</td>
+                        <td>{reasonWords(r.reason)}</td>
                         <td>{n(r.accounts)}</td>
+                        <td className="dim">{r.final ? 'for good' : 'looked at again later'}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table></div>
               )}
-            </div>
-
-            <div className="stack stack-1">
-              <span className="label">Accounts by domain</span>
-              <div className="tablewrap"><table>
-                <thead><tr><th>Domain</th><th>Kept or queued</th><th>Qualified</th></tr></thead>
-                <tbody>
-                  {st.by_domain.map((d) => (
-                    <tr key={d.domain}><td>{d.domain.replace(/_/g, ' ')}</td><td>{n(d.candidates)}</td><td>{n(d.looked_up)}</td></tr>
-                  ))}
-                </tbody>
-              </table></div>
-            </div>
-
-            <div className="stack stack-1">
-              <span className="label">Labels on kept accounts (information, never a drop)</span>
               <span className="dim" style={{ fontSize: 11 }}>
-                {st.labels.map((l) => `${LABEL_WORDS[l.label] || l.label} ${n(l.accounts)}`).join(' · ') || 'none'}
+                An account with two reasons is counted under each. Audit so far: of{' '}
+                {n(data.audit_read.keep + data.audit_read.agree)} set-aside(s) a person read, {n(data.audit_read.keep)} were
+                marked a genuine account.
               </span>
             </div>
-
-            <QueryYield rows={data.query_yield} />
           </>
         )}
       </div>

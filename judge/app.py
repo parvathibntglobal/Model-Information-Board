@@ -5676,36 +5676,45 @@ def admin_industry_ai_run_log(run_id: str) -> dict:
     if got is None:
         raise HTTPException(status_code=404, detail="no such AI Watch run")
     return got
-# ACCOUNT DISCOVERY (PROPOSED, feat/iai-account-discovery, Parvathi 2026-12-10):
-# keyword searches find accounts; a person approves each before AI Watch reads it.
-# Signed in (an /admin route). See judge/industry_ai/discovery_view.py.
+# ACCOUNT DISCOVERY (PROPOSED, feat/iai-account-discovery, Parvathi; rebuilt 2026-12-16):
+# keyword searches find accounts, code removes junk, one model rates what is left and a
+# person verifies each. Signed in (/admin routes). See judge/industry_ai/discovery_view.py.
 
 
 @app.get("/admin/account-discovery")
-def admin_account_discovery() -> dict:
-    """Admin -> Account discovery: the runs (each with its log), the account stats and
-    Jev's spend for this stage. The accounts themselves are on /discovered-accounts."""
-    from judge.industry_ai.discovery_view import runs_view
+def admin_account_discovery(source: str = "search") -> dict:
+    """Admin -> Account discovery: the runs (each with its log), what is set aside by
+    step and reason, and the account model's spend, of one source (the live searches,
+    or the kept keyword posts). The accounts are on /discovered-accounts."""
+    from judge.industry_ai.discovery_view import DecisionRefused, runs_view
 
-    with _conn() as conn:
-        return runs_view(conn)
+    try:
+        with _conn() as conn:
+            return runs_view(conn, source)
+    except DecisionRefused as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
 
 
 @app.get("/admin/discovered-accounts")
-def admin_discovered_accounts() -> dict:
-    """The Discovered accounts page: candidates by group with their counts, labels and
-    trust score (PROPOSED rule-3 exception, CLAUDE.md), the set-aside list and the
-    approved sources. See judge/industry_ai/discovery_view.py accounts_view."""
-    from judge.industry_ai.discovery_view import accounts_view
+def admin_discovered_accounts(source: str = "search") -> dict:
+    """The Discovered accounts page: accounts to review, verified and rejected, each
+    with the model's rating, its reason, the evidence code took and the counts; the
+    accounts rated 2 or more under the keep rating; and the audit list of set-asides,
+    of one source (the live searches, or the kept keyword posts). No score. See
+    discovery_view.py accounts_view."""
+    from judge.industry_ai.discovery_view import DecisionRefused, accounts_view
 
-    with _conn() as conn:
-        return accounts_view(conn)
+    try:
+        with _conn() as conn:
+            return accounts_view(conn, source)
+    except DecisionRefused as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
 
 
 @app.get("/admin/discovered-accounts/info")
 def admin_discovered_accounts_info() -> dict:
-    """The Discovered accounts page's Info view: the pipeline, its checks, the trust
-    score and Jev's question, read from the contract as it stands. No database."""
+    """The Discovered accounts page's Info view: the steps, their settings and the
+    model's instructions, read from the contract as it stands. No database."""
     from judge.industry_ai.discovery_view import info
 
     return info()
@@ -5732,20 +5741,26 @@ class DiscoveryDecision(BaseModel):
     account_id: str
     action: str
     reason: str | None = None
+    industry: str | None = None
+    # search (the live searches' accounts) | kept_posts (the kept keyword posts').
+    source: str = "search"
 
 
 @app.post("/admin/account-discovery/decide")
 def admin_account_discovery_decide(req: DiscoveryDecision,
                                    authorization: str | None = Header(default=None)) -> dict:
-    """Approve, reject, retire or reconsider one account. Every decision is an
-    `iai_source_event` row naming who made it; approve adds the AI Watch source."""
+    """Verify or reject one account (verify may file it under another industry), or
+    record an audit reading of a set-aside. Every decision is an `iai_decision` row
+    naming who made it."""
     from judge.industry_ai.discovery_view import DecisionRefused, decide
 
     by = _signed_in_email(authorization)
     try:
         with _conn() as conn:
             return decide(conn, platform=req.platform, account_id=req.account_id,
-                          action=req.action, by=by, reason=(req.reason or "").strip() or None)
+                          action=req.action, by=by, reason=(req.reason or "").strip() or None,
+                          industry=(req.industry or "").strip() or None,
+                          source=req.source)
     except DecisionRefused as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
 

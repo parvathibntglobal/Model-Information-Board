@@ -1,104 +1,102 @@
-"""ACCOUNT DISCOVERY: what scripts/run_account_discovery.py stored, read for two
-signed-in surfaces (PROPOSED, feat/iai-account-discovery, Parvathi 2026-12-10/11):
+"""WHAT THE ACCOUNT DISCOVERY PAGES READ (PROPOSED, feat/iai-account-discovery, Parvathi;
+rebuilt 2026-12-16 with the pipeline, disc-4).
 
-    runs_view      Admin -> Account discovery: the runs, their logs and the stats
-    accounts_view  the Discovered accounts page: every candidate with its group and its
-                   trust score per industry, the industries with their counts, how many
-                   were set aside (a count only)
-    info           that page's Info view: the pipeline, the checks, the score and
-                   Jev's question, read from the contract as it stands
+  accounts_view   the signed-in Discovered accounts page: the accounts the account
+                  model rated at or over `judge.keep_min_rating` (To review), the ones
+                  a person verified or rejected, and the AUDIT LIST (rule 8): a sample
+                  of each run's set-asides for a person to read
+  runs_view       Admin -> Account discovery: each run with its requests and counts,
+                  what is set aside by step and reason, the model's spend
+  info            the Info view: the steps and their settings from the contract as it
+                  stands, with the exact instructions the model is sent
+  decide          a person's decision on one account, one `iai_decision` row each
 
-and `decide`, which writes a person's decision.
+THERE IS NO SCORE. Every figure shown is a count code made over the account's own
+posts, or the model's rating beside the reason and evidence it was given for (the
+openings of at most `judge.evidence_posts` posts it listed, taken by code). An
+unknown count is null, never 0 (rule 6). No machine's name is stored or sent: a run
+says only whether it ran on this machine or another host.
 
-THE TRUST SCORE IS SHOWN, PROPOSED (Parvathi, 2026-12-11; a rule-3 exception recorded
-in CLAUDE.md for Anooj's review, not in force until the PR adding it merges). It is
-computed here when the page is read and stored nowhere. Every part is shown by its
-full name with the counts it was read from, the page says how many of the seven parts
-are known, and an unknown part is UNKNOWN, never 0 (rule 6). It ranks only WITHIN an
-industry and a group, and only an account with at least `score.rank_min_parts` parts
-known: the rest are listed after the ranked ones, as too little known to rank.
+Never imports collect/ (the lane boundary): it reads the tables and the contract.
 """
 
 from __future__ import annotations
 
-import json
+import hashlib
 from functools import lru_cache
 from typing import Any
 
 import yaml
 
+from judge.industry_ai.discovery_judge import mismatches
 from judge.industry_ai.kind_read import ROOT
 
 CONTRACT = ROOT / "contract" / "account_discovery.yaml"
-ACTIONS = ("approve", "reject", "retire", "reconsider")
-#: Since 2026-12-11 every looked-up account still stored QUALIFIED (`qualify` in the
-#: contract); one that did not is set aside, never listed.
-GROUPS = (
-    ("unflagged", "Kept by the quality judge, no label"),
-    ("flagged", "Kept by the quality judge, with a label to read"),
-    ("awaiting_judge", "Passed every code check, awaiting the quality judge"),
-    # A new account is QUALIFIED, labelled `emerging` ("new account") on its row: no
-    # group of its own since 2026-12-11 (Parvathi: "lets remove emerging").
-    ("went_quiet", "Needs recheck: qualified before, not at its last recheck"),
-    ("cut_off", "Looked up but cut off: its weeks not all read, asked again later"),
-    ("not_looked_up", "Queued: real work in searches, not looked up yet"),
-    ("decided", "Decided"),
-)
-#: The seven parts, by their full names (plan §6). M is not built.
-PARTS = (("P", "Priority work"), ("C", "Consistency"), ("F", "First-hand voice"),
-         ("V", "Verifiable evidence"), ("B", "Bio"), ("E", "Engagement"),
-         ("M", "Mentioned by others"))
-#: Every part is built since 2026-12-11 (M reads `iai_referral`).
-UNBUILT: tuple[str, ...] = ()
 INDUSTRY_CONTRACT = ROOT / "contract" / "industry_ai.yaml"
-#: Groups the Discovered accounts page does NOT list (Parvathi, 2026-12-11): an account
-#: awaiting Jev is in the middle of the funnel, not a result; Admin counts it.
-HIDDEN_GROUPS = ("awaiting_judge",)
-#: Labels a stored account can still carry: information for the person, never a drop.
-INFO_LABELS = ("one_product", "heavy_poster", "emerging", "lookup_failed", "brand_account",
-               "promo_post", "hiring_post", "weeks_unread", "went_quiet", "selling_bio",
-               "faceless", "follow_farm", "posts_flood", "judge_dip", "same_person")
-#: Rows per group the page is sent: the looked-up groups are sent whole (they grow
-#: by at most `lookup.max_accounts` a run); not looked up and decided are cut here,
-#: and the page says "showing N of M".
-SHOW_PER_GROUP = 2000
+TABLES = ("iai_discovery_run", "iai_candidate", "iai_set_aside", "iai_discovery_rating",
+          "iai_decision")
+#: What a person can decide. verify / reject: an account on To review (or one
+#: already decided, to change it). audit_keep / audit_agree: a set-aside on the audit
+#: list - "this was a genuine account" or "the set-aside was right". The audit
+#: decisions only RECORD: they measure the checks, they move no account.
+ACTIONS = ("verify", "reject", "audit_keep", "audit_agree")
+#: Runs Admin lists.
+RUNS_SHOWN = 30
+_NO_TABLES = ("The account discovery tables are not on this database: migration "
+              "20261216T1100_iai_account_discovery.sql must be applied.")
+#: WHERE EACH SOURCE'S ACCOUNTS ARE (2026-12-17, Parvathi): the live searches' in
+#: public; the kept keyword posts' in their own schema on this machine, which
+#: scripts/run_account_discovery.py --archive writes (collect/industry_ai/discovery.py
+#: ARCHIVE_SCHEMA; not imported, as judge/ never imports collect/). Kept apart so the
+#: two never mix; only the kept posts' accounts are meant for the shared database.
+SOURCES = {"search": "public", "kept_posts": "disc_archive"}
+#: The lowest rating the Rated list shows (accounts the model rated under the keep
+#: rating, set aside or waiting): Parvathi, 2026-12-17, "at least 2 and above".
+RATED_MIN = 2
 
 
 class DecisionRefused(ValueError):
     pass
 
 
+def use_source(conn, source: str) -> str | None:
+    """Points this request's transaction at one source's tables (a LOCAL search_path,
+    gone at the request's commit, so a pooled connection is never left pointing at
+    the archive). Returns why it cannot, or None."""
+    if source not in SOURCES:
+        raise DecisionRefused(f"unknown source {source!r}")
+    schema = SOURCES[source]
+    if schema != "public" and conn.execute(
+            "SELECT to_regclass(%s) IS NULL", (f"{schema}.iai_candidate",)).fetchone()[0]:
+        return ("No run has read the kept keyword posts on this database yet "
+                "(scripts/run_account_discovery.py --archive).")
+    conn.execute("SELECT set_config('search_path', %s, true)", (f"{schema}, public",))
+    return None
+
+
+def sources_here(conn) -> list[str]:
+    """The sources this database holds accounts for."""
+    return [s for s, schema in SOURCES.items() if schema == "public" or conn.execute(
+        "SELECT to_regclass(%s) IS NOT NULL", (f"{schema}.iai_candidate",)).fetchone()[0]]
+
+
+def machine_id() -> str:
+    """A hash of this machine's name: rows say WHICH machine wrote them without the
+    name reaching a database or a page."""
+    from judge import spend_ledger
+
+    return hashlib.sha256(spend_ledger.machine().encode("utf-8")).hexdigest()[:12]
+
+
 def contract() -> dict:
     """contract/account_discovery.yaml as it stands. The collect/ loader checks the
-    whole file; judge/ may not import it (the lane boundary), so this refuses a missing
-    key rather than defaulting (rule 12)."""
+    whole file; this refuses a missing block rather than defaulting (rule 12)."""
     raw = yaml.safe_load(CONTRACT.read_text(encoding="utf-8"))
-    for k in ("score", "judge", "evidence", "pipeline_version", "set_aside", "qualify",
-              "brand", "search",
-              "stage_b", "stage_c", "lookup", "retention", "community", "account_signals",
-              "snowball"):
+    for k in ("pipeline_version", "search", "junk", "labels", "lookup", "enough", "judge",
+              "audit", "retention"):
         if k not in raw:
             raise KeyError(f"contract/account_discovery.yaml has no `{k}`")
     return raw
-
-
-def _band(value: float | None, bands: list) -> int | None:
-    if value is None:
-        return None
-    for threshold, points in bands:
-        if value >= threshold:
-            return int(points)
-    return 0
-
-
-def _maxima(sc: dict) -> dict[str, int]:
-    return {"P": int(sc["p_scale"]) * max(int(v) for v in sc["type_points"].values()),
-            "C": max(int(b[1]) for b in sc["c_bands"]),
-            "F": max(int(b[1]) for b in sc["f_bands"]),
-            "V": max(int(b[1]) for b in sc["v_bands"]),
-            "B": sum(int(v) for v in sc["b_points"].values()),
-            "E": max(int(b[1]) for b in sc["e_bands"]),
-            "M": max(int(b[1]) for b in sc["m_bands"])}
 
 
 @lru_cache(maxsize=4)
@@ -113,507 +111,314 @@ def industry_names() -> dict[str, str]:
     return _industry_names(INDUSTRY_CONTRACT.stat().st_mtime)
 
 
-def _bio_part(profile: dict | None, domain: str, sc: dict) -> dict:
-    """B: points for a bio that names an AI term, and one that names the industry's."""
-    if not profile or profile.get("bio_ai_terms") is None:
-        return {"points": None, "basis": "no profile read" if not profile
-                else "the profile came without a bio field"}
-    ai = profile.get("bio_ai_terms") or []
-    ind = (profile.get("bio_domain_terms") or {}).get(domain) or []
-    pts = (int(sc["b_points"]["ai_term"]) if ai else 0) + (
-        int(sc["b_points"]["industry_term"]) if ind else 0)
-    if not (profile.get("bio") or "").strip():
-        return {"points": 0, "basis": "no bio"}
-    said = [f"AI ({', '.join(ai[:3])})" if ai else "no AI term",
-            f"the industry ({', '.join(ind[:3])})" if ind else "no industry term"]
-    return {"points": pts, "basis": "bio names " + " and ".join(said)}
-
-
-def _engagement_part(account: dict, sc: dict) -> dict:
-    """E: the median engagement of the account's original posts read."""
-    n, med = account.get("engagement_posts"), account.get("engagement_median")
-    if n is None:
-        return {"points": None, "basis": "not read (a lookup before engagement was kept)"}
-    if n < int(sc["e_min_posts"]) or med is None:
-        return {"points": None, "basis": f"{n} original post(s) with counts; needs at "
-                f"least {sc['e_min_posts']}"}
-    shown = int(med) if float(med).is_integer() else med
-    return {"points": _band(med, sc["e_bands"]),
-            "basis": f"median {shown} likes, replies, reposts and quotes over {n} original "
-                     "post(s)"}
-
-
-def _parts(dom: dict, account: dict, sc: dict, *, domain: str = "",
-           profile: dict | None = None) -> dict[str, dict]:
-    """The built parts for one domain of one account: points (None = unknown) and, in
-    words, the counts they were read from."""
-    types = dom.get("types") or {}
-    pri = [(t, n) for t, n in types.items() if t in sc["type_points"]]
-    # A FIRST-HAND post of another type (a discussion in its own voice) is real work
-    # too, at `first_hand_points` (2026-12-11).
-    fh = int(dom.get("first_hand_other") or 0)
-    n_pri = sum(n for _, n in pri) + fh
-    pts = sum(sc["type_points"][t] * n for t, n in pri) + int(sc["first_hand_points"]) * fh
-    p = (round(sc["p_scale"] * pts / n_pri) if n_pri >= int(sc["p_min_posts"]) else None)
-    p_basis = ", ".join([f"{t.replace('_', ' ')} {n}" for t, n in pri]
-                        + ([f"first-hand other {fh}"] if fh else [])) or "none"
-    p_basis = (f"{n_pri} real-work post(s): {p_basis}" if p is not None else
-               f"{n_pri} real-work post(s); needs at least {sc['p_min_posts']}")
-    # A CUT-OFF LOOKUP read the newest posts only, so its weeks are a FLOOR: the account
-    # posted on topic in AT LEAST that many. Scored as the floor and said so (it was
-    # unknown until 2026-12-11, which left most accounts with too few parts to rank).
-    cut = bool(account.get("truncated"))
-    c = _band(dom.get("weeks"), sc["c_bands"]) if account.get("posts") else None
-    c_basis = (f"on topic in {'at least ' if cut else ''}{dom.get('weeks', 0)} week(s)"
-               + ("; the lookup read only its newest posts" if cut else ""))
-    kept = account.get("kept") or 0
-    first = account.get("first_hand")
-    f = _band(first / kept, sc["f_bands"]) if kept and first is not None else None
-    f_basis = (f"{first} of {kept} kept post(s) in its own voice" if kept and first is not None
-               else "no kept post to read")
-    if "concrete" in dom:
-        # CONCRETE POSTS (2026-12-11): figures, a reasoned case, a use told, or a link
-        # to a paper, code or data, over its on-topic posts.
-        on = int(dom.get("on_topic") or 0)
-        v = _band(dom["concrete"] / on, sc["v_bands"]) if on else None
-        v_basis = (f"{dom['concrete']} of {on} on-topic post(s) are concrete (figures, a "
-                   "reasoned case, a use told) or link a paper, code or data" if on
-                   else "no on-topic post to read")
-    else:
-        v = (_band(dom["evidence"] / dom["priority"], sc["v_bands"])
-             if dom.get("priority") else None)
-        v_basis = (f"{dom.get('evidence', 0)} of {dom.get('priority', 0)} priority post(s) "
-                   "link a paper, code or data" if dom.get("priority")
-                   else "no priority post to read")
-    return {"P": {"points": p, "basis": p_basis}, "C": {"points": c, "basis": c_basis},
-            "F": {"points": f, "basis": f_basis}, "V": {"points": v, "basis": v_basis},
-            "B": _bio_part(profile, domain, sc), "E": _engagement_part(account, sc)}
-
-
-def _mentioned_part(referrals: int | None, sc: dict) -> dict:
-    """M: distinct confirmed accounts, starter packs and lists referring to it. None
-    found is UNKNOWN, not 0: the snowball reads only the confirmed accounts' posts."""
-    if not referrals:
-        return {"points": None, "basis": "no referral found yet"}
-    return {"points": _band(referrals, sc["m_bands"]),
-            "basis": f"referred by {referrals} confirmed account(s), starter pack(s) or "
-                     "list(s)"}
-
-
-def scores_by_domain(inputs: dict | None, sc: dict, referrals: int | None = None
-                     ) -> dict[str, dict]:
-    """The trust score of one looked-up account IN EACH of its industries: {domain:
-    {total, known, parts, max_known, ranked}}. Empty before a lookup. `ranked`: at least
-    `score.rank_min_parts` of the seven parts are known."""
-    if not inputs:
-        return {}
-    mx = _maxima(sc)
-    out = {}
-    for d, dom in (inputs.get("domains") or {}).items():
-        parts = _parts(dom, inputs.get("account") or {}, sc, domain=d,
-                       profile=inputs.get("profile"))
-        parts["M"] = _mentioned_part(referrals, sc)
-        rows = []
-        for k, name in PARTS:
-            if k in UNBUILT:
-                rows.append({"key": k, "name": name, "points": None, "max": None,
-                             "basis": "not built yet"})
-            else:
-                rows.append({"key": k, "name": name, "points": parts[k]["points"],
-                             "max": mx[k], "basis": parts[k]["basis"]})
-        known = [r for r in rows if r["points"] is not None]
-        out[d] = {"total": sum(r["points"] for r in known) if known else None,
-                  "known": len(known), "parts": rows,
-                  "max_known": sum(r["max"] for r in known) if known else None,
-                  "ranked": len(known) >= int(sc["rank_min_parts"])}
-    return out
-
-
-def score_of(inputs: dict | None, sc: dict, referrals: int | None = None
-             ) -> tuple[str | None, dict | None]:
-    """(its best industry, the trust score there) for one looked-up account: ranked
-    first, then the higher score, then more parts known. None before a lookup."""
-    by = scores_by_domain(inputs, sc, referrals)
-    if not by:
-        return None, None
-    d = max(sorted(by), key=lambda k: (by[k]["ranked"], by[k]["total"] or 0, by[k]["known"]))
-    return d, by[d]
-
-
-#: The groups as SQL, so each group is COUNTED in the database and the page says
-#: "showing N of M".
-GROUP_SQL = (
-    "CASE WHEN c.status IN ('approved', 'rejected', 'retired') THEN 'decided' "
-    "WHEN 'weeks_unread' = ANY(c.labels) THEN 'cut_off' "
-    "WHEN 'went_quiet' = ANY(c.labels) THEN 'went_quiet' "
-    "WHEN c.status = 'seen' OR c.lookup_status IS NULL THEN 'not_looked_up' "
-    "WHEN NOT coalesce((c.inputs->'judge'->>'kept')::boolean, false) THEN 'awaiting_judge' "
-    "WHEN cardinality(c.labels) > 0 THEN 'flagged' ELSE 'unflagged' END")
-#: Which decision may follow which state.
-ALLOWED = {"approve": ("seen", "looked_up"), "reject": ("seen", "looked_up", "approved"),
-           "retire": ("approved",), "reconsider": ("rejected", "retired")}
-
-
 def _profile_url(platform: str, handle: str | None, account_id: str) -> str:
     if platform == "x":
         return f"https://x.com/{handle}" if handle else f"https://x.com/i/user/{account_id}"
-    if platform == "reddit":
-        return f"https://www.reddit.com/r/{handle or account_id}/"
-    if platform == "devto":
-        return f"https://dev.to/{handle}" if handle else "https://dev.to/"
     return f"https://bsky.app/profile/{handle or account_id}"
 
 
 def _no_tables(conn) -> bool:
-    return conn.execute("SELECT to_regclass('iai_referral')").fetchone()[0] is None
+    have = conn.execute(
+        "SELECT count(*) FROM information_schema.tables WHERE table_schema = "
+        "current_schema() AND table_name = ANY(%s)", (list(TABLES),)).fetchone()[0]
+    return have != len(TABLES)
 
 
-_NO_TABLES = ("The account discovery tables are not all on this database: migrations "
-              "20261216T1100_iai_account_discovery.sql, "
-              "20261216T1110_iai_discovery_set_aside.sql, "
-              "20261216T1120_iai_discovery_qualify.sql, "
-              "20261216T1130_iai_discovery_reddit_jev_publish.sql, "
-              "20261216T1140_iai_discovery_referrals_devto.sql, "
-              "20261216T1150_iai_discovery_rework.sql and "
-              "20261216T1200_iai_discovery_evidence_ids.sql must all be applied.")
+def _iso(v) -> str | None:
+    return v.isoformat() if v is not None else None
 
 
-def _judge_spend(conn) -> dict:
-    """The discovery spend stage's calls and dollars: Jev's until 2026-12-11, then the
-    quality judge's."""
-    jev = conn.execute("SELECT count(*), coalesce(sum(usd), 0), count(*) FILTER (WHERE "
-                       "unpriced) FROM spend_ledger WHERE stage = 'iai_discovery'").fetchone()
-    return {"calls": jev[0], "usd": float(jev[1]), "unpriced": jev[2]}
+# ── the Discovered accounts page ─────────────────────────────────────────────────────
 
 
-def _query_yield(runs: list[list]) -> list[dict]:
-    """EACH QUERY'S YIELD over the runs listed (2026-12-11): how often it ran, the posts
-    it returned, and the accounts it found that were queued and that qualified, so a
-    query that finds no genuine account can be dropped. Runs before the yield was
-    recorded carry no `qualified` and are not counted (rule 6)."""
-    by: dict[str, dict] = {}
-    for qs in runs:
-        for q in qs:
-            if "qualified" not in q or q.get("status") != "ok":
-                continue
-            y = by.setdefault(q["key"], {"domain": q.get("domain"), "arm": q.get("platform"),
-                                         "query": q.get("query"), "runs": 0, "posts": 0,
-                                         "queued": 0, "qualified": 0})
-            y["runs"] += 1
-            y["posts"] += int(q.get("items") or 0)
-            y["queued"] += int(q["queued"])
-            y["qualified"] += int(q["qualified"])
-    return sorted(by.values(), key=lambda y: (y["qualified"], y["queued"], -y["runs"],
-                                              y["query"] or ""))
-
-
-def runs_view(conn) -> dict[str, Any]:
-    """ADMIN -> ACCOUNT DISCOVERY: the runs (each with its log) and the stats."""
-    if _no_tables(conn):
-        return {"reason": _NO_TABLES, "runs": []}
-    runs = [{"id": r[0], "started_at": r[1], "finished_at": r[2], "status": r[3],
-             "requests": r[4], "counts": r[5], "detail": r[6]}
-            for r in conn.execute(
-                "SELECT id, started_at, finished_at, status, requests, counts, detail "
-                "FROM iai_discovery_run ORDER BY started_at DESC LIMIT 20").fetchall()]
-    queries = [r[0] or [] for r in conn.execute(
-        "SELECT queries FROM iai_discovery_run ORDER BY started_at DESC LIMIT 20").fetchall()]
-    groups = dict(conn.execute(f"SELECT {GROUP_SQL}, count(*) FROM iai_candidate c "
-                               "GROUP BY 1").fetchall())
-    by_domain = conn.execute(
-        "SELECT d, count(*), count(*) FILTER (WHERE lookup_status = 'ok') FROM iai_candidate, "
-        "unnest(domains) d GROUP BY d ORDER BY 2 DESC").fetchall()
-    labels = conn.execute("SELECT l, count(*) FROM iai_candidate, unnest(labels) l "
-                          "GROUP BY l ORDER BY 2 DESC").fetchall()
-    aside = conn.execute("SELECT stage, r, count(*) FROM iai_set_aside, unnest(reasons) r "
-                         "GROUP BY 1, 2 ORDER BY 1, 3 DESC").fetchall()
-    aside_n = conn.execute("SELECT count(*) FROM iai_set_aside").fetchone()[0]
-    sighted = conn.execute("SELECT count(DISTINCT (platform, account_id)) FROM iai_sighting"
-                           ).fetchone()[0]
-    return {"reason": None, "runs": runs, "query_yield": _query_yield(queries),
-            "stats": {
-                "groups": [{"key": g, "title": t, "total": int(groups.get(g, 0))}
-                           for g, t in GROUPS],
-                "candidates": int(sum(groups.values())),
-                "by_domain": [{"domain": d, "candidates": n, "looked_up": lk}
-                              for d, n, lk in by_domain],
-                "labels": [{"label": lab, "accounts": n} for lab, n in labels],
-                "set_aside": aside_n,
-                "set_aside_by_reason": [{"stage": st, "reason": r, "accounts": n}
-                                        for st, r, n in aside],
-                "sighted": int(sighted),
-            },
-            "judge_spend": _judge_spend(conn)}
-
-
-def accounts_view(conn, *, limit: int = SHOW_PER_GROUP) -> dict[str, Any]:
-    """THE DISCOVERED ACCOUNTS PAGE: every candidate with its group, counts, labels,
-    profile and its trust score IN EACH of its industries; the industries with their
-    counts per group; how many accounts were set aside (a COUNT only: Parvathi,
-    2026-12-11, "we don't need them" - the reasons are in the run log and Admin).
-    The page filters and sorts in the browser; the default order
-    within an industry is the rank (`scores_by_domain` `ranked`, then the score)."""
-    cfg = contract()
-    sc = cfg["score"]
-    names = industry_names()
-    if _no_tables(conn):
-        return {"reason": _NO_TABLES, "accounts": [], "industries": [], "groups": [],
-                "rewards": sc["rewards"]}
+def _account_rows(conn, where: str, params: tuple = ()) -> list[dict[str, Any]]:
+    """Candidates matching `where`, each with its newest answered rating (and the
+    pipeline version of the run that rated it) and its newest decision."""
     rows = conn.execute(
-        "WITH g AS (SELECT c.platform, c.account_id, c.handle, c.domains, c.status, "
-        "c.labels, c.inputs, c.account_created_at, c.first_seen_at, c.last_seen_at, "
-        "c.looked_up_at, c.lookup_status, c.sample_links, c.published_at, "
-        "(SELECT count(DISTINCT (f.by_platform, f.by_account_id)) FROM iai_referral f "
-        " WHERE f.platform = c.platform AND f.account_id = c.account_id) AS refs, "
-        "(SELECT count(DISTINCT w.week) FROM iai_candidate_week w WHERE w.platform = "
-        " c.platform AND w.account_id = c.account_id) AS wk, "
-        "(SELECT coalesce(sum(w.kept), 0) FROM iai_candidate_week w WHERE w.platform = "
-        " c.platform AND w.account_id = c.account_id) AS kp, "
-        # The judge's answer is read from `inputs.judge`; this column is kept as a NULL
-        # only so the row's positions do not move (review, 2026-12-11).
-        "NULL AS jev, "
-        "(SELECT jsonb_build_object('action', e.action, 'by', e.by_whom, 'at', e.at, "
-        " 'reason', e.reason) FROM iai_source_event e WHERE e.platform = c.platform AND "
-        " e.account_id = c.account_id ORDER BY e.at DESC LIMIT 1) AS dec, "
-        f"{GROUP_SQL} AS grp FROM iai_candidate c), "
-        "r AS (SELECT g.*, row_number() OVER (PARTITION BY grp ORDER BY "
-        " CASE WHEN grp = 'not_looked_up' THEN wk END DESC NULLS LAST, "
-        " CASE WHEN grp = 'not_looked_up' THEN kp END DESC NULLS LAST, "
-        " CASE WHEN grp = 'decided' THEN (dec->>'at')::timestamptz END DESC NULLS LAST, "
-        " account_id) AS rn FROM g) "
-        "SELECT platform, account_id, handle, domains, status, labels, inputs, "
-        "account_created_at, first_seen_at, last_seen_at, looked_up_at, lookup_status, "
-        "sample_links, wk, kp, jev, dec, grp, published_at, refs FROM r "
-        "WHERE grp <> ALL(%s) AND (grp NOT IN ('not_looked_up', 'decided') OR rn <= %s) "
-        "ORDER BY grp, rn", (list(HIDDEN_GROUPS), limit)).fetchall()
-    totals = dict(conn.execute(f"SELECT {GROUP_SQL}, count(*) FROM iai_candidate c "
-                               "GROUP BY 1").fetchall())
-    by_dom = [r for r in conn.execute(
-        f"SELECT d, {GROUP_SQL}, count(*) FROM iai_candidate c, unnest(c.domains) d "
-        "GROUP BY 1, 2").fetchall() if r[1] not in HIDDEN_GROUPS]
+        "SELECT c.platform, c.account_id, c.handle, c.status, c.industry, c.industry_from, "
+        "c.industries, c.guessed, c.labels, c.counts, c.found, c.looked_up_at, "
+        "r.rating, r.category, r.reason, r.evidence, r.rated_at, r.detail, "
+        "r.main_industry, r.reads_generated, r.run_id, v.pipeline_version, "
+        "d.decision, d.reason, d.decided_by, d.decided_at "
+        "FROM iai_candidate c "
+        "LEFT JOIN LATERAL (SELECT * FROM iai_discovery_rating r WHERE r.platform = "
+        "c.platform AND r.account_id = c.account_id AND r.state = 'answered' "
+        "ORDER BY r.rated_at DESC LIMIT 1) r ON true "
+        "LEFT JOIN iai_discovery_run v ON v.id = r.run_id "
+        "LEFT JOIN LATERAL (SELECT * FROM iai_decision d WHERE d.platform = c.platform "
+        "AND d.account_id = c.account_id AND d.decision IN ('verified', 'rejected') "
+        "ORDER BY d.decided_at DESC, d.id DESC LIMIT 1) d ON true "
+        f"WHERE {where} "
+        "ORDER BY r.rating DESC NULLS LAST, c.platform, c.account_id", params).fetchall()
     accounts = []
-    for r in rows:
-        inputs = r[6] if isinstance(r[6], dict) else (json.loads(r[6]) if r[6] else None)
-        scores = scores_by_domain(inputs, sc, int(r[19] or 0))
-        best, _ = score_of(inputs, sc, int(r[19] or 0))
+    for (platform, aid, handle, status, industry, industry_from, industries, guessed,
+         labels, counts, found, looked_up_at, rating, category, reason, evidence,
+         rated_at, rating_note, model_main, reads_generated, rating_run, version,
+         decision, d_reason, d_by, d_at) in rows:
+        c = counts or {}
+        code_main = c.get("main_industry")
         accounts.append({
-            "platform": r[0], "account_id": r[1], "handle": r[2], "domains": list(r[3]),
-            "status": r[4], "labels": list(r[5]), "account_created_at": r[7],
-            "first_seen_at": r[8], "last_seen_at": r[9], "looked_up_at": r[10],
-            "lookup_status": r[11], "sample_links": list(r[12]), "weeks_seen": r[13],
-            "kept_in_searches": int(r[14]), "last_decision": r[16],
-            "group": r[17], "url": _profile_url(r[0], r[2], r[1]),
-            "account": (inputs or {}).get("account"),
-            "profile": (inputs or {}).get("profile"),
-            "by_domain": {d: {"counts": dom, "score": scores.get(d)}
-                          for d, dom in ((inputs or {}).get("domains") or {}).items()},
-            "best_domain": best,
-            # How it qualified in each industry (`real_work` or `discussion`), and the
-            # last recheck of a went-quiet or cut-off account (reasons and counts).
-            "qualified_by": (inputs or {}).get("qualified_by"),
-            "recheck": (inputs or {}).get("recheck"),
-            # THE QUALITY JUDGE'S VERDICT (the rework's stage 5): rating, category, the
-            # quotes code checked, its reason; and when this machine last copied it to
-            # the shared database (None: never, or this IS the shared database).
-            "judge": (inputs or {}).get("judge"),
-            "published_at": r[18],
-            "referrals": int(r[19] or 0),
+            "platform": platform, "account_id": aid, "handle": handle,
+            "url": _profile_url(platform, handle, aid), "status": status,
+            # The run that gave the rating, and its pipeline version: the Rated list
+            # opens on the current version, so older rules' ratings stay apart.
+            "rating_run": rating_run, "version": version,
+            "industry": industry, "industry_from": industry_from,
+            # The model's listed application posts, counted by code per industry.
+            "application_posts": industries or {},
+            # The account's own posts naming each industry's terms: it TALKS about
+            # the industry there, which is not applying AI in it.
+            "also_mentions": c.get("also_mentions") or {},
+            "guessed": list(guessed or []), "labels": list(labels or []),
+            "rating": rating, "category": category, "rating_reason": reason,
+            "rating_note": rating_note, "evidence": evidence or [],
+            "rated_at": _iso(rated_at), "looked_up_at": _iso(looked_up_at),
+            "first_person_search": bool((found or {}).get("first_person")),
+            # THE INDUSTRY TRACE (disc-6): the industries of the keywords that found it,
+            # those its found posts named themselves, code's count by industry over its
+            # own AI posts and its top one, the model's main industry, and where they
+            # disagree. Null where a side was not read (accounts found before disc-6).
+            "trace": {"found_by": list(guessed or []),
+                      "found_named": (found or {}).get("named"),
+                      "code_counts": c.get("industry_counts"), "code_main": code_main,
+                      "model_main": model_main,
+                      "breaks": mismatches(list(guessed or []), code_main, model_main),
+                      "reads_as_generated": reads_generated},
+            # The evidence line: counts only, each null when it could not be counted.
+            "posts": {"own_posts": c.get("own_posts"), "replies": c.get("replies"),
+                      "valid_ai_posts": c.get("valid_ai_posts"),
+                      "industry_posts": c.get("industry_posts"),
+                      "first_person": c.get("first_person"), "weeks": c.get("weeks"),
+                      "cut_off": c.get("truncated")},
+            "facts": c.get("facts"), "profile": c.get("profile"),
+            "bio_roles": c.get("bio_roles"),
+            "decided": ({"decision": decision, "why": d_reason, "by": d_by,
+                         "at": _iso(d_at)} if decision else None),
         })
-    per: dict[str, dict] = {}
-    for d, grp, n in by_dom:
-        per.setdefault(d, {})[grp] = int(n)
-    industries = [{"key": d, "name": names.get(d, d), "groups": per.get(d, {}),
-                   "total": sum(per.get(d, {}).values())}
-                  for d in sorted(set(cfg["search"]["domains"]) | set(per),
-                                  key=lambda d: names.get(d, d))]
-    aside_total = conn.execute("SELECT count(*) FROM iai_set_aside").fetchone()[0]
-    return {"reason": None, "accounts": accounts, "industries": industries,
-            "groups": [{"key": g, "total": int(totals.get(g, 0)),
-                        "sent": sum(1 for a in accounts if a["group"] == g)}
-                       for g, _ in GROUPS if g not in HIDDEN_GROUPS],
-            "set_aside_total": int(aside_total),
-            "rank_min_parts": int(sc["rank_min_parts"]), "parts_total": len(PARTS),
-            "rewards": sc["rewards"]}
+    return accounts
 
 
-#: The search arms, in the order a run asks them, and the platform each belongs to.
-SEARCH_ARMS = (("x", "x"), ("x_explore", "x"), ("x_voice", "x"), ("bluesky", "bluesky"),
-               ("bluesky_voice", "bluesky"), ("reddit", "reddit"), ("devto", "devto"))
-
-
-def _platform_searches(dom: dict, platform: str) -> list[str]:
-    """One industry's own keyword searches for a platform in contract/industry_ai.yaml,
-    its groups' after its own, a repeat (case ignored) asked once."""
-    found = list(((dom.get("queries") or {}).get(platform) or {}).get("search") or [])
-    for g in (dom.get("groups") or {}).values():
-        found += list(((g.get("queries") or {}).get(platform) or {}).get("search") or [])
-    out, seen = [], set()
-    for q in found:
-        if q.lower() not in seen:
-            seen.add(q.lower())
-            out.append(q)
-    return out
-
-
-def search_plan(cfg: dict) -> dict[str, dict[str, list[str]]]:
-    """EVERY SEARCH A RUN MAKES, by industry and arm, as the run's own plan builds them
-    (collect/industry_ai/discovery.py `plan`; judge/ may not import it, so it is read
-    from the same two contract files by the same rules, and a test checks the two
-    agree): X's queries with the AI words, the first-person and tutorial templates with
-    the industry's shortest X query, Bluesky's (less `bluesky_exclude`, or only
-    `bluesky_only`), Reddit's and dev.to's from contract/industry_ai.yaml."""
-    s = cfg["search"]
-    ind = (yaml.safe_load(INDUSTRY_CONTRACT.read_text(encoding="utf-8")).get("domains")
-           or {})
-    excluded = {q.lower() for q in s["bluesky_exclude"]}
-    out = {}
-    for d, q in s["domains"].items():
-        dom = ind.get(d) or {}
-        shortest = min([*q["x"], *q["x_explore"]], key=len)
-        if d in s["bluesky_only"]:
-            bsky = [x for x in dict.fromkeys(s["bluesky_only"][d]) if x.lower() not in excluded]
-        else:
-            bsky = [x for x in _platform_searches(dom, "bluesky") if x.lower() not in excluded]
-        first = bsky[0] if bsky else None
-        out[d] = {
-            "x": [f"{x} {s['x_ai_words']}" for x in q["x"]],
-            "x_explore": [f"{x} {s['x_ai_words']}" for x in q["x_explore"]],
-            "x_voice": [t.replace("{ai}", s["x_ai_words"]).replace("{terms}", shortest)
-                        for t in s["voice_templates"]],
-            "bluesky": bsky,
-            "bluesky_voice": ([f"{ph} {first}" for ph in s["bluesky_voice_phrases"]]
-                              if first else []),
-            "reddit": _platform_searches(dom, "reddit"),
-            "devto": _platform_searches(dom, "devto"),
-        }
-    return out
-
-
-def run_budget(cfg: dict, plan: dict) -> list[dict]:
-    """THE MOST ONE RUN CAN SPEND, per meter, from the contract's caps and the plan:
-    each search arm's searches and the requests they need against its cap, each
-    platform's lookups, and the judge's day. Metered: X and Reddit (RapidAPI quota
-    units), the judge (OpenRouter dollars). Free: Bluesky and dev.to."""
-    s, lk, j = cfg["search"], cfg["lookup"], cfg["judge"]
-    pages = {"x": int(s["x_pages"]), "x_explore": int(s["x_pages"]),
-             "x_voice": int(s["x_pages"]), "bluesky": 1, "bluesky_voice": 1, "reddit": 1,
-             "devto": 1}
-    metered = {"x": True, "bluesky": False, "reddit": True, "devto": False}
-    rows = []
-    for arm, platform in SEARCH_ARMS:
-        n = sum(len(v[arm]) for v in plan.values())
-        cap = int(s["max_requests"][arm])
-        need = n * pages[arm]
-        rows.append({"meter": arm, "kind": "search", "platform": platform,
-                     "metered": metered[platform], "searches": n, "pages": pages[arm],
-                     "requests_needed": need, "cap": cap, "at_most": min(need, cap),
-                     "all_run": need <= cap})
-    for platform in ("x", "bluesky", "reddit", "devto"):
-        # An X lookup: a plain page, then (if its profile passes) an AI-posts page.
-        per = int(lk[f"{platform}_pages"]) + (int(lk["x_ai_pages"]) if platform == "x" else 0)
-        acc = int(lk["max_accounts"][platform])
-        rows.append({"meter": f"{platform}_lookups", "kind": "lookup", "platform": platform,
-                     "metered": metered[platform], "accounts": acc, "pages": per,
-                     "at_most": acc * per, "cap": acc * per})
-    return rows + [{"meter": "judge", "kind": "judge", "platform": "openrouter",
-                    "metered": True, "model": j["model"],
-                    "daily_budget_usd": j["daily_budget_usd"], "max_calls": j["max_calls"],
-                    "posts_per_call": int(j["top_posts"]) + int(j["sample_posts"])}]
-
-
-def info() -> dict[str, Any]:
-    """THE INFO VIEW of the Discovered accounts page: every setting it explains, read
-    from contract/account_discovery.yaml as it stands, so the page cannot disagree with
-    the contract (rule 11)."""
-    from judge.industry_ai import discovery_judge
-
+def accounts_view(conn, source: str = "search") -> dict[str, Any]:
+    """To review, Verified, Rejected, the Rated list and the audit list, of one source
+    (`SOURCES`). The Rated list: accounts whose newest rating is `RATED_MIN` or more
+    and that are not on To review or decided (set aside - mostly under the keep
+    rating, a few by a later check - or waiting again), every pipeline version, each
+    with its version; the page filters them. Any other account still queued, or set
+    aside and not drawn for the audit, is counted and not listed."""
+    why = use_source(conn, source)
+    if why:
+        return {"reason": why, "source": source, "sources": sources_here(conn)}
+    if _no_tables(conn):
+        return {"reason": _NO_TABLES}
+    names = industry_names()
     cfg = contract()
-    s, sc, jd = cfg["search"], cfg["score"], cfg["judge"]
-    plan = search_plan(cfg)
+    accounts = _account_rows(conn, "c.status IN ('to_review', 'verified', 'rejected')")
+    rated = _account_rows(conn, "c.status IN ('queued', 'set_aside') AND r.rating >= %s",
+                          (RATED_MIN,))
+    audit = [{
+        "platform": platform, "account_id": aid, "handle": handle,
+        "url": _profile_url(platform, handle, aid), "step": step,
+        "reasons": list(reasons or []), "step_counts": counts or {}, "run_id": run_id,
+        "set_aside_at": _iso(at), "final": final, "recheck_after": _iso(recheck),
+        "audited": ({"decision": a_dec, "by": a_by, "at": _iso(a_at)} if a_dec else None),
+    } for (platform, aid, handle, step, reasons, counts, run_id, at, final, recheck,
+           a_dec, a_by, a_at) in conn.execute(
+        "SELECT s.platform, s.account_id, s.handle, s.step, s.reasons, s.counts, s.run_id, "
+        "s.set_aside_at, s.final, s.recheck_after, d.decision, d.decided_by, d.decided_at "
+        "FROM iai_set_aside s LEFT JOIN LATERAL (SELECT * FROM iai_decision d WHERE "
+        "d.platform = s.platform AND d.account_id = s.account_id AND d.decision IN "
+        "('audit_keep', 'audit_agree') AND d.decided_at >= s.set_aside_at "
+        "ORDER BY d.decided_at DESC, d.id DESC LIMIT 1) d ON true "
+        "WHERE s.audit ORDER BY s.set_aside_at DESC, s.platform, s.account_id").fetchall()]
+    by_status = dict(conn.execute(
+        "SELECT status, count(*) FROM iai_candidate GROUP BY 1").fetchall())
     return {
-        # Every search a run makes, by industry and arm, and the most a run can spend.
-        "search_plan": plan,
-        "budget": run_budget(cfg, plan),
+        "source": source,
+        "sources": sources_here(conn),
         "pipeline_version": cfg["pipeline_version"],
-        "search": {"window_days": s["window_days"], "x_pages": s["x_pages"],
-                   "x_ai_words": s["x_ai_words"], "max_requests": s["max_requests"],
-                   "stop_after_failures": s["stop_after_failures"],
-                   # Every search, by industry and arm: `search_plan` above.
-                   "voice_templates": s["voice_templates"],
-                   "bluesky_voice_phrases": s["bluesky_voice_phrases"],
-                   "window_overlap_hours": s["window_overlap_hours"],
-                   "retire_after_runs": s["retire_after_runs"],
-                   "default_platforms": s["default_platforms"],
-                   "starter_packs": s["starter_packs"]},
-        "evidence": cfg["evidence"],
-        "stage_b": cfg["stage_b"],
-        "set_aside": cfg["set_aside"],
-        "qualify": cfg["qualify"],
-        "brand": cfg["brand"],
-        "lookup": {k: cfg["lookup"][k] for k in ("max_accounts", "x_pages", "x_ai_pages",
-                                                 "bluesky_pages", "reddit_pages",
-                                                 "lookback_days", "random_share",
-                                                 "recheck_days")},
-        "community": cfg["community"],
-        "stage_c": {k: v for k, v in cfg["stage_c"].items() if k != "evidence_hosts"},
-        "evidence_hosts": cfg["stage_c"]["evidence_hosts"],
-        "score": {"parts": [{"key": k, "name": n, "built": k not in UNBUILT} for k, n in PARTS],
-                  "type_points": sc["type_points"], "p_scale": sc["p_scale"],
-                  "p_min_posts": sc["p_min_posts"], "c_bands": sc["c_bands"],
-                  "f_bands": sc["f_bands"], "v_bands": sc["v_bands"],
-                  "b_points": sc["b_points"], "e_bands": sc["e_bands"],
-                  "e_min_posts": sc["e_min_posts"], "rank_min_parts": sc["rank_min_parts"],
-                  "first_hand_points": sc["first_hand_points"], "m_bands": sc["m_bands"],
-                  "maxima": _maxima(sc), "rewards": sc["rewards"], "gate": sc["gate"]},
-        "judge": {k: jd[k] for k in ("enabled", "model", "daily_budget_usd", "max_calls",
-                                      "top_posts", "sample_posts", "min_posts",
-                                      "max_quotes", "keep_min_rating", "drop", "max_waits",
-                                      "max_minutes", "rating_scale", "categories")} | {
-            # THE REQUEST AS SENT for one account, built by the same function the call
-            # uses, with placeholder posts.
-            "prompt": discovery_judge.request_body(jd, discovery_judge.account_text(
-                ["<its industry>"],
-                [{"mark": "best", "type": "use_case", "text": "<its post>"},
-                 {"mark": "sample", "type": "discussion", "text": "<another post>"}],
-                int(jd["max_chars"]),
-                facts={"followers": 120, "following": 300, "posts_total": 900,
-                       "account_age_days": 400, "posts_per_day": 1.5,
-                       "engagement_median": 3, "engagement_posts": 15,
-                       "own_posts_read": 40, "with_link": 12, "to_own_sites": 4,
-                       "top_link_hosts": [["example.com", 4]]},
-                bio="<its bio>"))},
-        "account_signals": cfg["account_signals"],
-        "snowball": cfg["snowball"],
-        "retention": cfg["retention"],
-        "info_labels": list(INFO_LABELS),
+        "rated_min": RATED_MIN,
+        "accounts": accounts,
+        "rated": rated,
+        "audit": audit,
+        # The page counts each industry over the list it shows (accounts, or the
+        # Rated list of one version), so no count is sent.
+        "industries": [{"key": d, "name": names.get(d, d)} for d in cfg["search"]["domains"]],
+        "status_totals": {s: int(by_status.get(s, 0))
+                          for s in ("queued", "to_review", "verified", "rejected",
+                                    "set_aside")},
+        "set_aside_total": conn.execute("SELECT count(*) FROM iai_set_aside").fetchone()[0],
+        "keep_min_rating": int(cfg["judge"]["keep_min_rating"]),
+        "categories": list(cfg["judge"]["categories"]),
     }
 
 
+# ── Admin -> Account discovery ───────────────────────────────────────────────────────
+
+
+def _spend(conn) -> dict:
+    n, usd, unpriced = conn.execute(
+        "SELECT count(*), coalesce(sum(usd), 0), count(*) FILTER (WHERE unpriced) "
+        "FROM spend_ledger WHERE stage = 'iai_discovery'").fetchone()
+    return {"calls": n, "usd": float(usd), "unpriced": unpriced}
+
+
+def runs_view(conn, source: str = "search") -> dict[str, Any]:
+    """The last runs (dry runs and failed runs included: every request is on the
+    record), what is set aside by step and reason, accounts by status, the spend; of
+    one source (`SOURCES`)."""
+    why = use_source(conn, source)
+    if why:
+        return {"reason": why, "source": source, "sources": sources_here(conn)}
+    if _no_tables(conn):
+        return {"reason": _NO_TABLES}
+    here = machine_id()
+    runs = []
+    for (rid, started, finished, status, mode, version, machine, requests, queries,
+         counts, detail) in conn.execute(
+            "SELECT id, started_at, finished_at, status, mode, pipeline_version, machine, "
+            "requests, queries, counts, detail FROM iai_discovery_run "
+            "ORDER BY started_at DESC LIMIT %s", (RUNS_SHOWN,)).fetchall():
+        by_status: dict[str, int] = {}
+        for q in queries or []:
+            if not str(q.get("arm", "")).endswith("_lookup"):
+                by_status[q.get("status")] = by_status.get(q.get("status"), 0) + 1
+        runs.append({
+            "id": rid, "started_at": _iso(started), "finished_at": _iso(finished),
+            "status": status, "mode": mode, "pipeline_version": version,
+            # Never the machine's name: only whether it was this one.
+            "ran_here": machine == here,
+            "requests": {k: v for k, v in (requests or {}).items() if v},
+            "search_queries": by_status, "run_counts": counts or {},
+            "notes": (detail or {}).get("notes") or [],
+        })
+    set_aside = [{"step": step, "reason": reason, "accounts": n, "final": final}
+                 for step, reason, final, n in conn.execute(
+        "SELECT step, r, final, count(*) FROM iai_set_aside, unnest(reasons) r "
+        "GROUP BY 1, 2, 3 ORDER BY 1, 4 DESC, 2").fetchall()]
+    by_status = dict(conn.execute(
+        "SELECT status, count(*) FROM iai_candidate GROUP BY 1").fetchall())
+    audit = dict(conn.execute(
+        "SELECT decision, count(*) FROM iai_decision WHERE decision IN "
+        "('audit_keep', 'audit_agree') GROUP BY 1").fetchall())
+    return {
+        "source": source, "sources": sources_here(conn),
+        "runs": runs, "set_aside": set_aside,
+        "status_totals": {s: int(by_status.get(s, 0))
+                          for s in ("queued", "to_review", "verified", "rejected",
+                                    "set_aside")},
+        # The audit so far: of the set-asides a person read, how many they would have
+        # kept. With its denominator, and by no step: too few to split yet.
+        "audit_read": {"keep": int(audit.get("audit_keep", 0)),
+                       "agree": int(audit.get("audit_agree", 0))},
+        "model_spend": _spend(conn),
+    }
+
+
+# ── the Info view ────────────────────────────────────────────────────────────────────
+
+
+def info() -> dict[str, Any]:
+    """The steps and their settings, from the contract as it stands. No database."""
+    cfg = contract()
+    s, jd = cfg["search"], cfg["judge"]
+    names = industry_names()
+    return {
+        "pipeline_version": cfg["pipeline_version"],
+        "search": {"window_days": s["window_days"],
+                   "window_overlap_hours": s["window_overlap_hours"],
+                   "max_requests": s["max_requests"],
+                   "x_daily_requests": s["x_daily_requests"],
+                   "stop_after_failures": s["stop_after_failures"],
+                   "post_engagement": s["post_engagement"],
+                   "domains": [{"key": d, "name": names.get(d, d),
+                                "x": list((v or {}).get("x") or []),
+                                "x_explore": list((v or {}).get("x_explore") or [])}
+                               for d, v in s["domains"].items()]},
+        "junk": {k: v for k, v in cfg["junk"].items() if k not in ("bait_patterns", "brand")},
+        "label_settings": {k: v for k, v in cfg["labels"].items()
+                           if k != "selling_bio_patterns"},
+        "lookup": cfg["lookup"],
+        "enough": {k: v for k, v in cfg["enough"].items() if k != "role_words"},
+        "model": {"enabled": jd["enabled"], "name": jd["model"],
+                  "daily_budget_usd": jd["daily_budget_usd"], "max_calls": jd["max_calls"],
+                  "ai_posts": jd["ai_posts"], "sample_posts": jd["sample_posts"],
+                  "evidence_posts": jd["evidence_posts"],
+                  "evidence_chars": jd["evidence_chars"],
+                  "keep_min_rating": jd["keep_min_rating"], "max_asks": jd["max_asks"],
+                  "self_promo_share": jd["self_promo_share"],
+                  "general_max_rating": jd["general_max_rating"], "kinds": jd["kinds"],
+                  "capped_categories": jd["capped_categories"],
+                  "capped_max_rating": jd["capped_max_rating"],
+                  "instructions": jd["instructions"], "definition": jd["definition"],
+                  "rating_scale": jd["rating_scale"], "standards": jd["standards"],
+                  "categories": jd["categories"]},
+        "audit": cfg["audit"],
+        "retention": cfg["retention"],
+    }
+
+
+# ── a person's decision ──────────────────────────────────────────────────────────────
+
+
 def decide(conn, *, platform: str, account_id: str, action: str, by: str,
-           reason: str | None) -> dict:
-    """One decision: an event row always (the audit trail), then the account's status.
-    APPROVE MARKS IT VERIFIED, a genuine account with real posts (Parvathi, 2026-12-11:
-    not connected to AI Watch; whether to collect its posts is decided later). Reject
-    puts it out of the list; retire withdraws a verification; reconsider puts a
-    rejected or retired account back."""
+           reason: str | None = None, industry: str | None = None,
+           source: str = "search") -> dict[str, Any]:
+    """One decision, recorded as an `iai_decision` row naming who made it, in the
+    tables of the account's source (`SOURCES`).
+
+    verify       an account on To review (or rejected before) becomes verified;
+                 `industry` files it under another industry than the model's
+                 (`industry_from` becomes `person`)
+    reject       needs a reason; the account is never queued or looked up again
+    audit_keep   on the audit list only: "this set-aside was a genuine account"
+    audit_agree  on the audit list only: "the set-aside was right"
+
+    The audit decisions move nothing: they are the measurement of the checks."""
     if action not in ACTIONS:
         raise DecisionRefused(f"unknown action {action!r}")
-    if reason and len(reason) > 500:
-        raise DecisionRefused("a reason is at most 500 characters")
-    row = conn.execute("SELECT status, looked_up_at FROM iai_candidate "
-                       "WHERE platform = %s AND account_id = %s FOR UPDATE",
-                       (platform, account_id)).fetchone()
-    if row is None:
-        raise DecisionRefused("no such account")
-    status, looked_up_at = row
-    if status not in ALLOWED[action]:
-        raise DecisionRefused(f"cannot {action} an account that is {status}")
-    conn.execute("INSERT INTO iai_source_event (platform, account_id, action, by_whom, reason) "
-                 "VALUES (%s, %s, %s, %s, %s)", (platform, account_id, action, by, reason))
-    # RECONSIDER RETURNS IT TO WHERE IT WAS: `looked_up` only if a lookup ever ran,
-    # else `seen` (review, 2026-12-10).
-    new = {"approve": "approved", "reject": "rejected", "retire": "retired",
-           "reconsider": "looked_up" if looked_up_at else "seen"}[action]
-    conn.execute("UPDATE iai_candidate SET status = %s WHERE platform = %s AND account_id = %s",
-                 (new, platform, account_id))
-    return {"platform": platform, "account_id": account_id, "status": new}
+    why = use_source(conn, source)
+    if why:
+        raise DecisionRefused(why)
+    if _no_tables(conn):
+        raise DecisionRefused(_NO_TABLES)
+    who = (platform, account_id)
+    if action in ("audit_keep", "audit_agree"):
+        row = conn.execute("SELECT audit FROM iai_set_aside WHERE platform = %s AND "
+                           "account_id = %s", who).fetchone()
+        if row is None or not row[0]:
+            raise DecisionRefused("that account is not on the audit list")
+        conn.execute("INSERT INTO iai_decision (platform, account_id, decision, reason, "
+                     "decided_by) VALUES (%s,%s,%s,%s,%s)", (*who, action, reason, by))
+        conn.commit()
+        return {"ok": True, "decision": action}
+    row = conn.execute("SELECT status, industry FROM iai_candidate WHERE platform = %s "
+                       "AND account_id = %s FOR UPDATE", who).fetchone()
+    if row is None or row[0] not in ("to_review", "verified", "rejected"):
+        raise DecisionRefused("that account is not one a person decides: only an account "
+                              "the model rated onto To review, or one already decided")
+    if action == "reject":
+        if not reason:
+            raise DecisionRefused("a rejection needs its reason")
+        conn.execute("UPDATE iai_candidate SET status = 'rejected' WHERE platform = %s "
+                     "AND account_id = %s", who)
+        conn.execute("INSERT INTO iai_decision (platform, account_id, decision, industry, "
+                     "reason, decided_by) VALUES (%s,%s,'rejected',%s,%s,%s)",
+                     (*who, row[1], reason, by))
+        conn.commit()
+        return {"ok": True, "decision": "rejected"}
+    filed = row[1]
+    if industry and industry != row[1]:
+        if industry not in contract()["search"]["domains"]:
+            raise DecisionRefused(f"{industry!r} is not one of the board's industries")
+        filed = industry
+        conn.execute("UPDATE iai_candidate SET status = 'verified', industry = %s, "
+                     "industry_from = 'person' WHERE platform = %s AND account_id = %s",
+                     (filed, *who))
+    else:
+        conn.execute("UPDATE iai_candidate SET status = 'verified' WHERE platform = %s "
+                     "AND account_id = %s", who)
+    conn.execute("INSERT INTO iai_decision (platform, account_id, decision, industry, "
+                 "reason, decided_by) VALUES (%s,%s,'verified',%s,%s,%s)",
+                 (*who, filed, reason, by))
+    conn.commit()
+    return {"ok": True, "decision": "verified", "industry": filed}

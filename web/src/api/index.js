@@ -769,19 +769,20 @@ export const adminIndustryAi = () => request('/admin/industry-ai')
 /** One AI Watch run's printed log (#769), read when its "Log" is opened. */
 export const adminIndustryAiRunLog = (runId) =>
   request(`/admin/industry-ai/runs/${encodeURIComponent(runId)}/log`)
-// Account discovery (PROPOSED, 2026-12-10): the runs, their logs and the account stats (judge/industry_ai/discovery_view.py runs_view). Signed in.
-export const adminAccountDiscovery = () => request('/admin/account-discovery')
-// The Discovered accounts page: candidates by group with their trust score, the set-aside list, approved sources (accounts_view). Signed in.
-export const adminDiscoveredAccounts = () => request('/admin/discovered-accounts')
-// That page's Info view: the pipeline, checks, score and Jev's question from the contract (discovery_view.info). Signed in.
+// Account discovery (PROPOSED; rebuilt 2026-12-16): the runs, their logs and the set-aside counts (judge/industry_ai/discovery_view.py runs_view). Signed in.
+export const adminAccountDiscovery = (source = 'search') => request(`/admin/account-discovery?source=${encodeURIComponent(source)}`)
+// The Discovered accounts page: accounts to review, verified and rejected, and the audit list (accounts_view). Signed in.
+// source: search (the live searches' accounts) | kept_posts (the kept keyword posts', kept apart).
+export const adminDiscoveredAccounts = (source = 'search') => request(`/admin/discovered-accounts?source=${encodeURIComponent(source)}`)
+// That page's Info view: the steps, settings and the model's instructions from the contract (discovery_view.info). Signed in.
 export const adminDiscoveredAccountsInfo = () => request('/admin/discovered-accounts/info')
 // One discovery run's transcript, from this machine's logs/discovery-<run_id>.log. Signed in.
 export const adminAccountDiscoveryLog = (runId) =>
   request(`/admin/account-discovery/log?run_id=${encodeURIComponent(runId)}`)
-// Approve, reject, retire or reconsider one account; recorded with who decided. Signed in.
-export const adminAccountDiscoveryDecide = (platform, accountId, action, reason) =>
+// Verify or reject one account (verify may file it under another industry), or record an audit reading; recorded with who decided. Signed in.
+export const adminAccountDiscoveryDecide = (platform, accountId, action, reason, industry, source = 'search') =>
   request('/admin/account-discovery/decide', {
-    method: 'POST', body: { platform, account_id: accountId, action, reason: reason || null },
+    method: 'POST', body: { platform, account_id: accountId, action, reason: reason || null, industry: industry || null, source },
   })
 // AI Watch (2026-11-25): its counts and posts (judge/industry_ai/view.py). Signed in.
 export const aiWatch = () => request('/ai-watch')

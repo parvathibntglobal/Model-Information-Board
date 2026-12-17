@@ -769,28 +769,6 @@ These are the rules a helpful refactor will otherwise quietly violate.
    reads type as one of its signals and decides what is shown, which is why
    this is proposed for Parvathi's ruling rather than taken.
 
-   **A third score, SHOWN, PROPOSED 2026-12-11 (Parvathi; for Anooj's review, not
-   in force until the PR adding it merges): account discovery's trust score**, on
-   the signed-in Discovered accounts page only (`/discovered-accounts`), never on
-   a public page. It is the first exception shown as a number outside Compare, so
-   its conditions are the point:
-
-   1. **Computed when the page is read, stored nowhere**
-      (`judge/industry_ai/discovery_view.py` `score_of`); its points and bands live
-      in `contract/account_discovery.yaml` `score`, with no default in code.
-   2. **Every part beside it, by its full name, with the counts it was read
-      from**: Priority work, Consistency, First-hand voice, Verifiable
-      evidence, Bio, Engagement. A score shown without its parts is the breach.
-   3. **An unknown part is UNKNOWN, never 0** (rule 6): Mentioned by others is
-      not built, and a part with too few posts (or no profile) to read is
-      unknown. The page says how many of the seven parts are known. Only an
-      account with at least `score.rank_min_parts` parts known is RANKED by its
-      score, and only WITHIN an industry and a group (condition 4 of the first
-      exception); the rest are listed after it as too little known to rank, so
-      a score read from two parts never outranks one read from six.
-   4. **It decides nothing.** A person approves every account; the score only
-      orders the list a person reads. Its points are unmeasured (rule 8).
-
    **The second exception: ONE visible score, the category score on Compare.**
    Asked for by anooj on 2026-10-19: a comparison that listed every job,
    capability and metric with its counts was too long to compare on, and a
@@ -919,45 +897,135 @@ These are the rules a helpful refactor will otherwise quietly violate.
    filter's output.) The PR template carries it. Settled twice - speaking on
    ModelRef, and the 8★ behaviour check - which is what makes it a rule rather
    than a precedent.
-   **A recorded departure, PROPOSED 2026-12-11 (Parvathi; for Anooj's review
-   with the account discovery PR):** account discovery SETS ASIDE an account
-   whose unmeasured checks say it is not a genuine person posting their own AI
-   work (selling, hiring, the bot list, not English, links only, generated
-   filler, copying, automation-like volume: `contract/account_discovery.yaml`
-   `set_aside`). It is not a candidate, not looked up again and never sent to
-   the quality judge; as many as can be are set aside from the search results,
-   before any metered request. An account also needs enough of its own posts
-   (`qualify.min_originals`) and on-topic posts (`qualify.judge_min_on_topic`)
-   to be judged. Since the rework (disc-3) the other floors - share, weeks,
-   real work, discussions, the score gate - ORDER the judge's queue and drop
-   nobody (`qualify.judge_decides`, `score.gate.drop: false`): after two local
-   runs in which they passed a news curator and a crypto-bot advert and dropped
-   every other account, the judge reads the accounts instead. Its aim, in her
-   words: "discover and store genuine accounts with real posts". What keeps the
-   drop visible: every one is counted by reason in the run log and Admin ->
-   Account discovery, and kept with its reasons and the counts they were read
-   from in `iai_set_aside` (not listed on the Discovered accounts page:
-   Parvathi, 2026-12-11). The checks are measured by `scripts/discovery_handcheck.py`
-   over a hand-labelled list kept outside the repository; a wrong one goes back
-   to being a label.
+   **A recorded departure, PROPOSED 2026-12-11, rewritten 2026-12-16 with the
+   pipeline's rebuild (Parvathi; for Anooj's review with the account discovery
+   PR):** account discovery SETS ASIDE accounts on unmeasured checks, and three
+   of its steps do it (`contract/account_discovery.yaml`,
+   `collect/industry_ai/discovery.py`):
 
-   **Account discovery's quality judge, PROPOSED 2026-12-11 (Parvathi; for
-   Anooj's review with the account discovery PR; a model that DECIDES, which
-   rule 2 forbids, recorded here because she ruled this pipeline is a funnel:
-   "if jev disagrees why are you saving"):** DeepSeek V4 Flash on OpenRouter
-   (`contract/account_discovery.yaml` `judge`, `judge/industry_ai/discovery_judge.py`)
-   rates each account that passed code's checks 1-5 and files it in a category;
-   at `judge.keep_min_rating` or more it is kept, under it set aside. Code
-   checks every answer and stores a failing one as refused, never corrected:
-   a forced tool call, the model that answered must be the one asked for, every
-   quote must be the posts' own words (punctuation's typography folded), and
-   the posts sit in a data block the instructions say never to obey. It is told
-   the account's facts counted by code (followers, engagement, links to its own
-   sites), and self-promotion caps the rating at 2. A kept account leaves only
-   after `judge.drop` low ratings; a person verifies every account before any
-   use, on a signed-in page only. Every call is a `spend_ledger` row, stage
-   `iai_discovery`, under `judge.daily_budget_usd`. **Not checked:** whether
-   the rating is right - the hand check measures that.
+   1. **Junk** (`junk`): selling, hiring, the bot list, not English, links
+      only, generated filler, copying itself, automation-like volume, a
+      posting flood, a brand account, one product with nothing first-hand. A
+      share check needs at least `junk.min_flagged_posts` posts of its kind, so
+      one post drops nobody. Read first from the search results, before any metered
+      lookup, then again over the account's own posts. **Dropped for good and
+      never looked at again** (Parvathi, 2026-12-16: "junk accounts can be
+      dropped. no need to recheck if an account is found as bot's").
+   2. **Enough to read** (`enough`): too few posts of its own, too few valid AI
+      posts, or (since 2026-12-17, disc-6) fewer than `enough.min_industry_posts`
+      AI posts naming ONE industry (by AI Watch's filing rule: two of its terms,
+      one near an AI term; a post about the AI business - a stock ticker, or two
+      words of stocks, chips, data centres, funding - names none, and an account
+      mostly of such posts is labelled `ai_business`), or `role_industry_posts` with a bio job role
+      in that industry (posts spread over several industries do not add up);
+      and, since 2026-12-17 (Parvathi), any one of: under
+      `enough.audience.followers_under` followers, under `posts_under` posts in
+      all, or a median engagement of its own posts at most `engagement_at_most`
+      (per platform: Bluesky 1, X 10; an account that passes the industry count
+      gets `industry_engagement_at_most` instead, X 1). Not dropped and not
+      rechecked on a schedule: a search that finds the account again after
+      `lookup.recheck_days` looks at it fresh. Bluesky's values were chosen on the
+      first Bluesky run's 199 accounts, so they are measured in sample only; X's
+      are unmeasured.
+   3. **The account model's rating** under `judge.keep_min_rating` (the entry
+      below): looked at again once after `lookup.low_rating_recheck_days`; a
+      second low rating is final.
+
+   Since 2026-12-17 (disc-6, Parvathi) the search step also holds back an
+   author whose found posts all fall short of `search.post_engagement`: a post
+   at least `min_age_hours` old with under `at_least` engagement on that one
+   post (X 10, Bluesky 2; chosen on watched accounts' posts, so in sample only).
+   The author is set aside at step `search`, reason `low_post_engagement`, not
+   final; a younger post is read again on a later run. The post counts are not
+   stored. The searches ask for the top posts older than `min_age_hours`, and
+   only accounts a search of the current version queued are looked up. Since
+   2026-12-17 (Parvathi) the industry AI lane's kept keyword posts can stand in
+   for the searches (`--archive`, Bluesky only, read-only, engagement read again);
+   their accounts go to their own schema, `disc_archive`, never beside the search
+   runs', and the page switches between the two. A search run skips every account
+   those runs hold, in every state (Parvathi). Step 6's follower and posts-in-all
+   floors are also read BEFORE the lookup where the search or the free bio read
+   already gives them (same floors, so they set aside nobody step 6 would pass),
+   and a found post that is a reply names no industry for the queue order.
+
+   Its aim, in her words: "discover and store genuine accounts with real
+   posts", and "llm judge is a paid stage so we should only let genuine and
+   valid posts to reach there". What keeps a wrong set-aside visible:
+
+   - Every set-aside is a row in `iai_set_aside` with its step, its reasons and
+     the counts they were read from, counted by step and reason in the run log
+     and Admin -> Account discovery.
+   - **The audit list.** Each run draws up to `audit.per_step` of its
+     set-asides at each of junk, enough and model, at equal chance within the
+     step, except that `few_industry_posts` (the newest check) is drawn first,
+     plus a group from the `low_post_engagement` hold-backs.
+     A person reads them on the signed-in Discovered accounts page and marks
+     each "rightly set aside" or "a genuine account"; that reading is recorded
+     (`iai_decision`) and counted with its denominator, and moves no account.
+   - **The lookup queue is an order, never a filter**, and
+     `lookup.random_share` of each run's lookups is drawn at random from the
+     whole queue, so the order can be checked against the draws.
+   - `scripts/discovery_handcheck.py` measures every step against accounts a
+     person labelled without seeing the pipeline's answer; the labels stay
+     outside the repository.
+
+   **No error rate is measured yet.** There is no score, shown or unshown: the
+   trust score proposed on 2026-12-11 is withdrawn, and the page shows only
+   counts and the model's rating beside its reason and evidence.
+
+   **Account discovery's account model, PROPOSED 2026-12-11, rewritten
+   2026-12-16 (Parvathi; for Anooj's review with the account discovery PR): a
+   model whose rating decides which accounts a person is shown, which rule 2
+   forbids, so its conditions are the point.** DeepSeek V4 Flash on OpenRouter
+   (`contract/account_discovery.yaml` `judge`,
+   `judge/industry_ai/discovery_judge.py`), one call for each account that
+   passed every code step. It is the only model in this pipeline: Jev is not
+   used here.
+
+   - **It copies no text.** It reads posts that code chose and numbered, read
+     from the platform in the same run and stored nowhere, and answers with
+     the NUMBERS of its substantive AI posts (own use, experiment, tutorial,
+     podcast, analysis or research), each with a kind and an industry or
+     `general_ai`, plus its main industry, a category, whether the posts read
+     as generated, and a reason. **Since 2026-12-17 it gives no rating: code
+     rates from its answer** (`rate`), so a rating cannot disagree with its own
+     list (until then such answers were refused, and the first disc-6 Bluesky
+     run lost its one healthcare account that way). Code counts the
+     list; the number of application posts is never a figure the model
+     reports. (The first build asked for copied quotes and lost 14 of 97
+     answers, 2026-12-11, to a quote that differed from its post after its
+     80th character.)
+   - **Code checks every answer and corrects none** (`check`): a forced tool
+     call; the model that answered is exactly the one asked for; every listed
+     number is one of the AI posts sent, none twice; each industry is on the
+     board's list or `general_ai`; a reason is given. A failing answer is
+     stored as `invalid`. Code's rating is the highest of `judge.standards` its
+     listed posts in the main industry meet, then capped, each cap named: a
+     `general_ai` account at `judge.general_max_rating`; a
+     `judge.capped_categories` category (news curation, own product), posts
+     that read as generated, or most posts linking to its own sites AND code
+     seeing it selling, at `judge.capped_max_rating`. The industry the keyword search guessed, the one
+     code counted and the one the model named are shown side by side, with
+     each disagreement labelled.
+   - **The posts are data.** They sit in a block the instructions say never to
+     obey, and the account's facts are counted by code.
+   - **What it decides, and what it does not.** At `judge.keep_min_rating` or
+     more the account goes on "To review"; under it, the account is set aside
+     (the departure above, with its audit list). **A person verifies or rejects
+     every account on To review**, and may file it under another industry.
+     Nothing is connected to AI Watch: a verified account is a list entry.
+   - **What is stored:** the rating, category, main industry, the generated
+     flag, reason, the listed numbers with their kinds, and
+     the openings (`judge.evidence_chars`) and links of at most
+     `judge.evidence_posts` listed posts, cut by code. No other post text.
+   - **Spend.** Every HTTP 200, and every failed call that reports usage, is a
+     `spend_ledger` row, stage `iai_discovery`, at OpenRouter's reported cost,
+     outside the daily cap, under `judge.daily_budget_usd` read from every
+     machine's rows. A call that reports no cost is written unpriced, and no
+     further call is made that day, nor when the spend table cannot be read.
+   - **Not checked:** whether a listed post really is first-hand, and whether
+     the rating is right. The person, the audit list and the hand check
+     measure that.
 
    Argument and both instances in `docs/weight-before-drop.md`.
 

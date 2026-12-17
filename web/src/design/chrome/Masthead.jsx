@@ -77,6 +77,8 @@ const SECTIONS = [
 const TEAM = [
   { to: '/admin', label: 'Admin', note: 'The team’s console' },
   { to: '/seo-keywords', label: 'SEO keywords' },
+  // Account discovery's review page (PROPOSED, feat/iai-account-discovery, 2026-12-16).
+  { to: '/discovered-accounts', label: 'Discovered accounts' },
 ]
 const TEAM_GROUPS = [
   { head: 'Data', items: [

@@ -347,7 +347,7 @@ const SECTIONS = [
   {
     id: 'account-discovery',
     title: 'Account discovery',
-    blurb: 'Discovery runs, their logs, account stats and each query\'s yield; the accounts are verified on Discovered accounts (proposed)',
+    blurb: 'Discovery runs, their logs and what was set aside by step and reason; the accounts are verified on Discovered accounts (proposed)',
     render: () => <AccountDiscoveryPanel />,
   },
   {

@@ -1,27 +1,59 @@
-"""Account discovery: a FUNNEL that finds genuine accounts and communities posting real AI
-work (PROPOSED, 2026-12-10; Reddit communities, the quality judge and publishing
-2026-12-11).
+"""Account discovery: find genuine accounts that post their own use of AI in an industry
+(PROPOSED, feat/iai-account-discovery, Parvathi; rebuilt 2026-12-16).
 
     python scripts/run_account_discovery.py --plan
-        queries, caps and the most a run spends; no network
+        the searches, the caps and the most a run spends; no network, no database
     python scripts/run_account_discovery.py --dry-run
-        searches and stage A/B counts; no database write, no lookup, no judge call
-        (X quota IS spent)
+        the searches and the step 1-2 counts only: no account is written, no lookup,
+        no model call. X quota IS spent, and the run is recorded as a dry run.
     python scripts/run_account_discovery.py
-        the run: searches, sightings, lookups, the qualify and score gates, the quality judge
-    python scripts/run_account_discovery.py --publish
-        the run, then the accounts that passed every gate are copied to the SHARED
-        database (contract `publish.database_env`), and only those
-    python scripts/run_account_discovery.py --publish-only
-        no searches: only the copy to the shared database
+        the run: searches, junk checks, lookups, counts, the account model
+    python scripts/run_account_discovery.py --no-model
+        the run without the account model (no OpenRouter call). X's metered lookups
+        are not made either: an account that is looked up and then not asked has to
+        be looked up again. Bluesky's free lookups still run
+    python scripts/run_account_discovery.py --accounts x:handle bluesky:handle ...
+        ONLY THESE ACCOUNTS, through steps 4 to 7 again (no search): to see how
+        accounts already looked up fare under changed checks. Each must have been
+        found before. A low rating in this mode is never final
+    python scripts/run_account_discovery.py --archive [--dry-run]
+        THE KEPT KEYWORD POSTS in place of the searches, one platform a run: the
+        industry AI lane's kept posts that a keyword query found (never an AI Watch
+        post), read from `ARCHIVE_SOURCE_ENV`'s database in a READ-ONLY session (Bluesky's
+        engagement read again free; X's stored figure kept as a lower bound, no
+        request), then steps 2 to 7 as usual. It writes to its own
+        schema on this machine (`disc.ARCHIVE_SCHEMA`), never beside the search runs'
+        accounts. The posts are read once a pipeline version: a later --archive run
+        works through the queue the first one left
 
-LOCAL DATABASE ONLY while it is built (Parvathi, 2026-12-10): a full run refuses a
-DATABASE_URL that is not this machine. No keyword post is stored (D1): posts are read
-in memory, and only accounts, counts and labels are written. The stored backlog is
-never read. Each run's log goes to logs/discovery-<run_id>.log (the transcript) and
-var/discovery/<run_id>.jsonl (one JSON line per event), like the model fetch, and its
-summary to `iai_discovery_run`, which Admin -> Account discovery lists.
-Plan: ai-watch-account-discovery-plan.md; contract: contract/account_discovery.yaml.
+THE STEPS (contract/account_discovery.yaml; collect/industry_ai/discovery.py):
+  1 search  2 known and junk accounts  3 the lookup queue  4 lookups
+  5 account junk  6 enough to read  7 the account model  8 a person (the page)
+
+LOCAL DATABASE ONLY for now (Parvathi, 2026-12-16): with no DATABASE_URL set, a run
+uses this machine's database (`LOCAL_DSN`, the one `run-backend.py --local` uses) and
+says so; a DATABASE_URL that is not this machine is refused. The shared database gets
+the migration, and a copy of the kept accounts, after the branch is merged; that copy
+is its own change. No post is stored: posts are read in memory, and only accounts,
+counts, labels and (for an account the model rated) the openings of at most three
+listed posts are written. The stored backlog is never read.
+
+RUN BY HAND. It refuses to start while a nightly run that shares the RapidAPI key is
+going (`WAITS_FOR`), and it holds X to `search.x_daily_requests` a day over every
+run recorded that day. Every request it makes is on the record: a dry run and a run
+that failed both leave a row in `iai_discovery_run` with the requests they made.
+
+THE LOG. Each run writes two files on this machine, both outside git (`logs/` and
+`var/` are ignored), and names them in its first lines:
+  logs/discovery-<run_id>.log     everything printed, each line timed: the budget,
+                                  every step's counts, every stop and failure with its
+                                  traceback. Admin -> Account discovery opens it.
+  var/discovery/<run_id>.jsonl    one JSON line per event: the run's start and end,
+                                  every query with its status, every step's counts,
+                                  every account set aside (step and reasons) and every
+                                  rating. It names accounts, so it stays local.
+The database keeps the summary (`iai_discovery_run`: requests, every query's status,
+the counts). A dry run and a failed run are logged and recorded the same way.
 """
 
 from __future__ import annotations
@@ -30,8 +62,10 @@ import argparse
 import dataclasses
 import json
 import os
+import random
 import sys
 import time
+import traceback
 import uuid
 from collections import Counter
 from datetime import UTC, datetime, timedelta
@@ -46,12 +80,31 @@ from collect.industry_ai import discovery as disc  # noqa: E402
 
 #: Where each run's JSON lines go, beside the model fetch's var/fetch/.
 EVENTS_DIR = ROOT / "var" / "discovery"
+TABLES = ("iai_discovery_run", "iai_candidate", "iai_set_aside", "iai_discovery_rating",
+          "iai_decision")
+#: The nightly workflows that use the RapidAPI key X is read with (the list
+#: contract/browser_feeds.yaml used for its own search). A run waits for them.
+WAITS_FOR = ("scheduled-fetches.yml", "agent-fetches.yml", "industry-ai-harvest.yml",
+             "coding-lane.yml")
+#: This machine's discovery database, as `run-backend.py --local` fixes it (the
+#: portable cluster on 5433, trust auth, no password). Used when DATABASE_URL is unset.
+LOCAL_DSN = "postgresql://postgres@localhost:5433/modelboard_parvathi_01"
+#: The arms whose requests are X quota units.
+X_ARMS = ("x", "x_voice", "x_lookup")
+#: Where --archive reads the kept keyword posts: the shared database's address, read
+#: from the environment or .env and never printed. The session is read-only.
+ARCHIVE_SOURCE_ENV = "RAILWAY_DATABASE_URL"
+#: The kept posts a keyword query found: kept, with text, and never found by an AI
+#: Watch key (those are AI Watch's posts, which discovery does not read).
+ARCHIVE_WHERE = ("verdict = 'kept' AND platform = ANY(%s) AND body IS NOT NULL "
+                 "AND author_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "
+                 "unnest(query_keys) k WHERE k LIKE 'watch:%%')")
 
 
 class RunLog:
     """The transcript (printed and written to logs/discovery-<run_id>.log) and the
     event file (var/discovery/<run_id>.jsonl). A character the console cannot encode
-    is escaped, never fatal (run_industry_ai.py `say`)."""
+    is escaped, never fatal."""
 
     def __init__(self, run_id: str | None):
         self.run_id = run_id
@@ -89,54 +142,96 @@ class RunLog:
                 f.close()
 
 
-def say_budget(dcfg: dict, platforms: tuple[str, ...], say) -> None:
-    """THE MOST ONE RUN CAN SPEND, from the caps (every cap is checked before a request)."""
-    ceil = disc.request_ceiling(dcfg, platforms=platforms)
+# ── what a run may spend ─────────────────────────────────────────────────────────────
+
+
+def x_used_today(conn, now: datetime) -> int:
+    """X requests every run recorded today has made (UTC day), dry and failed runs
+    included: the day's cap is counted over all of them."""
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    # OVER BOTH SOURCES' RUNS (2026-12-17): a kept-posts run and a search run spend
+    # the same RapidAPI key, so neither may read only its own tables.
+    total = 0
+    for schema in ("public", disc.ARCHIVE_SCHEMA):
+        if not conn.execute("SELECT to_regclass(%s) IS NOT NULL",
+                            (f"{schema}.iai_discovery_run",)).fetchone()[0]:
+            continue
+        rows = conn.execute(f"SELECT requests FROM {schema}.iai_discovery_run "
+                            "WHERE started_at >= %s", (start,)).fetchall()
+        total += sum(int((r[0] or {}).get(arm) or 0) for r in rows for arm in X_ARMS)
+    return total
+
+
+def run_caps(dcfg: dict, platforms: tuple[str, ...], x_used: int, *,
+             archive: bool = False) -> dict:
+    """The requests this run may make: {search: {arm: n}, lookup: {platform: n},
+    x_left: n}. Each arm's own cap, and for X no more than the day's cap leaves
+    (`search.x_daily_requests` less what today's runs already made), given to the
+    first-person searches first, then the other searches, then the lookups."""
+    s, lk = dcfg["search"], dcfg["lookup"]
+    left = max(int(s["x_daily_requests"]) - int(x_used), 0)
+    # A kept-posts run makes no search, so it keeps none of the day's X units for one.
+    search = {arm: int(s["max_requests"][arm])
+              if arm.split("_")[0] in platforms and not archive else 0
+              for arm in disc.ARMS}
+    x_left = left
+    for arm in ("x_voice", "x"):
+        search[arm] = min(search[arm], x_left)
+        x_left -= search[arm]
+    lookup = {"x": min(int(lk["max_accounts"]["x"]) * int(lk["x_pages"]), x_left)
+              if "x" in platforms else 0,
+              "bluesky": int(lk["max_accounts"]["bluesky"]) * int(lk["bluesky_pages"])
+              if "bluesky" in platforms else 0}
+    return {"search": search, "lookup": lookup, "x_left": left}
+
+
+def say_budget(dcfg: dict, caps: dict, platforms: tuple[str, ...], say, *,
+               archive: bool = False) -> None:
+    """THE MOST THIS RUN CAN SPEND, from the caps (each is checked before a request).
+    A kept-posts run makes no search: its first step reads each kept post's engagement
+    again instead, 25 posts a request."""
     j = dcfg["judge"]
-    say("\nBudget: the most one run can spend")
-    x = sum(v for k, v in ceil.items() if k.startswith("x_"))
-    for k, v in ceil.items():
-        say(f"  {k:<24} at most {v} request(s)")
+    say("\nBudget: the most this run can spend")
+    if archive and "bluesky" in platforms:
+        say(f"  {'bluesky kept posts':<24} one request per {disc.PROFILES_PER_REQUEST} kept "
+            "posts, to read their engagement again (free); no search")
+    if archive and "x" in platforms:
+        say(f"  {'x kept posts':<24} no request: the stored engagement is read as a lower "
+            "bound; no search")
+    for arm, n in caps["search"].items():
+        if arm.split("_")[0] in platforms and not archive:
+            say(f"  {arm + ' search':<24} at most {n} request(s)"
+                + ("" if arm.startswith("x") else " (free)"))
+    for p, n in caps["lookup"].items():
+        if p in platforms:
+            say(f"  {p + ' lookups':<24} at most {n} request(s)" + ("" if p == "x" else " (free)"))
     if "x" in platforms:
-        say(f"  X in all                 at most {x} request(s) = {x} RapidAPI quota unit(s) "
-            "(a subscription quota, no per-request price)")
-    if "reddit" in platforms:
-        rd = sum(v for k, v in ceil.items() if k.startswith("reddit_"))
-        say(f"  Reddit in all            at most {rd} request(s) on the RapidAPI Reddit "
-            "subscription the board's harvest uses")
+        x = caps["search"]["x"] + caps["search"]["x_voice"] + caps["lookup"]["x"]
+        say(f"  X in all                 at most {x} RapidAPI quota unit(s); "
+            f"{caps['x_left']} left of today's {dcfg['search']['x_daily_requests']}")
     if j["enabled"]:
-        # The judge's price per call is not measured yet: the cap is the day's budget,
-        # read across every machine's spend-ledger rows before each call.
-        say(f"  Quality judge            {j['model']} on OpenRouter, one call per account "
-            f"that passed every code check (up to {int(j['top_posts']) + int(j['sample_posts'])}"
-            f" posts), at most {j['max_calls']} call(s), stopped at ${j['daily_budget_usd']} "
-            "a day")
+        say(f"  Account model            {j['model']} on OpenRouter, one call per account "
+            f"that passed every code step, at most {j['max_calls']} call(s), stopped at "
+            f"${j['daily_budget_usd']} a day")
     else:
-        say("  Quality judge            off (judge.enabled is false): $0")
-    say("  Bluesky                  free (public search, profiles, starter packs, lists)")
-    if "devto" in platforms:
-        say("  dev.to                   free (public API)")
+        say("  Account model            off (judge.enabled is false): $0")
 
 
 def say_plan(dcfg: dict, cfg, platforms: tuple[str, ...], say) -> None:
     planned = disc.plan(dcfg, cfg, platforms=platforms)
-    s = dcfg["search"]
+    s, lk = dcfg["search"], dcfg["lookup"]
     say(f"\nSearches (plan only; nothing is requested): {len(planned)}")
     for arm in disc.ARMS:
-        qs = disc.in_turn([p for p in planned if p.arm == arm])
+        qs = disc.in_turn([p for p in planned if p.arm == arm], {})
         if not qs:
             continue
-        pages = s["x_pages"] if arm.startswith("x") else 1
-        say(f"  {arm}: {len(qs)} quer(ies) x {pages} page(s), cap "
-            f"{s['max_requests'][arm]} request(s)")
+        say(f"  {arm}: {len(qs)} quer(ies), cap {s['max_requests'][arm]} request(s)")
         for p in qs:
             say(f"    {p.domain:<24} {p.query}")
-    lk = dcfg["lookup"]
     say(f"\nLookups: up to {lk['max_accounts']} account(s) a run "
-        f"({int(float(lk['random_share']) * 100)}% at random), each account's own posts "
-        f"back {lk['lookback_days']} days; X {lk['x_pages']} page(s) plus "
-        f"{lk['x_ai_pages']} page(s) of its AI posts, Bluesky "
-        f"{lk['bluesky_pages']} page(s) an account, plus Bluesky profiles")
+        f"({int(float(lk['random_share']) * 100)}% drawn at random), each account's own "
+        f"posts back {lk['lookback_days']} days; X {lk['x_pages']} timeline page(s), "
+        f"Bluesky {lk['bluesky_pages']} page(s) an account, plus Bluesky profiles")
 
 
 # ── the database: LOCAL ONLY ─────────────────────────────────────────────────────────
@@ -145,1124 +240,447 @@ def say_plan(dcfg: dict, cfg, platforms: tuple[str, ...], say) -> None:
 def local_dsn() -> str:
     from judge.writeguard import is_local
 
-    dsn = settings().database_url
+    dsn = (os.environ.get("DATABASE_URL") or settings().database_url or "").strip()
     if not dsn:
-        raise SystemExit("DATABASE_URL is not set: point it at this machine's Postgres. "
-                         "Nothing was requested.")
+        dsn = LOCAL_DSN
     if not is_local(dsn):
         raise SystemExit("refusing: DATABASE_URL is not this machine. Account discovery "
-                         "runs on the local database only while it is built. Nothing was "
-                         "requested.")
+                         "runs on the local database only for now. Nothing was requested.")
+    # The spend ledger and the registry read DATABASE_URL themselves: they must see
+    # the same local database, never another one.
+    os.environ["DATABASE_URL"] = dsn
     return dsn
 
 
 def missing_tables(conn) -> list[str]:
-    want = ["iai_discovery_run", "iai_candidate", "iai_candidate_week", "iai_source",
-            "iai_source_event", "iai_discovery_kind", "iai_discovery_rating", "iai_set_aside",
-            "iai_sighting",
-            "iai_referral"]
+    """The discovery tables missing from the schema this run writes to (public, or the
+    archive schema under --archive)."""
     have = {r[0] for r in conn.execute(
-        "SELECT table_name FROM information_schema.tables WHERE table_name = ANY(%s)",
-        (want,)).fetchall()}
-    out = [t for t in want if t not in have]
-    # The seventh migration adds a column, not a table: asked for by name.
-    if "iai_sighting" in have and not conn.execute(
-            "SELECT 1 FROM information_schema.columns WHERE table_name = 'iai_sighting' "
-            "AND column_name = 'post_ids'").fetchone():
-        out.append("iai_sighting.post_ids")
-    return out
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = "
+        "current_schema() AND table_name = ANY(%s)", (list(TABLES),)).fetchall()}
+    return [t for t in TABLES if t not in have]
 
 
-def known_accounts(conn, cfg, dcfg: dict, now: datetime
-                   ) -> tuple[set[tuple[str, str]], dict[str, set[str]], set[tuple[str, str]],
-                              dict[tuple[str, str], datetime]]:
-    """(ids already known, watched handles per platform, ids set aside as junk, ids that
-    did not qualify -> when). Known = an AI Watch source (so a watched account is not
-    found again), or a candidate a person already decided on. SET ASIDE as junk within
-    `retention.candidate_days` is skipped, so it is not stored, looked up or sent to the judge
-    again. One that DID NOT QUALIFY is skipped too, unless a search sees it again with
-    real work after `lookup.recheck_days` (the caller decides that). A watched handle is
-    matched by handle, since the contract's watch list holds handles, not ids."""
-    ids, aside, unqualified = set(), set(), {}
-    if conn is not None:
-        rows = conn.execute(
-            "SELECT platform, account_id, stage, set_aside_at FROM iai_set_aside "
-            "WHERE set_aside_at >= %s",
-            (now - timedelta(days=int(dcfg["retention"]["candidate_days"])),)).fetchall()
-        aside = {(r[0], r[1]) for r in rows if r[2] != "qualify"}
-        unqualified = {(r[0], r[1]): r[3] for r in rows if r[2] == "qualify"}
-        ids |= {tuple(r) for r in conn.execute(
-            "SELECT platform, account_id FROM iai_source").fetchall()}
-        ids |= {tuple(r) for r in conn.execute(
-            "SELECT platform, account_id FROM iai_candidate "
-            "WHERE status IN ('approved', 'rejected', 'retired')").fetchall()}
-    handles = {"x": {h.lower() for h in cfg.watch.get("x", [])},
-               "bluesky": {h.lower() for h in cfg.watch.get("bluesky", [])}}
-    # A SUBREDDIT THE BOARD ALREADY READS (its watch list, a domain's subreddits) is
-    # known: discovery looks for communities it does not read yet (2026-12-11).
-    ids |= {("reddit", name) for name in disc.known_subreddits(cfg)}
-    # GENERIC AI SUBREDDITS are never looked up (`community.skip`, 2026-12-11).
-    ids |= {("reddit", name) for name in dcfg["community"]["skip"]}
-    return ids, handles, aside, unqualified
-
-
-def write_set_aside(conn, run_id: str, stage: str, platform: str, account_id: str, *,
-                    handle: str | None, domains, reasons: list[str], counts: dict) -> None:
-    """One account SET ASIDE (Parvathi, 2026-12-11): its row in `iai_set_aside` with
-    the reasons and the counts they were read from, and its candidate row removed (with
-    its sightings and judge ratings) unless a person already decided on it.
-
-    WHETHER THIS MACHINE HAD PUBLISHED IT is kept on the set-aside row (`counts.
-    published`, review 2026-12-11): the candidate row goes, and `publish` must still
-    know to remove the copy it made on the shared database - and only that copy."""
-    was = conn.execute(
-        "SELECT published_at IS NOT NULL FROM iai_candidate WHERE platform = %s AND "
-        "account_id = %s", (platform, account_id)).fetchone()
-    if was and was[0]:
-        counts = {**counts, "published": True}
-    # ITS SEARCH EVIDENCE GOES WITH IT (rework fix 22): the points and weekly counts that
-    # queued it, so a few runs show which evidence levels lead to kept accounts.
-    ev = conn.execute(
-        "SELECT c.points, coalesce(sum(w.kept), 0), coalesce(sum(w.real_work), 0), "
-        "coalesce(sum(w.strong), 0), count(DISTINCT w.week) FROM iai_candidate c LEFT JOIN "
-        "iai_candidate_week w ON w.platform = c.platform AND w.account_id = c.account_id "
-        "WHERE c.platform = %s AND c.account_id = %s GROUP BY c.points",
-        (platform, account_id)).fetchone()
-    if ev:
-        counts = {**counts, "search_evidence": {
-            "points": ev[0], "kept": int(ev[1]), "real_work": int(ev[2]),
-            "strong": int(ev[3]), "weeks": int(ev[4])}}
-    conn.execute(
-        "INSERT INTO iai_set_aside (platform, account_id, handle, domains, stage, reasons, "
-        "counts, run_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) "
-        "ON CONFLICT (platform, account_id) DO UPDATE SET handle = coalesce(EXCLUDED.handle, "
-        "iai_set_aside.handle), domains = EXCLUDED.domains, stage = EXCLUDED.stage, "
-        "reasons = EXCLUDED.reasons, run_id = EXCLUDED.run_id, set_aside_at = now(), "
-        # A publication recorded earlier is never forgotten by a later set-aside.
-        "counts = CASE WHEN coalesce((iai_set_aside.counts->>'published')::boolean, false) "
-        "THEN EXCLUDED.counts || '{\"published\": true}'::jsonb ELSE EXCLUDED.counts END",
-        (platform, account_id, handle, sorted(domains), stage, reasons,
-         disc.as_json(counts), run_id))
-    conn.execute("DELETE FROM iai_candidate WHERE platform = %s AND account_id = %s "
-                 "AND status IN ('seen', 'looked_up')", (platform, account_id))
-
-
-def watched_ids(items: dict, authors: dict, handles: dict[str, set[str]]) -> set:
-    out = set()
-    for it in items.values():
-        who = disc.author_of(it)
-        h = disc.handle_from(it, authors)
-        if who and h and h.lower() in handles.get(it.platform, set()):
-            out.add(who)
-    return out
-
-
-def write_sighted(conn, run_id: str, sighted: dict, week: str) -> None:
-    """WATCHED authors (stage 2): one row a week in `iai_sighting` with this run's
-    evidence - kept, real-work and strong posts, and its points - so a later week can
-    queue it once its points (with these carried) reach the threshold. Never a
-    candidate row. `points` is the WEEK's total, already this run's plus the week's
-    earlier runs' under `evidence.weekly_cap` (`carried_points`); the post counts keep
-    the higher of the week's runs."""
-    for (platform, aid), c in sighted.items():
-        e = c["evidence"]
-        conn.execute(
-            "INSERT INTO iai_sighting (platform, account_id, week, handle, domains, kept, "
-            "run_id, real_work, strong, points, post_ids) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
-            "ON CONFLICT (platform, account_id, week) DO UPDATE "
-            "SET handle = coalesce(EXCLUDED.handle, iai_sighting.handle), domains = "
-            "(SELECT array_agg(DISTINCT d ORDER BY d) FROM unnest(iai_sighting.domains || "
-            "EXCLUDED.domains) d), kept = greatest(iai_sighting.kept, EXCLUDED.kept), "
-            "real_work = greatest(iai_sighting.real_work, EXCLUDED.real_work), "
-            "strong = greatest(iai_sighting.strong, EXCLUDED.strong), "
-            "points = EXCLUDED.points, post_ids = EXCLUDED.post_ids, "
-            "run_id = EXCLUDED.run_id",
-            (platform, aid, week, c["handle"],
-             sorted(d for d, dd in c["domains"].items() if dd["kept"]),
-             e["kept"], run_id, e["real_work"], e["strong"], e["points"],
-             sorted(c.get("week_post_ids") or [])))
-
-
-def _pairs(who: list[tuple[str, str]]) -> tuple[list[str], list[str]]:
-    return [p for p, _ in who], [a for _, a in who]
-
-
-def week_post_ids(conn, who: list[tuple[str, str]], week: str
-                  ) -> dict[tuple[str, str], set[str]]:
-    """The posts each author's points were already counted from this week."""
-    if not who:
-        return {}
-    rows = conn.execute(
-        "SELECT platform, account_id, post_ids FROM iai_sighting WHERE week = %s AND "
-        "(platform, account_id) IN (SELECT * FROM unnest(%s::text[], %s::text[]))",
-        (week, *_pairs(who))).fetchall()
-    return {(r[0], r[1]): set(r[2] or []) for r in rows}
-
-
-def carried_points(conn, who: list[tuple[str, str]], week: str, dcfg: dict
-                   ) -> tuple[dict[tuple[str, str], float], dict[tuple[str, str], float]]:
-    """Each author's stored evidence (stage 2): (its EARLIER WEEKS' points within
-    `evidence.carry_weeks`, times `evidence.carry_factor`; THIS WEEK's points from the
-    week's earlier runs, in full). Runs search only since the last run, so two runs in
-    one week see different posts and their points add up, under the weekly cap."""
-    if not who:
-        return {}, {}
-    ev = dcfg["evidence"]
-    since = (datetime.fromisoformat(week) - timedelta(weeks=int(ev["carry_weeks"]))).date()
-    rows = conn.execute(
-        "SELECT platform, account_id, coalesce(sum(points) FILTER (WHERE week < %s), 0), "
-        "coalesce(sum(points) FILTER (WHERE week = %s), 0) FROM iai_sighting WHERE "
-        "week <= %s AND week >= %s AND (platform, account_id) IN (SELECT * FROM "
-        "unnest(%s::text[], %s::text[])) GROUP BY 1, 2",
-        (week, week, week, since, *_pairs(who))).fetchall()
-    return ({(r[0], r[1]): float(r[2]) * float(ev["carry_factor"]) for r in rows},
-            {(r[0], r[1]): float(r[3]) for r in rows})
-
-
-def referral_counts(conn, who: list[tuple[str, str]]) -> dict[tuple[str, str], int]:
-    """Distinct confirmed accounts pointing to each author by a mention, a reply or a
-    named subreddit (a pack or list member is a referral of its own, `promote_referred`)."""
-    if not who:
-        return {}
-    rows = conn.execute(
-        "SELECT platform, account_id, count(DISTINCT (by_platform, by_account_id)) FROM "
-        "iai_referral WHERE NOT via = ANY(%s) AND (platform, account_id) IN (SELECT * FROM "
-        "unnest(%s::text[], %s::text[])) GROUP BY 1, 2",
-        (list(CURATED_VIA), *_pairs(who))).fetchall()
-    return {(r[0], r[1]): int(r[2]) for r in rows}
-
-
-def write_sightings(conn, run_id: str, cands: dict, week: str) -> None:
-    """Each candidate this run saw: upserted, its STAGE B LABELS REPLACED by this run's
-    (review, 2026-12-10: one run's "selling" stayed for good), its stage C labels kept.
-    One sighting row per domain; selling is not on it (it is the account's, over every
-    domain, and summing it over the rows counted it once per domain)."""
-    for (platform, aid), c in cands.items():
-        conn.execute(
-            "INSERT INTO iai_candidate (platform, account_id, handle, domains, labels, "
-            "account_created_at, first_seen_run, last_seen_run, points) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) "
-            "ON CONFLICT (platform, account_id) DO UPDATE SET "
-            "handle = coalesce(EXCLUDED.handle, iai_candidate.handle), "
-            "domains = (SELECT array_agg(DISTINCT d ORDER BY d) FROM "
-            "unnest(iai_candidate.domains || EXCLUDED.domains) d), "
-            "labels = (SELECT coalesce(array_agg(DISTINCT l ORDER BY l), '{}') FROM "
-            "unnest(ARRAY(SELECT x FROM unnest(iai_candidate.labels) x "
-            "WHERE NOT x = ANY(%s)) || EXCLUDED.labels) l), "
-            "account_created_at = coalesce(iai_candidate.account_created_at, "
-            "EXCLUDED.account_created_at), "
-            "last_seen_run = EXCLUDED.last_seen_run, last_seen_at = now(), "
-            # ITS EVIDENCE POINTS (stage 2): the lookup queue's order.
-            "points = EXCLUDED.points",
-            (platform, aid, c["handle"], sorted(c["domains"]), c["labels"], c["created_at"],
-             run_id, run_id, (c.get("evidence") or {}).get("total"),
-             list(disc.STAGE_B_LABELS)))
-        for d, dd in c["domains"].items():
-            conn.execute(
-                "INSERT INTO iai_candidate_week (run_id, platform, account_id, domain, week, "
-                "returned, kept, priority, first_hand, real_work, strong) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
-                (run_id, platform, aid, d, week, dd["returned"], dd["kept"], dd["priority"],
-                 dd.get("first_hand", 0), dd.get("real_work", 0), dd.get("strong", 0)))
-
-
-def search_since(conn, dcfg: dict, now: datetime, run_id: str,
-                 platforms) -> dict[str, datetime]:
-    """THE SEARCH WINDOW (rework fix 2), PER PLATFORM: since the last finished run in
-    which THAT platform's searches ran (`counts.searched`), less
-    `search.window_overlap_hours`, never further back than `search.window_days`. A run
-    where a platform was skipped or stopped (X down) does not move its window on, so
-    no post from the gap is missed. A run before `searched` was recorded counts for
-    none: the window then reaches back `window_days`."""
-    s = dcfg["search"]
-    floor = now - timedelta(days=int(s["window_days"]))
-    out = {}
-    for p in platforms:
-        last = conn.execute(
-            "SELECT max(started_at) FROM iai_discovery_run WHERE status = 'finished' "
-            "AND id <> %s AND counts->'searched' ? %s", (run_id, p)).fetchone()[0]
-        out[p] = floor if last is None else max(
-            floor, last - timedelta(hours=float(s["window_overlap_hours"])))
-    return out
-
-
-def retired_queries(conn, dcfg: dict, run_id: str) -> set[str]:
-    """SEARCHES THAT LEAD NOWHERE (the feedback loop): a search that was asked in each of
-    the last `search.retire_after_runs` finished runs that recorded what it led to, and
-    in none of them found an account that is kept by the judge or earning evidence
-    points (`kept`, `watched`). A RETIRED SEARCH STAYS RETIRED: the last finished run's
-    `counts.retired` is carried forward, since a retired search is not asked and so
-    could never again show `n` runs of asking."""
-    n = int(dcfg["search"]["retire_after_runs"])
-    if n <= 0:
-        return set()
-    rows = conn.execute(
-        "SELECT queries, counts->'retired' FROM iai_discovery_run WHERE status = "
-        "'finished' AND id <> %s AND counts ? 'judge_decided' ORDER BY started_at DESC "
-        "LIMIT %s", (run_id, n)).fetchall()
-    carried = set(rows[0][1] or []) if rows else set()
-    if len(rows) < n:
-        return carried
-    seen: dict[str, list[int]] = {}
-    for qs, _ in rows:
-        for q in qs or []:
-            if q.get("status") == "ok" and "kept" in q:
-                seen.setdefault(q["key"], []).append(int(q["kept"]) + int(q.get("watched", 0)))
-    return carried | {k for k, v in seen.items() if len(v) == n and not any(v)}
-
-
-def profile_step(conn, run_id: str, queue: list[dict], bsky, dcfg: dict, now: datetime,
-                 log: RunLog) -> tuple[list[dict], Counter]:
-    """STAGE 3 FOR BLUESKY (the rework): the queued Bluesky accounts' profiles are read
-    first (getProfiles, free, in batches; at most four times the run's lookups, highest
-    points first), before any of their posts. A profile label (`profile_check`) puts an
-    account last in the lookup order; one in `set_aside.profile` sets it aside here,
-    unless it was kept or verified before (fix 19: those are only labelled). X reads the
-    profile on its lookup's first page (`disc.lookup`); dev.to has none."""
-    out = Counter()
-    bl = sorted((r for r in queue if r["platform"] == "bluesky"),
-                key=lambda r: -float(r.get("useful") or 0))
-    bl = bl[: 4 * int(dcfg["lookup"]["max_accounts"]["bluesky"])]
-    if not bl:
-        return queue, out
-    profs, _, _ = bsky.profiles([r["account_id"] for r in bl])
-    out["read"] = len(profs)
-    drop = set()
-    for r in bl:
-        prof = profs.get(r["account_id"])
-        if prof is None:
-            continue
-        made = disc.when_of(prof.get("created_at"))
-        labels, aside = disc.profile_check(prof, r.get("handle"),
-                                           (now - made).days if made else None, dcfg)
-        r["profile_labels"] = labels
-        if aside and not r.get("was_qualified"):
-            write_set_aside(conn, run_id, "profile", "bluesky", r["account_id"],
-                            handle=r["handle"], domains=r["domains"], reasons=aside,
-                            counts={"profile_labels": labels})
-            drop.add(r["account_id"])
-            out["set_aside"] += 1
-            log.event("set_aside", stage="profile", platform="bluesky",
-                      account_id=r["account_id"], handle=r["handle"], reasons=aside)
-        elif labels:
-            r["labelled"] = True
-            out["labelled"] += 1
+def use_archive_schema(conn) -> str:
+    """THE ARCHIVE RUN'S OWN SCHEMA, made on first use as a copy of the five tables'
+    shape (`LIKE ... INCLUDING ALL`), then put first on the search path for the whole
+    session: every discovery table this run reads or writes is the archive's, and every
+    other table (the spend ledger, the registry) is still public's. Returns a note."""
+    s = disc.ARCHIVE_SCHEMA
+    made = conn.execute("SELECT to_regnamespace(%s) IS NULL", (s,)).fetchone()[0]
+    missing = [t for t in TABLES if conn.execute(
+        "SELECT to_regclass(%s) IS NULL", (f"{s}.{t}",)).fetchone()[0]]
+    if missing and missing_tables_public(conn):
+        raise SystemExit("the discovery tables are missing from public too: apply "
+                         "migration 20261216T1100 first. Nothing was requested.")
+    conn.execute(f"CREATE SCHEMA IF NOT EXISTS {s}")
+    for t in missing:
+        conn.execute(f"CREATE TABLE IF NOT EXISTS {s}.{t} (LIKE public.{t} INCLUDING ALL)")
+    conn.execute(f"SET search_path TO {s}, public")
     conn.commit()
-    return [r for r in queue if not (r["platform"] == "bluesky"
-                                     and r["account_id"] in drop)], out
+    return (f"schema {s}: " + ("made now" if made else
+                               f"{len(missing)} table(s) added" if missing else "in place"))
 
 
-def requeue_floor_failures(conn, dcfg: dict, run_id: str) -> int:
-    """WITH `qualify.judge_decides` (2026-12-11): an account that did not qualify on the
-    floors alone (`discovery.FLOOR_REASONS`) under the earlier rules is queued again,
-    with the points its search evidence had, so it is looked up and judged. Its
-    set-aside row goes. One that failed a junk or account-level check stays set aside.
-    Run every run: once requeued, a later failure under these rules is never floors
-    alone, so nothing is requeued twice."""
-    if not dcfg["qualify"]["judge_decides"]:
-        return 0
-    rows = conn.execute(
-        "SELECT platform, account_id, handle, domains, "
-        "(counts->'search_evidence'->>'points')::real FROM iai_set_aside "
-        "WHERE stage = 'qualify' AND reasons <@ %s::text[] AND handle IS NOT NULL",
-        (sorted(disc.FLOOR_REASONS),)).fetchall()
-    for platform, aid, handle, domains, points in rows:
-        conn.execute(
-            "INSERT INTO iai_candidate (platform, account_id, handle, domains, "
-            "first_seen_run, last_seen_run, points) VALUES (%s,%s,%s,%s,%s,%s,%s) "
-            "ON CONFLICT (platform, account_id) DO NOTHING",
-            (platform, aid, handle, list(domains or []), run_id, run_id, points))
-        conn.execute("DELETE FROM iai_set_aside WHERE platform = %s AND account_id = %s",
-                     (platform, aid))
-    return len(rows)
+def missing_tables_public(conn) -> list[str]:
+    return [t for t in TABLES if conn.execute(
+        "SELECT to_regclass(%s) IS NULL", (f"public.{t}",)).fetchone()[0]]
 
 
-def lookup_queue(conn, dcfg: dict, now: datetime) -> list[dict]:
-    """Queued accounts not looked up within `lookup.recheck_days`, with the counts the
-    lookup order reads (real-work posts, kept posts, weeks). An account with no handle
-    cannot be searched by handle, so it is not queued (it would take a lookup place and
-    make no request)."""
-    since = now - timedelta(days=int(dcfg["lookup"]["recheck_days"]))
-    rows = conn.execute(
-        # LABELLED = a search-stage or profile label (looked up last); a lookup or
-        # judge label (lookup_failed, judge_dip...) never pushes a retry back.
-        "SELECT c.platform, c.account_id, c.handle, c.domains, c.labels && %s::text[], "
-        "count(DISTINCT w.week), coalesce(sum(w.kept), 0), "
-        "coalesce(sum(w.priority + w.first_hand), 0), c.labels, "
-        # KEPT BEFORE = kept by the quality judge (or verified by a person): a recheck
-        # that fails moves it to Needs recheck, never sets it aside.
-        "(c.status = 'looked_up' AND coalesce((c.inputs->'judge'->>'kept')::boolean, false)) "
-        " OR c.status = 'approved', "
-        # REFERRALS (2026-12-11): distinct confirmed accounts, packs and lists pointing to
-        # it. They count with real work in the queue's order.
-        "(SELECT count(DISTINCT (f.by_platform, f.by_account_id)) FROM iai_referral f "
-        " WHERE f.platform = c.platform AND f.account_id = c.account_id), "
-        # ONLY A PACK OR LIST NAMED IT (2026-12-11): no mention or reply by a confirmed
-        # account. With no search sighting either, it is looked up after the accounts
-        # searches found (the first run: 0 of the pack members looked up qualified).
-        "coalesce((SELECT bool_and(f.via IN ('starter_pack', 'list')) FROM iai_referral f "
-        " WHERE f.platform = c.platform AND f.account_id = c.account_id), false), "
-        # ITS EVIDENCE POINTS (stage 2) order the queue; its status, so a VERIFIED account
-        # is rechecked too (rework fix 19) and never set aside by a recheck.
-        "coalesce(c.points, 0), c.status, "
-        "coalesce((c.inputs->'judge'->>'fails')::int, 0), (c.inputs->'judge'->>'rating')::int "
-        "FROM iai_candidate c LEFT JOIN iai_candidate_week w "
-        "ON w.platform = c.platform AND w.account_id = c.account_id "
-        "WHERE c.status IN ('seen', 'looked_up', 'approved') AND c.handle IS NOT NULL "
-        "AND (c.looked_up_at IS NULL OR c.looked_up_at < %s "
-        # QUALIFIED BEFORE THE REWORK and never rated by the quality judge: due now, so
-        # it is judged rather than left hidden as awaiting the judge for 30 days.
-        " OR (c.status = 'looked_up' AND c.inputs ? 'qualified' AND NOT c.inputs ? 'judge') "
-        # HELD AS "WEEKS NOT ALL READ" and never rated: with `qualify.judge_decides` weeks
-        # are a signal, not a floor, so it is looked up and judged now (2026-12-11).
-        " OR (%s AND 'weeks_unread' = ANY(c.labels) AND NOT c.inputs ? 'judge')) "
-        "GROUP BY c.platform, c.account_id",
-        (list(disc.STAGE_B_LABELS) + list(disc.PROFILE_LABELS), since,
-         bool(dcfg["qualify"]["judge_decides"]))).fetchall()
-    return [{"platform": r[0], "account_id": r[1], "handle": r[2], "domains": list(r[3]),
-             "labelled": r[4], "weeks_seen": r[5], "kept": int(r[6]),
-             "useful": float(r[12]), "referrals": int(r[10]),
-             "curated_only": bool(r[11]) and int(r[5]) == 0,
-             "labels": list(r[8]), "was_qualified": bool(r[9]), "status": r[13],
-             "judge_fails": int(r[14]), "judge_rating": r[15]} for r in rows]
+def archive_read_by(conn, version: str, platforms: tuple[str, ...]) -> str | None:
+    """The finished archive run of this pipeline version that already read the kept
+    posts of EVERY platform asked, if one did: they are read once, and later runs work
+    through its queue. The first run (2026-12-17) recorded no platforms; it read
+    Bluesky only."""
+    read: dict[str, str] = {}
+    for rid, plats in conn.execute(
+            "SELECT id, detail->'platforms' FROM iai_discovery_run WHERE status = "
+            "'finished' AND mode = 'run' AND pipeline_version = %s AND detail->>'source' "
+            "= 'kept_posts' AND (counts->'search'->>'posts')::int > 0 ORDER BY started_at",
+            (version,)).fetchall():
+        for p in (plats or ["bluesky"]):
+            read.setdefault(p, rid)
+    if all(p in read for p in platforms):
+        return read[platforms[0]]
+    if any(p in read for p in platforms):
+        raise SystemExit("--archive: the kept posts of " + ", ".join(
+            p for p in platforms if p in read) + " were read already; run each platform "
+            "on its own. Nothing was requested.")
+    return None
 
 
-def write_lookups(conn, run_id: str, picked: dict, looked: dict, results: dict, dcfg: dict,
-                  now: datetime, log: RunLog, cfg=None, is_bot=None
-                  ) -> tuple[list[dict], Counter, Counter]:
-    """Stage C per account: inputs, labels and sample links onto its candidate row.
-
-    A `not_run` lookup (no request made: the cap, a failing provider, no handle) is
-    LEFT AS IT WAS (review, 2026-12-10): it stays `seen` and is queued again next run,
-    rather than being marked looked up for `recheck_days` with nothing read. A `failed`
-    lookup (a request the provider failed) is labelled and also asked again next run.
-
-    THE GATE (2026-12-11): after the junk checks, `disc.qualify` decides whether the
-    account is a genuine account with real posts. One that does not qualify is set
-    aside (stage `qualify`, with its reasons) and its candidate row removed; only a
-    QUALIFIED account is kept, and only its on-topic original posts in the domains it
-    qualifies in go to the judge.
-
-    Returns (accounts for the judge, label counts, lookup results, qualified id -> how it
-    qualified in each domain, reasons it did not qualify). Each account for the judge
-    carries its best posts and a random sample of its other own posts
-    (`discovery.judge_posts`), from this run's lookup only."""
-    judge_accounts, labels_n, states = [], Counter(), Counter()
-    qualified, not_why = {}, Counter()
-    for platform, rows in picked.items():
-        for r in rows:
-            who = (platform, r["account_id"])
-            got = looked.get(who, {"items": [], "status": "not_run", "detail": "not asked"})
-            states[got["status"]] += 1
-            log.event("lookup", platform=platform, account_id=r["account_id"],
-                      handle=r["handle"], picked=r.get("picked"), status=got["status"],
-                      detail=got.get("detail"))
-            if got["status"] == "not_run":
-                continue
-            if got["status"] == "failed":
-                # A REQUEST WAS MADE AND THE PROVIDER FAILED IT (an outage, a 5xx): said on
-                # the row (`lookup_status`, the `lookup_failed` label) but NOT marked
-                # looked up, so the next run asks again rather than waiting
-                # `recheck_days` with nothing read (review, 2026-12-10).
-                conn.execute(
-                    "UPDATE iai_candidate SET lookup_status = 'failed', lookup_run = %s, "
-                    "labels = (SELECT array_agg(DISTINCT l ORDER BY l) FROM "
-                    "unnest(labels || '{lookup_failed}'::text[]) l) "
-                    "WHERE platform = %s AND account_id = %s",
-                    (run_id, platform, r["account_id"]))
-                labels_n["lookup_failed"] += 1
-                continue
-            created = got.get("created_at")
-            kept_before = bool(r.get("was_qualified"))
-            # STAGE 3 ON X (rework fix 6): the profile check ran on the lookup's first
-            # page; one it sets aside never had its AI-posts page read. A kept or
-            # verified account is never set aside by a recheck (fix 19): it is labelled.
-            if got.get("profile_aside") and not kept_before:
-                write_set_aside(conn, run_id, "profile", platform, r["account_id"],
-                                handle=r["handle"], domains=r["domains"],
-                                reasons=got["profile_aside"],
-                                counts={"profile_labels": got.get("profile_labels")})
-                states["set_aside_profile"] += 1
-                log.event("set_aside", stage="profile", platform=platform,
-                          account_id=r["account_id"], handle=r["handle"],
-                          reasons=got["profile_aside"])
-                continue
-            inputs, labels, sample = disc.account_inputs(
-                got["items"], results, domains=r["domains"], dcfg=dcfg, created_at=created,
-                lookup_status=got["status"], truncated=got.get("truncated"), now=now,
-                cfg=cfg, profile=got.get("profile"), platform=platform, handle=r["handle"],
-                is_bot=is_bot, share_ids=got.get("share_ids"))
-            inputs["picked"] = r.get("picked")
-            inputs["other_authors"] = got.get("other_authors", 0)
-            labels_n.update(labels)
-            why = disc.lookup_set_aside(labels, dcfg)
-            ok, why_not, routes = ([], [], {}) if why else disc.qualify(
-                inputs, r.get("labels") or [], dcfg)
-            gate_ok, gate = (False, {}) if (why or not ok) else disc.score_gate(inputs, ok, dcfg)
-            if ok and not gate_ok and not why:
-                why_not = ["below_score_gate"]
-            # WHAT THE JUDGE WOULD READ (stage 5): its best posts and a random sample of
-            # its other own posts, this run's, dated, each through the code checks.
-            posts = []
-            if ok and gate_ok and not why:
-                bio = ((inputs.get("profile") or {}).get("bio_domain_terms") or {})
-                posts = disc.judge_posts(
-                    got["items"], results, ok, dcfg, seed=f"{run_id}:{platform}:{r['account_id']}",
-                    cfg=cfg, is_bot=is_bot, bio_ok=any(bio.get(d) for d in ok))
-                if len(posts) < int(dcfg["judge"]["min_posts"]):
-                    why_not = ["too_little_to_judge"]
-            failed_now = bool(why) or not ok or not gate_ok or bool(why_not)
-            # WEEKS UNREAD ONCE, NOT FOREVER (review, 2026-12-11): an account already
-            # labelled `weeks_unread` by its last recheck is judged this time on the posts
-            # read, so one always cut off short of the weeks never waits for good.
-            unread_again = "weeks_unread" in (r.get("labels") or [])
-            keep_as = ("weeks_unread" if not why and why_not == ["too_few_weeks_read"]
-                       and not unread_again
-                       else "went_quiet" if failed_now and kept_before else None)
-            if keep_as:
-                # KEPT, NOT SET ASIDE. `weeks_unread`: a cut-off lookup whose only failure is
-                # weeks it could not read - unknown, not a fail (rule 6); asked again after
-                # `lookup.recheck_days`. `went_quiet` (Needs recheck): kept or verified
-                # before and failing now - by junk, the floor, the score gate or too few
-                # posts; its earlier counts and the judge's last rating stay, the recheck
-                # beside them. Not sent to the judge this run.
-                reasons = why or why_not
-                recheck = {"recheck": {"run": run_id, "at": now.isoformat(),
-                                       "reasons": reasons, "account": inputs["account"]}}
-                conn.execute(
-                    "UPDATE iai_candidate SET inputs = CASE WHEN %s THEN coalesce(inputs, "
-                    "'{}'::jsonb) || %s::jsonb ELSE %s::jsonb END, looked_up_at = now(), "
-                    "lookup_run = %s, lookup_status = %s, "
-                    "account_created_at = coalesce(account_created_at, %s), "
-                    "labels = (SELECT coalesce(array_agg(DISTINCT l ORDER BY l), '{}') FROM "
-                    "unnest(ARRAY(SELECT x FROM unnest(labels) x WHERE x = ANY(%s)) || "
-                    "%s::text[]) l) WHERE platform = %s AND account_id = %s",
-                    (kept_before, json.dumps(recheck),
-                     json.dumps({**inputs, **recheck}), run_id, got["status"], created,
-                     list(disc.STAGE_B_LABELS), [*labels, keep_as], platform,
-                     r["account_id"]))
-                states[keep_as] += 1
-                not_why.update(reasons)
-                log.event(keep_as, platform=platform, account_id=r["account_id"],
-                          handle=r["handle"], reasons=reasons)
-                continue
-            if why:
-                # SET ASIDE after its lookup (2026-12-11): junk, never sent to the judge.
-                write_set_aside(conn, run_id, "lookup", platform, r["account_id"],
-                                handle=r["handle"], domains=r["domains"], reasons=why,
-                                counts={**inputs, "labels": labels})
-                states["set_aside"] += 1
-                log.event("set_aside", stage="lookup", platform=platform,
-                          account_id=r["account_id"], handle=r["handle"], reasons=why,
-                          posts=inputs["account"]["posts"], kept=inputs["account"]["kept"])
-                continue
-            if failed_now:
-                stage = "judge" if why_not == ["too_little_to_judge"] else "qualify"
-                write_set_aside(conn, run_id, stage, platform, r["account_id"],
-                                handle=r["handle"], domains=r["domains"], reasons=why_not,
-                                counts={**inputs, "labels": labels, "gate": gate})
-                states["not_qualified"] += 1
-                not_why.update(why_not)
-                log.event("not_qualified", platform=platform, account_id=r["account_id"],
-                          handle=r["handle"], reasons=why_not,
-                          originals=inputs["account"]["originals"],
-                          on_topic={d: v["on_topic"] for d, v in inputs["domains"].items()},
-                          gate=gate)
-                continue
-            inputs["qualified"] = ok
-            inputs["qualified_by"] = routes
-            inputs["gate"] = gate
-            qualified[(platform, r["account_id"])] = routes
-            states["qualified"] += 1
-            # A qualifying account that did not qualify before leaves the set-aside list.
-            conn.execute("DELETE FROM iai_set_aside WHERE platform = %s AND account_id = %s",
-                         (platform, r["account_id"]))
-            conn.execute(
-                "UPDATE iai_candidate SET status = CASE WHEN status = 'seen' THEN 'looked_up' "
-                "ELSE status END, "
-                # The industries its own posts name join its searches' (2026-12-11).
-                "domains = (SELECT array_agg(DISTINCT d ORDER BY d) FROM "
-                "unnest(domains || %s::text[]) d), "
-                # The judge's last answer stays until this run's is in, so a kept account
-                # the judge cannot reach this run stays kept (and published).
-                "inputs = CASE WHEN inputs ? 'judge' THEN %s::jsonb || "
-                "jsonb_build_object('judge', inputs->'judge') ELSE %s::jsonb END, "
-                "sample_links = %s, looked_up_at = now(), "
-                # SEEN, by its own posts: retention counts from here too (review,
-                # 2026-12-11), so an account that keeps qualifying is never expired for
-                # not turning up in a week's keyword search.
-                "last_seen_at = now(), "
-                "lookup_run = %s, lookup_status = %s, "
-                "account_created_at = coalesce(account_created_at, %s), "
-                "labels = (SELECT coalesce(array_agg(DISTINCT l ORDER BY l), '{}') FROM "
-                "unnest(ARRAY(SELECT x FROM unnest(labels) x WHERE x = ANY(%s)) || %s::text[]) l) "
-                "WHERE platform = %s AND account_id = %s",
-                (list(r["domains"]), json.dumps(inputs), json.dumps(inputs), sample, run_id,
-                 got["status"], created, list(disc.STAGE_B_LABELS), labels, platform,
-                 r["account_id"]))
-            log.event("stage_c", platform=platform, account_id=r["account_id"], labels=labels,
-                      posts=inputs["account"]["posts"], kept=inputs["account"]["kept"],
-                      truncated=got.get("truncated"), gate=gate)
-            names = [cfg.domains[d].name if cfg is not None and d in cfg.domains else d
-                     for d in ok]
-            judge_accounts.append({
-                # THE JUDGE'S QUEUE ORDER (`score.gate.drop: false`): the best gate total
-                # over its industries, then its evidence points.
-                "order": (max((g["total"] for g in gate.values()), default=0),
-                          float(r.get("useful", 0))),
-                "platform": platform, "account_id": r["account_id"], "routes": routes,
-                "industries": names, "posts": posts, "kept_before": kept_before,
-                # WHAT THE JUDGE IS TOLD about the account (2026-12-11): its followers,
-                # engagement and links to its own sites, and its bio.
-                "facts": disc.account_facts(got["items"], r["handle"], inputs.get("profile"),
-                                            inputs["account"]),
-                "bio": (inputs.get("profile") or {}).get("bio"),
-                "prev_rating": r.get("judge_rating"), "prev_fails": r.get("judge_fails", 0)})
-    return judge_accounts, labels_n, states, qualified, not_why
-
-
-def retention(conn, dcfg: dict, now: datetime) -> dict:
-    r = dcfg["retention"]
-    weeks = conn.execute(
-        "DELETE FROM iai_candidate_week WHERE week < %s",
-        ((now - timedelta(weeks=int(r["sighting_weeks"]))).date(),)).rowcount
-    cut = now - timedelta(days=int(r["candidate_days"]))
-    # AN EXPIRED ACCOUNT THAT WAS PUBLISHED is recorded as set aside (went quiet), so the
-    # next publish removes it from the shared database too (review, 2026-12-11).
-    conn.execute(
-        "INSERT INTO iai_set_aside (platform, account_id, handle, domains, stage, reasons, "
-        "counts, run_id) SELECT platform, account_id, handle, domains, 'qualify', "
-        "ARRAY['went_quiet'], jsonb_build_object('expired', true, 'published', true, "
-        "'last_seen_at', last_seen_at), coalesce(lookup_run, last_seen_run) FROM iai_candidate "
-        "WHERE status IN ('seen', 'looked_up') AND last_seen_at < %s "
-        "AND published_at IS NOT NULL ON CONFLICT (platform, account_id) DO NOTHING", (cut,))
-    cands = conn.execute(
-        "DELETE FROM iai_candidate WHERE status IN ('seen', 'looked_up') "
-        "AND last_seen_at < %s", (cut,)).rowcount
-    aside = conn.execute(
-        "DELETE FROM iai_set_aside WHERE set_aside_at < %s",
-        (now - timedelta(days=int(r["candidate_days"])),)).rowcount
-    sighted = conn.execute(
-        "DELETE FROM iai_sighting WHERE week < %s",
-        ((now - timedelta(weeks=int(r["sighting_weeks"]))).date(),)).rowcount
-    # A RATING with neither a candidate nor a set-aside row left is removed with them
-    # (the ratings table has no foreign key since 20261216T1200).
-    conn.execute(
-        "DELETE FROM iai_discovery_rating d WHERE NOT EXISTS (SELECT 1 FROM iai_candidate c "
-        "WHERE c.platform = d.platform AND c.account_id = d.account_id) AND NOT EXISTS "
-        "(SELECT 1 FROM iai_set_aside s WHERE s.platform = d.platform "
-        "AND s.account_id = d.account_id)")
-    return {"sighting_rows": weeks + sighted, "candidates": cands, "set_aside": aside}
-
-
-def confirm_with_judge(conn, run_id: str, accounts: list[dict], results: dict, dcfg: dict,
-                       log: RunLog, *, judge_ran: bool) -> Counter:
-    """THE QUALITY JUDGE'S DECISION (the rework's stage 5), for each account sent to it:
-
-      kept        rated at least `judge.keep_min_rating`: `inputs.judge.kept`, filed under
-                  its category; the only accounts `--publish` copies;
-      set aside   a NEW account rated under the bar: stage `judge`, with its reason;
-      dip         a KEPT or VERIFIED account rated under the bar is moved to Needs recheck
-                  (`went_quiet`) only after `judge.drop.fails_in_a_row` such ratings in a
-                  row or a fall of at least `judge.drop.points` (rework fix 20);
-                  otherwise it stays kept, labelled `judge_dip`; never set aside;
-      awaiting    the judge did not answer (failed, refused, an invalid answer, or not
-                  asked: budget, time, --no-judge): labelled `awaiting_judge`, its last
-                  verdict kept; looked up again next run only when the judge was tried and
-                  it has waited at most `judge.max_waits` times.
-    Returns counts by outcome."""
-    jd = dcfg["judge"]
-    bar = int(jd["keep_min_rating"])
-    out = Counter()
-    for a in accounts:
-        who = (a["platform"], a["account_id"])
-        res = results.get(who) or {"state": "not_asked"}
-        prev = conn.execute("SELECT inputs->'judge' FROM iai_candidate WHERE platform = %s "
-                            "AND account_id = %s", who).fetchone()
-        prev = (prev[0] if prev else None) or {}
-        base = {"run": run_id, "at": datetime.now(UTC).isoformat()}
-        if res["state"] != "answered":
-            waits = int(prev.get("waits") or 0) + 1
-            again = judge_ran and waits <= int(jd["max_waits"])
-            judge = {**prev, "waits": waits, "last_state": res["state"],
-                     "last_detail": res.get("detail")}
-            conn.execute(
-                "UPDATE iai_candidate SET inputs = inputs || %s::jsonb, "
-                "looked_up_at = CASE WHEN %s THEN NULL ELSE looked_up_at END, "
-                "labels = (SELECT array_agg(DISTINCT l ORDER BY l) FROM "
-                "unnest(labels || '{awaiting_judge}'::text[]) l) "
-                "WHERE platform = %s AND account_id = %s",
-                (json.dumps({"judge": judge}), again, *who))
-            out["awaiting_judge"] += 1
-            log.event("awaiting_judge", platform=who[0], account_id=who[1],
-                      state=res["state"], detail=res.get("detail"), waits=waits)
-            continue
-        rating = int(res["rating"])
-        verdict = {**base, "rating": rating, "category": res["category"],
-                   "category_2": res.get("category_2"), "quotes": res.get("quotes") or [],
-                   "reason": res.get("reason"), "waits": 0}
-        if rating >= bar:
-            conn.execute(
-                "UPDATE iai_candidate SET inputs = inputs || %s::jsonb, labels = "
-                "(SELECT coalesce(array_agg(DISTINCT l ORDER BY l), '{}') FROM unnest(labels) l "
-                "WHERE l NOT IN ('awaiting_judge', 'judge_dip', 'went_quiet')) "
-                "WHERE platform = %s AND account_id = %s",
-                (json.dumps({"judge": {**verdict, "kept": True, "fails": 0}}), *who))
-            out["kept"] += 1
-            out[f"category:{res['category']}"] += 1
-            log.event("judge_kept", platform=who[0], account_id=who[1], rating=rating,
-                      category=res["category"])
-        elif a["kept_before"]:
-            fails = int(a.get("prev_fails") or 0) + 1
-            fell = (a.get("prev_rating") is not None
-                    and int(a["prev_rating"]) - rating >= int(jd["drop"]["points"]))
-            needs = fails >= int(jd["drop"]["fails_in_a_row"]) or fell
-            label = "went_quiet" if needs else "judge_dip"
-            conn.execute(
-                "UPDATE iai_candidate SET inputs = inputs || %s::jsonb, labels = "
-                "(SELECT array_agg(DISTINCT l ORDER BY l) FROM unnest(labels || %s::text[]) l) "
-                "WHERE platform = %s AND account_id = %s",
-                (json.dumps({"judge": {**verdict, "kept": True, "fails": fails}}), [label],
-                 *who))
-            out[label] += 1
-            log.event(label, platform=who[0], account_id=who[1], rating=rating, fails=fails)
-        else:
-            row = conn.execute("SELECT handle, domains FROM iai_candidate WHERE platform = %s "
-                               "AND account_id = %s", who).fetchone()
-            write_set_aside(conn, run_id, "judge", who[0], who[1],
-                            handle=row[0] if row else None,
-                            domains=list(row[1]) if row else [],
-                            reasons=[f"judge_rating:{rating}"],
-                            counts={"judge": verdict, "routes": a["routes"]})
-            out["set_aside"] += 1
-            out[f"rating:{rating}"] += 1
-            log.event("set_aside", stage="judge", platform=who[0], account_id=who[1],
-                      rating=rating, reason=res.get("reason"))
-    return out
-
-
-# ── the snowball, starter packs and lists: referrals ─────────────────────────────────
-
-CURATED_VIA = ("starter_pack", "list")
-
-
-def write_referrals(conn, run_id: str, rows: list[tuple]) -> int:
-    """`rows`: (platform, account_id, handle, via, ref, by_platform, by_account_id,
-    domains). Kept once per (candidate, via, ref)."""
-    n = 0
+def archive_handles(rows: list[dict]) -> dict[tuple[str, str], dict]:
+    """Each X author's handle from its kept post's link (x.com/<handle>/status/<id>).
+    Bluesky's links name the DID; its handles come from the free bio read."""
+    out: dict[tuple[str, str], dict] = {}
     for r in rows:
-        n += conn.execute(
-            "INSERT INTO iai_referral (platform, account_id, handle, via, ref, by_platform, "
-            "by_account_id, domains, run_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) "
-            "ON CONFLICT (platform, account_id, via, ref) DO NOTHING",
-            (*r[:7], sorted(r[7]), run_id)).rowcount
-    return n
-
-
-def promote_referred(conn, run_id: str, dcfg: dict, known: set, bsky, log: RunLog, *,
-                     watched: dict[str, set[str]], limit: int, curated_limit: int) -> Counter:
-    """REFERRED ACCOUNTS JOIN THE QUEUE (2026-12-11): a member of a starter pack or a
-    curated list, or one pointed to by at least `snowball.min_referrers` different
-    confirmed accounts; never one already a candidate, known, set aside, or on AI
-    Watch's watch list (`watched`: handles per platform, lower case; review
-    2026-12-11); at most `limit` (what is left of `snowball.max_new_per_run` this run),
-    counted AFTER the ones whose handle cannot be read are left out, so they never
-    take the places. A Bluesky account named only by its DID gets its handle from
-    getProfiles (free); one whose handle cannot be read waits."""
-    sb = dcfg["snowball"]
-    if limit <= 0:
-        return Counter()
-    rows = conn.execute(
-        "SELECT f.platform, f.account_id, max(f.handle), "
-        "(SELECT array_agg(DISTINCT d) FROM iai_referral g, unnest(g.domains) d WHERE "
-        " g.platform = f.platform AND g.account_id = f.account_id), "
-        "count(DISTINCT (f.by_platform, f.by_account_id)), bool_or(f.via = ANY(%s)), "
-        # Confirmed accounts pointing to it by a mention, a reply or a named subreddit.
-        "count(DISTINCT (f.by_platform, f.by_account_id)) FILTER (WHERE NOT f.via = ANY(%s)) "
-        "FROM iai_referral f WHERE NOT EXISTS (SELECT 1 FROM iai_candidate c WHERE "
-        "c.platform = f.platform AND c.account_id = f.account_id) AND NOT EXISTS ("
-        "SELECT 1 FROM iai_set_aside a WHERE a.platform = f.platform AND "
-        "a.account_id = f.account_id) GROUP BY f.platform, f.account_id",
-        (list(CURATED_VIA), list(CURATED_VIA))).fetchall()
-    want = [r for r in rows if (r[0], r[1]) not in known
-            and (r[5] or int(r[4]) >= int(sb["min_referrers"]))]
-
-    def curated(r) -> bool:
-        """Queued ONLY because a pack or list named it (2026-12-11)."""
-        return int(r[6]) < int(sb["min_referrers"])
-
-    # Pointed to by confirmed accounts first; pack and list members after, under their
-    # own cap `snowball.max_curated_per_run` (the first run: 0 of them qualified).
-    want.sort(key=lambda r: (curated(r), -int(r[4]), r[0], r[1]))
-    handles = {(r[0], r[1]): r[2] for r in want}
-    # Handles are read for at most a few times the places, in order, so one run never
-    # asks for thousands of profiles.
-    dids = [r[1] for r in want[: 4 * limit] if r[0] == "bluesky" and not r[2]]
-    if dids and bsky is not None:
-        profs, _, _ = bsky.profiles(dids)
-        for did, prof in profs.items():
-            handles[("bluesky", did)] = prof.get("handle")
-    out = Counter()
-    for r in want:
-        if sum(v for k, v in out.items() if k.startswith("queued:")) >= limit:
-            break
-        if curated(r) and out["curated_queued"] >= curated_limit:
-            out["curated_over_cap"] += 1
-            continue
-        h = handles.get((r[0], r[1]))
-        if not h:
-            out["no_handle"] += 1
-            continue
-        if h.lower().lstrip("@") in watched.get(r[0], set()):
-            out["watched"] += 1
-            continue
-        conn.execute(
-            "INSERT INTO iai_candidate (platform, account_id, handle, domains, first_seen_run, "
-            "last_seen_run) VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
-            (r[0], r[1], h, sorted(r[3] or []), run_id, run_id))
-        out[f"queued:{r[0]}"] += 1
-        out["curated_queued"] += curated(r)
-        log.event("referred", platform=r[0], account_id=r[1], handle=h, referrers=int(r[4]),
-                  curated_only=curated(r))
+        parts = (r["url"] or "").split("/")
+        if r["platform"] == "x" and len(parts) > 4 and parts[4] == "status":
+            out.setdefault(("x", str(r["author_id"])), {"handle": parts[3]})
     return out
 
 
-def snowball_rows(confirmed: dict, looked: dict) -> list[tuple]:
-    """Referral rows from CONFIRMED accounts' own posts read at their lookup: whom they
-    mention or reply to, and the subreddits a community's posts name."""
-    out = []
-    for who, domains in confirmed.items():
-        for platform, aid, handle, via, post_id in (looked.get(who) or {}).get("refs") or []:
-            out.append((platform, aid, handle, via, f"{who[0]}:{post_id}", who[0], who[1],
-                        domains))
-    return out
-
-
-def curated_rows(bsky, dcfg: dict, *, confirmed: dict | None, log: RunLog) -> list[tuple]:
-    """Referral rows from BLUESKY STARTER PACKS found by each industry's names
-    (`search.starter_packs`), or - with `confirmed` - from the curated lists the
-    confirmed Bluesky accounts made. Free; at most `max_packs` packs or lists a run,
-    `max_members` members each."""
-    sp = dcfg["search"]["starter_packs"]
-    budget, out = int(sp["max_packs"]), []
-    if confirmed is None:
-        seen = set()
-        for d, queries in sp["queries"].items():
-            for q in queries:
-                if budget <= 0:
-                    break   # no request once the packs a run reads are read
-                for pack in bsky.starter_packs(q, budget):
-                    if budget <= 0 or pack["uri"] in seen:
-                        continue
-                    seen.add(pack["uri"])
-                    budget -= 1
-                    for m in bsky.list_members(pack["list"], int(sp["max_members"])):
-                        out.append(("bluesky", m["did"], m.get("handle"), "starter_pack",
-                                    pack["uri"], "bluesky", pack["creator"], [d]))
-    else:
-        for (platform, did), domains in confirmed.items():
-            if platform != "bluesky" or budget <= 0:
-                continue
-            for lst in bsky.curated_lists(did):
-                if budget <= 0:
-                    break
-                budget -= 1
-                for m in bsky.list_members(lst, int(sp["max_members"])):
-                    if m["did"] != did:
-                        out.append(("bluesky", m["did"], m.get("handle"), "list", lst,
-                                    "bluesky", did, domains))
-    log.event("curated", lists=int(sp["max_packs"]) - budget, members=len(out),
-              from_confirmed=confirmed is not None)
-    return out
-
-
-def mark_same_person(conn, log: RunLog) -> int:
-    """ONE PERSON ON TWO PLATFORMS COUNTS ONCE (2026-12-11): among QUALIFIED accounts (it
-    runs BEFORE the judge, rework fix 12, so the other account costs no call), the one
-    with more real work is kept; each other one is labelled `same_person` (with
-    `inputs.same_as`), never sent to the judge and never published. Returns how many
-    were labelled."""
-    rows = conn.execute(
-        "SELECT platform, account_id, handle, inputs->'profile'->>'bio', inputs->'domains' "
-        "FROM iai_candidate WHERE status IN ('looked_up', 'approved') "
-        "AND inputs ? 'qualified'").fetchall()
-    accts = [{"platform": r[0], "account_id": r[1], "handle": r[2], "bio": r[3],
-              "real_work": sum(int((v or {}).get("real_work") or 0)
-                               for v in (r[4] or {}).values())} for r in rows]
-    dup = disc.same_person(accts)
-    conn.execute("UPDATE iai_candidate SET labels = array_remove(labels, 'same_person'), "
-                 "inputs = inputs - 'same_as' WHERE 'same_person' = ANY(labels)")
-    for (p, a), (kp, ka) in dup.items():
-        conn.execute(
-            "UPDATE iai_candidate SET labels = (SELECT array_agg(DISTINCT l ORDER BY l) FROM "
-            "unnest(labels || '{same_person}'::text[]) l), inputs = inputs || %s::jsonb "
-            "WHERE platform = %s AND account_id = %s",
-            (json.dumps({"same_as": {"platform": kp, "account_id": ka}}), p, a))
-        log.event("same_person", platform=p, account_id=a, kept_platform=kp, kept_id=ka)
-    return len(dup)
-
-
-# ── publishing: only the best accounts reach the shared database ─────────────────────
-
-#: The columns copied, named in full: two databases' column ORDER can differ, so a
-#: positional copy would put values in the wrong columns.
-CANDIDATE_COLS = ("platform", "account_id", "handle", "domains", "status", "labels",
-                  "inputs", "account_created_at", "first_seen_run", "first_seen_at",
-                  "last_seen_run", "last_seen_at", "looked_up_at", "lookup_run",
-                  "lookup_status", "sample_links", "points")
-#: Never overwritten in the shared database: a person decides there.
-CANDIDATE_KEEP = ("platform", "account_id", "status", "first_seen_run", "first_seen_at")
-WEEK_COLS = ("run_id", "platform", "account_id", "domain", "week", "returned", "kept",
-             "priority", "first_hand", "real_work", "strong")
-#: The quality judge's answer per account (`iai_discovery_rating`), copied with it.
-RATING_COLS = ("platform", "account_id", "run_id", "state", "rating", "category",
-               "category_2", "quotes", "reason", "model", "usd", "detail", "rated_at")
-RUN_COLS = ("id", "started_at", "finished_at", "status", "pipeline_version", "requests",
-            "queries", "counts", "detail")
-JSON_COLS = {"inputs", "requests", "queries", "counts", "detail"}
-#: The rating table's JSON column (its `detail` is text).
-RATING_JSON = {"quotes"}
-
-
-def shared_dsn(dcfg: dict) -> str:
-    """The shared database's connection string, from the environment variable the
-    contract names (`publish.database_env`), else the repo's .env. Never printed."""
-    env = dcfg["publish"]["database_env"]
-    dsn = os.environ.get(env)
-    if not dsn:
-        try:
-            from dotenv import dotenv_values
-
-            dsn = dotenv_values(ROOT / ".env").get(env)
-        except ImportError:
-            dsn = None
-    if not dsn:
-        raise SystemExit(f"publish: {env} is not set. Nothing was copied.")
-    from judge.writeguard import is_local
-
-    if is_local(dsn):
-        raise SystemExit(f"publish: {env} points at this machine, not the shared "
-                         "database. Nothing was copied.")
-    return dsn
-
-
-def _vals(row, cols, json_cols=frozenset(JSON_COLS)) -> list:
-    from psycopg.types.json import Jsonb
-
-    return [Jsonb(v) if c in json_cols and v is not None else v
-            for c, v in zip(cols, row, strict=True)]
-
-
-def publish(local, dcfg: dict, say) -> dict:
-    """COPY THE BEST ACCOUNTS TO THE SHARED DATABASE (Parvathi, 2026-12-11: "the
-    pipeline should pass the best accounts to the shared db only"). One transaction
-    there, in this order:
-
-      1. read back the decisions people made there (verified, rejected, withdrawn, and
-         a reconsider) onto the local rows, so a rejected account is never looked up
-         or copied again;
-      2. remove from it every undecided account THIS machine published that is no
-         longer among its best (set aside, expired, the other account of one person,
-         awaiting the judge again) - never another machine's, never one reconsidered there;
-      3. copy every account that passed every gate (qualified and kept by the judge,
-         not the other account of one person), with its week rows, the judge's rating and
-         the runs those name. An existing row's status is never overwritten, except
-         that a verification made here reaches a row still undecided there.
-    Then mark the copied accounts `published_at` here."""
+def read_archive(platforms: tuple[str, ...]) -> list[dict]:
+    """THE KEPT KEYWORD POSTS, from `ARCHIVE_SOURCE_ENV`'s database in a session that
+    is READ-ONLY (checked, not assumed). The address is never printed."""
     import psycopg
+    from dotenv import dotenv_values
+    from psycopg.rows import dict_row
 
-    dsn = shared_dsn(dcfg)
-    try:
-        # AUTOCOMMIT (review, 2026-12-11): with it off, the first SELECT opened a
-        # transaction, `transaction()` below became a savepoint inside it, and close()
-        # threw every write away. With it on, the block is one real transaction.
-        shared = psycopg.connect(dsn, connect_timeout=20, autocommit=True)
-    except Exception as e:  # noqa: BLE001 - the message must not carry the DSN
-        raise SystemExit(f"publish: could not connect to the shared database "
-                         f"({type(e).__name__}). Nothing was copied.") from None
-    out = {}
-    try:
-        missing = missing_tables(shared)
-        if missing:
-            raise SystemExit("publish: the shared database lacks " + ", ".join(missing)
-                             + ": the six account discovery migrations must be applied "
-                             "there first (by whoever merges the PR). Nothing was copied.")
-        with shared.transaction():
-            # 1. READ BACK what people decided there: a decision (verified, rejected,
-            # withdrawn), and a RECONSIDER - back to `looked_up` with `reconsider` as its
-            # latest event. A plain shared `looked_up` is never read as a reconsider
-            # (review, 2026-12-11): it may be a row copied before a decision made here.
-            decided = shared.execute(
-                "SELECT c.platform, c.account_id, c.status, (SELECT e.action FROM "
-                "iai_source_event e WHERE e.platform = c.platform AND e.account_id = "
-                "c.account_id ORDER BY e.at DESC LIMIT 1) FROM iai_candidate c WHERE "
-                "c.status IN ('approved', 'rejected', 'retired', 'looked_up')").fetchall()
-            n = 0
-            for platform, aid, status, last in decided:
-                if status == "looked_up" and last != "reconsider":
-                    continue
-                n += local.execute(
-                    "UPDATE iai_candidate SET status = %s WHERE platform = %s AND "
-                    "account_id = %s AND status <> %s AND (%s <> 'looked_up' OR status IN "
-                    "('approved', 'rejected', 'retired'))",
-                    (status, platform, aid, status, status)).rowcount
-            out["decisions_read_back"] = n
-            best = local.execute(
-                f"SELECT {', '.join(CANDIDATE_COLS)} FROM iai_candidate WHERE status IN "
-                "('looked_up', 'approved') AND NOT 'same_person' = ANY(labels) "
-                # A VERIFIED account always; otherwise kept by the judge and not moved to
-                # Needs recheck (`went_quiet`), which leaves the shared database until a
-                # recheck keeps it again.
-                "AND (status = 'approved' OR (coalesce((inputs->'judge'->>'kept')::boolean, "
-                "false) AND NOT 'went_quiet' = ANY(labels)))").fetchall()
-            keys = ([b[0] for b in best], [b[1] for b in best])
-            pick = "(platform, account_id) IN (SELECT * FROM unnest(%s::text[], %s::text[]))"
-            # 2. ONLY THE BEST STAY - AND ONLY THIS MACHINE'S COPIES ARE TOUCHED (review,
-            # 2026-12-11). Removed: an account THIS machine published that is no longer
-            # among its best (still here, but the other account of one person, awaiting
-            # the judge again...), or that it has since set aside or let expire (`counts.
-            # published` on its set-aside row). Never a row another machine published,
-            # never one a person decided on, never one a person reconsidered there.
-            best_keys = set(zip(*keys, strict=True)) if best else set()
-            mine = {tuple(r) for r in local.execute(
-                "SELECT platform, account_id FROM iai_candidate WHERE published_at IS NOT NULL "
-                "UNION SELECT platform, account_id FROM iai_set_aside WHERE "
-                "coalesce((counts->>'published')::boolean, false)").fetchall()}
-            gone = sorted(mine - best_keys)
-            out["removed"] = shared.execute(
-                "DELETE FROM iai_candidate c WHERE c.status IN ('seen', 'looked_up') AND "
-                "(c.platform, c.account_id) IN (SELECT * FROM unnest(%s::text[], %s::text[])) "
-                "AND coalesce((SELECT e.action FROM iai_source_event e WHERE e.platform = "
-                "c.platform AND e.account_id = c.account_id ORDER BY e.at DESC LIMIT 1), '') "
-                "<> 'reconsider'",
-                ([g[0] for g in gone], [g[1] for g in gone])).rowcount if gone else 0
-            # Its rating goes with it (no foreign key cascades it since 20261216T1200).
-            shared.execute(
-                "DELETE FROM iai_discovery_rating d WHERE NOT EXISTS (SELECT 1 FROM "
-                "iai_candidate c WHERE c.platform = d.platform AND c.account_id = d.account_id)")
-            if gone:
-                # No longer published from here: never asked to be removed again.
-                local.execute(
-                    "UPDATE iai_candidate SET published_at = NULL WHERE (platform, account_id) "
-                    "IN (SELECT * FROM unnest(%s::text[], %s::text[]))",
-                    ([g[0] for g in gone], [g[1] for g in gone]))
-                local.execute(
-                    "UPDATE iai_set_aside SET counts = counts - 'published' WHERE "
-                    "(platform, account_id) IN (SELECT * FROM unnest(%s::text[], %s::text[]))",
-                    ([g[0] for g in gone], [g[1] for g in gone]))
-            weeks = local.execute(f"SELECT {', '.join(WEEK_COLS)} FROM iai_candidate_week "
-                                  f"WHERE {pick}", keys).fetchall() if best else []
-            ratings = local.execute(f"SELECT {', '.join(RATING_COLS)} FROM "
-                                    f"iai_discovery_rating WHERE {pick}",
-                                    keys).fetchall() if best else []
-            run_ids = sorted({w[0] for w in weeks})
-            runs = local.execute(f"SELECT {', '.join(RUN_COLS)} FROM iai_discovery_run "
-                                 "WHERE id = ANY(%s)", (run_ids,)).fetchall() if run_ids else []
-            for r in runs:
-                shared.execute(
-                    f"INSERT INTO iai_discovery_run ({', '.join(RUN_COLS)}) VALUES "
-                    f"({', '.join(['%s'] * len(RUN_COLS))}) ON CONFLICT (id) DO UPDATE SET "
-                    + ", ".join(f"{c} = EXCLUDED.{c}" for c in RUN_COLS if c != "id"),
-                    _vals(r, RUN_COLS))
-            upd = [c for c in CANDIDATE_COLS if c not in CANDIDATE_KEEP]
-            for b in best:
-                # A row new to the shared database keeps its status here (`looked_up`,
-                # or `approved` when a person verified it on this machine; review
-                # 2026-12-11). An existing row's status is never overwritten here.
-                vals = _vals(b, CANDIDATE_COLS)
-                shared.execute(
-                    f"INSERT INTO iai_candidate ({', '.join(CANDIDATE_COLS)}, published_at) "
-                    f"VALUES ({', '.join(['%s'] * len(CANDIDATE_COLS))}, now()) "
-                    "ON CONFLICT (platform, account_id) DO UPDATE SET "
-                    + ", ".join(f"{c} = EXCLUDED.{c}" for c in upd)
-                    + ", published_at = now()", vals)
-            for w in weeks:
-                shared.execute(f"INSERT INTO iai_candidate_week ({', '.join(WEEK_COLS)}) "
-                               f"VALUES ({', '.join(['%s'] * len(WEEK_COLS))}) "
-                               "ON CONFLICT DO NOTHING", list(w))
-            for k in ratings:
-                shared.execute(
-                    f"INSERT INTO iai_discovery_rating ({', '.join(RATING_COLS)}) VALUES "
-                    f"({', '.join(['%s'] * len(RATING_COLS))}) ON CONFLICT (platform, "
-                    "account_id) DO UPDATE SET "
-                    + ", ".join(f"{c} = EXCLUDED.{c}" for c in RATING_COLS[2:]),
-                    _vals(k, RATING_COLS, RATING_JSON))
-            # A VERIFICATION MADE HERE reaches a shared row still undecided there, unless
-            # a person there reconsidered it (review, 2026-12-11).
-            approved = [(b[0], b[1]) for b in best
-                        if b[CANDIDATE_COLS.index("status")] == "approved"]
-            out["approvals_sent"] = shared.execute(
-                "UPDATE iai_candidate c SET status = 'approved' WHERE c.status = 'looked_up' "
-                "AND (c.platform, c.account_id) IN (SELECT * FROM unnest(%s::text[], "
-                "%s::text[])) AND coalesce((SELECT e.action FROM iai_source_event e WHERE "
-                "e.platform = c.platform AND e.account_id = c.account_id ORDER BY e.at DESC "
-                "LIMIT 1), '') <> 'reconsider'",
-                ([a[0] for a in approved], [a[1] for a in approved])).rowcount if approved else 0
-            out.update(published=len(best), week_rows=len(weeks), judge_ratings=len(ratings),
-                       runs=len(runs))
-        if best:
-            local.execute(f"UPDATE iai_candidate SET published_at = now() WHERE {pick}", keys)
-        local.commit()
-    finally:
-        shared.close()
-    say(f"\nPublish (shared database): {out.get('published', 0)} account(s) copied, "
-        f"{out.get('removed', 0)} removed (no longer among the best), "
-        f"{out.get('approvals_sent', 0)} verification(s) sent, "
-        f"{out.get('decisions_read_back', 0)} decision(s) read back")
+    dsn = (os.environ.get(ARCHIVE_SOURCE_ENV)
+           or dotenv_values(ROOT / ".env").get(ARCHIVE_SOURCE_ENV) or "").strip()
+    if not dsn:
+        raise SystemExit(f"--archive: {ARCHIVE_SOURCE_ENV} is not set. Nothing was "
+                         "requested.")
+    with psycopg.connect(dsn, options="-c default_transaction_read_only=on",
+                         connect_timeout=20, row_factory=dict_row) as src:
+        if src.execute("SHOW default_transaction_read_only").fetchone()[
+                "default_transaction_read_only"] != "on":
+            raise SystemExit("--archive: the source session is not read-only. Nothing "
+                             "was requested.")
+        return src.execute(
+            "SELECT id, platform, external_id, url, title, body, created_at, author_id, "
+            "lang, engagement, link, reply_to, query_keys, first_seen_at, media_kind, "
+            f"media_text, media_text_from FROM iai_item WHERE {ARCHIVE_WHERE} "
+            "ORDER BY id", (list(platforms),)).fetchall()
+
+
+def last_answered(conn, version: str) -> dict[str, datetime]:
+    """Each query's key -> when it last ANSWERED: the start of the newest FINISHED run
+    (never a dry run, never a failed one) OF THIS PIPELINE VERSION in which its status
+    was `ok`. A failed run's searches move no window: what they found was never
+    written. Another version's run moves none either (2026-12-17): disc-6 reads the
+    most-engaged posts old enough to judge, and the windows earlier versions read
+    newest-first were never read that way."""
+    rows = conn.execute(
+        "SELECT q->>'key', max(r.started_at) FROM iai_discovery_run r, "
+        "jsonb_array_elements(r.queries) q WHERE r.status = 'finished' AND r.mode = 'run' "
+        "AND r.pipeline_version = %s AND q->>'status' = 'ok' AND q->>'key' LIKE %s "
+        "GROUP BY 1", (version, disc.SEARCH_KEY + "%")).fetchall()
+    return {k: at for k, at in rows if not k.startswith(disc.LOOKUP_KEY)}
+
+
+def kept_posts_accounts(conn) -> set[tuple[str, str]]:
+    """Every account the kept posts' runs hold (candidates and set-asides), when this
+    run is a SEARCH run and those tables exist; else none."""
+    s = disc.ARCHIVE_SCHEMA
+    if (conn.execute("SELECT current_schema()").fetchone()[0] == s
+            or not conn.execute("SELECT to_regclass(%s) IS NOT NULL",
+                                (f"{s}.iai_candidate",)).fetchone()[0]):
+        return set()
+    return {tuple(r) for r in conn.execute(
+        f"SELECT platform, account_id FROM {s}.iai_candidate UNION "
+        f"SELECT platform, account_id FROM {s}.iai_set_aside").fetchall()}
+
+
+def known_accounts(conn, cfg, now: datetime) -> tuple[dict[tuple[str, str], str],
+                                                    dict[str, set[str]]]:
+    """(account -> why a search finding it again changes nothing, watched handles per
+    platform). Skipped: on an AI Watch list (by its stored X id here, by handle through
+    `watched`); already decided by a person; waiting for a person; set aside for good;
+    set aside with its recheck not yet due. A set-aside whose recheck IS due is not
+    here: the search queues it again.
+
+    AND, ON A SEARCH RUN, EVERY ACCOUNT THE KEPT POSTS ALREADY HANDLED (2026-12-17,
+    Parvathi: "skip it in every case, rated or set aside too"): any account in the
+    kept posts' schema, queued, set aside, rated, on To review or decided, as
+    `found_in_kept_posts`. Read first, so a reason of its own below takes over."""
+    skip: dict[tuple[str, str], str] = dict.fromkeys(kept_posts_accounts(conn),
+                                                     "found_in_kept_posts")
+    for platform, aid, status in conn.execute(
+            "SELECT platform, account_id, status FROM iai_candidate "
+            "WHERE status IN ('to_review', 'verified', 'rejected')").fetchall():
+        skip[(platform, aid)] = f"already_{status}"
+    for platform, aid, final, recheck in conn.execute(
+            "SELECT platform, account_id, final, recheck_after FROM iai_set_aside").fetchall():
+        if final:
+            skip[(platform, aid)] = "dropped_for_good"
+        elif recheck is not None and recheck > now:
+            skip[(platform, aid)] = "recheck_not_due"
+    if conn.execute("SELECT to_regclass('public.iai_x_account')").fetchone()[0]:
+        for (uid,) in conn.execute("SELECT user_id FROM iai_x_account").fetchall():
+            skip[("x", str(uid))] = "on_a_watch_list"
+    watched = {"x": {h.lower() for h in cfg.watch.get("x", [])},
+               "bluesky": {h.lower() for h in cfg.watch.get("bluesky", [])}}
+    return skip, watched
+
+
+def set_aside(conn, run_id: str, step: str, who: tuple[str, str], *, handle: str | None,
+              reasons: list[str], counts: dict, final: bool,
+              recheck_after: datetime | None) -> None:
+    """One account SET ASIDE: its row with the step, the reasons and the counts they
+    were read from, and its candidate row (when it has one) marked so. `final`: never
+    looked at again. A person's decision is never overwritten."""
+    conn.execute(
+        "INSERT INTO iai_set_aside (platform, account_id, handle, step, reasons, counts, "
+        "run_id, final, recheck_after) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+        "ON CONFLICT (platform, account_id) DO UPDATE SET handle = coalesce(EXCLUDED.handle, "
+        "iai_set_aside.handle), step = EXCLUDED.step, reasons = EXCLUDED.reasons, "
+        "counts = EXCLUDED.counts, run_id = EXCLUDED.run_id, set_aside_at = now(), "
+        "final = EXCLUDED.final, recheck_after = EXCLUDED.recheck_after, audit = false",
+        (*who, handle, step, reasons, disc.as_json(counts), run_id, final, recheck_after))
+    conn.execute(
+        "UPDATE iai_candidate SET status = 'set_aside' WHERE platform = %s AND "
+        "account_id = %s AND status IN ('queued', 'set_aside')", who)
+
+
+def queue_found(conn, run_id: str, machine: str, who: tuple[str, str], a: dict) -> None:
+    """One author the searches found that is neither known nor junk: queued for a
+    lookup, or its row refreshed with how this run found it. An account set aside
+    whose recheck is due is queued again, its set-aside row removed."""
+    conn.execute("DELETE FROM iai_set_aside WHERE platform = %s AND account_id = %s "
+                 "AND NOT final", who)
+    conn.execute(
+        "INSERT INTO iai_candidate (platform, account_id, handle, status, guessed, found, "
+        "first_seen_run, last_seen_run, machine) VALUES (%s,%s,%s,'queued',%s,%s,%s,%s,%s) "
+        "ON CONFLICT (platform, account_id) DO UPDATE SET "
+        "handle = coalesce(EXCLUDED.handle, iai_candidate.handle), "
+        "guessed = (SELECT coalesce(array_agg(DISTINCT g ORDER BY g), '{}') FROM "
+        "unnest(iai_candidate.guessed || EXCLUDED.guessed) g), "
+        # How search found it adds up over runs: first-person once is first-person;
+        # the queries are every query that ever found it.
+        "found = jsonb_build_object("
+        "'first_person', coalesce((iai_candidate.found->>'first_person')::boolean, false) "
+        "OR (EXCLUDED.found->>'first_person')::boolean, "
+        "'queries', (SELECT coalesce(jsonb_agg(DISTINCT q), '[]'::jsonb) FROM "
+        "jsonb_array_elements(coalesce(iai_candidate.found->'queries', '[]'::jsonb) "
+        "|| (EXCLUDED.found->'queries')) q), "
+        "'posts', coalesce((iai_candidate.found->>'posts')::int, 0) "
+        "+ (EXCLUDED.found->>'posts')::int, "
+        # The industries the engaged found posts named in their own words (disc-6).
+        "'named', (SELECT coalesce(jsonb_agg(DISTINCT n), '[]'::jsonb) FROM "
+        "jsonb_array_elements(coalesce(iai_candidate.found->'named', '[]'::jsonb) "
+        "|| coalesce(EXCLUDED.found->'named', '[]'::jsonb)) n), "
+        # The queue order's two signals (2026-12-17): engaged posts naming an industry
+        # add up; the bio's job words are the newest read, else the last known.
+        "'named_posts', coalesce((iai_candidate.found->>'named_posts')::int, 0) "
+        "+ coalesce((EXCLUDED.found->>'named_posts')::int, 0), "
+        # The days those posts were written add up too (the queue's first group),
+        # and so do the engaged found posts that were replies.
+        "'named_days', (SELECT coalesce(jsonb_agg(DISTINCT d ORDER BY d), '[]'::jsonb) "
+        "FROM jsonb_array_elements(coalesce(iai_candidate.found->'named_days', '[]'::jsonb) "
+        "|| coalesce(EXCLUDED.found->'named_days', '[]'::jsonb)) d), "
+        "'replies', coalesce((iai_candidate.found->>'replies')::int, 0) "
+        "+ coalesce((EXCLUDED.found->>'replies')::int, 0), "
+        "'roles', coalesce(EXCLUDED.found->'roles', iai_candidate.found->'roles')), "
+        "status = CASE WHEN iai_candidate.status = 'set_aside' THEN 'queued' "
+        "ELSE iai_candidate.status END, "
+        "last_seen_run = EXCLUDED.last_seen_run, last_seen_at = now()",
+        (*who, a["handle"], a["guessed"], disc.as_json(a["found"]), run_id, run_id, machine))
+
+
+def queued(conn, platforms: tuple[str, ...], version: str) -> dict[str, list[dict]]:
+    """Every account waiting for a lookup, by platform, that a search OF THIS PIPELINE
+    VERSION last found (2026-12-17): an account an earlier version queued never passed
+    `search.post_engagement`, so it waits until a search finds an engaged post of its
+    own, and `retention.candidate_days` removes it otherwise. No stored backlog is read."""
+    out: dict[str, list[dict]] = {p: [] for p in platforms}
+    for r in conn.execute(
+            "SELECT c.platform, c.account_id, c.handle, c.guessed, c.found, c.last_seen_at, "
+            "c.lookup_failures, c.asks FROM iai_candidate c JOIN iai_discovery_run r "
+            "ON r.id = c.last_seen_run WHERE c.status = 'queued' "
+            "AND c.platform = ANY(%s) AND r.pipeline_version = %s",
+            (list(platforms), version)).fetchall():
+        out[r[0]].append({"platform": r[0], "account_id": r[1], "handle": r[2],
+                          "guessed": list(r[3] or []), "found": r[4] or {},
+                          "last_seen_at": r[5], "lookup_failures": r[6], "asks": r[7]})
     return out
+
+
+def low_ratings_before(conn, who: tuple[str, str], keep: int) -> int:
+    """How many answered ratings under `keep` the account already has."""
+    return conn.execute(
+        "SELECT count(*) FROM iai_discovery_rating WHERE platform = %s AND account_id = %s "
+        "AND state = 'answered' AND rating < %s", (*who, keep)).fetchone()[0]
+
+
+def parse_named(names: list[str]) -> list[tuple[str, str]]:
+    """`--accounts` as (platform, handle or id), each checked: a platform discovery
+    reads, then a colon, then the account."""
+    out = []
+    for x in names:
+        platform, _, who = x.partition(":")
+        if platform not in disc.PLATFORMS or not who.strip():
+            raise SystemExit(f"--accounts: {x!r} is not PLATFORM:HANDLE with a platform "
+                             f"of {', '.join(disc.PLATFORMS)}. Nothing was requested.")
+        out.append((platform, who.strip().lstrip("@")))
+    return out
+
+
+def named_rows(conn, named: list[tuple[str, str]], platforms: tuple[str, ...]
+               ) -> tuple[dict[str, list[dict]], dict[str, list[dict]], list[str]]:
+    """THE NAMED ACCOUNTS as queue rows (`pick` = named), found by handle (case
+    ignored) or account id among the accounts discovery has found. An account a person
+    decided on is left out (their decision stands), and so is one not found.
+    Returns (queue, picked, the names left out)."""
+    picked: dict[str, list[dict]] = {p: [] for p in platforms}
+    missing = []
+    for platform, who in named:
+        r = conn.execute(
+            "SELECT platform, account_id, handle, guessed, found, last_seen_at, "
+            "lookup_failures, asks FROM iai_candidate WHERE platform = %s AND "
+            "(lower(handle) = lower(%s) OR account_id = %s) AND status NOT IN "
+            "('verified', 'rejected') LIMIT 1", (platform, who, who)).fetchone()
+        if r is None or platform not in platforms:
+            missing.append(f"{platform}:{who}")
+            continue
+        picked[platform].append({
+            "platform": r[0], "account_id": r[1], "handle": r[2],
+            "guessed": list(r[3] or []), "found": r[4] or {}, "last_seen_at": r[5],
+            "lookup_failures": r[6], "asks": r[7], "pick": "named"})
+    return {p: list(v) for p, v in picked.items()}, picked, missing
+
+
+def draw_audit(conn, run_id: str, per_step: int, rng: random.Random) -> dict[str, int]:
+    """THE AUDIT LIST (rule 8): up to `per_step` of this run's set-asides at each of
+    junk (steps 2 and 5 together), post engagement (step 2), enough and model, drawn
+    at equal chance - except that `few_industry_posts`, the unmeasured check, is drawn
+    first at step 6. Marked `audit`; the page lists them apart from "To review".
+    Returns the draws by step."""
+    drawn = {}
+    pe = disc.POST_ENGAGEMENT_REASON
+    for name, steps in (("junk", ["search", "junk"]), ("post_engagement", ["search"]),
+                        ("enough", ["enough"]), ("model", ["model"])):
+        rows = conn.execute(
+            "SELECT platform, account_id, reasons FROM iai_set_aside WHERE run_id = %s "
+            "AND step = ANY(%s) ORDER BY platform, account_id", (run_id, steps)).fetchall()
+        # The post-engagement hold-backs are their own draw, not junk.
+        rows = [r for r in rows if (pe in r[2]) == (name == "post_engagement")
+                or name not in ("junk", "post_engagement")]
+        first = ([r for r in rows if "few_industry_posts" in r[2]] if name == "enough"
+                 else [])
+        rest = [r for r in rows if r not in first]
+        rng.shuffle(first)
+        rng.shuffle(rest)
+        picks = (first + rest)[:per_step]
+        for platform, aid, _ in picks:
+            conn.execute("UPDATE iai_set_aside SET audit = true WHERE platform = %s "
+                         "AND account_id = %s", (platform, aid))
+        drawn[name] = len(picks)
+    return drawn
+
+
+def retention(conn, dcfg: dict, now: datetime) -> dict[str, int]:
+    """A queued candidate no search has seen for `retention.candidate_days` is removed
+    (with its ratings); a set-aside row older than `retention.set_aside_days` keeps
+    only its id, step, reasons and date - which is what keeps a dropped account from
+    being looked up again."""
+    r = dcfg["retention"]
+    gone = conn.execute(
+        "DELETE FROM iai_candidate WHERE status = 'queued' AND last_seen_at < %s "
+        "RETURNING platform, account_id",
+        (now - timedelta(days=int(r["candidate_days"])),)).fetchall()
+    for who in gone:
+        conn.execute("DELETE FROM iai_discovery_rating WHERE platform = %s AND "
+                     "account_id = %s", tuple(who))
+    cut = conn.execute(
+        "UPDATE iai_set_aside SET counts = '{}'::jsonb, handle = NULL, audit = false "
+        "WHERE set_aside_at < %s AND counts <> '{}'::jsonb",
+        (now - timedelta(days=int(r["set_aside_days"])),)).rowcount
+    return {"candidates_removed": len(gone), "set_asides_cut_down": cut}
+
+
+def nightly_wait(say, *, still_running=None) -> None:
+    """Refuse while a nightly run of a `WAITS_FOR` workflow is going: X is read with
+    the RapidAPI key those runs use. Asked through GitHub's API, as
+    scripts/nightly_guard.py asks; a question that cannot be asked refuses rather than
+    reading as "not running"."""
+    if still_running is None:
+        from scripts.browser_feeds import _nightly_checker
+
+        # THE CHECK USES THE `gh` LOGIN, NOT .env's GITHUB_TOKEN (2026-12-17): the run
+        # reads .env into its environment when it picks the database, and `gh auth
+        # token` prefers a GITHUB_TOKEN variable over its own login. An expired one in
+        # .env then refused every run with a 401. A GH_TOKEN set on purpose still wins.
+        hidden = os.environ.pop("GITHUB_TOKEN", None)
+        try:
+            still_running = _nightly_checker()
+        except Exception as e:  # noqa: BLE001 - an unanswered question is not "not running"
+            raise SystemExit(f"refusing: could not ask GitHub whether a nightly run is "
+                             f"going ({e}). Nothing was requested.") from e
+        finally:
+            if hidden is not None:
+                os.environ["GITHUB_TOKEN"] = hidden
+    for name in WAITS_FOR:
+        try:
+            busy, why = still_running(name)
+        except Exception as e:  # noqa: BLE001
+            raise SystemExit(f"refusing: could not ask GitHub whether {name} is running "
+                             f"({type(e).__name__}: {e}). Nothing was requested.") from e
+        if busy:
+            raise SystemExit(f"refusing: {why}; discovery shares its RapidAPI key, so it "
+                             "waits. Try again later. Nothing was requested.")
+    say(f"  no nightly run of {', '.join(WAITS_FOR)} is going")
+
+
+# ── the run ──────────────────────────────────────────────────────────────────────────
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = ap.add_mutually_exclusive_group()
-    mode.add_argument("--plan", action="store_true", help="queries, caps and budget; no network")
+    mode.add_argument("--plan", action="store_true",
+                      help="the searches, caps and budget; no network, no database")
     mode.add_argument("--dry-run", action="store_true",
-                      help="searches and counts only; no database write, no lookup, no judge call")
-    mode.add_argument("--publish-only", action="store_true",
-                      help="no searches: copy the accounts that passed every gate to the "
-                           "shared database")
-    ap.add_argument("--publish", action="store_true",
-                    help="after the run, copy the accounts that passed every gate to the "
-                         "shared database")
-    ap.add_argument("--platforms", nargs="+", choices=disc.PLATFORMS, help="default: both")
-    ap.add_argument("--no-judge", action="store_true",
-                    help="skip the quality judge this run (no model call)")
+                      help="searches and the step 1-2 counts only; no account written, no "
+                           "lookup, no model call (X quota IS spent; the run is recorded)")
+    ap.add_argument("--platforms", nargs="+", choices=disc.PLATFORMS,
+                    help="default: x and bluesky")
+    ap.add_argument("--no-model", action="store_true",
+                    help="skip the account model this run (no OpenRouter call); X's "
+                         "metered lookups are then not made either")
+    ap.add_argument("--accounts", nargs="+", metavar="PLATFORM:HANDLE",
+                    help="re-run only these already-found accounts through steps 4-7 "
+                         "(no search); a handle or an account id")
+    ap.add_argument("--archive", action="store_true",
+                    help="the kept keyword posts in place of the searches (one platform a run), "
+                         f"written to the local schema {disc.ARCHIVE_SCHEMA}; with "
+                         "--accounts, re-runs that schema's accounts")
     args = ap.parse_args(argv)
+    if args.accounts and (args.plan or args.dry_run):
+        ap.error("--accounts runs the lookups and the model; not with --plan or --dry-run")
+    if args.archive and args.plan:
+        ap.error("--archive reads the kept posts; --plan reads nothing")
+    if args.archive and set(args.platforms or ()) - set(disc.ARCHIVE_PLATFORMS):
+        ap.error(f"--archive reads {', '.join(disc.ARCHIVE_PLATFORMS)} only for now")
+    if args.archive and not args.platforms and not args.accounts:
+        ap.error("--archive needs --platforms (one platform a run: each platform's kept "
+                 "posts are read once)")
 
     cfg = iai_config.load()
     dcfg = disc.load(cfg)
-    # Reddit communities are on hold: a run searches `search.default_platforms` unless
-    # `--platforms` names others.
-    platforms = tuple(args.platforms or dcfg["search"]["default_platforms"])
+    named = parse_named(args.accounts) if args.accounts else None
+    platforms = tuple(args.platforms or (sorted({p for p, _ in named}) if named
+                                         else disc.PLATFORMS))
     if args.plan:
         say_plan(dcfg, cfg, platforms, print)
-        say_budget(dcfg, platforms, print)
+        say_budget(dcfg, run_caps(dcfg, platforms, 0), platforms, print)
+        print("  (the X figures assume no X request was made today)")
         return 0
 
     import psycopg
 
     from collect.http import build_client
     from collect.registry.sources import load_sources
+    from judge.industry_ai import discovery_view
+    from judge.writeguard import describe
     from scripts.run_industry_ai import _bot_check, _registry_names
 
     dsn = local_dsn()
-    if args.publish_only:
-        conn = psycopg.connect(dsn, connect_timeout=20)
-        try:
-            publish(conn, dcfg, print)
-        finally:
-            conn.close()
-        return 0
     run_id = f"disc-{datetime.now(UTC):%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:6]}"
     log = RunLog(run_id)
     say = log.say
     now = datetime.now(UTC)
     t0 = time.monotonic()
+    machine = discovery_view.machine_id()
+    run_mode = "dry_run" if args.dry_run else "run"
     say(f"Account discovery | run {run_id} | pipeline {dcfg['pipeline_version']} | "
-        f"{'DRY RUN' if args.dry_run else 'run'} | platforms {', '.join(platforms)}")
+        f"{'DRY RUN' if args.dry_run else 'run'} | platforms {', '.join(platforms)}"
+        + (" | KEPT POSTS (archive)" if args.archive else ""))
     say(f"  log {log.text_path} | events {log.events_path}")
-    say_budget(dcfg, platforms, say)
+    say(f"  database: {describe(dsn)} (this machine)")
+    log.event("run_start", run_id=run_id, mode=run_mode, platforms=list(platforms),
+              pipeline_version=dcfg["pipeline_version"])
 
     try:
         conn = psycopg.connect(dsn, connect_timeout=20)
@@ -1270,458 +688,582 @@ def main(argv: list[str] | None = None) -> int:
         say("could not connect to the local database. Nothing was requested.")
         log.close()
         raise
+    requests: dict = {}
+    queries: list = []
+    counts: dict = {}
+    started = False
     try:
+        if args.archive:
+            say(f"  {use_archive_schema(conn)} (the kept posts' accounts, apart from the "
+                "search runs')")
         missing = missing_tables(conn)
         if missing:
-            raise SystemExit(f"table(s) {', '.join(missing)} missing: apply the account "
-                             "discovery migrations (20261216T1100, 20261216T1110, "
-                             "20261216T1120, 20261216T1130, 20261216T1140, 20261216T1150, "
-                             "20261216T1200) to "
-                             "this database "
+            raise SystemExit(f"table(s) {', '.join(missing)} missing: apply migration "
+                             "20261216T1100_iai_account_discovery.sql to this database "
                              "(python -m collect.cli db migrate). Nothing was requested.")
-        if not args.dry_run:
-            conn.execute("INSERT INTO iai_discovery_run (id, status, pipeline_version, detail) "
-                         "VALUES (%s, 'running', %s, %s)",
-                         (run_id, dcfg["pipeline_version"],
-                          json.dumps({"log": log.text_path.name})))
-            conn.commit()
+        # A KEPT-POSTS DRY RUN MAKES NO X REQUEST (it stops before the lookups, and the
+        # kept posts' engagement is the stored one), so it does not wait for a nightly
+        # run (Parvathi, 2026-12-17). A search dry run still searches X, so it waits.
+        if "x" in platforms and args.archive and args.dry_run:
+            say("  kept-posts dry run: no X request, so no wait for a nightly run")
+        elif "x" in platforms:
+            nightly_wait(say)
+        caps = run_caps(dcfg, platforms, x_used_today(conn, now), archive=args.archive)
+        say_budget(dcfg, caps, platforms, say, archive=args.archive)
+        log.event("caps", **caps)
+        # THE RUN ROW IS WRITTEN BEFORE THE FIRST REQUEST, dry runs included, so
+        # every request a run makes is on the record whatever happens after.
+        conn.execute(
+            "INSERT INTO iai_discovery_run (id, status, mode, pipeline_version, machine, "
+            "detail) VALUES (%s, 'running', %s, %s, %s, %s)",
+            (run_id, run_mode, dcfg["pipeline_version"], machine,
+             json.dumps({"log": log.text_path.name, "platforms": list(platforms),
+                         "source": "kept_posts" if args.archive else "search"})))
+        conn.commit()
+        started = True
         cfg = dataclasses.replace(cfg, extra_ai_terms=_registry_names(dsn))
         is_bot = _bot_check()
         contract = load_sources()
         rows = {p.get("id"): p for p in contract.platforms}
-        # NOTHING THE SEARCHES READ IS KEPT (D1): not in the database, not on disk.
-        store = disc.DiscardStore()
+        store = disc.DiscardStore()   # nothing the searches read is kept
 
-        say("\nA  Searches")
-        since_by = search_since(conn, dcfg, now, run_id, platforms)
-        say("  window: posts since " + ", ".join(
-            f"{p} {t:%Y-%m-%d %H:%M}" for p, t in since_by.items()) + " UTC")
-        retired = retired_queries(conn, dcfg, run_id)
-        if retired:
-            say(f"  {len(retired)} search(es) retired: no kept account in their last "
-                f"{dcfg['search']['retire_after_runs']} runs (listed in the events file)")
-            log.event("retired", keys=sorted(retired))
-        found = disc.search(dcfg, cfg, platforms=platforms, rows=rows, contract=contract,
-                            store=store, client_factory=build_client, since=since_by, log=say,
-                            retired=retired)
-        h = found.harvest
-        for n in h.notes:
-            say(f"  {n}")
-        for q in h.queries:
-            log.event("query", **q.__dict__)
-        say("  requests: " + ", ".join(f"{k} {v}" for k, v in h.requests.items() if v)
-            + f" | posts returned {len(h.items)}")
-        # EACH PLATFORM's posts against ITS OWN window (`search_since`): one platform's
-        # older window never lets another platform's already-read posts count again.
-        results, counts, dropped = {}, Counter(), Counter()
-        for p in platforms:
-            got, n = disc.evaluate_per_account(
-                [it for it in h.items.values() if it.platform == p], cfg,
-                since=since_by[p], is_bot=is_bot, now=now)
-            results.update(got)
-            dropped.update(n.pop("dropped"))
-            counts.update(n)
-        counts = {**counts, "dropped": dict(sorted(dropped.items()))}
-        say(f"  board rules: kept {counts.get('kept')} of {counts.get('items')}")
-        for k, n in (counts.get("dropped") or {}).items():
-            say(f"    dropped {k:<30} {n}")
+        read_by = (archive_read_by(conn, dcfg["pipeline_version"], platforms)
+                   if args.archive and named is None and not args.dry_run else None)
+        if named is None and read_by is None:
+            # The tally exists before the first request: a search that fails part-way
+            # still leaves its requests on the run row.
+            h = disc.new_harvest()
+            requests, queries = h.requests, h.queries
+            if args.archive:
+                say("\n1  The kept keyword posts, in place of the searches")
+                kept_rows = read_archive(platforms)
+                for row in kept_rows:
+                    it = disc.archive_item(row)
+                    h.items[it.id] = it
+                say(f"  {len(kept_rows)} kept post(s) by "
+                    f"{len({(r['platform'], r['author_id']) for r in kept_rows})} "
+                    "author(s), read from the shared database (read-only)")
+                if "bluesky" in platforms:
+                    h.notes += disc.archive_engagement(h.items, cfg, rows=rows,
+                                                       contract=contract, store=store,
+                                                       client_factory=build_client,
+                                                       now=now, out=h)
+                if "x" in platforms:
+                    h.notes += disc.archive_x_posts(h.items, dcfg)
+                # The board's rules read each post against the oldest kept post's day.
+                dated = [it.created_at for it in h.items.values() if it.created_at]
+                found = disc.Found(harvest=h, authors=archive_handles(kept_rows), since={
+                    p: (min(dated) if dated else now) - timedelta(days=1)
+                    for p in platforms})
+            else:
+                say("\n1  Searches")
+                last_ok = last_answered(conn, dcfg["pipeline_version"])
+                found = disc.search(dcfg, cfg, platforms=platforms, rows=rows,
+                                    contract=contract, store=store,
+                                    client_factory=build_client, now=now, last_ok=last_ok,
+                                    caps=caps["search"], out=h, log=say)
+            for n in h.notes:
+                say(f"  {n}")
+            for q in h.queries:
+                log.event("query", **q.__dict__)
+            say("  requests: " + (", ".join(f"{k} {v}" for k, v in h.requests.items() if v)
+                                  or "none") + f" | posts returned {len(h.items)}")
+            results, rule_counts, dropped = {}, Counter(), Counter()
+            for p in platforms:
+                got, n = disc.evaluate_per_account(
+                    [it for it in h.items.values() if it.platform == p], cfg,
+                    since=found.since.get(p, now), is_bot=is_bot, now=now)
+                results.update(got)
+                dropped.update(n.pop("dropped"))
+                rule_counts.update(n)
+            counts["search"] = {
+                "posts": len(h.items), "kept": rule_counts.get("kept", 0),
+                "dropped": dict(sorted(dropped.items())), "stopped": found.stopped,
+                "queries": dict(Counter(q.status for q in h.queries
+                                        if q.platform in disc.ARMS))}
+            say(f"  post rules: kept {rule_counts.get('kept', 0)} of {len(h.items)}")
+            for k, n in sorted(dropped.items()):
+                say(f"    dropped {k:<30} {n}")
+            log.event("step", step="search", requests=dict(h.requests), **counts["search"])
 
-        say("\nB  Accounts")
-        known, handles, aside_before, unqualified = known_accounts(conn, cfg, dcfg, now)
-        known |= watched_ids(h.items, found.authors, handles)
-        authors_now = {disc.author_of(it) for it in h.items.values()}
-        seen_aside = authors_now & aside_before
-        known |= aside_before
-        # ALREADY QUALIFIED accounts are only labelled by this week's search sample, never
-        # set aside by it (review, 2026-12-11).
-        qualified_before = {tuple(r) for r in conn.execute(
-            "SELECT platform, account_id FROM iai_candidate WHERE status IN "
-            "('looked_up', 'approved') AND inputs ? 'qualified'").fetchall()}
-        cands, aside, ccounts, sighted = disc.sightings(h.items, results, found.authors,
-                                                       known=known, dcfg=dcfg, now=now,
-                                                       protected=qualified_before)
-        # AN ACCOUNT ALREADY QUEUED by an earlier run stays queued when it is seen again,
-        # with or without real work this week.
-        queued_before = {tuple(r) for r in conn.execute(
-            "SELECT platform, account_id FROM iai_candidate WHERE status IN "
-            "('seen', 'looked_up')").fetchall()}
-        for who in [w for w in sighted if w in queued_before]:
-            cands[who] = sighted.pop(who)
-        # STAGE 2, EVIDENCE OVER WEEKS (the rework, 2026-12-11): a watched author is
-        # queued once its points reach its platform's `evidence.lookup_threshold` - this
-        # run's points, plus earlier weeks' at `evidence.carry_factor`, plus
-        # `evidence.points.referral` for each confirmed account pointing to it.
-        week = disc.week_of(now)
-        ev = dcfg["evidence"]
-        everyone = list(cands) + list(sighted)
-        carry, this_week = carried_points(conn, everyone, week, dcfg)
-        counted = week_post_ids(conn, everyone, week)
-        refs_n = referral_counts(conn, everyone)
-        for who, c in [*cands.items(), *sighted.items()]:
-            # THE WEEK's points: this run's NEW posts (each post counts once a week,
-            # `evidence_since`) plus the week's earlier runs', capped.
-            seen = counted.get(who, set())
-            new = disc.evidence_since(c["evidence_ids"], seen, dcfg)
-            c["week_post_ids"] = seen | set(c["evidence_ids"]["kept"])
-            c["evidence"]["this_run"] = new["points"]
-            c["evidence"]["points"] = min(float(ev["weekly_cap"]), new["points"]
-                                          + this_week.get(who, 0.0))
-            c["evidence"]["carried"] = carry.get(who, 0.0)
-            c["evidence"]["referrals"] = refs_n.get(who, 0)
-            c["evidence"]["total"] = round(c["evidence"]["points"] + carry.get(who, 0.0)
-                                           + refs_n.get(who, 0)
-                                           * float(ev["points"]["referral"]), 2)
-        # QUEUED BY THIS RUN'S POINTS ALONE, but those posts were counted already this
-        # week: back to watched unless the week's total reaches the threshold.
-        for who in [w for w, c in cands.items() if w not in queued_before
-                    and c["evidence"]["total"] < float(ev["lookup_threshold"][w[0]])]:
-            sighted[who] = cands.pop(who)
-        promoted = [w for w, c in sighted.items()
-                    if c["evidence"]["total"] >= float(ev["lookup_threshold"][w[0]])]
-        for who in promoted:
-            cands[who] = sighted.pop(who)
-        # DID NOT QUALIFY BEFORE: skipped, unless seen again with real work after
-        # `lookup.recheck_days` (2026-12-11).
-        recheck = now - timedelta(days=int(dcfg["lookup"]["recheck_days"]))
-        skipped_unq = 0
-        for who in [w for w in list(cands) + list(sighted) if w in unqualified]:
-            c = cands.get(who)
-            if c is not None and c.get("useful") and unqualified[who] < recheck:
-                continue
-            cands.pop(who, None)
-            sighted.pop(who, None)
-            skipped_unq += 1
-        b_labels = Counter(lab for c in cands.values() for lab in c["labels"])
-        say(f"  {ccounts.get('authors', 0)} author(s) returned; "
-            f"{ccounts.get('no_kept_post', 0)} with no kept post in a searched domain (counted "
-            f"only); {ccounts.get('known_posts', 0)} post(s) by known accounts skipped; "
-            f"{ccounts.get('no_author', 0)} post(s) with no author")
-        say(f"  QUEUED for a lookup: {len(cands)} - this run's evidence points reached the "
-            f"threshold {ccounts.get('candidates', 0)}, with earlier weeks or referrals "
-            f"{len(promoted)} (thresholds: "
-            + ", ".join(f"{p} {v}" for p, v in ev["lookup_threshold"].items()) + ")")
-        say(f"  WATCHED, not queued (points under the threshold; a row a week): "
-            f"{len(sighted)}")
-        say(f"  SET ASIDE before any lookup or judge call: {len(aside)} account(s) - "
-            + (", ".join(f"{k.split(':', 1)[1]} {v}" for k, v in sorted(ccounts.items())
-                         if k.startswith("set_aside:")) or "none")
-            + f"; {len(seen_aside)} set aside by an earlier run and {skipped_unq} that did "
-            "not qualify before, skipped")
-        say("  queued accounts' labels (information only): "
-            + (", ".join(f"{k} {v}" for k, v in b_labels.items()) or "none"))
-        by_dom = Counter(d for c in cands.values() for d, dd in c["domains"].items()
-                         if dd["kept"])
-        for d, n in by_dom.most_common():
-            say(f"    {d:<24} {n} queued account(s)")
-        summary = {"search": dict(counts), "accounts": ccounts, "stage_b": dict(b_labels),
-                   "accounts_by_domain": dict(by_dom), "queued": len(cands),
-                   "promoted": len(promoted), "sighted": len(sighted),
-                   "set_aside_before": len(seen_aside), "not_qualified_before": skipped_unq,
-                   # Retired searches, carried forward by `retired_queries`.
-                   "retired": sorted(retired),
-                   # The platforms whose searches ran (at least one answered, never
-                   # stopped): only these move their window on (`search_since`).
-                   "searched": sorted({q.platform.split("_")[0] for q in h.queries
-                                       if q.status == "ok"
-                                       and not q.platform.endswith("_lookup")}
-                                      - set(found.stopped))}
-        if "x" in found.stopped:
-            # THE X SEARCHES DID NOT RUN (a provider outage): said, with the way to run
-            # them alone once the provider is back (2026-12-11).
-            say(f"  X searches stopped ({found.stopped['x']}): run them again alone with "
-                "--platforms x once the provider answers")
-            summary["x_stopped"] = found.stopped["x"]
+            say("\n2  Known and junk accounts")
+            authors = disc.authors_found(h.items, results, found.authors, dcfg, cfg, now=now)
+            skip, watched = known_accounts(conn, cfg, now)
+            step2 = Counter()
+            new: dict[tuple[str, str], dict] = {}
+            junk: dict[tuple[str, str], dict] = {}
+            held: dict[tuple[str, str], dict] = {}
+            for who, a in authors.items():
+                handle = (a["handle"] or "").lower()
+                if handle and handle in watched.get(who[0], set()):
+                    step2["on_a_watch_list"] += 1
+                elif who in skip:
+                    step2[skip[who]] += 1
+                elif a["junk_reasons"]:
+                    junk[who] = a
+                    step2["junk"] += 1
+                elif not a["kept"]:
+                    step2["no_post_kept"] += 1
+                elif not a["engaged"] and a["post_engagement"]["low"]:
+                    # Kept posts were judged and none had the engagement
+                    # (`search.post_engagement`): set aside, with no wait.
+                    held[who] = a
+                    step2["low_post_engagement"] += 1
+                elif not a["engaged"]:
+                    # Its kept posts are all too young (or their engagement unreported):
+                    # nothing written; the next run's overlap finds them again, older.
+                    step2["posts_not_judged_yet"] += 1
+                else:
+                    new[who] = a
+                    step2["queued"] += 1
+            junk_why = Counter(r for a in junk.values() for r in a["junk_reasons"])
+            # The found posts' engagement, over every author with a kept post.
+            pe = Counter()
+            for a in authors.values():
+                pe.update({k: v for k, v in a["post_engagement"].items() if k != "best"})
+            counts["accounts"] = {"authors": len(authors), **dict(step2),
+                                  "junk_reasons": dict(sorted(junk_why.items())),
+                                  "kept_posts_by_engagement": dict(sorted(pe.items()))}
+            say(f"  {len(authors)} author(s): " + ", ".join(
+                f"{k.replace('_', ' ')} {n}" for k, n in sorted(step2.items())))
+            for k, n in sorted(junk_why.items()):
+                say(f"    junk {k:<30} {n}")
+            say("  kept posts found, by engagement: " + ", ".join(
+                f"{k} {n}" for k, n in sorted(pe.items())) + " (young: under "
+                f"{dcfg['search']['post_engagement']['min_age_hours']} h, judged next run)")
+            log.event("step", step="accounts", **counts["accounts"])
 
-        if args.dry_run:
-            say("\nDRY RUN: nothing written, no lookup, no judge call.")
-            log.event("summary", requests=h.requests, **summary)
-            say(f"\nrun {run_id} dry run done in {time.monotonic() - t0:.0f}s")
-            return 0
+            if args.dry_run:
+                say("\nDry run: no account written, no lookup, no model call.")
+                counts["seconds"] = round(time.monotonic() - t0)
+                _finish(conn, run_id, "finished", requests, queries, counts, h)
+                log.event("run_end", status="finished", requests=dict(requests), counts=counts)
+                say("Requests made: " + (", ".join(f"{k} {v}" for k, v in requests.items() if v)
+                                          or "none"))
+                return 0
 
-        write_sightings(conn, run_id, cands, week)
-        write_sighted(conn, run_id, sighted, week)
-        for (platform, aid), c in aside.items():
-            write_set_aside(conn, run_id, "search", platform, aid, handle=c["handle"],
-                            domains=c["domains"], reasons=c["set_aside"],
-                            counts={k: c[k] for k in (
-                                "returned", "read", "kept_all", "selling", "non_english",
-                                "copies", "link_only", "filler", "busiest_day", "domains",
-                                "labels")})
-            log.event("set_aside", stage="search", platform=platform, account_id=aid,
-                      handle=c["handle"], reasons=c["set_aside"])
-        conn.commit()
-
-        # BLUESKY STARTER PACKS (2026-12-11, free): members of packs named for an
-        # industry join the queue as referrals, before this run's lookups.
-        bsky = None
-        # New referred accounts left this run (`snowball.max_new_per_run`), shared by the
-        # starter packs here and the snowball after the judge.
-        ref_left = int(dcfg["snowball"]["max_new_per_run"])
-        # ...of which pack and list members alone may take at most this many.
-        curated_left = int(dcfg["snowball"]["max_curated_per_run"])
-        if "bluesky" in platforms:
-            say("\nA2 Bluesky starter packs")
-            try:
-                bsky = disc._open("bluesky", cfg, rows, contract, store, build_client,
-                                  since_by["bluesky"], pages=1)
-            except Exception as e:  # noqa: BLE001 - a refused platform must not stop the run
-                say(f"  skipped - {' '.join(str(e).split())[:200]}")
-            if bsky is not None:
-                skip = known | set(unqualified)
-                refs = curated_rows(bsky, dcfg, confirmed=None, log=log)
-                n_new = write_referrals(conn, run_id, refs)
-                promoted_refs = promote_referred(conn, run_id, dcfg, skip, bsky, log,
-                                                 watched=handles, limit=ref_left,
-                                                 curated_limit=curated_left)
-                ref_left -= sum(v for k, v in promoted_refs.items() if k.startswith("queued:"))
-                curated_left -= promoted_refs["curated_queued"]
-                conn.commit()
-                summary["starter_packs"] = {"members": len(refs), "new_referrals": n_new,
-                                            **dict(promoted_refs)}
-                say(f"  {len(refs)} member(s) of starter packs read ({n_new} new); queued: "
-                    + (", ".join(f"{k.split(':', 1)[1]} {v}" for k, v in promoted_refs.items()
-                                 if k.startswith("queued:")) or "none")
-                    + f" | {bsky.graph_requests} request(s), {bsky.graph_failed} failed")
-
-        say("\nC  Lookups and the QUALIFY gate")
-        requeued = requeue_floor_failures(conn, dcfg, run_id)
-        if requeued:
-            say(f"  queued again: {requeued} account(s) that failed only the old floors "
-                "(qualify.judge_decides: they are judged now)")
-            summary["requeued"] = requeued
-        queue = lookup_queue(conn, dcfg, now)
-        # STAGE 3, THE PROFILE STEP (Bluesky, free): profiles before posts.
-        if bsky is not None:
-            queue, prof_n = profile_step(conn, run_id, queue, bsky, dcfg, now, log)
-            summary["profile_step"] = dict(prof_n)
-            say(f"  profile step (Bluesky): {prof_n.get('read', 0)} profile(s) read, "
-                f"{prof_n.get('labelled', 0)} labelled and looked up last, "
-                f"{prof_n.get('set_aside', 0)} set aside before any post was read")
-        # NO TRANSACTION STAYS OPEN through the lookups' network calls (minutes): a
-        # database with an idle-in-transaction timeout would drop the connection.
-        conn.commit()
-        picked = disc.lookup_order(queue, dcfg, seed=run_id)
-        picked = {p: v for p, v in picked.items() if p in platforms}
-        say(f"  queue {len(queue)}; looking up "
-            + ", ".join(f"{p} {len(v)}" for p, v in picked.items()))
-        looked = disc.lookup(picked, dcfg, cfg, rows=rows, contract=contract, store=store,
-                             client_factory=build_client, now=now, out=h, log=say)
-        items = {it.id: it for got in looked.values() for it in got["items"]}
-        lsince = now - timedelta(days=int(dcfg["lookup"]["lookback_days"]))
-        # A LOOKUP's own posts with an AI term count for the industries the account was
-        # found in (`qualify.account_ai_posts`, Parvathi 2026-12-11).
-        lresults, lcounts = disc.evaluate_per_account(
-            list(items.values()), cfg, since=lsince, is_bot=is_bot, now=now,
-            ai_term_suffices=bool(dcfg["qualify"]["account_ai_posts"]))
-        # THE INDUSTRIES ITS OWN POSTS NAME (2026-12-11): an industry the account's own
-        # kept posts name at least `qualify.judge_min_on_topic` times is added to the
-        # ones its searches found it in, and its posts are read again with it, so its
-        # counts, the judge and its category see that industry too.
-        widened = 0
-        for p, rows_p in picked.items():
-            for r in rows_p:
-                got = looked.get((p, r["account_id"]))
-                if not got or not got["items"]:
+            for who, a in junk.items():
+                set_aside(conn, run_id, "search", who, handle=a["handle"],
+                          reasons=a["junk_reasons"], counts=a["counts"], final=True,
+                          recheck_after=None)
+                log.event("set_aside", step="search", account=who, handle=a["handle"],
+                          reasons=a["junk_reasons"], final=True)
+            for who, a in held.items():
+                set_aside(conn, run_id, "search", who, handle=a["handle"],
+                          reasons=[disc.POST_ENGAGEMENT_REASON],
+                          counts={"kept": a["kept"], "post_engagement": a["post_engagement"]},
+                          final=False, recheck_after=now)
+                log.event("set_aside", step="search", account=who, handle=a["handle"],
+                          reasons=[disc.POST_ENGAGEMENT_REASON], final=False,
+                          post_engagement=a["post_engagement"])
+            # The bios of the new Bluesky authors, for the queue order (free; X's
+            # search results carry theirs).
+            for n in disc.bios_found(new, dcfg, cfg, rows=rows, contract=contract,
+                                     store=store, client_factory=build_client, now=now,
+                                     out=h):
+                say(f"  {n}")
+            # THE AUDIENCE CHECK BEFORE THE LOOKUP (2026-12-17): step 6's follower and
+            # posts-in-all floors, on what the search or the bio read already says, so
+            # an account under them costs no lookup. Set aside at step `enough` as
+            # step 6 would, with the same recheck.
+            short_n = Counter()
+            lk_recheck = now + timedelta(days=int(dcfg["lookup"]["recheck_days"]))
+            for who, a in new.items():
+                short = disc.audience_short(who[0], a.get("audience"), dcfg)
+                if short:
+                    set_aside(conn, run_id, "enough", who, handle=a["handle"],
+                              reasons=short,
+                              counts={"before_lookup": True, "audience": a.get("audience"),
+                                      "found": a["found"], "guessed": a["guessed"]},
+                              final=False, recheck_after=lk_recheck)
+                    log.event("set_aside", step="enough", before_lookup=True, account=who,
+                              handle=a["handle"], reasons=short, audience=a.get("audience"))
+                    short_n.update(short)
+                    short_n["accounts"] += 1
                     continue
-                extra = disc.own_post_industries(got["items"], lresults, r["domains"],
-                                                 int(dcfg["qualify"]["judge_min_on_topic"]))
-                if not extra:
-                    continue
-                r["domains"] = sorted(set(r["domains"]) | set(extra))
-                for it in got["items"]:
-                    it.domain_hints.update(extra)
-                again, _ = disc.evaluate_per_account(
-                    got["items"], cfg, since=lsince, is_bot=is_bot, now=now,
-                    ai_term_suffices=bool(dcfg["qualify"]["account_ai_posts"]))
-                lresults.update(again)
-                widened += 1
-                log.event("industries_widened", platform=p, account_id=r["account_id"],
-                          added=extra)
-        if widened:
-            say(f"  industries its own posts name: {widened} account(s) read under more "
-                "industries than their searches found")
-        judge_accounts, c_labels, statuses, qualified, not_why = write_lookups(
-            conn, run_id, picked, looked, lresults, dcfg, now, log, cfg=cfg, is_bot=is_bot)
-        # THE AI TERMS each kept original post matched (2026-12-11), in the events file:
-        # terms only, never the text. Jev read 66 of 299 kept posts in the first run as
-        # not about AI; joined with Jev's answers by post id they show which terms
-        # match posts that are not about AI, to fix in the board's term list.
-        post_terms = {(p, it.external_id): list(lresults[it.id].ai_terms)
-                      for (p, _), got in looked.items() for it in got["items"]
-                      if lresults[it.id].verdict == "kept" and not it.reply_to}
-        log.event("ai_terms", posts=[{"platform": p, "post_id": pid, "terms": t}
-                                     for (p, pid), t in post_terms.items()])
-        conn.commit()
-        say("  lookups: " + ", ".join(f"{k} {v}" for k, v in statuses.items()
-                                      if k not in ("set_aside", "qualified", "not_qualified",
-                                                   "weeks_unread", "went_quiet"))
-            + f" | posts {len(items)}, kept {lcounts.get('kept')}"
-            + (" | not_run = no request made; those accounts stay queued for the next run"
-               if statuses.get("not_run") else ""))
-        say(f"  SET ASIDE after lookup as junk (judge not asked): {statuses.get('set_aside', 0)} | "
-            "labels: " + (", ".join(f"{k} {v}" for k, v in c_labels.most_common()) or "none"))
-        routes_n = Counter(rt for by in qualified.values() for rt in set(by.values()))
-        say(f"  QUALIFIED (stored): {statuses.get('qualified', 0)}"
-            + (f" (by {', '.join(f'{k} {v}' for k, v in sorted(routes_n.items()))})"
-               if routes_n else "")
-            + f" | kept, asked again later: weeks unread {statuses.get('weeks_unread', 0)}, "
-            f"went quiet {statuses.get('went_quiet', 0)}"
-            + f" | did not qualify or under the score gate (not stored, never judged): "
-            f"{statuses.get('not_qualified', 0)}"
-            + (" - " + ", ".join(f"{k} {v}" for k, v in not_why.most_common()) if not_why
-               else ""))
-        # EACH QUERY'S YIELD (2026-12-11): the accounts it found that were queued, and
-        # that qualified, so a query that finds no genuine account can be dropped.
-        found_by = {}
-        for it in h.items.values():
-            who = disc.author_of(it)
-            for k in it.query_keys:
-                if who and k.startswith(disc.SEARCH_KEY) and not k.startswith(disc.LOOKUP_KEY):
-                    found_by.setdefault(k, set()).add(who)
-        summary.update(lookups=dict(statuses), lookup_posts=dict(lcounts),
-                       stage_c=dict(c_labels), not_qualified=dict(not_why),
-                       qualified=len(qualified))
-
-        # ONE PERSON ON TWO PLATFORMS COUNTS ONCE, BEFORE THE JUDGE (rework fix 12): the
-        # other account of one person is labelled and never sent, so it costs no call.
-        same = mark_same_person(conn, log)
-        conn.commit()
-        dupes = {tuple(r) for r in conn.execute(
-            "SELECT platform, account_id FROM iai_candidate WHERE 'same_person' = ANY(labels)"
-        ).fetchall()}
-        to_judge = [a for a in judge_accounts if (a["platform"], a["account_id"]) not in dupes]
-        # Best first: under `judge.max_calls` the rest wait for the next run.
-        to_judge.sort(key=lambda a: a.get("order", (0, 0)), reverse=True)
-
-        say("\nJ  The quality judge (DeepSeek V4 Flash), one call per account that passed "
-            "every code check and the score gate")
-        results_j = {}
-        judge_ran = not args.no_judge and bool(dcfg["judge"]["enabled"])
-        if args.no_judge:
-            judged = {"stopped": "--no-judge"}
-            say(f"  skipped (--no-judge): {len(to_judge)} account(s) wait, asked after "
-                f"{dcfg['lookup']['recheck_days']} days")
-        else:
-            from judge.industry_ai import discovery_judge
-
-            judged, results_j = discovery_judge.run_accounts(conn, to_judge, dcfg["judge"],
-                                                             run_id=run_id, log=say)
+                queue_found(conn, run_id, machine, who, a)
             conn.commit()
-            say(f"  {judged['asked']} call(s): ratings "
-                + (", ".join(f"{k}: {v}" for k, v in sorted(judged["ratings"].items()))
-                   or "none")
-                + " | " + ", ".join(f"{k} {v}" for k, v in judged["states"].items())
-                + f" | ${judged['usd']:.6f} as OpenRouter reported"
-                + (f" ({judged['unpriced']} unpriced)" if judged["unpriced"] else "")
-                + (f" | stopped: {judged['stopped']}, {judged['not_asked']} not asked"
-                   if judged["stopped"] else ""))
-        summary["judge"] = judged
-        decided = confirm_with_judge(conn, run_id, to_judge, results_j, dcfg, log,
-                                     judge_ran=judge_ran)
-        conn.commit()
-        summary["judge_decided"] = dict(decided)
-        say(f"  KEPT (rated {dcfg['judge']['keep_min_rating']}+): {decided.get('kept', 0)}"
-            + (" (" + ", ".join(f"{k.split(':', 1)[1]} {v}" for k, v in sorted(decided.items())
-                                if k.startswith("category:")) + ")"
-               if decided.get("kept") else "")
-            + f" | set aside under the bar: {decided.get('set_aside', 0)}"
-            + f" | kept, dipped once: {decided.get('judge_dip', 0)}"
-            + f" | moved to Needs recheck: {decided.get('went_quiet', 0)}"
-            + f" | awaiting the judge: {decided.get('awaiting_judge', 0)}"
-            + f" | same person, not sent: {len(judge_accounts) - len(to_judge)}")
+            counts["accounts"]["audience_before_lookup"] = dict(short_n)
+            say(f"  audience before the lookup: {short_n['accounts']} of {len(new)} set aside "
+                f"(few followers {short_n['few_followers']}, few posts {short_n['few_posts']});"
+                f" {len(new) - short_n['accounts']} queued")
+            reply_named = sum(1 for a in new.values() if a["found"].get("replies"))
+            repeat = sum(1 for a in new.values() if len(a["found"].get("named_days") or [])
+                         >= int(dcfg["lookup"]["repeat_days"]))
+            say(f"  of the new authors: {repeat} with industry posts on "
+                f"{dcfg['lookup']['repeat_days']}+ days; {reply_named} found by replies "
+                "(a reply names no industry for the queue)")
 
-        # EACH QUERY'S YIELD: the accounts it found that were queued, that qualified, that
-        # are KEPT by the judge (in this run or any earlier one), and that are earning
-        # evidence points (queued or watched) - kept and watched are what keep a search
-        # from being retired (the feedback loop).
-        kept_now = {tuple(r) for r in conn.execute(
-            "SELECT platform, account_id FROM iai_candidate WHERE "
-            "(inputs->'judge'->>'kept')::boolean OR status = 'approved'").fetchall()}
-        earning = set(cands) | set(sighted)
-        query_rows = [{**q.__dict__,
-                       "queued": len(found_by.get(q.key, set()) & set(cands)),
-                       "qualified": len(found_by.get(q.key, set()) & set(qualified)),
-                       "kept": len(found_by.get(q.key, set()) & kept_now),
-                       "watched": len(found_by.get(q.key, set()) & earning)}
-                      for q in h.queries]
+        elif named is None:
+            # THE KEPT POSTS WERE ALREADY READ under this version: this run works
+            # through the queue that read left, and reads nothing again.
+            say(f"\n1-2  The kept posts were read by run {read_by}: working through "
+                "its queue")
+            h = disc.new_harvest()
+            requests, queries = h.requests, h.queries
+            counts["archive"] = {"read_by": read_by}
+        else:
+            # ONLY THE NAMED ACCOUNTS, through steps 4 to 7: no search, so no window
+            # moves and nothing is found.
+            say("\n1-2  No search: only the named accounts")
+            h = disc.new_harvest()
+            requests, queries = h.requests, h.queries
+            counts["named"] = {"asked": len(named)}
 
-        # THE SNOWBALL (2026-12-11): whom the confirmed accounts point to, and the
-        # curated lists the confirmed Bluesky accounts made; looked up from next run.
-        now_confirmed = {(r[0], r[1]): list(r[2] or []) for r in conn.execute(
-            "SELECT platform, account_id, inputs->'qualified' FROM iai_candidate WHERE "
-            "inputs->'judge'->>'run' = %s AND (inputs->'judge'->>'kept')::boolean",
-            (run_id,)).fetchall()}
-        refs = snowball_rows(now_confirmed, looked)
-        if bsky is not None and now_confirmed:
-            refs += curated_rows(bsky, dcfg, confirmed=now_confirmed, log=log)
-        n_new = write_referrals(conn, run_id, refs)
-        known_now, watched_now, aside_now, unq_now = known_accounts(conn, cfg, dcfg, now)
-        # ONE CAP A RUN (review, 2026-12-11): what the starter packs left of it.
-        snow = promote_referred(conn, run_id, dcfg, known_now | aside_now | set(unq_now),
-                                bsky, log, watched=watched_now, limit=ref_left,
-                                curated_limit=curated_left)
-        conn.commit()
-        summary["snowball"] = {"referrals": len(refs), "new": n_new, **dict(snow),
-                               "same_person": same}
-        say(f"\nS  Snowball: {len(refs)} referral(s) from {len(now_confirmed)} confirmed "
-            f"account(s) ({n_new} new); queued for next run: "
-            + (", ".join(f"{k.split(':', 1)[1]} {v}" for k, v in snow.items()
-                         if k.startswith("queued:")) or "none")
-            + f" | same person on two platforms: {same} (the other one kept)")
-        if bsky is not None:
-            bsky.close()
-            bsky = None
+        say("\n3  The lookup queue")
+        lk = dcfg["lookup"]
+        rng = random.Random(run_id)
+        if named is None:
+            queue = queued(conn, platforms, dcfg["pipeline_version"])
+            # A search run never looks up an account the kept posts handled.
+            in_kept = kept_posts_accounts(conn)
+            if in_kept:
+                for p in platforms:
+                    before = len(queue[p])
+                    queue[p] = [r for r in queue[p]
+                                if (r["platform"], r["account_id"]) not in in_kept]
+                    if before - len(queue[p]):
+                        say(f"  {p}: {before - len(queue[p])} queued account(s) left out: "
+                            "the kept posts already handled them")
+            picked = {p: disc.queue_order(queue[p], min(int(lk["max_accounts"][p]),
+                                                        caps["lookup"][p]
+                                                        // int(lk[f"{p}_pages"])),
+                                          float(lk["random_share"]), rng,
+                                          repeat_days=int(lk["repeat_days"]))
+                      for p in platforms}
+        else:
+            queue, picked, missing_named = named_rows(conn, named, platforms)
+            counts["named"]["not_found"] = missing_named
+            for x in missing_named:
+                say(f"  {x}: not an account discovery has found (or a person decided "
+                    "on it): left out")
+        pick_of = {(r["platform"], r["account_id"]): r for p in picked.values() for r in p}
+        counts["queue"] = {p: {"queued": len(queue[p]), "picked": len(picked[p]),
+                               "random": sum(r["pick"] == "random" for r in picked[p]),
+                               "first_person": sum(bool((r["found"] or {}).get("first_person"))
+                                                   for r in picked[p])}
+                           for p in platforms}
+        for p in platforms:
+            c = counts["queue"][p]
+            say(f"  {p}: {c['queued']} queued, {c['picked']} picked ({c['random']} at "
+                f"random, {c['first_person']} found by a first-person search)")
+            c["groups"] = queue_groups(picked[p], int(lk["repeat_days"]))
+            say(f"  {p}: picked by group: " + ", ".join(
+                f"{k.replace('_', ' ')} {n}" for k, n in sorted(c["groups"].items())))
+        # AN ACCOUNT THAT PASSES THE CODE STEPS AND IS NOT ASKED IS LOOKED UP AGAIN
+        # (its posts are stored nowhere). So when the model will not be asked this
+        # run, X's metered lookups are not made: those accounts stay queued as they
+        # were. Bluesky's are free and still run, and still set junk aside.
+        from judge.industry_ai import discovery_judge as judge
 
-        kept_rows = retention(conn, dcfg, now)
-        summary["retention"] = kept_rows
-        say(f"\nRetention: removed {kept_rows['sighting_rows']} old sighting row(s), "
-            f"{kept_rows['candidates']} stale candidate(s), {kept_rows['set_aside']} expired "
-            "set-aside row(s)")
-        conn.execute(
-            "UPDATE iai_discovery_run SET status = 'finished', finished_at = now(), "
-            "requests = %s, queries = %s, counts = %s, detail = detail || %s WHERE id = %s",
-            (json.dumps(h.requests), disc.as_json(query_rows),
-             disc.as_json(summary),
-             disc.as_json({"notes": h.notes, "quota": h.quota,
-                           "seconds": round(time.monotonic() - t0)}), run_id))
+        jd = dcfg["judge"]
+        model_off = "--no-model was given" if args.no_model else judge.not_ready(jd)
+        if model_off and picked.get("x"):
+            counts["queue"]["x"]["held"] = len(picked["x"])
+            say(f"  x: {len(picked['x'])} lookup(s) NOT made - the model will not be "
+                f"asked this run ({model_off}), and an account not asked would be "
+                "looked up again. They stay queued.")
+            picked["x"] = []
+        log.event("step", step="queue", **counts["queue"])
+
+        say("\n4  Lookups")
+        looked = disc.lookup(picked, dcfg, cfg, rows=rows, contract=contract, store=store,
+                             client_factory=build_client, now=now, out=h,
+                             caps=caps["lookup"], log=say)
+        requests, queries = h.requests, h.queries
+        for q in h.queries:
+            if q.key.startswith(disc.LOOKUP_KEY):
+                log.event("query", **q.__dict__)
+        since = now - timedelta(days=int(lk["lookback_days"]))
+        status = Counter(v["status"] for v in looked.values())
+        say("  " + (", ".join(f"{k} {n}" for k, n in sorted(status.items())) or "none"))
+
+        say("\n5-6  Account junk, and enough to read")
+        steps = Counter()
+        why5, why6 = Counter(), Counter()
+        to_model: list[dict] = []
+        recheck = now + timedelta(days=int(lk["recheck_days"]))
+        for who, v in looked.items():
+            r = pick_of[who]
+            if v["status"] == "not_run":
+                steps["not_looked_up"] += 1
+                continue
+            handle = v.get("handle") or r["handle"]
+            if v["status"] == "failed":
+                fails = r["lookup_failures"] + 1
+                conn.execute("UPDATE iai_candidate SET lookup_failures = %s, "
+                             "lookup_run = %s WHERE platform = %s AND account_id = %s",
+                             (fails, run_id, *who))
+                if fails >= int(lk["max_failures"]):
+                    set_aside(conn, run_id, "lookup", who, handle=handle,
+                              reasons=["lookup_failed"],
+                              counts={"failures": fails, "last_answer": v["detail"][:300]},
+                              final=False, recheck_after=recheck)
+                    log.event("set_aside", step="lookup", account=who, handle=handle,
+                              reasons=["lookup_failed"], final=False)
+                    steps["lookup_failed_set_aside"] += 1
+                else:
+                    steps["lookup_failed_retry"] += 1
+                continue
+            res, _ = disc.evaluate_per_account(v["items"], cfg, since=since, is_bot=is_bot,
+                                               now=now)
+            c, junk_why5, labels = disc.account_counts(
+                v["items"], res, dcfg=dcfg, cfg=cfg, platform=who[0], handle=handle,
+                profile=v.get("profile"), created_at=v.get("created_at"),
+                truncated=v.get("truncated"), replies_to_others=v.get("replies_to_others"),
+                now=now)
+            c["pick"] = r["pick"]
+            conn.execute(
+                "UPDATE iai_candidate SET handle = coalesce(%s, handle), counts = %s, "
+                "labels = %s, looked_up_at = now(), lookup_run = %s, lookup_failures = 0 "
+                "WHERE platform = %s AND account_id = %s",
+                (handle, disc.as_json(c), labels, run_id, *who))
+            if junk_why5:
+                set_aside(conn, run_id, "junk", who, handle=handle, reasons=junk_why5,
+                          counts=c, final=True, recheck_after=None)
+                say(f"  {who[0]} {handle or who[1]}: junk ({', '.join(junk_why5)})")
+                log.event("set_aside", step="junk", account=who, handle=handle,
+                          reasons=junk_why5, final=True)
+                steps["junk"] += 1
+                why5.update(junk_why5)
+                continue
+            short = disc.enough(c, dcfg)
+            if short:
+                set_aside(conn, run_id, "enough", who, handle=handle, reasons=short,
+                          counts=c, final=False, recheck_after=recheck)
+                say(f"  {who[0]} {handle or who[1]}: not enough ({', '.join(short)}) | "
+                    f"{_glance(c)}")
+                log.event("set_aside", step="enough", account=who, handle=handle,
+                          reasons=short, final=False)
+                steps["not_enough"] += 1
+                why6.update(short)
+                continue
+            steps["to_the_model"] += 1
+            say(f"  {who[0]} {handle or who[1]}: TO THE MODEL | {_glance(c)}")
+            to_model.append({
+                "platform": who[0], "account_id": who[1], "handle": handle,
+                "guessed": r["guessed"], "facts": c["facts"], "labels": labels,
+                "also_mentions": c["also_mentions"],
+                "industry_counts": c["industry_counts"], "code_main": c["main_industry"],
+                "bio": (c.get("profile") or {}).get("bio"),
+                "posts": disc.judge_posts(v["items"], res, dcfg, cfg, seed=f"{run_id}:{who[1]}",
+                                          main=c["main_industry"]),
+                "asks": r["asks"], "pick": r["pick"]})
         conn.commit()
-        log.event("summary", requests=h.requests, **summary)
-        if args.publish:
-            # A PUBLISH THAT FAILS leaves the finished run as it is: the funnel's work is
-            # done locally, and `--publish-only` copies it later.
-            try:
-                pub = publish(conn, dcfg, say)
-                conn.execute("UPDATE iai_discovery_run SET detail = detail || %s WHERE id = %s",
-                             (json.dumps({"publish": pub}), run_id))
-                conn.commit()
-            except SystemExit as e:
-                say(f"\n{e}")
-            except Exception as e:  # noqa: BLE001 - the run itself has finished
-                conn.rollback()
-                say(f"\npublish failed ({type(e).__name__}); nothing was copied. The run "
-                    "itself finished; --publish-only copies it later.")
-        say(f"\nrun {run_id} finished in {time.monotonic() - t0:.0f}s | requests: "
-            + ", ".join(f"{k} {v}" for k, v in h.requests.items() if v))
+        counts["lookup"] = {**dict(status), **dict(steps),
+                            "junk_reasons": dict(sorted(why5.items())),
+                            "not_enough_reasons": dict(sorted(why6.items()))}
+        say("  " + (", ".join(f"{k.replace('_', ' ')} {n}" for k, n in sorted(steps.items()))
+                    or "none"))
+        for k, n in sorted(why5.items()):
+            say(f"    junk {k:<30} {n}")
+        for k, n in sorted(why6.items()):
+            say(f"    not enough {k:<24} {n}")
+        log.event("step", step="lookup", **counts["lookup"])
+
+        say("\n7  The account model")
+        keep = int(jd["keep_min_rating"])
+        if args.no_model:
+            say(f"  skipped (--no-model): {len(to_model)} account(s) passed the code "
+                "steps and stay queued; they are looked up again next run")
+            counts["model"] = {"skipped": len(to_model)}
+        else:
+            industries = list(dcfg["search"]["domains"])
+            summary, answers = judge.run_accounts(conn, to_model, jd, industries,
+                                                  run_id=run_id, log=say)
+            kept = low = 0
+            by_pick = Counter()
+            for a in to_model:
+                who = (a["platform"], a["account_id"])
+                res = answers.get(who)
+                if res is None:
+                    continue   # not asked: stays queued
+                log.event("rating", account=who, handle=a["handle"], pick=a["pick"],
+                          state=res["state"], rating=res.get("rating"),
+                          rated_by="code", caps=res.get("caps"),
+                          capped=res.get("capped"), category=res.get("category"),
+                          listed=len(res.get("listed") or []), usd=res.get("usd"),
+                          found_by=a["guessed"], code_main=a["code_main"],
+                          model_main=res.get("main_industry"),
+                          breaks=judge.mismatches(a["guessed"], a["code_main"],
+                                                  res.get("main_industry")),
+                          reads_as_generated=res.get("reads_as_generated"),
+                          tokens=res.get("tokens"),
+                          detail=res.get("detail"))
+                if res["state"] != "answered":
+                    asks = a["asks"] + (1 if res.get("called") else 0)
+                    conn.execute("UPDATE iai_candidate SET asks = %s WHERE platform = %s "
+                                 "AND account_id = %s", (asks, *who))
+                    if asks >= int(jd["max_asks"]):
+                        set_aside(conn, run_id, "model", who, handle=a["handle"],
+                                  reasons=["no_valid_answer"],
+                                  counts={"asks": asks, "state": res["state"],
+                                          "detail": res.get("detail")},
+                                  final=False, recheck_after=recheck)
+                    continue
+                by_pick[(a["pick"], res["rating"] >= keep)] += 1
+                if res["rating"] >= keep:
+                    kept += 1
+                    conn.execute(
+                        "UPDATE iai_candidate SET status = 'to_review', industry = %s, "
+                        "industry_from = 'model', industries = %s, asks = 0 "
+                        "WHERE platform = %s AND account_id = %s AND status IN "
+                        "('queued', 'set_aside')",
+                        (res["main_industry"], json.dumps(res["industries"]), *who))
+                    # A named re-run can lift an account out of a set-aside.
+                    conn.execute("DELETE FROM iai_set_aside WHERE platform = %s AND "
+                                 "account_id = %s AND NOT final", who)
+                else:
+                    low += 1
+                    # A named re-run is a check of the checks: never final.
+                    again = (named is not None
+                             or low_ratings_before(conn, who, keep) <= 1)  # this one too
+                    set_aside(conn, run_id, "model", who, handle=a["handle"],
+                              reasons=[f"rated_{res['rating']}"],
+                              counts={"rating": res["rating"], "category": res["category"],
+                                      "reason": res["reason"], "listed": len(res["listed"]),
+                                      "capped": res.get("capped", False),
+                                      "caps": res.get("caps") or [],
+                                      # The trace, keyword -> code -> model (disc-6).
+                                      "found_by": a["guessed"], "code_main": a["code_main"],
+                                      "industry_counts": a["industry_counts"],
+                                      "model_main": res["main_industry"],
+                                      "breaks": judge.mismatches(a["guessed"], a["code_main"],
+                                                                 res["main_industry"]),
+                                      "reads_as_generated": res["reads_as_generated"]},
+                              final=not again,
+                              recheck_after=(now + timedelta(
+                                  days=int(lk["low_rating_recheck_days"])) if again else None))
+            conn.commit()
+            counts["model"] = {**summary, "kept": kept, "rated_low": low,
+                               # The queue's order against the random draws (§5): kept
+                               # and not kept, by how the account was picked.
+                               "by_pick": {f"{p}_{'kept' if k else 'not_kept'}": n
+                                           for (p, k), n in sorted(by_pick.items())}}
+            say(f"  asked {summary['asked']}, not asked {summary['not_asked']}; states "
+                f"{summary['states'] or 'none'}; ratings {summary['ratings'] or 'none'}; "
+                f"to review {kept}, rated low {low}; ${summary['usd']}"
+                + (f"; stopped: {summary['stopped']}" if summary["stopped"] else ""))
+            if summary["not_asked"]:
+                say(f"  {summary['not_asked']} account(s) passed the code steps and were "
+                    "not asked: they stay queued and are looked up again next run")
+        log.event("step", step="model", **counts["model"])
+
+        counts["audit"] = draw_audit(conn, run_id, int(dcfg["audit"]["per_step"]), rng)
+        counts["retention"] = retention(conn, dcfg, now)
+        counts["seconds"] = round(time.monotonic() - t0)
+        say(f"\nAudit list: {counts['audit']} | retention: {counts['retention']}")
+        say("\nWhat each keyword query has brought (this version, every run so far)")
+        qy = query_yield(conn, dcfg["pipeline_version"])
+        say_query_yield(qy, say)
+        log.event("query_yield", rows=qy)
+        _finish(conn, run_id, "finished", requests, queries, counts, h)
+        log.event("run_end", status="finished", requests=dict(requests), counts=counts)
+        say("Requests made: " + (", ".join(f"{k} {v}" for k, v in requests.items() if v)
+                                  or "none"))
+        say(f"Done in {counts['seconds']} s. Review on the Discovered accounts page.")
         return 0
     except BaseException as e:
-        if not args.dry_run and not isinstance(e, SystemExit):
-            say(f"\nrun {run_id} FAILED: {type(e).__name__}: {e}")
-            # Marking the run failed must never hide the error itself: on a broken
-            # connection this update fails too, and the run row then stays `running`,
-            # which the log above explains (review, 2026-12-10).
+        # A RUN THAT FAILED STILL RECORDS WHAT IT REQUESTED: its requests count
+        # towards the day's X cap, and its searches move no window.
+        say(f"\nFAILED: {type(e).__name__}: {str(e)[:300]}")
+        if not isinstance(e, SystemExit):
+            # The traceback goes to the log file: the terminal may be gone by then.
+            for line in traceback.format_exc().splitlines():
+                say(f"  {line}")
+        log.event("run_end", status="failed", error=f"{type(e).__name__}: {str(e)[:300]}",
+                  requests=dict(requests))
+        if started:
             try:
                 conn.rollback()
-                conn.execute("UPDATE iai_discovery_run SET status = 'failed', "
-                             "finished_at = now(), detail = detail || %s WHERE id = %s",
-                             (json.dumps({"error": f"{type(e).__name__}: {e}"[:500]}),
-                              run_id))
-                conn.commit()
-            except Exception as mark:  # noqa: BLE001
-                say(f"  (the run row could not be marked failed: {type(mark).__name__})")
+                counts["error"] = f"{type(e).__name__}: {str(e)[:300]}"
+                _finish(conn, run_id, "failed", requests, queries, counts, None)
+            except Exception as e2:  # noqa: BLE001 - the first error is the one to raise
+                say(f"  the run row could not be written: {type(e2).__name__}")
         raise
     finally:
         conn.close()
         log.close()
+
+
+def query_yield(conn, version: str) -> list[dict]:
+    """WHAT EACH KEYWORD QUERY HAS BROUGHT, over every queued author of this pipeline
+    version in this run's tables (2026-12-17, so weak queries can be cut): authors
+    queued, looked up, set aside for too few industry posts, rated by the model, and
+    on To review or verified. Authors a query found that never queued (junk, low post
+    engagement) are not here: the run log counts those by step."""
+    rows = conn.execute(
+        "SELECT q, count(*), count(*) FILTER (WHERE c.looked_up_at IS NOT NULL), "
+        "count(*) FILTER (WHERE 'few_industry_posts' = ANY(s.reasons)), "
+        "count(*) FILTER (WHERE EXISTS (SELECT 1 FROM iai_discovery_rating g WHERE "
+        "g.platform = c.platform AND g.account_id = c.account_id AND g.state = 'answered')), "
+        "count(*) FILTER (WHERE c.status IN ('to_review', 'verified')) "
+        "FROM iai_candidate c JOIN iai_discovery_run r ON r.id = c.last_seen_run "
+        "LEFT JOIN iai_set_aside s ON s.platform = c.platform AND s.account_id = c.account_id, "
+        "jsonb_array_elements_text(coalesce(c.found->'queries', '[]'::jsonb)) q "
+        "WHERE r.pipeline_version = %s GROUP BY q", (version,)).fetchall()
+    return [{"query": q, "queued": a, "looked_up": lk, "few_industry_posts": few,
+             "rated": rated, "kept": kept} for q, a, lk, few, rated, kept in rows]
+
+
+def say_query_yield(rows: list[dict], say, *, weak_after: int = 5) -> None:
+    """The log's summary of `query_yield`: the queries that brought accounts the
+    model rated, best first, and how many were looked up often with nothing rated."""
+    if not rows:
+        say("  no queued author yet")
+        return
+    good = sorted((r for r in rows if r["rated"]), key=lambda r: (-r["kept"], -r["rated"],
+                                                                  -r["looked_up"]))
+    weak = [r for r in rows if r["looked_up"] >= weak_after and not r["rated"]]
+    say(f"  {len(rows)} quer(ies) brought queued authors; {len(good)} brought one the "
+        f"model rated; {len(weak)} had {weak_after}+ looked up and none rated")
+    for r in good[:15]:
+        say(f"    {r['query']}: queued {r['queued']}, looked up {r['looked_up']}, too few "
+            f"industry posts {r['few_industry_posts']}, rated {r['rated']}, kept {r['kept']}")
+
+
+def queue_groups(rows: list[dict], repeat_days: int) -> dict[str, int]:
+    """The picked accounts by queue group (`discovery.queue_order`), for the log."""
+    out = Counter()
+    for r in rows:
+        f = r.get("found") or {}
+        roles = set(f.get("roles") or [])
+        again = len(f.get("named_days") or []) >= repeat_days
+        n = int(f.get("named_posts") or 0)
+        out["random" if r.get("pick") == "random"
+            else "industry_days_and_role" if again and roles & set(f.get("named") or [])
+            else "industry_days" if again
+            else "industry_post_and_role" if n and roles & set(f.get("named") or [])
+            else "industry_post" if n
+            else "role_of_searched_industry" if roles & set(r.get("guessed") or [])
+            else "rest"] += 1
+    return dict(out)
+
+
+def _glance(c: dict) -> str:
+    """One account's step 5-6 counts in one line, for the log."""
+    f = c.get("facts") or {}
+    main = c.get("main_industry")
+    return (f"main {main or 'none'} ({(c.get('industry_counts') or {}).get(main, 0)} posts) | "
+            f"own {c.get('own_posts')}, AI {c.get('valid_ai_posts')}, industry "
+            f"{c.get('industry_posts')} | followers {f.get('followers')}, median "
+            f"engagement {f.get('engagement_median')}")
+
+
+def _finish(conn, run_id: str, status: str, requests: dict, queries: list, counts: dict,
+            harvest) -> None:
+    detail = {}
+    if harvest is not None:
+        detail = {"notes": harvest.notes, "quota": harvest.quota}
+    conn.execute(
+        "UPDATE iai_discovery_run SET status = %s, finished_at = now(), requests = %s, "
+        "queries = %s, counts = %s, detail = detail || %s WHERE id = %s",
+        (status, json.dumps(requests),
+         disc.as_json([{"key": q.key, "arm": q.platform, "domain": q.domain,
+                        "status": q.status, "requests": q.requests, "items": q.items,
+                        "detail": q.detail} for q in queries]),
+         disc.as_json(counts), disc.as_json(detail), run_id))
+    conn.commit()
 
 
 if __name__ == "__main__":

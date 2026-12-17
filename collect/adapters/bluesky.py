@@ -205,21 +205,28 @@ class BlueskyHarvester:
         self._sleep = sleeper
 
     def search(self, run: BlueskyRun, cursor: str | None = None,
-               since: datetime | None = None) -> dict[str, Any] | None:
-        """One page, newest first. None on any failure - never an empty page.
+               since: datetime | None = None, *, until: datetime | None = None,
+               sort: str = "latest") -> dict[str, Any] | None:
+        """One page, newest first (`sort`: searchPosts' `latest` or `top`; account
+        discovery asks for `top`, 2026-12-17). None on any failure - never an empty page.
         `cursor`: the page after the one that returned it (account discovery's lookups
         read more than one page, 2026-12-11). `since`: only posts from then on
         (searchPosts' own parameter; checked 2026-12-11, a rare query answered 96 posts
         back to May without it and 1 with seven days), so a search spends its page on
-        the run's window."""
+        the run's window. `until`: only posts before then (account discovery reads
+        only posts old enough to have been read by others)."""
         url = f"{BASE_URL}{SEARCH_PATH}"
         self._limiter.wait(url)
         run.search_calls += 1
-        params = {"q": run.query, "sort": "latest", "limit": PER_PAGE}
+        if sort not in ("latest", "top"):
+            raise ValueError(f"bluesky search sort must be latest or top, got {sort!r}")
+        params = {"q": run.query, "sort": sort, "limit": PER_PAGE}
         if cursor:
             params["cursor"] = cursor
         if since is not None:
             params["since"] = since.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        if until is not None:
+            params["until"] = until.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         try:
             response = self._client.get(url, params=params)
         except httpx.HTTPError as error:

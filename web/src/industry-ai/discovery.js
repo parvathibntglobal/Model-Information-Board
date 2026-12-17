@@ -1,52 +1,64 @@
 /**
- * ACCOUNT DISCOVERY words (PROPOSED, feat/iai-account-discovery, 2026-12-11), shared by
- * routes/DiscoveredAccounts.jsx and components/DiscoveredAccountsInfo.jsx.
+ * ACCOUNT DISCOVERY words (PROPOSED, feat/iai-account-discovery; rebuilt 2026-12-16),
+ * shared by routes/DiscoveredAccounts.jsx, components/DiscoveredAccountsInfo.jsx and
+ * components/AccountDiscoveryPanel.jsx.
  */
 
-/** Labels a stored (qualified or queued) account can carry: information, never a drop. */
+export const PLATFORM_WORDS = { x: 'X', bluesky: 'Bluesky' }
+
+/** Labels an account carries: information for the person, never a drop. */
 export const LABEL_WORDS = {
-  one_product: 'one product', heavy_poster: 'posts a lot', emerging: 'new account',
-  lookup_failed: 'lookup failed', brand_account: 'brand account',
-  promo_post: 'a promotional post (too few read to set aside)',
-  hiring_post: 'a hiring post (too few read to set aside)',
-  weeks_unread: 'weeks not all read (cut off)', went_quiet: 'needs recheck',
+  news_account: 'mostly news', follow_farm: 'follows many, followed by few',
   selling_bio: 'its bio sells', faceless: 'no bio, a numbered handle',
-  follow_farm: 'follows many, followed by few', posts_flood: 'a posting flood over its life',
-  judge_dip: 'rated under the bar at its last recheck', same_person: 'the same person as a kept account elsewhere',
+  emerging: 'new account', cut_off: 'not all its posts were read',
+  mostly_replies: 'mostly replies, few posts of its own',
+  same_pattern: 'many posts share one phrase',
+  ai_business: 'mostly about AI stocks, chips or funding',
 }
-/** The quality judge's categories (contract `judge.categories`). */
+/** The account model's categories (contract `judge.categories`). */
 export const CATEGORY_WORDS = {
-  practitioner_use_cases: 'practitioner use cases', tutorials: 'tutorials',
-  discussion_analysis: 'discussion & analysis', research: 'research', builder: 'builder',
+  practitioner: 'practitioner', builder: 'builder', tutorials: 'tutorials',
+  podcast_media: 'podcast & media', analysis: 'analysis', research: 'research',
+  news_curation: 'news & curation', own_product: 'its own product', other: 'other',
+  // disc-4/5 categories, on ratings made before disc-6.
+  practitioner_use_cases: 'practitioner use cases', discussion_analysis: 'discussion & analysis',
+  promotion: 'promotion',
 }
-/** How an account qualified in an industry (contract `qualify`). */
-export const ROUTE_WORDS = { real_work: 'by real work', discussion: 'by discussion', ai_posts: 'by its AI posts' }
-/** Why an account was set aside as junk. */
-export const ASIDE_WORDS = {
+/** The kinds of a substantive post (contract `judge.kinds`). */
+export const KIND_WORDS = {
+  own_use: 'own use', experiment: 'experiment', tutorial: 'tutorial', podcast: 'podcast',
+  analysis: 'analysis', research: 'research',
+}
+/** Where the industry trace breaks: keyword -> code -> model. */
+export const BREAK_WORDS = {
+  keyword_vs_code: 'the keyword was about another industry than its posts',
+  code_vs_model: 'the model files it under another industry than its posts name',
+}
+/** The step an account was set aside at. */
+export const STEP_WORDS = {
+  search: 'the search results', junk: 'junk in its own posts',
+  lookup: 'its posts could not be read', enough: 'not enough to read', model: 'the account model',
+}
+/** Why an account was set aside. */
+export const REASON_WORDS = {
   selling: 'selling', hiring: 'hiring posts', bot_listed: 'on the bot list',
   non_english: 'not English', link_only: 'links only', filler: 'generated filler',
-  copying: 'copies itself', automation: 'automation-like volume', news_account: 'mostly news',
-  listicle: 'listicles and engagement bait', follow_farm: 'follow-farming', posts_flood: 'a posting flood',
-  mostly_replies: 'mostly replies, too few posts of its own',
+  copying: 'copies itself', automation: 'automation-like volume in a day',
+  listicle: 'lists and engagement bait', posts_flood: 'a posting flood',
+  brand_account: 'a brand account',
+  one_product: 'one product, nothing first-hand', lookup_failed: 'the lookup failed twice',
+  too_few_own_posts: 'too few posts of its own', too_few_ai_posts: 'too few valid AI posts',
+  few_industry_posts: 'too few posts in one industry',
+  no_industry_post: 'no post or bio naming an industry',
+  low_post_engagement: 'the posts found got too little engagement',
+  few_followers: 'few followers', few_posts: 'few posts in all',
+  low_engagement: 'its posts get little engagement',
+  no_valid_answer: 'the model gave no valid answer',
 }
-/** A set-aside reason in words, including the judge's `judge_rating:N`. */
-export const asideWords = (reason) => {
-  const m = /^judge_rating:(\d)$/.exec(reason || '')
-  if (m) return `rated ${m[1]} of 5 by the quality judge`
-  return ASIDE_WORDS[reason] || NOT_QUALIFIED_WORDS[reason] || (reason || '').replace(/_/g, ' ')
+/** A set-aside reason in words, including the model's `rated_N`. */
+export const reasonWords = (reason) => {
+  const m = /^rated_(\d)$/.exec(reason || '')
+  if (m) return `rated ${m[1]} of 5`
+  return REASON_WORDS[reason] || (reason || '').replace(/_/g, ' ')
 }
-/** Why a looked-up account did not qualify (contract `qualify`). */
-export const NOT_QUALIFIED_WORDS = {
-  no_recent_posts: 'no recent posts of its own', too_few_on_topic: 'too few on-topic posts',
-  too_few_weeks: 'on topic in too few weeks', too_few_weeks_read: 'too few weeks in the posts read (cut off)',
-  low_share: 'mostly off-topic', no_real_work: 'no real work', one_product: 'one product, nothing first-hand',
-  brand_account: 'a brand account, no post in a person’s voice',
-  too_few_discussions: 'too few discussion posts', too_few_discussion_weeks: 'discussions in too few weeks',
-  selling_post: 'a selling post (the discussion route needs none)',
-  too_few_authors: 'on-topic posts from too few people (a community)',
-  too_few_own_posts: 'too few posts of its own read',
-  below_score_gate: 'under the trust-score gate', too_little_to_judge: 'too few of its posts for the judge',
-  few_comments: 'its posts get few comments (a community)',
-  one_poster_dominates: 'one person writes most of it (a community)',
-  heavily_removed: 'moderators removed many posts (a community)',
-}
+export const words = (k) => (k || '').replace(/_/g, ' ')

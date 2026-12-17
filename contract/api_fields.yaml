@@ -609,12 +609,19 @@ fields:
     reviewed: true
     routes:
     - /coverage
-    state: no_consumer
-    why: 'its only reader was `PipelinePanel.jsx`, the per-stage counts panel on the admin
-      page, deleted 2026-09-25. The panel drew seven stage rows as comparable bars when the
-      rows count different units against different denominators - E2 counts 19,834 documents,
-      E3 counts 6,629 threads - and `items_in`/`items_out`, which would have made it a funnel,
-      are null on every stage. Both endpoints still emit the field and no page asks for it'
+    - /admin/discovered-accounts
+    - /admin/account-discovery
+    state: consumed
+    why: >-
+      Two fields share the name and the audit matches by name (2026-12-17, account
+      discovery). The account discovery routes carry the current pipeline version, read by
+      web/src/components/DiscoveredAccountsInfo.jsx and the Pipeline filter of
+      web/src/routes/DiscoveredAccounts.jsx. The /coverage field of the same name still has
+      NO reader: its only reader was `PipelinePanel.jsx`, the per-stage counts panel on the
+      admin page, deleted 2026-09-25. The panel drew seven stage rows as comparable bars when
+      the rows count different units against different denominators - E2 counts 19,834
+      documents, E3 counts 6,629 threads - and `items_in`/`items_out`, which would have made
+      it a funnel, are null on every stage. The name match hides that, so it is said here.
   picture_label:
     reviewed: true
     routes:
@@ -658,17 +665,10 @@ fields:
     - /admin/prompts
     state: consumed
   qualified:
-    reviewed: true
+    reviewed: false
     routes:
     - /ask/recommend
-    - /admin/account-discovery
-    state: consumed
-    why: >-
-      Two fields share the name and the audit matches by name (2026-12-11, account
-      discovery). /admin/account-discovery's run counts carry `qualified` (accounts that
-      qualified in a run), read by web/src/components/AccountDiscoveryPanel.jsx. The
-      /ask/recommend field of the same name still has NO reader, as before; the name
-      match hides that, so it is said here.
+    state: no_consumer
   questions:
     reviewed: false
     routes:
@@ -1066,10 +1066,17 @@ fields:
     - /faq
     state: no_consumer
   version:
-    reviewed: false
+    reviewed: true
     routes:
     - /faq
-    state: no_consumer
+    - /admin/discovered-accounts
+    state: consumed
+    why: >-
+      Two fields share the name and the audit matches by name (2026-12-17, account
+      discovery). Each discovered account carries the pipeline version of the run that
+      rated it, read by web/src/routes/DiscoveredAccounts.jsx (the Pipeline filter and the
+      rated detail). The /faq field of the same name still has NO reader; the name match
+      hides that, so it is said here.
   was_running:
     reviewed: false
     routes:
