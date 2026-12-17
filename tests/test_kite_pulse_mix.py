@@ -64,6 +64,8 @@ def test_the_product_overview_is_there_and_is_about_the_product():
     [
         (lambda c: c.pop("window"), "window"),
         (lambda c: c["product"].pop("overview"), "product.overview"),
+        (lambda c: c["product"].pop("areas"), "product.areas"),
+        (lambda c: c["product"].pop("areas_section"), "product.areas_section"),
         (lambda c: c["product"].update(url="http://kitepulse.com"), "https"),
         (lambda c: c["piece"].update(closing_max_share=1.5), "between 0 and 1"),
         (lambda c: c["window"].update(min=3, max=2), "min <= max"),
@@ -169,6 +171,15 @@ def test_the_brief_asks_for_a_sourced_bridge_and_never_calls_it_a_coding_tool():
     assert "MUST be one" in must and "never call it a coding tool" in must
     assert R["overview"] in must and "kitepulse.com" in must
     assert "MUST NOT name Kite Pulse" in kpm.brief("blogs", "must not")
+    # Its areas are examples, and it names the full list (Parvathi, #788 review).
+    assert "for example" in must
+    assert R["areas"] in must and R["areas_section"] in must
+    assert R["areas"] in kpm.brief("news_reports", "may")
+
+
+def test_the_areas_file_has_the_section_the_contract_names():
+    text = (kpm.ROOT / R["areas"]).read_text(encoding="utf-8")
+    assert f"## {R['areas_section']}\n" in text
 
 
 # ── each section's own format ───────────────────────────────────────────────

@@ -90,7 +90,10 @@ def parse_rules(raw: Any) -> dict[str, Any]:
         return d[key]
 
     product = need(raw, "product", "")
-    name, url, overview = (need(product, k, "product.") for k in ("name", "url", "overview"))
+    name, url, overview, areas, areas_section = (
+        need(product, k, "product.")
+        for k in ("name", "url", "overview", "areas", "areas_section")
+    )
     host = urlparse(str(url)).hostname or ""
     if not (isinstance(url, str) and url.startswith("https://") and "." in host):
         raise MixConfigError(f"product.url must be an https address, not {url!r}")
@@ -114,6 +117,8 @@ def parse_rules(raw: Any) -> dict[str, Any]:
         "url": url,
         "domain": host.removeprefix("www."),
         "overview": str(overview),
+        "areas": str(areas),
+        "areas_section": str(areas_section),
         "closing_max_share": float(share),
         "size": size,
         "min": lo,
@@ -313,9 +318,11 @@ def brief(section: str, which: str) -> str:
     body = (
         f"reaches {name} by a sourced bridge: it is about its own subject, told from the "
         f"sources like any other piece, and one sentence, citing a source that shows the link, "
-        f"ties that subject to an area {name} covers (team plan limits, AI spend, shared seats, "
-        f"where AI-assisted work stalls, knowledge that leaves with a person, project status, "
-        f"AI-written changes nobody checked). It may open on a general subject, a solution or a "
+        f"ties that subject to an area {name} covers (for example team plan limits, AI spend, "
+        f"shared seats, where AI-assisted work stalls, knowledge that leaves with a person, "
+        f"project status, AI-written changes nobody checked; the full list is in "
+        f"{r['areas']}, section \"{r['areas_section']}\"). It may open on a general subject, a "
+        f"solution or a "
         f"result. It ENDS with one section whose heading names {name}, at most "
         f"{r['closing_max_share']:.0%} of its words, saying how {name} handles that area and "
         f"giving {domain}. That section is the only place {name} is named. Its product facts "

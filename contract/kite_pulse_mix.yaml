@@ -9,8 +9,9 @@
 #   WHAT A KITE PULSE PIECE IS: A SOURCED BRIDGE (PROPOSED 2026-12-17, anooj; was
 #   "problem first"). It is about any subject its sources cover, told from evidence
 #   like any other piece. One sentence, citing a source that shows the link, ties
-#   that subject to one of the 16 areas the product covers (the article plan's
-#   "Problems the Product Solves"), and the piece ENDS with one clearly marked
+#   that subject to one of the 16 areas the product covers (`product.areas` below:
+#   web/src/kitepulse/docs/Kite Pulse Article Plan Explained.md, section "Problems
+#   the Product Solves"), and the piece ENDS with one clearly marked
 #   section on how Kite Pulse handles that area. It may open on a general subject,
 #   a solution or a result, not only on a problem. That closing section is the only
 #   place the product is named. Its product claims come from the product overview
@@ -18,9 +19,11 @@
 #
 #   Why it changed (anooj, 2026-12-17): "problem first", read as a problem proven by
 #   documents showing it happening, allowed one story - a team running out of its
-#   Claude Code or Codex plan - and both sections recorded skips most days (on
-#   2026-12-16 and 2026-12-17 every Kite Pulse slot in news_reports and blogs was
-#   skipped). Two trial posts written by a bridge (team memory -> the same bug
+#   Claude Code or Codex plan - and both sections recorded skips every day: from
+#   2026-12-15 to 2026-12-17, 15 skips in kite_pulse_skip (blogs 4, 1, 2; news_reports
+#   3, 2, 3, by UTC day) against 5 Kite Pulse blog posts and no Kite Pulse news report
+#   stored (counted 2026-12-17 on the shared database). Two trial posts written by a
+#   bridge (team memory -> the same bug
 #   solved twice; spec-driven development -> project status by guesswork) were
 #   approved by anooj on 2026-12-17. What stops a stretched link is unchanged: the
 #   bridge must cite a source that shows it, a person approves every piece, and a
@@ -66,6 +69,12 @@ product:
   # The ONLY source of product claims. anooj calls it the "site overview" in Kite
   # Pulse's Admin. A figure in a piece's closing section must appear in this file.
   overview: "web/src/kitepulse/docs/Kite Pulse — Complete Product Overview.md"
+  # The full list of the 16 areas a piece's bridge may reach (Parvathi, #788 review):
+  # this file, this section. The writing brief names it, so a writer reading only
+  # the pack does not take its few examples for the whole list. Not a source of
+  # product claims: those come from `overview` alone.
+  areas: "web/src/kitepulse/docs/Kite Pulse Article Plan Explained.md"
+  areas_section: "Problems the Product Solves"
 
 piece:
   # The closing section's share of the piece's words, at most. The piece is about
