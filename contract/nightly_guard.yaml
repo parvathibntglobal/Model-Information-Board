@@ -185,8 +185,8 @@ workflows:
   # model or agent run is going (`waits_for`, both); the agent fetch's finish starts
   # it (`workflow_run`), and its 17:00 cron is a backup for a day with no agent
   # run. No `nightly_dispatch`: a hand start always runs and never counts. A nightly
-  # agent run started by hand starts a second harvest of the same group, each run
-  # inside its own caps.
+  # agent run started by hand starts AI Watch only if no run of it succeeded since
+  # 04:00 that day (`chained_counts_from: window`, below).
   industry-ai-harvest.yml:
     job: harvest
     window_opens_utc: "04:00"
@@ -199,6 +199,8 @@ workflows:
     # reached AI Watch at 07:13 Wednesday, inside Wednesday's window, and
     # Wednesday's own chain reached it again at 23:13. Counted from the finished
     # agent run, the second was not a duplicate; counted from the window, it is.
+    # Only a run that SUCCEEDED uses the day up under `window`, so a failed morning
+    # run is still made up by the day's later chain or the backup cron.
     chained_counts_from: window
 
   evidence-feed.yml:
@@ -216,9 +218,10 @@ workflows:
   # while any of them runs (`waits_for`, all three); the AI Watch run's finish
   # starts it (`workflow_run`), and its 21:00 cron is the backup for a day nothing
   # chained. It writes `coding_item` / `coding_run` only and no extraction budget is
-  # spent. A second REAL AI Watch run in one day starts a second lane run
-  # (a chained start counts from the harvest run's creation); it is bounded by the
-  # contract's request caps and idempotent (upserts by post id). It joins the
+  # spent. A second REAL AI Watch run in one day would start a second lane run (a
+  # chained start counts from the harvest run's creation); since 2026-12-17 AI Watch
+  # does that at most after a failed first run (`chained_counts_from: window`). It is
+  # bounded by the contract's request caps and idempotent (upserts by post id). It joins the
   # `arxiv-requests` concurrency group, so queue_cancellations reports a lane run
   # cancelled while waiting. No `nightly_dispatch`: a hand start always runs and
   # never counts.

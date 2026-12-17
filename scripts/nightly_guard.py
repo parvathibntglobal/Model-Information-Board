@@ -359,7 +359,14 @@ def real_work_checker(gh, *, this_run_id: int | None = None):
                     return True
                 continue
             if job["status"] == "completed":
-                if job["conclusion"] != "skipped":
+                # A FAILED RUN DOES NOT USE UP A ONCE-A-WINDOW DAY (independent review
+                # of `chained_counts_from: window`, 2026-12-17): there a later chain or
+                # the backup cron is the only way to make the day's run up, so only a
+                # run whose main job succeeded counts. Under `trigger` any run that
+                # was not stood down counts, as before (#631).
+                done = (job["conclusion"] == "success" if entry.chained_counts_from == "window"
+                        else job["conclusion"] != "skipped")
+                if done:
                     return True
             elif this_run_id is None or r["id"] < this_run_id or job["status"] == "in_progress":
                 return True

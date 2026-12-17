@@ -506,6 +506,24 @@ def test_a_run_still_in_its_guard_counts_only_if_older():
     assert ng.real_work_checker(_FakeGH(waiting), this_run_id=5)(ENTRY, SINCE) is False
 
 
+def test_under_window_only_a_run_that_succeeded_uses_up_the_day():
+    """Review of `chained_counts_from: window` (2026-12-17): a failed or cancelled
+    AI Watch run must not stand the day's later chain down, or a bad morning (X
+    down, a timeout) could not be made up. Under `trigger` it still counts."""
+    import dataclasses
+
+    once = dataclasses.replace(ENTRY, chained_counts_from="window")
+    for conclusion in ("failure", "cancelled", "timed_out"):
+        gh = _FakeGH([(10, "workflow_run", "completed", conclusion)])
+        assert ng.real_work_checker(gh, this_run_id=20)(once, SINCE) is False, conclusion
+        assert ng.real_work_checker(gh, this_run_id=20)(ENTRY, SINCE) is True, conclusion
+    gh = _FakeGH([(10, "workflow_run", "completed", "success")])
+    assert ng.real_work_checker(gh, this_run_id=20)(once, SINCE) is True
+    # One still going counts under both: it may yet succeed.
+    gh = _FakeGH([(10, "workflow_run", "in_progress", None)])
+    assert ng.real_work_checker(gh, this_run_id=20)(once, SINCE) is True
+
+
 def test_this_run_and_uncounted_events_are_ignored():
     gh = _FakeGH([(20, "schedule", "completed", "success")])
     assert ng.real_work_checker(gh, this_run_id=20)(ENTRY, SINCE) is False
