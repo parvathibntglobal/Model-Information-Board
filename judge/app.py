@@ -166,6 +166,8 @@ async def _lifespan(_app: FastAPI):
     _warm_admin()
     # The public News page's stories, likewise (~40 s to group, 2026-11-29).
     _warm_news_stories()
+    # The Models hub's grid and reports beside a benchmark, kept warm for good.
+    _warm_models_hub()
     yield
 
 
@@ -4295,7 +4297,8 @@ def models_hub_benchmark_reports() -> dict:
         if got is None:
             raise HTTPException(status_code=503, detail="benchmarks not built yet")
         with _conn() as conn:
-            return models_hub.beside_view(conn, got["axes"], models_hub.benchmark_sections())
+            return models_hub.beside_view(conn, got["axes"], models_hub.benchmark_sections(),
+                                          margin=models_hub.rules()["grid_lean_margin"])
 
     return cache.cached(("models-hub-benchmark-reports",), build)
 
@@ -5492,6 +5495,39 @@ def _warm_admin() -> None:
                 log.exception("admin cache: warming %s failed", name)
 
     threading.Thread(target=run, name="admin-warm", daemon=True).start()
+
+
+def _warm_models_hub(*, rounds: int | None = None, sleep=time.sleep) -> None:
+    """Keep the Models hub's grid and its reports beside a benchmark warm
+    (#796 review, 2026-12-17): built at startup, then asked for again every
+    half of `cache.MAX_AGE_SECONDS`. Each ask finds the answer older than
+    `TTL_SECONDS` and starts ONE background rebuild while the kept answer is
+    still sent, so a visitor never meets the build or the recount of an answer
+    over `MAX_AGE_SECONDS` - which the routes otherwise do after a quiet hour.
+
+    Its cost, measured 2026-12-17 from a developer machine against the shared
+    database (so the times include the network): the grid 2.4-6.4 s and ~30 MB
+    of Python memory while it builds, 23,524 JSON bytes kept; the reports beside
+    a benchmark 2.3-7.3 s and ~25 MB while building, 73,821 bytes kept. At one
+    rebuild of each every 30 minutes that is 96 builds a day. A failure only
+    logs; the next round tries again. `rounds` and `sleep` are for a test."""
+
+    def run() -> None:
+        from judge.industry_ai import cache
+
+        n = 0
+        while rounds is None or n < rounds:
+            for name, route in (("grid", models_hub_grid),
+                                ("benchmark-reports", models_hub_benchmark_reports)):
+                try:
+                    route()
+                except Exception:  # noqa: BLE001 - warming is a courtesy
+                    log.exception("models hub: warming %s failed", name)
+            n += 1
+            if rounds is None or n < rounds:
+                sleep(cache.MAX_AGE_SECONDS // 2)
+
+    threading.Thread(target=run, name="models-hub-warm", daemon=True).start()
 
 
 def _warm_industry_ai() -> None:

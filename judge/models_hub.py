@@ -29,6 +29,13 @@ def rules() -> dict[str, int]:
         raise ValueError(f"contract/models_hub.yaml: missing or non-integer {exc}") from exc
     if min(out.values()) < 1:
         raise ValueError("contract/models_hub.yaml: every number must be at least 1")
+    # Zero is a real margin (any difference leans), so it is checked apart.
+    try:
+        out["grid_lean_margin"] = int(raw["grid_lean_margin"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"contract/models_hub.yaml: missing or non-integer {exc}") from exc
+    if out["grid_lean_margin"] < 0:
+        raise ValueError("contract/models_hub.yaml: grid_lean_margin must be at least 0")
     return out
 
 
@@ -65,8 +72,13 @@ FROM board_entry LEFT JOIN model_version mv ON mv.id = board_entry.model_version
 WHERE board_entry.ruling IS DISTINCT FROM 'declined' """
 
 
-def grid_cells(rows, cfg: dict, leaf_parent: dict, z: float) -> list[dict]:
+def grid_cells(rows, cfg: dict, leaf_parent: dict, z: float, *, margin: int) -> list[dict]:
     """One model's eight category cells, WITHOUT the score.
+
+    A cell leans only when its working and problem counts differ by MORE than
+    `margin` (contract/models_hub.yaml `grid_lean_margin`, passed in, no
+    default: rule 12); otherwise it is `mixed`. On #796 (2026-12-17) a cell
+    leaned on a one-report difference, which the page then drew as a lean.
 
     The counts are `category_scores.score_categories`' own, so a cell here and
     the same category on Compare count the same reports. The score and its
@@ -82,9 +94,9 @@ def grid_cells(rows, cfg: dict, leaf_parent: dict, z: float) -> list[dict]:
     for c in category_scores.score_categories(rows, cfg, leaf_parent, z):
         if c["state"] in ("none", "too_few"):
             state = c["state"]
-        elif c["positive"] > c["negative"]:
+        elif c["positive"] - c["negative"] > margin:
             state = "leans_working"
-        elif c["negative"] > c["positive"]:
+        elif c["negative"] - c["positive"] > margin:
             state = "leans_problems"
         else:
             state = "mixed"
@@ -114,7 +126,8 @@ def grid_view(conn, r: dict[str, int]) -> dict[str, Any]:
                  if file(section, slug, proposed) is not None}
         if filed:
             models.append({"id": cid, "reports": len(filed),
-                           "cells": grid_cells(rows, cfg, leaf_parent, z)})
+                           "cells": grid_cells(rows, cfg, leaf_parent, z,
+                                               margin=r["grid_lean_margin"])})
     models.sort(key=lambda m: (-m["reports"], m["id"]))
     shown = models[: r["grid_models"]]
     names = dict(conn.execute(
@@ -127,6 +140,7 @@ def grid_view(conn, r: dict[str, int]) -> dict[str, Any]:
         "models": shown,
         "models_with_reports": len(models),
         "min_sided_reports": cfg["min_sided_reports"],
+        "lean_margin": r["grid_lean_margin"],  # read by CategoryGrid.jsx's key
         "rules": r,
     }
 
@@ -155,7 +169,8 @@ def benchmark_sections() -> dict[str, str]:
     return {str(k): str(v) for k, v in got.items()}
 
 
-def beside_view(conn, axes: list[dict], sections: dict[str, str]) -> dict[str, Any]:
+def beside_view(conn, axes: list[dict], sections: dict[str, str], *,
+                margin: int) -> dict[str, Any]:
     """Reports beside a benchmark (decided on #787, 2026-12-17: one benchmark
     at a time, its score as printed, the matching category's bar and counts
     beside it, and no new figure).
@@ -190,7 +205,7 @@ def beside_view(conn, axes: list[dict], sections: dict[str, str]) -> dict[str, A
                 + pub_sql, (known, *pub_args)).fetchall():
             by_model.setdefault(cid, []).append(row)
         for cid in known:
-            for c in grid_cells(by_model.get(cid, []), cfg, leaf_parent, z):
+            for c in grid_cells(by_model.get(cid, []), cfg, leaf_parent, z, margin=margin):
                 if c["key"] in cells:
                     cells[c["key"]][cid] = {k: c[k] for k in ("state", "reports", "split")}
     return {
@@ -198,4 +213,5 @@ def beside_view(conn, axes: list[dict], sections: dict[str, str]) -> dict[str, A
         "by_axis": by_axis,
         "cells": cells,
         "min_sided_reports": cfg["min_sided_reports"],
+        "lean_margin": margin,  # read by BesideReports.jsx's key
     }

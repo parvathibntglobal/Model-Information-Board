@@ -23,8 +23,19 @@ def test_the_contract_loads_and_every_key_is_required(monkeypatch):
     r = models_hub.rules()
     assert r["models_per_job"] >= 1
     import judge.config as cfg
+    assert r["grid_lean_margin"] >= 0
     monkeypatch.setattr(cfg, "_read", lambda name: {"panel_max": 5})
     with pytest.raises(ValueError, match="models_hub.yaml"):
+        models_hub.rules()
+    # The lean margin has no default in code (rule 12), and 0 is allowed.
+    full = {k: v for k, v in r.items() if k != "grid_lean_margin"}
+    monkeypatch.setattr(cfg, "_read", lambda name: full)
+    with pytest.raises(ValueError, match="grid_lean_margin"):
+        models_hub.rules()
+    monkeypatch.setattr(cfg, "_read", lambda name: {**full, "grid_lean_margin": 0})
+    assert models_hub.rules()["grid_lean_margin"] == 0
+    monkeypatch.setattr(cfg, "_read", lambda name: {**full, "grid_lean_margin": -1})
+    with pytest.raises(ValueError, match="at least 0"):
         models_hub.rules()
 
 
@@ -48,13 +59,20 @@ def test_a_grid_cell_is_counts_and_a_state_and_never_the_score():
                 out += [(section, "any-slug", heading, f"d{n}", p) for p in pols]
         return out
 
-    def first(r):
-        return models_hub.grid_cells(r, cfg, parents, z)[0]
+    def first(r, margin=0):
+        return models_hub.grid_cells(r, cfg, parents, z, margin=margin)[0]
 
     floor = cfg["min_sided_reports"]
     assert first(rows(floor + 2, 1))["state"] == "leans_working"
     assert first(rows(1, floor + 2))["state"] == "leans_problems"
     assert first(rows(floor, floor))["state"] == "mixed"
+    # A cell leans only when the counts differ by MORE than the margin
+    # (grid_lean_margin; #796 review, 2026-12-17).
+    assert first(rows(floor + 1, floor), margin=1)["state"] == "mixed"
+    assert first(rows(floor, floor + 1), margin=1)["state"] == "mixed"
+    assert first(rows(floor + 2, floor), margin=1)["state"] == "leans_working"
+    assert first(rows(floor, floor + 2), margin=1)["state"] == "leans_problems"
+    assert first(rows(floor + 1, floor), margin=0)["state"] == "leans_working"
     # Below Compare's own floor a cell leans neither way (rule 6).
     assert first(rows(floor - 1, 0))["state"] == "too_few"
     assert first(rows(0, 0, neutral=4))["state"] == "too_few"
@@ -65,7 +83,7 @@ def test_a_grid_cell_is_counts_and_a_state_and_never_the_score():
     assert cell["reports"] == floor + 6   # positive + negative - both + neutral
     assert set(cell) == {"key", "state", "reports", "split"}
     assert cell["state"] in models_hub.GRID_STATES
-    for c in models_hub.grid_cells(rows(9, 1), cfg, parents, z):
+    for c in models_hub.grid_cells(rows(9, 1), cfg, parents, z, margin=1):
         assert "score" not in c and "sided" not in c
 
 
@@ -92,7 +110,8 @@ def test_the_grid_lists_the_most_reported_models_and_counts_a_report_once():
                     # Filed under no category: the model has no row.
                     + [("p/none", "best_for", "x", "no-such-heading", "f1", "positive")])
 
-    out = models_hub.grid_view(Conn(), {"grid_models": 1})
+    out = models_hub.grid_view(Conn(), {"grid_models": 1, "grid_lean_margin": 1})
+    assert out["lean_margin"] == 1
     assert [m["id"] for m in out["models"]] == ["p/big"]      # cut at 1, most reports first
     assert out["models"][0]["reports"] == 5 and out["models"][0]["label"] == "Provider: Big"
     assert out["models_with_reports"] == 2                     # p/none is not counted
@@ -152,7 +171,8 @@ def test_reports_beside_a_benchmark_keep_three_absences_apart_and_carry_no_score
                 return [("p/reported",), ("p/silent",)]
             return [("p/reported", section, "x", heading, f"d{i}", "positive") for i in range(4)]
 
-    out = models_hub.beside_view(Conn(), axes, {"sec_a": cat})
+    out = models_hub.beside_view(Conn(), axes, {"sec_a": cat}, margin=1)
+    assert out["lean_margin"] == 1
     assert out["by_axis"] == {"bench_a": cat, "bench_b": None}
     assert list(out["categories"]) == [cat] and list(out["cells"]) == [cat]
     # A model on an unmatched benchmark only is never looked up.
@@ -213,3 +233,30 @@ def test_the_scatter_takes_only_charted_values_one_per_model_and_computes_nothin
 def test_no_kept_charts_is_none_not_an_empty_list(monkeypatch):
     monkeypatch.setattr(benchmarks, "_charts_kept", None)
     assert benchmarks.chart_axes() is None
+
+
+def test_the_hub_warmer_asks_both_routes_each_round_and_survives_a_failure(monkeypatch):
+    """#796 review, 2026-12-17: the grid and the reports beside a benchmark are
+    asked for at startup and again every half of MAX_AGE_SECONDS, so the cache
+    rebuilds them before a visitor meets a build. A failing route only logs."""
+    import threading
+
+    from judge import app as app_module
+    from judge.industry_ai import cache
+
+    asked, slept = [], []
+
+    def grid():
+        asked.append("grid")
+        raise RuntimeError("database away")
+
+    monkeypatch.setattr(app_module, "models_hub_grid", grid)
+    monkeypatch.setattr(app_module, "models_hub_benchmark_reports",
+                        lambda: asked.append("beside"))
+    app_module._warm_models_hub(rounds=2, sleep=slept.append)
+    for t in threading.enumerate():
+        if t.name == "models-hub-warm":
+            t.join(timeout=10)
+    assert asked == ["grid", "beside", "grid", "beside"]    # the failure did not stop it
+    assert slept == [cache.MAX_AGE_SECONDS // 2]            # between rounds, not after
+    assert cache.MAX_AGE_SECONDS // 2 > cache.TTL_SECONDS   # each ask starts a rebuild
