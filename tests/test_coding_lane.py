@@ -100,15 +100,15 @@ def test_plain_platform_names():
 
 
 def test_a_strong_term_files_a_post_alone():
-    m = topic_match("What I keep in AGENTS.md", TOPIC, [])
+    m = topic_match("What I keep in AGENTS.md", TOPIC, [], CFG.beside_ai)
     assert m["matched"] and m["strong"] == ["AGENTS.md"]
 
 
 def test_a_general_term_needs_a_platform():
     text = "How I write a system prompt"
-    assert not topic_match(text, TOPIC, platforms_found(text, CFG))["matched"]
+    assert not topic_match(text, TOPIC, platforms_found(text, CFG), CFG.beside_ai)["matched"]
     text = "How I write a system prompt for Claude Code"
-    assert topic_match(text, TOPIC, platforms_found(text, CFG))["matched"]
+    assert topic_match(text, TOPIC, platforms_found(text, CFG), CFG.beside_ai)["matched"]
 
 
 # ── signals ──────────────────────────────────────────────────────────────────
@@ -175,14 +175,14 @@ def test_a_full_body_is_measured_and_a_missing_one_is_not():
     "the .codex/config.toml sandbox setting",
 ])
 def test_setup_files_file_a_post_alone(text):
-    assert topic_match(text, TOPIC, [])["matched"], text
+    assert topic_match(text, TOPIC, [], CFG.beside_ai)["matched"], text
 
 
 def test_setup_words_need_a_platform():
     for text in ("my hooks run the tests", "plan mode first, then code"):
-        assert not topic_match(text, TOPIC, platforms_found(text, CFG))["matched"]
+        assert not topic_match(text, TOPIC, platforms_found(text, CFG), CFG.beside_ai)["matched"]
         text = f"{text} in Claude Code"
-        assert topic_match(text, TOPIC, platforms_found(text, CFG))["matched"], text
+        assert topic_match(text, TOPIC, platforms_found(text, CFG), CFG.beside_ai)["matched"], text
 
 
 # ── the run settings ─────────────────────────────────────────────────────────
@@ -564,7 +564,93 @@ def test_every_team_strong_term_matches_itself_in_a_sentence():
     ("Token costs of Claude Code for a team of ten", True),
 ])
 def test_team_terms_known_matches_and_non_matches(text, filed):
-    assert topic_match(text, TEAM, platforms_found(text, CFG))["matched"] is filed
+    assert topic_match(
+        text, TEAM, platforms_found(text, CFG), CFG.beside_ai
+    )["matched"] is filed
+
+
+# ── beside an AI word (Parvathi, #789 review) ────────────────────────────────
+
+
+@pytest.mark.parametrize("text, filed", [
+    # the re-filed posts' shapes: an AI word near the term files it
+    ("A comparative evaluation of LLMs for automated code review", True),
+    ("Large language models are deployed in automated code-review systems", True),
+    ("Who pays the AI token costs of a team's developers?", True),
+    ("Tools powering code generation, automated code review. As these LLM-based tools",
+     True),
+    # the senses Parvathi named stay out: no AI word near the term
+    ("Automated code review with static analysis and linters", False),
+    ("Token costs on crypto exchanges this year", False),
+    # bare agent/agents is not an AI word (#792 review): trading bots, user agents
+    ("Trading agents' token costs on crypto exchanges", False),
+    ("Token costs of our support agents and user agents", False),
+    ("An automated code review pass over AGENTS.md", False),
+    # ... while a coding agent, an AI agent or an LLM agent still is
+    ("Token costs of the coding agents our developers run", True),
+    ("Automated code review by an AI agent on every pull request", True),
+    # not in the tier: AI in any industry names AI twice as a matter of course
+    ("AI adoption in hospitals: AI tools for triage", False),
+    ("AI spend across the enterprise on AI pilots", False),
+])
+def test_beside_ai_known_matches_and_non_matches(text, filed):
+    assert topic_match(
+        text, TEAM, platforms_found(text, CFG), CFG.beside_ai
+    )["matched"] is filed, text
+
+
+def test_beside_ai_counts_the_window_from_each_end_of_the_term():
+    w = CFG.beside_ai.window
+    fill = " ".join(f"w{i}" for i in range(w - 1))
+    near = [f"automated code review {fill} LLM", f"LLM {fill} automated code review"]
+    far = [f"automated code review {fill} w9 LLM", f"LLM w9 {fill} automated code review"]
+    for text in near:
+        assert topic_match(text, TEAM, [], CFG.beside_ai)["matched"], text
+    for text in far:
+        assert not topic_match(text, TEAM, [], CFG.beside_ai)["matched"], text
+
+
+def test_a_term_s_own_ai_word_does_not_count_as_beside_it():
+    from dataclasses import replace
+
+    t = replace(TEAM, beside_ai=("AI adoption",))
+    assert not topic_match("AI adoption in hospitals and banks", t, [], CFG.beside_ai)[
+        "matched"]
+    assert topic_match("AI adoption in hospitals: AI tools", t, [], CFG.beside_ai)["matched"]
+
+
+def test_beside_ai_is_a_second_way_in_never_a_way_out():
+    # a beside_ai term with a platform named still files, as any with_platform term
+    text = "Token costs of Claude Code for a team of ten"
+    assert topic_match(text, TEAM, platforms_found(text, CFG), CFG.beside_ai)["matched"]
+
+
+@pytest.mark.parametrize("edit, match", [
+    (lambda r: r.pop("beside_ai"), "beside_ai"),
+    (lambda r: r["beside_ai"].pop("window"), "window"),
+    (lambda r: r["beside_ai"].update(window=0), "window"),
+    (lambda r: r["beside_ai"].update(words=[]), "words"),
+    (lambda r: r["topics"]["agent_instructions"].pop("beside_ai"), "beside_ai"),
+    (lambda r: r["topics"]["team_ai_work"].update(beside_ai=["cognitive debt"]),
+     "not in topics.team_ai_work.with_platform"),
+])
+def test_a_bad_beside_ai_setting_is_refused(tmp_path, edit, match):
+    raw = yaml.safe_load(cl_config.CONTRACT.read_text(encoding="utf-8"))
+    edit(raw)
+    p = tmp_path / "c.yaml"
+    p.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    with pytest.raises(ContractError, match=match):
+        load(p)
+
+
+def test_the_general_heading_says_ai_word_only_where_the_topic_uses_it():
+    from collect.coding_lane.view import group_titles, order_words
+
+    assert "AI word" in group_titles(CFG, "team_ai_work")["general_term_with_platform"]
+    assert "AI word" in order_words(CFG, "team_ai_work")
+    assert "AI word" not in group_titles(CFG, "agent_instructions")[
+        "general_term_with_platform"]
+    assert "AI word" not in order_words(CFG, "agent_instructions")
 
 
 def test_the_team_listing_uses_its_own_heading():

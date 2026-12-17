@@ -187,7 +187,9 @@ def _cost(cfg: Config, platform: str, query: str) -> int:
 
 
 def _files(text: str, cfg: Config, topic: str) -> bool:
-    return topic_match(text, cfg.topics[topic], platforms_found(text, cfg))["matched"]
+    return topic_match(
+        text, cfg.topics[topic], platforms_found(text, cfg), cfg.beside_ai
+    )["matched"]
 
 
 def harvest(cfg: Config, *, topic: str, platforms: list[str], contract, store,

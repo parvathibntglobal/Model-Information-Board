@@ -14,7 +14,7 @@ import re
 from bisect import bisect_right
 from functools import cache
 
-from collect.coding_lane.config import Config, Platform, Topic
+from collect.coding_lane.config import BesideAI, Config, Platform, Topic
 
 # ── term matching ────────────────────────────────────────────────────────────
 
@@ -51,14 +51,19 @@ _WORD = re.compile(r"\S+")
 
 
 def _ambiguous_hit(text: str, word: str, context: tuple[str, ...], window: int) -> bool:
-    """True when `word` occurs with one of `context` within `window` words of it."""
+    """True when `word` occurs with one of `context` within `window` words of it.
+
+    `word` may be a phrase: the window counts from its first word backwards and
+    from its last word forwards, and the phrase's own words are not searched."""
     text = text.translate(_DOTS)
     spans = [m.span() for m in _WORD.finditer(text)]
     starts = [s for s, _ in spans]
     for m in term_pattern(word).finditer(text):
-        # the index of the whitespace word holding this occurrence
+        # the indexes of the whitespace words holding this occurrence's first and
+        # last characters (the same word for a one-word term)
         i = max(0, bisect_right(starts, m.start()) - 1)
-        lo, hi = max(0, i - window), min(len(spans) - 1, i + window)
+        j = max(0, bisect_right(starts, m.end() - 1) - 1)
+        lo, hi = max(0, i - window), min(len(spans) - 1, j + window)
         around = text[spans[lo][0] : m.start()] + " " + text[m.end() : spans[hi][1]]
         if any(has_term(around, c) for c in context):
             return True
@@ -78,17 +83,24 @@ def _names_platform(text: str, p: Platform, window: int) -> bool:
     return any(_ambiguous_hit(text, w, ctx, window) for w, ctx in p.ambiguous.items())
 
 
-def topic_match(text: str, topic: Topic, platforms: list[str]) -> dict:
+def topic_match(text: str, topic: Topic, platforms: list[str], beside: BesideAI) -> dict:
     """Which of the topic's terms the post carries, and whether that files it.
 
     `strong` terms file a post alone; `with_platform` terms only in a post that
-    names a platform (`platforms` from `platforms_found`)."""
+    names a platform (`platforms` from `platforms_found`), and the topic's
+    `beside_ai` terms also in a post where one of `beside.words` is within
+    `beside.window` words of the term. Which tier filed a post is not stored: a
+    general-word filing shows its terms in `general_terms` either way."""
     strong = [t for t in topic.strong if has_term(text, t)]
     weak = [t for t in topic.with_platform if has_term(text, t)]
+    near_ai = any(
+        t in weak and _ambiguous_hit(text, t, beside.words, beside.window)
+        for t in topic.beside_ai
+    )
     return {
         "strong": strong,
         "with_platform": weak,
-        "matched": bool(strong) or (bool(weak) and bool(platforms)),
+        "matched": bool(strong) or (bool(weak) and bool(platforms)) or near_ai,
     }
 
 
