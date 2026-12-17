@@ -473,6 +473,11 @@ These are the rules a helpful refactor will otherwise quietly violate.
      and the refusal is written down.
    - **The call cap exists because a cost not yet reported is not $0** (rule
      6): the budget counts reported costs only, and the count bounds the rest.
+     anooj set it at **400 calls a day** (2026-12-17). The values live in the
+     lane's local `.env`, not here, so this is a record of the decision: at an
+     estimated $0.0016 a call (an estimate from token counts, not a measured
+     cost), $0.50 covers about 300 calls, so 400 only binds when costs go
+     unreported.
    - **Every call is a `spend_ledger` row, stage `yt_lane`**, at the cost
      OpenRouter reported (`scripts/yt_lane_spend.py`, from the gate's own
      record; migration 20261217T0900). The lane's `llm_usage_log` is not the
