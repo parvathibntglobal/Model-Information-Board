@@ -8,6 +8,7 @@ import CompareLanding from '../compare/CompareLanding'
 import {
   Apart, Faq, Glance, Inputs, Marker, Related, Release, Section, SectionNav, SharedBenchmarks, Tear,
 } from '../compare/PairSections'
+import WeeklyReports from '../compare/WeeklyReports'
 import { apart, faq, lede, relatedTo, sharedBenchmarks, tokens } from '../compare/facts'
 import '../styles/compare.css'
 import { Unreadable } from '../components/ui'
@@ -381,6 +382,7 @@ export default function Compare() {
                   each model's own page. */}
               <CategoryScores models={models} method={state.data.category_method} />
               <HowToRead method={state.data.category_method} />
+              <WeeklyReports models={models} />
             </div>
           )}
         </Section>

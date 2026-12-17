@@ -73,8 +73,8 @@ function Trend({ id, m }) {
           return (
             <button key={w.week} type="button" className={`pl-bar${on ? ' pl-on' : ''}`} aria-pressed={on}
                     disabled={!all} onClick={() => setOpen(on ? null : w.week)}
-                    title={`Week of ${fmtShort(w.week)}${i === last ? ' (so far)' : ''}: ${w.positive} working, ${w.negative} problems, ${w.neutral} neutral`}>
-              <span className="pl-bar-n">{all || ''}</span>
+                    title={`Week of ${fmtShort(w.week)}${i === last ? ' (so far)' : ''}: ${w.posts} ${w.posts === 1 ? 'post' : 'posts'}; ${w.positive} working, ${w.negative} problems, ${w.neutral} neutral`}>
+              <span className="pl-bar-n">{w.posts || ''}</span>
               <span className="pl-bar-col">
                 <span className="pl-bar-rest" style={{ height: h('neutral') }} />
                 <span className="pl-bar-pos" style={{ height: h('positive') }} />
@@ -88,7 +88,7 @@ function Trend({ id, m }) {
       <figcaption>
         Reports per week by the post&apos;s own date: <span className="pl-key-pos">working</span>,{' '}
         <span className="pl-key-neg">problems</span> and <span className="pl-key-rest">neutral</span>, each post
-        counted once per side. Counts follow how often we collect, and a launch week is usually the busiest.
+        counted once per side; the number over a week is its posts. Counts follow how often we collect, and a launch week is usually the busiest.
         {!open && ' Choose a week to see who reported what.'}
       </figcaption>
       {open && <WeekDetail id={id} week={open} />}

@@ -60,7 +60,10 @@ class FakeConn:
         if "FROM model_version" in self._sql:
             return [("mv1", "p/m", date(2026, 9, 22))]
         if "AS wk" in self._sql:
-            return [("mv1", date(2026, 10, 26), "negative", 2)]
+            # One post said both, so the week holds 3 posts under 2 + 2 sides.
+            return [("mv1", date(2026, 10, 26), "negative", 2),
+                    ("mv1", date(2026, 10, 26), "positive", 2),
+                    ("mv1", date(2026, 10, 26), None, 3)]
         return [("mv1", "positive", 5), ("mv1", "negative", 2)]
 
 
@@ -72,7 +75,10 @@ def test_the_response_carries_only_what_the_page_reads():
     assert set(m) == {"id", "release_date", "reports", "new_since", "trend"}
     assert m["reports"] == {"positive": 5, "negative": 2, "neutral": 0}
     assert len(m["trend"]) == watch.rules()["trend_weeks"]
-    assert m["trend"][-2] == {"week": "2026-10-26", "positive": 0, "negative": 2, "neutral": 0}
+    # A week's posts are counted once each, whatever sides they are on.
+    assert m["trend"][-2] == {"week": "2026-10-26", "positive": 2, "negative": 2, "neutral": 0,
+                              "posts": 3}
+    assert m["trend"][-1]["posts"] == 0
 
 
 def test_too_many_models_are_refused_before_any_query():

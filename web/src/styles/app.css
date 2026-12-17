@@ -1821,6 +1821,31 @@ th.r,td.r{text-align:right}
   line-height:18px;color:var(--text-2);background:var(--bg)}
 .cs-axis{display:flex;justify-content:space-between;margin:0 -8px;font-family:var(--font-mono);
   font-size:var(--fs-xs);color:var(--text-3)}
+/* Compare: reports per week, one small chart per model, one scale (compare/WeeklyReports.jsx). */
+.cw{margin:0}
+.cw-h{margin:0 0 6px;font-size:var(--fs-h3);font-weight:600;color:var(--text)}
+.cw-key{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 12px;padding:0;list-style:none;
+  font-size:var(--fs-xs);color:var(--text-2)}
+.cw-key li{display:inline-flex;align-items:center;gap:6px}
+.cw-sw{display:inline-block;width:10px;height:10px;border-radius:2px}
+.cw-sw-positive,.cw-pos{background:var(--pass)}
+.cw-sw-negative,.cw-neg{background:var(--fail)}
+.cw-sw-neutral,.cw-rest{background:var(--border-strong)}
+.cw-grid{display:grid;grid-template-columns:repeat(var(--_n),minmax(0,1fr));gap:20px}
+.cw-cell{min-width:0}
+.cw-name{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:var(--fs-sm);font-weight:600;color:var(--text)}
+.cw-weeks{display:flex;align-items:flex-end;gap:4px;height:132px}
+.cw-week{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;gap:3px}
+.cw-n{min-height:12px;font-family:var(--font-mono);font-size:10px;color:var(--text-3)}
+.cw-col{flex:1;width:100%;max-width:40px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;
+  border-bottom:1px solid var(--border)}
+.cw-col > span{display:block;border-radius:2px 2px 0 0}
+.cw-lab{min-height:12px;font-size:10px;color:var(--text-3);white-space:nowrap}
+.cw-sum{margin:8px 0 0;font-size:var(--fs-xs);color:var(--text-2)}
+.cw-none{margin:0;padding:14px 0;font-size:var(--fs-sm);font-style:italic;color:var(--text-3)}
+.cw-more{margin:4px 0 0;font-size:var(--fs-xs)}
+.cw figcaption{margin-top:12px;max-width:78ch}
+@media (max-width:800px){.cw-grid{grid-template-columns:1fr}}
 @media (max-width:800px){
   .h2h{grid-template-columns:1fr}
   .h2h-vs + .h2h-card{border-left:0;border-top:1px solid var(--border-soft)}

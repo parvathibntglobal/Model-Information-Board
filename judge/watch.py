@@ -7,7 +7,8 @@ board entries had something to show in 30 days.
 
 WHAT IT SENDS IS WHAT THE PAGE READS (#597 review, rule 9): per model, reports
 in the window by polarity, what is new since the browser's last look, the
-release date and a weekly trend; and the window's length. The prices, events,
+release date and a weekly trend (each week's sides and its distinct posts,
+since one post can be on more than one side); and the window's length. The prices, events,
 quotes and suggestions a separate watch page once used are gone with that
 page - and with them every verbatim quote this public read used to carry.
 
@@ -84,7 +85,7 @@ def _trend_sql() -> tuple[str, tuple]:
 SELECT be.model_version_id, {POST_WEEK} AS wk, be.polarity, count(DISTINCT d.id)
 FROM board_entry be JOIN document d ON d.id = be.document_id
 WHERE be.model_version_id = ANY(%s) AND {COUNTED} AND d.created_at >= %s {clause}
-GROUP BY 1, 2, 3"""
+GROUP BY GROUPING SETS ((1, 2, 3), (1, 2))"""
     return sql, params
 
 
@@ -152,7 +153,11 @@ def watch(conn, ids: list[str], *, since: datetime | None = None,
 def _weeks(by_week: dict, weeks: list[date]) -> list[dict]:
     """Every week in the trend, an empty week as zeros - a week with no reports
     is shown as such, not skipped."""
-    return [{"week": wk.isoformat(), **_sides(by_week.get(wk, {}))} for wk in weeks]
+    # `posts` is the week's distinct posts. One post can be on more than one
+    # side, so the three sides can add up to more than it. The query's second
+    # grouping set has no polarity, so its row arrives keyed None.
+    return [{"week": wk.isoformat(), **_sides(by_week.get(wk, {})),
+             "posts": by_week.get(wk, {}).get(None, 0)} for wk in weeks]
 
 
 def parse_since(raw: str | None) -> datetime | None:
