@@ -129,3 +129,73 @@ def grid_view(conn, r: dict[str, int]) -> dict[str, Any]:
         "min_sided_reports": cfg["min_sided_reports"],
         "rules": r,
     }
+
+
+def benchmark_sections() -> dict[str, str]:
+    """contract/models_hub.yaml `benchmark_sections`: a benchmark section ->
+    the category whose reports are shown beside its benchmarks. A section left
+    out has no category, and the page says so in words (rule 4).
+
+    A name that is not a real section or a real category fails here (rule 12):
+    a misspelt one would otherwise match nothing and read as "no category"."""
+    from judge.config import _read, category_scores
+
+    got = (_read("models_hub.yaml") or {}).get("benchmark_sections")
+    if not isinstance(got, dict) or not got:
+        raise ValueError("contract/models_hub.yaml: benchmark_sections is missing or empty")
+    sections = {c["key"] for c in (_read("benchmarks/benchmarks.yaml") or {}).get("categories", [])}
+    cats = {c["key"] for c in category_scores()["categories"]}
+    for section, cat in got.items():
+        if section not in sections:
+            raise ValueError(f"contract/models_hub.yaml: benchmark_sections names {section!r}, "
+                             "which is not a section of contract/benchmarks/benchmarks.yaml")
+        if cat not in cats:
+            raise ValueError(f"contract/models_hub.yaml: benchmark_sections sends {section!r} to "
+                             f"{cat!r}, which is not a category of contract/category_scores.yaml")
+    return {str(k): str(v) for k, v in got.items()}
+
+
+def beside_view(conn, axes: list[dict], sections: dict[str, str]) -> dict[str, Any]:
+    """Reports beside a benchmark (decided on #787, 2026-12-17: one benchmark
+    at a time, its score as printed, the matching category's bar and counts
+    beside it, and no new figure).
+
+    This sends only the reports side; the scores are `/ai-benchmarks/axes`'
+    own, as printed, and the page puts the two in one row. For every model on a
+    charted benchmark whose section has a category: that category's cell, as
+    `grid_cells` counts it - so NO SCORE, no share and no agreement figure
+    (rule 3). Nothing here says whether a benchmark and the reports agree.
+
+    THREE ABSENCES, KEPT APART (rules 4 and 6):
+      a section with no category    `by_axis[key]` is None
+      a model not in the registry   it has no entry under `cells[category]`
+      a registry model, no reports  a cell with state `none`
+    """
+    from judge import publication
+    from judge.config import board_ordering_z, category_scores, slug_parents
+
+    cfg, leaf_parent, z = category_scores(), slug_parents(), board_ordering_z()
+    by_axis = {a["key"]: sections.get(a["section_key"]) for a in axes}
+    wanted = [c for c in cfg["categories"] if c["key"] in set(by_axis.values())]
+    ids = sorted({v["id"] for a in axes if by_axis[a["key"]] for v in a["values"]})
+    cells: dict[str, dict[str, dict]] = {c["key"]: {} for c in wanted}
+    if ids and wanted:
+        known = [r[0] for r in conn.execute(
+            "SELECT DISTINCT canonical_id FROM model_version WHERE canonical_id = ANY(%s)",
+            (ids,)).fetchall()]
+        pub_sql, pub_args = publication.sql_counted_document("board_entry.document_id")
+        by_model: dict[str, list] = {}
+        for cid, *row in conn.execute(
+                _GRID_SQL + "AND COALESCE(mv.canonical_id, board_entry.model_version_id) = ANY(%s) "
+                + pub_sql, (known, *pub_args)).fetchall():
+            by_model.setdefault(cid, []).append(row)
+        for cid in known:
+            for c in grid_cells(by_model.get(cid, []), cfg, leaf_parent, z):
+                if c["key"] in cells:
+                    cells[c["key"]][cid] = {k: c[k] for k in ("state", "reports", "split")}
+    return {
+        "categories": {c["key"]: c["name"] for c in wanted},
+        "by_axis": by_axis,
+        "cells": cells,
+        "min_sided_reports": cfg["min_sided_reports"],
+    }

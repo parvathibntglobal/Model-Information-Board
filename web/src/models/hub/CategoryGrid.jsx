@@ -30,7 +30,7 @@ const LEAN = {
   mixed: ['◆', 'as many working as problems'],
 }
 
-function Cell({ m, cat, c }) {
+export function Cell({ m, cat, c }) {
   if (c.state === 'none') {
     return <td className="mb-grid__cell mb-grid__cell--none"><span aria-hidden="true">–</span> <span className="mb-grid__words">no reports</span></td>
   }

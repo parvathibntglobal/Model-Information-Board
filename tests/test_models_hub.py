@@ -100,6 +100,73 @@ def test_the_grid_lists_the_most_reported_models_and_counts_a_report_once():
     assert out["min_sided_reports"] == cfg["min_sided_reports"]
 
 
+def test_a_benchmark_section_must_name_a_real_section_and_a_real_category(monkeypatch):
+    """Rule 12: a misspelt section or category would match nothing and read as
+    "no category for this benchmark", so it fails at load instead."""
+    import judge.config as cfg
+
+    real = cfg._read
+    assert models_hub.benchmark_sections()                      # the contract as committed loads
+
+    def with_map(mapping):
+        def read(name):
+            return {"benchmark_sections": mapping} if name == "models_hub.yaml" else real(name)
+        monkeypatch.setattr(cfg, "_read", read)
+
+    with_map({"codng": "coding"})
+    with pytest.raises(ValueError, match="not a section"):
+        models_hub.benchmark_sections()
+    with_map({"coding": "codng"})
+    with pytest.raises(ValueError, match="not a category"):
+        models_hub.benchmark_sections()
+    with_map({})
+    with pytest.raises(ValueError, match="missing or empty"):
+        models_hub.benchmark_sections()
+
+
+def test_reports_beside_a_benchmark_keep_three_absences_apart_and_carry_no_score():
+    """#787, decided 2026-12-17 (option A): counts beside a score, no new figure.
+    A section with no category, a model the registry does not hold and a
+    registry model nobody reported on are three different things."""
+    from judge.config import category_scores
+
+    cfg = category_scores()
+    cat = cfg["categories"][0]["key"]
+    section, heading = next((s, p) for (s, p), k in cfg["parent_to_category"].items()
+                            if k == cat and s in cfg["scored_sections"])
+    axes = [
+        {"key": "bench_a", "section_key": "sec_a",
+         "values": [{"id": "p/reported"}, {"id": "p/silent"}, {"id": "p/unknown"}]},
+        {"key": "bench_b", "section_key": "sec_unmatched", "values": [{"id": "p/elsewhere"}]},
+    ]
+    asked = {}
+
+    class Conn:
+        def execute(self, sql, params=()):
+            self._names = "FROM model_version WHERE" in sql
+            asked.setdefault("ids", params[0])
+            return self
+
+        def fetchall(self):
+            if self._names:
+                return [("p/reported",), ("p/silent",)]
+            return [("p/reported", section, "x", heading, f"d{i}", "positive") for i in range(4)]
+
+    out = models_hub.beside_view(Conn(), axes, {"sec_a": cat})
+    assert out["by_axis"] == {"bench_a": cat, "bench_b": None}
+    assert list(out["categories"]) == [cat] and list(out["cells"]) == [cat]
+    # A model on an unmatched benchmark only is never looked up.
+    assert asked["ids"] == ["p/reported", "p/silent", "p/unknown"]
+    cells = out["cells"][cat]
+    assert cells["p/reported"]["state"] == "leans_working" and cells["p/reported"]["reports"] == 4
+    assert cells["p/silent"] == {"state": "none", "reports": 0,
+                                 "split": {"positive": 0, "negative": 0, "neutral": 0, "both": 0}}
+    assert "p/unknown" not in cells                              # not in the registry: no cell
+    assert all(set(c) == {"state", "reports", "split"} for c in cells.values())
+    assert "score" not in str(out) and "sided" not in str(out)
+    assert out["min_sided_reports"] == cfg["min_sided_reports"]
+
+
 def test_jobs_keep_the_board_order_and_are_cut_never_reranked():
     r = {"jobs_max": 2, "models_per_job": 2, "job_min_voices": 10}
     reports = {"newest_report": "2026-11-29", "axes": [

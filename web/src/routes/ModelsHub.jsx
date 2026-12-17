@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { approvedUpdates, assistantsPage, benchmarkAxes, modelCatalog, modelPath, modelsHubGrid, modelsHubJobs } from '../api'
+import { approvedUpdates, assistantsPage, benchmarkAxes, modelCatalog, modelPath, modelsHubBenchmarkReports, modelsHubGrid, modelsHubJobs } from '../api'
 import { modelPagePath } from '../catalog/format'
 import Freshness from '../components/Freshness'
 import { Plate } from '../design/kit/Art'
@@ -9,6 +9,7 @@ import useChapterSpy from '../design/kit/useChapterSpy'
 import shelfArt from '../design/art/models-shelf.svg.html?raw'
 import HubTools from '../models/HubTools'
 import Catalogue from '../models/hub/Catalogue'
+import BesideReports from '../models/hub/BesideReports'
 import CategoryGrid from '../models/hub/CategoryGrid'
 import Leaders, { nameOf } from '../models/hub/Leaders'
 import Scatter from '../models/hub/Scatter'
@@ -36,7 +37,7 @@ import '../design/hub.css'
  */
 
 function useAll() {
-  const [s, setS] = useState({ catalog: null, jobs: null, grid: null, axes: null, updates: null, assistants: null, errors: {} })
+  const [s, setS] = useState({ catalog: null, jobs: null, grid: null, beside: null, axes: null, updates: null, assistants: null, errors: {} })
   useEffect(() => {
     let live = true
     const take = (key, p) => p.then((v) => { if (live) setS((o) => ({ ...o, [key]: v })) })
@@ -44,6 +45,7 @@ function useAll() {
     take('catalog', modelCatalog())
     take('jobs', modelsHubJobs())
     take('grid', modelsHubGrid())
+    take('beside', modelsHubBenchmarkReports())
     take('axes', benchmarkAxes())
     take('updates', approvedUpdates())
     take('assistants', assistantsPage())
@@ -73,6 +75,7 @@ const CHAPTERS = [
   ['s4-h', 'Price against a benchmark'],
   ['s5-h', 'Best for a job'],
   ['sg-h', 'Reports by category'],
+  ['sb-h', 'A benchmark beside reports'],
   ['s6-h', 'The catalogue'],
 ]
 
@@ -217,7 +220,7 @@ function JobsAndAssistants({ jobs, assistants, errors }) {
 
 export default function ModelsHub() {
   useHead(modelsHub())
-  const { catalog, jobs, grid, axes, updates, assistants, errors } = useAll()
+  const { catalog, jobs, grid, beside, axes, updates, assistants, errors } = useAll()
   // A LINK TO A SECTION LANDS ON IT (2026-11-30): /tools forwards to #tools, and
   // the section exists only once the catalogue has loaded, so scroll then.
   const { hash } = useLocation()
@@ -330,6 +333,8 @@ export default function ModelsHub() {
           <JobsAndAssistants jobs={jobs} assistants={assistants} errors={errors} />
 
           <CategoryGrid grid={grid} error={errors.grid} />
+
+          <BesideReports axes={axes} beside={beside} catalog={catalog} error={errors.axes || errors.beside} />
 
           <div className="mib-tear mib-tearband tpl-tear" aria-hidden="true" />
 

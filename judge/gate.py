@@ -203,6 +203,9 @@ PUBLIC_READ_PATHS = frozenset({
     # 2026-12-17 (PROPOSED, anooj; decided on #787): the hub's category grid -
     # report counts per model and category, no quote, no score.
     "/models-hub/grid",
+    # 2026-12-17 (PROPOSED, anooj; decided on #787): reports beside a benchmark -
+    # a category's report counts for the models on a benchmark, no quote, no score.
+    "/models-hub/benchmark-reports",
     # 2026-11-30 (PROPOSED): the approved News edition (judge/news_edition.py
     # latest_approved) - only items a person approved and did not strike, in
     # their public forms: checked paragraphs, order, merges, posts as embed ids

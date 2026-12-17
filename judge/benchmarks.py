@@ -856,6 +856,9 @@ def chart_axes() -> dict[str, Any] | None:
                 seen.add(v["key"])
                 ax = axes.setdefault(v["key"], {
                     "key": v["key"], "label": v["label"], "section": v["section_label"],
+                    # Read by judge/models_hub.py `beside_view`: the section's
+                    # key is what contract/models_hub.yaml maps to a category.
+                    "section_key": v["section"],
                     "better": v["better"], "order": v["order"], "values": []})
                 rank = printed.get((v.get("benchmark"), v["source_label"]))
                 ax["values"].append({
