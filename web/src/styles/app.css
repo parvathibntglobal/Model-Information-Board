@@ -1831,15 +1831,17 @@ th.r,td.r{text-align:right}
 .cw-sw-positive,.cw-pos{background:var(--pass)}
 .cw-sw-negative,.cw-neg{background:var(--fail)}
 .cw-sw-neutral,.cw-rest{background:var(--border-strong)}
+.cw-sw-both,.cw-both{background:repeating-linear-gradient(135deg,var(--pass) 0 3px,var(--fail) 3px 6px)}
 .cw-grid{display:grid;grid-template-columns:repeat(var(--_n),minmax(0,1fr));gap:20px}
 .cw-cell{min-width:0}
 .cw-name{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:var(--fs-sm);font-weight:600;color:var(--text)}
 .cw-weeks{display:flex;align-items:flex-end;gap:4px;height:132px}
 .cw-week{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;gap:3px}
 .cw-n{min-height:12px;font-family:var(--font-mono);font-size:10px;color:var(--text-3)}
-.cw-col{flex:1;width:100%;max-width:40px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;
+.cw-col{flex:1;width:100%;max-width:40px;display:flex;flex-direction:column;justify-content:flex-end;
   border-bottom:1px solid var(--border)}
-.cw-col > span{display:block;border-radius:2px 2px 0 0}
+/* No gap: a column is exactly its posts tall. A hairline inside each part separates them. */
+.cw-col > span{display:block;box-sizing:border-box;border-top:1px solid var(--bg)}
 .cw-lab{min-height:12px;font-size:10px;color:var(--text-3);white-space:nowrap}
 .cw-sum{margin:8px 0 0;font-size:var(--fs-xs);color:var(--text-2)}
 .cw-none{margin:0;padding:14px 0;font-size:var(--fs-sm);font-style:italic;color:var(--text-3)}
