@@ -246,7 +246,10 @@ def test_the_page_says_when_the_agents_were_last_fetched(conn, client, monkeypat
 
     # A run that could read nothing is not a fetch here either (LAST_SUCCESS).
     _fetched(conn, "mv_code", threads_read=0, threads_unreadable_here=40)
-    assert client.get("/assistants").json()["agent_fetch"] == {"state": "never"}
+    f = client.get("/assistants").json()["agent_fetch"]
+    assert f["state"] == "never"
+    # #784: the run still ended, and the page is told so beside "never".
+    assert (f["last_run"]["ended"], f["last_run"]["not_ok"], f["last_run"]["failed"]) == (1, 0, [])
 
     _fetched(conn, "mv_code")
     f = client.get("/assistants").json()["agent_fetch"]
@@ -273,6 +276,26 @@ def test_the_page_says_when_the_agents_were_last_fetched(conn, client, monkeypat
     ).fetchone()[0]
     assert f["oldest_at"] == older.isoformat() != f["last_at"]
     assert (f["fetched"], f["tracked"]) == (2, len(tracked_agents()))
+
+    # #784: a later run in which one source failed ends `error`, so `last_at`
+    # stays (the scheduler's rule, unchanged) and `last_run` says what happened:
+    # when it ended, for how many it did not end ok, and the source that failed.
+    before = f["last_at"]
+    _fetched(conn, "mv_muse", status="error", a_later_run=True)
+    run_id = conn.execute(
+        "SELECT run_id FROM fetch_log WHERE kind = 'end' AND payload->>'status' = 'error'"
+    ).fetchone()[0]
+    for seq, (name, status) in enumerate([("Harvest · X", "error"), ("Harvest · Reddit", "ok")]):
+        conn.execute(
+            "INSERT INTO fetch_log (id, run_id, seq, at, machine, payload, kind, model_version_id) "
+            "VALUES (%s, %s, %s, now(), 'test', %s, 'stage', 'mv_muse')",
+            (f"{run_id}-s{seq}", run_id, 10 + seq, json.dumps({"name": name, "status": status})))
+    conn.execute("UPDATE fetch_log SET at = now() + interval '1 hour' WHERE run_id = %s", (run_id,))
+    conn.commit()
+    f = client.get("/assistants").json()["agent_fetch"]
+    assert f["last_at"] == before
+    ended = conn.execute("SELECT max(at) FROM fetch_log WHERE kind = 'end'").fetchone()[0]
+    assert f["last_run"] == {"at": ended.isoformat(), "ended": 2, "not_ok": 1, "failed": ["X"]}
 
     monkeypatch.setattr(assistants_module, "agent_run_rule",
                         lambda: SimpleNamespace(enabled=False))

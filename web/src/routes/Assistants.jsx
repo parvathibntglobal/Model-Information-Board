@@ -182,6 +182,27 @@ function agoUtc(iso) {
 }
 
 /**
+ * THE LAST RUN, WHEN IT SAYS MORE THAN THE LAST COMPLETED SEARCH (#784). A run
+ * in which one source fails does not count as completed, so the date above
+ * stays where it was while documents are still being read. The run's own end,
+ * how many assistants' runs ended with an error, and the sources that failed
+ * are said beside it, so an old date is not read as "nothing was fetched".
+ */
+function lastRunLine(f) {
+  const r = f.last_run
+  if (!r) return null
+  const newer = f.state !== 'ran' || utcDay(r.at) > utcDay(f.last_at)
+  if (!newer && !r.not_ok) return null
+  const when = `${fmtDayUtc(r.at)}${agoUtc(r.at)}`
+  if (!r.not_ok) return <> The newest run ended on {when}.</>
+  const what = r.failed.length ? ` (failed: ${r.failed.join(', ')})` : ''
+  return (
+    <> The newest run ended on {when}: for {r.not_ok} of {r.ended} assistants it ended with an
+      error{what}, so {r.not_ok === 1 ? 'that one keeps its' : 'those keep their'} earlier date. What the other sources returned was still read.</>
+  )
+}
+
+/**
  * WHEN THE AGENTS WERE LAST FETCHED (#669 review, 2026-11-25). The agent fetch runs
  * only after a model fetch (daily since 2026-12-14; by hand only before that), so a
  * page that has stopped getting reports would otherwise read as a quiet one (rule 4). Switched off and never run are each said in words, never
@@ -192,7 +213,7 @@ function agoUtc(iso) {
 function agentFetchLine(f) {
   if (!f) return null
   if (f.state === 'off') return 'The agent fetch is switched off, so no new reports are being collected for these assistants.'
-  if (f.state === 'never') return 'The agent fetch hasn’t completed a search yet, so any reports here come from other fetches.'
+  if (f.state === 'never') return <>The agent fetch hasn&rsquo;t completed a search yet, so any reports here come from other fetches.{lastRunLine(f)}</>
   const when = (iso) => `${fmtDayUtc(iso)}${agoUtc(iso)}`
   const who = f.fetched === f.tracked ? `all ${f.tracked} tracked assistants` : `${f.fetched} of the ${f.tracked} tracked assistants`
   const sameDay = utcDay(f.oldest_at) === utcDay(f.last_at)
@@ -202,6 +223,7 @@ function agentFetchLine(f) {
         ? <>The agent fetch last completed a search on {when(f.last_at)}, for {who}.</>
         : <>The agent fetch has completed a search for {who}: most recently on {when(f.last_at)}, and longest ago on {when(f.oldest_at)}.</>}
       {f.fetched < f.tracked && <> The others haven&rsquo;t been searched yet.</>}
+      {lastRunLine(f)}
       {' '}It is started by hand, so these dates can fall behind.
     </>
   )
