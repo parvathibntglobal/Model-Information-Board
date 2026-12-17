@@ -13,7 +13,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-MODEL = "deepseek/deepseek-v4.1-flash"
+MODEL = "deepseek/deepseek-v4-flash"
 URL = "https://openrouter.ai/api/v1/chat/completions"
 
 

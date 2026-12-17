@@ -457,7 +457,8 @@ These are the rules a helpful refactor will otherwise quietly violate.
    lane stored 68 videos and selected none, and on 2026-12-17 the first
    scheduled Home run selected 0 of 17, because no reply was waiting; the
    lane held 2 keywords, and no article had been written since 2026-12-15.
-   anooj's decision: `deepseek/deepseek-v4.1-flash` for every step above,
+   anooj's decision: `deepseek/deepseek-v4-flash` (OpenRouter's "DeepSeek V4
+   Flash 0423"; chosen over V4.1 Flash the same day) for every step above,
    capped at $0.50 a day. Jev was considered for selection and not taken: it
    answers a fixed question with a number or an option, so it cannot write a
    keyword list, a reason or an article, and on 585 browser-feed posts answered
@@ -496,10 +497,13 @@ These are the rules a helpful refactor will otherwise quietly violate.
    - **The call cap exists because a cost not yet reported is not $0** (rule
      6): the budget counts reported costs only, and the count bounds the rest.
      anooj set it at **400 calls a day** (2026-12-17). The values live in the
-     lane's local `.env`, not here, so this is a record of the decision: at an
-     estimated $0.0016 a call (an estimate from token counts, not a measured
-     cost), $0.50 covers about 300 calls, so 400 only binds when costs go
-     unreported.
+     lane's local `.env`, not here, so this is a record of the decision.
+     **On this model the call cap binds first, not the budget**: an ESTIMATE,
+     not a measured cost, of about $0.00083 a call, from the median size of
+     the 15 by-hand selection requests answered on 2026-12-17 (characters / 4
+     as tokens: about 4,800 in and 2,200 out) at OpenRouter's list price
+     that day ($0.09 and $0.18 per million), puts 400 calls near $0.33. An
+     article call carries a whole caption and costs more than this median.
    - **Every call is a `spend_ledger` row, stage `yt_lane`**, at the cost
      OpenRouter reported (`scripts/yt_lane_spend.py`, from the gate's own
      record; migration 20261217T0900). **It runs after every job run**,

@@ -1,7 +1,7 @@
 """The lane's gate on a paid model. OURS, not the team's (anooj, 2026-12-17).
 
 anooj, 2026-12-17: "Give the lane a real model"; the model and the cap are his
-(`deepseek/deepseek-v4.1-flash`, $0.50 a day). With `LLM_BY_HAND=true` nothing
+(`deepseek/deepseek-v4-flash`, V4 Flash 0423; $0.50 a day). With `LLM_BY_HAND=true` nothing
 here runs: `llm_by_hand` answers every request from a file and no request leaves
 the machine. With it off, the team's agents call OpenRouter as they always did,
 and this module stands between them and the network for one kind of request, a

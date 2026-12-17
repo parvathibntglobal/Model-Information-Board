@@ -25,8 +25,8 @@ def _script():
 
 def _sent(**over):
     row = {"at": "2026-12-17T07:00:00+00:00", "kind": "sent", "caller": "agents/x.py:1 f",
-           "model_asked": "deepseek/deepseek-v4.1-flash",
-           "model_answered": "deepseek/deepseek-v4.1-flash-1214", "http_status": 200,
+           "model_asked": "deepseek/deepseek-v4-flash",
+           "model_answered": "deepseek/deepseek-v4-flash-0423", "http_status": 200,
            "generation_id": "gen-1", "input_tokens": 6000, "output_tokens": 3000,
            "cost_usd": 0.0016}
     row.update(over)
@@ -40,7 +40,7 @@ def test_a_priced_call_becomes_one_row_at_the_reported_cost():
     call = mod.call_from(r, r["cost_usd"])
     assert call.stage == spend_ledger.STAGE_YT_LANE == "yt_lane"
     assert (call.usd, call.unpriced, call.run_id) == (0.0016, False, "gen-1")
-    assert call.model == "deepseek/deepseek-v4.1-flash-1214"
+    assert call.model == "deepseek/deepseek-v4-flash-0423"
     assert (call.input_tokens, call.output_tokens) == (6000, 3000)
 
 
@@ -129,10 +129,10 @@ def test_the_board_address_is_never_database_url(monkeypatch, tmp_path):
     mod = _script()
     monkeypatch.setattr(mod, "ROOT", tmp_path)  # no .env there
     monkeypatch.delenv(mod.BOARD_DSN_KEY, raising=False)
-    monkeypatch.setenv("DATABASE_URL", "postgresql://lane@127.0.0.1/yt")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://example_user@127.0.0.1/lane")
     assert mod.board_dsn() is None
-    monkeypatch.setenv(mod.BOARD_DSN_KEY, "postgresql://board@example/db")
-    assert mod.board_dsn() == "postgresql://board@example/db"
+    monkeypatch.setenv(mod.BOARD_DSN_KEY, "postgresql://example_user@example.invalid/board")
+    assert mod.board_dsn() == "postgresql://example_user@example.invalid/board"
     src = (ROOT / "scripts" / "yt_lane_spend.py").read_text(encoding="utf-8")
     code = src.split('"""', 2)[2]
     assert 'os.environ.get("DATABASE_URL")' not in code and "load_dotenv" not in code
