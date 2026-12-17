@@ -1,6 +1,6 @@
 # Site review, phase 5: what is left, and what each part needs
 
-Proposed 2026-12-17 (anooj), for Parvathi's review. Nothing here is built.
+Proposed 2026-12-17 (anooj); decided the same day by Parvathi on #798 (end of this document). Nothing here is built.
 
 Phases 1 to 4 of the 16 December site review are merged (#780, #782, #790,
 #796, with #794 and the phase 4 follow-ups). This document lists what is left
@@ -142,3 +142,24 @@ from its column's. Then option (a) or (b) from the issue. A small change.
 
 If the answers are yes, phase 5 changes `contract/indexing.yaml` only (part A),
 and nothing in `CLAUDE.md`.
+
+## Decided 2026-12-17, Parvathi (#798)
+
+Her answers were given on the second commit, a minute before the part A
+correction above was pushed. They read:
+
+1. **Indexing: yes, as proposed.** The hub pages into `always`, and the
+   per-item pages (Analysis reports and assistants) into the indexable list.
+   News story pages stay out. **The exact list comes back to her** as its own
+   reviewed contract change, naming every path it makes indexable, with a
+   check that no page in it is empty in a pre-rendered build. Because her
+   answer came before the correction, that change asks again, by name, about
+   the three pages the correction moved: `/ai-benchmarks` (held for the
+   leaderboards' terms), `/evidence` (noindex while the feed is proposed) and
+   `/ai-community` (held until decided).
+2. **The split: yes.** Phase 5 = A, F, B, C; phase 6 = E and D. A first.
+3. **The map: Option A,** one counts table. Coding tools with no registry row
+   are added later, with the owners of the pages that name them.
+
+Also asked: for B, check the 100 models with more than one price before
+anything is drawn; for C, keep the 47 undated models counted, never guessed.
