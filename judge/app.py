@@ -4260,6 +4260,46 @@ def models_hub_jobs() -> dict:
     return cache.cached(("models-hub-jobs",), build)
 
 
+@app.get("/models-hub/grid")
+def models_hub_grid() -> dict:
+    """The Models hub's category grid (2026-12-17, decided on #787): the most
+    reported models, each with its report counts in the eight categories of
+    contract/category_scores.yaml. Counts and a five-way state only - the
+    category score is Compare's and is not sent here (rule 3). Public; kept a
+    few minutes like the jobs."""
+    from judge import models_hub
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        with _conn() as conn:
+            return models_hub.grid_view(conn, models_hub.rules())
+
+    return cache.cached(("models-hub-grid",), build)
+
+
+@app.get("/models-hub/benchmark-reports")
+def models_hub_benchmark_reports() -> dict:
+    """Reports beside a benchmark (2026-12-17, decided on #787): for the models
+    on each charted benchmark, the report counts of the category that
+    benchmark's section is matched to (contract/models_hub.yaml
+    `benchmark_sections`). The scores stay in /ai-benchmarks/axes, as printed.
+    Counts and a state only: no score, no share, no agreement figure (rule 3).
+    Public; kept a few minutes like the grid."""
+    from judge import benchmarks, models_hub
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        if benchmarks.charts_kept(None) is None:
+            _bench(lambda b, conn: b.charts(conn, None))
+        got = benchmarks.chart_axes()
+        if got is None:
+            raise HTTPException(status_code=503, detail="benchmarks not built yet")
+        with _conn() as conn:
+            return models_hub.beside_view(conn, got["axes"], models_hub.benchmark_sections())
+
+    return cache.cached(("models-hub-benchmark-reports",), build)
+
+
 @app.get("/benchmarks/changes")
 def benchmarks_changes(
     run_id: int | None = None, kind: str | None = None, before_run: int | None = None
