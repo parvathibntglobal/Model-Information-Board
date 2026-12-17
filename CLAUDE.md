@@ -483,17 +483,40 @@ These are the rules a helpful refactor will otherwise quietly violate.
      classifiers after an article read the environment only, and several fall
      back to a model of their own. Any of those that differs from
      `LANE_LLM_MODEL` is refused on every call, so `port/run_job.py` lists
-     each mismatch before a run.
-   - **⚠ A REFUSAL IS NOT YET A WAITING VIDEO, SO THE MODEL STAYS OFF**
-     (`LLM_BY_HAND=true`) **until it is.** Traced 2026-12-17: when a call
-     fails, the Home job and the Subscriptions job's second round write a
-     code-only SELECTED or SKIPPED in its place (the Home one marked with the
-     team's fallback rationale, the other not marked), and no later run sends
-     that video to the model again; the Subscriptions job's first round and
-     the keyword search leave it untouched, but only a later search that finds
-     it again re-sends it. A video refused at the cap then reads as one the
-     model turned down (rules 4 and 6). The caption article is the exception:
-     a refused one is retried while the video is within the 14-day lookback.
+     each mismatch before a run. **Switching the lane on sets three values
+     together, to the same model:** `LANE_LLM_MODEL` and `OPENROUTER_MODEL` in
+     the lane's `.env`, and `OPENROUTER_MODEL` in the lane database's
+     `settings` table (then `LLM_BY_HAND=false`).
+   - **A CALL NOT ANSWERED BECAUSE OF OUR OWN LIMITS LEAVES ITS VIDEOS
+     WAITING, NOT DECIDED** (`youtube_lane/src/services/llm_waiting.py`, since
+     the #795 review). "Our own limits" is two causes, and only these two: the
+     gate refused the call (its cap, its budget, a setting naming another
+     model), or by hand had no reply or was asked for another model. Both are
+     noted on the asking thread, and the step that asked then writes no
+     status, score or reason for those videos and lists them by step in
+     `var/llm_waiting/waiting.json` on the lane's machine:
+     - **Home**: no split-and-retry, no coverage retry, no fallback fill and no
+       force-fill for them; the next Home run takes them back through the
+       same prompt from their last run item, even when Home does not show
+       them again.
+     - **Subscriptions, first round**: the next Subscriptions run sends them
+       with that run's new videos (only new videos were ever sent, so nothing
+       else would).
+     - **Subscriptions, second round (the multi-signal score)**: no code score
+       is written; the next scoped run scores them. Until then they keep the
+       first round's model verdict, so a video the first round SELECTED can
+       get captions and an article before its second score.
+     - **The keyword search**: the next keyword run sends them, found again
+       or not.
+     A listed video leaves the list only when something writes a decision for
+     it or it is no longer NEW; it is never dropped for age (rule 6).
+     **Every other failure is the team's, and their fallback still handles
+     it**: a model error (5xx, timeout), an unreadable answer, a missing API
+     key. That fallback is a code verdict, and on Home it is marked with the
+     team's fallback rationale and not recorded as the first selection (lane
+     rule, 2026-12-14). So a video refused at the cap and a video the model
+     failed on are now different records. The caption article already left a
+     refused article for the next run, within the 14-day lookback.
    - **The call cap exists because a cost not yet reported is not $0** (rule
      6): the budget counts reported costs only, and the count bounds the rest.
      anooj set it at **400 calls a day** (2026-12-17). The values live in the

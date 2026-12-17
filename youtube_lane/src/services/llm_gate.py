@@ -7,9 +7,10 @@ the machine. With it off, the team's agents call OpenRouter as they always did,
 and this module stands between them and the network for one kind of request, a
 POST to `.../chat/completions`:
 
-- BEFORE the call, it refuses (503, so the team's code takes its own fallback,
-  exactly as it does when by-hand has no reply) unless ALL of these hold. None
-  has a default: a missing or unreadable setting refuses, it never allows.
+- BEFORE the call, it refuses (503, noted with llm_waiting so the asking
+  selection step keeps its videos waiting for the next run rather than taking
+  the team's fallback, as when by-hand has no reply) unless ALL of these hold.
+  None has a default: a missing or unreadable setting refuses, it never allows.
     LANE_LLM_MODEL              the one model a request may name
     LANE_LLM_DAILY_BUDGET_USD   today's reported cost must be under this
     LANE_LLM_MAX_CALLS_PER_DAY  today's calls must be under this
@@ -52,12 +53,9 @@ wraps both.
 
 from __future__ import annotations
 
-import contextlib
 import json
 import logging
 import os
-import threading
-import time
 import traceback
 import uuid
 from datetime import UTC, datetime
@@ -66,7 +64,7 @@ from urllib.parse import urlparse
 
 import httpx
 import requests
-from src.services import llm_by_hand
+from src.services import file_lock, llm_by_hand, llm_waiting
 
 LOGGER = logging.getLogger("yt.llm_gate")
 LOG_DIR = Path(__file__).resolve().parents[2] / "var" / "llm_gate"
@@ -79,47 +77,15 @@ def calls_file() -> Path:
     return LOG_DIR / "calls.jsonl"
 
 
-_THREAD_LOCK = threading.Lock()
 #: How long a caller waits for another process's check-and-admit. Only that
 #: step is under the lock, never the call itself, so a wait this long means a
 #: process died holding it; then the call is refused, never let through unchecked.
 LOCK_WAIT_SECONDS = 30
 
 
-@contextlib.contextmanager
 def _locked():
     """The check-and-admit step, one at a time across threads and processes."""
-    LOG_DIR.mkdir(parents=True, exist_ok=True)
-    with _THREAD_LOCK, open(LOG_DIR / "calls.lock", "a+b") as fh:
-        deadline = time.monotonic() + LOCK_WAIT_SECONDS
-        while True:
-            try:
-                if os.name == "nt":
-                    import msvcrt
-
-                    fh.seek(0)
-                    msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
-                else:
-                    import fcntl
-
-                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except OSError:
-                if time.monotonic() > deadline:
-                    raise TimeoutError("the gate's lock was held too long") from None
-                time.sleep(0.05)
-        try:
-            yield
-        finally:
-            if os.name == "nt":
-                import msvcrt
-
-                fh.seek(0)
-                msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+    return file_lock.locked(LOG_DIR / "calls.lock", LOCK_WAIT_SECONDS)
 
 
 def _positive(name: str, kind):
@@ -292,6 +258,9 @@ def record_sent(model_asked, caller: str, status: int, payload,
 
 
 def record_refused(model_asked, caller: str, why: str) -> None:
+    # Told to the caller's thread first, so the step that asked leaves its
+    # videos waiting even if the record below cannot be written.
+    llm_waiting.note_not_answered(f"lane model gate: {why}")
     _append({"at": datetime.now(UTC).isoformat(), "kind": "refused", "caller": caller,
              "model_asked": model_asked, "why": why})
     LOGGER.warning("llm_gate.refused caller=%s why=%s", caller, why)
