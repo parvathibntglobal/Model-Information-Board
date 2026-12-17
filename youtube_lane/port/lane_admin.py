@@ -119,7 +119,119 @@ def overview() -> dict[str, Any]:
         "runs": runs,
         "llm": {k: _iso(v) for k, v in llm.items()},
         "rapidapi": {k: _iso(v) for k, v in rapid.items()},
+        "waiting": waiting(),
+        "by_day": by_day(),
+        "llm_by_step": llm_by_step(),
+        "runs_failed_7d": _rows(
+            "SELECT count(*)::int AS n FROM ("
+            "SELECT started_at, ended_at, status::text AS status FROM ingestion_runs "
+            "UNION ALL SELECT started_at, ended_at, status::text FROM cron_runs) r "
+            "WHERE r.started_at >= now() - interval '7 days' AND (r.status = 'FAILED' "
+            "OR (r.ended_at IS NULL AND r.started_at < now() - interval '1 hour'))"
+        )[0]["n"],
     }
+
+
+# What is waiting, stage by stage (2026-12-17, after the team's dashboard: queue
+# depth per stage and the oldest item in it, team docs/dashboard_api_spec.md
+# 3.3, and their per-day "pending with no article", admin_observability_api.md).
+# Each row is counted from the table that holds it. "oldest" is when the oldest
+# waiting video was COLLECTED (videos.created_at), the one date every row has;
+# "last" is when the stage last did its work, only where a column records that
+# act, else None - never updated_at, which other writes move (view counts).
+
+_IN_WINDOW = "v.duration_sec BETWEEN 600 AND 12600"
+_HAS_CAPTIONS = (
+    "EXISTS (SELECT 1 FROM video_texts t WHERE t.yt_video_id = v.yt_video_id "
+    "AND coalesce(t.subtitle, '') <> '')"
+)
+_HAS_ARTICLE = "EXISTS (SELECT 1 FROM video_articles a WHERE a.yt_video_id = v.yt_video_id)"
+
+
+def waiting() -> list[dict[str, Any]]:
+    """One row per hand-off: how many wait at it, the oldest, and the last act."""
+    sel = _rows(
+        "SELECT count(*)::int AS n, "
+        "count(*) FILTER (WHERE feed_type = 'HISTORY_COLLECTION')::int AS history, "
+        "min(created_at) AS oldest FROM videos "
+        "WHERE status NOT IN ('SELECTED', 'SKIPPED')"
+    )[0]
+    cap = _rows(
+        "SELECT count(*)::int AS n, "
+        "count(*) FILTER (WHERE coalesce(v.srt_attempt_count, 0) > 0)::int AS tried, "
+        "min(v.created_at) AS oldest FROM videos v "
+        f"WHERE v.status = 'SELECTED' AND {_IN_WINDOW} AND NOT {_HAS_CAPTIONS}"
+    )[0]
+    # selected but shorter than 10 min or longer than 3.5 h (or of unknown
+    # length): the caption job never takes them, so they wait at no stage
+    outside = _rows(
+        "SELECT count(*)::int AS n FROM videos v "
+        f"WHERE v.status = 'SELECTED' AND NOT coalesce({_IN_WINDOW}, false) "
+        f"AND NOT {_HAS_ARTICLE}"
+    )[0]["n"]
+    cap_last = _rows("SELECT max(last_srt_attempt_at) AS last FROM videos")[0]["last"]
+    art = _rows(
+        "SELECT count(*)::int AS n, min(v.created_at) AS oldest FROM videos v "
+        f"WHERE v.status = 'SELECTED' AND {_HAS_CAPTIONS} AND NOT {_HAS_ARTICLE}"
+    )[0]
+    art_last = _rows("SELECT max(created_at) AS last FROM video_articles")[0]["last"]
+    person = _rows(
+        "SELECT count(*)::int AS n, min(created_at) AS oldest FROM video_articles "
+        "WHERE status = 'pending'"
+    )[0]
+    return _clean([
+        {"stage": "selection", "n": sel["n"], "oldest": sel["oldest"], "last": None,
+         "of_which_history": sel["history"]},
+        {"stage": "captions", "n": cap["n"], "oldest": cap["oldest"], "last": cap_last,
+         "tried": cap["tried"], "outside_window": outside},
+        {"stage": "article", "n": art["n"], "oldest": art["oldest"], "last": art_last},
+        {"stage": "person", "n": person["n"], "oldest": person["oldest"], "last": None},
+    ])
+
+
+def by_day(days: int = 14) -> list[dict[str, Any]]:
+    """The team's observability row per day, for the videos COLLECTED that day
+    (the lane database's own time zone): what became of them since."""
+    return _clean(
+        _rows(
+            "SELECT v.created_at::date AS day, count(*)::int AS collected, "
+            "count(*) FILTER (WHERE v.status = 'SELECTED')::int AS selected, "
+            "count(*) FILTER (WHERE v.status = 'SKIPPED')::int AS skipped, "
+            "count(*) FILTER (WHERE v.status NOT IN ('SELECTED', 'SKIPPED'))::int "
+            "  AS not_scored, "
+            f"count(*) FILTER (WHERE {_HAS_ARTICLE})::int AS with_article, "
+            "count(*) FILTER (WHERE EXISTS (SELECT 1 FROM video_articles a "
+            "  WHERE a.yt_video_id = v.yt_video_id AND a.status = 'completed'))::int "
+            "  AS approved, "
+            f"count(*) FILTER (WHERE v.status = 'SELECTED' AND NOT {_HAS_ARTICLE})::int "
+            "  AS selected_no_article "
+            "FROM videos v WHERE v.created_at >= current_date - %s "
+            "GROUP BY 1 ORDER BY 1 DESC",
+            (days - 1,),
+        )
+    )
+
+
+def llm_by_step(days: int = 7) -> list[dict[str, Any]]:
+    """llm_usage_log over the last `days` days, one row per module and step.
+    `cost_usd` is the column as the team's code wrote it (it can be their token
+    estimate); `unpriced` counts rows with no cost, which are not $0 (rule 6).
+    What the board paid is spend_ledger's, stage yt_lane."""
+    return _clean(
+        _rows(
+            "SELECT coalesce(module, '(none)') AS module, step_label AS step, "
+            "count(*)::int AS calls, "
+            "count(*) FILTER (WHERE model ILIKE '%%by-hand%%' "
+            "  OR model ILIKE '%%claude-code%%')::int AS by_hand, "
+            "count(*) FILTER (WHERE error IS NOT NULL OR http_status >= 400)::int AS errors, "
+            "sum(total_tokens)::bigint AS tokens, sum(cost_usd)::float AS cost_usd, "
+            "count(*) FILTER (WHERE cost_usd IS NULL)::int AS unpriced, "
+            "max(created_at) AS last_at FROM llm_usage_log "
+            "WHERE created_at >= now() - make_interval(days => %s) "
+            "GROUP BY 1, 2 ORDER BY calls DESC, 1, 2",
+            (days,),
+        )
+    )
 
 
 # ── videos ────────────────────────────────────────────────────────────────

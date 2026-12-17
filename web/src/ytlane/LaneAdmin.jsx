@@ -183,6 +183,8 @@ function Dashboard({ d }) {
         ))}
       </ol>
 
+      <Waiting rows={d.waiting} />
+
       <section className="stack stack-1">
         <span className="label">Where the videos came from, and what selection made of them</span>
         <div className="tablewrap"><table>
@@ -203,15 +205,14 @@ function Dashboard({ d }) {
         </table></div>
       </section>
 
-      <div className="grid g3">
-        <Stat n={n(d.llm.calls)} l={`model answers, ${n(d.llm.by_hand)} written by hand in Claude Code`}
-          title="Rows in the lane's llm_usage_log; by-hand answers cost nothing" />
-        <Stat n={`$${Number(d.llm.cost_usd || 0).toFixed(4)}`} l="paid to a model, all time" />
-        <Stat n={n(d.rapidapi.calls_7d)} l={`RapidAPI calls in the last 7 days${d.rapidapi.last_at ? `, last ${when(d.rapidapi.last_at)}` : ''}`} />
-      </div>
+      <ByDay rows={d.by_day} />
+
+      <ModelUse rows={d.llm_by_step} all={d.llm} rapid={d.rapidapi} />
 
       <section className="stack stack-1">
-        <span className="label">Latest runs (collection and jobs, all started by hand; every schedule is off)</span>
+        <span className="label">Latest runs, collection and jobs
+          {d.runs_failed_7d != null && <> · {d.runs_failed_7d === 0 ? 'none failed in the last 7 days'
+            : <span className="bs-amber">{d.runs_failed_7d} failed or never finished in the last 7 days</span>}</>}</span>
         <div className="tablewrap"><table>
           <thead><tr><th>Started</th><th>What</th><th>Result</th><th>Ended</th></tr></thead>
           <tbody>
@@ -234,6 +235,145 @@ function Dashboard({ d }) {
       </section>
       <p className="dim yta-note">Read from the lane’s local database at {when(d.read_at)}. Counts are rows, not estimates.</p>
     </>
+  )
+}
+
+/* WHAT IS WAITING, AND SINCE WHEN (2026-12-17). The team's dashboard answers
+   "where is it stuck" with a queue depth per stage and the oldest item in it,
+   and a daily row of videos with no article (team docs/dashboard_api_spec.md
+   3.3; admin_observability_api.md). Counted by youtube_lane/port/lane_admin.py
+   (waiting, by_day, llm_by_step). A board copy taken before these existed
+   lacks them, and says so rather than showing zeros (rule 4). */
+
+const daysAgo = (iso) => (iso ? Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 864e5)) : null)
+const age = (iso) => {
+  const d = daysAgo(iso)
+  return d == null ? '' : d === 0 ? 'today' : d === 1 ? '1 day ago' : `${d} days ago`
+}
+
+function NotInCopy({ what }) {
+  return (
+    <p className="dim yta-note">
+      {what}: not in this copy. It is read from the lane at the next copy
+      {' '}(<code>scripts/sync_lane_admin.py</code>).
+    </p>
+  )
+}
+
+const WAIT = {
+  selection: ['Selection', 'collected, not yet selected or skipped'],
+  captions: ['Captions', 'selected, 10 min to 3.5 h long, no captions yet'],
+  article: ['An article', 'captions in hand, no article written'],
+  person: ['A person', 'article written, not yet approved or rejected'],
+}
+const LAST = { captions: 'last caption attempt', article: 'last article written' }
+
+function waitNote(r) {
+  if (r.stage === 'selection' && r.of_which_history) {
+    return `${n(r.of_which_history)} of them from channel history`
+  }
+  if (r.stage === 'captions') {
+    const bits = [`${n(r.tried ?? 0)} have had a caption attempt`]
+    if (r.outside_window) bits.push(`${n(r.outside_window)} more selected videos are outside the length window and never get captions`)
+    return bits.join('; ')
+  }
+  return null
+}
+
+function Waiting({ rows }) {
+  if (!rows) return <NotInCopy what="What is waiting" />
+  return (
+    <section className="stack stack-1">
+      <span className="label">What is waiting, stage by stage</span>
+      <div className="tablewrap"><table className="yta-wait">
+        <thead><tr><th>Waiting for</th><th className="r">Waiting</th><th>Oldest, by the day it was collected</th><th>Stage last did its work</th></tr></thead>
+        <tbody>
+          {rows.map((r) => {
+            const [name, what] = WAIT[r.stage] || [r.stage, '']
+            const note = waitNote(r)
+            return (
+              <tr key={r.stage}>
+                <th scope="row">{name}<div className="dim yta-sub">{what}</div>
+                  {note && <div className="dim yta-sub">{note}</div>}</th>
+                <td className={`r tnum yta-wait-n${r.n > 0 ? ' has' : ''}`}>{n(r.n)}</td>
+                <td className="tnum">{r.oldest ? <>{dayOf(r.oldest)} <span className="dim">· {age(r.oldest)}</span></> : <span className="dim">—</span>}</td>
+                <td className="tnum">{LAST[r.stage]
+                  ? (r.last ? <>{when(r.last)} <span className="dim">· {LAST[r.stage]}, {age(r.last)}</span></> : <span className="dim">never</span>)
+                  : <span className="dim" title="No column records when this stage last acted">not recorded</span>}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table></div>
+    </section>
+  )
+}
+
+function ByDay({ rows }) {
+  if (!rows) return <NotInCopy what="Day by day" />
+  const tot = (k) => rows.reduce((s, r) => s + (r[k] || 0), 0)
+  const cols = [['collected', 'Collected'], ['selected', 'Selected'], ['skipped', 'Skipped'], ['not_scored', 'Not scored'],
+    ['with_article', 'With an article'], ['approved', 'Approved'], ['selected_no_article', 'Selected, no article']]
+  return (
+    <section className="stack stack-1">
+      <span className="label">Day by day: the videos collected each day, and what has become of them since (last 14 days)</span>
+      <div className="tablewrap"><table className="yta-days">
+        <thead><tr><th>Collected on</th>{cols.map(([k, l]) => <th key={k} className="r">{l}</th>)}</tr></thead>
+        <tbody>
+          {rows.length === 0 && <tr><td colSpan={cols.length + 1} className="dim">Nothing collected in the last 14 days.</td></tr>}
+          {rows.map((r) => (
+            <tr key={r.day}>
+              {/* a bare date is the lane's calendar day: read it as local midnight, not UTC */}
+              <th scope="row" className="tnum">{dayOf(`${r.day}T00:00`)}</th>
+              {cols.map(([k]) => <td key={k} className={`r tnum${r[k] ? '' : ' dim'}`}>{n(r[k])}</td>)}
+            </tr>
+          ))}
+          {rows.length > 1 && (
+            <tr className="tbl-total"><th scope="row">{rows.length} days</th>
+              {cols.map(([k]) => <td key={k} className="r tnum">{n(tot(k))}</td>)}</tr>
+          )}
+        </tbody>
+      </table></div>
+      <p className="dim yta-note">A day appears only when something was collected on it, by the lane database’s clock.</p>
+    </section>
+  )
+}
+
+const money = (x) => (x == null ? null : `$${Number(x).toFixed(4)}`)
+
+function ModelUse({ rows, all, rapid }) {
+  return (
+    <section className="stack stack-1">
+      <span className="label">Model use, last 7 days, one row per step</span>
+      {!rows ? <NotInCopy what="Model use by step" /> : (
+        <div className="tablewrap"><table className="yta-llm">
+          <thead><tr><th>Step</th><th className="r">Calls</th><th className="r">By hand</th><th className="r">Failed</th>
+            <th className="r">Tokens</th><th className="r">Cost logged</th><th>Last call</th></tr></thead>
+          <tbody>
+            {rows.length === 0 && <tr><td colSpan={7} className="dim">No model call in the last 7 days.</td></tr>}
+            {rows.map((r) => (
+              <tr key={`${r.module}/${r.step}`}>
+                <th scope="row">{r.module.replace(/_/g, ' ')}<div className="dim yta-sub">{r.step || <i>no step name</i>}</div></th>
+                <td className="r tnum">{n(r.calls)}</td>
+                <td className="r tnum">{n(r.by_hand)}</td>
+                <td className={`r tnum${r.errors ? ' yta-wait-n has' : ' dim'}`}>{n(r.errors)}</td>
+                <td className="r tnum">{r.tokens == null ? <span className="dim">—</span> : n(r.tokens)}</td>
+                <td className="r tnum">{r.cost_usd == null ? <span className="dim">none</span> : money(r.cost_usd)}
+                  {r.unpriced > 0 && r.cost_usd != null && <div className="dim yta-sub">{n(r.unpriced)} without a cost</div>}</td>
+                <td className="tnum">{when(r.last_at)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+      )}
+      <p className="dim yta-note">
+        From the lane’s <code>llm_usage_log</code>. Failed: the row records an error or an HTTP status of 400 or more.
+        {' '}Cost logged is that table’s own column, which the team’s code can fill with its token estimate; a blank is
+        {' '}unknown, not $0. All time: {n(all.calls)} model answers, {n(all.by_hand)} of them written by hand in Claude Code,
+        {' '}{money(all.cost_usd)} logged. RapidAPI: {n(rapid.calls_7d)} calls in the last 7 days
+        {rapid.last_at ? `, the last ${when(rapid.last_at)}` : ''}.
+      </p>
+    </section>
   )
 }
 
@@ -539,10 +679,25 @@ export function LaneArticles() {
   const [tick, setTick] = useState(0)
   const [open, setOpen] = useState(null)
   const [by, setBy] = useState('')
+  const [q, setQ] = useState('')
+  const [from, setFrom] = useState('')
+  const [order, setOrder] = useState('new')
   const { data, err } = useLoad(() => laneArticles({}), [tick])
   const all = data?.items || []
   const count = (s) => all.filter((a) => a.status === s).length
-  const shown = status ? all.filter((a) => a.status === status) : all
+  /* Filters after the team's admin article list (title, channel, source, date
+     order: team src/api/routes/admin_articles.py). Every article is already in
+     the answer on both the lane and the board's copy, so they filter here. */
+  const froms = [...new Set(all.map((a) => a.source).filter(Boolean))].sort()
+  const ql = q.trim().toLowerCase()
+  const shown = all
+    .filter((a) => !status || a.status === status)
+    .filter((a) => !from || a.source === from)
+    .filter((a) => !ql || [a.title, a.video_title, a.channel].some((f) => (f || '').toLowerCase().includes(ql)))
+    .sort(order === 'new'
+      ? (x, y) => String(y.created_at || '').localeCompare(String(x.created_at || '')) || y.article_id - x.article_id
+      : (x, y) => String(x.created_at || '').localeCompare(String(y.created_at || '')) || x.article_id - y.article_id)
+  const narrowed = Boolean(ql || from)
   const decides = !laneConfigured
   return (
     <Frame>
@@ -563,13 +718,29 @@ export function LaneArticles() {
           <button key={v || 'all'} type="button" className={`btn ${status === v ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={status === v} onClick={() => setStatus(v)}>{l}</button>
         ))}
       </div>
+      <div className="yta-tools">
+        <input className="input" type="search" placeholder="Title, video or channel" value={q}
+          onChange={(e) => setQ(e.target.value)} aria-label="Search articles" />
+        <select className="input" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Written from">
+          <option value="">Written from anything</option>
+          {froms.map((f) => <option key={f} value={f}>{f === 'srt' ? 'Captions' : f}</option>)}
+        </select>
+        <select className="input" value={order} onChange={(e) => setOrder(e.target.value)} aria-label="Order">
+          <option value="new">Newest written first</option>
+          <option value="old">Oldest written first</option>
+        </select>
+      </div>
       {err && <Unread err={err} />}
       <CopyNote copy={data?.copy} />
+      {data && narrowed && (
+        <span className="dim tnum yta-count">{n(shown.length)} of {n(status ? count(status) : all.length)} match
+          {' '}<button type="button" className="btn btn-ghost" onClick={() => { setQ(''); setFrom('') }}>Clear</button></span>
+      )}
       {data && (
         <div className="tablewrap"><table>
           <thead><tr><th className="r">#</th><th>Article</th><th>Status</th><th className="r">Video</th><th>Written from</th><th>Written</th></tr></thead>
           <tbody>
-            {shown.length === 0 && <tr><td colSpan={6} className="dim">None.</td></tr>}
+            {shown.length === 0 && <tr><td colSpan={6} className="dim">{narrowed ? 'No article matches.' : 'None.'}</td></tr>}
             {shown.map((a) => {
               const cut = a.caption_chars > CAPTION_CUT
               return (
