@@ -119,8 +119,11 @@ def test_a_permitted_request_is_sent_once_and_written_down(gate, monkeypatch):
         r = gate._httpx_send(c, c.build_request("POST", URL, json={"model": MODEL, "messages": []},
                                                 headers={"Authorization": "Bearer real"}))
     assert r.status_code == 200 and seen == [URL]
-    (row,) = _lines(gate)
-    assert (row["kind"], row["cost_usd"], row["generation_id"]) == ("sent", 0.0004, "gen-9")
+    admitted, sent = _lines(gate)
+    assert admitted["kind"] == "admitted" and admitted["call_id"]
+    assert (sent["kind"], sent["cost_usd"], sent["generation_id"]) == ("sent", 0.0004, "gen-9")
+    assert sent["call_id"] == admitted["call_id"]
+    assert gate.today_so_far() == (1, 0.0004, 0)
 
 
 def test_a_refused_request_never_reaches_the_network_and_is_written_down(gate, monkeypatch):
@@ -142,6 +145,104 @@ def test_other_openrouter_requests_and_other_hosts_pass_untouched(gate, monkeypa
         gate._httpx_send(c, c.build_request("POST", "https://example.com/v1/chat/completions",
                                             json={"model": "x"}))
     assert len(seen) == 2 and _lines(gate) == []
+
+
+def test_a_call_counts_when_it_is_let_through_not_when_it_is_answered(gate):
+    # #795 review: three calls in flight, none answered yet, cap 3
+    for _ in range(3):
+        call_id, why = gate.admit(MODEL, "c")
+        assert call_id and why is None
+    assert gate.today_so_far() == (3, 0.0, 3)
+    call_id, why = gate.admit(MODEL, "c")
+    assert call_id is None and gate.CALLS_ENV in why
+
+
+def test_calls_admitted_at_the_same_time_never_pass_the_cap(gate):
+    import threading
+
+    got, barrier = [], threading.Barrier(12)
+
+    def one():
+        barrier.wait()
+        got.append(gate.admit(MODEL, "c")[0])
+
+    threads = [threading.Thread(target=one) for _ in range(12)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sum(1 for c in got if c) == 3
+
+
+def test_another_process_holding_the_lock_refuses_rather_than_lets_through(gate, monkeypatch):
+    # the lock is a file lock, not only a thread lock: a handle this test holds
+    # stands in for another process mid-admission
+    import os
+
+    monkeypatch.setattr(gate, "LOCK_WAIT_SECONDS", 0.2)
+    gate.LOG_DIR.mkdir(parents=True, exist_ok=True)
+    with open(gate.LOG_DIR / "calls.lock", "a+b") as other:
+        if os.name == "nt":
+            import msvcrt
+
+            other.seek(0)
+            msvcrt.locking(other.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        call_id, why = gate.admit(MODEL, "c")
+        assert call_id is None and "lock" in why
+        if os.name == "nt":
+            other.seek(0)
+            msvcrt.locking(other.fileno(), msvcrt.LK_UNLCK, 1)
+    assert gate.admit(MODEL, "c")[0]
+
+
+@pytest.mark.parametrize("how", ["body", "send"])
+def test_a_streamed_request_is_refused_and_never_sent(gate, monkeypatch, how):
+    seen = []
+    body = {"model": MODEL, "messages": [], **({"stream": True} if how == "body" else {})}
+    with _client(gate, monkeypatch, seen) as c:
+        req = c.build_request("POST", URL, json=body)
+        r = gate._httpx_send(c, req, **({"stream": True} if how == "send" else {}))
+    assert r.status_code == 503 and seen == []
+    (row,) = _lines(gate)
+    assert row["kind"] == "refused" and "streamed" in row["why"]
+
+
+def test_settings_naming_another_model_are_listed(gate, monkeypatch):
+    import src.settings_provider as sp
+
+    monkeypatch.setattr(sp, "get_setting_value", lambda key, default=None: "claude-code-by-hand")
+    monkeypatch.setenv("OPENROUTER_MODEL", MODEL)
+    monkeypatch.delenv("OPENROUTER_FALLBACK_MODELS", raising=False)
+    (problem,) = gate.model_setting_problems()
+    assert "settings table" in problem and "claude-code-by-hand" in problem
+
+    monkeypatch.setattr(sp, "get_setting_value", lambda key, default=None: MODEL)
+    monkeypatch.delenv("OPENROUTER_MODEL")
+    (problem,) = gate.model_setting_problems()
+    assert "environment" in problem
+
+    monkeypatch.setenv("OPENROUTER_MODEL", MODEL)
+    monkeypatch.setenv("OPENROUTER_FALLBACK_MODELS", "google/gemini-2.5-flash")
+    (problem,) = gate.model_setting_problems()
+    assert "FALLBACK" in problem
+
+    monkeypatch.delenv("OPENROUTER_FALLBACK_MODELS")
+    assert gate.model_setting_problems() == []
+
+
+def test_an_unreadable_settings_table_is_said_not_skipped(gate, monkeypatch):
+    import src.settings_provider as sp
+
+    def boom(key, default=None):
+        raise RuntimeError("no db")
+
+    monkeypatch.setattr(sp, "get_setting_value", boom)
+    monkeypatch.setenv("OPENROUTER_MODEL", MODEL)
+    assert any("could not be read" in p for p in gate.model_setting_problems())
 
 
 def test_with_by_hand_on_the_gate_does_nothing(gate, monkeypatch):

@@ -109,7 +109,36 @@ def test_the_stage_is_named_by_the_ledger_the_schema_and_the_migration():
 
 def test_the_script_takes_the_write_gate_and_never_estimates():
     src = (ROOT / "scripts" / "yt_lane_spend.py").read_text(encoding="utf-8")
-    assert "writeguard_check(" in src
-    assert src.index("writeguard_check(") < src.index("spend_ledger.append_to_database(new)")
+    assert "writeguard_check(dsn" in src
+    assert src.index("writeguard_check(") < src.index("spend_ledger.append_to_database(new")
     assert "llm_usage_log" in src.split('"""', 2)[1]  # the docstring says why it is not read
     assert "pricing_for" not in src and "_estimate_cost" not in src
+
+
+def test_a_call_let_through_with_no_answer_is_reported_not_dropped():
+    mod = _script()
+    admitted = {"at": "2026-12-17T07:00:00+00:00", "kind": "admitted", "call_id": "a"}
+    answered = {"at": "2026-12-17T07:00:00+00:00", "kind": "admitted", "call_id": "b"}
+    kinds = mod.split([admitted, answered, _sent(call_id="b")])
+    assert [r["call_id"] for r in kinds["no_answer"]] == ["a"]
+    assert len(kinds["priced"]) == 1
+
+
+def test_the_board_address_is_never_database_url(monkeypatch, tmp_path):
+    # run after a job, DATABASE_URL is the lane's own local database (rule 12)
+    mod = _script()
+    monkeypatch.setattr(mod, "ROOT", tmp_path)  # no .env there
+    monkeypatch.delenv(mod.BOARD_DSN_KEY, raising=False)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://lane@127.0.0.1/yt")
+    assert mod.board_dsn() is None
+    monkeypatch.setenv(mod.BOARD_DSN_KEY, "postgresql://board@example/db")
+    assert mod.board_dsn() == "postgresql://board@example/db"
+    src = (ROOT / "scripts" / "yt_lane_spend.py").read_text(encoding="utf-8")
+    code = src.split('"""', 2)[2]
+    assert 'os.environ.get("DATABASE_URL")' not in code and "load_dotenv" not in code
+
+
+def test_the_lane_runner_records_spend_after_every_run():
+    src = (ROOT / "youtube_lane" / "port" / "run_job.py").read_text(encoding="utf-8")
+    assert '"yt_lane_spend.py"' in src and '"--apply", "--after-run"' in src
+    assert "model_settings_check()" in src

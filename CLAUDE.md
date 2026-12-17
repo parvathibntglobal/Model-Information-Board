@@ -470,7 +470,29 @@ These are the rules a helpful refactor will otherwise quietly violate.
      `LANE_LLM_MAX_CALLS_PER_DAY`. **None of the three has a default** (rule
      12): a missing or unreadable one refuses. A refusal answers 503, so the
      team's code takes the same fallback it takes when by-hand has no reply,
-     and the refusal is written down.
+     and the refusal is written down. **A call counts when it is let
+     through**: the check and its record are one step under a lock across
+     threads and processes, so runs that overlap cannot pass a limit by the
+     number of calls in flight. **A streamed request is refused**, since it
+     carries no cost to record (no team step streams, checked 2026-12-17).
+   - **The model's name is read by the team's steps, not by the gate**: the
+     Home and Subscriptions selection, the multi-signal score and the caption
+     article read `OPENROUTER_MODEL` from the lane database's `settings`
+     table, then the environment; the transcriber client and the two
+     classifiers after an article read the environment only, and several fall
+     back to a model of their own. Any of those that differs from
+     `LANE_LLM_MODEL` is refused on every call, so `port/run_job.py` lists
+     each mismatch before a run.
+   - **⚠ A REFUSAL IS NOT YET A WAITING VIDEO, SO THE MODEL STAYS OFF**
+     (`LLM_BY_HAND=true`) **until it is.** Traced 2026-12-17: when a call
+     fails, the Home job and the Subscriptions job's second round write a
+     code-only SELECTED or SKIPPED in its place (the Home one marked with the
+     team's fallback rationale, the other not marked), and no later run sends
+     that video to the model again; the Subscriptions job's first round and
+     the keyword search leave it untouched, but only a later search that finds
+     it again re-sends it. A video refused at the cap then reads as one the
+     model turned down (rules 4 and 6). The caption article is the exception:
+     a refused one is retried while the video is within the 14-day lookback.
    - **The call cap exists because a cost not yet reported is not $0** (rule
      6): the budget counts reported costs only, and the count bounds the rest.
      anooj set it at **400 calls a day** (2026-12-17). The values live in the
@@ -480,10 +502,19 @@ These are the rules a helpful refactor will otherwise quietly violate.
      unreported.
    - **Every call is a `spend_ledger` row, stage `yt_lane`**, at the cost
      OpenRouter reported (`scripts/yt_lane_spend.py`, from the gate's own
-     record; migration 20261217T0900). The lane's `llm_usage_log` is not the
-     source: its cost column can hold the team's token estimate. A call with
-     no reported cost is not written until OpenRouter gives one. The stage is
-     outside `EXTRACTION_DAILY_BUDGET_USD`.
+     record; migration 20261217T0900). **It runs after every job run**,
+     scheduled or by hand, on the lane's machine where the record is
+     (`port/run_job.py`); it writes to the board's address, never to
+     `DATABASE_URL`, which there is the lane's own database. The lane's
+     `llm_usage_log` is not the source: its cost column can hold the team's
+     token estimate. A call with no reported cost is not written until
+     OpenRouter gives one, and a call let through whose answer was never
+     recorded is reported as billing unknown. The stage is outside
+     `EXTRACTION_DAILY_BUDGET_USD`.
+   - **Whether OpenRouter puts the cost on these responses is not yet
+     known.** If it does not, the budget never binds and the call cap is the
+     only limit. The first day's record, with how many calls carried a cost,
+     is posted before the lane runs on its own.
    - **What does not change:** the prompts are the team's; code checks every
      answer as above; SKIPPED removes nothing; the skip sample still runs; a
      person approves each article before a reader sees it; the selection gate

@@ -14,6 +14,11 @@ reached OpenRouter. The lane's own `llm_usage_log` is not read: its cost column
 can hold the team's token estimate, and a ledger row is OpenRouter's figure or
 nothing.
 
+WHO RUNS IT: youtube_lane/port/run_job.py, after every scheduled or by-hand
+job run, with --apply --after-run (#795 review), on the lane's machine, where
+calls.jsonl is. A failure there is printed and never fails the job; the next
+run writes what this one could not, because the write is idempotent.
+
 WHAT BECOMES A ROW: a `sent` line answered 200 with a generation id. Its usd is
 the cost on the response; where the response carried none, OpenRouter's
 /generation answer for that id (`total_cost`) is asked once, here. A call with
@@ -40,16 +45,24 @@ from datetime import datetime
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from dotenv import dotenv_values, load_dotenv  # noqa: E402
-
-# .env FIRST: the ledger reads DATABASE_URL from the environment.
-load_dotenv(ROOT / ".env", override=False)
+from dotenv import dotenv_values  # noqa: E402
 
 from judge import spend_ledger  # noqa: E402
 
 LANE = ROOT / "youtube_lane"
 CALLS = LANE / "var" / "llm_gate" / "calls.jsonl"
 GENERATION_URL = "https://openrouter.ai/api/v1/generation"
+#: The board's database on the lane's machine: the address every lane copy
+#: writes to (scripts/sync_yt_video_articles.py). NEVER DATABASE_URL: run after a
+#: job, this process inherits the lane's environment, where DATABASE_URL is the
+#: lane's own local database, and the ledger there would read as unreachable,
+#: or worse, as a ledger (rule 12).
+BOARD_DSN_KEY = "VIDEO_ARTICLES_DATABASE_URL"
+
+
+def board_dsn() -> str | None:
+    """The board's address: the environment, else the `.env` beside this repo."""
+    return os.environ.get(BOARD_DSN_KEY) or dotenv_values(ROOT / ".env").get(BOARD_DSN_KEY)
 
 
 def read_lines(path: pathlib.Path) -> tuple[list[dict], int]:
@@ -75,12 +88,21 @@ def _cost(v) -> float | None:
 
 
 def split(rows: list[dict]) -> dict[str, list[dict]]:
-    """The lines by what can be done with them."""
+    """The lines by what can be done with them.
+
+    `no_answer` is a call the gate let through whose answer was never written
+    (the process died during it): whether OpenRouter billed it is unknown, so
+    it is reported, never silently absent.
+    """
     out: dict[str, list[dict]] = {"priced": [], "unpriced": [], "errors": [], "refused": [],
-                                  "no_id": []}
+                                  "no_id": [], "no_answer": []}
+    answered = {r.get("call_id") for r in rows if r.get("kind") == "sent" and r.get("call_id")}
     for r in rows:
         if r.get("kind") == "refused":
             out["refused"].append(r)
+        elif r.get("kind") == "admitted":
+            if r.get("call_id") not in answered:
+                out["no_answer"].append(r)
         elif r.get("kind") != "sent":
             continue
         elif r.get("http_status") != 200:
@@ -134,9 +156,19 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--apply", action="store_true",
                     help="write the new calls (default: report only)")
+    ap.add_argument("--after-run", action="store_true",
+                    help="as port/run_job.py calls it: one line and nothing else when "
+                         "the gate has recorded no call (by hand answers every request)")
     args = ap.parse_args()
 
     rows, bad = read_lines(CALLS)
+    if args.after_run and not rows and not bad:
+        print("yt_lane_spend: the gate has recorded no call; nothing to write")
+        return
+    dsn = board_dsn()
+    if not dsn:
+        sys.exit(f"{BOARD_DSN_KEY} is not set (environment or .env): the board database "
+                 "whose spend_ledger takes these rows. It is not DATABASE_URL.")
     kinds = split(rows)
     calls = [call_from(r, _cost(r["cost_usd"])) for r in kinds["priced"]]
     waiting = []
@@ -148,17 +180,19 @@ def main() -> None:
         else:
             calls.append(call_from(r, usd))
 
-    shared = spend_ledger.read_database()
+    shared = spend_ledger.read_database(dsn)
     in_db = {c.id for c in shared} if shared is not None else set()
     new = [c for c in calls if c.id not in in_db]
 
     print("shared table        " + ("readable" if shared is not None
-                                    else "NOT READABLE - is DATABASE_URL set?"))
+                                    else f"NOT READABLE - is {BOARD_DSN_KEY} right?"))
     print(f"calls answered 200  {len(calls) + len(waiting)}  - ${sum(c.usd for c in calls):.4f} "
           f"reported for the {len(calls)} with a cost")
     print(f"waiting for a cost  {len(waiting)}  (not written; tried again next run)")
     print(f"answered an error   {len(kinds['errors'])}  (not recorded: billing unknown)")
     print(f"no generation id    {len(kinds['no_id'])}  (not recorded: nothing to price by)")
+    print(f"sent, no answer     {len(kinds['no_answer'])}  (not recorded: still in flight in "
+          "another run, or its run stopped during the call; billing unknown)")
     print(f"refused by the gate {len(kinds['refused'])}  (never sent)")
     print(f"unreadable lines    {bad}")
     print(f"in shared table     {len(calls) - len(new)}")
@@ -168,18 +202,18 @@ def main() -> None:
         print("DRY RUN - nothing written. Re-run with --apply.")
         return
     if shared is None:
-        sys.exit("refusing --apply: the shared table could not be read (is DATABASE_URL set?)")
+        sys.exit(f"refusing --apply: the shared table could not be read ({BOARD_DSN_KEY})")
     # THE WRITE GATE (tests/test_every_write_path_takes_the_gate.py).
     from judge.writeguard import UnsafeWriteRefused
     from judge.writeguard import check as writeguard_check
 
     try:
-        writeguard_check(os.environ.get("DATABASE_URL"), command="yt_lane_spend.py --apply")
+        writeguard_check(dsn, command="yt_lane_spend.py --apply")
     except UnsafeWriteRefused as e:
         sys.exit(str(e))
 
-    spend_ledger.append_to_database(new)
-    after = {c.id for c in spend_ledger.read_database() or []}
+    spend_ledger.append_to_database(new, dsn=dsn)
+    after = {c.id for c in spend_ledger.read_database(dsn) or []}
     missing = [c for c in new if c.id not in after]
     if missing:
         sys.exit(f"{len(missing)} of {len(new)} calls did not reach the shared table. Has "
