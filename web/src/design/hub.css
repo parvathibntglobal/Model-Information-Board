@@ -47,6 +47,7 @@
 .mb-grid__n { font: 600 13px/1.3 var(--font-mono); color: var(--text-primary); }
 .mb-grid__words { font: 400 12px/1.3 var(--font-sans); font-style: italic; color: var(--text-tertiary); }
 .mb-grid__cell--none { color: var(--text-tertiary); }
+.mb-grid__cell--few .mb-grid__n { color: var(--text-secondary); }
 .mb-grid__key { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none; font: 400 13px/1.5 var(--font-sans); color: var(--text-secondary); }
 
 /* A benchmark beside reports (#787, option A): the score as printed with a dot
