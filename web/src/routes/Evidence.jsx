@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { evidenceFeed, evidenceOverview, evidenceRecent, evidenceSummary, feedModels, modelCatalog } from '../api'
 import { evidencePath, modelPagePath } from '../catalog/format'
 import { IconSearch } from '../components/Icons'
+import SplitBar from '../components/SplitBar'
 import { Plate } from '../design/kit/Art'
 import shelfArt from '../design/art/models-shelf.svg.html?raw'
 import { Posted, SourceLine } from '../evidence/parts'
@@ -74,41 +75,6 @@ const STAMP = {
 }
 const UNLABELLED = ['mib-stamp mib-stamp--neutral mib-stamp--sm', '○', 'Unlabelled']
 const CHIP_GLYPH = { positive: '▲', negative: '▼', neutral: '–' }
-
-/**
- * Negative | said both | neutral | positive, each segment its share of the
- * reports (T07's tribar). A report that said both is in the positive AND the
- * negative count, so it is drawn once, as its own segment, and the legend
- * gives the three counts as the API counts them. No reports draws no bar: the
- * empty rule and its words, never a bar of zero (rule 4).
- */
-function TriBar({ split, total }) {
-  if (!total) {
-    return (
-      <div className="mib-tribar mib-tribar--sm mib-tribar--empty">
-        <div className="mib-tribar__bar" aria-hidden="true" />
-        <p className="mib-tribar__empty">No reports filed here</p>
-      </div>
-    )
-  }
-  return (
-    <div className="mib-tribar mib-tribar--sm">
-      <div className="mib-tribar__bar" role="img"
-           aria-label={`${split.positive} positive, ${split.negative} negative, ${split.neutral} neutral${split.both ? `, ${split.both} of them said both` : ''}`}>
-        <span className="mib-tribar__seg mib-tribar__seg--working" style={{ '--_v': split.positive - split.both }} />
-        <span className="mib-tribar__seg mib-tribar__seg--mixed" style={{ '--_v': split.both }} />
-        <span className="mib-tribar__seg mib-tribar__seg--problems" style={{ '--_v': split.negative - split.both }} />
-        <span className="mib-tribar__seg mib-tribar__seg--neutral" style={{ '--_v': split.neutral }} />
-      </div>
-      <ul className="mib-tribar__legend" aria-hidden="true">
-        <li className="mib-tribar__key mib-tribar__key--working"><span className="mib-tribar__glyph">▲</span><b>{split.positive}</b> positive</li>
-        <li className="mib-tribar__key mib-tribar__key--problems"><span className="mib-tribar__glyph">▼</span><b>{split.negative}</b> negative</li>
-        <li className="mib-tribar__key mib-tribar__key--neutral"><span className="mib-tribar__glyph">–</span><b>{split.neutral}</b> neutral</li>
-        {split.both > 0 && <li className="mib-tribar__key mib-tribar__key--mixed"><span className="mib-tribar__glyph">◆</span><b>{split.both}</b> said both</li>}
-      </ul>
-    </div>
-  )
-}
 
 /**
  * Reports per week, as T07's histogram (T07 draws months; the API counts
@@ -200,7 +166,7 @@ function Kpis({ o }) {
         <p className="mib-kpi__label">Engineers reporting</p>
         <p className="mib-kpi__value">{num(o.voices)}<span className="mib-kpi__unit">{o.voices === 1 ? 'person' : 'people'}</span></p>
         <p className="mib-kpi__sub">in {plural(o.reports, 'report')}</p>
-        <TriBar split={o.split} total={o.reports} />
+        <SplitBar split={o.split} />
       </div>
       <div className="mib-kpi tpl-evkpi">
         <p className="mib-kpi__label">When</p>
@@ -271,7 +237,7 @@ function Areas({ o, area, onArea, onTopic }) {
             <p className="tpl-areacard__count">
               {c.reports ? <><b>{num(c.reports)}</b> {c.reports === 1 ? 'report' : 'reports'}</> : 'no reports'}
             </p>
-            <TriBar split={c.split} total={c.reports} />
+            <SplitBar split={c.split} />
             {c.topics.length > 0 && (
               <ul className="tpl-areacard__subs" aria-label="Topics">
                 {c.topics.slice(0, 3).map((t) => (

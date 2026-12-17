@@ -1810,6 +1810,44 @@ th.r,td.r{text-align:right}
   border:1px solid var(--border-strong);border-radius:var(--r-sm);background:var(--bg-elev)}
 .cs-none{display:inline-block;font-size:var(--fs-sm);color:var(--text-2);padding:3px 10px;
   border:1px dashed var(--border-strong);border-radius:var(--r-sm)}
+/* Compare: one category's scores on one 0-100 line, a lane per model (2026-12-16). The lane's rule is
+   the scale; a marker sits at its score; an unscored model's lane carries words and no marker. */
+.cs-strip{display:grid;gap:3px;margin-top:6px;max-width:260px;padding:0 8px}
+.cs-lane{position:relative;display:block;height:18px;
+  background:linear-gradient(var(--border-strong),var(--border-strong)) 0 50%/100% 1px no-repeat}
+.cs-dot{position:absolute;top:1px;left:calc(var(--_at) * 1%);transform:translateX(-50%);display:inline-flex;
+  border-radius:50%;box-shadow:0 0 0 2px var(--bg)}
+.cs-lane-none{position:relative;display:inline-block;padding-right:6px;font-size:var(--fs-xs);font-style:italic;
+  line-height:18px;color:var(--text-2);background:var(--bg)}
+.cs-axis{display:flex;justify-content:space-between;margin:0 -8px;font-family:var(--font-mono);
+  font-size:var(--fs-xs);color:var(--text-3)}
+/* Compare: reports per week, one small chart per model, one scale (compare/WeeklyReports.jsx). */
+.cw{margin:0}
+.cw-h{margin:0 0 6px;font-size:var(--fs-h3);font-weight:600;color:var(--text)}
+.cw-key{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 12px;padding:0;list-style:none;
+  font-size:var(--fs-xs);color:var(--text-2)}
+.cw-key li{display:inline-flex;align-items:center;gap:6px}
+.cw-sw{display:inline-block;width:10px;height:10px;border-radius:2px}
+.cw-sw-positive,.cw-pos{background:var(--pass)}
+.cw-sw-negative,.cw-neg{background:var(--fail)}
+.cw-sw-neutral,.cw-rest{background:var(--border-strong)}
+.cw-sw-both,.cw-both{background:repeating-linear-gradient(135deg,var(--pass) 0 3px,var(--fail) 3px 6px)}
+.cw-grid{display:grid;grid-template-columns:repeat(var(--_n),minmax(0,1fr));gap:20px}
+.cw-cell{min-width:0}
+.cw-name{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:var(--fs-sm);font-weight:600;color:var(--text)}
+.cw-weeks{display:flex;align-items:flex-end;gap:4px;height:132px}
+.cw-week{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;gap:3px}
+.cw-n{min-height:12px;font-family:var(--font-mono);font-size:10px;color:var(--text-3)}
+.cw-col{flex:1;width:100%;max-width:40px;display:flex;flex-direction:column;justify-content:flex-end;
+  border-bottom:1px solid var(--border)}
+/* No gap: a column is exactly its posts tall. A hairline inside each part separates them. */
+.cw-col > span{display:block;box-sizing:border-box;border-top:1px solid var(--bg)}
+.cw-lab{min-height:12px;font-size:10px;color:var(--text-3);white-space:nowrap}
+.cw-sum{margin:8px 0 0;font-size:var(--fs-xs);color:var(--text-2)}
+.cw-none{margin:0;padding:14px 0;font-size:var(--fs-sm);font-style:italic;color:var(--text-3)}
+.cw-more{margin:4px 0 0;font-size:var(--fs-xs)}
+.cw figcaption{margin-top:12px;max-width:78ch}
+@media (max-width:800px){.cw-grid{grid-template-columns:1fr}}
 @media (max-width:800px){
   .h2h{grid-template-columns:1fr}
   .h2h-vs + .h2h-card{border-left:0;border-top:1px solid var(--border-soft)}

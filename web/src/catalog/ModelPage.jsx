@@ -15,6 +15,7 @@ import { DAYS_PER_MONTH, fmtUsd as fmtCost, workloadCost } from '../tokens/cost'
 import { PERSONAS, personaOf } from '../tokens/personas'
 import { SECTION_OF_KIND, evidencePath, fmtCtx, fmtDate, fmtUnitUsd, fmtUsd, modelPagePath } from './format'
 import FeedLink from '../components/FeedLink'
+import SplitBar, { splitParts } from '../components/SplitBar'
 import { useFollowed } from '../follow/follow'
 import ModelPulse from '../follow/ModelPulse'
 import LaunchVerdict from '../follow/LaunchVerdict'
@@ -141,31 +142,15 @@ function FollowButton({ id, name }) {
  * total shown is the reports, and the double count is said in words.
  */
 function Split({ m, split }) {
-  const s = { positive: split.positive || 0, negative: split.negative || 0, neutral: split.neutral || 0 }
-  const both = split.both || 0
-  const total = s.positive + s.negative + s.neutral - both
+  const { total, both } = splitParts(split)
   if (total <= 0) return null
-  const label = `${total} reports: ${s.positive} working, ${s.negative} problems, ${s.neutral} neutral`
-    + (both ? `; ${both} found both and count on each side` : '')
   return (
     <div className="mb-model__split">
       <p className="tpl-figlabel">
         <b>Fig. 1</b>All {total} reports on {m.name}, by what they found
         {both > 0 && `. ${both} found both working and problems, and count on each side`}
       </p>
-      <div className="mib-tribar mib-tribar--lg">
-        <span className="mib-tribar__total">{total} reports</span>
-        <div className="mib-tribar__bar" role="img" aria-label={label}>
-          <span className="mib-tribar__seg mib-tribar__seg--working" style={{ '--_v': s.positive }} />
-          <span className="mib-tribar__seg mib-tribar__seg--problems" style={{ '--_v': s.negative }} />
-          <span className="mib-tribar__seg mib-tribar__seg--neutral" style={{ '--_v': s.neutral }} />
-        </div>
-        <ul className="mib-tribar__legend" aria-hidden="true">
-          <li className="mib-tribar__key mib-tribar__key--working"><span className="mib-tribar__glyph">▲</span>Working <b>{s.positive}</b></li>
-          <li className="mib-tribar__key mib-tribar__key--problems"><span className="mib-tribar__glyph">▼</span>Problems <b>{s.negative}</b></li>
-          <li className="mib-tribar__key mib-tribar__key--neutral"><span className="mib-tribar__glyph">–</span>Neutral <b>{s.neutral}</b></li>
-        </ul>
-      </div>
+      <SplitBar split={split} size="lg" showTotal />
       <p className="tpl-more">
         <FeedLink to={evidencePath(m.id)} className="mib-link mib-link--mono ev-open">
           <span className="mib-link__text">Read the {total} reports</span><span className="mib-link__arrow" aria-hidden="true">→</span>
