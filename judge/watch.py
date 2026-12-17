@@ -7,8 +7,8 @@ board entries had something to show in 30 days.
 
 WHAT IT SENDS IS WHAT THE PAGE READS (#597 review, rule 9): per model, reports
 in the window by polarity, what is new since the browser's last look, the
-release date and a weekly trend (each week's sides and its distinct posts,
-since one post can be on more than one side); and the window's length. The prices, events,
+release date and a weekly trend (each week's posts, split as the board splits
+reports: `_week_split`); and the window's length. The prices, events,
 quotes and suggestions a separate watch page once used are gone with that
 page - and with them every verbatim quote this public read used to carry.
 
@@ -82,10 +82,17 @@ GROUP BY 1, 2"""
 def _trend_sql() -> tuple[str, tuple]:
     clause, params = publication.sql_counted_document("be.document_id")
     sql = f"""
-SELECT be.model_version_id, {POST_WEEK} AS wk, be.polarity, count(DISTINCT d.id)
-FROM board_entry be JOIN document d ON d.id = be.document_id
-WHERE be.model_version_id = ANY(%s) AND {COUNTED} AND d.created_at >= %s {clause}
-GROUP BY GROUPING SETS ((1, 2, 3), (1, 2))"""
+SELECT mv, wk, side, count(*) FROM (
+  SELECT be.model_version_id AS mv, {POST_WEEK} AS wk, d.id,
+         CASE WHEN bool_or(be.polarity = 'positive') AND bool_or(be.polarity = 'negative')
+                THEN 'both'
+              WHEN bool_or(be.polarity = 'positive') THEN 'positive'
+              WHEN bool_or(be.polarity = 'negative') THEN 'negative'
+              ELSE 'neutral' END AS side
+  FROM board_entry be JOIN document d ON d.id = be.document_id
+  WHERE be.model_version_id = ANY(%s) AND {COUNTED} AND d.created_at >= %s {clause}
+  GROUP BY 1, 2, 3) per_post
+GROUP BY 1, 2, 3"""
     return sql, params
 
 
@@ -153,11 +160,26 @@ def watch(conn, ids: list[str], *, since: datetime | None = None,
 def _weeks(by_week: dict, weeks: list[date]) -> list[dict]:
     """Every week in the trend, an empty week as zeros - a week with no reports
     is shown as such, not skipped."""
-    # `posts` is the week's distinct posts. One post can be on more than one
-    # side, so the three sides can add up to more than it. The query's second
-    # grouping set has no polarity, so its row arrives keyed None.
-    return [{"week": wk.isoformat(), **_sides(by_week.get(wk, {})),
-             "posts": by_week.get(wk, {}).get(None, 0)} for wk in weeks]
+    return [{"week": wk.isoformat(), **_week_split(by_week.get(wk, {}))} for wk in weeks]
+
+
+def _week_split(by: dict[str, int]) -> dict[str, int]:
+    """One week's posts, split as the board splits reports
+    (judge/store/board_entries.py `_split`; #790 review). The query puts each
+    post on ONE side: positive, negative, both, or neutral (neither). Sent as
+    `_split` sends them: a post that said both is in `positive` AND `negative`
+    and counted in `both`, so
+
+        positive + negative - both + neutral == posts
+
+    and a column drawn working only | said both | problems only | neutral is
+    exactly `posts` tall. `neutral` here is a post on neither side - not, as in
+    `reports` above, a post with any neutral entry."""
+    both = by.get("both", 0)
+    out = {"positive": by.get("positive", 0) + both, "negative": by.get("negative", 0) + both,
+           "neutral": by.get("neutral", 0), "both": both}
+    out["posts"] = out["positive"] + out["negative"] - both + out["neutral"]
+    return out
 
 
 def parse_since(raw: str | None) -> datetime | None:

@@ -15,8 +15,12 @@ import { Marker } from './PairSections'
  */
 
 const SIDES = [['positive', 'working'], ['negative', 'problems'], ['neutral', 'neutral']]
+const KEY = [...SIDES, ['both', 'said both']]
 const fmtShort = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
-const total = (w) => w.positive + w.negative + w.neutral
+// A post that said both is in positive AND negative (judge/watch.py
+// _week_split), so a column is drawn in four parts and is exactly posts tall.
+const PARTS = [['cw-rest', (w) => w.neutral], ['cw-pos', (w) => w.positive - w.both],
+  ['cw-both', (w) => w.both], ['cw-neg', (w) => w.negative - w.both]]
 
 function Weeks({ m, scale }) {
   const released = m.release_date ? m.release_date.slice(0, 10) : null
@@ -26,15 +30,14 @@ function Weeks({ m, scale }) {
       {m.trend.map((w, i) => {
         const end = new Date(new Date(w.week).getTime() + 7 * 86400000).toISOString().slice(0, 10)
         const launch = released && released >= w.week && released < end
-        const h = (k) => `${(w[k] / scale) * 100}%`
         return (
           <span key={w.week} className="cw-week"
-                title={`Week of ${fmtShort(w.week)}${i === last ? ' (so far)' : ''}: ${w.posts} ${w.posts === 1 ? 'post' : 'posts'}; ${w.positive} working, ${w.negative} problems, ${w.neutral} neutral`}>
+                title={`Week of ${fmtShort(w.week)}${i === last ? ' (so far)' : ''}: ${w.posts} ${w.posts === 1 ? 'post' : 'posts'}; ${w.positive} working, ${w.negative} problems, ${w.neutral} neutral${w.both ? `; ${w.both} said both and count on each side` : ''}`}>
             <span className="cw-n">{w.posts || ''}</span>
             <span className="cw-col">
-              <span className="cw-rest" style={{ height: h('neutral') }} />
-              <span className="cw-pos" style={{ height: h('positive') }} />
-              <span className="cw-neg" style={{ height: h('negative') }} />
+              {PARTS.map(([cls, of]) => of(w) > 0 && (
+                <span key={cls} className={cls} style={{ height: `${(of(w) / scale) * 100}%` }} />
+              ))}
             </span>
             <span className="cw-lab">{launch ? 'launch' : i === 0 ? fmtShort(w.week) : i === last ? 'now' : ''}</span>
           </span>
@@ -66,19 +69,21 @@ export default function WeeklyReports({ models }) {
   const weeks = drawn.find(Boolean)?.trend.length
   if (!weeks) return null
   // One scale for every chart: the busiest week of any model here.
-  const scale = Math.max(1, ...drawn.flatMap((d) => (d ? d.trend.map(total) : [])))
+  const scale = Math.max(1, ...drawn.flatMap((d) => (d ? d.trend.map((w) => w.posts) : [])))
 
   return (
     <figure className="cw">
       <h3 className="cw-h">Posts per week, last {weeks} weeks</h3>
       <ul className="cw-key" aria-hidden="true">
-        {SIDES.map(([k, word]) => <li key={k}><i className={`cw-sw cw-sw-${k}`} />{word}</li>)}
+        {KEY.map(([k, word]) => <li key={k}><i className={`cw-sw cw-sw-${k}`} />{word}</li>)}
       </ul>
       <div className="cw-grid" style={{ '--_n': models.length }}>
         {models.map((m, i) => {
           const d = drawn[i]
-          const sums = d && SIDES.map(([k, word]) => `${d.trend.reduce((a, w) => a + w[k], 0)} ${word}`)
-          const any = d && d.trend.some((w) => total(w) > 0)
+          const sum = (k) => d.trend.reduce((a, w) => a + w[k], 0)
+          const sums = d && [`${sum('posts')} posts`, ...SIDES.map(([k, word]) => `${sum(k)} ${word}`),
+            ...(sum('both') ? [`${sum('both')} said both`] : [])]
+          const any = d && d.trend.some((w) => w.posts > 0)
           return (
             <section key={m.model_version_id} className="cw-cell" aria-label={`${m.display_name}, reports per week`}>
               <h4 className="cw-name"><Marker i={i} size="sm" /> {m.display_name}</h4>
@@ -98,7 +103,8 @@ export default function WeeklyReports({ models }) {
         })}
       </div>
       <figcaption className="tpl-caption">
-        The number over a week is its posts, by the post&apos;s own date. A post that says both is drawn on both sides, so a column can stand a little taller than its number. Every chart here uses one scale.
+        Posts by their own date, each drawn once: working, said both, problems, neutral. A column is as tall as the
+        week&apos;s posts. Every chart here uses one scale.
         Counts follow how often we collect and how much a model is talked about, and a launch week is usually
         the busiest, so a taller chart means more was written, not that the model is better.
       </figcaption>
