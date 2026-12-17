@@ -132,13 +132,26 @@ if __name__ == "__main__":
         import subprocess
         from pathlib import Path
 
-        push = Path(__file__).resolve().parents[2] / "scripts" / "sync_lane_admin.py"
+        scripts = Path(__file__).resolve().parents[2] / "scripts"
+        push = scripts / "sync_lane_admin.py"
         subprocess.run([sys.executable, str(push), "--write", "--after-run"], check=False)
+        # THEN PUBLISH (2026-12-17, anooj: the site's Videos shelf sat on the same
+        # videos for three days while approved write-ups waited for a hand sync).
+        # The copy above has just applied the Approve / Reject decisions made in
+        # the deployed Admin, so this publishes them in the same run, under
+        # contract/video_articles.yaml's `publish` rule. Its own process; its
+        # exit code is printed and never fails the jobs.
+        publish = subprocess.run(
+            [sys.executable, str(scripts / "sync_yt_video_articles.py"), "--write"], check=False
+        )
+        if publish.returncode:
+            print(f"video articles sync exited {publish.returncode}: see above; "
+                  "the run is unaffected")
         # THE SPEND RECORD (#795 review): the gate's calls on this machine become
         # spend_ledger rows (stage yt_lane) after every run. Idempotent, so a
         # failure here is printed, never fails the jobs, and the next run writes
         # what this one could not.
-        spend = Path(__file__).resolve().parents[2] / "scripts" / "yt_lane_spend.py"
+        spend = scripts / "yt_lane_spend.py"
         done = subprocess.run([sys.executable, str(spend), "--apply", "--after-run"], check=False)
         if done.returncode:
             print(f"yt_lane_spend exited {done.returncode}: see above; the run is unaffected")
