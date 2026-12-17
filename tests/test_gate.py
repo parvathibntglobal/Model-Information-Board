@@ -257,6 +257,8 @@ def test_the_public_list_names_only_reads_that_were_checked():
         # 2026-11-30 (PROPOSED): the Models hub - benchmark values across models
         # as printed (with source, link, date), and the Reports page's job counts.
         "/ai-benchmarks/axes", "/models-hub/jobs",
+        # 2026-12-17 (PROPOSED): the hub's category grid - counts only, no score.
+        "/models-hub/grid",
         # 2026-11-30 (PROPOSED): the approved News edition only; drafts are /admin.
         "/news-edition",
         # 2026-11-30 (PROPOSED): Our reports, approved only; drafts are /admin.

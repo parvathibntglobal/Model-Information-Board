@@ -4260,6 +4260,23 @@ def models_hub_jobs() -> dict:
     return cache.cached(("models-hub-jobs",), build)
 
 
+@app.get("/models-hub/grid")
+def models_hub_grid() -> dict:
+    """The Models hub's category grid (2026-12-17, decided on #787): the most
+    reported models, each with its report counts in the eight categories of
+    contract/category_scores.yaml. Counts and a five-way state only - the
+    category score is Compare's and is not sent here (rule 3). Public; kept a
+    few minutes like the jobs."""
+    from judge import models_hub
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        with _conn() as conn:
+            return models_hub.grid_view(conn, models_hub.rules())
+
+    return cache.cached(("models-hub-grid",), build)
+
+
 @app.get("/benchmarks/changes")
 def benchmarks_changes(
     run_id: int | None = None, kind: str | None = None, before_run: int | None = None

@@ -789,6 +789,8 @@ export const newsStory = (id) => request(`/news/${encodeURIComponent(id)}`)
 // leading models in the board's order (judge/models_hub.py). Both public.
 export const benchmarkAxes = () => cached('benchmark-axes', () => request('/ai-benchmarks/axes'), { ttl: BOARD_TTL_MS })
 export const modelsHubJobs = () => cached('models-hub-jobs', () => request('/models-hub/jobs'), { ttl: BOARD_TTL_MS })
+/** The Models hub's category grid (judge/models_hub.py, GET /models-hub/grid): counts per model and category, no score. */
+export const modelsHubGrid = () => cached('models-hub-grid', () => request('/models-hub/grid'), { ttl: BOARD_TTL_MS })
 // THE PUBLIC NEWS PAGE (/ai-news, 2026-11-29): headlines grouped by event, with
 // coverage by kind of source, engineer report counts and community post counts
 // (judge/news_stories.py). Public.

@@ -28,6 +28,78 @@ def test_the_contract_loads_and_every_key_is_required(monkeypatch):
         models_hub.rules()
 
 
+def test_a_grid_cell_is_counts_and_a_state_and_never_the_score():
+    """#787, decided 2026-12-17: the hub grid shows counts. The category score
+    is Compare's only (rule 3), so it must not be in what this view returns."""
+    from judge.config import board_ordering_z, category_scores, slug_parents
+
+    cfg, parents, z = category_scores(), slug_parents(), board_ordering_z()
+    section = "best_for"
+    parent = cfg["categories"][0]["key"]
+    heading = next(p for (s, p), k in cfg["parent_to_category"].items()
+                   if s == section and k == parent)
+
+    def rows(pos, neg, both=0, neutral=0):
+        out, n = [], 0
+        for count, pols in ((pos, ["positive"]), (neg, ["negative"]),
+                            (both, ["positive", "negative"]), (neutral, ["neutral"])):
+            for _ in range(count):
+                n += 1
+                out += [(section, "any-slug", heading, f"d{n}", p) for p in pols]
+        return out
+
+    def first(r):
+        return models_hub.grid_cells(r, cfg, parents, z)[0]
+
+    floor = cfg["min_sided_reports"]
+    assert first(rows(floor + 2, 1))["state"] == "leans_working"
+    assert first(rows(1, floor + 2))["state"] == "leans_problems"
+    assert first(rows(floor, floor))["state"] == "mixed"
+    # Below Compare's own floor a cell leans neither way (rule 6).
+    assert first(rows(floor - 1, 0))["state"] == "too_few"
+    assert first(rows(0, 0, neutral=4))["state"] == "too_few"
+    # No report is its own state, never a zero-count lean (rule 4).
+    assert first([])["state"] == "none"
+    cell = first(rows(floor + 2, 1, both=1, neutral=2))
+    assert cell["split"] == {"positive": floor + 3, "negative": 2, "neutral": 2, "both": 1}
+    assert cell["reports"] == floor + 6   # positive + negative - both + neutral
+    assert set(cell) == {"key", "state", "reports", "split"}
+    assert cell["state"] in models_hub.GRID_STATES
+    for c in models_hub.grid_cells(rows(9, 1), cfg, parents, z):
+        assert "score" not in c and "sided" not in c
+
+
+def test_the_grid_lists_the_most_reported_models_and_counts_a_report_once():
+    from judge.config import category_scores
+
+    cfg = category_scores()
+    one_per_category = {k: (s, p) for (s, p), k in cfg["parent_to_category"].items()
+                        if s in cfg["scored_sections"]}
+    (s1, h1), (s2, h2) = list(one_per_category.values())[:2]   # two different categories
+
+    class Conn:
+        def execute(self, sql, params=()):
+            self._names = "FROM model_version WHERE" in sql
+            return self
+
+        def fetchall(self):
+            if self._names:
+                return [("p/big", "Provider: Big")]
+            return ([("p/big", s1, "x", h1, f"d{i}", "positive") for i in range(5)]
+                    # d0 is filed under a second category too: still one report.
+                    + [("p/big", s2, "y", h2, "d0", "negative")]
+                    + [("p/small", s1, "x", h1, "e1", "positive")]
+                    # Filed under no category: the model has no row.
+                    + [("p/none", "best_for", "x", "no-such-heading", "f1", "positive")])
+
+    out = models_hub.grid_view(Conn(), {"grid_models": 1})
+    assert [m["id"] for m in out["models"]] == ["p/big"]      # cut at 1, most reports first
+    assert out["models"][0]["reports"] == 5 and out["models"][0]["label"] == "Provider: Big"
+    assert out["models_with_reports"] == 2                     # p/none is not counted
+    assert [c["key"] for c in out["models"][0]["cells"]] == [c["key"] for c in out["categories"]]
+    assert out["min_sided_reports"] == cfg["min_sided_reports"]
+
+
 def test_jobs_keep_the_board_order_and_are_cut_never_reranked():
     r = {"jobs_max": 2, "models_per_job": 2, "job_min_voices": 10}
     reports = {"newest_report": "2026-11-29", "axes": [

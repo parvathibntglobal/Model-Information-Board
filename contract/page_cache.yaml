@@ -127,6 +127,8 @@ paths:
     skip: kept by judge/updates.py `cached_published` (stale-while-revalidate, #592)
   /updates/approved:
     skip: kept by judge/updates.py `cached_approved` (stale-while-revalidate, #594)
+  /models-hub/grid:
+    skip: kept by judge/industry_ai/cache.py
   /models-hub/jobs:
     skip: kept by judge/industry_ai/cache.py
   /news-stories:
