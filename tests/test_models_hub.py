@@ -190,7 +190,8 @@ def test_jobs_keep_the_board_order_and_are_cut_never_reranked():
 
 def test_the_scatter_takes_only_charted_values_one_per_model_and_computes_nothing(monkeypatch):
     def v(key, percent, chart=True, display=None):
-        return {"key": key, "label": key.upper(), "section_label": "Coding", "better": "higher",
+        return {"key": key, "label": key.upper(), "section": "coding", "section_label": "Coding",
+                "better": "higher",
                 "order": 1, "chart": chart, "percent": percent, "display": display or str(percent),
                 "source_label": "Src", "url": "https://src.example", "source_date": None,
                 "collected_at": "2026-11-27"}
@@ -204,6 +205,7 @@ def test_the_scatter_takes_only_charted_values_one_per_model_and_computes_nothin
     out = benchmarks.chart_axes()
     swe = next(a for a in out["axes"] if a["key"] == "swe")
     assert [(x["id"], x["percent"]) for x in swe["values"]] == [("p/a", 70.5), ("p/b", 60.0)]
+    assert swe["section_key"] == "coding"     # read by models_hub.beside_view
     assert {a["key"] for a in out["axes"]} == {"swe", "ioi"}    # the rank card is not charted
     assert out["axes"][0]["key"] == "swe"                        # most models first
 
