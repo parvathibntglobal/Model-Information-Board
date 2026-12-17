@@ -46,7 +46,7 @@ its head says why. On 2026-12-17:
 | `/ai-news-headlines` | "noindex until that is decided" | list it (every headline approved by a person) |
 | `/ai-news/reports/:slug` | not listed | list each approved report (a person approved each) |
 | `/ai-news/:key` (a story) | not listed | leave out: a story lives at most 30 days (`stories.max_days`), so its page would leave search within a month and answer "not found" after |
-| `/discussions` | "noindex until that is decided" | list it |
+| `/discussions` | "INDEXABLE NOW", but it was never in `always`, so it was noindex too | list it |
 | `/ai-assistants` and each assistant | "noindex like every unlisted page" | list the hub, and each assistant with `pages.model` voices on the public view, like a model page |
 | `/ai-community` and each term | "noindex until that is decided" | your call: no recommendation from me until the reason it was held is known |
 | `/ai-benchmarks` | "the sources' terms are not yet checked" | leave out until that check is done |
