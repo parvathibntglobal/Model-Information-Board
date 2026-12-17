@@ -42,7 +42,7 @@ neither, so on the day the site opens they would still reach a crawler empty:
 - `/ai-news`, `/ai-news-headlines`, `/ai-news/reports/:slug`, `/ai-news/:key`
 - `/ai-benchmarks`, `/ai-community` and `/ai-community/:key`
 - `/ai-assistants` and each assistant's page
-- `/evidence` and `/discussions` (check which of their views are public first)
+- `/evidence` and `/discussions` (both public reads in `judge/gate.py`)
 
 Redirects such as `/ai-model-finder` need no file of their own. The Kite Pulse
 pages are left to their owners.
@@ -53,8 +53,11 @@ pages are left to their owners.
    `contract/indexing.yaml` (a contract change: your review).
 2. Add per-item pages to `judge/seo.py` with a floor, but only where the
    address is stable. Yes for approved Analysis reports (fixed slugs) and
-   assistants. News story keys only if a key survives regrouping, which has to
-   be checked first; otherwise they stay out.
+   assistants. **Not for news story pages**: a story's key is its lead
+   headline's slug, and a story exists for at most 30 days
+   (`contract/news_sources.yaml` `stories.max_days`; `judge/news_stories.py`
+   `find_story`), so every story page would leave search within a month and
+   answer "not found" after it. The News page itself is listed instead.
 3. A test that fails when a public route in `web/src/App.jsx` is on no list and
    not named as left out on purpose, so the lists cannot fall behind again.
 4. A local `PRERENDER=1` build that renders every listed page, so "it saves
@@ -120,8 +123,9 @@ from its column's. Then option (a) or (b) from the issue. A small change.
 
 ## Decisions wanted
 
-1. The hub pages into `always`, and the per-item pages (Analysis reports,
-   assistants, story pages if their keys are stable) into the indexable list?
+1. The hub pages into `always`, and the per-item pages (Analysis reports and
+   assistants; not news story pages, which last at most 30 days) into the
+   indexable list?
 2. The split above: phase 5 = A, F, B, C; phase 6 = E, D?
 3. The map: Option A (a counts table, no rule change)? And are missing coding
    tools added to the registry later, together with the Kite Pulse owners?
