@@ -331,6 +331,7 @@ def compute(conn, *, now: datetime | None = None, r: dict | None = None,
             key = row_key("model", cid)
             by_row[key].add(pid)
             meta[key] = {"kind": "model", "model_id": cid, "label": labels.get(cid, cid)}
+    news.log_refused(names, "community posts")
     chosen = {row_key("term", fold(b)): b for b in r["terms"]["same_as"].values()}
     name_words = [(fold(n), [w for w in _WORDS.split(n.lower()) if w]) for n in names]
     for key, sp in spellings.items():

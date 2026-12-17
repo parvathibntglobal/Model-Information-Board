@@ -285,6 +285,26 @@ trust:
   # Jev reads a post as useful at this answer or above (the trial's cut-off,
   # fixed before any run on 2026-12-10). Theirs is their model's select/skip.
   jev_useful_at: 0.5
+  # THE FEED'S OWN SELECTION IS THE THIRD READING (2026-12-16). Their rule
+  # rates a channel by their model's select/skip; until now this one read only
+  # people's verdicts and Jev, both sparse, so every account read "too few".
+  # Selection (SELECTED / SKIPPED) is now read beside them, by the same
+  # numbers above. A post a trusted account got through on, or one the
+  # code-only fallback decided, is no evidence (trust.py says why).
+  #
+  # WORTH A LOOK, BELOW THE RULE'S BAR. An account NOT followed with at least
+  # this many SELECTED posts is marked for a person on the Accounts tab and the
+  # To do page. A mark, never a gate: every account stays listed with its
+  # counts (selected of judged), nothing is followed, and the rule above still
+  # speaks only at `min_evaluated`. A count, not a rate: under 20 posts a rate
+  # says little.
+  # 3 IS NOT MEASURED AGAINST OUTCOMES (rule 8: which is why it is a mark). What
+  # it marks, counted 2026-12-16 over every kept session on the feeds' machine,
+  # among accounts not followed with a post there: X 5 of 155, Reddit 2 of 54
+  # communities, daily.dev 14 of 34, Substack 0 of 40, GitHub 0 of 6. At 2 it
+  # would be X 22, Reddit 8, daily.dev 16, Substack 3. No account on any feed
+  # had 20 judged posts that day. Re-read with `browser_feeds.py trust <p>`.
+  suggest_at_selected: 3
 
 account_search:
   # NEW ACCOUNTS FROM KEYWORD SEARCHES (anooj, 2026-12-15: "continue with the
@@ -345,12 +365,32 @@ account_search:
   # (never DATABASE_URL, which on the lane's machine is the lane's database);
   # unset, only the machine's file is written and the command says so.
   #
-  # TWO SEPARATE LISTS (point 5). AI Watch's account discovery
-  # (feat/iai-account-discovery) also finds X accounts from keyword searches on
-  # the same RapidAPI key. The two feed different lists - this one the browser
-  # feeds' seed lists, that one the AI Watch watch list - from different
-  # keyword sets, and each is decided separately: a decision in one list says
-  # nothing about the other.
+  # TWO SEPARATE LISTS (point 5, written 2026-12-15 while this search ran). An
+  # account discovery branch (feat/iai-account-discovery) also found X accounts
+  # from keyword searches. The two fed different lists from different keyword
+  # sets, and each is decided separately: a decision in one list says nothing
+  # about the other.
+  # SWITCHED OFF 2026-12-16 (anooj, agreed with Parvathi the same day; her
+  # wording, #781 review). Keyword searches for accounts are the ACCOUNT
+  # DISCOVERY AGENT's alone. It is separate from AI Watch, which collects posts
+  # from pre-listed accounts and communities and searches no keywords, and it
+  # is under construction, so nothing about its keyword sets or keys is stated
+  # here. Sharing accounts between the lanes and the discovery agent is
+  # UNDECIDED AND NOT BUILT.
+  # The feeds now take account suggestions from what the signed-in browser
+  # already read (`trust:` above: selected posts of accounts not followed, and
+  # whom the followed accounts quote), which costs no API call.
+  # WHAT IT HAD DONE, counted 2026-12-16 from the search records: one hand run
+  # on 2026-12-15, six searches (two keywords on each of X, Reddit and GitHub).
+  # GitHub's found 58 accounts, 56 of them once; Reddit's found 15 communities,
+  # three of them holding 37 of the 50 posts; both X searches failed. No
+  # account was followed from it.
+  # false = `search-accounts` refuses before any call and no run searches,
+  # whatever `after_each_run` says. What the earlier searches found stays on
+  # the Accounts tab until `keep_days` passes; retention still deletes the
+  # search pages on time. The platforms below stay as written so the switch is
+  # one line to turn back, which would be a contract change with its reason.
+  enabled: false
   after_each_run: false
   keep_days: 30
   platforms:

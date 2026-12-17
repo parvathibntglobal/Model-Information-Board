@@ -3413,7 +3413,8 @@ def _not_seated(e: LookupError):
 
 
 @app.get("/feed/recent")
-def evidence_feed_recent(page: int = 1) -> dict:
+def evidence_feed_recent(page: int = 1, written: str | None = None,
+                         polarity: str | None = None) -> dict:
     """The newest reports across every seated model, newest posted first
     (judge/feed/items.py `recent`) - the Evidence page's stream since
     2026-11-30. A public read under the same terms as /feed: paraphrases,
@@ -3425,7 +3426,8 @@ def evidence_feed_recent(page: int = 1) -> dict:
     try:
         with _conn() as conn:
             return items.recent(conn, page=page, per_page=cfg["page"]["per_page"],
-                                prompt_version=cfg["paraphrase"]["prompt_version"])
+                                prompt_version=cfg["paraphrase"]["prompt_version"],
+                                written=written or None, polarity=polarity or None)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
 

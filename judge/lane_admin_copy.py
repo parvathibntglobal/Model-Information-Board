@@ -605,6 +605,28 @@ def account_targets(got: dict, platform: str) -> set[str]:
 #: What the trust rule suggests that a person can act on (collect/browser_feeds/trust.py).
 SUGGESTS = {"promote": "follow", "demote": "unfollow"}
 
+#: What a suggestion rests on, strongest first. `verdicts`: the rule over a
+#: person's verdicts. `selection`: the same rule over the feed's own SELECTED /
+#: SKIPPED. `look`: not followed, with the contract's `suggest_at_selected`
+#: SELECTED posts, below the rule's bar (a count, never a rate).
+SUGGESTION_BASES = ("verdicts", "selection", "look")
+
+
+def account_suggestion(row: dict) -> tuple[str | None, str | None]:
+    """(follow / unfollow / None, what it rests on) for one account row.
+
+    A person's verdicts are asked first, then the feed's selection, then the
+    below-the-bar mark. A copy from before `selection` and `worth_a_look`
+    existed carries neither, and then only the verdicts can suggest (rule 6:
+    a missing reading is not "nothing to suggest by it")."""
+    for basis in ("verdicts", "selection"):
+        s = SUGGESTS.get(row.get(f"tag_{basis}"))
+        if s:
+            return s, basis
+    if row.get("worth_a_look") is True:
+        return "follow", "look"
+    return None, None
+
 #: The account list's filters, in the order the page offers them.
 ACCOUNT_SHOWS = ("all", "followed", "not_followed", "suggested", "found", "open")
 
@@ -637,14 +659,16 @@ def feed_accounts(got: dict, *, platform: str, item_decisions: dict | None,
     block = got["payload"].get(platform)
     if block is None:
         return {"platform": platform, "rule": None, "followed": None, "rows": [], "total": 0,
-                "counts": None, "search": None, "keyword_library": None, "copy": got["copy"]}
+                "counts": None, "search": None, "keyword_library": None,
+                "quotes_recorded": None, "copy": got["copy"]}
     idec = item_decisions or {}
     by_hand = set(block.get("waiting") or [])
     lane = {e["account"]: e for e in block.get("decided") or []}
     rows = []
     for r in block.get("rows") or []:
         d = idec.get(("account", platform, r["account"]))
-        rows.append({**r, "suggests": SUGGESTS.get(r.get("tag_verdicts")),
+        suggests, basis = account_suggestion(r)
+        rows.append({**r, "suggests": suggests, "suggests_from": basis,
                      "decision": d, "lane_decision": lane.get(r["account"]),
                      "state": _account_state(r, d, by_hand)})
     counts = {"all": len(rows),
@@ -669,6 +693,8 @@ def feed_accounts(got: dict, *, platform: str, item_decisions: dict | None,
             "followed": None if followed is None else len(followed),
             "rows": rows, "total": len(rows), "counts": counts,
             "search": block.get("search"), "keyword_library": block.get("keyword_library"),
+            # None on a copy made before the lane said which feeds record quotes.
+            "quotes_recorded": block.get("quotes_recorded"),
             "copy": got["copy"]}
 
 
@@ -709,10 +735,12 @@ def _account_items(p: str, block: dict, idec: dict, now: datetime,
     q = []
     for r in block.get("rows") or []:
         d = idec.get(("account", p, r["account"]))
-        s = SUGGESTS.get(r.get("tag_verdicts"))
+        s, basis = account_suggestion(r)
         item = {"key": f"account:{p}:{r['account']}", "kind": "account", "platform": p,
-                "target": r["account"], "suggests": s, "followed": r.get("followed"),
+                "target": r["account"], "suggests": s, "suggests_from": basis,
+                "followed": r.get("followed"),
                 "seen": r.get("seen"), "verdicts": r.get("verdicts"), "jev": r.get("jev"),
+                "selection": r.get("selection"), "quoted_by": r.get("quoted_by"),
                 "decision": d}
         if d and d["waiting"]:
             decided.append(item)

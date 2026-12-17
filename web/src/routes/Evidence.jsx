@@ -326,11 +326,17 @@ function Entry({ item, id, onTag, model, no }) {
  */
 function Stream() {
   const [state, setState] = useState({ d: null, items: [], page: 1, err: null, loading: true })
+  // WRITTEN UP FIRST: the newest reports are the ones not written up yet, and an
+  // entry with no words told a reader nothing. The others are one chip away,
+  // with their count (rule 4).
+  const [written, setWritten] = useState('only')
+  const [polarity, setPolarity] = useState(null)
   const seen = useRef(new Set())
   const keyOf = (it) => `${it.model.key}:${it.id}`
   useEffect(() => {
     let alive = true
-    evidenceRecent()
+    setState((s) => ({ ...s, loading: true, fresh: true }))
+    evidenceRecent(1, { written, polarity })
       .then((d) => {
         if (!alive) return
         seen.current = new Set(d.items.map(keyOf))
@@ -338,11 +344,11 @@ function Stream() {
       })
       .catch((e) => alive && setState({ d: null, items: [], page: 1, err: e.message || 'The newest reports could not be read.', loading: false }))
     return () => { alive = false }
-  }, [])
+  }, [written, polarity])
   const more = () => {
     const next = state.page + 1
     setState((s) => ({ ...s, loading: true }))
-    evidenceRecent(next)
+    evidenceRecent(next, { written, polarity })
       .then((d) => setState((s) => {
         const add = d.items.filter((x) => !seen.current.has(keyOf(x)))
         add.forEach((x) => seen.current.add(keyOf(x)))
@@ -361,18 +367,44 @@ function Stream() {
             {/* ONCE PER MODEL, SAID (2026-12-01, Parvathi's #702 review): one post
                 about seven models was seven of the first 50 items. The count is
                 of report-and-model items, which is what the list shows. */}
-            <b>{plural(state.d.dated, 'dated item')}</b> about {plural(state.d.models, 'model')}, newest posted first · a report about
+            <b>{plural(state.d.dated, 'dated item')}</b> about {plural(state.d.models, 'tracked model')}, newest posted first · a report about
             several models appears once under each
             {state.d.undated > 0 ? ` · ${num(state.d.undated)} with no recorded date are listed last on each model's own feed` : ''}
           </p>
+          <div className="tpl-index" role="group" aria-label="Filter the newest reports">
+            <div className="tpl-index__row">
+              <span className="tpl-index__k">By state</span>
+              <div className="mib-chip-group" role="group" aria-label="By whether the report is written up">
+                <button type="button" className="mib-chip mib-chip--sm" aria-pressed={written === 'only'}
+                        onClick={() => setWritten(written === 'only' ? null : 'only')}>
+                  Written up <span className="mib-chip__count">{num(state.d.written.only)}</span>
+                </button>
+                <button type="button" className="mib-chip mib-chip--sm tpl-chip-pencil" aria-pressed={written === 'rest'}
+                        onClick={() => setWritten(written === 'rest' ? null : 'rest')}>
+                  ✎ Not written up yet <span className="mib-chip__count">{num(state.d.written.rest)}</span>
+                </button>
+              </div>
+            </div>
+            <div className="tpl-index__row">
+              <span className="tpl-index__k">By how it reads</span>
+              <div className="mib-chip-group" role="group" aria-label="By how the report reads">
+                {POLARITIES.map((p) => (
+                  <button key={p} type="button" className="mib-chip mib-chip--sm" aria-pressed={polarity === p}
+                          onClick={() => setPolarity(polarity === p ? null : p)}>
+                    {CHIP_GLYPH[p]} {cap(p)} <span className="mib-chip__count">{num(state.d.by_polarity[p])}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
           {state.items.length ? (
-            <ol className="tpl-entries">
+            <ol className="tpl-entries" aria-busy={state.fresh} style={state.fresh ? { opacity: 0.5 } : undefined}>
               {state.items.map((it) => <Entry key={keyOf(it)} item={it} model={it.model} id={`r-${it.model.key}-${it.id}`} />)}
             </ol>
-          ) : <p className="mb-ev__wait">No dated report yet.</p>}
+          ) : <p className="mb-ev__wait">{state.d.dated ? 'No report matches these filters.' : 'No dated report yet.'}</p>}
           {state.err && <p className="mb-ev__wait">{state.err}</p>}
           <div className="mib-showmore">
-            <span className="mib-showmore__status" aria-live="polite">Showing {num(state.items.length)} of {plural(state.d.dated, 'dated item')}</span>
+            <span className="mib-showmore__status" aria-live="polite">{state.fresh ? 'Reading… ' : ''}Showing {num(state.items.length)} of {num(state.d.matching)}{state.d.matching < state.d.dated ? ` that match, of ${plural(state.d.dated, 'dated item')}` : ` ${state.d.dated === 1 ? 'dated item' : 'dated items'}`}</span>
             {state.page < state.d.page.pages && (
               <button type="button" className="mib-btn mib-btn--secondary mib-btn--sm" disabled={state.loading} onClick={more}>
                 {state.loading ? 'Loading…' : 'Load more'}
