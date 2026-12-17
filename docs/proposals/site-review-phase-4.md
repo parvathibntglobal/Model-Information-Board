@@ -1,6 +1,6 @@
 # Site review, phase 4: three ideas that need a decision before any build
 
-Proposed 2026-12-17 (anooj), for Parvathi's review. Nothing here is built.
+Proposed 2026-12-17 (anooj); decided the same day by Parvathi on #787. Nothing here is built.
 
 The site review of 16 December listed ideas for showing the board's data as
 pictures. Phases 1 to 3 were bugs, one unit for report counts, and charts drawn
@@ -41,6 +41,8 @@ every cell (not colour alone), each column scaled within its category, and the
 page saying a row is not a profile. I do not recommend it: the grid's whole
 appeal is the cross-category reading that condition 4 exists to prevent.
 
+**Decided 2026-12-17, Parvathi (#787): Option A.** Counts, the shared bar in each cell, the five states drawn differently. No score and no colour scale. Condition 4 is the reason.
+
 ## 2. Benchmarks against real reports
 
 **As worded:** a scatter of benchmark score against "the share of engineers who
@@ -74,6 +76,8 @@ If that is a handful per benchmark, the scatter is not worth the amendment.
 sentence that says benchmarks do or do not predict reports. That would be the
 board computing a finding.
 
+**Decided 2026-12-17, Parvathi (#787): Option A.** One benchmark at a time, the score as the leaderboard prints it, the matching category's bar and counts beside it. No new figure, no correlation and no trend line.
+
 ## 3. A Kite Pulse sample dashboard
 
 **As worded:** a sample dashboard on the Kite Pulse pages, including cost per
@@ -96,7 +100,11 @@ a public sample, two forms fit the rules: a dashboard of figures Kite Pulse
 itself measured on a named, dated account, or a drawing with no numbers in it at
 all. A dashboard of invented numbers under a "sample" badge fits neither.
 
+**Decided 2026-12-17, Parvathi (#787): not in this phase.** It stays with the Kite Pulse owners. A public sample has to be real measured figures from a named, dated account, or a drawing with no numbers in it.
+
 ## Decisions wanted
+
+All three were decided on 2026-12-17 (above), so phase 4 needs no change to `CLAUDE.md` or `contract/`. The questions are kept as they were asked.
 
 1. Hub grid: Option A (counts, no rule change) or Option B (amend rule 3)?
 2. Benchmarks against reports: Option A (no new figure) or Option B (scatter,
