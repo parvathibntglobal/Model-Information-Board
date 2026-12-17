@@ -556,6 +556,12 @@ def test_every_team_strong_term_matches_itself_in_a_sentence():
     ("Spec-Driven Hardware Evolution via RTL refinement", False),
     ("Onboarding packet for every row of a sheet", False),
     ("Product tour onboarding breaks after release", False),
+    # Parvathi, #789 review: these need a coding tool's name.
+    ("Automated code review with static analysis and linters", False),
+    ("Token costs on crypto exchanges this year", False),
+    ("AI adoption in hospitals and banks", False),
+    ("AI spend across the enterprise", False),
+    ("Token costs of Claude Code for a team of ten", True),
 ])
 def test_team_terms_known_matches_and_non_matches(text, filed):
     assert topic_match(text, TEAM, platforms_found(text, CFG))["matched"] is filed

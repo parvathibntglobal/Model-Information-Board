@@ -91,6 +91,11 @@ RETURNING (xmax = 0) AS inserted
 # its terms and signals are its first topic's, and rewriting them with another
 # topic's terms under the first topic's name would make the row say two things.
 # The WHERE above leaves such a row untouched; `upsert_items` counts it.
+# Untouched includes `last_seen_at`: a post only the second topic still finds is not
+# kept alive by it, so retention (`delete_unseen`) can delete it after
+# `run.delete_unseen_after_days`, and the second topic then stores it again under
+# its own name. Intended, not a bug (Parvathi, #789 review): the row always says
+# which topic's run last saw it.
 
 
 def delete_unseen(conn, cfg: Config, *, now: datetime | None = None) -> int:

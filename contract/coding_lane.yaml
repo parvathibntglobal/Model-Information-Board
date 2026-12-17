@@ -189,7 +189,8 @@ topics:
   # about 2 in 5. Re-filed offline with this list, 75 of the 145 stay; 7 of 8
   # kept and 6 of 8 dropped, read, went the way a reader would file them. Bare
   # "spec-driven" then filed a hardware paper, so it waits for a platform too.
-  # With this list, one local run the same day (into a fresh local database, these
+  # With this list before the #789 review moved four terms (see `with_platform`),
+  # one local run the same day (into a fresh local database, these
   # searches only): 477 posts read, 68 kept (arxiv 48, hackernews 14, devto 6). Of
   # 42 kept posts read, about 37 were on topic; the weak ones were mostly in the
   # general-word group, which the listing puts last (`order:`).
@@ -232,7 +233,6 @@ topics:
       - AI-assisted code review
       - LLM-based code review
       - LLM code review
-      - automated code review
       - AI-generated code
       - LLM-generated code
       - AI-generated pull requests
@@ -244,11 +244,22 @@ topics:
       - spec driven development
       - spec-driven agentic
       - agent observability
+      - cognitive debt
+    with_platform:
+      # Moved from `strong` (Parvathi, #789 review): none of these carries AI CODING
+      # alone. "automated code review" has meant static analysis and linters for
+      # twenty years; "token costs" is also crypto and LLM pricing in general; "AI
+      # adoption" and "AI spend" are AI in any industry. WHAT THE MOVE COST, measured
+      # 2026-12-17 by re-filing the 68 posts of the local run below: 59 stay, and the
+      # 9 that go were on topic in all 8 read (LLM code-review benchmarks, developers'
+      # AI token costs, an engineering org's AI adoption): these searches already ask
+      # for AI, so none of the off-topic senses above came in. The move guards the
+      # searches of tomorrow; a tier for "beside an AI word" would keep both, and is
+      # not built.
+      - automated code review
       - token costs
       - AI adoption
       - AI spend
-      - cognitive debt
-    with_platform:
       - spec-driven
       - code review
       - code reviews
