@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { modelPagePath } from '../../catalog/format'
 import { Eyebrow } from '../../design/kit/Eyebrow'
 import { boardOrder } from '../BenchmarkBoards'
-import { Cell } from './CategoryGrid'
+import { Cell, LeanKey } from './CategoryGrid'
 import { nameOf } from './Leaders'
 
 /**
@@ -94,9 +94,7 @@ function Body({ axes, beside, catalog }) {
         )}
       </div>
       <ul className="mb-grid__key mb-bes__key" aria-label="How to read the reports column">
-        <li><span aria-hidden="true">▲</span> more working than problems</li>
-        <li><span aria-hidden="true">▼</span> more problems than working</li>
-        <li><span aria-hidden="true">◆</span> as many of each</li>
+        <LeanKey margin={beside.lean_margin} />
         <li>the bar, left to right: working, said both (striped), problems, neutral</li>
       </ul>
       <div className="mib-table-scroll mb-bes" role="region" aria-label={`${axis.label} scores beside ${cat.name} reports`} tabIndex={0}>

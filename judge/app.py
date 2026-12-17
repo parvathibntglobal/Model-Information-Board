@@ -4295,7 +4295,8 @@ def models_hub_benchmark_reports() -> dict:
         if got is None:
             raise HTTPException(status_code=503, detail="benchmarks not built yet")
         with _conn() as conn:
-            return models_hub.beside_view(conn, got["axes"], models_hub.benchmark_sections())
+            return models_hub.beside_view(conn, got["axes"], models_hub.benchmark_sections(),
+                                          margin=models_hub.rules()["grid_lean_margin"])
 
     return cache.cached(("models-hub-benchmark-reports",), build)
 

@@ -29,6 +29,19 @@
 #                        category_scores.yaml, most reports first. The grid
 #                        shows counts and never the category score (rule 3;
 #                        decided on #787, 2026-12-17). PROPOSED 2026-12-17.
+#   grid_lean_margin     a grid cell (and a cell beside a benchmark) leans
+#                        working or problems only when the two counts differ
+#                        by MORE than this many reports; otherwise it is drawn
+#                        as mixed, and the page's key says the margin in words.
+#                        0 would lean on any difference, as #796 shipped. A
+#                        COUNT, NOT A SCORE: it compares two counts the cell
+#                        shows (rule 3). Required, no default in code (rule
+#                        12). Measured on the shared database 2026-12-17, over
+#                        the 157 grid cells that leaned (of 160 shown): a
+#                        difference of 1 in 4, of 1-2 in 10, of 1-4 in 22. So
+#                        1 makes 4 of those 157 mixed, 2 makes 10, 4 makes 22.
+#                        PROPOSED 2026-12-17 (#796 review: "lean" on a
+#                        one-report difference).
 #   benchmark_sections   reports beside a benchmark (decided on #787,
 #                        2026-12-17): a section of
 #                        contract/benchmarks/benchmarks.yaml -> the category of
@@ -60,6 +73,7 @@ changelog_max: 8
 scatter_min_values: 8
 feed_items: 8
 grid_models: 20
+grid_lean_margin: 1
 
 benchmark_sections:
   knowledge: reasoning

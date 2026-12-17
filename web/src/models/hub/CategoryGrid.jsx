@@ -27,7 +27,23 @@ import { nameOf } from './Leaders'
 const LEAN = {
   leans_working: ['▲', 'more working than problems'],
   leans_problems: ['▼', 'more problems than working'],
-  mixed: ['◆', 'as many working as problems'],
+  mixed: ['◆', 'about as many working as problems'],
+}
+
+/**
+ * The key's three lean lines, with the margin (contract/models_hub.yaml
+ * `grid_lean_margin`, sent as `lean_margin`) said in words: a cell leans only
+ * when its two counts differ by more than it. Shared with BesideReports.
+ */
+export function LeanKey({ margin }) {
+  const by = margin > 0 ? `, by more than ${margin} ${margin === 1 ? 'report' : 'reports'}` : ''
+  return (
+    <>
+      <li><span aria-hidden="true">▲</span> more working than problems{by}</li>
+      <li><span aria-hidden="true">▼</span> more problems than working{by}</li>
+      <li><span aria-hidden="true">◆</span> {margin > 0 ? `within ${margin} ${margin === 1 ? 'report' : 'reports'} of each other` : 'as many of each'}</li>
+    </>
+  )
 }
 
 export function Cell({ m, cat, c }) {
@@ -77,9 +93,7 @@ export default function CategoryGrid({ grid, error }) {
           : !grid.models.length ? <p className="mb-hub__wait">No model has a report filed under a category yet.</p> : (
             <>
               <ul className="mb-grid__key" aria-label="How to read a cell">
-                <li><span aria-hidden="true">▲</span> more working than problems</li>
-                <li><span aria-hidden="true">▼</span> more problems than working</li>
-                <li><span aria-hidden="true">◆</span> as many of each</li>
+                <LeanKey margin={grid.lean_margin} />
                 <li>too few to say: fewer than {grid.min_sided_reports} reports took a side</li>
                 <li><span aria-hidden="true">–</span> no reports</li>
               </ul>
