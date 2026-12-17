@@ -71,6 +71,19 @@ $Tasks = @(
     # YouTube: Home with one scroll, as the lane's README runs it by hand.
     @{ Name = "youtube-home";            Wrapper = $Lane; Args = @("home", $LanePython, "1");           Times = @("11:45");                   Hours = 2 }
     @{ Name = "youtube-subscriptions";   Wrapper = $Lane; Args = @("subscriptions", $LanePython, "1");  Times = @("16:45");                   Hours = 2 }
+    # YouTube through RapidAPI, no browser (anooj 2026-12-17: the site's Videos
+    # shelf publishes only RapidAPI-found videos, and nothing collected them on
+    # a schedule). The third argument is unused by these jobs.
+    #   keywords         the team's job: YT-API search for the primary keywords,
+    #                    recent uploads only (KEYWORDS_UPLOAD_DATE), then selection
+    #   srt_backfill     the team's caption job (3 videos a run; they ran it every
+    #                    10 min): after keywords, after Home, after Subscriptions
+    #   channel_history  WEEKLY, not daily: it samples up to 100 past videos per
+    #                    channel once and then skips that channel, so it is a
+    #                    backfill for channels added since, not a feed of new uploads
+    @{ Name = "youtube-keywords";        Wrapper = $Lane; Args = @("keywords", $LanePython, "1");       Times = @("09:30");                   Hours = 1 }
+    @{ Name = "youtube-captions";        Wrapper = $Lane; Args = @("srt_backfill", $LanePython, "1");   Times = @("10:30", "13:30", "18:30", "21:30"); Hours = 1 }
+    @{ Name = "youtube-channel-history"; Wrapper = $Lane; Args = @("channel_history", $LanePython, "1"); Times = @("08:30");                  Hours = 2; Weekly = "Sunday" }
 )
 
 foreach ($p in @($Python, $LanePython, $Feed, $Lane)) {
@@ -88,8 +101,9 @@ $user = "$env:USERDOMAIN\$env:USERNAME"
 
 foreach ($t in $Tasks) {
     $arguments = Format-CmdArgs $t.Wrapper $t.Args
+    $when = ($t.Times -join " ") + $(if ($t.Weekly) { " " + $t.Weekly + "s" } else { "" })
     $line = "{0,-26} {1,-20} delay<= {2} min  limit {3} h  cmd.exe {4}" -f `
-        $t.Name, ($t.Times -join " "), $RandomDelayMinutes, $t.Hours, $arguments
+        $t.Name, $when, $RandomDelayMinutes, $t.Hours, $arguments
     if (-not $Apply) { Write-Host "would register  $line"; continue }
 
     $existing = Get-ScheduledTask -TaskPath $TaskPath -TaskName $t.Name -ErrorAction SilentlyContinue
@@ -99,7 +113,8 @@ foreach ($t in $Tasks) {
             Out-File -Encoding unicode (Join-Path $backup ($t.Name + ".xml"))
     }
     $triggers = foreach ($at in $t.Times) {
-        $tr = New-ScheduledTaskTrigger -Daily -At $at
+        $tr = if ($t.Weekly) { New-ScheduledTaskTrigger -Weekly -DaysOfWeek $t.Weekly -At $at }
+              else { New-ScheduledTaskTrigger -Daily -At $at }
         $tr.RandomDelay = "PT{0}M" -f $RandomDelayMinutes
         $tr
     }
