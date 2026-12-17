@@ -451,6 +451,45 @@ These are the rules a helpful refactor will otherwise quietly violate.
    (a stage of its own) before it runs**, as the #640 condition asks of the
    content workspace's writer.
 
+   **A paid model for those steps, PROPOSED 2026-12-17 (anooj; for Parvathi's
+   review, not in force until the PR adding it merges and its migration has
+   run):** by hand, nothing moved unless someone answered. On 2026-12-16 the
+   lane stored 68 videos and selected none, and on 2026-12-17 the first
+   scheduled Home run selected 0 of 17, because no reply was waiting; the
+   lane held 2 keywords, and no article had been written since 2026-12-15.
+   anooj's decision: `deepseek/deepseek-v4.1-flash` for every step above,
+   capped at $0.50 a day. Jev was considered for selection and not taken: it
+   answers a fixed question with a number or an option, so it cannot write a
+   keyword list, a reason or an article, and on 585 browser-feed posts answered
+   by hand (2026-12-09 to 2026-12-17, five platforms, not YouTube videos) it
+   said yes to 190 where the by-hand answer selected 370.
+   - **The gate** (`youtube_lane/src/services/llm_gate.py`). With
+     `LLM_BY_HAND` off, a chat request reaches OpenRouter only when it names
+     `LANE_LLM_MODEL`, today's reported cost is under
+     `LANE_LLM_DAILY_BUDGET_USD` and today's calls are under
+     `LANE_LLM_MAX_CALLS_PER_DAY`. **None of the three has a default** (rule
+     12): a missing or unreadable one refuses. A refusal answers 503, so the
+     team's code takes the same fallback it takes when by-hand has no reply,
+     and the refusal is written down.
+   - **The call cap exists because a cost not yet reported is not $0** (rule
+     6): the budget counts reported costs only, and the count bounds the rest.
+   - **Every call is a `spend_ledger` row, stage `yt_lane`**, at the cost
+     OpenRouter reported (`scripts/yt_lane_spend.py`, from the gate's own
+     record; migration 20261217T0900). The lane's `llm_usage_log` is not the
+     source: its cost column can hold the team's token estimate. A call with
+     no reported cost is not written until OpenRouter gives one. The stage is
+     outside `EXTRACTION_DAILY_BUDGET_USD`.
+   - **What does not change:** the prompts are the team's; code checks every
+     answer as above; SKIPPED removes nothing; the skip sample still runs; a
+     person approves each article before a reader sees it; the selection gate
+     is still unmeasured (rule 8), and a different model answering it makes
+     the earlier by-hand choices a separate population, not a baseline.
+   - **Not yet measured:** this model's cost per run and how its selections
+     compare with the by-hand ones. The first runs after the merge are watched
+     and their figures posted with the PR's follow-up.
+   - The browser feeds' own selection (the next entry) still answers by hand:
+     it reads reply files, not this transport. Moving it is its own change.
+
    **Selection is a model taking part in filtering, which this rule forbids,
    so these are its conditions.**
    - SKIPPED removes nothing: every video stays stored with its status and

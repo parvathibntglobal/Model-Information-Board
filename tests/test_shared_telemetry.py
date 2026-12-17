@@ -394,9 +394,12 @@ class TestTheSchemaSaysWhatItIsFor:
         # 'site_picture' - the home page's pictures, made once by hand on
         # 2026-12-14 and recorded from their manifest - was ADDED 2026-12-15 by
         # anooj (20261216T1000) and is PROPOSED with #767 (Parvathi's review).
+        # 'yt_lane' - the YouTube lane's model steps on a paid model - was ADDED
+        # 2026-12-17 by anooj (20261217T0900) and is PROPOSED with its rule-2
+        # entry in CLAUDE.md.
         assert (
             "spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', "
-            "'report_picture', 'browser_feed', 'iai_kind', 'site_picture'))"
+            "'report_picture', 'browser_feed', 'iai_kind', 'site_picture', 'yt_lane'))"
             in self._tables()
         )
 
