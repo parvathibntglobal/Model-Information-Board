@@ -501,13 +501,23 @@ def latest_approved(conn, *, now: datetime | None = None) -> dict[str, Any]:
     30 days, so a story paragraphed yesterday keeps its paragraph today: each
     story takes its paragraph, merge and posts from the newest approved edition
     within `carry_days` that has one. An order or a pair is a judgement about
-    one day's news and is never carried."""
+    one day's news and is never carried.
+
+    AND IT ENDS WITH ITS DAYS (#785, Option A, decided by Parvathi on #794,
+    2026-12-17). The newest edition's order and pairs are used only while its
+    date is no more than `window_days` old - the days the edition was made
+    from. Past that, `order_live` is false, no order or pair is sent, and the
+    page returns to code's order and says so. Without this, an edition with no
+    newer one kept its order on the page for all of `carry_days` (16 days on
+    16 Dec, still labelled as the editor's order)."""
     r = rules()
     now = now or datetime.now(UTC)
     since = (now - timedelta(days=r["carry_days"])).date()
     rows = [_row(x) for x in conn.execute(_APPROVED_SINCE, (since,)).fetchall()]
     if not rows:
         return {"edition": None}
+    age_days = (now.date() - datetime.fromisoformat(rows[0]["edition_date"]).date()).days
+    order_live = age_days <= r["window_days"]
     out: dict[str, Any] = {
         "order": None,
         "paragraphs": {},
@@ -525,8 +535,8 @@ def latest_approved(conn, *, now: datetime | None = None) -> dict[str, Any]:
                 continue
             k = i["kind"]
             if k in ("order", "debate"):
-                if n:
-                    continue  # never carried
+                if n or not order_live:
+                    continue  # never carried, and over once its days are over
                 if k == "order":
                     out["order"] = i["public"]["order"]
                 else:
@@ -556,6 +566,9 @@ def latest_approved(conn, *, now: datetime | None = None) -> dict[str, Any]:
             "items_in_use": used,
             "editions_in_use": len(editions),
             "carry_days": r["carry_days"],
+            # Read by web/src/routes/NewsHub.jsx (the page's sentence).
+            "order_live": order_live,
+            "window_days": r["window_days"],
             **out,
         }
     }

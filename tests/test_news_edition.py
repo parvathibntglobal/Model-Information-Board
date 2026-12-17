@@ -8,7 +8,7 @@ database (`test_dsn`) with only the edition's own table.
 from __future__ import annotations
 
 import pathlib
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import psycopg
 import pytest
@@ -328,6 +328,31 @@ def test_paragraphs_carry_forward_and_the_order_does_not(conn):
     # past carry_days, day 1 no longer applies
     later = ed.latest_approved(conn, now=datetime(2027, 1, 15, tzinfo=UTC))
     assert later == {"edition": None}
+
+
+def test_the_order_ends_after_window_days_and_the_paragraph_stays(conn):
+    """#785, Option A (Parvathi, #794, 2026-12-17): with no newer edition, the
+    newest one's order is used only while it is at most `window_days` old;
+    its paragraphs carry on for `carry_days`, and only what is used is counted."""
+    window = ed.rules()["window_days"]
+    text = "Anthropic released a code reviewer built from 3 agents."
+    row = ed.store(
+        conn,
+        {"order": ["claude-ship"], "paragraphs": {"claude-ship": text}},
+        _pack(),
+        writer="claude-code",
+        now=datetime(2026, 11, 30, 8, tzinfo=UTC),
+    )
+    ed.approve(conn, row["id"], struck=[], by="anooj")
+    last_day = datetime(2026, 11, 30, 12, tzinfo=UTC) + timedelta(days=window)
+    live = ed.latest_approved(conn, now=last_day)["edition"]
+    assert live["order_live"] is True and live["order"] == ["claude-ship"]
+    assert live["items_in_use"] == 2 and live["window_days"] == window
+    over = ed.latest_approved(conn, now=last_day + timedelta(days=1))["edition"]
+    assert over["order_live"] is False
+    assert over["order"] is None and over["debates"] == []  # code's order returns
+    assert set(over["paragraphs"]) == {"claude-ship"}  # still within carry_days
+    assert over["items_in_use"] == 1  # the expired order is not counted
 
 
 def test_an_approved_split_is_served_and_carried_like_a_paragraph(conn):
