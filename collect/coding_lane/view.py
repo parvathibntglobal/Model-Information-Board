@@ -20,19 +20,28 @@ from datetime import datetime
 
 from collect.coding_lane.config import ORDER_GROUPS, Config
 
-GROUP_TITLES = {
-    "names_a_file": "Names an instruction or setup file",
-    "general_term_with_platform": "Filed by a general word beside a tool name",
-}
-assert set(GROUP_TITLES) == set(ORDER_GROUPS)
+#: The second group's title. The first group's is the topic's own
+#: (`topics.<key>.strong_heading`): for `agent_instructions` it is "Names an
+#: instruction or setup file", and a second topic's strong terms are not files.
+GENERAL_TITLE = "Filed by a general word beside a tool name"
 
-def order_words(cfg: Config) -> str:
+
+def group_titles(cfg: Config, topic: str) -> dict[str, str]:
+    """Each group's heading for one topic's listing."""
+    titles = {"names_a_file": cfg.topics[topic].strong_heading,
+              "general_term_with_platform": GENERAL_TITLE}
+    assert set(titles) == set(ORDER_GROUPS)
+    return titles
+
+
+def order_words(cfg: Config, topic: str) -> str:
     """The order in words, from the contract, for the top of every listing."""
+    t = cfg.topics[topic]
     last = ", then ".join(cfg.order["listed_last"])
     return (
-        "Posts that name an instruction or setup file (CLAUDE.md, AGENTS.md, SKILL.md...) "
-        "come first; posts filed only by a general word (setup, workflow, skills...) beside "
-        "a tool name come after. Within each group, long-form posts come first"
+        f"Posts in the group \"{t.strong_heading}\" ({', '.join(t.strong[:3])}...) come "
+        f"first; posts filed only by a general word ({', '.join(t.with_platform[:3])}...) "
+        "beside a tool name come after. Within each group, long-form posts come first"
         + (f", then {last}" if last else "")
         + "; within that, newest first, and a post whose platform gave no date comes last. "
         "Nothing else moves a post."

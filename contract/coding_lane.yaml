@@ -28,7 +28,9 @@ proposed_by: anooj
 # coding-0: phase 0 over Industry AI's stored posts, and the first local fetch.
 # coding-1 (2026-12-11): topic widened to agent_instructions; "save this" bait
 # needs its noun.
-pipeline_version: coding-1
+# coding-2 (2026-12-17, PROPOSED): a second topic, team_ai_work, with its own
+# searches; a topic names its searches (`search`) and its listing heading.
+pipeline_version: coding-2
 
 # ── PLATFORMS ───────────────────────────────────────────────────────────────
 # The AI coding platforms a post can be ABOUT. `group: kite_pulse` are the ten
@@ -72,12 +74,21 @@ platforms:
   continue_dev:  {name: Continue, group: other, terms: [continue.dev, continuedev]}
 
 # ── TOPICS ──────────────────────────────────────────────────────────────────
-# ONE topic so far. `strong` terms decide alone: each is a file or phrase that
-# only exists in AI coding tools. `with_platform` terms are general vocabulary
-# ("system prompt" is also a chatbot's, "hooks" a React one) and count only in a
-# post that names a platform above. Every term is matched case-insensitively; a
-# term that starts with "." or contains "/" or ".md" is matched as a literal file
-# name, never inside a longer word (`MYCLAUDE.md` does not match `CLAUDE.md`).
+# TWO topics since 2026-12-17 (the second PROPOSED). `strong` terms decide alone.
+# `with_platform` terms are general vocabulary and count only in a post that names
+# a platform above. Every term is matched case-insensitively; a term that starts
+# with "." or contains "/" or ".md" is matched as a literal file name, never inside
+# a longer word (`MYCLAUDE.md` does not match `CLAUDE.md`).
+#
+# `strong_heading` is the listing's heading for posts a strong term filed.
+# `search` is the word `run` (the topic uses the queries under `run:` below, on
+# every platform) or the topic's OWN queries per platform, and then the topic
+# fetches those platforms only. Feeds and the forum are listings read by the
+# `run` topic; a topic cannot list them. Neither key has a default (rule 12).
+#
+# ONE ROW PER POST: a post both topics file stays under the topic that stored it
+# first, and the other topic's run counts it in `coding_run.detail` and leaves it
+# as it was (collect/coding_lane/store.py, the note above `_UPSERT`).
 #
 # WIDENED 2026-12-11 (anooj, after the check-20 labels): the topic is how coding
 # agents are INSTRUCTED AND SET UP IN PRACTICE, not only writing about system
@@ -89,6 +100,11 @@ platforms:
 topics:
   agent_instructions:
     name: Instructing and setting up coding agents
+    # `strong` here: each is a file or phrase that only exists in AI coding tools
+    # ("system prompt" is also a chatbot's, "hooks" a React one, so they wait for a
+    # platform name).
+    strong_heading: Names an instruction or setup file
+    search: run
     strong:
       - SKILL.md
       - .claude/skills
@@ -155,6 +171,103 @@ topics:
       - memory
       - setup
       - workflow
+
+  # PROPOSED 2026-12-17 (anooj: "go straight into the coding lane's contract as a
+  # second topic"). How TEAMS work with AI coding tools: reviewing what agents
+  # write, specs, debt, onboarding, cost. Kite Pulse pieces reach the product from
+  # subjects like these (contract/kite_pulse_mix.yaml, #788), and the one topic
+  # above (instruction files) gave too few: dev.to had 18 posts in the lane.
+  #
+  # `strong` terms are compounds that already carry the AI ("AI code review",
+  # "AI-generated code"); the plain practice words ("code review", "technical
+  # debt", "onboarding") wait for a coding platform's name, because alone they are
+  # most of software engineering. MEASURED BY READING, NOT AS A RATE (rule 7): a
+  # local probe on 2026-12-17 stored 145 posts from these searches with a looser
+  # list (bare "code review", "onboarding", "developer productivity", "team",
+  # "cost" deciding). Read in Claude Code, 5 per term: bare "onboarding" and
+  # "developer productivity" were about 1 in 5 on topic, the bare general words
+  # about 2 in 5. Re-filed offline with this list, 75 of the 145 stay; 7 of 8
+  # kept and 6 of 8 dropped, read, went the way a reader would file them. Bare
+  # "spec-driven" then filed a hardware paper, so it waits for a platform too.
+  # With this list, one local run the same day (into a fresh local database, these
+  # searches only): 477 posts read, 68 kept (arxiv 48, hackernews 14, devto 6). Of
+  # 42 kept posts read, about 37 were on topic; the weak ones were mostly in the
+  # general-word group, which the listing puts last (`order:`).
+  # DEV.TO KEEPS FEW, AND NOT ONLY FOR LACK OF POSTS: its search matches any word,
+  # and this lane files a dev.to hit on its title, description and tags before it
+  # fetches the article. Of 48 returned titles read, about 7 were on topic and not
+  # filed, their blurb carrying none of these terms. Filing on the article needs a
+  # higher dev.to request cap for both topics; not changed here.
+  # The topic matcher is still the lane's unmeasured gate (the note under `run:`).
+  team_ai_work:
+    name: How teams work with AI coding tools
+    strong_heading: Names an AI team practice
+    search:
+      hackernews:
+        - developer productivity AI
+        - AI code review
+        - engineering manager AI
+        - AI coding cost
+        - spec-driven development
+        - onboarding AI codebase
+        - AI adoption engineering team
+      devto:
+        - developer productivity ai
+        - ai code review
+        - engineering manager ai
+        - ai coding costs
+        - spec driven development
+        - onboarding ai
+        - ai adoption team
+        - technical debt ai
+      arxiv:
+        - 'abs:"developer productivity" AND abs:LLM'
+        - 'abs:"code review" AND abs:"large language model"'
+        - 'abs:"AI-assisted" AND abs:"software team"'
+        - 'abs:onboarding AND abs:LLM AND abs:software'
+        - 'abs:"spec-driven"'
+        - 'abs:"technical debt" AND abs:"AI-generated"'
+    strong:
+      - AI code review
+      - AI-assisted code review
+      - LLM-based code review
+      - LLM code review
+      - automated code review
+      - AI-generated code
+      - LLM-generated code
+      - AI-generated pull requests
+      - agent-generated pull requests
+      - AI-assisted development
+      - AI-assisted software development
+      - AI-assisted programming
+      - spec-driven development
+      - spec driven development
+      - spec-driven agentic
+      - agent observability
+      - token costs
+      - AI adoption
+      - AI spend
+      - cognitive debt
+    with_platform:
+      - spec-driven
+      - code review
+      - code reviews
+      - pull request review
+      - developer productivity
+      - engineering productivity
+      - technical debt
+      - onboarding
+      - knowledge transfer
+      - handoff
+      - handover
+      - engineering team
+      - engineering teams
+      - engineering manager
+      - engineering managers
+      - token usage
+      - usage limits
+      - rate limits
+      - per seat
 
 # ── THE FETCH (phase 2, first run 2026-12-11; a daily GitHub Actions run into the
 #    shared database's own coding_* tables since 2026-12-14, anooj) ─────────────
