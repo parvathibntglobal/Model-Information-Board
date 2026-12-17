@@ -54,6 +54,13 @@ ambiguous_window: 6
 # itself does not count: a second AI word must be near. A whole-word match does
 # not see "AI" inside "AI-powered", so the hyphenated compounds are listed too.
 #
+# NOT BARE "agent" / "agents" (Parvathi, #792 review, 2026-12-17): crypto writing
+# calls its bots trading agents and talks about their token costs, and there are
+# user, support and insurance agents; bare "agents" also matched inside
+# "AGENTS.md" on the instruction-files corpus. `agentic`, `agent-based` and
+# `coding agent(s)` stay; "AI agent" and "LLM agent" need no entry of their own,
+# because `AI` and `LLM` are already in the list and sit inside the window.
+#
 # MEASURED BY RE-FILING, NOT AS A RATE (rule 7), 2026-12-17, offline, three local
 # databases of this lane's own runs:
 #   - the 68 posts of the local team_ai_work run: 59 filed without this tier, 64
@@ -76,7 +83,7 @@ ambiguous_window: 6
 beside_ai:
   window: 6
   words: [AI, LLM, LLMs, large language model, large language models, language model,
-          language models, agent, agents, agentic, generative AI, GenAI,
+          language models, agentic, coding agent, coding agents, generative AI, GenAI,
           AI-powered, AI-assisted, AI-driven, AI-generated, AI-based, AI-native,
           LLM-based, LLM-powered, LLM-generated, agent-based]
 platforms:

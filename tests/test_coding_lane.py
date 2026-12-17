@@ -582,6 +582,13 @@ def test_team_terms_known_matches_and_non_matches(text, filed):
     # the senses Parvathi named stay out: no AI word near the term
     ("Automated code review with static analysis and linters", False),
     ("Token costs on crypto exchanges this year", False),
+    # bare agent/agents is not an AI word (#792 review): trading bots, user agents
+    ("Trading agents' token costs on crypto exchanges", False),
+    ("Token costs of our support agents and user agents", False),
+    ("An automated code review pass over AGENTS.md", False),
+    # ... while a coding agent, an AI agent or an LLM agent still is
+    ("Token costs of the coding agents our developers run", True),
+    ("Automated code review by an AI agent on every pull request", True),
     # not in the tier: AI in any industry names AI twice as a matter of course
     ("AI adoption in hospitals: AI tools for triage", False),
     ("AI spend across the enterprise on AI pilots", False),
