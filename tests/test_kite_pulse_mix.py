@@ -164,7 +164,7 @@ def test_the_slot_tells_the_writer_what_the_next_piece_is():
     assert kpm.slot([True, False, False, False], "blogs") == "may"
 
 
-def test_the_brief_is_problem_first_and_never_calls_it_a_coding_tool():
+def test_the_brief_asks_for_a_sourced_bridge_and_never_calls_it_a_coding_tool():
     must = kpm.brief("blogs", "must")
     assert "MUST be one" in must and "never call it a coding tool" in must
     assert R["overview"] in must and "kitepulse.com" in must
