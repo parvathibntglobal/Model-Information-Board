@@ -39,21 +39,18 @@ BY_KIND = {
     "/best-ai-model/capability/:capability": "section",
     "/alternatives/:model": "model",
     "/compare/:pair": "compare_pair",
+    # Site review phase 5 (decided on #798, 2026-12-17):
+    "/ai-assistants/*": "assistant",
+    "/ai-news/reports/:slug": "analysis_report",
 }
 
 #: Public routes held out of search on purpose, with the reason (2026-12-17,
-#: from each page's head in web/src/seo/pages.js). Decided page by page on #798.
+#: from each page's head in web/src/seo/pages.js, and #798's decisions).
 HELD = {
-    "/ai-news": "not in `always`; listing it is decision 1 on #798",
     "/ai-news/:key": "a story lives at most `stories.max_days` (30), so its address "
-                     "would leave search within a month",
-    "/ai-news/reports/:slug": "not a listed kind; listing approved reports is decision 1 on #798",
-    "/ai-news-headlines": "head: noindex until that is decided (#798)",
-    "/discussions": "head: noindex until that is decided (#798)",
-    "/ai-community": "head: noindex until that is decided (#798)",
+                     "would leave search within a month (#798)",
+    "/ai-community": "head: noindex until that is decided (asked again on the PR adding this)",
     "/ai-community/:key": "a term's view of /ai-community, held with it",
-    "/ai-assistants": "head: noindex like every unlisted page; decision 1 on #798",
-    "/ai-assistants/*": "an assistant's page, held with the hub (#798)",
     "/ai-benchmarks": "head: the sources' terms are not yet checked for a listed page",
     "/ai-benchmarks/*": "a model's benchmark view, held with the hub for the same reason",
     "/evidence": "head: always noindex while the evidence feed is proposed (#558)",

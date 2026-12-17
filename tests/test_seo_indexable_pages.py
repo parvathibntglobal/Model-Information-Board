@@ -176,6 +176,51 @@ class TestTheLists:
         assert "/blogs/approved-post" in paths
         assert "/blogs/pending-post" not in paths
 
+    def test_an_assistant_with_enough_public_voices_is_listed(self, conn, monkeypatch):
+        """Site review phase 5 (#798): an assistant's page is listed on the same
+        voices and floor as a model page. One with no reports, and one the
+        registry does not hold, are not."""
+        import judge.config as config
+
+        conn.execute("INSERT INTO model_version (id, canonical_id, provider, sources, "
+                     "provenance) VALUES ('mv_q', 'acme/quiet', 'acme', '{}', 'polled')")
+        conn.commit()
+        monkeypatch.setattr(config, "assistant_groups", lambda: {"groups": [
+            {"members": ["acme/model-t", "acme/quiet", "acme/not-in-registry"]}]})
+        paths = _paths(conn)
+        assert paths["/ai-assistants/acme/model-t"]["voices"] == 4
+        assert paths["/ai-assistants/acme/model-t"]["kind"] == "assistant"
+        assert "/ai-assistants/acme/quiet" not in paths
+        assert "/ai-assistants/acme/not-in-registry" not in paths
+
+    def test_only_approved_analysis_reports_are_listed(self, conn):
+        """Site review phase 5 (#798): every approved report, with its date; a
+        refused or withdrawn one never."""
+        ins = ("INSERT INTO news_report (id, slug, report_date, writer, status, report, checks, "
+               "public, decided_by, decided_at, pipeline_version) VALUES "
+               "(%s, %s, '2026-12-16', 'claude-code', %s, '{}', '{}', %s, %s, %s, 'v1')")
+        conn.execute(ins, ("r1", "a-report", "approved", "{}", "anooj", "2026-12-16"))
+        conn.execute(ins, ("r2", "refused-one", "refused", None, None, None))
+        conn.execute(ins, ("r3", "withdrawn-one", "withdrawn", "{}", None, None))
+        conn.commit()
+        paths = _paths(conn)
+        assert paths["/ai-news/reports/a-report"]["kind"] == "analysis_report"
+        assert paths["/ai-news/reports/a-report"]["lastmod"] == "2026-12-16"
+        assert "/ai-news/reports/refused-one" not in paths
+        assert "/ai-news/reports/withdrawn-one" not in paths
+
+    def test_reports_are_read_from_the_reports_connection_when_given(self, conn):
+        class Reports:
+            def execute(self, sql, *args):
+                assert "news_report" in sql
+                return self
+
+            def fetchall(self):
+                return [("elsewhere", None)]
+
+        paths = {p["path"] for p in seo.indexable_pages(conn, reports_conn=Reports())["paths"]}
+        assert "/ai-news/reports/elsewhere" in paths
+
 
 class TestTheContract:
     def test_the_shipped_contract_loads(self):

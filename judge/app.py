@@ -2471,8 +2471,9 @@ def _indexable_work() -> list:
     """Work the list out once: the cache entry, not yet stored."""
     from judge import seo
 
-    with _conn() as conn:
-        result = seo.indexable_pages(conn)
+    # Approved Analysis reports are read where the reports page reads them.
+    with _conn() as conn, _reports_conn() as reports:
+        result = seo.indexable_pages(conn, reports_conn=reports)
     return [time.monotonic(), result, datetime.now(UTC).isoformat(timespec="seconds")]
 
 
