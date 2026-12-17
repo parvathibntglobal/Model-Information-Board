@@ -224,7 +224,7 @@ function agentFetchLine(f) {
         : <>The agent fetch has completed a search for {who}: most recently on {when(f.last_at)}, and longest ago on {when(f.oldest_at)}.</>}
       {f.fetched < f.tracked && <> The others haven&rsquo;t been searched yet.</>}
       {lastRunLine(f)}
-      {' '}It is started by hand, so these dates can fall behind.
+      {' '}It runs each night after the model fetch, so a date more than a day old means the nights since did not complete a search.
     </>
   )
 }
