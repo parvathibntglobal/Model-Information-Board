@@ -60,7 +60,12 @@ class FakeConn:
         if "FROM model_version" in self._sql:
             return [("mv1", "p/m", date(2026, 9, 22))]
         if "AS wk" in self._sql:
-            return [("mv1", date(2026, 10, 26), "negative", 2)]
+            # The query puts each post on one side: 1 working only, 1 problems
+            # only, 1 that said both, 2 on neither.
+            return [("mv1", date(2026, 10, 26), "negative", 1),
+                    ("mv1", date(2026, 10, 26), "positive", 1),
+                    ("mv1", date(2026, 10, 26), "both", 1),
+                    ("mv1", date(2026, 10, 26), "neutral", 2)]
         return [("mv1", "positive", 5), ("mv1", "negative", 2)]
 
 
@@ -72,7 +77,21 @@ def test_the_response_carries_only_what_the_page_reads():
     assert set(m) == {"id", "release_date", "reports", "new_since", "trend"}
     assert m["reports"] == {"positive": 5, "negative": 2, "neutral": 0}
     assert len(m["trend"]) == watch.rules()["trend_weeks"]
-    assert m["trend"][-2] == {"week": "2026-10-26", "positive": 0, "negative": 2, "neutral": 0}
+    # A week is split as the board splits reports (#790 review): a post that
+    # said both is in each side and in `both`, and the identity holds.
+    week = m["trend"][-2]
+    assert week == {"week": "2026-10-26", "positive": 2, "negative": 2, "neutral": 2, "both": 1,
+                    "posts": 5}
+    assert week["positive"] + week["negative"] - week["both"] + week["neutral"] == week["posts"]
+    assert m["trend"][-1] == {"week": "2026-11-02", "positive": 0, "negative": 0, "neutral": 0,
+                              "both": 0, "posts": 0}
+
+
+def test_the_weekly_query_puts_each_post_on_one_side():
+    sql, _ = watch._trend_sql()
+    assert "GROUP BY 1, 2, 3) per_post" in sql, "one row per post before the sides are counted"
+    for side in ("'both'", "'positive'", "'negative'", "'neutral'"):
+        assert side in sql
 
 
 def test_too_many_models_are_refused_before_any_query():

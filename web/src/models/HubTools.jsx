@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import SplitBar from '../components/SplitBar'
 import { fmtPrice, localModels } from '../api'
 import { modelPagePath } from '../catalog/format'
 import { DAYS_PER_MONTH, fmtUsd, workloadCost } from '../tokens/cost'
@@ -157,10 +158,14 @@ function JobPanel({ jobs }) {
       <ol className="tpl-tool__list" aria-live="polite">
         {job.models.slice(0, 3).map((m) => (
           <li key={m.id}>
-            <span>
-              <Link to={modelPagePath(m.id)}><b>{nameOf(m)}</b></Link>{' '}
-              {m.split.positive} working · {m.split.negative} {m.split.negative === 1 ? 'problem' : 'problems'}
-            </span>
+            <div style={{ display: 'grid', gap: 4 }}>
+              <span>
+                <Link to={modelPagePath(m.id)}><b>{nameOf(m)}</b></Link>{' '}
+                {m.split.positive} working · {m.split.negative} {m.split.negative === 1 ? 'problem' : 'problems'}
+              </span>
+              {/* No legend: its items would take this list's numbering, and the counts are above. */}
+              <SplitBar split={m.split} legend={false} />
+            </div>
           </li>
         ))}
       </ol>

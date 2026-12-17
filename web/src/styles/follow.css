@@ -23,6 +23,7 @@
 .pl-bar-rest{display:block;background:var(--border-strong)}
 .pl-bar-neg{display:block;background:var(--fail)}
 .pl-bar-pos{display:block;background:var(--pass)}
+.pl-bar-both{display:block;background:repeating-linear-gradient(135deg,var(--pass) 0 3px,var(--fail) 3px 6px)}
 .pl-bar-lab{font-size:10px;color:var(--text-3);white-space:nowrap}
 .pl-week{margin-top:16px;padding:14px;border:1px solid var(--border);border-radius:var(--r-card);display:flex;flex-direction:column;gap:8px}
 .pl-trend figcaption{margin-top:8px;font-size:var(--fs-xs);color:var(--text-3);line-height:1.5;max-width:78ch}
