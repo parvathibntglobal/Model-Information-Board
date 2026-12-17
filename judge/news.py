@@ -279,6 +279,44 @@ def _another_makers(text: str, start: int, cid: str,
     return m.group(1).lower() if makers and _maker(cid) not in makers else None
 
 
+_A_WORD = re.compile(r"[^\W\d_][\w\-]*")
+
+
+def brand_capitals(text: str, low: str, brands: dict[str, set[str]]) -> frozenset[int] | None:
+    """Where, in `low`, a maker's word stands that `text` wrote with a capital.
+
+    For a caller that keeps only the lower-cased text of many posts (#783):
+    `_another_makers` reads the capital, which lower-casing loses, so the
+    places are noted while the original is still in hand. None when lower-
+    casing changed the text's length, so a place in one is not the same place
+    in the other: the guard then cannot run on that text, and the caller
+    matches it unguarded, as before (rule 6: unknown, not "no capitals")."""
+    if len(low) != len(text):
+        return None
+    return frozenset(m.start() for m in _A_WORD.finditer(text)
+                     if m.group()[0].isupper() and m.group().lower() in brands)
+
+
+def named_in_lowered(low: str, pattern: re.Pattern, cid: str, brands: dict[str, set[str]] | None,
+                     capitals: frozenset[int] | None) -> tuple[bool, list[tuple[str, str]]]:
+    """(does lower-cased text name model `cid`, the matches the guard refused).
+
+    `pattern` holds that one model's names. The same test `mentioned_models`
+    applies, on text whose capitals are known only as `capitals`
+    (`brand_capitals`). A refused match is (the word before, the name)."""
+    refused: list[tuple[str, str]] = []
+    for m in pattern.finditer(low):
+        before = _WORD_BEFORE.search(low, max(0, m.start(1) - 60), m.start(1))
+        word = before.group(1) if before else None
+        makers = brands.get(word) if brands and word else None
+        if (makers and _maker(cid) not in makers and capitals is not None
+                and before.start(1) in capitals):
+            refused.append((word, " ".join(m.group(1).split())))
+            continue
+        return True, refused
+    return False, refused
+
+
 _log = logging.getLogger(__name__)
 
 
@@ -286,7 +324,11 @@ def log_refused(names: dict[str, str], where: str) -> None:
     """One log line naming every (word before, name) pair the guard refused
     while `where` ran, with its count. Nothing is logged when it refused
     nothing, or for a plain dict of names, which has no guard."""
-    refused = getattr(names, "refused", None)
+    log_refused_pairs(getattr(names, "refused", None), where)
+
+
+def log_refused_pairs(refused: Counter | None, where: str) -> None:
+    """The same line, for a caller that kept its own count of refused pairs."""
     if refused:
         pairs = ", ".join(f"{word} + {name} x{n}" for (word, name), n in refused.most_common())
         _log.info("name guard, %s: refused %d match(es): %s", where, sum(refused.values()), pairs)

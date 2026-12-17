@@ -467,6 +467,31 @@ def test_a_refused_match_leaves_a_trace(conn, caplog):
     view.log_refused({"gemini 9": "google/gemini-9"}, "plain")
 
 
+def test_the_guard_runs_on_text_kept_lower_cased():
+    """#783: community posts are kept lower-cased, which loses the capital the
+    guard reads, so the capitals' places are noted first."""
+    brands = {"gemini": {"google"}, "google": {"google"}, "fishy": {"fishy"}}
+    pat = view.name_pattern({"transcribe 1": "fishy/transcribe-1"})
+
+    def named(text):
+        low = text.lower()
+        return view.named_in_lowered(low, pat, "fishy/transcribe-1", brands,
+                                     view.brand_capitals(text, low, brands))
+
+    assert named("Gemini Transcribe 1 is out") == (False, [("gemini", "transcribe 1")])
+    assert named("Fishy Transcribe 1 is out") == (True, [])
+    assert named("I tried Transcribe 1 today") == (True, [])
+    # The word is the other maker's only when it was written with a capital.
+    assert named("gemini transcribe 1") == (True, [])
+    # One refused mention does not hide a plain one later in the same post.
+    assert named("Gemini Transcribe 1 beats Transcribe 1") == (True, [("gemini", "transcribe 1")])
+    # Lower-casing that changes the length leaves the capitals unknown: no guard.
+    odd = "İ Gemini Transcribe 1"
+    assert len(odd.lower()) != len(odd)
+    assert view.brand_capitals(odd, odd.lower(), brands) is None
+    assert named(odd) == (True, [])
+
+
 def test_a_story_page_lists_its_models_and_says_so_when_it_has_none(conn, contract, monkeypatch,
                                                                    tmp_path):
     p = tmp_path / "news_sources.yaml"

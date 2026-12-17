@@ -707,6 +707,7 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
     # Community posts: kept, text still held, from the window's start (less the
     # lead allowance) to now. Read once; matched per story.
     terms = publication.assistants_page_terms()
+    brands = getattr(names, "brands", None)
     posts_from = since - timedelta(hours=c["before_hours"])
     posts = []
     for row in conn.execute(_POSTS_SQL, (posts_from, now, c["max_posts_read"])).fetchall():
@@ -723,13 +724,18 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
             # whole name pattern over every post made a cold 30-day view take
             # ~150 s. A post is checked for ONE model, when a story needs it
             # (`names_model` below).
-            "_lower": text[:4000].lower(),
+            "_lower": (low := text[:4000].lower()),
+            # Where a maker's word had a capital, for `names_model`'s guard:
+            # the lower-cased text cannot say (#783).
+            "_capitals": news.brand_capitals(text[:4000], low, brands) if brands else None,
             **({"_text": text[:1500]} if keep_candidates else {}),
         })
     by_model: dict[str, list[str]] = {}
     for name, cid in names.items():
         by_model.setdefault(cid, []).append(name)
     model_patterns: dict[str, re.Pattern | None] = {}
+    refused_seen: set[tuple[Any, str]] = set()
+    post_refused: Counter = Counter()
 
     def names_model(p: dict, cid: str) -> bool:
         """Does this post name model `cid`, by the same whole-name rule as
@@ -741,7 +747,13 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
         pat = model_patterns[cid]
         if pat is None or not any(n in p["_lower"] for n in by_model[cid]):
             return False
-        return bool(pat.search(p["_lower"]))
+        # The other-maker guard, as `mentioned_models` applies it (#783). A
+        # refusal is counted once per post and model, however many stories ask.
+        named, refused = news.named_in_lowered(p["_lower"], pat, cid, brands, p["_capitals"])
+        if refused and (p["id"], cid) not in refused_seen:
+            refused_seen.add((p["id"], cid))
+            post_refused.update(refused)
+        return named
 
     df_posts = Counter(w for p in posts for w in p["_words"])
     df_post_pairs = Counter(x for p in posts for x in p["_pairs"])
@@ -910,6 +922,7 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
         m["name"] = labels.get(m["id"], m["id"])
         m["has_page"] = m["id"] in spot_pages
 
+    news.log_refused_pairs(post_refused, "posts attached to stories")
     return {
         "generated_at": now.isoformat(),
         # WHEN THE NEWS LAST CHANGED, not when this answer was built (2026-12-07):

@@ -118,8 +118,10 @@ def _fetch_state(conn) -> tuple[tuple[set[str], set[str]], dict]:
     listed = {a.registry for a in tracked_agents()}
     done = [r for r in rows if r.get("last_success") is not None]
     searched = {r["model_version_id"] for r in done}
+    last_run = _last_run(conn, [r["model_version_id"] for r in rows if r.get("model_version_id")])
+    extra = {"last_run": last_run} if last_run else {}
     if not done:
-        return (listed, searched), {"state": "never"}
+        return (listed, searched), {"state": "never", **extra}
     times = [r["last_success"] for r in done]
     return (listed, searched), {
         "state": "ran",
@@ -127,6 +129,52 @@ def _fetch_state(conn) -> tuple[tuple[set[str], set[str]], dict]:
         "oldest_at": min(times).isoformat(),
         "fetched": len(done),
         "tracked": len(rows),
+        **extra,
+    }
+
+
+#: Each agent's newest ENDED run, however it ended. `due_rows` is not changed:
+#: the scheduler goes on reading "due" from the last ok run.
+_NEWEST_ENDED = """
+    SELECT DISTINCT ON (r.model_version_id) r.run_id, e.at, e.payload->>'status'
+      FROM fetch_log r
+      JOIN fetch_log e ON e.run_id = r.run_id AND e.kind = 'end'
+     WHERE r.kind = 'run' AND r.model_version_id = ANY(%s)
+     ORDER BY r.model_version_id, e.at DESC
+"""
+
+_ERRORED_STAGES = """
+    SELECT DISTINCT payload->>'name'
+      FROM fetch_log
+     WHERE kind = 'stage' AND run_id = ANY(%s) AND payload->>'status' = 'error'
+"""
+
+
+def _last_run(conn, mv_ids: list[str]) -> dict | None:
+    """The agents' newest runs, whatever their ends (#784).
+
+    `last_at` moves only on an `ok` end, so when one source fails in every run
+    the page went on showing a date weeks old while documents were being read
+    (found 2026-12-16: the X search failed for all 14 on two days, and the page
+    said 24 Nov). That read as "nothing has been fetched", which was wrong
+    (rule 4). So the page also gets: when the newest run ended, over how many
+    agents have an ended run, how many of those newest runs did not end ok, and
+    which stages errored in them, by the name the stage's own record carries
+    ("Harvest · X" is sent as "X"). None when no run has ended."""
+    if not mv_ids:
+        return None
+    ended = conn.execute(_NEWEST_ENDED, (mv_ids,)).fetchall()
+    if not ended:
+        return None
+    not_ok = [run_id for run_id, _at, status in ended if status != "ok"]
+    failed = sorted({(name or "").split("·")[-1].strip() or "a stage with no name"
+                     for (name,) in conn.execute(_ERRORED_STAGES, (not_ok,)).fetchall()}
+                    ) if not_ok else []
+    return {
+        "at": max(at for _run, at, _status in ended).isoformat(),
+        "ended": len(ended),
+        "not_ok": len(not_ok),
+        "failed": failed,
     }
 
 
