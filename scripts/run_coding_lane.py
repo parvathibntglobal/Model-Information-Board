@@ -5,6 +5,11 @@
     python scripts/run_coding_lane.py --topic agent_instructions --dsn <local> \\
         --env-file <checkout>/.env [--platforms reddit,x] [--dry-run]
     python scripts/run_coding_lane.py --topic agent_instructions --shared   # the workflow
+    python scripts/run_coding_lane.py --topic team_ai_work --shared         # its second run
+
+ONE TOPIC A RUN. The workflow runs each topic in turn. A topic whose contract
+`search` is `run` uses the queries under `run:` on every platform; a topic with its
+own searches fetches only the platforms they name (2026-12-17, `team_ai_work`).
 
 TWO WAYS TO NAME THE DATABASE, AND NEITHER HAS A DEFAULT (rule 12).
 `--dsn` must name a database on localhost; any other host is refused. That is a
@@ -91,13 +96,26 @@ def main(argv: list[str] | None = None) -> int:
     cfg = load()
     if args.topic not in cfg.topics:
         raise SystemExit(f"no topic {args.topic!r}; the contract has {sorted(cfg.topics)}")
-    platforms = args.platforms.split(",") if args.platforms else list(FETCH_PLATFORMS)
+    topic = cfg.topics[args.topic]
+    platforms = args.platforms.split(",") if args.platforms else list(topic.platforms())
     bad = set(platforms) - set(FETCH_PLATFORMS)
     if bad:
         raise SystemExit(f"no fetch for {sorted(bad)}; fetch platforms are {FETCH_PLATFORMS}")
+    # A topic with its own searches (contract `topics.<key>.search`) fetches only
+    # the platforms it names. `--platforms` from the workflow is one list for every
+    # topic, so a platform this topic has no searches for is NAMED and left out of
+    # its run, never run with another topic's queries; none left is a refusal.
+    if topic.search is not None:
+        outside = [p for p in platforms if p not in topic.search]
+        platforms = [p for p in platforms if p in topic.search]
+        if outside:
+            print(f"topic {args.topic}: no searches for {outside}, left out of this run")
+        if not platforms:
+            raise SystemExit(f"refused: topic {args.topic!r} fetches "
+                             f"{list(topic.platforms())} only. Nothing was requested.")
 
     if args.plan:
-        return print_plan(cfg, platforms, plan, scheduled=args.shared)
+        return print_plan(cfg, platforms, plan, scheduled=args.shared, topic=args.topic)
 
     if args.shared and args.dsn:
         raise SystemExit("--dsn and --shared name two databases; give one")
@@ -140,12 +158,13 @@ def main(argv: list[str] | None = None) -> int:
     return run(cfg, args.topic, platforms, dsn, dry_run=args.dry_run, scheduled=args.shared)
 
 
-def print_plan(cfg, platforms, plan, *, scheduled: bool) -> int:
+def print_plan(cfg, platforms, plan, *, scheduled: bool, topic: str) -> int:
     from collect.coding_lane.harvest import _cost, by_hand
 
     for p in platforms:
         cap = int(cfg.run["max_requests"][p])
-        rows = [(q, _cost(cfg, p, q)) for _, q in plan(cfg, [p], scheduled=scheduled)]
+        rows = [(q, _cost(cfg, p, q))
+                for _, q in plan(cfg, [p], scheduled=scheduled, topic=topic)]
         if p == "feeds" and by_hand(cfg, scheduled=scheduled):
             print(f"feeds: {len(by_hand(cfg, scheduled=scheduled))} feed(s) harvested by hand, "
                   "left out of a scheduled run")
@@ -207,16 +226,23 @@ def run(cfg, topic: str, platforms: list[str], dsn: str, *, dry_run: bool,
     run_id = f"coding-{datetime.now(UTC):%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:6]}"
     with psycopg.connect(dsn) as conn:
         store.start_run(conn, run_id, topic=topic, platforms=platforms, cfg=cfg)
-        new = store.upsert_items(conn, items, cfg=cfg, topic=topic, run_id=run_id)
+        new, other_topic = store.upsert_items(conn, items, cfg=cfg, topic=topic,
+                                              run_id=run_id)
         # Retention (contract run.delete_unseen_after_days), after the writes, so a
         # post this run saw again is never deleted.
         gone = store.delete_unseen(conn, cfg)
         days = cfg.run["delete_unseen_after_days"]
+        # A post another topic stored first keeps that topic's row (store.py, the
+        # note above `_UPSERT`); it is counted here, never silently merged.
+        shared = (f"{other_topic} post(s) already stored under another topic, left as "
+                  "they were") if other_topic else None
         detail = "; ".join(x for x in (
-            detail, f"retention: {gone} post(s) unseen for {days}+ days deleted") if x)
+            detail, shared, f"retention: {gone} post(s) unseen for {days}+ days deleted")
+            if x)
         store.finish_run(conn, run_id, status=status, requests=got.requests, quota=got.quota,
                          queries=got.queries, detail=detail)
-    print(f"run {run_id}: {len(items)} written, {new} new to this database; status {status}")
+    print(f"run {run_id}: {len(items) - other_topic} written, {new} new to this database; "
+          f"status {status}")
     if detail:
         print(f"  {detail}")
     # A run in which no query succeeded fails the workflow too, after it is recorded.

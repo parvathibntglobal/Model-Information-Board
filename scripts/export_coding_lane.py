@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     import psycopg
 
     from collect.coding_lane.config import load
-    from collect.coding_lane.view import GROUP_TITLES, order_words, ordered
+    from collect.coding_lane.view import group_titles, order_words, ordered
     from scripts.run_coding_lane import local_only
 
     cfg = load()
@@ -56,13 +56,14 @@ def main(argv: list[str] | None = None) -> int:
         f"{len(rows)} stored posts, topic `{args.topic}`, exported "
         f"{datetime.now(UTC):%Y-%m-%d %H:%M}Z from the local database.",
         "",
-        f"**Order.** {order_words(cfg)}",
+        f"**Order.** {order_words(cfg, args.topic)}",
     ]
     current = None
     for r in rows:
         if r["group"] != current:
             current = r["group"]
-            lines += ["", f"## {GROUP_TITLES[current]} ({counts[current]})", ""]
+            lines += ["", f"## {group_titles(cfg, args.topic)[current]} "
+                          f"({counts[current]})", ""]
         when = f"{r['created_at']:%Y-%m-%d}" if r["created_at"] else "date unknown"
         terms = ", ".join(r["strong_terms"] or r["general_terms"])
         title = (r["title"] or r["body"].split("\n", 1)[0])[:140].replace("|", "/")

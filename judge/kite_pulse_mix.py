@@ -90,7 +90,10 @@ def parse_rules(raw: Any) -> dict[str, Any]:
         return d[key]
 
     product = need(raw, "product", "")
-    name, url, overview = (need(product, k, "product.") for k in ("name", "url", "overview"))
+    name, url, overview, areas, areas_section = (
+        need(product, k, "product.")
+        for k in ("name", "url", "overview", "areas", "areas_section")
+    )
     host = urlparse(str(url)).hostname or ""
     if not (isinstance(url, str) and url.startswith("https://") and "." in host):
         raise MixConfigError(f"product.url must be an https address, not {url!r}")
@@ -114,6 +117,8 @@ def parse_rules(raw: Any) -> dict[str, Any]:
         "url": url,
         "domain": host.removeprefix("www."),
         "overview": str(overview),
+        "areas": str(areas),
+        "areas_section": str(areas_section),
         "closing_max_share": float(share),
         "size": size,
         "min": lo,
@@ -235,7 +240,7 @@ def window_problem(
         return (
             f"{section}: the last {size - 1} stored pieces have {kp} {name} piece(s) and no "
             f"recorded skip, so this one must be a {name} piece to keep {lo}-{hi} in every "
-            f"{size} (contract/kite_pulse_mix.yaml). If no real problem from the sources fits, "
+            f"{size} (contract/kite_pulse_mix.yaml). If no source shows an honest bridge, "
             f"do not stretch one: record a skip (scripts/kite_pulse_skip.py) and say why"
         )
     return None
@@ -311,10 +316,15 @@ def brief(section: str, which: str) -> str:
     if which == "must not":
         return head + f"MUST NOT name {name} anywhere."
     body = (
-        f"is problem first: a real problem {name} solves (team plan limits, AI spend, shared "
-        f"seats, no view of where AI-assisted work stalls), told from the sources like any other "
-        f"piece. It ENDS with one section whose heading names {name}, at most "
-        f"{r['closing_max_share']:.0%} of its words, saying how {name} handles that problem and "
+        f"reaches {name} by a sourced bridge: it is about its own subject, told from the "
+        f"sources like any other piece, and one sentence, citing a source that shows the link, "
+        f"ties that subject to an area {name} covers (for example team plan limits, AI spend, "
+        f"shared seats, where AI-assisted work stalls, knowledge that leaves with a person, "
+        f"project status, AI-written changes nobody checked; the full list is in "
+        f"{r['areas']}, section \"{r['areas_section']}\"). It may open on a general subject, a "
+        f"solution or a "
+        f"result. It ENDS with one section whose heading names {name}, at most "
+        f"{r['closing_max_share']:.0%} of its words, saying how {name} handles that area and "
         f"giving {domain}. That section is the only place {name} is named. Its product facts "
         f"come only from {r['overview']}: every figure in it must appear there. {name} is a "
         f"platform-management system that monitors a team's AI coding platform accounts; "
@@ -323,7 +333,7 @@ def brief(section: str, which: str) -> str:
     if which == "must":
         return (
             head + "MUST be one, OR the slot is skipped. It " + body
-            + f" IF NO REAL PROBLEM FROM THIS PACK'S SOURCES FITS {name.upper()}, do not "
+            + f" IF NO SOURCE IN THIS PACK SHOWS AN HONEST BRIDGE TO {name.upper()}, do not "
             f"stretch one to fit: skip the slot instead and say why, with `python "
             f"scripts/kite_pulse_skip.py record --section {section} --reason \"...\" --by "
             f"<you> --dsn <the database the section stores in>`, then write this piece "
