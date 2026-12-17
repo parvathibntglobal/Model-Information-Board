@@ -163,7 +163,7 @@ def test_reports_beside_a_benchmark_keep_three_absences_apart_and_carry_no_score
                                  "split": {"positive": 0, "negative": 0, "neutral": 0, "both": 0}}
     assert "p/unknown" not in cells                              # not in the registry: no cell
     assert all(set(c) == {"state", "reports", "split"} for c in cells.values())
-    assert "score" not in str(out) and "sided" not in str(out)
+    assert "score" not in str(out) and "sided" not in str(out["cells"])
     assert out["min_sided_reports"] == cfg["min_sided_reports"]
 
 
