@@ -78,12 +78,13 @@ $Tasks = @(
     #                    recent uploads only (KEYWORDS_UPLOAD_DATE), then selection
     #   srt_backfill     the team's caption job (3 videos a run; they ran it every
     #                    10 min): after keywords, after Home, after Subscriptions
-    #   channel_history  WEEKLY, not daily: it samples up to 100 past videos per
-    #                    channel once and then skips that channel, so it is a
-    #                    backfill for channels added since, not a feed of new uploads
+    # channel_history is NOT scheduled (disabled 2026-12-17). The team's collector
+    # gives every channel the whole sample size and sorts by popular: one by-hand
+    # run on 36 channels took 5,415 videos, 5,011 of them older than 60 days,
+    # for an estimated 180-250 RapidAPI calls. It needs a per-channel cap and a
+    # newest-first sort before it runs on a timer.
     @{ Name = "youtube-keywords";        Wrapper = $Lane; Args = @("keywords", $LanePython, "1");       Times = @("09:30");                   Hours = 1 }
     @{ Name = "youtube-captions";        Wrapper = $Lane; Args = @("srt_backfill", $LanePython, "1");   Times = @("10:30", "13:30", "18:30", "21:30"); Hours = 1 }
-    @{ Name = "youtube-channel-history"; Wrapper = $Lane; Args = @("channel_history", $LanePython, "1"); Times = @("08:30");                  Hours = 2; Weekly = "Sunday" }
 )
 
 foreach ($p in @($Python, $LanePython, $Feed, $Lane)) {
