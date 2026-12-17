@@ -2,7 +2,11 @@
 
 What it is: a daily fetch of long-form posts about how AI coding tools are set up
 (topic `agent_instructions`: CLAUDE.md, AGENTS.md, SKILL.md, hooks, subagents,
-rules files), kept for Kite Pulse's content. Rules and queries:
+rules files) and, PROPOSED 2026-12-17, how teams work with them (topic
+`team_ai_work`: AI code review, spec-driven development, AI-generated code,
+onboarding, cost; Hacker News, dev.to and arXiv only), kept for Kite Pulse's
+content. Each topic is its own run in the same job, with its own log and its own
+part of the summary page. Rules and queries:
 `contract/coding_lane.yaml`. Code: `collect/coding_lane/`, `scripts/run_coding_lane.py`.
 No language model takes part (rule 2). No page shows it yet.
 
@@ -32,7 +36,7 @@ No language model takes part (rule 2). No page shows it yet.
   the fetch step took 23 minutes, with 343 GitHub requests of the 2,100 allowed. One
   run is not yet the figure to set the timeout from (#755): each run now prints
   `time per platform: ...` near the end of its log, inside the summary page's last 80
-  lines, so the next runs give each platform's time.
+  lines (per topic since 2026-12-17), so the next runs give each platform's time.
 - **Feeds harvested by hand:** the workflow's run (`--shared`) leaves out the feeds
   `contract/sources.yaml` marks `harvest: manual` (the `*.substack.com` ones: Substack
   refuses the runner), before any request, and names them in `coding_run.detail`, as

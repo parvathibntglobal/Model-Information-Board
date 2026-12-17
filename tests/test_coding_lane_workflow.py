@@ -109,7 +109,16 @@ def test_the_lane_workflow_is_switched_joins_the_arxiv_group_and_writes_to_stagi
     assert env["ENVIRONMENT"] == "staging"
     assert env["DATABASE_URL"] == "${{ secrets.STAGING_DATABASE_URL }}"
     assert "scripts/run_coding_lane.py $args" in text
-    assert "--topic agent_instructions --shared" in text
+    # Every topic in the contract runs, each into its own log (2026-12-17).
+    from collect.coding_lane.config import load
+
+    assert 'args="--topic $topic --shared"' in text
+    loops = [line.strip() for line in text.splitlines()
+             if line.strip().startswith("for topic in ")]
+    assert len(loops) == 2, "the fetch and the summary each loop over the topics"
+    for loop in loops:
+        named = loop.removeprefix("for topic in ").removesuffix("; do").split()
+        assert sorted(named) == sorted(load().topics), loop
     # The same GitHub token and provider keys as the AI Watch run.
     iai = _wf("industry-ai-harvest.yml")["jobs"]["harvest"]["env"]
     for key in ("GITHUB_TOKEN", "GH_TOKEN", "RAPIDAPI_KEY", "X_RAPIDAPI_KEY", "USER_AGENT",
@@ -314,8 +323,10 @@ def test_a_scheduled_run_leaves_the_hand_harvested_feeds_out_and_a_hand_run_read
     cfg = load()
     manual = _manual_feeds()
     assert manual, "no `harvest: manual` feed in contract/sources.yaml: this test is empty"
-    scheduled = [q for _, q in h.plan(cfg, ["feeds"], scheduled=True)]
-    by_hand_run = [q for _, q in h.plan(cfg, ["feeds"], scheduled=False)]
+    scheduled = [q for _, q in h.plan(cfg, ["feeds"], scheduled=True,
+                                      topic="agent_instructions")]
+    by_hand_run = [q for _, q in h.plan(cfg, ["feeds"], scheduled=False,
+                                        topic="agent_instructions")]
     assert not set(manual) & set(scheduled)
     assert set(manual) <= set(by_hand_run)
     assert len(scheduled) + len(manual) == len(by_hand_run)
@@ -335,7 +346,7 @@ def test_an_unknown_harvest_value_is_refused_not_read_as_scheduled(monkeypatch):
 
     monkeypatch.setattr(reg, "load_sources", lambda: _Typo())
     with pytest.raises(ValueError, match="manaul"):
-        h.plan(load(), ["feeds"], scheduled=True)
+        h.plan(load(), ["feeds"], scheduled=True, topic="agent_instructions")
 
 
 def test_a_left_out_feed_is_named_in_the_run_detail_and_never_counted_as_refused(monkeypatch):

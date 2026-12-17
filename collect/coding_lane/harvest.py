@@ -143,10 +143,22 @@ def feed_ids(cfg: Config, *, scheduled: bool) -> list[str]:
     return [f["id"] for f in _feed_rows(cfg) if f["id"] not in left]
 
 
-def plan(cfg: Config, platforms: list[str], *, scheduled: bool) -> list[tuple[str, str]]:
+def plan(cfg: Config, platforms: list[str], *, scheduled: bool,
+         topic: str) -> list[tuple[str, str]]:
     """(platform, query) in run order. A subreddit listing is `r/<name>`, a GitHub
     discussion search `discussions:<terms>`, a feed its source id, the forum its id.
-    `scheduled`: the workflow's run, which leaves the hand-harvested feeds out."""
+    `scheduled`: the workflow's run, which leaves the hand-harvested feeds out.
+
+    A topic with its own searches (contract `topics.<key>.search`) gets exactly those
+    queries, and a platform it gives none for is refused, never run with the queries
+    under `run:` (rule 12)."""
+    own = cfg.topics[topic].search
+    if own is not None:
+        missing = [p for p in platforms if p not in own]
+        if missing:
+            raise ValueError(f"topic {topic!r} has no searches for {missing}; "
+                             f"it fetches {list(cfg.topics[topic].platforms())}")
+        return [(p, q) for p in platforms for q in own[p]]
     out = []
     for p in platforms:
         if p == "feeds":
@@ -187,6 +199,9 @@ def harvest(cfg: Config, *, topic: str, platforms: list[str], contract, store,
     unknown = set(platforms) - set(FETCH_PLATFORMS)
     if unknown:
         raise ValueError(f"no fetch for platform(s) {sorted(unknown)}")
+    # Before any request: a topic with its own searches runs on those platforms only.
+    if cfg.topics[topic].search is not None:
+        plan(cfg, platforms, scheduled=scheduled, topic=topic)
     now = now or datetime.now(UTC)
     out = Harvest()
     # Platform rows and feed rows by id ("blog:<host>" never collides with a platform id).
@@ -232,12 +247,12 @@ def _platform(cfg, platform, topic, sources, rulings, store, client_factory, now
     except Exception as e:  # noqa: BLE001 - one refused platform must not stop the rest
         reason = (str(e).splitlines() or [type(e).__name__])[0][:180]
         out.notes.append(f"{platform}: skipped - {reason}")
-        for _, q in plan(cfg, [platform], scheduled=scheduled):
+        for _, q in plan(cfg, [platform], scheduled=scheduled, topic=topic):
             out.queries.append(QueryStat(f"{platform}:{q}", platform, q, status="skipped",
                                          detail=reason))
         return
     try:
-        for _, q in plan(cfg, [platform], scheduled=scheduled):
+        for _, q in plan(cfg, [platform], scheduled=scheduled, topic=topic):
             stat = QueryStat(f"{platform}:{q}", platform, q)
             out.queries.append(stat)
             if out.requests[platform] + _cost(cfg, platform, q) > cap:
