@@ -52,7 +52,7 @@ def describe(it: Item, cfg: Config, topic: str) -> dict:
     """What code reads in one item: platforms named, topic terms, signals, words."""
     text = f"{it.title}\n{it.body}".strip()
     named = platforms_found(text, cfg)
-    terms = topic_match(text, cfg.topics[topic], named)
+    terms = topic_match(text, cfg.topics[topic], named, cfg.beside_ai)
     known = not ({"article_not_fetched"} & it.flags)
     return {
         "coding_platforms": named,
