@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import httpx
+from src.services import llm_waiting  # PORT FIX (ours, #795 review)
 
 logger = logging.getLogger("yt.multi_signal_selection")
 
@@ -520,6 +521,17 @@ def run_multi_signal_selection(
                 limit, status_filter, recent_hours, dry_run,
                 f"{len(video_ids)} scoped" if video_ids else "none")
 
+    # PORT FIX (ours, #795 review): videos an unanswered call left waiting
+    # (llm_waiting) join the next scoped run, through this same prompt. An
+    # unscoped run reaches them anyway: they still have no importance_score.
+    if video_ids and not dry_run:
+        scoped = set(video_ids)
+        rejoin = [w for w in llm_waiting.ids("multi_signal") if w not in scoped]
+        if rejoin:
+            logger.info("WAITING: %d video(s) left waiting by an earlier run rejoin", len(rejoin))
+            video_ids = list(video_ids) + rejoin
+            limit += len(rejoin)
+
     # 1. Fetch videos — scoped by video_ids (highest priority), else recent, else unscored
     videos = fetch_unscored_videos(limit=limit, status_filter=status_filter,
                                    recent_hours=recent_hours, video_ids=video_ids)
@@ -673,13 +685,26 @@ def run_multi_signal_selection(
     all_results: List[Dict[str, Any]] = []
     video_map = {v["yt_video_id"]: v for v in videos}
 
+    # PORT FIX (ours, #795 review): a chunk no model answered because of our
+    # own limits (the gate, or by hand) is decided by nothing: no score and no
+    # status is written for it, and it waits for the next run. Any other
+    # failure keeps the team's fallback below.
+    waiting_now: Dict[str, str] = {}
+
     for i in range(0, len(videos), CHUNK_SIZE):
         chunk = videos[i:i + CHUNK_SIZE]
         chunk_payload = build_llm_payload(chunk, pre_scores)
 
+        asked = llm_waiting.mark()
         try:
             decisions = call_llm(prompt, chunk_payload)
         except Exception as e:
+            why = llm_waiting.not_answered_since(asked)
+            if why:
+                logger.warning("WAITING chunk %d-%d: not answered (%s)", i, i + len(chunk), why)
+                for v in chunk:
+                    waiting_now[v["yt_video_id"]] = why
+                continue
             logger.warning("LLM call failed for chunk %d-%d: %s", i, i + len(chunk), e)
             # Fallback: use pre-computed scores only (no LLM)
             for v in chunk:
@@ -763,7 +788,7 @@ def run_multi_signal_selection(
     returned_ids = {r["yt_video_id"] for r in all_results}
     for v in videos:
         vid = v["yt_video_id"]
-        if vid not in returned_ids:
+        if vid not in returned_ids and vid not in waiting_now:  # waiting: decided by nothing
             result = compute_importance_score(v, user_interests=user_interests)
             result["yt_video_id"] = vid
             result["final_status"] = result["status_recommendation"]
@@ -810,6 +835,10 @@ def run_multi_signal_selection(
     # 6. Persist
     if not dry_run:
         persist_scores(all_results)
+        # PORT FIX (ours, #795 review): the unanswered wait; the decided leave the list.
+        if waiting_now:
+            llm_waiting.add("multi_signal", list(waiting_now), next(iter(waiting_now.values())))
+        llm_waiting.done("multi_signal", [r["yt_video_id"] for r in all_results])
         # LANE RULE 3: one video per same-content group across accounts.
         dup = run_duplicate_resolution()
         logger.info("LANE_RULES duplicates groups=%d dropped=%d", dup["groups"], dup["dropped"])
@@ -828,6 +857,7 @@ def run_multi_signal_selection(
         "llm_scored": len(all_results),
         "avg_importance": round(sum(r.get("importance_score", 0) for r in all_results) / max(len(all_results), 1), 1),
         "dry_run": dry_run,
+        "waiting": len(waiting_now),  # not answered; nothing written, scored next run
     }
     logger.info("=== Multi-Signal Selection DONE: %s ===", summary)
     return summary

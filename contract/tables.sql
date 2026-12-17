@@ -1651,7 +1651,11 @@ CREATE TABLE IF NOT EXISTS spend_ledger (
   -- 'site_picture' is the home page's illustrations, made once by hand on
   -- 2026-12-14 and recorded from their manifest, outside the cap the same way
   -- (20261216T1000_spend_ledger_site_picture_stage.sql, PROPOSED with #767).
-  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', 'report_picture', 'browser_feed', 'iai_kind', 'site_picture'))
+  -- 'yt_lane' is the YouTube lane's model steps (selection, keyword mining,
+  -- caption articles, classifiers) once they call a paid model, outside the cap
+  -- the same way (20261217T0900_spend_ledger_yt_lane_stage.sql, PROPOSED
+  -- 2026-12-17, anooj).
+  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', 'report_picture', 'browser_feed', 'iai_kind', 'site_picture', 'yt_lane'))
 );
 
 -- The two questions asked of this table: "what has today cost" (the shared cap)

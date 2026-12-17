@@ -66,7 +66,8 @@ def test_the_stage_is_allowed_in_code_in_the_schema_and_by_the_migration():
     assert spend_ledger.STAGE_SITE_PICTURE in spend_ledger.RECORDED_STAGES
     assert spend_ledger.STAGE_SITE_PICTURE in spend_ledger.STAGE_LABELS
     tables = (ROOT / "contract" / "tables.sql").read_text(encoding="utf-8")
-    assert "'iai_kind', 'site_picture'))" in tables
+    # A later stage ('yt_lane', 2026-12-17) follows it in the list.
+    assert "'iai_kind', 'site_picture'" in tables
     sql = MIGRATION.read_text(encoding="utf-8")
     assert "''site_picture''::text])" in sql
     # The runner owns the transaction (a BEGIN/COMMIT here half-applies it).

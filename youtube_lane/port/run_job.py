@@ -81,7 +81,21 @@ def run(jobs, run_job=None):
     return code, ran_any
 
 
+def model_settings_check() -> None:
+    """With the paid model on, say before the jobs which settings name another
+    model: the gate refuses every call from a step that reads one (#795 review),
+    and a day of refusals is a slow way to find that out."""
+    if (os.getenv("LLM_BY_HAND") or "").strip().lower() in ("1", "true", "yes"):
+        return
+    from src.services import llm_gate
+
+    for problem in llm_gate.model_setting_problems():
+        print(f"MODEL SETTING: {problem}; steps that read it are refused by the gate "
+              f"(only {os.getenv(llm_gate.MODEL_ENV)!r} is sent)")
+
+
 if __name__ == "__main__":
+    model_settings_check()
     rc, ran_any = run(sys.argv[1:])
     # THE ADMIN COPY (2026-12-14, PROPOSED; scripts/sync_lane_admin.py in the
     # board's repository): after the jobs, copy the lane's admin to the board so
@@ -94,4 +108,12 @@ if __name__ == "__main__":
 
         push = Path(__file__).resolve().parents[2] / "scripts" / "sync_lane_admin.py"
         subprocess.run([sys.executable, str(push), "--write", "--after-run"], check=False)
+        # THE SPEND RECORD (#795 review): the gate's calls on this machine become
+        # spend_ledger rows (stage yt_lane) after every run. Idempotent, so a
+        # failure here is printed, never fails the jobs, and the next run writes
+        # what this one could not.
+        spend = Path(__file__).resolve().parents[2] / "scripts" / "yt_lane_spend.py"
+        done = subprocess.run([sys.executable, str(spend), "--apply", "--after-run"], check=False)
+        if done.returncode:
+            print(f"yt_lane_spend exited {done.returncode}: see above; the run is unaffected")
     sys.exit(rc)
