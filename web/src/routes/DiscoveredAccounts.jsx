@@ -74,14 +74,42 @@ function Trace({ t, names }) {
   )
 }
 
-function Detail({ a, names, industries, onDecide, busy, readOnly }) {
+/** HOW AN AI EXPERT GOT HERE (2026-12-18): code met the list's bar on reach and AI
+ *  posts; no model read it. */
+function ExpertBar({ a, bar }) {
+  const f = a.facts || {}
+  const p = a.posts || {}
+  if (!bar) return null
+  const share = p.own_posts ? Math.round((100 * (p.valid_ai_posts || 0)) / p.own_posts) : null
+  return (
+    <div className="stack stack-1">
+      <span className="label">Picked by code for the AI experts list, never read by a model</span>
+      <span>
+        Too few posts in any one industry for an industry list, and over the AI experts bar:{' '}
+        followers {known(f.followers)} (at least {n(bar.followers_at_least)}) · median engagement{' '}
+        {known(f.engagement_median)} (at least {n(bar.engagement_at_least)}) · AI posts {known(p.valid_ai_posts)}{' '}
+        (at least {n(bar.ai_posts_at_least)}, {share == null ? 'unknown' : `${share}%`} of its own posts; at least{' '}
+        {Math.round(100 * bar.ai_share_at_least)}%) · selling posts {known(f.selling_posts)} (at most{' '}
+        {Math.round(100 * bar.selling_share_at_most)}% of its own posts).
+      </span>
+      <span className="dim" style={{ fontSize: 'var(--fs-xs)' }}>
+        Reach does not keep out engagement-bait, so read its posts before verifying.
+      </span>
+    </div>
+  )
+}
+
+function Detail({ a, names, industries, onDecide, busy, readOnly, bar }) {
   const [industry, setIndustry] = useState(a.industry || '')
   const [reason, setReason] = useState('')
   const p = a.posts || {}
   const f = a.facts
+  const expert = a.on_list === 'ai_experts'
   return (
     <div className="disc-detail">
       {a.profile?.bio && <p className="iai-note">{a.profile.bio}</p>}
+      {expert ? <ExpertBar a={a} bar={bar} /> : (
+      <>
       <div>
         <span className="label">The model&apos;s reason</span>{' '}
         {a.rating_reason || <span className="dim">none recorded</span>}
@@ -101,6 +129,8 @@ function Detail({ a, names, industries, onDecide, busy, readOnly }) {
         )}
       </div>
       <Trace t={a.trace} names={names} />
+      </>
+      )}
       <div className="disc-glance">
         <span className="disc-part">Listed posts by industry<strong>{byIndustry(a.application_posts, names) || 'none'}</strong></span>
         <span className="disc-part">Also mentions<strong>{byIndustry(a.also_mentions, names) || 'no other industry'}</strong></span>
@@ -259,7 +289,9 @@ export default function DiscoveredAccounts() {
   }
 
   const names = useMemo(() => Object.fromEntries((data?.industries || []).map((d) => [d.key, d.name])), [data])
-  const inIndustry = useMemo(() => (data?.accounts || []).filter((a) => industry === 'all' || a.industry === industry), [data, industry])
+  // The AI experts chip lists that list; an industry chip, the accounts filed under it.
+  const inIndustry = useMemo(() => (data?.accounts || []).filter((a) => industry === 'all'
+    || (industry === 'ai_experts' ? a.on_list === 'ai_experts' : a.industry === industry)), [data, industry])
   const ver = version || data?.pipeline_version
   const versions = useMemo(() => [...new Set([data?.pipeline_version, ...(data?.rated || []).map((a) => a.version)].filter(Boolean))].sort().reverse(), [data])
   const ratedHere = useMemo(() => (data?.rated || []).filter((a) => (industry === 'all' || industryOf(a) === industry)
@@ -276,6 +308,7 @@ export default function DiscoveredAccounts() {
     ? (data?.rated || []).filter((a) => ver === 'all' || a.version === ver)
     : data?.accounts || []), [data, tab, ver])
   const chipCount = (key) => chipBase.filter((a) => (tab === 'rated' ? industryOf(a) : a.industry) === key).length
+  const expertCount = (data?.accounts || []).filter((a) => a.on_list === 'ai_experts').length
   const totals = data?.status_totals || {}
   const ratings = Array.from({ length: Math.max(0, 6 - (data?.rated_min || 6)) }, (_, i) => (data?.rated_min || 0) + i)
 
@@ -340,6 +373,13 @@ export default function DiscoveredAccounts() {
                       {d.name} <span className="x">{n(chipCount(d.key))}</span>
                     </button>
                   ))}
+                  {tab !== 'rated' && (
+                    <button type="button" role="tab" aria-selected={industry === 'ai_experts'}
+                            title="Too few posts in one industry, picked by code from reach and AI posts; no model read them"
+                            className={`chip${industry === 'ai_experts' ? ' chip-on' : ''}`} onClick={() => update({ industry: 'ai_experts' })}>
+                      AI experts (no one industry) <span className="x">{n(expertCount)}</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -409,6 +449,8 @@ export default function DiscoveredAccounts() {
                     <p className="dim iai-note">
                       Listed by the model&apos;s rating, highest first; {n(data.keep_min_rating)} or more of 5 reaches this
                       page. The rating is the model&apos;s proposal: read its reason and the posts beside it.
+                      {' '}AI experts are the exception: accounts with too few posts in one industry that code put here from
+                      their reach and AI posts, with no model call and no rating.
                     </p>
                   )}
 
@@ -427,18 +469,24 @@ export default function DiscoveredAccounts() {
                                   <div className="dim" style={{ fontSize: 11 }}>{PLATFORM_WORDS[a.platform] || a.platform}</div>
                                 </td>
                                 <td>
-                                  {industryOf(a) ? (industryOf(a) === 'general_ai' ? 'general AI' : names[industryOf(a)] || words(industryOf(a))) : <span className="dim">{tab === 'rated' ? 'not recorded (older pipeline)' : 'none'}</span>}
+                                  {industryOf(a) ? (industryOf(a) === 'general_ai' ? 'general AI' : names[industryOf(a)] || words(industryOf(a)))
+                                    : a.on_list === 'ai_experts' ? 'AI expert'
+                                      : <span className="dim">{tab === 'rated' ? 'not recorded (older pipeline)' : 'none'}</span>}
+                                  {a.on_list === 'ai_experts' && <div className="dim" style={{ fontSize: 11 }}>no one industry · picked by code</div>}
                                   {a.industry_from === 'person' && <div className="dim" style={{ fontSize: 11 }}>filed by a person</div>}
                                   {!a.industry && industryOf(a) && <div className="dim" style={{ fontSize: 11 }}>the model&apos;s main industry</div>}
                                 </td>
-                                <td>{a.rating == null ? <span className="dim">unknown</span> : <span className="tnum">{a.rating} of 5</span>}</td>
+                                <td>{a.rating == null
+                                  ? <span className="dim">{a.on_list === 'ai_experts' ? 'not rated (no model call)' : 'unknown'}</span>
+                                  : <span className="tnum">{a.rating} of 5</span>}</td>
                                 <td>{CATEGORY_WORDS[a.category] || words(a.category) || <span className="dim">unknown</span>}</td>
                                 <td>{a.labels.map((l) => <Badge key={l}>{LABEL_WORDS[l] || words(l)}</Badge>)}</td>
                                 <td className="disc-open dim">{isOpen ? 'Close' : 'Open'}</td>
                               </tr>
                               {isOpen && (
                                 <tr className="disc-row-detail"><td colSpan={6}>
-                                  <Detail a={a} names={names} industries={data.industries} onDecide={onDecide} busy={busy} readOnly={tab === 'rated'} />
+                                  <Detail a={a} names={names} industries={data.industries} onDecide={onDecide} busy={busy} readOnly={tab === 'rated'}
+                                          bar={data.ai_experts_bar?.[a.platform]} />
                                 </td></tr>
                               )}
                             </Fragment>

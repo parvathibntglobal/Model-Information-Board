@@ -146,6 +146,19 @@ export default function DiscoveredAccountsInfo() {
           none: one with a stock ticker ($ABC){en.ai_business.cashtags ? '' : ' (switched off)'}, or {en.ai_business.min_terms} or
           more of: {en.ai_business.terms.join(', ')}. An account with over {pct(en.ai_business.account_share)} such AI posts
           is labelled.</p>
+        <p className="iai-note"><strong>The AI experts list</strong>{en.ai_experts.enabled ? '' : ' (switched off)'}: an account
+          set aside here for one reason only, too few posts in one industry, goes to To review on the AI experts list (no
+          industry) when it also clears this bar. Code decides it from reach and AI posts: no model reads it and it has no
+          rating. A person verifies or rejects it as on the industry lists. Reach does not keep out engagement-bait, so read
+          its posts first. The values were chosen on one kept-posts run per platform and are not measured yet.</p>
+        <Settings items={[
+          ['Followers, at least (X / Bluesky)', `${en.ai_experts.x.followers_at_least} / ${en.ai_experts.bluesky.followers_at_least}`],
+          ['Median engagement, at least (X / Bluesky)', `${en.ai_experts.x.engagement_at_least} / ${en.ai_experts.bluesky.engagement_at_least}`],
+          ['Valid AI posts, at least (X / Bluesky)', `${en.ai_experts.x.ai_posts_at_least} / ${en.ai_experts.bluesky.ai_posts_at_least}`],
+          ['…and of its own posts, at least (X / Bluesky)', `${pct(en.ai_experts.x.ai_share_at_least)} / ${pct(en.ai_experts.bluesky.ai_share_at_least)}`],
+          ['Selling posts, at most (X / Bluesky)', `${pct(en.ai_experts.x.selling_share_at_most)} / ${pct(en.ai_experts.bluesky.selling_share_at_most)}`],
+          ['Unknown followers or engagement', 'meets nothing'],
+        ]} />
       </Card>
 
       <Card n={7} title="The account model" lead={`${m.name} on OpenRouter${m.enabled ? '' : ' (switched off)'}. One call an account. It reads posts code chose and numbered, and answers with the numbers of its substantive AI posts (own use, experiments, tutorials, podcasts, analysis, research), each with its industry or general AI, the account's main industry, a category, whether its posts read as generated, and a reason. It copies no text and gives no rating: code rates the account from its answer.`}>
@@ -155,6 +168,8 @@ export default function DiscoveredAccountsInfo() {
           ['Reaches To review at', `${m.keep_min_rating} of 5`],
           ['Calls a run, most', m.max_calls],
           ['Spend a day, most', `$${m.daily_budget_usd}`],
+          ['Provider asked first (its prompt cache is per provider)', m.provider.order.join(', ')],
+          ['Providers never used', m.provider.ignore.join(', ') || 'none'],
           ['Asked again after an invalid answer, at most', `${m.max_asks} calls`],
           ['Rating held to 2 when it sells and its posts link to its own sites over', pct(m.self_promo_share)],
           [`Rating held to ${m.capped_max_rating} for the categories`, m.capped_categories.map((c) => CATEGORY_WORDS[c] || words(c)).join(', ')],

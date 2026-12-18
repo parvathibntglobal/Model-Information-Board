@@ -135,7 +135,8 @@ def _account_rows(conn, where: str, params: tuple = ()) -> list[dict[str, Any]]:
     """Candidates matching `where`, each with its newest answered rating (and the
     pipeline version of the run that rated it) and its newest decision."""
     rows = conn.execute(
-        "SELECT c.platform, c.account_id, c.handle, c.status, c.industry, c.industry_from, "
+        "SELECT c.platform, c.account_id, c.handle, c.status, c.on_list, c.industry, "
+        "c.industry_from, "
         "c.industries, c.guessed, c.labels, c.counts, c.found, c.looked_up_at, "
         "r.rating, r.category, r.reason, r.evidence, r.rated_at, r.detail, "
         "r.main_industry, r.reads_generated, r.run_id, v.pipeline_version, "
@@ -151,7 +152,7 @@ def _account_rows(conn, where: str, params: tuple = ()) -> list[dict[str, Any]]:
         f"WHERE {where} "
         "ORDER BY r.rating DESC NULLS LAST, c.platform, c.account_id", params).fetchall()
     accounts = []
-    for (platform, aid, handle, status, industry, industry_from, industries, guessed,
+    for (platform, aid, handle, status, on_list, industry, industry_from, industries, guessed,
          labels, counts, found, looked_up_at, rating, category, reason, evidence,
          rated_at, rating_note, model_main, reads_generated, rating_run, version,
          decision, d_reason, d_by, d_at) in rows:
@@ -160,6 +161,9 @@ def _account_rows(conn, where: str, params: tuple = ()) -> list[dict[str, Any]]:
         accounts.append({
             "platform": platform, "account_id": aid, "handle": handle,
             "url": _profile_url(platform, handle, aid), "status": status,
+            # Which list (2026-12-18): `industry`, rated by the model; or `ai_experts`,
+            # put on To review by code from reach and AI posts, with no rating.
+            "on_list": on_list,
             # The run that gave the rating, and its pipeline version: the Rated list
             # opens on the current version, so older rules' ratings stay apart.
             "rating_run": rating_run, "version": version,
@@ -249,6 +253,9 @@ def accounts_view(conn, source: str = "search") -> dict[str, Any]:
         "set_aside_total": conn.execute("SELECT count(*) FROM iai_set_aside").fetchone()[0],
         "keep_min_rating": int(cfg["judge"]["keep_min_rating"]),
         "categories": list(cfg["judge"]["categories"]),
+        # The AI experts list's bar, per platform, so the page says how an account
+        # got there (contract enough.ai_experts).
+        "ai_experts_bar": cfg["enough"]["ai_experts"],
     }
 
 
@@ -351,7 +358,9 @@ def info() -> dict[str, Any]:
                   "capped_max_rating": jd["capped_max_rating"],
                   "instructions": jd["instructions"], "definition": jd["definition"],
                   "rating_scale": jd["rating_scale"], "standards": jd["standards"],
-                  "categories": jd["categories"]},
+                  "categories": jd["categories"],
+                  # The provider asked first, and those never used (2026-12-18).
+                  "provider": jd["provider"]},
         "audit": cfg["audit"],
         "retention": cfg["retention"],
     }
@@ -395,7 +404,8 @@ def decide(conn, *, platform: str, account_id: str, action: str, by: str,
                        "AND account_id = %s FOR UPDATE", who).fetchone()
     if row is None or row[0] not in ("to_review", "verified", "rejected"):
         raise DecisionRefused("that account is not one a person decides: only an account "
-                              "the model rated onto To review, or one already decided")
+                              "on To review (rated there by the model, or put on the AI "
+                              "experts list by code), or one already decided")
     if action == "reject":
         if not reason:
             raise DecisionRefused("a rejection needs its reason")

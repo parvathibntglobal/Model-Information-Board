@@ -462,6 +462,28 @@ enough:
     sales_support: [account executive, SDR, sales manager, support agent, customer success manager, support lead]
     security_it: [security engineer, pentester, SOC analyst, sysadmin, CISO, IT manager, security researcher]
     supply_chain: [supply chain manager, logistics manager, procurement manager, warehouse manager, buyer, planner]
+  # AI EXPERTS, A SECOND LIST (Parvathi, 2026-12-18). An account set aside at this
+  # step for ONE reason only, `few_industry_posts`, that meets every value here goes to
+  # To review on the AI experts list (no industry) BY CODE ALONE: no model call, and a
+  # person verifies or rejects it as on the industry lists. Her ruling: AI slop does
+  # not reach that many people. Each of `followers_at_least`, `engagement_at_least`
+  # (the median engagement of its own posts read, as `low_engagement` counts it),
+  # `ai_posts_at_least` and `ai_share_at_least` (valid AI posts over own posts read)
+  # must be met, and selling posts be at most `selling_share_at_most` of its own posts
+  # with no selling bio; an UNKNOWN follower count or engagement meets nothing (rule
+  # 6). X's values were chosen on the 2026-12-18 X kept-posts run (27 accounts set
+  # aside only for `few_industry_posts`: they pass 3, and leave out Reuters, AIGuide_
+  # and RoundtableSpace by their median engagement of 25, 43 and 17.5); Bluesky's on
+  # the 2026-12-17 Bluesky kept-posts run (111 such accounts, median engagement 6:
+  # they pass 2). In sample only, unmeasured (rule 8). KNOWN GAP: reach does not keep
+  # out engagement-bait; the page says this list was picked by code, never read by a
+  # model.
+  ai_experts:
+    enabled: true
+    x: {followers_at_least: 5000, engagement_at_least: 50, ai_posts_at_least: 8,
+        ai_share_at_least: 0.3, selling_share_at_most: 0.1}
+    bluesky: {followers_at_least: 2000, engagement_at_least: 10, ai_posts_at_least: 8,
+              ai_share_at_least: 0.3, selling_share_at_most: 0.1}
 
 # ── 6. THE ACCOUNT MODEL (step 7): proposes a rating; a person decides ───────────────
 # One call per account that passed every code step. It reads up to `ai_posts` valid AI
@@ -489,6 +511,23 @@ judge:
   # under us: the answer lists, classifies and counts posts by industry, and `none`
   # is unmeasured on that. The run log shows each call's reasoning tokens.
   reasoning_effort: high
+  # ONE PROVIDER, FOR THE PROMPT CACHE (2026-12-18, Parvathi). OpenRouter serves this
+  # model from 9 endpoints (its endpoint list, read 2026-12-18: Cohere, DeepInfra x3,
+  # StreamLake, SiliconFlow, Baidu, Parasail, Azure; all list a cache-read price) and
+  # spreads calls across them, and each keeps its own cache: on the 2026-12-18 X
+  # kept-posts run 1 call of 11 read from a cache (1,536 of 38,505 input tokens).
+  # Sent as OpenRouter's `provider` routing: `order` first, and with `allow_fallbacks`
+  # another provider answers when it is down (the log names the provider of every
+  # call, so a fallback and its lost cache show). `ignore` keeps the hosts the model
+  # fetch rules out for this same model (contract/scheduler.yaml `extractor_provider`:
+  # DeepInfra answered "no claim" to nearly every thread from 14 Nov; OpenInference
+  # truncated) out of the fallbacks too. StreamLake: one of the cheapest endpoints with
+  # a cache-read price and not ruled out there; whether it caches, and answers well,
+  # is measured by the next run, not known.
+  provider:
+    order: [StreamLake]
+    ignore: [DeepInfra, OpenInference]
+    allow_fallbacks: true
   daily_budget_usd: 0.5
   max_calls: 150
   ai_posts: 10

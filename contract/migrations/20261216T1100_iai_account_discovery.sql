@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS iai_candidate (
   -- Its main industry and who said so: the model's listed posts, or a person.
   industry        text,
   industry_from   text,
+  on_list         text NOT NULL DEFAULT 'industry',
   -- The model's listed application posts counted by industry: {"healthcare": 3}.
   industries      jsonb NOT NULL DEFAULT '{}'::jsonb,
   -- The industries of the searches that found it: a GUESS, never evidence.
@@ -80,7 +81,10 @@ CREATE TABLE IF NOT EXISTS iai_candidate (
   CONSTRAINT iai_candidate_status_ck CHECK (status IN
     ('queued', 'to_review', 'verified', 'rejected', 'set_aside')),
   CONSTRAINT iai_candidate_industry_from_ck CHECK (industry_from IS NULL OR industry_from IN
-    ('model', 'person'))
+    ('model', 'person')),
+  -- Which list it is on (2026-12-18): an industry list, rated by the model; or the AI
+  -- experts list, put on To review by code alone (enough.ai_experts) with no rating.
+  CONSTRAINT iai_candidate_on_list_ck CHECK (on_list IN ('industry', 'ai_experts'))
 );
 CREATE INDEX IF NOT EXISTS iai_candidate_status_idx ON iai_candidate (status);
 

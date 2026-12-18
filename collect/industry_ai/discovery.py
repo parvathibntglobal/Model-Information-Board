@@ -29,6 +29,7 @@ import dataclasses
 import json
 import random
 import re
+import time
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -102,7 +103,9 @@ _LABELS = {"news_above", "follow_farm_min_following", "follow_farm_max_ratio",
 _LOOKUP = {"max_accounts", "random_share", "x_pages", "bluesky_pages", "lookback_days",
            "max_failures", "recheck_days", "low_rating_recheck_days", "repeat_days"}
 _ENOUGH = {"min_own_posts", "min_ai_posts", "min_industry_posts", "role_industry_posts",
-           "audience", "role_words", "ai_business"}
+           "audience", "role_words", "ai_business", "ai_experts"}
+_AI_EXPERTS = {"followers_at_least", "engagement_at_least", "ai_posts_at_least",
+               "ai_share_at_least", "selling_share_at_most"}
 _AI_BUSINESS = {"cashtags", "min_terms", "account_share", "terms"}
 _AUDIENCE = {"followers_under", "posts_under", "engagement_at_most",
              "industry_engagement_at_most"}
@@ -113,7 +116,7 @@ _JUDGE = {"enabled", "model", "model_suffixes", "endpoint", "daily_budget_usd", 
           "keep_min_rating", "max_asks", "timeout_seconds", "stop_after_failures",
           "max_minutes", "self_promo_share", "general_max_rating", "instructions",
           "definition", "rating_scale", "standards", "kinds", "categories",
-          "reasoning_effort", "capped_categories", "capped_max_rating"}
+          "reasoning_effort", "capped_categories", "capped_max_rating", "provider"}
 _RETENTION = {"candidate_days", "set_aside_days"}
 
 
@@ -279,6 +282,20 @@ def load(cfg: Config, path: Path | None = None) -> dict[str, Any]:
     _num(ab["min_terms"], "enough.ai_business.min_terms", whole=True)
     _num(ab["account_share"], "enough.ai_business.account_share", share=True)
     _texts(ab["terms"], "enough.ai_business.terms")
+    ae = _exact(en["ai_experts"], {"enabled", *PLATFORMS}, "enough.ai_experts")
+    if not isinstance(ae["enabled"], bool):
+        raise DiscoveryConfigError("enough.ai_experts.enabled must be true or false")
+    for p in PLATFORMS:
+        v = _exact(ae[p], _AI_EXPERTS, f"enough.ai_experts.{p}")
+        _num(v["followers_at_least"], f"enough.ai_experts.{p}.followers_at_least",
+             whole=True)
+        _num(v["engagement_at_least"], f"enough.ai_experts.{p}.engagement_at_least")
+        _num(v["ai_posts_at_least"], f"enough.ai_experts.{p}.ai_posts_at_least",
+             whole=True)
+        _num(v["ai_share_at_least"], f"enough.ai_experts.{p}.ai_share_at_least",
+             share=True)
+        _num(v["selling_share_at_most"], f"enough.ai_experts.{p}.selling_share_at_most",
+             share=True, zero=True)
 
     jd = _exact(raw["judge"], _JUDGE, "judge")
     if not isinstance(jd["enabled"], bool):
@@ -291,6 +308,17 @@ def load(cfg: Config, path: Path | None = None) -> dict[str, Any]:
     if jd["reasoning_effort"] not in ("xhigh", "high", "none"):
         raise DiscoveryConfigError("judge.reasoning_effort must be xhigh, high or none "
                                    f"(the model's own list), got {jd['reasoning_effort']!r}")
+    pv = jd["provider"]
+    if (not isinstance(pv, dict) or set(pv) != {"order", "ignore", "allow_fallbacks"}
+            or not isinstance(pv["allow_fallbacks"], bool)):
+        raise DiscoveryConfigError("judge.provider must have exactly `order` (a list of "
+                                   "providers), `ignore` (a list, may be empty) and "
+                                   "`allow_fallbacks` (true or false)")
+    _texts(pv["order"], "judge.provider.order")
+    _texts(pv["ignore"], "judge.provider.ignore", empty_ok=True)
+    if set(pv["order"]) & set(pv["ignore"]):
+        raise DiscoveryConfigError("judge.provider names a provider in both `order` and "
+                                   "`ignore`")
     _num(jd["self_promo_share"], "judge.self_promo_share", share=True)
     for k in ("max_calls", "ai_posts", "max_chars", "evidence_posts", "evidence_chars",
               "keep_min_rating", "max_asks", "timeout_seconds", "stop_after_failures",
@@ -914,8 +942,13 @@ def search(dcfg: dict, cfg: Config, *, platforms: tuple[str, ...], rows, contrac
     return found
 
 
+#: How often the slow per-author passes say how far they are (2026-12-18, Parvathi:
+#: the kept posts' post rules ran 18 minutes with no line in the log).
+PROGRESS_EVERY_AUTHORS = 1000
+
+
 def evaluate_per_account(items: list, cfg: Config, *, since: datetime, is_bot,
-                         now: datetime) -> tuple[dict, dict]:
+                         now: datetime, progress=None) -> tuple[dict, dict]:
     """THE BOARD'S POST RULES (`pipeline.evaluate`) over ONE ACCOUNT'S POSTS AT A
     TIME. Over every account at once, the duplicate passes fold one account's post into
     another's; per account, only an account repeating ITSELF is folded, which is what
@@ -925,7 +958,8 @@ def evaluate_per_account(items: list, cfg: Config, *, since: datetime, is_bot,
     dropped (`ai_term_suffices`). On the pool of 2026-12-04 that drop removed 15
     keyword posts and 6 of them were wanted. Such a post is kept with `BY_HINT_FLAG`
     and names no industry: the search's industry is a guess, never evidence.
-    Returns (results, counts) with the counts summed over the accounts."""
+    Returns (results, counts) with the counts summed over the accounts. `progress`,
+    when given, is called with one line every `PROGRESS_EVERY_AUTHORS` authors."""
     from collect.industry_ai.pipeline import evaluate
 
     groups: dict = {}
@@ -933,13 +967,19 @@ def evaluate_per_account(items: list, cfg: Config, *, since: datetime, is_bot,
         groups.setdefault(author_of(it), []).append(it)
     results: dict = {}
     total = {"items": 0, "kept": 0, "dropped": Counter()}
-    for members in groups.values():
+    start = time.monotonic()
+    for done, members in enumerate(groups.values(), 1):
         r, c = evaluate(members, cfg, since=since, is_bot=is_bot, now=now,
                         ai_term_suffices=True)
         results.update(r)
         total["items"] += c["items"]
         total["kept"] += c["kept"]
         total["dropped"].update(c["dropped"])
+        if progress and (done % PROGRESS_EVERY_AUTHORS == 0 or done == len(groups)):
+            progress(f"    post rules: {done} of {len(groups)} authors, {total['items']} "
+                     f"posts read, {total['kept']} kept, "
+                     f"{sum(total['dropped'].values())} dropped "
+                     f"({time.monotonic() - start:.0f} s)")
     total["dropped"] = dict(sorted(total["dropped"].items()))
     total["accounts"] = len([k for k in groups if k is not None])
     return results, total
@@ -1096,7 +1136,8 @@ def post_engagement(item, dcfg: dict, now: datetime) -> str:
 
 
 def authors_found(items: dict, results: dict, authors: dict, dcfg: dict,
-                  cfg: Config | None = None, *, now: datetime) -> dict[tuple[str, str], dict]:
+                  cfg: Config | None = None, *, now: datetime,
+                  progress=None) -> dict[tuple[str, str], dict]:
     """Per author over the posts the searches returned: its handle, the junk its posts
     show (`junk_reasons`: non-empty means it is dropped at step 2), and its kept posts'
     ENGAGEMENT (`post_engagement` above). An author none of whose posts was kept is not
@@ -1106,14 +1147,21 @@ def authors_found(items: dict, results: dict, authors: dict, dcfg: dict,
     HOW IT WAS FOUND is read from its ENGAGED posts only, so the page traces the
     keyword that brought it in: the queries (`found.queries`), the industries those
     queries were about (`guessed`), and the industries the posts named in their own
-    words (`found.named`). No post is kept in what this returns."""
+    words (`found.named`). No post is kept in what this returns. `progress`, when
+    given, is called with one line every `PROGRESS_EVERY_AUTHORS` authors."""
     by: dict[tuple[str, str], list] = {}
     for it in items.values():
         who = author_of(it)
         if who:
             by.setdefault(who, []).append(it)
     out = {}
-    for who, posts in by.items():
+    start, tally_so_far = time.monotonic(), Counter()
+    for done, (who, posts) in enumerate(by.items(), 1):
+        if progress and done > 1 and ((done - 1) % PROGRESS_EVERY_AUTHORS == 0):
+            progress(f"    authors read: {done - 1} of {len(by)}; junk "
+                     f"{tally_so_far['junk']}, no post kept {tally_so_far['no_post_kept']}, "
+                     f"with an engaged post {tally_so_far['engaged']} "
+                     f"({time.monotonic() - start:.0f} s)")
         counts, why = _junk_shares(posts, results, dcfg, cfg)
         kept = [it for it in posts if results[it.id].verdict == "kept"]
         judged = {it.id: post_engagement(it, dcfg, now) for it in kept}
@@ -1160,6 +1208,12 @@ def authors_found(items: dict, results: dict, authors: dict, dcfg: dict,
             "audience": {"followers": prof.get("followers"),
                          "posts_total": prof.get("posts_count")},
         }
+        tally_so_far["junk" if why else "no_post_kept" if not kept
+                     else "engaged" if engaged else "other"] += 1
+    if progress and by:
+        progress(f"    authors read: {len(by)} of {len(by)}; junk {tally_so_far['junk']}, "
+                 f"no post kept {tally_so_far['no_post_kept']}, with an engaged post "
+                 f"{tally_so_far['engaged']} ({time.monotonic() - start:.0f} s)")
     return out
 
 
@@ -1736,6 +1790,47 @@ def enough(counts: dict, dcfg: dict) -> list[str]:
     limit = au["industry_engagement_at_most" if in_industry else "engagement_at_most"]
     if eng is not None and eng <= float(limit):
         why.append("low_engagement")
+    return why
+
+
+#: The one step-6 reason an AI expert may have been set aside for.
+AI_EXPERT_FROM = ("few_industry_posts",)
+
+
+def ai_expert_short(counts: dict, dcfg: dict) -> list[str]:
+    """THE AI EXPERTS LIST (Parvathi, 2026-12-18): what an account set aside at step 6
+    for `few_industry_posts` alone falls short of on `enough.ai_experts`, or [] when it
+    joins the list, by code with no model call. An unknown follower count or median
+    engagement meets nothing (rule 6): the list stands on reach it can see."""
+    ae = dcfg["enough"]["ai_experts"]
+    if not ae["enabled"]:
+        return ["ai_experts_off"]
+    v = ae[counts["platform"]]
+    f = counts.get("facts") or {}
+    own = counts.get("own_posts") or 0
+    ai = counts.get("valid_ai_posts") or 0
+    why = []
+    followers, eng = f.get("followers"), f.get("engagement_median")
+    if not isinstance(followers, int) or isinstance(followers, bool):
+        why.append("followers_unknown")
+    elif followers < int(v["followers_at_least"]):
+        why.append("under_expert_followers")
+    if not isinstance(eng, (int, float)) or isinstance(eng, bool):
+        why.append("engagement_unknown")
+    elif eng < float(v["engagement_at_least"]):
+        why.append("under_expert_engagement")
+    if ai < int(v["ai_posts_at_least"]):
+        why.append("too_few_expert_ai_posts")
+    if not own or ai / own < float(v["ai_share_at_least"]):
+        why.append("low_ai_share")
+    if f.get("selling_bio"):
+        why.append("selling_bio")
+    # A share needs `junk.min_flagged_posts` posts of its kind, as junk's shares do: on
+    # 9 posts read one selling post was 11% and failed an account (mardehaym, 2026-12-18).
+    selling = f.get("selling_posts") or 0
+    if (own and selling >= int(dcfg["junk"]["min_flagged_posts"])
+            and selling / own > float(v["selling_share_at_most"])):
+        why.append("selling_posts")
     return why
 
 

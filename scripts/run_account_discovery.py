@@ -580,6 +580,48 @@ def retention(conn, dcfg: dict, now: datetime) -> dict[str, int]:
     return {"candidates_removed": len(gone), "set_asides_cut_down": cut}
 
 
+def to_ai_experts(conn, who: tuple[str, str]) -> int:
+    """PUT AN ACCOUNT ON TO REVIEW, AI EXPERTS LIST (2026-12-18): code alone, no model
+    call and no rating (`disc.ai_expert_short`). Its step-6 set-aside, if any, is
+    removed; a person verifies or rejects it on the page as on the industry lists."""
+    n = conn.execute(
+        "UPDATE iai_candidate SET status = 'to_review', on_list = 'ai_experts', "
+        "industry = NULL, industry_from = NULL WHERE platform = %s AND account_id = %s "
+        "AND status IN ('queued', 'set_aside')", who).rowcount
+    conn.execute("DELETE FROM iai_set_aside WHERE platform = %s AND account_id = %s "
+                 "AND NOT final", who)
+    return n
+
+
+def ai_experts_from_set_asides(conn, dcfg: dict, say, log) -> Counter:
+    """THE SET-ASIDES ALREADY MADE, checked once against `enough.ai_experts` from their
+    stored counts (no request, no model call): each account set aside at step 6 for
+    `few_industry_posts` alone that meets the list's bar goes to To review, AI experts
+    list. Accounts a person decided, or whose set-aside is final, are not touched."""
+    got = Counter()
+    rows = conn.execute(
+        "SELECT s.platform, s.account_id, s.handle, s.counts FROM iai_set_aside s "
+        "JOIN iai_candidate c USING (platform, account_id) WHERE s.step = 'enough' "
+        "AND NOT s.final AND s.reasons = %s AND c.status = 'set_aside' "
+        "ORDER BY s.platform, s.handle", (list(disc.AI_EXPERT_FROM),)).fetchall()
+    for platform, aid, handle, c in rows:
+        got["checked"] += 1
+        if not (c or {}).get("facts"):
+            got["no_counts_stored"] += 1
+            continue
+        short = disc.ai_expert_short(c, dcfg)
+        if short:
+            got.update(f"short:{r}" for r in short)
+            continue
+        if to_ai_experts(conn, (platform, aid)):
+            got["to_ai_experts"] += 1
+            say(f"  {platform} {handle or aid}: AI EXPERT (picked by code, no model call) | "
+                f"{_glance(c)}")
+            log.event("ai_expert", account=[platform, aid], handle=handle, source="set_aside")
+    conn.commit()
+    return got
+
+
 def nightly_wait(say, *, still_running=None) -> None:
     """Refuse while a nightly run of a `WAITS_FOR` workflow is going: X is read with
     the RapidAPI key those runs use. Asked through GitHub's API, as
@@ -636,14 +678,22 @@ def main(argv: list[str] | None = None) -> int:
                     help="the kept keyword posts in place of the searches (one platform a run), "
                          f"written to the local schema {disc.ARCHIVE_SCHEMA}; with "
                          "--accounts, re-runs that schema's accounts")
+    ap.add_argument("--ai-experts-from-set-asides", action="store_true",
+                    help="check the step-6 set-asides already made against the AI experts "
+                         "list's bar, from their stored counts (no request, no model "
+                         "call); with --archive, the kept posts' schema")
     args = ap.parse_args(argv)
+    if args.ai_experts_from_set_asides and (args.plan or args.dry_run or args.accounts
+                                            or args.platforms or args.no_model):
+        ap.error("--ai-experts-from-set-asides takes only --archive")
     if args.accounts and (args.plan or args.dry_run):
         ap.error("--accounts runs the lookups and the model; not with --plan or --dry-run")
     if args.archive and args.plan:
         ap.error("--archive reads the kept posts; --plan reads nothing")
     if args.archive and set(args.platforms or ()) - set(disc.ARCHIVE_PLATFORMS):
         ap.error(f"--archive reads {', '.join(disc.ARCHIVE_PLATFORMS)} only for now")
-    if args.archive and not args.platforms and not args.accounts:
+    if args.archive and not args.platforms and not args.accounts \
+            and not args.ai_experts_from_set_asides:
         ap.error("--archive needs --platforms (one platform a run: each platform's kept "
                  "posts are read once)")
 
@@ -674,8 +724,11 @@ def main(argv: list[str] | None = None) -> int:
     t0 = time.monotonic()
     machine = discovery_view.machine_id()
     run_mode = "dry_run" if args.dry_run else "run"
-    say(f"Account discovery | run {run_id} | pipeline {dcfg['pipeline_version']} | "
-        f"{'DRY RUN' if args.dry_run else 'run'} | platforms {', '.join(platforms)}"
+    # The mode in words (2026-12-18: the set-aside check read as a normal run).
+    what = ("AI experts check of the set-asides (no request, no model call, no run row)"
+            if args.ai_experts_from_set_asides else
+            f"{'DRY RUN' if args.dry_run else 'run'} | platforms {', '.join(platforms)}")
+    say(f"Account discovery | run {run_id} | pipeline {dcfg['pipeline_version']} | {what}"
         + (" | KEPT POSTS (archive)" if args.archive else ""))
     say(f"  log {log.text_path} | events {log.events_path}")
     say(f"  database: {describe(dsn)} (this machine)")
@@ -701,6 +754,17 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(f"table(s) {', '.join(missing)} missing: apply migration "
                              "20261216T1100_iai_account_discovery.sql to this database "
                              "(python -m collect.cli db migrate). Nothing was requested.")
+        if args.ai_experts_from_set_asides:
+            say("\nAI experts, from the set-asides already made (stored counts; no request, "
+                "no model call)")
+            got = ai_experts_from_set_asides(conn, dcfg, say, log)
+            say(f"  checked {got['checked']}, to the AI experts list {got['to_ai_experts']}"
+                + (f", no counts stored {got['no_counts_stored']}"
+                   if got["no_counts_stored"] else ""))
+            for k, v in sorted((k, v) for k, v in got.items() if k.startswith("short:")):
+                say(f"    short of {k[6:]:<26} {v}")
+            log.event("ai_experts_from_set_asides", **dict(got))
+            return 0
         # A KEPT-POSTS DRY RUN MAKES NO X REQUEST (it stops before the lookups, and the
         # kept posts' engagement is the stored one), so it does not wait for a nightly
         # run (Parvathi, 2026-12-17). A search dry run still searches X, so it waits.
@@ -772,7 +836,7 @@ def main(argv: list[str] | None = None) -> int:
             for p in platforms:
                 got, n = disc.evaluate_per_account(
                     [it for it in h.items.values() if it.platform == p], cfg,
-                    since=found.since.get(p, now), is_bot=is_bot, now=now)
+                    since=found.since.get(p, now), is_bot=is_bot, now=now, progress=say)
                 results.update(got)
                 dropped.update(n.pop("dropped"))
                 rule_counts.update(n)
@@ -787,7 +851,8 @@ def main(argv: list[str] | None = None) -> int:
             log.event("step", step="search", requests=dict(h.requests), **counts["search"])
 
             say("\n2  Known and junk accounts")
-            authors = disc.authors_found(h.items, results, found.authors, dcfg, cfg, now=now)
+            authors = disc.authors_found(h.items, results, found.authors, dcfg, cfg, now=now,
+                                         progress=say)
             skip, watched = known_accounts(conn, cfg, now)
             step2 = Counter()
             new: dict[tuple[str, str], dict] = {}
@@ -828,9 +893,14 @@ def main(argv: list[str] | None = None) -> int:
                 f"{k.replace('_', ' ')} {n}" for k, n in sorted(step2.items())))
             for k, n in sorted(junk_why.items()):
                 say(f"    junk {k:<30} {n}")
+            # In kept-posts mode no later run reads these posts again, and "young" there
+            # is a post with no date (2026-12-18: the line said "judged next run").
             say("  kept posts found, by engagement: " + ", ".join(
-                f"{k} {n}" for k, n in sorted(pe.items())) + " (young: under "
-                f"{dcfg['search']['post_engagement']['min_age_hours']} h, judged next run)")
+                f"{k} {n}" for k, n in sorted(pe.items())) + (
+                " (young: no date stored; kept posts are read once, so never judged)"
+                if args.archive else
+                f" (young: under {dcfg['search']['post_engagement']['min_age_hours']} h, "
+                "judged next run)"))
             log.event("step", step="accounts", **counts["accounts"])
 
             if args.dry_run:
@@ -842,6 +912,8 @@ def main(argv: list[str] | None = None) -> int:
                                           or "none"))
                 return 0
 
+            say(f"  writing: {len(junk)} junk and {len(held)} low post engagement set "
+                f"aside, then {len(new)} new author(s) checked for audience and queued")
             for who, a in junk.items():
                 set_aside(conn, run_id, "search", who, handle=a["handle"],
                           reasons=a["junk_reasons"], counts=a["counts"], final=True,
@@ -867,8 +939,16 @@ def main(argv: list[str] | None = None) -> int:
             # an account under them costs no lookup. Set aside at step `enough` as
             # step 6 would, with the same recheck.
             short_n = Counter()
+            # What the check could read: X kept posts carry no follower count, so there
+            # it reads nothing and passes no one on purpose (2026-12-18: the line read as
+            # if every author had passed).
+            unknown_f = sum(1 for a in new.values()
+                            if not isinstance((a.get("audience") or {}).get("followers"), int))
             lk_recheck = now + timedelta(days=int(dcfg["lookup"]["recheck_days"]))
-            for who, a in new.items():
+            for done, (who, a) in enumerate(new.items(), 1):
+                if done % disc.PROGRESS_EVERY_AUTHORS == 0:
+                    say(f"    new authors: {done} of {len(new)}; set aside for audience "
+                        f"{short_n['accounts']}, queued {done - 1 - short_n['accounts']}")
                 short = disc.audience_short(who[0], a.get("audience"), dcfg)
                 if short:
                     set_aside(conn, run_id, "enough", who, handle=a["handle"],
@@ -886,7 +966,9 @@ def main(argv: list[str] | None = None) -> int:
             counts["accounts"]["audience_before_lookup"] = dict(short_n)
             say(f"  audience before the lookup: {short_n['accounts']} of {len(new)} set aside "
                 f"(few followers {short_n['few_followers']}, few posts {short_n['few_posts']});"
-                f" {len(new) - short_n['accounts']} queued")
+                f" {len(new) - short_n['accounts']} queued"
+                + (f"; followers unknown for {unknown_f}, checked after the lookup instead"
+                   if unknown_f else ""))
             reply_named = sum(1 for a in new.values() if a["found"].get("replies"))
             repeat = sum(1 for a in new.values() if len(a["found"].get("named_days") or [])
                          >= int(dcfg["lookup"]["repeat_days"]))
@@ -1028,6 +1110,17 @@ def main(argv: list[str] | None = None) -> int:
                 why5.update(junk_why5)
                 continue
             short = disc.enough(c, dcfg)
+            # THE AI EXPERTS LIST (2026-12-18): too few posts in one industry and
+            # nothing else, and the list's own bar met: To review by code, no model.
+            expert_short = (disc.ai_expert_short(c, dcfg)
+                            if tuple(short) == disc.AI_EXPERT_FROM else None)
+            if expert_short == []:
+                to_ai_experts(conn, who)
+                say(f"  {who[0]} {handle or who[1]}: AI EXPERT (picked by code, no model "
+                    f"call) | {_glance(c)}")
+                log.event("ai_expert", account=who, handle=handle, source="lookup")
+                steps["ai_experts"] += 1
+                continue
             if short:
                 set_aside(conn, run_id, "enough", who, handle=handle, reasons=short,
                           counts=c, final=False, recheck_after=recheck)
@@ -1088,7 +1181,7 @@ def main(argv: list[str] | None = None) -> int:
                           breaks=judge.mismatches(a["guessed"], a["code_main"],
                                                   res.get("main_industry")),
                           reads_as_generated=res.get("reads_as_generated"),
-                          tokens=res.get("tokens"),
+                          tokens=res.get("tokens"), provider=res.get("provider"),
                           detail=res.get("detail"))
                 if res["state"] != "answered":
                     asks = a["asks"] + (1 if res.get("called") else 0)
@@ -1150,6 +1243,9 @@ def main(argv: list[str] | None = None) -> int:
                     f"cache ({100 * t['cached'] / t['in']:.0f}%), {t['out']} out"
                     + (f"; {t['cache_unreported']} call(s) reported no cache figure"
                        if t["cache_unreported"] else ""))
+            if summary["providers"]:
+                say("  providers: " + ", ".join(
+                    f"{k} {n}" for k, n in sorted(summary["providers"].items())))
             if summary["not_asked"]:
                 say(f"  {summary['not_asked']} account(s) passed the code steps and were "
                     "not asked: they stay queued and are looked up again next run")

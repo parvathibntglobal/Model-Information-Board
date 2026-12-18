@@ -227,6 +227,78 @@ def test_each_shortfall_has_its_own_reason(dcfg):
     assert disc.enough(_counts(dcfg, industry_counts={}), dcfg) == ["few_industry_posts"]
 
 
+def _expert(dcfg, platform="x", **facts) -> dict:
+    """An account with too few posts in one industry, made up, AT every value of the
+    AI experts bar on `platform`."""
+    v = dcfg["enough"]["ai_experts"][platform]
+    own = 40
+    ai = max(int(v["ai_posts_at_least"]), -(-int(own * 100 * v["ai_share_at_least"]) // 100))
+    f = {"followers": int(v["followers_at_least"]),
+         "engagement_median": float(v["engagement_at_least"]),
+         "selling_posts": 0, "selling_bio": False, **facts}
+    return _counts(dcfg, platform=platform, own_posts=own, valid_ai_posts=ai,
+                   industry_counts={"finance": 1}, facts=f)
+
+
+def test_an_account_at_the_ai_experts_bar_joins_that_list(dcfg):
+    for platform in ("x", "bluesky"):
+        c = _expert(dcfg, platform)
+        assert disc.enough(c, dcfg) == list(disc.AI_EXPERT_FROM)
+        assert disc.ai_expert_short(c, dcfg) == []
+
+
+def test_each_ai_experts_shortfall_has_its_own_reason(dcfg):
+    v = dcfg["enough"]["ai_experts"]["x"]
+    c = _expert(dcfg)
+    assert disc.ai_expert_short({**c, "facts": {**c["facts"], "followers": int(
+        v["followers_at_least"]) - 1}}, dcfg) == ["under_expert_followers"]
+    assert disc.ai_expert_short({**c, "facts": {**c["facts"], "engagement_median": float(
+        v["engagement_at_least"]) - 0.5}}, dcfg) == ["under_expert_engagement"]
+    assert "too_few_expert_ai_posts" in disc.ai_expert_short(
+        {**c, "valid_ai_posts": int(v["ai_posts_at_least"]) - 1}, dcfg)
+    assert disc.ai_expert_short({**c, "own_posts": c["valid_ai_posts"] * 10}, dcfg) == [
+        "low_ai_share"]
+    assert disc.ai_expert_short({**c, "facts": {**c["facts"], "selling_bio": True}},
+                                dcfg) == ["selling_bio"]
+    many = int(c["own_posts"] * v["selling_share_at_most"]) + 1
+    assert disc.ai_expert_short({**c, "facts": {**c["facts"], "selling_posts": many}},
+                                dcfg) == ["selling_posts"]
+
+
+def test_one_selling_post_is_no_selling_share_on_the_ai_experts_bar(dcfg):
+    """As junk's shares: under `junk.min_flagged_posts` selling posts, the share is not
+    read, however few posts were read (1 of 9 was 11%, over the 10% bar)."""
+    least = int(dcfg["junk"]["min_flagged_posts"])
+    c = {**_expert(dcfg), "own_posts": 9, "valid_ai_posts": 9}
+    assert disc.ai_expert_short({**c, "facts": {**c["facts"], "selling_posts": least - 1}},
+                                dcfg) == []
+    assert disc.ai_expert_short({**c, "facts": {**c["facts"], "selling_posts": least}},
+                                dcfg) == ["selling_posts"]
+
+
+def test_unknown_reach_meets_nothing_on_the_ai_experts_bar(dcfg):
+    c = _expert(dcfg)
+    gone = {**c, "facts": {**c["facts"], "followers": None, "engagement_median": None}}
+    assert disc.ai_expert_short(gone, dcfg) == ["followers_unknown", "engagement_unknown"]
+
+
+def test_the_ai_experts_list_can_be_switched_off(dcfg):
+    off = {**dcfg, "enough": {**dcfg["enough"],
+                              "ai_experts": {**dcfg["enough"]["ai_experts"], "enabled": False}}}
+    assert disc.ai_expert_short(_expert(dcfg), off) == ["ai_experts_off"]
+
+
+def test_the_contract_refuses_an_ai_experts_bar_with_a_missing_value(cfg, tmp_path):
+    import yaml
+
+    raw = yaml.safe_load(disc.CONTRACT.read_text(encoding="utf-8"))
+    del raw["enough"]["ai_experts"]["x"]["followers_at_least"]
+    bad = tmp_path / "account_discovery.yaml"
+    bad.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    with pytest.raises(disc.DiscoveryConfigError, match="ai_experts"):
+        disc.load(cfg, bad)
+
+
 def test_industry_posts_spread_over_several_industries_do_not_add_up(dcfg):
     need = int(dcfg["enough"]["min_industry_posts"])
     spread = {"finance": need - 1, "legal": need - 1, "healthcare": need - 1}
@@ -929,6 +1001,50 @@ def test_the_prompt_cache_is_counted_and_a_missing_figure_is_not_zero(jd, indust
     assert results[("bluesky", "did:plc:made-up-002")]["tokens"][3] is None
     assert summary["tokens"] == {"in": 2000, "cached": 800, "out": 20,
                                  "cache_unreported": 1}
+
+
+def test_one_provider_is_asked_first_and_the_fetchs_bad_hosts_never(dcfg, industries):
+    pv = judge.request_body(dcfg["judge"], "made up", industries)["provider"]
+    assert pv["order"] == list(dcfg["judge"]["provider"]["order"])
+    assert pv["allow_fallbacks"] is dcfg["judge"]["provider"]["allow_fallbacks"]
+    assert {"DeepInfra", "OpenInference"} <= set(pv["ignore"])
+    assert not set(pv["order"]) & set(pv["ignore"])
+
+
+def test_the_provider_that_answered_is_recorded(jd, industries, ledger):
+    import json
+
+    args = json.dumps(_answer(industries))
+    replies = iter([
+        {"model": jd["model"], "provider": "StreamLake",
+         "usage": {"cost": 0.0001, "prompt_tokens": 10, "completion_tokens": 1},
+         "choices": [{"message": {"tool_calls": [{"function": {
+             "name": judge.TOOL, "arguments": args}}]}}]},
+        {"model": jd["model"],
+         "usage": {"cost": 0.0001, "prompt_tokens": 10, "completion_tokens": 1},
+         "choices": [{"message": {"tool_calls": [{"function": {
+             "name": judge.TOOL, "arguments": args}}]}}]}])
+    accounts = [_account(), {**_account(), "account_id": "did:plc:made-up-002"}]
+    lines = []
+    summary, results = judge.run_accounts(
+        _Conn(), accounts, jd, industries, run_id="r", log=lines.append,
+        post=lambda *a, **k: _Resp(200, next(replies)),
+        spend_today=lambda now: (0.0, 0, True))
+    assert results[("bluesky", "did:plc:made-up-001")]["provider"] == "StreamLake"
+    assert results[("bluesky", "did:plc:made-up-002")]["provider"] is None
+    assert summary["providers"] == {"StreamLake": 1, "not reported": 1}
+    assert "| StreamLake |" in lines[0] and "provider not reported" in lines[1]
+
+
+def test_the_contract_refuses_a_provider_both_asked_and_ignored(cfg, tmp_path):
+    import yaml
+
+    raw = yaml.safe_load(disc.CONTRACT.read_text(encoding="utf-8"))
+    raw["judge"]["provider"]["ignore"] = list(raw["judge"]["provider"]["order"])
+    bad = tmp_path / "account_discovery.yaml"
+    bad.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    with pytest.raises(disc.DiscoveryConfigError, match="both"):
+        disc.load(cfg, bad)
 
 
 def test_the_tool_does_not_ask_the_model_to_rate(dcfg, industries):

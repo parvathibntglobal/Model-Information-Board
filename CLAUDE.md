@@ -947,6 +947,13 @@ These are the rules a helpful refactor will otherwise quietly violate.
    floors are also read BEFORE the lookup where the search or the free bio read
    already gives them (same floors, so they set aside nobody step 6 would pass),
    and a found post that is a reply names no industry for the queue order.
+   **The AI experts list (Parvathi, 2026-12-18):** an account step 6 would set
+   aside for `few_industry_posts` alone that meets `enough.ai_experts` (followers,
+   median engagement, AI posts and their share, little selling; an unknown count
+   meets nothing) goes to To review on that list BY CODE, with no model call and no
+   rating, and a person verifies or rejects it as on the industry lists. Its values
+   were chosen on one kept-posts run per platform (in sample only); reach does not
+   keep out engagement-bait, and the page says the list was picked by code.
 
    Its aim, in her words: "discover and store genuine accounts with real
    posts", and "llm judge is a paid stage so we should only let genuine and

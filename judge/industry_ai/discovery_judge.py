@@ -182,6 +182,11 @@ def request_body(jd: dict, text: str, industries: list[str]) -> dict:
             "parameters": schema(jd, industries)}}],
         "tool_choice": {"type": "function", "function": {"name": TOOL}},
         "reasoning": {"effort": jd["reasoning_effort"]},
+        # One provider first, so the instructions' prefix is cached (judge.provider).
+        "provider": {"order": list(jd["provider"]["order"]),
+                     "allow_fallbacks": bool(jd["provider"]["allow_fallbacks"]),
+                     **({"ignore": list(jd["provider"]["ignore"])}
+                        if jd["provider"]["ignore"] else {})},
         "usage": {"include": True},
     }
 
@@ -386,14 +391,18 @@ def ask(a: dict, jd: dict, industries: list[str], *, run_id: str,
             model=str(served_name or jd["model"]),
             input_tokens=int(u.get("prompt_tokens") or 0),
             output_tokens=int(u.get("completion_tokens") or 0),
+            cached_input_tokens=tokens[3] or 0,
             reported=True, reported_usd=cost, run_id=run_id)
         recorded = True
     if r.status_code != 200 or not isinstance(body, dict):
         return ({"state": "failed", "detail": f"HTTP {r.status_code}: {r.text[:_DETAIL]}",
                  "tokens": tokens}, cost, recorded)
     served = body.get("model")
+    # WHICH PROVIDER ANSWERED (2026-12-18): the cache is per provider, so a call that
+    # fell back to another one shows here. None when OpenRouter does not say.
+    prov = body.get("provider")
     base = {"model": served if isinstance(served, str) else None, "usd": cost,
-            "tokens": tokens}
+            "tokens": tokens, "provider": prov if isinstance(prov, str) else None}
     if not served_ok(served, jd):
         return ({**base, "state": "invalid",
                  "detail": f"asked for {jd['model']}, served {served!r}"[:_DETAIL]},
@@ -499,6 +508,7 @@ def answer_line(a: dict, res: dict, summary: dict) -> str:
         cached = (f" ({tok[3]} cached)" if len(tok) > 3 and tok[3] is not None
                   else " (cache not reported)")
         head += f" | tokens {tok[0]} in{cached}, {tok[1]} out{thought}"
+        head += f" | {res.get('provider') or 'provider not reported'}"
     else:
         head += " | no usage"
     return head + f" | {cost} | run ${summary['usd']:.4f}"
@@ -521,7 +531,8 @@ def run_accounts(conn, accounts: list[dict], jd: dict, industries: list[str], *,
     # missing figure never reads as "nothing cached".
     summary = {"asked": 0, "states": {}, "ratings": {}, "usd": 0.0, "unpriced": 0,
                "capped": 0, "stopped": None, "not_asked": 0,
-               "tokens": {"in": 0, "cached": 0, "out": 0, "cache_unreported": 0}}
+               "tokens": {"in": 0, "cached": 0, "out": 0, "cache_unreported": 0},
+               "providers": {}}
     results: dict[tuple[str, str], dict] = {}
     if not jd["enabled"]:
         summary["stopped"] = "judge.enabled is false"
@@ -565,6 +576,9 @@ def run_accounts(conn, accounts: list[dict], jd: dict, industries: list[str], *,
             k = str(res["rating"])
             summary["ratings"][k] = summary["ratings"].get(k, 0) + 1
         summary["capped"] += bool(res.get("capped"))
+        if res.get("called"):
+            pk = res.get("provider") or "not reported"
+            summary["providers"][pk] = summary["providers"].get(pk, 0) + 1
         tok = res.get("tokens")
         if tok:
             t = summary["tokens"]
