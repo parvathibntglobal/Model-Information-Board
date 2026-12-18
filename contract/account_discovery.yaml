@@ -105,6 +105,13 @@ search:
   # recorded that day (the first build capped each run only). X requests come from one
   # monthly quota shared with the model fetch and AI Watch.
   x_daily_requests: 400
+  # X PACING (2026-12-18, Parvathi): on 17 Dec 24 of 115 X searches got HTTP 429 with
+  # searches about 8 s apart, and the adapter's retry 5 s later was refused too - each
+  # attempt is charged (collect/adapters/x.py). So at least `x_min_seconds` between X
+  # requests (searches and timeline lookups), and after a 429 no X request for
+  # `x_cooldown_after_429_seconds`. UNMEASURED: the provider states no rate.
+  x_min_seconds: 12
+  x_cooldown_after_429_seconds: 90
   # A platform stops after this many provider failures in a row; none of its unasked
   # queries' windows move.
   stop_after_failures: 5
@@ -357,7 +364,10 @@ lookup:
   # 272 authors with ONE such post gave 3 to the model; the credible accounts a
   # reader picked from the kept posts were found on several days). An order only.
   repeat_days: 2
-  x_pages: 2           # timeline pages by user id (20 posts a page), one request each
+  # 3 since 2026-12-18 (Parvathi): at 2, 58 of 60 lookups on 18 Dec stopped at the
+  # page cap with posts still inside the lookback, and few_industry_posts was 42 of the
+  # 54 accounts step 6 read. A lookup is now 3 metered requests; the day's X cap holds.
+  x_pages: 3           # timeline pages by user id (20 posts a page), one request each
   bluesky_pages: 3      # author-feed pages by permanent id, free
   lookback_days: 84
   # A lookup that failed (a timeout, a 5xx, a 429 on any page) is asked again next

@@ -90,7 +90,8 @@ LOOKUP_PROGRESS_EVERY = 25
 _TOP = {"pipeline_version", "search", "junk", "labels", "lookup", "enough", "judge",
         "audit", "retention"}
 _SEARCH = {"window_days", "window_overlap_hours", "x_pages", "x_ai_words", "max_requests",
-           "x_daily_requests", "stop_after_failures", "voice_templates", "post_engagement",
+           "x_daily_requests", "x_min_seconds", "x_cooldown_after_429_seconds",
+           "stop_after_failures", "voice_templates", "post_engagement",
            "bluesky_voice_phrases", "bluesky_exclude", "bluesky_only", "domains"}
 _JUNK = {"min_posts", "min_flagged_posts", "selling_above", "hiring_above",
          "copying_above", "link_only_above",
@@ -173,6 +174,8 @@ def load(cfg: Config, path: Path | None = None) -> dict[str, Any]:
     for k in ("window_days", "x_pages", "x_daily_requests", "stop_after_failures"):
         _num(s[k], f"search.{k}", whole=True)
     _num(s["window_overlap_hours"], "search.window_overlap_hours", zero=True)
+    for k in ("x_min_seconds", "x_cooldown_after_429_seconds"):
+        _num(s[k], f"search.{k}", zero=True)
     if not isinstance(s["x_ai_words"], str) or not s["x_ai_words"].strip():
         raise DiscoveryConfigError("search.x_ai_words must be a non-empty string")
     _exact(s["max_requests"], set(ARMS), "search.max_requests")
@@ -603,6 +606,39 @@ def x_dates(since: datetime, until: datetime) -> str:
 
 
 TIMELINE = "uid:"   # a DiscX query that reads one account's timeline by user id
+
+#: X PACING, shared by every DiscX of the process (search and lookup readers are
+#: separate instances). Set from `search.x_min_seconds` and
+#: `search.x_cooldown_after_429_seconds` by the run (`set_x_pace`); 0 until then, so a
+#: test's fake reader never waits.
+_X_PACE = {"min_seconds": 0.0, "cooldown": 0.0, "last": 0.0, "until": 0.0, "waited": 0.0,
+           "rate_limited": 0}
+
+
+def set_x_pace(dcfg: dict) -> None:
+    s = dcfg["search"]
+    _X_PACE.update(min_seconds=float(s["x_min_seconds"]),
+                   cooldown=float(s["x_cooldown_after_429_seconds"]))
+
+
+def x_pace_wait(sleep=time.sleep) -> None:
+    """Before an X request: wait out a 429 cooldown, then the least gap since the last
+    request."""
+    now = time.monotonic()
+    due = max(_X_PACE["until"], _X_PACE["last"] + _X_PACE["min_seconds"])
+    if due > now:
+        _X_PACE["waited"] += due - now
+        sleep(due - now)
+    _X_PACE["last"] = time.monotonic()
+
+
+def x_pace_after(run) -> None:
+    """After an X request: a 429 among its attempts starts the cooldown."""
+    if any("429" in str(f) for f in (getattr(run, "failures", None) or [])
+           + (getattr(run, "recovered_failures", None) or [])):
+        _X_PACE["rate_limited"] += 1
+        _X_PACE["until"] = time.monotonic() + _X_PACE["cooldown"]
+    _X_PACE["last"] = time.monotonic()
 FEED = "did:"       # a DiscBluesky query that reads one account's own feed by DID prefix
 
 
@@ -658,8 +694,10 @@ def _runner_classes():
             # TOP, inside the window and old enough (2026-12-17): newest-first filled a
             # page with posts too young for `search.post_engagement` to read.
             dates = x_dates(self.since, self.until) if self.until is not None else ""
+            x_pace_wait()
             run = self._harvester().search(" ".join(p for p in (query, self.suffix, dates)
                                                     if p), search_type="Top")
+            x_pace_after(run)
             shared = [p for p in run.posts if is_repost(p)]
             items = [own_words_only(hv._x_item(p)) for p in run.posts if not is_repost(p)]
             for p in run.posts:
@@ -681,7 +719,9 @@ def _runner_classes():
 
             run = XRun(query=f"{TIMELINE}{user_id}", search_type="timeline",
                        started_at=datetime.now(UTC))
+            x_pace_wait()
             self._harvester().user_tweets(user_id, since=self.since, run=run)
+            x_pace_after(run)
             kept, seen = [], set()
             tally = {"reposts": 0, "by_others": 0, "replies_to_others": 0, "older": 0}
             for p in run.posts:

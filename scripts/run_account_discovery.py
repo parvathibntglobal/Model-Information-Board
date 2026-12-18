@@ -622,6 +622,24 @@ def ai_experts_from_set_asides(conn, dcfg: dict, say, log) -> Counter:
     return got
 
 
+def found_by(conn, who) -> str:
+    """The keywords that found an account (`found.queries`), for its To review line."""
+    row = conn.execute("SELECT found->'queries' FROM iai_candidate WHERE platform = %s "
+                       "AND account_id = %s", who).fetchone()
+    qs = [q.split(":", 3)[-1] for q in ((row or [None])[0] or [])]
+    return "found by: " + ("; ".join(qs) if qs else "no keyword stored (kept posts or named)")
+
+
+def say_x_pace(say) -> None:
+    """THE X PACING SO FAR (2026-12-18): how long the run waited between X requests and
+    how many requests met a 429 (each attempt is charged)."""
+    p = disc._X_PACE
+    if p["min_seconds"] or p["cooldown"]:
+        say(f"  X pacing: waited {p['waited']:.0f} s in all ({p['min_seconds']:.0f} s between "
+            f"requests); {p['rate_limited']} request(s) met HTTP 429, each followed by a "
+            f"{p['cooldown']:.0f} s pause")
+
+
 def nightly_wait(say, *, still_running=None) -> None:
     """Refuse while a nightly run of a `WAITS_FOR` workflow is going: X is read with
     the RapidAPI key those runs use. Asked through GitHub's API, as
@@ -699,6 +717,7 @@ def main(argv: list[str] | None = None) -> int:
 
     cfg = iai_config.load()
     dcfg = disc.load(cfg)
+    disc.set_x_pace(dcfg)
     named = parse_named(args.accounts) if args.accounts else None
     platforms = tuple(args.platforms or (sorted({p for p, _ in named}) if named
                                          else disc.PLATFORMS))
@@ -832,6 +851,7 @@ def main(argv: list[str] | None = None) -> int:
                 log.event("query", **q.__dict__)
             say("  requests: " + (", ".join(f"{k} {v}" for k, v in h.requests.items() if v)
                                   or "none") + f" | posts returned {len(h.items)}")
+            say_x_pace(say)
             results, rule_counts, dropped = {}, Counter(), Counter()
             for p in platforms:
                 got, n = disc.evaluate_per_account(
@@ -1118,6 +1138,7 @@ def main(argv: list[str] | None = None) -> int:
                 to_ai_experts(conn, who)
                 say(f"  {who[0]} {handle or who[1]}: AI EXPERT (picked by code, no model "
                     f"call) | {_glance(c)}")
+                say(f"    {found_by(conn, who)}")
                 log.event("ai_expert", account=who, handle=handle, source="lookup")
                 steps["ai_experts"] += 1
                 continue
@@ -1154,6 +1175,7 @@ def main(argv: list[str] | None = None) -> int:
             say(f"    not enough {k:<24} {n}")
         log.event("step", step="lookup", **counts["lookup"])
 
+        say_x_pace(say)
         say("\n7  The account model")
         keep = int(jd["keep_min_rating"])
         if args.no_model:
@@ -1206,6 +1228,7 @@ def main(argv: list[str] | None = None) -> int:
                     # A named re-run can lift an account out of a set-aside.
                     conn.execute("DELETE FROM iai_set_aside WHERE platform = %s AND "
                                  "account_id = %s AND NOT final", who)
+                    say(f"    TO REVIEW | {found_by(conn, who)}")
                 else:
                     low += 1
                     # A named re-run is a check of the checks: never final.

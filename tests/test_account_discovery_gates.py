@@ -1135,3 +1135,43 @@ def test_the_audience_before_the_lookup_uses_step_6s_floors(dcfg):
 
 def test_repeat_days_is_read_from_the_contract(dcfg):
     assert int(dcfg["lookup"]["repeat_days"]) == 2
+
+
+def test_x_pacing_waits_between_requests_and_after_a_429(dcfg, monkeypatch):
+    """`search.x_min_seconds` between X requests, `x_cooldown_after_429_seconds` after a
+    request that met HTTP 429 (each attempt is charged). Off (0) until the run sets it."""
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(disc, "_X_PACE", {**disc._X_PACE, "last": 0.0, "until": 0.0,
+                                          "waited": 0.0, "rate_limited": 0})
+    clock = [1000.0]
+    monkeypatch.setattr(disc.time, "monotonic", lambda: clock[0])
+    slept = []
+
+    def sleep(s):
+        slept.append(s)
+        clock[0] += s
+
+    disc.set_x_pace(dcfg)
+    gap = float(dcfg["search"]["x_min_seconds"])
+    cool = float(dcfg["search"]["x_cooldown_after_429_seconds"])
+    disc.x_pace_wait(sleep)
+    disc.x_pace_after(SimpleNamespace(failures=[], recovered_failures=[]))
+    disc.x_pace_wait(sleep)
+    assert slept == [gap]
+    disc.x_pace_after(SimpleNamespace(failures=["HTTP 429", "HTTP 429"],
+                                      recovered_failures=[]))
+    disc.x_pace_wait(sleep)
+    assert slept[-1] == cool and disc._X_PACE["rate_limited"] == 1
+
+
+def test_the_contract_refuses_a_negative_x_pace(cfg, tmp_path):
+    import yaml
+
+    for key in ("x_min_seconds", "x_cooldown_after_429_seconds"):
+        raw = yaml.safe_load(disc.CONTRACT.read_text(encoding="utf-8"))
+        raw["search"][key] = -1
+        bad = tmp_path / "account_discovery.yaml"
+        bad.write_text(yaml.safe_dump(raw), encoding="utf-8")
+        with pytest.raises(disc.DiscoveryConfigError, match=key):
+            disc.load(cfg, bad)
