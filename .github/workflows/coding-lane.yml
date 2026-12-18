@@ -28,8 +28,10 @@
 # backup). That cannot start this lane twice for one night: the backup stands down
 # unless it is the day's first real harvest (its own guard), and a chained start of
 # this lane counts real work from the creation of the harvest run that finished, so a
-# second REAL harvest that day (a nightly agent run started by hand makes one) does
-# start a second lane run. That second run is bounded and harmless: each run is inside
+# second REAL harvest that day would start a second lane run. Since 2026-12-17 the AI
+# Watch run does real work at most once a day unless its first run failed
+# (`chained_counts_from: window` in contract/nightly_guard.yaml). A second lane run
+# is bounded and harmless: each run is inside
 # its own request caps and every write is an upsert by post id, so a post is stored
 # once and only its `last_seen_at` and counts move. This lane's own 21:00 cron is the
 # backup for a day nothing chained, anchored at the 04:00 window like the others: it
@@ -200,23 +202,31 @@ jobs:
         # `shell: bash` runs with -o pipefail, so the script's exit code survives `tee`
         # (the default `bash -e` would report tee's 0 and hide a failed run).
         shell: bash
+        # Each topic of contract/coding_lane.yaml in turn, each into its own log. A
+        # topic that fails fails the step, after the other topic has run.
         run: |
-          args="--topic agent_instructions --shared"
-          [ "$DRY_RUN" = "true" ] && args="$args --dry-run"
-          [ -n "$PLATFORMS" ] && args="$args --platforms $PLATFORMS"
-          python scripts/run_coding_lane.py $args 2>&1 | tee coding-lane.log
+          rc=0
+          for topic in agent_instructions team_ai_work; do
+            args="--topic $topic --shared"
+            [ "$DRY_RUN" = "true" ] && args="$args --dry-run"
+            [ -n "$PLATFORMS" ] && args="$args --platforms $PLATFORMS"
+            python scripts/run_coding_lane.py $args 2>&1 | tee "coding-lane-$topic.log" || rc=1
+          done
+          exit $rc
 
       # The run's table (platform, requests, read, kept, status) and every skipped
       # source, on the run's summary page, whatever the fetch did.
       - name: Summary
         if: ${{ always() && steps.gate.outputs.enabled == 'true' }}
         run: |
-          {
-            echo "### Coding lane"
-            echo '```'
-            tail -n 80 coding-lane.log 2>/dev/null || echo "no log: the fetch did not start"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          for topic in agent_instructions team_ai_work; do
+            {
+              echo "### Coding lane: $topic"
+              echo '```'
+              tail -n 80 "coding-lane-$topic.log" 2>/dev/null || echo "no log: this topic's fetch did not start"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
 
       - name: GitHub rate limit, after
         if: ${{ always() && steps.gate.outputs.enabled == 'true' }}

@@ -437,7 +437,14 @@ export const evidenceOverview = (model, { weeks, topics }) => cached(`feed-overv
   () => request(`/feed/overview?${new URLSearchParams({ model, weeks: String(weeks), topics: String(topics) })}`), { ttl: BOARD_TTL_MS })
 export const evidenceSummary = (model) => request(`/feed/summary?${new URLSearchParams({ model })}`)
 // THE NEWEST REPORTS ACROSS EVERY SEATED MODEL (2026-11-30): /evidence's stream.
-export const evidenceRecent = (page = 1) => request(`/feed/recent${page > 1 ? `?page=${page}` : ''}`)
+export const evidenceRecent = (page = 1, { written, polarity } = {}) => {
+  const q = new URLSearchParams()
+  if (page > 1) q.set('page', page)
+  if (written) q.set('written', written)
+  if (polarity) q.set('polarity', polarity)
+  const s = q.toString()
+  return request(`/feed/recent${s ? `?${s}` : ''}`)
+}
 // The models whose feed is shown (the models page's seated list), in both id
 // shapes. Cached like the board: it changes when a model is seated, not per view.
 export const feedModels = () => cached('feed-models', () => request('/feed/models'), { ttl: BOARD_TTL_MS })
@@ -797,6 +804,9 @@ export const newsStory = (id) => request(`/news/${encodeURIComponent(id)}`)
 // leading models in the board's order (judge/models_hub.py). Both public.
 export const benchmarkAxes = () => cached('benchmark-axes', () => request('/ai-benchmarks/axes'), { ttl: BOARD_TTL_MS })
 export const modelsHubJobs = () => cached('models-hub-jobs', () => request('/models-hub/jobs'), { ttl: BOARD_TTL_MS })
+/** The Models hub's category grid (judge/models_hub.py, GET /models-hub/grid): counts per model and category, no score. */
+export const modelsHubGrid = () => cached('models-hub-grid', () => request('/models-hub/grid'), { ttl: BOARD_TTL_MS })
+export const modelsHubBenchmarkReports = () => cached('models-hub-benchmark-reports', () => request('/models-hub/benchmark-reports'), { ttl: BOARD_TTL_MS })
 // THE PUBLIC NEWS PAGE (/ai-news, 2026-11-29): headlines grouped by event, with
 // coverage by kind of source, engineer report counts and community post counts
 // (judge/news_stories.py). Public.

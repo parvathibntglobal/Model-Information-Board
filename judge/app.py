@@ -166,6 +166,8 @@ async def _lifespan(_app: FastAPI):
     _warm_admin()
     # The public News page's stories, likewise (~40 s to group, 2026-11-29).
     _warm_news_stories()
+    # The Models hub's grid and reports beside a benchmark, kept warm for good.
+    _warm_models_hub()
     yield
 
 
@@ -3413,7 +3415,8 @@ def _not_seated(e: LookupError):
 
 
 @app.get("/feed/recent")
-def evidence_feed_recent(page: int = 1) -> dict:
+def evidence_feed_recent(page: int = 1, written: str | None = None,
+                         polarity: str | None = None) -> dict:
     """The newest reports across every seated model, newest posted first
     (judge/feed/items.py `recent`) - the Evidence page's stream since
     2026-11-30. A public read under the same terms as /feed: paraphrases,
@@ -3425,7 +3428,8 @@ def evidence_feed_recent(page: int = 1) -> dict:
     try:
         with _conn() as conn:
             return items.recent(conn, page=page, per_page=cfg["page"]["per_page"],
-                                prompt_version=cfg["paraphrase"]["prompt_version"])
+                                prompt_version=cfg["paraphrase"]["prompt_version"],
+                                written=written or None, polarity=polarity or None)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
 
@@ -4256,6 +4260,47 @@ def models_hub_jobs() -> dict:
             return models_hub.jobs_view(reports_view(conn), models_hub.rules())
 
     return cache.cached(("models-hub-jobs",), build)
+
+
+@app.get("/models-hub/grid")
+def models_hub_grid() -> dict:
+    """The Models hub's category grid (2026-12-17, decided on #787): the most
+    reported models, each with its report counts in the eight categories of
+    contract/category_scores.yaml. Counts and a five-way state only - the
+    category score is Compare's and is not sent here (rule 3). Public; kept a
+    few minutes like the jobs."""
+    from judge import models_hub
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        with _conn() as conn:
+            return models_hub.grid_view(conn, models_hub.rules())
+
+    return cache.cached(("models-hub-grid",), build)
+
+
+@app.get("/models-hub/benchmark-reports")
+def models_hub_benchmark_reports() -> dict:
+    """Reports beside a benchmark (2026-12-17, decided on #787): for the models
+    on each charted benchmark, the report counts of the category that
+    benchmark's section is matched to (contract/models_hub.yaml
+    `benchmark_sections`). The scores stay in /ai-benchmarks/axes, as printed.
+    Counts and a state only: no score, no share, no agreement figure (rule 3).
+    Public; kept a few minutes like the grid."""
+    from judge import benchmarks, models_hub
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        if benchmarks.charts_kept(None) is None:
+            _bench(lambda b, conn: b.charts(conn, None))
+        got = benchmarks.chart_axes()
+        if got is None:
+            raise HTTPException(status_code=503, detail="benchmarks not built yet")
+        with _conn() as conn:
+            return models_hub.beside_view(conn, got["axes"], models_hub.benchmark_sections(),
+                                          margin=models_hub.rules()["grid_lean_margin"])
+
+    return cache.cached(("models-hub-benchmark-reports",), build)
 
 
 @app.get("/benchmarks/changes")
@@ -5452,6 +5497,39 @@ def _warm_admin() -> None:
     threading.Thread(target=run, name="admin-warm", daemon=True).start()
 
 
+def _warm_models_hub(*, rounds: int | None = None, sleep=time.sleep) -> None:
+    """Keep the Models hub's grid and its reports beside a benchmark warm
+    (#796 review, 2026-12-17): built at startup, then asked for again every
+    half of `cache.MAX_AGE_SECONDS`. Each ask finds the answer older than
+    `TTL_SECONDS` and starts ONE background rebuild while the kept answer is
+    still sent, so a visitor never meets the build or the recount of an answer
+    over `MAX_AGE_SECONDS` - which the routes otherwise do after a quiet hour.
+
+    Its cost, measured 2026-12-17 from a developer machine against the shared
+    database (so the times include the network): the grid 2.4-6.4 s and ~30 MB
+    of Python memory while it builds, 23,524 JSON bytes kept; the reports beside
+    a benchmark 2.3-7.3 s and ~25 MB while building, 73,821 bytes kept. At one
+    rebuild of each every 30 minutes that is 96 builds a day. A failure only
+    logs; the next round tries again. `rounds` and `sleep` are for a test."""
+
+    def run() -> None:
+        from judge.industry_ai import cache
+
+        n = 0
+        while rounds is None or n < rounds:
+            for name, route in (("grid", models_hub_grid),
+                                ("benchmark-reports", models_hub_benchmark_reports)):
+                try:
+                    route()
+                except Exception:  # noqa: BLE001 - warming is a courtesy
+                    log.exception("models hub: warming %s failed", name)
+            n += 1
+            if rounds is None or n < rounds:
+                sleep(cache.MAX_AGE_SECONDS // 2)
+
+    threading.Thread(target=run, name="models-hub-warm", daemon=True).start()
+
+
 def _warm_industry_ai() -> None:
     """Work out AI Watch's counts and first pages in the background at startup, so
     the first visitor does not wait. A failure only logs. (The old AI in industries
@@ -5571,6 +5649,7 @@ def ai_watch_posts_page(
     term: str | None = None,
     ai_term: str | None = None,
     run: str | None = None,
+    not_flag: str | None = None,
 ) -> dict:
     """A page of AI Watch's KEPT posts - an EXCERPT of each with its link, as a
     domain's page lists them. Carries post text, so signed-in only (judge/gate.py).
@@ -5581,7 +5660,7 @@ def ai_watch_posts_page(
     filters = {"type": type, "platform": platform, "kind": kind,
                "domain": domain, "source": source, "account": account, "person": person,
                "jev": jev, "q": q, "stage": stage, "flag": flag, "group": group,
-               "term": term, "ai_term": ai_term, "run": run}
+               "term": term, "ai_term": ai_term, "run": run, "not_flag": not_flag}
 
     def build() -> dict:
         with _conn() as conn:

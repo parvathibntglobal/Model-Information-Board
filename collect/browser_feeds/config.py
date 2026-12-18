@@ -165,6 +165,9 @@ class Trust:
     demote_below: float
     min_evaluated: int
     jev_useful_at: float
+    #: An account NOT followed with at least this many SELECTED posts is marked
+    #: worth a look, below `min_evaluated` (trust.py `worth_a_look`).
+    suggest_at_selected: int
 
 
 @dataclass(frozen=True)
@@ -179,6 +182,9 @@ class SearchPlatform:
 
 @dataclass(frozen=True)
 class AccountSearch:
+    #: False refuses every keyword search (`search-accounts`, and after a run);
+    #: what earlier searches found stays listed until `keep_days` passes.
+    enabled: bool
     after_each_run: bool
     keep_days: int
     platforms: dict  # platform key -> SearchPlatform
@@ -789,13 +795,18 @@ def _trust(t: dict | None, problems: list[str], need) -> Trust | None:
         problems.append(f"{w}demote_below must be under promote_above")
     if n is not None and n < 1:
         problems.append(f"{w}min_evaluated: must be at least 1, got {n}")
-    if None in rates.values() or n is None:
+    look = need(t, "suggest_at_selected", int, w)
+    if look is not None and (isinstance(look, bool) or look < 1):
+        problems.append(f"{w}suggest_at_selected: must be a whole number, at least 1, got {look!r}")
+        look = None
+    if None in rates.values() or n is None or look is None:
         return None
     return Trust(
         promote_above=float(rates["promote_above"]),
         demote_below=float(rates["demote_below"]),
         min_evaluated=n,
         jev_useful_at=float(rates["jev_useful_at"]),
+        suggest_at_selected=look,
     )
 
 
@@ -803,11 +814,12 @@ def _account_search(a: dict | None, problems: list[str], need) -> AccountSearch 
     if a is None:
         return None
     w = "account_search."
+    enabled = need(a, "enabled", bool, w)
     after = need(a, "after_each_run", bool, w)
     keep = need(a, "keep_days", int, w)
     if keep is not None and keep < 1:
         problems.append(f"{w}keep_days: must be at least 1, got {keep}")
-    unknown = set(a) - {"after_each_run", "keep_days", "platforms"}
+    unknown = set(a) - {"enabled", "after_each_run", "keep_days", "platforms"}
     if unknown:
         problems.append(f"{w[:-1]}: unknown keys {sorted(unknown)}")
     nightly = nightly_workflows()
@@ -840,9 +852,9 @@ def _account_search(a: dict | None, problems: list[str], need) -> AccountSearch 
         if len(problems) == n_before and None not in (source, pages, cap, waits):
             plats[key] = SearchPlatform(source=source.strip(), pages=pages,
                                         max_calls_per_run=cap, waits_for=tuple(waits))
-    if after is None or keep is None:
+    if enabled is None or after is None or keep is None:
         return None
-    return AccountSearch(after_each_run=after, keep_days=keep, platforms=plats)
+    return AccountSearch(enabled=enabled, after_each_run=after, keep_days=keep, platforms=plats)
 
 
 #: Flag names junk.py sets itself; a pattern may not take one.

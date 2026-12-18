@@ -6,9 +6,9 @@
     python scripts/kite_pulse_skip.py list --section news_reports --dsn <url>
 
 contract/kite_pulse_mix.yaml asks for 1-2 Kite Pulse pieces in every 5 a section
-stores; when the last 4 hold none, the next must be one. When no real problem from the
-week's sources fits the product, the writer skips the slot here instead of stretching
-a problem to fit, and says why. The window counts the skip toward its minimum and never
+stores; when the last 4 hold none, the next must be one. When no source in the week's
+material shows an honest bridge to the product, the writer skips the slot here instead
+of stretching a link to fit, and says why. The window counts the skip toward its minimum and never
 toward its maximum (judge/kite_pulse_mix.py). A skip is refused unless the next piece
 must be a Kite Pulse piece.
 
@@ -37,7 +37,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     rec = sub.add_parser("record", help="skip the section's next Kite Pulse slot")
     rec.add_argument("--section", required=True)
-    rec.add_argument("--reason", required=True, help="why no real problem from the sources fits")
+    rec.add_argument("--reason", required=True,
+                     help="why no source shows an honest bridge to the product")
     rec.add_argument("--by", required=True, help="who skipped")
     rec.add_argument("--dsn", required=True, help="the database the section stores in")
     ls = sub.add_parser("list", help="the section's recorded skips, newest first")

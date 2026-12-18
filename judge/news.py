@@ -27,6 +27,7 @@ The judge does not import collect/, so the contract is read here directly.
 
 from __future__ import annotations
 
+import logging
 import re
 from collections import Counter
 from datetime import UTC, datetime, timedelta
@@ -236,6 +237,103 @@ def _clean_name(name: str) -> str:
     return _FREE_SUFFIX.sub("", _PROVIDER_PREFIX.sub("", name or "")).strip()
 
 
+def _maker(cid: str) -> str:
+    return cid.split("/", 1)[0]
+
+
+class ModelNames(dict):
+    """{lowercase name: canonical id}, with `brands`: {a maker's word: the
+    makers that use it}. `mentioned_models` reads `brands` to refuse a name
+    that is the tail of ANOTHER maker's product name.
+
+    `refused` IS THE TRACE OF THAT (#780 review, point 2): {(the word before,
+    the name): times refused} since these names were built. A refused match
+    shows nowhere on a page, so without it a wrong refusal could not be
+    noticed later (rule 6). `log_refused` writes it to the log."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.brands: dict[str, set[str]] = {}
+        self.refused: Counter = Counter()
+
+
+_WORD_BEFORE = re.compile(r"([^\W\d_][\w\-]*)(?:['’]s)?\s+$")
+
+
+def _another_makers(text: str, start: int, cid: str,
+                    brands: dict[str, set[str]]) -> str | None:
+    """The other maker's word, when the name at `start` is the tail of another
+    maker's product name; None when it is not.
+
+    "Gemini Transcribe 1" is Google's; the catalogue's "Transcribe 1" is Fish
+    Audio's, and three stories about the first carried the second's counts
+    (found 2026-12-16; 3 of the 2,016 stories of the 45 days before). So: a
+    name straight after a CAPITALISED word that belongs to some maker, and not
+    to this model's, is not this model. "Cohere Transcribe 2" and "Google's
+    Lyria 4" stay. A refusal costs a missing link; the wrong link put one
+    model's counts under a story about another."""
+    m = _WORD_BEFORE.search(text, max(0, start - 60), start)
+    if not m or not m.group(1)[0].isupper():
+        return None
+    makers = brands.get(m.group(1).lower())
+    return m.group(1).lower() if makers and _maker(cid) not in makers else None
+
+
+_A_WORD = re.compile(r"[^\W\d_][\w\-]*")
+
+
+def brand_capitals(text: str, low: str, brands: dict[str, set[str]]) -> frozenset[int] | None:
+    """Where, in `low`, a maker's word stands that `text` wrote with a capital.
+
+    For a caller that keeps only the lower-cased text of many posts (#783):
+    `_another_makers` reads the capital, which lower-casing loses, so the
+    places are noted while the original is still in hand. None when lower-
+    casing changed the text's length, so a place in one is not the same place
+    in the other: the guard then cannot run on that text, and the caller
+    matches it unguarded, as before (rule 6: unknown, not "no capitals")."""
+    if len(low) != len(text):
+        return None
+    return frozenset(m.start() for m in _A_WORD.finditer(text)
+                     if m.group()[0].isupper() and m.group().lower() in brands)
+
+
+def named_in_lowered(low: str, pattern: re.Pattern, cid: str, brands: dict[str, set[str]] | None,
+                     capitals: frozenset[int] | None) -> tuple[bool, list[tuple[str, str]]]:
+    """(does lower-cased text name model `cid`, the matches the guard refused).
+
+    `pattern` holds that one model's names. The same test `mentioned_models`
+    applies, on text whose capitals are known only as `capitals`
+    (`brand_capitals`). A refused match is (the word before, the name)."""
+    refused: list[tuple[str, str]] = []
+    for m in pattern.finditer(low):
+        before = _WORD_BEFORE.search(low, max(0, m.start(1) - 60), m.start(1))
+        word = before.group(1) if before else None
+        makers = brands.get(word) if brands and word else None
+        if (makers and _maker(cid) not in makers and capitals is not None
+                and before.start(1) in capitals):
+            refused.append((word, " ".join(m.group(1).split())))
+            continue
+        return True, refused
+    return False, refused
+
+
+_log = logging.getLogger(__name__)
+
+
+def log_refused(names: dict[str, str], where: str) -> None:
+    """One log line naming every (word before, name) pair the guard refused
+    while `where` ran, with its count. Nothing is logged when it refused
+    nothing, or for a plain dict of names, which has no guard."""
+    log_refused_pairs(getattr(names, "refused", None), where)
+
+
+def log_refused_pairs(refused: Counter | None, where: str) -> None:
+    """The same line, for a caller that kept its own count of refused pairs."""
+    if refused:
+        pairs = ", ".join(f"{word} + {name} x{n}" for (word, name), n in refused.most_common())
+        _log.info("name guard, %s: refused %d match(es): %s", where, sum(refused.values()), pairs)
+
+
 def model_names(conn, *, min_chars: int) -> tuple[dict[str, str], dict[str, str]]:
     """({lowercase name: canonical id}, {canonical id: display name}).
 
@@ -273,7 +371,22 @@ def model_names(conn, *, min_chars: int) -> tuple[dict[str, str], dict[str, str]
         for name in [surface, *(variants or [])]:
             if "/" not in (name or ""):  # an API id is not how a story names a model
                 add(name, cid)
-    names = {n: next(iter(ids)) for n, ids in found.items() if len(ids) == 1}
+    names = ModelNames({n: next(iter(ids)) for n, ids in found.items() if len(ids) == 1})
+    # Whose word is it? Every word of each maker's label and the first word of
+    # each of its model names ("Google", "Gemini", "Nano") -> that maker.
+    # EVERY word of the label, not its last: "ByteDance Seed Audio 1.5" was
+    # refused as another maker's, because that maker's label is "ByteDance
+    # Seed" and only "Seed" was its word (2 of 13 refusals over 19,854
+    # community posts, 2026-12-16; #780 review, point 1).
+    raw = conn.execute("SELECT canonical_id, name FROM model_catalog").fetchall()
+    for cid, full in raw:
+        prefix = _PROVIDER_PREFIX.match(full or "")
+        words = [catalog[cid].split(" ")[0]] if catalog.get(cid) else []
+        if prefix:
+            words.extend(prefix.group(0).rstrip(": ").split(" "))
+        for w in words:
+            if len(w) >= 3 and w.isalpha():
+                names.brands.setdefault(w.lower(), set()).add(_maker(cid))
     labels = dict(catalog)
     for cid, display in registry:
         labels.setdefault(cid, _clean_name(display))
@@ -291,7 +404,7 @@ def name_pattern(names: dict[str, str]) -> re.Pattern:
 
 
 def mentioned_models(text: str, names: dict[str, str], limit: int,
-                     pattern: re.Pattern | None = None) -> list[str]:
+                     pattern: re.Pattern | None = None, *, trace: bool = True) -> list[str]:
     """Canonical ids the text names, in order of first mention.
 
     Whole names only, longest first: "Claude Opus 5" is never found inside
@@ -299,9 +412,20 @@ def mentioned_models(text: str, names: dict[str, str], limit: int,
     if not text or not names:
         return []
     pattern = pattern or name_pattern(names)
+    # A plain dict (a test's, or one model's own names) carries no brands and
+    # is matched as before; `model_names` always returns them.
+    brands = getattr(names, "brands", None)
     out: list[str] = []
     for m in pattern.finditer(text):
-        cid = names.get(" ".join(m.group(1).split()).lower())
+        name = " ".join(m.group(1).split()).lower()
+        cid = names.get(name)
+        word = _another_makers(text, m.start(1), cid, brands) if cid and brands else None
+        if word:
+            # `trace=False` for a second pass over text already read (a headline's
+            # title, then its title and brief), so a refusal is counted once.
+            if trace:
+                names.refused[(word, name)] += 1
+            continue
         if cid and cid not in out:
             out.append(cid)
             if len(out) >= limit:
@@ -359,6 +483,7 @@ def story_view(conn, item_id: str, *, now: datetime | None = None) -> dict[str, 
     names, labels = model_names(conn, min_chars=rules["min_name_chars"])
     pattern = name_pattern(names)
     ids = mentioned_models(f"{row[2]}. {row[6] or ''}", names, rules["max_models"], pattern)
+    log_refused(names, f"story {row[0]}")
     # THE SITE'S OWN COUNTS, from the function the model pages use: distinct
     # voices and distinct reports over the public view (judge/catalog.py).
     voices, reports = catalog._engineer_voices(conn)
@@ -374,7 +499,7 @@ def story_view(conn, item_id: str, *, now: datetime | None = None) -> dict[str, 
     for r in conn.execute(_RECENT_SQL, (row[0], since)).fetchall():
         if wanted and len(same_model) < rules["related_max"]:
             shared = set(mentioned_models(f"{r[2]}. {r[6] or ''}", names, rules["max_models"],
-                                          pattern))
+                                          pattern, trace=False))
             if shared & wanted:
                 shares = [labels.get(c, c) for c in shared & wanted]
                 same_model.append(_card(r, generic, contract) | {"shares": shares})

@@ -226,8 +226,8 @@ function Deck({ d, reload }) {
                 : <>This copy does not say which posts the weekly quota holds, so no post is listed here; it will after the lane’s next copy.</>}
               {' '}A verdict measures selection; it changes no status. Any other post can be judged on its platform’s Select stage.</p></div>
           <div><dt>Accounts to decide</dt><dd className="tnum">{fmt(kindLeft('account'))}</dd>
-            <p className="bs-kind-why">Accounts the trust rule suggests following or unfollowing. The rule needs enough judged
-              {' '}posts from an account before it suggests anything; any account can be decided under its platform’s Accounts.</p></div>
+            <p className="bs-kind-why">Accounts the trust rule suggests following or unfollowing, and accounts not followed whose
+              {' '}posts keep being selected (worth a look). Any account can be decided under its platform’s Accounts.</p></div>
           <div><dt>Follows to do by hand</dt><dd className="tnum">{fmt(byHand)}</dd>
             <p className="bs-kind-why">Decided and recorded on the lane’s machine; someone follows or unfollows each in the feed’s
               {' '}signed-in browser, and it leaves this count when the seed list says so.</p></div>
@@ -335,10 +335,17 @@ function AccountItem({ it }) {
       <h2 className="bs-item-title bs-item-who">{it.target}</h2>
       <Again d={it.decision} />
       <div className="bs-item-body">
-        <p>The trust rule suggests you <b>{it.suggests}</b> it, from people’s verdicts on its posts.</p>
+        {it.suggests_from === 'look'
+          ? <p>Worth a look: it is not followed, and the feed keeps showing posts of it that were selected. Below the trust rule’s bar, so this is a count and not a rate.</p>
+          : <p>The trust rule suggests you <b>{it.suggests}</b> it, from {it.suggests_from === 'selection'
+            ? 'the feed’s own selection of its posts' : 'people’s verdicts on its posts'}.</p>}
         <dl className="bs-record">
           <div><dt>People’s verdicts</dt><dd><Record pair={it.verdicts} what="judged" /></dd></div>
           <div><dt>Jev’s reading (shadow)</dt><dd><Record pair={it.jev} what="read" /></dd></div>
+          {it.selection != null && <div><dt>Selection</dt><dd>{it.selection[1]
+            ? <span className="tnum">{it.selection[0]} selected of {it.selection[1]} the model judged</span>
+            : <span className="dim">none judged by the model</span>}</dd></div>}
+          {it.quoted_by?.length > 0 && <div><dt>Quoted by</dt><dd>{it.quoted_by.join(', ')}</dd></div>}
         </dl>
         <p className="dim bs-hint">Follow and Unfollow are recorded on the lane’s machine at its next copy; someone then does it in
           {' '}{name}’s signed-in browser. Nothing here follows anyone.</p>

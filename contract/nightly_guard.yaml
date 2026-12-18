@@ -81,11 +81,16 @@
 #                           second real run, on the next UTC day's budget. 04:00
 #                           is the model cron, so each night's first run starts
 #                           after it.
-#   a `workflow_run` start  real work counts from when the run that finished was
-#                           created: only a run of this workflow begun after that
-#                           is a duplicate. Not the anchor, because a backup model
-#                           fetch fired near 02:00 ends after 04:00, and the feed
-#                           it starts must not hold off the next night's feed.
+#   a `workflow_run` start  where `chained_counts_from: trigger`, real work counts
+#                           from when the run that finished was created: only a
+#                           run of this workflow begun after that is a duplicate.
+#                           Not the anchor, because a backup model fetch fired
+#                           near 02:00 ends after 04:00, and the feed it starts
+#                           must not hold off the next night's feed.
+#                           Where `chained_counts_from: window` (2026-12-17, AI
+#                           Watch only), it counts from the anchor like a
+#                           `schedule` start, so the workflow does real work at
+#                           most once a window however many chains reach it.
 #
 # "REAL WORK" is a run whose `job` (the workflow's main job) did not end skipped,
 # started by one of `counts_events`:
@@ -148,6 +153,7 @@ workflows:
     guard_events: [workflow_run]
     counts_events: [workflow_run, nightly_dispatch]
     run_days: [mon, tue, wed, thu, fri, sat, sun]
+    chained_counts_from: trigger
 
   # THE MODEL FETCH: the cron is its only trigger since 2026-12-14. `waits_for` is
   # null: the agents run after it, and while they run the shared concurrency group
@@ -159,6 +165,7 @@ workflows:
     guard_events: [schedule]
     counts_events: [schedule, nightly_dispatch]
     run_days: [mon, tue, wed, thu, fri, sat, sun]
+    chained_counts_from: trigger
 
   topic-harvest.yml:
     job: harvest
@@ -167,6 +174,7 @@ workflows:
     guard_events: [schedule]
     counts_events: [schedule, nightly_dispatch]
     run_days: [mon, tue, wed, thu, fri, sat, sun]
+    chained_counts_from: trigger
 
   # AI WATCH, the workflow in industry-ai-harvest.yml (2026-11-25, rotation PR;
   # #669 review; chained after the agents 2026-12-14). Mon, Wed and Fri since #753
@@ -177,8 +185,8 @@ workflows:
   # model or agent run is going (`waits_for`, both); the agent fetch's finish starts
   # it (`workflow_run`), and its 17:00 cron is a backup for a day with no agent
   # run. No `nightly_dispatch`: a hand start always runs and never counts. A nightly
-  # agent run started by hand starts a second harvest of the same group, each run
-  # inside its own caps.
+  # agent run started by hand starts AI Watch only if no run of it succeeded since
+  # 04:00 that day (`chained_counts_from: window`, below).
   industry-ai-harvest.yml:
     job: harvest
     window_opens_utc: "04:00"
@@ -186,6 +194,14 @@ workflows:
     guard_events: [schedule, workflow_run]
     counts_events: [schedule, workflow_run]
     run_days: [mon, wed, fri]
+    # ONCE A RUN DAY, HOWEVER MANY CHAINS REACH IT (2026-12-17). On Wed 16 Dec 2026
+    # it ran twice: GitHub started Tuesday's model fetch at 23:54, so that chain
+    # reached AI Watch at 07:13 Wednesday, inside Wednesday's window, and
+    # Wednesday's own chain reached it again at 23:13. Counted from the finished
+    # agent run, the second was not a duplicate; counted from the window, it is.
+    # Only a run that SUCCEEDED uses the day up under `window`, so a failed morning
+    # run is still made up by the day's later chain or the backup cron.
+    chained_counts_from: window
 
   evidence-feed.yml:
     job: feed
@@ -194,6 +210,7 @@ workflows:
     guard_events: [workflow_run]
     counts_events: [workflow_run]
     run_days: [mon, tue, wed, thu, fri, sat, sun]
+    chained_counts_from: trigger
 
   # THE AI CODING ECOSYSTEM LANE (2026-12-14, anooj; for review). Daily, LAST in the
   # chain: model fetch -> agent fetch -> AI Watch run -> this. It asks the
@@ -201,9 +218,10 @@ workflows:
   # while any of them runs (`waits_for`, all three); the AI Watch run's finish
   # starts it (`workflow_run`), and its 21:00 cron is the backup for a day nothing
   # chained. It writes `coding_item` / `coding_run` only and no extraction budget is
-  # spent. A second REAL AI Watch run in one day starts a second lane run
-  # (a chained start counts from the harvest run's creation); it is bounded by the
-  # contract's request caps and idempotent (upserts by post id). It joins the
+  # spent. A second REAL AI Watch run in one day would start a second lane run (a
+  # chained start counts from the harvest run's creation); since 2026-12-17 AI Watch
+  # does that at most after a failed first run (`chained_counts_from: window`). It is
+  # bounded by the contract's request caps and idempotent (upserts by post id). It joins the
   # `arxiv-requests` concurrency group, so queue_cancellations reports a lane run
   # cancelled while waiting. No `nightly_dispatch`: a hand start always runs and
   # never counts.
@@ -214,3 +232,4 @@ workflows:
     guard_events: [schedule, workflow_run]
     counts_events: [schedule, workflow_run]
     run_days: [mon, tue, wed, thu, fri, sat, sun]
+    chained_counts_from: trigger

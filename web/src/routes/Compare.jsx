@@ -8,6 +8,7 @@ import CompareLanding from '../compare/CompareLanding'
 import {
   Apart, Faq, Glance, Inputs, Marker, Related, Release, Section, SectionNav, SharedBenchmarks, Tear,
 } from '../compare/PairSections'
+import WeeklyReports from '../compare/WeeklyReports'
 import { apart, faq, lede, relatedTo, sharedBenchmarks, tokens } from '../compare/facts'
 import '../styles/compare.css'
 import { Unreadable } from '../components/ui'
@@ -381,6 +382,7 @@ export default function Compare() {
                   each model's own page. */}
               <CategoryScores models={models} method={state.data.category_method} />
               <HowToRead method={state.data.category_method} />
+              <WeeklyReports models={models} />
             </div>
           )}
         </Section>
@@ -971,6 +973,45 @@ function ScoreCell({ c, id }) {
   )
 }
 
+/**
+ * ONE CATEGORY'S SCORES ON ONE 0-100 LINE (2026-12-16): a lane per model, its
+ * marker at its score, so a reader sees the gap between models in a category
+ * without reading three numbers.
+ *
+ *   - A ROW PER CATEGORY, NEVER ONE SHAPE PER MODEL. CLAUDE.md rule 3 (second
+ *     exception, condition 4): a model's scores in different categories are
+ *     not comparable. A radar joins exactly those into one outline, so this is
+ *     a strip per category and nothing joins the strips.
+ *   - IT ADDS NO FIGURE. Each marker sits at the score its own cell prints,
+ *     with the counts that cell prints beside it (condition 2); the strip is
+ *     those scores, placed.
+ *   - NOT SCORED IS NOT ZERO (rules 4 and 6): a model with too few reports or
+ *     none has no marker on the line; its lane is empty and says which, in
+ *     words.
+ *   - NOTHING IS RANKED: no marker is the winner, and the lanes stay in the
+ *     page's model order.
+ */
+function ScoreStrip({ cat, models, cellOf }) {
+  const rows = models.map((m, i) => ({ m, i, c: cellOf(m, cat.key) }))
+  const words = rows.map(({ m, c }) => `${shortName(m.display_name)}: ${
+    c?.state === 'scored' ? `${c.score} out of 100` : c?.state === 'too_few' ? 'too few reports to score' : 'no reports'}`)
+  return (
+    <span className="cs-strip" role="img" aria-label={`${cat.name}, score out of 100. ${words.join('; ')}.`}>
+      {rows.map(({ m, i, c }) => (
+        <span key={m.model_version_id} className="cs-lane"
+              title={`${shortName(m.display_name)}: ${c?.state === 'scored'
+                ? `${c.score} out of 100 in ${cat.name}${c.sided != null ? `, from the ${c.sided} reports that took a side` : ''}`
+                : c?.state === 'too_few' ? `too few reports to score in ${cat.name}` : `no reports in ${cat.name}`}`}>
+          {c?.state === 'scored'
+            ? <span className="cs-dot" style={{ '--_at': c.score }}><Marker i={i} size="sm" /></span>
+            : <span className="cs-lane-none">{c?.state === 'too_few' ? 'too few to score' : 'no reports'}</span>}
+        </span>
+      ))}
+      <span className="cs-axis" aria-hidden="true"><span>0</span><span>50</span><span>100</span></span>
+    </span>
+  )
+}
+
 function CategoryScores({ models, method }) {
   const n = models.length
   const cats = (models[0]?.reported?.categories || []).map((c) => ({ key: c.key, name: c.name }))
@@ -998,7 +1039,7 @@ function CategoryScores({ models, method }) {
         </div>
         {cats.map((cat) => (
           <div key={cat.key} className="st-tr">
-            <span className="st-axis-cell"><b>{cat.name}</b></span>
+            <span className="st-axis-cell"><b>{cat.name}</b><ScoreStrip cat={cat} models={models} cellOf={of} /></span>
             {models.map((m) => (
               <span key={m.model_version_id} className="st-cell cs-cell">
                 <span className="st-cell-name">{shortName(m.display_name)}</span>

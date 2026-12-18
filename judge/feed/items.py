@@ -368,7 +368,23 @@ def _item(
     }
 
 
-def recent(conn, *, page: int = 1, per_page: int, prompt_version: str) -> dict:
+def _sql_text(column: str) -> str:
+    # Python's f-string writes a missing value as "None"; so does this.
+    return f"coalesce({column}, 'None')"
+
+
+# One line of `excerpts_digest`, in SQL: section, slug, polarity and quote,
+# joined by chr(31). Lines are then sorted by code point (COLLATE "C", which is
+# Python's order for strings) and joined by chr(30).
+_DIGEST_LINE = (
+    "(" + _sql_text("be.section") + " || chr(31) || "
+    + _sql_text("COALESCE(be.ruling_target, be.slug)") + " || chr(31) || "
+    + _sql_text("be.polarity") + " || chr(31) || " + _sql_text("be.quote") + ")"
+)
+
+
+def recent(conn, *, page: int = 1, per_page: int, prompt_version: str,
+           written: str | None = None, polarity: str | None = None) -> dict:
     """THE NEWEST REPORTS ACROSS EVERY SEATED MODEL (feat/models-pages,
     2026-11-30, anooj: /evidence becomes one stream rather than a model grid).
 
@@ -385,6 +401,10 @@ def recent(conn, *, page: int = 1, per_page: int, prompt_version: str) -> dict:
     never silently missing (rule 6)."""
     if page < 1:
         raise ValueError("page starts at 1")
+    if polarity is not None and polarity not in POLARITIES:
+        raise ValueError(f"polarity must be one of {', '.join(POLARITIES)}")
+    if written is not None and written not in WRITTEN:
+        raise ValueError(f"written must be one of {', '.join(WRITTEN)}")
     seated = sorted(seated_keys(conn))
     hidden = list(publication.hidden_from_counts())
     pairs = (
@@ -401,13 +421,46 @@ def recent(conn, *, page: int = 1, per_page: int, prompt_version: str) -> dict:
         "       count(DISTINCT mv.id) " + pairs,
         (seated, hidden),
     ).fetchone()
-    rows = conn.execute(
-        "SELECT mv.id, be.document_id, max(d.created_at) AS at " + pairs +
-        " AND d.created_at IS NOT NULL "
-        "GROUP BY mv.id, be.document_id ORDER BY at DESC, be.document_id, mv.id "
-        "LIMIT %s OFFSET %s",
-        (seated, hidden, per_page, (page - 1) * per_page),
+    # EVERY DATED ITEM'S SIDE AND STATE, so the stream can be narrowed by side
+    # or by whether a report is written up (2026-12-16: the newest
+    # reports are the ones not written up yet, so the top of the stream was
+    # entries with no words). ONE query: reading each model's entries the way
+    # `feed` does took 68.8 s
+    # for 51 models and 37,820 entries from a laptop that day. The digest
+    # is `excerpts_digest`, in SQL - tests/test_evidence_feed.py holds the
+    # two equal - so "written up" means here what it means on a model's feed.
+    every = conn.execute(
+        "SELECT r.mid, r.doc, r.at, r.pos, r.neg, p.document_id IS NOT NULL FROM ("
+        " SELECT mv.id AS mid, be.document_id AS doc, max(d.created_at) AS at,"
+        "  bool_or(be.polarity = 'positive') AS pos, bool_or(be.polarity = 'negative') AS neg,"
+        "  encode(sha256(convert_to(string_agg(" + _DIGEST_LINE + ", chr(30) "
+        "   ORDER BY " + _DIGEST_LINE + " COLLATE \"C\"), 'UTF8')), 'hex') AS digest "
+        + pairs + " AND d.created_at IS NOT NULL GROUP BY mv.id, be.document_id) r "
+        "LEFT JOIN feed_paraphrase p ON p.model_version_id = r.mid AND p.document_id = r.doc "
+        " AND p.prompt_version = %s AND p.excerpts_digest = r.digest",
+        (seated, hidden, prompt_version),
     ).fetchall()
+
+    def side(pos, neg) -> str:
+        return "both" if pos and neg else "positive" if pos else "negative" if neg else "neutral"
+
+    def state_ok(is_written: bool) -> bool:
+        return written is None or is_written == (written == "only")
+
+    # EACH FILTER'S COUNTS ARE TAKEN WITH THE OTHER FILTER ON, so a chip's
+    # number is what choosing it would list; neither list is hidden (rule 4).
+    in_side = [r for r in every if _matches(polarity, side(r[3], r[4]))]
+    in_state = [r for r in every if state_ok(r[5])]
+    narrowed = {
+        "written": {"only": sum(1 for r in in_side if r[5]),
+                    "rest": sum(1 for r in in_side if not r[5])},
+        "by_polarity": {p: sum(1 for r in in_state if _matches(p, side(r[3], r[4])))
+                        for p in POLARITIES},
+    }
+    kept = sorted((r for r in in_side if state_ok(r[5])),
+                  key=lambda r: (-r[2].timestamp(), r[1], r[0]))
+    matching = len(kept)
+    rows = [(r[0], r[1], r[2]) for r in kept[(page - 1) * per_page: page * per_page]]
 
     by_model: dict[str, list[str]] = {}
     for key, doc_id, _ in rows:
@@ -441,7 +494,12 @@ def recent(conn, *, page: int = 1, per_page: int, prompt_version: str) -> dict:
         "dated": dated,
         "undated": undated,
         "models": models,
-        "page": {"page": page, "per_page": per_page, "pages": max(1, -(-dated // per_page))},
+        # How many dated items the filters leave (all of them with no filter),
+        # and each filter's counts.
+        "filter": {"written": written, "polarity": polarity},
+        "matching": matching,
+        **narrowed,
+        "page": {"page": page, "per_page": per_page, "pages": max(1, -(-matching // per_page))},
     }
 
 

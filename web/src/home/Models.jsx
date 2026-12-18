@@ -313,7 +313,7 @@ function Feed({ near }) {
   const items = r.data?.items?.filter((x) => x.paraphrase).slice(0, 3)
   return (
     <div>
-      <h3 className="mb-colhead">Evidence feed <small>engineer reports, newest first</small></h3>
+      <h3 className="mb-colhead">Evidence feed <small>written-up engineer reports, newest first</small></h3>
       {r.error && <p className="mb-quiet">The feed could not be read: {r.error}</p>}
       {!r.error && !items && <div className="mb-skel" style={{ height: 220 }} />}
       {items?.length === 0 && <p className="mb-quiet">No recent report has a summary yet.</p>}

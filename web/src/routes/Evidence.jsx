@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { evidenceFeed, evidenceOverview, evidenceRecent, evidenceSummary, feedModels, modelCatalog } from '../api'
 import { evidencePath, modelPagePath } from '../catalog/format'
 import { IconSearch } from '../components/Icons'
+import SplitBar from '../components/SplitBar'
 import { Plate } from '../design/kit/Art'
 import shelfArt from '../design/art/models-shelf.svg.html?raw'
 import { Posted, SourceLine } from '../evidence/parts'
@@ -74,41 +75,6 @@ const STAMP = {
 }
 const UNLABELLED = ['mib-stamp mib-stamp--neutral mib-stamp--sm', '○', 'Unlabelled']
 const CHIP_GLYPH = { positive: '▲', negative: '▼', neutral: '–' }
-
-/**
- * Negative | said both | neutral | positive, each segment its share of the
- * reports (T07's tribar). A report that said both is in the positive AND the
- * negative count, so it is drawn once, as its own segment, and the legend
- * gives the three counts as the API counts them. No reports draws no bar: the
- * empty rule and its words, never a bar of zero (rule 4).
- */
-function TriBar({ split, total }) {
-  if (!total) {
-    return (
-      <div className="mib-tribar mib-tribar--sm mib-tribar--empty">
-        <div className="mib-tribar__bar" aria-hidden="true" />
-        <p className="mib-tribar__empty">No reports filed here</p>
-      </div>
-    )
-  }
-  return (
-    <div className="mib-tribar mib-tribar--sm">
-      <div className="mib-tribar__bar" role="img"
-           aria-label={`${split.positive} positive, ${split.negative} negative, ${split.neutral} neutral${split.both ? `, ${split.both} of them said both` : ''}`}>
-        <span className="mib-tribar__seg mib-tribar__seg--working" style={{ '--_v': split.positive - split.both }} />
-        <span className="mib-tribar__seg mib-tribar__seg--mixed" style={{ '--_v': split.both }} />
-        <span className="mib-tribar__seg mib-tribar__seg--problems" style={{ '--_v': split.negative - split.both }} />
-        <span className="mib-tribar__seg mib-tribar__seg--neutral" style={{ '--_v': split.neutral }} />
-      </div>
-      <ul className="mib-tribar__legend" aria-hidden="true">
-        <li className="mib-tribar__key mib-tribar__key--working"><span className="mib-tribar__glyph">▲</span><b>{split.positive}</b> positive</li>
-        <li className="mib-tribar__key mib-tribar__key--problems"><span className="mib-tribar__glyph">▼</span><b>{split.negative}</b> negative</li>
-        <li className="mib-tribar__key mib-tribar__key--neutral"><span className="mib-tribar__glyph">–</span><b>{split.neutral}</b> neutral</li>
-        {split.both > 0 && <li className="mib-tribar__key mib-tribar__key--mixed"><span className="mib-tribar__glyph">◆</span><b>{split.both}</b> said both</li>}
-      </ul>
-    </div>
-  )
-}
 
 /**
  * Reports per week, as T07's histogram (T07 draws months; the API counts
@@ -200,7 +166,7 @@ function Kpis({ o }) {
         <p className="mib-kpi__label">Engineers reporting</p>
         <p className="mib-kpi__value">{num(o.voices)}<span className="mib-kpi__unit">{o.voices === 1 ? 'person' : 'people'}</span></p>
         <p className="mib-kpi__sub">in {plural(o.reports, 'report')}</p>
-        <TriBar split={o.split} total={o.reports} />
+        <SplitBar split={o.split} />
       </div>
       <div className="mib-kpi tpl-evkpi">
         <p className="mib-kpi__label">When</p>
@@ -271,7 +237,7 @@ function Areas({ o, area, onArea, onTopic }) {
             <p className="tpl-areacard__count">
               {c.reports ? <><b>{num(c.reports)}</b> {c.reports === 1 ? 'report' : 'reports'}</> : 'no reports'}
             </p>
-            <TriBar split={c.split} total={c.reports} />
+            <SplitBar split={c.split} />
             {c.topics.length > 0 && (
               <ul className="tpl-areacard__subs" aria-label="Topics">
                 {c.topics.slice(0, 3).map((t) => (
@@ -360,11 +326,17 @@ function Entry({ item, id, onTag, model, no }) {
  */
 function Stream() {
   const [state, setState] = useState({ d: null, items: [], page: 1, err: null, loading: true })
+  // WRITTEN UP FIRST: the newest reports are the ones not written up yet, and an
+  // entry with no words told a reader nothing. The others are one chip away,
+  // with their count (rule 4).
+  const [written, setWritten] = useState('only')
+  const [polarity, setPolarity] = useState(null)
   const seen = useRef(new Set())
   const keyOf = (it) => `${it.model.key}:${it.id}`
   useEffect(() => {
     let alive = true
-    evidenceRecent()
+    setState((s) => ({ ...s, loading: true, fresh: true }))
+    evidenceRecent(1, { written, polarity })
       .then((d) => {
         if (!alive) return
         seen.current = new Set(d.items.map(keyOf))
@@ -372,11 +344,11 @@ function Stream() {
       })
       .catch((e) => alive && setState({ d: null, items: [], page: 1, err: e.message || 'The newest reports could not be read.', loading: false }))
     return () => { alive = false }
-  }, [])
+  }, [written, polarity])
   const more = () => {
     const next = state.page + 1
     setState((s) => ({ ...s, loading: true }))
-    evidenceRecent(next)
+    evidenceRecent(next, { written, polarity })
       .then((d) => setState((s) => {
         const add = d.items.filter((x) => !seen.current.has(keyOf(x)))
         add.forEach((x) => seen.current.add(keyOf(x)))
@@ -395,18 +367,44 @@ function Stream() {
             {/* ONCE PER MODEL, SAID (2026-12-01, Parvathi's #702 review): one post
                 about seven models was seven of the first 50 items. The count is
                 of report-and-model items, which is what the list shows. */}
-            <b>{plural(state.d.dated, 'dated item')}</b> about {plural(state.d.models, 'model')}, newest posted first · a report about
+            <b>{plural(state.d.dated, 'dated item')}</b> about {plural(state.d.models, 'tracked model')}, newest posted first · a report about
             several models appears once under each
             {state.d.undated > 0 ? ` · ${num(state.d.undated)} with no recorded date are listed last on each model's own feed` : ''}
           </p>
+          <div className="tpl-index" role="group" aria-label="Filter the newest reports">
+            <div className="tpl-index__row">
+              <span className="tpl-index__k">By state</span>
+              <div className="mib-chip-group" role="group" aria-label="By whether the report is written up">
+                <button type="button" className="mib-chip mib-chip--sm" aria-pressed={written === 'only'}
+                        onClick={() => setWritten(written === 'only' ? null : 'only')}>
+                  Written up <span className="mib-chip__count">{num(state.d.written.only)}</span>
+                </button>
+                <button type="button" className="mib-chip mib-chip--sm tpl-chip-pencil" aria-pressed={written === 'rest'}
+                        onClick={() => setWritten(written === 'rest' ? null : 'rest')}>
+                  ✎ Not written up yet <span className="mib-chip__count">{num(state.d.written.rest)}</span>
+                </button>
+              </div>
+            </div>
+            <div className="tpl-index__row">
+              <span className="tpl-index__k">By how it reads</span>
+              <div className="mib-chip-group" role="group" aria-label="By how the report reads">
+                {POLARITIES.map((p) => (
+                  <button key={p} type="button" className="mib-chip mib-chip--sm" aria-pressed={polarity === p}
+                          onClick={() => setPolarity(polarity === p ? null : p)}>
+                    {CHIP_GLYPH[p]} {cap(p)} <span className="mib-chip__count">{num(state.d.by_polarity[p])}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
           {state.items.length ? (
-            <ol className="tpl-entries">
+            <ol className="tpl-entries" aria-busy={state.fresh} style={state.fresh ? { opacity: 0.5 } : undefined}>
               {state.items.map((it) => <Entry key={keyOf(it)} item={it} model={it.model} id={`r-${it.model.key}-${it.id}`} />)}
             </ol>
-          ) : <p className="mb-ev__wait">No dated report yet.</p>}
+          ) : <p className="mb-ev__wait">{state.d.dated ? 'No report matches these filters.' : 'No dated report yet.'}</p>}
           {state.err && <p className="mb-ev__wait">{state.err}</p>}
           <div className="mib-showmore">
-            <span className="mib-showmore__status" aria-live="polite">Showing {num(state.items.length)} of {plural(state.d.dated, 'dated item')}</span>
+            <span className="mib-showmore__status" aria-live="polite">{state.fresh ? 'Reading… ' : ''}Showing {num(state.items.length)} of {num(state.d.matching)}{state.d.matching < state.d.dated ? ` that match, of ${plural(state.d.dated, 'dated item')}` : ` ${state.d.dated === 1 ? 'dated item' : 'dated items'}`}</span>
             {state.page < state.d.page.pages && (
               <button type="button" className="mib-btn mib-btn--secondary mib-btn--sm" disabled={state.loading} onClick={more}>
                 {state.loading ? 'Loading…' : 'Load more'}

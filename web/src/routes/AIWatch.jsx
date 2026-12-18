@@ -42,10 +42,11 @@ const PICTURE_READ_LABEL = {
 }
 // The filters the industry pages had and AI Watch lacked - flag, sub-group, industry
 // word, AI term, use-case stage - and "found in run" (Parvathi, 2026-12-15).
-const FILTERS = ['type', 'platform', 'kind', 'flag', 'domain', 'group', 'term', 'ai_term', 'stage', 'jev',
+const FILTERS = ['type', 'platform', 'kind', 'flag', 'not_flag', 'domain', 'group', 'term', 'ai_term', 'stage', 'jev',
   'run', 'source', 'account', 'person', 'q']
 const FILTER_LABEL = {
   type: 'Content type', platform: 'Platform', kind: 'Post form', domain: 'Industry', flag: 'Flag',
+  not_flag: 'Without flag',
   group: 'Sub-group', term: 'Industry word', ai_term: 'AI term', stage: 'Use-case stage', run: 'Found in run',
   source: 'Source', account: 'X account', person: 'Person', q: 'Text contains', jev: 'Jev says',
 }
@@ -79,13 +80,16 @@ function sourceWords(name, v) {
   }
   if (name === 'account') return `@${v}`
   if (name === 'person') return personName(v)
-  if (name === 'flag') return flagLabel(v)
+  if (name === 'flag' || name === 'not_flag') return flagLabel(v)
   if (name === 'run') return runWords(v)
   return v
 }
 
-function Select({ name, rows, value, onChange, labels, word }) {
+function Select({ name, rows, value, onChange, labels, word, counts = true }) {
   const options = (rows || []).filter((r) => r.value)
+  // The chosen value stays a choice even when the list's own filter takes it out of
+  // the facet ("Without flag": no post left carries it; review of #801).
+  if (value && !options.some((o) => o.value === value)) options.unshift({ value, items: null })
   if (!options.length && !value) return null
   return (
     <label className="iai-filter">
@@ -93,7 +97,7 @@ function Select({ name, rows, value, onChange, labels, word }) {
       <select value={value} onChange={(e) => onChange({ [name]: e.target.value })}>
         <option value="">Any</option>
         {options.map((o) => (
-          <option key={o.value} value={o.value}>{shorten(labels?.[o.value] || (word ? word(o.value) : o.value))} ({n(o.items)})</option>
+          <option key={o.value} value={o.value}>{shorten(labels?.[o.value] || (word ? word(o.value) : o.value))}{counts && o.items != null ? ` (${n(o.items)})` : ''}</option>
         ))}
       </select>
     </label>
@@ -144,6 +148,8 @@ function Posts({ scope, params, update }) {
         <Select name="platform" rows={f.platform} value={filters.platform} onChange={update} labels={PLATFORM_LABEL} />
         <Select name="kind" rows={f.kind} value={filters.kind} onChange={update} labels={KIND_LABEL} />
         <Select name="flag" rows={f.flag} value={filters.flag} onChange={update} word={flagLabel} />
+        {/* No counts here: a flag's count is of posts WITH it (review of #801). */}
+        <Select name="not_flag" rows={f.flag} value={filters.not_flag} onChange={update} word={flagLabel} counts={false} />
         {scope !== 'general' && <Select name="domain" rows={f.domain} value={filters.domain} onChange={update} labels={names} />}
         {scope !== 'general' && <Select name="group" rows={f.group} value={filters.group} onChange={update} labels={groupNames} />}
         <Select name="term" rows={f.term} value={filters.term} onChange={update} />
@@ -364,17 +370,46 @@ export default function AIWatch() {
       {!showInfo && data && !data.reason && (
         <>
           <div className="iai-totals">
-            <div><b className="tnum">{n(data.collected)}</b>
+            {/* EACH FIGURE SAYS WHAT IT COUNTS (2026-12-17, Parvathi): a tooltip per figure,
+                and "What these numbers mean" below. General AI is ONE number here and on
+                the Feed tab: posts kept only on the no_ai_term flag are counted apart. */}
+            <div title="Kept + filtered out + not readable + waiting to be labelled. Once filtered-out posts are deleted, only the stored ones.">
+              <b className="tnum">{n(data.collected)}</b>
               <span>{data.filtered_storage?.since ? 'posts stored' : 'posts collected'}</span></div>
-            <div><b className="tnum">{n(data.kept)}</b><span>kept</span></div>
-            <div><b className="tnum">{n(data.general)}</b><span>General AI{data.general_no_ai_term > 0
-              && ` (of which ${n(data.general_no_ai_term)} name no AI term)`}</span></div>
-            <div><b className="tnum">{n(data.mentions)}</b><span>mention an industry</span></div>
-            <div><b className="tnum">{n(data.filtered)}</b><span>filtered out</span></div>
-            <div><b className="tnum">{n(data.authors)}</b><span>authors</span></div>
-            {data.pending > 0 && <div><b className="tnum">{n(data.pending)}</b><span>waiting to be labelled</span></div>}
-            {data.unread > 0 && <div><b className="tnum">{n(data.unread)}</b><span>not readable (picture or video)</span></div>}
+            <div title="Every post AI Watch kept, flagged ones included: a flag marks a post, it never hides it.">
+              <b className="tnum">{n(data.kept)}</b><span>kept</span></div>
+            <div title="Kept posts filed under no industry, as the General AI feed lists them.">
+              <b className="tnum">{n(data.general - (data.general_no_ai_term || 0))}</b><span>General AI</span></div>
+            {data.general_no_ai_term > 0 && (
+              <div title="Kept only because they come from a watched subreddit or Instagram account; they name no AI term, so the General AI feed leaves them out.">
+                <b className="tnum">{n(data.general_no_ai_term)}</b><span>kept, name no AI term</span></div>
+            )}
+            <div title="Kept posts filed under at least one industry, each post counted once (the Mentions tab counts per industry).">
+              <b className="tnum">{n(data.mentions)}</b><span>mention an industry</span></div>
+            <div title="Dropped by a rule, with its reason (What was not kept, below). Not listed.">
+              <b className="tnum">{n(data.filtered)}</b><span>filtered out</span></div>
+            <div title="Who wrote the kept posts: a person followed on several platforms counts once; anyone else once per platform account. A post with no author given is not counted.">
+              <b className="tnum">{n(data.authors)}</b><span>authors</span></div>
+            {data.pending > 0 && <div title="Saved by a run that stopped before labelling; the next run labels them.">
+              <b className="tnum">{n(data.pending)}</b><span>waiting to be labelled</span></div>}
+            {data.unread > 0 && <div title="A picture or video with too few words to judge: nobody read it, so it is not counted as filtered out.">
+              <b className="tnum">{n(data.unread)}</b><span>not readable (picture or video)</span></div>}
           </div>
+          <details className="iai-more">
+            <summary>What these numbers mean</summary>
+            <ul className="iai-note">
+              <li><b>Posts collected</b> = kept + filtered out + not readable + waiting to be labelled.</li>
+              <li><b>Kept</b> = General AI + kept with no AI term + mention an industry. Kept includes flagged posts:
+                a flag marks a post for review and never hides it.</li>
+              <li><b>General AI</b> is what the General AI feed lists: kept posts filed under no industry. Posts kept only
+                because they come from a watched subreddit or Instagram account, naming no AI term, are counted apart.</li>
+              <li><b>Mention an industry</b> counts each post once; the Mentions tab counts it under every industry it
+                is filed under, so its bars can add up to more.</li>
+              <li><b>Authors</b>: a person followed on several platforms counts once; anyone else once per account.</li>
+              <li>Every figure covers AI Watch posts only (found by a watch list), never the old keyword search&apos;s
+                archive.</li>
+            </ul>
+          </details>
           {data.collected === 0 && <p className="dim">Nothing collected yet: no run has read the watch lists.</p>}
           <FilteredNotStored s={data.filtered_storage} />
           {/* WHAT WAS NOT KEPT, COUNTED AND NEVER LISTED (Parvathi, 2026-12-15): the
@@ -543,8 +578,9 @@ export default function AIWatch() {
             <section className="stack stack-2" role="tabpanel">
               <p className="dim iai-note">
                 Kept posts filed under an industry by code: at least two of that industry&apos;s keywords, one of them
-                near an AI term. A post is filed under every industry it names that way, so it can count under two.
-                Click an industry to read its posts.
+                near an AI term. A post is filed under every industry it names that way, so it can count under two,
+                and the bars can add up to more than the {n(data.mentions)} posts that mention an industry. Click an
+                industry to read its posts.
               </p>
               <section className="card iai-card">
                 <Bars counts={Object.fromEntries(data.mentioned.map((m) => [m.key, m.items]))}

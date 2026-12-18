@@ -183,6 +183,7 @@
 .bs-kw{font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--text)}
 .bs-acc-table .bs-acc-name{min-width:16ch;word-break:normal;overflow-wrap:anywhere}
 .bs-acc-found{display:flex;flex-direction:column;gap:2px;font-size:var(--fs-sm);color:var(--text);max-width:34ch}
+.bs-acc-quoted{display:block;font-size:var(--fs-sm);font-weight:400}
 .bs-acc-links{display:flex;flex-wrap:wrap;gap:10px;font-size:var(--fs-xs)}
 .bs-acc-links a{color:var(--text-2);text-decoration:underline;text-underline-offset:2px}
 .bs-acc-links a:hover{color:var(--text)}

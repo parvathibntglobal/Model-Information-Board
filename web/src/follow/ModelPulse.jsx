@@ -40,7 +40,8 @@ function WeekDetail({ id, week }) {
     <div className="pl-week">
       <header className="lv-win-h">
         <h3>Week of {fmtShort(w.from)}</h3>
-        <span>{fmtShort(w.from)} – {fmtShort(w.to)}{w.state === 'open' ? ' · so far' : ''}</span>
+        {/* An open window ends on a day that has not come: say where it starts, never that date. */}
+        <span>{w.state === 'open' ? `From ${fmtShort(w.from)}, so far` : `${fmtShort(w.from)} – ${fmtShort(w.to)}`}</span>
       </header>
       <Period w={w} modelId={id} />
     </div>
@@ -49,35 +50,38 @@ function WeekDetail({ id, week }) {
 
 function Trend({ id, m }) {
   const [open, setOpen] = useState(null)
-  const total = (w) => w.negative + w.positive + w.neutral
-  const max = Math.max(1, ...m.trend.map(total))
+  // A post that said both is in positive AND negative (judge/watch.py
+  // _week_split), so a column is drawn in four parts and is exactly posts tall.
+  const max = Math.max(1, ...m.trend.map((w) => w.posts))
   const released = m.release_date ? m.release_date.slice(0, 10) : null
   const last = m.trend.length - 1
   const sums = m.trend.reduce((a, w) => ({ positive: a.positive + w.positive, negative: a.negative + w.negative,
-    neutral: a.neutral + w.neutral }), { positive: 0, negative: 0, neutral: 0 })
+    neutral: a.neutral + w.neutral, both: a.both + w.both }), { positive: 0, negative: 0, neutral: 0, both: 0 })
   return (
     <figure className="pl-trend">
       <p className="pl-key">
         Over these {m.trend.length} weeks: <span className="pl-key-pos">{sums.positive} working</span>
         <span className="pl-key-neg">{sums.negative} problems</span>
         <span className="pl-key-rest">{sums.neutral} neutral</span>
+        {sums.both > 0 && <span className="pl-key-rest">{sums.both} said both</span>}
       </p>
       <div className="pl-bars" role="group" aria-label="Reports per week; choose a week to see what was reported">
         {m.trend.map((w, i) => {
-          const all = total(w)
+          const all = w.posts
           const end = new Date(new Date(w.week).getTime() + 7 * 86400000).toISOString().slice(0, 10)
           const launch = released && released >= w.week && released < end
           const on = open === w.week
-          const h = (k) => `${(w[k] / max) * 100}%`
+          const h = (n) => `${(n / max) * 100}%`
           return (
             <button key={w.week} type="button" className={`pl-bar${on ? ' pl-on' : ''}`} aria-pressed={on}
                     disabled={!all} onClick={() => setOpen(on ? null : w.week)}
-                    title={`Week of ${fmtShort(w.week)}${i === last ? ' (so far)' : ''}: ${w.positive} working, ${w.negative} problems, ${w.neutral} neutral`}>
-              <span className="pl-bar-n">{all || ''}</span>
+                    title={`Week of ${fmtShort(w.week)}${i === last ? ' (so far)' : ''}: ${w.posts} ${w.posts === 1 ? 'post' : 'posts'}; ${w.positive} working, ${w.negative} problems, ${w.neutral} neutral${w.both ? `; ${w.both} said both and count on each side` : ''}`}>
+              <span className="pl-bar-n">{w.posts || ''}</span>
               <span className="pl-bar-col">
-                <span className="pl-bar-rest" style={{ height: h('neutral') }} />
-                <span className="pl-bar-pos" style={{ height: h('positive') }} />
-                <span className="pl-bar-neg" style={{ height: h('negative') }} />
+                <span className="pl-bar-rest" style={{ height: h(w.neutral) }} />
+                <span className="pl-bar-pos" style={{ height: h(w.positive - w.both) }} />
+                <span className="pl-bar-both" style={{ height: h(w.both) }} />
+                <span className="pl-bar-neg" style={{ height: h(w.negative - w.both) }} />
               </span>
               <span className="pl-bar-lab">{launch ? 'launch' : i === last ? 'now' : fmtShort(w.week)}</span>
             </button>
@@ -85,9 +89,9 @@ function Trend({ id, m }) {
         })}
       </div>
       <figcaption>
-        Reports per week by the post&apos;s own date: <span className="pl-key-pos">working</span>,{' '}
-        <span className="pl-key-neg">problems</span> and <span className="pl-key-rest">neutral</span>, each post
-        counted once per side. Counts follow how often we collect, and a launch week is usually the busiest.
+        Posts per week by the post&apos;s own date, each drawn once: <span className="pl-key-pos">working</span>,
+        said both (striped), <span className="pl-key-neg">problems</span> and <span className="pl-key-rest">neutral</span>.
+        A column is as tall as the week&apos;s posts. Counts follow how often we collect, and a launch week is usually the busiest.
         {!open && ' Choose a week to see who reported what.'}
       </figcaption>
       {open && <WeekDetail id={id} week={open} />}

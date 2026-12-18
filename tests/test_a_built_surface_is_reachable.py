@@ -107,6 +107,9 @@ NOT_ADMIN_PANELS = {
     # A count's link into the evidence feed, for a seated model only
     # (2026-10-23): mounted by the Models pages, Compare, Reports and the blogs.
     "FeedLink",
+    # The one working-against-problems bar (2026-12-16): mounted by the model
+    # page, the picker, the evidence feed and the Models hub's task tool.
+    "SplitBar",
     # AI Watch's Info view (2026-11-24, #668): mounted by routes/AIWatch.jsx at
     # ?view=info, a signed-in page, not an admin panel. (The Blogs tab and "Writing
     # blogs" moved into Admin -> AI in industries blogs on 2026-12-15, so they are

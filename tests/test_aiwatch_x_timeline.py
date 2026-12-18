@@ -246,6 +246,9 @@ def test_a_thread_folds_onto_its_first_post_in_time_order():
 
 
 def test_a_part_whose_first_post_was_not_read_is_dropped():
+    """Kept for now (review of #801, 2026-12-18): with overlapping windows such a part
+    is often of a thread already stored whole, and keeping it would store its text
+    twice. Keeping them waits for a check against the stored posts."""
     posts = _posts(tweet("8", "continuing", NOW, reply_to="7"))
     out, tally = hv.fold_threads(posts, ACCOUNT, 4000)
     assert out == [] and tally["orphan_parts"] == 1
@@ -269,7 +272,7 @@ def _runner(h, x_ids=None):
     r.x_ids, r.found, r.lookups, r.renamed = dict(x_ids or {}), {}, 0, []
     r.timeline = dict.fromkeys(
         ("accounts", "reposts", "replies_to_others", "not_by_account", "older", "threads",
-         "joined_parts", "orphan_parts", "cut_threads", "cut_at_cap"), 0)
+         "joined_parts", "orphan_parts", "cut_threads", "cut_at_cap", "subscriber_only"), 0)
     return r
 
 
@@ -316,3 +319,51 @@ def test_lookups_stop_at_their_own_cap():
     r.lookups = r.cfg.watch["x_lookup_max"]
     items, used, _, failure, provider = r.run("from:Someone")
     assert items == [] and used == 0 and "x_lookup_max" in failure and provider is False
+
+
+def test_a_subscriber_only_post_is_counted_and_never_read_as_a_post():
+    """2026-12-17: X sends a creator's subscriber-only posts wrapped as
+    `TweetPreviewDisplay` with a preview of the text only (one account's four posts of
+    8-15 Dec 2026). Read as posts they were stored empty and dropped as "no AI term".
+    They are counted on the run and left out, and the text is never fetched another
+    way (no paywall circumvention)."""
+    t = NOW - timedelta(days=1)
+    paid = tweet("31", "", t)
+    del paid["legacy"]
+    paid.update({"text": "We need to talk about \u2026", "created_at": _date(t)})
+    wrapped = {"__typename": "TweetPreviewDisplay", "cta": {}, "limited_action_results": {},
+               "tweet": paid}
+    p1 = page([tweet("30", "an open post", t)], cursor=None)
+    p1["result"]["timeline"]["instructions"][-1]["entries"][0]["content"]["items"].append(
+        {"item": {"content": {"__typename": "TimelineTweet",
+                              "tweet_results": {"rest_id": "31", "result": wrapped}}}})
+    run = xa.XRun("from:a", "timeline", NOW)
+    harvester([p1]).user_tweets(ACCOUNT, since=NOW - timedelta(days=6), run=run)
+    assert [p.post_id for p in run.posts] == ["30"]
+    assert run.subscriber_only == 1 and run.posts_without_text == 0
+    r = _runner(harvester([p1]), {"someone": ACCOUNT})
+    items, *_ = r.run("from:Someone")
+    assert [i.id for i in items] == ["x:30"]
+    assert r.timeline["subscriber_only"] == 1
+    assert "1 subscriber-only" in r.timeline_notes()[0]
+
+
+def test_a_subscriber_only_post_still_says_how_far_back_a_page_reached():
+    """Review of #801: an account posting only subscriber-only posts must not page to
+    the cap, or say it was cut off still posting inside the window."""
+    def paid(pid, when):
+        t = tweet(pid, "", when)
+        del t["legacy"]
+        t.update({"text": "preview \u2026", "created_at": _date(when)})
+        return {"__typename": "TweetPreviewDisplay", "cta": {}, "tweet": t}
+
+    old = NOW - timedelta(days=9)
+    p1 = page([], cursor="more")
+    p1["result"]["timeline"]["instructions"][-1]["entries"][0]["content"]["items"] = [
+        {"item": {"content": {"__typename": "TimelineTweet",
+                              "tweet_results": {"rest_id": pid, "result": paid(pid, old)}}}}
+        for pid in ("41", "42")]
+    h = harvester([p1, page([tweet("43", "more", old)], cursor=None)])
+    run = xa.XRun("from:a", "timeline", NOW)
+    h.user_tweets(ACCOUNT, since=NOW - timedelta(days=6), run=run)
+    assert run.subscriber_only == 2 and run.pages_fetched == 1 and not run.cut_at_cap

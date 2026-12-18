@@ -52,7 +52,7 @@ def describe(it: Item, cfg: Config, topic: str) -> dict:
     """What code reads in one item: platforms named, topic terms, signals, words."""
     text = f"{it.title}\n{it.body}".strip()
     named = platforms_found(text, cfg)
-    terms = topic_match(text, cfg.topics[topic], named)
+    terms = topic_match(text, cfg.topics[topic], named, cfg.beside_ai)
     known = not ({"article_not_fetched"} & it.flags)
     return {
         "coding_platforms": named,
@@ -83,8 +83,19 @@ ON CONFLICT (id) DO UPDATE SET
   signals = EXCLUDED.signals, words = EXCLUDED.words,
   pipeline_version = EXCLUDED.pipeline_version, last_seen_at = EXCLUDED.last_seen_at,
   last_run_id = EXCLUDED.last_run_id
+WHERE coding_item.topic = EXCLUDED.topic
 RETURNING (xmax = 0) AS inserted
 """
+# ONE ROW PER POST, UNDER THE FIRST TOPIC THAT FILED IT (2026-12-17, the second
+# topic). `id` is the post, so a post a second topic also files is NOT rewritten:
+# its terms and signals are its first topic's, and rewriting them with another
+# topic's terms under the first topic's name would make the row say two things.
+# The WHERE above leaves such a row untouched; `upsert_items` counts it.
+# Untouched includes `last_seen_at`: a post only the second topic still finds is not
+# kept alive by it, so retention (`delete_unseen`) can delete it after
+# `run.delete_unseen_after_days`, and the second topic then stores it again under
+# its own name. Intended, not a bug (Parvathi, #789 review): the row always says
+# which topic's run last saw it.
 
 
 def delete_unseen(conn, cfg: Config, *, now: datetime | None = None) -> int:
@@ -95,10 +106,12 @@ def delete_unseen(conn, cfg: Config, *, now: datetime | None = None) -> int:
     return conn.execute("DELETE FROM coding_item WHERE last_seen_at < %s", (cutoff,)).rowcount
 
 
-def upsert_items(conn, items: list[Item], *, cfg: Config, topic: str, run_id: str) -> int:
-    """Write every item; return how many were new to this database."""
+def upsert_items(conn, items: list[Item], *, cfg: Config, topic: str,
+                 run_id: str) -> tuple[int, int]:
+    """Write every item; return (new to this database, already stored under another
+    topic and left as it was)."""
     now = datetime.now(UTC)
-    new = 0
+    new = other_topic = 0
     for it in items:
         row = {
             "id": it.id, "platform": it.platform, "external_id": it.external_id,
@@ -109,5 +122,9 @@ def upsert_items(conn, items: list[Item], *, cfg: Config, topic: str, run_id: st
             "pipeline_version": cfg.pipeline_version, "now": now, "run_id": run_id,
             **describe(it, cfg, topic),
         }
-        new += bool(conn.execute(_UPSERT, row).fetchone()[0])
-    return new
+        got = conn.execute(_UPSERT, row).fetchone()
+        if got is None:  # the WHERE refused: the post is another topic's row
+            other_topic += 1
+        else:
+            new += bool(got[0])
+    return new, other_topic

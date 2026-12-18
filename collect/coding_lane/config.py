@@ -19,6 +19,7 @@ _TOP = {
     "proposed_by",
     "pipeline_version",
     "ambiguous_window",
+    "beside_ai",
     "platforms",
     "topics",
     "signals",
@@ -58,7 +59,14 @@ _REDDIT_SORTS = {"NEW", "RELEVANCE", "TOP"}
 _PLATFORM = {"name", "group", "terms"}
 _PLATFORM_OPTIONAL = {"ambiguous"}
 _GROUPS = {"kite_pulse", "other"}
-_TOPIC = {"name", "strong", "with_platform"}
+_TOPIC = {"name", "strong_heading", "strong", "with_platform", "beside_ai", "search"}
+#: `beside_ai:` at the top - what "beside an AI word" means (collect/coding_lane/rules.py).
+_BESIDE_AI = {"window", "words"}
+#: The platforms a topic may give its OWN searches for. Feeds and the forum are
+#: listings, not searches: they are read once, by a topic whose `search` is `run`.
+TOPIC_SEARCH_PLATFORMS = ("reddit", "x", "hackernews", "devto", "github", "bluesky", "arxiv")
+#: `search: run` - the topic uses the queries written under `run:`.
+SEARCH_FROM_RUN = "run"
 _SIGNALS = {
     "stored_length_unknown",
     "words_floor",
@@ -85,6 +93,15 @@ class ContractError(ValueError):
 
 
 @dataclass(frozen=True)
+class BesideAI:
+    """What "beside an AI word" means: one of `words` within `window` words of the
+    term, before or after it, the term's own words not counted."""
+
+    window: int
+    words: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Platform:
     key: str
     name: str
@@ -100,12 +117,29 @@ class Topic:
     name: str
     strong: tuple[str, ...]
     with_platform: tuple[str, ...]
+    #: the `with_platform` terms that ALSO file a post with an AI word beside them
+    #: (the top-level `beside_ai:` says which words, how near); may be empty
+    beside_ai: tuple[str, ...]
+    #: the listing's heading for posts a `strong` term filed (collect/coding_lane/view.py)
+    strong_heading: str
+    #: None: the queries under `run:` (`search: run`); else platform -> the topic's
+    #: own queries, and the topic runs on those platforms only. No default: only
+    #: `load` builds a Topic, from a contract that must say which (rule 12).
+    search: dict[str, tuple[str, ...]] | None
+
+    def platforms(self) -> tuple[str, ...]:
+        """The platforms this topic fetches: every fetch platform for `search: run`,
+        else the ones its own searches name, in the contract's platform order."""
+        if self.search is None:
+            return FETCH_PLATFORMS
+        return tuple(p for p in FETCH_PLATFORMS if p in self.search)
 
 
 @dataclass(frozen=True)
 class Config:
     pipeline_version: str
     ambiguous_window: int
+    beside_ai: BesideAI
     platforms: dict[str, Platform]
     topics: dict[str, Topic]
     signals: dict
@@ -154,11 +188,18 @@ def load(path: Path = CONTRACT) -> Config:
     topics = {}
     for key, t in raw["topics"].items():
         _keys(f"topics.{key}", t, _TOPIC)
+        heading = t["strong_heading"]
+        if not isinstance(heading, str) or not heading.strip():
+            raise ContractError(f"topics.{key}.strong_heading: must be a non-empty string")
+        with_platform = _words(f"topics.{key}.with_platform", t["with_platform"])
         topics[key] = Topic(
             key,
             t["name"],
             _words(f"topics.{key}.strong", t["strong"]),
-            _words(f"topics.{key}.with_platform", t["with_platform"]),
+            with_platform,
+            _beside_terms(key, t["beside_ai"], with_platform),
+            heading.strip(),
+            _search(key, t["search"]),
         )
 
     sig = raw["signals"]
@@ -183,10 +224,47 @@ def load(path: Path = CONTRACT) -> Config:
     if not isinstance(raw["ambiguous_window"], int) or raw["ambiguous_window"] < 1:
         raise ContractError("ambiguous_window: must be a positive whole number")
 
+    beside = raw["beside_ai"]
+    if not isinstance(beside, dict):
+        raise ContractError("beside_ai: must be a mapping with window and words")
+    _keys("beside_ai", beside, _BESIDE_AI)
+    beside_ai = BesideAI(_positive("beside_ai.window", beside["window"]),
+                         _words("beside_ai.words", beside["words"]))
+
     return Config(
-        raw["pipeline_version"], raw["ambiguous_window"], platforms, topics, sig,
-        _run(raw["run"]), _order(raw["order"]),
+        raw["pipeline_version"], raw["ambiguous_window"], beside_ai, platforms, topics,
+        sig, _run(raw["run"]), _order(raw["order"]),
     )
+
+
+def _beside_terms(key: str, terms, with_platform: tuple[str, ...]) -> tuple[str, ...]:
+    """A topic's `beside_ai` list: required, may be empty, and every term in it must
+    be one of the topic's `with_platform` terms, so a post it files carries that
+    term in `general_terms` like any general-word filing."""
+    where = f"topics.{key}.beside_ai"
+    if not isinstance(terms, list) or not all(isinstance(v, str) and v.strip() for v in terms):
+        raise ContractError(f"{where}: must be a list of strings (empty for none)")
+    out = tuple(v.strip() for v in terms)
+    stray = [v for v in out if v not in with_platform]
+    if stray:
+        raise ContractError(f"{where}: {stray} not in topics.{key}.with_platform")
+    return out
+
+
+def _search(key: str, search) -> dict[str, tuple[str, ...]] | None:
+    """A topic's `search`: the word `run`, or platform -> a non-empty list of queries.
+    Anything else is refused, so a topic can never quietly run another topic's
+    queries (rule 12)."""
+    if search == SEARCH_FROM_RUN:
+        return None
+    if not isinstance(search, dict) or not search:
+        raise ContractError(f"topics.{key}.search: must be `{SEARCH_FROM_RUN}` or a mapping "
+                            f"of platform to queries, for any of {TOPIC_SEARCH_PLATFORMS}")
+    unknown = set(search) - set(TOPIC_SEARCH_PLATFORMS)
+    if unknown:
+        raise ContractError(f"topics.{key}.search: {sorted(unknown)} take no searches of a "
+                            f"topic's own; the platforms that do are {TOPIC_SEARCH_PLATFORMS}")
+    return {p: _words(f"topics.{key}.search.{p}", qs) for p, qs in search.items()}
 
 
 def _order(order: dict) -> dict:

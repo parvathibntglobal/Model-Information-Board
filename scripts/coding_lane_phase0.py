@@ -189,7 +189,7 @@ def main() -> None:
         )
         text = f"{title}\n{body}"
         plats = platforms_found(text, cfg)
-        m = topic_match(text, topic, plats)
+        m = topic_match(text, topic, plats, cfg.beside_ai)
         sig = signals_of(title, body, plat, cfg)
         view.append(
             {

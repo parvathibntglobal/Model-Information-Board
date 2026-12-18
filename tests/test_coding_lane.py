@@ -100,15 +100,15 @@ def test_plain_platform_names():
 
 
 def test_a_strong_term_files_a_post_alone():
-    m = topic_match("What I keep in AGENTS.md", TOPIC, [])
+    m = topic_match("What I keep in AGENTS.md", TOPIC, [], CFG.beside_ai)
     assert m["matched"] and m["strong"] == ["AGENTS.md"]
 
 
 def test_a_general_term_needs_a_platform():
     text = "How I write a system prompt"
-    assert not topic_match(text, TOPIC, platforms_found(text, CFG))["matched"]
+    assert not topic_match(text, TOPIC, platforms_found(text, CFG), CFG.beside_ai)["matched"]
     text = "How I write a system prompt for Claude Code"
-    assert topic_match(text, TOPIC, platforms_found(text, CFG))["matched"]
+    assert topic_match(text, TOPIC, platforms_found(text, CFG), CFG.beside_ai)["matched"]
 
 
 # ── signals ──────────────────────────────────────────────────────────────────
@@ -175,14 +175,14 @@ def test_a_full_body_is_measured_and_a_missing_one_is_not():
     "the .codex/config.toml sandbox setting",
 ])
 def test_setup_files_file_a_post_alone(text):
-    assert topic_match(text, TOPIC, [])["matched"], text
+    assert topic_match(text, TOPIC, [], CFG.beside_ai)["matched"], text
 
 
 def test_setup_words_need_a_platform():
     for text in ("my hooks run the tests", "plan mode first, then code"):
-        assert not topic_match(text, TOPIC, platforms_found(text, CFG))["matched"]
+        assert not topic_match(text, TOPIC, platforms_found(text, CFG), CFG.beside_ai)["matched"]
         text = f"{text} in Claude Code"
-        assert topic_match(text, TOPIC, platforms_found(text, CFG))["matched"], text
+        assert topic_match(text, TOPIC, platforms_found(text, CFG), CFG.beside_ai)["matched"], text
 
 
 # ── the run settings ─────────────────────────────────────────────────────────
@@ -333,7 +333,7 @@ def test_the_plan_reaches_every_new_platform_within_its_cap():
     from collect.registry.sources import load_sources
 
     plan = harvest_mod.plan(CFG, ["github", "bluesky", "arxiv", "feeds", "forum"],
-                            scheduled=False)
+                            scheduled=False, topic="agent_instructions")
     by = {}
     for p, q in plan:
         by.setdefault(p, []).append(q)
@@ -439,7 +439,7 @@ def test_file_named_first_then_long_form_bluesky_github_then_newest_and_undated_
     assert got == ["file-new", "file-old", "file-undated", "file-bluesky-newest",
                    "file-github-newest", "general-new", "general-old", "general-undated",
                    "general-bluesky", "general-github"]
-    assert "then bluesky, then github" in order_words(CFG)
+    assert "then bluesky, then github" in order_words(CFG, "agent_instructions")
 
 
 @pytest.mark.parametrize("order, match", [
@@ -474,3 +474,215 @@ def test_contract_path_is_the_repo_file():
     assert (
         Path(__file__).resolve().parents[1] / "contract" / "coding_lane.yaml" == cl_config.CONTRACT
     )
+
+
+# ── the second topic, team_ai_work (PROPOSED 2026-12-17) ─────────────────────
+
+TEAM = CFG.topics["team_ai_work"]
+
+
+def test_the_team_topic_fetches_only_the_platforms_its_own_searches_name():
+    assert TEAM.platforms() == ("hackernews", "devto", "arxiv")
+    assert TOPIC.search is None and TOPIC.platforms() == cl_config.FETCH_PLATFORMS
+    planned = harvest_mod.plan(CFG, list(TEAM.platforms()), scheduled=True,
+                               topic="team_ai_work")
+    assert planned == [(p, q) for p in TEAM.platforms() for q in TEAM.search[p]]
+    # Never the queries written under `run:` for the first topic.
+    assert not {q for _, q in planned} & set(CFG.run["hackernews"]["search"])
+
+
+def test_a_platform_the_team_topic_has_no_searches_for_is_refused_not_run_with_others():
+    with pytest.raises(ValueError, match="no searches for"):
+        harvest_mod.plan(CFG, ["reddit"], scheduled=True, topic="team_ai_work")
+    with pytest.raises(ValueError, match="no searches for"):
+        harvest_mod.harvest(CFG, topic="team_ai_work", platforms=["github"],
+                            contract=_Contract(), store=None, client_factory=None,
+                            scheduled=False, log=lambda s: None)
+
+
+def test_the_team_topic_runs_its_own_queries(monkeypatch):
+    asked = []
+
+    class _Records(_FakeRunner):
+        def run(self, query, cfg, topic):
+            asked.append(query)
+            return ([_item(1, "Our AI code review rules", "body"),
+                     _item(2, "How we do code review", "no tool named")], 1, "", None)
+
+    monkeypatch.setitem(harvest_mod._RUNNERS, "hackernews", _Records)
+    got = harvest_mod.harvest(CFG, topic="team_ai_work", platforms=["hackernews"],
+                              contract=_Contract(), store=None, client_factory=None,
+                              scheduled=False, log=lambda s: None)
+    assert asked == list(TEAM.search["hackernews"])
+    assert list(got.items) == ["hackernews:1"]
+
+
+@pytest.mark.parametrize("search, match", [
+    ("all", "search"),
+    ({}, "search"),
+    ({"feeds": ["x"]}, "take no searches"),
+    ({"hackernews": []}, "non-empty"),
+])
+def test_a_bad_topic_search_is_refused(tmp_path, search, match):
+    raw = yaml.safe_load(cl_config.CONTRACT.read_text(encoding="utf-8"))
+    raw["topics"]["team_ai_work"]["search"] = search
+    p = tmp_path / "c.yaml"
+    p.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    with pytest.raises(ContractError, match=match):
+        load(p)
+
+
+@pytest.mark.parametrize("drop", ["search", "strong_heading"])
+def test_a_topic_must_say_its_searches_and_heading(tmp_path, drop):
+    raw = yaml.safe_load(cl_config.CONTRACT.read_text(encoding="utf-8"))
+    del raw["topics"]["agent_instructions"][drop]
+    p = tmp_path / "c.yaml"
+    p.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    with pytest.raises(ContractError, match=drop):
+        load(p)
+
+
+def test_every_team_strong_term_matches_itself_in_a_sentence():
+    for t in TEAM.strong:
+        assert has_term(f"We wrote about {t} yesterday.", t), t
+
+
+@pytest.mark.parametrize("text, filed", [
+    ("Trust in AI-assisted code review: a study", True),
+    ("Spec-driven development with coding agents", True),
+    ("Technical debt in AI-generated code", True),
+    ("How we do code review", False),               # practice word, no tool named
+    ("Code review habits on our Claude Code team", True),
+    ("Spec-Driven Hardware Evolution via RTL refinement", False),
+    ("Onboarding packet for every row of a sheet", False),
+    ("Product tour onboarding breaks after release", False),
+    # Parvathi, #789 review: these need a coding tool's name.
+    ("Automated code review with static analysis and linters", False),
+    ("Token costs on crypto exchanges this year", False),
+    ("AI adoption in hospitals and banks", False),
+    ("AI spend across the enterprise", False),
+    ("Token costs of Claude Code for a team of ten", True),
+])
+def test_team_terms_known_matches_and_non_matches(text, filed):
+    assert topic_match(
+        text, TEAM, platforms_found(text, CFG), CFG.beside_ai
+    )["matched"] is filed
+
+
+# ── beside an AI word (Parvathi, #789 review) ────────────────────────────────
+
+
+@pytest.mark.parametrize("text, filed", [
+    # the re-filed posts' shapes: an AI word near the term files it
+    ("A comparative evaluation of LLMs for automated code review", True),
+    ("Large language models are deployed in automated code-review systems", True),
+    ("Who pays the AI token costs of a team's developers?", True),
+    ("Tools powering code generation, automated code review. As these LLM-based tools",
+     True),
+    # the senses Parvathi named stay out: no AI word near the term
+    ("Automated code review with static analysis and linters", False),
+    ("Token costs on crypto exchanges this year", False),
+    # bare agent/agents is not an AI word (#792 review): trading bots, user agents
+    ("Trading agents' token costs on crypto exchanges", False),
+    ("Token costs of our support agents and user agents", False),
+    ("An automated code review pass over AGENTS.md", False),
+    # ... while a coding agent, an AI agent or an LLM agent still is
+    ("Token costs of the coding agents our developers run", True),
+    ("Automated code review by an AI agent on every pull request", True),
+    # not in the tier: AI in any industry names AI twice as a matter of course
+    ("AI adoption in hospitals: AI tools for triage", False),
+    ("AI spend across the enterprise on AI pilots", False),
+])
+def test_beside_ai_known_matches_and_non_matches(text, filed):
+    assert topic_match(
+        text, TEAM, platforms_found(text, CFG), CFG.beside_ai
+    )["matched"] is filed, text
+
+
+def test_beside_ai_counts_the_window_from_each_end_of_the_term():
+    w = CFG.beside_ai.window
+    fill = " ".join(f"w{i}" for i in range(w - 1))
+    near = [f"automated code review {fill} LLM", f"LLM {fill} automated code review"]
+    far = [f"automated code review {fill} w9 LLM", f"LLM w9 {fill} automated code review"]
+    for text in near:
+        assert topic_match(text, TEAM, [], CFG.beside_ai)["matched"], text
+    for text in far:
+        assert not topic_match(text, TEAM, [], CFG.beside_ai)["matched"], text
+
+
+def test_a_term_s_own_ai_word_does_not_count_as_beside_it():
+    from dataclasses import replace
+
+    t = replace(TEAM, beside_ai=("AI adoption",))
+    assert not topic_match("AI adoption in hospitals and banks", t, [], CFG.beside_ai)[
+        "matched"]
+    assert topic_match("AI adoption in hospitals: AI tools", t, [], CFG.beside_ai)["matched"]
+
+
+def test_beside_ai_is_a_second_way_in_never_a_way_out():
+    # a beside_ai term with a platform named still files, as any with_platform term
+    text = "Token costs of Claude Code for a team of ten"
+    assert topic_match(text, TEAM, platforms_found(text, CFG), CFG.beside_ai)["matched"]
+
+
+@pytest.mark.parametrize("edit, match", [
+    (lambda r: r.pop("beside_ai"), "beside_ai"),
+    (lambda r: r["beside_ai"].pop("window"), "window"),
+    (lambda r: r["beside_ai"].update(window=0), "window"),
+    (lambda r: r["beside_ai"].update(words=[]), "words"),
+    (lambda r: r["topics"]["agent_instructions"].pop("beside_ai"), "beside_ai"),
+    (lambda r: r["topics"]["team_ai_work"].update(beside_ai=["cognitive debt"]),
+     "not in topics.team_ai_work.with_platform"),
+])
+def test_a_bad_beside_ai_setting_is_refused(tmp_path, edit, match):
+    raw = yaml.safe_load(cl_config.CONTRACT.read_text(encoding="utf-8"))
+    edit(raw)
+    p = tmp_path / "c.yaml"
+    p.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    with pytest.raises(ContractError, match=match):
+        load(p)
+
+
+def test_the_general_heading_says_ai_word_only_where_the_topic_uses_it():
+    from collect.coding_lane.view import group_titles, order_words
+
+    assert "AI word" in group_titles(CFG, "team_ai_work")["general_term_with_platform"]
+    assert "AI word" in order_words(CFG, "team_ai_work")
+    assert "AI word" not in group_titles(CFG, "agent_instructions")[
+        "general_term_with_platform"]
+    assert "AI word" not in order_words(CFG, "agent_instructions")
+
+
+def test_the_team_listing_uses_its_own_heading():
+    from collect.coding_lane.view import group_titles, order_words
+
+    assert group_titles(CFG, "team_ai_work")["names_a_file"] == TEAM.strong_heading
+    assert group_titles(CFG, "agent_instructions")["names_a_file"] == (
+        "Names an instruction or setup file")
+    assert TEAM.strong_heading in order_words(CFG, "team_ai_work")
+    assert "AGENTS.md" not in order_words(CFG, "team_ai_work")
+
+
+def test_the_run_script_leaves_out_and_names_a_platform_the_topic_has_no_searches_for(capsys):
+    from scripts.run_coding_lane import main
+
+    assert main(["--topic", "team_ai_work", "--plan", "--platforms", "hackernews,reddit"]) == 0
+    out = capsys.readouterr().out
+    assert "no searches for ['reddit'], left out" in out
+    assert TEAM.search["hackernews"][0] in out
+    with pytest.raises(SystemExit, match="fetches"):
+        main(["--topic", "team_ai_work", "--plan", "--platforms", "reddit"])
+
+
+def test_a_post_another_topic_stored_first_is_counted_and_left_as_it_was():
+    from collect.coding_lane import store
+
+    class _Conn:
+        def execute(self, sql, row):
+            assert "WHERE coding_item.topic = EXCLUDED.topic" in sql
+            answer = None if row["id"] == "hackernews:2" else (True,)
+            return type("R", (), {"fetchone": lambda self: answer})()
+
+    items = [_item(1, "AI code review", "b"), _item(2, "AI code review", "b")]
+    assert store.upsert_items(_Conn(), items, cfg=CFG, topic="team_ai_work",
+                              run_id="r") == (1, 1)

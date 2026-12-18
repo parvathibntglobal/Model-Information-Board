@@ -80,7 +80,7 @@ export default function FeedAccounts({ platform }) {
   const decides = !laneConfigured && !d.decides_reason
   const s = d.search
   const shows = SHOWS.filter(([k]) => k !== 'found' || s)
-  const cols = s ? 8 : 7
+  const cols = s ? 9 : 8
 
   return (
     <div className="stack stack-3">
@@ -94,11 +94,17 @@ export default function FeedAccounts({ platform }) {
             {s ? ', and every account a keyword search found' : ''}.
           </p>
           {s && <SearchLine s={s} />}
+          {d.quotes_recorded === false && (
+            <p className="dim bs-acc-rule">Quoted posts aren’t recorded for {name}, so no account here shows who quoted it.</p>
+          )}
           {r && (
             <p className="dim bs-acc-rule">
               The trust rule suggests following an account whose posts people judged useful more than {Math.round(r.promote_above * 100)}% of the time,
               {' '}and unfollowing a followed one under {Math.round(r.demote_below * 100)}%, once at least {r.min_evaluated} of its posts are judged.
-              {' '}Below that it suggests nothing. Jev’s reading is shown beside the verdicts and suggests nothing.
+              {' '}The same rule is asked of the feed’s own selection (selected of the posts the model judged) when people’s verdicts say nothing.
+              {' '}Jev’s reading is shown beside the verdicts and suggests nothing.
+              {r.suggest_at_selected != null && <> Below the rule’s bar, an account not followed with at least {r.suggest_at_selected} selected
+                {' '}post{r.suggest_at_selected === 1 ? '' : 's'} is marked <b>worth a look</b>: a count, not a rate.</>}
             </p>
           )}
         </div>
@@ -127,19 +133,22 @@ export default function FeedAccounts({ platform }) {
 
       <div className="tablewrap"><table className="bs-acc-table">
         <thead><tr>
-          <th>Account</th><th>Followed</th><th className="r">Posts seen</th><th>People’s verdicts</th><th>Jev (shadow)</th>
-          <th>Rule says</th>{s && <th>Found by search</th>}<th>Decision</th>
+          <th>Account</th><th>Followed</th><th className="r">Posts seen</th><th>People’s verdicts</th><th>Jev (shadow)</th><th>Selection</th>
+          <th>Suggests</th>{s && <th>Found by search</th>}<th>Decision</th>
         </tr></thead>
         <tbody>
           {d.rows.length === 0 && <tr><td colSpan={cols} className="dim">No account matches.</td></tr>}
           {d.rows.map((row) => (
             <tr key={row.account}>
-              <td className="bs-acc-name">{row.account}</td>
+              <td className="bs-acc-name">{row.account}
+                {row.quoted_by?.length > 0 && <span className="dim bs-acc-quoted"> quoted by {row.quoted_by.join(', ')}</span>}</td>
               <td>{row.followed ? 'yes' : <span className="dim">no</span>}</td>
               <td className="r tnum">{row.seen}</td>
               <td><Record pair={row.verdicts} what="judged" /></td>
               <td><Record pair={row.jev} what="read" /></td>
-              <td>{row.suggests ? <Badge tone="warn">{row.suggests}</Badge>
+              <td><Selected pair={row.selection} /></td>
+              <td>{row.suggests
+                ? <Badge tone="warn">{row.suggests_from === 'look' ? 'worth a look' : `${row.suggests} (by ${row.suggests_from})`}</Badge>
                 : <span className="dim">{row.tag_verdicts === 'too_few' ? 'too few judged' : 'nothing'}</span>}</td>
               {s && <td><Found f={row.found} /></td>}
               <td><DecisionCell row={row} busy={busy === row.account} can={decides && Boolean(by.trim())}
@@ -154,7 +163,25 @@ export default function FeedAccounts({ platform }) {
   )
 }
 
+// Selected of the posts the model judged. A copy made before the lane read
+// selection carries no pair, which is not "none judged".
+function Selected({ pair }) {
+  if (pair == null) return <span className="dim">not in this copy</span>
+  const [u, n] = pair
+  if (!n) return <span className="dim">none judged by the model</span>
+  return <span className="tnum">{u} selected of {n}</span>
+}
+
 function SearchLine({ s }) {
+  if (s.enabled === false) {
+    return (
+      <p className="dim bs-acc-rule">
+        Keyword searches for accounts are switched off; suggestions come from the feed’s own posts.
+        {s.searches > 0 && <> What <span className="tnum">{s.searches}</span> earlier search{s.searches === 1 ? '' : 'es'} found
+          {' '}({s.keywords.join(', ')}; the last {when(s.last_at)}) stays listed{s.keep_days != null ? ` for ${s.keep_days} days from each search` : ''}.</>}
+      </p>
+    )
+  }
   if (!s.searches) {
     return (
       <p className="dim bs-acc-rule">
