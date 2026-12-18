@@ -359,6 +359,15 @@ lookup:
   # `random_share` of each run's lookups are drawn at equal chance from the whole
   # queue, so the order above can be checked against them.
   random_share: 0.2
+  # LOOK UP ONLY ACCOUNTS WITH AN INDUSTRY SIGNAL (2026-12-18, Parvathi): an engaged
+  # found post naming an industry, or a bio naming the searched industry's job words;
+  # the rest of the queue is reached only by the random share, which is then that share
+  # of the picks. Bluesky only: on 18 Dec its 500 lookups held 15 with a signal, and
+  # 429 of the 444 set aside for too few industry posts had no industry post at all.
+  # X keeps its order (it is metered, and its queue is mostly signal).
+  signal_only:
+    x: false
+    bluesky: true
   # The queue's first group: engaged found posts naming an industry on at least this
   # many different days, over runs (2026-12-17, Parvathi: on the first kept-posts run
   # 272 authors with ONE such post gave 3 to the model; the credible accounts a

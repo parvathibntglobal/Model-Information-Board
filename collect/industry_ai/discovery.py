@@ -101,7 +101,8 @@ _BRAND = {"bio_patterns", "we_pattern", "i_pattern", "we_share_above", "min_voic
 _LABELS = {"news_above", "follow_farm_min_following", "follow_farm_max_ratio",
            "faceless_min_digits", "emerging_account_days", "min_own_share",
            "pattern_min_posts", "pattern_share", "selling_bio_patterns"}
-_LOOKUP = {"max_accounts", "random_share", "x_pages", "bluesky_pages", "lookback_days",
+_LOOKUP = {"max_accounts", "random_share", "signal_only", "x_pages", "bluesky_pages",
+           "lookback_days",
            "max_failures", "recheck_days", "low_rating_recheck_days", "repeat_days"}
 _ENOUGH = {"min_own_posts", "min_ai_posts", "min_industry_posts", "role_industry_posts",
            "audience", "role_words", "ai_business", "ai_experts"}
@@ -250,6 +251,10 @@ def load(cfg: Config, path: Path | None = None) -> dict[str, Any]:
 
     lk = _exact(raw["lookup"], _LOOKUP, "lookup")
     _exact(lk["max_accounts"], set(PLATFORMS), "lookup.max_accounts")
+    _exact(lk["signal_only"], set(PLATFORMS), "lookup.signal_only")
+    for p in PLATFORMS:
+        if not isinstance(lk["signal_only"][p], bool):
+            raise DiscoveryConfigError(f"lookup.signal_only.{p} must be true or false")
     for p in PLATFORMS:
         _num(lk["max_accounts"][p], f"lookup.max_accounts.{p}", whole=True)
     for k in ("x_pages", "bluesky_pages", "lookback_days", "max_failures", "recheck_days",
@@ -1260,8 +1265,20 @@ def authors_found(items: dict, results: dict, authors: dict, dcfg: dict,
 # ── step 3: the lookup queue ─────────────────────────────────────────────────────────
 
 
+def has_signal(r: dict, repeat_days: int) -> bool:
+    """A queued account with an industry signal: an engaged found post naming an
+    industry (on one day or more), or a bio naming the job words of the industry its
+    search was about - queue groups 1 to 4 below."""
+    f = r.get("found") or {}
+    roles = set(f.get("roles") or [])
+    return bool(int(f.get("named_posts") or 0)
+                or len(f.get("named_days") or []) >= int(repeat_days)
+                or roles & set(r.get("guessed") or []))
+
+
 def queue_order(rows: list[dict], cap: int, random_share: float,
-                rng: random.Random, *, repeat_days: int) -> list[dict]:
+                rng: random.Random, *, repeat_days: int,
+                signal_only: bool = False) -> list[dict]:
     """WHO IS LOOKED UP THIS RUN, of one platform's queued accounts (`rows`: each
     with `found` and `last_seen_at`). An order, never a filter - an account not
     reached stays queued:
@@ -1290,12 +1307,28 @@ def queue_order(rows: list[dict], cap: int, random_share: float,
     `random_share` of the picks is drawn FIRST, at equal chance from the whole queue
     (`pick: random`), so the order can be checked against the draws: if random picks
     are kept as often as group 1's, the order is doing nothing. Returns the picked
-    rows, each a copy with `pick` set to `random` or `order`."""
+    rows, each a copy with `pick` set to `random` or `order`.
+
+    `signal_only` (`lookup.signal_only`, Bluesky since 2026-12-18, Parvathi): the
+    ordered picks are only accounts with an industry signal (`has_signal`), and the
+    random draw is `random_share` of all picks, so group 5 is reached only at random.
+    On 18 Dec Bluesky's 500 lookups held 6 found by an industry post and 9 by a job
+    role; 385 were group 5, and of the 444 set aside for too few industry posts 429
+    had none. Nobody is dropped: an account not picked stays queued."""
     cap = max(int(cap), 0)
     rows = sorted(rows, key=lambda r: (r["platform"], r["account_id"]))   # a stable base
+    share = float(random_share)
+    if signal_only:
+        n_signal = min(sum(has_signal(r, repeat_days) for r in rows), cap)
+        # The random share of the picks: n / (n_signal + n) = share.
+        n_random = min(int(n_signal * share / (1 - share)) if share < 1 else cap,
+                       cap - n_signal, len(rows) - n_signal)
+        if n_signal and not n_random and share and len(rows) > n_signal:
+            n_random = 1                       # keep a draw to check the order against
+        cap = n_signal + max(n_random, 0)
     # The share is of what is PICKED, not of the cap: a queue shorter than the cap
     # would otherwise be labelled random almost whole, and the comparison lost.
-    n_random = int(min(cap, len(rows)) * float(random_share))
+    n_random = int(min(cap, len(rows)) * share) if not signal_only else max(n_random, 0)
     drawn = rng.sample(rows, n_random) if n_random else []
     taken = {(r["platform"], r["account_id"]) for r in drawn}
 
@@ -1310,8 +1343,8 @@ def queue_order(rows: list[dict], cap: int, random_share: float,
         return (not (named and again), not again, not (named and n), -n, not guessed,
                 not f.get("first_person"), -r["last_seen_at"].timestamp())
 
-    rest = sorted((r for r in rows if (r["platform"], r["account_id"]) not in taken),
-                  key=rank)
+    rest = sorted((r for r in rows if (r["platform"], r["account_id"]) not in taken
+                   and (not signal_only or has_signal(r, repeat_days))), key=rank)
     return ([{**r, "pick": "random"} for r in drawn]
             + [{**r, "pick": "order"} for r in rest[: max(cap - len(drawn), 0)]])
 

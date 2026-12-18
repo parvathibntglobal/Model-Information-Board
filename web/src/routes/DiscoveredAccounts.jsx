@@ -246,6 +246,9 @@ export default function DiscoveredAccounts() {
   const [params, setParams] = useSearchParams()
   const showInfo = params.get('view') === 'info'
   const industry = params.get('industry') || 'all'
+  // WHICH LIST (Parvathi, 2026-12-18): the industry lists, rated by the model, or the AI
+  // experts list, picked by code with no model call - shown apart, never mixed.
+  const list = params.get('list') === 'ai_experts' ? 'ai_experts' : 'industry'
   const tab = params.get('status') || 'to_review'
   const source = params.get('source') || 'search'
   const [platform, setPlatform] = useState('all')
@@ -267,7 +270,7 @@ export default function DiscoveredAccounts() {
     const next = new URLSearchParams(params)
     for (const [k, v] of Object.entries(patch)) {
       if (v == null || v === '' || (k === 'industry' && v === 'all') || (k === 'status' && v === 'to_review')
-          || (k === 'source' && v === 'search')) next.delete(k)
+          || (k === 'source' && v === 'search') || (k === 'list' && v === 'industry')) next.delete(k)
       else next.set(k, v)
     }
     setParams(next)
@@ -290,8 +293,10 @@ export default function DiscoveredAccounts() {
 
   const names = useMemo(() => Object.fromEntries((data?.industries || []).map((d) => [d.key, d.name])), [data])
   // The AI experts chip lists that list; an industry chip, the accounts filed under it.
-  const inIndustry = useMemo(() => (data?.accounts || []).filter((a) => industry === 'all'
-    || (industry === 'ai_experts' ? a.on_list === 'ai_experts' : a.industry === industry)), [data, industry])
+  const onList = useMemo(() => (data?.accounts || []).filter((a) => (a.on_list || 'industry') === list),
+    [data, list])
+  const inIndustry = useMemo(() => onList.filter((a) => list === 'ai_experts' || industry === 'all'
+    || a.industry === industry), [onList, list, industry])
   const ver = version || data?.pipeline_version
   const versions = useMemo(() => [...new Set([data?.pipeline_version, ...(data?.rated || []).map((a) => a.version)].filter(Boolean))].sort().reverse(), [data])
   const ratedHere = useMemo(() => (data?.rated || []).filter((a) => (industry === 'all' || industryOf(a) === industry)
@@ -306,9 +311,12 @@ export default function DiscoveredAccounts() {
   // rows of the chosen version, elsewhere every listed account.
   const chipBase = useMemo(() => (tab === 'rated'
     ? (data?.rated || []).filter((a) => ver === 'all' || a.version === ver)
-    : data?.accounts || []), [data, tab, ver])
+    : onList), [data, tab, ver, onList])
   const chipCount = (key) => chipBase.filter((a) => (tab === 'rated' ? industryOf(a) : a.industry) === key).length
   const expertCount = (data?.accounts || []).filter((a) => a.on_list === 'ai_experts').length
+  const industryCount = (data?.accounts || []).length - expertCount
+  // The experts list has no model rating and no audit draw of its own.
+  const tabsHere = list === 'ai_experts' ? TABS.filter((t) => !['rated', 'audit'].includes(t.key)) : TABS
   const totals = data?.status_totals || {}
   const ratings = Array.from({ length: Math.max(0, 6 - (data?.rated_min || 6)) }, (_, i) => (data?.rated_min || 0) + i)
 
@@ -360,6 +368,21 @@ export default function DiscoveredAccounts() {
 
           {data && !data.reason && (
             <>
+              <div className="disc-chips" role="tablist" aria-label="List">
+                <button type="button" role="tab" aria-selected={list === 'industry'}
+                        className={`chip${list === 'industry' ? ' chip-on' : ''}`}
+                        onClick={() => update({ list: 'industry', industry: 'all' })}>
+                  Industry lists (rated by the model) <span className="x">{n(industryCount)}</span>
+                </button>
+                <button type="button" role="tab" aria-selected={list === 'ai_experts'}
+                        title="Too few posts in one industry, picked by code from reach and AI posts; no model read them"
+                        className={`chip${list === 'ai_experts' ? ' chip-on' : ''}`}
+                        onClick={() => update({ list: 'ai_experts', industry: 'all',
+                                                status: ['rated', 'audit'].includes(tab) ? 'to_review' : tab })}>
+                  AI experts (picked by code, no model call) <span className="x">{n(expertCount)}</span>
+                </button>
+              </div>
+              {list === 'industry' && (
               <div className="stack stack-1">
                 <span className="label">Industry</span>
                 <div className="disc-chips" role="tablist" aria-label="Industry">
@@ -373,18 +396,12 @@ export default function DiscoveredAccounts() {
                       {d.name} <span className="x">{n(chipCount(d.key))}</span>
                     </button>
                   ))}
-                  {tab !== 'rated' && (
-                    <button type="button" role="tab" aria-selected={industry === 'ai_experts'}
-                            title="Too few posts in one industry, picked by code from reach and AI posts; no model read them"
-                            className={`chip${industry === 'ai_experts' ? ' chip-on' : ''}`} onClick={() => update({ industry: 'ai_experts' })}>
-                      AI experts (no one industry) <span className="x">{n(expertCount)}</span>
-                    </button>
-                  )}
                 </div>
               </div>
+              )}
 
               <div className="iai-tabbar" role="tablist" aria-label="Status">
-                {TABS.map((t) => (
+                {tabsHere.map((t) => (
                   <button type="button" role="tab" key={t.key} aria-selected={tab === t.key}
                           className={`iai-tabbtn${tab === t.key ? ' iai-tabbtn-on' : ''}`} onClick={() => update({ status: t.key })}>
                     {t.label} <span className="iai-tabn tnum">{n(tabCount(t))}</span>

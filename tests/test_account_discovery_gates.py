@@ -158,6 +158,30 @@ def test_the_random_draws_are_taken_first_and_marked():
     assert len({r["account_id"] for r in picked}) == 10   # nobody twice
 
 
+def test_a_signal_only_queue_looks_up_signal_and_a_random_share_only():
+    """Bluesky (`lookup.signal_only`): ordered picks only with an industry signal; the
+    rest of the queue only at random, as `random_share` of the picks."""
+    signal = [_row(i, named=1) for i in range(8)] + [_row(8, roles=["healthcare"])]
+    none = [_row(100 + i) for i in range(300)]
+    picked = disc.queue_order(signal + none, cap=500, random_share=0.2,
+                              rng=random.Random(5), repeat_days=2, signal_only=True)
+    ids = {r["account_id"] for r in signal}
+    order = [r for r in picked if r["pick"] == "order"]
+    drawn = [r for r in picked if r["pick"] == "random"]
+    assert all(r["account_id"] in ids for r in order)
+    assert ids <= {r["account_id"] for r in picked}        # every signal account
+    assert len(drawn) == 2 and len(picked) == 11           # 2 of 11 is the 20% share
+    # Off, the same queue fills the cap.
+    assert len(disc.queue_order(signal + none, cap=500, random_share=0.2,
+                                rng=random.Random(5), repeat_days=2)) == 309
+
+
+def test_a_signal_only_queue_with_no_signal_picks_nobody():
+    picked = disc.queue_order([_row(i) for i in range(50)], cap=500, random_share=0.2,
+                              rng=random.Random(2), repeat_days=2, signal_only=True)
+    assert picked == []
+
+
 def test_a_queue_shorter_than_the_cap_is_not_labelled_random():
     # The share is of what is picked: 5 accounts under a cap of 60 are 1 random draw,
     # not 12, or the order could never be checked against the draws.

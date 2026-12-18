@@ -1031,7 +1031,8 @@ def main(argv: list[str] | None = None) -> int:
                                                         caps["lookup"][p]
                                                         // int(lk[f"{p}_pages"])),
                                           float(lk["random_share"]), rng,
-                                          repeat_days=int(lk["repeat_days"]))
+                                          repeat_days=int(lk["repeat_days"]),
+                                          signal_only=bool(lk["signal_only"][p]))
                       for p in platforms}
         else:
             queue, picked, missing_named = named_rows(conn, named, platforms)
@@ -1228,7 +1229,7 @@ def main(argv: list[str] | None = None) -> int:
                     # A named re-run can lift an account out of a set-aside.
                     conn.execute("DELETE FROM iai_set_aside WHERE platform = %s AND "
                                  "account_id = %s AND NOT final", who)
-                    say(f"    TO REVIEW | {found_by(conn, who)}")
+                    say(f"    TO REVIEW {who[0]} {a['handle'] or who[1]} | {found_by(conn, who)}")
                 else:
                     low += 1
                     # A named re-run is a check of the checks: never final.
