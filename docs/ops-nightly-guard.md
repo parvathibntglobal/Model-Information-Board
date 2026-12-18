@@ -28,7 +28,7 @@ The model fetch's job stops by 355 minutes, so even a start 10 hours late ends i
 - **it is a chained start and the run that finished wasn't the night's real run.** A test started by hand, or a late schedule run that stood down, starts nothing.
 - **a workflow it waits for is still running.** The AI Watch run's backup cron run stands down while a model or agent run is going; the chain starts it after them.
   - **A run that never started is not waited for.** A run that is `queued`, has no job at all, and was created more than `stale_queued_hours` ago (24, in `contract/nightly_guard.yaml`) is passed over, and the guard's line names it ("passed over … run N … queued for H h with no job started"). This is from #505: run 47900492320 stayed queued from 7 Dec 2026, GitHub refused to cancel it, and the coding lane stood down behind it for 9 days.
-- **it already did real work tonight.** For a schedule start, "tonight" begins at 04:00 UTC (the model cron), not "the last 12 hours". For a chained start, it begins when the run that finished was created.
+- **it already did real work tonight.** For a schedule start, "tonight" begins at 04:00 UTC (the model cron), not "the last 12 hours". For a chained start, it begins when the run that finished was created, except for AI Watch (`chained_counts_from: window` in `contract/nightly_guard.yaml`), where it begins at 04:00 UTC too and only a run that succeeded counts. So AI Watch does real work at most once a run day, however many chains reach it, and a failed run is still made up by the day's later chain or backup cron: on Wed 16 Dec 2026 a late Tuesday chain reached it at 07:13 and Wednesday's own chain at 23:13, and it ran twice.
 
 A run you start by hand from the Actions tab is never stopped.
 
@@ -36,7 +36,7 @@ A run you start by hand from the Actions tab is never stopped.
 
 - **With `slot` left empty, it's a test.** It runs, holds nothing off, and when it finishes it starts nothing (the agents do not follow a model test, and the AI Watch run does not follow an agent test).
 - **With `slot` set to `nightly`, it stands in for the night's run.** Use this when a night's run failed. Its run name ends in "(nightly)", it counts as that night's run, and its finish starts the next workflow in the chain.
-- **Its finish starts the next run even if that one already ran today.** A chained start counts from the creation of the run that finished, not from 04:00. So a model fetch rerun with `slot: nightly` starts a second agent run, and an agent rerun starts a second AI Watch run. Little is due on a second pass, so the cost is small; to rerun one link without the ones after it, leave `slot` empty. (Parvathi, #631 review, 2026-11-13, when the agents came first.)
+- **Its finish starts the next run even if that one already ran today.** A chained start counts from the creation of the run that finished, not from 04:00. So a model fetch rerun with `slot: nightly` starts a second agent run. An agent rerun starts AI Watch again only if no AI Watch run has succeeded since 04:00 that day; it stands down otherwise. Little is due on a second pass, so the cost is small; to rerun one link without the ones after it, leave `slot` empty. (Parvathi, #631 review, 2026-11-13, when the agents came first.)
 
 ## A run cancelled before it started
 

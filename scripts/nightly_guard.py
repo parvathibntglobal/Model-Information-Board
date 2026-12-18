@@ -72,6 +72,17 @@ class Entry:
     guard_events: frozenset[str]
     counts_events: frozenset[str]
     run_days: frozenset[int]
+    #: Where a `workflow_run` start counts earlier real work from (2026-12-17):
+    #: `trigger`, the finished run's creation (#631: a late model fetch's feed must
+    #: not hold off the next night's); `window`, the window's opening, so the
+    #: workflow does real work at most once a window however many chains reach it
+    #: (AI Watch ran twice on Wed 16 Dec 2026: Tuesday's chain, its model fetch
+    #: started by GitHub at 23:54, reached it at 07:13, and Wednesday's at 23:13).
+    chained_counts_from: str
+
+
+#: The values `chained_counts_from` takes.
+CHAINED_COUNTS_FROM = ("trigger", "window")
 
 
 @dataclass(frozen=True)
@@ -104,7 +115,7 @@ def _hhmm(v, where) -> tuple[int, int]:
 
 
 REQUIRED = ("job", "window_opens_utc", "waits_for", "guard_events", "counts_events",
-            "run_days")
+            "run_days", "chained_counts_from")
 
 
 def _days(v, where) -> frozenset[int]:
@@ -113,6 +124,12 @@ def _days(v, where) -> frozenset[int]:
             f"{where} must be a non-empty list of distinct days from {list(DAYS)}, not {v!r}"
         )
     return frozenset(DAYS.index(d) for d in v)
+
+
+def _counts_from(v, where) -> str:
+    if v not in CHAINED_COUNTS_FROM:
+        raise GuardConfigError(f"{where} must be one of {list(CHAINED_COUNTS_FROM)}, not {v!r}")
+    return v
 
 
 def parse_contract(raw) -> dict[str, Entry]:
@@ -154,6 +171,8 @@ def parse_contract(raw) -> dict[str, Entry]:
             guard_events=_events(e["guard_events"], GUARDABLE, f"{where}.guard_events"),
             counts_events=_events(e["counts_events"], COUNTABLE, f"{where}.counts_events"),
             run_days=_days(e["run_days"], f"{where}.run_days"),
+            chained_counts_from=_counts_from(e["chained_counts_from"],
+                                             f"{where}.chained_counts_from"),
         )
     return entries
 
@@ -228,7 +247,10 @@ def guard_decision(
             raise ValueError("a guarded workflow_run start needs the finished run's verdict")
         if not trigger.ok:
             return False, f"{trigger.why}; this `workflow_run` start of {entry.file} stands down"
-        since = trigger.created
+        if entry.chained_counts_from == "trigger":
+            since = trigger.created
+        # `window`: `since` stays the window's opening, so a second chain reaching
+        # this workflow inside one window finds the first's real work and stands down.
     notes: list[str] = []
     if entry.waits_for:
         if still_running is None:
@@ -337,7 +359,14 @@ def real_work_checker(gh, *, this_run_id: int | None = None):
                     return True
                 continue
             if job["status"] == "completed":
-                if job["conclusion"] != "skipped":
+                # A FAILED RUN DOES NOT USE UP A ONCE-A-WINDOW DAY (independent review
+                # of `chained_counts_from: window`, 2026-12-17): there a later chain or
+                # the backup cron is the only way to make the day's run up, so only a
+                # run whose main job succeeded counts. Under `trigger` any run that
+                # was not stood down counts, as before (#631).
+                done = (job["conclusion"] == "success" if entry.chained_counts_from == "window"
+                        else job["conclusion"] != "skipped")
+                if done:
                     return True
             elif this_run_id is None or r["id"] < this_run_id or job["status"] == "in_progress":
                 return True

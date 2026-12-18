@@ -113,6 +113,14 @@ def test_the_contract_loads_and_names_its_workflows():
             "waits_for",
         ),
         (lambda r: r["workflows"]["industry-ai-harvest.yml"].pop("run_days"), "run_days"),
+        (
+            lambda r: r["workflows"]["industry-ai-harvest.yml"].pop("chained_counts_from"),
+            "chained_counts_from",
+        ),
+        (
+            lambda r: r["workflows"]["agent-fetches.yml"].update(chained_counts_from="anchor"),
+            "chained_counts_from",
+        ),
         (lambda r: r["workflows"]["industry-ai-harvest.yml"].update(run_days=[]), "run_days"),
         (
             lambda r: r["workflows"]["industry-ai-harvest.yml"].update(run_days=["monday"]),
@@ -213,6 +221,39 @@ def test_a_chained_start_counts_from_the_finished_run_not_the_anchor():
         feed, "workflow_run", _at(15, 9, 0), did_real_work, trigger=_ok(_at(15, 2, 0))
     )
     assert run is False
+
+
+def test_ai_watch_runs_once_a_run_day_however_many_chains_reach_it():
+    """2026-12-17: on Wed 16 Dec 2026 AI Watch ran twice. GitHub started Tuesday's
+    model fetch at 23:54, so that chain reached AI Watch at 07:13 Wednesday, inside
+    Wednesday's window; Wednesday's own chain reached it again at 23:13. Counted from
+    the finished agent run (created 20:15), the morning run was not a duplicate.
+    `chained_counts_from: window` counts from Wednesday's 04:00 instead. 18 Nov 2026
+    is a Wednesday."""
+    e = _entries()
+    iai = e["industry-ai-harvest.yml"]
+    assert iai.chained_counts_from == "window"
+    assert {f for f, x in e.items() if x.chained_counts_from == "window"} == {
+        "industry-ai-harvest.yml"}, "every other workflow keeps #631's rule"
+    morning = [_at(18, 7, 13)]
+
+    def did_real_work(entry, since):
+        return any(t >= since for t in morning)
+
+    run, why = ng.guard_decision(iai, "workflow_run", _at(18, 23, 13), did_real_work,
+                                 trigger=_ok(_at(18, 20, 15)), still_running=NOTHING_RUNS)
+    assert run is False and "2026-11-18 04:00Z" in why, why
+    # The first chain of the day still runs.
+    run, why = ng.guard_decision(iai, "workflow_run", _at(18, 7, 13), NEVER,
+                                 trigger=_ok(_at(18, 5, 13)), still_running=NOTHING_RUNS)
+    assert run is True, why
+    # The same two chains under #631's rule: the second would have run (the bug).
+    as_before = ng.Entry(*[getattr(iai, f) for f in (
+        "file", "job", "window_opens", "waits_for", "guard_events", "counts_events",
+        "run_days")], "trigger")
+    run, _ = ng.guard_decision(as_before, "workflow_run", _at(18, 23, 13), did_real_work,
+                               trigger=_ok(_at(18, 20, 15)), still_running=NOTHING_RUNS)
+    assert run is True
 
 
 def test_the_industry_ai_backup_stands_down_while_a_model_or_agent_run_goes():
@@ -433,6 +474,7 @@ ENTRY = ng.Entry(
     frozenset({"schedule", "workflow_run"}),
     frozenset({"schedule", "workflow_run", "nightly_dispatch"}),
     frozenset(range(7)),
+    "trigger",
 )
 SINCE = _at(14, 4)
 
@@ -464,6 +506,24 @@ def test_a_run_still_in_its_guard_counts_only_if_older():
     assert ng.real_work_checker(_FakeGH(waiting), this_run_id=5)(ENTRY, SINCE) is False
 
 
+def test_under_window_only_a_run_that_succeeded_uses_up_the_day():
+    """Review of `chained_counts_from: window` (2026-12-17): a failed or cancelled
+    AI Watch run must not stand the day's later chain down, or a bad morning (X
+    down, a timeout) could not be made up. Under `trigger` it still counts."""
+    import dataclasses
+
+    once = dataclasses.replace(ENTRY, chained_counts_from="window")
+    for conclusion in ("failure", "cancelled", "timed_out"):
+        gh = _FakeGH([(10, "workflow_run", "completed", conclusion)])
+        assert ng.real_work_checker(gh, this_run_id=20)(once, SINCE) is False, conclusion
+        assert ng.real_work_checker(gh, this_run_id=20)(ENTRY, SINCE) is True, conclusion
+    gh = _FakeGH([(10, "workflow_run", "completed", "success")])
+    assert ng.real_work_checker(gh, this_run_id=20)(once, SINCE) is True
+    # One still going counts under both: it may yet succeed.
+    gh = _FakeGH([(10, "workflow_run", "in_progress", None)])
+    assert ng.real_work_checker(gh, this_run_id=20)(once, SINCE) is True
+
+
 def test_this_run_and_uncounted_events_are_ignored():
     gh = _FakeGH([(20, "schedule", "completed", "success")])
     assert ng.real_work_checker(gh, this_run_id=20)(ENTRY, SINCE) is False
@@ -475,6 +535,7 @@ def test_this_run_and_uncounted_events_are_ignored():
         frozenset({"workflow_run"}),
         frozenset({"workflow_run"}),
         frozenset(range(7)),
+        "trigger",
     )
     gh = _FakeGH([(10, "schedule", "completed", "success")])
     assert ng.real_work_checker(gh, this_run_id=20)(weekly_only, SINCE) is False
