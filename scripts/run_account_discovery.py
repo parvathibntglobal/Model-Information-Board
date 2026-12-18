@@ -1144,6 +1144,12 @@ def main(argv: list[str] | None = None) -> int:
                 f"{summary['states'] or 'none'}; ratings {summary['ratings'] or 'none'}; "
                 f"to review {kept}, rated low {low}; ${summary['usd']}"
                 + (f"; stopped: {summary['stopped']}" if summary["stopped"] else ""))
+            t = summary["tokens"]
+            if t["in"]:
+                say(f"  tokens: {t['in']} in, of which {t['cached']} read from the prompt "
+                    f"cache ({100 * t['cached'] / t['in']:.0f}%), {t['out']} out"
+                    + (f"; {t['cache_unreported']} call(s) reported no cache figure"
+                       if t["cache_unreported"] else ""))
             if summary["not_asked"]:
                 say(f"  {summary['not_asked']} account(s) passed the code steps and were "
                     "not asked: they stay queued and are looked up again next run")

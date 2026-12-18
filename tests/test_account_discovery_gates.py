@@ -334,7 +334,8 @@ def test_each_answer_has_one_log_line(industries):
                                  "caps": ["category"], "category": "own_product",
                                  "listed": [1], "main_industry": "general_ai",
                                  "usd": 0.0004, "tokens": [2400, 70]}, summary)
-    assert "rated 2 (capped: category)" in line and "2400 in, 70 out" in line
+    assert ("rated 2 (capped: category)" in line
+            and "2400 in (cache not reported), 70 out" in line)
     assert ("found by legal -> code finance (4) -> model general_ai "
             "[keyword_vs_code, code_vs_model]") in line
     line = judge.answer_line(a, {"state": "failed", "detail": "HTTP 500"}, summary)
@@ -898,7 +899,41 @@ def test_the_reasoning_effort_is_sent_and_its_tokens_logged(dcfg, industries):
     line = judge.answer_line(_account(), {"state": "failed", "detail": "HTTP 500",
                                           "tokens": [2400, 900, 700]},
                              {"asked": 1, "usd": 0.0})
-    assert "2400 in, 900 out (700 reasoning)" in line
+    assert "2400 in (cache not reported), 900 out (700 reasoning)" in line
+    line = judge.answer_line(_account(), {"state": "failed", "detail": "HTTP 500",
+                                          "tokens": [2400, 900, 700, 2000]},
+                             {"asked": 1, "usd": 0.0})
+    assert "2400 in (2000 cached), 900 out (700 reasoning)" in line
+
+
+def test_the_prompt_cache_is_counted_and_a_missing_figure_is_not_zero(jd, industries,
+                                                                     ledger):
+    import json
+
+    args = json.dumps(_answer(industries))
+
+    def body(details):
+        usage = {"cost": 0.0001, "prompt_tokens": 1000, "completion_tokens": 10,
+                 **({"prompt_tokens_details": details} if details is not None else {})}
+        return {"model": jd["model"], "usage": usage,
+                "choices": [{"message": {"tool_calls": [{"function": {
+                    "name": judge.TOOL, "arguments": args}}]}}]}
+
+    replies = iter([body({"cached_tokens": 800}), body(None)])
+    accounts = [_account(), {**_account(), "account_id": "did:plc:made-up-002"}]
+    summary, results = judge.run_accounts(
+        _Conn(), accounts, jd, industries, run_id="r", log=lambda *_: None,
+        post=lambda *a, **k: _Resp(200, next(replies)),
+        spend_today=lambda now: (0.0, 0, True))
+    assert results[("bluesky", "did:plc:made-up-001")]["tokens"][3] == 800
+    assert results[("bluesky", "did:plc:made-up-002")]["tokens"][3] is None
+    assert summary["tokens"] == {"in": 2000, "cached": 800, "out": 20,
+                                 "cache_unreported": 1}
+
+
+def test_the_tool_does_not_ask_the_model_to_rate(dcfg, industries):
+    tool = judge.request_body(dcfg["judge"], "made up", industries)["tools"][0]
+    assert "rate it" not in tool["function"]["description"]
 
 
 def test_the_contract_refuses_a_reasoning_effort_the_model_does_not_offer(cfg, tmp_path):

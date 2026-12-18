@@ -177,7 +177,8 @@ def request_body(jd: dict, text: str, industries: list[str]) -> dict:
                      {"role": "user", "content": text}],
         "tools": [{"type": "function", "function": {
             "name": TOOL, "description": "List the account's substantive AI posts, "
-                                         "name its main industry and rate it.",
+                                         "name its main industry and its category "
+                                         "(code rates the account from this).",
             "parameters": schema(jd, industries)}}],
         "tool_choice": {"type": "function", "function": {"name": TOOL}},
         "reasoning": {"effort": jd["reasoning_effort"]},
@@ -365,9 +366,17 @@ def ask(a: dict, jd: dict, industries: list[str], *, run_id: str,
         u = usage if isinstance(usage, dict) else {}
         details = u.get("completion_tokens_details")
         thought = details.get("reasoning_tokens") if isinstance(details, dict) else None
-        # [in, out, of which reasoning (None when not reported: unknown, never 0)]
+        # THE PROMPT CACHE (2026-12-18, Parvathi): of the input, how much the provider
+        # read from its cache. Every call starts with the same instructions and tool,
+        # so most of the input should be cached after the first call; this measures it.
+        pdetails = u.get("prompt_tokens_details")
+        cached = pdetails.get("cached_tokens") if isinstance(pdetails, dict) else None
+        # [in, out, of which reasoning, of the input cached] - each None when not
+        # reported: unknown, never 0.
         tokens = [int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0),
                   thought if isinstance(thought, int) and not isinstance(thought, bool)
+                  else None,
+                  cached if isinstance(cached, int) and not isinstance(cached, bool)
                   else None]
         c = u.get("cost")
         cost = float(c) if isinstance(c, (int, float)) and not isinstance(c, bool) else None
@@ -487,7 +496,9 @@ def answer_line(a: dict, res: dict, summary: dict) -> str:
     if tok:
         thought = (f" ({tok[2]} reasoning)" if len(tok) > 2 and tok[2] is not None
                    else "")
-        head += f" | tokens {tok[0]} in, {tok[1]} out{thought}"
+        cached = (f" ({tok[3]} cached)" if len(tok) > 3 and tok[3] is not None
+                  else " (cache not reported)")
+        head += f" | tokens {tok[0]} in{cached}, {tok[1]} out{thought}"
     else:
         head += " | no usage"
     return head + f" | {cost} | run ${summary['usd']:.4f}"
@@ -505,8 +516,12 @@ def run_accounts(conn, accounts: list[dict], jd: dict, industries: list[str], *,
     paid for. `summary["calls"]` counts the calls that were MADE (an account with no
     key set, or not reached, was not asked): only those count towards
     `judge.max_asks`."""
+    # `tokens`: the run's input, of it cached, and output, over the calls that reported
+    # usage; `cache_unreported` counts calls that reported no cached figure, so a
+    # missing figure never reads as "nothing cached".
     summary = {"asked": 0, "states": {}, "ratings": {}, "usd": 0.0, "unpriced": 0,
-               "capped": 0, "stopped": None, "not_asked": 0}
+               "capped": 0, "stopped": None, "not_asked": 0,
+               "tokens": {"in": 0, "cached": 0, "out": 0, "cache_unreported": 0}}
     results: dict[tuple[str, str], dict] = {}
     if not jd["enabled"]:
         summary["stopped"] = "judge.enabled is false"
@@ -550,6 +565,15 @@ def run_accounts(conn, accounts: list[dict], jd: dict, industries: list[str], *,
             k = str(res["rating"])
             summary["ratings"][k] = summary["ratings"].get(k, 0) + 1
         summary["capped"] += bool(res.get("capped"))
+        tok = res.get("tokens")
+        if tok:
+            t = summary["tokens"]
+            t["in"] += tok[0]
+            t["out"] += tok[1]
+            if len(tok) > 3 and tok[3] is not None:
+                t["cached"] += tok[3]
+            else:
+                t["cache_unreported"] += 1
         if recorded and cost is None:
             # Written unpriced a moment ago: counted at once, so THIS run stops too.
             unpriced += 1
