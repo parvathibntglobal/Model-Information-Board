@@ -242,24 +242,16 @@ def test_a_thread_folds_onto_its_first_post_in_time_order():
     assert first.text == "We tested 5 models. Results below\n\npart two\n\npart three"
     assert first.metrics == posts[1].metrics  # its own engagement, nothing added
     assert by["4"][1] == 1
-    assert tally == {"threads": 1, "joined_parts": 2, "parent_not_read": 0, "cut_threads": 0}
+    assert tally == {"threads": 1, "joined_parts": 2, "orphan_parts": 0, "cut_threads": 0}
 
 
-def test_a_part_whose_first_post_was_not_read_is_kept_as_its_own_thread():
-    """2026-12-17 (Parvathi): dropping these lost 81 and 79 of the accounts' own posts
-    in the 16 Dec runs. The earliest part read starts the thread and the later parts
-    join it; it keeps its `reply_to`, so labelling flags `reply_parent_missing` when
-    the first post is not stored either."""
-    t0 = NOW - timedelta(hours=3)
-    posts = _posts(tweet("8", "continuing the thread", t0, reply_to="7"),
-                   tweet("9", "and more", t0 + timedelta(minutes=2), reply_to="8"))
+def test_a_part_whose_first_post_was_not_read_is_dropped():
+    """Kept for now (review of #801, 2026-12-18): with overlapping windows such a part
+    is often of a thread already stored whole, and keeping it would store its text
+    twice. Keeping them waits for a check against the stored posts."""
+    posts = _posts(tweet("8", "continuing", NOW, reply_to="7"))
     out, tally = hv.fold_threads(posts, ACCOUNT, 4000)
-    assert [(p.post_id, n) for p, n in out] == [("8", 2)]
-    assert out[0][0].text == "continuing the thread\n\nand more"
-    assert out[0][0].replied_to_id == "7"
-    assert tally["parent_not_read"] == 1 and tally["threads"] == 1
-    item = hv._x_item(*out[0])
-    assert item.reply_to == "x:7" and item.thread_parts == 2
+    assert out == [] and tally["orphan_parts"] == 1
 
 
 def test_a_long_thread_is_cut_and_counted():
@@ -280,7 +272,7 @@ def _runner(h, x_ids=None):
     r.x_ids, r.found, r.lookups, r.renamed = dict(x_ids or {}), {}, 0, []
     r.timeline = dict.fromkeys(
         ("accounts", "reposts", "replies_to_others", "not_by_account", "older", "threads",
-         "joined_parts", "parent_not_read", "cut_threads", "cut_at_cap", "subscriber_only"), 0)
+         "joined_parts", "orphan_parts", "cut_threads", "cut_at_cap", "subscriber_only"), 0)
     return r
 
 
@@ -354,3 +346,24 @@ def test_a_subscriber_only_post_is_counted_and_never_read_as_a_post():
     assert [i.id for i in items] == ["x:30"]
     assert r.timeline["subscriber_only"] == 1
     assert "1 subscriber-only" in r.timeline_notes()[0]
+
+
+def test_a_subscriber_only_post_still_says_how_far_back_a_page_reached():
+    """Review of #801: an account posting only subscriber-only posts must not page to
+    the cap, or say it was cut off still posting inside the window."""
+    def paid(pid, when):
+        t = tweet(pid, "", when)
+        del t["legacy"]
+        t.update({"text": "preview \u2026", "created_at": _date(when)})
+        return {"__typename": "TweetPreviewDisplay", "cta": {}, "tweet": t}
+
+    old = NOW - timedelta(days=9)
+    p1 = page([], cursor="more")
+    p1["result"]["timeline"]["instructions"][-1]["entries"][0]["content"]["items"] = [
+        {"item": {"content": {"__typename": "TimelineTweet",
+                              "tweet_results": {"rest_id": pid, "result": paid(pid, old)}}}}
+        for pid in ("41", "42")]
+    h = harvester([p1, page([tweet("43", "more", old)], cursor=None)])
+    run = xa.XRun("from:a", "timeline", NOW)
+    h.user_tweets(ACCOUNT, since=NOW - timedelta(days=6), run=run)
+    assert run.subscriber_only == 2 and run.pages_fetched == 1 and not run.cut_at_cap

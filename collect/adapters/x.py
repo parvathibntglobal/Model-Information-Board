@@ -1083,6 +1083,11 @@ class XHarvester:
                 if str(result.get("rest_id") or "") in previews:
                     run.subscriber_only += 1
                     preview_only += 1
+                    # Its own date still says how far back the page reached (review
+                    # of #801): else an account posting only these pages to the cap.
+                    when = _preview_time(result)
+                    if when is not None and str(result.get("rest_id")) not in pinned:
+                        oldest = when if oldest is None else min(oldest, when)
                     continue
                 post = _post_of(result, run)
                 if post is None:
@@ -1283,6 +1288,16 @@ def _is_timeline_page(payload: Any) -> bool:
     if isinstance(timeline, dict) and isinstance(timeline.get("instructions"), list):
         return True
     return bool(_timeline_results(payload))
+
+
+def _preview_time(result: dict[str, Any]) -> datetime | None:
+    """A subscriber-only post's date, from its preview's `created_at` (X's legacy
+    form, "Tue Dec 15 02:32:36 +0000 2026"). None where it is missing or unreadable:
+    never a guessed date (rule 6)."""
+    try:
+        return datetime.strptime(str(result.get("created_at")), "%a %b %d %H:%M:%S %z %Y")
+    except ValueError:
+        return None
 
 
 def _preview_ids(payload: Any) -> set[str]:

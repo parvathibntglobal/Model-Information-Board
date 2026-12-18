@@ -85,8 +85,11 @@ function sourceWords(name, v) {
   return v
 }
 
-function Select({ name, rows, value, onChange, labels, word }) {
+function Select({ name, rows, value, onChange, labels, word, counts = true }) {
   const options = (rows || []).filter((r) => r.value)
+  // The chosen value stays a choice even when the list's own filter takes it out of
+  // the facet ("Without flag": no post left carries it; review of #801).
+  if (value && !options.some((o) => o.value === value)) options.unshift({ value, items: null })
   if (!options.length && !value) return null
   return (
     <label className="iai-filter">
@@ -94,7 +97,7 @@ function Select({ name, rows, value, onChange, labels, word }) {
       <select value={value} onChange={(e) => onChange({ [name]: e.target.value })}>
         <option value="">Any</option>
         {options.map((o) => (
-          <option key={o.value} value={o.value}>{shorten(labels?.[o.value] || (word ? word(o.value) : o.value))} ({n(o.items)})</option>
+          <option key={o.value} value={o.value}>{shorten(labels?.[o.value] || (word ? word(o.value) : o.value))}{counts && o.items != null ? ` (${n(o.items)})` : ''}</option>
         ))}
       </select>
     </label>
@@ -145,7 +148,8 @@ function Posts({ scope, params, update }) {
         <Select name="platform" rows={f.platform} value={filters.platform} onChange={update} labels={PLATFORM_LABEL} />
         <Select name="kind" rows={f.kind} value={filters.kind} onChange={update} labels={KIND_LABEL} />
         <Select name="flag" rows={f.flag} value={filters.flag} onChange={update} word={flagLabel} />
-        <Select name="not_flag" rows={f.flag} value={filters.not_flag} onChange={update} word={flagLabel} />
+        {/* No counts here: a flag's count is of posts WITH it (review of #801). */}
+        <Select name="not_flag" rows={f.flag} value={filters.not_flag} onChange={update} word={flagLabel} counts={false} />
         {scope !== 'general' && <Select name="domain" rows={f.domain} value={filters.domain} onChange={update} labels={names} />}
         {scope !== 'general' && <Select name="group" rows={f.group} value={filters.group} onChange={update} labels={groupNames} />}
         <Select name="term" rows={f.term} value={filters.term} onChange={update} />
@@ -369,7 +373,7 @@ export default function AIWatch() {
             {/* EACH FIGURE SAYS WHAT IT COUNTS (2026-12-17, Parvathi): a tooltip per figure,
                 and "What these numbers mean" below. General AI is ONE number here and on
                 the Feed tab: posts kept only on the no_ai_term flag are counted apart. */}
-            <div title="Every post the watch lists brought in: kept + filtered out + not readable + waiting to be labelled.">
+            <div title="Kept + filtered out + not readable + waiting to be labelled. Once filtered-out posts are deleted, only the stored ones.">
               <b className="tnum">{n(data.collected)}</b>
               <span>{data.filtered_storage?.since ? 'posts stored' : 'posts collected'}</span></div>
             <div title="Every post AI Watch kept, flagged ones included: a flag marks a post, it never hides it.">
@@ -384,7 +388,7 @@ export default function AIWatch() {
               <b className="tnum">{n(data.mentions)}</b><span>mention an industry</span></div>
             <div title="Dropped by a rule, with its reason (What was not kept, below). Not listed.">
               <b className="tnum">{n(data.filtered)}</b><span>filtered out</span></div>
-            <div title="Who wrote the kept posts: a person followed on several platforms counts once; anyone else once per platform account.">
+            <div title="Who wrote the kept posts: a person followed on several platforms counts once; anyone else once per platform account. A post with no author given is not counted.">
               <b className="tnum">{n(data.authors)}</b><span>authors</span></div>
             {data.pending > 0 && <div title="Saved by a run that stopped before labelling; the next run labels them.">
               <b className="tnum">{n(data.pending)}</b><span>waiting to be labelled</span></div>}
