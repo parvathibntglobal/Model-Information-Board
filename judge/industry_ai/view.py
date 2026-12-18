@@ -1091,6 +1091,12 @@ def ai_watch_posts(
     if "flag" in f:
         clauses.append("%(flag)s = ANY(flags)")
         params["flag"] = f["flag"]
+    # WITHOUT A FLAG (2026-12-17, Parvathi): the posts that do NOT carry it, so a
+    # reader can leave promo or low-engagement posts out of a list. A flag still never
+    # hides a post by itself; this is the reader's own choice, one list at a time.
+    if "not_flag" in f:
+        clauses.append("NOT (%(not_flag)s = ANY(flags))")
+        params["not_flag"] = f["not_flag"]
     if "group" in f:
         clauses.append("%(group)s = ANY(groups)")
         params["group"] = f["group"]

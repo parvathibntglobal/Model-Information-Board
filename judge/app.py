@@ -5649,6 +5649,7 @@ def ai_watch_posts_page(
     term: str | None = None,
     ai_term: str | None = None,
     run: str | None = None,
+    not_flag: str | None = None,
 ) -> dict:
     """A page of AI Watch's KEPT posts - an EXCERPT of each with its link, as a
     domain's page lists them. Carries post text, so signed-in only (judge/gate.py).
@@ -5659,7 +5660,7 @@ def ai_watch_posts_page(
     filters = {"type": type, "platform": platform, "kind": kind,
                "domain": domain, "source": source, "account": account, "person": person,
                "jev": jev, "q": q, "stage": stage, "flag": flag, "group": group,
-               "term": term, "ai_term": ai_term, "run": run}
+               "term": term, "ai_term": ai_term, "run": run, "not_flag": not_flag}
 
     def build() -> dict:
         with _conn() as conn:

@@ -316,7 +316,12 @@ def fold_threads(posts: list, user_id: str, max_chars: int) -> tuple[list[tuple[
     and stops at `max_chars` (`tally["cut_threads"]`). `parts` counts the posts joined,
     1 for a post on its own. A part whose chain leads to a post not on the pages read
     (older than the window, or past the page cap) has nothing to join and is dropped,
-    as search, which never returned it, dropped it (`tally["orphan_parts"]`).
+    as search, which never returned it, dropped it (`tally["orphan_parts"]`). KEEPING
+    THEM WAS TRIED AND HELD BACK (2026-12-18, review of #801): with 6-day windows a
+    thread stored whole yesterday loses its first post from today's window, and its
+    later parts would be stored again as a new post, the same text twice, unflagged
+    (its first post is stored). Keeping them needs a check against the stored posts
+    first; the 81 and 79 dropped on 16 Dec 2026 may be mostly such parts.
     Engagement is the first post's own; the parts' counts are not added (each part is
     a separate post on X, with its own readers)."""
     from collect.adapters.x import post_time, replied_user_id
@@ -970,7 +975,7 @@ class _X(_Runner):
         self.timeline: dict[str, int] = {
             "accounts": 0, "reposts": 0, "replies_to_others": 0, "not_by_account": 0,
             "older": 0, "threads": 0, "joined_parts": 0, "orphan_parts": 0,
-            "cut_threads": 0, "cut_at_cap": 0}
+            "cut_threads": 0, "cut_at_cap": 0, "subscriber_only": 0}
         self.renamed: list[str] = []
         #: The adapter's schema-move detectors, summed over this runner's queries
         #: (`x.shape_counts`). Read by `harvest` / `_harvest_watch` (`_shape_note`)
@@ -1051,6 +1056,7 @@ class _X(_Runner):
         t = self.timeline
         t["accounts"] += 1
         t["cut_at_cap"] += run.cut_at_cap
+        t["subscriber_only"] += run.subscriber_only
         kept, seen = [], set()
         for p in run.posts:
             if p.post_id in seen:
@@ -1096,7 +1102,8 @@ class _X(_Runner):
             f"post(s) ({t['orphan_parts']} part(s) whose first post was not read, "
             f"{t['cut_threads']} thread(s) cut at watch.x_thread_max_chars); not kept: "
             f"{t['reposts']} repost(s), {t['replies_to_others']} reply(ies) to others, "
-            f"{t['not_by_account']} by another account, {t['older']} older than the window"]
+            f"{t['not_by_account']} by another account, {t['older']} older than the window, "
+            f"{t['subscriber_only']} subscriber-only (X sends a preview only; not read)"]
         if t["cut_at_cap"]:
             notes.append(f"watch x: {t['cut_at_cap']} account(s) still posting inside the "
                          f"window at watch.x_timeline_pages ({self.cfg.watch['x_timeline_pages']})"

@@ -272,6 +272,8 @@ def test_the_flag_group_word_stage_and_run_filters(page):
         return {i["id"] for i in ai_watch_posts(page, scope="kept", filters=f)["items"]}
 
     assert got(flag="support_chatter") == {"reddit:t3_g1"}
+    # "Without flag" (2026-12-17): every kept post but the ones carrying it.
+    assert got(not_flag="support_chatter") == got() - {"reddit:t3_g1"}
     m1 = {"reddit:t3_m1"}
     assert got(group="marketing/seo") == got(stage="pilot") == got(term="ad copy") == m1
     assert got(ai_term="ChatGPT") == {"reddit:t3_m1"}
