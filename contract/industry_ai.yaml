@@ -1966,6 +1966,11 @@ watch:
   # their post, on the timeline, are joined onto the thread's first post, which keeps
   # its id, link, date and engagement; `iai_item.thread_parts` records how many posts
   # were joined. The joined text stops at this many characters (the cut is recorded).
+  # A thread whose first post was not read (older than the window, or past the page
+  # cap) starts at its earliest part read, and is flagged reply_parent_missing when
+  # that first post is not stored either (2026-12-17; it was dropped until then: 81
+  # and 79 posts in the 16 Dec runs). A subscriber-only post, which X sends as a
+  # preview only, is counted and not kept (not read, and never fetched another way).
   x_thread_max_chars: 4000
   # X pages per clubbed account query, and how many accounts one query clubs
   # (`x_read: search` only).

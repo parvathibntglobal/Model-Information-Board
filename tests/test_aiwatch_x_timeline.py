@@ -242,13 +242,24 @@ def test_a_thread_folds_onto_its_first_post_in_time_order():
     assert first.text == "We tested 5 models. Results below\n\npart two\n\npart three"
     assert first.metrics == posts[1].metrics  # its own engagement, nothing added
     assert by["4"][1] == 1
-    assert tally == {"threads": 1, "joined_parts": 2, "orphan_parts": 0, "cut_threads": 0}
+    assert tally == {"threads": 1, "joined_parts": 2, "parent_not_read": 0, "cut_threads": 0}
 
 
-def test_a_part_whose_first_post_was_not_read_is_dropped():
-    posts = _posts(tweet("8", "continuing", NOW, reply_to="7"))
+def test_a_part_whose_first_post_was_not_read_is_kept_as_its_own_thread():
+    """2026-12-17 (Parvathi): dropping these lost 81 and 79 of the accounts' own posts
+    in the 16 Dec runs. The earliest part read starts the thread and the later parts
+    join it; it keeps its `reply_to`, so labelling flags `reply_parent_missing` when
+    the first post is not stored either."""
+    t0 = NOW - timedelta(hours=3)
+    posts = _posts(tweet("8", "continuing the thread", t0, reply_to="7"),
+                   tweet("9", "and more", t0 + timedelta(minutes=2), reply_to="8"))
     out, tally = hv.fold_threads(posts, ACCOUNT, 4000)
-    assert out == [] and tally["orphan_parts"] == 1
+    assert [(p.post_id, n) for p, n in out] == [("8", 2)]
+    assert out[0][0].text == "continuing the thread\n\nand more"
+    assert out[0][0].replied_to_id == "7"
+    assert tally["parent_not_read"] == 1 and tally["threads"] == 1
+    item = hv._x_item(*out[0])
+    assert item.reply_to == "x:7" and item.thread_parts == 2
 
 
 def test_a_long_thread_is_cut_and_counted():
@@ -269,7 +280,7 @@ def _runner(h, x_ids=None):
     r.x_ids, r.found, r.lookups, r.renamed = dict(x_ids or {}), {}, 0, []
     r.timeline = dict.fromkeys(
         ("accounts", "reposts", "replies_to_others", "not_by_account", "older", "threads",
-         "joined_parts", "orphan_parts", "cut_threads", "cut_at_cap"), 0)
+         "joined_parts", "parent_not_read", "cut_threads", "cut_at_cap", "subscriber_only"), 0)
     return r
 
 
@@ -316,3 +327,30 @@ def test_lookups_stop_at_their_own_cap():
     r.lookups = r.cfg.watch["x_lookup_max"]
     items, used, _, failure, provider = r.run("from:Someone")
     assert items == [] and used == 0 and "x_lookup_max" in failure and provider is False
+
+
+def test_a_subscriber_only_post_is_counted_and_never_read_as_a_post():
+    """2026-12-17: X sends a creator's subscriber-only posts wrapped as
+    `TweetPreviewDisplay` with a preview of the text only (one account's four posts of
+    8-15 Dec 2026). Read as posts they were stored empty and dropped as "no AI term".
+    They are counted on the run and left out, and the text is never fetched another
+    way (no paywall circumvention)."""
+    t = NOW - timedelta(days=1)
+    paid = tweet("31", "", t)
+    del paid["legacy"]
+    paid.update({"text": "We need to talk about \u2026", "created_at": _date(t)})
+    wrapped = {"__typename": "TweetPreviewDisplay", "cta": {}, "limited_action_results": {},
+               "tweet": paid}
+    p1 = page([tweet("30", "an open post", t)], cursor=None)
+    p1["result"]["timeline"]["instructions"][-1]["entries"][0]["content"]["items"].append(
+        {"item": {"content": {"__typename": "TimelineTweet",
+                              "tweet_results": {"rest_id": "31", "result": wrapped}}}})
+    run = xa.XRun("from:a", "timeline", NOW)
+    harvester([p1]).user_tweets(ACCOUNT, since=NOW - timedelta(days=6), run=run)
+    assert [p.post_id for p in run.posts] == ["30"]
+    assert run.subscriber_only == 1 and run.posts_without_text == 0
+    r = _runner(harvester([p1]), {"someone": ACCOUNT})
+    items, *_ = r.run("from:Someone")
+    assert [i.id for i in items] == ["x:30"]
+    assert r.timeline["subscriber_only"] == 1
+    assert "1 subscriber-only" in r.timeline_notes()[0]

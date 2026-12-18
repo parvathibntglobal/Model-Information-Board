@@ -314,9 +314,13 @@ def fold_threads(posts: list, user_id: str, max_chars: int) -> tuple[list[tuple[
     Returns ([(post, parts)], tally). The first post keeps its id, link, date,
     engagement and media; only its text grows, by each part's text after a blank line,
     and stops at `max_chars` (`tally["cut_threads"]`). `parts` counts the posts joined,
-    1 for a post on its own. A part whose chain leads to a post not on the pages read
-    (older than the window, or past the page cap) has nothing to join and is dropped,
-    as search, which never returned it, dropped it (`tally["orphan_parts"]`).
+    1 for a post on its own. A PART WHOSE CHAIN LEADS TO A POST NOT ON THE PAGES READ
+    (older than the window, or past the page cap) IS KEPT, NOT DROPPED (2026-12-17,
+    Parvathi): the earliest part read starts a thread of its own, and the parts after
+    it are joined onto it (`tally["parent_not_read"]` counts those starts). On 16 Dec
+    2026 dropping them lost 81 and 79 of the accounts' own posts in the two runs.
+    Labelling then flags it `reply_parent_missing` when the first post is not stored
+    either (collect/industry_ai/pipeline.py): a flag, never a drop (rule 8).
     Engagement is the first post's own; the parts' counts are not added (each part is
     a separate post on X, with its own readers)."""
     from collect.adapters.x import post_time, replied_user_id
@@ -329,24 +333,27 @@ def fold_threads(posts: list, user_id: str, max_chars: int) -> tuple[list[tuple[
         return None
 
     def first_of(p):
+        """(the earliest post of `p`'s chain that was read, whether its parent was
+        not read)."""
         seen = {p.post_id}
         while True:
             up = parent(p)
             if up is None:
-                return p
-            if up is False or up.post_id in seen:
-                return None
+                return p, False
+            if up is False:
+                return p, True
+            if up.post_id in seen:  # a loop: never on X, but never an endless walk
+                return p, False
             seen.add(up.post_id)
             p = up
 
     roots: dict[str, list] = {}
-    tally = {"threads": 0, "joined_parts": 0, "orphan_parts": 0, "cut_threads": 0}
+    tally = {"threads": 0, "joined_parts": 0, "parent_not_read": 0, "cut_threads": 0}
     for p in posts:
-        top = first_of(p)
-        if top is None:
-            tally["orphan_parts"] += 1
-        elif top is p:
+        top, cut = first_of(p)
+        if top is p:
             roots.setdefault(p.post_id, [])
+            tally["parent_not_read"] += cut
         else:
             roots.setdefault(top.post_id, []).append(p)
 
@@ -969,8 +976,8 @@ class _X(_Runner):
         self.lookups = 0
         self.timeline: dict[str, int] = {
             "accounts": 0, "reposts": 0, "replies_to_others": 0, "not_by_account": 0,
-            "older": 0, "threads": 0, "joined_parts": 0, "orphan_parts": 0,
-            "cut_threads": 0, "cut_at_cap": 0}
+            "older": 0, "threads": 0, "joined_parts": 0, "parent_not_read": 0,
+            "cut_threads": 0, "cut_at_cap": 0, "subscriber_only": 0}
         self.renamed: list[str] = []
         #: The adapter's schema-move detectors, summed over this runner's queries
         #: (`x.shape_counts`). Read by `harvest` / `_harvest_watch` (`_shape_note`)
@@ -1051,6 +1058,7 @@ class _X(_Runner):
         t = self.timeline
         t["accounts"] += 1
         t["cut_at_cap"] += run.cut_at_cap
+        t["subscriber_only"] += run.subscriber_only
         kept, seen = [], set()
         for p in run.posts:
             if p.post_id in seen:
@@ -1093,10 +1101,12 @@ class _X(_Runner):
         notes = [
             f"watch x: timelines of {t['accounts']} account(s), {self.lookups} user-id "
             f"lookup(s); {t['joined_parts']} thread part(s) joined into {t['threads']} "
-            f"post(s) ({t['orphan_parts']} part(s) whose first post was not read, "
+            f"post(s) ({t['parent_not_read']} kept as the start of a thread whose first post "
+            f"was not read, "
             f"{t['cut_threads']} thread(s) cut at watch.x_thread_max_chars); not kept: "
             f"{t['reposts']} repost(s), {t['replies_to_others']} reply(ies) to others, "
-            f"{t['not_by_account']} by another account, {t['older']} older than the window"]
+            f"{t['not_by_account']} by another account, {t['older']} older than the window, "
+            f"{t['subscriber_only']} subscriber-only (X sends a preview only; not read)"]
         if t["cut_at_cap"]:
             notes.append(f"watch x: {t['cut_at_cap']} account(s) still posting inside the "
                          f"window at watch.x_timeline_pages ({self.cfg.watch['x_timeline_pages']})"

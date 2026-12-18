@@ -525,6 +525,13 @@ class XRun:
     #: Tweet results the walker found and could not read an id from. Counted so
     #: "few posts" cannot be confused with "the envelope changed".
     unparseable_entries: int = 0
+    #: SUBSCRIBER-ONLY POSTS on a timeline page (2026-12-17): X sends them wrapped as
+    #: `TweetPreviewDisplay`, with a "subscribe" button and only a preview of the text
+    #: (one account's four posts of 8-15 Dec 2026: a cut-off sentence, or blank filler
+    #: characters). The text is not in the page, and we do not go round a paywall, so
+    #: they are counted here and left out of `posts`: read as posts, they were stored
+    #: empty and dropped as "no AI term", which says the text was read when it was not.
+    subscriber_only: int = 0
 
     #: The provider reports no grand total. None stays None rather than 0.
     result_count: int | None = None
@@ -1036,8 +1043,9 @@ class XHarvester:
         Stops when a page's oldest post (the pinned post aside) is older than `since`,
         when there is no next page, or at `max_pages` - and in that last case, with the
         account still posting inside the window, `run.cut_at_cap` says so. Every page
-        is stored before anything is read, as search's are. Nothing is dropped here:
-        the pinned post, posts older than `since`, retweets and replies all go into
+        is stored before anything is read, as search's are. Nothing is dropped here but
+        subscriber-only posts, whose text X does not send (`run.subscriber_only`): the
+        pinned post, posts older than `since`, retweets and replies all go into
         `run.posts`, and the caller decides (collect/industry_ai/harvest.py)."""
         cursor: str | None = None
         for page in range(1, self._max_pages + 1):
@@ -1069,8 +1077,13 @@ class XHarvester:
             # The pinned post comes first on every page and may be old: it is skipped
             # when deciding how far back a page reached, never dropped here.
             pinned = _pinned_ids(payload)
-            found, oldest = 0, None
+            previews = _preview_ids(payload)
+            found, oldest, preview_only = 0, None, 0
             for result in _timeline_results(payload):
+                if str(result.get("rest_id") or "") in previews:
+                    run.subscriber_only += 1
+                    preview_only += 1
+                    continue
                 post = _post_of(result, run)
                 if post is None:
                     run.unparseable_entries += 1
@@ -1083,7 +1096,8 @@ class XHarvester:
             run.result_count = (run.result_count or 0) + found
             cursor = _next_cursor(payload)
             run.next_cursor = cursor
-            if not found or not cursor or (oldest is not None and oldest < since):
+            # A page of only subscriber-only posts still reached posts: read on.
+            if not (found or preview_only) or not cursor or (oldest is not None and oldest < since):
                 run.exhausted = True
                 break
         else:
@@ -1269,6 +1283,26 @@ def _is_timeline_page(payload: Any) -> bool:
     if isinstance(timeline, dict) and isinstance(timeline.get("instructions"), list):
         return True
     return bool(_timeline_results(payload))
+
+
+def _preview_ids(payload: Any) -> set[str]:
+    """The ids of the posts a timeline page shows only as a subscriber preview: the
+    tweet under a `TweetPreviewDisplay` wrapper (`subscriber_only` on XRun)."""
+    out: set[str] = set()
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            if node.get("__typename") == "TweetPreviewDisplay":
+                out.update(str(r["rest_id"]) for r in _tweet_results(node) if r.get("rest_id"))
+                return
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(payload)
+    return out
 
 
 def _pinned_ids(payload: Any) -> set[str]:
