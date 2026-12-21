@@ -74,7 +74,7 @@ TOP_KEYS = {
     # What each pipeline_version changed, one line each, for the Info view
     # (judge/industry_ai/view.py reads it; the rules never do). #668, 2026-11-25.
     "versions",
-    # iai-22 (2026-12-21): the model families whose registry names also count
+    # iai-23 (2026-12-21): the model families whose registry names also count
     # without their brand ("Opus 5.5" for "Claude Opus 5.5"), `Config.registry_terms`.
     "registry_names",
 }
@@ -464,7 +464,7 @@ def brandless_names(names, families: tuple[str, ...]) -> list[str]:
         Claude Opus 5     ->  Opus 5          (not "5 Opus": a count before a word,
                                                as in "6 sol" on Mars, is ordinary text)
 
-    WHY (iai-22, docs/measurements/ai-terms-2026-12-21.md): posts write "Opus 5.5"
+    WHY (iai-23, docs/measurements/ai-terms-2026-12-21.md): posts write "Opus 5.5"
     and "6.3 Astra", the registry adds "Claude Opus 5.5" and "GPT-6.3 Astra", and on
     2026-12-21 149 stored posts naming "Astra 6.x" named no AI term. Deriving the
     forms here covers each new release the day the registry lists it.

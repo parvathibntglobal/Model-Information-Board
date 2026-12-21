@@ -1,5 +1,6 @@
 """The AI term list and the matcher that reads it (768 terms on 2026-11-27, 528 after
-the iai-14 re-cut, 674 with the iai-22 refresh of 2026-12-21).
+the iai-14 re-cut, 679 with the iai-22 refresh of 2026-12-21, 674 in iai-23 when
+the reversed model names moved to code).
 
 Pins:
   * every AI term matches a sentence that names it, so no term is dead on arrival
@@ -124,7 +125,7 @@ REGISTRY = ["Claude Opus 5.5", "GPT-6.3 Astra Pro", "Claude Opus 5", "Muse Glimm
 
 
 def test_registry_names_gain_their_brandless_forms(cfg):
-    """iai-22: "Opus 5.5" and "6.3 Astra" for the registry's "Claude Opus 5.5" and
+    """iai-23: "Opus 5.5" and "6.3 Astra" for the registry's "Claude Opus 5.5" and
     "GPT-6.3 Astra Pro"; a whole-number version gives no reversed form ("5 Opus");
     an unlisted family (Neon) and a size ("30B") give nothing; a form the contract
     lists already ("Opus 5") is not repeated."""

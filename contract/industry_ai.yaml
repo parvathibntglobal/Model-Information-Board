@@ -76,15 +76,18 @@ version: 1
 # iai-21 (2026-12-15, Parvathi; anooj's answers on #760): "no AI term" is a flag, not
 #        a drop, for watched subreddits and Instagram; Kimi, Kling, VRAM and "agent
 #        mode" are AI terms; "Show HN" no longer marks a maker's launch.
-# iai-22 (2026-12-21, anooj): the two-weekly AI-term refresh, 528 -> 674 terms, and
-#        brand-less model names derived from the registry (`registry_names`)
+# iai-22 (2026-12-21, anooj): the two-weekly AI-term refresh, 528 -> 679 terms
 #        (docs/measurements/ai-terms-2026-12-21.md).
-pipeline_version: iai-22
+# iai-23 (2026-12-21, anooj; #815 review, point 4): brand-less model names derived
+#        from the registry (`registry_names`), so the five hand-listed reversed
+#        forms leave the list, 679 -> 674 terms.
+pipeline_version: iai-23
 # WHAT EACH RULES VERSION CHANGED, one line each (#668, agreed by anooj 2026-11-25),
 # read by the AI in industries Info view so "Rules version iai-4" means something
 # on the page. Add a line whenever `pipeline_version` is bumped.
 versions:
-  iai-22: "2026-12-21: 146 more AI terms (528 to 674) from web research and the names most often in stored posts that named no AI term, each measured and read first: models, tools and labs named since late November (Muse, HappyWan, Kiro, Antigravity, Gemma 4...), model names written without their brand (\"Opus 5\", \"Astra 6\"; and each registry model's own release, \"Opus 5.5\", \"6.3 Astra\", derived by code for the families in registry_names), the spelling \"A.I\", and practices in current discussion (subagents, AGENTS.md, context rot, tool calling, KV cache, slopaganda...); a term does not match its plural, so plurals are listed"
+  iai-23: "2026-12-21: a registry model's name written without its brand counts as an AI term, derived by code for the families in registry_names (\"Claude Opus 5.5\" gives \"Opus 5.5\" and \"5.5 Opus\", \"GPT-6.3 Astra\" gives \"Astra 6.3\" and \"6.3 Astra\"), so a new release counts the day the registry lists it; the five reversed forms iai-22 listed by hand leave the list (679 to 674 terms)"
+  iai-22: "2026-12-21: 151 more AI terms (528 to 679) from web research and the names most often in stored posts that named no AI term, each measured and read first: models, tools and labs named since late November (Muse, HappyWan, Kiro, Antigravity, Gemma 4...), model names written without their brand (\"Opus 5.5\", \"Astra 6.3\", \"6.3 Astra\"), the spelling \"A.I\", and practices in current discussion (subagents, AGENTS.md, context rot, tool calling, KV cache, slopaganda...); a term does not match its plural, so plurals are listed"
   iai-21: "2026-12-15: a post from a watched subreddit or Instagram account that names no AI term is kept and flagged no_ai_term instead of dropped (in run #40 about 50 of the 67 such Reddit drops were about AI; Hacker News, X and Bluesky keep the drop); Kimi, Kling, VRAM and \"agent mode\" count as AI terms; a post opening \"Show HN\" is no longer flagged a maker's launch for that alone; a Reddit flair is stored with its HTML entities read"
   iai-20: "2026-12-15: AI Watch is the only post pipeline, so a post a watch list found is labelled by AI Watch's rules even when an old keyword search also found it (the watch window, filing by its own terms, no show-bar flag) and is listed on AI Watch; until now such a post kept the keyword agent's labels, and 376 of them that named no industry reached AI Watch under those labels. A post dropped as spam, promo, hiring or a sign-up ad now records the pattern that dropped it"
   iai-19: "2026-12-14: a post only the watch lists found carries no show-bar flag (below_score_bar): the bar was fitted to sift keyword search results, and posts now come only from sources a person chose; its signals are still stored. Posts a keyword query found keep the bar"
@@ -1145,7 +1148,7 @@ ai_terms:
   - humanoid robots
   # AI benchmarks and datasets:
 
-# BRAND-LESS MODEL NAMES (iai-22, 2026-12-21, anooj). The run adds the registry's model
+# BRAND-LESS MODEL NAMES (iai-23, 2026-12-21, anooj). The run adds the registry's model
 # names to the AI terms (scripts/run_industry_ai.py `_registry_names`; the browser
 # feeds read the same names from a file). For a name holding ONE of these families and
 # ONE version number, code also adds "<family> <version>", and "<version> <family>"

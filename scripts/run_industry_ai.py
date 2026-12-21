@@ -710,7 +710,7 @@ def main(argv: list[str] | None = None) -> int:
     # BEFORE THE CLAIM (#766 re-review, point 1): what can fail before the harvest - a
     # malformed bot list - fails here, before this run's record exists, so it never
     # leaves a `running` record to refuse every run for `run.live_run_hours`.
-    # The registry's names and their brand-less forms (iai-22, `Config.registry_terms`).
+    # The registry's names and their brand-less forms (iai-23, `Config.registry_terms`).
     cfg = dataclasses.replace(cfg, extra_ai_terms=cfg.registry_terms(_registry_names(dsn)))
     is_bot = _bot_check()
     if not args.dry_run:

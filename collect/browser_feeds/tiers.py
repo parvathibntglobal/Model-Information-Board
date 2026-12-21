@@ -65,7 +65,7 @@ class TiersError(ValueError):
 def load_rules(priority_types: tuple[str, ...], model_names_file: str) -> iai_config.Config:
     """The Industry AI rules, with the registry's model names added to the AI
     terms as the lane adds them (model_names.py), with their brand-less forms
-    (`Config.registry_terms`, iai-22). `model_names_file` "" = none, on purpose; a
+    (`Config.registry_terms`, iai-23). `model_names_file` "" = none, on purpose; a
     set path that is missing is refused."""
     cfg = iai_config.load()
     unknown = [t for t in priority_types if t not in cfg.type_order]
