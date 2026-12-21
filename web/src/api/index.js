@@ -890,6 +890,9 @@ export const launchVerdict = (id) => request(`/verdict?id=${encodeURIComponent(i
 /** One week of a model's reports for its "What's new" trend (judge/verdict.py, GET /verdict/week). */
 export const launchVerdictWeek = (id, week) => request(`/verdict/week?${new URLSearchParams({ id, week })}`)
 
+/** One model's OpenRouter list prices, one step per move (judge/price_history.py, GET /price-history). */
+export const modelPriceHistory = (id) => request(`/price-history?${new URLSearchParams({ id })}`)
+
 // THE UPDATES PAGE (judge/updates.py, 2026-10-29). Signed in. An edit that
 // brings in a number the update's facts do not hold is a 409 whose
 // `body.detail.numbers` names them; send it again with `confirm` to save.

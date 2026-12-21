@@ -64,3 +64,45 @@
   .mpx-tile{border-right:0;border-bottom:1px solid var(--border-soft);padding-left:0}
   .mpx-tile+.mpx-tile{padding-left:0}
 }
+
+/* List price over time (catalog/PriceHistory.jsx, site review phase 5 part B).
+   Input and output wear series slots 1 and 2, validated in both themes; text
+   stays in the text inks (dataviz). */
+.ph{margin:var(--s3) 0 0;--ph-in:#257de0;--ph-out:#f47230}
+/* THE CHART'S OWN PAIR (2026-12-21): this page's design tokens redefine
+   --series-1/2 (design/css/tokens.css), and that pair failed the dataviz
+   validator here - the teal below the chroma floor in both themes, both
+   outside the dark lightness band. These are the site's reference slots 1-2
+   (styles/tokens.css), validated on this page's surfaces: light on #FAF3E7, no
+   fail and one contrast WARN (orange under 3:1, so both lines carry end labels
+   and a table); dark on #0E1020, every check passes. Same selectors as the
+   design tokens' dark theme. */
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .ph{--ph-in:#338ced;--ph-out:#e76624}}
+[data-theme="dark"] .ph{--ph-in:#338ced;--ph-out:#e76624}
+.ph-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--s1)}
+.ph-title{margin:0;font-size:var(--fs-sm);font-weight:600;color:var(--text)}
+.ph-title small{margin-left:8px;font-weight:400;color:var(--text-3)}
+.ph-key{margin:0;display:flex;align-items:center;gap:6px;font-size:var(--fs-xs);color:var(--text-2)}
+.ph-sw{display:inline-block;width:14px;height:2px;border-radius:1px}
+.ph-sw.ph-out{margin-left:10px}
+.ph-sw.ph-in{background:var(--ph-in)}
+.ph-sw.ph-out{background:var(--ph-out)}
+.ph-plot{position:relative;margin-top:var(--s1)}
+.ph-plot svg{display:block;width:100%;height:auto}
+.ph-grid{stroke:var(--border);stroke-width:1}
+.ph-tick{fill:var(--text-3);font-size:11px;font-family:var(--font-mono)}
+.ph-line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.ph-line.ph-in{stroke:var(--ph-in)}
+.ph-line.ph-out{stroke:var(--ph-out)}
+.ph-end{fill:var(--text-2);font-size:11px;font-family:var(--font-mono)}
+.ph-cross{stroke:var(--text-3);stroke-width:1;stroke-dasharray:2 3}
+.ph-hit{fill:transparent;outline:none}
+.ph-hit:focus-visible{stroke:var(--text);stroke-width:1}
+.ph-tip{position:absolute;top:0;transform:translateX(-50%);pointer-events:none;background:var(--surface-3);border:1px solid var(--border-strong);
+  border-radius:var(--r-sm);padding:4px 8px;font-size:var(--fs-xs);white-space:nowrap;display:flex;gap:8px;color:var(--text-2)}
+.ph-tip strong{color:var(--text);font-weight:600}
+.ph-note{margin:var(--s1) 0 0;font-size:var(--fs-xs);color:var(--text-2);max-width:72ch}
+.ph-table{margin-top:var(--s1);font-size:var(--fs-xs);color:var(--text-2)}
+.ph-table summary{cursor:pointer;color:var(--text-3)}
+.ph-table table{border-collapse:collapse;margin-top:6px}
+.ph-table td,.ph-table th{padding:2px 12px 2px 0;text-align:left;font-variant-numeric:tabular-nums}
