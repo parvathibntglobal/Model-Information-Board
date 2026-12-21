@@ -130,6 +130,11 @@ def _say_kind_read(kinds: dict) -> None:
         + f"; input tokens {tokens if tokens is not None else 'not reported'}"
         + (f", {kinds['cached_tokens']} from a cache" if kinds["cached_tokens"] else "")
         + (f"; stopped: {kinds['stopped']}" if kinds["stopped"] else ""))
+    # What the hide rule names among this run's own answers: where to look in Admin.
+    if kinds.get("hidden") is not None:
+        say(f"  {'hid' if kinds.get('decides') else 'would hide'} {kinds['hidden']} of this "
+            f"run's {kinds['answered']} answered post(s) from AI Watch's list"
+            + (" (Admin -> AI Watch lists them)" if kinds["hidden"] else ""))
 
 
 def _kind_read_only(cfg, source_run: str) -> int:

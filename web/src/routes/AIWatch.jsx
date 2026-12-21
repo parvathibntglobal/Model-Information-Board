@@ -422,11 +422,11 @@ export default function AIWatch() {
                 because they come from a watched subreddit or Instagram account, naming no AI term, are counted apart.</li>
               <li><b>Mention an industry</b> counts each post once; the Mentions tab counts it under every industry it
                 is filed under, so its bars can add up to more.</li>
-              <li><b>Hidden by Jev</b>: kept posts Jev read as selling and was at least{' '}
+              {data.jev?.deciding && <li><b>Hidden by Jev</b>: kept posts Jev read as selling and was at least{' '}
                 {Math.round((data.jev?.min_confidence || 0) * 100)}% sure of, out of {n(data.jev?.of)} kept posts it has
                 read. They are counted in every total above and left out of the lists; the Jev says filter lists them and
                 Admin shows each one. Jev is a model: it can be wrong, and a post that ends in a pitch (a paid community,
-                &quot;comment X and I&apos;ll send you&quot;) counts as selling.</li>
+                &quot;comment X and I&apos;ll send you&quot;) counts as selling.</li>}
               <li><b>Authors</b>: a person followed on several platforms counts once; anyone else once per account.</li>
               <li>Every figure covers AI Watch posts only (found by a watch list), never the old keyword search&apos;s
                 archive.</li>

@@ -1850,9 +1850,10 @@ ocr:
 #
 # IT WAS SHADOW from 2026-12-09 and DECIDES since 2026-12-21 (Parvathi: Jev is a
 # decision model, rule 2 binds only the model fetch; Anooj agreed on #760, 2026-12-15,
-# with four conditions, each met in the PR that switched it): (1) rule 2's scope is
-# reworded in CLAUDE.md; (2) a person read every post it would hide in the runs of 16 and
-# 18 Dec, in full: 35 of 35 (the `hide` comment below); (3) hidden posts stay
+# with four conditions; 1, 3 and 4 met in the PR that switched it, 2 in a weaker form): (1) rule 2's scope is
+# reworded in CLAUDE.md; (2) every post it would hide in the runs of 16 and
+# 18 Dec was read in full: 35 of 35, by Claude Code with Parvathi's check (the `hide`
+# comment below says who read what); (3) hidden posts stay
 # countable - AI Watch says how many it hid and Admin -> AI in industries lists them;
 # (4) the 0.9 threshold is `hide.min_confidence`, with no default in code, and the
 # contract check requires it. What `affects_labels: true` means here: Jev's answer
@@ -1943,9 +1944,12 @@ kind_read:
   # pool (200 posts, hand-typed by the team before any model read them), Jev's answers
   # at confidence 0.9 or more agreed with the hand type on 68 of 78, and it found 14
   # of the 24 posts typed selling. `not_about_ai` is left out: only 22 of its 30
-  # picks were right. HAND CHECK OF THE SHADOW WEEK (a person read every post the rule
-  # would hide, in full, against the `selling` meaning above): 35 of 35 on the runs of
-  # 16 Dec (2 runs, 15 posts) and 18 Dec (1 run, 20 posts), 26 Instagram, 7 X, 2 Reddit.
+  # picks were right. HAND CHECK OF THE SHADOW WEEK (every post the rule would
+  # hide, read in full against the `selling` meaning above): 35 of 35 on the runs of
+  # 16 Dec (2 runs, 15 posts) and 18 Dec (1 run, 20 posts), 22 Instagram, 8 X, 5 Reddit.
+  # READ BY CLAUDE CODE at Parvathi's request; she opened the 5 it was unsure of and
+  # agreed with its reading of the other 30, so no person yet read all 35 (open: Admin's
+  # list). The rule names 40 today: these 35 and 5 from 14 Dec that #760 recorded as checked.
   # It measures what the rule hides, not what it misses, and it reads "a useful post
   # that ends in a pitch" (a paid community, "comment X and I'll send you...") as
   # selling, as the meaning says. A first read from opening lines alone had counted 30

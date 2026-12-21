@@ -205,8 +205,9 @@ function KindRead({ k }) {
             {(k.hide?.kinds || []).map((x) => (KIND_LABEL[x] || x).toLowerCase()).join(' or ')} when it was at least{' '}
             <span className="tnum">{Math.round((k.hide?.min_confidence || 0) * 100)}%</span> sure, and says how many it
             left out. Nothing is dropped: the post stays stored and counted in every total, the &quot;Jev says&quot; filter
-            lists it, and Admin shows each one. It changes no label or flag. Jev is a model and can be wrong; a person read
-            every post it would have hidden in the shadow week&apos;s runs before this was switched on.</>
+            lists it, and Admin shows each one. It changes no label or flag. Jev is a model and can be wrong; every post it
+            would have hidden in the shadow week&apos;s runs was read in full before this was switched on (by Claude Code,
+            with a person checking the unsure ones).</>
         ) : (
           <><b>Nothing depends on the answer yet:</b> no label, flag or list leaves a post out on it; AI Watch&apos;s
             &quot;Jev says&quot; filter only lists by it. It is stored and measured against hand labels first.</>

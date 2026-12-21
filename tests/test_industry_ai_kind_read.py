@@ -380,6 +380,25 @@ def test_the_cap_and_an_unpriced_call_hold(conn, quiet, run_start):
     assert _states(conn) == {"answered": 1, "over_budget": 3, "over_cap": 1}
 
 
+def test_the_run_says_how_many_of_its_answers_the_hide_rule_names(conn, quiet, run_start):
+    """Anooj's review of #820: the run's note says how many answers the rule hides, so a
+    person reading it knows when Admin has new posts. Of this run's own answers, at the
+    floor or above, of a hide kind; `decides` says hidden or only listed."""
+    _posts(conn, 4)
+    answers = iter([("selling", 0.95), ("selling", 0.9), ("selling", 0.85), ("news", 0.99)])
+
+    def ask(text, block, *, run_id, pending=None):
+        kind, conf = next(answers)
+        return kind_read.Read("answered", kind=kind, confidence=conf, model=block["model"]), 0.0
+
+    s = kind_read.run(conn, run_id="r", pipeline_version="t", since=run_start, ask_one=ask,
+                      log=False)
+    assert (s["answered"], s["hidden"], s["decides"]) == (4, 2, True)
+    off = kind_read.run(conn, run_id="r2", pipeline_version="t", since=run_start,
+                        block=_block(affects_labels=False), ask_one=ask, log=False)
+    assert off["hidden"] == 0 and off["decides"] is False
+
+
 def test_a_billed_failure_with_no_price_stops_spending(conn, quiet, run_start):
     _posts(conn, 3)
     billed = lambda text, block, *, run_id, pending=None: (  # noqa: E731

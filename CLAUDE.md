@@ -56,9 +56,10 @@ These are the rules a helpful refactor will otherwise quietly violate.
    **Where a model decides by design, each under the conditions in its own entry
    below, and nowhere else:**
    - **Jev on AI Watch posts** (`typesafe/jev-1.14`): AI Watch's list leaves out a
-     kept post it read as selling at 0.9 or more. Conditions: a person read every
-     post it would hide in the shadow runs (35 of 35); the hidden posts stay counted
-     and listed in Admin; the threshold is the contract's, with no default in code.
+     kept post it read as selling at 0.9 or more. Conditions: every
+     post it would hide in the shadow runs was read in full (35 of 35; by Claude
+     Code, with the person's check below); the hidden posts stay counted and listed
+     in Admin; the threshold is the contract's, with no default in code.
    - **The YouTube lane's selection** (SELECTED or SKIPPED per video; the sixth
      exception's entry): a gate that removes nothing, with an equal-chance sample
      of skips read by a person.
@@ -830,13 +831,19 @@ These are the rules a helpful refactor will otherwise quietly violate.
    changes, the post stays stored and counted in every figure, no post is dropped,
    and the public readers (Community trends, the News page's community posts, the
    Analysis and industry-blog writers' material) do not read it - reading it there
-   is its own change. **The four conditions, each met:**
+   is its own change. **The four conditions (1, 3 and 4 met; 2 met in a weaker form, said below):**
    1. **Rule 2's scope is reworded** (the paragraph under rule 2, 2026-12-21), and
       this is one of the places a model decides by design.
-   2. **A person read every post the rule would hide, in full, for the runs of 16
-      and 18 Dec 2026, against the written meaning of `selling`:** 35 of 35 (15 on
-      16 Dec across its 2 runs, 20 on 18 Dec; 26 Instagram, 7 X, 2 Reddit). A first
-      read from each post's opening lines had counted 30 of 35: the 5 it missed
+   2. **Every post the rule would hide was read in full, for the runs of 16 and
+      18 Dec 2026, against the written meaning of `selling`:** 35 of 35 (15 on
+      16 Dec across its 2 runs, 20 on 18 Dec; 22 Instagram, 8 X, 5 Reddit). **WHO
+      READ THEM: Claude Code read all 35, at Parvathi's request; she opened the 5 it
+      was unsure of herself and agreed with its reading of the other 30.** That is
+      a model checking what a model hid, so it is weaker than the person's reading
+      the condition asked for; a person reading the rest in Admin's list is open
+      (Anooj, #820 review). The rule names 40 posts today: these 35, and 5 from the
+      14 Dec run (3 Instagram, 2 Reddit) that #760 recorded as checked, not read
+      again here. A first read from each post's opening lines had counted 30 of 35: the 5 it missed
       were useful posts that end in a pitch (a paid community, "comment X and I'll
       send you..."), which the meaning counts as selling, so the full text is the
       figure. **It measures what the rule hides, not what it misses** - the hide

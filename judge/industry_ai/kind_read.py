@@ -587,6 +587,15 @@ def run(conn, *, run_id: str, pipeline_version: str, since: datetime,
         spent_today_before=round(spent_before, 8),
         daily_budget_usd=block["daily_budget_usd"],
         stopped="; ".join(x for x in (halt, budget_stop) if x) or None,
+        # HOW MANY OF THIS RUN'S ANSWERS THE HIDE RULE NAMES (Anooj's review of #820):
+        # the person reading the run's note learns when Admin has new posts to read. Of
+        # `answered` (this run's own answers); `decides` says hidden or only listed.
+        answered=sum(1 for r in reads if r.state == "answered"),
+        hidden=sum(1 for r in reads if r.state == "answered"
+                   and r.kind in block["hide"]["kinds"]
+                   and r.confidence is not None
+                   and r.confidence >= float(block["hide"]["min_confidence"])),
+        decides=decides(block),
     )
     if log:
         write_log(summary)
