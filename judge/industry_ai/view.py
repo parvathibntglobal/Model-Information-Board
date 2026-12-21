@@ -768,7 +768,8 @@ _VALUED_FLAG = "position(':' in fl) > 0"
 WATCH_FACET_TOP = 40
 #: How many runs the "Found in run" filter offers, newest first.
 WATCH_RUNS_OFFERED = 12
-#: AI Watch's "Jev says" filter value for the posts `kind_read.hide` names (the list leaves them out).
+#: AI Watch's "Jev says" filter value for the posts `kind_read.hide` names (the list
+#: leaves them out).
 JEV_WOULD_HIDE = "would_hide"
 #: `/i/status/` is X's anonymous form and names nobody (`rules.handle_of`; #673
 #: review, point 6), so it is NULL - "no account in the link" - never an account "i".
