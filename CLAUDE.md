@@ -656,6 +656,49 @@ These are the rules a helpful refactor will otherwise quietly violate.
      byline, and says the article was written by a language model from the
      captions, that code checked only its quotes, and that the person who
      approved it checked the rest, including who said what.
+     **PROPOSED 2026-12-17 (anooj; for Parvathi's review with the
+     feat/home-podcasts-first PR, not in force until it merges): the
+     selection's FORMAT label orders the home page's video section.** This is
+     a model's label taking part in ordering a public list, which this rule
+     forbids, so these are its conditions:
+     - The label is the selection's reading of the video (podcast,
+       interview, educational, other; lane rule 4), copied as it is into
+       `yt_video_article.video_format`. NULL when the selection gave none:
+       unknown, never "other" (rule 6). Code refuses any other value.
+     - It puts a video into one of TWO GROUPS by a rule in
+       `contract/video_articles.yaml` (`home_first`: the formats it names,
+       uploaded within `within_days`), each newest first. No score (rule 3),
+       and an unlabelled video is in the second group.
+     - The section says the rule in words, and every card the rule lifts
+       shows its label, so a reader can check the order against the labels.
+     - A person approved every article in the section before it was public.
+       But the label is on the video, not the article, and it is **not
+       checked by code**, so a talk labelled "podcast" is lifted. **The
+       approval screens show the label beside the title** (Admin ->
+       YouTube's article list and the To do page, with "no format label"
+       when there is none), so the person who approves can check it.
+     - **The labels come from two populations, measured separately.** Up to
+       the paid model's switch (#795), the selection was answered by hand in
+       Claude Code: every label the home page could lift at the time of this
+       PR was given that way. That is 13 articles on 2026-12-21, all channel
+       history, while the paid model's only calls so far were Home
+       recommendations. After the switch, DeepSeek gives the labels. The
+       #758 hand-check is of the first population only: on 2026-12-21 a
+       person marked all 13 lifted labels right, and the 7 labelled
+       "other" or "educational". All 13 were uploaded 5 to 16 days before,
+       inside `within_days`. For each video the person opened it on
+       YouTube and skipped through it, and read the lane's write-up; no
+       video was watched in full. The second is
+       checked the same way on a sample of its own labels once it has lifted
+       some, and until then the first check says nothing about it.
+     - **A wrong label cannot be cleared on its own.** Today the only way to
+       take a wrongly lifted card off the home page is to withdraw the whole
+       article (`--withdraw`). Setting just the label to unknown would need a
+       person's override that the next sync keeps, and none exists. It gets
+       built if the hand-checks find wrong labels often enough that
+       withdrawing articles costs good write-ups.
+     - It orders the home section only. Blogs -> Videos stays newest first,
+       every format.
    - **Where the data lives.** The lane's database is its own
      (`yt_lane_dev` on the local Postgres), not the board's. The published
      copies live in the board's database (`yt_video_article`).
