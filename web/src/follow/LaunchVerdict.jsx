@@ -129,6 +129,15 @@ export function Period({ w, modelId, column }) {
       {w.said.negative.length + w.said.positive.length > 0 && (
         <p className="lv-said-note">In our words: each is the evidence feed&apos;s checked paraphrase of one post.</p>
       )}
+      {/* #805 review: the figures above count posts; what sits below does not
+          add up to them, so the opened week names the unit once. */}
+      {column && (w.topics.length > 0 || w.said.negative.length + w.said.positive.length > 0) && (
+        <p className="lv-said-note">
+          The figures above count each post once, on each side it took.
+          {w.topics.length > 0 && ' A topic counts every post that named it, so one post can sit under several topics and the topics need not add up to those figures.'}
+          {w.said.negative.length + w.said.positive.length > 0 && ' The paraphrases are a few of the posts, not a count.'}
+        </p>
+      )}
     </>
   )
 }

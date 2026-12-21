@@ -138,3 +138,8 @@ def test_an_opened_week_shows_its_columns_figures():
     for figure in ("column.positive", "column.negative", "column.neutral", "column.both"):
         assert figure in period, figure
     assert "p.neutral.posts" in period, "a window with no column keeps its own split"
+    # #805 review: what sits below the figures does not add up to them, and
+    # the opened week says so once (a topic counts every post naming it).
+    assert "The figures above count each post once, on each side it took." in period
+    assert "the topics need not add up to those figures" in period
+    assert "The paraphrases are a few of the posts, not a count." in period
