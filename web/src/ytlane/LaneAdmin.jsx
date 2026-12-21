@@ -110,6 +110,12 @@ const STATUS = {
   SELECTED: ['pass', 'Selected'], SKIPPED: ['mute', 'Skipped'], NEW: ['info', 'Not scored'],
 }
 const ARTICLE = { approved: 'pass', waiting: 'warn', rejected: 'fail' }
+// The selection's format label, beside the title where a person approves (#813
+// review): the home page orders its videos by it. Absent, or outside the four the
+// article sync stores (judge/video_articles.py FORMATS), it is "no format label":
+// unknown, never "other" (rule 6).
+const FORMAT_LABELS = ['podcast', 'interview', 'educational', 'other']
+const formatOf = (f) => (FORMAT_LABELS.includes(f) ? `format: ${f}` : 'no format label')
 
 function StatusBadge({ s }) {
   const [tone, label] = STATUS[s] || ['mute', s || '—']
@@ -581,7 +587,7 @@ export function LaneArticles() {
                     : a.status === 'approved'
                       ? <ArticleLink id={a.article_id}>{a.title}</ArticleLink>
                       : a.title}
-                    <div className="dim yta-sub">{a.channel || <i>channel without a name</i>}</div></td>
+                    <div className="dim yta-sub">{a.channel || <i>channel without a name</i>} · {formatOf(a.video_format)}</div></td>
                   <td><Badge tone={ARTICLE[a.status] || 'mute'}>{a.status}</Badge>{a.skip_sample && <SkipSample />}
                     <Decision d={a.decision} /></td>
                   <td className="r tnum">{len(a.duration_sec)}</td>

@@ -296,6 +296,10 @@ def articles(status: str | None = None) -> dict[str, Any]:
             # the channel's id and trust tag: the board's To do suggests trusting a
             # channel from its approved articles (judge/lane_trust.py)
             "v.yt_channel_id AS channel_id, c.trust_tag AS channel_tag, "
+            # the selection's format label, as the article sync copies it to the
+            # board (#813 review): shown beside the title where a person approves,
+            # since the home page orders by it. NULL when the selection gave none.
+            "v.importance_breakdown->>'format' AS video_format, "
             "length(coalesce(t.subtitle, ''))::int AS caption_chars, "
             "EXISTS (SELECT 1 FROM skip_audit_draw d "
             "  WHERE d.yt_video_id = a.yt_video_id AND d.drawn) AS skip_sample "

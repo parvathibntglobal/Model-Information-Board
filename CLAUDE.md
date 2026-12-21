@@ -671,12 +671,27 @@ These are the rules a helpful refactor will otherwise quietly violate.
        and an unlabelled video is in the second group.
      - The section says the rule in words, and every card the rule lifts
        shows its label, so a reader can check the order against the labels.
-     - A person approved every article in the section before it was public,
-       but the label is on the video, not the article, it is **not checked by
-       code** (a talk labelled "podcast" is lifted), and **the approval
-       screens do not show it yet**. Until they do, a wrong label is seen
-       only on the home page itself, where `--withdraw` can take the card
-       down.
+     - A person approved every article in the section before it was public.
+       But the label is on the video, not the article, and it is **not
+       checked by code**, so a talk labelled "podcast" is lifted. **The
+       approval screens show the label beside the title** (Admin ->
+       YouTube's article list and the To do page, with "no format label"
+       when there is none), so the person who approves can check it.
+     - **The labels come from two populations, measured separately.** Up to
+       the paid model's switch (#795), the selection was answered by hand in
+       Claude Code: every label the home page could lift at the time of this
+       PR was given that way. That is 13 articles on 2026-12-21, all channel
+       history, while the paid model's only calls so far were Home
+       recommendations. After the switch, DeepSeek gives the labels. The
+       #758 hand-check is of the first population only. The second is
+       checked the same way on a sample of its own labels once it has lifted
+       some, and until then the first check says nothing about it.
+     - **A wrong label cannot be cleared on its own.** Today the only way to
+       take a wrongly lifted card off the home page is to withdraw the whole
+       article (`--withdraw`). Setting just the label to unknown would need a
+       person's override that the next sync keeps, and none exists. It gets
+       built if the hand-checks find wrong labels often enough that
+       withdrawing articles costs good write-ups.
      - It orders the home section only. Blogs -> Videos stays newest first,
        every format.
    - **Where the data lives.** The lane's database is its own
