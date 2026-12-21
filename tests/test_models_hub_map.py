@@ -119,7 +119,14 @@ def test_the_route_is_a_public_read():
 def test_the_page_draws_each_absence_in_words():
     src = (Path(__file__).resolve().parents[1] / "web" / "src" / "models" / "hub"
            / "ModelsMap.jsx").read_text(encoding="utf-8")
-    for words in ("too few to say", "not tracked: nothing collects reports on it",
-                  "searched, no reports yet", "no reports yet; the catalogue below lists each"):
+    for words in ("too few to say",
+                  "not searched: no entry in our registry, so nothing collects reports on these",
+                  "searched, nothing found: we search for these",
+                  "search starting: the first search has not finished",
+                  "no reports yet; the catalogue below lists each"):
         assert words in src, words
     assert "no score" in src.lower()
+    # The order within a group is by reports and nothing else, and says so
+    # (#809 review).
+    assert "in order of how many reports" in src
+    assert "not a measure of how good a model is or how much it is" in src

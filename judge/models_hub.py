@@ -248,9 +248,11 @@ def map_view(conn) -> dict[str, Any]:
                     (contract/category_scores.yaml `min_sided_reports`): the
                     counts and those words, no bar, as the hub's grid does
       no_reports    searched and nothing found (the assistants page's state)
-      search_starting / not_tracked   as the assistants page says them
+      search_starting / not_tracked   the assistants page's states
                     (judge/assistants.py `_state`); an assistant with no
-                    registry row is `not_tracked`: nothing collects it
+                    registry row is `not_tracked`: nothing collects it. The
+                    map words it "not searched", apart from `no_reports`'s
+                    "searched, nothing found" (#809 review)
     A model with no reports is counted, not listed: `no_reports` on its group.
     """
     from judge import publication

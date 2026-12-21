@@ -5529,8 +5529,9 @@ def _warm_models_hub(*, rounds: int | None = None, sleep=time.sleep) -> None:
     a benchmark 2.3-7.3 s and ~25 MB while building, 73,821 bytes kept. At one
     rebuild of each every 30 minutes that is 96 builds a day. The map (site
     review phase 6 part E) joined them: 4.9 s to build, measured 2026-12-21 the
-    same way, 47,222 JSON bytes kept; its memory while building was not
-    measured. With it, 144 builds a day. A failure only logs; the next round
+    same way, 47,222 JSON bytes kept; its peak Python memory while building
+    was 8.5-10.0 MB (tracemalloc, three builds of 265 rows, measured the same
+    way the same day; #809 review). With it, 144 builds a day. A failure only logs; the next round
     tries again. `rounds` and `sleep` are for a test."""
 
     def run() -> None:

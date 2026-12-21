@@ -16,8 +16,10 @@ import { Eyebrow } from '../../design/kit/Eyebrow'
  * rule 3 allows only on Compare (Option B, refused on #798).
  *
  * EACH ABSENCE IS DRAWN AS ITSELF (rules 4 and 6): "too few to say" shows its
- * counts and those words but no bar; an assistant nothing collects is "not
- * tracked"; searched and nothing found is "no reports". Silent rows are named
+ * counts and those words but no bar; an assistant with no registry entry is
+ * "not searched", and one searched with nothing found is "searched, nothing
+ * found": the two open on different words so they are not read as one state
+ * (#809 review). Silent rows are named
  * under their group, not drawn as empty rows, and models with no reports are
  * counted, since the catalogue lists each of them.
  */
@@ -27,9 +29,9 @@ const fmt = (n) => n.toLocaleString('en-GB')
 const day = (iso) => (iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '')
 
 const SILENT = {
-  no_reports: 'searched, no reports yet',
-  search_starting: 'search starting',
-  not_tracked: 'not tracked: nothing collects reports on it',
+  no_reports: 'searched, nothing found: we search for these and nobody has reported on them yet',
+  search_starting: 'search starting: the first search has not finished, so nothing is counted yet',
+  not_tracked: 'not searched: no entry in our registry, so nothing collects reports on these',
 }
 
 function Row({ r, to, floor }) {
@@ -130,8 +132,9 @@ export default function ModelsMap({ map, catalog, error }) {
             <p className="tpl-panelnote">
               A report is one post or article, counted once per row however many things it said; a person is counted once
               however often they posted. Every source is counted. Every bar is the same width: it shows how a row&apos;s
-              reports divide, and the number beside it is how many there are; hover over a bar for its counts. The groups are not ranked against each other, and a row&apos;s
-              place in its group says only how many reports it has. These are what engineers wrote publicly, read by the
+              reports divide, and the number beside it is how many there are; hover over a bar for its counts. Within a group, rows are in order of how many reports
+              they have and nothing else; a count of reports is not a measure of how good a model is or how much it is
+              used. The groups are not ranked against each other. These are what engineers wrote publicly, read by the
               extractor: not a benchmark, and not a measurement.
             </p>
           </>
