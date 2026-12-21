@@ -1,0 +1,160 @@
+story_key	first_at	model	verdict	note
+nano-banana-3-brings-precise-creative	2026-12-08	google/gemini-nano-banana-3	S	
+openai-claims-chatgpt-use-computer-faster	2026-12-14	openai/gpt-6.1-terra	M	the subject is the app built on it
+google-announces-lyria-4-music-ai	2026-12-15	google/lyria-4	S	
+google-announces-lyria-4-music-ai	2026-12-15	google/gemini-nano-banana-3	M	compared to
+openai-says-gpt-6-3-astra	2026-12-11	openai/gpt-6.3-astra	S	
+gemini-helium-available-today-replacing-month	2026-12-18	google/gemini-4-hydrogen	M	the subject is its replacement
+gpt-6-3-unshreds-paper-shreds	2026-12-16	openai/gpt-6.3-astra	S	
+thinking-machines-releases-inkling-2-mini	2026-12-12	thinkingmachines/inkling-2-mini	S	its base checkpoint
+thinking-machines-releases-inkling-2-mini	2026-12-12	openai/gpt-6.3-astra	M	a newsletter headline grouped in
+minimax-open-sources-mflashkv-ssd-kv	2026-12-10	minimax/minimax-m4	M	the subject is a serving engine
+cohere-updates-open-source-transcription-model	2026-12-07	cohere/transcribe-2	S	
+cohere-updates-open-source-transcription-model	2026-12-07	anthropic/claude-opus-5.5	M	used to build a tool
+alibaba-releases-qwen4-35b-a3b-open	2026-12-04	qwen/qwen3.8-27b	M	compared to
+glm-5-4-claude-sonnet-5	2026-11-30	z-ai/glm-5.4	S	
+glm-5-4-claude-sonnet-5	2026-11-30	anthropic/claude-sonnet-5.5	S	
+glm-5-4-toward-generalized-coding	2026-11-23	z-ai/glm-5.4	S	
+z-ai-ran-same-28-layers	2026-11-23	z-ai/glm-5.4	S	
+z-ai-ran-same-28-layers	2026-11-23	z-ai/glm-5	M	its base
+openai-publishes-progress-inkling-2-mini	2026-11-23	thinkingmachines/inkling-2-mini	S	
+prime-intellect-releases-intellect-4-284b	2026-12-21	prime-intellect/intellect-4	S	
+google-research-unveils-model-specializer-agentic	2026-12-20	google/gemma-3-4b-it	M	tuned in an experiment
+google-research-unveils-model-specializer-agentic	2026-12-20	google/gemini-3.1-flash-lite	M	tuned in an experiment
+mixture-experts-explained-1-1t-model	2026-12-19	minimax/minimax-m4	M	an example in an explainer
+thinking-less-answering-faster-rl-fine	2026-12-18	google/gemma-4-31b-it	M	fine-tuned in a case study
+metas-muse-glimmer-1-5-lets	2026-12-18	meta/muse-glimmer-1.5	S	
+metas-muse-glimmer-1-5-lets	2026-12-18	anthropic/claude-haiku-5.5	M	compared to
+metas-muse-glimmer-1-5-lets	2026-12-18	openai/gpt-6-luna	M	compared to
+deepseek-v4-1-flash-1214-claude	2026-12-18	deepseek/deepseek-v4.1-flash-1214	S	
+deepseek-v4-1-flash-1214-claude	2026-12-18	anthropic/claude-haiku-5.5	S	
+deepseek-v4-1-flash-1214-claude	2026-12-18	deepseek/deepseek-v4.1-flash-1017	M	its predecessor
+gpt-6-3-astra-claude-fable	2026-12-18	openai/gpt-6.3-astra	S	
+gpt-6-3-astra-claude-fable	2026-12-18	anthropic/claude-fable-5.2	S	
+gpt-6-3-astra-claude-fable	2026-12-18	openai/gpt-6.2-astra	M	last month's test
+mistral-ai-releases-mistral-5-flash	2026-12-18	mistralai/mistral-5-flash	S	
+mistral-ai-releases-mistral-5-flash	2026-12-18	mistralai/mistral-5-nano	S	
+arabic-asr-nvidia-nemotron-3-5	2026-12-18	nvidia/nemotron-3.5-transcribe	S	
+better-models-faster-inference-etched	2026-12-18	moonshotai/kimi-k3	M	a kernel was built for it
+qodo-reviews-code-1-5x-fast	2026-12-18	openai/gpt-5.5	M	compared to
+uk-mountains-grand-canyon	2026-12-17	openai/gpt-6.3-astra	M	used to build a tool
+claude-gemini-worked-better-together-lettas	2026-12-17	anthropic/claude-opus-5.5	S	
+claude-gemini-worked-better-together-lettas	2026-12-17	google/gemini-4-carbon	S	
+state-agent-engineering-harrison-chase-julia	2026-12-17	langchain/raven-1:free	M	a demo in a talk
+typesafe-ai-releases-jev-1-16	2026-12-17	typesafe/jev-1.16	S	
+typesafe-ai-releases-jev-1-16	2026-12-17	typesafe/jev-1.14	M	its predecessor
+gemini-titanium-frontier-blue-red-team	2026-12-17	google/gemini-nano-banana-3	M	listed
+gemini-titanium-frontier-blue-red-team	2026-12-17	fish-audio/transcribe-1	W	the text means Google's Transcribe 1
+gemini-titanium-frontier-blue-red-team	2026-12-17	google/lyria-4	M	listed
+gemini-titanium-frontier-blue-red-team	2026-12-17	google/gemini-4-argon	M	early access mentioned
+perplexity-ai-releases-guardian-1-decider	2026-12-17	perplexity/guardian-1-decider	S	
+google-releases-gemini-decision-2-multimodal	2026-12-17	google/gemini-decision-2	S	
+gemini-titanium-muse-video-2-jev	2026-12-17	meta/muse-video-2	S	newsletter item
+gemini-titanium-muse-video-2-jev	2026-12-17	typesafe/jev-1.16	S	newsletter item
+googles-gemini-decision-2-model-glides	2026-12-16	google/gemini-decision-2	S	
+gpt-6-3-gpt-6-2	2026-12-16	openai/gpt-6.2-astra	S	
+gpt-6-3-gpt-6-2	2026-12-16	openai/gpt-6.3-astra	S	
+base-labs-releases-nibbling-inkling-2	2026-12-16	thinkingmachines/inkling-2-small	M	base of a derivative
+gemini-decision-2-lyria-4-beal	2026-12-16	google/gemini-decision-2	S	newsletter item
+gemini-decision-2-lyria-4-beal	2026-12-16	google/lyria-4	S	newsletter item
+gemini-decision-2-frontier-decision-model	2026-12-15	google/gemini-decision-2	S	
+best-inference-platforms-kimi-k3-1	2026-12-15	moonshotai/kimi-k3.1-pro	S	
+best-inference-platforms-kimi-k3-1	2026-12-15	deepseek/deepseek-v4.1-flash	S	
+sqlite-utils-4-4	2026-12-14	openai/gpt-6.3-astra	M	suggested a feature
+v0-40-23	2026-12-14	thinkingmachines/inkling-2-small	M	release notes add support
+muse-ember-1-1-claude-haiku	2026-12-14	meta/muse-ember-1.1	S	
+muse-ember-1-1-claude-haiku	2026-12-14	anthropic/claude-haiku-5.5	S	
+deepseek-v4-1-flash-1214-adds	2026-12-14	deepseek/deepseek-v4.1-flash-1214	S	
+deepseeks-cheapest-ai-model-beat-gpt	2026-12-14	openai/gpt-6.2-sol	S	
+deepseeks-cheapest-ai-model-beat-gpt	2026-12-14	anthropic/claude-opus-5.5	S	
+deepseeks-cheapest-ai-model-beat-gpt	2026-12-14	deepseek/deepseek-v4.1-flash-1214	S	
+deepseeks-cheapest-ai-model-beat-gpt	2026-12-14	moonshotai/kimi-k3.1-pro	M	in the benchmark list
+build-ai-2d-game-generator-nano	2026-12-14	google/gemini-nano-banana-3	S	
+build-ai-2d-game-generator-nano	2026-12-14	google/gemini-4-neon	M	used in a tutorial
+aleph-alpha-releases-bienenelfe-mini-11	2026-12-13	thinkingmachines/inkling-2-mini	M	compared to
+openai-releases-gpt-6-3-astra	2026-12-13	openai/gpt-6.3-astra	S	
+openai-releases-gpt-6-3-astra	2026-12-13	openai/gpt-6.2-astra	M	its predecessor
+cloudflare-releases-clef-2-open-weight	2026-12-13	cloudflare/clef-2	S	
+openais-coding-agent-nearly-70-likely	2026-12-12	openai/gpt-6.3-astra	S	its system card
+adding-graphql-support-datasette-assembling-queries	2026-12-11	openai/gpt-6.3-astra	M	used in a demo
+gpt-6-3-astra	2026-12-11	openai/gpt-6.3-astra	S	
+gpt-6-3-astra	2026-12-11	google/gemini-4-neon	M	compared to
+gpt-6-3-astra	2026-12-11	anthropic/claude-fable-5.2	M	compared to
+gpt-6-3-astra	2026-12-11	openai/gpt-6.2-astra	M	compared to
+nextlm-switched-bigger-nvidia-ai-model	2026-12-11	nvidia/nemotron-3.5-super-vl	S	
+openais-gpt-6-3-astra-code	2026-12-11	openai/gpt-6.3-astra	S	
+openais-gpt-6-3-astra-code	2026-12-11	anthropic/claude-opus-5.5	M	compared to
+openais-gpt-6-3-astra-code	2026-12-11	google/gemini-4-neon	M	compared to
+qwen4-35b-a3b-qwen3-8-27b	2026-12-10	qwen/qwen3.8-27b	S	
+reconstructing-molecular-structures-ai	2026-12-10	openai/gpt-6.2-astra	S	a measured result
+pairing-gemini-4-neon-nano-banana	2026-12-10	google/gemini-4-neon	S	
+pairing-gemini-4-neon-nano-banana	2026-12-10	google/gemini-nano-banana-3	S	
+pairing-gemini-4-neon-nano-banana	2026-12-10	anthropic/claude-fable-5.2	S	
+google-deepmind-engineer-deleted-90-his	2026-12-09	google/gemini-4-argon	M	the model behind a harness study
+meta-ai-releases-muse-ember-1	2026-12-09	meta/muse-ember-1.1	S	
+meta-ai-releases-muse-ember-1	2026-12-09	anthropic/claude-haiku-5.5	M	compared to
+meta-ai-releases-muse-ember-1	2026-12-09	openai/gpt-6-luna	M	compared to
+nano-banana-3-muse-ember-1	2026-12-09	google/gemini-nano-banana-3	S	newsletter item
+nano-banana-3-muse-ember-1	2026-12-09	meta/muse-ember-1.1	S	newsletter item
+anthropic-blocks-claude-cybersecurity-research-crack	2026-12-08	anthropic/claude-opus-5.5	M	a policy across models
+google-unveils-nano-banana-3-image	2026-12-08	google/gemini-nano-banana-3	S	
+google-unveils-nano-banana-3-image	2026-12-08	google/gemini-3.1-flash-image	M	a naming example
+google-unveils-nano-banana-3-image	2026-12-08	google/gemini-nano-banana-2.1	M	a naming example
+metas-cheapest-ai-model-got-30	2026-12-08	meta/muse-ember-1.1	S	
+google-triples-gemini-decisions-api-rate	2026-12-08	google/gemini-decision-1	S	its rate limits changed
+v0-35-0-2	2026-12-08	moonshotai/kimi-k3.1-pro	M	release notes add support
+v0-35-0-2	2026-12-08	tencent/hy4-flash	M	release notes add support
+v0-35-0-2	2026-12-08	thinkingmachines/inkling-2-small	M	release notes add support
+v0-35-0-2	2026-12-08	thinkingmachines/inkling-2-mini	M	release notes add support
+perplexity-builds-secures-ai-search-codex	2026-12-08	openai/gpt-6-astra	M	a customer story
+perplexity-builds-secures-ai-search-codex	2026-12-08	openai/gpt-6-sol	M	a customer story
+stealth-gpt-6-3-grok-bot	2026-12-08	cohere/transcribe-2	S	newsletter item
+deepseek-claude-price-quality-real-usage	2026-12-07	deepseek/deepseek-v4.1-flash-1017	S	
+deepseek-claude-price-quality-real-usage	2026-12-07	anthropic/claude-sonnet-5.5	S	
+deepseek-claude-price-quality-real-usage	2026-12-07	anthropic/claude-haiku-5.5	S	
+deepseek-claude-price-quality-real-usage	2026-12-07	anthropic/claude-opus-5.5	S	
+ai-video-generation-api-pricing-per	2026-12-07	x-ai/grok-imagine-video-1.5-lite	M	one of 28 in a price table
+amazon-ergo-gpt-6-2-astra	2026-12-05	openai/gpt-6.2-astra	S	
+v0-40-22	2026-12-05	thinkingmachines/inkling-2-mini	M	release notes
+v0-40-22-2	2026-12-05	deepseek/deepseek-v4.1-flash	M	release notes add support
+coffee-breaks-driving-up-claude-api	2026-12-05	anthropic/claude-opus-5.5	M	a cache-pricing study
+november-sponsors-only-newsletter	2026-12-04	anthropic/claude-fable-5.2	M	a newsletter contents line
+meet-minimax-m4-2-74t-open	2026-12-04	minimax/minimax-m4	S	
+amazon-ergo-claude-opus-5-5	2026-12-03	anthropic/claude-opus-5.5	S	
+run-deepseek-kimi-glm-eu-servers	2026-12-03	qwen/qwen3.8-flash	M	where it is served
+run-deepseek-kimi-glm-eu-servers	2026-12-03	qwen/qwen3.8-max-prime	M	where it is served
+amazon-ergo-1-1t-a55b-open	2026-12-02	thinkingmachines/inkling-2-small	M	compared to
+amazon-ergo-1-1t-a55b-open	2026-12-02	moonshotai/kimi-k3.1-pro	M	compared to
+amazon-ergo-1-1t-a55b-open	2026-12-02	openai/gpt-6.1-terra	M	compared to
+momentic-builds-software-tests-adapt-products	2026-12-02	openai/gpt-6.2-sol	M	a customer story
+momentic-builds-software-tests-adapt-products	2026-12-02	openai/gpt-6-luna	M	a customer story
+google-tried-wall-off-coding-agent	2026-12-01	google/gemini-4-neon	M	its launch date mentioned
+gemini-4-put-google-deepmind-back	2026-12-01	google/gemini-4-neon	M	the talk is about Gemini 4
+aws-launches-ergo-1-1t-open	2026-12-01	openai/gpt-6-astra	M	compared to
+aws-launches-ergo-1-1t-open	2026-12-01	moonshotai/kimi-k3.1-pro	M	compared to
+google-overtook-anthropic-openrouter-spend-one	2026-11-30	google/gemini-4-argon	M	credited for spend
+google-overtook-anthropic-openrouter-spend-one	2026-11-30	google/gemini-4-neon	M	credited for spend
+datasette-charts-0-4a0	2026-11-27	anthropic/claude-opus-5.5	M	used to build a tool
+same-coding-model-10x-token-speed	2026-11-27	moonshotai/kimi-k3	M	trained on
+tencent-open-sources-dfly2-speculative-decoding	2026-11-27	deepseek/deepseek-v4.1-flash	M	a target of a technique
+tencent-open-sources-dfly2-speculative-decoding	2026-11-27	tencent/hy4-flash	M	a target of a technique
+sakana-ai-releases-namazu-small-30b	2026-11-26	nvidia/nemotron-3-super-120b-a12b	M	compared to
+gemini-4-neon-marks-gdms-full	2026-11-25	google/gemini-4-neon	S	
+three-llm-inflection-points-twelve-months	2026-11-24	anthropic/claude-opus-4.5	M	a retrospective talk
+gpt-6-2-astra-solves-historical	2026-11-24	openai/gpt-6.2-astra	S	
+jensen-back-openai-shows-pretraining-curve	2026-11-24	z-ai/glm-5.4	M	a line in a roundup
+user-ask-securing-ai-agents-against	2026-11-23	google/gemini-2.5-flash	M	used in a demo
+llm-glm-0-1	2026-11-23	z-ai/glm-5.4	M	a plugin for it
+richpanel-helps-companies-automate-50-support	2026-11-23	openai/gpt-6-astra	M	a customer story
+richpanel-helps-companies-automate-50-support	2026-11-23	openai/gpt-6.1-sol	M	a customer story
+richpanel-helps-companies-automate-50-support	2026-11-23	openai/gpt-6-luna	M	a customer story
+datasette-charts-0-1a0	2026-11-23	anthropic/claude-fable-5.2	M	used to build a tool
+select-styling-specimens	2026-11-22	anthropic/claude-fable-5.2	M	used to build a tool
+gpt-6-2-astra-claude-fable	2026-11-22	openai/gpt-6.2-astra	S	
+gpt-6-2-astra-claude-fable	2026-11-22	anthropic/claude-fable-5.2	S	
+gpt-6-2-astra-claude-fable	2026-11-22	openai/gpt-6-astra	M	last week's test
+gpt-6-2-sol-claude-opus	2026-11-21	openai/gpt-6.2-sol	S	
+gpt-6-2-sol-claude-opus	2026-11-21	anthropic/claude-opus-5.5	S	
+nvidia-used-20-000-training-examples	2026-11-21	nvidia/nemotron-3-ultra-550b-a55b	S	
+release-v5-24-0	2026-11-21	thinkingmachines/inkling-2-mini	S	
+release-v5-24-0	2026-11-21	thinkingmachines/inkling-2-small	M	its sibling
