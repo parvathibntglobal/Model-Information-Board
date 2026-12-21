@@ -54,6 +54,16 @@
 @media (max-width:1100px){.yta-line{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:560px){.yta-line{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
+/* Collect: what is waiting (a count over zero is amber), day by day, model use */
+.yta-wait th[scope=row],.yta-llm th[scope=row]{font-weight:600;min-width:240px}
+.yta-wait-n{font-size:1.125rem;font-weight:600;color:var(--text-3)}
+.yta-wait-n.has{color:var(--warn)}
+.yta-llm .yta-wait-n{font-size:inherit}
+.yta-days td,.yta-days th{white-space:nowrap}
+
+/* Articles: the filter row and its count */
+.yta-count{font-size:var(--fs-sm)}
+
 /* Articles -> reading one before Approve / Reject (deployed board) */
 .yta-by{max-width:340px}
 .yta-open{background:none;border:0;padding:0;font:inherit;text-align:left;cursor:pointer}

@@ -79,14 +79,43 @@ function Chips({ id, label, items, value, onChange, total }) {
   )
 }
 
+/* SEARCH, ORDER AND PAGES (2026-12-17), after the team's article list
+   (team src/api/routes/user_articles.py: search, sort, 20 a page). The API sends
+   every approved card, so this filters and pages in the browser. Orders are by a
+   date or by a name, never by a score (rule 3): the team's "relevance" order
+   blends engagement and trust into a hidden score and is not taken. */
+const PAGE = 20
+const ORDERS = {
+  video: ['Newest video first', (x, y) => String(y.video_published_at || '').localeCompare(String(x.video_published_at || ''))],
+  added: ['Newest here first', (x, y) => String(y.first_published_at || '').localeCompare(String(x.first_published_at || ''))],
+  channel: ['Channel, A to Z', (x, y) => (x.channel_name || '￿').localeCompare(y.channel_name || '￿')
+    || String(y.video_published_at || '').localeCompare(String(x.video_published_at || ''))],
+}
+const matches = (a, ql) => !ql || [a.title, a.summary, a.channel_name, ...(a.tags || [])]
+  .some((f) => (f || '').toLowerCase().includes(ql))
+
 function VideoFeed() {
   const list = useLoad(() => videoArticles(), [])
   const [cat, setCat] = useState('')
   const [topic, setTopic] = useState('')
+  const [q, setQ] = useState('')
+  const [order, setOrder] = useState('video')
+  const [page, setPage] = useState(0)
   const all = useMemo(() => list.data?.articles || [], [list.data])
   const cats = useMemo(() => counted(all, 'categories'), [all])
   const topics = useMemo(() => counted(all, 'topics'), [all])
-  const shown = all.filter((a) => (!cat || (a.categories || []).includes(cat)) && (!topic || (a.topics || []).includes(topic)))
+  const ql = q.trim().toLowerCase()
+  const shown = all
+    .filter((a) => (!cat || (a.categories || []).includes(cat)) && (!topic || (a.topics || []).includes(topic)) && matches(a, ql))
+    .sort((x, y) => ORDERS[order][1](x, y) || y.article_id - x.article_id)
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE))
+  const at = Math.min(page, pages - 1)
+  const onPage = shown.slice(at * PAGE, at * PAGE + PAGE)
+  useEffect(() => { setPage(0) }, [cat, topic, ql, order])
+  const turn = (p) => {
+    setPage(p)
+    document.getElementById('vid-list')?.scrollIntoView({ block: 'start' })
+  }
   const reason = list.data?.reason
   const channels = new Set(all.map((a) => a.channel_name).filter(Boolean)).size
 
@@ -136,9 +165,41 @@ function VideoFeed() {
               </h2>
             </header>
           </div>
-          <p className="tpl-postcount" role="status">
-            {list.data ? `${shown.length} of ${all.length} videos` : ''}
-          </p>
+          {all.length > 0 && (
+            <div className="tpl-guides__bar">
+              <div className="mib-field tpl-guides__q">
+                <label className="mib-sr-only" htmlFor="vid-q">Find a video</label>
+                <div className="mib-search mib-search--sm">
+                  <svg className="mib-search__icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5"
+                       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="7.5" cy="7.5" r="5" /><path d="m11.3 11.3 4.2 4.2" />
+                  </svg>
+                  <input className="mib-search__input" id="vid-q" type="search" autoComplete="off"
+                         placeholder="Find a talk, a channel or a subject…" value={q} onChange={(e) => setQ(e.target.value)} />
+                  {q && <button type="button" className="mib-search__clear" aria-label="Clear search" onClick={() => setQ('')}>×</button>}
+                </div>
+              </div>
+              <div className="mib-field">
+                <label className="mib-field__label" htmlFor="vid-order">Order</label>
+                <div className="mib-select mib-select--sm">
+                  <select id="vid-order" value={order} onChange={(e) => setOrder(e.target.value)}>
+                    {Object.entries(ORDERS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}
+                  </select>
+                </div>
+              </div>
+              <p className="tpl-guides__count" role="status">
+                {shown.length} of {all.length} videos{pages > 1 ? ` · page ${at + 1} of ${pages}` : ''}
+              </p>
+            </div>
+          )}
+          {all.length > 0 && shown.length === 0 && (
+            <p className="tpl-guides__none">
+              No video matches.{' '}
+              <button type="button" className="mib-link" onClick={() => { setQ(''); setCat(''); setTopic('') }}>
+                <span className="mib-link__text">Clear the search and the filters</span>
+              </button>
+            </p>
+          )}
           {list.loading && (
             <ol className="tpl-guides__list tpl-posts" aria-hidden="true">
               {[0, 1, 2].map((i) => <li key={i}><div className="mb-blogs__skel" /></li>)}
@@ -147,10 +208,21 @@ function VideoFeed() {
           {!list.loading && !list.err && !reason && all.length === 0 && (
             <p className="tpl-nores__p">No video article has been approved and published yet.</p>
           )}
-          {shown.length > 0 && (
+          {onPage.length > 0 && (
             <ol className="tpl-guides__list tpl-posts">
-              {shown.map((a) => <VideoCard key={a.article_id} a={a} />)}
+              {onPage.map((a) => <VideoCard key={a.article_id} a={a} />)}
             </ol>
+          )}
+          {pages > 1 && (
+            <nav className="mb-term__pager" aria-label="Pages of videos">
+              <button type="button" className="mib-link" disabled={at === 0} onClick={() => turn(at - 1)}>
+                <span className="mib-link__text">← Previous {PAGE}</span>
+              </button>
+              <span className="tpl-guides__count">Page {at + 1} of {pages}</span>
+              <button type="button" className="mib-link" disabled={at >= pages - 1} onClick={() => turn(at + 1)}>
+                <span className="mib-link__text">Next {Math.min(PAGE, shown.length - (at + 1) * PAGE)} →</span>
+              </button>
+            </nav>
           )}
         </section>
       </div>

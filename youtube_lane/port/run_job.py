@@ -30,6 +30,7 @@ import json
 import logging
 import os
 import sys
+from typing import Any
 
 sys.path.insert(0, os.getcwd())
 from dotenv import load_dotenv  # noqa: E402
@@ -112,6 +113,73 @@ def waiting_list_check() -> bool:
     return False
 
 
+#: The publish step's name in cron_runs (web/src/ytlane/LaneAdmin.jsx JOBS labels it).
+PUBLISH_RUN = "publish_video_articles"
+#: scripts/sync_yt_video_articles.py RESULT_PREFIX: its last line, then JSON counts.
+RESULT_PREFIX = "result: "
+
+
+def publish_result(stdout: str) -> dict | None:
+    """The sync's counts from its last `result: {...}` line; None when there is
+    none, which is a failure, never a run that published nothing (rule 12)."""
+    for line in reversed((stdout or "").splitlines()):
+        if line.startswith(RESULT_PREFIX):
+            try:
+                got = json.loads(line[len(RESULT_PREFIX):])
+            except ValueError:
+                return None
+            return got if isinstance(got, dict) else None
+    return None
+
+
+def publish_summary(rc: int, result: dict | None) -> tuple[str, str]:
+    """(cron_runs status, one line) for the publish step (#807 review).
+
+    FAILED: no counts came back (the sync stopped: no board key, the board or the
+    lane unreachable, a crash). PARTIAL: it ran and refused at least one approved
+    article (exit 1 with counts). SUCCESS otherwise. A missing count stays
+    missing in the line ("?"), never 0 (rule 6)."""
+    if result is None:
+        return "FAILED", f"failed: exit {rc}, no result line from the sync (see its output above)"
+
+    def n(k: str) -> Any:
+        v = result.get(k)
+        return v if isinstance(v, int) else "?"
+
+    pub = (n("inserted") + n("updated")
+           if isinstance(n("inserted"), int) and isinstance(n("updated"), int) else "?")
+    line = (f"published {pub} (new {n('inserted')}, changed {n('updated')}), "
+            f"left waiting for a person {n('waiting_for_person')}")
+    if n("refused") not in (0, "?"):
+        line += f", refused {n('refused')} (REFUSED lines above)"
+    if rc and n("refused") in (0, "?"):
+        return "FAILED", f"failed: exit {rc} after counting; {line}"
+    return ("PARTIAL" if rc else "SUCCESS"), line
+
+
+def publish_and_record(sync_script) -> None:
+    """Run the publish sync, echo its output, record it as one cron_runs row, and
+    print its one line with the end-of-run lines. Never fails the jobs: the
+    recorder swallows its own database errors, and the line is printed either way."""
+    import subprocess
+
+    from src.jobs._cron_run_recorder import record_cron_run
+
+    with record_cron_run(PUBLISH_RUN) as ctx:
+        done = subprocess.run(
+            [sys.executable, str(sync_script), "--write"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+        )
+        sys.stdout.write(done.stdout or "")
+        sys.stderr.write(done.stderr or "")
+        result = publish_result(done.stdout)
+        status, line = publish_summary(done.returncode, result)
+        ctx["status"] = status
+        ctx["counters"] = dict(result or {}, exit=done.returncode)
+        ctx["error_summary"] = None if status == "SUCCESS" else line
+    print(f"PUBLISH: {line}")
+
+
 def print_waiting() -> None:
     from src.services import llm_waiting
 
@@ -132,13 +200,21 @@ if __name__ == "__main__":
         import subprocess
         from pathlib import Path
 
-        push = Path(__file__).resolve().parents[2] / "scripts" / "sync_lane_admin.py"
+        scripts = Path(__file__).resolve().parents[2] / "scripts"
+        push = scripts / "sync_lane_admin.py"
         subprocess.run([sys.executable, str(push), "--write", "--after-run"], check=False)
+        # THEN PUBLISH (2026-12-17, anooj: the site's Videos shelf sat on the same
+        # videos for three days while approved write-ups waited for a hand sync).
+        # The copy above has just applied the Approve / Reject decisions made in
+        # the deployed Admin, so this publishes them in the same run, under
+        # contract/video_articles.yaml's `publish` rule. Its own process; its
+        # exit code is printed and never fails the jobs.
+        publish_and_record(scripts / "sync_yt_video_articles.py")
         # THE SPEND RECORD (#795 review): the gate's calls on this machine become
         # spend_ledger rows (stage yt_lane) after every run. Idempotent, so a
         # failure here is printed, never fails the jobs, and the next run writes
         # what this one could not.
-        spend = Path(__file__).resolve().parents[2] / "scripts" / "yt_lane_spend.py"
+        spend = scripts / "yt_lane_spend.py"
         done = subprocess.run([sys.executable, str(spend), "--apply", "--after-run"], check=False)
         if done.returncode:
             print(f"yt_lane_spend exited {done.returncode}: see above; the run is unaffected")

@@ -40,6 +40,7 @@ says now. `all_approved` drops that filter. That file says why.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import pathlib
 import sys
@@ -48,6 +49,8 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+#: The sync's last line starts with this, then its counts as JSON (port/run_job.py).
+RESULT_PREFIX = "result: "
 LANE_ENV = ROOT / "youtube_lane" / ".env"
 BOARD_ENV = ROOT / ".env"
 BOARD_DSN_KEY = "VIDEO_ARTICLES_DATABASE_URL"
@@ -218,6 +221,15 @@ def main(argv: list[str] | None = None) -> int:
         print("gone_kept: shown on the board, no longer in the lane (its retention may have "
               "deleted them); kept, see judge/video_articles.py. --withdraw takes one down.")
     print("written" if args.write else "dry run: nothing written (add --write)")
+    # ONE MACHINE-READABLE LINE, LAST (#807 review): port/run_job.py reads it after
+    # every run and records the step in the lane's cron_runs, so a sync that
+    # publishes nothing for a week shows in Admin, not only in a log.
+    # waiting_for_person: the lane's articles a person has not yet approved or
+    # rejected (video_articles.status 'pending'), counted from the same read.
+    result = {k: len(got[k]) for k in video_articles.OUTCOMES}
+    result["waiting_for_person"] = sum(1 for s in status.values() if s == "pending")
+    result["written"] = bool(args.write)
+    print(RESULT_PREFIX + json.dumps(result, sort_keys=True))
     return 1 if got["refused"] else 0
 
 
