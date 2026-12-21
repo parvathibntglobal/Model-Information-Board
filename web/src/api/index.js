@@ -889,6 +889,8 @@ export const watchModels = (ids, since) => request(
 export const launchVerdict = (id) => request(`/verdict?id=${encodeURIComponent(id)}`)
 /** One week of a model's reports for its "What's new" trend (judge/verdict.py, GET /verdict/week). */
 export const launchVerdictWeek = (id, week) => request(`/verdict/week?${new URLSearchParams({ id, week })}`)
+// News stories whose headline title names one model, for the marks on its weekly line (judge/news_marks.py).
+export const modelNewsMarks = (id) => request(`/model-news-marks?${new URLSearchParams({ id })}`)
 
 // THE UPDATES PAGE (judge/updates.py, 2026-10-29). Signed in. An edit that
 // brings in a number the update's facts do not hold is a 409 whose

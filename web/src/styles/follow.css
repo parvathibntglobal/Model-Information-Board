@@ -25,6 +25,15 @@
 .pl-bar-pos{display:block;background:var(--pass)}
 .pl-bar-both{display:block;background:repeating-linear-gradient(135deg,var(--pass) 0 3px,var(--fail) 3px 6px)}
 .pl-bar-lab{font-size:10px;color:var(--text-3);white-space:nowrap}
+/* News marks (site review phase 6 part D): a week with a story whose headline names the model. */
+.pl-bar-news{font-size:10px;line-height:1;min-height:10px;color:var(--text-2);white-space:nowrap}
+.pl-news{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+.pl-news-h{margin:0;font-size:var(--fs-sm);font-weight:600;color:var(--text)}
+.pl-news-h small{margin-left:8px;font-weight:400;color:var(--text-3)}
+.pl-news ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.pl-news li{display:flex;flex-direction:column;gap:2px;font-size:var(--fs-sm);line-height:1.4}
+.pl-news a{color:var(--text);text-decoration:underline;text-underline-offset:2px}
+.pl-news-src{font-size:var(--fs-xs);color:var(--text-3)}
 .pl-week{margin-top:16px;padding:14px;border:1px solid var(--border);border-radius:var(--r-card);display:flex;flex-direction:column;gap:8px}
 .pl-trend figcaption{margin-top:8px;font-size:var(--fs-xs);color:var(--text-3);line-height:1.5;max-width:78ch}
 .pl-key{margin:0 0 8px;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:var(--fs-sm);color:var(--text-2)}

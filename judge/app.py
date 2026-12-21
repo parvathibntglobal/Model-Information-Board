@@ -5472,6 +5472,35 @@ def news_story_group_page(key: str) -> dict:
         raise HTTPException(status_code=404, detail="no such story") from exc
 
 
+@app.get("/model-news-marks")
+def model_news_marks(id: str = "") -> dict:  # noqa: A002 - the query parameter's name
+    """The News stories whose headline TITLE names one model, for the marks on
+    its weekly line (site review phase 6 part D, #798; judge/news_marks.py says
+    why titles only, with its measurement). From the same 30-day grouping a
+    story page opens, so every mark links to a page that exists; the answer
+    says which days it covers. Every model's marks are built in one pass and
+    kept; the 30-day grouping is the story pages' own kept answer (~2 minutes
+    cold, measured 113 s on 2026-12-21), so a model page draws its line first
+    and the marks when they come."""
+    from judge import news, news_marks, news_stories
+    from judge.industry_ai import cache
+
+    if not id.strip():
+        raise HTTPException(status_code=400, detail="say which model: ?id=<canonical id>")
+
+    def build_full() -> dict:
+        with _conn() as conn:
+            return news_stories.full_view(conn)
+
+    def build() -> dict:
+        view = cache.cached(("news-stories-full",), build_full)
+        with _conn() as conn:
+            names, _ = news.model_names(conn, min_chars=news._contract()["story"]["min_name_chars"])
+        return news_marks.build(view, names, news.name_pattern(names))
+
+    return news_marks.for_model(id.strip(), cache.cached(("news-marks",), build))
+
+
 
 def _warm_admin() -> None:
     """Work out the slowest Admin sections in the background at startup, so the
