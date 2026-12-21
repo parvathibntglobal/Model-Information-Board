@@ -8,6 +8,7 @@ import logging
 from pathlib import Path
 from datetime import date, timedelta, datetime, timezone
 from src.telemetry import build_client_from_config, IngestionSource, IngestionStatus, RunTracker
+from src.services import llm_waiting  # PORT FIX (ours, #795 review)
 
 # Optional DB-backed settings resolver (fallback to env if unavailable)
 try:
@@ -939,6 +940,22 @@ def run_keywords_via_rapidapi(max_per_keyword: int | None = None) -> dict[str, o
             except Exception:
                 pass
 
+        # PORT FIX (ours, #795 review): videos an unanswered call left waiting
+        # rejoin this run (a search that does not find them again would never
+        # send them), rebuilt from their stored row.
+        try:
+            _have = {str(it.get("videoId") or it.get("yt_video_id")) for it in all_llm_items}
+            for _w in llm_waiting.still_new(storage._ensure_conn(), "keywords", exclude=_have):
+                all_llm_items.append({
+                    "videoId": _w["yt_video_id"],
+                    "title": _w.get("title") or "",
+                    "description": _w.get("description") or "",
+                    "durationSec": _w.get("duration_sec"),
+                    "watchUrl": _w.get("watch_url") or f"https://www.youtube.com/watch?v={_w['yt_video_id']}",
+                })
+        except Exception as e:
+            log.warning("waiting videos not read (they stay listed): %s", e)
+
         # LLM selection over NEW videos only (filter out videos that already have a status)
         # Query DB to find which videos from all_llm_items are still in NEW status
         llm_candidate_ids = [str(it.get("videoId") or it.get("yt_video_id")) for it in all_llm_items if it.get("videoId") or it.get("yt_video_id")]
@@ -960,6 +977,7 @@ def run_keywords_via_rapidapi(max_per_keyword: int | None = None) -> dict[str, o
         # Filter all_llm_items to only include videos with NEW status
         llm_items_filtered = [it for it in all_llm_items if (it.get("videoId") or it.get("yt_video_id")) in new_status_video_ids]
         
+        keywords_waiting: Dict[str, str] = {}  # PORT FIX (ours, #795 review)
         if _home_call_llm and llm_items_filtered:
             try:
                 prompt = _load_keyword_prompt()
@@ -979,23 +997,26 @@ def run_keywords_via_rapidapi(max_per_keyword: int | None = None) -> dict[str, o
                 
                 # Process in smaller chunks to ensure model follows schema (max 15 items per chunk)
                 CHUNK_SIZE = 15
-                decisions = []
-                total_items = len(llm_items_filtered)
-                for idx in range(0, total_items, CHUNK_SIZE):
-                    chunk = llm_items_filtered[idx: idx + CHUNK_SIZE]
+
+                def _chunk_logged(n, chunk, got):
                     try:
-                        chunk_decisions = _home_call_llm(prompt, chunk) or []
-                        decisions.extend(chunk_decisions)
-                        try:
-                            LLM_LOGGER.info("llm.chunk idx=%d size=%d decisions=%d", idx // CHUNK_SIZE, len(chunk), len(chunk_decisions))
-                        except Exception:
-                            pass
-                    except Exception as e:
-                        try:
-                            LLM_LOGGER.error("llm.chunk.error idx=%d error=%s", idx // CHUNK_SIZE, str(e))
-                        except Exception:
-                            pass
-                
+                        LLM_LOGGER.info("llm.chunk idx=%d size=%d decisions=%d", n, len(chunk), len(got))
+                    except Exception:
+                        pass
+
+                def _chunk_failed(n, e):
+                    try:
+                        LLM_LOGGER.error("llm.chunk.error idx=%d error=%s", n, str(e))
+                    except Exception:
+                        pass
+
+                # PORT FIX (ours, #795 review): the team's chunk loop, in
+                # llm_waiting.ask_in_chunks; unanswered chunks wait.
+                decisions, keywords_waiting = llm_waiting.ask_in_chunks(
+                    lambda chunk: _home_call_llm(prompt, chunk), llm_items_filtered, CHUNK_SIZE,
+                    on_chunk=_chunk_logged, on_error=_chunk_failed,
+                )
+
                 try:
                     LLM_LOGGER.info("llm.decisions total=%d", len(decisions))
                 except Exception:
@@ -1042,9 +1063,14 @@ def run_keywords_via_rapidapi(max_per_keyword: int | None = None) -> dict[str, o
                     select_reason = None
                 updates_ext.append((vid, status_token, skip_reason, select_reason, score_val, rationale))
 
+            # PORT FIX (ours, #795 review): the unanswered wait for the next run.
+            if keywords_waiting:
+                llm_waiting.add("keywords", list(keywords_waiting), next(iter(keywords_waiting.values())))
+
             if updates_ext:
                 try:
                     storage.update_video_selection_with_score(updates_ext)
+                    llm_waiting.done("keywords", [u[0] for u in updates_ext])  # PORT FIX (ours, #795)
                     summary["updated"] = len(updates_ext)
                     summary["selected"] = sum(1 for it in updates_ext if len(it) >= 2 and it[1] == "SELECTED")
                     try:

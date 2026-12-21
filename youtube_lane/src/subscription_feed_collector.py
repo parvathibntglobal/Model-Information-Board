@@ -26,6 +26,7 @@ from src.storage import PostgresStorage
 from src.telemetry import build_client_from_config, IngestionSource, IngestionStatus, RunTracker
 from src.anti_detection import AntiDetectionGuard, AntiDetectionConfig
 from src.services.channel_id_resolver import ChannelIdResolver, is_uc_id
+from src.services import llm_waiting as _llm_waiting  # PORT FIX (ours, #795 review)
 from src.pipeline_logger import get_logger as _get_pl_logger, log_step as _log_step
 
 if TYPE_CHECKING:
@@ -515,8 +516,22 @@ class FeedSubscriptionCollector(SubscriptionCollector):
             # ================================================================
             # ROUND 1: LLM Selection — clean, title+description only
             # ================================================================
+            # PORT FIX (ours, #795 review): videos an unanswered call left
+            # waiting rejoin round 1 (only new videos are ever sent, so nothing
+            # else would send them again), rebuilt from their stored row.
+            _waiting_rows: List[Dict[str, Any]] = []
             try:
-                if new_items:
+                storage.reconnect_if_needed()
+                _waiting_rows = _llm_waiting.still_new(
+                    storage._ensure_conn(), "subscriptions",
+                    exclude=[v["video_id"] for v in new_items],
+                )
+                if _waiting_rows:
+                    logger.info("ROUND 1 — %d video(s) left waiting by an earlier run rejoin", len(_waiting_rows))
+            except Exception as _wait_err:
+                logger.warning("ROUND 1 — waiting videos not read (they stay listed): %s", _wait_err)
+            try:
+                if new_items or _waiting_rows:
                     def _parse_dur(d: Optional[str]) -> Optional[int]:
                         try:
                             if not d:
@@ -544,6 +559,19 @@ class FeedSubscriptionCollector(SubscriptionCollector):
                             "channelFollowStatus": "subscribed",
                             "viewCountText": vid.get("views"),
                             "publishedText": vid.get("uploaded"),
+                            "badges": [],
+                            "notes": "SUBSCRIPTIONS_FEED",
+                        })
+                    for _w in _waiting_rows:  # PORT FIX (ours, #795 review)
+                        llm_payload.append({
+                            "videoId": _w["yt_video_id"],
+                            "title": _w.get("title") or _w["yt_video_id"],
+                            "description": str(_w.get("description") or "")[:400],
+                            "durationSec": _w.get("duration_sec"),
+                            "channelFollowStatus": "subscribed",
+                            "viewCountText": (f"{_w['view_count']} views"
+                                              if _w.get("view_count") is not None else None),
+                            "publishedText": None,
                             "badges": [],
                             "notes": "SUBSCRIPTIONS_FEED",
                         })
@@ -579,16 +607,16 @@ class FeedSubscriptionCollector(SubscriptionCollector):
                         total_chunks = (len(llm_payload) + _LLM_CHUNK - 1) // _LLM_CHUNK
                         logger.info("Sending %d videos in %d chunks (size=%d)", len(llm_payload), total_chunks, _LLM_CHUNK)
 
-                        all_decisions: list = []
-                        for _ci in range(0, len(llm_payload), _LLM_CHUNK):
-                            _chunk = llm_payload[_ci:_ci + _LLM_CHUNK]
-                            _chunk_num = (_ci // _LLM_CHUNK) + 1
-                            try:
-                                _chunk_decisions = _call_llm(prompt, _chunk) or []
-                                all_decisions.extend(_chunk_decisions)
-                                logger.info("LLM chunk %d/%d: %d decisions", _chunk_num, total_chunks, len(_chunk_decisions))
-                            except Exception as _llm_err:
-                                logger.warning("LLM chunk %d/%d failed: %s", _chunk_num, total_chunks, _llm_err)
+                        # PORT FIX (ours, #795 review): the team's chunk loop, in
+                        # llm_waiting.ask_in_chunks; chunks no model answered
+                        # because of our own limits wait for the next run.
+                        all_decisions, _waiting_now = _llm_waiting.ask_in_chunks(
+                            lambda _chunk: _call_llm(prompt, _chunk), llm_payload, _LLM_CHUNK,
+                            on_chunk=lambda _n, _c, _got: logger.info(
+                                "LLM chunk %d/%d: %d decisions", _n + 1, total_chunks, len(_got)),
+                            on_error=lambda _n, _err: logger.warning(
+                                "LLM chunk %d/%d failed: %s", _n + 1, total_chunks, _err),
+                        )
 
                         # Process decisions
                         for dec in all_decisions:
@@ -612,6 +640,11 @@ class FeedSubscriptionCollector(SubscriptionCollector):
                             storage.update_video_selection_with_score(updates6_llm)
                             logger.info("ROUND 1 complete: %d selected, %d skipped out of %d",
                                         selected_count, skipped_count, len(updates6_llm))
+                        # PORT FIX (ours, #795 review): the unanswered wait; the decided leave.
+                        if _waiting_now:
+                            _llm_waiting.add("subscriptions", list(_waiting_now),
+                                             next(iter(_waiting_now.values())))
+                        _llm_waiting.done("subscriptions", [t[0] for t in updates6_llm])
 
                         try:
                             _log_step(self.subs_logger, step="subscriptions.llm.call", status="FINISH",

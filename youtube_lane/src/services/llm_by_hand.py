@@ -15,8 +15,10 @@ own pattern in src/llm_call_monitor.py).
   openrouter.ai request (a cost lookup) is answered 503 here.
 - Waiting: the call waits for the reply file for LLM_BY_HAND_WAIT_SECONDS
   (default 0). Set it only on a run someone is watching; with 0, the request
-  is recorded and answered 503 at once, so the team's code takes its own
-  fallback and a scheduled job never blocks.
+  is recorded and answered 503 at once, so a scheduled job never blocks. A
+  chat request answered 503 (no reply, or another model) is noted with
+  llm_waiting, and the asking selection step keeps its videos waiting for the
+  next run instead of taking the team's fallback (#795 review).
 - The placeholder key OPENROUTER_API_KEY=by-hand is refused (503) even when
   the switch is off, so it can never be sent to OpenRouter.
 - Only model claude-code-by-hand is answered. The team's agents take the
@@ -51,6 +53,7 @@ from urllib.parse import urlparse
 import httpx
 import requests
 from dotenv import load_dotenv
+from src.services import llm_waiting
 
 # internal_api.py calls load_dotenv() only after its imports, and the switch
 # below is read at import time; existing environment values win.
@@ -118,6 +121,8 @@ def _answer(method: str, url: str, body: bytes, auth: str) -> tuple[int, dict]:
         req = {}
     if req.get("model") != HAND_MODEL:
         LOGGER.warning("llm_by_hand.refused model=%r", req.get("model"))
+        # PORT FIX (ours, #795 review): the asking step keeps its videos waiting.
+        llm_waiting.note_not_answered(f"by-hand: the request names model {req.get('model')!r}")
         return 503, {
             "error": {
                 "message": f"by-hand: the request names model {req.get('model')!r}; only "
@@ -155,8 +160,11 @@ def _answer(method: str, url: str, body: bytes, auth: str) -> tuple[int, dict]:
         time.sleep(2)
     if not reply.exists():
         LOGGER.warning(
-            "llm_by_hand.no_reply id=%s file=%s (the team's fallback runs)", rid, base.name
+            "llm_by_hand.no_reply id=%s file=%s (the asking step keeps its videos waiting)",
+            rid, base.name,
         )
+        # PORT FIX (ours, #795 review): nobody answered, so nothing was decided.
+        llm_waiting.note_not_answered(f"by-hand: no reply in {wait:g}s")
         return 503, {"error": {"message": f"by-hand: no reply in {wait:g}s for {base.name}"}}
     time.sleep(0.5)  # let the writer finish
     content = reply.read_text(encoding="utf-8")
