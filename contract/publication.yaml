@@ -271,6 +271,11 @@ discussions_page:
   #     list is fetched live after the page loads, so no build holds a post a
   #     person has taken down;
   #   - the home rail is fetched live for the same reason.
+  #   AS LONG AS THE BACKEND IS ONE PROCESS (Parvathi, #816 review): the cache
+  #   lives in one process's memory and a write clears only the process that
+  #   handled it (contract/page_cache.yaml, "PER PROCESS"). Add workers or
+  #   replicas and the others keep a struck post for up to `fresh_seconds`, so
+  #   whoever adds them makes this page's strike reach every process first.
   #
   # WITHDRAWAL ON REQUEST (Parvathi, #811, Q4): a poster who asks to be removed
   #   has the post withdrawn by a person, with the request as the reason. A row
