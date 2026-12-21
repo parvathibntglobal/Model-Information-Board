@@ -230,8 +230,9 @@ discussions_page:
   #   exact text, before any code that reads a candidate row is merged.
   #   Argument: docs/proposals/public-latest-discussions.md.
   #
-  # THE PAGE (/ai-discussions, under the Community menu): posts the platforms'
-  #   own feeds showed to the trial accounts the browser feeds read with, that
+  # THE PAGE (/ai-discussions; linked from no menu while `held_until` is set):
+  #   posts the platforms' own feeds showed to the trial accounts the browser
+  #   feeds read with, that
   #   the feeds' selection marked SELECTED and a PERSON PICKED in Admin. The
   #   browser read chooses WHICH posts; it never supplies WHAT is shown.
   #
@@ -239,8 +240,13 @@ discussions_page:
   #   PR, reads this block):
   #   - a platform in `embed_only`: the platform's official embed only, loaded
   #     when the reader asks. Before that, only "A post on X" / "A post on
-  #     Reddit" and the post's date. No text, link, handle or subreddit typed
-  #     by us, and none taken from the browser read.
+  #     Reddit" and one date. No text, link, handle or subreddit typed by us,
+  #     and none taken from the browser read - THE DATE INCLUDED (Parvathi,
+  #     #817 review): an X post shows its own time, decoded from its id; a
+  #     Reddit post shows the day a person picked it, labelled "picked",
+  #     because its own time is known only from the browser read. Which time
+  #     each platform shows is contract/feed_discussions.yaml `shown_time`,
+  #     and the loader refuses a browser-read time there.
   #   - a platform in `official_source_only`: the title, author, date and link
   #     code took from that post's official source
   #     (contract/feed_discussions.yaml `platforms`), all four or the post is
@@ -255,8 +261,9 @@ discussions_page:
   #   the public payload's keys, that no browser-read text reaches any public
   #   field (Parvathi, #811, condition 3).
   #
-  # NO SCORE AND NO RANKING (rule 3): the list is newest first by the post's
-  #   own time. The selection's importance may order candidates inside Admin
+  # NO SCORE AND NO RANKING (rule 3): the list is newest first by the time
+  #   each row shows (`shown_time`: the post's own time, or the day it was
+  #   picked). The selection's importance may order candidates inside Admin
   #   only, and never reaches a public payload.
   #
   # ONE LINE OF COUNTS, TOTALS ONLY: picked, selected and read over
@@ -304,6 +311,20 @@ discussions_page:
   prerender_posts: false
   # Who may withdraw: a person, in Admin, with the reason recorded.
   withdrawal: by_person_with_reason
+  # THE PAGE IS NOT LAUNCHED WHILE THIS IS SET (Parvathi, #817 review,
+  #   2026-12-21: "launch waits for it, like the Bluesky hold"). A poster who
+  #   wants a post removed needs somewhere to ask, and the page must say how.
+  #   Until both exist, the code may merge and picks may be made, but:
+  #   - /ai-discussions is `noindex` (web/src/seo/pages.js
+  #     `feedDiscussionsHead`; tests/test_feed_discussions.py fails if this is
+  #     set and the head does not say so) and is held in
+  #     tests/test_seo_route_coverage.py `HELD`;
+  #   - no menu, footer or home page links it: the home rail draws nothing,
+  #     and the page itself says it is not launched and why.
+  #   Launching is a change that sets this to null, in the same PR that adds
+  #   the contact address and the page's sentence on how to ask. Required;
+  #   null means launched, and an absent key refuses to load (rule 12).
+  held_until: "a contact address a poster can use to ask for a post to be removed, and the page saying how to ask"
 
 credits:
   # ARXIV'S ACKNOWLEDGEMENT, as its API terms ask (2026-10-19, review of #535).

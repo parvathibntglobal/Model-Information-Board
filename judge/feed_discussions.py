@@ -52,6 +52,11 @@ ACTIONS = ("pick", "strike", "withdraw")
 #: Where each platform's post time comes from (the table's `posted_at_from`).
 POSTED_AT_FROM = {"x": "x_post_id", "reddit": "feed_record", "substack": "rss",
                   "github": "github_api"}
+#: A time only the browser read can give: it may decide WHICH posts are offered
+#: (the age limit), never be shown (contract `shown_time`, Parvathi #817).
+BROWSER_READ_TIME = "feed_record"
+#: Which time a row shows (contract `shown_time`).
+SHOWN_TIMES = ("posted", "picked")
 
 _INT_KEYS = ("max_age_days", "daily_cap", "window_days", "counts_days",
              "feeds_stale_after_hours", "home_rail_count", "review_after_days")
@@ -59,7 +64,9 @@ _INT_KEYS = ("max_age_days", "daily_cap", "window_days", "counts_days",
 #: THE ONLY COLUMNS THE PUBLIC READ SELECTS. `url` is sent only for a platform
 #: shown by its official source, where it is that source's own link; an embed
 #: is built from the post id alone.
-PUBLIC_COLUMNS = ("platform", "post_id", "url", "posted_at", "official_title",
+#: `posted_at` is SELECTED for every row but reaches the payload only where it
+#: came from an official source (`public_item`): Reddit's is the browser read's.
+PUBLIC_COLUMNS = ("platform", "post_id", "url", "posted_at", "decided_at", "official_title",
                   "official_author", "official_source_name")
 #: Never in a public read: for the person picking, in Admin only.
 ADMIN_ONLY_COLUMNS = ("candidate_reason", "candidate_excerpt", "importance")
@@ -89,6 +96,10 @@ class Config:
     embed_only: tuple[str, ...]
     official_source_only: tuple[str, ...]
     held: tuple[str, ...]
+    #: platform -> "posted" | "picked": the time its row shows and is ordered by.
+    shown_time: dict[str, str]
+    #: What launch waits for; None once launched (publication.yaml).
+    held_until: str | None
 
 
 def load(path: Path = CONTRACT, publication: Path = PUBLICATION) -> Config:
@@ -130,6 +141,24 @@ def load(path: Path = CONTRACT, publication: Path = PUBLICATION) -> Config:
         if type(got) is not type(want) or got != want:  # 0 is not False
             raise NotConfigured(f"{publication.name}: discussions_page.{k} must be {want!r}; "
                                 "the code does nothing else")
+    shown = raw.get("shown_time")
+    if not isinstance(shown, dict) or set(shown) != set(platforms):
+        raise NotConfigured(f"{path.name}: shown_time must name exactly the listed platforms")
+    for p, when in shown.items():
+        if when not in SHOWN_TIMES:
+            raise NotConfigured(f"{path.name}: shown_time.{p} must be one of "
+                                f"{', '.join(SHOWN_TIMES)}")
+        if when == "posted" and POSTED_AT_FROM[p] == BROWSER_READ_TIME:
+            raise NotConfigured(f"{path.name}: shown_time.{p} cannot be 'posted': {p}'s post "
+                                "time comes only from the browser read, which never supplies "
+                                "what the page shows")
+    if "held_until" not in pub:
+        raise NotConfigured(f"{publication.name}: discussions_page.held_until is missing "
+                            "(null means launched)")
+    held_until = pub["held_until"]
+    if held_until is not None and (not isinstance(held_until, str) or not held_until.strip()):
+        raise NotConfigured(f"{publication.name}: discussions_page.held_until must be null "
+                            "or say what launch waits for")
     for p, src in platforms.items():
         if p in lists["held"]:
             raise NotConfigured(f"{p} is held in {publication.name} and listed in {path.name}")
@@ -139,7 +168,8 @@ def load(path: Path = CONTRACT, publication: Path = PUBLICATION) -> Config:
         if src != "embed" and p not in lists["official_source_only"]:
             raise NotConfigured(f"{p} is shown from its official source in {path.name} but is "
                                 f"not in {publication.name} discussions_page.official_source_only")
-    return Config(platforms=dict(platforms), **ints, **lists)
+    return Config(platforms=dict(platforms), **ints, **lists, shown_time=dict(shown),
+                  held_until=held_until)
 
 
 # ── what the feeds' machine writes ────────────────────────────────────────────
@@ -161,23 +191,33 @@ def write_sessions(conn, sessions: list[dict]) -> int:
     return len(sessions)
 
 
-_CANDIDATE_COLUMNS = ("platform", "post_id", "url", "posted_at", "posted_at_from", "session_id",
-                      "selected_at", "importance", "official_title", "official_author",
-                      "official_source_name", "official_fetched_at", "candidate_reason",
-                      "candidate_excerpt", "state", "no_source_reason")
-_REFRESHED = [c for c in _CANDIDATE_COLUMNS if c not in ("platform", "post_id")]
-
 #: A row a person has decided on (picked, struck, withdrawn) is never touched:
 #: only a candidate or a post with no official source is refreshed.
-_CANDIDATE_SQL = (
-    f"INSERT INTO feed_discussion ({', '.join(_CANDIDATE_COLUMNS)}) "
-    f"VALUES ({', '.join('%(' + c + ')s' for c in _CANDIDATE_COLUMNS)}) "
-    "ON CONFLICT (platform, post_id) DO UPDATE SET "
-    + ", ".join(f"{c} = EXCLUDED.{c}" for c in _REFRESHED)
-    + ", written_at = now() "
-    "WHERE feed_discussion.state IN ('candidate', 'no_official_source') "
-    "RETURNING (xmax = 0) AS inserted"
-)
+#: WRITTEN OUT, NOT ASSEMBLED: scripts/audit_columns.py reads SQL from string
+#: literals, and a statement built from a column list at run time reported
+#: every column here as never written (#817 CI, 2026-12-21).
+_CANDIDATE_SQL = """
+INSERT INTO feed_discussion (platform, post_id, url, posted_at, posted_at_from, session_id,
+                             selected_at, importance, official_title, official_author,
+                             official_source_name, official_fetched_at, candidate_reason,
+                             candidate_excerpt, state, no_source_reason)
+VALUES (%(platform)s, %(post_id)s, %(url)s, %(posted_at)s, %(posted_at_from)s, %(session_id)s,
+        %(selected_at)s, %(importance)s, %(official_title)s, %(official_author)s,
+        %(official_source_name)s, %(official_fetched_at)s, %(candidate_reason)s,
+        %(candidate_excerpt)s, %(state)s, %(no_source_reason)s)
+ON CONFLICT (platform, post_id) DO UPDATE
+   SET url = EXCLUDED.url, posted_at = EXCLUDED.posted_at,
+       posted_at_from = EXCLUDED.posted_at_from, session_id = EXCLUDED.session_id,
+       selected_at = EXCLUDED.selected_at, importance = EXCLUDED.importance,
+       official_title = EXCLUDED.official_title, official_author = EXCLUDED.official_author,
+       official_source_name = EXCLUDED.official_source_name,
+       official_fetched_at = EXCLUDED.official_fetched_at,
+       candidate_reason = EXCLUDED.candidate_reason,
+       candidate_excerpt = EXCLUDED.candidate_excerpt, state = EXCLUDED.state,
+       no_source_reason = EXCLUDED.no_source_reason, written_at = now()
+ WHERE feed_discussion.state IN ('candidate', 'no_official_source')
+RETURNING (xmax = 0) AS inserted
+"""
 
 
 def write_candidates(conn, rows: list[dict]) -> dict[str, int]:
@@ -211,10 +251,14 @@ def clear_old_text(conn, *, days: int, now: datetime | None = None) -> int:
 
 # ── the public read ───────────────────────────────────────────────────────────
 
+#: Each row's shown time (contract `shown_time`) is the one it is filtered and
+#: ordered by, so the order a reader sees is the order of the dates on screen.
 _PUBLIC_SQL = (
-    f"SELECT {', '.join(PUBLIC_COLUMNS)} FROM feed_discussion "
-    "WHERE state = 'picked' AND posted_at >= %s "
-    "ORDER BY posted_at DESC, platform, post_id"
+    f"SELECT {', '.join(PUBLIC_COLUMNS)}, "
+    "CASE WHEN platform = ANY(%(picked)s) THEN decided_at ELSE posted_at END AS shown_at "
+    "FROM feed_discussion WHERE state = 'picked' "
+    "AND CASE WHEN platform = ANY(%(picked)s) THEN decided_at ELSE posted_at END >= %(since)s "
+    "ORDER BY shown_at DESC, platform, post_id"
 )
 
 
@@ -244,7 +288,14 @@ def public_item(cfg: Config, row: dict) -> dict | None:
     src = cfg.platforms.get(p)
     if src is None:  # a platform taken off the contract: not shown
         return None
-    base = {"platform": p, "posted_at": _iso(row["posted_at"])}
+    time_is = cfg.shown_time[p]
+    shown = row["decided_at"] if time_is == "picked" else row["posted_at"]
+    if shown is None:
+        return None
+    base = {"platform": p, "time": _iso(shown), "time_is": time_is}
+    if p == "github":
+        # GitHub's own `pushed_at`, labelled as such beside the pick date.
+        base["last_pushed_at"] = _iso(row["posted_at"])
     if src == "embed":
         embed = _embed(p, row["post_id"])
         return {**base, "form": "embed", "embed": embed} if embed else None
@@ -286,10 +337,13 @@ def counts(conn, cfg: Config, now: datetime) -> dict:
 
 def public_view(conn, cfg: Config, *, now: datetime | None = None,
                 limit: int | None = None) -> dict:
-    """The page's payload (or the home rail's, with `limit`). Newest first by the
-    post's own time; no score is read or sent (rule 3)."""
+    """The page's payload (or the home rail's, with `limit`). Newest first by
+    each row's shown time; no score is read or sent (rule 3). `held_until`
+    says what launch waits for: the page says so and the rail draws nothing."""
     now = now or datetime.now(UTC)
-    cur = conn.execute(_PUBLIC_SQL, (now - timedelta(days=cfg.window_days),))
+    picked = [p for p, w in cfg.shown_time.items() if w == "picked"]
+    cur = conn.execute(_PUBLIC_SQL, {"picked": picked,
+                                     "since": now - timedelta(days=cfg.window_days)})
     names = [d.name for d in cur.description]
     items, not_shown = [], 0
     for r in cur.fetchall():
@@ -301,7 +355,8 @@ def public_view(conn, cfg: Config, *, now: datetime | None = None,
     if limit is not None:
         items = items[:limit]
     return {"items": items, "not_shown": not_shown, "window_days": cfg.window_days,
-            "counts": counts(conn, cfg, now), "feeds": feeds_state(conn, cfg, now)}
+            "counts": counts(conn, cfg, now), "feeds": feeds_state(conn, cfg, now),
+            "held_until": cfg.held_until}
 
 
 # ── Admin ────────────────────────────────────────────────────────────────────
@@ -396,7 +451,8 @@ def decide(conn, cfg: Config, platform: str, post_id: str, action: str, *, by: s
             oldest = now - timedelta(days=cfg.max_age_days)
             if row["posted_at"] is None or row["posted_at"] < oldest:
                 raise DecisionRefused(f"older than {cfg.max_age_days} days by its own time")
-            if public_item(cfg, row) is None:
+            # as it would show once picked: a "picked" platform's date is this pick
+            if public_item(cfg, {**row, "decided_at": now}) is None:
                 raise DecisionRefused("it cannot be shown in its platform's permitted form")
             done = picks_today(conn, now)
             if done >= cfg.daily_cap:

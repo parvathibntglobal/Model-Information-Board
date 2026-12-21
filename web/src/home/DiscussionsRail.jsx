@@ -9,7 +9,7 @@ import '../styles/feed-discussions.css'
  * video section, each a card that opens /ai-discussions.
  *
  * NO EMBED HERE, so the home page loads no platform's script: an X or Reddit
- * pick is "A post on X" and its date; a Substack post or GitHub repository is
+ * pick is "A post on X" and its shown date (`time`, `time_is`); a Substack post or GitHub repository is
  * its official title. Fetched live, never saved into the home page by the build
  * (web/prerender.js LIVE_ONLY_READS), so a struck pick leaves on the next load.
  * With no picks, or the read unavailable, the rail is not drawn: the page
@@ -26,7 +26,9 @@ export default function DiscussionsRail() {
     feedDiscussionsRail().then((d) => { if (live) setData(d) }).catch(() => { if (live) setData(null) })
     return () => { live = false }
   }, [])
-  const items = data && !data.live_only && !data.reason ? data.items || [] : []
+  // Not launched (`held_until`, contract/publication.yaml): the home page does
+  // not link the page until it is.
+  const items = data && !data.live_only && !data.reason && !data.held_until ? data.items || [] : []
   if (!items.length) return null
   return (
     <section className="tpl-sec" aria-labelledby="h-home-disc">
@@ -41,7 +43,7 @@ export default function DiscussionsRail() {
             <li key={key}>
               <Link className="fd-card" to="/ai-discussions">
                 <b>{it.form === 'official' ? it.title : `A post on ${name}`}</b>
-                <span>{it.form === 'official' ? `${name} · ` : ''}{fmtDay(it.posted_at)}</span>
+                <span>{it.form === 'official' ? `${name} · ` : ''}{it.time_is === 'picked' ? 'picked ' : ''}{fmtDay(it.time)}</span>
               </Link>
             </li>
           )

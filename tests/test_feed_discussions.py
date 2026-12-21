@@ -39,10 +39,10 @@ SECRET_REASON = "REASON-ONLY-FOR-ADMIN-7f3a"
 SECRET_EXCERPT = "EXCERPT-READ-BY-THE-BROWSER-91c2"
 
 #: Every key a public payload may carry, at any depth.
-PUBLIC_KEYS = {"items", "not_shown", "window_days", "counts", "feeds",
-               "platform", "posted_at", "form", "embed", "status_id", "post_id", "title",
-               "author", "source_name", "url", "picked", "selected", "read", "days",
-               "last_read_at", "stale", "stale_after_hours"}
+PUBLIC_KEYS = {"items", "not_shown", "window_days", "counts", "feeds", "held_until",
+               "platform", "time", "time_is", "last_pushed_at", "form", "embed", "status_id",
+               "post_id", "title", "author", "source_name", "url", "picked", "selected", "read",
+               "days", "last_read_at", "stale", "stale_after_hours"}
 
 
 def _keys(v, out=None):
@@ -81,12 +81,36 @@ def test_the_real_contracts_load_and_agree():
 
 @pytest.mark.parametrize("key", ["max_age_days", "daily_cap", "window_days", "counts_days",
                                  "feeds_stale_after_hours", "home_rail_count",
-                                 "review_after_days", "platforms"])
+                                 "review_after_days", "platforms", "shown_time"])
 def test_every_key_is_required(tmp_path, key):
     feed, pub = _real()
     del feed[key]
     with pytest.raises(fd.NotConfigured, match=key):
         fd.load(*_write(tmp_path, feed, pub))
+
+
+def test_the_hold_is_required_and_null_means_launched(tmp_path):
+    """#817 review: launch waits for a contact address. An absent key is not
+    'launched' (rule 6); only an explicit null is."""
+    feed, pub = _real()
+    assert fd.load().held_until  # held today
+    del pub["held_until"]
+    with pytest.raises(fd.NotConfigured, match="held_until"):
+        fd.load(*_write(tmp_path, feed, pub))
+    feed, pub = _real()
+    assert fd.load(*_write(tmp_path, feed, {**pub, "held_until": None})).held_until is None
+
+
+def test_a_held_page_is_noindex_and_linked_from_no_menu():
+    """While `held_until` is set the page's head asks not to be listed, and no
+    menu or footer links it (#817 review). The launch removes both."""
+    assert fd.load().held_until
+    pages = (ROOT / "web" / "src" / "seo" / "pages.js").read_text(encoding="utf-8")
+    head = pages.split("export function feedDiscussionsHead()", 1)[1].split("\n}\n", 1)[0]
+    assert "noindex: true" in head
+    for f in ("components/Nav.jsx", "components/Footer.jsx", "design/chrome/Masthead.jsx",
+              "design/chrome/Colophon.jsx"):
+        assert "/ai-discussions" not in (ROOT / "web" / "src" / f).read_text(encoding="utf-8"), f
 
 
 @pytest.mark.parametrize("change, match", [
@@ -98,6 +122,11 @@ def test_every_key_is_required(tmp_path, key):
     (lambda f, p: f["platforms"].update(substack="embed"), "substack is shown by embed"),
     (lambda f, p: f["platforms"].update(dailydev="rss"), "not one the table takes"),
     (lambda f, p: f.update(daily_cap=0), "daily_cap"),
+    # Reddit's own time is known only from the browser read (#817 review)
+    (lambda f, p: f["shown_time"].update(reddit="posted"), "comes only from the browser read"),
+    (lambda f, p: f["shown_time"].pop("github"), "shown_time must name exactly"),
+    (lambda f, p: f["shown_time"].update(x="when"), "shown_time.x must be one of"),
+    (lambda f, p: p.update(held_until=""), "held_until must be null"),
 ])
 def test_the_two_contracts_must_agree(tmp_path, change, match):
     feed, pub = _real()
@@ -116,24 +145,48 @@ def test_the_public_read_selects_no_admin_only_column():
 
 def test_an_embed_is_built_from_the_id_alone_and_carries_no_link():
     cfg = fd.load()
+    picked = NOW + timedelta(hours=1)
     x = fd.public_item(cfg, {"platform": "x", "post_id": "2134601995743068667",
                              "url": "https://x.com/someone/status/2134601995743068667",
-                             "posted_at": NOW})
-    assert x == {"platform": "x", "posted_at": NOW.isoformat(), "form": "embed",
+                             "posted_at": NOW, "decided_at": picked})
+    assert x == {"platform": "x", "time": NOW.isoformat(), "time_is": "posted", "form": "embed",
                  "embed": {"platform": "x", "status_id": "2134601995743068667"}}
     r = fd.public_item(cfg, {"platform": "reddit", "post_id": "t3_1ymeogt",
                              "url": "https://www.reddit.com/r/Some/comments/1ymeogt/a/",
-                             "posted_at": NOW})
+                             "posted_at": NOW, "decided_at": picked})
     assert r["embed"] == {"platform": "reddit", "post_id": "1ymeogt"}
     assert "url" not in x and "url" not in r
     assert fd.public_item(cfg, {"platform": "x", "post_id": "not-an-id", "url": "https://x",
-                                "posted_at": NOW}) is None
+                                "posted_at": NOW, "decided_at": picked}) is None
+
+
+def test_a_reddit_row_shows_its_pick_day_never_the_browser_read_time():
+    """#817 review: the browser read chooses WHICH posts and never WHAT is shown,
+    and Reddit's post time is known only from the browser read."""
+    cfg = fd.load()
+    read_time, picked = NOW - timedelta(hours=7), NOW
+    r = fd.public_item(cfg, {"platform": "reddit", "post_id": "t3_1ymeogt", "url": None,
+                             "posted_at": read_time, "decided_at": picked})
+    assert (r["time"], r["time_is"]) == (picked.isoformat(), "picked")
+    assert read_time.isoformat() not in json.dumps(r)
+
+
+def test_a_github_row_is_its_pick_day_with_last_pushed_beside_it():
+    """#817 review: a repository's `pushed_at` is not when the post was written,
+    so the row is dated and ordered by its pick, and says "last pushed"."""
+    cfg = fd.load()
+    pushed = NOW - timedelta(days=2)
+    g = fd.public_item(cfg, {"platform": "github", "post_id": "o/r", "url": "https://github.com/o/r",
+                             "posted_at": pushed, "decided_at": NOW, "official_title": "o/r",
+                             "official_author": "o", "official_source_name": "GitHub"})
+    assert (g["time"], g["time_is"], g["last_pushed_at"]) == (
+        NOW.isoformat(), "picked", pushed.isoformat())
 
 
 def test_an_official_post_needs_all_four_fields():
     cfg = fd.load()
     row = {"platform": "substack", "post_id": "p", "url": "https://a.substack.com/p/b",
-           "posted_at": NOW, "official_title": "T", "official_author": "A",
+           "posted_at": NOW, "decided_at": NOW, "official_title": "T", "official_author": "A",
            "official_source_name": "Pub"}
     assert fd.public_item(cfg, row)["form"] == "official"
     for k in ("official_title", "official_author", "official_source_name", "url"):
@@ -384,15 +437,29 @@ def test_a_struck_or_withdrawn_post_leaves_the_public_read_at_once(conn):
     assert fd.public_view(conn, cfg, now=NOW)["items"] == []
 
 
-def test_the_public_list_is_newest_first_by_the_posts_own_time(conn):
+def test_the_public_list_is_newest_first_by_the_date_each_row_shows(conn):
+    """X by its own time; Reddit by its pick, never by the browser-read time
+    (#817 review), so the order a reader sees is the order of the dates shown."""
     cfg = fd.load()
-    fd.write_candidates(conn, [_row("reddit", "t3_a", posted=NOW - timedelta(hours=9)),
-                               _row("reddit", "t3_b", posted=NOW - timedelta(hours=1))])
-    for pid in ("t3_a", "t3_b"):
-        fd.decide(conn, cfg, "reddit", pid, "pick", by="A", now=NOW)
-    got = [i["embed"]["post_id"] for i in fd.public_view(conn, cfg, now=NOW)["items"]]
-    assert got == ["b", "a"]
+    fd.write_candidates(conn, [
+        _row("reddit", "t3_a", posted=NOW - timedelta(hours=1)),   # read as newest...
+        _row("reddit", "t3_b", posted=NOW - timedelta(hours=9)),
+        _row("x", "2134601995743068667", posted=NOW - timedelta(hours=2))])
+    fd.decide(conn, cfg, "reddit", "t3_a", "pick", by="A", now=NOW - timedelta(hours=3))
+    fd.decide(conn, cfg, "reddit", "t3_b", "pick", by="A", now=NOW - timedelta(minutes=30))
+    fd.decide(conn, cfg, "x", "2134601995743068667", "pick", by="A", now=NOW)
+    items = fd.public_view(conn, cfg, now=NOW)["items"]
+    got = [i["embed"].get("post_id") or i["embed"]["status_id"] for i in items]
+    assert got == ["b", "2134601995743068667", "a"]  # ...but picked first, so last
+    assert [i["time_is"] for i in items] == ["picked", "posted", "picked"]
     assert len(fd.public_view(conn, cfg, now=NOW, limit=1)["items"]) == 1
+
+
+def test_the_payload_says_what_launch_waits_for(conn):
+    cfg = fd.load()
+    assert fd.public_view(conn, cfg, now=NOW)["held_until"] == cfg.held_until
+    launched = dataclasses.replace(cfg, held_until=None)
+    assert fd.public_view(conn, launched, now=NOW)["held_until"] is None
 
 
 def test_the_rules_of_a_pick(conn):

@@ -412,6 +412,10 @@ export function feedDiscussionsHead() {
     description: 'Recent posts about AI from X, Reddit, Substack and GitHub that the platforms\' own feeds surfaced and a person picked, shown as each platform\'s own embed or its publisher\'s title and link.',
     canonical: '/ai-discussions',
     breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'Latest AI discussions', path: '/ai-discussions' }],
+    // HELD: not launched while contract/publication.yaml `discussions_page.held_until`
+    // is set (Parvathi, #817 review). The launch removes this line with that key;
+    // tests/test_feed_discussions.py fails if the key is set and this is not.
+    noindex: true,
   }
 }
 

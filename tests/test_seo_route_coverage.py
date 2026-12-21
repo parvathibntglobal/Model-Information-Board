@@ -55,6 +55,10 @@ HELD = {
     "/ai-benchmarks/*": "a model's benchmark view, held with the hub for the same reason",
     "/evidence": "head: always noindex while the evidence feed is proposed (#558)",
     "/evidence/*": "a model's feed, noindex for the same reason",
+    # 2026-12-21 (#817 review): held until launch, and out of `always` after it
+    # too, like /ai-community.
+    "/ai-discussions": "head: noindex while contract/publication.yaml "
+                       "discussions_page.held_until is set (a contact address for posters)",
 }
 
 _SKIP_ELEMENT = re.compile(r"<Require\b|<MovedTo\b|<Navigate\b|Moved\s*/>")

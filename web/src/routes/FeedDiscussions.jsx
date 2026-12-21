@@ -18,12 +18,13 @@ import '../styles/feed-discussions.css'
  * The browser read chooses which posts; it never supplies what is shown:
  *   - an X or Reddit post is its platform's official embed, loaded only when
  *     the reader asks (their scripts set cookies). Before that, only the
- *     platform and the date;
+ *     platform and one date (`ShownTime`: X's own, Reddit's pick date);
  *   - a Substack post or a GitHub repository is the title, author, source and
  *     link its official source gave (RSS, GitHub's API). No body text.
  *
- * NO SCORE, NO RANKING (rule 3): newest first by the post's own time, said in
- * words. ONE LINE OF COUNTS, totals only. "THE FEEDS LAST READ" from the first
+ * NO SCORE, NO RANKING (rule 3): newest first by the date each row shows, said
+ * in words. NOT LAUNCHED while `held_until` is set (publication.yaml): the page
+ * says so, its head is noindex, and nothing links it. ONE LINE OF COUNTS, totals only. "THE FEEDS LAST READ" from the first
  * day (#811, condition 2), and a stall reads as a stall, never as a quiet day
  * (rule 4).
  *
@@ -55,14 +56,25 @@ export function FeedsLine({ feeds }) {
   return <p className="fd-feeds">The feeds last read: <time dateTime={feeds.last_read_at}>{fmtTime(feeds.last_read_at)}</time>.</p>
 }
 
+/**
+ * The row's one date, said as what it is (contract/feed_discussions.yaml
+ * `shown_time`): "posted" is the post's own time from an official source,
+ * "picked" the day a person picked it - Reddit's own time is known only from
+ * the browser read, which never supplies what is shown (#817 review).
+ */
+export function ShownTime({ item }) {
+  if (!item.time) return null
+  const t = <time dateTime={item.time}>{fmtDay(item.time)}</time>
+  return item.time_is === 'picked' ? <>picked {t}</> : <>posted {t}</>
+}
+
 /** One picked post, in the only form its platform may take here. */
 export function PickedPost({ item }) {
   const name = PLATFORM[item.platform] || item.platform
-  const when = item.posted_at && <time dateTime={item.posted_at}>{fmtDay(item.posted_at)}</time>
   if (item.form === 'embed') {
     return (
-      <li className="fd-post fd-post--embed">
-        <p className="fd-post__meta"><span className="fd-post__src">A post on {name}</span>{when && <> · {when}</>}</p>
+      <li className="fd-post">
+        <p className="fd-post__meta"><span className="fd-post__src">A post on {name}</span> · <ShownTime item={item} /></p>
         <div className="fd-post__embed"><EmbedToggle ptr={item.embed} label={`Show the post on ${name}`} /></div>
       </li>
     )
@@ -71,7 +83,8 @@ export function PickedPost({ item }) {
     <li className="fd-post">
       <p className="fd-post__meta">
         <span className="fd-post__src">{item.platform === 'github' ? 'A repository on GitHub' : `A post on ${name}`}</span>
-        {when && <> · {item.platform === 'github' ? <>last pushed {when}</> : when}</>}
+        {' · '}<ShownTime item={item} />
+        {item.last_pushed_at && <> · last pushed <time dateTime={item.last_pushed_at}>{fmtDay(item.last_pushed_at)}</time></>}
       </p>
       <h3 className="fd-post__title"><a href={item.url} target="_blank" rel="noopener noreferrer">{item.title} ↗</a></h3>
       <p className="fd-post__by">
@@ -95,7 +108,7 @@ export default function FeedDiscussions() {
   const c = data?.counts
 
   return (
-    <div className="fd">
+    <div>
       <section className="tpl-mx" aria-labelledby="h1-fd">
         <div className="tpl-mx__inner">
           <div className="tpl-mx__main">
@@ -108,8 +121,14 @@ export default function FeedDiscussions() {
             <h1 className="tpl-mx__title" id="h1-fd">Latest AI discussions, picked by a person</h1>
             <p className="tpl-mx__lead">
               Posts that X, Reddit, Substack and GitHub put in front of the accounts we read their feeds with, that a
-              model marked worth reading, and that a person then picked. Newest first, by when each was posted.
+              model marked worth reading, and that a person then picked. Newest first, by the date each row shows:
+              when it was posted, or for Reddit and GitHub, when it was picked.
             </p>
+            {data?.held_until && (
+              <p className="fd-feeds is-stale" role="status">
+                This page is not launched yet, and search engines are asked not to list it. It waits for {data.held_until}.
+              </p>
+            )}
             <p className="fd-not">
               It is not a sample of what people say, and not a ranking: the platforms&apos; own feeds chose what we saw,
               and a person chose what is here. Nothing on this page is counted on the board.
