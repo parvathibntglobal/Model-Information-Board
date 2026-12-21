@@ -176,6 +176,11 @@ PUBLIC_READ_PATHS = frozenset({
     # from sources a public page may show, as judge/verdict.py documents.
     "/verdict",
     "/verdict/week",
+    # 2026-12-21 (anooj, site review phase 5 part B, decided on #798): one
+    # model's OpenRouter list prices as the registry poll observed them, one
+    # step per move (judge/price_history.py). Prices only: no report, quote,
+    # author or link.
+    "/price-history",
     # 2026-11-12 (PROPOSED, anooj, feat/ai-assistants-page): the AI assistants
     # page (judge/assistants.py) - COUNTS of people and reports from every
     # source, per assistant and per comparison row; no quote, link, handle or

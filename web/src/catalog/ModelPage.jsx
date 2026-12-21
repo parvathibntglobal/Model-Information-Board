@@ -19,6 +19,7 @@ import SplitBar, { splitParts } from '../components/SplitBar'
 import { useFollowed } from '../follow/follow'
 import ModelPulse from '../follow/ModelPulse'
 import LaunchVerdict from '../follow/LaunchVerdict'
+import PriceHistory from './PriceHistory'
 import ModelMentions from '../community/ModelMentions'
 import { Plate } from '../design/kit/Art'
 import { Eyebrow } from '../design/kit/Eyebrow'
@@ -317,6 +318,8 @@ function PriceSpecs({ m }) {
           </dl>
         </section>
       </div>
+      {/* Only registry models have a price history (judge/price_history.py). */}
+      {m.in_registry && m.price_state !== 'not_published' && <PriceHistory m={m} />}
       <div className="tpl-provline">
         <p className="mib-provenance">
           <span><b>Source</b></span>
