@@ -263,7 +263,7 @@ def test_the_indexable_list_is_worked_out_once_for_a_few_minutes(monkeypatch):
     item 4) - nobody waits on a refresh."""
     calls = []
 
-    def fake(conn):
+    def fake(conn, reports_conn=None):
         calls.append(1)
         return {"paths": [{"path": f"/p{len(calls)}"}]}
 
@@ -283,7 +283,7 @@ def test_a_failed_refresh_keeps_the_old_list(monkeypatch):
     call past the deadline tries again."""
     calls = []
 
-    def flaky(conn):
+    def flaky(conn, reports_conn=None):
         calls.append(1)
         if len(calls) == 2:
             raise RuntimeError("database away")
@@ -396,7 +396,7 @@ def test_the_export_is_the_scripts_file_from_the_same_cached_list(monkeypatch):
 
     from judge import app
 
-    def fake(conn):
+    def fake(conn, reports_conn=None):
         return {"paths": [{"path": "/a", "lastmod": "2026-10-20T00:00:00+00:00"}, {"path": "/b"}],
                 "tallies": {"model": {"pages": 2, "indexable": 1}}}
 
