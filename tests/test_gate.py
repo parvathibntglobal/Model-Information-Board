@@ -243,6 +243,9 @@ def test_the_public_list_names_only_reads_that_were_checked():
         # source, quotes only from shown sources (tests/test_verdict.py).
         "/verdict",
         "/verdict/week",
+        # 2026-12-21 (phase 5 part B, #798): one model's OpenRouter list prices,
+        # one step per move - prices only (tests/test_price_history.py).
+        "/price-history",
         # 2026-11-12 (PROPOSED): the AI assistants page - counts only
         # (tests/test_assistants_db.py checks what it sends).
         "/assistants",
@@ -264,6 +267,9 @@ def test_the_public_list_names_only_reads_that_were_checked():
         # 2026-12-21 (phase 6 part E, #798): the hub's map - counts, dates and
         # the split only (tests/test_models_hub_map.py).
         "/models-hub/map",
+        # 2026-12-21 (phase 5 part C, #798): the hub's release strip - registry
+        # names and release dates only (tests/test_models_hub_releases.py).
+        "/models-hub/releases",
         # 2026-11-30 (PROPOSED): the approved News edition only; drafts are /admin.
         "/news-edition",
         # 2026-11-30 (PROPOSED): Our reports, approved only; drafts are /admin.
