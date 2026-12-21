@@ -82,7 +82,7 @@ def rules() -> dict:
     return out
 
 
-def indexable_pages(conn: Any) -> dict:
+def indexable_pages(conn: Any, *, reports_conn: Any = None) -> dict:
     """Every path worth indexing, with what admitted it, and per-kind tallies.
 
     Returns {"paths": [{"path", "kind", "voices", "about"}...], "tallies": {kind:
@@ -120,6 +120,20 @@ def indexable_pages(conn: Any) -> dict:
         model_type        /ai-models/:type (2026-10-21) - one type's list (image,
                           video...), once it shows enough models engineers
                           reported on; an empty type page is not invited
+        assistant         /ai-assistants/:canonical (2026-12-17, PROPOSED with the
+                          site review's phase 5) - an assistant in
+                          contract/assistant_groups.yaml with `pages.model`
+                          voices, counted on the public view like a model page
+        analysis_report   /ai-news/reports/:slug (2026-12-17, PROPOSED) - every
+                          approved Analysis report; a person approved each one,
+                          so no evidence threshold applies. Read from
+                          `reports_conn` when given (the reports' own database
+                          while one is set; judge/app.py `_reports_conn`), else
+                          `conn`
+
+    NOT LISTED ON PURPOSE: a news story's page (/ai-news/:key). A story lives
+    at most `stories.max_days` (contract/news_sources.yaml), so its address
+    would leave search within a month; the News page itself is in `always`.
     """
     from judge import blog_store, publication
     from judge.store.board_entries import board_sections, voices_by_model
@@ -299,6 +313,26 @@ def indexable_pages(conn: Any) -> dict:
     for term in glossary.load():
         out.append({"path": f"/glossary/{term['slug']}", "kind": "glossary_term", "voices": None,
                     "about": {"slug": term["slug"]}})
+
+    # ASSISTANTS (2026-12-17, PROPOSED): the same voices and floor as a model
+    # page, since an assistant is a registry row with the same evidence.
+    from judge.config import assistant_groups
+    from judge.news_reports import approved_addresses
+
+    by_canonical = {c: mv_id for mv_id, c in registry if c}
+    members = sorted({m for g in assistant_groups()["groups"] for m in g["members"]})
+    for cid in members:
+        v = voices.get(by_canonical.get(cid), 0)
+        if cid in by_canonical and v >= need["model"]:
+            # Each segment encoded, as web/src/api/index.js `modelPath` writes it.
+            address = "/".join(quote(s, safe="") for s in cid.split("/"))
+            out.append({"path": f"/ai-assistants/{address}", "kind": "assistant", "voices": v,
+                        "about": {"model": cid}})
+
+    # APPROVED ANALYSIS REPORTS (2026-12-17, PROPOSED): each approved by a person.
+    for rep in approved_addresses(reports_conn if reports_conn is not None else conn):
+        out.append({"path": f"/ai-news/reports/{quote(rep['slug'], safe='')}",
+                    "kind": "analysis_report", "voices": None, "lastmod": rep["report_date"]})
 
     never = set(r["never"])
     paths = sorted((p for p in out if p["path"] not in never), key=lambda p: p["path"])
