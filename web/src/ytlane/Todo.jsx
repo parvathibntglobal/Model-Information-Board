@@ -57,6 +57,11 @@ const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', {
   day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
 }) : '—')
 const fmt = (x) => (x == null ? '—' : Number(x).toLocaleString('en-GB'))
+// The selection's format label on an article (#813 review): the home page orders
+// its videos by it, so the person approving sees it. Absent, or outside the four the
+// article sync stores (judge/video_articles.py FORMATS): "no format label" (rule 6).
+const FORMAT_LABELS = ['podcast', 'interview', 'educational', 'other']
+const formatOf = (f) => (FORMAT_LABELS.includes(f) ? `format: ${f}` : 'no format label')
 const minutes = (sec) => {
   if (!sec) return null
   const m = Math.round(sec / 60)
@@ -429,7 +434,7 @@ function ArticleItem({ it }) {
     <article className="bs-item">
       <p className="bs-item-meta">
         <b>YouTube</b> · article from {it.channel || 'a channel without a name'}
-        {minutes(it.duration_sec) ? ` · ${minutes(it.duration_sec)} video` : ''} · written {when(it.created_at)}
+        {minutes(it.duration_sec) ? ` · ${minutes(it.duration_sec)} video` : ''} · {formatOf(it.video_format)} · written {when(it.created_at)}
         {it.skip_sample && <> · <span title="Skipped by selection, drawn at random to be written anyway, so a wrong skip can be seen">skip sample</span></>}
       </p>
       <h2 className="bs-item-title">{it.title}</h2>

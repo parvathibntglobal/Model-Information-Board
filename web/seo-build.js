@@ -21,6 +21,9 @@ export const STRUCTURAL_PATHS = [
   '/', '/blogs', '/best-ai-model', '/ai-model-pricing', '/token-counter', '/local-llm-vram-calculator',
   '/ai-models', '/ai-models/latest', '/compare',
   '/glossary', '/methodology',
+  // Site review phase 5 (2026-12-17, PROPOSED; decided on #798): the News page,
+  // its headlines, Discussions and the assistants list.
+  '/ai-news', '/ai-news-headlines', '/discussions', '/ai-assistants',
 ]
 
 /**

@@ -22,7 +22,7 @@ import { Period } from './LaunchVerdict'
 
 const fmtShort = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '')
 
-function WeekDetail({ id, week }) {
+function WeekDetail({ id, week, column }) {
   const [w, setW] = useState(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -43,7 +43,8 @@ function WeekDetail({ id, week }) {
         {/* An open window ends on a day that has not come: say where it starts, never that date. */}
         <span>{w.state === 'open' ? `From ${fmtShort(w.from)}, so far` : `${fmtShort(w.from)} – ${fmtShort(w.to)}`}</span>
       </header>
-      <Period w={w} modelId={id} />
+      {/* The column's own figures (#791): one count of the week on one page. */}
+      <Period w={w} modelId={id} column={column} />
     </div>
   )
 }
@@ -94,7 +95,7 @@ function Trend({ id, m }) {
         A column is as tall as the week&apos;s posts. Counts follow how often we collect, and a launch week is usually the busiest.
         {!open && ' Choose a week to see who reported what.'}
       </figcaption>
-      {open && <WeekDetail id={id} week={open} />}
+      {open && <WeekDetail id={id} week={open} column={m.trend.find((w) => w.week === open)} />}
     </figure>
   )
 }

@@ -42,6 +42,9 @@ const thumb = (v) => v.thumbnail_url || `https://i.ytimg.com/vi/${encodeURICompo
 function VideoCard({ v }) {
   const out = { href: watchUrl(v.yt_video_id), target: '_blank', rel: 'noopener noreferrer' }
   const day = shortDay(v.published_at) && `Uploaded ${shortDay(v.published_at)}`
+  // The format that put this card in the first group (home/data.js), so the
+  // order can be checked against it; nothing on the others.
+  const lifted = v.lifted && v.lifted[0].toUpperCase() + v.lifted.slice(1)
   const art = 'tpl-essay__art mb-essay__art mb-video__art'
   const img = (
     <>
@@ -64,6 +67,7 @@ function VideoCard({ v }) {
         </h3>
         {v.summary && <p className="tpl-essay__dek">{v.summary}</p>}
         <p className="tpl-essay__meta">
+          {lifted}{lifted && ' · '}
           {day}{day && ' · '}
           {v.page ? <a {...out}>Watch on YouTube ↗</a> : 'Watch on YouTube ↗'}
         </p>
@@ -76,11 +80,17 @@ export function Videos({ num }) {
   const [ref, near] = useNear()
   const r = useRead('videos', near)
   const items = r.data?.items
+  // The board's copy sends the rule it was ordered by; the lane's reader (a dev
+  // server only) does not, and its list is newest first.
+  const rule = r.data?.rule
+  const order = rule
+    ? `${rule.formats.map((f) => `${f}s`).join(' and ').replace(/^./, (c) => c.toUpperCase())} uploaded in the last ${rule.within_days} days come first, then the newest videos.`
+    : 'Newest first.'
   return (
     <section className="tpl-sec hv2-blog mb-band mb-band--night mib-tearband mib-tearband--both" data-theme="dark"
              aria-labelledby="h-home-3" id="videos" ref={ref}>
       <SecHead num={num} label="Podcasts and talks" count={r.data?.total ?? undefined} id="h-home-3" title="Podcasts and long talks"
-               dek="Long-form videos on building with AI: podcasts, interviews, conference talks and tutorials, newest first."
+               dek={`Long-form videos on building with AI: podcasts, interviews, conference talks and tutorials. ${order}`}
                note={{ label: 'Whose words', text: 'Each title and summary is a write-up our AI drafted from the video\'s captions, and a person approved it before it appeared here. The video itself is on YouTube, in the speakers\' own words.' }} />
       {r.error && <p className="mb-quiet">The videos could not be read: {r.error}</p>}
       {!r.error && !items && <div className="mb-skel" style={{ height: 320 }} />}

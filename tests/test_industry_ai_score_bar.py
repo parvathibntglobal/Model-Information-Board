@@ -174,12 +174,15 @@ def test_the_rules_version_moved_for_the_bar(raw):
     # (2026-12-11) the AI Watch run review's flags and filing by terms; iai-19
     # (2026-12-14) no show-bar flag on a post only the watch lists found; iai-20
     # (2026-12-15) every post a watch list found is an AI Watch post; iai-21 (the
-    # same day) the run and labelling fixes from #760's answers; iai-22 (account
-    # discovery) more first-hand forms in the author's-voice flag.
+    # same day) the run and labelling fixes from #760's answers; iai-22 (2026-12-21)
+    # the AI-term refresh (docs/measurements/ai-terms-2026-12-21.md); iai-23 (account
+    # discovery, renumbered from iai-22 when main took that number) more first-hand
+    # forms in the author's-voice flag.
     assert "iai-15" in raw["versions"] and "iai-16" in raw["versions"]
     assert "iai-17" in raw["versions"] and "iai-18" in raw["versions"]
     assert "iai-21" in raw["versions"]
-    assert raw["pipeline_version"] == "iai-22" and "iai-22" in raw["versions"]
+    assert "iai-22" in raw["versions"]
+    assert raw["pipeline_version"] == "iai-23" and "iai-23" in raw["versions"]
 
 
 # ── the pipeline ─────────────────────────────────────────────────────────────

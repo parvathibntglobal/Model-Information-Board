@@ -35,6 +35,7 @@ import ReaderPanel from '../ytlane/ReaderPanel'
 import { laneConfigured } from '../ytlane/api'
 import { FEED_TABS, LaneBrowser } from '../ytlane/LaneAdmin'
 import BrowserTodo from '../ytlane/Todo'
+import FeedPicks from '../ytlane/FeedPicks'
 import PlatformPage from '../ytlane/Platform'
 import { IconAlert, IconArrow, IconClock, IconFilter, IconGauge, IconGrid, IconHeart, IconLayers, IconSearch } from '../components/Icons'
 import { useHead } from '../seo/head'
@@ -499,6 +500,15 @@ const YT_SECTIONS = [
     title: 'To do',
     blurb: 'Every item that waits on a person, the platforms taking turns: read it, decide it',
     render: () => <BrowserTodo />,
+  },
+  {
+    // THE LATEST DISCUSSIONS (2026-12-21, PROPOSED, feat/public-discussions):
+    // pick the feeds' posts that go on /ai-discussions, strike or withdraw them.
+    id: 'bs-feed-picks',
+    group: 'Waiting on you',
+    title: 'Feed picks',
+    blurb: 'Pick up to the day\'s limit of the feeds\' selected posts for Latest AI discussions',
+    render: () => <FeedPicks />,
   },
   {
     id: 'yt-dashboard',

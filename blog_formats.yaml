@@ -195,6 +195,14 @@ planner:
   # retold one story - Sonnet 5.5's release analysis repeated 28 of its 35
   # figures from its cost teardown. An unmeasured starting value for the cut.
   max_repeat_share: 0.5
+  # ENOUGH POSTS ON ONE SUBJECT (2026-12-21, anooj: "we need a clean up and
+  # build strong rules to avoid repetition"). Automatic planning (--pack N,
+  # --topic-pack auto N) passes over a subject that already holds this many
+  # posts not rejected; --subject / a named topic still writes one on purpose.
+  # Measured that day over the 475 stored posts not rejected: 288 sat in one of
+  # 49 subjects with 3 or more posts, concept/code-generation alone held 15. A
+  # count, not a judgement of the posts; an unmeasured starting value.
+  max_auto_posts_per_subject: 3
   # WHICH DISCUSSIONS A POST IS WRITTEN FROM (2026-10-13). Ranked by relevance
   # (generate_sample_blogs.rank_threads): naming more of the subject's models,
   # then more entries about them, then themes, then recency. A thread with

@@ -119,3 +119,27 @@ def test_the_page_is_a_public_read():
     req = Request({"type": "http", "method": "GET", "path": "/watch", "query_string": b"ids=a",
                    "headers": []})
     assert gate.is_public_read(req)
+
+
+def test_an_opened_week_shows_its_columns_figures():
+    """#791: the opened week and its column count one week one way. The column
+    counts as neutral a post on neither side, /verdict/week a post with any
+    neutral entry, and on 2026-12-21 the two differed in 244 of the 692
+    model-weeks with posts that the trend showed. So the trend hands its column
+    to the opened week, and the split line reads the column's figures; the
+    launch verdict's windows, which have no column, keep their own."""
+    from pathlib import Path
+
+    src = Path(__file__).resolve().parents[1] / "web" / "src" / "follow"
+    pulse = (src / "ModelPulse.jsx").read_text(encoding="utf-8")
+    period = (src / "LaunchVerdict.jsx").read_text(encoding="utf-8")
+    assert "column={m.trend.find((w) => w.week === open)}" in pulse
+    assert "<Period w={w} modelId={id} column={column} />" in pulse
+    for figure in ("column.positive", "column.negative", "column.neutral", "column.both"):
+        assert figure in period, figure
+    assert "p.neutral.posts" in period, "a window with no column keeps its own split"
+    # #805 review: what sits below the figures does not add up to them, and
+    # the opened week says so once (a topic counts every post naming it).
+    assert "The figures above count each post once, on each side it took." in period
+    assert "the topics need not add up to those figures" in period
+    assert "The paraphrases are a few of the posts, not a count." in period

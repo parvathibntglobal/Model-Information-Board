@@ -1,0 +1,49 @@
+/* ======================================================= latest discussions
+   routes/FeedDiscussions.jsx and the home rail (2026-12-21, PROPOSED,
+   feat/public-discussions): picked posts, as embeds or official fields only.
+   fd- prefix. Tokens only from tokens.css (no var() fallbacks, rule 12). */
+
+.fd-not{margin:8px 0 0;max-width:72ch;font-size:var(--fs-sm);line-height:1.6;color:var(--text-2)}
+.fd-feeds{margin:10px 0 0;font-size:var(--fs-sm);color:var(--text-3)}
+.fd-feeds.is-stale{color:var(--warn);background:var(--warn-dim);padding:8px 12px;border-radius:var(--r-control);max-width:72ch}
+.fd-wait{margin:0;font-size:var(--fs-sm);color:var(--text-3)}
+
+.fd-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;max-width:760px}
+.fd-post{padding:14px 16px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-control)}
+.fd-post__meta{margin:0;font-size:var(--fs-xs);color:var(--text-3)}
+.fd-post__src{color:var(--text-2);font-weight:600}
+.fd-post__title{margin:6px 0 4px;font-size:var(--fs-body);font-weight:600;line-height:1.4}
+.fd-post__title a{color:var(--text);text-decoration:none}
+.fd-post__title a:hover,.fd-post__title a:focus-visible{text-decoration:underline;text-underline-offset:3px}
+.fd-post__by{margin:0;font-size:var(--fs-sm);color:var(--text-2)}
+.fd-post__embed{margin-top:8px}
+.fd-more{margin:var(--s4) 0 0;font-size:var(--fs-sm);color:var(--text-3);max-width:72ch}
+
+/* the home rail: cards that open /ai-discussions; no embed on the home page */
+.fd-rail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
+.fd-card{display:flex;flex-direction:column;gap:6px;padding:14px 16px;background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--r-control);color:inherit;text-decoration:none;transition:border-color .2s var(--ease)}
+.fd-card:hover,.fd-card:focus-visible{border-color:var(--border-strong)}
+.fd-card b{font-size:var(--fs-sm);font-weight:600;color:var(--text);line-height:1.4}
+.fd-card span{font-size:var(--fs-xs);color:var(--text-3)}
+@media (max-width:760px){.fd-rail{grid-template-columns:minmax(0,1fr)}}
+
+/* Admin -> Browser sources -> Feed picks (ytlane/FeedPicks.jsx). fp- prefix. */
+.fp{display:flex;flex-direction:column;gap:var(--s4)}
+.fp-h{margin:0;font-size:var(--fs-h3)}
+.fp-sub{margin:6px 0 0;font-size:var(--fs-sm);color:var(--text-2);max-width:90ch}
+.fp-by{display:inline-flex;gap:8px;align-items:center;margin-top:8px;font-size:var(--fs-sm);color:var(--text-2)}
+.fp-msg{margin:6px 0 0;font-size:var(--fs-sm);color:var(--pass)}
+.fp-bad{color:var(--fail)}
+.fp-plat{display:flex;flex-direction:column;gap:8px}
+.fp-h3{margin:0;display:flex;gap:8px;align-items:center;font-size:var(--fs-body)}
+.fp-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.fp-row{display:flex;gap:var(--s3);align-items:flex-start;justify-content:space-between;padding:10px 12px;
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r-control)}
+.fp-main{min-width:0;flex:1}
+.fp-meta{margin:0;font-size:var(--fs-xs);color:var(--text-3)}
+.fp-why{margin:4px 0 0;font-size:var(--fs-sm);color:var(--text)}
+.fp-ex{margin:4px 0 0;font-size:var(--fs-sm);color:var(--text-2);white-space:pre-wrap;overflow-wrap:anywhere}
+.fp-acts{display:flex;gap:6px;flex:none}
+.fp-dim{margin:0;font-size:var(--fs-sm);color:var(--text-3)}
+.fp-none{font-size:var(--fs-sm);color:var(--text-2)}

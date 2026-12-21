@@ -986,6 +986,16 @@ def published(conn, *, limit: int = 30) -> dict[str, Any]:
     }
 
 
+def approved_addresses(conn) -> list[dict[str, Any]]:
+    """Every approved report's address and date, oldest first - the same
+    `status = 'approved'` that `find` serves, so a listed address always opens.
+    Read by judge/seo.py `indexable_pages` (the page list search engines get)."""
+    rows = conn.execute(
+        "SELECT slug, report_date FROM news_report WHERE status = 'approved' AND slug IS NOT NULL "
+        "ORDER BY report_date, slug").fetchall()
+    return [{"slug": s, "report_date": d.isoformat() if d else None} for s, d in rows]
+
+
 def find(conn, slug: str) -> dict[str, Any] | None:
     """One approved report by its address, or None."""
     row = conn.execute(_SELECT + " WHERE slug = %s AND status = 'approved'", (slug,)).fetchone()

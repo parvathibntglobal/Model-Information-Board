@@ -430,6 +430,13 @@ fields:
     routes:
     - /blog-topics
     state: consumed
+  # The home page's podcasts-first rule (contract/video_articles.yaml
+  # home_first); read by web/src/home/data.js. Feat/home-podcasts-first.
+  home_first:
+    reviewed: true
+    routes:
+    - /video-articles
+    state: consumed
   heartbeat_seconds:
     reviewed: false
     routes:

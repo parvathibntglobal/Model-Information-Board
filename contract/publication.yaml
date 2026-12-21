@@ -33,6 +33,9 @@
 #                               draft may draw on a withheld source
 #   judge/assistants.py         reads `assistants_page` (agreed 2026-11-12, #625) for the
 #                               public AI assistants page
+#   judge/feed_discussions.py   will read `discussions_page` (PROPOSED 2026-12-21; the
+#                               reader is the code PR stacked on the one adding it,
+#                               so the block is unread until that merges - rule 9)
 #
 # ABSENT IS NOT PERMISSIVE (rule 6, rule 12). A missing file, a missing key or
 # an empty list raises - it never silently publishes everything.
@@ -219,6 +222,110 @@ assistants_page:
   held:
     - bluesky
 
+discussions_page:
+  # PROPOSED 2026-12-21 by anooj, for Parvathi's review; NOT IN FORCE until the
+  #   PR adding it merges. Asked for in her #811 review (condition 1): this
+  #   block, the sentence added to CLAUDE.md's fifth exception, condition 6,
+  #   and contract/feed_discussions.yaml come to review together, with their
+  #   exact text, before any code that reads a candidate row is merged.
+  #   Argument: docs/proposals/public-latest-discussions.md.
+  #
+  # THE PAGE (/ai-discussions; linked from no menu while `held_until` is set):
+  #   posts the platforms' own feeds showed to the trial accounts the browser
+  #   feeds read with, that
+  #   the feeds' selection marked SELECTED and a PERSON PICKED in Admin. The
+  #   browser read chooses WHICH posts; it never supplies WHAT is shown.
+  #
+  # WHAT THE PAGE SHOWS, per picked post (judge/feed_discussions.py, the code
+  #   PR, reads this block):
+  #   - a platform in `embed_only`: the platform's official embed only, loaded
+  #     when the reader asks. Before that, only "A post on X" / "A post on
+  #     Reddit" and one date. No text, link, handle or subreddit typed by us,
+  #     and none taken from the browser read - THE DATE INCLUDED (Parvathi,
+  #     #817 review): an X post shows its own time, decoded from its id; a
+  #     Reddit post shows the day a person picked it, labelled "picked",
+  #     because its own time is known only from the browser read. Which time
+  #     each platform shows is contract/feed_discussions.yaml `shown_time`,
+  #     and the loader refuses a browser-read time there.
+  #   - a platform in `official_source_only`: the title, author, date and link
+  #     code took from that post's official source
+  #     (contract/feed_discussions.yaml `platforms`), all four or the post is
+  #     not offered. No body text from any source.
+  #   - a platform in `held`, or any platform not listed here: nothing.
+  #
+  # NEVER IN A PUBLIC PAYLOAD: the selection's reason and the post's first 280
+  #   characters (`candidate_reason`, `candidate_excerpt`). They are for the
+  #   person picking, in Admin only, and are cleared after the browser feeds'
+  #   `retention.clear_text_after_days` like the rest of the admin copy. A test
+  #   pins that the public read selects neither column, and a second test, over
+  #   the public payload's keys, that no browser-read text reaches any public
+  #   field (Parvathi, #811, condition 3).
+  #
+  # NO SCORE AND NO RANKING (rule 3): the list is newest first by the time
+  #   each row shows (`shown_time`: the post's own time, or the day it was
+  #   picked). The selection's importance may order candidates inside Admin
+  #   only, and never reaches a public payload.
+  #
+  # ONE LINE OF COUNTS, TOTALS ONLY: picked, selected and read over
+  #   `counts_days`. No per-platform count, as `withheld_from_public` requires.
+  #   The page names each picked post's platform, as the assistants page does;
+  #   it prints no count per platform.
+  #
+  # A STRUCK OR WITHDRAWN POST LEAVES AT ONCE (Parvathi, #811, condition 5):
+  #   - the strike or withdrawal is a write through the API, which empties the
+  #     public pages' cache (contract/page_cache.yaml, "WHAT CLEARS IT");
+  #   - the page's pre-rendered HTML (web/prerender.js) carries NO post: the
+  #     list is fetched live after the page loads, so no build holds a post a
+  #     person has taken down;
+  #   - the home rail is fetched live for the same reason.
+  #   AS LONG AS THE BACKEND IS ONE PROCESS (Parvathi, #816 review): the cache
+  #   lives in one process's memory and a write clears only the process that
+  #   handled it (contract/page_cache.yaml, "PER PROCESS"). Add workers or
+  #   replicas and the others keep a struck post for up to `fresh_seconds`, so
+  #   whoever adds them makes this page's strike reach every process first.
+  #
+  # WITHDRAWAL ON REQUEST (Parvathi, #811, Q4): a poster who asks to be removed
+  #   has the post withdrawn by a person, with the request as the reason. A row
+  #   is never deleted, only withdrawn, so the record of the request stays.
+  #
+  # THE VOICE-CLONING RULE COVERS THIS PAGE (`voice_cloning_on_public_pages`,
+  #   widened in the same change): the person picking does not pick a post that
+  #   names a real person whose voice was cloned.
+  #
+  # Every key required; absent raises (rule 6).
+  status: proposed
+  proposed_on: 2026-12-21
+  proposed_by: anooj
+  embed_only:
+    - reddit
+    - x
+  official_source_only:
+    - substack
+    - github
+  held:
+    - bluesky
+  # Embeds load when the reader asks, never on render (Parvathi, #811, Q2):
+  # X's and Reddit's scripts set cookies.
+  embeds_load: on_request
+  # The saved HTML of the page and of the home page holds no picked post.
+  prerender_posts: false
+  # Who may withdraw: a person, in Admin, with the reason recorded.
+  withdrawal: by_person_with_reason
+  # THE PAGE IS NOT LAUNCHED WHILE THIS IS SET (Parvathi, #817 review,
+  #   2026-12-21: "launch waits for it, like the Bluesky hold"). A poster who
+  #   wants a post removed needs somewhere to ask, and the page must say how.
+  #   Until both exist, the code may merge and picks may be made, but:
+  #   - /ai-discussions is `noindex` (web/src/seo/pages.js
+  #     `feedDiscussionsHead`; tests/test_feed_discussions.py fails if this is
+  #     set and the head does not say so) and is held in
+  #     tests/test_seo_route_coverage.py `HELD`;
+  #   - no menu, footer or home page links it: the home rail draws nothing,
+  #     and the page itself says it is not launched and why.
+  #   Launching is a change that sets this to null, in the same PR that adds
+  #   the contact address and the page's sentence on how to ask. Required;
+  #   null means launched, and an absent key refuses to load (rule 12).
+  held_until: "a contact address a poster can use to ask for a post to be removed, and the page saying how to ask"
+
 credits:
   # ARXIV'S ACKNOWLEDGEMENT, as its API terms ask (2026-10-19, review of #535).
   # Attached at SERVE time to every post whose sources include an arXiv paper
@@ -256,9 +363,14 @@ voice_cloning_on_public_pages:
   agreed_by: [parvathi, anooj]
   widened_on: 2026-11-12
   widened_by: [parvathi, anooj]
-  applies_to: [blog_posts, assistants_page]
+  # discussions_page PROPOSED 2026-12-21 (anooj), with the block above; not in
+  # force until that PR merges. That page embeds posts, so it is a public path
+  # that embeds evidence, which is what this rule was widened to cover. There
+  # the check is the person picking: nothing is public until a person picks it.
+  applies_to: [blog_posts, assistants_page, discussions_page]
   rule: >-
-    A blog post or the AI assistants page never names a real person whose voice
-    was cloned, and never quotes or embeds a post that does. Our own words are
-    allowed; it is not a blog topic on its own.
+    A blog post, the AI assistants page or the latest discussions page never
+    names a real person whose voice was cloned, and never quotes or embeds a
+    post that does. Our own words are allowed; it is not a blog topic on its
+    own.
   enforced_by: null    # both paths need the check, when speech evidence arrives in volume

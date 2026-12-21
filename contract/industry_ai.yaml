@@ -76,16 +76,20 @@ version: 1
 # iai-21 (2026-12-15, Parvathi; anooj's answers on #760): "no AI term" is a flag, not
 #        a drop, for watched subreddits and Instagram; Kimi, Kling, VRAM and "agent
 #        mode" are AI terms; "Show HN" no longer marks a maker's launch.
-# iai-22: the author's-voice flag (voice_first_hand) reads more first-hand forms:
+# iai-22 (2026-12-21, anooj): the two-weekly AI-term refresh, 528 -> 679 terms
+#        (docs/measurements/ai-terms-2026-12-21.md).
+# iai-23: the author's-voice flag (voice_first_hand) reads more first-hand forms:
 #        "I'm building", "we've been testing", "I asked ChatGPT", "in my classroom"
-#        (account discovery, built 2026-12-11 as iai-18 on its branch, renumbered when
-#        the branch was brought onto main 2026-12-16). A flag, never a drop.
-pipeline_version: iai-22
+#        (account discovery, built 2026-12-11 as iai-18 on its branch, renumbered to
+#        iai-22 on 2026-12-16 and to iai-23 on 2026-12-21, when main took iai-22 for
+#        the AI-term refresh). A flag, never a drop.
+pipeline_version: iai-23
 # WHAT EACH RULES VERSION CHANGED, one line each (#668, agreed by anooj 2026-11-25),
 # read by the AI in industries Info view so "Rules version iai-4" means something
 # on the page. Add a line whenever `pipeline_version` is bumped.
 versions:
-  iai-22: "account discovery (built 2026-12-11, renumbered from iai-18 on 2026-12-16): the author's-voice flag reads more first-hand forms - \"I'm building\", \"we've been testing\", \"I asked ChatGPT\", \"in my classroom\"; a flag, never a drop"
+  iai-23: "account discovery (built 2026-12-11, renumbered from iai-18 on 2026-12-16 and from iai-22 on 2026-12-21, when main took iai-22 for the AI-term refresh): the author's-voice flag reads more first-hand forms - \"I'm building\", \"we've been testing\", \"I asked ChatGPT\", \"in my classroom\"; a flag, never a drop"
+  iai-22: "2026-12-21: 151 more AI terms (528 to 679) from web research and the names most often in stored posts that named no AI term, each measured and read first: models, tools and labs named since late November (Muse, HappyWan, Kiro, Antigravity, Gemma 4...), model names written without their brand (\"Opus 5.5\", \"Astra 6.3\", \"6.3 Astra\"), the spelling \"A.I\", and practices in current discussion (subagents, AGENTS.md, context rot, tool calling, KV cache, slopaganda...); a term does not match its plural, so plurals are listed"
   iai-21: "2026-12-15: a post from a watched subreddit or Instagram account that names no AI term is kept and flagged no_ai_term instead of dropped (in run #40 about 50 of the 67 such Reddit drops were about AI; Hacker News, X and Bluesky keep the drop); Kimi, Kling, VRAM and \"agent mode\" count as AI terms; a post opening \"Show HN\" is no longer flagged a maker's launch for that alone; a Reddit flair is stored with its HTML entities read"
   iai-20: "2026-12-15: AI Watch is the only post pipeline, so a post a watch list found is labelled by AI Watch's rules even when an old keyword search also found it (the watch window, filing by its own terms, no show-bar flag) and is listed on AI Watch; until now such a post kept the keyword agent's labels, and 376 of them that named no industry reached AI Watch under those labels. A post dropped as spam, promo, hiring or a sign-up ad now records the pattern that dropped it"
   iai-19: "2026-12-14: a post only the watch lists found carries no show-bar flag (below_score_bar): the bar was fitted to sift keyword search results, and posts now come only from sources a person chose; its signals are still stored. Posts a keyword query found keep the bar"
@@ -954,7 +958,9 @@ ai_terms:
   # agent skills course is for insurance agents", tests/test_industry_ai_ai_terms.py),
   # and a bare word near an industry term would file a post by it ("an insurance
   # agent"). "Astra" is left out too: also a car (Opel / Vauxhall Astra), which would
-  # count under Automotive. A term matches its plural, so none needs a plural entry.
+  # count under Automotive. A TERM DOES NOT MATCH ITS PLURAL (corrected 2026-12-21:
+  # this line said it did). `term_pattern` wants a non-word character right after the
+  # term, so "ai" misses "AIs" and "AI agent" misses "AI agents"; list the plural too.
   # "prompting" was proposed and left out (#766 review, point 3): of the 12 newest
   # stored drops containing it, 4 used the ordinary verb (a company's falling sales
   # "prompting" a cut to its outlook), which would pass the AI gate on every platform.
@@ -969,6 +975,183 @@ ai_terms:
   - AlphaTensor
   - diffusers
   - Milvus
+  # ── iai-22 (2026-12-21, anooj: "include latest discussion terms ... follow fresh
+  # trends"): the two-weekly refresh. Candidates from web research (release trackers
+  # for November and December 2026, coding-agent and image/video news roundups, a 2026
+  # agentic-AI glossary, the 2026 dictionary words of the year) and from the names most
+  # often found in stored posts that name no AI term. Each was measured on the stored
+  # posts (shared DB, read-only) and a sample READ before it went in; the method, every
+  # candidate and why each one left out stayed out are in
+  # docs/measurements/ai-terms-2026-12-21.md. Same bar as iai-9: the string's meaning is
+  # AI and ordinary English, a name or another trade does not use it.
+  # Left out after reading: n8n (workflow automation, mostly not AI), quantization and
+  # quantized (physics, images, decimal rounding), deep research, sycophancy, function
+  # calling, structured outputs, long-horizon (ordinary phrases), Inkling, Tinker,
+  # Thinking Machines (ordinary words), Aider, Trae, Letta (names), Mercor (its posts
+  # are job ads), HBM (memory-chip market news), bare Opus / Astra / Fable / Sol / Muse /
+  # Genie (words, a car, a codec), "AIs" (a case-insensitive match is also AIS, ship
+  # tracking and accounting information systems), "Astra 5" ("Astra 5-door").
+  # models, products and labs named since late November:
+  - Meta Muse
+  - Muse Video
+  - Muse Image
+  - Muse Ember
+  - Muse Glimmer
+  - Muse Code
+  - HappyWan
+  - Seed Audio
+  - Dreamina
+  - Jimeng
+  - PixVerse
+  - Hy3D
+  - Hunyuan
+  - SenseNova
+  - LTX-2
+  - LTX Studio
+  - Wan2.2
+  - FLUX.2
+  - Z-Image
+  - ACE-Step
+  - InvokeAI
+  - Hedra
+  - Vidu
+  - Lyria
+  - Fish Audio
+  - Cartesia
+  - AssemblyAI
+  - Molmo
+  - MolmoWeb
+  - Ai2
+  - MedGemma
+  - CellGemma
+  - Gemma 4
+  - DINOv3
+  - Genie 3
+  - Genie 4
+  - Project Genie
+  - Databricks Genie
+  - Genie Code
+  - Ernie Bot
+  - IBM Granite
+  - Docling
+  - Amazon Ergo
+  - Prime Intellect
+  - Aleph Alpha
+  - Zyphra
+  - Sarvam
+  - World Labs
+  # coding agents, agent tools and leaderboards:
+  - Kiro
+  - Antigravity    # a word, but 8 of 8 dropped posts read were Google's coding tool
+  - Google Jules
+  - Devin Desktop
+  - Lumo Code
+  - Sakana Code
+  - Roo Code
+  - Kilo Code
+  - Qoder
+  - Augment Code
+  - Genspark
+  - Moltbook
+  - Firecrawl
+  - Mem0
+  - DSPy
+  - smolagents
+  - Semantic Kernel
+  - Google ADK
+  - Strands Agents
+  - Helicone
+  - Artificial Analysis
+  - LMArena
+  - KoboldCpp
+  - SillyTavern
+  - GPT4All
+  - oobabooga
+  # AI compute:
+  - Runpod
+  - H100
+  - H200
+  - B200
+  - GB200
+  - GB300
+  - DGX Spark
+  - neocloud
+  - neoclouds
+  # MODEL NAMES WITHOUT THE BRAND. Posts write "Opus 5.5" or "6.3 Astra", and the
+  # registry adds only the full names ("Claude Opus 5.5", "GPT-6.3 Astra"). A family
+  # with its major version matches every point release ("Opus 5" matches "Opus 5.5",
+  # since "." is not a word character). The reversed forms name one release each and
+  # go stale: the next refresh prunes or extends them.
+  - Opus 4
+  - Opus 5
+  - Opus 6
+  - Sonnet 4
+  - Sonnet 5
+  - Haiku 4
+  - Haiku 5
+  - Fable 5
+  - Mythos 5
+  - Astra 6
+  - Sol 5
+  - Sol 6
+  - Luna 6
+  - 6.3 Astra
+  - 6.2 Astra
+  - 6.2 Sol
+  - 6.1 Sol
+  - 6.1 Terra
+  # a spelling: "A.I" matches "A.I" and "A.I." (".ai" removal does not touch it)
+  - A.I
+  # practices and ideas in current discussion:
+  - context rot
+  - context compaction
+  - subagent
+  - subagents
+  - sub-agent
+  - sub-agents
+  - spec-driven development
+  - AGENTS.md
+  - harness engineering
+  - vibe engineering
+  - vibe coder
+  - vibe coders
+  - agent washing
+  - multiplayer agents
+  - always-on agent
+  - always-on agents
+  - computer-use agent
+  - computer-use agents
+  - browser agent
+  - browser agents
+  - digital employee
+  - digital employees
+  - tool calling
+  - programmatic tool calling
+  - tool poisoning
+  - excessive agency
+  - reasoning effort
+  - thinking budget
+  - test-time compute
+  - KV cache
+  - prompt caching
+  - time to first token
+  - TTFT
+  - tokens per second
+  - model distillation
+  - distillation attack
+  - distillation attacks
+  - jagged intelligence
+  - neuralese
+  - tokenmaxxing
+  - Universal Commerce Protocol
+  - Agent Payments Protocol
+  - generative engine optimization
+  - answer engine optimization
+  - slopaganda
+  - clanker
+  - clankers
+  - humanoid robot
+  - humanoid robots
   # AI benchmarks and datasets:
 
 # THE BARE WORD "AI": since 2026-11-24 "ai" is in the list above, so it counts in

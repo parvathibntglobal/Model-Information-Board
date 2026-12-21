@@ -205,7 +205,7 @@ export default function Catalogue({ catalog, providerName }) {
     <section className="tpl-sec" aria-labelledby="s6-h">
       <div className="tpl-sec__head">
         <header className="tpl-chapter__head">
-          <Eyebrow num={8} label="Every model" />
+          <Eyebrow num={9} label="Every model" />
           <h2 className="tpl-h2" id="s6-h">The catalogue, filterable</h2>
           <p className="tpl-dek">{catalog.listed} models, most engineer reports first. Tick up to three to compare.</p>
         </header>

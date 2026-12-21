@@ -808,6 +808,10 @@ export const benchmarkAxes = () => cached('benchmark-axes', () => request('/ai-b
 export const modelsHubJobs = () => cached('models-hub-jobs', () => request('/models-hub/jobs'), { ttl: BOARD_TTL_MS })
 /** The Models hub's category grid (judge/models_hub.py, GET /models-hub/grid): counts per model and category, no score. */
 export const modelsHubGrid = () => cached('models-hub-grid', () => request('/models-hub/grid'), { ttl: BOARD_TTL_MS })
+// The hub's map: models, assistants and coding tools in one counts table (judge/models_hub.py map_view).
+export const modelsHubMap = () => cached('models-hub-map', () => request('/models-hub/map'), { ttl: BOARD_TTL_MS })
+// The hub's release strip: registry release dates, newest first, the undated named (judge/models_hub.py releases_view).
+export const modelsHubReleases = () => cached('models-hub-releases', () => request('/models-hub/releases'), { ttl: BOARD_TTL_MS })
 export const modelsHubBenchmarkReports = () => cached('models-hub-benchmark-reports', () => request('/models-hub/benchmark-reports'), { ttl: BOARD_TTL_MS })
 // THE PUBLIC NEWS PAGE (/ai-news, 2026-11-29): headlines grouped by event, with
 // coverage by kind of source, engineer report counts and community post counts
@@ -883,6 +887,16 @@ export const decideLaneTrust = (platform, target, decision, by, note) =>
 export const withdrawLaneTrust = (platform, target) =>
   request(`/admin/lane/trust?${new URLSearchParams({ platform, target })}`,
     { method: 'DELETE' })
+// THE LATEST DISCUSSIONS (2026-12-21, PROPOSED, feat/public-discussions;
+// judge/feed_discussions.py). Public: the picked posts and the home rail, never
+// cached here, so a struck post leaves on the next load. Signed in: the
+// candidates and a person's pick / strike / withdraw.
+export const feedDiscussions = () => request('/feed-discussions')
+export const feedDiscussionsRail = () => request('/feed-discussions/rail')
+export const adminFeedDiscussions = () => request('/admin/feed-discussions')
+export const decideFeedDiscussion = (platform, postId, action, by, note) =>
+  request('/admin/feed-discussions/decisions',
+    { method: 'POST', body: { platform, post_id: postId, action, by, note: note || null } })
 // Admin -> AI in industries blogs: every stored story with its state, a story in
 // any state for the preview, and the decision (approve / reject / move_back).
 export const adminIndustryBlogs = () => request('/admin/industry-blogs')

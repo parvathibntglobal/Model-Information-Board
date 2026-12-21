@@ -1,4 +1,5 @@
-"""The AI term list (768 terms since 2026-11-27) and the matcher that reads it.
+"""The AI term list and the matcher that reads it (768 terms on 2026-11-27, 528 after
+the iai-14 re-cut, 679 with the iai-22 refresh of 2026-12-21).
 
 Pins:
   * every AI term matches a sentence that names it, so no term is dead on arrival
@@ -96,8 +97,41 @@ def test_terms_dropped_after_the_hand_check_stay_out(cfg):
     assert [t for t in DROPPED_AFTER_CHECK if t.lower() in listed] == []
 
 
+#: Read on 2026-12-21 and left out of iai-22 (docs/measurements/ai-terms-2026-12-21.md):
+#: each has an everyday, trade or name sense in the stored posts.
+LEFT_OUT_2026_12_21 = ["n8n", "quantization", "quantized", "deep research", "sycophancy",
+                       "function calling", "structured outputs", "long-horizon", "Inkling",
+                       "Tinker", "Thinking Machines", "Aider", "Trae", "Letta", "Mercor",
+                       "HBM", "Opus", "Astra", "Fable", "Sol", "Muse", "Genie", "AIs",
+                       "Astra 5"]
+
+
+def test_terms_left_out_after_the_2026_12_21_read_stay_out(cfg):
+    listed = {t.lower() for t in cfg.ai_terms}
+    assert [t for t in LEFT_OUT_2026_12_21 if t.lower() in listed] == []
+
+
+def test_a_term_does_not_match_its_plural():
+    """`term_pattern` wants a non-word character after the term, so a plural is a
+    different word and needs its own entry (the iai-21 comment said otherwise)."""
+    assert not has_term("AIs are everywhere", "ai")
+    assert not has_term("two AI agents", "AI agent")
+    assert has_term("two AI agents", "AI agents")
+
+
+@pytest.mark.parametrize("text", [
+    "Opus 5.5 refused it; Astra 6.3 and 6.3 Astra did not; Fable 5.2 too.",
+    "Sol 6.2 high, Sonnet 5.5 and Haiku 5.5 with subagents and an AGENTS.md file.",
+    "What do you use A.I. for? And A.I without the last dot.",
+])
+def test_brandless_model_names_and_the_dotted_spelling_name_an_ai_term(text, cfg):
+    assert ai_terms_found(text, cfg) != []
+
+
 @pytest.mark.parametrize("text", [
     "Students sit their evals next week, then active learning in class.",
+    "Algebraic quantization of gravity; deep research before buying an Opel Astra 5-door.",
+    "Our legal aider had an inkling to tinker with the n8n workflows and the Opus codec.",
     "I want to make a video of the bolt and the cursor on my whisper-quiet fan.",
     "Pre-training camp starts Monday; the agent skills course is for insurance agents.",
     "We used synthetic data fixtures and cross-validation of the invoices.",

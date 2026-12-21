@@ -40,6 +40,7 @@ says now. `all_approved` drops that filter. That file says why.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import pathlib
 import sys
@@ -48,6 +49,8 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+#: The sync's last line starts with this, then its counts as JSON (port/run_job.py).
+RESULT_PREFIX = "result: "
 LANE_ENV = ROOT / "youtube_lane" / ".env"
 BOARD_ENV = ROOT / ".env"
 BOARD_DSN_KEY = "VIDEO_ARTICLES_DATABASE_URL"
@@ -66,7 +69,8 @@ SELECT DISTINCT ON (va.yt_video_id)
           FROM video_system_topic_mappings m
           JOIN system_topics st ON st.id = m.system_topic_id AND st.active
          WHERE m.yt_video_id = va.yt_video_id) AS topics,
-       v.yt_channel_id
+       v.yt_channel_id,
+       v.importance_breakdown->>'format' AS video_format
   FROM video_articles va
   JOIN videos v ON v.yt_video_id = va.yt_video_id
   LEFT JOIN channels c ON c.yt_channel_id = v.yt_channel_id
@@ -137,6 +141,12 @@ def _list(v) -> list:
     return v if isinstance(v, list) else []
 
 
+def video_formats() -> tuple[str, ...]:
+    from judge.video_articles import FORMATS
+
+    return FORMATS
+
+
 def read_lane(conn, mode: str, feed_types: list[str]) -> tuple[list[dict], dict[int, str]]:
     if mode not in PUBLISH_MODES:
         raise ValueError(f"unknown publish mode {mode!r}")
@@ -151,6 +161,10 @@ def read_lane(conn, mode: str, feed_types: list[str]) -> tuple[list[dict], dict[
             "thumbnail_url": r[9] or None, "video_published_at": r[10],
             "lane_updated_at": r[11], "topics": _list(r[12]),
             "yt_channel_id": r[13] or None,
+            # The selection's label (lane rule 4). A value outside the four is
+            # stored as unknown, as the lane itself treats it (format_unknown),
+            # never refused: the article is fine, only the label is not.
+            "video_format": r[14] if r[14] in video_formats() else None,
         })
     status = {aid: st for aid, st in conn.execute("SELECT article_id, status FROM video_articles")}
     return approved, status
@@ -218,6 +232,15 @@ def main(argv: list[str] | None = None) -> int:
         print("gone_kept: shown on the board, no longer in the lane (its retention may have "
               "deleted them); kept, see judge/video_articles.py. --withdraw takes one down.")
     print("written" if args.write else "dry run: nothing written (add --write)")
+    # ONE MACHINE-READABLE LINE, LAST (#807 review): port/run_job.py reads it after
+    # every run and records the step in the lane's cron_runs, so a sync that
+    # publishes nothing for a week shows in Admin, not only in a log.
+    # waiting_for_person: the lane's articles a person has not yet approved or
+    # rejected (video_articles.status 'pending'), counted from the same read.
+    result = {k: len(got[k]) for k in video_articles.OUTCOMES}
+    result["waiting_for_person"] = sum(1 for s in status.values() if s == "pending")
+    result["written"] = bool(args.write)
+    print(RESULT_PREFIX + json.dumps(result, sort_keys=True))
     return 1 if got["refused"] else 0
 
 

@@ -2473,8 +2473,9 @@ def _indexable_work() -> list:
     """Work the list out once: the cache entry, not yet stored."""
     from judge import seo
 
-    with _conn() as conn:
-        result = seo.indexable_pages(conn)
+    # Approved Analysis reports are read where the reports page reads them.
+    with _conn() as conn, _reports_conn() as reports:
+        result = seo.indexable_pages(conn, reports_conn=reports)
     return [time.monotonic(), result, datetime.now(UTC).isoformat(timespec="seconds")]
 
 
@@ -4279,6 +4280,40 @@ def models_hub_grid() -> dict:
     return cache.cached(("models-hub-grid",), build)
 
 
+@app.get("/models-hub/map")
+def models_hub_map() -> dict:
+    """The Models hub's map (site review phase 6, part E; Option A, decided on
+    #798): one counts table of models, assistants and coding tools - reports,
+    people, newest report and the per-post split, each absence its own state.
+    Counts only, nothing scored (rule 3). Public; kept a few minutes like the
+    grid (built in about 5 s, measured 2026-12-21). See judge/models_hub.py
+    `map_view`."""
+    from judge import models_hub
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        with _conn() as conn:
+            return models_hub.map_view(conn)
+
+    return cache.cached(("models-hub-map",), build)
+
+
+@app.get("/models-hub/releases")
+def models_hub_releases() -> dict:
+    """The Models hub's release strip (site review phase 5, part C; decided on
+    #798): every registry model with a release date, newest first, and every one
+    without, named - never given a guessed date (rule 6). Public; kept a few
+    minutes like the grid. See judge/models_hub.py `releases_view`."""
+    from judge import models_hub
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        with _conn() as conn:
+            return models_hub.releases_view(conn)
+
+    return cache.cached(("models-hub-releases",), build)
+
+
 @app.get("/models-hub/benchmark-reports")
 def models_hub_benchmark_reports() -> dict:
     """Reports beside a benchmark (2026-12-17, decided on #787): for the models
@@ -4957,18 +4992,22 @@ _VIDEOS_KEY = "video-articles"
 def video_articles_index() -> dict:
     """Every copied article not withdrawn, as cards, newest video first.
     `reason` when the table is not there yet, so the page says so rather than
-    "no videos yet" (rule 4)."""
+    "no videos yet" (rule 4). `home_first` is the contract's rule for which
+    videos the home page's section shows first (contract/video_articles.yaml);
+    this list's own order does not change with it."""
     import psycopg
 
     from judge import video_articles
     from judge.industry_ai import cache
 
     def build() -> dict:
+        rule = video_articles.home_first()
         try:
             with _conn() as conn:
-                return {"articles": video_articles.published(conn), "reason": None}
+                return {"articles": video_articles.published(conn), "reason": None,
+                        "home_first": rule}
         except psycopg.errors.UndefinedTable:
-            return {"articles": [], "reason": _NO_VIDEOS_TABLE}
+            return {"articles": [], "reason": _NO_VIDEOS_TABLE, "home_first": rule}
 
     return cache.cached((_VIDEOS_KEY,), build)
 
@@ -5397,6 +5436,92 @@ def admin_lane_withdraw_item(kind: str, platform: str, target: str) -> dict:
     return {"target": target, "withdrawn": True}
 
 
+# ── THE LATEST DISCUSSIONS PAGE (PROPOSED 2026-12-21, feat/public-discussions) ──
+# The feeds choose which posts, a person picks each one here, and only an
+# official embed or an official source's title, author, date and link reaches
+# /ai-discussions (judge/feed_discussions.py; contract/feed_discussions.yaml and
+# contract/publication.yaml `discussions_page`). A pick, strike or withdrawal is
+# an API write, so it empties the public pages' cache and shows at once.
+
+_NO_DISCUSSIONS_TABLE = ("The latest discussions are not in this database yet: "
+                         "migration 20261221T1600_feed_discussion.sql has not run here.")
+
+
+def _discussions_read(fn) -> dict:
+    """Run one read; a missing table or a broken contract is said, never shown
+    as an empty page (rules 4 and 12)."""
+    import psycopg
+
+    from judge import feed_discussions
+
+    try:
+        cfg = feed_discussions.load()
+    except feed_discussions.NotConfigured as exc:
+        return {"items": [], "reason": f"Not configured: {exc}"}
+    try:
+        with _conn() as conn:
+            return {**fn(conn, cfg), "reason": None}
+    except psycopg.errors.UndefinedTable:
+        return {"items": [], "reason": _NO_DISCUSSIONS_TABLE}
+
+
+@app.get("/feed-discussions")
+def feed_discussions_page() -> dict:
+    """Public: the picked posts of the last `window_days`, newest first by the
+    post's own time, as embeds or official-source fields only; the one line of
+    counts (totals); when the feeds last read."""
+    from judge import feed_discussions
+    return _discussions_read(lambda conn, cfg: feed_discussions.public_view(conn, cfg))
+
+
+@app.get("/feed-discussions/rail")
+def feed_discussions_rail() -> dict:
+    """Public: the home page's rail, the newest `home_rail_count` picks."""
+    from judge import feed_discussions
+    return _discussions_read(lambda conn, cfg: feed_discussions.public_view(
+        conn, cfg, limit=cfg.home_rail_count))
+
+
+@app.get("/admin/feed-discussions")
+def admin_feed_discussions() -> dict:
+    """Admin -> Browser sources -> To do -> Feed picks: the candidates with the
+    selection's reason and excerpt (signed in only), and today's picks."""
+    from judge import feed_discussions, lane_admin_copy
+    days = lane_admin_copy.retention_days()
+    return _discussions_read(lambda conn, cfg: feed_discussions.admin_view(
+        conn, cfg, retention_days=days))
+
+
+class _DecideFeedDiscussion(BaseModel):
+    platform: str
+    post_id: str
+    action: str
+    by: str
+    note: str | None = None
+
+
+@app.post("/admin/feed-discussions/decisions")
+def admin_feed_discussions_decide(body: _DecideFeedDiscussion) -> dict:
+    """A person's pick, strike or withdrawal. Takes effect on the public page at
+    once: this write empties the public pages' cache."""
+    import psycopg
+
+    from judge import feed_discussions
+
+    try:
+        cfg = feed_discussions.load()
+    except feed_discussions.NotConfigured as exc:
+        raise HTTPException(status_code=503, detail=f"Not configured: {exc}") from exc
+    try:
+        with _conn() as conn:
+            return feed_discussions.decide(conn, cfg, body.platform, body.post_id, body.action,
+                                           by=body.by, note=body.note)
+    except feed_discussions.DecisionRefused as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except psycopg.errors.UndefinedTable:
+        raise HTTPException(status_code=503, detail=_NO_DISCUSSIONS_TABLE) from None
+
+
 @app.get("/admin/industry-blogs")
 @admin_cache.kept("industry-blogs", fresh=60, max_age=600)
 def admin_industry_blogs() -> dict:
@@ -5509,8 +5634,12 @@ def _warm_models_hub(*, rounds: int | None = None, sleep=time.sleep) -> None:
     database (so the times include the network): the grid 2.4-6.4 s and ~30 MB
     of Python memory while it builds, 23,524 JSON bytes kept; the reports beside
     a benchmark 2.3-7.3 s and ~25 MB while building, 73,821 bytes kept. At one
-    rebuild of each every 30 minutes that is 96 builds a day. A failure only
-    logs; the next round tries again. `rounds` and `sleep` are for a test."""
+    rebuild of each every 30 minutes that is 96 builds a day. The map (site
+    review phase 6 part E) joined them: 4.9 s to build, measured 2026-12-21 the
+    same way, 47,222 JSON bytes kept; its peak Python memory while building
+    was 8.5-10.0 MB (tracemalloc, three builds of 265 rows, measured the same
+    way the same day; #809 review). With it, 144 builds a day. A failure only logs; the next round
+    tries again. `rounds` and `sleep` are for a test."""
 
     def run() -> None:
         from judge.industry_ai import cache
@@ -5518,7 +5647,8 @@ def _warm_models_hub(*, rounds: int | None = None, sleep=time.sleep) -> None:
         n = 0
         while rounds is None or n < rounds:
             for name, route in (("grid", models_hub_grid),
-                                ("benchmark-reports", models_hub_benchmark_reports)):
+                                ("benchmark-reports", models_hub_benchmark_reports),
+                                ("map", models_hub_map)):
                 try:
                     route()
                 except Exception:  # noqa: BLE001 - warming is a courtesy

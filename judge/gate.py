@@ -128,6 +128,13 @@ PUBLIC_READ_PATHS = frozenset({
     # 2026-10-20: the Discussions page - topics and APPROVED posts only
     # (judge/discussions.py public_view; the review queue is /discussions/review).
     "/discussions",
+    # 2026-12-21 (PROPOSED, feat/public-discussions): the latest discussions page
+    # and its home rail (judge/feed_discussions.py public_view) - posts a person
+    # picked, as an official embed (X, Reddit) or an official source's title,
+    # author, date and link (Substack, GitHub); totals; when the feeds last read.
+    # Never the selection's reason, excerpt or importance (contract/
+    # publication.yaml `discussions_page`).
+    "/feed-discussions", "/feed-discussions/rail",
     # 2026-10-20: the glossary index (judge/glossary.py) - reviewed copy, no source text.
     "/glossary-terms",
     # 2026-10-21 (PROPOSED): the evidence feed and a model's APPROVED summary
@@ -208,6 +215,13 @@ PUBLIC_READ_PATHS = frozenset({
     # 2026-12-17 (PROPOSED, anooj; decided on #787): the hub's category grid -
     # report counts per model and category, no quote, no score.
     "/models-hub/grid",
+    # 2026-12-21 (anooj; site review phase 6 part E, Option A decided on #798):
+    # the hub's map - per model, assistant and coding tool, report and people
+    # COUNTS, the newest report's date and the split; no quote, no score.
+    "/models-hub/map",
+    # 2026-12-21 (anooj; site review phase 5 part C, decided on #798): the hub's
+    # release strip - registry names and release dates, nothing else.
+    "/models-hub/releases",
     # 2026-12-17 (PROPOSED, anooj; decided on #787): reports beside a benchmark -
     # a category's report counts for the models on a benchmark, no quote, no score.
     "/models-hub/benchmark-reports",

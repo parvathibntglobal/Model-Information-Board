@@ -87,6 +87,12 @@ paths:
   /freshness: keep
   /compare: keep
   /discussions: keep
+  # The latest discussions page and its home rail (PROPOSED 2026-12-21,
+  # feat/public-discussions). A pick, strike or withdrawal is an API write, so it
+  # empties this cache at once (#811, condition 5); the feeds' sync writes
+  # outside the API, so its counts and "last read" show within fresh_seconds.
+  /feed-discussions: keep
+  /feed-discussions/rail: keep
   /glossary-terms: keep
   /glossary-terms/: keep
   /feed: keep
@@ -131,6 +137,10 @@ paths:
   /models-hub/grid:
     skip: kept by judge/industry_ai/cache.py
   /models-hub/benchmark-reports:
+    skip: kept by judge/industry_ai/cache.py
+  /models-hub/map:
+    skip: kept by judge/industry_ai/cache.py
+  /models-hub/releases:
     skip: kept by judge/industry_ai/cache.py
   /models-hub/jobs:
     skip: kept by judge/industry_ai/cache.py
