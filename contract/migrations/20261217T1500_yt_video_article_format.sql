@@ -22,7 +22,11 @@ ALTER TABLE yt_video_article ADD COLUMN IF NOT EXISTS video_format text;
 
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'yt_video_article_format_ck') THEN
+    -- Scoped to THIS table (conrelid): a constraint name is not unique across
+    -- schemas, so a bare conname test finds another schema's copy and skips.
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                    WHERE conname = 'yt_video_article_format_ck'
+                      AND conrelid = 'yt_video_article'::regclass) THEN
         ALTER TABLE yt_video_article ADD CONSTRAINT yt_video_article_format_ck
             CHECK (video_format IS NULL
                    OR video_format IN ('podcast', 'interview', 'educational', 'other'));
