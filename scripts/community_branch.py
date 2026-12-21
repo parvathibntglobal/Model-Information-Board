@@ -1,0 +1,574 @@
+"""The Reddit community branch of the account discovery run (comm-3, Parvathi
+2026-12-21, after Anooj's review). Called by scripts/run_account_discovery.py when
+`--platforms` names reddit; the logic and requests are in
+collect/industry_ai/community_discovery.py, the bars in contract/community_discovery.yaml.
+
+Steps, each logged as it goes:
+  R1  Reddit's community search once per keyword (one page, paced, failures asked
+      again), each community found recorded with the keywords and industries that
+      found it; the next run asks each keyword's next page;
+  R2  free checks on each community's own fields, as it is found (no request);
+  R3  the communities to read, in order: AI and the industry named together first;
+  R4  up to `listing.max_per_run` listings read and checked: To review (industry or
+      general AI list) or set aside.
+Discovery only: nothing is added to AI Watch or to any keyword list. No model call.
+Writes only the local `iai_community` table.
+"""
+
+from __future__ import annotations
+
+import json
+from collections import Counter
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+
+from collect.industry_ai import community_discovery as cd
+
+PLATFORM = "reddit"
+#: Statuses a search sighting may change; to_review, verified and rejected wait for a person.
+OPEN = ("candidate", "set_aside")
+
+
+def reddit_used_today(conn, now: datetime) -> int:
+    """Reddit requests every discovery run recorded today (UTC day) has made."""
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    rows = conn.execute(
+        "SELECT requests FROM iai_discovery_run WHERE started_at >= %s", (start,)
+    ).fetchall()
+    return sum(int((r[0] or {}).get(a) or 0) for r in rows for a in cd.ARMS)
+
+
+def caps(ccfg: dict, used_today: int) -> dict[str, int]:
+    """Search and listing requests this run may make: searches (retries included)
+    under `community_search.max_requests`, listings under `listing.max_per_run` x
+    pages, both under what is left of the day's `reddit_daily_requests`."""
+    left = max(int(ccfg["reddit_daily_requests"]) - used_today, 0)
+    search = min(int(ccfg["community_search"]["max_requests"]), left)
+    listing = min(
+        int(ccfg["listing"]["max_per_run"]) * int(ccfg["listing"]["pages"]), left - search
+    )
+    return {"reddit_search": search, "reddit_listing": max(listing, 0), "left": left}
+
+
+def last_cursors(conn) -> dict[str, str | None]:
+    """Each keyword's cursor from the newest run that searched it successfully: the
+    next run asks the page after it. None (the last page, or never asked) starts
+    again at page one."""
+    rows = conn.execute(
+        "SELECT q->>'key', q->>'cursor' FROM iai_discovery_run r, "
+        "jsonb_array_elements(r.queries) q WHERE q->>'key' LIKE %s AND q->>'status' = 'ok' "
+        "ORDER BY r.started_at DESC",
+        (cd.SEARCH_KEY + "%",),
+    ).fetchall()
+    out: dict[str, str | None] = {}
+    for key, cursor in rows:
+        out.setdefault(key[len(cd.SEARCH_KEY) :], cursor or None)
+    return out
+
+
+def stored(conn, names) -> dict[str, dict]:
+    if not names:
+        return {}
+    rows = conn.execute(
+        "SELECT name, status, found, counts, checked_at, reasons FROM iai_community "
+        "WHERE platform = %s AND name = ANY(%s)",
+        (PLATFORM, list(names)),
+    ).fetchall()
+    return {
+        n: {
+            "status": s,
+            "found": f or {},
+            "counts": c or {},
+            "checked_at": ch,
+            "reasons": list(r or []),
+        }
+        for n, s, f, c, ch, r in rows
+    }
+
+
+def record_found(conn, found: dict[str, dict], run_id: str, m, ccfg, in_config) -> Counter:
+    """R1's sightings and R2's checks written: one row per community, with the
+    keywords and industries that found it (over every run), its fields, R2's reasons
+    and labels and R3's tier. A row a person still has to read, or has read, keeps
+    its status; a candidate or an R2 set-aside takes this sighting's R2 answer.
+    `found`: name -> {"meta": fields, "hits": {keyword: {industry: kind}}}."""
+    have = stored(conn, found)
+    n = Counter()
+    for name, f in found.items():
+        old = have.get(name)
+        ofound = (old or {}).get("found") or {}
+        osearch = ofound.get("search") or {}
+        keywords = list(dict.fromkeys([*(osearch.get("keywords") or []), *f["hits"]]))[-50:]
+        found_for = dict(osearch.get("found_for") or {})
+        for inds in f["hits"].values():
+            for ind, kind in inds.items():
+                # An industry word outranks an AI pair for the same industry.
+                if found_for.get(ind) != "industry":
+                    found_for[ind] = kind
+        meta = f["meta"]
+        why, labels = cd.r2_check(meta, ccfg, in_keyword_config=name in in_config)
+        tier, tier_ind = cd.reading_tier(meta, found_for, m)
+        counts = {
+            **((old or {}).get("counts") or {}),
+            "meta": meta,
+            "tier": tier,
+            "tier_industry": tier_ind,
+            "labels": labels,
+            "ai_named": m.has_ai(meta),
+            "ai_in_description": m.ai_in_description(meta),
+        }
+        new_found = {**ofound, "search": {"keywords": keywords, "found_for": found_for}}
+        if old is None:
+            status, reasons = ("set_aside", why) if why else ("candidate", [])
+            counts["step"] = "r2" if why else "search"
+            conn.execute(
+                "INSERT INTO iai_community (platform, name, status, reasons, found, counts, "
+                "first_seen_run, last_seen_run) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                (
+                    PLATFORM,
+                    name,
+                    status,
+                    reasons,
+                    json.dumps(new_found),
+                    json.dumps(counts),
+                    run_id,
+                    run_id,
+                ),
+            )
+            n["new"] += 1
+            n["r2_set_aside" if why else "candidate"] += 1
+            continue
+        reopen = old["status"] == "candidate" or (
+            old["status"] == "set_aside" and old["counts"].get("step") == "r2"
+        )
+        if reopen:
+            counts["step"] = "r2" if why else "search"
+            conn.execute(
+                "UPDATE iai_community SET status = %s, on_list = NULL, industry = NULL, "
+                "reasons = %s, found = %s, counts = %s, last_seen_run = %s, "
+                "last_seen_at = now() WHERE platform = %s AND name = %s",
+                (
+                    "set_aside" if why else "candidate",
+                    why,
+                    json.dumps(new_found),
+                    json.dumps(counts),
+                    run_id,
+                    PLATFORM,
+                    name,
+                ),
+            )
+            n["r2_set_aside" if why else "candidate"] += 1
+        else:
+            conn.execute(
+                "UPDATE iai_community SET found = %s, counts = %s, last_seen_run = %s, "
+                "last_seen_at = now() WHERE platform = %s AND name = %s",
+                (json.dumps(new_found), json.dumps(counts), run_id, PLATFORM, name),
+            )
+            n[f"kept_{old['status']}"] += 1
+        n["seen_before"] += 1
+    return n
+
+
+def pick(conn, ccfg: dict, now: datetime, limit: int) -> list[dict]:
+    """R3: the communities to read this run, in `cd.order_key`'s order. Only rows a
+    community search found, still candidates or set aside after a listing, not read
+    within `listing.recheck_days`; R2's set-asides are not read."""
+    since = now - timedelta(days=int(ccfg["listing"]["recheck_days"]))
+    rows = conn.execute(
+        "SELECT name, status, found, counts FROM iai_community WHERE platform = %s "
+        "AND status IN ('candidate', 'set_aside') AND found ? 'search' "
+        "AND COALESCE(counts->>'step', '') <> 'r2' "
+        "AND (checked_at IS NULL OR checked_at < %s)",
+        (PLATFORM, since),
+    ).fetchall()
+    out = [{"name": n, "status": s, "found": f or {}, "counts": c or {}} for n, s, f, c in rows]
+    out.sort(key=cd.order_key)
+    return out[:limit]
+
+
+def _name(cfg, key):
+    d = cfg.domains.get(key) if key else None
+    return d.name if d else (key or "none")
+
+
+def _row(s, **extra) -> dict:
+    return {
+        "key": s.key,
+        "arm": s.platform,
+        "domain": s.domain,
+        "status": s.status,
+        "requests": s.requests,
+        "items": s.items,
+        "detail": s.detail,
+        **extra,
+    }
+
+
+def run(
+    conn,
+    ccfg: dict,
+    cfg,
+    *,
+    run_id: str,
+    rows,
+    contract,
+    store,
+    client_factory,
+    now: datetime,
+    is_bot,
+    say,
+    log,
+    share: dict,
+    sleep=None,
+) -> None:
+    """The whole branch. Fills `share`, the run row's part: its counts, "requests"
+    and "query_rows", EVEN WHEN IT FAILS part-way, so every Reddit request a run made
+    is on the run row and counts towards the day's cap. Commits after each keyword and
+    each listing, so a failure later keeps what was found."""
+    import time
+
+    from collect.industry_ai import harvest as hv
+
+    sleep = sleep or time.sleep
+    s_cfg = ccfg["community_search"]
+    say(
+        f"\nReddit communities | pipeline {ccfg['pipeline_version']} | discovery only, "
+        "nothing added to any list | no model call"
+    )
+    used = reddit_used_today(conn, now)
+    cap = caps(ccfg, used)
+    say(
+        f"  Reddit requests: searches up to {cap['reddit_search']} (retries included), "
+        f"listings up to {cap['reddit_listing']} ({cap['left']} left of today's "
+        f"{ccfg['reddit_daily_requests']}; {used} used by today's runs) | at most "
+        f"{s_cfg['per_minute']} a minute"
+    )
+    out = SimpleNamespace(requests=Counter())
+    budget = hv.Budget({"reddit_listing": cap["reddit_listing"]})
+    query_rows: list[dict] = []
+    counts: dict = {}
+    pacer = cd.Pacer(s_cfg["per_minute"], sleep=sleep)
+    m = cd.Matcher(cfg, ccfg)
+    watched = cd.watched(cfg) if ccfg["leave_out_watched"] else set()
+    in_config = cd.keyword_config_subreddits(cfg)
+    runner = cd.open_runner(
+        cfg,
+        rows=rows,
+        contract=contract,
+        store=store,
+        client_factory=client_factory,
+        since=cd.listing_since(now),
+        listing_pages=int(ccfg["listing"]["pages"]),
+    )
+    try:
+        # ── R1 + R2: community search and the free checks ──
+        planned = cd.plan(ccfg)
+        cursors = last_cursors(conn)
+        resumed = sum(1 for p in planned if cursors.get(p["keyword"].lower()))
+        say(
+            f"\nR1  Community search: {len(planned)} keyword(s) over "
+            f"{len(ccfg['keywords'])} industr(ies), {s_cfg['pages_per_keyword']} page(s) "
+            f"each; {resumed} continue from last run's page, the rest start at page one"
+        )
+        c1, r2_why, r2_labels, tiers = Counter(), Counter(), Counter(), Counter()
+        seen_run: set[str] = set()
+        in_a_row = 0
+        for i, p in enumerate(planned, 1):
+            if in_a_row >= int(s_cfg["stop_after_failed_in_a_row"]) > 0:
+                c1["not_asked"] = len(planned) - i + 1
+                say(
+                    f"  STOPPED: {in_a_row} keywords in a row failed; the other "
+                    f"{c1['not_asked']} not asked (community_search.stop_after_failed_in_a_row)"
+                )
+                break
+            kw = p["keyword"]
+            inds = ", ".join(
+                f"{_name(cfg, d)}{' (AI pair)' if k == 'ai_pair' else ''}"
+                for d, k in p["industries"].items()
+            )
+            head = f"  [{i}/{len(planned)}] {kw!r} - {inds}:"
+            stat = hv.QueryStat(
+                key=f"{cd.SEARCH_KEY}{kw.lower()}",
+                domain=",".join(p["industries"]),
+                platform="reddit_search",
+                query=kw,
+            )
+            cursor = cursors.get(kw.lower())
+            got_all: list[dict] = []
+            failure = None
+            pages = 0
+            for _page in range(int(s_cfg["pages_per_keyword"])):
+                if out.requests["reddit_search"] + 1 > cap["reddit_search"]:
+                    failure = "capped"
+                    break
+                left = cap["reddit_search"] - out.requests["reddit_search"]
+                capped_cfg = {
+                    **ccfg,
+                    "community_search": {**s_cfg, "retries": min(s_cfg["retries"], left - 1)},
+                }
+                got, nxt, n_req, failure = cd.search_with_retries(
+                    runner, kw, cursor, capped_cfg, pacer, sleep=sleep, say=say
+                )
+                out.requests["reddit_search"] += n_req
+                stat.requests += n_req
+                if failure:
+                    break
+                pages += 1
+                got_all += got
+                cursor = nxt
+                if not nxt:
+                    break
+            if failure == "capped":
+                stat.status, stat.detail = "capped", "not run: this run's search cap reached"
+                c1["capped"] += 1
+                say(f"{head} not run - search cap reached")
+                query_rows.append(_row(stat, cursor=cursors.get(kw.lower())))
+                continue
+            if failure:
+                stat.status, stat.detail = "error", f"{failure} after {stat.requests} request(s)"
+                c1["failed"] += 1
+                in_a_row += 1
+                say(f"{head} FAILED - {stat.detail}")
+                query_rows.append(_row(stat, cursor=cursors.get(kw.lower())))
+                continue
+            stat.items = len(got_all)
+            batch, n_watched = {}, 0
+            for c in got_all:
+                name = c["name"].lower()
+                if name in watched:
+                    n_watched += 1
+                    continue
+                batch[name] = {"meta": c, "hits": {kw: dict(p["industries"])}}
+            n = record_found(conn, batch, run_id, m, ccfg, in_config)
+            conn.commit()
+            stored_now = stored(conn, batch)
+            k_tiers, k_why = Counter(), Counter()
+            for name in batch:
+                row = stored_now.get(name) or {}
+                cts = row.get("counts") or {}
+                if name not in seen_run:
+                    seen_run.add(name)
+                    if cts.get("step") == "r2":
+                        r2_why.update(row.get("reasons") or [])
+                    r2_labels.update(cts.get("labels") or [])
+                    tiers[cts.get("tier")] += 1
+                k_tiers[cts.get("tier")] += 1
+                if cts.get("step") == "r2":
+                    k_why["r2"] += 1
+            c1["ok"] += 1
+            in_a_row = 0
+            c1["communities"] += len(got_all)
+            c1["watched"] += n_watched
+            c1.update({k: v for k, v in n.items()})
+            query_rows.append(_row(stat, cursor=cursor, pages=pages))
+            say(
+                f"{head} {stat.requests} req, {len(got_all)} communities"
+                f" ({n['new']} new, {n['seen_before']} seen before, {n_watched} watched)"
+                f" | R2 set aside {k_why['r2']} | tiers "
+                + " ".join(f"{t}:{k_tiers[t]}" for t in (1, 2, 3, 4))
+                + (" | last page" if not cursor else "")
+            )
+        # THE TIERS AFTER EVERY KEYWORD: a community's tier can change as more
+        # keywords find it, so it is counted from the table, not at first sighting
+        # (the first comm-3 run's log said 122 in tier 1, the table held 141).
+        tiers = Counter(
+            {
+                int(t): n
+                for t, n in conn.execute(
+                    "SELECT counts->>'tier', count(*) FROM iai_community WHERE platform = %s "
+                    "AND last_seen_run = %s GROUP BY 1",
+                    (PLATFORM, run_id),
+                ).fetchall()
+                if t
+            }
+        )
+        counts["search"] = {
+            **dict(c1),
+            "distinct_communities": len(seen_run),
+            "r2_reasons": dict(sorted(r2_why.items())),
+            "labels": dict(sorted(r2_labels.items())),
+            "tiers": {str(t): tiers[t] for t in (1, 2, 3, 4)},
+            "tiers_note": "after every keyword of the run",
+            "pacing_wait_seconds": round(pacer.waited),
+        }
+        say(
+            f"  searches: {c1['ok']} ok, {c1['failed']} failed, {c1['capped']} capped | "
+            f"communities {c1['communities']} ({len(seen_run)} distinct, {c1['new']} new "
+            f"to the table, {c1['watched']} watched left out)"
+        )
+        say(
+            "  R3 tiers of this run's communities: "
+            + ", ".join(
+                f"{lbl} {tiers[t]}"
+                for t, lbl in (
+                    (1, "1 AI + industry"),
+                    (2, "2 industry only"),
+                    (3, "3 AI only"),
+                    (4, "4 neither"),
+                )
+            )
+        )
+        say(
+            "  R2 set aside: "
+            + (", ".join(f"{k} {v}" for k, v in sorted(r2_why.items())) or "none")
+            + " | labels: "
+            + (", ".join(f"{k} {v}" for k, v in sorted(r2_labels.items())) or "none")
+        )
+        log.event("community_step", step="search", **counts["search"])
+
+        # ── R3 + R4: listings and checks ──
+        per = int(ccfg["listing"]["pages"])
+        picked = pick(
+            conn,
+            ccfg,
+            now,
+            min(int(ccfg["listing"]["max_per_run"]), cap["reddit_listing"] // max(per, 1)),
+        )
+        by_tier = Counter((p["counts"].get("tier") or 4) for p in picked)
+        say(
+            f"\nR3  Listings: {len(picked)} communit(ies) to read"
+            + (
+                " (" + ", ".join(f"tier {t} {by_tier[t]}" for t in sorted(by_tier)) + ")"
+                if by_tier
+                else " (none due: each found one is read, set aside at R2, or read "
+                f"within {ccfg['listing']['recheck_days']} days)"
+            )
+            + f", newest {per} page(s) each"
+        )
+        c4, reasons, labels_all = Counter(), Counter(), Counter()
+        lsince = cd.listing_since(now)
+        for i, p in enumerate(picked, 1):
+            name = p["name"]
+            cts = p["counts"]
+            stat = hv.QueryStat(
+                key=f"{cd.LISTING_KEY}{name}",
+                domain=cts.get("tier_industry") or "",
+                platform="reddit_listing",
+                query=f"r/{name}",
+            )
+            pacer.wait()
+            items, provider = hv._run_query(
+                runner,
+                f"r/{name}",
+                stat,
+                budget,
+                out,
+                "reddit_listing",
+                cap_note="this run's Reddit listing cap reached",
+            )
+            query_rows.append(_row(stat))
+            subs = (cts.get("meta") or {}).get("subscribers")
+            head = (
+                f"  [{i}/{len(picked)}] r/{name} (tier {cts.get('tier')}"
+                + (f", {_name(cfg, cts.get('tier_industry'))}" if cts.get("tier_industry") else "")
+                + (f", {subs:,} members" if isinstance(subs, int) else "")
+                + "):"
+            )
+            if stat.status == "error" and provider is False:
+                # REDDIT ANSWERED THAT IT CANNOT BE READ (banned, private, gone): set
+                # aside, read again after listing.recheck_days, not every run.
+                conn.execute(
+                    "UPDATE iai_community SET status = 'set_aside', on_list = NULL, "
+                    "industry = NULL, reasons = %s, counts = %s, checked_run = %s, "
+                    "checked_at = now() WHERE platform = %s AND name = %s",
+                    (
+                        ["not_readable"],
+                        json.dumps({**cts, "step": "listing", "listing_error": stat.detail[:200]}),
+                        run_id,
+                        PLATFORM,
+                        name,
+                    ),
+                )
+                conn.commit()
+                c4["set_aside"] += 1
+                reasons["not_readable"] += 1
+                say(f"{head} set aside: not_readable ({stat.detail[:120]})")
+                continue
+            if items is None or stat.status == "error":
+                c4[f"listing_{stat.status}"] += 1
+                say(f"{head} not read - {stat.status} {stat.detail}".rstrip())
+                continue
+            res = cd.evaluate(items, cfg, since=lsince, is_bot=is_bot, now=now) if items else {}
+            lc = cd.listing_counts(items, res, ccfg)
+            ev_new = cd.evidence_of(items, res, ccfg, cfg)
+            found = {
+                **p["found"],
+                **cd.merge_found(p["found"], ev_new, ccfg["evidence_max_per_industry"]),
+            }
+            ev = cd.evidence_counts(found)
+            status, on_list, industry, why, labels = cd.classify(
+                name,
+                ev,
+                lc,
+                ccfg,
+                ai_in_description=bool(cts.get("ai_in_description")),
+                tier_industry=cts.get("tier_industry") if cts.get("tier") == 1 else None,
+            )
+            labels = [*(cts.get("labels") or []), *labels]
+            conn.execute(
+                "UPDATE iai_community SET status = %s, on_list = %s, industry = %s, "
+                "reasons = %s, found = %s, counts = %s, checked_run = %s, checked_at = now() "
+                "WHERE platform = %s AND name = %s",
+                (
+                    status,
+                    on_list,
+                    industry,
+                    why,
+                    json.dumps(found),
+                    json.dumps(
+                        {**cts, "step": "listing", "labels": labels, "evidence": ev, "listing": lc}
+                    ),
+                    run_id,
+                    PLATFORM,
+                    name,
+                ),
+            )
+            conn.commit()
+            c4[on_list or status] += 1
+            reasons.update(why)
+            labels_all.update(labels)
+            verdict = (
+                f"TO REVIEW {on_list}" + (f" {_name(cfg, industry)}" if industry else "")
+                if status == "to_review"
+                else "set aside: " + ", ".join(why)
+            )
+            say(
+                f"{head} {lc['posts']} posts over {lc['span_days']} days "
+                f"({lc['posts_per_week']}/week), AI {lc['ai_posts']} ({lc['ai_share']:.0%}), "
+                f"junk {lc['junk_posts']}, removed {lc['removed_posts']} | industry posts: "
+                f"{_name(cfg, ev['top_industry'])} {ev['top_posts']}, {ev['top_authors']} "
+                f"authors, {ev['top_days']} days -> {verdict}"
+                + (f" [{', '.join(labels)}]" if labels else "")
+            )
+        counts["listings"] = {
+            "picked": len(picked),
+            "by_tier": {str(t): n for t, n in sorted(by_tier.items())},
+            **dict(c4),
+            "reasons": dict(sorted(reasons.items())),
+            "labels": dict(sorted(labels_all.items())),
+        }
+        not_read = c4["listing_error"] + c4["listing_capped"]
+        say(
+            f"\nR4  Communities: to review industry {c4['industry']}, general AI "
+            f"{c4['general_ai']}, set aside {c4['set_aside']}"
+            + (f", not read {not_read}" if not_read else "")
+        )
+        for k, v in sorted(reasons.items()):
+            say(f"    set aside {k:<26} {v}")
+        for k, v in sorted(labels_all.items()):
+            say(f"    label     {k:<26} {v}")
+        log.event("community_step", step="listings", **counts["listings"])
+    finally:
+        runner.close()
+        if getattr(runner, "quota", None):
+            counts["quota"] = runner.quota
+        share.update(counts, requests=dict(out.requests), query_rows=query_rows)
+        say(
+            "  Reddit requests made: "
+            + (", ".join(f"{k} {v}" for k, v in out.requests.items() if v) or "none")
+            + (
+                f" | quota left {runner.quota.get('quota_remaining')}"
+                if getattr(runner, "quota", None)
+                else ""
+            )
+        )

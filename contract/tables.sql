@@ -3527,3 +3527,42 @@ CREATE TABLE IF NOT EXISTS iai_decision (
 );
 CREATE INDEX IF NOT EXISTS iai_decision_acct_idx
   ON iai_decision (platform, account_id, decided_at DESC);
+
+-- REDDIT COMMUNITY DISCOVERY (comm-2, Parvathi 2026-12-18): one row per subreddit the
+-- run's Reddit searches found or the industries' config lists. Evidence only: post
+-- ids, hashed author ids and days per industry, never post text or a username.
+CREATE TABLE IF NOT EXISTS iai_community (
+  platform        text NOT NULL DEFAULT 'reddit',
+  -- Lower case, without "r/".
+  name            text NOT NULL,
+  -- candidate (found, not read yet) | to_review | set_aside | verified | rejected
+  status          text NOT NULL DEFAULT 'candidate',
+  -- On To review: industry | general_ai
+  on_list         text,
+  industry        text,
+  reasons         text[] NOT NULL DEFAULT '{}',
+  -- {"search": {"keywords": [...], "found_for": {industry: industry|ai_pair}},
+  --  "ai": [[post id, author hash, day]...], "industries": {industry: [...]}},
+  --  added to over runs; the post lists from listings, capped per list.
+  found           jsonb NOT NULL DEFAULT '{}'::jsonb,
+  -- {"meta": its search fields, "tier", "tier_industry", "labels", "step":
+  --  search|r2|listing, "evidence": {...}, "listing": {...}} (comm-3).
+  counts          jsonb NOT NULL DEFAULT '{}'::jsonb,
+  -- Unused since comm-3 (no seed list); kept false.
+  seeded          boolean NOT NULL DEFAULT false,
+  first_seen_run  text NOT NULL,
+  first_seen_at   timestamptz NOT NULL DEFAULT now(),
+  last_seen_run   text NOT NULL,
+  last_seen_at    timestamptz NOT NULL DEFAULT now(),
+  checked_run     text,
+  checked_at      timestamptz,
+  PRIMARY KEY (platform, name),
+  CONSTRAINT iai_community_platform_ck CHECK (platform IN ('reddit')),
+  CONSTRAINT iai_community_name_ck CHECK (name = lower(name) AND name !~ '^r/'),
+  CONSTRAINT iai_community_status_ck CHECK (status IN
+    ('candidate', 'to_review', 'set_aside', 'verified', 'rejected')),
+  CONSTRAINT iai_community_list_ck CHECK (on_list IS NULL OR on_list IN ('industry', 'general_ai')),
+  CONSTRAINT iai_community_review_ck CHECK (status <> 'to_review' OR on_list IS NOT NULL),
+  CONSTRAINT iai_community_aside_ck CHECK (status <> 'set_aside' OR cardinality(reasons) > 0)
+);
+CREATE INDEX IF NOT EXISTS iai_community_status_idx ON iai_community (status, checked_at);

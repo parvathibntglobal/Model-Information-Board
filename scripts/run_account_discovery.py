@@ -75,6 +75,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from collect.config import settings  # noqa: E402
+from collect.industry_ai import community_discovery as cd  # noqa: E402
 from collect.industry_ai import config as iai_config  # noqa: E402
 from collect.industry_ai import discovery as disc  # noqa: E402
 
@@ -252,13 +253,29 @@ def local_dsn() -> str:
     return dsn
 
 
-def missing_tables(conn) -> list[str]:
+def missing_tables(conn, tables: tuple[str, ...] = TABLES) -> list[str]:
     """The discovery tables missing from the schema this run writes to (public, or the
     archive schema under --archive)."""
     have = {r[0] for r in conn.execute(
         "SELECT table_name FROM information_schema.tables WHERE table_schema = "
-        "current_schema() AND table_name = ANY(%s)", (list(TABLES),)).fetchall()}
-    return [t for t in TABLES if t not in have]
+        "current_schema() AND table_name = ANY(%s)", (list(tables),)).fetchall()}
+    return [t for t in tables if t not in have]
+
+
+def say_community_plan(ccfg: dict, cfg, say) -> None:
+    """The community branch's searches and caps; no network, no database."""
+    planned = cd.plan(ccfg)
+    by = Counter(d for p in planned for d in p["industries"])
+    s = ccfg["community_search"]
+    say(f"\nReddit communities ({ccfg['pipeline_version']}): {len(planned)} community "
+        f"search(es), one per keyword, {s['pages_per_keyword']} page(s) each; discovery "
+        "only, nothing added to any list")
+    for d, n in sorted(by.items()):
+        say(f"  {cfg.domains[d].name:<34} {n}")
+    say(f"  caps: searches {s['max_requests']} (retries included, {s['retries']} after "
+        f"{s['retry_wait_seconds']} s), listings {ccfg['listing']['max_per_run']} x "
+        f"{ccfg['listing']['pages']} page(s), {s['per_minute']} a minute, day "
+        f"{ccfg['reddit_daily_requests']} Reddit requests; no model call")
 
 
 def use_archive_schema(conn) -> str:
@@ -684,8 +701,9 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--dry-run", action="store_true",
                       help="searches and the step 1-2 counts only; no account written, no "
                            "lookup, no model call (X quota IS spent; the run is recorded)")
-    ap.add_argument("--platforms", nargs="+", choices=disc.PLATFORMS,
-                    help="default: x and bluesky")
+    ap.add_argument("--platforms", nargs="+", choices=(*disc.PLATFORMS, "reddit"),
+                    help="default: x and bluesky. reddit runs the community branch "
+                         "(subreddits, not accounts; no model call)")
     ap.add_argument("--no-model", action="store_true",
                     help="skip the account model this run (no OpenRouter call); X's "
                          "metered lookups are then not made either")
@@ -708,6 +726,10 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--accounts runs the lookups and the model; not with --plan or --dry-run")
     if args.archive and args.plan:
         ap.error("--archive reads the kept posts; --plan reads nothing")
+    if "reddit" in (args.platforms or ()) and (args.archive or args.accounts
+                                               or args.dry_run):
+        ap.error("reddit (the community branch) runs only as a search run: not with "
+                 "--archive, --accounts or --dry-run (use --plan to see its searches)")
     if args.archive and set(args.platforms or ()) - set(disc.ARCHIVE_PLATFORMS):
         ap.error(f"--archive reads {', '.join(disc.ARCHIVE_PLATFORMS)} only for now")
     if args.archive and not args.platforms and not args.accounts \
@@ -719,12 +741,20 @@ def main(argv: list[str] | None = None) -> int:
     dcfg = disc.load(cfg)
     disc.set_x_pace(dcfg)
     named = parse_named(args.accounts) if args.accounts else None
-    platforms = tuple(args.platforms or (sorted({p for p, _ in named}) if named
-                                         else disc.PLATFORMS))
+    asked = tuple(args.platforms or (sorted({p for p, _ in named}) if named
+                                     else disc.PLATFORMS))
+    # ONE RUN, TWO BRANCHES (Parvathi, 2026-12-18): reddit goes to the community
+    # branch, x and bluesky to the account steps; one run row, log and schedule.
+    communities = "reddit" in asked
+    ccfg = cd.load(cfg=cfg) if communities else None
+    platforms = tuple(p for p in asked if p != "reddit")
     if args.plan:
-        say_plan(dcfg, cfg, platforms, print)
-        say_budget(dcfg, run_caps(dcfg, platforms, 0), platforms, print)
-        print("  (the X figures assume no X request was made today)")
+        if platforms:
+            say_plan(dcfg, cfg, platforms, print)
+            say_budget(dcfg, run_caps(dcfg, platforms, 0), platforms, print)
+            print("  (the X figures assume no X request was made today)")
+        if communities:
+            say_community_plan(ccfg, cfg, print)
         return 0
 
     import psycopg
@@ -746,12 +776,12 @@ def main(argv: list[str] | None = None) -> int:
     # The mode in words (2026-12-18: the set-aside check read as a normal run).
     what = ("AI experts check of the set-asides (no request, no model call, no run row)"
             if args.ai_experts_from_set_asides else
-            f"{'DRY RUN' if args.dry_run else 'run'} | platforms {', '.join(platforms)}")
+            f"{'DRY RUN' if args.dry_run else 'run'} | platforms {', '.join(asked)}")
     say(f"Account discovery | run {run_id} | pipeline {dcfg['pipeline_version']} | {what}"
         + (" | KEPT POSTS (archive)" if args.archive else ""))
     say(f"  log {log.text_path} | events {log.events_path}")
     say(f"  database: {describe(dsn)} (this machine)")
-    log.event("run_start", run_id=run_id, mode=run_mode, platforms=list(platforms),
+    log.event("run_start", run_id=run_id, mode=run_mode, platforms=list(asked),
               pipeline_version=dcfg["pipeline_version"])
 
     try:
@@ -787,20 +817,25 @@ def main(argv: list[str] | None = None) -> int:
         # A KEPT-POSTS DRY RUN MAKES NO X REQUEST (it stops before the lookups, and the
         # kept posts' engagement is the stored one), so it does not wait for a nightly
         # run (Parvathi, 2026-12-17). A search dry run still searches X, so it waits.
+        if communities and "iai_community" in missing_tables(conn, ("iai_community",)):
+            raise SystemExit("table iai_community missing: apply migration "
+                             "20261216T1100_iai_account_discovery.sql to this database. "
+                             "Nothing was requested.")
         if "x" in platforms and args.archive and args.dry_run:
             say("  kept-posts dry run: no X request, so no wait for a nightly run")
         elif "x" in platforms:
             nightly_wait(say)
-        caps = run_caps(dcfg, platforms, x_used_today(conn, now), archive=args.archive)
-        say_budget(dcfg, caps, platforms, say, archive=args.archive)
-        log.event("caps", **caps)
+        if platforms:
+            caps = run_caps(dcfg, platforms, x_used_today(conn, now), archive=args.archive)
+            say_budget(dcfg, caps, platforms, say, archive=args.archive)
+            log.event("caps", **caps)
         # THE RUN ROW IS WRITTEN BEFORE THE FIRST REQUEST, dry runs included, so
         # every request a run makes is on the record whatever happens after.
         conn.execute(
             "INSERT INTO iai_discovery_run (id, status, mode, pipeline_version, machine, "
             "detail) VALUES (%s, 'running', %s, %s, %s, %s)",
             (run_id, run_mode, dcfg["pipeline_version"], machine,
-             json.dumps({"log": log.text_path.name, "platforms": list(platforms),
+             json.dumps({"log": log.text_path.name, "platforms": list(asked),
                          "source": "kept_posts" if args.archive else "search"})))
         conn.commit()
         started = True
@@ -809,6 +844,32 @@ def main(argv: list[str] | None = None) -> int:
         contract = load_sources()
         rows = {p.get("id"): p for p in contract.platforms}
         store = disc.DiscardStore()   # nothing the searches read is kept
+
+        if communities:
+            # THE COMMUNITY BRANCH IS ISOLATED: a failure there is logged and recorded
+            # on the run row, and the account steps still run.
+            from scripts import community_branch
+
+            counts["communities"] = {"pipeline_version": ccfg["pipeline_version"]}
+            try:
+                community_branch.run(conn, ccfg, cfg, run_id=run_id, rows=rows,
+                                     contract=contract, store=store,
+                                     client_factory=build_client, now=now, is_bot=is_bot,
+                                     say=say, log=log, share=counts["communities"])
+            except Exception as e:  # noqa: BLE001 - the account branch still runs
+                conn.rollback()
+                counts["communities"]["error"] = f"{type(e).__name__}: {str(e)[:300]}"
+                say(f"\nReddit communities FAILED: {type(e).__name__}: {str(e)[:300]}")
+                for line in traceback.format_exc().splitlines():
+                    say(f"  {line}")
+            if not platforms:
+                counts["seconds"] = round(time.monotonic() - t0)
+                status = "failed" if "error" in counts["communities"] else "finished"
+                _finish(conn, run_id, status, requests, queries, counts, None)
+                log.event("run_end", status=status, counts=counts)
+                say(f"Done in {counts['seconds']} s. Communities are in the local "
+                    "iai_community table.")
+                return 0 if status == "finished" else 1
 
         read_by = (archive_read_by(conn, dcfg["pipeline_version"], platforms)
                    if args.archive and named is None and not args.dry_run else None)
@@ -1381,13 +1442,23 @@ def _finish(conn, run_id: str, status: str, requests: dict, queries: list, count
     detail = {}
     if harvest is not None:
         detail = {"notes": harvest.notes, "quota": harvest.quota}
+    # The community branch's requests and searches go on the same run row as the
+    # account steps' (its arms reddit_search, reddit_listing); its counts keep the rest.
+    comm = counts.get("communities")
+    if comm:
+        requests = {**requests, **(comm.get("requests") or {})}
+        rows = comm.get("query_rows") or []
+        counts = {**counts, "communities": {k: v for k, v in comm.items()
+                                            if k not in ("requests", "query_rows")}}
+    else:
+        rows = []
     conn.execute(
         "UPDATE iai_discovery_run SET status = %s, finished_at = now(), requests = %s, "
         "queries = %s, counts = %s, detail = detail || %s WHERE id = %s",
         (status, json.dumps(requests),
          disc.as_json([{"key": q.key, "arm": q.platform, "domain": q.domain,
                         "status": q.status, "requests": q.requests, "items": q.items,
-                        "detail": q.detail} for q in queries]),
+                        "detail": q.detail} for q in queries] + rows),
          disc.as_json(counts), disc.as_json(detail), run_id))
     conn.commit()
 

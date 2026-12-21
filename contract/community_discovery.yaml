@@ -1,0 +1,190 @@
+# REDDIT COMMUNITY DISCOVERY (Parvathi, 2026-12-18; comm-3 2026-12-21 after Anooj's
+# review): which subreddits discuss AI IN ONE INDUSTRY. The community branch of the
+# account discovery run (scripts/run_account_discovery.py --platforms ... reddit), read
+# by collect/industry_ai/community_discovery.py and scripts/community_branch.py; one run
+# row, one log, its own table (iai_community). DISCOVERY ONLY: a verified community is
+# added to no list (Parvathi, 2026-12-21). No model: code checks, then a person reads
+# To review. Plan: ai-watch's reddit-community-discovery-plan.md.
+#
+#   R1  community search   Reddit's community search (reddit34 /getSearchSubreddits)
+#                          for every keyword below; one page a keyword a run, the next
+#                          page on the next run
+#   R2  free checks        each community found, from its own fields: set aside with a
+#                          reason, or kept with labels; nothing dropped unstored
+#   R3  reading order      AI and the industry named together, then the industry's own
+#                          communities, then general AI ones
+#   R4  listing check      the community's newest posts through AI Watch's post rules:
+#                          To review (industry or general AI list) or set aside
+#
+# EVERY NUMBER BELOW IS UNMEASURED (rule 8): a set-aside community stays stored with its
+# reasons and counts, each run reports how many each check set aside, and a later run
+# reads it again.
+
+pipeline_version: comm-3
+
+# Subreddits AI Watch already watches (contract/industry_ai.yaml watch.reddit) are left
+# out: they are read already.
+leave_out_watched: true
+
+# Every ACTIVE industry of contract/industry_ai.yaml but these is searched. `personal`
+# (Personal & Everyday Life) is not an industry.
+skip_industries: [personal]
+
+# THE DAY'S REDDIT REQUESTS over every discovery run (searches and listings); the
+# RapidAPI plan is shared with AI Watch, the model fetch and the coding lane.
+reddit_daily_requests: 400
+
+community_search:
+  pages_per_keyword: 1      # 25 communities a page; the next run asks the next page
+  max_requests: 200         # searches a run, retries included
+  # At most this many requests a minute (Anooj's pass, 2026-12-21: a 429 at 20 a minute
+  # while other runs used the same plan). Listings are paced the same.
+  per_minute: 20
+  # A FAILED SEARCH IS NOT AN EMPTY ONE (rule 6): HTTP 200 with `success: false`, a 429,
+  # a 5xx or no answer is retried after `retry_wait_seconds`, at most `retries` times,
+  # then recorded as failed and named in the run summary.
+  retries: 2
+  retry_wait_seconds: 120
+  # R1 STOPS after this many keywords in a row fail (after their retries): the
+  # searches are failing as a whole (the provider, the key, or an answer we cannot
+  # read), and going on would spend the cap on failures. 2026-12-21: a parser that
+  # could not read the answer showed 0 communities for 6 keywords before it was stopped.
+  stop_after_failed_in_a_row: 3
+
+# R2, FROM THE COMMUNITY'S OWN FIELDS (no request):
+r2:
+  # Under this many subscribers a community is read LAST, never dropped (rule 8; at
+  # 1,000 Anooj's pass would have set aside 510 of 2,421).
+  subscriber_floor: 1000
+  # `subreddit_type` values set aside: nobody outside can read a private one. A
+  # restricted one is read (r/taxpros, r/BusinessIntelligence are restricted).
+  set_aside_types: [private]
+  # `lang` other than English is set aside. Weak: 2,397 of 2,421 said `en`.
+  english_only: true
+
+# THE KEYWORDS, per industry: the industry's own nouns, as community names and
+# descriptions are written, then a few "AI + industry" pairs. Separate from the
+# industries' post keywords in contract/industry_ai.yaml. A keyword under two industries
+# is searched once and found communities are recorded for both. Changed 2026-12-21:
+# "SDR" -> "sales development", "dubbing" -> "voice dubbing", "operations" -> "business
+# operations" (each found another thing on Reddit).
+keywords:
+  finance:  # Finance & Banking
+    industry: ["accounting", "bookkeeping", "CPA", "tax professionals", "FP&A", "CFO", "fintech", "banking", "insurance", "actuary", "quant", "algorithmic trading"]
+    ai_pairs: ["AI accounting", "AI finance", "AI trading", "AI insurance"]
+  healthcare:  # Healthcare & Life Sciences
+    industry: ["medicine", "nursing", "health IT", "clinical research", "biotech", "radiology", "medical coding", "pharmacy"]
+    ai_pairs: ["AI healthcare", "medical AI", "AI drug discovery"]
+  hospitality:  # Hospitality, Travel & Food
+    industry: ["hospitality", "hotel management", "restaurant owners", "revenue management", "front desk", "travel agents", "chefs"]
+    ai_pairs: ["AI hospitality", "AI restaurant", "AI travel"]
+  legal:  # Legal & Compliance
+    industry: ["legal tech", "lawyers", "law firm", "paralegal", "patent law", "compliance"]
+    ai_pairs: ["legal AI", "AI law", "AI compliance"]
+  education:  # Education & Research
+    industry: ["teachers", "edtech", "professors", "PhD", "language learning", "Anki", "instructional design"]
+    ai_pairs: ["AI education", "AI teaching", "AI tutoring"]
+  retail:  # Retail & E-commerce
+    industry: ["ecommerce", "Shopify", "Amazon sellers", "dropshipping", "retail", "Etsy sellers"]
+    ai_pairs: ["AI ecommerce", "AI Shopify", "AI retail"]
+  supply_chain:  # Manufacturing, Supply Chain & Logistics
+    industry: ["supply chain", "logistics", "manufacturing", "procurement", "warehouse", "quality engineering"]
+    ai_pairs: ["AI supply chain", "AI manufacturing", "industrial AI"]
+  media:  # Media, Entertainment & Creators
+    industry: ["YouTubers", "podcasting", "journalism", "game development", "indie games", "worldbuilding", "content creators"]
+    ai_pairs: ["AI game dev", "AI YouTube", "AI journalism"]
+  film:  # Film Industry
+    industry: ["filmmaking", "VFX", "screenwriting", "virtual production", "voice acting", "voice dubbing", "video editing"]
+    ai_pairs: ["AI filmmaking", "AI video", "AI VFX"]
+  automotive:  # Automotive
+    industry: ["mechanics", "auto repair", "self-driving", "electric vehicles", "fleet management", "car dealers"]
+    ai_pairs: ["AI automotive", "autonomous vehicles"]
+  data_analytics:  # Data & Analytics
+    industry: ["data analysis", "data engineering", "business intelligence", "analytics", "data science", "SQL"]
+    ai_pairs: ["AI analytics", "AI data"]
+  marketing:  # Marketing, Content & SEO
+    industry: ["marketing", "SEO", "content marketing", "copywriting", "branding", "social media marketing", "PPC"]
+    ai_pairs: ["AI marketing", "AI SEO", "AI copywriting"]
+  sales_support:  # Sales & Customer Support
+    industry: ["sales", "customer success", "customer service", "sales development", "call center", "B2B sales"]
+    ai_pairs: ["AI sales", "AI customer support"]
+  design_creative:  # Design & Creative
+    industry: ["UX design", "graphic design", "motion design", "video editing", "illustration", "product design"]
+    ai_pairs: ["AI design", "AI UX"]
+  operations:  # Operations, HR & Admin
+    # "automation" and "AI automation" removed 2026-12-21 (Parvathi): they found
+    # general AI-automation communities, and put 8 of them in tier 1 as Operations.
+    industry: ["human resources", "recruiting", "business operations", "executive assistants", "project management"]
+    ai_pairs: ["AI HR", "AI recruiting", "AI operations"]
+  security_it:  # Security & IT
+    industry: ["cybersecurity", "sysadmin", "netsec", "SOC analysts", "penetration testing", "compliance"]
+    ai_pairs: ["AI security", "AI cybersecurity"]
+  leaders_founders:  # Leaders & Founders
+    industry: ["startups", "entrepreneurs", "SaaS founders", "small business", "cofounders"]
+    ai_pairs: ["AI startups", "AI business"]
+
+listing:
+  max_per_run: 60
+  pages: 1              # newest posts, one request a page
+  recheck_days: 28      # a community read is read again after this many days
+  min_posts: 5          # fewer posts in the listing: too quiet to judge
+  min_posts_per_week: 3 # the listing's posts over the days they span
+  min_ai_posts: 1           # an industry community: at least one AI post in the listing
+  general_min_ai_share: 0.4 # a general AI community: AI is most of what it posts
+  # THE INDUSTRY FROM ITS OWN NAME AND DESCRIPTION (Parvathi, 2026-12-21): a community
+  # whose name, title or description names AI and an industry that found it (tier 1)
+  # goes on that industry's list when at least this share of its listing is AI posts.
+  # Its posts need not name the industry: in a film-AI community nobody writes "film"
+  # in every post. The first comm-3 run sent r/aifilmmaking, r/cybersecurityai and
+  # r/ai_in_ecommerce to the general list for that reason. Unmeasured (rule 8).
+  industry_from_description_min_ai_share: 0.4
+
+# AN INDUSTRY COMMUNITY: AI posts in its listing naming one industry (AI Watch's filing
+# rule), from several people on several days.
+industry:
+  min_posts: 3          # AI posts naming the top industry
+  min_authors: 2        # different authors of those posts
+  min_days: 2           # different days of those posts
+  min_top_share: 0.5    # the top industry's share of its posts naming any industry
+  # The top industry's posts as a share of ALL its AI posts, so a general subreddit
+  # where a few AI posts happen to name an industry is not that industry's community.
+  min_fit_share: 0.1
+
+# A GENERAL AI COMMUNITY: many AI posts from many people, no one industry, and AI at
+# least `listing.general_min_ai_share` of its listing.
+general_ai:
+  min_ai_posts: 10
+  min_authors: 5
+
+# SET ASIDE, with the reason (shares over the listing):
+junk:
+  # Spam, promotion, sign-up ads, hiring, copied, repeated or near-duplicate posts and
+  # shared links.
+  reasons: [spam, promo, signup_ad, hiring, copied_post, repeat_post, near_duplicate,
+            shared_link, cross_post]
+  max_junk_share: 0.3
+  min_flagged_posts: 2   # a share needs this many posts of its kind, as accounts' do
+  max_removed_share: 0.3 # removed by its moderators or deleted
+  # The top 3 authors' share of its posts: one voice is a promotion hub.
+  max_one_voice_share: 0.7
+  one_voice_min_posts: 5
+  # Most of its kept posts are a product or tool (AI Watch's `tool_or_product` type).
+  max_product_share: 0.5
+  # A NAME, each pattern its own reason `name_<key>`, case ignored, set aside at R2 and
+  # again at R4. `career` removed 2026-12-21 (Anooj: it set aside r/FinancialCareers and
+  # r/SecurityCareerAdvice, where people discuss AI changing their work); `against_ai`
+  # added: communities against AI, not about using it.
+  name_patterns:
+    jobs: 'job|hiring|forhire|freelanc|resume'
+    promo: 'promo|selfpromo|giveaway|referral|deals|coupon'
+    showcase: 'showcase|showyourapp|sideproject|betausers|imadethis|buildinpublic|playmygame'
+    adult: 'nsfw|onlyfans|gonewild|spicy'
+    against_ai: 'noai|antiai|anti_ai'
+
+# A LABEL, never a reason: mostly questions.
+labels:
+  question_share_above: 0.5
+
+# How much evidence a community row keeps (post ids, hashed authors, days per industry):
+# never post text.
+evidence_max_per_industry: 200

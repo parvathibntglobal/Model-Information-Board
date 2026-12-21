@@ -2328,6 +2328,82 @@ columns:
       why: >-
         PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). DECLARED UNREAD: a hash of the machine that first wrote the row, never its name; the intended reader is the later one-way copy to the shared database.
       known_gap: the column audit reads scripts/run_account_discovery.py queue_found's upsert (its subqueries) as a read; nothing reads this column
+  iai_community:
+    checked_at:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick).
+    checked_run:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). DECLARED UNREAD: written by scripts/community_branch.py; the intended reader is the communities section of the Discovered accounts page (To review, verify or reject), not built yet.
+    counts:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick); also meant for the communities section of the Discovered accounts page, not built yet.
+    first_seen_at:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). DECLARED UNREAD: written by scripts/community_branch.py; the intended reader is the communities section of the Discovered accounts page (To review, verify or reject), not built yet.
+    first_seen_run:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). DECLARED UNREAD: written by scripts/community_branch.py; the intended reader is the communities section of the Discovered accounts page (To review, verify or reject), not built yet.
+    found:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick).
+    industry:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). DECLARED UNREAD: written by scripts/community_branch.py; the intended reader is the communities section of the Discovered accounts page (To review, verify or reject), not built yet.
+    last_seen_at:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). DECLARED UNREAD: written by scripts/community_branch.py; the intended reader is the communities section of the Discovered accounts page (To review, verify or reject), not built yet.
+    last_seen_run:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). DECLARED UNREAD: written by scripts/community_branch.py; the intended reader is the communities section of the Discovered accounts page (To review, verify or reject), not built yet.
+    name:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick).
+    on_list:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). DECLARED UNREAD: written by scripts/community_branch.py; the intended reader is the communities section of the Discovered accounts page (To review, verify or reject), not built yet.
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick).
+    reasons:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick); also meant for the communities section of the Discovered accounts page, not built yet.
+    seeded:
+      reviewed: true
+      state: reserved
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). Not written or read since comm-3 (2026-12-21): communities come only from Reddit's community search, never from the industries' config lists, so every row keeps the default false. Kept for a seed list if the team asks for one; drop it before the migration reaches the shared database if not.
+    status:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick).
   iai_decision:
     id:
       reviewed: true
