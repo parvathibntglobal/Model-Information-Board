@@ -505,11 +505,38 @@ These are the rules a helpful refactor will otherwise quietly violate.
      - **Subscriptions, second round (the multi-signal score)**: no code score
        is written; the next scoped run scores them. Until then they keep the
        first round's model verdict, so a video the first round SELECTED can
-       get captions and an article before its second score.
+       get captions and an article before its second score. A person still
+       approves each article, and no page shows that score: the board's
+       article pages, the Reader and the Admin copy carry no
+       `importance_score` at all (`scripts/sync_lane_admin.py`,
+       `judge/video_articles.py`, checked 2026-12-17), and the lane's own
+       multi-signal views count a video with none as unscored, never as low.
      - **The keyword search**: the next keyword run sends them, found again
        or not.
      A listed video leaves the list only when something writes a decision for
      it or it is no longer NEW; it is never dropped for age (rule 6).
+     **The list is visible and never read as empty.** Every `port/run_job.py`
+     run ends with how many videos wait, by step, next to the spend line, and
+     a step that lists videos logs how many wait for it then (rules 4 and 9:
+     days of refusals must not read as a quiet lane). A list that cannot be
+     read stops every reader rather than reading as empty; before any job,
+     `port/run_job.py` moves it aside, prints the file it went to and stops
+     that run with exit 1. The next run starts an empty list, and the videos
+     on the moved file wait for a person to repair it and move it back.
+     **Videos a fallback decided before this was built are not on the list
+     and are not re-sent** (the 17 Dec Home run's 17 among them): they
+     keep their code verdict, marked on Home as the team's fallback (anooj,
+     2026-12-17: not re-queued).
+     **There is no size limit, so the first run after a long silence sends
+     everything waiting for its step**: this run's own videos first, then the
+     waiting ones, oldest first (the multi-signal score takes them with its
+     scoped videos, newest created first), in the step's usual chunks - 20 a
+     call for Home (its `HOME_SELECTION_CHUNK_SIZE` setting) and both
+     Subscriptions rounds, 15 for the keyword search, as the code read on
+     2026-12-17. So N waiting videos add about N / 20 calls to that run. The
+     day's call cap bounds it: a chunk the gate refuses goes back on the list
+     (its `times` count raised, its first `since` kept) and the next run
+     takes it, oldest first again.
      **Every other failure is the team's, and their fallback still handles
      it**: a model error (5xx, timeout), an unreadable answer, a missing API
      key. That fallback is a code verdict, and on Home it is marked with the

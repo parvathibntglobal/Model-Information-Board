@@ -555,18 +555,19 @@ WAITING_HOME_ROWS_SQL = """
 
 
 def fetch_waiting_home_rows(conn: "psycopg.Connection[Any]", ids: Sequence[str]) -> List[Dict[str, Any]]:
-    """Rows for the videos waiting for Home; one no longer NEW leaves the list."""
+    """Rows for the videos waiting for Home, in the list's order (oldest first);
+    one no longer NEW leaves the list."""
     if not ids:
         return []
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(WAITING_HOME_ROWS_SQL, (list(ids),))
         rows = cur.fetchall() or []
-    found = {str(r.get("yt_video_id") or "") for r in rows}
+    found = {str(r.get("yt_video_id") or ""): r for r in rows}
     gone = [i for i in ids if i not in found]
     if gone:
         # decided some other way since, or no longer a run item: nothing to wait for
         llm_waiting.done("home", gone)
-    return rows
+    return [found[i] for i in ids if i in found]
 
 
 def _build_llm_payload(rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:

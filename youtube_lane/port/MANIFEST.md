@@ -53,7 +53,7 @@ IDENTICAL 278 files, EDITED 37, OURS 42. db/migrations holds 201 files: 196 iden
 | `src/agents/article_generation_agent.py` | EDITED | 36 lines +/- |
 | `src/agents/article_quote_check.py` | OURS |  |
 | `src/agents/caption_topics.py` | OURS |  |
-| `src/agents/home_recommendation_selection_agent.py` | EDITED | 157 lines +/- |
+| `src/agents/home_recommendation_selection_agent.py` | EDITED | 158 lines +/- |
 | `src/agents/lane_rules.py` | OURS |  |
 | `src/agents/multi_signal_selection_agent.py` | EDITED | 108 lines +/- |
 | `src/agents/skip_audit.py` | OURS |  |

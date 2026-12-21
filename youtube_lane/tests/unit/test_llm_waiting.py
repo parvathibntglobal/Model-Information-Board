@@ -58,12 +58,44 @@ def test_an_unknown_step_is_refused(waiting):
         waiting.add("homepage", ["a"], CAP)
 
 
-def test_a_damaged_list_is_moved_aside_not_overwritten(waiting):
+@pytest.mark.parametrize("text", ["{not json", "[]", '{"home": ["a"]}', '{"home": {"a": 1}}'])
+def test_a_damaged_list_is_never_read_as_empty(waiting, text):
+    waiting.WAIT_DIR.mkdir(parents=True)
+    path = waiting.WAIT_DIR / "waiting.json"
+    path.write_text(text, encoding="utf-8")
+    for read in (lambda: waiting.ids("home"), waiting.counts,
+                 lambda: waiting.add("home", ["b"], CAP), lambda: waiting.done("home", ["a"])):
+        with pytest.raises(waiting.WaitingListDamaged):
+            read()
+    assert path.read_text(encoding="utf-8") == text  # left where it is, not overwritten
+    assert "list damaged" in waiting.summary_line()
+
+
+def test_the_run_moves_a_damaged_list_aside_and_stops(waiting, capsys):
+    import port.run_job as run_job
+
+    assert run_job.waiting_list_check() is True  # no list yet: go ahead
     waiting.WAIT_DIR.mkdir(parents=True)
     (waiting.WAIT_DIR / "waiting.json").write_text("{not json", encoding="utf-8")
-    assert waiting.ids("home") == []
+    assert run_job.waiting_list_check() is False
     aside = list(waiting.WAIT_DIR.glob("waiting.damaged-*.json"))
     assert len(aside) == 1 and aside[0].read_text(encoding="utf-8") == "{not json"
+    out = capsys.readouterr().out
+    assert "WAITING LIST DAMAGED" in out and str(aside[0]) in out
+    assert run_job.waiting_list_check() is True  # the next run starts an empty list
+    assert waiting.ids("home") == []
+
+
+def test_every_run_prints_the_waiting_counts_by_step(waiting, capsys):
+    import port.run_job as run_job
+
+    waiting.add("home", ["a", "b"], CAP)
+    waiting.add("keywords", ["c"], CAP)
+    run_job.print_waiting()
+    assert capsys.readouterr().out.strip() == (
+        "waiting for a model: 3 videos (home 2, subscriptions 0, multi_signal 0, keywords 1)")
+    source = (LANE / "port" / "run_job.py").read_text(encoding="utf-8")
+    assert source.rstrip().endswith("print_waiting()\n    sys.exit(rc)")
 
 
 # --- the signal -------------------------------------------------------------

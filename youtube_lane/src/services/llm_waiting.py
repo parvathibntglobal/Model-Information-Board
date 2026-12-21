@@ -20,7 +20,11 @@ videos for the next run:
   what the step's next run takes back in, through the same prompt; `done(step,
   ids)` takes off the videos a model decided. A video stays listed, with when
   it was first and last refused and how often, until a model decides it: it is
-  never dropped for age (rule 6), and `counts()` says how many wait.
+  never dropped for age (rule 6). `summary_line()` says how many wait, by
+  step, at the end of every port/run_job.py run.
+- A list that cannot be read is never read as empty: every reader stops with
+  WaitingListDamaged, and port/run_job.py moves the file aside before its jobs
+  (`set_aside_if_damaged`) and stops that run with an error naming it.
 
 STEPS names the four places the team's code asks for a selection:
     home           agents/home_recommendation_selection_agent (Home job)
@@ -106,7 +110,17 @@ def _check(step: str) -> None:
         raise ValueError(f"unknown step {step!r}; one of {STEPS}")
 
 
+class WaitingListDamaged(RuntimeError):
+    """The list cannot be read. Never read as an empty one (rule 6, #795 review)."""
+
+
 def _read() -> dict:
+    """The list, or WaitingListDamaged. A damaged list is not an empty one: an
+    empty read would let the next `add` write a fresh file, and the videos on
+    the old list would be neither waiting nor decided (Subscriptions round 1 and
+    the keyword search never send them again). So every reader and writer stops
+    here, the file stays where it is, and `set_aside_if_damaged` (run by
+    port/run_job.py before any job) is the one place that moves it."""
     path = _file()
     if not path.exists():
         return {}
@@ -114,13 +128,35 @@ def _read() -> dict:
         data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise ValueError("not an object")
+        for step, listed in data.items():
+            rows_ok = isinstance(listed, dict) and all(isinstance(r, dict) for r in listed.values())
+            if not rows_ok:
+                raise ValueError(f"step {step!r} is not an object of objects")
         return data
-    except ValueError as exc:
-        # Kept, never overwritten: a damaged list is moved aside and said.
-        aside = path.with_name(f"waiting.damaged-{datetime.now(UTC):%Y%m%dT%H%M%SZ}.json")
-        path.replace(aside)
-        LOGGER.error("llm_waiting.damaged moved=%s error=%s", aside.name, exc)
-        return {}
+    except ValueError as exc:  # UnicodeDecodeError and JSONDecodeError included
+        raise WaitingListDamaged(f"{path} cannot be read: {exc}") from exc
+
+
+def set_aside_if_damaged() -> Path | None:
+    """Move a damaged list aside, keeping it whole; the path it went to, or None.
+
+    port/run_job.py calls this before any job and, when it returns a path, stops
+    that run with an error naming it, so the first run to find a damaged list
+    fails where a person sees it. The next run starts an empty list; the moved
+    file is what a person repairs and moves back to restore the videos on it.
+    """
+    path = _file()
+    if not path.exists():
+        return None
+    with _locked():
+        try:
+            _read()
+            return None
+        except WaitingListDamaged as exc:
+            aside = path.with_name(f"waiting.damaged-{datetime.now(UTC):%Y%m%dT%H%M%SZ}.json")
+            path.replace(aside)
+            LOGGER.error("llm_waiting.damaged moved=%s error=%s", aside, exc)
+            return aside
 
 
 def _write(data: dict) -> None:
@@ -207,3 +243,16 @@ def still_new(conn, step: str, exclude=()) -> list[dict]:
 def counts() -> dict[str, int]:
     data = _read()
     return {step: len(data.get(step, {})) for step in STEPS}
+
+
+def summary_line() -> str:
+    """One line for the end of every run (port/run_job.py, next to the spend
+    line): how many videos wait for a model, by step. Without it a refusal that
+    goes on for days reads as a quiet lane (rules 4 and 9, #795 review)."""
+    try:
+        got = counts()
+    except WaitingListDamaged as exc:
+        return f"WAITING FOR A MODEL: list damaged ({exc}); the next run moves it aside and stops"
+    total = sum(got.values())
+    by_step = ", ".join(f"{step} {got[step]}" for step in STEPS)
+    return f"waiting for a model: {total} videos ({by_step})"
