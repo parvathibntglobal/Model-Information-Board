@@ -215,3 +215,41 @@ def beside_view(conn, axes: list[dict], sections: dict[str, str], *,
         "min_sided_reports": cfg["min_sided_reports"],
         "lean_margin": margin,  # read by BesideReports.jsx's key
     }
+
+
+#: The registry's release dates (site review phase 5, part C; decided on #798).
+RELEASES_SQL = """
+SELECT canonical_id, display_name, release_date, provenance FROM model_version
+ORDER BY release_date DESC NULLS LAST, display_name, canonical_id"""
+
+
+def releases_view(conn) -> dict[str, Any]:
+    """Every registry model with a release date, newest first, and every one
+    without, named (site review phase 5, part C; decided on #798).
+
+    WHAT THE DATE IS. For a polled model it is OpenRouter's `created` date
+    (collect/registry/openrouter.py), the day OpenRouter listed it, which can be
+    later than the maker's announcement; the page says so. A hand-entered
+    (`unpolled`) model has no OpenRouter listing and so no date: it is counted
+    and named under the strip and never placed at a guessed date (rule 6).
+    On 2026-12-21 all 350 polled models had a date and none of the 47 unpolled
+    did (shared database, read-only).
+
+    A `~` ROUTING POINTER is kept out of the strip and named with its reason:
+    its date is when the pointer last moved, not when anything launched
+    (collect/cli.py says the same). There were none on 2026-12-21.
+    """
+    dated: list[dict[str, Any]] = []
+    undated: list[dict[str, Any]] = []
+    pointers: list[dict[str, Any]] = []
+    rows = conn.execute(RELEASES_SQL).fetchall()
+    for cid, name, released, provenance in rows:
+        item = {"id": cid, "name": name or cid}
+        if cid.startswith("~"):
+            pointers.append(item)
+        elif released is None:
+            undated.append({**item, "hand_entered": provenance == "unpolled"})
+        else:
+            dated.append({**item, "release_date": released.isoformat()})
+    return {"registry_models": len(rows), "dated": dated, "undated": undated,
+            "pointers": pointers}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { approvedUpdates, assistantsPage, benchmarkAxes, modelCatalog, modelPath, modelsHubBenchmarkReports, modelsHubGrid, modelsHubJobs } from '../api'
+import { approvedUpdates, assistantsPage, benchmarkAxes, modelCatalog, modelPath, modelsHubBenchmarkReports, modelsHubGrid, modelsHubJobs, modelsHubReleases } from '../api'
 import { modelPagePath } from '../catalog/format'
 import Freshness from '../components/Freshness'
 import { Plate } from '../design/kit/Art'
@@ -12,6 +12,7 @@ import Catalogue from '../models/hub/Catalogue'
 import BesideReports from '../models/hub/BesideReports'
 import CategoryGrid from '../models/hub/CategoryGrid'
 import Leaders, { nameOf } from '../models/hub/Leaders'
+import Releases from '../models/hub/Releases'
 import Scatter from '../models/hub/Scatter'
 import { useHead } from '../seo/head'
 import { modelsHub } from '../seo/pages'
@@ -37,7 +38,7 @@ import '../design/hub.css'
  */
 
 function useAll() {
-  const [s, setS] = useState({ catalog: null, jobs: null, grid: null, beside: null, axes: null, updates: null, assistants: null, errors: {} })
+  const [s, setS] = useState({ catalog: null, jobs: null, grid: null, beside: null, axes: null, updates: null, assistants: null, releases: null, errors: {} })
   useEffect(() => {
     let live = true
     const take = (key, p) => p.then((v) => { if (live) setS((o) => ({ ...o, [key]: v })) })
@@ -49,6 +50,7 @@ function useAll() {
     take('axes', benchmarkAxes())
     take('updates', approvedUpdates())
     take('assistants', assistantsPage())
+    take('releases', modelsHubReleases())
     return () => { live = false }
   }, [])
   return s
@@ -79,7 +81,7 @@ const CHAPTERS = [
   ['s6-h', 'The catalogue'],
 ]
 
-function Changed({ changes }) {
+function Changed({ changes, releases, catalog, releasesError }) {
   const retiring = changes.find((u) => u.kind === 'retiring')
   return (
     <section className="tpl-sec tpl-sec--tight" aria-labelledby="s2-h">
@@ -95,6 +97,7 @@ function Changed({ changes }) {
         )}
       </div>
       <div>
+        {changes.length > 0 && <>
         <ul className="mib-stories mib-stories--list tpl-changed__list">
           {changes.map((u) => {
             const [cls, glyph] = u.upcoming ? ['mib-stamp--upcoming', '→'] : STAMP[u.kind] || STAMP.roundup
@@ -122,6 +125,9 @@ function Changed({ changes }) {
             <span className="mib-link__arrow" aria-hidden="true">→</span>
           </Link>
         </p>
+        </>}
+        {/* Phase 5 part C (#798): every release date, newest first, the undated named. */}
+        <Releases releases={releases} catalog={catalog} error={releasesError} />
       </div>
     </section>
   )
@@ -220,7 +226,7 @@ function JobsAndAssistants({ jobs, assistants, errors }) {
 
 export default function ModelsHub() {
   useHead(modelsHub())
-  const { catalog, jobs, grid, beside, axes, updates, assistants, errors } = useAll()
+  const { catalog, jobs, grid, beside, axes, updates, assistants, releases, errors } = useAll()
   // A LINK TO A SECTION LANDS ON IT (2026-11-30): /tools forwards to #tools, and
   // the section exists only once the catalogue has loaded, so scroll then.
   const { hash } = useLocation()
@@ -310,7 +316,7 @@ export default function ModelsHub() {
           {rules ? <Leaders catalog={catalog} rules={rules} type={type} setType={setType} providerName={providerName} />
             : <p className="mb-hub__wait" role="status">{errors.jobs ? 'The leaders couldn’t be loaded.' : 'Loading leaders…'}</p>}
 
-          {changes.length > 0 && <Changed changes={changes} />}
+          <Changed changes={changes} releases={releases} catalog={catalog} releasesError={errors.releases} />
 
           {/* THE TOOLS, IN PLACE (2026-11-30): each a short form of a full tool. */}
           <section id="tools" className="tpl-sec v2-panel mib-tearband mib-tearband--both mb-hub__anchor" aria-labelledby="s3-h">

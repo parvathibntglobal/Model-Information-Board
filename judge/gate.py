@@ -203,6 +203,9 @@ PUBLIC_READ_PATHS = frozenset({
     # 2026-12-17 (PROPOSED, anooj; decided on #787): the hub's category grid -
     # report counts per model and category, no quote, no score.
     "/models-hub/grid",
+    # 2026-12-21 (anooj; site review phase 5 part C, decided on #798): the hub's
+    # release strip - registry names and release dates, nothing else.
+    "/models-hub/releases",
     # 2026-12-17 (PROPOSED, anooj; decided on #787): reports beside a benchmark -
     # a category's report counts for the models on a benchmark, no quote, no score.
     "/models-hub/benchmark-reports",
