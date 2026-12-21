@@ -826,7 +826,8 @@ def todo(articles_got: dict, posts_got: dict, browser_got: dict | None, *,
                 "article_id": a.get("article_id"), "title": a.get("title"),
                 "channel": a.get("channel"), "yt_video_id": a.get("yt_video_id"),
                 "duration_sec": a.get("duration_sec"), "created_at": a.get("created_at"),
-                "skip_sample": a.get("skip_sample"), "decision": d}
+                "skip_sample": a.get("skip_sample"), "video_format": a.get("video_format"),
+                "decision": d}
         if d and d["waiting"]:
             waiting_lane += 1
             decided.append(item)

@@ -3224,6 +3224,11 @@ CREATE TABLE IF NOT EXISTS yt_video_article (
     withdrawn_at        timestamptz,
     withdrawn_reason    text CHECK (withdrawn_reason IN ('lane', 'superseded', 'not_eligible', 'person')),
     withdrawn_note      text,
+    -- The lane selection's reading of the video (migration 20261217T1500); NULL
+    -- when it gave none: unknown, never "other".
+    video_format        text CONSTRAINT yt_video_article_format_ck
+                        CHECK (video_format IS NULL
+                               OR video_format IN ('podcast', 'interview', 'educational', 'other')),
     CHECK ((withdrawn_at IS NULL) = (withdrawn_reason IS NULL)),
     CHECK ((withdrawn_reason IS NOT DISTINCT FROM 'person') = (btrim(coalesce(withdrawn_note, '')) <> ''))
 );

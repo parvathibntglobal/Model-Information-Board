@@ -1,0 +1,203 @@
+term	group	sources	covered_by_main	no_ai_term_posts	since_2026_12_07	kept_posts	no_ai_term_by_platform	verdict	why_out
+Meta Muse	products_and_tools	tracker,news		3	1	61	{"instagram": 1, "x": 2}	added	
+Muse Image	products_and_tools	tracker		1	1	5	{"reddit": 1}	added	
+Muse Video	products_and_tools	tracker		4	4	29	{"reddit": 2, "x": 1, "instagram": 1}	added	
+Muse Glimmer	products_and_tools	tracker		0	0	8	{}	added	
+Muse Ember	products_and_tools	tracker		0	0	22	{}	added	
+Muse Code	products_and_tools	tracker		0	0	4	{}	added	
+Thinking Machines	labs	tracker		1	0	29	{"reddit": 1}	out	ordinary words (a buyer thinking about machine parts)
+Inkling	products_and_tools	tracker		5	4	213	{"x": 1, "hackernews": 1, "reddit": 3}	out	ordinary word (2 of 5 read)
+Sakana	labs	coding_news		1	0	20	{"x": 1}	out	low value; Sakana AI and Sakana Code cover it
+Sakana Code	products_and_tools	coding_news		0	0	1	{}	added	
+Fugu	products_and_tools	coding_news		0	0	5	{}	out	a fish; 0 posts outside the product
+Kiro	products_and_tools	coding_news		18	1	39	{"devto": 15, "instagram": 1, "reddit": 1, "x": 1}	added	
+Kiro IDE	products_and_tools	coding_news		0	0	1	{}	out	contains Kiro
+Google Jules	products_and_tools	coding_news		0	0	1	{}	added	
+Jules	products_and_tools	coding_news		0	0	9	{}	out	a name
+Antigravity	products_and_tools	coding_news,tracker		44	12	508	{"reddit": 28, "x": 15, "hackernews": 1}	added	
+Devin Desktop	products_and_tools	coding_news,tracker		1	0	1	{"reddit": 1}	added	
+Devin Review	products_and_tools	coding_news		0	0	0	{}	out	0 stored posts; Devin is a name
+Amazon Ergo	products_and_tools	coding_news,tracker		3	1	39	{"devto": 1, "reddit": 2}	added	
+Lumo Code	products_and_tools	coding_news		0	0	1	{}	added	
+Proton Lumo	products_and_tools	coding_news		0	0	0	{}	out	0 stored posts; Lumo Code kept
+Grok Build	products_and_tools	coding_news	Grok				{}	out	already matched by Grok
+HappyWan	products_and_tools	tracker,video_news		35	35	100	{"x": 13, "reddit": 12, "devto": 1, "instagram": 9}	added	
+Molmo	products_and_tools	tracker		1	1	9	{"reddit": 1}	added	
+MolmoWeb	products_and_tools	tracker		0	0	4	{}	added	
+Ai2	labs	tracker		3	1	20	{"reddit": 3}	added	
+MedGemma	products_and_tools	tracker		3	2	45	{"reddit": 1, "x": 2}	added	
+CellGemma	products_and_tools	tracker		5	0	56	{"reddit": 2, "x": 1, "hackernews": 2}	added	
+Gemma 4	products_and_tools	tracker		7	2	142	{"reddit": 4, "devto": 1, "x": 1, "github": 1}	added	
+Prime Intellect	labs	tracker,news		0	0	2	{}	added	
+PixVerse	products_and_tools	tracker		4	4	16	{"reddit": 2, "x": 2}	added	
+Lyria	products_and_tools	tracker		0	0	25	{}	added	
+Fish Audio	products_and_tools	tracker		0	0	29	{}	added	
+AssemblyAI	products_and_tools	tracker		0	0	4	{}	added	
+Ernie Bot	products_and_tools	tracker		0	0	1	{}	added	
+Hunyuan	products_and_tools	tracker		0	0	29	{}	added	
+Dreamina	products_and_tools	tracker		11	0	87	{"x": 7, "instagram": 3, "reddit": 1}	added	
+Jimeng	products_and_tools	tracker		1	0	4	{"x": 1}	added	
+IBM Granite	products_and_tools	tracker		1	0	14	{"reddit": 1}	added	
+Docling	products_and_tools	tracker		2	1	33	{"reddit": 1, "github": 1}	added	
+Sarvam	labs	tracker		0	0	20	{}	added	
+Bielik	products_and_tools	tracker		0	0	1	{}	out	a Polish word; 1 stored post
+Aleph Alpha	labs	tracker		1	0	15	{"reddit": 1}	added	
+Zyphra	labs	tracker		0	0	2	{}	added	
+Tinker	products_and_tools	tracker		3	2	29	{"x": 1, "reddit": 1, "hackernews": 1}	out	ordinary verb (2 of 3 read)
+Moltbook	products_and_tools	coding_news		2	0	11	{"hackernews": 1, "x": 1}	added	
+Moltbot	products_and_tools	field		0	0	0	{}	out	0 stored posts
+Clawdbot	products_and_tools	field		0	0	1	{}	out	1 stored post
+Firecrawl	products_and_tools	coding_news		3	0	61	{"hackernews": 1, "reddit": 1, "x": 1}	added	
+Runpod	products_and_tools	coding_news		5	2	29	{"reddit": 4, "devto": 1}	added	
+InvokeAI	products_and_tools	video_news		0	0	5	{}	added	
+LTX Studio	products_and_tools	video_news		0	0	1	{}	added	
+LTX-2	products_and_tools	video_news		8	2	61	{"reddit": 7, "x": 1}	added	
+ACE-Step	products_and_tools	video_news		1	0	25	{"reddit": 1}	added	
+FLUX.2	products_and_tools	video_news		1	1	40	{"reddit": 1}	added	
+Z-Image	products_and_tools	video_news		2	1	35	{"reddit": 2}	added	
+DINOv3	products_and_tools	video_news		1	1	12	{"reddit": 1}	added	
+Artificial Analysis	products_and_tools	video_news		4	3	99	{"x": 1, "reddit": 2, "bluesky": 1}	added	
+LMArena	products_and_tools	field		0	0	3	{}	added	
+Wan2.2	products_and_tools	video_news		1	1	8	{"reddit": 1}	added	
+SenseNova	products_and_tools	video_news,tracker		5	1	44	{"reddit": 5}	added	
+Seed Audio	products_and_tools	tracker		32	5	52	{"reddit": 8, "x": 24}	added	
+Gemini Live	products_and_tools	tracker	Gemini				{}	out	already matched by Gemini
+Hy3D	products_and_tools	tracker		4	1	9	{"x": 3, "reddit": 1}	added	
+context rot	ml_concepts	glossary,slang		0	0	20	{}	added	
+context compaction	ml_concepts	glossary		1	1	19	{"github": 1}	added	
+subagent	ml_concepts	glossary		9	5	135	{"reddit": 6, "github": 3}	added	
+sub-agent	ml_concepts	glossary		5	2	43	{"reddit": 4, "github": 1}	added	
+agent loop	ml_concepts	glossary		4	2	85	{"x": 1, "reddit": 1, "devto": 1, "hackernews": 1}	out	"agent" is ambiguous; 1 of 4 read was SaaS monitoring
+spec-driven development	ml_concepts	glossary		0	0	19	{}	added	
+AGENTS.md	ml_concepts	glossary		16	9	288	{"github": 11, "x": 2, "reddit": 3}	added	
+agent washing	ml_concepts	glossary,slang		1	0	0	{"x": 1}	added	
+slopaganda	ml_concepts	words_of_year		2	1	6	{"x": 2}	added	
+clanker	ml_concepts	slang		4	2	9	{"x": 4}	added	
+neuralese	ml_concepts	news		1	1	16	{"reddit": 1}	added	
+distillation attack	ml_concepts	wikipedia_2026		0	0	0	{}	added	
+model distillation	ml_concepts	glossary		0	0	10	{}	added	
+test-time compute	ml_concepts	glossary		2	1	5	{"reddit": 1, "x": 1}	added	
+reasoning effort	ml_concepts	glossary,coding_news		4	2	93	{"hackernews": 1, "reddit": 2, "github": 1}	added	
+thinking budget	ml_concepts	glossary		0	0	12	{}	added	
+KV cache	ml_concepts	glossary		4	2	215	{"reddit": 3, "devto": 1}	added	
+prompt caching	ml_concepts	glossary		1	0	68	{"reddit": 1}	added	
+tool calling	ml_concepts	glossary		2	1	216	{"reddit": 1, "x": 1}	added	
+function calling	ml_concepts	glossary		0	0	58	{}	out	ordinary programming phrase
+programmatic tool calling	ml_concepts	coding_news		0	0	3	{}	added	
+structured outputs	ml_concepts	glossary		0	0	58	{}	out	ordinary data phrase
+computer-use agent	ml_concepts	glossary		1	0	8	{"x": 1}	added	
+browser agent	ml_concepts	glossary		1	1	26	{"reddit": 1}	added	
+jagged intelligence	ml_concepts	glossary		1	0	1	{"x": 1}	added	
+sycophancy	ml_concepts	glossary		0	0	42	{}	out	ordinary English
+excessive agency	ml_concepts	glossary		0	0	14	{}	added	
+tool poisoning	ml_concepts	glossary		1	0	17	{"bluesky": 1}	added	
+quantization	ml_concepts	glossary		6	3	225	{"reddit": 4, "hackernews": 1, "devto": 1}	out	physics, images, rounding (3 of 6 read)
+quantized	ml_concepts	glossary		6	2	150	{"github": 1, "reddit": 4, "x": 1}	out	decimal rounding, physics (2 of 6 read)
+time to first token	ml_concepts	glossary		0	0	56	{}	added	
+TTFT	ml_concepts	glossary		3	0	64	{"reddit": 2, "github": 1}	added	
+tokens per second	ml_concepts	glossary		1	1	95	{"reddit": 1}	added	
+vibe coder	ml_concepts	field		2	1	31	{"hackernews": 1, "x": 1}	added	
+vibe engineering	ml_concepts	field		0	0	10	{}	added	
+harness engineering	ml_concepts	field		2	1	36	{"reddit": 2}	added	
+agentic engineering	ml_concepts	glossary	agentic				{}	out	already matched by agentic
+digital employee	ml_concepts	coding_news		1	1	7	{"reddit": 1}	added	
+multiplayer agents	ml_concepts	coding_news		1	1	0	{"x": 1}	added	
+always-on agent	ml_concepts	glossary		1	0	11	{"x": 1}	added	
+long-horizon	ml_concepts	glossary		10	4	153	{"reddit": 3, "x": 5, "github": 1, "devto": 1}	out	ordinary phrase (investing, games)
+Universal Commerce Protocol	ml_concepts	protocols		0	0	2	{}	added	
+Agent Payments Protocol	ml_concepts	protocols		0	0	3	{}	added	
+generative engine optimization	ml_concepts	field		0	0	23	{}	added	
+answer engine optimization	ml_concepts	field		1	0	16	{"reddit": 1}	added	
+deep research	ml_concepts	field		8	2	117	{"x": 2, "reddit": 4, "github": 2}	out	ordinary phrase
+neocloud	ml_concepts	field		5	3	105	{"bluesky": 2, "x": 3}	added	
+humanoid robot	ml_concepts	field		18	7	61	{"x": 5, "bluesky": 1, "reddit": 3, "instagram": 9}	added	
+tokenmaxxing	ml_concepts	field		0	0	9	{}	added	
+H100	products_and_tools	field		2	1	90	{"reddit": 2}	added	
+H200	products_and_tools	field		4	4	66	{"reddit": 2, "x": 2}	added	
+B200	products_and_tools	field		2	1	34	{"reddit": 1, "x": 1}	added	
+GB200	products_and_tools	field		1	0	35	{"x": 1}	added	
+GB300	products_and_tools	field		3	1	81	{"reddit": 1, "x": 2}	added	
+DGX Spark	products_and_tools	field		2	2	48	{"reddit": 2}	added	
+HBM	products_and_tools	glossary		7	1	124	{"reddit": 1, "bluesky": 1, "x": 5}	out	memory-chip market news, not AI use
+Physical Intelligence	labs	field		0	0	19	{}	out	ordinary phrase
+World Labs	labs	field		1	0	4	{"hackernews": 1}	added	
+Periodic Labs	labs	field		0	0	0	{}	out	0 stored posts
+Mercor	labs	field		5	5	68	{"bluesky": 5}	out	its posts are job adverts (4 of 5 read)
+Comet browser	products_and_tools	field		0	0	1	{}	out	1 stored post
+Genspark	products_and_tools	field		1	0	19	{"reddit": 1}	added	
+n8n	products_and_tools	field		156	59	339	{"reddit": 93, "x": 16, "devto": 41, "github": 2, "hackernews": 2, "bluesky": 2}	out	workflow automation; the posts read were mostly not about AI
+Roo Code	products_and_tools	field		0	0	7	{}	added	
+Kilo Code	products_and_tools	field		0	0	9	{}	added	
+Aider	products_and_tools	field		1	1	24	{"reddit": 1}	out	a legal-aid worker calling themselves an aider (1 of 1 read)
+Trae	products_and_tools	field		0	0	4	{}	out	a name (Trae Young)
+Qoder	products_and_tools	field		2	0	14	{"x": 2}	added	
+Augment Code	products_and_tools	field		0	0	1	{}	added	
+KoboldCpp	products_and_tools	field		0	0	5	{}	added	
+SillyTavern	products_and_tools	field		0	0	13	{}	added	
+GPT4All	products_and_tools	field		0	0	2	{}	added	
+oobabooga	products_and_tools	field		0	0	1	{}	added	
+smolagents	products_and_tools	field		0	0	3	{}	added	
+Agno	products_and_tools	field		0	0	3	{}	out	3 stored posts; also a name
+Letta	products_and_tools	field		0	0	18	{}	out	a name (Enrico Letta)
+Mem0	products_and_tools	field		2	1	46	{"github": 2}	added	
+DSPy	products_and_tools	field		0	0	7	{}	added	
+Semantic Kernel	products_and_tools	field		0	0	3	{}	added	
+Google ADK	products_and_tools	field		0	0	16	{}	added	
+Strands Agents	products_and_tools	field		0	0	4	{}	added	
+Helicone	products_and_tools	field		0	0	2	{}	added	
+Hedra	products_and_tools	field		0	0	8	{}	added	
+Vidu	products_and_tools	field		1	1	19	{"reddit": 1}	added	
+Moonvalley	products_and_tools	field		0	0	0	{}	out	0 stored posts
+Cartesia	products_and_tools	field		1	0	7	{"devto": 1}	added	
+Genie 3	products_and_tools	field		0	0	1	{}	added	
+Genie 4	products_and_tools	wikipedia_2026		1	0	14	{"x": 1}	added	
+A.I	spelling	data		31	12	63	{"reddit": 19, "x": 2, "instagram": 1, "hackernews": 9}	added	
+AIs	spelling	data		43	32	218	{"reddit": 25, "x": 14, "bluesky": 4}	out	case-insensitive, so also AIS (ship tracking, accounting systems): 2 of 8 read
+LLM's	spelling	data	LLM				{}	out	already matched by LLM
+Opus	bare_model	data		115	58	1373	{"reddit": 75, "x": 19, "hackernews": 9, "bluesky": 9, "devto": 1, "github": 1, "instagram": 1}	out	a word and an audio codec; versioned forms kept
+Astra	bare_model	data		253	206	1407	{"reddit": 174, "x": 68, "instagram": 4, "hackernews": 1, "bluesky": 6}	out	a car (Opel Astra) under Automotive; versioned forms kept
+Fable	bare_model	data		68	28	767	{"reddit": 33, "x": 14, "bluesky": 18, "hackernews": 2, "instagram": 1}	out	a word (1 of 8 read); versioned form kept
+Sonnet	bare_model	data		19	10	367	{"reddit": 15, "hackernews": 1, "x": 1, "bluesky": 2}	out	a word; versioned forms kept
+Haiku	bare_model	data		10	7	198	{"reddit": 7, "hackernews": 1, "x": 1, "bluesky": 1}	out	a word (a poem in 1 of 8 read); versioned forms kept
+Mythos	bare_model	data		5	2	121	{"reddit": 3, "hackernews": 1, "bluesky": 1}	out	a word (a game bundle in 1 of 5 read); versioned form kept
+Sol	bare_model	data		54	31	593	{"x": 10, "reddit": 42, "devto": 1, "github": 1}	out	crypto ticker, statute of limitations; versioned forms kept
+Muse	bare_model	data		71	29	624	{"reddit": 17, "bluesky": 16, "x": 25, "github": 2, "instagram": 5, "hackernews": 6}	out	a word; product phrases kept
+Genie	bare_model	data		25	10	54	{"reddit": 20, "x": 2, "instagram": 1, "devto": 2}	out	a word; product phrases kept
+Maqron	unknown	data		167	45	0	{"bluesky": 167}	out	one account's promotional posts, not AI
+subagents	plural	glossary		16	6	246	{"reddit": 10, "github": 1, "x": 3, "devto": 1, "bluesky": 1}	added	
+sub-agents	plural	glossary		10	4	77	{"x": 3, "reddit": 7}	added	
+humanoid robots	plural	field		12	3	69	{"reddit": 5, "x": 7}	added	
+clankers	plural	slang		0	0	3	{}	added	
+vibe coders	plural	field		2	0	38	{"reddit": 1, "x": 1}	added	
+browser agents	plural	glossary		0	0	12	{}	added	
+AI-generated	check	listed	AI-generated,AI generated,ai				{}	added	
+Nemotron 3.5	check	tracker	Nemotron				{}	out	already matched by Nemotron
+GPT-6.3 Astra	check	tracker	GPT,GPT-6,GPT-6.3 Astra				{}	out	already matched by GPT and the registry
+Astra 6.3	check	data		115	115	222	{"reddit": 87, "x": 25, "instagram": 2, "bluesky": 1}	out	Astra 6 covers it
+Opus 5.5	check	data		62	29	865	{"x": 12, "reddit": 38, "hackernews": 6, "bluesky": 5, "instagram": 1}	out	Opus 5 covers it
+Fable 5.2	check	data		37	13	483	{"x": 10, "bluesky": 11, "reddit": 13, "hackernews": 2, "instagram": 1}	out	Fable 5 covers it
+Astra 6	version	data,tracker		149	122	299	{"reddit": 111, "x": 34, "instagram": 2, "bluesky": 2}	added	
+Opus 4	version	data		6	3	97	{"x": 3, "reddit": 2, "hackernews": 1}	added	
+Opus 5	version	data		72	35	973	{"x": 12, "reddit": 46, "hackernews": 6, "bluesky": 7, "instagram": 1}	added	
+Opus 6	version	data		3	2	2	{"x": 2, "reddit": 1}	added	
+Sonnet 4	version	data		0	0	50	{}	added	
+Sonnet 5	version	data		7	5	181	{"reddit": 7}	added	
+Haiku 4	version	data		0	0	12	{}	added	
+Haiku 5	version	data		2	1	99	{"reddit": 2}	added	
+Fable 5	version	data		38	13	541	{"x": 10, "bluesky": 11, "reddit": 14, "hackernews": 2, "instagram": 1}	added	
+Sol 5	version	data		2	2	3	{"reddit": 2}	added	
+Sol 6	version	data		13	3	60	{"x": 4, "reddit": 9}	added	
+Mythos 5	version	data,tracker		1	1	57	{"reddit": 1}	added	
+Luna 6	version	coding_news		1	0	8	{"reddit": 1}	added	
+6.3 Astra	version	data		38	38	474	{"reddit": 18, "x": 19, "bluesky": 1}	added	
+6.2 Astra	version	data		4	2	287	{"reddit": 3, "x": 1}	added	
+6.2 Sol	version	data		9	6	148	{"reddit": 8, "x": 1}	added	
+6.1 Sol	version	data		3	0	88	{"reddit": 3}	added	
+6.1 Terra	version	coding_news		3	0	18	{"reddit": 3}	added	
+Databricks Genie	products_and_tools	data		6	2	4	{"reddit": 4, "devto": 2}	added	
+Genie Code	products_and_tools	data		4	1	10	{"reddit": 4}	added	
+Project Genie	products_and_tools	data		1	0	4	{"instagram": 1}	added	
+distillation attacks	plural	wikipedia_2026		0	0	0	{}	added	
+computer-use agents	plural	glossary		3	1	15	{"x": 1, "reddit": 1, "bluesky": 1}	added	
+always-on agents	plural	glossary		2	1	9	{"x": 1, "reddit": 1}	added	
+digital employees	plural	coding_news		0	0	7	{}	added	

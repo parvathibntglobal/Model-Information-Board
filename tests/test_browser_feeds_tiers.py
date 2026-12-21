@@ -127,9 +127,11 @@ def test_an_unknown_priority_type_and_a_missing_names_file_are_refused(tmp_path)
     p = tmp_path / "model-names.txt"
     with pytest.raises(tiers.TiersError, match="model-names"):
         tiers.load_rules(REL.priority_types, str(p))
-    model_names.write(p, ["Muse Ember 1.1"], rows=3)
+    # A made-up model name, so only the names file can make it an AI term ("Muse
+    # Ember 1.1" served until iai-22 listed "Muse Ember" in the contract's ai_terms).
+    model_names.write(p, ["Corvid Lark 3.2"], rows=3)
     cfg = tiers.load_rules(REL.priority_types, str(p))
-    post = _post("1", "Muse Ember 1.1 now writes our hospital's radiology reports")
+    post = _post("1", "Corvid Lark 3.2 now writes our hospital's radiology reports")
     assert _label(post, cfg)["tier"] != "0"
     assert _label(post, tiers.load_rules(REL.priority_types, ""))["tier"] == "0"
 

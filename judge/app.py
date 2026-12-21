@@ -2473,8 +2473,9 @@ def _indexable_work() -> list:
     """Work the list out once: the cache entry, not yet stored."""
     from judge import seo
 
-    with _conn() as conn:
-        result = seo.indexable_pages(conn)
+    # Approved Analysis reports are read where the reports page reads them.
+    with _conn() as conn, _reports_conn() as reports:
+        result = seo.indexable_pages(conn, reports_conn=reports)
     return [time.monotonic(), result, datetime.now(UTC).isoformat(timespec="seconds")]
 
 
@@ -4991,18 +4992,22 @@ _VIDEOS_KEY = "video-articles"
 def video_articles_index() -> dict:
     """Every copied article not withdrawn, as cards, newest video first.
     `reason` when the table is not there yet, so the page says so rather than
-    "no videos yet" (rule 4)."""
+    "no videos yet" (rule 4). `home_first` is the contract's rule for which
+    videos the home page's section shows first (contract/video_articles.yaml);
+    this list's own order does not change with it."""
     import psycopg
 
     from judge import video_articles
     from judge.industry_ai import cache
 
     def build() -> dict:
+        rule = video_articles.home_first()
         try:
             with _conn() as conn:
-                return {"articles": video_articles.published(conn), "reason": None}
+                return {"articles": video_articles.published(conn), "reason": None,
+                        "home_first": rule}
         except psycopg.errors.UndefinedTable:
-            return {"articles": [], "reason": _NO_VIDEOS_TABLE}
+            return {"articles": [], "reason": _NO_VIDEOS_TABLE, "home_first": rule}
 
     return cache.cached((_VIDEOS_KEY,), build)
 

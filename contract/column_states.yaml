@@ -4890,6 +4890,10 @@ columns:
       reviewed: false
       state: read
       why: 'The video''s upload date. Written by sync, read by published() and find() (order, byline). Migration 20261214T1500.'
+    video_format:
+      reviewed: false
+      state: read
+      why: 'The lane selection''s format label (podcast, interview, educational, other; NULL = none given). Written by sync, read by published() and find() into the cards; the home section orders by it under contract/video_articles.yaml home_first. Migration 20261217T1500.'
     withdrawn_at:
       reviewed: false
       state: read

@@ -95,6 +95,21 @@ always:
   # metric's, which is gone (410). A page that forwards is not indexed.
   - /glossary
   - /methodology
+  # Site review phase 5 (PROPOSED 2026-12-17, anooj; decided on #798 by Parvathi,
+  # this list for her review): four public pages that were held out of search
+  # until somebody decided. The News page (its story pages stay out: a story
+  # lives at most `stories.max_days`, so its address would leave search within
+  # a month), its headlines (each approved by a person on /updates), Discussions,
+  # and the assistants list. Each assistant's page and each approved Analysis
+  # report are page kinds in judge/seo.py, not lines here.
+  # STILL HELD, asked again on the PR that adds this: /ai-benchmarks (the
+  # leaderboards' terms are not yet checked for a listed page), /evidence
+  # (noindex while the evidence feed is proposed, #558) and /ai-community
+  # (held until decided). tests/test_seo_route_coverage.py names each.
+  - /ai-news
+  - /ai-news-headlines
+  - /discussions
+  - /ai-assistants
 
 # One provider's alternatives (/alternatives/<provider>, e.g. /alternatives/openai;
 # 2026-10-22): the other providers' models engineers reported on the same jobs

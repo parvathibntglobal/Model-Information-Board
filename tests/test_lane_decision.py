@@ -80,6 +80,20 @@ def test_the_platforms_take_turns_and_the_oldest_article_comes_first():
                     "article:1", "post:x:x-1|c", "post:x:x-1|b"]
 
 
+def test_an_article_to_approve_carries_its_format_label_and_none_stays_none():
+    # #813 review: the home page orders by the label, so the person approving sees it
+    arts = got({"items": [
+        {"article_id": 7, "status": "waiting", "title": "Pod", "created_at": "2026-12-12",
+         "video_format": "podcast"},
+        {"article_id": 8, "status": "waiting", "title": "None", "created_at": "2026-12-13"},
+    ]})
+    items = {i["article_id"]: i for i in lc.todo(arts, POSTS, None, article_decisions={},
+                                                 item_decisions={}, now=NOW, days=30)["items"]
+             if i["kind"] == "article"}
+    assert items[7]["video_format"] == "podcast"
+    assert items[8]["video_format"] is None
+
+
 def test_only_unjudged_readable_posts_in_the_quota_wait_and_cleared_ones_are_counted():
     out = todo()
     x = next(p for p in out["platforms"] if p["platform"] == "x")
