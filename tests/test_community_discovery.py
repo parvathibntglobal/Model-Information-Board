@@ -58,6 +58,11 @@ def test_the_shipped_contract_loads_against_the_industries():
         lambda r: r["keywords"].__setitem__("personal", {"industry": ["x"], "ai_pairs": []}),
         lambda r: r["keywords"].__setitem__("legal", {"industry": [], "ai_pairs": []}),
         lambda r: r["keywords"]["legal"]["industry"].append("legal   tech"),
+        lambda r: r["r2"].__setitem__("very_large_at", 10),
+        lambda r: r["r2"].__setitem__("english_words", []),
+        lambda r: r["labels"]["name_labels"].__setitem__("money_making", "(unclosed"),
+        lambda r: r["labels"]["name_labels"].__setitem__(cd.UNDER_FLOOR, "x"),
+        lambda r: r["labels"].__setitem__("name_labels", ["income"]),
     ],
 )
 def test_the_contract_refuses_a_wrong_value(tmp_path, change):
@@ -95,7 +100,7 @@ def _m():
     return cd.Matcher(_cfg(), {"keywords": {"legal": {"industry": ["legal tech"], "ai_pairs": []}}})
 
 
-def _c(name="legaltech", title="", desc="", **kw):
+def _c(name="somecommunity", title="", desc="", **kw):
     return {"name": name, "title": title, "public_description": desc, **kw}
 
 
@@ -121,6 +126,14 @@ def test_an_industry_word_matches_whole_words_only():
     assert not m.names_industry(_c(desc="paralegal techniques"), "legal")
 
 
+def test_an_own_keyword_run_together_in_the_name_names_the_industry():
+    m = _m()
+    assert m.names_industry(_c(name="legaltechnews"), "legal")
+    # Only in the name, and only its own keywords: not a broad term, not the text.
+    assert not m.names_industry(_c(name="lawfirmlife"), "legal")
+    assert not m.names_industry(_c(desc="legaltech"), "legal")
+
+
 @pytest.mark.parametrize(
     "fields, reason",
     [
@@ -136,6 +149,33 @@ def test_an_industry_word_matches_whole_words_only():
 def test_each_free_check_sets_a_community_aside(ccfg, fields, reason):
     why, _ = cd.r2_check({**_c(), **fields}, ccfg, in_keyword_config=False)
     assert reason in why
+
+
+@pytest.mark.parametrize(
+    "lang, title, desc, english",
+    [
+        ("en-us", "", "", True),
+        ("en-gb", "Kliniken", "", True),
+        ("ar", "Project managers", "A place for project managers to talk", True),
+        ("de", "Finanzen", "Alles rund um Geld und Finanzen", False),
+        ("pt", "Medicina", "Comunidade para estudantes de medicina do Brasil", False),
+        (None, "", "", True),
+    ],
+)
+def test_not_english_needs_both_the_language_and_no_english_word(ccfg, lang, title, desc, english):
+    why, _ = cd.r2_check(_c(title=title, desc=desc, lang=lang), ccfg, in_keyword_config=False)
+    assert ("not_english" not in why) is english
+
+
+def test_a_very_large_community_and_the_name_labels_are_labels_not_reasons(ccfg):
+    why, labels = cd.r2_check(
+        _c(name="AIToolsForMoney", subscribers=5 * 10**6), ccfg, in_keyword_config=False
+    )
+    assert why == []
+    assert {cd.VERY_LARGE, "money_making", "tool_roundup"} <= set(labels)
+    # Name only: the description is not read for them.
+    _, labels = cd.r2_check(_c(desc="AI tools to make money"), ccfg, in_keyword_config=False)
+    assert not {"money_making", "tool_roundup"} & set(labels)
 
 
 def test_a_restricted_or_unknown_community_is_not_set_aside(ccfg):
@@ -155,6 +195,9 @@ def test_the_floor_and_the_keyword_config_are_labels_not_reasons(ccfg):
         (_c(title="Legal tech and AI"), {"legal": "industry"}, (1, "legal")),
         (_c(title="Legal tech chat"), {"legal": "industry"}, (2, "legal")),
         (_c(title="AI tools"), {"legal": "industry"}, (3, None)),
+        # Found by an industry word but naming none of the industry: not tier 2.
+        (_c(name="pcmasterrace", title="Gaming rigs"), {"legal": "industry"}, (4, None)),
+        (_c(name="legaltechnews", title="News"), {"legal": "industry"}, (2, "legal")),
         (_c(name="misc", title="anything"), {"legal": "ai_pair"}, (4, None)),
     ],
 )
@@ -185,11 +228,13 @@ def test_the_reading_order():
         row("big", 1, 9000),
         row("many_industries", 1, 10**5, inds=9),
         row("mid", 1, 2000),
+        row("huge", 1, 4 * 10**7, labels=[cd.VERY_LARGE]),
         row("t2", 2, 10**6),
     ]
-    # Fewer finding industries first (many = a general community), then more members.
+    # Fewer finding industries first (many = a general community), then more members;
+    # under the floor after those, very large last in its tier.
     order = [r["name"] for r in sorted(rows, key=cd.order_key)]
-    assert order == ["big", "mid", "many_industries", "small", "t2"]
+    assert order == ["big", "mid", "many_industries", "small", "huge", "t2"]
 
 
 def test_a_community_wrapped_in_data_is_read():

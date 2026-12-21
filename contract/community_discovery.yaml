@@ -50,17 +50,30 @@ community_search:
   # read), and going on would spend the cap on failures. 2026-12-21: a parser that
   # could not read the answer showed 0 communities for 6 keywords before it was stopped.
   stop_after_failed_in_a_row: 3
+  # The run log's KEYWORD FIT report (a report, never a gate): the weakest
+  # `fit_report_weakest` industry words by share of their finds naming the industry,
+  # among those with at least `fit_report_min_found` finds.
+  fit_report_min_found: 10
+  fit_report_weakest: 15
 
 # R2, FROM THE COMMUNITY'S OWN FIELDS (no request):
 r2:
   # Under this many subscribers a community is read LAST, never dropped (rule 8; at
   # 1,000 Anooj's pass would have set aside 510 of 2,421).
   subscriber_floor: 1000
+  # At or over this many subscribers a community is labelled `very_large` and read last
+  # in its tier, never dropped: the first comm-3 run found 77 industry-only communities
+  # over a million (r/worldnews, r/art, r/personalfinance), too broad for one industry.
+  very_large_at: 1000000
   # `subreddit_type` values set aside: nobody outside can read a private one. A
   # restricted one is read (r/taxpros, r/BusinessIntelligence are restricted).
   set_aside_types: [private]
-  # `lang` other than English is set aside. Weak: 2,397 of 2,421 said `en`.
+  # NOT ENGLISH is set aside only when BOTH say so: `lang` is not English (any `en-…`
+  # is English) AND the title and description hold none of `english_words`. The first
+  # comm-3 run set aside r/healthit (`en-us`), r/projectmanagers (`ar`) and
+  # r/videoeditors (`sv`), all English: Reddit's `lang` is often wrong.
   english_only: true
+  english_words: [the, and, for, of, to, with, about, is, this, your, you, are, from]
 
 # THE KEYWORDS, per industry: the industry's own nouns, as community names and
 # descriptions are written, then a few "AI + industry" pairs. Separate from the
@@ -181,9 +194,14 @@ junk:
     adult: 'nsfw|onlyfans|gonewild|spicy'
     against_ai: 'noai|antiai|anti_ai'
 
-# A LABEL, never a reason: mostly questions.
+# LABELS, never reasons: mostly questions, and two read from the community's NAME only
+# (matching its description too flagged r/claudegamedev and r/agent_seo, 2026-12-21):
+# "make money with AI" communities and AI-tool round-ups, for the reviewer.
 labels:
   question_share_above: 0.5
+  name_labels:
+    money_making: 'income|money|hustle|passive'
+    tool_roundup: 'aitool'
 
 # How much evidence a community row keeps (post ids, hashed authors, days per industry):
 # never post text.

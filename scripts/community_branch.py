@@ -113,7 +113,9 @@ def record_found(conn, found: dict[str, dict], run_id: str, m, ccfg, in_config) 
             "meta": meta,
             "tier": tier,
             "tier_industry": tier_ind,
-            "labels": labels,
+            "labels": cd.with_r2_labels(
+                ((old or {}).get("counts") or {}).get("labels"), labels, ccfg
+            ),
             "ai_named": m.has_ai(meta),
             "ai_in_description": m.ai_in_description(meta),
         }
@@ -189,6 +191,14 @@ def pick(conn, ccfg: dict, now: datetime, limit: int) -> list[dict]:
 def _name(cfg, key):
     d = cfg.domains.get(key) if key else None
     return d.name if d else (key or "none")
+
+
+def _weakest(fits, ccfg) -> list[tuple[str, str, int, int]]:
+    """The keywords whose finds least often name their industry: at least
+    `fit_report_min_found` finds, lowest share first, `fit_report_weakest` of them."""
+    s = ccfg["community_search"]
+    ok = [f for f in fits if f[3] >= int(s["fit_report_min_found"])]
+    return sorted(ok, key=lambda f: (f[2] / f[3], f[0], f[1]))[: int(s["fit_report_weakest"])]
 
 
 def _row(s, **extra) -> dict:
@@ -271,6 +281,7 @@ def run(
             f"each; {resumed} continue from last run's page, the rest start at page one"
         )
         c1, r2_why, r2_labels, tiers = Counter(), Counter(), Counter(), Counter()
+        fits: list[tuple[str, str, int, int]] = []  # keyword, industry, naming it, found
         seen_run: set[str] = set()
         in_a_row = 0
         for i, p in enumerate(planned, 1):
@@ -355,17 +366,29 @@ def run(
                 k_tiers[cts.get("tier")] += 1
                 if cts.get("step") == "r2":
                     k_why["r2"] += 1
+            # KEYWORD FIT, a report and never a gate: of the communities an industry
+            # word found (watched left out), how many name that industry. The first
+            # comm-3 run: "fleet management" 12%, "front desk" 32% (r/pcmasterrace).
+            fit = {}
+            for d, k in p["industries"].items():
+                if k == "industry" and batch:
+                    naming = sum(1 for b in batch.values() if m.names_industry(b["meta"], d))
+                    fit[d] = {"naming": naming, "found": len(batch)}
+                    fits.append((kw, d, naming, len(batch)))
             c1["ok"] += 1
             in_a_row = 0
             c1["communities"] += len(got_all)
             c1["watched"] += n_watched
             c1.update({k: v for k, v in n.items()})
-            query_rows.append(_row(stat, cursor=cursor, pages=pages))
+            query_rows.append(_row(stat, cursor=cursor, pages=pages, fit=fit))
             say(
                 f"{head} {stat.requests} req, {len(got_all)} communities"
                 f" ({n['new']} new, {n['seen_before']} seen before, {n_watched} watched)"
                 f" | R2 set aside {k_why['r2']} | tiers "
                 + " ".join(f"{t}:{k_tiers[t]}" for t in (1, 2, 3, 4))
+                + "".join(
+                    f" | fit {_name(cfg, d)} {f['naming']}/{f['found']}" for d, f in fit.items()
+                )
                 + (" | last page" if not cursor else "")
             )
         # THE TIERS AFTER EVERY KEYWORD: a community's tier can change as more
@@ -390,6 +413,10 @@ def run(
             "tiers": {str(t): tiers[t] for t in (1, 2, 3, 4)},
             "tiers_note": "after every keyword of the run",
             "pacing_wait_seconds": round(pacer.waited),
+            "keyword_fit_weakest": [
+                {"keyword": k, "industry": d, "naming": a, "found": b}
+                for k, d, a, b in _weakest(fits, ccfg)
+            ],
         }
         say(
             f"  searches: {c1['ok']} ok, {c1['failed']} failed, {c1['capped']} capped | "
@@ -413,6 +440,20 @@ def run(
             + (", ".join(f"{k} {v}" for k, v in sorted(r2_why.items())) or "none")
             + " | labels: "
             + (", ".join(f"{k} {v}" for k, v in sorted(r2_labels.items())) or "none")
+        )
+        weak = counts["search"]["keyword_fit_weakest"]
+        say(
+            f"  keyword fit (share of an industry word's finds that name the industry; "
+            f"weakest {len(weak)} with {ccfg['community_search']['fit_report_min_found']}+ "
+            "finds, a report, not a gate): "
+            + (
+                ", ".join(
+                    f"{w['keyword']!r} {_name(cfg, w['industry'])} "
+                    f"{w['naming']}/{w['found']} ({100 * w['naming'] // w['found']}%)"
+                    for w in weak
+                )
+                or "none"
+            )
         )
         log.event("community_step", step="search", **counts["search"])
 

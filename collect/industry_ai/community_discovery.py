@@ -41,6 +41,7 @@ SEARCH_PATH = "/getSearchSubreddits"
 #: Labels a community can carry. A label sets nothing aside.
 IN_KEYWORD_CONFIG = "already_in_keyword_config"
 UNDER_FLOOR = "under_subscriber_floor"
+VERY_LARGE = "very_large"
 AI_IN_DESCRIPTION_ONLY = "ai_in_description_only"
 INDUSTRY_FROM_DESCRIPTION = "industry_from_description"
 
@@ -66,8 +67,10 @@ _SEARCH = {
     "retries",
     "retry_wait_seconds",
     "stop_after_failed_in_a_row",
+    "fit_report_min_found",
+    "fit_report_weakest",
 }
-_R2 = {"subscriber_floor", "set_aside_types", "english_only"}
+_R2 = {"subscriber_floor", "very_large_at", "set_aside_types", "english_only", "english_words"}
 _KW = {"industry", "ai_pairs"}
 _LISTING = {
     "max_per_run",
@@ -91,7 +94,7 @@ _JUNK = {
     "max_product_share",
     "name_patterns",
 }
-_LABELS = {"question_share_above"}
+_LABELS = {"question_share_above", "name_labels"}
 
 
 class CommunityConfigError(ValueError):
@@ -149,8 +152,12 @@ def load(path: Path = CONTRACT, cfg: Config | None = None) -> dict:
         )
     r2 = _exact(raw["r2"], _R2, "r2")
     _num(r2["subscriber_floor"], "r2.subscriber_floor")
+    _num(r2["very_large_at"], "r2.very_large_at")
+    if r2["very_large_at"] <= r2["subscriber_floor"]:
+        raise CommunityConfigError("r2.very_large_at must be above r2.subscriber_floor")
     _words(r2["set_aside_types"], "r2.set_aside_types")
     _flag(r2["english_only"], "r2.english_only")
+    _words(r2["english_words"], "r2.english_words", allow_empty=False)
     if not isinstance(raw["keywords"], dict) or not raw["keywords"]:
         raise CommunityConfigError("keywords must map each industry to its keywords")
     for ind, kw in raw["keywords"].items():
@@ -195,11 +202,19 @@ def load(path: Path = CONTRACT, cfg: Config | None = None) -> dict:
             raise CommunityConfigError(
                 f"junk.name_patterns.{k}: {p!r} does not compile: {e}"
             ) from e
-    _num(
-        _exact(raw["labels"], _LABELS, "labels")["question_share_above"],
-        "labels.question_share_above",
-        share=True,
-    )
+    lab = _exact(raw["labels"], _LABELS, "labels")
+    _num(lab["question_share_above"], "labels.question_share_above", share=True)
+    if not isinstance(lab["name_labels"], dict) or not lab["name_labels"]:
+        raise CommunityConfigError("labels.name_labels must map a label to a pattern")
+    for k, p in lab["name_labels"].items():
+        if k in (UNDER_FLOOR, VERY_LARGE, IN_KEYWORD_CONFIG):
+            raise CommunityConfigError(f"labels.name_labels.{k}: a label the code sets")
+        try:
+            re.compile(p)
+        except (re.error, TypeError) as e:
+            raise CommunityConfigError(
+                f"labels.name_labels.{k}: {p!r} does not compile: {e}"
+            ) from e
     return raw
 
 
@@ -264,6 +279,7 @@ class Matcher:
         self.ai = [_whole(t) for t in cfg.ai_terms]
         self.industry: dict[str, list[re.Pattern]] = {}
         self.own: dict[str, list[re.Pattern]] = {}
+        self.joined: dict[str, list[str]] = {}
         for ind, kw in ccfg["keywords"].items():
             d = cfg.domains[ind]
             words = set(kw["industry"]) | set(d.terms.domain_terms)
@@ -271,6 +287,10 @@ class Matcher:
                 words |= set(g.terms.domain_terms)
             self.industry[ind] = [_whole(w) for w in sorted(words)]
             self.own[ind] = [_whole(w) for w in sorted(set(kw["industry"]))]
+            # Run together in a NAME ("TravelAgent" lower-cased to "travelagent"): an
+            # own keyword of 5 letters or more, its spaces removed, inside the name.
+            joined = {w.lower().replace(" ", "") for w in kw["industry"]}
+            self.joined[ind] = sorted(j for j in joined if len(j) >= 5 and j.isalnum())
 
     @staticmethod
     def text(c: dict) -> str:
@@ -292,10 +312,15 @@ class Matcher:
 
     def names_industry(self, c: dict, industry: str, *, own_only: bool = False) -> bool:
         """Names a word of the industry: any of its words, or with `own_only` only its
-        own community-search keywords (`keywords.<industry>.industry`)."""
+        own community-search keywords (`keywords.<industry>.industry`). An own keyword
+        run together in the name counts too (r/travelagent for "travel agent"; the
+        first comm-3 run, 2026-12-21)."""
         t = self.text(c)
         pats = self.own if own_only else self.industry
-        return any(p.search(t) for p in pats.get(industry, ()))
+        if any(p.search(t) for p in pats.get(industry, ())):
+            return True
+        name = str(c.get("name") or "").lower()
+        return any(j in name for j in self.joined.get(industry, ()))
 
 
 def community_fields(raw: dict) -> dict:
@@ -342,15 +367,44 @@ def r2_check(c: dict, ccfg: dict, *, in_keyword_config: bool) -> tuple[list[str]
         why.append("quarantined")
     if c.get("over18") is True:
         why.append("adult")
-    if r2["english_only"] and c.get("lang") and c["lang"] != "en":
+    if r2["english_only"] and not reads_english(c, r2["english_words"]):
         why.append("not_english")
     why += name_reasons(c.get("name"), ccfg)
     labels = []
     if in_keyword_config:
         labels.append(IN_KEYWORD_CONFIG)
-    if isinstance(c.get("subscribers"), int) and c["subscribers"] < r2["subscriber_floor"]:
+    subs = c.get("subscribers")
+    if isinstance(subs, int) and subs < r2["subscriber_floor"]:
         labels.append(UNDER_FLOOR)
+    if isinstance(subs, int) and subs >= r2["very_large_at"]:
+        labels.append(VERY_LARGE)
+    name = c.get("name") or ""
+    labels += [k for k, p in ccfg["labels"]["name_labels"].items() if re.search(p, name, re.I)]
     return why, labels
+
+
+def r2_label_names(ccfg: dict) -> set[str]:
+    """Every label R2 sets. A row's other labels come from its listing and are kept
+    when R2 is read again."""
+    return {IN_KEYWORD_CONFIG, UNDER_FLOOR, VERY_LARGE, *ccfg["labels"]["name_labels"]}
+
+
+def with_r2_labels(old: list[str] | None, r2_labels: list[str], ccfg: dict) -> list[str]:
+    """R2's labels now, then the row's listing labels as they were."""
+    own = r2_label_names(ccfg)
+    return [*r2_labels, *(x for x in (old or []) if x not in own and x not in r2_labels)]
+
+
+def reads_english(c: dict, english_words: list[str]) -> bool:
+    """Not English only when BOTH say so: `lang` is set and is neither `en` nor `en-…`,
+    and the title and description hold none of `english_words`. Reddit's `lang` alone
+    set aside r/healthit (`en-us`), r/projectmanagers (`ar`) and r/videoeditors (`sv`)
+    on 2026-12-21. An unknown `lang` sets nothing aside (rule 6)."""
+    lang = str(c.get("lang") or "").lower()
+    if not lang or lang == "en" or lang.startswith("en-") or lang.startswith("en_"):
+        return True
+    t = f"{c.get('title') or ''} {c.get('public_description') or ''}"
+    return any(_whole(w).search(t) for w in english_words)
 
 
 def reading_tier(c: dict, found_for: dict[str, str], m: Matcher) -> tuple[int, str | None]:
@@ -360,9 +414,11 @@ def reading_tier(c: dict, found_for: dict[str, str], m: Matcher) -> tuple[int, s
          only by an AI pair ("AI accounting") must be named by one of its OWN
          keywords, not a broad word of its terms ("automation", "compliance"): on
          2026-12-21 "automation" put 11 general AI communities under Operations
-      2  found by an industry word, no AI term: its listing says whether it talks AI
+      2  found by an industry word AND naming a word of that industry, no AI term:
+         its listing says whether it talks AI. Naming none (r/pcmasterrace found by
+         "front desk") is tier 4: 774 of 1,853 tier-2 candidates on 2026-12-21
       3  an AI term, naming no industry that found it: the general AI list
-      4  the rest (found by an AI pair, naming neither)
+      4  the rest
     The industry is one found by its own keyword first, then by name."""
     ai = m.has_ai(c)
     named = sorted(
@@ -375,7 +431,8 @@ def reading_tier(c: dict, found_for: dict[str, str], m: Matcher) -> tuple[int, s
     by_word = sorted(i for i, kind in found_for.items() if kind == "industry")
     if by_word and not ai:
         named_word = [i for i in by_word if m.names_industry(c, i)]
-        return 2, (named_word or by_word)[0]
+        if named_word:
+            return 2, named_word[0]
     if ai:
         return 3, None
     return 4, None
@@ -385,13 +442,16 @@ def order_key(row: dict) -> tuple:
     """R3's order inside the listing queue: tier; over the floor first; found by FEWER
     industries first (one found by many industries' searches is a general community:
     the first comm-3 run, 2026-12-21, read r/aisolobusinesses, found by 19 keywords
-    of 9 industries, first); then more members."""
+    of 9 industries, first); then more members. Within a tier, under the floor goes
+    after the rest and `very_large` (r/worldnews, 48M) after that: too broad for one
+    industry, read last, never dropped."""
     counts = row.get("counts") or {}
     subs = (counts.get("meta") or {}).get("subscribers")
     found_for = ((row.get("found") or {}).get("search") or {}).get("found_for") or {}
+    labels = counts.get("labels") or []
     return (
         counts.get("tier") or 4,
-        UNDER_FLOOR in (counts.get("labels") or []),
+        2 if VERY_LARGE in labels else 1 if UNDER_FLOOR in labels else 0,
         len(found_for) or 99,
         -(subs if isinstance(subs, int) else -1),
         row["name"],
