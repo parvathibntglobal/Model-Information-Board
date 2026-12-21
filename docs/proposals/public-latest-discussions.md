@@ -1,6 +1,7 @@
 # Proposal: the latest discussions on a public page
 
-**Proposed 2026-12-21 by anooj. Not built.** It needs Parvathi's review for
+**Proposed 2026-12-21 by anooj. Not built.** Merged as a proposal (#811); the
+review's answers are in "Review answers" at the end. It needs Parvathi's review for
 three reasons:
 
 - it goes past the fifth exception's condition 6 ("nothing read this way
@@ -220,3 +221,51 @@ All of these are proposed with the code PR, not taken here.
 3. The public page, with its words and counts, and the home rail.
 4. A week of picks. Then measure how many candidates each day had no official
    source, and how many picks were later struck, before anything changes.
+
+## Review answers (Parvathi, #811, 2026-12-21)
+
+**Principle: yes, to a code PR, on conditions.** A post that a person picks
+may reach a public page only as its platform's official embed, or as a title,
+author, date and link that code took from its official source.
+
+- **Q1:** a separate `/ai-discussions`, under the Community menu.
+  `/ai-community` and its collection stay as they are.
+- **Q2:** embeds load when the reader asks, as on the assistants page.
+- **Q3:** `daily_cap` 10 and `max_age_days` 3, as starting values. They are
+  reviewed after a week of picks, with how many candidates had no official
+  source and how many picks were struck.
+- **Q4:** a person withdraws a post when its poster asks, with the request as
+  the reason.
+
+**Her conditions for the code, and where each is met:**
+
+1. **The rule wording is its own reviewed change**, with its exact text,
+   before any code that reads a candidate row merges. This is the PR that
+   adds `contract/feed_discussions.yaml`, the `discussions_page` block in
+   `contract/publication.yaml` and the sentence in CLAUDE.md's fifth
+   exception, condition 6. The code PR is stacked on it.
+2. **The feeds' state is on the page from the first day**: "The feeds last
+   read: ..." and the "not run" wording (`feeds_stale_after_hours`).
+3. **The public read never selects `candidate_reason` or
+   `candidate_excerpt`**, and a test pins it. A second test, over the public
+   payload's keys, pins that no browser-read text reaches any public field.
+4. **Whose accounts.** The feeds read with trial accounts made for the trial,
+   one per platform, never a person's own. Each is named in
+   `contract/browser_feeds.yaml` (`account_label`), with the date it was made.
+   The page names none of them. A pick shows a post that a platform's feed put
+   in front of one of those accounts, so a reader can learn, at most, the kind
+   of post the account is shown. That follows from what the account follows,
+   and a person chose those follows for the trial (the `seed_list` files).
+   Nothing about a person is revealed, because no person's account is read.
+5. **A struck or withdrawn post leaves at once.**
+   - A strike or a withdrawal is a write through the API, and any successful
+     API write empties the public pages' cache (`contract/page_cache.yaml`).
+     That cache is the longest one in front of a public read: `fresh_seconds`
+     300, at most `max_age_seconds` 3600 for a change made outside the API.
+     A strike is made through the API, so neither applies to it.
+   - nginx sends every page with `Cache-Control: no-cache`.
+   - The build's pre-rendered HTML (`web/prerender.js`) would otherwise keep
+     a post until the next build. So the page's saved HTML carries no post
+     (`prerender_posts: false`): the list, and the home rail, are fetched live.
+6. **Who runs the migration:** whoever merges the code PR, announced the same
+   day.

@@ -1503,6 +1503,19 @@ These are the rules a helpful refactor will otherwise quietly violate.
      under this entry:** the feeds are for discovery (which accounts to
      follow, which terms to search, what the platforms surface), and showing a
      browser-read post on a page is a separate change, not this one.
+     **PROPOSED 2026-12-21 (anooj; for Parvathi's review, asked for in her
+     #811 review; not in force until the PR adding
+     `contract/feed_discussions.yaml` merges): that change, for one page.** A
+     SELECTED post that a person picks in Admin may reach `/ai-discussions`
+     and the home page's rail, either as its platform's official embed (X,
+     Reddit), or as a title, author, date and link that code took from that
+     post's official source (a Substack publication's RSS feed, GitHub's REST
+     API). Its text, as the browser read it, never reaches a reader, and
+     neither does the selection's reason: the browser read chooses WHICH
+     posts, never WHAT is shown. A post whose official source does not answer
+     is not offered. The rules are `discussions_page` in
+     `contract/publication.yaml` and `contract/feed_discussions.yaml`; the
+     argument is `docs/proposals/public-latest-discussions.md`.
      **PROPOSED 2026-12-14 (anooj, feat/lane-admin-on-board; not in force
      until it merges):** the lane's admin copy may hold post text on the
      board's database, behind the Admin sign-in and under this retention,
