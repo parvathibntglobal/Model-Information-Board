@@ -144,7 +144,90 @@ def test_the_table_decides_for_any_post_it_holds(tmp_path, monkeypatch):
     (packs / "p1" / "pack.json").write_text(json.dumps({
         "post": {"plan": {"plan_key": "field-report:m/in-progress"}},
         "docs": [{"thread_context_id": "t-new"}]}), encoding="utf-8")
-    table = _FakeTable([("field-report:m/rejected", "rejected", ["t-rej"], []),
-                        ("field-report:m/live", "approved", ["t-live"], [])])
+    table = _FakeTable([("field-report:m/rejected", "rejected", ["t-rej"], [],
+                         "r", "Rejected", "Field report", None),
+                        ("field-report:m/live", "approved", ["t-live"], [],
+                         "l", "Live", "Field report", None)])
     used, _by = g.used_sources(g.post_records(table))
     assert used == {"t-live", "t-new"}
+
+
+def _post(subject, title, plan_key, docs=(), date=None, kicker="Field report"):
+    return {**_rec(subject, docs, plan_key=plan_key), "title": title, "kicker": kicker,
+            "date": date, "slug": plan_key.replace(":", "-").replace("/", "-")}
+
+
+def test_the_stored_title_format_and_date_reach_the_records(tmp_path, monkeypatch):
+    from datetime import datetime
+
+    monkeypatch.setattr(g, "POSTS_OUT", tmp_path / "posts")
+    monkeypatch.setattr(g, "PACKS", tmp_path / "packs")
+    table = _FakeTable([("debate:concept/rag", "approved", ["i1"], [], "debate-concept-rag",
+                         "Retrieval on trial", "Debate", datetime(2026, 10, 16, 9, 0))])
+    (r,) = g.post_records(table)
+    assert (r["title"], r["kicker"], r["date"], r["slug"]) == (
+        "Retrieval on trial", "Debate", "2026-10-16", "debate-concept-rag")
+
+
+def test_posts_on_a_subject_leave_out_other_subjects_and_the_post_itself():
+    recs = [_post("concept/rag", "B", "debate:concept/rag", date="2026-11-01"),
+            _post("concept/rag", "A", "field-guide:concept/rag", date="2026-10-01"),
+            _post("concept/rag", "Mine", "myth:concept/rag", date="2026-12-01"),
+            _post("concept/memory", "Other", "debate:concept/memory")]
+    on = g.posts_on_subject(recs, "concept/rag", own_key="myth:concept/rag")
+    assert [r["title"] for r in on] == ["A", "B"]
+
+
+def test_automatic_planning_stops_at_the_cap_and_counts_no_rejections():
+    """Rejected posts never reach the records (_stored_posts), so they do not count."""
+    recs = [_post("m/x", str(i), f"f{i}:m/x") for i in range(3)] + [_post("m/y", "y", "f:m/y")]
+    assert g.saturated(recs, "m/x", 3) == 3
+    assert g.saturated(recs, "m/y", 3) is None
+    assert g.saturated(recs, "m/z", 3) is None
+
+
+def test_the_post_cap_is_required():
+    assert g.max_auto_posts(g.load_formats()) >= 1
+    for bad in ({}, {"planner": {}}, {"planner": {"max_auto_posts_per_subject": 0}},
+                {"planner": {"max_auto_posts_per_subject": 2.5}},
+                {"planner": {"max_auto_posts_per_subject": True}}):
+        with pytest.raises(g.BuildError):
+            g.max_auto_posts(bad)
+
+
+def test_the_brief_lists_the_subjects_posts_and_what_they_share():
+    on = [_post("concept/rag", "Retrieval on trial", "debate:concept/rag", docs=["i1", "i2"],
+                date="2026-10-16", kicker="Debate")]
+    text = g.on_subject_brief(on, ["i1", "i3", "i4"])
+    assert "POSTS ALREADY ON THIS SUBJECT (1" in text
+    assert ("Retrieval on trial (Debate, 2026-10-16) [debate-concept-rag]; "
+            "shares 1 of this pack's 3 sources") in text
+    assert "New here:" in text
+    assert g.on_subject_brief([], ["i1"]) == ""
+
+
+def test_a_topic_title_need_not_name_the_topic_but_the_description_still_must():
+    seo = {"primary": "rag pipeline", "secondary": [], "subject": ["RAG"], "title_names": []}
+    essay = {"title": "The index nobody rebuilt", "description": "How a rag pipeline goes stale.",
+             "tldr": "A rag pipeline ...", "keywords": ["rag pipeline"], "sections": [],
+             "faq": []}
+    v = g.seo_violations(essay, seo)
+    assert not any(x.startswith("title:") for x in v)
+    v2 = g.seo_violations({**essay, "description": "How an index goes stale."}, seo)
+    assert any(x.startswith("description:") for x in v2)
+
+
+def test_a_pack_written_before_title_names_still_needs_the_name():
+    seo = {"primary": "rag pipeline", "secondary": [], "subject": ["RAG"]}
+    essay = {"title": "The index nobody rebuilt", "description": "rag pipeline",
+             "tldr": "rag pipeline", "keywords": ["rag pipeline"], "sections": [], "faq": []}
+    assert any(x.startswith("title: must name") for x in g.seo_violations(essay, seo))
+
+
+def test_a_planned_topic_post_lifts_the_title_rule_only():
+    fmt = next(f for f in g.load_formats()["formats"] if f["subject"] == "concept")
+    t = {"key": "rag", "name": "Retrieval-augmented generation", "short": "RAG",
+         "search": "rag pipeline"}
+    post = g.planned_topic_post(fmt, t)
+    assert post["seo"]["title_names"] == [] and post["seo"]["subject"] == ["RAG"]
+    assert "THE TITLE NAMES THE TOPIC AS" not in post["brief"]

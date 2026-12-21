@@ -2607,7 +2607,10 @@ def seo_violations(essay: dict, seo: dict) -> list[str]:
         # review: ..." - which is the sameness the team asked to remove. The
         # phrase is still required in the description, the opening and the
         # keywords, where a searcher's query is matched as well.
-        for name in seo.get("subject") or [kw]:
+        # `title_names`, when a pack sets it, is what the title must name; a
+        # topic post sets it empty (planned_topic_post). A pack written before
+        # 2026-12-21 has no such key and is checked as it was written.
+        for name in (seo["title_names"] if "title_names" in seo else (seo.get("subject") or [kw])):
             if not _kw_in(essay.get("title", ""), name):
                 v.append(f"title: must name {name!r}")
         if not _kw_in(essay.get("description", ""), kw):
@@ -4452,6 +4455,7 @@ def plan_posts(cur, reader, n: int, only_format: str | None = None,
     records = post_records(cur)
     used_any, by_subject = used_sources(records)
     cap_share = max_repeat_share(cfg)
+    cap_posts = max_auto_posts(cfg)
     pools: dict[str, list] = {}
     picked, subjects = [], set()
     for fmt in order:
@@ -4471,6 +4475,12 @@ def plan_posts(cur, reader, n: int, only_format: str | None = None,
                 continue
             if (post["plan"]["plan_key"] in done and not forced) or subj in subjects:
                 continue
+            # A SUBJECT WITH ENOUGH POSTS IS NOT PICKED AUTOMATICALLY (2026-12-21):
+            # a fourth format on it is chosen by a person, with --subject.
+            if not forced and (have := saturated(records, subj, cap_posts)):
+                print(f"  passed over {post['plan']['plan_key']}: {subj} already has {have} posts "
+                      f"(automatic planning stops at {cap_posts}; --subject writes it on purpose)", flush=True)
+                continue
             post["_used_any"] = used_any
             try:
                 docs, skipped = select_documents(cur, post, reader)
@@ -4483,6 +4493,7 @@ def plan_posts(cur, reader, n: int, only_format: str | None = None,
                       f"a post on {subj} (max {cap_share:.0%})", flush=True)
                 continue
             post["rules"]["taken_faq"] = taken_faq(records, subj, post["plan"]["plan_key"])
+            post["_on_subject"] = posts_on_subject(records, subj, post["plan"]["plan_key"])
             picked.append((post, docs, skipped, fact_sheet(cur, post, docs)))
             subjects.add(subj)
             break
@@ -4841,7 +4852,11 @@ def run_pack(args, dsn, reader) -> None:
         if not reader:
             raise BuildError("blog_formats.yaml: `model_post_reader` is missing")
         post["brief"] += "\n" + " ".join(str(reader).split())
+        on = post.get("_on_subject") or []
         others = [t for k, t in existing if k != post["key"]]
+        # THE SUBJECT'S STORED TITLES TOO (2026-12-21): `existing` is this
+        # machine's exports only, so on a fresh worktree the echo check saw none.
+        others += [r["title"] for r in on if r.get("title") and r["title"] not in others]
         post["rules"]["taken_titles"] = others
         post["rules"]["title_names"] = ((post.get("seo") or {}).get("subject")
                                         or post["rules"].get("pick_names") or [])
@@ -4852,6 +4867,7 @@ def run_pack(args, dsn, reader) -> None:
         if post["rules"].get("taken_faq"):
             post["brief"] += ("\nFAQ QUESTIONS ALREADY ANSWERED ON THIS SUBJECT (ask different ones): "
                               + "; ".join(sorted(post["rules"]["taken_faq"])))
+        post["brief"] += on_subject_brief(on, [d["thread_context_id"] for d in docs])
         d = write_pack(post, docs, facts)
         print(f"  pack {d.relative_to(ROOT)}  ({len(docs)} documents; skipped {len(skipped)})", flush=True)
 
@@ -5295,16 +5311,21 @@ def _stored_posts(c) -> tuple[list[dict], set[str]]:
         try:
             # THE HEADINGS ONLY, not the bodies: every stored body is ~7.8 MB
             # (2026-10-30) and took 12.5 s to read from a developer machine.
+            # The title, format name and date are what a new pack's brief
+            # lists for the posts already on its subject (posts_on_subject).
             with c.transaction(), c.cursor(row_factory=tuple_row) as cur:
                 cur.execute("SELECT plan_key, state, doc->'provenance'->'documents', "
-                            "jsonb_path_query_array(doc->'body', '$[*] ? (@[0] == \"h2\" || @[0] == \"h3\")') "
+                            "jsonb_path_query_array(doc->'body', '$[*] ? (@[0] == \"h2\" || @[0] == \"h3\")'), "
+                            "slug, doc->>'title', doc->>'kicker', generated_at "
                             "FROM blog_post")
-                for plan_key, state, docs, heads in cur.fetchall():
+                for plan_key, state, docs, heads, slug_, title, kicker, made in cur.fetchall():
                     if plan_key:
                         keys.add(plan_key)
                     if state != "rejected":
                         stored.append({"plan_key": plan_key, "subject": _subject(plan_key),
-                                       "documents": set(docs or []), "faq": faq_questions(heads)})
+                                       "documents": set(docs or []), "faq": faq_questions(heads),
+                                       "slug": slug_, "title": title, "kicker": kicker,
+                                       "date": made.date().isoformat() if hasattr(made, "date") else None})
         except psycopg.errors.UndefinedTable:
             pass  # a database without the table has no stored posts (stored_plan_keys' rule)
         _STORED_RECORDS[c] = (stored, keys)
@@ -5341,7 +5362,8 @@ def post_records(conn=None) -> list[dict]:
         if local(prov.get("plan_key")):
             recs.append({"plan_key": prov.get("plan_key"), "subject": _subject(prov.get("plan_key")),
                          "documents": set(prov.get("documents") or []),
-                         "faq": faq_questions(d.get("body"))})
+                         "faq": faq_questions(d.get("body")),
+                         "slug": d.get("slug"), "title": d.get("title"), "kicker": d.get("kicker"), "date": None})
     for f in PACKS.glob("*/pack.json"):
         try:
             p = json.loads(f.read_text(encoding="utf-8"))
@@ -5354,13 +5376,19 @@ def post_records(conn=None) -> list[dict]:
                for x in p.get("docs") or []}
         ids.discard(None)
         faq: list[str] = []
+        title = None
         essay = f.parent / "essay.json"
         if essay.exists():
             try:
-                faq = [qa.get("question", "") for qa in json.loads(essay.read_text(encoding="utf-8")).get("faq") or []]
+                e = json.loads(essay.read_text(encoding="utf-8"))
+                faq = [qa.get("question", "") for qa in e.get("faq") or []]
+                title = e.get("title") if isinstance(e.get("title"), str) else None
             except (OSError, json.JSONDecodeError, AttributeError):
                 faq = []
-        recs.append({"plan_key": key, "subject": _subject(key), "documents": ids, "faq": faq})
+        post = p.get("post") or {}
+        recs.append({"plan_key": key, "subject": _subject(key), "documents": ids, "faq": faq,
+                     "slug": str(post.get("file") or "").removesuffix(".html") or None, "title": title,
+                     "kicker": post.get("kicker"), "date": str(p.get("created") or "")[:10] or None})
     return recs
 
 
@@ -5416,6 +5444,53 @@ def max_repeat_share(cfg: dict) -> float:
     return float(v)
 
 
+def max_auto_posts(cfg: dict) -> int:
+    """blog_formats.yaml `planner.max_auto_posts_per_subject`. Required (rule 12)."""
+    v = (cfg.get("planner") or {}).get("max_auto_posts_per_subject")
+    if not isinstance(v, int) or isinstance(v, bool) or v < 1:
+        raise BuildError("blog_formats.yaml: planner.max_auto_posts_per_subject must be a whole number >= 1")
+    return v
+
+
+def posts_on_subject(records: list[dict], subject: str, own_key: str | None = None) -> list[dict]:
+    """The posts already on exactly this subject, oldest first (undated last).
+    `own_key` is the post being written, which a rewrite replaces."""
+    on = [r for r in records if r.get("subject") == subject and not (own_key and r.get("plan_key") == own_key)]
+    return sorted(on, key=lambda r: (r.get("date") is None, r.get("date") or "", r.get("title") or ""))
+
+
+def saturated(records: list[dict], subject: str, cap: int) -> int | None:
+    """How many posts the subject holds when automatic planning should pass it
+    over (`cap` or more), else None. A count, read from the store and this
+    machine's packs; rejected posts do not count."""
+    n = len(posts_on_subject(records, subject))
+    return n if n >= cap else None
+
+
+def on_subject_brief(on: list[dict], ids: list[str]) -> str:
+    """The brief's list of posts already on this subject (2026-12-21, anooj: "we
+    need a clean up and build strong rules to avoid repetition"). Measured that
+    day over the 475 stored posts not rejected: 288 sat in one of 49 subjects
+    holding 3 or more posts, and concept/code-generation alone held 15 - each
+    pack written with no view of the others. A list for the writer, not a check:
+    nothing here refuses a post (rule 8)."""
+    if not on:
+        return ""
+    mine = set(ids)
+    lines = []
+    for r in on:
+        shared = len(mine & (r.get("documents") or set()))
+        where = ", ".join(x for x in (r.get("kicker"), r.get("date")) if x)
+        lines.append(f"- {r.get('title') or '(a pack not yet written)'!s}"
+                     + (f" ({where})" if where else "")
+                     + (f" [{r['slug']}]" if r.get("slug") else "")
+                     + f"; shares {shared} of this pack's {len(mine)} sources")
+    return ("\nPOSTS ALREADY ON THIS SUBJECT (" + str(len(on)) + "; do not retell them):\n" + "\n".join(lines)
+            + "\nBEFORE DRAFTING, write one line in brief.md headed `New here:` naming what this post tells a "
+              "reader that none of the posts above does: a board count they did not have, a source none of "
+              "them used, or a finding they did not reach. If there is none, do not write the post; say so.")
+
+
 def faq_violations(faq: list, taken: set[str]) -> list[str]:
     """A question another post on this subject already answers is refused: two
     of our pages answering one search question compete with each other."""
@@ -5429,10 +5504,17 @@ def planned_topic_post(fmt: dict, t: dict) -> dict:
     in the shape planned_post() gives a board post."""
     plan_key = f"{fmt['key']}:concept/{t['key']}"
     slug = re.sub(r"[^a-z0-9]+", "-", plan_key.lower()).strip("-")[:90]
-    seo = {"primary": t["search"], "secondary": [t["name"]], "subject": [t["short"]]}
+    # THE TITLE NEED NOT NAME THE TOPIC (2026-12-21). Requiring the short name
+    # in every title gave one topic's posts one opening: 15 stored posts on
+    # concept/code-generation that day, their titles led by the same two words.
+    # The name is still required in the description, the opening, the keywords
+    # and an FAQ question (seo_violations), where a searcher's query is matched;
+    # `title_names` empty is what lifts it from the title alone.
+    seo = {"primary": t["search"], "secondary": [t["name"]], "subject": [t["short"]], "title_names": []}
     brief = brief_for(fmt, t["name"], t["short"], "") + (
         f"\nPRIMARY KEYWORD: {seo['primary']}\nSECONDARY KEYWORDS: {'; '.join(seo['secondary'])}"
-        f"\nTHE TITLE NAMES THE TOPIC AS: {t['short']}")
+        f"\nTHE TOPIC'S SHORT NAME: {t['short']}. The title may name it, but need not, and should not "
+        "open with it: other posts on this topic already do. Name the thing this post found.")
     return {"key": slug, "file": f"{slug}.html", "kicker": fmt["name"], "where": None,
             "tags": [t["short"], fmt["name"]], "brief": brief, "system": system_for(fmt),
             "tool": tool_for(fmt), "rules": rules_for(fmt, t["short"], ""),
@@ -5478,7 +5560,19 @@ def run_topic_pack(args, dsn, reader) -> None:
     with psycopg.connect(dsn, connect_timeout=20) as conn:
         conn.read_only = True
         if want == "auto":
-            keys = [x["key"] for x in topics.plan(conn) if x["shape"]][:n]
+            # A TOPIC WITH ENOUGH POSTS IS NOT PICKED AUTOMATICALLY (2026-12-21),
+            # as plan_posts does for board subjects; naming it writes it.
+            recs, cap_posts, keys = post_records(conn), max_auto_posts(cfg), []
+            for x in topics.plan(conn):
+                if len(keys) == n:
+                    break
+                if not x["shape"]:
+                    continue
+                if have := saturated(recs, f"concept/{x['key']}", cap_posts):
+                    print(f"  passed over {x['key']}: it already has {have} posts (automatic planning stops "
+                          f"at {cap_posts}; name the topic to write it on purpose)", flush=True)
+                    continue
+                keys.append(x["key"])
         else:
             topics.topic(want)  # an unknown key raises here, before anything is written
             keys = [want]
@@ -5516,6 +5610,7 @@ def run_topic_pack(args, dsn, reader) -> None:
                       f"{max_repeat_share(cfg):.0%}); nothing written", flush=True)
                 continue
             post["rules"]["taken_faq"] = taken_faq(records, subj, post["plan"]["plan_key"])
+            post["_on_subject"] = posts_on_subject(records, subj, post["plan"]["plan_key"])
             post["rules"]["n_sources"] = len(docs)
             if any(d["source"] in ("arxiv", "huggingface") for d in docs):
                 post["arxiv_acknowledgement"] = topics.config()["posts"]["arxiv_acknowledgement"]
@@ -5534,7 +5629,9 @@ def run_topic_pack(args, dsn, reader) -> None:
         # THE SAME BRIEF FINISHING run_pack gives a board post.
         post["rules"]["taken_headings"] = set(taken)
         add_search_and_experience(post)
+        on = post.get("_on_subject") or []
         others = [t for k, t in existing if k != post["key"]]
+        others += [r["title"] for r in on if r.get("title") and r["title"] not in others]
         post["rules"]["taken_titles"] = others
         post["rules"]["title_names"] = post["seo"]["subject"]
         if others:
@@ -5544,6 +5641,7 @@ def run_topic_pack(args, dsn, reader) -> None:
         if post["rules"].get("taken_faq"):
             post["brief"] += ("\nFAQ QUESTIONS ALREADY ANSWERED ON THIS SUBJECT (ask different ones): "
                               + "; ".join(sorted(post["rules"]["taken_faq"])))
+        post["brief"] += on_subject_brief(on, [x.get("topic_item_id") or x.get("thread_context_id") for x in docs])
         d = write_pack(post, docs, [])
         print(f"  pack {d.relative_to(ROOT)}  ({post['kicker']}; {len(docs)} source(s), "
               f"{sum(x['text_from'] == 'article' for x in docs)} full post(s); skipped {len(skipped)})", flush=True)
@@ -6430,6 +6528,14 @@ def run_guide_pack(args, dsn, reader) -> None:
                       f"(max {cap_share:.0%})", flush=True)
                 continue
             post["rules"]["taken_faq"] = taken_faq(records, subj["key"], key)
+            # A GUIDE ALSO MEETS ANY POST WRITTEN FROM ONE OF ITS OFFICIAL FILES,
+            # whatever its subject (2026-12-21): an error-fix pack on a rate-limit
+            # error was written from the same notebook as an approved
+            # developer guide on handling rate limits, under another subject.
+            on = posts_on_subject(records, subj["key"], key)
+            official = {d["official_id"] for d in docs if d.get("official_id")}
+            on += [r for r in records if r not in on and r.get("plan_key") != key and official & r["documents"]]
+            post["_on_subject"] = on
             picked.append((post, docs, facts))
     if not picked:
         raise BuildError(f"--guide-pack {fmt_key}: nothing left to write (see the reasons above)")
@@ -6444,7 +6550,9 @@ def run_guide_pack(args, dsn, reader) -> None:
     for post, docs, facts in picked:
         post["rules"]["taken_headings"] = set(taken)
         add_search_and_experience(post)
+        on = post.get("_on_subject") or []
         others = [t for k, t in existing if k != post["key"]]
+        others += [r["title"] for r in on if r.get("title") and r["title"] not in others]
         post["rules"]["taken_titles"] = others
         if others:
             post["brief"] += "\nTITLES ALREADY USED (yours must not echo their wording or shape): " + "; ".join(others)
@@ -6453,6 +6561,7 @@ def run_guide_pack(args, dsn, reader) -> None:
         if post["rules"].get("taken_faq"):
             post["brief"] += ("\nFAQ QUESTIONS ALREADY ANSWERED ON THIS SUBJECT (ask different ones): "
                               + "; ".join(sorted(post["rules"]["taken_faq"])))
+        post["brief"] += on_subject_brief(on, [d.get("official_id") or d.get("thread_context_id") for d in docs])
         d = write_pack(post, docs, facts)
         sc = post["guide"]["scores"]
         print(f"  pack {d.relative_to(ROOT)}  ({post['kicker']}; {sc['official']['kept']} official file(s) of "
