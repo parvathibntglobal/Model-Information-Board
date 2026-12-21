@@ -217,6 +217,115 @@ def beside_view(conn, axes: list[dict], sections: dict[str, str], *,
     }
 
 
+#: One row per (model, post): the post's author and date, and which sides it
+#: took. A post is a report, counted once per model however many entries it
+#: filed (the catalogue's unit, judge/catalog.py `_engineer_voices`).
+_MAP_SQL = """
+SELECT v.canonical_id, d.id, d.author_id, d.created_at,
+       bool_or(be.polarity = 'positive'), bool_or(be.polarity = 'negative')
+FROM board_entry be JOIN document d ON d.id = be.document_id
+JOIN model_version v ON v.id = be.model_version_id OR v.canonical_id = be.model_version_id
+WHERE be.ruling IS DISTINCT FROM 'declined' """
+_MAP_GROUP = " GROUP BY 1, 2, 3, 4"
+
+#: The map's three groups (#798 E, Option A). Assistants and coding tools are
+#: contract/assistant_groups.yaml's groups; models are every other registry row.
+MAP_GROUPS = (("assistants", "Assistants", ("works-for-you", "workspaces")),
+              ("coding", "Coding tools", ("coding-builders",)))
+
+
+def map_view(conn) -> dict[str, Any]:
+    """One counts table of models, assistants and coding tools (site review
+    phase 6, part E; Option A, decided on #798).
+
+    COUNTS ONLY (rule 3): per row, reports (posts), people, the newest report's
+    date and the per-post split the shared bar draws (working only | said both
+    | problems only | neutral, so the bar is the reports). Nothing is scored.
+
+    EACH ABSENCE IS ITS OWN STATE (rules 4 and 6):
+      reports       the bar and the counts
+      too_few       fewer posts that took a side than Compare's floor
+                    (contract/category_scores.yaml `min_sided_reports`): the
+                    counts and those words, no bar, as the hub's grid does
+      no_reports    searched and nothing found (the assistants page's state)
+      search_starting / not_tracked   the assistants page's states
+                    (judge/assistants.py `_state`); an assistant with no
+                    registry row is `not_tracked`: nothing collects it. The
+                    map words it "not searched", apart from `no_reports`'s
+                    "searched, nothing found" (#809 review)
+    A model with no reports is counted, not listed: `no_reports` on its group.
+    """
+    from judge import publication
+    from judge.assistants import _coverage, _registry, _state
+    from judge.config import assistant_groups, category_scores
+
+    floor = category_scores()["min_sided_reports"]
+    pub_sql, pub_args = publication.sql_counted_document("be.document_id")
+    stats: dict[str, dict[str, Any]] = {}
+    for cid, doc, author, posted, pos, neg in conn.execute(
+            _MAP_SQL + pub_sql + _MAP_GROUP, pub_args).fetchall():
+        s = stats.setdefault(cid, {"docs": set(), "people": set(), "newest": None,
+                                   "positive": 0, "negative": 0, "neutral": 0, "both": 0})
+        if doc in s["docs"]:
+            continue  # one post, matched to the model through both its ids
+        s["docs"].add(doc)
+        if author is not None:
+            s["people"].add(author)
+        if posted is not None and (s["newest"] is None or posted > s["newest"]):
+            s["newest"] = posted
+        s["positive"] += bool(pos)
+        s["negative"] += bool(neg)
+        s["both"] += bool(pos and neg)
+        s["neutral"] += not (pos or neg)
+
+    def row(cid: str, name: str, state: str | None = None) -> dict[str, Any]:
+        s = stats.get(cid)
+        if s is None or not s["docs"]:
+            return {"id": cid, "name": name, "state": state or "no_reports", "reports": 0}
+        sided = s["positive"] + s["negative"] - s["both"]
+        return {"id": cid, "name": name, "state": "reports" if sided >= floor else "too_few",
+                "reports": len(s["docs"]), "people": len(s["people"]),
+                "newest": s["newest"].date().isoformat() if s["newest"] else None,
+                "split": {k: s[k] for k in ("positive", "negative", "neutral", "both")}}
+
+    cfg = assistant_groups()
+    by_key = {g["key"]: g for g in cfg["groups"]}
+    in_group = {m for g in cfg["groups"] for m in g["members"]}
+    registry = _registry(conn, sorted(in_group))
+    coverage = _coverage(conn)
+    order = lambda r: (-r["reports"], r["name"].lower())  # noqa: E731 - most reported first
+
+    groups = []
+    for key, title, members_of in MAP_GROUPS:
+        rows = []
+        for gkey in members_of:
+            for cid in by_key[gkey]["members"]:
+                reg = registry.get(cid)
+                if reg is None:
+                    rows.append({"id": cid, "name": cid, "state": "not_tracked", "reports": 0})
+                    continue
+                r = row(cid, reg["display_name"])
+                if not r["reports"]:
+                    r["state"] = _state(reg, 0, coverage)
+                rows.append(r)
+        groups.append({"key": key, "title": title, "rows": sorted(rows, key=order)})
+
+    models = []
+    no_reports = 0
+    for cid, name in conn.execute(
+            "SELECT canonical_id, display_name FROM model_version").fetchall():
+        if cid in in_group:
+            continue
+        r = row(cid, name or cid)
+        if r["reports"]:
+            models.append(r)
+        else:
+            no_reports += 1
+    groups.insert(0, {"key": "models", "title": "Models", "rows": sorted(models, key=order),
+                      "no_reports": no_reports})
+    return {"groups": groups, "min_sided_reports": floor}
+
+
 #: The registry's release dates (site review phase 5, part C; decided on #798).
 RELEASES_SQL = """
 SELECT canonical_id, display_name, release_date, provenance FROM model_version

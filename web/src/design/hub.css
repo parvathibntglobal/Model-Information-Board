@@ -79,6 +79,20 @@
 .mb-hub .mb-ns { color: var(--text-tertiary); font-style: italic; }
 .mb-hub .mib-table tr.mb-quiet-first > * { border-top: 2px solid var(--line-strong); }
 
+/* §8: the map (models/hub/ModelsMap.jsx; site review phase 6 part E, Option A on #798) */
+.mb-map__table { width: 100%; }
+.mb-map__table thead th { white-space: nowrap; }
+.mb-map__table .mb-map__n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-right: 24px; }
+.mb-map__key { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 22px; margin: 0 0 10px; }
+.mb-map__key p { margin: 0; font: 400 12.5px/1.4 var(--font-sans); color: var(--text-secondary); }
+.mb-map__day { white-space: nowrap; font: 400 13px/1.4 var(--font-mono); color: var(--text-secondary); }
+.mb-map__bar { min-width: 180px; width: 34%; }
+.mb-map__group th { padding-top: 22px; font: 600 15px/1.3 var(--font-display); color: var(--text-primary); text-align: left; }
+.mb-map__group small { margin-left: 10px; font: 400 12px/1.3 var(--font-mono); color: var(--text-tertiary); }
+.mb-map__more td, .mb-map__silent td { font: 400 13px/1.45 var(--font-sans); color: var(--text-secondary); }
+.mb-map__more button { background: none; border: 0; padding: 0; cursor: pointer; }
+.mb-map__silent summary { cursor: pointer; }
+.mb-map__names { margin: 6px 0 0; color: var(--text-tertiary); }
 /* §2: the release strip (models/hub/Releases.jsx; site review phase 5 part C) */
 .mb-rel { margin-top: 32px; }
 .mb-rel__dek { margin: 0 0 16px; max-width: 70ch; font: 400 14px/1.5 var(--font-sans); color: var(--text-secondary); }

@@ -264,6 +264,9 @@ def test_the_public_list_names_only_reads_that_were_checked():
         "/models-hub/grid",
         # 2026-12-17 (PROPOSED): reports beside a benchmark - counts only, no score.
         "/models-hub/benchmark-reports",
+        # 2026-12-21 (phase 6 part E, #798): the hub's map - counts, dates and
+        # the split only (tests/test_models_hub_map.py).
+        "/models-hub/map",
         # 2026-12-21 (phase 5 part C, #798): the hub's release strip - registry
         # names and release dates only (tests/test_models_hub_releases.py).
         "/models-hub/releases",
