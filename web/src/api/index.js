@@ -791,6 +791,10 @@ export const benchmarkAxes = () => cached('benchmark-axes', () => request('/ai-b
 export const modelsHubJobs = () => cached('models-hub-jobs', () => request('/models-hub/jobs'), { ttl: BOARD_TTL_MS })
 /** The Models hub's category grid (judge/models_hub.py, GET /models-hub/grid): counts per model and category, no score. */
 export const modelsHubGrid = () => cached('models-hub-grid', () => request('/models-hub/grid'), { ttl: BOARD_TTL_MS })
+// The hub's map: models, assistants and coding tools in one counts table (judge/models_hub.py map_view).
+export const modelsHubMap = () => cached('models-hub-map', () => request('/models-hub/map'), { ttl: BOARD_TTL_MS })
+// The hub's release strip: registry release dates, newest first, the undated named (judge/models_hub.py releases_view).
+export const modelsHubReleases = () => cached('models-hub-releases', () => request('/models-hub/releases'), { ttl: BOARD_TTL_MS })
 export const modelsHubBenchmarkReports = () => cached('models-hub-benchmark-reports', () => request('/models-hub/benchmark-reports'), { ttl: BOARD_TTL_MS })
 // THE PUBLIC NEWS PAGE (/ai-news, 2026-11-29): headlines grouped by event, with
 // coverage by kind of source, engineer report counts and community post counts
@@ -891,6 +895,9 @@ export const launchVerdict = (id) => request(`/verdict?id=${encodeURIComponent(i
 export const launchVerdictWeek = (id, week) => request(`/verdict/week?${new URLSearchParams({ id, week })}`)
 // News stories whose headline title names one model, for the marks on its weekly line (judge/news_marks.py).
 export const modelNewsMarks = (id) => request(`/model-news-marks?${new URLSearchParams({ id })}`)
+
+/** One model's OpenRouter list prices, one step per move (judge/price_history.py, GET /price-history). */
+export const modelPriceHistory = (id) => request(`/price-history?${new URLSearchParams({ id })}`)
 
 // THE UPDATES PAGE (judge/updates.py, 2026-10-29). Signed in. An edit that
 // brings in a number the update's facts do not hold is a 409 whose

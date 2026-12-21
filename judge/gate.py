@@ -176,6 +176,11 @@ PUBLIC_READ_PATHS = frozenset({
     # from sources a public page may show, as judge/verdict.py documents.
     "/verdict",
     "/verdict/week",
+    # 2026-12-21 (anooj, site review phase 5 part B, decided on #798): one
+    # model's OpenRouter list prices as the registry poll observed them, one
+    # step per move (judge/price_history.py). Prices only: no report, quote,
+    # author or link.
+    "/price-history",
     # 2026-11-12 (PROPOSED, anooj, feat/ai-assistants-page): the AI assistants
     # page (judge/assistants.py) - COUNTS of people and reports from every
     # source, per assistant and per comparison row; no quote, link, handle or
@@ -207,6 +212,13 @@ PUBLIC_READ_PATHS = frozenset({
     # 2026-12-17 (PROPOSED, anooj; decided on #787): the hub's category grid -
     # report counts per model and category, no quote, no score.
     "/models-hub/grid",
+    # 2026-12-21 (anooj; site review phase 6 part E, Option A decided on #798):
+    # the hub's map - per model, assistant and coding tool, report and people
+    # COUNTS, the newest report's date and the split; no quote, no score.
+    "/models-hub/map",
+    # 2026-12-21 (anooj; site review phase 5 part C, decided on #798): the hub's
+    # release strip - registry names and release dates, nothing else.
+    "/models-hub/releases",
     # 2026-12-17 (PROPOSED, anooj; decided on #787): reports beside a benchmark -
     # a category's report counts for the models on a benchmark, no quote, no score.
     "/models-hub/benchmark-reports",

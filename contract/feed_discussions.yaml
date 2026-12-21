@@ -1,0 +1,89 @@
+# The latest discussions page (/ai-discussions): which feed posts may be
+# offered to a person, how many a person may pick, and what the page counts.
+#
+# PROPOSED 2026-12-21 by anooj, for Parvathi's review. NOT IN FORCE until the
+# PR adding this file merges. The argument is docs/proposals/
+# public-latest-discussions.md (merged #811), and its "Review answers" section
+# records the values below as Parvathi gave them on #811.
+#
+# WHAT THIS PAGE IS. The browser feeds (CLAUDE.md, the fifth exception) choose
+# WHICH posts; a person picks each one in Admin; only the platform's official
+# embed, or a title, author, date and link that code took from the post's
+# official source, is what a reader sees. Text the browser read never reaches
+# the page (the fifth exception, condition 6, as amended with this file).
+# What the page may show, per platform, is `discussions_page` in
+# contract/publication.yaml; this file holds the numbers.
+#
+# WHO READS THIS (nothing yet: the reader is the code PR stacked on this one,
+# feat/public-discussions; declared unconsumed until it merges, rule 9)
+#   collect/browser_feeds/discussions.py   the candidate writer, on the feeds'
+#                                          machine: platforms, max_age_days
+#   judge/feed_discussions.py              the loader; the pick limit, the
+#                                          public read, the page's counts and
+#                                          its "feeds last read" line
+#
+# ABSENT IS NOT PERMISSIVE (rules 5, 6 and 12). Every key below is required and
+# none has a default in code: a missing or empty key refuses to load, and the
+# page answers that it is not configured rather than showing anything.
+
+version: 1
+status: proposed
+proposed_on: 2026-12-21
+proposed_by: anooj
+
+# The platforms whose SELECTED posts may be offered, each with the official
+# source that supplies what the page shows. The source is the only thing the
+# page shows for that platform; a candidate whose source does not answer, or
+# does not hold the post, is stored as `no_official_source` and never offered
+# (rule 12: no fallback that succeeds on the wrong input).
+#   embed        the platform's official embed, from the post id or permalink
+#                only (X for Websites; Reddit's embed). X and Reddit stay in
+#                `discussions_page.embed_only` in contract/publication.yaml.
+#   rss          the publication's own RSS feed, matched by the post's URL:
+#                title, author, publication, date, link
+#   rest_api     GitHub's REST API, GET /repos/{owner}/{repo}: repository,
+#                its description, owner, date, link
+# daily.dev is NOT listed: its posts link to articles on other sites, whose
+# title would need the News page's link-preview exception extended to them.
+# That is a separate decision (the proposal's phase 2).
+platforms:
+  x: embed
+  reddit: embed
+  substack: rss
+  github: rest_api
+
+# A SELECTED post older than this many days, by the post's own time, is not
+# offered. Measured nothing yet: a starting value (Parvathi, #811), reviewed
+# after a week of picks with the counts below.
+max_age_days: 3
+
+# At most this many picks a day across all platforms (UTC day of the pick).
+# The pick is refused above it, with the reason; nothing is dropped silently.
+# A starting value (Parvathi, #811), reviewed after a week of picks.
+daily_cap: 10
+
+# The public page lists the picks whose post is no older than this, newest
+# first by the post's own time. No score orders it (rule 3).
+window_days: 14
+
+# The page's one line of counts covers this many days: "N posts picked from M
+# the feeds selected, from K they read, in the last 7 days". Totals only, no
+# per-platform split.
+counts_days: 7
+
+# "The feeds last read: <time>." When the newest good session of any platform
+# listed above is older than this, the page says the feeds have not run, which
+# is distinct from "nothing picked today" (rule 4). On the page from the first
+# day (Parvathi, #811, condition 2).
+feeds_stale_after_hours: 24
+
+# The home page shows this many of the newest picks, under its video section,
+# as cards that open /ai-discussions. The home page loads no third-party
+# script: an X or Reddit pick is a card there, never an embed.
+home_rail_count: 3
+
+# AFTER A WEEK OF PICKS (Parvathi, #811): before any value above changes, count
+# over that week how many candidates had no official source, per platform, and
+# how many picks were later struck or withdrawn, and put both counts, with
+# their dates, in the change.
+review_after_days: 7

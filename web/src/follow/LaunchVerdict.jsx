@@ -84,18 +84,35 @@ function Window({ w, modelId }) {
 
 /** One period's reports: people and posts, the split by side, the most-named
  *  topics and the newest quotes. Shared by the verdict's windows and the
- *  "What's new" trend's selected week (ModelPulse.jsx). */
-export function Period({ w, modelId }) {
+ *  "What's new" trend's selected week (ModelPulse.jsx).
+ *
+ *  `column` is that week's column (judge/watch.py `_week_split`), given only by
+ *  the trend: the split line then shows the column's figures, so an opened week
+ *  and the column above it say one thing (#791). The two differ in what
+ *  "neutral" means - the column's is a post on neither side, `by_polarity`'s a
+ *  post with any neutral entry - and on 2026-12-21 they differed in 244 of the
+ *  692 model-weeks with posts that the trend showed. The topics and quotes
+ *  below stay a list of reports. */
+export function Period({ w, modelId, column }) {
   if (!w.posts) return <p className="lv-none">Nobody reported on it in these days, in what we collected.</p>
   const p = w.by_polarity
   return (
     <>
       <p className="lv-people"><b>{n(w.people, 'person', 'people')}</b> in {n(w.posts, 'post', 'posts')}</p>
-      <p className="lv-split">
-        <span className="lv-pos">{p.positive.posts} working</span>
-        <span className="lv-neg">{p.negative.posts} problems</span>
-        <span>{p.neutral.posts} neutral</span>
-      </p>
+      {column ? (
+        <p className="lv-split">
+          <span className="lv-pos">{column.positive} working</span>
+          <span className="lv-neg">{column.negative} problems</span>
+          <span>{column.neutral} neutral</span>
+          {column.both > 0 && <span>{column.both} said both, counted on each side</span>}
+        </p>
+      ) : (
+        <p className="lv-split">
+          <span className="lv-pos">{p.positive.posts} working</span>
+          <span className="lv-neg">{p.negative.posts} problems</span>
+          <span>{p.neutral.posts} neutral</span>
+        </p>
+      )}
       {w.topics.length > 0 && (
         <ul className="lv-topics" aria-label="Most reported">
           {w.topics.map((t) => (
@@ -111,6 +128,15 @@ export function Period({ w, modelId }) {
       {w.said.positive.map((q) => <Said key={q.id} q={q} side="pos" modelId={modelId} />)}
       {w.said.negative.length + w.said.positive.length > 0 && (
         <p className="lv-said-note">In our words: each is the evidence feed&apos;s checked paraphrase of one post.</p>
+      )}
+      {/* #805 review: the figures above count posts; what sits below does not
+          add up to them, so the opened week names the unit once. */}
+      {column && (w.topics.length > 0 || w.said.negative.length + w.said.positive.length > 0) && (
+        <p className="lv-said-note">
+          The figures above count each post once, on each side it took.
+          {w.topics.length > 0 && ' A topic counts every post that named it, so one post can sit under several topics and the topics need not add up to those figures.'}
+          {w.said.negative.length + w.said.positive.length > 0 && ' The paraphrases are a few of the posts, not a count.'}
+        </p>
       )}
     </>
   )

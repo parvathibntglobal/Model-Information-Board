@@ -109,3 +109,54 @@ def test_a_job_that_records_no_session_exits_2():
 def test_a_job_that_does_not_open_the_browser_is_judged_by_its_answer():
     assert run_job.run(["keywords"], lambda j: {"ok": True}) == (0, True)
     assert run_job.run(["keywords"], lambda j: {"ok": False, "error": "x"}) == (1, True)
+
+
+# The publish step after each run (#807 review): its result is recorded and
+# printed, so a sync that fails every run shows in Admin, not only in a log.
+
+
+def _result(**counts):
+    import json
+
+    base = {"inserted": 0, "updated": 0, "unchanged": 0, "refused": 0,
+            "waiting_for_person": 0, "written": True}
+    base.update(counts)
+    return "publish: rapidapi_only (...)\nwritten\n" + run_job.RESULT_PREFIX + json.dumps(base)
+
+
+def test_the_sync_result_line_matches_the_sync_script():
+    sync = LANE.parent / "scripts" / "sync_yt_video_articles.py"
+    assert f'RESULT_PREFIX = "{run_job.RESULT_PREFIX}"' in sync.read_text(encoding="utf-8")
+
+
+def test_a_clean_publish_says_what_it_published_and_what_waits():
+    got = run_job.publish_result(_result(inserted=2, updated=1, waiting_for_person=5))
+    status, line = run_job.publish_summary(0, got)
+    assert status == "SUCCESS"
+    assert line == "published 3 (new 2, changed 1), left waiting for a person 5"
+
+
+def test_a_sync_with_no_result_line_is_a_failure_not_zero_published():
+    assert run_job.publish_result("Traceback (most recent call last):\n  boom") is None
+    status, line = run_job.publish_summary(1, None)
+    assert status == "FAILED"
+    assert line.startswith("failed: exit 1")
+    assert "published" not in line
+
+
+def test_a_refusal_is_partial_and_named():
+    got = run_job.publish_result(_result(inserted=1, refused=2))
+    status, line = run_job.publish_summary(1, got)
+    assert status == "PARTIAL"
+    assert "refused 2" in line
+
+
+def test_a_missing_count_stays_missing():
+    got = run_job.publish_result(_result())
+    del got["waiting_for_person"]
+    _, line = run_job.publish_summary(0, got)
+    assert line.endswith("left waiting for a person ?")
+
+
+def test_a_damaged_result_line_is_no_result():
+    assert run_job.publish_result(run_job.RESULT_PREFIX + "{not json") is None

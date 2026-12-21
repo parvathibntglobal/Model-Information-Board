@@ -2473,8 +2473,9 @@ def _indexable_work() -> list:
     """Work the list out once: the cache entry, not yet stored."""
     from judge import seo
 
-    with _conn() as conn:
-        result = seo.indexable_pages(conn)
+    # Approved Analysis reports are read where the reports page reads them.
+    with _conn() as conn, _reports_conn() as reports:
+        result = seo.indexable_pages(conn, reports_conn=reports)
     return [time.monotonic(), result, datetime.now(UTC).isoformat(timespec="seconds")]
 
 
@@ -4278,6 +4279,40 @@ def models_hub_grid() -> dict:
     return cache.cached(("models-hub-grid",), build)
 
 
+@app.get("/models-hub/map")
+def models_hub_map() -> dict:
+    """The Models hub's map (site review phase 6, part E; Option A, decided on
+    #798): one counts table of models, assistants and coding tools - reports,
+    people, newest report and the per-post split, each absence its own state.
+    Counts only, nothing scored (rule 3). Public; kept a few minutes like the
+    grid (built in about 5 s, measured 2026-12-21). See judge/models_hub.py
+    `map_view`."""
+    from judge import models_hub
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        with _conn() as conn:
+            return models_hub.map_view(conn)
+
+    return cache.cached(("models-hub-map",), build)
+
+
+@app.get("/models-hub/releases")
+def models_hub_releases() -> dict:
+    """The Models hub's release strip (site review phase 5, part C; decided on
+    #798): every registry model with a release date, newest first, and every one
+    without, named - never given a guessed date (rule 6). Public; kept a few
+    minutes like the grid. See judge/models_hub.py `releases_view`."""
+    from judge import models_hub
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        with _conn() as conn:
+            return models_hub.releases_view(conn)
+
+    return cache.cached(("models-hub-releases",), build)
+
+
 @app.get("/models-hub/benchmark-reports")
 def models_hub_benchmark_reports() -> dict:
     """Reports beside a benchmark (2026-12-17, decided on #787): for the models
@@ -4949,18 +4984,22 @@ _VIDEOS_KEY = "video-articles"
 def video_articles_index() -> dict:
     """Every copied article not withdrawn, as cards, newest video first.
     `reason` when the table is not there yet, so the page says so rather than
-    "no videos yet" (rule 4)."""
+    "no videos yet" (rule 4). `home_first` is the contract's rule for which
+    videos the home page's section shows first (contract/video_articles.yaml);
+    this list's own order does not change with it."""
     import psycopg
 
     from judge import video_articles
     from judge.industry_ai import cache
 
     def build() -> dict:
+        rule = video_articles.home_first()
         try:
             with _conn() as conn:
-                return {"articles": video_articles.published(conn), "reason": None}
+                return {"articles": video_articles.published(conn), "reason": None,
+                        "home_first": rule}
         except psycopg.errors.UndefinedTable:
-            return {"articles": [], "reason": _NO_VIDEOS_TABLE}
+            return {"articles": [], "reason": _NO_VIDEOS_TABLE, "home_first": rule}
 
     return cache.cached((_VIDEOS_KEY,), build)
 
@@ -5542,8 +5581,12 @@ def _warm_models_hub(*, rounds: int | None = None, sleep=time.sleep) -> None:
     database (so the times include the network): the grid 2.4-6.4 s and ~30 MB
     of Python memory while it builds, 23,524 JSON bytes kept; the reports beside
     a benchmark 2.3-7.3 s and ~25 MB while building, 73,821 bytes kept. At one
-    rebuild of each every 30 minutes that is 96 builds a day. A failure only
-    logs; the next round tries again. `rounds` and `sleep` are for a test."""
+    rebuild of each every 30 minutes that is 96 builds a day. The map (site
+    review phase 6 part E) joined them: 4.9 s to build, measured 2026-12-21 the
+    same way, 47,222 JSON bytes kept; its peak Python memory while building
+    was 8.5-10.0 MB (tracemalloc, three builds of 265 rows, measured the same
+    way the same day; #809 review). With it, 144 builds a day. A failure only logs; the next round
+    tries again. `rounds` and `sleep` are for a test."""
 
     def run() -> None:
         from judge.industry_ai import cache
@@ -5551,7 +5594,8 @@ def _warm_models_hub(*, rounds: int | None = None, sleep=time.sleep) -> None:
         n = 0
         while rounds is None or n < rounds:
             for name, route in (("grid", models_hub_grid),
-                                ("benchmark-reports", models_hub_benchmark_reports)):
+                                ("benchmark-reports", models_hub_benchmark_reports),
+                                ("map", models_hub_map)):
                 try:
                     route()
                 except Exception:  # noqa: BLE001 - warming is a courtesy
@@ -6037,6 +6081,20 @@ def launch_verdict_week(id: str = "", week: str = "") -> dict:  # noqa: A002 - t
         with _conn() as conn:
             return verdict.week(conn, id, start)
     except verdict.VerdictRequestError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/price-history")
+def model_price_history(id: str = "") -> dict:  # noqa: A002 - the query name
+    """One model's OpenRouter list prices, one step per move, for the step line
+    on its page. PUBLIC (judge/gate.py). See judge/price_history.py. Not under
+    /models/: `/models/{model_version_id:path}` above would take the path."""
+    from judge import price_history
+
+    try:
+        with _conn() as conn:
+            return price_history.history(conn, id)
+    except price_history.PriceHistoryRequestError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 

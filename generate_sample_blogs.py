@@ -2607,7 +2607,10 @@ def seo_violations(essay: dict, seo: dict) -> list[str]:
         # review: ..." - which is the sameness the team asked to remove. The
         # phrase is still required in the description, the opening and the
         # keywords, where a searcher's query is matched as well.
-        for name in seo.get("subject") or [kw]:
+        # `title_names`, when a pack sets it, is what the title must name; a
+        # topic post sets it empty (planned_topic_post). A pack written before
+        # 2026-12-21 has no such key and is checked as it was written.
+        for name in (seo["title_names"] if "title_names" in seo else (seo.get("subject") or [kw])):
             if not _kw_in(essay.get("title", ""), name):
                 v.append(f"title: must name {name!r}")
         if not _kw_in(essay.get("description", ""), kw):
@@ -4452,8 +4455,10 @@ def plan_posts(cur, reader, n: int, only_format: str | None = None,
     records = post_records(cur)
     used_any, by_subject = used_sources(records)
     cap_share = max_repeat_share(cfg)
+    cap_posts = max_auto_posts(cfg)
     pools: dict[str, list] = {}
     picked, subjects = [], set()
+    at_cap: dict[str, int] = {}
     for fmt in order:
         if len(picked) == n:
             break
@@ -4471,6 +4476,11 @@ def plan_posts(cur, reader, n: int, only_format: str | None = None,
                 continue
             if (post["plan"]["plan_key"] in done and not forced) or subj in subjects:
                 continue
+            # A SUBJECT WITH ENOUGH POSTS IS NOT PICKED AUTOMATICALLY (2026-12-21):
+            # a fourth format on it is chosen by a person, with --subject.
+            if not forced and (have := saturated(records, subj, cap_posts)):
+                at_cap[subj] = have  # printed once, after planning, not once per format
+                continue
             post["_used_any"] = used_any
             try:
                 docs, skipped = select_documents(cur, post, reader)
@@ -4483,10 +4493,25 @@ def plan_posts(cur, reader, n: int, only_format: str | None = None,
                       f"a post on {subj} (max {cap_share:.0%})", flush=True)
                 continue
             post["rules"]["taken_faq"] = taken_faq(records, subj, post["plan"]["plan_key"])
+            post["_on_subject"] = posts_on_subject(records, subj, post["plan"]["plan_key"])
             picked.append((post, docs, skipped, fact_sheet(cur, post, docs)))
             subjects.add(subj)
             break
+    print_at_cap(at_cap, cap_posts, len(picked), n, "--format F --subject S")
     return picked
+
+
+def print_at_cap(at_cap: dict[str, int], cap: int, got: int, wanted: int, how: str) -> None:
+    """One line for the subjects automatic planning passed over at the post cap,
+    and one when it planned fewer than asked (#803 review: a run that ends with
+    no packs must say why, not only that nothing was left)."""
+    if at_cap:
+        shown = ", ".join(f"{s} ({n})" for s, n in sorted(at_cap.items(), key=lambda x: -x[1])[:8])
+        print(f"  passed over {len(at_cap)} subject(s) already holding {cap} or more posts "
+              f"(planner.max_auto_posts_per_subject): {shown}{' ...' if len(at_cap) > 8 else ''}; "
+              f"{how} writes one on purpose", flush=True)
+    if got < wanted:
+        print(f"  planned {got} of the {wanted} asked for", flush=True)
 
 
 # ── UI status (read by judge/blog_posts.py for the Blogs page button) ─────────
@@ -4823,7 +4848,8 @@ def run_pack(args, dsn, reader) -> None:
                             only_format=args.format, only_subject=args.subject)
         trending = trending_terms(conn.cursor())
     if not inputs:
-        raise BuildError("the planner found nothing left to write on this machine")
+        raise BuildError("the planner found nothing left to write on this machine (the lines above say what "
+                         "it passed over and why)")
     existing = []
     for f in sorted(POSTS_OUT.glob("*.json")):
         try:
@@ -4841,7 +4867,11 @@ def run_pack(args, dsn, reader) -> None:
         if not reader:
             raise BuildError("blog_formats.yaml: `model_post_reader` is missing")
         post["brief"] += "\n" + " ".join(str(reader).split())
+        on = post.get("_on_subject") or []
         others = [t for k, t in existing if k != post["key"]]
+        # THE SUBJECT'S STORED TITLES TOO (2026-12-21): `existing` is this
+        # machine's exports only, so on a fresh worktree the echo check saw none.
+        others += [r["title"] for r in on if r.get("title") and r["title"] not in others]
         post["rules"]["taken_titles"] = others
         post["rules"]["title_names"] = ((post.get("seo") or {}).get("subject")
                                         or post["rules"].get("pick_names") or [])
@@ -4852,6 +4882,7 @@ def run_pack(args, dsn, reader) -> None:
         if post["rules"].get("taken_faq"):
             post["brief"] += ("\nFAQ QUESTIONS ALREADY ANSWERED ON THIS SUBJECT (ask different ones): "
                               + "; ".join(sorted(post["rules"]["taken_faq"])))
+        post["brief"] += on_subject_brief(on, [d["thread_context_id"] for d in docs])
         d = write_pack(post, docs, facts)
         print(f"  pack {d.relative_to(ROOT)}  ({len(docs)} documents; skipped {len(skipped)})", flush=True)
 
@@ -4877,8 +4908,45 @@ def blog_kp_parts(essay: dict) -> list:
     return parts
 
 
-def ingest(key: str, dsn: str) -> None:
-    """Check a Claude-written essay against its pack; store it if it passes."""
+CHECK_RUNS = "_check_runs.jsonl"
+_ECHO = "echoes another post's title"
+
+
+def record_check_run(key: str, mode: str, gate: list[str], style: list[str]) -> None:
+    """Append one line per check run to blog_packs/_check_runs.jsonl.
+
+    THE #803 REVIEW ASKED FOR A RATE (2026-12-21): the title echo check refused 0
+    of 935 stored same-subject pairs, but those titles were written under the same
+    check, and checks.txt keeps only a pack's LAST run, so no refusal was ever on
+    record. A draft is checked many times before it is stored; only a log of
+    every run can say how often the check objects to a first draft. Read by no
+    code: its reader is the next audit of the check (rule 9), which counts the
+    `title_echo` field over the runs."""
+    line = {"at": datetime.now(UTC).isoformat(timespec="seconds"), "key": key, "mode": mode,
+            "blocking": len(gate), "style": len(style), "title_echo": sum(_ECHO in x for x in gate)}
+    with (PACKS / CHECK_RUNS).open("a", encoding="utf-8") as f:
+        f.write(json.dumps(line) + "\n")
+
+
+def check_runs_tally() -> str:
+    """'title echo refused in k of n check runs (p packs) since DATE', from the log."""
+    try:
+        runs = [json.loads(x) for x in (PACKS / CHECK_RUNS).read_text(encoding="utf-8").splitlines() if x.strip()]
+    except OSError:
+        return "no check runs recorded on this machine"
+    if not runs:
+        return "no check runs recorded on this machine"
+    hit = [r for r in runs if r.get("title_echo")]
+    return (f"title echo refused in {len(hit)} of {len(runs)} check runs ({len({r['key'] for r in runs})} packs) "
+            f"on this machine since {min(r['at'] for r in runs)[:10]}")
+
+
+def ingest(key: str, dsn: str, check_only: bool = False) -> None:
+    """Check a Claude-written essay against its pack; store it if it passes.
+
+    `check_only` (--check KEY) runs the same checks, writes checks.txt and the
+    check-run line, and stores nothing: it is what a writer runs between drafts,
+    so the checks between drafts and at ingest are one code path."""
     d = PACKS / key
     pack = json.loads((d / "pack.json").read_text(encoding="utf-8"))
     post, docs, facts = pack["post"], pack["docs"], pack["facts"]
@@ -4928,12 +4996,20 @@ def ingest(key: str, dsn: str) -> None:
             violations.append(f"kite-pulse: {why}")
     gate = [x for x in violations if not is_style(x)]
     style = [x for x in violations if is_style(x)]
+    new_here = new_here_state(d)
     (d / "checks.txt").write_text(
         f"{len(gate)} blocking, {len(style)} style\n\nBLOCKING\n" + "\n".join(f"- {x}" for x in gate)
-        + "\n\nSTYLE (recorded, not blocking)\n" + "\n".join(f"- {x}" for x in style) + "\n",
+        + "\n\nSTYLE (recorded, not blocking)\n" + "\n".join(f"- {x}" for x in style) + "\n"
+        + f"\nNEW HERE (recorded, not checked): {new_here}\n",
         encoding="utf-8")
     print(f"[{key}] {len(gate)} blocking, {len(style)} style violation(s); see "
           f"{(d / 'checks.txt').relative_to(ROOT)}", flush=True)
+    print(f"[{key}] brief.md New here line: {new_here}; {new_here_tally()}", flush=True)
+    record_check_run(key, "check" if check_only else "ingest", gate, style)
+    print(f"[{key}] {check_runs_tally()}", flush=True)
+    if check_only:
+        print(f"[{key}] --check: nothing stored", flush=True)
+        return
     if gate:
         raise BuildError(f"{key}: {len(gate)} blocking violation(s); fix essay.json and ingest again")
     # A REVIEWED SLUG IS NEVER OVERWRITTEN (judge/blog_store), so the store
@@ -5195,7 +5271,7 @@ def topic_docs(conn, reader, key: str, cap: int | None = None) -> tuple[list[dic
     # fill a pack when nothing fresh is left.
     used = used_topic_items(conn)
     # Stable: equal rank keeps sources()' newest-first order.
-    ranked = sorted(topics.sources(conn, key), key=lambda it: (it["id"] in used, -relevance(it)))
+    ranked = sorted(topics.sources(conn, key), key=lambda it: (source_key(it["id"]) in used, -relevance(it)))
     # THE BOARD BRIDGE (2026-10-18): board threads whose verified quotes are
     # about this topic take up to `max_threads` of the slots, never all of them,
     # so the post is still about the topic first.
@@ -5295,16 +5371,28 @@ def _stored_posts(c) -> tuple[list[dict], set[str]]:
         try:
             # THE HEADINGS ONLY, not the bodies: every stored body is ~7.8 MB
             # (2026-10-30) and took 12.5 s to read from a developer machine.
+            # The title, format name and date are what a new pack's brief
+            # lists for the posts already on its subject (posts_on_subject).
             with c.transaction(), c.cursor(row_factory=tuple_row) as cur:
-                cur.execute("SELECT plan_key, state, doc->'provenance'->'documents', "
-                            "jsonb_path_query_array(doc->'body', '$[*] ? (@[0] == \"h2\" || @[0] == \"h3\")') "
+                # The date is read from the doc's provenance in Python: the
+                # table's own date column holds the same value and is declared
+                # unread (contract/column_states.yaml), which a query naming it
+                # would change.
+                cur.execute("SELECT plan_key, state, doc->'provenance', "
+                            "jsonb_path_query_array(doc->'body', '$[*] ? (@[0] == \"h2\" || @[0] == \"h3\")'), "
+                            "slug, doc->>'title', doc->>'kicker' "
                             "FROM blog_post")
-                for plan_key, state, docs, heads in cur.fetchall():
+                for plan_key, state, prov, heads, slug_, title, kicker in cur.fetchall():
                     if plan_key:
                         keys.add(plan_key)
                     if state != "rejected":
+                        prov = prov if isinstance(prov, dict) else {}
+                        made = prov.get("generated_at")
                         stored.append({"plan_key": plan_key, "subject": _subject(plan_key),
-                                       "documents": set(docs or []), "faq": faq_questions(heads)})
+                                       "documents": _source_keys(prov.get("documents")),
+                                       "faq": faq_questions(heads),
+                                       "slug": slug_, "title": title, "kicker": kicker,
+                                       "date": made[:10] if isinstance(made, str) and made[:10] else None})
         except psycopg.errors.UndefinedTable:
             pass  # a database without the table has no stored posts (stored_plan_keys' rule)
         _STORED_RECORDS[c] = (stored, keys)
@@ -5340,8 +5428,9 @@ def post_records(conn=None) -> list[dict]:
         prov = d.get("provenance") or {}
         if local(prov.get("plan_key")):
             recs.append({"plan_key": prov.get("plan_key"), "subject": _subject(prov.get("plan_key")),
-                         "documents": set(prov.get("documents") or []),
-                         "faq": faq_questions(d.get("body"))})
+                         "documents": _source_keys(prov.get("documents")),
+                         "faq": faq_questions(d.get("body")),
+                         "slug": d.get("slug"), "title": d.get("title"), "kicker": d.get("kicker"), "date": None})
     for f in PACKS.glob("*/pack.json"):
         try:
             p = json.loads(f.read_text(encoding="utf-8"))
@@ -5350,18 +5439,40 @@ def post_records(conn=None) -> list[dict]:
         key = ((p.get("post") or {}).get("plan") or {}).get("plan_key")
         if not local(key):
             continue
-        ids = {x.get("topic_item_id") or x.get("thread_context_id") or x.get("official_id")
-               for x in p.get("docs") or []}
-        ids.discard(None)
+        ids = _source_keys(x.get("topic_item_id") or x.get("thread_context_id") or x.get("official_id")
+                           for x in p.get("docs") or [])
         faq: list[str] = []
+        title = None
         essay = f.parent / "essay.json"
         if essay.exists():
             try:
-                faq = [qa.get("question", "") for qa in json.loads(essay.read_text(encoding="utf-8")).get("faq") or []]
+                e = json.loads(essay.read_text(encoding="utf-8"))
+                faq = [qa.get("question", "") for qa in e.get("faq") or []]
+                title = e.get("title") if isinstance(e.get("title"), str) else None
             except (OSError, json.JSONDecodeError, AttributeError):
                 faq = []
-        recs.append({"plan_key": key, "subject": _subject(key), "documents": ids, "faq": faq})
+        post = p.get("post") or {}
+        recs.append({"plan_key": key, "subject": _subject(key), "documents": ids, "faq": faq,
+                     "slug": str(post.get("file") or "").removesuffix(".html") or None, "title": title,
+                     "kicker": post.get("kicker"), "date": str(p.get("created") or "")[:10] or None})
     return recs
+
+
+def source_key(i: str | None) -> str | None:
+    """A source id as it is compared, never as it is stored: the one spelling
+    difference between the tables a post's sources come from is folded (rule 10).
+    The coding lane names a blog article `feeds:blog:<host>|<url>` and topic_item
+    names the same article `blog:<host>|<url>`; measured 2026-12-21 on the
+    shared store, all 35 coding_item `feeds:` rows were topic_item rows under
+    the `blog:` id, and dev.to, arXiv and Hacker News rows used one string in
+    both (55). Unfolded, a post written from the lane and a topic pack holding
+    the same article read as sharing nothing (#803 review)."""
+    return i[len("feeds:"):] if isinstance(i, str) and i.startswith("feeds:") else i
+
+
+def _source_keys(ids) -> set[str]:
+    """The set of compared ids; a missing id (None, '') is no source."""
+    return {source_key(i) for i in ids or [] if i}
 
 
 def used_sources(records: list[dict]) -> tuple[set[str], dict[str, set[str]]]:
@@ -5405,7 +5516,7 @@ def taken_faq(records: list[dict], subject: str, own_key: str | None = None) -> 
 
 def repeat_share(ids: list[str], same_subject: set[str]) -> float:
     """The share of a new post's sources already in a post on its subject."""
-    return sum(i in same_subject for i in ids) / len(ids) if ids else 0.0
+    return sum(source_key(i) in same_subject for i in ids) / len(ids) if ids else 0.0
 
 
 def max_repeat_share(cfg: dict) -> float:
@@ -5414,6 +5525,84 @@ def max_repeat_share(cfg: dict) -> float:
     if not isinstance(v, (int, float)) or not 0 < v <= 1:
         raise BuildError("blog_formats.yaml: planner.max_repeat_share must be a number in (0, 1]")
     return float(v)
+
+
+#: A `New here:` line in a pack's brief.md (the writer skill's section 0), with
+#: something after it. Markdown list or bold markers around the label allowed.
+_NEW_HERE = re.compile(r"^[ \t]*(?:[-*][ \t]+)?\**New here:\**[ \t]*\S", re.M | re.I)
+
+
+def new_here_state(pack_dir: Path) -> str:
+    """'present', 'absent' or 'no brief.md' for one pack (#803 review, rule 9).
+    RECORDED, NOT CHECKED: the line is a request to the writer, and this is how
+    the next audit tells whether writers make it. Read by ingest(), which writes
+    it to checks.txt and prints it with new_here_tally()."""
+    brief = pack_dir / "brief.md"
+    if not brief.exists():
+        return "no brief.md"
+    try:
+        return "present" if _NEW_HERE.search(brief.read_text(encoding="utf-8")) else "absent"
+    except OSError:
+        return "no brief.md"
+
+
+def new_here_tally() -> str:
+    """How many of this machine's packs with a brief.md carry the line."""
+    states = [new_here_state(p) for p in PACKS.glob("*") if p.is_dir()]
+    briefs = [s for s in states if s != "no brief.md"]
+    return f"{sum(s == 'present' for s in briefs)} of {len(briefs)} packs with a brief.md on this machine carry one"
+
+
+def max_auto_posts(cfg: dict) -> int:
+    """blog_formats.yaml `planner.max_auto_posts_per_subject`. Required (rule 12)."""
+    v = (cfg.get("planner") or {}).get("max_auto_posts_per_subject")
+    if not isinstance(v, int) or isinstance(v, bool) or v < 1:
+        raise BuildError("blog_formats.yaml: planner.max_auto_posts_per_subject must be a whole number >= 1")
+    return v
+
+
+def posts_on_subject(records: list[dict], subject: str, own_key: str | None = None) -> list[dict]:
+    """The posts already on exactly this subject, oldest first (undated last).
+    `own_key` is the post being written, which a rewrite replaces."""
+    on = [r for r in records if r.get("subject") == subject and not (own_key and r.get("plan_key") == own_key)]
+    return sorted(on, key=lambda r: (r.get("date") is None, r.get("date") or "", r.get("title") or ""))
+
+
+def saturated(records: list[dict], subject: str, cap: int) -> int | None:
+    """How many posts the subject holds when automatic planning should pass it
+    over (`cap` or more), else None. A count, read from the store and this
+    machine's packs; rejected posts do not count."""
+    n = len(posts_on_subject(records, subject))
+    return n if n >= cap else None
+
+
+def on_subject_brief(on: list[dict], ids: list[str]) -> str:
+    """The brief's list of posts already on this subject (2026-12-21, anooj: "we
+    need a clean up and build strong rules to avoid repetition"). Measured that
+    day over the 475 stored posts not rejected: 288 sat in one of 49 subjects
+    holding 3 or more posts, and concept/code-generation alone held 15 - each
+    pack written with no view of the others. A list for the writer, not a check:
+    nothing here refuses a post (rule 8)."""
+    if not on:
+        return ""
+    mine = _source_keys(ids)
+    lines = []
+    for r in on:
+        # NOT KNOWN, NEVER 0, where either side has no source ids (rule 4, #803
+        # review): a post stored without its documents would otherwise read as
+        # "shares 0", which a writer takes for "no overlap".
+        theirs = r.get("documents") or set()
+        shared = (f"shares {len(mine & theirs)} of this pack's {len(mine)} sources" if mine and theirs
+                  else "sources shared: not known (no source ids recorded)")
+        where = ", ".join(x for x in (r.get("kicker"), r.get("date")) if x)
+        lines.append(f"- {r.get('title') or '(a pack not yet written)'!s}"
+                     + (f" ({where})" if where else "")
+                     + (f" [{r['slug']}]" if r.get("slug") else "")
+                     + f"; {shared}")
+    return ("\nPOSTS ALREADY ON THIS SUBJECT (" + str(len(on)) + "; do not retell them):\n" + "\n".join(lines)
+            + "\nBEFORE DRAFTING, write one line in brief.md headed `New here:` naming what this post tells a "
+              "reader that none of the posts above does: a board count they did not have, a source none of "
+              "them used, or a finding they did not reach. If there is none, do not write the post; say so.")
 
 
 def faq_violations(faq: list, taken: set[str]) -> list[str]:
@@ -5429,10 +5618,17 @@ def planned_topic_post(fmt: dict, t: dict) -> dict:
     in the shape planned_post() gives a board post."""
     plan_key = f"{fmt['key']}:concept/{t['key']}"
     slug = re.sub(r"[^a-z0-9]+", "-", plan_key.lower()).strip("-")[:90]
-    seo = {"primary": t["search"], "secondary": [t["name"]], "subject": [t["short"]]}
+    # THE TITLE NEED NOT NAME THE TOPIC (2026-12-21). Requiring the short name
+    # in every title gave one topic's posts one opening: 15 stored posts on
+    # concept/code-generation that day, their titles led by the same two words.
+    # The name is still required in the description, the opening, the keywords
+    # and an FAQ question (seo_violations), where a searcher's query is matched;
+    # `title_names` empty is what lifts it from the title alone.
+    seo = {"primary": t["search"], "secondary": [t["name"]], "subject": [t["short"]], "title_names": []}
     brief = brief_for(fmt, t["name"], t["short"], "") + (
         f"\nPRIMARY KEYWORD: {seo['primary']}\nSECONDARY KEYWORDS: {'; '.join(seo['secondary'])}"
-        f"\nTHE TITLE NAMES THE TOPIC AS: {t['short']}")
+        f"\nTHE TOPIC'S SHORT NAME: {t['short']}. The title may name it, but need not, and should not "
+        "open with it: other posts on this topic already do. Name the thing this post found.")
     return {"key": slug, "file": f"{slug}.html", "kicker": fmt["name"], "where": None,
             "tags": [t["short"], fmt["name"]], "brief": brief, "system": system_for(fmt),
             "tool": tool_for(fmt), "rules": rules_for(fmt, t["short"], ""),
@@ -5478,7 +5674,23 @@ def run_topic_pack(args, dsn, reader) -> None:
     with psycopg.connect(dsn, connect_timeout=20) as conn:
         conn.read_only = True
         if want == "auto":
-            keys = [x["key"] for x in topics.plan(conn) if x["shape"]][:n]
+            # A TOPIC WITH ENOUGH POSTS IS NOT PICKED AUTOMATICALLY (2026-12-21),
+            # as plan_posts does for board subjects; naming it writes it.
+            recs, cap_posts, keys = post_records(conn), max_auto_posts(cfg), []
+            at_cap: dict[str, int] = {}
+            for x in topics.plan(conn):
+                if len(keys) == n:
+                    break
+                if not x["shape"]:
+                    continue
+                if have := saturated(recs, f"concept/{x['key']}", cap_posts):
+                    at_cap[f"concept/{x['key']}"] = have
+                    continue
+                keys.append(x["key"])
+            print_at_cap(at_cap, cap_posts, len(keys), n, "--topic-pack TOPIC")
+            if not keys:
+                raise BuildError("no topic left for automatic planning: every topic with a usable source "
+                                 f"already holds {cap_posts} or more posts (see the line above); name one")
         else:
             topics.topic(want)  # an unknown key raises here, before anything is written
             keys = [want]
@@ -5516,6 +5728,7 @@ def run_topic_pack(args, dsn, reader) -> None:
                       f"{max_repeat_share(cfg):.0%}); nothing written", flush=True)
                 continue
             post["rules"]["taken_faq"] = taken_faq(records, subj, post["plan"]["plan_key"])
+            post["_on_subject"] = posts_on_subject(records, subj, post["plan"]["plan_key"])
             post["rules"]["n_sources"] = len(docs)
             if any(d["source"] in ("arxiv", "huggingface") for d in docs):
                 post["arxiv_acknowledgement"] = topics.config()["posts"]["arxiv_acknowledgement"]
@@ -5534,7 +5747,9 @@ def run_topic_pack(args, dsn, reader) -> None:
         # THE SAME BRIEF FINISHING run_pack gives a board post.
         post["rules"]["taken_headings"] = set(taken)
         add_search_and_experience(post)
+        on = post.get("_on_subject") or []
         others = [t for k, t in existing if k != post["key"]]
+        others += [r["title"] for r in on if r.get("title") and r["title"] not in others]
         post["rules"]["taken_titles"] = others
         post["rules"]["title_names"] = post["seo"]["subject"]
         if others:
@@ -5544,6 +5759,7 @@ def run_topic_pack(args, dsn, reader) -> None:
         if post["rules"].get("taken_faq"):
             post["brief"] += ("\nFAQ QUESTIONS ALREADY ANSWERED ON THIS SUBJECT (ask different ones): "
                               + "; ".join(sorted(post["rules"]["taken_faq"])))
+        post["brief"] += on_subject_brief(on, [x.get("topic_item_id") or x.get("thread_context_id") for x in docs])
         d = write_pack(post, docs, [])
         print(f"  pack {d.relative_to(ROOT)}  ({post['kicker']}; {len(docs)} source(s), "
               f"{sum(x['text_from'] == 'article' for x in docs)} full post(s); skipped {len(skipped)})", flush=True)
@@ -6430,6 +6646,14 @@ def run_guide_pack(args, dsn, reader) -> None:
                       f"(max {cap_share:.0%})", flush=True)
                 continue
             post["rules"]["taken_faq"] = taken_faq(records, subj["key"], key)
+            # A GUIDE ALSO MEETS ANY POST WRITTEN FROM ONE OF ITS OFFICIAL FILES,
+            # whatever its subject (2026-12-21): an error-fix pack on a rate-limit
+            # error was written from the same notebook as an approved
+            # developer guide on handling rate limits, under another subject.
+            on = posts_on_subject(records, subj["key"], key)
+            official = {d["official_id"] for d in docs if d.get("official_id")}
+            on += [r for r in records if r not in on and r.get("plan_key") != key and official & r["documents"]]
+            post["_on_subject"] = on
             picked.append((post, docs, facts))
     if not picked:
         raise BuildError(f"--guide-pack {fmt_key}: nothing left to write (see the reasons above)")
@@ -6444,7 +6668,9 @@ def run_guide_pack(args, dsn, reader) -> None:
     for post, docs, facts in picked:
         post["rules"]["taken_headings"] = set(taken)
         add_search_and_experience(post)
+        on = post.get("_on_subject") or []
         others = [t for k, t in existing if k != post["key"]]
+        others += [r["title"] for r in on if r.get("title") and r["title"] not in others]
         post["rules"]["taken_titles"] = others
         if others:
             post["brief"] += "\nTITLES ALREADY USED (yours must not echo their wording or shape): " + "; ".join(others)
@@ -6453,6 +6679,7 @@ def run_guide_pack(args, dsn, reader) -> None:
         if post["rules"].get("taken_faq"):
             post["brief"] += ("\nFAQ QUESTIONS ALREADY ANSWERED ON THIS SUBJECT (ask different ones): "
                               + "; ".join(sorted(post["rules"]["taken_faq"])))
+        post["brief"] += on_subject_brief(on, [d.get("official_id") or d.get("thread_context_id") for d in docs])
         d = write_pack(post, docs, facts)
         sc = post["guide"]["scores"]
         print(f"  pack {d.relative_to(ROOT)}  ({post['kicker']}; {sc['official']['kept']} official file(s) of "
@@ -6493,6 +6720,8 @@ def main() -> None:
                          "provider/error-slug, or an official_doc id); no model call")
     ap.add_argument("--ingest", metavar="KEY",
                     help="check blog_packs/KEY/essay.json and store it as a pending draft if it passes")
+    ap.add_argument("--check", metavar="KEY",
+                    help="run --ingest's checks on blog_packs/KEY/essay.json and store nothing (between drafts)")
     ap.add_argument("--status", action="store_true",
                     help="with --plan: keep _blog_synthesis/_ui_status.json current (the Blogs page polls it)")
     args = ap.parse_args()
@@ -6505,6 +6734,9 @@ def main() -> None:
     # team reviews drafts.
     if args.ingest:
         ingest(args.ingest, drafts_dsn(E))
+        return
+    if args.check:
+        ingest(args.check, drafts_dsn(E), check_only=True)
         return
     if args.pack is not None or args.topic_pack or args.guide_pack:
         local = E.get("DATABASE_URL")

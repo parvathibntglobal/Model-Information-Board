@@ -101,6 +101,7 @@ paths:
   /watch: keep
   /verdict: keep
   /verdict/week: keep
+  /price-history: keep   # one model's list prices; they change when the registry polls (2026-12-21, #806)
   /assistants: keep
   /assistants/: keep
   /news-edition: keep
@@ -130,6 +131,10 @@ paths:
   /models-hub/grid:
     skip: kept by judge/industry_ai/cache.py
   /models-hub/benchmark-reports:
+    skip: kept by judge/industry_ai/cache.py
+  /models-hub/map:
+    skip: kept by judge/industry_ai/cache.py
+  /models-hub/releases:
     skip: kept by judge/industry_ai/cache.py
   /models-hub/jobs:
     skip: kept by judge/industry_ai/cache.py

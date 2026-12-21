@@ -37,6 +37,29 @@
 #
 # No default in code (rule 12): the script refuses to run without both keys.
 publish: rapidapi_only
+
+# WHICH VIDEOS THE HOME PAGE SHOWS FIRST (PROPOSED 2026-12-17, anooj: "podcasts
+# are not yet in the home page, we need that in higher priority"). Read by
+# /video-articles (judge/app.py), which sends it with the cards, and applied by
+# the home page's video section (web/src/home/data.js): videos whose format is
+# one of `formats` and that were uploaded within `within_days` come first, newest
+# first; then every other video, newest first. Two groups by a stated rule, no
+# score (CLAUDE.md rule 3), and the section says the rule in words.
+#
+# The format is the lane selection's reading of the video (a model's label; see
+# the rule-2 entry for it in CLAUDE.md), shown on each card it lifts, so a
+# reader can check the order against the labels. A video with no format is in
+# the second group: unknown is never read as a podcast (rule 6).
+#
+# `within_days` keeps an old episode from holding the first card for good.
+# Blogs -> Videos is unchanged: newest first, every format.
+#
+# No default in code (rule 12): /video-articles refuses to answer without it.
+home_first:
+  formats:
+    - podcast
+    - interview
+  within_days: 30
 rapidapi_feed_types:
   - HISTORY_COLLECTION
   - KEYWORD

@@ -112,8 +112,9 @@ export function boardModelInSection(seg, item, modelKey, modelName, modified = n
 }
 
 /**
- * `/ai-assistants` and one assistant (2026-11-12, PROPOSED). Not on
- * contract/indexing.yaml's `always` list, so noindex like every unlisted page.
+ * `/ai-assistants` and one assistant (2026-11-12, PROPOSED). The list is on
+ * contract/indexing.yaml's `always` list and each assistant with enough public
+ * voices is in judge/seo.py's list (site review phase 5, 2026-12-17, PROPOSED).
  * Names only, never a count (a number in a description is cached by whoever
  * reads it and goes stale).
  */
@@ -181,9 +182,9 @@ export function comparePage(ids, names) {
 }
 
 /**
- * `/token-counter` and `/ai-model-pricing` (#520). Neither is on
- * contract/indexing.yaml's `always` list, so both are noindex like every
- * unlisted page until somebody adds them there. A HEAD OF THEIR OWN MATTERS
+ * `/token-counter` and `/ai-model-pricing` (#520). Both are on
+ * contract/indexing.yaml's `always` list (checked 2026-12-17; this note said
+ * neither was until then). A HEAD OF THEIR OWN MATTERS
  * EVEN SO: a page with no head keeps index.html's robots, which the open build
  * flips to `index, follow`, so a headless page would be the one route the
  * indexing rule could not reach.
@@ -424,8 +425,10 @@ export function communityTrendsHead(key, row) {
 
 /**
  * `/discussions` (2026-10-20): readers' own experience with AI models, by
- * topic. INDEXABLE NOW - the page carries its topics and their copy whether or
- * not any post has been approved yet, so it is never an empty result. Measured
+ * topic. Worth indexing - the page carries its topics and their copy whether or
+ * not any post has been approved yet, so it is never an empty result - but it was
+ * NOT on contract/indexing.yaml's `always` list until site review phase 5
+ * (2026-12-17, PROPOSED), so until then it was noindex like every unlisted page. Measured
  * keywords only (contract/discussions.yaml names them per topic).
  */
 export function discussionsIndex() {
@@ -441,13 +444,16 @@ export function discussionsIndex() {
  * `/ai-news-headlines` (2026-10-30, Parvathi; the address names what people search): short headlines on what changed in AI
  * models - launches, price changes, retirements, benchmark results - each one
  * approved by a person on /updates. Since 2026-11-24 (#661) it has two tabs,
- * General AI news first, so the title and description name both. Not on
- * contract/indexing.yaml's `always` list, so noindex until that is decided.
+ * General AI news first, so the title and description name both. On
+ * contract/indexing.yaml's `always` list since site review phase 5 (2026-12-17,
+ * PROPOSED).
  */
 /**
  * `/ai-news` (2026-11-29, anooj, feat/data-representation): the public News
- * page - headlines grouped by event with who covered each one. Not on
- * contract/indexing.yaml's `always` list, so noindex until that is decided.
+ * page - headlines grouped by event with who covered each one. On
+ * contract/indexing.yaml's `always` list since site review phase 5 (2026-12-17,
+ * PROPOSED); a story's own page (/ai-news/:key) is not, as it lives at most
+ * `stories.max_days`.
  */
 export function newsHub() {
   return {

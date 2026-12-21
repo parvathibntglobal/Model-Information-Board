@@ -17,7 +17,8 @@ import pytest
 from judge import video_articles as va
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "contract" / "migrations" / "20261214T1500_yt_video_article.sql"
+MIGRATIONS = [ROOT / "contract" / "migrations" / name for name in (
+    "20261214T1500_yt_video_article.sql", "20261217T1500_yt_video_article_format.sql")]
 T0 = datetime(2026, 12, 14, 9, 0, tzinfo=UTC)
 T1 = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
 
@@ -29,7 +30,7 @@ def art(aid=1, vid="abcdefghijk", **over) -> dict:
         "key_takeaways": ["One."], "tags": ["agents"], "categories": ["Software"],
         "topics": ["Industry Analysis"], "channel_name": "A channel",
         "yt_channel_id": "UCabcdefghijklmnopqrstuv", "thumbnail_url": None,
-        "video_published_at": T0, "lane_updated_at": T0,
+        "video_published_at": T0, "lane_updated_at": T0, "video_format": None,
     }
     row.update(over)
     return row
@@ -40,7 +41,8 @@ def conn(test_dsn):
     with psycopg.connect(test_dsn, connect_timeout=10) as c:
         c.execute("DROP SCHEMA IF EXISTS public CASCADE")
         c.execute("CREATE SCHEMA public")
-        c.execute(MIGRATION.read_text(encoding="utf-8"))
+        for m in MIGRATIONS:
+            c.execute(m.read_text(encoding="utf-8"))
         c.commit()
         yield c
 
@@ -290,6 +292,60 @@ def test_cards_carry_no_body_and_come_newest_video_first(conn):
     cards = va.published(conn)
     assert [c["article_id"] for c in cards] == [2, 1]
     assert "body" not in cards[0] and "key_takeaways" not in cards[0]
+
+
+def test_the_format_is_copied_onto_the_card_and_null_stays_null(conn):
+    """Migration 20261217T1500: the lane selection's label, or NULL when it gave
+    none (unknown, never 'other', rule 6)."""
+    va.sync(conn, [art(1, video_format="podcast"), art(2, vid="bcdefghijkl")],
+            {1: "completed", 2: "completed"})
+    by = {c["article_id"]: c for c in va.published(conn)}
+    assert by[1]["video_format"] == "podcast"
+    assert by[2]["video_format"] is None
+    assert va.find(conn, 1)["video_format"] == "podcast"
+
+
+def test_a_label_arriving_later_updates_the_row(conn):
+    va.sync(conn, [art(1)], {1: "completed"})
+    got = va.sync(conn, [art(1, video_format="interview")], {1: "completed"})
+    assert got["updated"] == [1]
+    assert va.published(conn)[0]["video_format"] == "interview"
+
+
+def test_a_format_outside_the_four_is_refused_by_validate_and_the_table(conn):
+    assert "video_format is neither null nor one of" in "; ".join(
+        va.validate(art(video_format="lecture")))
+    va.sync(conn, [art(1)], {1: "completed"})
+    conn.commit()
+    with pytest.raises(psycopg.errors.CheckViolation):
+        conn.execute("UPDATE yt_video_article SET video_format = 'lecture'")
+    conn.rollback()
+
+
+def test_the_live_home_rule_lifts_podcasts_and_interviews():
+    """contract/video_articles.yaml `home_first` (anooj, 2026-12-17)."""
+    assert va.home_first() == {"formats": ["podcast", "interview"], "within_days": 30}
+
+
+@pytest.mark.parametrize("text", [
+    "publish: rapidapi_only\n",                                   # no rule
+    "home_first: {formats: [], within_days: 30}\n",
+    "home_first: {formats: [other], within_days: 30}\n",          # 'other' lifts nothing
+    "home_first: {formats: [lecture], within_days: 30}\n",
+    "home_first: {formats: [podcast]}\n",                         # no window
+    "home_first: {formats: [podcast], within_days: 0}\n",
+    "home_first: {formats: [podcast], within_days: true}\n",
+])
+def test_a_missing_or_wrong_home_rule_refuses(tmp_path, text):
+    f = tmp_path / "video_articles.yaml"
+    f.write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError):
+        va.home_first(f)
+
+
+def test_the_lane_query_reads_the_selection_format():
+    import scripts.sync_yt_video_articles as sync_script
+    assert "importance_breakdown->>'format' AS video_format" in sync_script.LANE_APPROVED
 
 
 def test_find_unknown_is_none(conn):
