@@ -4279,6 +4279,22 @@ def models_hub_grid() -> dict:
     return cache.cached(("models-hub-grid",), build)
 
 
+@app.get("/models-hub/releases")
+def models_hub_releases() -> dict:
+    """The Models hub's release strip (site review phase 5, part C; decided on
+    #798): every registry model with a release date, newest first, and every one
+    without, named - never given a guessed date (rule 6). Public; kept a few
+    minutes like the grid. See judge/models_hub.py `releases_view`."""
+    from judge import models_hub
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        with _conn() as conn:
+            return models_hub.releases_view(conn)
+
+    return cache.cached(("models-hub-releases",), build)
+
+
 @app.get("/models-hub/benchmark-reports")
 def models_hub_benchmark_reports() -> dict:
     """Reports beside a benchmark (2026-12-17, decided on #787): for the models

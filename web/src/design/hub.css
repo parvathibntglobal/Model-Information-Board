@@ -78,3 +78,20 @@
 .mb-hub .mib-active { margin-bottom: 18px; }
 .mb-hub .mb-ns { color: var(--text-tertiary); font-style: italic; }
 .mb-hub .mib-table tr.mb-quiet-first > * { border-top: 2px solid var(--line-strong); }
+
+/* §2: the release strip (models/hub/Releases.jsx; site review phase 5 part C) */
+.mb-rel { margin-top: 32px; }
+.mb-rel__dek { margin: 0 0 16px; max-width: 70ch; font: 400 14px/1.5 var(--font-sans); color: var(--text-secondary); }
+.mb-rel__months { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; }
+.mb-rel__count { margin-left: 8px; letter-spacing: 0; text-transform: none; font-weight: 400; }
+.mb-rel__list { list-style: none; margin: 0; padding: 0; columns: 3 220px; column-gap: 28px; }
+.mb-rel__list li { break-inside: avoid; padding: 2px 0; font: 400 14px/1.45 var(--font-sans); color: var(--text-primary); }
+.mb-rel__day { display: inline-block; min-width: 2ch; margin-right: 6px; font: 400 12px/1.45 var(--font-mono); color: var(--text-tertiary); text-align: right; }
+.mb-rel__more { margin-top: 14px; background: none; border: 0; padding: 0; cursor: pointer; }
+.mb-rel__note { margin: 12px 0 0; font: italic 400 13px/1.45 var(--font-sans); color: var(--text-tertiary); }
+.mb-rel__undated { margin-top: 12px; font: 400 13px/1.45 var(--font-sans); color: var(--text-secondary); }
+.mb-rel__undated summary { cursor: pointer; }
+.mb-rel__names { margin: 8px 0 0; padding: 0; list-style: none; columns: 3 200px; column-gap: 28px; }
+/* a name that opens a page is underlined; a delisted one, which has none, is not */
+.mb-rel__list a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--text-tertiary); }
+.mb-rel__list a:hover { text-decoration-color: currentColor; }

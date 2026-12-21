@@ -791,6 +791,8 @@ export const benchmarkAxes = () => cached('benchmark-axes', () => request('/ai-b
 export const modelsHubJobs = () => cached('models-hub-jobs', () => request('/models-hub/jobs'), { ttl: BOARD_TTL_MS })
 /** The Models hub's category grid (judge/models_hub.py, GET /models-hub/grid): counts per model and category, no score. */
 export const modelsHubGrid = () => cached('models-hub-grid', () => request('/models-hub/grid'), { ttl: BOARD_TTL_MS })
+// The hub's release strip: registry release dates, newest first, the undated named (judge/models_hub.py releases_view).
+export const modelsHubReleases = () => cached('models-hub-releases', () => request('/models-hub/releases'), { ttl: BOARD_TTL_MS })
 export const modelsHubBenchmarkReports = () => cached('models-hub-benchmark-reports', () => request('/models-hub/benchmark-reports'), { ttl: BOARD_TTL_MS })
 // THE PUBLIC NEWS PAGE (/ai-news, 2026-11-29): headlines grouped by event, with
 // coverage by kind of source, engineer report counts and community post counts
