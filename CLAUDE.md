@@ -683,7 +683,12 @@ These are the rules a helpful refactor will otherwise quietly violate.
        PR was given that way. That is 13 articles on 2026-12-21, all channel
        history, while the paid model's only calls so far were Home
        recommendations. After the switch, DeepSeek gives the labels. The
-       #758 hand-check is of the first population only. The second is
+       #758 hand-check is of the first population only: on 2026-12-21 a
+       person marked all 13 lifted labels right, and the 7 labelled
+       "other" or "educational". All 13 were uploaded 5 to 16 days before,
+       inside `within_days`. For each video the person opened it on
+       YouTube and skipped through it, and read the lane's write-up; no
+       video was watched in full. The second is
        checked the same way on a sample of its own labels once it has lifted
        some, and until then the first check says nothing about it.
      - **A wrong label cannot be cleared on its own.** Today the only way to
