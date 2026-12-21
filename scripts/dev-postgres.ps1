@@ -80,49 +80,69 @@ $DSN = "postgresql://$USER@localhost:$PORT/$DBNAME"
 New-Item -ItemType Directory -Force -Path $root | Out-Null
 
 
-$pgCtlOut = Join-Path $root "pg_ctl.out"
-$pgCtlErr = Join-Path $root "pg_ctl.err"
+# Every pg_ctl call's output, appended with the call and its exit code.
+$pgCtlLog = Join-Path $root "pg_ctl.log"
+# Where each call writes first, one file a call (see Invoke-PgCtl).
+$pgCtlCalls = Join-Path $root "pg_ctl-calls"
 
 function Invoke-PgCtl {
     param([string[]]$PgArgs)
-    # Returns pg_ctl's exit code. Its output goes to $pgCtlOut / $pgCtlErr.
+    # Returns pg_ctl's exit code; its output is appended to $pgCtlLog.
     #
-    # `pg_ctl start` NEVER RETURNS when its stdout is piped or captured: the
-    # postgres child inherits the handle and holds the pipe open for the life
-    # of the server. Redirect to a file and let it detach.
+    # THE SERVER INHERITS WHATEVER PG_CTL HOLDS, FOR AS LONG AS IT RUNS.
+    # `pg_ctl start` leaves postgres running with every inheritable handle
+    # pg_ctl was given, so pg_ctl must be given nothing of ours. Measured
+    # 2026-12-21 on a throwaway cluster (port 5434), under 5.1 with "Stop" as
+    # below, three ways of starting it that each broke something:
     #
-    # The call used to be `& pg_ctl.exe @PgArgs > $null 2>&1`, and that is NOT
-    # a file: Windows PowerShell 5.1 reads a redirected native command through
-    # pipes, `> $null` included. Measured 2026-12-21 on a throwaway cluster
-    # (port 5434), under 5.1 with "Stop" as below, the old call never both
-    # started the server and returned:
+    #   & pg_ctl.exe @PgArgs > $null 2>&1      (the call until 2026-12-21)
+    #     clean data directory   started the server, then never returned:
+    #                            5.1 reads a redirected native command through
+    #                            a pipe, `> $null` included, and postgres held it
+    #     stale postmaster.pid   died on pg_ctl's stderr warning "another server
+    #                            might be running; trying to start server
+    #                            anyway", wrapped by 5.1 in an ErrorRecord that
+    #                            "Stop" made terminating, before pg_ctl started
+    #                            anything. An unclean shutdown leaves this, and
+    #                            it is why the scheduled YouTube jobs found no
+    #                            database: 13 runs in a row, 2026-12-17 21:41 to
+    #                            2026-12-20 22:40 IST, each logged that warning
+    #                            and exited 3.
     #
-    #   clean data directory   started the server, then never returned
-    #                          (killed after 60 s; postgres held the pipe)
-    #   stale postmaster.pid   died on pg_ctl's stderr warning "another
-    #                          server might be running; trying to start
-    #                          server anyway", wrapped by 5.1 in an
-    #                          ErrorRecord that "Stop" made terminating,
-    #                          before pg_ctl launched anything
+    #   Start-Process -NoNewWindow -RedirectStandardOutput/-Error <files>
+    #     returned, and the server started; but Start-Process then starts
+    #     pg_ctl with handle inheritance on, so the server also held THIS
+    #     script's own output. Run as the scheduled wrappers run it
+    #     (cmd /c "... >> youtube.log 2>&1"), every later run failed at once,
+    #     exit 1: "The process cannot access the file because it is being used
+    #     by another process" (the log the server held). Run with its output
+    #     captured through a pipe, the caller waited until the server stopped.
     #
-    # The second is what an unclean shutdown leaves, and it is why the
-    # scheduled YouTube jobs found no database: 13 runs in a row, from
-    # 2026-12-17 21:41 to 2026-12-20 22:40 IST, each logged that warning and
-    # exited 3, and pg.log has no start attempt in that window.
-    #
-    # Start-Process hands pg_ctl real file handles, so postgres inherits files
-    # rather than a pipe, and we wait for pg_ctl alone, never its descendants
-    # (Start-Process -Wait would wait for the server). pg_ctl's stderr is then
-    # a file to read, not our verdict: the caller judges by what it can check.
+    # So: Start-Process with neither -NoNewWindow nor a redirect, which goes
+    # through ShellExecute and passes pg_ctl no handle at all, runs
+    # cmd /d /c with the redirect to a file of this call's own. The server
+    # then holds only that file (its start call's), which the next call
+    # leaves in place. We wait for cmd alone, never its descendants
+    # (Start-Process -Wait would wait for the server), and cmd /c exits with
+    # pg_ctl's code. pg_ctl's output is evidence, not our verdict: the caller
+    # judges by what it can check (Test-ServerRunning).
+    New-Item -ItemType Directory -Force -Path $pgCtlCalls | Out-Null
+    # earlier calls' files; one a running server still holds stays, silently
+    Get-ChildItem -Path $pgCtlCalls -Filter "*.txt" |
+        Remove-Item -Force -ErrorAction SilentlyContinue
+    $callOut = Join-Path $pgCtlCalls ("{0}-{1}.txt" -f (Get-Date -Format "yyyyMMdd-HHmmss-fff"), $PID)
     # 5.1 joins -ArgumentList with bare spaces, so each argument is quoted
     # here; none of ours contains a double quote.
     $argLine = ($PgArgs | ForEach-Object { '"' + $_ + '"' }) -join " "
-    $p = Start-Process -FilePath (Join-Path $bin "pg_ctl.exe") -ArgumentList $argLine `
-        -NoNewWindow -PassThru `
-        -RedirectStandardOutput $pgCtlOut -RedirectStandardError $pgCtlErr
+    $cmdLine = '/d /c ""{0}" {1} > "{2}" 2>&1"' -f (Join-Path $bin "pg_ctl.exe"), $argLine, $callOut
+    $p = Start-Process -FilePath "cmd.exe" -ArgumentList $cmdLine -WindowStyle Hidden -PassThru
     $null = $p.Handle   # 5.1: without a cached handle, ExitCode reads as null
     $p.WaitForExit()
-    return $p.ExitCode
+    $rc = $p.ExitCode
+    $head = "== {0}  pg_ctl {1}  exit {2}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $argLine, $rc
+    $body = if (Test-Path $callOut) { @(Get-Content -Path $callOut) } else { @("(no output file)") }
+    Add-Content -Path $pgCtlLog -Encoding utf8 -Value (@($head) + $body)
+    return $rc
 }
 
 function Test-ServerRunning {
@@ -222,7 +242,7 @@ if (-not (Test-ServerRunning)) {
     Write-Host "starting on port $PORT ..."
     $rc = Invoke-PgCtl @("-D", $data, "-l", $log, "-o", "-p $PORT", "-w", "start")
     if (-not (Test-ServerRunning)) {
-        throw "server did not start (pg_ctl exit $rc), see $log and $pgCtlErr"
+        throw "server did not start (pg_ctl exit $rc), see $log and $pgCtlLog"
     }
 }
 
