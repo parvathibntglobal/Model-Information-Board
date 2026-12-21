@@ -46,6 +46,29 @@ These are the rules a helpful refactor will otherwise quietly violate.
    `judge/ask/` (task understanding only). No model participates in counting,
    weighting, gating, ranking, filtering or phrase assembly.
 
+   **SCOPE, reworded 2026-12-21 (Parvathi's ruling of 2026-12-15, "rule 2 is only
+   for the model fetch"; Anooj agreed on #760 with four conditions; PROPOSED with
+   the feat/jev-decides PR, not in force until it merges).** This rule, rule 1's
+   verbatim quote and the line "an LLM may propose, it may never decide" bind the
+   MODEL FETCH and the evidence pipeline: what the board counts, weights, ranks and
+   publishes as engineers' evidence about models. They do not bind a lane whose job
+   is to select or sort posts for the team, where the team chose a model to decide.
+   **Where a model decides by design, each under the conditions in its own entry
+   below, and nowhere else:**
+   - **Jev on AI Watch posts** (`typesafe/jev-1.14`): AI Watch's list leaves out a
+     kept post it read as selling at 0.9 or more. Conditions: a
+     person read every post it would hide in the shadow runs of 16 and 18 Dec (35
+     of 35, all selling); the hidden posts stay counted and listed in Admin; the threshold is the contract's, with no default in code.
+   - **The YouTube lane's selection** (SELECTED or SKIPPED per video; the sixth
+     exception's entry): a gate that removes nothing, with an equal-chance sample
+     of skips read by a person.
+   - **The browser feeds' selection** (the fifth exception's entry): a post's
+     status, which removes nothing and reaches no reader.
+   A new caller is not covered by this paragraph: it needs its own entry, its own
+   conditions and a review, as before. Everything above that bears on a reader's
+   page (the blog, the evidence feed, the news editor, Our reports) still PROPOSES
+   only, and a person approves it.
+
    **A third caller, recorded 2026-10-06 (#508, Parvathi; agreed by Anooj the
    same day):** the blog generator, `generate_sample_blogs.py`, writes DRAFTS a
    person must approve in Admin -> Blogs before any reader sees them. It
@@ -792,17 +815,53 @@ These are the rules a helpful refactor will otherwise quietly violate.
      first (the page shows its summary, takeaways and body from the copy), and
      only approved articles reach readers.
 
-   **Jev on AI Watch posts, PROPOSED 2026-12-13 (Parvathi; for Anooj's review
-   with the feat/iai-watch-quality-filters PR, not in force until it merges):**
+   **Jev on AI Watch posts, in force 2026-12-13 as a shadow reader (#747, #760);
+   DECIDES what AI Watch's list shows since 2026-12-21 (Parvathi; PROPOSED for
+   Anooj's review with the feat/jev-decides PR, not in force until it merges;
+   Anooj agreed to the four conditions below on #760, 2026-12-15):**
    `judge/industry_ai/kind_read.py` asks a decision model (`typesafe/jev-1.14`,
    OpenRouter's decisions endpoint) one frozen question about each kept AI Watch
    post a run stores for the first time (never an older post found again): what
    kind of post it is (`contract/industry_ai.yaml`
-   `kind_read.kinds`), with a confidence. **It is SHADOW, and decides nothing:** the
-   answer is stored apart in `iai_kind_read`; no label, flag or list leaves a post
-   out on it, and AI Watch's "Jev says" filter only lists by it (the hide rule,
-   selling at 0.9 or more, lists posts there for a hand check).
-   `kind_read.affects_labels: true` is refused by the contract check. Code
+   `kind_read.kinds`), with a confidence. The answer is stored apart in
+   `iai_kind_read`. **What it decides** (`kind_read.affects_labels: true`): **AI
+   Watch's list leaves out a kept post Jev read as `selling` at 0.9 confidence or
+   more** (`kind_read.hide`). Nothing else: no label, flag, show-bar point or total
+   changes, the post stays stored and counted in every figure, no post is dropped,
+   and the public readers (Community trends, the News page's community posts, the
+   Analysis and industry-blog writers' material) do not read it - reading it there
+   is its own change. **The four conditions, each met:**
+   1. **Rule 2's scope is reworded** (the paragraph under rule 2, 2026-12-21), and
+      this is one of the places a model decides by design.
+   2. **A person read every post the rule would hide, in full, for the runs of 16
+      and 18 Dec 2026, against the written meaning of `selling`:** 35 of 35, all
+      selling (15 on 16 Dec across its 2 runs, 20 on 18 Dec; 22 Instagram, 8 X,
+      5 Reddit). **WHO READ THEM: Claude Code read all 35 first, in full; Parvathi
+      then read all 35 herself (the 5 it was unsure of, then the other 30) and
+      found every one selling** - a pitch to comment for a guide, a course, a
+      paid community, a book, a giveaway or an offer. (Anooj, #820 review, asked
+      that the record say who read what.) The rule names 40 posts today: these 35, and 5 from the
+      14 Dec run (3 Instagram, 2 Reddit) that #760 recorded as checked, not read
+      again here. A first read from each post's opening lines had counted 30 of 35: the 5 it missed
+      were useful posts that end in a pitch (a paid community, "comment X and I'll
+      send you..."), which the meaning counts as selling, so the full text is the
+      figure. **It measures what the rule hides, not what it misses** - the hide
+      rule found 14 of the 24 hand-typed promotions on the 2026-12-04 pool - and
+      the posts it hides are the model's own output, so this is no measurement on a
+      population it did not choose (rule 8). Its stated cost: "selling" here
+      includes a useful explainer that ends in a pitch, and a wrong hide stays
+      visible through condition 3.
+   3. **A hidden post stays countable:** AI Watch's list says how many it hid
+      and offers the "Jev says: Hidden by Jev" filter; Admin -> AI Watch lists each
+      hidden post with the confidence it was hidden at
+      (`judge/industry_ai/view.py` `jev_hidden_posts`).
+   4. **The 0.9 threshold is in the contract** (`kind_read.hide.min_confidence`)
+      **with no default in code**, and the contract check
+      (`kind_read.load`) refuses a block without a complete hide rule, whether
+      `affects_labels` is on or off. `kind_read.enabled: false` stops the calls
+      and the hiding together.
+
+   Code
    checks every answer - one of the listed kinds, from the model asked for -
    and stores a failing one as `invalid`, never corrected; a failed call
    is `failed`, never read as an answer (rule 6). What it is shown is the post's own
@@ -817,12 +876,14 @@ These are the rules a helpful refactor will otherwise quietly violate.
    **Measured 2026-12-09** on 195 hand-labelled posts drawn from staging
    (`docs/measurements/iai-kind-read-2026-12-09.md`): its kind matched the hand
    label on 134, and at 0.9 confidence or more on 68 of 78. **Condition before its
-   answers order, filter or hide anything:** that it ships as a weight first (rule
-   8), promoted only on measured agreement on a fresh pool. **Not checked:** whether
-   an answer is right; the pool measures that.
+   answers hide anything (met 2026-12-21, condition 2 above):** that it ships as a
+   weight first (rule 8), promoted only on measured agreement. **Not checked:** whether
+   an answer is right, and what it misses; the hand check and the Admin list measure
+   the first, and nothing yet the second.
 
    The governing rule for anything added later:
-   **an LLM may propose, it may never decide.**
+   **an LLM may propose, it may never decide - except in the places this rule lists as
+   deciding by design (the scope paragraph above), each under its own conditions.**
 
    **Code-only extraction was proposed and refused, 2026-08-18.** Dropping the
    model at E5 and keeping it only in the Ask box would remove an injection

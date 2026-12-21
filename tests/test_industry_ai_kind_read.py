@@ -47,14 +47,24 @@ def _contract_with(tmp_path: Path, **changes) -> Path:
 
 def test_the_shipped_block_loads():
     block = kind_read.load()
-    assert block["affects_labels"] is False
+    # IT DECIDES since 2026-12-21 (Parvathi; Anooj's four conditions, #760). If this
+    # fails, the contract was switched back to shadow: the hide rule only lists then.
+    assert block["affects_labels"] is True and kind_read.decides(block)
+    assert block["hide"]["min_confidence"] == 0.9 and block["hide"]["kinds"] == ["selling"]
     assert block["stop_after_failures"] > 0 and block["max_minutes"] > 0
     assert block["retry_days"] > 0
     assert set(block["hide"]["kinds"]) <= set(block["kinds"])
 
 
 @pytest.mark.parametrize("changes, words", [
-    ({"affects_labels": True}, "refused"),
+    ({"affects_labels": "yes"}, "true or false"),
+    # THE THRESHOLD IS THE CONTRACT'S, WITH NO DEFAULT IN CODE (Anooj's condition 4): a
+    # block without a complete hide rule is refused, with `affects_labels` on or off.
+    ({"hide": ...}, "missing"),
+    ({"affects_labels": False, "hide": ...}, "missing"),
+    ({"hide": {"kinds": ["selling"]}}, "must name exactly"),
+    ({"affects_labels": True, "hide": {"kinds": ["selling"]}}, "must name exactly"),
+    ({"hide": {"kinds": ["selling"], "min_confidence": 0}}, "min_confidence"),
     ({"retry_days": ...}, "missing"),
     ({"stop_after_failures": 0}, "positive whole number"),
     ({"max_minutes": True}, "positive whole number"),
@@ -68,6 +78,17 @@ def test_the_shipped_block_loads():
 def test_a_wrong_block_is_refused(tmp_path, changes, words):
     with pytest.raises(kind_read.KindReadConfigError, match=words):
         kind_read.load(_contract_with(tmp_path, **changes))
+
+
+@pytest.mark.parametrize("changes, decides", [
+    ({}, True),
+    ({"affects_labels": False}, False),
+    # `enabled: false` stops every call, so no stored answer is read as a decision.
+    ({"enabled": False}, False),
+    ({"enabled": False, "affects_labels": False}, False),
+])
+def test_jev_decides_only_when_it_is_on_and_allowed_to(tmp_path, changes, decides):
+    assert kind_read.decides(kind_read.load(_contract_with(tmp_path, **changes))) is decides
 
 
 def test_the_parsed_contract_is_a_copy_and_rereads_an_edit(tmp_path):
@@ -357,6 +378,25 @@ def test_the_cap_and_an_unpriced_call_hold(conn, quiet, run_start):
                   block=_block(max_per_run=4), ask_one=unpriced, log=False)
     # One answer, then no call once it went unpriced; the fifth is over the cap.
     assert _states(conn) == {"answered": 1, "over_budget": 3, "over_cap": 1}
+
+
+def test_the_run_says_how_many_of_its_answers_the_hide_rule_names(conn, quiet, run_start):
+    """Anooj's review of #820: the run's note says how many answers the rule hides, so a
+    person reading it knows when Admin has new posts. Of this run's own answers, at the
+    floor or above, of a hide kind; `decides` says hidden or only listed."""
+    _posts(conn, 4)
+    answers = iter([("selling", 0.95), ("selling", 0.9), ("selling", 0.85), ("news", 0.99)])
+
+    def ask(text, block, *, run_id, pending=None):
+        kind, conf = next(answers)
+        return kind_read.Read("answered", kind=kind, confidence=conf, model=block["model"]), 0.0
+
+    s = kind_read.run(conn, run_id="r", pipeline_version="t", since=run_start, ask_one=ask,
+                      log=False)
+    assert (s["answered"], s["hidden"], s["decides"]) == (4, 2, True)
+    off = kind_read.run(conn, run_id="r2", pipeline_version="t", since=run_start,
+                        block=_block(affects_labels=False), ask_one=ask, log=False)
+    assert off["hidden"] == 0 and off["decides"] is False
 
 
 def test_a_billed_failure_with_no_price_stops_spending(conn, quiet, run_start):

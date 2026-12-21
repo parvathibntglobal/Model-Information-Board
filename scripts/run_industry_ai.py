@@ -109,18 +109,18 @@ def say(line: str = "") -> None:
 def _say_kind_read(kinds: dict) -> None:
     """Stage 7's summary, as a harvest run and `--kind-read` print it."""
     if kinds["status"] == "off":
-        say("\nKind of post (shadow): off (kind_read.enabled is false)")
+        say("\nKind of post (Jev): off (kind_read.enabled is false), so nothing is hidden")
         return
     if kinds["status"] == "no_table":
-        say("\nKind of post (shadow): NOT RUN - table iai_kind_read is missing; "
+        say("\nKind of post (Jev): NOT RUN - table iai_kind_read is missing; "
             "apply migration 20261209T1300_iai_kind_read.sql")
         return
     if kinds["status"] == "error":
-        say(f"\nKind of post (shadow): FAILED, the harvest goes on - {kinds['error']}")
+        say(f"\nKind of post (Jev): FAILED, the harvest goes on - {kinds['error']}")
         return
     states = ", ".join(f"{k} {v}" for k, v in kinds["states"].items())
     tokens = kinds["input_tokens"]
-    say(f"\nKind of post (shadow; nothing depends on it): "
+    say(f"\nKind of post (Jev; its answer decides what AI Watch's list shows): "
         f"{kinds['candidates']} to ask ({kinds['retried']} asked before without an "
         f"answer), {kinds['calls']} call(s) to "
         f"{kinds['model']}: {states or 'nothing asked'}")
@@ -130,6 +130,11 @@ def _say_kind_read(kinds: dict) -> None:
         + f"; input tokens {tokens if tokens is not None else 'not reported'}"
         + (f", {kinds['cached_tokens']} from a cache" if kinds["cached_tokens"] else "")
         + (f"; stopped: {kinds['stopped']}" if kinds["stopped"] else ""))
+    # What the hide rule names among this run's own answers: where to look in Admin.
+    if kinds.get("hidden") is not None:
+        say(f"  {'hid' if kinds.get('decides') else 'would hide'} {kinds['hidden']} of this "
+            f"run's {kinds['answered']} answered post(s) from AI Watch's list"
+            + (" (Admin -> AI Watch lists them)" if kinds["hidden"] else ""))
 
 
 def _kind_read_only(cfg, source_run: str) -> int:
@@ -193,8 +198,8 @@ def _kind_read_only(cfg, source_run: str) -> int:
 
 
 def _run_stage7(conn, run_id: str, cfg, *, since, until=None, retry: bool = True) -> dict:
-    """STAGE 7, SHADOW (contract `kind_read`), for both callers: the harvest run and
-    `--kind-read`. IT CANNOT FAIL ITS CALLER: an error rolls back what was not
+    """STAGE 7 (contract `kind_read`; decides since 2026-12-21), for both callers: the
+    harvest run and `--kind-read`. IT CANNOT FAIL ITS CALLER: an error rolls back what was not
     committed and is returned as the summary, with ONLY THE EXCEPTION'S TYPE (review
     2026-12-11 and 2026-12-13): the run's counts and detail are shown on the Info view,
     and an exception's text can carry a database host or a failing row. The full text
@@ -204,7 +209,7 @@ def _run_stage7(conn, run_id: str, cfg, *, since, until=None, retry: bool = True
     try:
         return kind_read.run(conn, run_id=run_id, pipeline_version=cfg.pipeline_version,
                              since=since, until=until, retry=retry)
-    except Exception as e:  # noqa: BLE001 - shadow stage; see above
+    except Exception as e:  # noqa: BLE001 - this stage never fails its caller; see above
         conn.rollback()
         kinds = {"run_id": run_id, "status": "error", "states": {},
                  "since": since.isoformat(), "error": type(e).__name__}
@@ -947,13 +952,15 @@ def main(argv: list[str] | None = None) -> int:
             if cfg.ocr["enabled"] and not args.relabel:
                 pictures = read_picture_text(conn, cfg, fresh, items, results, say)
                 conn.commit()
-            # STAGE 7, SHADOW (iai-17, contract `kind_read`): a decision model's "what
-            # kind of post" for kept AI Watch posts, stored in iai_kind_read. Nothing
-            # depends on it. Only on the observer's run, never on --relabel, and after
-            # the labels are committed: its calls are network work.
+            # STAGE 7 (iai-17, contract `kind_read`): a decision model's "what
+            # kind of post" for kept AI Watch posts, stored in iai_kind_read. Since
+            # 2026-12-21 AI Watch's list leaves out the posts it reads as selling and is
+            # sure of (view.py); nothing else depends on it. Only on the observer's run,
+            # never on --relabel, and after the labels are committed: its calls are
+            # network work.
             if watching and not args.relabel:
-                # STAGE 7 CANNOT FAIL THE HARVEST (2026-12-10): it is shadow, and its
-                # posts and labels are committed by now. An error in it is recorded in
+                # STAGE 7 CANNOT FAIL THE HARVEST (2026-12-10): the harvest's posts and
+                # labels are committed by now. An error in it is recorded in
                 # this run's counts and log, and the run goes on to retention and its
                 # own record; answers it committed before the error are kept, and the
                 # posts it did not reach are asked by the next run.

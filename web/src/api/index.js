@@ -773,6 +773,8 @@ export const industryAiBlogs = () => request('/industry-ai/blogs')
 // The writing standard (industry_blogs/WRITING.md), by section, read from the file. Signed in.
 export const industryAiBlogsWriting = () => request('/industry-ai/blogs/writing')
 export const adminIndustryAi = () => request('/admin/industry-ai')
+/** The kept posts Jev's hide rule leaves out of AI Watch's list (Admin -> AI Watch), newest first. Signed in. */
+export const adminJevHidden = (offset = 0, limit = 25) => request(`/admin/industry-ai/jev-hidden?offset=${offset}&limit=${limit}`)
 /** One AI Watch run's printed log (#769), read when its "Log" is opened. */
 export const adminIndustryAiRunLog = (runId) =>
   request(`/admin/industry-ai/runs/${encodeURIComponent(runId)}/log`)

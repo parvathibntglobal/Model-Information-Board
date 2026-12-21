@@ -1836,7 +1836,7 @@ ocr:
   min_confidence: 60
   timeout_seconds: 30
 
-# ── WHAT KIND OF POST IS IT, ASKED OF A DECISION MODEL (iai-17, stage 7, SHADOW) ──
+# ── WHAT KIND OF POST IS IT, ASKED OF A DECISION MODEL (iai-17, stage 7, DECIDES ON AI WATCH'S LIST) ──
 # Parvathi 2026-12-09, the team's decision; the rule 2 entry (CLAUDE.md) goes with
 # the PR. Code drops plain junk well, but what it lets through needs reading: on the
 # 2026-12-04 blind pool's 149 kept posts, a reader wanted 0 of the 20 "not about AI",
@@ -1848,12 +1848,18 @@ ocr:
 # on kept posts a watch list found (AI Watch) that have no answer yet - a relabel
 # never pays again. Answers go to `iai_kind_read`, one row per post.
 #
-# SHADOW: NOTHING READS THE ANSWER BUT THE MEASUREMENT (team review, 2026-12-09).
-# No label, flag, show-bar point or page depends on it; `affects_labels: true` is
-# refused by the code. Before it may count: its answers measured against anooj's
-# hand types (the 2026-12-04 pool is the one drawn without the code's rules), and
-# the show bar's points refitted on model kinds and checked on a fresh pool - they
-# were fitted on code's types (collect/industry_ai/score.py).
+# IT WAS SHADOW from 2026-12-09 and DECIDES since 2026-12-21 (Parvathi: Jev is a
+# decision model, rule 2 binds only the model fetch; Anooj agreed on #760, 2026-12-15,
+# with four conditions, each met in the PR that switched it): (1) rule 2's scope is
+# reworded in CLAUDE.md; (2) a person read every post it would hide in the runs of 16 and
+# 18 Dec, in full: 35 of 35, all selling (the `hide` comment below says who read what); (3) hidden posts stay
+# countable - AI Watch says how many it hid and Admin -> AI in industries lists them;
+# (4) the 0.9 threshold is `hide.min_confidence`, with no default in code, and the
+# contract check requires it. What `affects_labels: true` means here: Jev's answer
+# decides which kept posts AI Watch's list shows. It changes no label or flag, no
+# show-bar point and no total, and it drops nothing. The show bar's points are not
+# refitted on it. Rule 8: its error rate is measured on what it hides, not on what it
+# misses; the audit below is what keeps a wrong hide visible.
 #
 # WHAT IT READS: the post's title and body and the text the platform sent with its
 # media (`media_text`). NEVER `ocr_text`, which is itself in shadow.
@@ -1890,11 +1896,12 @@ ocr:
 # From 2026-12-10 to 2026-12-14 a post found again was asked. Plus its retries
 # (`retry_days`).
 #
-# ON IN SHADOW since 2026-12-09 (Parvathi), once its migration is applied; a run
-# before that asks nothing and says so in its log. `enabled: false` stops every call.
+# ON since 2026-12-09 (shadow until 2026-12-21), once its migration is applied; a run
+# before that asks nothing and says so in its log. `enabled: false` stops every call
+# and, with it, the hiding: no answer is read while it is off.
 kind_read:
   enabled: true
-  affects_labels: false
+  affects_labels: true
   model: typesafe/jev-1.14
   endpoint: https://openrouter.ai/api/alpha/decisions
   daily_budget_usd: 0.25
@@ -1932,16 +1939,26 @@ kind_read:
     question: Question - mainly asks for help, advice or recommendations.
     selling: Selling - mainly promotes something for sale, a service, course, giveaway or sign-up.
     not_about_ai: Not about AI - AI is mentioned only in passing or in tags; the post is about something else.
-  # THE HIDE RULE, WRITTEN DOWN, NOT IN FORCE (Parvathi, 2026-12-09). On the 2026-12-04
+  # THE HIDE RULE, IN FORCE ON AI WATCH'S LIST (Parvathi, 2026-12-21). On the 2026-12-04
   # pool (200 posts, hand-typed by the team before any model read them), Jev's answers
   # at confidence 0.9 or more agreed with the hand type on 68 of 78, and it found 14
   # of the 24 posts typed selling. `not_about_ai` is left out: only 22 of its 30
-  # picks were right. TODAY IT ONLY LISTS: AI Watch's "Jev says" filter shows the
-  # posts it would hide and the Info view counts them, for the shadow week's hand
-  # check (judge/industry_ai/kind_read.py `would_hide_sql`). No page leaves a post out
-  # on it while `affects_labels` is refused; turning it on is its own change, with
-  # that check recorded and the public readers (Community trends, the News page's
-  # community posts) agreed.
+  # picks were right. HAND CHECK OF THE SHADOW WEEK (every post the rule would
+  # hide, read in full against the `selling` meaning above): 35 of 35 on the runs of
+  # 16 Dec (2 runs, 15 posts) and 18 Dec (1 run, 20 posts), 22 Instagram, 8 X, 5 Reddit.
+  # READ BY CLAUDE CODE first; PARVATHI THEN READ ALL 35 herself (the 5 it was unsure of,
+  # then the other 30) and found every one selling. The rule names 40 today: these 35 and 5 from 14 Dec that #760 recorded as checked.
+  # It measures what the rule hides, not what it misses, and it reads "a useful post
+  # that ends in a pitch" (a paid community, "comment X and I'll send you...") as
+  # selling, as the meaning says. A first read from opening lines alone had counted 30
+  # of 35; the full text corrected it.
+  # WHAT IT DECIDES: AI Watch's list leaves out a kept post it names, and AI Watch says how
+  # many it hid; the post stays stored and counted in every total, and the "Jev says:
+  # Hidden" filter and Admin -> AI in industries list them (judge/industry_ai/kind_read.py
+  # `would_hide_sql`). It never drops a post. NOT YET: the public readers (Community
+  # trends, the News page's community posts, the Analysis and industry-blog writers'
+  # material) do not read it and are unchanged; reading it there is its own change.
+  # `min_confidence` has no default in code: the contract check refuses a block without it.
   hide:
     kinds: [selling]
     min_confidence: 0.9
@@ -2140,7 +2157,10 @@ watch:
   # at `x_timeline_pages` 3. Three runs a week: about 2,500 a month at that estimate
   # (190 x 3 x 4.3), at most about 3,200 at this cap (250 x 3 x 4.3), of X's 100,000;
   # the provider read 95,993 left on 2026-12-15. Lookups have their own cap below.
-  max_requests: {reddit: 43, x: 250, bluesky: 20, hackernews: 15, instagram: 200}
+  # X 250 -> 320 (2026-12-21) with `x_timeline_pages` 3 -> 5: the run of 18 Dec used 239 of
+  # 250 with 21 accounts cut at 3 pages, so five pages for them could pass the old cap.
+  # At most 320 x 3 x 4.3 = about 4,100 a month, 4% of X's 100,000 (94,760 left on 2026-12-18).
+  max_requests: {reddit: 43, x: 320, bluesky: 20, hackernews: 15, instagram: 200}
   # HOW AI WATCH READS X (#768, 2026-12-15). `timeline`: each account's own posts,
   # newest first, by its numeric user id (the provider's /user-tweets), paged back to
   # the run's window. `search`: the clubbed `from:` searches below (/search-v2), as
@@ -2154,7 +2174,10 @@ watch:
   # Timeline pages per account per run, at most (20 posts a page). Paging stops
   # sooner at the window's start or when the account has no older page; an account
   # still posting inside the window at the cap is recorded as cut off (rule 4).
-  x_timeline_pages: 3
+  # 3 -> 5 on 2026-12-21: on 2026-12-18, 21 accounts were still posting inside the window at
+  # 3 pages and 88 thread parts had a first post not read (reposts, 1,632 not kept that
+  # run, fill the pages). The next run's note shows both figures again.
+  x_timeline_pages: 5
   # User-id lookups per run, at most: an account's numeric id is looked up once and
   # stored (iai_x_account), so after the first run this spends only on a newly
   # listed account. A ceiling of its own, so the first run's 160 lookups never
