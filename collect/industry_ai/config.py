@@ -74,7 +74,11 @@ TOP_KEYS = {
     # What each pipeline_version changed, one line each, for the Info view
     # (judge/industry_ai/view.py reads it; the rules never do). #668, 2026-11-25.
     "versions",
+    # iai-22 (2026-12-21): the model families whose registry names also count
+    # without their brand ("Opus 5.5" for "Claude Opus 5.5"), `Config.registry_terms`.
+    "registry_names",
 }
+REGISTRY_NAMES_KEYS = {"brandless_families"}
 #: `retention:` (anooj, 2026-11-24): when a stored item's TEXT is cleared; and since
 #: 2026-12-05 (anooj), which dropped rows are DELETED after labelling.
 RETENTION_KEYS = {"clear_text_after_days", "dropped", "unread", "kept_domains",
@@ -319,10 +323,28 @@ class Config:
     #: `flair_labels:`, parsed (`_flair_labels`): a flair's key (`flair_key`) -> its
     #: flag in `FLAIR_FLAGS`.
     flair_labels: dict[str, str] = field(default_factory=dict)
+    #: `registry_names.brandless_families`, parsed (`_registry_names`): the model
+    #: families `registry_terms` also names without their brand.
+    brandless_families: tuple[str, ...] = field(default=())
 
     @property
     def all_ai_terms(self) -> tuple[str, ...]:
         return self.ai_terms + self.extra_ai_terms
+
+    def registry_terms(self, names) -> tuple[str, ...]:
+        """The registry's model names as AI terms, each followed by its brand-less forms
+        (`brandless_names`), for `extra_ai_terms`. A form already in `ai_terms` or
+        among the names is not repeated. Both readers of the registry names call this
+        (scripts/run_industry_ai.py and collect/browser_feeds/tiers.py), so the AI
+        Watch run and the browser feeds count the same names."""
+        names = tuple(names)
+        seen = {t.lower() for t in self.ai_terms} | {n.lower() for n in names}
+        extra = []
+        for t in brandless_names(names, self.brandless_families):
+            if t.lower() not in seen:
+                seen.add(t.lower())
+                extra.append(t)
+        return names + tuple(extra)
 
     @property
     def active_domains(self) -> list[str]:
@@ -425,6 +447,57 @@ def _known(block: Any, allowed: set[str], where: str) -> None:
             f"{where}: unknown key(s) {extra} - not implemented, so refused rather than ignored; "
             f"allowed: {sorted(allowed)}"
         )
+
+
+#: A version number in a registry name: "5.5" in "Claude Opus 5.5", "6.3" in
+#: "GPT-6.3 Astra". Not a size: "30" in "Muse Glimmer 30B" runs into a letter.
+_VERSION = re.compile(r"(?<![\w.])\d+(?:\.\d+)*(?![\w.])")
+
+
+def brandless_names(names, families: tuple[str, ...]) -> list[str]:
+    """Each registry name that holds exactly ONE of `families` (whole word, any case)
+    and exactly ONE version number gives "<family> <version>", and, when the version
+    has a dot, "<version> <family>" too; the family spelled as the contract spells it.
+
+        Claude Opus 5.5   ->  Opus 5.5, 5.5 Opus
+        GPT-6.3 Astra Pro ->  Astra 6.3, 6.3 Astra
+        Claude Opus 5     ->  Opus 5          (not "5 Opus": a count before a word,
+                                               as in "6 sol" on Mars, is ordinary text)
+
+    WHY (iai-22, docs/measurements/ai-terms-2026-12-21.md): posts write "Opus 5.5"
+    and "6.3 Astra", the registry adds "Claude Opus 5.5" and "GPT-6.3 Astra", and on
+    2026-12-21 149 stored posts naming "Astra 6.x" named no AI term. Deriving the
+    forms here covers each new release the day the registry lists it.
+    A name with two families or two numbers gives nothing: which one is the model's
+    version is a guess, and a wrong guess would be a plausible term (rule 12)."""
+    out: list[str] = []
+    for name in names:
+        hits = [f for f in families
+                if re.search(rf"(?<!\w){re.escape(f)}(?!\w)", name, re.IGNORECASE)]
+        versions = _VERSION.findall(name)
+        if len(hits) == 1 and len(versions) == 1:
+            out.append(f"{hits[0]} {versions[0]}")
+            if "." in versions[0]:
+                out.append(f"{versions[0]} {hits[0]}")
+    return out
+
+
+def _registry_names(value: Any) -> tuple[str, ...]:
+    """`registry_names:` - required, so a contract without it is refused rather than
+    quietly deriving nothing."""
+    if not isinstance(value, dict):
+        raise IndustryAIConfigError("registry_names must be a mapping")
+    _known(value, REGISTRY_NAMES_KEYS, "registry_names")
+    fams = _strings(_need(value, "brandless_families", "registry_names"),
+                    "registry_names.brandless_families")
+    bad = [f for f in fams if not re.fullmatch(r"[A-Za-z]+", f)]
+    if bad:
+        raise IndustryAIConfigError(
+            f"registry_names.brandless_families: {bad} are not single words of letters")
+    lower = [f.lower() for f in fams]
+    if len(set(lower)) != len(lower):
+        raise IndustryAIConfigError("registry_names.brandless_families: a family is listed twice")
+    return fams
 
 
 def _whole(value: Any, where: str, *, positive: bool = True) -> int:
@@ -822,6 +895,7 @@ def parse(raw: dict) -> Config:
         ocr=_ocr(_need(raw, "ocr", "top level")),
         score=_score(_need(raw, "score", "top level")),
         flair_labels=_flair_labels(_need(raw, "flair_labels", "top level")),
+        brandless_families=_registry_names(_need(raw, "registry_names", "top level")),
     )
 
 

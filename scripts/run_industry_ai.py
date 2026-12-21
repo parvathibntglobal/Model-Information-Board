@@ -518,7 +518,7 @@ def _relabel_dry_run(cfg, dsn, since) -> int:
         stored = {k: v for k, v in rp.stored_labels(conn).items()
                   if rp.found_by(v["query_keys"]) == rp.WATCH}
         cleared = rp.not_rechecked(conn)
-    cfg = dataclasses.replace(cfg, extra_ai_terms=_registry_names(dsn))
+    cfg = dataclasses.replace(cfg, extra_ai_terms=cfg.registry_terms(_registry_names(dsn)))
     t = time.perf_counter()
     results, _ = evaluate(items, cfg, since=since, is_bot=_bot_check())
     report = rp.compare(stored, results, hide)
@@ -710,7 +710,8 @@ def main(argv: list[str] | None = None) -> int:
     # BEFORE THE CLAIM (#766 re-review, point 1): what can fail before the harvest - a
     # malformed bot list - fails here, before this run's record exists, so it never
     # leaves a `running` record to refuse every run for `run.live_run_hours`.
-    cfg = dataclasses.replace(cfg, extra_ai_terms=_registry_names(dsn))
+    # The registry's names and their brand-less forms (iai-22, `Config.registry_terms`).
+    cfg = dataclasses.replace(cfg, extra_ai_terms=cfg.registry_terms(_registry_names(dsn)))
     is_bot = _bot_check()
     if not args.dry_run:
         if not dsn:

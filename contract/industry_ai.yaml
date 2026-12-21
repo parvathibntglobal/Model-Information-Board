@@ -76,14 +76,15 @@ version: 1
 # iai-21 (2026-12-15, Parvathi; anooj's answers on #760): "no AI term" is a flag, not
 #        a drop, for watched subreddits and Instagram; Kimi, Kling, VRAM and "agent
 #        mode" are AI terms; "Show HN" no longer marks a maker's launch.
-# iai-22 (2026-12-21, anooj): the two-weekly AI-term refresh, 528 -> 679 terms
+# iai-22 (2026-12-21, anooj): the two-weekly AI-term refresh, 528 -> 674 terms, and
+#        brand-less model names derived from the registry (`registry_names`)
 #        (docs/measurements/ai-terms-2026-12-21.md).
 pipeline_version: iai-22
 # WHAT EACH RULES VERSION CHANGED, one line each (#668, agreed by anooj 2026-11-25),
 # read by the AI in industries Info view so "Rules version iai-4" means something
 # on the page. Add a line whenever `pipeline_version` is bumped.
 versions:
-  iai-22: "2026-12-21: 151 more AI terms (528 to 679) from web research and the names most often in stored posts that named no AI term, each measured and read first: models, tools and labs named since late November (Muse, HappyWan, Kiro, Antigravity, Gemma 4...), model names written without their brand (\"Opus 5.5\", \"Astra 6.3\", \"6.3 Astra\"), the spelling \"A.I\", and practices in current discussion (subagents, AGENTS.md, context rot, tool calling, KV cache, slopaganda...); a term does not match its plural, so plurals are listed"
+  iai-22: "2026-12-21: 146 more AI terms (528 to 674) from web research and the names most often in stored posts that named no AI term, each measured and read first: models, tools and labs named since late November (Muse, HappyWan, Kiro, Antigravity, Gemma 4...), model names written without their brand (\"Opus 5\", \"Astra 6\"; and each registry model's own release, \"Opus 5.5\", \"6.3 Astra\", derived by code for the families in registry_names), the spelling \"A.I\", and practices in current discussion (subagents, AGENTS.md, context rot, tool calling, KV cache, slopaganda...); a term does not match its plural, so plurals are listed"
   iai-21: "2026-12-15: a post from a watched subreddit or Instagram account that names no AI term is kept and flagged no_ai_term instead of dropped (in run #40 about 50 of the 67 such Reddit drops were about AI; Hacker News, X and Bluesky keep the drop); Kimi, Kling, VRAM and \"agent mode\" count as AI terms; a post opening \"Show HN\" is no longer flagged a maker's launch for that alone; a Reddit flair is stored with its HTML entities read"
   iai-20: "2026-12-15: AI Watch is the only post pipeline, so a post a watch list found is labelled by AI Watch's rules even when an old keyword search also found it (the watch window, filing by its own terms, no show-bar flag) and is listed on AI Watch; until now such a post kept the keyword agent's labels, and 376 of them that named no industry reached AI Watch under those labels. A post dropped as spam, promo, hiring or a sign-up ad now records the pattern that dropped it"
   iai-19: "2026-12-14: a post only the watch lists found carries no show-bar flag (below_score_bar): the bar was fitted to sift keyword search results, and posts now come only from sources a person chose; its signals are still stored. Posts a keyword query found keep the bar"
@@ -1072,10 +1073,11 @@ ai_terms:
   - neocloud
   - neoclouds
   # MODEL NAMES WITHOUT THE BRAND. Posts write "Opus 5.5" or "6.3 Astra", and the
-  # registry adds only the full names ("Claude Opus 5.5", "GPT-6.3 Astra"). A family
-  # with its major version matches every point release ("Opus 5" matches "Opus 5.5",
-  # since "." is not a word character). The reversed forms name one release each and
-  # go stale: the next refresh prunes or extends them.
+  # registry's names are "Claude Opus 5.5" and "GPT-6.3 Astra". Each release's own
+  # forms, both ways round, are derived from the registry by code for the families in
+  # `registry_names` below. These entries are the family with its major version, which
+  # matches every point release ("Opus 5" matches "Opus 5.5", since "." is not a word
+  # character), including one the registry has not listed yet.
   - Opus 4
   - Opus 5
   - Opus 6
@@ -1089,11 +1091,6 @@ ai_terms:
   - Sol 5
   - Sol 6
   - Luna 6
-  - 6.3 Astra
-  - 6.2 Astra
-  - 6.2 Sol
-  - 6.1 Sol
-  - 6.1 Terra
   # a spelling: "A.I" matches "A.I" and "A.I." (".ai" removal does not touch it)
   - A.I
   # practices and ideas in current discussion:
@@ -1147,6 +1144,22 @@ ai_terms:
   - humanoid robot
   - humanoid robots
   # AI benchmarks and datasets:
+
+# BRAND-LESS MODEL NAMES (iai-22, 2026-12-21, anooj). The run adds the registry's model
+# names to the AI terms (scripts/run_industry_ai.py `_registry_names`; the browser
+# feeds read the same names from a file). For a name holding ONE of these families and
+# ONE version number, code also adds "<family> <version>", and "<version> <family>"
+# when the version has a dot: "Claude Opus 5.5" gives "Opus 5.5" and "5.5 Opus",
+# "GPT-6.3 Astra" gives "Astra 6.3" and "6.3 Astra" (collect/industry_ai/config.py
+# `brandless_names`). "5 Opus" is not added: a whole number before a word is usually
+# a count. So a new release counts the day the registry lists it, with no change here.
+# A FAMILY IS LISTED ONLY AFTER ITS POSTS ARE READ. Each of these was read on
+# 2026-12-21 (docs/measurements/ai-terms-2026-12-21.md): the bare word is NOT an AI
+# term (a codec, a car, a crypto ticker, a poem), but with a version number beside it
+# every post read named the model. Gemini 4's Neon, Hydrogen and the rest are not
+# listed: their posts were not read.
+registry_names:
+  brandless_families: [Opus, Sonnet, Haiku, Fable, Mythos, Astra, Sol, Luna, Terra]
 
 # THE BARE WORD "AI": since 2026-11-24 "ai" is in the list above, so it counts in
 # ANY case as a whole word: "AI fraud detection" and "an ai shopping assistant"

@@ -1,5 +1,5 @@
 """The AI term list and the matcher that reads it (768 terms on 2026-11-27, 528 after
-the iai-14 re-cut, 679 with the iai-22 refresh of 2026-12-21).
+the iai-14 re-cut, 674 with the iai-22 refresh of 2026-12-21).
 
 Pins:
   * every AI term matches a sentence that names it, so no term is dead on arrival
@@ -119,8 +119,61 @@ def test_a_term_does_not_match_its_plural():
     assert has_term("two AI agents", "AI agents")
 
 
+REGISTRY = ["Claude Opus 5.5", "GPT-6.3 Astra Pro", "Claude Opus 5", "Muse Glimmer 30B",
+            "Gemini 4 Neon", "GPT-5.1-Codex", "Claude Haiku 4.5"]
+
+
+def test_registry_names_gain_their_brandless_forms(cfg):
+    """iai-22: "Opus 5.5" and "6.3 Astra" for the registry's "Claude Opus 5.5" and
+    "GPT-6.3 Astra Pro"; a whole-number version gives no reversed form ("5 Opus");
+    an unlisted family (Neon) and a size ("30B") give nothing; a form the contract
+    lists already ("Opus 5") is not repeated."""
+    terms = cfg.registry_terms(REGISTRY)
+    assert terms[:len(REGISTRY)] == tuple(REGISTRY)
+    assert terms[len(REGISTRY):] == (
+        "Opus 5.5", "5.5 Opus", "Astra 6.3", "6.3 Astra", "Haiku 4.5", "4.5 Haiku")
+
+
+def test_a_name_with_two_numbers_or_two_families_gives_no_form():
+    fams = ("Opus", "Sol")
+    assert iai_config.brandless_names(["Opus 4.5 0905"], fams) == []
+    assert iai_config.brandless_names(["Opus 4.5 2B"], fams) == ["Opus 4.5", "4.5 Opus"]
+    assert iai_config.brandless_names(["Opus Sol 5.5"], fams) == []
+    assert iai_config.brandless_names(["GPT-6.2 Sol"], fams) == ["Sol 6.2", "6.2 Sol"]
+    assert iai_config.brandless_names(["Claude opus 5"], fams) == ["Opus 5"]
+
+
+def test_the_derived_forms_match_through_the_first_word_prefilter(cfg):
+    import dataclasses
+    c = dataclasses.replace(cfg, extra_ai_terms=cfg.registry_terms(REGISTRY))
+    text = "The 6.3 Astra Pro run beat 5.5 opus; nothing else named"
+    found = ai_terms_found(text, c)
+    assert "6.3 Astra" in found and "5.5 Opus" in found
+    assert found == _every_term(text, c)
+
+
+def test_registry_names_is_required_and_checked():
+    import yaml
+
+    from collect.industry_ai.config import CONTRACT, IndustryAIConfigError, parse
+
+    raw = yaml.safe_load(CONTRACT.read_text(encoding="utf-8"))
+    cases = ((None, "registry_names"),
+             ({"brandless_families": ["Opus 5"]}, "single words"),
+             ({"brandless_families": ["Opus", "opus"]}, "twice"),
+             ({"brandless_families": ["Opus"], "extra": 1}, "extra"))
+    for bad, msg in cases:
+        r = dict(raw)
+        if bad is None:
+            del r["registry_names"]
+        else:
+            r["registry_names"] = bad
+        with pytest.raises(IndustryAIConfigError, match=msg):
+            parse(r)
+
+
 @pytest.mark.parametrize("text", [
-    "Opus 5.5 refused it; Astra 6.3 and 6.3 Astra did not; Fable 5.2 too.",
+    "Opus 5.5 refused it; Astra 6.3 did not; Fable 5.2 too.",
     "Sol 6.2 high, Sonnet 5.5 and Haiku 5.5 with subagents and an AGENTS.md file.",
     "What do you use A.I. for? And A.I without the last dot.",
 ])
