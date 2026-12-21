@@ -243,6 +243,9 @@ def test_the_public_list_names_only_reads_that_were_checked():
         # source, quotes only from shown sources (tests/test_verdict.py).
         "/verdict",
         "/verdict/week",
+        # 2026-12-21 (phase 5 part B, #798): one model's OpenRouter list prices,
+        # one step per move - prices only (tests/test_price_history.py).
+        "/price-history",
         # 2026-11-12 (PROPOSED): the AI assistants page - counts only
         # (tests/test_assistants_db.py checks what it sends).
         "/assistants",
