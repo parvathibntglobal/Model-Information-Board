@@ -4908,8 +4908,45 @@ def blog_kp_parts(essay: dict) -> list:
     return parts
 
 
-def ingest(key: str, dsn: str) -> None:
-    """Check a Claude-written essay against its pack; store it if it passes."""
+CHECK_RUNS = "_check_runs.jsonl"
+_ECHO = "echoes another post's title"
+
+
+def record_check_run(key: str, mode: str, gate: list[str], style: list[str]) -> None:
+    """Append one line per check run to blog_packs/_check_runs.jsonl.
+
+    THE #803 REVIEW ASKED FOR A RATE (2026-12-21): the title echo check refused 0
+    of 935 stored same-subject pairs, but those titles were written under the same
+    check, and checks.txt keeps only a pack's LAST run, so no refusal was ever on
+    record. A draft is checked many times before it is stored; only a log of
+    every run can say how often the check objects to a first draft. Read by no
+    code: its reader is the next audit of the check (rule 9), which counts the
+    `title_echo` field over the runs."""
+    line = {"at": datetime.now(UTC).isoformat(timespec="seconds"), "key": key, "mode": mode,
+            "blocking": len(gate), "style": len(style), "title_echo": sum(_ECHO in x for x in gate)}
+    with (PACKS / CHECK_RUNS).open("a", encoding="utf-8") as f:
+        f.write(json.dumps(line) + "\n")
+
+
+def check_runs_tally() -> str:
+    """'title echo refused in k of n check runs (p packs) since DATE', from the log."""
+    try:
+        runs = [json.loads(x) for x in (PACKS / CHECK_RUNS).read_text(encoding="utf-8").splitlines() if x.strip()]
+    except OSError:
+        return "no check runs recorded on this machine"
+    if not runs:
+        return "no check runs recorded on this machine"
+    hit = [r for r in runs if r.get("title_echo")]
+    return (f"title echo refused in {len(hit)} of {len(runs)} check runs ({len({r['key'] for r in runs})} packs) "
+            f"on this machine since {min(r['at'] for r in runs)[:10]}")
+
+
+def ingest(key: str, dsn: str, check_only: bool = False) -> None:
+    """Check a Claude-written essay against its pack; store it if it passes.
+
+    `check_only` (--check KEY) runs the same checks, writes checks.txt and the
+    check-run line, and stores nothing: it is what a writer runs between drafts,
+    so the checks between drafts and at ingest are one code path."""
     d = PACKS / key
     pack = json.loads((d / "pack.json").read_text(encoding="utf-8"))
     post, docs, facts = pack["post"], pack["docs"], pack["facts"]
@@ -4968,6 +5005,11 @@ def ingest(key: str, dsn: str) -> None:
     print(f"[{key}] {len(gate)} blocking, {len(style)} style violation(s); see "
           f"{(d / 'checks.txt').relative_to(ROOT)}", flush=True)
     print(f"[{key}] brief.md New here line: {new_here}; {new_here_tally()}", flush=True)
+    record_check_run(key, "check" if check_only else "ingest", gate, style)
+    print(f"[{key}] {check_runs_tally()}", flush=True)
+    if check_only:
+        print(f"[{key}] --check: nothing stored", flush=True)
+        return
     if gate:
         raise BuildError(f"{key}: {len(gate)} blocking violation(s); fix essay.json and ingest again")
     # A REVIEWED SLUG IS NEVER OVERWRITTEN (judge/blog_store), so the store
@@ -5229,7 +5271,7 @@ def topic_docs(conn, reader, key: str, cap: int | None = None) -> tuple[list[dic
     # fill a pack when nothing fresh is left.
     used = used_topic_items(conn)
     # Stable: equal rank keeps sources()' newest-first order.
-    ranked = sorted(topics.sources(conn, key), key=lambda it: (it["id"] in used, -relevance(it)))
+    ranked = sorted(topics.sources(conn, key), key=lambda it: (source_key(it["id"]) in used, -relevance(it)))
     # THE BOARD BRIDGE (2026-10-18): board threads whose verified quotes are
     # about this topic take up to `max_threads` of the slots, never all of them,
     # so the post is still about the topic first.
@@ -5347,7 +5389,8 @@ def _stored_posts(c) -> tuple[list[dict], set[str]]:
                         prov = prov if isinstance(prov, dict) else {}
                         made = prov.get("generated_at")
                         stored.append({"plan_key": plan_key, "subject": _subject(plan_key),
-                                       "documents": set(prov.get("documents") or []), "faq": faq_questions(heads),
+                                       "documents": _source_keys(prov.get("documents")),
+                                       "faq": faq_questions(heads),
                                        "slug": slug_, "title": title, "kicker": kicker,
                                        "date": made[:10] if isinstance(made, str) and made[:10] else None})
         except psycopg.errors.UndefinedTable:
@@ -5385,7 +5428,7 @@ def post_records(conn=None) -> list[dict]:
         prov = d.get("provenance") or {}
         if local(prov.get("plan_key")):
             recs.append({"plan_key": prov.get("plan_key"), "subject": _subject(prov.get("plan_key")),
-                         "documents": set(prov.get("documents") or []),
+                         "documents": _source_keys(prov.get("documents")),
                          "faq": faq_questions(d.get("body")),
                          "slug": d.get("slug"), "title": d.get("title"), "kicker": d.get("kicker"), "date": None})
     for f in PACKS.glob("*/pack.json"):
@@ -5396,9 +5439,8 @@ def post_records(conn=None) -> list[dict]:
         key = ((p.get("post") or {}).get("plan") or {}).get("plan_key")
         if not local(key):
             continue
-        ids = {x.get("topic_item_id") or x.get("thread_context_id") or x.get("official_id")
-               for x in p.get("docs") or []}
-        ids.discard(None)
+        ids = _source_keys(x.get("topic_item_id") or x.get("thread_context_id") or x.get("official_id")
+                           for x in p.get("docs") or [])
         faq: list[str] = []
         title = None
         essay = f.parent / "essay.json"
@@ -5414,6 +5456,23 @@ def post_records(conn=None) -> list[dict]:
                      "slug": str(post.get("file") or "").removesuffix(".html") or None, "title": title,
                      "kicker": post.get("kicker"), "date": str(p.get("created") or "")[:10] or None})
     return recs
+
+
+def source_key(i: str | None) -> str | None:
+    """A source id as it is compared, never as it is stored: the one spelling
+    difference between the tables a post's sources come from is folded (rule 10).
+    The coding lane names a blog article `feeds:blog:<host>|<url>` and topic_item
+    names the same article `blog:<host>|<url>`; measured 2026-12-21 on the
+    shared store, all 35 coding_item `feeds:` rows were topic_item rows under
+    the `blog:` id, and dev.to, arXiv and Hacker News rows used one string in
+    both (55). Unfolded, a post written from the lane and a topic pack holding
+    the same article read as sharing nothing (#803 review)."""
+    return i[len("feeds:"):] if isinstance(i, str) and i.startswith("feeds:") else i
+
+
+def _source_keys(ids) -> set[str]:
+    """The set of compared ids; a missing id (None, '') is no source."""
+    return {source_key(i) for i in ids or [] if i}
 
 
 def used_sources(records: list[dict]) -> tuple[set[str], dict[str, set[str]]]:
@@ -5457,7 +5516,7 @@ def taken_faq(records: list[dict], subject: str, own_key: str | None = None) -> 
 
 def repeat_share(ids: list[str], same_subject: set[str]) -> float:
     """The share of a new post's sources already in a post on its subject."""
-    return sum(i in same_subject for i in ids) / len(ids) if ids else 0.0
+    return sum(source_key(i) in same_subject for i in ids) / len(ids) if ids else 0.0
 
 
 def max_repeat_share(cfg: dict) -> float:
@@ -5526,7 +5585,7 @@ def on_subject_brief(on: list[dict], ids: list[str]) -> str:
     nothing here refuses a post (rule 8)."""
     if not on:
         return ""
-    mine = {i for i in ids if i}
+    mine = _source_keys(ids)
     lines = []
     for r in on:
         # NOT KNOWN, NEVER 0, where either side has no source ids (rule 4, #803
@@ -6661,6 +6720,8 @@ def main() -> None:
                          "provider/error-slug, or an official_doc id); no model call")
     ap.add_argument("--ingest", metavar="KEY",
                     help="check blog_packs/KEY/essay.json and store it as a pending draft if it passes")
+    ap.add_argument("--check", metavar="KEY",
+                    help="run --ingest's checks on blog_packs/KEY/essay.json and store nothing (between drafts)")
     ap.add_argument("--status", action="store_true",
                     help="with --plan: keep _blog_synthesis/_ui_status.json current (the Blogs page polls it)")
     args = ap.parse_args()
@@ -6673,6 +6734,9 @@ def main() -> None:
     # team reviews drafts.
     if args.ingest:
         ingest(args.ingest, drafts_dsn(E))
+        return
+    if args.check:
+        ingest(args.check, drafts_dsn(E), check_only=True)
         return
     if args.pack is not None or args.topic_pack or args.guide_pack:
         local = E.get("DATABASE_URL")

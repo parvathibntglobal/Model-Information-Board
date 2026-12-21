@@ -214,6 +214,64 @@ def test_a_post_without_source_ids_reads_not_known_never_zero():
     assert "sources shared: not known" in g.on_subject_brief(on, [])
 
 
+BLOG = "blog:example.substack.com|https://example.substack.com/p/one"
+
+
+def test_one_article_under_the_lane_and_topic_spellings_is_one_source(tmp_path, monkeypatch):
+    """#803 review: the coding lane names a blog article `feeds:blog:...`, topic_item
+    names it `blog:...`. Unfolded, the two read as sharing nothing."""
+    monkeypatch.setattr(g, "POSTS_OUT", tmp_path / "posts")
+    monkeypatch.setattr(g, "PACKS", tmp_path / "packs")
+    assert g.source_key("feeds:" + BLOG) == BLOG and g.source_key("devto:123") == "devto:123"
+    assert g.source_key(None) is None
+    prov = {"documents": ["feeds:" + BLOG, None]}
+    table = _FakeTable([("debate:concept/rag", "approved", prov, [],
+                         "debate-concept-rag", "Lane post", "Debate")])
+    (r,) = g.post_records(table)
+    assert r["documents"] == {BLOG}
+    assert "shares 1 of this pack's 2 sources" in g.on_subject_brief([r], [BLOG, "devto:9"])
+    assert g.repeat_share(["feeds:" + BLOG, "devto:9"], r["documents"]) == 0.5
+
+
+def test_every_check_run_is_recorded_with_its_title_echoes(tmp_path, monkeypatch):
+    """#803 review: checks.txt keeps only the last run, so refusals need a log."""
+    import json
+
+    monkeypatch.setattr(g, "PACKS", tmp_path)
+    assert g.check_runs_tally() == "no check runs recorded on this machine"
+    echo = "title: 'A' echoes another post's title 'B' (shares 3 words)"
+    g.record_check_run("p1", "check", [echo, "numbers: x"], ["style: y"])
+    g.record_check_run("p1", "ingest", [], [])
+    log = (tmp_path / g.CHECK_RUNS).read_text(encoding="utf-8")
+    runs = [json.loads(x) for x in log.splitlines()]
+    assert [(r["mode"], r["blocking"], r["style"], r["title_echo"]) for r in runs] == [
+        ("check", 2, 1, 1), ("ingest", 0, 0, 0)]
+    assert g.check_runs_tally().startswith("title echo refused in 1 of 2 check runs (1 packs)")
+
+
+def test_check_mode_runs_the_ingest_checks_and_stores_nothing(tmp_path, monkeypatch, capsys):
+    """--check KEY: the checks --ingest runs, checks.txt and the run line, no store."""
+    import json
+
+    def no_db(*a, **k):
+        pytest.fail("--check opened a database")
+
+    monkeypatch.setattr(g, "PACKS", tmp_path)
+    monkeypatch.setattr(g, "ROOT", tmp_path)
+    monkeypatch.setattr(g.kpm, "applies", lambda lane: False)
+    monkeypatch.setattr(g, "check", lambda *a, **k: ["numbers: 9 is not in the sources"])
+    monkeypatch.setattr(g, "attach_figures", lambda essay, d: None)
+    monkeypatch.setattr(g.psycopg, "connect", no_db)
+    (tmp_path / "p1").mkdir()
+    (tmp_path / "p1" / "pack.json").write_text(json.dumps({"post": {}, "docs": [], "facts": []}),
+                                               encoding="utf-8")
+    (tmp_path / "p1" / "essay.json").write_text(json.dumps({"title": "T"}), encoding="utf-8")
+    g.ingest("p1", "postgresql://unused", check_only=True)
+    assert (tmp_path / "p1" / "checks.txt").read_text(encoding="utf-8").startswith("1 blocking")
+    assert "--check: nothing stored" in capsys.readouterr().out
+    assert json.loads((tmp_path / g.CHECK_RUNS).read_text(encoding="utf-8"))["mode"] == "check"
+
+
 def test_the_new_here_line_is_recorded(tmp_path, monkeypatch):
     monkeypatch.setattr(g, "PACKS", tmp_path)
     for name, brief in (("a", "Reader: x\nNew here:    a count none had [3]\n"),
