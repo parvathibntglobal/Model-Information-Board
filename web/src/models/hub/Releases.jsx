@@ -55,7 +55,7 @@ export default function Releases({ releases, catalog, error }) {
       </p>
       <ol className="mb-rel__months">
         {shown.map(([ym, ms]) => (
-          <li key={ym} className="mb-rel__month">
+          <li key={ym}>
             <h4 className="mb-hub__h4">{monthLabel(ym)} <span className="mb-rel__count">{n(ms.length, 'model', 'models')}</span></h4>
             <ul className="mb-rel__list">
               {ms.map((m) => (
