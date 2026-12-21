@@ -95,6 +95,10 @@ NOT_ADMIN_PANELS = {
     # by routes/DiscoveredAccounts.jsx (a signed-in page, not an admin panel) behind its
     # Info tab.
     "DiscoveredAccountsInfo",
+    # The Discovered accounts page's Reddit communities list (2026-12-21, comm-3): mounted
+    # by routes/DiscoveredAccounts.jsx under its third list chip; a signed-in page, not
+    # an admin panel.
+    "DiscoveredCommunities",
     # The not-found page (SEO item 7): mounted by App.jsx's catch-all route and
     # by Board, Blogs and ModelDetail for a missing section, post or model.
     "NotFound",

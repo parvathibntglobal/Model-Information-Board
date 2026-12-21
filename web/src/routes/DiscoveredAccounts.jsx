@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import PageLinks, { ADMIN } from '../components/PageLinks'
 import DiscoveredAccountsInfo from '../components/DiscoveredAccountsInfo'
+import DiscoveredCommunities from '../components/DiscoveredCommunities'
 import { Badge, Notice } from '../components/ui'
 import { IconAlert } from '../components/Icons'
 import { adminAccountDiscoveryDecide, adminDiscoveredAccounts } from '../api'
@@ -27,6 +28,9 @@ import '../styles/industry-ai.css'
  * of the posts it listed (taken by code, each linked), its application posts counted
  * by industry, the industries its posts also mention, and counts over its own posts.
  * A count that could not be made shows as "unknown", never 0.
+ *
+ * Reddit communities (comm-3, 2026-12-21) are the third list, beside the industry
+ * lists and AI experts: components/DiscoveredCommunities.jsx, read only.
  *
  * WIRED to GET /admin/discovered-accounts (judge/industry_ai/discovery_view.py
  * accounts_view) and POST /admin/account-discovery/decide; the Info view to
@@ -248,7 +252,7 @@ export default function DiscoveredAccounts() {
   const industry = params.get('industry') || 'all'
   // WHICH LIST (Parvathi, 2026-12-18): the industry lists, rated by the model, or the AI
   // experts list, picked by code with no model call - shown apart, never mixed.
-  const list = params.get('list') === 'ai_experts' ? 'ai_experts' : 'industry'
+  const list = ['ai_experts', 'communities'].includes(params.get('list')) ? params.get('list') : 'industry'
   const tab = params.get('status') || 'to_review'
   const source = params.get('source') || 'search'
   const [platform, setPlatform] = useState('all')
@@ -350,6 +354,7 @@ export default function DiscoveredAccounts() {
       {!showInfo && (
         <>
           {err && <Notice icon={<IconAlert />}>This could not be read: {err}</Notice>}
+          {list !== 'communities' && (
           <div className="row disc-filters">
             <label className="disc-filter">Found through
               <select className="input" value={source} onChange={(e) => update({ source: e.target.value })}>
@@ -362,6 +367,7 @@ export default function DiscoveredAccounts() {
               The two are kept apart: the kept keyword posts&apos; accounts have their own tables.
             </span>
           </div>
+          )}
           {!data && !err && <div className="skel" style={{ height: 160 }} />}
           {data?.reason && <Notice icon={<IconAlert />}>{data.reason}</Notice>}
           {msg && <Notice>{msg}</Notice>}
@@ -381,7 +387,14 @@ export default function DiscoveredAccounts() {
                                                 status: ['rated', 'audit'].includes(tab) ? 'to_review' : tab })}>
                   AI experts (picked by code, no model call) <span className="x">{n(expertCount)}</span>
                 </button>
+                <button type="button" role="tab" aria-selected={list === 'communities'}
+                        title="Reddit communities found by the community search; discovery only, added to no list"
+                        className={`chip${list === 'communities' ? ' chip-on' : ''}`}
+                        onClick={() => update({ list: 'communities', industry: 'all', status: null })}>
+                  Reddit communities (discovery only)
+                </button>
               </div>
+              {list === 'communities' && <DiscoveredCommunities />}
               {list === 'industry' && (
               <div className="stack stack-1">
                 <span className="label">Industry</span>
@@ -400,6 +413,7 @@ export default function DiscoveredAccounts() {
               </div>
               )}
 
+              {list !== 'communities' && (<>
               <div className="iai-tabbar" role="tablist" aria-label="Status">
                 {tabsHere.map((t) => (
                   <button type="button" role="tab" key={t.key} aria-selected={tab === t.key}
@@ -514,6 +528,7 @@ export default function DiscoveredAccounts() {
                   )}
                 </>
               )}
+              </>)}
             </>
           )}
         </>

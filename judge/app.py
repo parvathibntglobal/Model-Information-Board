@@ -5790,6 +5790,17 @@ def admin_discovered_accounts(source: str = "search") -> dict:
         raise HTTPException(status_code=400, detail=str(e)) from None
 
 
+@app.get("/admin/discovered-communities")
+def admin_discovered_communities() -> dict:
+    """The Discovered accounts page's Reddit communities list (comm-3, discovery
+    only): every stored community with its search fields, tier, reasons, labels and
+    listing counts. Read only. See discovery_view.py communities_view."""
+    from judge.industry_ai.discovery_view import communities_view
+
+    with _conn() as conn:
+        return communities_view(conn)
+
+
 @app.get("/admin/discovered-accounts/info")
 def admin_discovered_accounts_info() -> dict:
     """The Discovered accounts page's Info view: the steps, their settings and the

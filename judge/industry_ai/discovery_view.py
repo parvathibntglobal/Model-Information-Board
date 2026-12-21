@@ -10,6 +10,9 @@ rebuilt 2026-12-16 with the pipeline, disc-4).
   info            the Info view: the steps and their settings from the contract as it
                   stands, with the exact instructions the model is sent
   decide          a person's decision on one account, one `iai_decision` row each
+  communities_view  the same page's Reddit communities list (comm-3): every stored
+                  community with its search fields, tier, reasons, labels and, once
+                  read, its listing counts; read only, nothing decided here
 
 THERE IS NO SCORE. Every figure shown is a count code made over the account's own
 posts, or the model's rating beside the reason and evidence it was given for (the
@@ -256,6 +259,73 @@ def accounts_view(conn, source: str = "search") -> dict[str, Any]:
         # The AI experts list's bar, per platform, so the page says how an account
         # got there (contract enough.ai_experts).
         "ai_experts_bar": cfg["enough"]["ai_experts"],
+    }
+
+
+# ── Reddit communities (comm-3) ──────────────────────────────────────────────────────
+
+COMMUNITY_CONTRACT = ROOT / "contract" / "community_discovery.yaml"
+_NO_COMMUNITIES = ("The community table is not on this database: migration "
+                   "20261216T1100_iai_account_discovery.sql must be applied.")
+
+
+def _num(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def communities_view(conn) -> dict[str, Any]:
+    """The Discovered accounts page's Reddit communities list (comm-3, discovery only:
+    a verified community is added to no list). Every stored community with what the
+    pipeline recorded: its search fields, the keywords and industries that found it,
+    R2's reasons and labels, R3's tier, and for a read one its listing counts and
+    industry evidence. Counts only; an unread count is null, never 0 (rule 6). The
+    page filters them; nothing here decides."""
+    if conn.execute("SELECT to_regclass('public.iai_community') IS NULL").fetchone()[0]:
+        return {"reason": _NO_COMMUNITIES}
+    ccfg = yaml.safe_load(COMMUNITY_CONTRACT.read_text(encoding="utf-8"))
+    names = industry_names()
+    rows = conn.execute(
+        "SELECT name, status, on_list, industry, reasons, found, counts, first_seen_at, "
+        "last_seen_at, checked_at FROM iai_community WHERE platform = 'reddit' "
+        "ORDER BY name").fetchall()
+    out = []
+    for (name, status, on_list, industry, reasons, found, counts, first_at, last_at,
+         checked_at) in rows:
+        c = counts or {}
+        meta = c.get("meta") or {}
+        search = (found or {}).get("search") or {}
+        li = c.get("listing") or None
+        ev = c.get("evidence") or None
+        out.append({
+            "name": name, "url": f"https://www.reddit.com/r/{name}/",
+            "status": status, "on_list": on_list, "industry": industry,
+            "reasons": list(reasons or []), "labels": list(c.get("labels") or []),
+            "tier": c.get("tier"), "tier_industry": c.get("tier_industry"),
+            "step": c.get("step"),
+            "subscribers": _num(meta.get("subscribers")),
+            "title": meta.get("title") or "", "description": meta.get("public_description") or "",
+            "keywords": list(search.get("keywords") or []),
+            "found_for": search.get("found_for") or {},
+            "previous_tier": c.get("previous_tier"),
+            "listing": None if li is None else {
+                "posts": _num(li.get("posts")), "posts_per_week": _num(li.get("posts_per_week")),
+                "ai_posts": _num(li.get("ai_posts")), "ai_share": _num(li.get("ai_share")),
+                "junk_share": _num(li.get("junk_share")),
+                "one_voice_share": _num(li.get("one_voice_share")),
+                "question_share": _num(li.get("question_share"))},
+            "evidence": None if ev is None else {
+                "by_industry": ev.get("by_industry") or {},
+                "industry_posts": _num(ev.get("industry_posts")),
+                "ai_authors": _num(ev.get("ai_authors"))},
+            "first_seen_at": _iso(first_at), "last_seen_at": _iso(last_at),
+            "checked_at": _iso(checked_at),
+        })
+    return {
+        "pipeline_version": ccfg["pipeline_version"],
+        "subscriber_floor": ccfg["r2"]["subscriber_floor"],
+        "very_large_at": ccfg["r2"]["very_large_at"],
+        "industries": [{"key": d, "name": names.get(d, d)} for d in ccfg["keywords"]],
+        "communities": out,
     }
 
 

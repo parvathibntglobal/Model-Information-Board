@@ -2343,12 +2343,12 @@ columns:
       reviewed: true
       state: read
       why: >-
-        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick); also meant for the communities section of the Discovered accounts page, not built yet.
+        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick); also by judge/industry_ai/discovery_view.py communities_view.
     first_seen_at:
       reviewed: true
       state: defaulted
       why: >-
-        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). DEFAULT now(): when a community was first found; no code writes it. Intended reader: the communities section of the Discovered accounts page, not built yet.
+        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). DEFAULT now(): when a community was first found; no code writes it. Read by judge/industry_ai/discovery_view.py communities_view.
     first_seen_run:
       reviewed: true
       state: write_only
@@ -2358,17 +2358,17 @@ columns:
       reviewed: true
       state: read
       why: >-
-        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick).
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick) and judge/industry_ai/discovery_view.py communities_view.
     industry:
       reviewed: true
-      state: write_only
+      state: read
       why: >-
-        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). DECLARED UNREAD: written by scripts/community_branch.py; the intended reader is the communities section of the Discovered accounts page (To review, verify or reject), not built yet.
+        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). Written by scripts/community_branch.py; read by judge/industry_ai/discovery_view.py communities_view (the Reddit communities list of the Discovered accounts page).
     last_seen_at:
       reviewed: true
-      state: write_only
+      state: read
       why: >-
-        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). DECLARED UNREAD: written by scripts/community_branch.py; the intended reader is the communities section of the Discovered accounts page (To review, verify or reject), not built yet.
+        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). Written by scripts/community_branch.py; read by judge/industry_ai/discovery_view.py communities_view (the Reddit communities list of the Discovered accounts page).
     last_seen_run:
       reviewed: true
       state: read
@@ -2381,9 +2381,9 @@ columns:
         PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick).
     on_list:
       reviewed: true
-      state: write_only
+      state: read
       why: >-
-        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). DECLARED UNREAD: written by scripts/community_branch.py; the intended reader is the communities section of the Discovered accounts page (To review, verify or reject), not built yet.
+        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). Written by scripts/community_branch.py; read by judge/industry_ai/discovery_view.py communities_view (the Reddit communities list of the Discovered accounts page).
     platform:
       reviewed: true
       state: read
@@ -2393,7 +2393,7 @@ columns:
       reviewed: true
       state: read
       why: >-
-        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick); also meant for the communities section of the Discovered accounts page, not built yet.
+        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick); also by judge/industry_ai/discovery_view.py communities_view.
     seeded:
       reviewed: true
       state: reserved

@@ -781,6 +781,8 @@ export const adminAccountDiscovery = (source = 'search') => request(`/admin/acco
 // The Discovered accounts page: accounts to review, verified and rejected, and the audit list (accounts_view). Signed in.
 // source: search (the live searches' accounts) | kept_posts (the kept keyword posts', kept apart).
 export const adminDiscoveredAccounts = (source = 'search') => request(`/admin/discovered-accounts?source=${encodeURIComponent(source)}`)
+// The same page's Reddit communities list (comm-3, discovery only): every stored community with its tier, reasons, labels and listing counts (communities_view). Signed in.
+export const adminDiscoveredCommunities = () => request('/admin/discovered-communities')
 // That page's Info view: the steps, settings and the model's instructions from the contract (discovery_view.info). Signed in.
 export const adminDiscoveredAccountsInfo = () => request('/admin/discovered-accounts/info')
 // One discovery run's transcript, from this machine's logs/discovery-<run_id>.log. Signed in.
