@@ -144,10 +144,10 @@ def test_the_table_decides_for_any_post_it_holds(tmp_path, monkeypatch):
     (packs / "p1" / "pack.json").write_text(json.dumps({
         "post": {"plan": {"plan_key": "field-report:m/in-progress"}},
         "docs": [{"thread_context_id": "t-new"}]}), encoding="utf-8")
-    table = _FakeTable([("field-report:m/rejected", "rejected", ["t-rej"], [],
-                         "r", "Rejected", "Field report", None),
-                        ("field-report:m/live", "approved", ["t-live"], [],
-                         "l", "Live", "Field report", None)])
+    table = _FakeTable([("field-report:m/rejected", "rejected", {"documents": ["t-rej"]}, [],
+                         "r", "Rejected", "Field report"),
+                        ("field-report:m/live", "approved", {"documents": ["t-live"]}, [],
+                         "l", "Live", "Field report")])
     used, _by = g.used_sources(g.post_records(table))
     assert used == {"t-live", "t-new"}
 
@@ -158,12 +158,11 @@ def _post(subject, title, plan_key, docs=(), date=None, kicker="Field report"):
 
 
 def test_the_stored_title_format_and_date_reach_the_records(tmp_path, monkeypatch):
-    from datetime import datetime
-
     monkeypatch.setattr(g, "POSTS_OUT", tmp_path / "posts")
     monkeypatch.setattr(g, "PACKS", tmp_path / "packs")
-    table = _FakeTable([("debate:concept/rag", "approved", ["i1"], [], "debate-concept-rag",
-                         "Retrieval on trial", "Debate", datetime(2026, 10, 16, 9, 0))])
+    prov = {"documents": ["i1"], "generated_at": "2026-10-16T09:00:00+00:00"}
+    table = _FakeTable([("debate:concept/rag", "approved", prov, [], "debate-concept-rag",
+                         "Retrieval on trial", "Debate")])
     (r,) = g.post_records(table)
     assert (r["title"], r["kicker"], r["date"], r["slug"]) == (
         "Retrieval on trial", "Debate", "2026-10-16", "debate-concept-rag")

@@ -5314,18 +5314,24 @@ def _stored_posts(c) -> tuple[list[dict], set[str]]:
             # The title, format name and date are what a new pack's brief
             # lists for the posts already on its subject (posts_on_subject).
             with c.transaction(), c.cursor(row_factory=tuple_row) as cur:
-                cur.execute("SELECT plan_key, state, doc->'provenance'->'documents', "
+                # The date is read from the doc's provenance in Python: the
+                # table's own date column holds the same value and is declared
+                # unread (contract/column_states.yaml), which a query naming it
+                # would change.
+                cur.execute("SELECT plan_key, state, doc->'provenance', "
                             "jsonb_path_query_array(doc->'body', '$[*] ? (@[0] == \"h2\" || @[0] == \"h3\")'), "
-                            "slug, doc->>'title', doc->>'kicker', generated_at "
+                            "slug, doc->>'title', doc->>'kicker' "
                             "FROM blog_post")
-                for plan_key, state, docs, heads, slug_, title, kicker, made in cur.fetchall():
+                for plan_key, state, prov, heads, slug_, title, kicker in cur.fetchall():
                     if plan_key:
                         keys.add(plan_key)
                     if state != "rejected":
+                        prov = prov if isinstance(prov, dict) else {}
+                        made = prov.get("generated_at")
                         stored.append({"plan_key": plan_key, "subject": _subject(plan_key),
-                                       "documents": set(docs or []), "faq": faq_questions(heads),
+                                       "documents": set(prov.get("documents") or []), "faq": faq_questions(heads),
                                        "slug": slug_, "title": title, "kicker": kicker,
-                                       "date": made.date().isoformat() if hasattr(made, "date") else None})
+                                       "date": made[:10] if isinstance(made, str) and made[:10] else None})
         except psycopg.errors.UndefinedTable:
             pass  # a database without the table has no stored posts (stored_plan_keys' rule)
         _STORED_RECORDS[c] = (stored, keys)
