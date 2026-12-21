@@ -222,6 +222,20 @@ function fetchOnce(url) {
 }
 const isApi = (url) => url.startsWith(`${ORIGIN}/api/`) || Boolean(API_ORIGIN && url.startsWith(API_ORIGIN))
 
+// LIVE-ONLY READS (2026-12-21, feat/public-discussions): never saved into a page.
+// A post a person picked for /ai-discussions (and the home rail) must leave the
+// site the moment it is struck or withdrawn (#811, condition 5;
+// contract/publication.yaml `discussions_page.prerender_posts: false`), and a
+// saved page would keep it until the next build. So the build is answered
+// `live_only` for these reads, the page saves its words and no post, and the
+// browser fetches the list when the page opens.
+// tests/test_feed_discussions.py pins this list.
+const LIVE_ONLY_READS = ['/feed-discussions']
+const isLiveOnly = (url) => {
+  const path = new URL(url).pathname.replace(/^\/api(?=\/)/, '')
+  return LIVE_ONLY_READS.some((p) => path === p || path.startsWith(`${p}/`))
+}
+
 /** A tab with this script's request rules (see the notes at the top). */
 async function openTab() {
   const page = await browser.newPage()
@@ -235,6 +249,11 @@ async function handle(req) {
   const url = req.url()
   // The API: the dev default `/api` on this server, or the origin the bundle
   // names. Answered here - once per address per run, and with no CORS.
+  if (isApi(url) && isLiveOnly(url)) {
+    return req.respond({ status: 200, contentType: 'application/json',
+      headers: { 'access-control-allow-origin': ORIGIN },
+      body: JSON.stringify({ items: [], live_only: true, reason: null }) })
+  }
   if (isApi(url)) {
     try {
       if (req.method() === 'GET') {

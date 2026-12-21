@@ -1883,6 +1883,116 @@ columns:
     url:
       reviewed: false
       state: read
+  feed_discussion:
+    candidate_excerpt:
+      reviewed: false
+      state: read
+      why: 'The post''s first 280 characters, for the person picking only. Written by judge/feed_discussions.py write_candidates (from the feeds'' machine), read by admin_view (blanked past retention), cleared by clear_old_text; never in the public read. Migration 20261221T1600.'
+    candidate_reason:
+      reviewed: false
+      state: read
+      why: 'The selection''s reason, for the person picking only. Written by write_candidates, read by admin_view (blanked past retention), cleared by clear_old_text; never in the public read. Migration 20261221T1600.'
+    decided_at:
+      reviewed: false
+      state: read
+      why: 'When a person picked, struck or withdrew it. Written by decide, read by admin_view, picks_today (the daily cap) and counts. Migration 20261221T1600.'
+    decided_by:
+      reviewed: false
+      state: read
+      why: 'Who decided. Written by decide, read by admin_view. Migration 20261221T1600.'
+    importance:
+      reviewed: false
+      state: read
+      why: 'The selection''s importance. Written by write_candidates, read by admin_view to order candidates in Admin only; never in the public read (rule 3). Migration 20261221T1600.'
+    no_source_reason:
+      reviewed: false
+      state: read
+      why: 'Why a post has no official source and is not offered. Written by write_candidates, read by admin_view. Migration 20261221T1600.'
+    note:
+      reviewed: false
+      state: read
+      why: 'The person''s reason; required for a withdrawal (a poster''s request). Written by decide, read by admin_view. Migration 20261221T1600.'
+    official_author:
+      reviewed: false
+      state: read
+      why: 'The author from the official source (RSS dc:creator, GitHub owner); NULL for X and Reddit. Written by write_candidates, read by public_view and admin_view. Migration 20261221T1600.'
+    official_fetched_at:
+      reviewed: false
+      state: read
+      why: 'When the official source was asked. Written by write_candidates, read by admin_view; required for a pick of a Substack or GitHub post by the table''s CHECK. Migration 20261221T1600.'
+    official_source_name:
+      reviewed: false
+      state: read
+      why: 'The publication''s name from its RSS channel, or GitHub. Written by write_candidates, read by public_view and admin_view. Migration 20261221T1600.'
+    official_title:
+      reviewed: false
+      state: read
+      why: 'The title from the official source; NULL for X and Reddit. Written by write_candidates, read by public_view and admin_view. Migration 20261221T1600.'
+    platform:
+      reviewed: false
+      state: read
+      why: 'Primary key with post_id. Written by write_candidates, read by public_view, admin_view and decide. Migration 20261221T1600.'
+    post_id:
+      reviewed: false
+      state: read
+      why: 'Primary key with platform; an X or Reddit embed is built from it alone. Written by write_candidates, read by public_view, admin_view and decide. Migration 20261221T1600.'
+    posted_at:
+      reviewed: false
+      state: read
+      why: 'The post''s own time: the public order, the window and the age limit. Written by write_candidates, read by public_view, admin_view and decide. Migration 20261221T1600.'
+    posted_at_from:
+      reviewed: false
+      state: read
+      why: 'Where posted_at came from (x_post_id, feed_record, rss, github_api). Written by write_candidates, read by admin_view. Migration 20261221T1600.'
+    selected_at:
+      reviewed: false
+      state: read
+      why: 'When the selecting session started; offers and text retention count from it. Written by write_candidates, read by admin_view and clear_old_text. Migration 20261221T1600.'
+    session_id:
+      reviewed: false
+      state: read
+      why: 'The feed session that selected it. Written by write_candidates, read by admin_view. Migration 20261221T1600.'
+    state:
+      reviewed: false
+      state: read
+      why: 'candidate, picked, struck, withdrawn or no_official_source. Written by write_candidates and decide, read by public_view (picked only), admin_view, counts and decide. Migration 20261221T1600.'
+    url:
+      reviewed: false
+      state: read
+      why: 'The post''s https link: shown in Admin; sent publicly only for a Substack or GitHub post, where it is the official source''s own link. Written by write_candidates, read by public_view and admin_view. Migration 20261221T1600.'
+    written_at:
+      reviewed: true
+      state: write_only
+      why: 'When the feeds'' sync last wrote the row: for a person reading the table when a candidate looks stale. No code reads it; it is the table''s own record, as lane_admin_copy.copied_at was before its reader. Migration 20261221T1600.'
+  feed_discussion_session:
+    outcome:
+      reviewed: false
+      state: read
+      why: 'The session''s outcome; only ok sessions count as a read. Written by write_sessions, read by feeds_state ("The feeds last read"). Migration 20261221T1600.'
+    platform:
+      reviewed: false
+      state: read
+      why: 'Which listed platform. Written by write_sessions, read by feeds_state and counts. Migration 20261221T1600.'
+    posts_read:
+      reviewed: false
+      state: read
+      why: 'Non-promoted posts the session read. Written by write_sessions, read by counts (the page''s total). Migration 20261221T1600.'
+    posts_selected:
+      reviewed: false
+      state: read
+      why: 'Of those, SELECTED. Written by write_sessions, read by counts (the page''s total). Migration 20261221T1600.'
+    session_id:
+      reviewed: true
+      state: write_only
+      why: 'Primary key: one row per session, so a re-sync replaces a session rather than adding it again. Written by write_sessions; no query selects it. Migration 20261221T1600.'
+    started_at:
+      reviewed: false
+      state: read
+      why: 'When the session started. Written by write_sessions, read by feeds_state and counts. Migration 20261221T1600.'
+    written_at:
+      reviewed: true
+      state: write_only
+      why: 'When the feeds'' sync last wrote the row: for a person reading the table. No code reads it. Migration 20261221T1600.'
   feed_embed:
     document_id:
       reviewed: false

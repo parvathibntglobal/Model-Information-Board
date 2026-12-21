@@ -128,6 +128,13 @@ PUBLIC_READ_PATHS = frozenset({
     # 2026-10-20: the Discussions page - topics and APPROVED posts only
     # (judge/discussions.py public_view; the review queue is /discussions/review).
     "/discussions",
+    # 2026-12-21 (PROPOSED, feat/public-discussions): the latest discussions page
+    # and its home rail (judge/feed_discussions.py public_view) - posts a person
+    # picked, as an official embed (X, Reddit) or an official source's title,
+    # author, date and link (Substack, GitHub); totals; when the feeds last read.
+    # Never the selection's reason, excerpt or importance (contract/
+    # publication.yaml `discussions_page`).
+    "/feed-discussions", "/feed-discussions/rail",
     # 2026-10-20: the glossary index (judge/glossary.py) - reviewed copy, no source text.
     "/glossary-terms",
     # 2026-10-21 (PROPOSED): the evidence feed and a model's APPROVED summary

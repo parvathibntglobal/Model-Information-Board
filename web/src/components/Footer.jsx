@@ -45,6 +45,7 @@ const INSIGHTS = [
 
 const COMMUNITY = [
   { t: 'Discussions', to: '/discussions' },
+  { t: 'Latest AI discussions', to: '/ai-discussions' },
   { t: 'FAQ', href: '/#faq' },
   { t: 'How we count reports', to: '/methodology' },
 ]

@@ -58,6 +58,14 @@ environment those runs start with, as the article sync does.
 A SECTION THAT CANNOT BE READ IS NOT COPIED, and the board keeps its last copy,
 whose time the page shows (rule 4). The browser and feed sections need
 BROWSER_FEEDS_DIR; without it they are skipped and named.
+
+THE LATEST DISCUSSIONS PAGE (PROPOSED 2026-12-21, anooj, feat/public-discussions):
+after the copy, the feeds' sessions and their candidates for /ai-discussions are
+written to `feed_discussion_session` and `feed_discussion`
+(collect/browser_feeds/discussions.py builds them, fetching each Substack and
+GitHub post's official source; judge/feed_discussions.py writes them and never
+overwrites a post a person decided on). A board without the tables yet
+(migration 20261221T1600) is named, and the copy is unaffected.
 """
 
 from __future__ import annotations
@@ -459,6 +467,14 @@ def _clear_old_text() -> int:
             return 0
     print(f"lane admin copy: old text cleared from {n} stored post(s) "
           f"(past {copy.retention_days()} days)")
+    from judge import feed_discussions
+    with psycopg.connect(board, connect_timeout=15) as conn:
+        try:
+            m = feed_discussions.clear_old_text(conn, days=copy.retention_days())
+        except psycopg.errors.UndefinedTable:
+            print("discussions: no feed_discussion table on this database; nothing to clear")
+            return 0
+    print(f"discussions: old reason and excerpt cleared from {m} candidate(s)")
     return 0
 
 
@@ -507,6 +523,7 @@ def _copy(write: bool) -> int:
                 # migration 20261215T1700 runs there): not copied, and named
                 sections.pop(name)
                 skipped[name] = "the board's lane_admin_copy does not take this section yet"
+        picks = _discussions(conn, read_at)
         if not write:
             conn.rollback()
     for name, payload in sections.items():
@@ -514,6 +531,7 @@ def _copy(write: bool) -> int:
         print(f"{name:11} {size:>9,} bytes  {_what(name, payload)}")
     for name, why in skipped.items():
         print(f"{name:11} NOT COPIED: {why}; the board keeps its last copy")
+    print(f"discussions {picks}")
     print("written" if write else "dry run: nothing written (add --write)")
     return 0
 
@@ -558,6 +576,55 @@ def _item_decisions(board: str, write: bool) -> tuple[list[dict], list[dict]]:
             conn.rollback()
             print("decision    none: no lane_decision table on the board yet")
             return [], []
+
+
+def discussions(conn, root: pathlib.Path, *, now: datetime, sources) -> dict:
+    """Write the feeds' sessions and the page's candidates; the counts written.
+    One transaction (a savepoint inside the copy's): all of it, or none."""
+    from collect.browser_feeds import discussions as feed_discussions
+    from collect.browser_feeds import review
+    from judge import feed_discussions as fd
+
+    cfg = fd.load()
+    sessions, rows = feed_discussions.build(root, cfg.platforms, max_age_days=cfg.max_age_days,
+                                            now=now, sources=sources,
+                                            records_of=review.records)
+    with conn.transaction():
+        fd.write_sessions(conn, sessions)
+        got = fd.write_candidates(conn, rows)
+    no_source: dict[str, int] = {}
+    for r in rows:
+        if r["state"] == "no_official_source":
+            no_source[r["platform"]] = no_source.get(r["platform"], 0) + 1
+    return {"sessions": len(sessions), "candidates": len(rows), **got,
+            "no_official_source": no_source}
+
+
+def _discussions(conn, now: datetime) -> str:
+    """The discussions step of a copy, as one line: what was written, or why not.
+    Never fails the copy (a board without the tables, no feeds folder)."""
+    import psycopg
+
+    from collect.adapters.blog.robots import RobotsGate
+    from collect.browser_feeds import discussions as feed_discussions
+    from collect.http import build_client
+
+    raw = os.getenv("BROWSER_FEEDS_DIR", "").strip()
+    if not raw:
+        return "NOT WRITTEN: BROWSER_FEEDS_DIR is not set"
+    try:
+        with build_client(timeout=20.0) as client:
+            gate = RobotsGate(client, user_agent=client.headers["User-Agent"])
+            sources = feed_discussions.Sources(client, gate,
+                                               github_token=feed_discussions.github_token())
+            with conn.transaction():
+                got = discussions(conn, pathlib.Path(raw), now=now, sources=sources)
+    except psycopg.errors.UndefinedTable:
+        return ("NOT WRITTEN: the board has no feed_discussion table yet "
+                "(migration 20261221T1600 has not run there)")
+    except ValueError as exc:  # judge.feed_discussions.NotConfigured: said, never guessed
+        return f"NOT WRITTEN: {exc}"
+    return ", ".join(f"{k} {v}" for k, v in got.items())
 
 
 def _what(name: str, p: dict) -> str:

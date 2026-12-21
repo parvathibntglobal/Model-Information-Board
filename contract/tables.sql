@@ -3370,3 +3370,57 @@ CREATE UNIQUE INDEX IF NOT EXISTS lane_trust_decision_open_uq
 
 CREATE INDEX IF NOT EXISTS lane_trust_decision_target_idx
     ON lane_trust_decision (platform, target, decided_at DESC);
+
+-- THE LATEST DISCUSSIONS PAGE (PROPOSED 2026-12-21, feat/public-discussions;
+-- migration 20261221T1600_feed_discussion.sql says what each column holds).
+-- Candidates written by scripts/sync_lane_admin.py on the feeds' machine; picks,
+-- strikes and withdrawals by the board's Admin (judge/feed_discussions.py).
+CREATE TABLE IF NOT EXISTS feed_discussion (
+    platform            text NOT NULL CHECK (platform IN ('x', 'reddit', 'substack', 'github')),
+    post_id             text NOT NULL CHECK (btrim(post_id) <> ''),
+    url                 text NOT NULL CHECK (url LIKE 'https://%'),
+    posted_at           timestamptz,
+    posted_at_from      text CHECK (posted_at_from IN ('x_post_id', 'feed_record', 'rss', 'github_api')),
+    session_id          text NOT NULL,
+    selected_at         timestamptz NOT NULL,
+    importance          double precision,
+    official_title      text,
+    official_author     text,
+    official_source_name text,
+    official_fetched_at timestamptz,
+    candidate_reason    text,
+    candidate_excerpt   text CHECK (char_length(candidate_excerpt) <= 280),
+    state               text NOT NULL CHECK (state IN ('candidate', 'picked', 'struck',
+                                                       'withdrawn', 'no_official_source')),
+    no_source_reason    text,
+    decided_by          text,
+    decided_at          timestamptz,
+    note                text,
+    written_at          timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (platform, post_id),
+    CHECK ((posted_at IS NULL) = (posted_at_from IS NULL)),
+    CHECK ((state = 'no_official_source') = (no_source_reason IS NOT NULL)),
+    -- nothing reaches the page without its time and, for Substack and GitHub,
+    -- all of its official fields (rule 12: no fallback that succeeds on the
+    -- wrong input)
+    CHECK (state <> 'picked' OR (
+        posted_at IS NOT NULL
+        AND (platform IN ('x', 'reddit') OR (
+            official_title IS NOT NULL AND official_author IS NOT NULL
+            AND official_source_name IS NOT NULL AND official_fetched_at IS NOT NULL)))),
+    CHECK (state IN ('candidate', 'no_official_source') OR decided_at IS NOT NULL),
+    CHECK (state <> 'withdrawn' OR btrim(coalesce(note, '')) <> '')
+);
+
+CREATE INDEX IF NOT EXISTS feed_discussion_state_posted
+    ON feed_discussion (state, posted_at DESC);
+
+CREATE TABLE IF NOT EXISTS feed_discussion_session (
+    session_id      text PRIMARY KEY,
+    platform        text NOT NULL CHECK (platform IN ('x', 'reddit', 'substack', 'github')),
+    started_at      timestamptz NOT NULL,
+    outcome         text NOT NULL,
+    posts_read      integer NOT NULL CHECK (posts_read >= 0),
+    posts_selected  integer NOT NULL CHECK (posts_selected >= 0 AND posts_selected <= posts_read),
+    written_at      timestamptz NOT NULL DEFAULT now()
+);

@@ -66,6 +66,9 @@ const LINKS = [
     // COMMUNITY TRENDS (2026-12-01, PROPOSED): what the AI communities we
     // watch are naming, by day (routes/CommunityTrends.jsx).
     { to: '/ai-community', label: 'Trending in AI communities' },
+    // THE LATEST DISCUSSIONS (2026-12-21, PROPOSED): posts a person picked from
+    // what the platforms' feeds surfaced (routes/FeedDiscussions.jsx).
+    { to: '/ai-discussions', label: 'Latest AI discussions' },
     { to: '/#faq', label: 'FAQ', anchor: true },
     // In the menu as well as the footer, so it is one hover away on every page.
     { to: '/methodology', label: 'How we count reports' },

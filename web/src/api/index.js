@@ -870,6 +870,16 @@ export const decideLaneTrust = (platform, target, decision, by, note) =>
 export const withdrawLaneTrust = (platform, target) =>
   request(`/admin/lane/trust?${new URLSearchParams({ platform, target })}`,
     { method: 'DELETE' })
+// THE LATEST DISCUSSIONS (2026-12-21, PROPOSED, feat/public-discussions;
+// judge/feed_discussions.py). Public: the picked posts and the home rail, never
+// cached here, so a struck post leaves on the next load. Signed in: the
+// candidates and a person's pick / strike / withdraw.
+export const feedDiscussions = () => request('/feed-discussions')
+export const feedDiscussionsRail = () => request('/feed-discussions/rail')
+export const adminFeedDiscussions = () => request('/admin/feed-discussions')
+export const decideFeedDiscussion = (platform, postId, action, by, note) =>
+  request('/admin/feed-discussions/decisions',
+    { method: 'POST', body: { platform, post_id: postId, action, by, note: note || null } })
 // Admin -> AI in industries blogs: every stored story with its state, a story in
 // any state for the preview, and the decision (approve / reject / move_back).
 export const adminIndustryBlogs = () => request('/admin/industry-blogs')

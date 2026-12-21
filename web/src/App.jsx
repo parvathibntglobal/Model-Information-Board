@@ -90,6 +90,7 @@ const NewsStoryGroup = page(() => import('./routes/NewsStoryGroup'))
 const NewsReport = page(() => import('./routes/NewsReport'))
 const ModelsHub = page(() => import('./routes/ModelsHub'))
 const CommunityTrends = page(() => import('./routes/CommunityTrends'))
+const FeedDiscussions = page(() => import('./routes/FeedDiscussions'))
 const KitePulse = page(() => import('./kitepulse/site-preview/KitePulseSite'))
 // THE DESIGN LIBRARY'S FRAME (2026-12-11): masthead, footer and the library's
 // CSS. Since 2026-12-14 (anooj) every page wears its masthead and footer; the
@@ -223,6 +224,9 @@ export default function App() {
               AI communities we watch name; a term has its own address. */}
           <Route path="/ai-community" element={<CommunityTrends />} />
           <Route path="/ai-community/:key" element={<CommunityTrends />} />
+          {/* THE LATEST DISCUSSIONS (2026-12-21, PROPOSED): public, posts a person
+              picked from the browser feeds' selection, embeds or official titles only. */}
+          <Route path="/ai-discussions" element={<FeedDiscussions />} />
           <Route path="/models"     element={<Require session={session}><Models /></Require>} />
           {/* BEFORE `/models/*`, and outside it. The comparison is entered from
               the models list. A model id contains a slash
