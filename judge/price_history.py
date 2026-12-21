@@ -9,9 +9,9 @@ WHAT IT RETURNS IS WHAT WAS OBSERVED, AND NOTHING ELSE. Every step is a price
 OpenRouter listed, dated when our poll first saw it. No smoothing, no forecast,
 no flag and no classification (rule 3): the admin's price changelog
 (judge/price_changes.py) labels moves for people who review them; this page
-draws the prices. OpenRouter's list price follows the cheapest host, so a price
-can move and move back within days. The page says so in words, and draws each
-move.
+draws the prices. A list price can move and move back within days; the poll
+records when, not why (#806 review: no cause the data does not show, rule 7).
+The page says so in words, and draws each move.
 
 A STEP IS A MOVE OF THE INPUT OR OUTPUT PRICE. A row where only the cached-read
 price moved is not a step on this line, which draws input and output.

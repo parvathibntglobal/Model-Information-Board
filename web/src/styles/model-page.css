@@ -68,15 +68,17 @@
 /* List price over time (catalog/PriceHistory.jsx, site review phase 5 part B).
    Input and output wear series slots 1 and 2, validated in both themes; text
    stays in the text inks (dataviz). */
-.ph{margin:var(--s3) 0 0;--ph-in:#257de0;--ph-out:#f47230}
+.ph{margin:var(--s3) 0 0;--ph-in:#257de0;--ph-out:#e76624}
 /* THE CHART'S OWN PAIR (2026-12-21): this page's design tokens redefine
    --series-1/2 (design/css/tokens.css), and that pair failed the dataviz
    validator here - the teal below the chroma floor in both themes, both
    outside the dark lightness band. These are the site's reference slots 1-2
-   (styles/tokens.css), validated on this page's surfaces: light on #FAF3E7, no
-   fail and one contrast WARN (orange under 3:1, so both lines carry end labels
-   and a table); dark on #0E1020, every check passes. Same selectors as the
-   design tokens' dark theme. */
+   (styles/tokens.css), validated on this page's surfaces. Output in light is
+   slot 2's darker value #e76624 (#806 review): slot 2's light value #f47230
+   was 2.61:1 on #FAF3E7, under 3:1, and #e76624 passes every check there
+   (ΔE 26.8 against the input blue). Dark on #0E1020, every check passes. Both
+   lines still carry end labels and a table. Same selectors as the design
+   tokens' dark theme. */
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .ph{--ph-in:#338ced;--ph-out:#e76624}}
 [data-theme="dark"] .ph{--ph-in:#338ced;--ph-out:#e76624}
 .ph-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--s1)}

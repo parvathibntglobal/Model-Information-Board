@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { modelPriceHistory } from '../api'
 import { fmtUnitUsd, fmtUsd } from './format'
 
@@ -7,7 +7,9 @@ import { fmtUnitUsd, fmtUsd } from './format'
  * Input and output as two step lines, every price OpenRouter listed, dated when
  * our registry poll first saw it (judge/price_history.py). No smoothing and no
  * forecast: a step is drawn where the price moved, and a move back is drawn too,
- * because OpenRouter's list price follows the cheapest host and the page says so.
+ * because a list price can move and move back within days, and the page says so
+ * without naming a cause: the poll records the price, not why it moved (rule 7,
+ * #806 review).
  *
  * Rule 6: a price nobody stated is a break in its line, never 0; 0 is a listed
  * free price. Before the first observation there is no record, so the line
@@ -56,7 +58,18 @@ export default function PriceHistory({ m }) {
   const [h, setH] = useState(null)
   const [failed, setFailed] = useState(false)
   const [hover, setHover] = useState(null)
+  // The drawing is laid out at the panel's own pixel width (#806 review): a
+  // fixed 960-wide viewBox shrank 11px text to about 4px on a phone.
+  const [plotPx, setPlotPx] = useState(960)
+  const plotRef = useRef(null)
   const tableId = useId()
+  useEffect(() => {
+    const el = plotRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return undefined
+    const ro = new ResizeObserver(([e]) => setPlotPx(Math.round(e.contentRect.width) || 960))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [h])
   useEffect(() => {
     let alive = true
     setH(null)
@@ -88,8 +101,8 @@ export default function PriceHistory({ m }) {
     ...s, t0: Date.parse(s.from), t1: i + 1 < steps.length ? Date.parse(steps[i + 1].from) : end,
   }))
 
-  // About the panel's own width, so 11px axis text stays about 11px on screen.
-  const width = 960, height = 240
+  // The panel's own width in pixels, so 11px axis text stays 11px on screen.
+  const width = Math.max(320, Math.min(960, plotPx)), height = 240
   const left = 48, right = 120, top = 12, axis = 24
   const plotW = width - left - right, plotH = height - top - axis
   const max = Math.max(...steps.flatMap((s) => [s.input, s.output]).filter((v) => v != null), 0)
@@ -98,8 +111,9 @@ export default function PriceHistory({ m }) {
   const x = (t) => left + ((t - first) / (end - first)) * plotW
   const y = (v) => top + plotH - (v / yTop) * plotH
 
-  // Date ticks: the first day, the end, and up to three between.
-  const xt = [first, ...[1, 2, 3].map((k) => first + ((end - first) * k) / 4), end]
+  // Date ticks: the first day, the end, and three between (one on a narrow panel).
+  const between = width < 600 ? [2] : [1, 2, 3]
+  const xt = [first, ...between.map((k) => first + ((end - first) * k) / 4), end]
 
   // End labels, pushed apart when the two prices end close together.
   const ends = [['input', 'Input'], ['output', 'Output']]
@@ -123,7 +137,7 @@ export default function PriceHistory({ m }) {
           <span className="ph-sw ph-out" aria-hidden="true" />Output
         </p>
       </figcaption>
-      <div className="ph-plot">
+      <div className="ph-plot" ref={plotRef}>
         <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-describedby={tableId}
              aria-label={`OpenRouter list prices from ${fmtDay(first)}: ${moves} ${moves === 1 ? 'move' : 'moves'}; the table below lists each one`}>
           {tk.map((v) => (
@@ -166,8 +180,9 @@ export default function PriceHistory({ m }) {
       <p className="ph-note">
         {moves} {moves === 1 ? 'move' : 'moves'} of OpenRouter&apos;s list price since our registry poll first
         recorded it, on {fmtDay(first)}; there is no record before that. Each step is drawn where the poll saw
-        the price change. The list price follows the cheapest host offering the model, so it can move and move
-        back within days.{current ? '' : ' The line ends where the price was last seen.'}
+        the price change. A list price can move and move back within days; the record shows when it moved, not
+        why.{current ? '' : ' The line ends where the price was last seen.'} The last listed price, from{' '}
+        {fmtDay(lastSeen)}: input {price(last.input)}, output {price(last.output)}.
       </p>
       <details className="ph-table">
         <summary>Show as a table</summary>
