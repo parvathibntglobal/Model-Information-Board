@@ -758,7 +758,7 @@ questions, and of the 106 code typed `discussion`, anooj typed 35 discussion.
   point or total changes, and the public readers (Community trends, the News page, the
   Analysis and industry-blog writers) do not read it. Its answers are also read by
   `scripts/measure_iai_kind_read.py` and the Info view's counts. The shadow week's hand check
-  (every post it would hide, read in full, for 16 and 18 Dec: 35 of 35, by Claude Code with Parvathi's check; no person has read all 35 yet) is in the
+  (a person read every post it would hide, in full, for 16 and 18 Dec: 35 of 35, all selling, after Claude Code's first read) is in the
   contract's `kind_read.hide` comment and CLAUDE.md; it measures what the rule hides, not
   what it misses.
 - **On** since 2026-12-09 (shadow until 2026-12-21), once its migration is applied; before
