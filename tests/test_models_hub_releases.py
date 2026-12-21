@@ -79,3 +79,6 @@ def test_the_page_says_where_the_date_comes_from_and_guesses_none():
     assert "none is guessed" in src
     # Months are built from dated models only; the undated are listed apart.
     assert "releases?.dated" in src and "undated.map" in src
+    # #808 review: a listed model shown without a link says why, so it does not
+    # read as a missing link (/model-catalog/{id} 404s for it).
+    assert "The board keeps a page only for a model OpenRouter lists" in src

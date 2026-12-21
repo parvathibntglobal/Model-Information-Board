@@ -71,7 +71,7 @@ export default function Releases({ releases, catalog, error }) {
         </button>
       )}
       {unlisted > 0 && (
-        <p className="mb-rel__note">{n(unlisted, 'model', 'models')} with a date {unlisted === 1 ? 'is' : 'are'} no longer in OpenRouter&apos;s list; {unlisted === 1 ? 'its name is' : 'their names are'} shown without a link.</p>
+        <p className="mb-rel__note">{n(unlisted, 'model', 'models')} with a date {unlisted === 1 ? 'is' : 'are'} no longer in OpenRouter&apos;s list. The board keeps a page only for a model OpenRouter lists, so {unlisted === 1 ? 'that name is' : 'those names are'} shown without a link: {unlisted === 1 ? 'it' : 'each'} keeps the day it was listed.</p>
       )}
       {undated.length > 0 && (
         <details className="mb-rel__undated">
