@@ -42,7 +42,7 @@ function WeekNews({ stories }) {
   if (!stories?.length) return null
   return (
     <div className="pl-news">
-      <h3 className="pl-news-h">In the news this week<small>a headline names this model</small></h3>
+      <h3 className="pl-news-h">Headlines naming this model<small>named in the title, which is not always the story&apos;s subject</small></h3>
       <ul>
         {stories.map((s) => (
           <li key={s.key}>
@@ -150,9 +150,9 @@ function Trend({ id, m }) {
         {news === false && ' The news marks could not be read.'}
         {news && (
           <>
-            {' '}● marks a week in which a News story began whose headline names this model
-            ({news.marks.length} in the last {news.days} days). Stories are kept {news.days} days, so no week before{' '}
-            {fmtShort(news.since)} can carry a mark.
+            {' '}News stories are kept {news.days} days, so no week before {fmtShort(news.since)} can carry a mark.
+            {' '}● marks a week in which a News story began with a headline whose title names this model
+            ({news.marks.length} in the last {news.days} days). A headline that names a model is not always about it.
           </>
         )}
         {!open && ' Choose a week to see who reported what.'}

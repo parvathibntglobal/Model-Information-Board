@@ -91,9 +91,14 @@ def test_the_route_is_a_public_read_and_refuses_an_empty_id():
 
 def test_the_page_says_what_a_mark_is_and_what_it_covers():
     src = (ROOT / "web" / "src" / "follow" / "ModelPulse.jsx").read_text(encoding="utf-8")
-    assert "a headline names this model" in src
+    # A mark is a title naming the model, never "news about" it (#814 review).
+    assert "a headline whose title names this model" in src
+    assert "A headline that names a model is not always about it." in src
+    assert "In the news" not in src
     assert "News marks are loading." in src and "The news marks could not be read." in src
-    assert "can carry a mark" in src                         # weeks before the window, said
+    # The window comes first, so a week with no mark is not read as quiet.
+    window = src.index("can carry a mark")
+    assert window < src.index("● marks a week")
     assert "getUTCDay" in src                                # weeks are UTC Mondays, as POST_WEEK
     assert "disabled={!all && !k}" in src                    # a week with marks opens
 
