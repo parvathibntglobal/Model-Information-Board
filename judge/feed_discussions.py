@@ -219,7 +219,14 @@ _PUBLIC_SQL = (
 
 
 def _iso(v: Any) -> str | None:
-    return v.isoformat() if isinstance(v, datetime) else None
+    # Always UTC: the database hands back the SESSION's offset (+05:30 on a
+    # machine in India), so without this the payload's text would depend on
+    # where the backend runs. timestamptz only, so a naive value is a bug.
+    if not isinstance(v, datetime):
+        return None
+    if v.tzinfo is None:
+        raise ValueError("a naive datetime reached the discussions payload")
+    return v.astimezone(UTC).isoformat()
 
 
 def _embed(platform: str, post_id: str) -> dict | None:
