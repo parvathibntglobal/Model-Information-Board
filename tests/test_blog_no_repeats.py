@@ -205,6 +205,37 @@ def test_the_brief_lists_the_subjects_posts_and_what_they_share():
     assert g.on_subject_brief([], ["i1"]) == ""
 
 
+def test_a_post_without_source_ids_reads_not_known_never_zero():
+    """#803 review, rule 4: no ids on either side is 'not known', not 'shares 0'."""
+    on = [{**_post("concept/rag", "No ids", "debate:concept/rag"), "documents": set()}]
+    text = g.on_subject_brief(on, ["i1", "i2"])
+    assert "sources shared: not known" in text and "shares 0" not in text
+    on = [_post("concept/rag", "Has ids", "debate:concept/rag", docs=["i1"])]
+    assert "sources shared: not known" in g.on_subject_brief(on, [])
+
+
+def test_the_new_here_line_is_recorded(tmp_path, monkeypatch):
+    monkeypatch.setattr(g, "PACKS", tmp_path)
+    for name, brief in (("a", "Reader: x\nNew here:    a count none had [3]\n"),
+                        ("b", "- **New here:** source 4, unused before\n"),
+                        ("c", "Reader: x\nNew here:\nThesis: y\n"), ("d", None)):
+        (tmp_path / name).mkdir()
+        if brief is not None:
+            (tmp_path / name / "brief.md").write_text(brief, encoding="utf-8")
+    assert [g.new_here_state(tmp_path / k) for k in "abcd"] == ["present", "present", "absent",
+                                                              "no brief.md"]
+    assert g.new_here_tally().startswith("2 of 3 packs")
+
+
+def test_the_cap_summary_is_one_line_and_says_how_to_override(capsys):
+    g.print_at_cap({"m/x": 5, "m/y": 3}, 3, 0, 2, "--subject S")
+    out = capsys.readouterr().out.splitlines()
+    assert len(out) == 2 and "passed over 2 subject(s)" in out[0] and "m/x (5)" in out[0]
+    assert "--subject S" in out[0] and out[1].strip() == "planned 0 of the 2 asked for"
+    g.print_at_cap({}, 3, 2, 2, "--subject S")
+    assert capsys.readouterr().out == ""
+
+
 def test_a_topic_title_need_not_name_the_topic_but_the_description_still_must():
     seo = {"primary": "rag pipeline", "secondary": [], "subject": ["RAG"], "title_names": []}
     essay = {"title": "The index nobody rebuilt", "description": "How a rag pipeline goes stale.",

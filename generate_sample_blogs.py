@@ -4458,6 +4458,7 @@ def plan_posts(cur, reader, n: int, only_format: str | None = None,
     cap_posts = max_auto_posts(cfg)
     pools: dict[str, list] = {}
     picked, subjects = [], set()
+    at_cap: dict[str, int] = {}
     for fmt in order:
         if len(picked) == n:
             break
@@ -4478,8 +4479,7 @@ def plan_posts(cur, reader, n: int, only_format: str | None = None,
             # A SUBJECT WITH ENOUGH POSTS IS NOT PICKED AUTOMATICALLY (2026-12-21):
             # a fourth format on it is chosen by a person, with --subject.
             if not forced and (have := saturated(records, subj, cap_posts)):
-                print(f"  passed over {post['plan']['plan_key']}: {subj} already has {have} posts "
-                      f"(automatic planning stops at {cap_posts}; --subject writes it on purpose)", flush=True)
+                at_cap[subj] = have  # printed once, after planning, not once per format
                 continue
             post["_used_any"] = used_any
             try:
@@ -4497,7 +4497,21 @@ def plan_posts(cur, reader, n: int, only_format: str | None = None,
             picked.append((post, docs, skipped, fact_sheet(cur, post, docs)))
             subjects.add(subj)
             break
+    print_at_cap(at_cap, cap_posts, len(picked), n, "--format F --subject S")
     return picked
+
+
+def print_at_cap(at_cap: dict[str, int], cap: int, got: int, wanted: int, how: str) -> None:
+    """One line for the subjects automatic planning passed over at the post cap,
+    and one when it planned fewer than asked (#803 review: a run that ends with
+    no packs must say why, not only that nothing was left)."""
+    if at_cap:
+        shown = ", ".join(f"{s} ({n})" for s, n in sorted(at_cap.items(), key=lambda x: -x[1])[:8])
+        print(f"  passed over {len(at_cap)} subject(s) already holding {cap} or more posts "
+              f"(planner.max_auto_posts_per_subject): {shown}{' ...' if len(at_cap) > 8 else ''}; "
+              f"{how} writes one on purpose", flush=True)
+    if got < wanted:
+        print(f"  planned {got} of the {wanted} asked for", flush=True)
 
 
 # ── UI status (read by judge/blog_posts.py for the Blogs page button) ─────────
@@ -4834,7 +4848,8 @@ def run_pack(args, dsn, reader) -> None:
                             only_format=args.format, only_subject=args.subject)
         trending = trending_terms(conn.cursor())
     if not inputs:
-        raise BuildError("the planner found nothing left to write on this machine")
+        raise BuildError("the planner found nothing left to write on this machine (the lines above say what "
+                         "it passed over and why)")
     existing = []
     for f in sorted(POSTS_OUT.glob("*.json")):
         try:
@@ -4944,12 +4959,15 @@ def ingest(key: str, dsn: str) -> None:
             violations.append(f"kite-pulse: {why}")
     gate = [x for x in violations if not is_style(x)]
     style = [x for x in violations if is_style(x)]
+    new_here = new_here_state(d)
     (d / "checks.txt").write_text(
         f"{len(gate)} blocking, {len(style)} style\n\nBLOCKING\n" + "\n".join(f"- {x}" for x in gate)
-        + "\n\nSTYLE (recorded, not blocking)\n" + "\n".join(f"- {x}" for x in style) + "\n",
+        + "\n\nSTYLE (recorded, not blocking)\n" + "\n".join(f"- {x}" for x in style) + "\n"
+        + f"\nNEW HERE (recorded, not checked): {new_here}\n",
         encoding="utf-8")
     print(f"[{key}] {len(gate)} blocking, {len(style)} style violation(s); see "
           f"{(d / 'checks.txt').relative_to(ROOT)}", flush=True)
+    print(f"[{key}] brief.md New here line: {new_here}; {new_here_tally()}", flush=True)
     if gate:
         raise BuildError(f"{key}: {len(gate)} blocking violation(s); fix essay.json and ingest again")
     # A REVIEWED SLUG IS NEVER OVERWRITTEN (judge/blog_store), so the store
@@ -5450,6 +5468,32 @@ def max_repeat_share(cfg: dict) -> float:
     return float(v)
 
 
+#: A `New here:` line in a pack's brief.md (the writer skill's section 0), with
+#: something after it. Markdown list or bold markers around the label allowed.
+_NEW_HERE = re.compile(r"^[ \t]*(?:[-*][ \t]+)?\**New here:\**[ \t]*\S", re.M | re.I)
+
+
+def new_here_state(pack_dir: Path) -> str:
+    """'present', 'absent' or 'no brief.md' for one pack (#803 review, rule 9).
+    RECORDED, NOT CHECKED: the line is a request to the writer, and this is how
+    the next audit tells whether writers make it. Read by ingest(), which writes
+    it to checks.txt and prints it with new_here_tally()."""
+    brief = pack_dir / "brief.md"
+    if not brief.exists():
+        return "no brief.md"
+    try:
+        return "present" if _NEW_HERE.search(brief.read_text(encoding="utf-8")) else "absent"
+    except OSError:
+        return "no brief.md"
+
+
+def new_here_tally() -> str:
+    """How many of this machine's packs with a brief.md carry the line."""
+    states = [new_here_state(p) for p in PACKS.glob("*") if p.is_dir()]
+    briefs = [s for s in states if s != "no brief.md"]
+    return f"{sum(s == 'present' for s in briefs)} of {len(briefs)} packs with a brief.md on this machine carry one"
+
+
 def max_auto_posts(cfg: dict) -> int:
     """blog_formats.yaml `planner.max_auto_posts_per_subject`. Required (rule 12)."""
     v = (cfg.get("planner") or {}).get("max_auto_posts_per_subject")
@@ -5482,15 +5526,20 @@ def on_subject_brief(on: list[dict], ids: list[str]) -> str:
     nothing here refuses a post (rule 8)."""
     if not on:
         return ""
-    mine = set(ids)
+    mine = {i for i in ids if i}
     lines = []
     for r in on:
-        shared = len(mine & (r.get("documents") or set()))
+        # NOT KNOWN, NEVER 0, where either side has no source ids (rule 4, #803
+        # review): a post stored without its documents would otherwise read as
+        # "shares 0", which a writer takes for "no overlap".
+        theirs = r.get("documents") or set()
+        shared = (f"shares {len(mine & theirs)} of this pack's {len(mine)} sources" if mine and theirs
+                  else "sources shared: not known (no source ids recorded)")
         where = ", ".join(x for x in (r.get("kicker"), r.get("date")) if x)
         lines.append(f"- {r.get('title') or '(a pack not yet written)'!s}"
                      + (f" ({where})" if where else "")
                      + (f" [{r['slug']}]" if r.get("slug") else "")
-                     + f"; shares {shared} of this pack's {len(mine)} sources")
+                     + f"; {shared}")
     return ("\nPOSTS ALREADY ON THIS SUBJECT (" + str(len(on)) + "; do not retell them):\n" + "\n".join(lines)
             + "\nBEFORE DRAFTING, write one line in brief.md headed `New here:` naming what this post tells a "
               "reader that none of the posts above does: a board count they did not have, a source none of "
@@ -5569,16 +5618,20 @@ def run_topic_pack(args, dsn, reader) -> None:
             # A TOPIC WITH ENOUGH POSTS IS NOT PICKED AUTOMATICALLY (2026-12-21),
             # as plan_posts does for board subjects; naming it writes it.
             recs, cap_posts, keys = post_records(conn), max_auto_posts(cfg), []
+            at_cap: dict[str, int] = {}
             for x in topics.plan(conn):
                 if len(keys) == n:
                     break
                 if not x["shape"]:
                     continue
                 if have := saturated(recs, f"concept/{x['key']}", cap_posts):
-                    print(f"  passed over {x['key']}: it already has {have} posts (automatic planning stops "
-                          f"at {cap_posts}; name the topic to write it on purpose)", flush=True)
+                    at_cap[f"concept/{x['key']}"] = have
                     continue
                 keys.append(x["key"])
+            print_at_cap(at_cap, cap_posts, len(keys), n, "--topic-pack TOPIC")
+            if not keys:
+                raise BuildError("no topic left for automatic planning: every topic with a usable source "
+                                 f"already holds {cap_posts} or more posts (see the line above); name one")
         else:
             topics.topic(want)  # an unknown key raises here, before anything is written
             keys = [want]
