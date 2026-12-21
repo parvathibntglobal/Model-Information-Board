@@ -102,7 +102,7 @@ const RUN_SOURCES = {
   NEW_TO_YOU: 'New to you (chips)', CHIP_ROTATION: 'Chip rotation', CHANNEL_HISTORY: 'Channel history',
   AI_FILTERED: 'AI-filtered search',
 }
-const JOBS = { srt_backfill: 'Caption fetch' }
+const JOBS = { srt_backfill: 'Caption fetch', publish_video_articles: 'Publish approved write-ups' }
 const runName = (r) => (r.kind === 'ingestion'
   ? (RUN_SOURCES[r.name] || r.name)
   : (JOBS[r.name] || r.name.replace(/_/g, ' ')))
