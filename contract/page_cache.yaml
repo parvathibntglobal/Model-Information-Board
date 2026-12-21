@@ -131,6 +131,8 @@ paths:
     skip: kept by judge/industry_ai/cache.py
   /models-hub/benchmark-reports:
     skip: kept by judge/industry_ai/cache.py
+  /models-hub/map:
+    skip: kept by judge/industry_ai/cache.py
   /models-hub/jobs:
     skip: kept by judge/industry_ai/cache.py
   /news-stories:

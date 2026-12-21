@@ -235,10 +235,11 @@ def test_no_kept_charts_is_none_not_an_empty_list(monkeypatch):
     assert benchmarks.chart_axes() is None
 
 
-def test_the_hub_warmer_asks_both_routes_each_round_and_survives_a_failure(monkeypatch):
+def test_the_hub_warmer_asks_each_route_each_round_and_survives_a_failure(monkeypatch):
     """#796 review, 2026-12-17: the grid and the reports beside a benchmark are
     asked for at startup and again every half of MAX_AGE_SECONDS, so the cache
-    rebuilds them before a visitor meets a build. A failing route only logs."""
+    rebuilds them before a visitor meets a build. A failing route only logs.
+    The map (site review phase 6 part E) is the third route."""
     import threading
 
     from judge import app as app_module
@@ -253,10 +254,11 @@ def test_the_hub_warmer_asks_both_routes_each_round_and_survives_a_failure(monke
     monkeypatch.setattr(app_module, "models_hub_grid", grid)
     monkeypatch.setattr(app_module, "models_hub_benchmark_reports",
                         lambda: asked.append("beside"))
+    monkeypatch.setattr(app_module, "models_hub_map", lambda: asked.append("map"))
     app_module._warm_models_hub(rounds=2, sleep=slept.append)
     for t in threading.enumerate():
         if t.name == "models-hub-warm":
             t.join(timeout=10)
-    assert asked == ["grid", "beside", "grid", "beside"]    # the failure did not stop it
+    assert asked == ["grid", "beside", "map"] * 2           # the failure did not stop it
     assert slept == [cache.MAX_AGE_SECONDS // 2]            # between rounds, not after
     assert cache.MAX_AGE_SECONDS // 2 > cache.TTL_SECONDS   # each ask starts a rebuild

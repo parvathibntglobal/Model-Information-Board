@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { approvedUpdates, assistantsPage, benchmarkAxes, modelCatalog, modelPath, modelsHubBenchmarkReports, modelsHubGrid, modelsHubJobs } from '../api'
+import { approvedUpdates, assistantsPage, benchmarkAxes, modelCatalog, modelPath, modelsHubBenchmarkReports, modelsHubGrid, modelsHubJobs, modelsHubMap } from '../api'
 import { modelPagePath } from '../catalog/format'
 import Freshness from '../components/Freshness'
 import { Plate } from '../design/kit/Art'
@@ -12,6 +12,7 @@ import Catalogue from '../models/hub/Catalogue'
 import BesideReports from '../models/hub/BesideReports'
 import CategoryGrid from '../models/hub/CategoryGrid'
 import Leaders, { nameOf } from '../models/hub/Leaders'
+import ModelsMap from '../models/hub/ModelsMap'
 import Scatter from '../models/hub/Scatter'
 import { useHead } from '../seo/head'
 import { modelsHub } from '../seo/pages'
@@ -29,6 +30,8 @@ import '../design/hub.css'
  *   05 jobs          each job's leading models in the board's own order, and the
  *                    assistants - the board's content the template has no slot for
  *   06 catalogue     every model, filterable, with a compare tray
+ *   (later: the category grid, a benchmark beside reports, and the map -
+ *   models, assistants and coding tools in one counts table, #798)
  *
  * RULE 3 HOLDS: no blended score anywhere. Figures are counts (people,
  * reports), measured values (price, context) or a benchmark as its source
@@ -37,7 +40,7 @@ import '../design/hub.css'
  */
 
 function useAll() {
-  const [s, setS] = useState({ catalog: null, jobs: null, grid: null, beside: null, axes: null, updates: null, assistants: null, errors: {} })
+  const [s, setS] = useState({ catalog: null, jobs: null, grid: null, beside: null, axes: null, updates: null, assistants: null, map: null, errors: {} })
   useEffect(() => {
     let live = true
     const take = (key, p) => p.then((v) => { if (live) setS((o) => ({ ...o, [key]: v })) })
@@ -49,6 +52,7 @@ function useAll() {
     take('axes', benchmarkAxes())
     take('updates', approvedUpdates())
     take('assistants', assistantsPage())
+    take('map', modelsHubMap())
     return () => { live = false }
   }, [])
   return s
@@ -76,6 +80,7 @@ const CHAPTERS = [
   ['s5-h', 'Best for a job'],
   ['sg-h', 'Reports by category'],
   ['sb-h', 'A benchmark beside reports'],
+  ['sm-h', 'The map'],
   ['s6-h', 'The catalogue'],
 ]
 
@@ -220,7 +225,7 @@ function JobsAndAssistants({ jobs, assistants, errors }) {
 
 export default function ModelsHub() {
   useHead(modelsHub())
-  const { catalog, jobs, grid, beside, axes, updates, assistants, errors } = useAll()
+  const { catalog, jobs, grid, beside, axes, updates, assistants, map, errors } = useAll()
   // A LINK TO A SECTION LANDS ON IT (2026-11-30): /tools forwards to #tools, and
   // the section exists only once the catalogue has loaded, so scroll then.
   const { hash } = useLocation()
@@ -335,6 +340,9 @@ export default function ModelsHub() {
           <CategoryGrid grid={grid} error={errors.grid} />
 
           <BesideReports axes={axes} beside={beside} catalog={catalog} error={errors.axes || errors.beside} />
+
+          {/* Phase 6 part E (#798, Option A): one counts table of models, assistants and coding tools. */}
+          <ModelsMap map={map} catalog={catalog} error={errors.map} />
 
           <div className="mib-tear mib-tearband tpl-tear" aria-hidden="true" />
 
