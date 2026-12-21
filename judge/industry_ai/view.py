@@ -274,7 +274,7 @@ KIND_READ_EXAMPLE_STATE = "<the post's title and body, then the text that came w
 
 
 def _kind_read_info() -> dict[str, Any]:
-    """STAGE 7 (iai-17, shadow) for the Info view: its settings, and THE PROMPT -
+    """STAGE 7 (iai-17) for the Info view: its settings, and THE PROMPT -
     the request body exactly as `kind_read.request_body` builds it, with a
     placeholder where the post goes. Contract only; no key, no post."""
     from judge.industry_ai import kind_read
@@ -768,7 +768,7 @@ _VALUED_FLAG = "position(':' in fl) > 0"
 WATCH_FACET_TOP = 40
 #: How many runs the "Found in run" filter offers, newest first.
 WATCH_RUNS_OFFERED = 12
-#: AI Watch's "Jev says" filter value for the posts `kind_read.hide` names (shadow).
+#: AI Watch's "Jev says" filter value for the posts `kind_read.hide` names (the list leaves them out).
 JEV_WOULD_HIDE = "would_hide"
 #: `/i/status/` is X's anonymous form and names nobody (`rules.handle_of`; #673
 #: review, point 6), so it is NULL - "no account in the link" - never an account "i".
@@ -1199,9 +1199,9 @@ def ai_watch_posts(
     if "q" in f:
         clauses.append("(coalesce(title, '') || ' ' || coalesce(body, '')) ILIKE %(q)s")
         params["q"] = _like(f["q"])
-    # "JEV SAYS" (2026-12-09, stage 7's shadow week): Jev's answered kind, or
-    # `would_hide` - the posts `kind_read.hide` names. It only LISTS them, for the hand
-    # check; no list leaves a post out on Jev's answer.
+    # "JEV SAYS" (2026-12-09; the list hides by it since 2026-12-21): Jev's answered kind, or
+    # `would_hide` - the posts `kind_read.hide` names. This filter LISTS them, hidden or
+    # not; the unfiltered list leaves them out when Jev decides (below).
     has_reads = conn.execute("SELECT to_regclass('iai_kind_read')").fetchone()[0] is not None
     if "jev" in f:
         if not has_reads:

@@ -2627,7 +2627,7 @@ columns:
       reviewed: true
       state: read
       why: >-
-        Code's content_type when the post was asked. Read by scripts/measure_iai_kind_read.py, which compares it with `kind` (iai-17 stage 7, shadow, 2026-12-09).
+        Code's content_type when the post was asked. Read by scripts/measure_iai_kind_read.py, which compares it with `kind` (iai-17 stage 7, 2026-12-09).
     confidence:
       reviewed: true
       state: read
@@ -2647,7 +2647,7 @@ columns:
       reviewed: true
       state: read
       why: >-
-        The model's answer, a key of contract/industry_ai.yaml kind_read.kinds. SHADOW: read by scripts/measure_iai_kind_read.py, by judge/industry_ai/view.py (the Info view's counts and AI Watch's "Jev says" filter) and by kind_read.py `would_hide_sql`. Those only list and count; no label, flag, show-bar point or list leaves a post out on it until it is measured (team review, 2026-12-09).
+        The model's answer, a key of contract/industry_ai.yaml kind_read.kinds. Read by scripts/measure_iai_kind_read.py, by judge/industry_ai/view.py (the Info view's counts, AI Watch's "Jev says" filter, Admin's hidden-posts list) and by kind_read.py `would_hide_sql`. SINCE 2026-12-21 IT DECIDES what AI Watch's list shows: the list leaves out a kept post read as a `kind_read.hide` kind at `hide.min_confidence` or more and says how many (judge/industry_ai/view.py ai_watch_posts, jev_hidden_posts). No label, flag, show-bar point or total depends on it, and the public readers do not read it.
     model:
       reviewed: true
       state: read

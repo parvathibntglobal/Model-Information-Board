@@ -947,13 +947,15 @@ def main(argv: list[str] | None = None) -> int:
             if cfg.ocr["enabled"] and not args.relabel:
                 pictures = read_picture_text(conn, cfg, fresh, items, results, say)
                 conn.commit()
-            # STAGE 7, SHADOW (iai-17, contract `kind_read`): a decision model's "what
-            # kind of post" for kept AI Watch posts, stored in iai_kind_read. Nothing
-            # depends on it. Only on the observer's run, never on --relabel, and after
-            # the labels are committed: its calls are network work.
+            # STAGE 7 (iai-17, contract `kind_read`): a decision model's "what
+            # kind of post" for kept AI Watch posts, stored in iai_kind_read. Since
+            # 2026-12-21 AI Watch's list leaves out the posts it reads as selling and is
+            # sure of (view.py); nothing else depends on it. Only on the observer's run,
+            # never on --relabel, and after the labels are committed: its calls are
+            # network work.
             if watching and not args.relabel:
-                # STAGE 7 CANNOT FAIL THE HARVEST (2026-12-10): it is shadow, and its
-                # posts and labels are committed by now. An error in it is recorded in
+                # STAGE 7 CANNOT FAIL THE HARVEST (2026-12-10): the harvest's posts and
+                # labels are committed by now. An error in it is recorded in
                 # this run's counts and log, and the run goes on to retention and its
                 # own record; answers it committed before the error are kept, and the
                 # posts it did not reach are asked by the next run.

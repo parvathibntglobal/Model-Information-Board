@@ -714,7 +714,7 @@ only its text.
 
 ---
 
-## 9. Stage 7: what kind of post, asked of a decision model (iai-17, SHADOW)
+## 9. Stage 7: what kind of post, asked of a decision model (iai-17; decides since 2026-12-21)
 
 The team decided on 2026-12-09 to add a model at the end (Parvathi). Code drops plain
 junk well; what it lets through needs reading. On the 2026-12-04 blind pool's 149 kept

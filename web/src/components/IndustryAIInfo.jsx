@@ -166,7 +166,7 @@ const RUN_STATUS_LABEL = { ran: 'ran', off: 'off', no_table: 'table missing', er
 const dollars = (v) => (v == null ? '–' : `$${Number(v).toFixed(6)}`)
 const tokensOf = (v) => (v == null ? 'not reported' : Number(v).toLocaleString())
 
-/** STAGE 7 (iai-17, SHADOW): what kind of post, asked of a decision model. Its
+/** STAGE 7 (iai-17; decides since 2026-12-21): what kind of post, asked of a decision model. Its
  *  settings and THE PROMPT come from the Info payload (`kind_read`, built by the same
  *  function that makes each call); the run log and totals from /industry-ai/kind-runs.
  *  No number is written here (rule 11). */
