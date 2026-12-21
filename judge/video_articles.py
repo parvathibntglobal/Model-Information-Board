@@ -108,7 +108,8 @@ _UPDATE_SQL = (
     "UPDATE yt_video_article SET yt_video_id = %s, title = %s, summary = %s, body = %s, "
     "key_takeaways = %s, tags = %s, categories = %s, topics = %s, channel_name = %s, "
     "yt_channel_id = %s, thumbnail_url = %s, video_published_at = %s, lane_updated_at = %s, "
-    "video_format = %s, synced_at = now(), withdrawn_at = NULL, withdrawn_reason = NULL, withdrawn_note = NULL "
+    "video_format = %s, synced_at = now(), "
+    "withdrawn_at = NULL, withdrawn_reason = NULL, withdrawn_note = NULL "
     "WHERE article_id = %s")
 
 
