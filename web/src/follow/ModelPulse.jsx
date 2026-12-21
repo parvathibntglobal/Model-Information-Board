@@ -88,8 +88,9 @@ function WeekDetail({ id, week }) {
 function Trend({ id, m }) {
   const [open, setOpen] = useState(null)
   // The marks come on their own and never hold the line up: null while they
-  // load, false if they could not be read - each said in words, never shown as
-  // a week with no news (rule 4).
+  // load, false if they could not be read, `ready: false` until the News side
+  // has grouped its 30 days (the route never builds that itself, #814 review) -
+  // each said in words, never shown as a week with no news (rule 4).
   const [news, setNews] = useState(null)
   useEffect(() => {
     let alive = true
@@ -98,7 +99,7 @@ function Trend({ id, m }) {
     return () => { alive = false }
   }, [id])
   const byWeek = {}
-  for (const s of news ? news.marks : []) {
+  for (const s of news?.ready ? news.marks : []) {
     if (s.first_at) (byWeek[mondayOf(s.first_at)] ||= []).push(s)
   }
   // A post that said both is in positive AND negative (judge/watch.py
@@ -148,11 +149,13 @@ function Trend({ id, m }) {
         A column is as tall as the week&apos;s posts. Counts follow how often we collect, and a launch week is usually the busiest.
         {news === null && ' News marks are loading.'}
         {news === false && ' The news marks could not be read.'}
-        {news && (
+        {news && !news.ready && ' News marks are not ready yet: they appear once the News page has grouped the last 30 days of stories.'}
+        {news?.ready && (
           <>
             {' '}News stories are kept {news.days} days, so no week before {fmtShort(news.since)} can carry a mark.
             {' '}● marks a week in which a News story began with a headline whose title names this model
-            ({news.marks.length} in the last {news.days} days). A headline that names a model is not always about it.
+            ({news.marks.length} in the {news.days} days{news.grouped_at ? ` to ${fmtShort(news.grouped_at)}` : ''}).
+            {' '}A headline that names a model is not always about it.
           </>
         )}
         {!open && ' Choose a week to see who reported what.'}

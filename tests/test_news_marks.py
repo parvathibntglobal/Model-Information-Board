@@ -69,7 +69,8 @@ def test_a_mark_carries_the_headline_that_names_the_model():
 def test_no_marks_is_an_empty_list_that_states_its_window():
     built = news_marks.build(VIEW, NAMES, PATTERN)
     one = news_marks.for_model("lab/beta-1", built)
-    assert one == {"model": "lab/beta-1", "since": VIEW["since"], "days": 30, "marks": []}
+    assert one == {"model": "lab/beta-1", "ready": True, "since": VIEW["since"], "days": 30,
+                   "grouped_at": None, "marks": []}
     assert set(news_marks.for_model("lab/alpha-2", built)["marks"][0]) == {
         "key", "title", "headline", "headline_source", "first_at", "undated", "sources"}
 
@@ -89,6 +90,56 @@ def test_the_route_is_a_public_read_and_refuses_an_empty_id():
     assert exc.value.status_code == 400
 
 
+@pytest.fixture
+def no_db(monkeypatch):
+    """The route's world with no database: the registry names come from NAMES,
+    the 30-day grouping may never be built, and nothing is kept or handed over
+    before or after the test."""
+    from contextlib import contextmanager
+
+    from judge import app, news_stories
+    from judge.industry_ai import cache
+
+    @contextmanager
+    def conn():
+        yield None
+
+    def must_not_build(_conn):
+        raise AssertionError("the marks built the 30-day grouping")
+
+    monkeypatch.setattr(app, "_conn", conn)
+    monkeypatch.setattr(news, "model_names", lambda _c, min_chars: (NAMES, None))
+    monkeypatch.setattr(news_stories, "full_view", must_not_build)
+    monkeypatch.setattr(news_marks, "_offered", None)
+    cache.clear()
+    yield app
+    cache.clear()
+
+
+def test_the_marks_are_not_ready_until_the_news_side_hands_a_view_over(no_db):
+    # #814 review: the route never builds the 30-day grouping. With none handed
+    # over it says so at once, with no list a page could draw as "no marks".
+    assert no_db.model_news_marks(id="lab/alpha-2") == {"model": "lab/alpha-2", "ready": False}
+
+
+def test_the_marks_come_from_the_view_the_news_side_handed_over(no_db):
+    news_marks.offer({**VIEW, "counted_at": "2026-12-21T13:40:00+00:00"})
+    got = no_db.model_news_marks(id="lab/alpha-2")
+    assert got["ready"] is True and got["grouped_at"] == "2026-12-21T13:40:00+00:00"
+    assert [m["key"] for m in got["marks"]] == ["other-lead", "alpha-launch", "capped"]
+
+
+def test_a_news_side_read_hands_its_view_over(no_db, monkeypatch):
+    from judge import news_stories
+
+    monkeypatch.setattr(news_stories, "full_view", lambda _conn: dict(VIEW))
+    view = no_db._news_full_view()
+    assert news_marks.offered() is view
+    # The story pages, the warmer and the internal sitemap all read through it.
+    src = (ROOT / "judge" / "app.py").read_text(encoding="utf-8")
+    assert src.count('cache.cached(("news-stories-full",)') == 1
+
+
 def test_the_page_says_what_a_mark_is_and_what_it_covers():
     src = (ROOT / "web" / "src" / "follow" / "ModelPulse.jsx").read_text(encoding="utf-8")
     # A mark is a title naming the model, never "news about" it (#814 review).
@@ -96,6 +147,7 @@ def test_the_page_says_what_a_mark_is_and_what_it_covers():
     assert "A headline that names a model is not always about it." in src
     assert "In the news" not in src
     assert "News marks are loading." in src and "The news marks could not be read." in src
+    assert "News marks are not ready yet" in src and "news?.ready" in src
     # The window comes first, so a week with no mark is not read as quiet.
     window = src.index("can carry a mark")
     assert window < src.index("● marks a week")

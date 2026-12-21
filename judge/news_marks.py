@@ -18,12 +18,46 @@ exists. Weeks older than that window can carry no mark, and the page says so
 
 Counts only: no score, no weight. A pair is marked only when the model is in
 the story's own model list (`max_models` cap included), as measured.
+
+MARKS NEVER BUILD THE 30-DAY VIEW (#814 review, Parvathi, 2026-12-21). The view
+takes ~2.5 minutes to group cold (164 s to a first answer from a restart,
+measured 2026-12-21 from a developer machine against the shared database), and
+it belongs to the News side. Every News-side read of it hands it over here
+(judge/app.py `_news_full_view`: the startup warmer `_warm_news_stories`, the
+story pages and the internal sitemap), and marks use the last view handed over.
+Until one has been, the answer is "not ready" (`not_ready`), and the page says
+so. What keeps the view current is the News side alone: the warmer builds it
+once at startup, and each later story-page read of an answer older than the
+cache's TTL starts one background refresh. A model page never starts that
+build or that refresh, so its traffic costs the News view nothing.
 """
 from __future__ import annotations
 
 from typing import Any
 
 from judge import news
+
+#: The News side's latest 30-day view, as handed over by `offer`.
+_offered: dict[str, Any] | None = None
+
+
+def offer(view: dict[str, Any]) -> dict[str, Any]:
+    """Keep the 30-day view a News-side read just got, and return it unchanged,
+    so the caller can hand over and use it in one expression."""
+    global _offered
+    _offered = view
+    return view
+
+
+def offered() -> dict[str, Any] | None:
+    """The last 30-day view handed over, or None when none has been yet."""
+    return _offered
+
+
+def not_ready(model_id: str) -> dict[str, Any]:
+    """No 30-day view handed over yet: said as itself, with no list at all, so
+    the page can never draw it as "no marks" (rules 4 and 6)."""
+    return {"model": model_id, "ready": False}
 
 
 def title_named(story: dict[str, Any], names, pattern) -> dict[str, dict[str, Any]]:
@@ -67,11 +101,13 @@ def marks_by_model(view: dict[str, Any], names, pattern) -> dict[str, list[dict[
 def for_model(model_id: str, built: dict[str, Any]) -> dict[str, Any]:
     """One model's marks from `build`'s result: the window they cover is always
     stated, so an empty list reads as "none in these days", never "none"."""
-    return {"model": model_id, "since": built["since"], "days": built["days"],
-            "marks": built["by_model"].get(model_id, [])}
+    return {"model": model_id, "ready": True, "since": built["since"], "days": built["days"],
+            "grouped_at": built["grouped_at"], "marks": built["by_model"].get(model_id, [])}
 
 
 def build(view: dict[str, Any], names, pattern) -> dict[str, Any]:
-    """Every model's marks over one 30-day view, kept as one answer."""
-    return {"since": view["since"], "days": view["days"],
+    """Every model's marks over one 30-day view, kept as one answer.
+    `grouped_at` is when the News side grouped that view (the cache's
+    `counted_at`), so the page can say which days the marks run to."""
+    return {"since": view["since"], "days": view["days"], "grouped_at": view.get("counted_at"),
             "by_model": marks_by_model(view, names, pattern)}

@@ -2763,19 +2763,18 @@ def _internal_sitemap_read(name: str):
     """One list read of the internal sitemap (judge/internal_sitemap.py names
     them): which pages a family has, and the data some of them are built from.
     A name this does not know raises, and is reported as not read."""
-    from judge import blog_store, news, news_reports, news_stories, video_articles
+    from judge import blog_store, news, news_reports, video_articles
     from judge.assistants import assistants_view
     from judge.catalog import catalog_view
     from judge.feed import items
     from judge.freshness import board_freshness
-    from judge.industry_ai import cache
 
     def db(fn):
         with _conn() as conn:
             return fn(conn)
 
     def stories_all() -> dict:
-        return cache.cached(("news-stories-full",), lambda: db(news_stories.full_view))
+        return _news_full_view()
 
     def news_reports_all() -> list:
         with _reports_conn() as conn:
@@ -4658,20 +4657,13 @@ def news_stories_page(days: int | None = None) -> dict:
 def _warm_news_stories() -> None:
     """Group the News page's default window, then the full window the story
     pages read, in the background at startup, so the first visitor does not
-    wait ~40 s. One after the other. A failure only logs."""
+    wait ~40 s. One after the other. A failure only logs. The full window is
+    handed to the news marks as it is built (`_news_full_view`)."""
 
     def run() -> None:
-        from judge import news_stories
-        from judge.industry_ai import cache
-
         try:
             news_stories_page()
-
-            def full() -> dict:
-                with _conn() as conn:
-                    return news_stories.full_view(conn)
-
-            cache.cached(("news-stories-full",), full)
+            _news_full_view()
         except Exception:  # noqa: BLE001 - warming is a courtesy; the page works it out on demand
             log.exception("news stories: warming the cache failed")
 
@@ -5441,6 +5433,21 @@ def admin_industry_blog_decide(slug: str, body: _DecideIndustryBlog) -> dict:
     return got
 
 
+def _news_full_view() -> dict:
+    """The News side's 30-day grouping, kept in the industry_ai cache, and
+    handed to the news marks (judge/news_marks.py `offer`), which read it and
+    never build it (#814 review). Every News-side read goes through here: the
+    startup warmer, the story pages and the internal sitemap."""
+    from judge import news_marks, news_stories
+    from judge.industry_ai import cache
+
+    def build() -> dict:
+        with _conn() as conn:
+            return news_stories.full_view(conn)
+
+    return news_marks.offer(cache.cached(("news-stories-full",), build))
+
+
 @app.get("/news-stories/{key}")
 def news_story_group_page(key: str) -> dict:
     """One story of the public News page: its headlines, coverage, engineer
@@ -5449,11 +5456,6 @@ def news_story_group_page(key: str) -> dict:
     credit and an https link, a held source not at all (contract/publication.yaml
     `assistants_page`, applied in judge/news_stories.py `pointer`)."""
     from judge import news_stories
-    from judge.industry_ai import cache
-
-    def build_full() -> dict:
-        with _conn() as conn:
-            return news_stories.full_view(conn)
 
     # THE WARM 7-DAY GROUPING FIRST (2026-11-30): the News page keeps it warm,
     # and nearly every story link comes from it. Only a story not in it waits
@@ -5465,7 +5467,7 @@ def news_story_group_page(key: str) -> dict:
         return news_stories.find_story(news_stories_page(), key)
     except news_stories.StoryNotFound:
         pass
-    view = cache.cached(("news-stories-full",), build_full)
+    view = _news_full_view()
     try:
         return news_stories.find_story(view, key)
     except news_stories.StoryNotFound as exc:
@@ -5478,27 +5480,29 @@ def model_news_marks(id: str = "") -> dict:  # noqa: A002 - the query parameter'
     its weekly line (site review phase 6 part D, #798; judge/news_marks.py says
     why titles only, with its measurement). From the same 30-day grouping a
     story page opens, so every mark links to a page that exists; the answer
-    says which days it covers. Every model's marks are built in one pass and
-    kept; the 30-day grouping is the story pages' own kept answer (~2 minutes
-    cold, measured 113 s on 2026-12-21), so a model page draws its line first
-    and the marks when they come."""
-    from judge import news, news_marks, news_stories
+    says which days it covers.
+
+    IT NEVER BUILDS THAT GROUPING (#814 review): it reads the last one the News
+    side handed over (`_news_full_view`), and until there is one it answers
+    "not ready" at once. Every model's marks are built in one pass from that
+    view and kept under the view's own `counted_at`, so a newer view gives new
+    marks and an older key is dropped by the cache's least-recently-read rule."""
+    from judge import news, news_marks
     from judge.industry_ai import cache
 
     if not id.strip():
         raise HTTPException(status_code=400, detail="say which model: ?id=<canonical id>")
-
-    def build_full() -> dict:
-        with _conn() as conn:
-            return news_stories.full_view(conn)
+    view = news_marks.offered()
+    if view is None:
+        return news_marks.not_ready(id.strip())
 
     def build() -> dict:
-        view = cache.cached(("news-stories-full",), build_full)
         with _conn() as conn:
             names, _ = news.model_names(conn, min_chars=news._contract()["story"]["min_name_chars"])
         return news_marks.build(view, names, news.name_pattern(names))
 
-    return news_marks.for_model(id.strip(), cache.cached(("news-marks",), build))
+    built = cache.cached(("news-marks", view.get("counted_at")), build)
+    return news_marks.for_model(id.strip(), built)
 
 
 
