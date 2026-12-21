@@ -6094,6 +6094,20 @@ def launch_verdict_week(id: str = "", week: str = "") -> dict:  # noqa: A002 - t
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@app.get("/price-history")
+def model_price_history(id: str = "") -> dict:  # noqa: A002 - the query name
+    """One model's OpenRouter list prices, one step per move, for the step line
+    on its page. PUBLIC (judge/gate.py). See judge/price_history.py. Not under
+    /models/: `/models/{model_version_id:path}` above would take the path."""
+    from judge import price_history
+
+    try:
+        with _conn() as conn:
+            return price_history.history(conn, id)
+    except price_history.PriceHistoryRequestError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.get("/updates")
 def updates_list(days: int | None = None) -> dict:
     """Every update in the window, newest first, with its words, its styles and

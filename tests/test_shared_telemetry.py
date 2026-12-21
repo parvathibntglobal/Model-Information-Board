@@ -397,10 +397,13 @@ class TestTheSchemaSaysWhatItIsFor:
         # 'iai_discovery' - account discovery's account model - is ADDED by
         # Parvathi (20261216T1100, appended to whatever the list holds) and is
         # PROPOSED with its rule-2 entry in CLAUDE.md (feat/iai-account-discovery).
+        # 'yt_lane' - the YouTube lane's model steps on a paid model - was ADDED
+        # 2026-12-17 by anooj (20261217T0900) and is PROPOSED with its rule-2
+        # entry in CLAUDE.md.
         assert (
             "spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', "
             "'report_picture', 'browser_feed', 'iai_kind', 'site_picture', "
-            "'iai_discovery'))"
+            "'iai_discovery', 'yt_lane'))"
             in self._tables()
         )
 

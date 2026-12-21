@@ -17,7 +17,9 @@ the feeds' scripts/browser_feeds_scheduled.cmd reports the same way):
        starts; or the collector recorded no session (the lock stayed held, or
        robots.txt). Jobs after a refusal do not run.
     1  a job failed, or a browser session it started did not end "ok" (YouTube
-       is then paused or switched off, and a person looks at it)
+       is then paused or switched off, and a person looks at it); or, before
+       any job, the model waiting list could not be read and was moved aside
+       (#795 review: the line printed names the file)
 
 The team's collectors catch their own errors and _run_job then reports
 SUCCESS, so a browser job's result is read from the session it recorded in
@@ -81,7 +83,45 @@ def run(jobs, run_job=None):
     return code, ran_any
 
 
+def model_settings_check() -> None:
+    """With the paid model on, say before the jobs which settings name another
+    model: the gate refuses every call from a step that reads one (#795 review),
+    and a day of refusals is a slow way to find that out."""
+    if (os.getenv("LLM_BY_HAND") or "").strip().lower() in ("1", "true", "yes"):
+        return
+    from src.services import llm_gate
+
+    for problem in llm_gate.model_setting_problems():
+        print(f"MODEL SETTING: {problem}; steps that read it are refused by the gate "
+              f"(only {os.getenv(llm_gate.MODEL_ENV)!r} is sent)")
+
+
+def waiting_list_check() -> bool:
+    """Before the jobs: a waiting list that cannot be read is moved aside and
+    this run stops, naming the file (#795 review). Carrying on would start an
+    empty list and lose the videos on the old one without anyone seeing it.
+    True when the run may go ahead."""
+    from src.services import llm_waiting
+
+    aside = llm_waiting.set_aside_if_damaged()
+    if aside is None:
+        return True
+    print(f"WAITING LIST DAMAGED: moved to {aside}. No job ran. The videos on it are "
+          f"waiting for a model and are not re-sent until it is repaired and moved back "
+          f"to {llm_waiting.WAIT_DIR / 'waiting.json'}; the next run starts an empty list.")
+    return False
+
+
+def print_waiting() -> None:
+    from src.services import llm_waiting
+
+    print(llm_waiting.summary_line())
+
+
 if __name__ == "__main__":
+    model_settings_check()
+    if not waiting_list_check():
+        sys.exit(1)
     rc, ran_any = run(sys.argv[1:])
     # THE ADMIN COPY (2026-12-14, PROPOSED; scripts/sync_lane_admin.py in the
     # board's repository): after the jobs, copy the lane's admin to the board so
@@ -94,4 +134,15 @@ if __name__ == "__main__":
 
         push = Path(__file__).resolve().parents[2] / "scripts" / "sync_lane_admin.py"
         subprocess.run([sys.executable, str(push), "--write", "--after-run"], check=False)
+        # THE SPEND RECORD (#795 review): the gate's calls on this machine become
+        # spend_ledger rows (stage yt_lane) after every run. Idempotent, so a
+        # failure here is printed, never fails the jobs, and the next run writes
+        # what this one could not.
+        spend = Path(__file__).resolve().parents[2] / "scripts" / "yt_lane_spend.py"
+        done = subprocess.run([sys.executable, str(spend), "--apply", "--after-run"], check=False)
+        if done.returncode:
+            print(f"yt_lane_spend exited {done.returncode}: see above; the run is unaffected")
+    # THE WAITING LIST (#795 review): how many videos wait for a model, by step,
+    # after every run, so days of refusals never read as a quiet lane.
+    print_waiting()
     sys.exit(rc)

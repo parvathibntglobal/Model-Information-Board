@@ -1654,7 +1654,12 @@ CREATE TABLE IF NOT EXISTS spend_ledger (
   -- 'iai_discovery' is account discovery's quality judge, outside the cap the
   -- same way (20261216T1100_iai_account_discovery.sql, PROPOSED: added at the
   -- end of whatever list the database holds).
-  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', 'report_picture', 'browser_feed', 'iai_kind', 'site_picture', 'iai_discovery'))
+  -- 'yt_lane' is the YouTube lane's model steps (selection, keyword mining,
+  -- caption articles, classifiers) once they call a paid model, outside the cap
+  -- the same way (20261217T0900_spend_ledger_yt_lane_stage.sql, PROPOSED
+  -- 2026-12-17, anooj). Both migrations append to the list, so a database that
+  -- applied them in the other order holds the same stages in another order.
+  CONSTRAINT spend_ledger_stage_ck CHECK (stage IN ('extract', 'ask', 'blog', 'quiz', 'feed', 'report_picture', 'browser_feed', 'iai_kind', 'site_picture', 'iai_discovery', 'yt_lane'))
 );
 
 -- The two questions asked of this table: "what has today cost" (the shared cap)

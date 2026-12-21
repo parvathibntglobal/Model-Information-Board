@@ -22,6 +22,10 @@ from yaml import safe_load
 # OpenRouter request leaves the machine. Imported BEFORE llm_call_monitor so
 # the team's monitor wraps it and logs each call to llm_usage_log.
 import src.services.llm_by_hand  # noqa: F401
+# PORT NOTE (youtube_lane, 2026-12-17): ours. With LLM_BY_HAND off, a chat request
+# to OpenRouter is sent only for LANE_LLM_MODEL, under LANE_LLM_DAILY_BUDGET_USD and
+# LANE_LLM_MAX_CALLS_PER_DAY, and every call is written down for spend_ledger.
+import src.services.llm_gate  # noqa: F401
 import src.llm_call_monitor  # noqa: F401  — auto-intercept all LLM API calls
 # PORT NOTE (youtube_lane, phase 2): ours. With YT_DATA_SOURCE=official it answers
 # the team's RapidAPI requests from the YouTube Data API; otherwise it does nothing.

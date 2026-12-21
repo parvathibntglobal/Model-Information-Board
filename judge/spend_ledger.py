@@ -127,9 +127,16 @@ STAGE_SITE_PICTURE = "site_picture"
 #: Flash quality judge (judge/industry_ai/discovery_judge.py), outside the daily cap
 #: under its own budget.
 STAGE_IAI_DISCOVERY = "iai_discovery"
+#: THE YOUTUBE LANE'S MODEL STEPS (2026-12-17, PROPOSED, anooj): selection,
+#: keyword mining, caption articles and the lane's classifiers, on the board's
+#: OpenRouter key once `LLM_BY_HAND` is off. The lane may not import this module,
+#: so `scripts/yt_lane_spend.py` writes one row per call from the gate's own
+#: record (youtube_lane/src/services/llm_gate.py), at the cost OpenRouter
+#: reported. Outside the cap; the lane's own cap is LANE_LLM_DAILY_BUDGET_USD.
+STAGE_YT_LANE = "yt_lane"
 RECORDED_STAGES = (
     *STAGES, STAGE_BLOG, STAGE_QUIZ, STAGE_FEED, STAGE_REPORT_PICTURE, STAGE_BROWSER_FEED,
-    STAGE_IAI_KIND, STAGE_SITE_PICTURE, STAGE_IAI_DISCOVERY,
+    STAGE_IAI_KIND, STAGE_SITE_PICTURE, STAGE_IAI_DISCOVERY, STAGE_YT_LANE,
 )
 
 STAGE_LABELS = {
@@ -153,6 +160,9 @@ STAGE_LABELS = {
     STAGE_IAI_DISCOVERY: (
         "Account discovery quality judge (judge/industry_ai/discovery_judge.py)"
         " — outside the daily cap"
+    ),
+    STAGE_YT_LANE: (
+        "YouTube lane model steps (youtube_lane/src/services/llm_gate.py) — outside the daily cap"
     ),
 }
 

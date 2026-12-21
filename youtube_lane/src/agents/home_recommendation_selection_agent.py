@@ -12,6 +12,7 @@ from src.settings_provider import get_setting_value, get_secret
 from src.agents.video_selection_agent import download_subtitle_for_video
 from src.transcript_processor import TranscriptProcessor
 from src.agents.tools.agent_io_logger import log_agent_io
+from src.services import llm_waiting  # PORT FIX (ours, #795 review)
 
 try:  # pragma: no cover - psycopg might be unavailable during linting
     import psycopg
@@ -252,6 +253,15 @@ def _log_discovery_jsonl(data: Dict[str, Any]) -> None:
 # LANE RULE (anooj 2026-12-14): marks a heuristic fallback's decision, so it is
 # persisted without recording selection_status (see split_fallback_updates).
 FALLBACK_RATIONALE = "Fallback heuristic decision"
+
+
+def without_waiting(
+    updates: Sequence[Tuple[Any, ...]], waiting: Dict[str, str]
+) -> List[Tuple[Any, ...]]:
+    """PORT FIX (ours, #795 review): the updates, less any for a video that an
+    unanswered call left waiting. Such a video is decided by nothing, so no
+    status, score or reason is written for it."""
+    return [u for u in updates if str(u[0]).strip() not in waiting]
 
 
 def split_fallback_updates(
@@ -510,7 +520,56 @@ def fetch_new_home_run_items_for_job_by_created_at(conn: "psycopg.Connection[Any
         rows = cur.fetchall() or []
     return rows
 
-    
+
+#: PORT FIX (ours, #795 review): the run items a video left waiting
+#: (llm_waiting, step "home") was last seen as, while it is still NEW. The
+#: same columns and filters as fetch_new_home_run_items_for_job_by_created_at,
+#: so the video goes back through the same prompt.
+WAITING_HOME_ROWS_SQL = """
+    SELECT DISTINCT ON (h.yt_video_id)
+        h.yt_video_id,
+        h.rank_position,
+        v.title,
+        COALESCE(v.description, '') AS description,
+        v.language,
+        v.duration_sec,
+        v.yt_channel_id,
+        v.view_count,
+        v.like_count,
+        v.comment_count,
+        v.published_at,
+        v.status AS current_status,
+        h.context AS context,
+        v.raw_payload AS raw_payload,
+        v.watch_url AS watch_url,
+        COALESCE(c.channel_type, 'unknown') AS channel_type
+    FROM home_run_items h
+    JOIN videos v ON v.yt_video_id = h.yt_video_id
+    LEFT JOIN channels c ON c.yt_channel_id = v.yt_channel_id
+    WHERE h.surface IN ('HOME','NEW_TO_YOU','SUBSCRIPTIONS')
+      AND COALESCE(h.is_short, FALSE) = FALSE
+      AND h.yt_video_id = ANY(%s)
+      AND v.status::text = 'NEW'
+    ORDER BY h.yt_video_id, h.collected_at DESC
+"""
+
+
+def fetch_waiting_home_rows(conn: "psycopg.Connection[Any]", ids: Sequence[str]) -> List[Dict[str, Any]]:
+    """Rows for the videos waiting for Home, in the list's order (oldest first);
+    one no longer NEW leaves the list."""
+    if not ids:
+        return []
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(WAITING_HOME_ROWS_SQL, (list(ids),))
+        rows = cur.fetchall() or []
+    found = {str(r.get("yt_video_id") or ""): r for r in rows}
+    gone = [i for i in ids if i not in found]
+    if gone:
+        # decided some other way since, or no longer a run item: nothing to wait for
+        llm_waiting.done("home", gone)
+    return [found[i] for i in ids if i in found]
+
+
 def _build_llm_payload(rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
     Normalize DB rows into the JSON structure expected by the LLM prompt.
@@ -1426,6 +1485,20 @@ def run_home_selection_agent(run_started_at: Optional[str]) -> None:
                 rows = fetch_home_recommendations(conn, run_started_at)
         else:
             rows = fetch_home_recommendations(conn, run_started_at or "")
+
+        # PORT FIX (ours, #795 review): videos an unanswered call left waiting
+        # rejoin this run, through this same prompt, even when Home did not
+        # show them again.
+        try:
+            have = {str(r.get("yt_video_id") or "") for r in rows}
+            rejoin = fetch_waiting_home_rows(conn, [w for w in llm_waiting.ids("home") if w not in have])
+            if rejoin:
+                LOGGER.info("home_selection.waiting_rejoin count=%d", len(rejoin))
+                rows = list(rows) + rejoin
+                if using_job_items and rows_job:
+                    rows_job = list(rows_job) + rejoin
+        except Exception as exc:  # the run goes on; the list keeps them for the next
+            LOGGER.warning("home_selection.waiting_rejoin_failed error=%s", exc)
     finally:
         _conn_ctx.__exit__(None, None, None)
 
@@ -1574,6 +1647,10 @@ def run_home_selection_agent(run_started_at: Optional[str]) -> None:
     prompt_used: Optional[str] = None
     used_fallback: bool = False
     error_info: Optional[str] = None
+    # PORT FIX (ours, #795 review): videos whose call no model answered because
+    # of our own limits (the gate, or by hand): decided by nothing, so no
+    # fallback is written for them, and they wait for the next run.
+    home_waiting: Dict[str, str] = {}
 
     if missing_reasons:
         LOGGER.warning(
@@ -1614,9 +1691,19 @@ def run_home_selection_agent(run_started_at: Optional[str]) -> None:
 
             # Helper: robust per-chunk decision with split-and-retry and chunk-local fallback
             def _decide_chunk(chunk_items: Sequence[Dict[str, Any]], depth: int = 0) -> List[Dict[str, Any]]:
+                asked = llm_waiting.mark()
                 try:
                     return call_llm(prompt, chunk_items)
                 except Exception as exc_chunk:
+                    # PORT FIX (ours, #795 review): not answered by our own
+                    # limits -> no split, no fallback; the chunk waits.
+                    why = llm_waiting.not_answered_since(asked)
+                    if why:
+                        for it in chunk_items:
+                            vid = str(it.get("videoId") or "").strip()
+                            if vid:
+                                home_waiting[vid] = why
+                        return []
                     # Log the chunk-level error
                     try:
                         _log_discovery_jsonl({
@@ -1762,6 +1849,10 @@ def run_home_selection_agent(run_started_at: Optional[str]) -> None:
                     "runMarker": run_started_at,
                 })
 
+                # PORT FIX (ours, #795 review): a waiting video was not answered,
+                # not missed; it is not asked again in this run.
+                missing_ids = [vid for vid in missing_ids if vid not in home_waiting]
+
                 # Single retry pass for missing IDs with a smaller batch to encourage full coverage
                 if missing_ids:
                     retry_payload = [input_by_id[vid] for vid in missing_ids if vid in input_by_id]
@@ -1776,7 +1867,17 @@ def run_home_selection_agent(run_started_at: Optional[str]) -> None:
                             })
                         except Exception:
                             pass
-                        retry_decisions = call_llm(prompt, retry_payload)
+                        asked_retry = llm_waiting.mark()
+                        try:
+                            retry_decisions = call_llm(prompt, retry_payload)
+                        except Exception:
+                            # PORT FIX (ours, #795 review): unanswered -> waiting
+                            why = llm_waiting.not_answered_since(asked_retry)
+                            if not why:
+                                raise
+                            for vid in missing_ids:
+                                home_waiting[vid] = why
+                            retry_decisions = []
                         # Normalize and merge retry decisions
                         for d in retry_decisions:
                             d_vid = _normalize_vid(d.get("videoId"))
@@ -1786,7 +1887,8 @@ def run_home_selection_agent(run_started_at: Optional[str]) -> None:
                                 found_ids.add(d_vid)
 
                         # Recompute missing after retry
-                        missing_ids = sorted([vid for vid in input_ids if vid not in found_ids])
+                        missing_ids = sorted([vid for vid in input_ids
+                                              if vid not in found_ids and vid not in home_waiting])
 
                         try:
                             _log_discovery_jsonl({
@@ -1822,7 +1924,8 @@ def run_home_selection_agent(run_started_at: Optional[str]) -> None:
                         })
 
                 # Force-fill for any residual missing IDs to guarantee 1:1 coverage by unique ID
-                remaining = sorted([vid for vid in input_ids if vid not in found_ids])
+                remaining = sorted([vid for vid in input_ids
+                                    if vid not in found_ids and vid not in home_waiting])
                 if remaining:
                     forced: List[Dict[str, Any]] = []
                     for vid in remaining:
@@ -1881,7 +1984,11 @@ def run_home_selection_agent(run_started_at: Optional[str]) -> None:
                 f"job {job_id_env}" if using_job_items else f"run {run_started_at}",
                 exc,
             )
-            decisions = _fallback_decisions(rows)
+            # PORT FIX (ours, #795 review): the team's fallback, but never for a
+            # video an unanswered call left waiting.
+            decisions = _fallback_decisions(
+                [r for r in rows if str(r.get("yt_video_id") or "").strip() not in home_waiting]
+            )
             used_fallback = True
             error_info = str(exc)
             # discovery_llm.log: error
@@ -1974,6 +2081,12 @@ def run_home_selection_agent(run_started_at: Optional[str]) -> None:
         except Exception:
             pass
 
+    # PORT FIX (ours, #795 review): nothing is written for a waiting video
+    # (whatever produced a decision for it), and the list keeps it.
+    updates_with_score = without_waiting(updates_with_score, home_waiting)
+    if home_waiting:
+        llm_waiting.add("home", list(home_waiting), next(iter(home_waiting.values())))
+
     # Backward-compat projection for downstream usage (subtitles + logging)
     normalized: List[Tuple[str, str, Optional[str]]] = []
     for item in updates_with_score:
@@ -2000,6 +2113,8 @@ def run_home_selection_agent(run_started_at: Optional[str]) -> None:
             # as the first selection (selection_status stays as it was).
             LOGGER.info("home_selection.fallback_not_recorded count=%d", len(fallback_updates))
             storage.update_video_selection_with_score(fallback_updates, record_selection=False)
+        # PORT FIX (ours, #795 review): decided now, so no longer waiting.
+        llm_waiting.done("home", [str(u[0]).strip() for u in updates_with_score])
     finally:
         storage.close()
 

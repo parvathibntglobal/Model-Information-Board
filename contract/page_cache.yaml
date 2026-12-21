@@ -101,6 +101,7 @@ paths:
   /watch: keep
   /verdict: keep
   /verdict/week: keep
+  /price-history: keep   # one model's list prices; they change when the registry polls (2026-12-21, #806)
   /assistants: keep
   /assistants/: keep
   /news-edition: keep

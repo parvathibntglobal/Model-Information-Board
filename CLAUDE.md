@@ -451,6 +451,135 @@ These are the rules a helpful refactor will otherwise quietly violate.
    (a stage of its own) before it runs**, as the #640 condition asks of the
    content workspace's writer.
 
+   **A paid model for those steps, PROPOSED 2026-12-17 (anooj; for Parvathi's
+   review, not in force until the PR adding it merges and its migration has
+   run):** by hand, nothing moved unless someone answered. On 2026-12-16 the
+   lane stored 68 videos and selected none, and on 2026-12-17 the first
+   scheduled Home run selected 0 of 17, because no reply was waiting; the
+   lane held 2 keywords, and no article had been written since 2026-12-15.
+   anooj's decision: `deepseek/deepseek-v4-flash` (OpenRouter's "DeepSeek V4
+   Flash 0423"; chosen over V4.1 Flash the same day) for every step above,
+   capped at $0.50 a day. Jev was considered for selection and not taken: it
+   answers a fixed question with a number or an option, so it cannot write a
+   keyword list, a reason or an article, and on 585 browser-feed posts answered
+   by hand (2026-12-09 to 2026-12-17, five platforms, not YouTube videos) it
+   said yes to 190 where the by-hand answer selected 370.
+   - **The gate** (`youtube_lane/src/services/llm_gate.py`). With
+     `LLM_BY_HAND` off, a chat request reaches OpenRouter only when it names
+     `LANE_LLM_MODEL`, today's reported cost is under
+     `LANE_LLM_DAILY_BUDGET_USD` and today's calls are under
+     `LANE_LLM_MAX_CALLS_PER_DAY`. **None of the three has a default** (rule
+     12): a missing or unreadable one refuses. A refusal answers 503, so the
+     team's code takes the same fallback it takes when by-hand has no reply,
+     and the refusal is written down. **A call counts when it is let
+     through**: the check and its record are one step under a lock across
+     threads and processes, so runs that overlap cannot pass a limit by the
+     number of calls in flight. **A streamed request is refused**, since it
+     carries no cost to record (no team step streams, checked 2026-12-17).
+   - **The model's name is read by the team's steps, not by the gate**: the
+     Home and Subscriptions selection, the multi-signal score and the caption
+     article read `OPENROUTER_MODEL` from the lane database's `settings`
+     table, then the environment; the transcriber client and the two
+     classifiers after an article read the environment only, and several fall
+     back to a model of their own. Any of those that differs from
+     `LANE_LLM_MODEL` is refused on every call, so `port/run_job.py` lists
+     each mismatch before a run. **Switching the lane on sets three values
+     together, to the same model:** `LANE_LLM_MODEL` and `OPENROUTER_MODEL` in
+     the lane's `.env`, and `OPENROUTER_MODEL` in the lane database's
+     `settings` table (then `LLM_BY_HAND=false`).
+   - **A CALL NOT ANSWERED BECAUSE OF OUR OWN LIMITS LEAVES ITS VIDEOS
+     WAITING, NOT DECIDED** (`youtube_lane/src/services/llm_waiting.py`, since
+     the #795 review). "Our own limits" is two causes, and only these two: the
+     gate refused the call (its cap, its budget, a setting naming another
+     model), or by hand had no reply or was asked for another model. Both are
+     noted on the asking thread, and the step that asked then writes no
+     status, score or reason for those videos and lists them by step in
+     `var/llm_waiting/waiting.json` on the lane's machine:
+     - **Home**: no split-and-retry, no coverage retry, no fallback fill and no
+       force-fill for them; the next Home run takes them back through the
+       same prompt from their last run item, even when Home does not show
+       them again.
+     - **Subscriptions, first round**: the next Subscriptions run sends them
+       with that run's new videos (only new videos were ever sent, so nothing
+       else would).
+     - **Subscriptions, second round (the multi-signal score)**: no code score
+       is written; the next scoped run scores them. Until then they keep the
+       first round's model verdict, so a video the first round SELECTED can
+       get captions and an article before its second score. A person still
+       approves each article, and no page shows that score: the board's
+       article pages, the Reader and the Admin copy carry no
+       `importance_score` at all (`scripts/sync_lane_admin.py`,
+       `judge/video_articles.py`, checked 2026-12-17), and the lane's own
+       multi-signal views count a video with none as unscored, never as low.
+     - **The keyword search**: the next keyword run sends them, found again
+       or not.
+     A listed video leaves the list only when something writes a decision for
+     it or it is no longer NEW; it is never dropped for age (rule 6).
+     **The list is visible and never read as empty.** Every `port/run_job.py`
+     run ends with how many videos wait, by step, next to the spend line, and
+     a step that lists videos logs how many wait for it then (rules 4 and 9:
+     days of refusals must not read as a quiet lane). A list that cannot be
+     read stops every reader rather than reading as empty; before any job,
+     `port/run_job.py` moves it aside, prints the file it went to and stops
+     that run with exit 1. The next run starts an empty list, and the videos
+     on the moved file wait for a person to repair it and move it back.
+     **Videos a fallback decided before this was built are not on the list
+     and are not re-sent** (the 17 Dec Home run's 17 among them): they
+     keep their code verdict, marked on Home as the team's fallback (anooj,
+     2026-12-17: not re-queued).
+     **There is no size limit, so the first run after a long silence sends
+     everything waiting for its step**: this run's own videos first, then the
+     waiting ones, oldest first (the multi-signal score takes them with its
+     scoped videos, newest created first), in the step's usual chunks - 20 a
+     call for Home (its `HOME_SELECTION_CHUNK_SIZE` setting) and both
+     Subscriptions rounds, 15 for the keyword search, as the code read on
+     2026-12-17. So N waiting videos add about N / 20 calls to that run. The
+     day's call cap bounds it: a chunk the gate refuses goes back on the list
+     (its `times` count raised, its first `since` kept) and the next run
+     takes it, oldest first again.
+     **Every other failure is the team's, and their fallback still handles
+     it**: a model error (5xx, timeout), an unreadable answer, a missing API
+     key. That fallback is a code verdict, and on Home it is marked with the
+     team's fallback rationale and not recorded as the first selection (lane
+     rule, 2026-12-14). So a video refused at the cap and a video the model
+     failed on are now different records. The caption article already left a
+     refused article for the next run, within the 14-day lookback.
+   - **The call cap exists because a cost not yet reported is not $0** (rule
+     6): the budget counts reported costs only, and the count bounds the rest.
+     anooj set it at **400 calls a day** (2026-12-17). The values live in the
+     lane's local `.env`, not here, so this is a record of the decision.
+     **On this model the call cap binds first, not the budget**: an ESTIMATE,
+     not a measured cost, of about $0.00083 a call, from the median size of
+     the 15 by-hand selection requests answered on 2026-12-17 (characters / 4
+     as tokens: about 4,800 in and 2,200 out) at OpenRouter's list price
+     that day ($0.09 and $0.18 per million), puts 400 calls near $0.33. An
+     article call carries a whole caption and costs more than this median.
+   - **Every call is a `spend_ledger` row, stage `yt_lane`**, at the cost
+     OpenRouter reported (`scripts/yt_lane_spend.py`, from the gate's own
+     record; migration 20261217T0900). **It runs after every job run**,
+     scheduled or by hand, on the lane's machine where the record is
+     (`port/run_job.py`); it writes to the board's address, never to
+     `DATABASE_URL`, which there is the lane's own database. The lane's
+     `llm_usage_log` is not the source: its cost column can hold the team's
+     token estimate. A call with no reported cost is not written until
+     OpenRouter gives one, and a call let through whose answer was never
+     recorded is reported as billing unknown. The stage is outside
+     `EXTRACTION_DAILY_BUDGET_USD`.
+   - **Whether OpenRouter puts the cost on these responses is not yet
+     known.** If it does not, the budget never binds and the call cap is the
+     only limit. The first day's record, with how many calls carried a cost,
+     is posted before the lane runs on its own.
+   - **What does not change:** the prompts are the team's; code checks every
+     answer as above; SKIPPED removes nothing; the skip sample still runs; a
+     person approves each article before a reader sees it; the selection gate
+     is still unmeasured (rule 8), and a different model answering it makes
+     the earlier by-hand choices a separate population, not a baseline.
+   - **Not yet measured:** this model's cost per run and how its selections
+     compare with the by-hand ones. The first runs after the merge are watched
+     and their figures posted with the PR's follow-up.
+   - The browser feeds' own selection (the next entry) still answers by hand:
+     it reads reply files, not this transport. Moving it is its own change.
+
    **Selection is a model taking part in filtering, which this rule forbids,
    so these are its conditions.**
    - SKIPPED removes nothing: every video stays stored with its status and
