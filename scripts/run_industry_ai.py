@@ -109,18 +109,18 @@ def say(line: str = "") -> None:
 def _say_kind_read(kinds: dict) -> None:
     """Stage 7's summary, as a harvest run and `--kind-read` print it."""
     if kinds["status"] == "off":
-        say("\nKind of post (shadow): off (kind_read.enabled is false)")
+        say("\nKind of post (Jev): off (kind_read.enabled is false), so nothing is hidden")
         return
     if kinds["status"] == "no_table":
-        say("\nKind of post (shadow): NOT RUN - table iai_kind_read is missing; "
+        say("\nKind of post (Jev): NOT RUN - table iai_kind_read is missing; "
             "apply migration 20261209T1300_iai_kind_read.sql")
         return
     if kinds["status"] == "error":
-        say(f"\nKind of post (shadow): FAILED, the harvest goes on - {kinds['error']}")
+        say(f"\nKind of post (Jev): FAILED, the harvest goes on - {kinds['error']}")
         return
     states = ", ".join(f"{k} {v}" for k, v in kinds["states"].items())
     tokens = kinds["input_tokens"]
-    say(f"\nKind of post (shadow; nothing depends on it): "
+    say(f"\nKind of post (Jev; its answer decides what AI Watch's list shows): "
         f"{kinds['candidates']} to ask ({kinds['retried']} asked before without an "
         f"answer), {kinds['calls']} call(s) to "
         f"{kinds['model']}: {states or 'nothing asked'}")
@@ -193,8 +193,8 @@ def _kind_read_only(cfg, source_run: str) -> int:
 
 
 def _run_stage7(conn, run_id: str, cfg, *, since, until=None, retry: bool = True) -> dict:
-    """STAGE 7, SHADOW (contract `kind_read`), for both callers: the harvest run and
-    `--kind-read`. IT CANNOT FAIL ITS CALLER: an error rolls back what was not
+    """STAGE 7 (contract `kind_read`; decides since 2026-12-21), for both callers: the
+    harvest run and `--kind-read`. IT CANNOT FAIL ITS CALLER: an error rolls back what was not
     committed and is returned as the summary, with ONLY THE EXCEPTION'S TYPE (review
     2026-12-11 and 2026-12-13): the run's counts and detail are shown on the Info view,
     and an exception's text can carry a database host or a failing row. The full text
@@ -204,7 +204,7 @@ def _run_stage7(conn, run_id: str, cfg, *, since, until=None, retry: bool = True
     try:
         return kind_read.run(conn, run_id=run_id, pipeline_version=cfg.pipeline_version,
                              since=since, until=until, retry=retry)
-    except Exception as e:  # noqa: BLE001 - shadow stage; see above
+    except Exception as e:  # noqa: BLE001 - this stage never fails its caller; see above
         conn.rollback()
         kinds = {"run_id": run_id, "status": "error", "states": {},
                  "since": since.isoformat(), "error": type(e).__name__}

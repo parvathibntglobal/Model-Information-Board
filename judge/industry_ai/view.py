@@ -288,6 +288,8 @@ def _kind_read_info() -> dict[str, Any]:
     return {
         "enabled": block["enabled"],
         "affects_labels": block["affects_labels"],
+        # Whether Jev's answer decides what AI Watch's list shows (`kind_read.decides`).
+        "decides": kind_read.decides(block),
         "model": block["model"],
         "endpoint": block["endpoint"],
         "daily_budget_usd": block["daily_budget_usd"],
@@ -298,8 +300,8 @@ def _kind_read_info() -> dict[str, Any]:
         "stop_after_failures": block["stop_after_failures"],
         "max_minutes": block["max_minutes"],
         "retry_days": block["retry_days"],
-        # THE HIDE RULE (2026-12-09), written down and only LISTING: AI Watch's "Jev
-        # says" filter shows what it would hide; no page leaves a post out on it.
+        # THE HIDE RULE (2026-12-09; in force on AI Watch's list since 2026-12-21 when
+        # `decides`): AI Watch's list leaves these posts out and says how many.
         "hide": {"kinds": list(block["hide"]["kinds"]),
                  "min_confidence": block["hide"]["min_confidence"]},
         # The kinds are in the request itself (`questions.kind.criteria`), as sent.
@@ -382,9 +384,11 @@ def kind_read_runs(conn) -> dict[str, Any]:
         # same denominator as `answered` (rule 7). None when nothing is answered.
         "same_as_code": same if answered else None,
         # Kept posts the hide rule names (`kind_read.hide`), out of `kept_answered`
-        # (kept AI Watch posts with an answer): what it WOULD hide if it were in force.
-        # It hides nothing today.
+        # (kept AI Watch posts with an answer): what the rule hides from AI Watch's list
+        # (what it WOULD hide while Jev is in shadow: `decides` says which).
         "would_hide": None if would_hide is None else int(would_hide),
+        # Whether it decides (the rule hides, not only lists); None when the block cannot be read.
+        "decides": None if block is None else kind_read.decides(block),
         "kept_answered": None if kept_answered is None else int(kept_answered),
         # Every recorded call, from every machine (spend_ledger), not only the runs
         # listed: the pool cross-check and test calls are in it too.
@@ -1015,7 +1019,15 @@ def ai_watch_view(conn) -> dict[str, Any]:
         "SELECT mode, status, started_at, finished_at FROM iai_run "
         f"WHERE {WATCH_RUN} ORDER BY started_at DESC LIMIT 1"
     ).fetchone()
+    # JEV'S HIDE (2026-12-21): how many kept posts the list leaves out, of the kept
+    # posts with an answer. The totals above still count them (rule 4: counted, not
+    # listed). Read by web/src/routes/AIWatch.jsx.
+    jev = _jev_rule(conn)
+    jev_hidden = jev_of = None
+    if "error" not in jev:
+        jev_hidden, jev_of = _jev_counts(conn, jev)
     return {
+        "jev": _jev_public(jev, hidden=jev_hidden, of=jev_of),
         "enabled": watch.get("enabled"),
         "collected": int(total),
         "kept": int(kept),
@@ -1056,6 +1068,71 @@ def ai_watch_view(conn) -> dict[str, Any]:
             "finished_at": last[3].isoformat() if last[3] else None,
         },
     }
+
+
+def _jev_rule(conn) -> dict[str, Any]:
+    """JEV'S HIDE RULE FOR AI WATCH'S LIST (2026-12-21, Parvathi; Anooj's conditions 3
+    and 4 on #760). `deciding`: Jev's answer decides what the list shows
+    (`kind_read.decides`). `sql` / `params` are private: the rule as a predicate on
+    `iai_item.id`. `error` says why the rule cannot be read (a bad `kind_read` block,
+    or the answers' table missing here): then the list hides NOTHING and the page says
+    so, never a silent unhidden list (rule 12)."""
+    from judge.industry_ai import kind_read
+
+    if conn.execute("SELECT to_regclass('iai_kind_read')").fetchone()[0] is None:
+        return {"deciding": False, "error": "Jev's answers are not stored on this database yet"}
+    try:
+        block = kind_read.load()
+    except kind_read.KindReadConfigError as e:
+        return {"deciding": False, "error": str(e)}
+    sql, params = kind_read.would_hide_sql(block, "iai_item.id")
+    return {"deciding": kind_read.decides(block), "kinds": list(block["hide"]["kinds"]),
+            "min_confidence": block["hide"]["min_confidence"], "sql": sql, "params": params}
+
+
+def _jev_public(rule: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    """The rule as the page gets it: never the SQL (read by AIWatch.jsx, IndustryAIInfo.jsx)."""
+    return {k: v for k, v in rule.items() if k not in ("sql", "params")} | extra
+
+
+def _jev_counts(conn, rule: dict[str, Any]) -> tuple[int, int]:
+    """(kept AI Watch posts the hide rule names, kept AI Watch posts with an answer):
+    a figure and its denominator (rule 7), over every kept post, whatever filter a
+    page has picked."""
+    base = f"verdict = 'kept' AND {WATCH_ARM}"
+    (hidden,) = conn.execute(f"SELECT count(*) FROM iai_item WHERE {base} AND {rule['sql']}",
+                             rule["params"]).fetchone()
+    (answered,) = conn.execute(
+        f"SELECT count(*) FROM iai_item WHERE {base} AND EXISTS (SELECT 1 FROM iai_kind_read a "
+        "WHERE a.item_id = iai_item.id AND a.state = 'answered')").fetchone()
+    return int(hidden), int(answered)
+
+
+def jev_hidden_posts(conn, *, offset: int = 0, limit: int = 25) -> dict[str, Any]:
+    """ADMIN -> AI in industries: THE POSTS JEV HIDES FROM AI WATCH'S LIST (Anooj's
+    condition 3, #760), newest first, each with the confidence it was hidden at, so a
+    person can read what a hide left out. Kept AI Watch posts only. The same text and
+    link AI Watch's own list shows to the same signed-in people. `hidden` is the whole
+    count beside `of` (the kept posts with an answer, rule 7)."""
+    if offset < 0 or not 1 <= limit <= PAGE_MAX:
+        raise BadFilter(f"offset must be 0 or more, and limit 1 to {PAGE_MAX}")
+    rule = _jev_rule(conn)
+    if "error" in rule:
+        return {**_jev_public(rule), "hidden": None, "of": None, "items": []}
+    hidden, answered = _jev_counts(conn, rule)
+    rows = conn.execute(
+        "SELECT i.id, i.platform, i.url, i.created_at, i.first_run_id, k.kind, k.confidence, "
+        "left(regexp_replace(coalesce(i.title, '') || ' ' || coalesce(i.body, ''), "
+        f"'\\s+', ' ', 'g'), {EXCERPT_CHARS}) FROM iai_item i JOIN iai_kind_read k "
+        "ON k.item_id = i.id AND k.state = 'answered' AND k.kind = ANY(%(hide_kinds)s) "
+        "AND k.confidence >= %(hide_floor)s "
+        f"WHERE i.verdict = 'kept' AND {WATCH_ARM} "
+        "ORDER BY i.created_at DESC, i.id OFFSET %(off)s LIMIT %(lim)s",
+        {**rule["params"], "off": offset, "lim": limit}).fetchall()
+    return {**_jev_public(rule), "hidden": hidden, "of": answered, "items": [
+        {"id": r[0], "platform": r[1], "url": r[2],
+         "created_at": r[3].isoformat() if r[3] else None, "run": r[4], "kind": r[5],
+         "confidence": float(r[6]), "excerpt": r[7] or ""} for r in rows]}
 
 
 def ai_watch_posts(
@@ -1147,6 +1224,15 @@ def ai_watch_posts(
             params["jev"] = f["jev"]
         else:
             raise BadFilter(f"jev must be one of {', '.join([*block['kinds'], JEV_WOULD_HIDE])}")
+    # JEV DECIDES (2026-12-21): the list leaves out the posts Jev's hide rule names,
+    # unless a "Jev says" filter is picked - that one lists them, so a hidden post is
+    # always one click away. `w_all` is every other filter with the hidden posts still
+    # in, for the hidden count and the Jev facet; a post is hidden, never dropped.
+    w_all = " AND ".join(f"({c})" for c in clauses)
+    rule = _jev_rule(conn)
+    if rule["deciding"] and "jev" not in f:
+        clauses.append(f"NOT ({rule['sql']})")
+        params.update(rule["params"])
     w = " AND ".join(f"({c})" for c in clauses)
 
     def jev_facet() -> list:
@@ -1160,12 +1246,14 @@ def ai_watch_posts(
             block = kind_read.load()
         except kind_read.KindReadConfigError:
             return []
+        # Over `w_all`: the hidden posts are counted here, so each value's count is
+        # what that "Jev says" filter lists.
         rows = [{"value": k, "items": int(c)} for k, c in conn.execute(
             "SELECT k.kind, count(*) FROM iai_item JOIN iai_kind_read k "
-            f"ON k.item_id = iai_item.id WHERE {w} AND k.state = 'answered' "
+            f"ON k.item_id = iai_item.id WHERE {w_all} AND k.state = 'answered' "
             "GROUP BY 1 ORDER BY 2 DESC, 1", params).fetchall()]
         sql, extra = kind_read.would_hide_sql(block, "iai_item.id")
-        (hidden,) = conn.execute(f"SELECT count(*) FROM iai_item WHERE {w} AND {sql}",
+        (hidden,) = conn.execute(f"SELECT count(*) FROM iai_item WHERE {w_all} AND {sql}",
                                  {**params, **extra}).fetchone()
         return [{"value": JEV_WOULD_HIDE, "items": int(hidden)}, *rows] if hidden else rows
 
@@ -1178,10 +1266,21 @@ def ai_watch_posts(
                     f"GROUP BY 1 ORDER BY {order}{limit}", params).fetchall()]
 
     (matching,) = conn.execute(f"SELECT count(*) FROM iai_item WHERE {w}", params).fetchone()
+    # HOW MANY JEV HID from this list under the filters picked (condition 3, #760):
+    # the posts `w_all` matches that the rule names. None when nothing is hidden by it
+    # (shadow, an unreadable rule, or a "Jev says" filter is picked).
+    hidden_here = None
+    if rule["deciding"] and "jev" not in f:
+        (hidden_here,) = conn.execute(f"SELECT count(*) FROM iai_item WHERE {w_all} AND "
+                                      f"{rule['sql']}", {**params, **rule["params"]}).fetchone()
     # Each scope's unfiltered size is in `ai_watch_view` (the page's tab counts).
     contract = _contract()
     return {
         "matching": int(matching),
+        # Read by web/src/routes/AIWatch.jsx: whether Jev decides, the rule in words'
+        # terms (kinds, confidence), how many it left out of THIS list, or why the rule
+        # could not be read.
+        "jev_rule": _jev_public(rule, hidden=None if hidden_here is None else int(hidden_here)),
         "facets": {
             "type": facet("content_type"),
             "platform": facet("platform"),

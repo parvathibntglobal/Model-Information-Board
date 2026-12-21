@@ -47,14 +47,24 @@ def _contract_with(tmp_path: Path, **changes) -> Path:
 
 def test_the_shipped_block_loads():
     block = kind_read.load()
-    assert block["affects_labels"] is False
+    # IT DECIDES since 2026-12-21 (Parvathi; Anooj's four conditions, #760). If this
+    # fails, the contract was switched back to shadow: the hide rule only lists then.
+    assert block["affects_labels"] is True and kind_read.decides(block)
+    assert block["hide"]["min_confidence"] == 0.9 and block["hide"]["kinds"] == ["selling"]
     assert block["stop_after_failures"] > 0 and block["max_minutes"] > 0
     assert block["retry_days"] > 0
     assert set(block["hide"]["kinds"]) <= set(block["kinds"])
 
 
 @pytest.mark.parametrize("changes, words", [
-    ({"affects_labels": True}, "refused"),
+    ({"affects_labels": "yes"}, "true or false"),
+    # THE THRESHOLD IS THE CONTRACT'S, WITH NO DEFAULT IN CODE (Anooj's condition 4): a
+    # block without a complete hide rule is refused, with `affects_labels` on or off.
+    ({"hide": ...}, "missing"),
+    ({"affects_labels": False, "hide": ...}, "missing"),
+    ({"hide": {"kinds": ["selling"]}}, "must name exactly"),
+    ({"affects_labels": True, "hide": {"kinds": ["selling"]}}, "must name exactly"),
+    ({"hide": {"kinds": ["selling"], "min_confidence": 0}}, "min_confidence"),
     ({"retry_days": ...}, "missing"),
     ({"stop_after_failures": 0}, "positive whole number"),
     ({"max_minutes": True}, "positive whole number"),
@@ -68,6 +78,17 @@ def test_the_shipped_block_loads():
 def test_a_wrong_block_is_refused(tmp_path, changes, words):
     with pytest.raises(kind_read.KindReadConfigError, match=words):
         kind_read.load(_contract_with(tmp_path, **changes))
+
+
+@pytest.mark.parametrize("changes, decides", [
+    ({}, True),
+    ({"affects_labels": False}, False),
+    # `enabled: false` stops every call, so no stored answer is read as a decision.
+    ({"enabled": False}, False),
+    ({"enabled": False, "affects_labels": False}, False),
+])
+def test_jev_decides_only_when_it_is_on_and_allowed_to(tmp_path, changes, decides):
+    assert kind_read.decides(kind_read.load(_contract_with(tmp_path, **changes))) is decides
 
 
 def test_the_parsed_contract_is_a_copy_and_rereads_an_edit(tmp_path):

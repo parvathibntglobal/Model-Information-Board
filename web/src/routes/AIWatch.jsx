@@ -7,7 +7,7 @@ import { useHead } from '../seo/head'
 import { PRIVATE } from '../seo/pages'
 import { fmtDayUtc } from '../dates'
 import { Bars, KIND_LABEL, PLATFORM_LABEL, REASON_LABEL, STAGE_LABEL, TYPE_LABEL, countedAt, jumpTo, n } from '../industry-ai/parts'
-import { FLAG_LABEL, FilteredNotStored, Item, JEV_FILTER_LABEL, SORT_LABEL, flagLabel, shorten } from '../industry-ai/posts'
+import { FLAG_LABEL, FilteredNotStored, Item, JEV_FILTER_LABEL, JEV_KIND_LABEL, SORT_LABEL, flagLabel, shorten } from '../industry-ai/posts'
 import '../styles/industry-ai.css'
 
 /**
@@ -185,6 +185,19 @@ function Posts({ scope, params, update }) {
       )}
       {sort === 'engaged' && (
         <p className="dim iai-note">Most engaged: ordered by the platform&apos;s own counts (views, likes, comments and so on) added together, so X posts with view counts tend to come first.</p>
+      )}
+      {/* JEV DECIDES (2026-12-21): the list leaves out the posts Jev's hide rule names, and
+          says how many. They stay stored and counted in every total; one click lists them. */}
+      {data.jev_rule?.error && (
+        <p className="iai-error iai-note">Jev&apos;s hide rule cannot be read, so nothing is hidden from this list: {data.jev_rule.error}.</p>
+      )}
+      {data.jev_rule?.hidden > 0 && (
+        <p className="dim iai-note">
+          Jev hid <b className="tnum">{n(data.jev_rule.hidden)}</b> post{data.jev_rule.hidden === 1 ? '' : 's'} from this list:
+          it read {data.jev_rule.hidden === 1 ? 'it' : 'them'} as {(data.jev_rule.kinds || []).map((k) => (JEV_KIND_LABEL[k] || k).toLowerCase()).join(' or ')} and
+          was at least <span className="tnum">{Math.round(data.jev_rule.min_confidence * 100)}%</span> sure.{' '}
+          <button type="button" className="btn btn-ghost" onClick={() => update({ jev: 'would_hide' })}>List them</button>
+        </p>
       )}
       {data.matching === 0
         ? <p className="dim">No posts match{active.length ? ' these filters' : ''}.</p>
@@ -390,6 +403,10 @@ export default function AIWatch() {
               <b className="tnum">{n(data.filtered)}</b><span>filtered out</span></div>
             <div title="Who wrote the kept posts: a person followed on several platforms counts once; anyone else once per platform account. A post with no author given is not counted.">
               <b className="tnum">{n(data.authors)}</b><span>authors</span></div>
+            {data.jev?.deciding && data.jev.hidden > 0 && (
+              <div title="Kept posts Jev, a decision model, read as selling and was sure enough of that (Admin lists them). They are counted in the totals and left out of the lists; the Jev says filter lists them.">
+                <b className="tnum">{n(data.jev.hidden)}</b><span>hidden by Jev</span></div>
+            )}
             {data.pending > 0 && <div title="Saved by a run that stopped before labelling; the next run labels them.">
               <b className="tnum">{n(data.pending)}</b><span>waiting to be labelled</span></div>}
             {data.unread > 0 && <div title="A picture or video with too few words to judge: nobody read it, so it is not counted as filtered out.">
@@ -405,6 +422,11 @@ export default function AIWatch() {
                 because they come from a watched subreddit or Instagram account, naming no AI term, are counted apart.</li>
               <li><b>Mention an industry</b> counts each post once; the Mentions tab counts it under every industry it
                 is filed under, so its bars can add up to more.</li>
+              <li><b>Hidden by Jev</b>: kept posts Jev read as selling and was at least{' '}
+                {Math.round((data.jev?.min_confidence || 0) * 100)}% sure of, out of {n(data.jev?.of)} kept posts it has
+                read. They are counted in every total above and left out of the lists; the Jev says filter lists them and
+                Admin shows each one. Jev is a model: it can be wrong, and a post that ends in a pitch (a paid community,
+                &quot;comment X and I&apos;ll send you&quot;) counts as selling.</li>
               <li><b>Authors</b>: a person followed on several platforms counts once; anyone else once per account.</li>
               <li>Every figure covers AI Watch posts only (found by a watch list), never the old keyword search&apos;s
                 archive.</li>

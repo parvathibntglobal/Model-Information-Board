@@ -163,7 +163,7 @@ returned captionless posts on 9-17 Nov 2026). Needs `INSTAGRAM_PROVIDER` set
 | Platform | What is watched | How |
 |---|---|---|
 | Reddit | communities | `list_subreddit`, newest first |
-| X | AI personalities (accounts) | **Since #768 (`watch.x_read: timeline`):** each account's own timeline by its stored user id (`/user-tweets`; the id looked up once with `/user` and kept in `iai_x_account`), at most `watch.x_timeline_pages` pages, back to `watch.lookback_days`. Reposts, replies to other accounts and posts older than the window are not kept; the author's own replies under a post are joined onto it (`thread_parts`). Subscriber-only posts, which X sends as a preview only, are counted in the run's note and not kept. **`watch.x_read: search`** goes back to `(from:a OR from:b …) since:<date>`, paged (`watch.x_pages`), with `watch.x_suffix` |
+| X | AI personalities (accounts) | **Since #768 (`watch.x_read: timeline`):** each account's own timeline by its stored user id (`/user-tweets`; the id looked up once with `/user` and kept in `iai_x_account`), at most `watch.x_timeline_pages` pages (5 since 2026-12-21; 3 before, when 21 busy accounts were cut off on 18 Dec), back to `watch.lookback_days`. Reposts, replies to other accounts and posts older than the window are not kept; the author's own replies under a post are joined onto it (`thread_parts`). Subscriber-only posts, which X sends as a preview only, are counted in the run's note and not kept. **`watch.x_read: search`** goes back to `(from:a OR from:b …) since:<date>`, paged (`watch.x_pages`), with `watch.x_suffix` |
 | Bluesky | accounts | `from:<handle>` search |
 | Hacker News | Show HN, Ask HN, front page, and authors | Algolia tags; an author's stories **and** comments |
 
@@ -750,13 +750,20 @@ questions, and of the 106 code typed `discussion`, anooj typed 35 discussion.
 - **Spend:** each call is a `spend_ledger` row, stage `iai_kind`, at OpenRouter's
   reported cost, outside the extraction cap, under `kind_read.daily_budget_usd`. No
   call after an unpriced one that day.
-- **SHADOW:** the answer is read by `scripts/measure_iai_kind_read.py`, the Info
-  view's counts and AI Watch's "Jev says" filter, which only lists; nothing is left out on it.
-  `affects_labels: true` is refused. Before it may count: measure it against
-  anooj's hand types (the 2026-12-04 pool, drawn without the code's rules), refit
-  the show bar's points on model kinds, and check them on a fresh pool.
-- **On in shadow** since 2026-12-09 (Parvathi), once its migration is applied; before
-  that a run asks nothing and says so. `kind_read.enabled: false` stops every call.
+- **IT DECIDES, since 2026-12-21** (Parvathi; Anooj's four conditions, #760): Jev is a
+  decision model, and CLAUDE.md rule 2 binds the model fetch, not this. With
+  `kind_read.affects_labels: true`, AI Watch's list leaves out a kept post it read as
+  `selling` at 0.9 or more (`kind_read.hide`), says how many, and the "Jev says: Hidden by
+  Jev" filter and Admin -> AI Watch list them. Nothing is dropped, no label, flag, show-bar
+  point or total changes, and the public readers (Community trends, the News page, the
+  Analysis and industry-blog writers) do not read it. Its answers are also read by
+  `scripts/measure_iai_kind_read.py` and the Info view's counts. The shadow week's hand check
+  (a person read every post it would hide, in full, for 16 and 18 Dec: 35 of 35) is in the
+  contract's `kind_read.hide` comment and CLAUDE.md; it measures what the rule hides, not
+  what it misses.
+- **On** since 2026-12-09 (shadow until 2026-12-21), once its migration is applied; before
+  that a run asks nothing and says so. `kind_read.enabled: false` stops every call and the
+  hiding with it.
 - **Run log:** every `kind_read.run` returns a summary (posts to ask, calls, outcome
   by state, kinds, input/output/cached tokens, cost as reported, unpriced calls, why
   it stopped) and appends it to `var/iai-kind-read-runs.jsonl` (`IAI_KIND_LOG_PATH`)
@@ -777,14 +784,15 @@ questions, and of the 106 code typed `discussion`, anooj typed 35 discussion.
   whose calls failed or ran over the cap or budget. Never the backlog.
   It is an `iai_run` row of mode `kind_read` (migration 20261209T1400), so the Info
   view's run log lists it.
-- **The hide rule, written down and not in force** (`kind_read.hide`, 2026-12-09):
+- **The hide rule, in force on AI Watch's list since 2026-12-21** (`kind_read.hide`, written 2026-12-09):
   `selling` at confidence 0.9 or more. On the pool, answers at 0.9+ agreed with the
   hand type on 68 of 78, and Jev found 14 of the 24 hand-typed selling posts;
-  `not_about_ai` is left out (22 of its 30 picks right). Today it only LISTS: AI
-  Watch's "Jev says" filter (`would_hide`, or any kind) and the Info view's count
-  read `kind_read.would_hide_sql`. No page leaves a post out on it while
-  `affects_labels` is refused; switching it on is its own change, with the shadow
-  week's hand check recorded and the public readers agreed.
+  `not_about_ai` is left out (22 of its 30 picks right). AI Watch's list, its
+  "Jev says" filter (`would_hide`, or any kind), the Info view's count and Admin's list
+  read `kind_read.would_hide_sql`; the list leaves the posts out only when
+  `kind_read.decides`. Reading it on the public pages is its own change, with the public
+  readers agreed. The threshold has no default in code: the contract check refuses a block
+  without it.
 
 **Subcategories, also optional:** keyword groups per domain in the contract, assigned
 in code.
