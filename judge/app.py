@@ -5436,6 +5436,92 @@ def admin_lane_withdraw_item(kind: str, platform: str, target: str) -> dict:
     return {"target": target, "withdrawn": True}
 
 
+# ── THE LATEST DISCUSSIONS PAGE (PROPOSED 2026-12-21, feat/public-discussions) ──
+# The feeds choose which posts, a person picks each one here, and only an
+# official embed or an official source's title, author, date and link reaches
+# /ai-discussions (judge/feed_discussions.py; contract/feed_discussions.yaml and
+# contract/publication.yaml `discussions_page`). A pick, strike or withdrawal is
+# an API write, so it empties the public pages' cache and shows at once.
+
+_NO_DISCUSSIONS_TABLE = ("The latest discussions are not in this database yet: "
+                         "migration 20261221T1600_feed_discussion.sql has not run here.")
+
+
+def _discussions_read(fn) -> dict:
+    """Run one read; a missing table or a broken contract is said, never shown
+    as an empty page (rules 4 and 12)."""
+    import psycopg
+
+    from judge import feed_discussions
+
+    try:
+        cfg = feed_discussions.load()
+    except feed_discussions.NotConfigured as exc:
+        return {"items": [], "reason": f"Not configured: {exc}"}
+    try:
+        with _conn() as conn:
+            return {**fn(conn, cfg), "reason": None}
+    except psycopg.errors.UndefinedTable:
+        return {"items": [], "reason": _NO_DISCUSSIONS_TABLE}
+
+
+@app.get("/feed-discussions")
+def feed_discussions_page() -> dict:
+    """Public: the picked posts of the last `window_days`, newest first by the
+    post's own time, as embeds or official-source fields only; the one line of
+    counts (totals); when the feeds last read."""
+    from judge import feed_discussions
+    return _discussions_read(lambda conn, cfg: feed_discussions.public_view(conn, cfg))
+
+
+@app.get("/feed-discussions/rail")
+def feed_discussions_rail() -> dict:
+    """Public: the home page's rail, the newest `home_rail_count` picks."""
+    from judge import feed_discussions
+    return _discussions_read(lambda conn, cfg: feed_discussions.public_view(
+        conn, cfg, limit=cfg.home_rail_count))
+
+
+@app.get("/admin/feed-discussions")
+def admin_feed_discussions() -> dict:
+    """Admin -> Browser sources -> To do -> Feed picks: the candidates with the
+    selection's reason and excerpt (signed in only), and today's picks."""
+    from judge import feed_discussions, lane_admin_copy
+    days = lane_admin_copy.retention_days()
+    return _discussions_read(lambda conn, cfg: feed_discussions.admin_view(
+        conn, cfg, retention_days=days))
+
+
+class _DecideFeedDiscussion(BaseModel):
+    platform: str
+    post_id: str
+    action: str
+    by: str
+    note: str | None = None
+
+
+@app.post("/admin/feed-discussions/decisions")
+def admin_feed_discussions_decide(body: _DecideFeedDiscussion) -> dict:
+    """A person's pick, strike or withdrawal. Takes effect on the public page at
+    once: this write empties the public pages' cache."""
+    import psycopg
+
+    from judge import feed_discussions
+
+    try:
+        cfg = feed_discussions.load()
+    except feed_discussions.NotConfigured as exc:
+        raise HTTPException(status_code=503, detail=f"Not configured: {exc}") from exc
+    try:
+        with _conn() as conn:
+            return feed_discussions.decide(conn, cfg, body.platform, body.post_id, body.action,
+                                           by=body.by, note=body.note)
+    except feed_discussions.DecisionRefused as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except psycopg.errors.UndefinedTable:
+        raise HTTPException(status_code=503, detail=_NO_DISCUSSIONS_TABLE) from None
+
+
 @app.get("/admin/industry-blogs")
 @admin_cache.kept("industry-blogs", fresh=60, max_age=600)
 def admin_industry_blogs() -> dict:

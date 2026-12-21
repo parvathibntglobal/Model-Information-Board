@@ -401,6 +401,24 @@ export function evidenceHead(label = null, id = null) {
  * by day. Counts only on the list; `/ai-community/<key>` opens one term. Not on
  * contract/indexing.yaml's `always` list, so noindex until that is decided.
  */
+/**
+ * `/ai-discussions` (2026-12-21, anooj, feat/public-discussions; PROPOSED): posts
+ * the platforms' feeds showed us that a person picked, as embeds or official
+ * titles only. Its saved page carries no post (web/prerender.js LIVE_ONLY_READS).
+ */
+export function feedDiscussionsHead() {
+  return {
+    title: fullTitle('Latest AI Discussions, Picked by a Person'),
+    description: 'Recent posts about AI from X, Reddit, Substack and GitHub that the platforms\' own feeds surfaced and a person picked, shown as each platform\'s own embed or its publisher\'s title and link.',
+    canonical: '/ai-discussions',
+    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'Latest AI discussions', path: '/ai-discussions' }],
+    // HELD: not launched while contract/publication.yaml `discussions_page.held_until`
+    // is set (Parvathi, #817 review). The launch removes this line with that key;
+    // tests/test_feed_discussions.py fails if the key is set and this is not.
+    noindex: true,
+  }
+}
+
 export function communityTrendsHead(key, row) {
   const path = key ? `/ai-community/${encodeURIComponent(key)}` : '/ai-community'
   const crumbs = [{ name: 'Home', path: '/' }, { name: 'Trending in AI communities', path: '/ai-community' }]

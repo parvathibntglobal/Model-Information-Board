@@ -14,13 +14,13 @@
 # What the page may show, per platform, is `discussions_page` in
 # contract/publication.yaml; this file holds the numbers.
 #
-# WHO READS THIS (nothing yet: the reader is the code PR stacked on this one,
-# feat/public-discussions; declared unconsumed until it merges, rule 9)
+# WHO READS THIS (from the code PR, feat/public-discussions, #817)
 #   collect/browser_feeds/discussions.py   the candidate writer, on the feeds'
 #                                          machine: platforms, max_age_days
 #   judge/feed_discussions.py              the loader; the pick limit, the
-#                                          public read, the page's counts and
-#                                          its "feeds last read" line
+#                                          public read, the page's counts,
+#                                          its "feeds last read" line and the
+#                                          time each row shows (`shown_time`)
 #
 # ABSENT IS NOT PERMISSIVE (rules 5, 6 and 12). Every key below is required and
 # none has a default in code: a missing or empty key refuses to load, and the
@@ -62,8 +62,29 @@ max_age_days: 3
 # A starting value (Parvathi, #811), reviewed after a week of picks.
 daily_cap: 10
 
-# The public page lists the picks whose post is no older than this, newest
-# first by the post's own time. No score orders it (rule 3).
+# WHICH TIME EACH PLATFORM'S ROW SHOWS, and is ordered by (Parvathi, #817
+# review, 2026-12-21). The browser read chooses WHICH posts and never WHAT is
+# shown, and a time is shown, so a time only the browser read can give is not
+# shown: a Reddit row shows the day a person picked it, labelled "picked",
+# until the reader opens the embed (which carries Reddit's own time).
+#   posted   the post's own time, from an official source: X's is decoded from
+#            the post id, Substack's is its RSS entry's date
+#   picked   the time a person picked it (`decided_at`)
+# A platform whose time comes only from the browser read (`posted_at_from:
+# feed_record`, i.e. Reddit) may not be `posted`: the loader refuses it.
+# GitHub is `picked` too: a repository has no "posted" time, and its
+# `pushed_at` (GitHub's API) is when it last changed, not when anybody wrote
+# the post the feed showed. Its row says "last pushed <date>" beside the pick
+# date, so neither is read as the other.
+# Every listed platform needs a value; none has a default (rule 12).
+shown_time:
+  x: posted
+  reddit: picked
+  substack: posted
+  github: picked
+
+# The public page lists the picks whose shown time (above) is no older than
+# this, newest first by that time. No score orders it (rule 3).
 window_days: 14
 
 # The page's one line of counts covers this many days: "N posts picked from M
