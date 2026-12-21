@@ -113,7 +113,7 @@ export default function ModelsMap({ map, catalog, error }) {
               </ul>
               <p>Each report is drawn once. Too few to say: fewer than {map.min_sided_reports} reports took a side.</p>
             </div>
-            <div className="mib-table-scroll mb-map" role="region" aria-label="Models, assistants and coding tools" tabIndex={0}>
+            <div className="mib-table-scroll" role="region" aria-label="Models, assistants and coding tools" tabIndex={0}>
               <table className="mib-table mb-map__table">
                 <thead>
                   <tr>
