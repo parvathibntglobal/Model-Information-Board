@@ -2346,9 +2346,9 @@ columns:
         PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick); also meant for the communities section of the Discovered accounts page, not built yet.
     first_seen_at:
       reviewed: true
-      state: write_only
+      state: defaulted
       why: >-
-        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). DECLARED UNREAD: written by scripts/community_branch.py; the intended reader is the communities section of the Discovered accounts page (To review, verify or reject), not built yet.
+        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). DEFAULT now(): when a community was first found; no code writes it. Intended reader: the communities section of the Discovered accounts page, not built yet.
     first_seen_run:
       reviewed: true
       state: write_only
@@ -2371,9 +2371,9 @@ columns:
         PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). DECLARED UNREAD: written by scripts/community_branch.py; the intended reader is the communities section of the Discovered accounts page (To review, verify or reject), not built yet.
     last_seen_run:
       reviewed: true
-      state: write_only
+      state: read
       why: >-
-        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). DECLARED UNREAD: written by scripts/community_branch.py; the intended reader is the communities section of the Discovered accounts page (To review, verify or reject), not built yet.
+        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). Written by scripts/community_branch.py record_found; read by its R1 summary, which counts the tiers of the communities this run found.
     name:
       reviewed: true
       state: read
