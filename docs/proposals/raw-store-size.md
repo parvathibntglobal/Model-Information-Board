@@ -49,7 +49,11 @@ rolled the whole thing back. Then `VACUUM FULL news_report_picture`.
   machine (`mib-db-backups/2026-12-21-news-report-pictures/`, with a manifest).
 - Cost to readers: a link to an OLD picture address now returns 404. A News page
   cached in the last 10 minutes before the change pointed at old addresses
-  until its cache refreshed.
+  until its cache refreshed. The site is not open to the public yet, so no
+  outside link saw an old address. **This is not a policy for re-keying.** It
+  was acceptable once, for these 120 pictures, because nothing outside had
+  linked them. Re-keying a picture after launch would break real links, and
+  would need its own decision.
 
 **Still open, and it is a code change, not a ruling:** `judge/news_report_pictures.py`
 still stores what the model returns, PNG. At the measured rate (118 pictures in
@@ -118,7 +122,9 @@ the value has neither a consumer nor a declaration.
 either persist its ref (a `discovery_ref` that is actually set; `iai_item` has
 the column and its migration says it is never set) or declare it unconsumed
 (rule 9). This shrinks nothing by itself; it turns "named by nothing" into a
-list someone can rule on.
+list someone can rule on. A also checks the local report files on every machine
+that runs harvests (and the Actions artifacts still kept), so that a payload a
+file names is not counted among the 1,180 MB as named by nothing.
 
 **B. A retention window for unnamed `raw` payloads.** Payloads that no row
 names and that are older than N days leave `raw_blob`, after being exported to
@@ -154,3 +160,16 @@ announced `retention.delete_dropped` flip in `contract/industry_ai.yaml`).
 2. Is "immutable while named, archived when nothing names it" an acceptable
    change to the convention, and for what N?
 3. Is a storage account for `S3Blobs` (option C) possible now?
+
+## 7. Review answers (2026-12-22)
+
+1. **Option A first, and no payload is deleted yet.** Whoever knows where
+   `discovery_refs` were meant to live says so on the PR. If nothing ever reads
+   them, the contract says that.
+2. **The convention stays as it is.** "Raw payloads are immutable" is not
+   changed here, and no N is agreed until A's list exists.
+3. **A storage account is asked about separately.** A does not wait for it.
+
+D stays the stopgap if the volume passes 85% before A is done. Until A is
+done, the volume's percentage is posted on the PR weekly, and after each large
+harvest, so that decision is made on a number.

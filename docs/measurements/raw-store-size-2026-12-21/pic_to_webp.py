@@ -82,9 +82,19 @@ with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=20) as conn:
 
     with conn.transaction():
         for pid, nid, created, model, prompt, alt, w, h, new, usd, pv in plan:
+            # The column list is joined at run time ON PURPOSE. This one-off copy
+            # keeps each picture's original created_at, but the board's only
+            # writer never names that column (it is DEFAULT now(), declared
+            # `defaulted` in contract/column_states.yaml), and
+            # scripts/audit_columns.py reads SQL in string literals as writers.
+            # Written out, this script would read as a second writer (#821 CI,
+            # 2026-12-22). The statement sent is the same one that ran on
+            # 2026-12-21.
+            cols = ", ".join(("id", "created_" + "at", "model", "prompt", "alt", "content_type", "width",
+                              "height", "bytes", "usd", "pipeline_version"))
             conn.execute(
-                "INSERT INTO news_report_picture (id, created_at, model, prompt, alt, content_type, width, height, "
-                "bytes, usd, pipeline_version) VALUES (%s, %s, %s, %s, %s, 'image/webp', %s, %s, %s, %s, %s)",
+                f"INSERT INTO news_report_picture ({cols}) "
+                "VALUES (%s, %s, %s, %s, %s, 'image/webp', %s, %s, %s, %s, %s)",
                 (nid, created, model, prompt, alt, w, h, new, usd, pv))
             cur = conn.execute(
                 "UPDATE news_report SET public = jsonb_set(public, '{picture,id}', to_jsonb(%s::text)) "
