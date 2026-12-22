@@ -103,7 +103,7 @@ export function Videos({ num, picks }) {
   // server only) does not, and its list is newest first.
   const rule = r.data?.rule
   const order = rule
-    ? `${rule.formats.map((f) => `${f}s`).join(' and ').replace(/^./, (c) => c.toUpperCase())} uploaded in the last ${rule.within_days} days come first, then other videos from those days that our selection scored highly, then the newest videos.`
+    ? `${rule.formats.map((f) => `${f}s`).join(' and ').replace(/^./, (c) => c.toUpperCase())} uploaded in the last ${rule.within_days} days come first, then other videos from those days that our selection scored highly, mostly for how closely they are about AI and how many people are watching them, then the newest videos.`
     : 'Newest first.'
   return (
     <section className="tpl-sec hv2-blog mb-band mb-band--night mib-tearband mib-tearband--both" data-theme="dark"

@@ -720,7 +720,12 @@ These are the rules a helpful refactor will otherwise quietly violate.
        approved write-up's summary, at anooj's request; each carries
        `format_by` in the lane's `importance_breakdown`, so it can be told
        apart from the selection's. 17 podcast, 11 interview, 53
-       educational, 42 other. Not yet hand-checked by a person.
+       educational, 42 other. **Held; not on the board until a person checks
+       a sample** (Parvathi, #836 review): each was moved to `format_held`,
+       which the sync does not read, so none reaches the board, and a sample
+       of up to 10 per label is checked by a person other than the one who
+       labelled them. If more than 1 in 10 are wrong, all 123 go back to
+       unlabelled; otherwise they move back to `format`.
      - **A wrong label cannot be cleared on its own.** Today the only way to
        take a wrongly lifted card off the home page is to withdraw the whole
        article (`--withdraw`). Setting just the label to unknown would need a
@@ -745,10 +750,19 @@ These are the rules a helpful refactor will otherwise quietly violate.
        score or the threshold (rule 3). The sentence above that the board
        carries no `importance_score` stays true.
      - **NULL is unknown, never low** (rule 6). A trusted channel's upload is
-       selected without a score; it sits in the last group with the rest,
-       and the section says "scored highly", never that the rest scored low.
-       Measured 2026-12-22 on the lane's local database: 76 of 145 approved
-       caption articles on publishable videos had a score.
+       selected without a score, or with a FIXED 90 given for its channel
+       (`auto_selected` in its breakdown), which reads nothing about the
+       video, so the sync treats that 90 as no score. Either way it sits in
+       the last group with the rest, and the section says "scored highly",
+       never that the rest scored low. Measured 2026-12-22 on the lane's
+       local database: 76 of 145 approved caption articles on publishable
+       videos had a score; 7 approved videos carry the fixed 90, all from
+       the signed-in Subscriptions feed, which is not published.
+     - **The section says in words what the score rewards** (Parvathi, #836
+       review): "mostly how closely they are about AI and how many people
+       are watching them", its two largest weights (AI relevance and
+       virality, 25% each of seven signals, in the contract file), and names
+       no figure.
      - **Three groups by a stated rule, each newest first**: the formats
        `home_first` names, uploaded within `within_days`; then videos scored
        highly in the same window; then the rest. The section says this in
@@ -1042,6 +1056,21 @@ These are the rules a helpful refactor will otherwise quietly violate.
    exception (order only within a stated group) does not carry over: the bar
    reads type as one of its signals and decides what is shown, which is why
    this is proposed for Parvathi's ruling rather than taken.
+
+   **A third unshown score, PROPOSED 2026-12-22 (anooj; approved in Parvathi's
+   #836 review, in force when that PR merges): the YouTube lane's importance
+   score, which puts a video in the home page's "scored highly" group.** It
+   does not order within a group; it decides which of two groups a video is
+   in, like the show bar. Its conditions are under rule 2 (the YouTube lane's
+   entry, "a SECOND group, videos the lane SCORED HIGHLY"): the score never
+   leaves the lane, only a yes/no/unknown answer is stored, the section says
+   in words what the score rewards, and its threshold is in
+   `contract/video_articles.yaml`, which also states the weights. **Unlike the
+   first exception's condition 3, the weights are not set from `contract/`**:
+   they are the lane's own code (`youtube_lane/src/scoring/importance.py`),
+   written by the team's project, and the contract only records them. Listed
+   here so the next reader of
+   `scored_high` does not report it as a violation.
 
    **The second exception: ONE visible score, the category score on Compare.**
    Asked for by anooj on 2026-10-19: a comparison that listed every job,

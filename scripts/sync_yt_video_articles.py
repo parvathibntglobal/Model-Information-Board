@@ -71,7 +71,11 @@ SELECT DISTINCT ON (va.yt_video_id)
          WHERE m.yt_video_id = va.yt_video_id) AS topics,
        v.yt_channel_id,
        v.importance_breakdown->>'format' AS video_format,
-       v.importance_score
+       -- A trusted channel's auto-selected upload gets a FIXED 90, not a
+       -- reading of the video (multi_signal_selection_agent, auto_selected),
+       -- so it counts as no score: it is never "scored highly" for its channel.
+       CASE WHEN v.importance_breakdown->>'auto_selected' = 'true' THEN NULL
+            ELSE v.importance_score END AS importance_score
   FROM video_articles va
   JOIN videos v ON v.yt_video_id = va.yt_video_id
   LEFT JOIN channels c ON c.yt_channel_id = v.yt_channel_id

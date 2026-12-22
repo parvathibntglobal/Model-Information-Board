@@ -412,6 +412,9 @@ def test_the_lane_query_reads_the_score_and_the_sync_keeps_it_on_the_lane():
     row the sync copies carries scored_high, never the score."""
     import scripts.sync_yt_video_articles as sync_script
     assert "v.importance_score" in sync_script.LANE_APPROVED
+    # a trusted channel's fixed 90 is not a reading of the video (#836 review)
+    assert ("WHEN v.importance_breakdown->>'auto_selected' = 'true' THEN NULL"
+            in sync_script.LANE_APPROVED)
     assert "importance_score" not in va.FIELDS and "importance_score" not in va.CARD_KEYS
 
     row = (1, "abcdefghijk", "T", "S", "B", [], [], None, "C", None, T0, T0, [], "UCx",
