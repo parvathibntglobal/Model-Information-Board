@@ -27,7 +27,8 @@ import '../styles/feed-discussions.css'
  *
  * NO SCORE, NO RANKING (rule 3): newest first by the date each row shows, said
  * in words. NOT LAUNCHED while `held_until` is set (publication.yaml): the page
- * says so, its head is noindex, and nothing links it. ONE LINE OF COUNTS, totals only. "THE FEEDS LAST READ" from the first
+ * says so and no menu links it. Launched (null, PROPOSED 2026-12-22): the
+ * Community menus link it as "What's being discussed"; its head stays noindex. ONE LINE OF COUNTS, totals only. "THE FEEDS LAST READ" from the first
  * day (#811, condition 2), and a stall reads as a stall, never as a quiet day
  * (rule 4).
  *
@@ -125,10 +126,10 @@ export default function FeedDiscussions() {
             <nav className="mib-breadcrumb" aria-label="Breadcrumb">
               <ol>
                 <li>Community</li>
-                <li><span aria-current="page">Latest AI discussions</span></li>
+                <li><span aria-current="page">What&apos;s being discussed</span></li>
               </ol>
             </nav>
-            <h1 className="tpl-mx__title" id="h1-fd">Latest AI discussions, picked by a person</h1>
+            <h1 className="tpl-mx__title" id="h1-fd">What&apos;s being discussed in AI, picked by a person</h1>
             <p className="tpl-mx__lead">
               Posts that X, Reddit, Substack, GitHub and daily.dev put in front of the accounts we read their feeds with, that a
               model marked worth reading, and that a person then picked. Newest first, by the date each row shows:
@@ -167,7 +168,7 @@ export default function FeedDiscussions() {
               publisher&apos;s own feed, GitHub&apos;s API or daily.dev&apos;s API says: its title, author (when it names one) and link.
             </p>
           </div>
-          {err && <p className="fd-wait" role="alert">The latest discussions could not be read: {err}</p>}
+          {err && <p className="fd-wait" role="alert">The picked posts could not be read: {err}</p>}
           {!data && !err && <p className="fd-wait" role="status">Reading the latest picks…</p>}
           {data?.live_only && <p className="fd-wait" role="status">The latest picks load when the page opens.</p>}
           {data?.reason && <p className="fd-wait" role="status">{data.reason}</p>}
