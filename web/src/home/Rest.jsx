@@ -1,5 +1,7 @@
 /**
- * §4 PODCASTS AND TALKS, §5 QUESTIONS and the closing band.
+ * §4 WATCHED AND DISCUSSED (until 2026-12-22 "Podcasts and talks": the videos,
+ * and below them the latest discussions once that page is launched), §5
+ * QUESTIONS and the closing band.
  *
  * §4 was "Papers worth your time", and on this board it showed the same essays
  * §1 had just shown (anooj, 2026-12-14). It now shows the long-form videos the
@@ -23,6 +25,7 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useNear, useRead } from './data'
+import DiscussionsRail, { useDiscussionPicks } from './DiscussionsRail'
 import FlyKite from './FlyKite'
 import { SecHead, shortDay } from './marks'
 import { Shelf } from './Today'
@@ -76,9 +79,18 @@ function VideoCard({ v }) {
   )
 }
 
+/**
+ * WATCHED AND DISCUSSED (renamed from "Podcasts and talks" and given the
+ * latest discussions, 2026-12-22, anooj: "merge it into the videos section,
+ * change the name"). The long-form videos first, then, once the discussions
+ * page is launched and has picks, the newest picks (home/DiscussionsRail.jsx).
+ * Until then the section is the videos alone, and its title says only that.
+ * The anchor stays `#videos`, so links made before the rename still land here.
+ */
 export function Videos({ num }) {
   const [ref, near] = useNear()
   const r = useRead('videos', near)
+  const picks = useDiscussionPicks()
   const items = r.data?.items
   // The board's copy sends the rule it was ordered by; the lane's reader (a dev
   // server only) does not, and its list is newest first.
@@ -89,8 +101,9 @@ export function Videos({ num }) {
   return (
     <section className="tpl-sec hv2-blog mb-band mb-band--night mib-tearband mib-tearband--both" data-theme="dark"
              aria-labelledby="h-home-3" id="videos" ref={ref}>
-      <SecHead num={num} label="Podcasts and talks" count={r.data?.total ?? undefined} id="h-home-3" title="Podcasts and long talks"
-               dek={`Long-form videos on building with AI: podcasts, interviews, conference talks and tutorials. ${order}`}
+      <SecHead num={num} label="Watched and discussed" count={r.data?.total ?? undefined} id="h-home-3"
+               title={picks ? 'What people building with AI are watching and discussing' : 'What people building with AI are watching'}
+               dek={`Long-form videos on building with AI: podcasts, interviews, conference talks and tutorials. ${order}${picks ? ' Below them, posts from the feeds we read that a person picked.' : ''}`}
                note={{ label: 'Whose words', text: 'Each title and summary is a write-up our AI drafted from the video\'s captions, and a person approved it before it appeared here. The video itself is on YouTube, in the speakers\' own words.' }} />
       {r.error && <p className="mb-quiet">The videos could not be read: {r.error}</p>}
       {!r.error && !items && <div className="mb-skel" style={{ height: 320 }} />}
@@ -99,6 +112,7 @@ export function Videos({ num }) {
       <p className="tpl-essays__all">
         <Link className="mib-link mib-link--mono" to="/blogs/videos"><span className="mib-link__text">All videos, written up to read</span><span className="mib-link__arrow" aria-hidden="true">→</span></Link>
       </p>
+      <DiscussionsRail items={picks} />
     </section>
   )
 }

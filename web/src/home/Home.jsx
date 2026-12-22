@@ -27,7 +27,6 @@ import Starts from './Starts'
 import Today from './Today'
 import KiteBand from './KiteBand'
 import Models from './Models'
-import DiscussionsRail from './DiscussionsRail'
 import { Close, Questions, Videos } from './Rest'
 import { useHomeMotion } from './motion'
 
@@ -37,7 +36,7 @@ const SECTIONS = [
   ['read', 'Read today'],
   ['kite-pulse', 'For teams'],
   ['models', 'Models'],
-  ['videos', 'Podcasts'],
+  ['videos', 'Watched and discussed'],
   ['faq', 'Questions'],
 ]
 const RAIL = SECTIONS.map(([id, label], i) => [id, `§${i + 1}`, label])
@@ -63,7 +62,6 @@ export default function Home() {
         <KiteBand />
         <Models />
         <Videos num={numOf('videos')} />
-        <DiscussionsRail />
         <Questions num={numOf('faq')} />
       </div>
       <Close />

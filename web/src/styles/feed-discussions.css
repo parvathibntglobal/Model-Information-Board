@@ -19,7 +19,10 @@
 .fd-post__embed{margin-top:8px}
 .fd-more{margin:var(--s4) 0 0;font-size:var(--fs-sm);color:var(--text-3);max-width:72ch}
 
-/* the home rail: cards that open /ai-discussions; no embed on the home page */
+/* the home rail: cards that open /ai-discussions; no embed on the home page.
+   Since 2026-12-22 it sits inside §4 "Watched and discussed", under the videos,
+   set off from them by a rule. */
+.fd-home{margin-top:var(--s6);padding-top:var(--s5);border-top:1px solid var(--border)}
 .fd-rail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
 .fd-card{display:flex;flex-direction:column;gap:6px;padding:14px 16px;background:var(--surface);border:1px solid var(--border);
   border-radius:var(--r-control);color:inherit;text-decoration:none;transition:border-color .2s var(--ease)}
