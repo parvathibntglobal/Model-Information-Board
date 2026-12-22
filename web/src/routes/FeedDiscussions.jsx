@@ -21,6 +21,9 @@ import '../styles/feed-discussions.css'
  *     platform and one date (`ShownTime`: X's own, Reddit's pick date);
  *   - a Substack post or a GitHub repository is the title, author, source and
  *     link its official source gave (RSS, GitHub's API). No body text.
+ *   - a daily.dev post (PROPOSED 2026-12-21, feat/discussions-dailydev) is the
+ *     title, source, date and daily.dev link daily.dev's own API gave, and its
+ *     author only when the API named one: no stand-in name.
  *
  * NO SCORE, NO RANKING (rule 3): newest first by the date each row shows, said
  * in words. NOT LAUNCHED while `held_until` is set (publication.yaml): the page
@@ -33,8 +36,8 @@ import '../styles/feed-discussions.css'
  * post, and a struck post is gone on the next load.
  */
 
-const PLATFORM = { x: 'X', reddit: 'Reddit', substack: 'Substack', github: 'GitHub' }
-const num = (n) => Number(n || 0).toLocaleString('en-GB')
+const PLATFORM = { x: 'X', reddit: 'Reddit', substack: 'Substack', github: 'GitHub', dailydev: 'daily.dev' }
+const num =(n) => Number(n || 0).toLocaleString('en-GB')
 const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`
 const fmtDay = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '')
 const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short' }) : '')
@@ -88,7 +91,9 @@ export function PickedPost({ item }) {
       </p>
       <h3 className="fd-post__title"><a href={item.url} target="_blank" rel="noopener noreferrer">{item.title} ↗</a></h3>
       <p className="fd-post__by">
-        {item.platform === 'github' ? <>by {item.author}</> : <>{item.author}, in {item.source_name}</>}
+        {item.platform === 'github'
+          ? <>by {item.author}</>
+          : item.author ? <>{item.author}, in {item.source_name}</> : <>in {item.source_name}</>}
       </p>
     </li>
   )
@@ -120,7 +125,7 @@ export default function FeedDiscussions() {
             </nav>
             <h1 className="tpl-mx__title" id="h1-fd">Latest AI discussions, picked by a person</h1>
             <p className="tpl-mx__lead">
-              Posts that X, Reddit, Substack and GitHub put in front of the accounts we read their feeds with, that a
+              Posts that X, Reddit, Substack, GitHub and daily.dev put in front of the accounts we read their feeds with, that a
               model marked worth reading, and that a person then picked. Newest first, by the date each row shows:
               when it was posted, or for Reddit and GitHub, when it was picked.
             </p>
@@ -153,8 +158,8 @@ export default function FeedDiscussions() {
             </header>
             <p className="tpl-dek">
               An X or Reddit post opens as that platform&apos;s own embed when you ask for it, and loads nothing from
-              that platform before you do. A Substack post or a GitHub repository shows only what its publisher&apos;s own feed or
-              GitHub&apos;s API says: its title, author and link.
+              that platform before you do. A Substack post, a GitHub repository or a daily.dev post shows only what its
+              publisher&apos;s own feed, GitHub&apos;s API or daily.dev&apos;s API says: its title, author (when it names one) and link.
             </p>
           </div>
           {err && <p className="fd-wait" role="alert">The latest discussions could not be read: {err}</p>}

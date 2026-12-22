@@ -43,15 +43,24 @@ ROOT = Path(__file__).resolve().parents[1]
 CONTRACT = ROOT / "contract" / "feed_discussions.yaml"
 PUBLICATION = ROOT / "contract" / "publication.yaml"
 
-#: The platforms the table's CHECK allows (migration 20261221T1600).
-TABLE_PLATFORMS = ("x", "reddit", "substack", "github")
+#: The platforms the table's CHECK allows (migrations 20261221T1600, and
+#: 20261221T1900 for daily.dev).
+TABLE_PLATFORMS = ("x", "reddit", "substack", "github", "dailydev")
 #: How each platform's post reaches the page (contract `platforms`).
-SOURCES = ("embed", "rss", "rest_api")
+SOURCES = ("embed", "rss", "rest_api", "dailydev_api")
+#: A source that only one platform's posts can be asked of: daily.dev's API
+#: takes a daily.dev post id, and any other platform's id would be a wasted
+#: request at best (rule 12), so the pairing is fixed both ways.
+ONE_PLATFORM_SOURCES = {"dailydev_api": "dailydev"}
 STATES = ("candidate", "picked", "struck", "withdrawn", "no_official_source")
 ACTIONS = ("pick", "strike", "withdraw")
 #: Where each platform's post time comes from (the table's `posted_at_from`).
 POSTED_AT_FROM = {"x": "x_post_id", "reddit": "feed_record", "substack": "rss",
-                  "github": "github_api"}
+                  "github": "github_api", "dailydev": "dailydev_api"}
+#: Official-source platforms whose source may name no author: daily.dev names
+#: none for most posts it collects from a publisher's feed, and the page then
+#: shows the source alone. Every other official field is still required.
+AUTHOR_OPTIONAL = ("dailydev",)
 #: A time only the browser read can give: it may decide WHICH posts are offered
 #: (the age limit), never be shown (contract `shown_time`, Parvathi #817).
 BROWSER_READ_TIME = "feed_record"
@@ -59,7 +68,8 @@ BROWSER_READ_TIME = "feed_record"
 SHOWN_TIMES = ("posted", "picked")
 
 _INT_KEYS = ("max_age_days", "daily_cap", "window_days", "counts_days",
-             "feeds_stale_after_hours", "home_rail_count", "review_after_days")
+             "feeds_stale_after_hours", "home_rail_count", "review_after_days",
+             "dailydev_requests_per_day")
 
 #: THE ONLY COLUMNS THE PUBLIC READ SELECTS. `url` is sent only for a platform
 #: shown by its official source, where it is that source's own link; an embed
@@ -93,6 +103,8 @@ class Config:
     feeds_stale_after_hours: int
     home_rail_count: int
     review_after_days: int
+    #: requests to daily.dev's Public API per UTC day (its free plan: 200 a month)
+    dailydev_requests_per_day: int
     embed_only: tuple[str, ...]
     official_source_only: tuple[str, ...]
     held: tuple[str, ...]
@@ -127,6 +139,10 @@ def load(path: Path = CONTRACT, publication: Path = PUBLICATION) -> Config:
                                 f"({', '.join(TABLE_PLATFORMS)})")
         if src not in SOURCES:
             raise NotConfigured(f"{path.name}: platforms.{p} must be one of {', '.join(SOURCES)}")
+        for only_src, only_p in ONE_PLATFORM_SOURCES.items():
+            if (src == only_src) != (p == only_p):
+                raise NotConfigured(f"{path.name}: {only_src} is the source of {only_p} "
+                                    f"posts only, and {only_p} has no other (platforms.{p})")
     if not isinstance(pub, dict):
         raise NotConfigured(f"{publication.name}: discussions_page is missing")
     lists = {}
@@ -299,14 +315,17 @@ def public_item(cfg: Config, row: dict) -> dict | None:
     if src == "embed":
         embed = _embed(p, row["post_id"])
         return {**base, "form": "embed", "embed": embed} if embed else None
-    if not all(row.get(k) for k in ("official_title", "official_author",
-                                     "official_source_name", "url")):
+    needed = ("official_title", "official_source_name", "url") + (
+        () if p in AUTHOR_OPTIONAL else ("official_author",))
+    if not all(row.get(k) for k in needed):
         return None
     if not str(row["url"]).startswith("https://"):
         return None
+    # `author` is None only for a platform in AUTHOR_OPTIONAL whose source named
+    # none: the page then shows the source alone, never a stand-in name.
     return {**base, "form": "official", "title": row["official_title"],
-            "author": row["official_author"], "source_name": row["official_source_name"],
-            "url": row["url"]}
+            "author": row.get("official_author") or None,
+            "source_name": row["official_source_name"], "url": row["url"]}
 
 
 def feeds_state(conn, cfg: Config, now: datetime) -> dict:

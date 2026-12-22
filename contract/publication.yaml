@@ -250,7 +250,8 @@ discussions_page:
   #   - a platform in `official_source_only`: the title, author, date and link
   #     code took from that post's official source
   #     (contract/feed_discussions.yaml `platforms`), all four or the post is
-  #     not offered. No body text from any source.
+  #     not offered - except a daily.dev post's author, which may be absent
+  #     (`official_source_only` below says why). No body text from any source.
   #   - a platform in `held`, or any platform not listed here: nothing.
   #
   # NEVER IN A PUBLIC PAYLOAD: the selection's reason and the post's first 280
@@ -302,6 +303,14 @@ discussions_page:
   official_source_only:
     - substack
     - github
+    # PROPOSED 2026-12-21 (anooj, feat/discussions-dailydev; for Parvathi's
+    #   review): a daily.dev post is the title, source, date and daily.dev
+    #   link that daily.dev's own Public API gives for it, and its author ONLY
+    #   when the API names one (it names none for most posts daily.dev
+    #   collects from a publisher's feed). With no author the row shows the
+    #   source alone, never a stand-in name. Every other field is required, as
+    #   for Substack and GitHub, or the post is not offered.
+    - dailydev
   held:
     - bluesky
   # Embeds load when the reader asks, never on render (Parvathi, #811, Q2):

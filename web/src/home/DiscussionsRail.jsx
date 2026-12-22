@@ -16,7 +16,7 @@ import '../styles/feed-discussions.css'
  * itself says why.
  */
 
-const PLATFORM = { x: 'X', reddit: 'Reddit', substack: 'Substack', github: 'GitHub' }
+const PLATFORM = { x: 'X', reddit: 'Reddit', substack: 'Substack', github: 'GitHub', dailydev: 'daily.dev' }
 const fmtDay = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '')
 
 export default function DiscussionsRail() {
