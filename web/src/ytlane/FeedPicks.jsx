@@ -113,6 +113,9 @@ export default function FeedPicks() {
                       {r.importance != null && <> · importance {Math.round(r.importance)}</>}
                       {' '}· selected by {r.session_id}, {when(r.selected_at)}
                       {' '}· <a href={r.url} target="_blank" rel="noopener noreferrer">open ↗</a>
+                      {r.official_source_url && (
+                        <>{' '}· <a href={r.official_source_url} target="_blank" rel="noopener noreferrer">original ↗</a></>
+                      )}
                     </p>
                     {r.candidate_reason && <p className="fp-why">{r.candidate_reason}</p>}
                     {r.candidate_excerpt && <p className="fp-ex">{r.candidate_excerpt}</p>}

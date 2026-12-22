@@ -1923,7 +1923,7 @@ columns:
     official_source_url:
       reviewed: false
       state: read
-      why: 'daily.dev only: the original article''s link from daily.dev''s API (`url`), shown beside "via daily.dev" because its terms (18.3(vi)) permit showing the data with attribution and a link to the original source. Written by write_candidates, read by public_item (the page''s "Read the original" link), blanked past the page''s window by clear_dailydev_copy. Migration 20261221T1900.'
+      why: 'daily.dev only: the original article''s link from daily.dev''s API (`url`), shown beside "via daily.dev" because its terms (18.3(vi)) permit showing the data with attribution and a link to the original source. Written by write_candidates, read by public_view and public_item (the page''s "Read the original" link) and by admin_view (Feed picks shows the approver the same link), blanked past the page''s window by clear_dailydev_copy. Migration 20261221T1900.'
     official_source_name:
       reviewed: false
       state: read

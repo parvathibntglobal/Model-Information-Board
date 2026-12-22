@@ -420,7 +420,7 @@ def public_view(conn, cfg: Config, *, now: datetime | None = None,
 _ADMIN_SQL = (
         "SELECT platform, post_id, url, posted_at, posted_at_from, session_id, selected_at, "
         "importance, official_title, official_author, official_source_name, "
-        "official_fetched_at, "
+        "official_fetched_at, official_source_url, "
         "CASE WHEN selected_at >= %(cutoff)s THEN candidate_reason END AS candidate_reason, "
         "CASE WHEN selected_at >= %(cutoff)s THEN candidate_excerpt END AS candidate_excerpt, "
         "state, no_source_reason, decided_by, decided_at, note "
