@@ -457,6 +457,18 @@ def test_generate_records_the_spend_and_keeps_the_picture(conn, tmp_path, monkey
     )
     assert again["id"] == got["id"] and pics.spent_today() == pytest.approx(0.003)
 
+    # A picture #821's conversion stored as WebP kept its OLD pipeline_version.
+    # Reuse matches the model asked and the prompt sent, never the version, so
+    # such a picture is still reused and never bought again (#822 review).
+    conn.execute(
+        "UPDATE news_report_picture SET pipeline_version = 'report-picture-1' WHERE id = %s",
+        (got["id"],),
+    )
+    old = pics.generate(
+        conn, prompt=SCENE["prompt"], alt=SCENE["alt"], pic=pic, run_id="r4", post=no_call
+    )
+    assert old["id"] == got["id"] and pics.spent_today() == pytest.approx(0.003)
+
 
 def test_an_image_only_model_is_called_on_the_images_endpoint(
     conn, tmp_path, monkeypatch, pictures_on
