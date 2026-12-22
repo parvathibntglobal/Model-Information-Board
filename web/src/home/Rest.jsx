@@ -101,7 +101,7 @@ export function Videos({ num }) {
   return (
     <section className="tpl-sec hv2-blog mb-band mb-band--night mib-tearband mib-tearband--both" data-theme="dark"
              aria-labelledby="h-home-3" id="videos" ref={ref}>
-      <SecHead num={num} label="Watched and discussed" count={r.data?.total ?? undefined} id="h-home-3"
+      <SecHead num={num} label="Watched and discussed" count={r.data?.total != null ? `${r.data.total} videos` : undefined} id="h-home-3"
                title={picks ? 'What people building with AI are watching and discussing' : 'What people building with AI are watching'}
                dek={`Long-form videos on building with AI: podcasts, interviews, conference talks and tutorials. ${order}${picks ? ' Below them, posts from the feeds we read that a person picked.' : ''}`}
                note={{ label: 'Whose words', text: 'Each title and summary is a write-up our AI drafted from the video\'s captions, and a person approved it before it appeared here. The video itself is on YouTube, in the speakers\' own words.' }} />
