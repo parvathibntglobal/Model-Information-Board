@@ -3380,12 +3380,15 @@ CREATE INDEX IF NOT EXISTS lane_trust_decision_target_idx
 -- migration 20261221T1600_feed_discussion.sql says what each column holds).
 -- Candidates written by scripts/sync_lane_admin.py on the feeds' machine; picks,
 -- strikes and withdrawals by the board's Admin (judge/feed_discussions.py).
+-- daily.dev joined with migration 20261221T1900_feed_discussion_dailydev.sql
+-- (PROPOSED 2026-12-21, feat/discussions-dailydev): its platform, its time
+-- source, and a picked row whose author daily.dev did not name.
 CREATE TABLE IF NOT EXISTS feed_discussion (
-    platform            text NOT NULL CHECK (platform IN ('x', 'reddit', 'substack', 'github')),
+    platform            text NOT NULL CHECK (platform IN ('x', 'reddit', 'substack', 'github', 'dailydev')),
     post_id             text NOT NULL CHECK (btrim(post_id) <> ''),
     url                 text NOT NULL CHECK (url LIKE 'https://%'),
     posted_at           timestamptz,
-    posted_at_from      text CHECK (posted_at_from IN ('x_post_id', 'feed_record', 'rss', 'github_api')),
+    posted_at_from      text CHECK (posted_at_from IN ('x_post_id', 'feed_record', 'rss', 'github_api', 'dailydev_api')),
     session_id          text NOT NULL,
     selected_at         timestamptz NOT NULL,
     importance          double precision,
@@ -3393,6 +3396,9 @@ CREATE TABLE IF NOT EXISTS feed_discussion (
     official_author     text,
     official_source_name text,
     official_fetched_at timestamptz,
+    -- daily.dev only: the original article's link, shown beside "via daily.dev"
+    -- (its terms, 18.3(vi)); migration 20261221T1900
+    official_source_url text CHECK (official_source_url IS NULL OR official_source_url LIKE 'https://%'),
     candidate_reason    text,
     candidate_excerpt   text CHECK (char_length(candidate_excerpt) <= 280),
     state               text NOT NULL CHECK (state IN ('candidate', 'picked', 'struck',
@@ -3406,13 +3412,20 @@ CREATE TABLE IF NOT EXISTS feed_discussion (
     CHECK ((posted_at IS NULL) = (posted_at_from IS NULL)),
     CHECK ((state = 'no_official_source') = (no_source_reason IS NOT NULL)),
     -- nothing reaches the page without its time and, for Substack and GitHub,
-    -- all of its official fields (rule 12: no fallback that succeeds on the
-    -- wrong input)
+    -- all of its official fields; for daily.dev all but the author, which
+    -- daily.dev often does not name (rule 12: no fallback that succeeds on the
+    -- wrong input), plus the original article's link; or, past the page's
+    -- window, all four blanked together (daily.dev's terms: no standing copy)
     CHECK (state <> 'picked' OR (
         posted_at IS NOT NULL
-        AND (platform IN ('x', 'reddit') OR (
-            official_title IS NOT NULL AND official_author IS NOT NULL
-            AND official_source_name IS NOT NULL AND official_fetched_at IS NOT NULL)))),
+        AND (platform IN ('x', 'reddit')
+             OR (platform = 'dailydev' AND official_fetched_at IS NOT NULL
+                 AND ((official_title IS NOT NULL AND official_source_name IS NOT NULL
+                       AND official_source_url IS NOT NULL)
+                      OR (official_title IS NULL AND official_author IS NULL
+                          AND official_source_name IS NULL AND official_source_url IS NULL)))
+             OR (official_title IS NOT NULL AND official_author IS NOT NULL
+                 AND official_source_name IS NOT NULL AND official_fetched_at IS NOT NULL)))),
     CHECK (state IN ('candidate', 'no_official_source') OR decided_at IS NOT NULL),
     CHECK (state <> 'withdrawn' OR btrim(coalesce(note, '')) <> '')
 );
@@ -3422,7 +3435,7 @@ CREATE INDEX IF NOT EXISTS feed_discussion_state_posted
 
 CREATE TABLE IF NOT EXISTS feed_discussion_session (
     session_id      text PRIMARY KEY,
-    platform        text NOT NULL CHECK (platform IN ('x', 'reddit', 'substack', 'github')),
+    platform        text NOT NULL CHECK (platform IN ('x', 'reddit', 'substack', 'github', 'dailydev')),
     started_at      timestamptz NOT NULL,
     outcome         text NOT NULL,
     posts_read      integer NOT NULL CHECK (posts_read >= 0),

@@ -190,6 +190,13 @@ All of these are proposed with the code PR, not taken here.
   title would have to come from the article's own page. That needs the News
   page's link-preview exception extended to these links: a separate decision.
   It joins in phase 2 if that is agreed.
+  **Update, 2026-12-21 (feat/discussions-dailydev, PROPOSED):** no other site
+  is needed. daily.dev's own Public API answers for its own post (title,
+  source, author when named, time, daily.dev link), with the account holder's
+  token, so daily.dev joins as an official source like GitHub's API. The open
+  question moves: that API's host answers robots.txt with `Disallow: /`, and
+  whether robots.txt governs an authenticated official API is the reviewer's
+  call. Details in contract/feed_discussions.yaml `platforms`.
 - **dev.to, LessWrong, Quora.** These are capture-only today, with no
   selection yet. dev.to and LessWrong have official APIs, so they fit the
   same pattern later.
