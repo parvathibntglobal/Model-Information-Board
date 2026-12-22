@@ -163,7 +163,11 @@ export default function NewsHub() {
               </h1>
               <p className="tpl-nhub__date">
                 <time dateTime={new Date().toISOString().slice(0, 10)}>{today()}</time>
-                {edition && <> · Edition of {editionDate(edition)}</>}
+                {/* Only while that edition's order is in use (writing handover,
+                    2026-12-22): a carried edition weeks old beside today's date
+                    read as two dates for one page. The footnote says which
+                    editions the paragraphs came from. */}
+                {edition && edition.order_live && <> · Edition of {editionDate(edition)}</>}
               </p>
               {data && (
                 <p className="tpl-nhub__meta">
@@ -182,7 +186,7 @@ export default function NewsHub() {
                      caption={data ? `The press. ${pop.headlines} headlines set in this window, from ${pop.sources_in_window} sources.` : 'The press.'} />
               <p className="mib-note mib-note--left">
                 <span className="mib-note__label">Whose picture</span>A headline shows the picture its publisher sets for
-                link previews; an Analysis shows a credited photograph.
+                link previews. An Analysis shows a credited photograph or an AI-generated illustration, labelled as such.
               </p>
               <p className="mib-note">
                 <span className="mib-note__label">Who is a source</span>News sites, AI labs and vendors, writers and release

@@ -135,8 +135,8 @@ export default function Methodology() {
               Public posts by engineers about AI models they used in real work
               {platforms && platforms.length > 0 ? <>, on platforms including {platforms.join(', ')}</> : null}.
               Some platforms we read are never named, quoted or linked on this site. Their reports count towards the
-              totals, so a model with 20 people behind it shows 20, but nothing on a page says which platform a report
-              came from.
+              totals, so a model with 20 people behind it shows 20, but for those platforms nothing on a page says
+              where a report came from.
             </p>
           </Section>
 
@@ -196,9 +196,9 @@ export default function Methodology() {
             <p>
               Prices, context windows and features are what providers advertise; each model&apos;s page shows{' '}
               <a href="https://openrouter.ai/models" target="_blank" rel="noreferrer">OpenRouter</a>&apos;s listing. They are
-              shown beside the reports and never mixed into them. There is no overall score, no paid placement, and
-              the site sells no model. The one score on the site, on <Link to="/compare">comparisons</Link>, is worked
-              out from these counts for each category, and shows the counts beside it.
+              shown beside the reports and never mixed into them. There is no overall score for a model, no paid
+              placement, and the site sells no model. The <Link to="/compare">comparison page</Link> works out one
+              figure per category from these counts, and shows the counts beside it.
             </p>
           </Section>
 

@@ -215,7 +215,11 @@ function agentFetchLine(f) {
   if (f.state === 'off') return 'The agent fetch is switched off, so no new reports are being collected for these assistants.'
   if (f.state === 'never') return <>The agent fetch hasn&rsquo;t completed a search yet, so any reports here come from other fetches.{lastRunLine(f)}</>
   const when = (iso) => `${fmtDayUtc(iso)}${agoUtc(iso)}`
-  const who = f.fetched === f.tracked ? `all ${f.tracked} tracked assistants` : `${f.fetched} of the ${f.tracked} tracked assistants`
+  // "the N assistants it follows" (writing handover, 2026-12-22): the page also
+  // says how many assistants HAVE reports, and that number can be larger -
+  // reports reach an assistant from other fetches too - so "all 14 tracked
+  // assistants" beside "15 have reports" read as two totals for one thing.
+  const who = f.fetched === f.tracked ? `all ${f.tracked} assistants it follows` : `${f.fetched} of the ${f.tracked} assistants it follows`
   const sameDay = utcDay(f.oldest_at) === utcDay(f.last_at)
   return (
     <>
