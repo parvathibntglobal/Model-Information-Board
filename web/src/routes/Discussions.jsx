@@ -338,10 +338,12 @@ export default function Discussions() {
                 <h2 className="tpl-h2" id="h-dc-2">Choose a topic</h2>
               </header>
               <p className="tpl-dek">
-                Talk to other engineers about the AI models you actually use. Which is the best LLM for coding on your
-                codebase, which AI agents held up, how RAG behaved on your documents, whether a local LLM or an open
-                source LLM was enough, and what the API really cost. An LLM comparison from your own runs - Claude vs
-                Gemini, Opus vs Sonnet - helps the next person more than any ranking.
+                {/* Written for a reader, not stitched from search terms (writing
+                    handover, 2026-12-22). */}
+                Talk to other engineers about the AI models you use: which one codes well on your codebase, which
+                agents held up, how retrieval behaved on your documents, whether a local or open model was enough,
+                and what the API cost you. A comparison from your own runs helps the next person more than any
+                ranking.
               </p>
             </div>
             <div className="tpl-dgrid">

@@ -49,12 +49,26 @@ function joined(nodes) {
   }, [])
 }
 
+// A COUNT OF SOURCES OF ONE KIND, IN WORDS (writing handover, 2026-12-22).
+// The contract's kind labels are plural HEADINGS ("AI labs & vendors"), and a
+// count lower-cased them, so one source read "1 ai labs & vendors". These are
+// the same kinds as a phrase after a number, singular and plural. A kind not
+// listed keeps its contract label as written, never lower-cased.
+const COUNTED = {
+  vendor: ['AI lab or vendor', 'AI labs and vendors'],
+  press: ['news site', 'news sites'],
+  newsletter: ['writer or newsletter', 'writers and newsletters'],
+  release: ['release note', 'release notes'],
+  other: ['other source', 'other sources'],
+}
+const counted = (k, n, kinds) => `${n} ${COUNTED[k] ? COUNTED[k][n === 1 ? 0 : 1] : (kinds?.[k] || k)}`
+
 /** The coverage strip: one segment per source, coloured by kind, with the
  *  count spelled out beside it (Ground News' bar, our kinds). */
 export function Coverage({ story, kinds, wide = false }) {
   const parts = KIND_ORDER.flatMap((k) => Array.from({ length: story.coverage?.[k] || 0 }, () => k))
   if (!parts.length) return null
-  const words = KIND_ORDER.filter((k) => story.coverage?.[k]).map((k) => `${story.coverage[k]} ${(kinds?.[k] || k).toLowerCase()}`)
+  const words = KIND_ORDER.filter((k) => story.coverage?.[k]).map((k) => counted(k, story.coverage[k], kinds))
   return (
     <span className={`nx-cov${wide ? ' is-wide' : ''}`} title={words.join(', ')}>
       <span className="nx-cov-strip" aria-hidden="true">

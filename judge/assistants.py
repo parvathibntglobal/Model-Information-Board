@@ -202,15 +202,37 @@ def _registry(conn, canonical_ids: list[str]) -> dict[str, dict]:
         "WHERE canonical_id = ANY(%s)",
         (canonical_ids,),
     ).fetchall()
+    known = lambda p: None if (p or "").strip().lower() in ("", "unknown") else p  # noqa: E731
+    names = _maker_names(conn, sorted({known(p) for _, _, p, _ in rows} - {None}))
     return {
         # NO MAKER IS SHOWN, NOT "unknown": a registry-only row whose maker is
         # not known carries provider 'unknown', which is a placeholder, not a
         # company (reviewer point, 2026-11-12). Absent stays absent (rule 6).
         cid: {"id": mid, "canonical_id": cid,
-              "provider": None if (provider or "").strip().lower() in ("", "unknown") else provider,
+              "provider": known(provider),
+              "provider_name": names.get(known(provider)),
               "display_name": name or cid}
         for mid, cid, provider, name in rows
     }
+
+
+def _maker_names(conn, providers: list[str]) -> dict[str, str]:
+    """{provider id: the maker's name as written}: `openai` -> `OpenAI`, spelled
+    the way the catalogue spells it, from the prefix of the registry's own model
+    names ("OpenAI: GPT-6 Sol"; judge/catalog.py `_provider_names`). A provider
+    no model name carries a prefix for has no entry, and the page then shows no
+    maker rather than the raw id ("meta", "xai") it printed until the writing
+    handover of 2026-12-22."""
+    if not providers:
+        return {}
+    from judge.catalog import _provider_names
+
+    found = conn.execute(
+        "SELECT provider, display_name FROM model_version "
+        "WHERE provider = ANY(%s) AND display_name LIKE %s",
+        (providers, "%:%"),
+    ).fetchall()
+    return _provider_names([{"provider": p, "name": n} for p, n in found])
 
 
 def _vocab_names() -> dict[tuple[str, str], str]:
@@ -383,7 +405,8 @@ def assistants_view(conn) -> dict:
             jobs = _rows(e["ev"]["best_for"], "job", cid, axes)
             cards.append({
                 "id": reg["id"], "canonical_id": cid, "name": reg["display_name"],
-                "provider": reg["provider"], "tags": _tags(cid, cfg),
+                "provider": reg["provider"], "provider_name": reg["provider_name"],
+                "tags": _tags(cid, cfg),
                 "state": _state(reg, e["reports"], coverage),
                 "people": e["people"], "reports": e["reports"], "newest": e["newest"],
                 "top_jobs": [{k: j[k] for k in ("slug", "name", "people", "reports")}
@@ -415,7 +438,7 @@ def assistants_view(conn) -> dict:
         })
 
     unclassified = [
-        {k: registry[cid][k] for k in ("id", "canonical_id", "provider")}
+        {k: registry[cid][k] for k in ("id", "canonical_id", "provider", "provider_name")}
         | {"name": registry[cid]["display_name"]}
         for cid in agent_canonical_ids() if cid in registry and cid not in in_group
     ]
@@ -469,7 +492,7 @@ def assistant_detail(conn, ident: str) -> dict | None:
     fresh = board_freshness(conn)["models"].get(cid) or {}
     return {
         "assistant": {"id": reg["id"], "canonical_id": cid, "name": reg["display_name"],
-                      "provider": reg["provider"]},
+                      "provider": reg["provider"], "provider_name": reg["provider_name"]},
         "group": {"key": group["key"], "title": group["title"], "what": group["what"]},
         "tags": _tags(cid, cfg),
         "freshness": {"updated_at": fresh.get("updated_at"),

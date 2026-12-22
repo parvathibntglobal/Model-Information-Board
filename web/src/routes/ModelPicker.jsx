@@ -4,7 +4,7 @@ import { reportsPage, listRegistry, fetchAll, BoardUnreadable } from '../api'
 import { Notice, Unreadable } from '../components/ui'
 import { IconAlert } from '../components/Icons'
 import { useHead } from '../seo/head'
-import { inSentence, modelPicker, pickerAlternatives, pickerCapability, pickerJob, pickerProviderAlternatives } from '../seo/pages'
+import { modelPicker, pickerAlternatives, pickerCapability, pickerJob, pickerProviderAlternatives } from '../seo/pages'
 import { comparePath, isReadable, resolveSlugs, slugOf } from '../compare/path'
 import Freshness from '../components/Freshness'
 import NotFound from '../components/NotFound'
@@ -394,7 +394,9 @@ function TopPicks({ cands, priceOf, cmp, minV }) {
   // capability (`c.axis`); the price line is not a count and links nowhere.
   add([...working].sort((a, b) => b.m.split.positive - a.m.split.positive || b.m.voices - a.m.voices)[0], 'Most reported working',
     (c) => {
-      const text = `${plural(c.m.split.positive, 'positive report')}${c.on ? ` on ${c.on}` : ''}`
+      // The job or capability name stays a name ("· Coding agent"): "on Coding
+      // agent" bent a label into a phrase it does not fit (handover, 2026-12-22).
+      const text = `${plural(c.m.split.positive, 'positive report')}${c.on ? ` · ${c.on}` : ''}`
       return c.axis
         ? <FeedLink to={feedFor(c.m, c.axis, 'positive')} className="mb-picker__count" title={`Open the ${text}`}>{text}</FeedLink>
         : text
@@ -977,7 +979,7 @@ export default function ModelPicker() {
     const shown = sel.slice(0, axesShown)
     return (
       <>
-        <h2 className="tpl-res__h2">Models for {names.join(' · ')}</h2>
+        <h2 className="tpl-res__h2">{names.join(' · ')}: the models</h2>
         <p className="tpl-res__ctx">{sel.length === 1 ? `One ${sel[0].a.kind}` : `${sel.length} jobs or capabilities`} selected{priceBand ? ` · models priced ${priceBand.label} per 1M input` : ''}</p>
         <ActiveChips />
         <TopPicks cands={cands} priceOf={priceOf} cmp={cmp} minV={settings.minV} />
@@ -1169,8 +1171,12 @@ export default function ModelPicker() {
                 provider's page says what it is in one line; the picker's own otherwise.
                 The job line names no model (her call: a count, not a verdict). */}
             <p className="tpl-mx__lead">
-              {jobOnly ? `The best AI model for ${inSentence(ran.job.label)}, by what engineers reported: ${plural(jobAxis?.models.length || 0, 'model')}, each with how many people said it worked or failed.`
-                : capOnly ? `AI models engineers reported on for ${inSentence(ran.capability.label)}: ${plural(capAxis?.models.length || 0, 'model')}, each with how many people said it worked or failed.`
+              {/* NAME FIRST (writing handover, 2026-12-22): a job or capability
+                  name is a label, singular or plural as the vocabulary has it,
+                  so it leads the sentence as a name instead of being bent into
+                  "for coding agent". The list is many models, never "the best". */}
+              {jobOnly ? `${ran.job.label}: ${plural(jobAxis?.models.length || 0, 'AI model')}, with how many engineers said each one worked or failed.`
+                : capOnly ? `${ran.capability.label}: ${plural(capAxis?.models.length || 0, 'AI model')} engineers reported on, with how many said each one worked or failed.`
                 : altOnly ? `${ran.model.label} alternatives engineers reported working on the same jobs and capabilities, with each one's price.`
                 : ran?.provider ? `${ran.provider.label} alternatives: models from other providers that engineers reported working where ${ran.provider.label}'s ${plural(idx?.list.filter((r) => providerIdOf(r) === ran.provider.id).length || 0, 'model')} were used.`
                 : <>Find <span className="mib-highlight">the best AI model for the job</span>, or a cheaper alternative to the one you use.</>}{' '}
@@ -1328,10 +1334,12 @@ export default function ModelPicker() {
                   <legend className="mib-facet__legend"><span className="mib-facet__num">03</span><span className="mib-facet__name">Minimum voices</span></legend>
                   <ul className="mib-facet__list">
                     <li>
-                      <div className="mib-range mib-range--min">
+                      {/* No `mib-range--min`: its "≥ " before "3+" said "at least" twice,
+                          and the label already says it (handover, 2026-12-22). */}
+                      <div className="mib-range">
                         <div className="mib-range__top">
                           <label className="mib-field__label" htmlFor="r-voices-k">At least this many people</label>
-                          <output className="mib-range__out" htmlFor="r-voices-k">{settings.minV ? `${settings.minV}+` : 'Any'}</output>
+                          <output className="mib-range__out" htmlFor="r-voices-k">{settings.minV ? `${settings.minV} or more` : 'Any'}</output>
                         </div>
                         <div className="mib-range__track">
                           <input type="range" id="r-voices-k" min={0} max={MIN_STEPS.length - 1} step={1} value={minAt}

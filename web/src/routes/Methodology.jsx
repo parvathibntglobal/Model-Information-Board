@@ -133,7 +133,7 @@ export default function Methodology() {
           <Section n={0} note={['Never named', 'A withheld platform is counted in the totals and is never quoted, linked or named on a page.']}>
             <p>
               Public posts by engineers about AI models they used in real work
-              {platforms && platforms.length > 0 ? <>, on platforms including {platforms.join(', ')}</> : null}.
+              {platforms && platforms.length > 0 ? <>, on platforms including {platforms.length > 1 ? `${platforms.slice(0, -1).join(', ')} and ${platforms[platforms.length - 1]}` : platforms[0]}</> : null}.
               Some platforms we read are never named, quoted or linked on this site. Their reports count towards the
               totals, so a model with 20 people behind it shows 20, but for those platforms nothing on a page says
               where a report came from.
