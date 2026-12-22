@@ -261,6 +261,10 @@ def credit_of(source: str, url: str) -> dict:
         who, what = f"{parts[0]}/{parts[1]}", f"{parts[2].rstrip('s')} #{parts[3]}"
     elif source == "hackernews":
         what = "discussion"
+    elif source == "official" and u.netloc.removeprefix("www.") != "github.com":
+        # A VENDOR'S OWN DOCS PAGE (2026-12-22): the site is who published it.
+        # The repo rule below read "docs/en" off code.claude.com/docs/en/costs.
+        who, what = u.netloc.removeprefix("www."), (parts[-1].replace("-", " ") if parts else u.netloc)
     elif source == "official" and len(parts) >= 2:
         who, what = f"{parts[0]}/{parts[1]}", parts[-1]
     elif source == "huggingface" and parts:
