@@ -405,7 +405,7 @@ def export_pack(
 
     # 7. KITE PULSE (2026-12-14, anooj; contract/kite_pulse_mix.yaml): the product
     # overview as a citable source - the only one a Kite Pulse section's product
-    # facts and its address may come from - and whether the next report must,
+    # facts may come from - and whether the next report must,
     # may or must not be a Kite Pulse piece, read from our own stored reports.
     kite_pulse = None
     if kpm.applies("news_reports"):
@@ -413,8 +413,10 @@ def export_pack(
         refs[KP_REF] = _ref(
             "product",
             kp["name"],
-            f"{kp['name']} ({kp['domain']}). " + kpm.overview_text(),
-            credit={"kind": "link", "label": kp["name"], "title": kp["name"], "url": kp["url"]},
+            f"{kp['name']}. " + kpm.overview_text(),
+            # Links to the home page's Kite Pulse section: there is no public site
+            # (contract/kite_pulse_mix.yaml, product.home).
+            credit={"kind": "link", "label": kp["name"], "title": kp["name"], "url": kp["home"]},
             own_words=True,
         )
         if reports_conn is None:
