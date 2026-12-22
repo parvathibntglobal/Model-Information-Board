@@ -325,6 +325,12 @@ def communities_view(conn) -> dict[str, Any]:
             "keywords": list(search.get("keywords") or []),
             "found_for": search.get("found_for") or {},
             "previous_tier": c.get("previous_tier"),
+            # How S3 chose it on its last read: in order, or drawn at random from a
+            # sampled tier (the draws measure that tier's yield).
+            "picked": c.get("picked"),
+            # Its grade is of the rules it was last read under: comm-4 evidence carries
+            # the posts naming an industry whatever their AI ("named").
+            "read_under": None if ev is None else ("current" if "named_posts" in ev else "older"),
             "listing": None if li is None else {
                 "posts": _num(li.get("posts")), "posts_per_week": _num(li.get("posts_per_week")),
                 "ai_posts": _num(li.get("ai_posts")), "ai_share": _num(li.get("ai_share")),
@@ -342,7 +348,13 @@ def communities_view(conn) -> dict[str, Any]:
             "evidence": None if ev is None else {
                 "by_industry": ev.get("by_industry") or {},
                 "industry_posts": _num(ev.get("industry_posts")),
-                "ai_authors": _num(ev.get("ai_authors"))},
+                "ai_authors": _num(ev.get("ai_authors")),
+                "top_posts": _num(ev.get("top_posts")),
+                "top_authors": _num(ev.get("top_authors")),
+                "top_days": _num(ev.get("top_days")),
+                "named_industry": ev.get("named_industry"),
+                "named_posts": _num(ev.get("named_posts")),
+                "named_authors": _num(ev.get("named_authors"))},
             "first_seen_at": _iso(first_at), "last_seen_at": _iso(last_at),
             "checked_at": _iso(checked_at),
         })
@@ -367,6 +379,21 @@ def _spend(conn) -> dict:
         "SELECT count(*), coalesce(sum(usd), 0), count(*) FILTER (WHERE unpriced) "
         "FROM spend_ledger WHERE stage = 'iai_discovery'").fetchone()
     return {"calls": n, "usd": float(usd), "unpriced": unpriced}
+
+
+_PLATFORMS = ("x", "bluesky", "reddit")
+
+
+def _run_platforms(requests, counts, detail) -> list[str]:
+    """The platforms a run covered: the ones it was started for (`detail.platforms`,
+    recorded since 2026-12-21), else the ones it made requests on; a Reddit community
+    run that made none still counts as Reddit."""
+    named = (detail or {}).get("platforms") or []
+    made = {k.split("_")[0] for k, v in (requests or {}).items() if v}
+    found = [p for p in _PLATFORMS if p in named or p in made]
+    if not found and "communities" in (counts or {}):
+        found = ["reddit"]
+    return found
 
 
 def runs_view(conn, source: str = "search") -> dict[str, Any]:
@@ -396,6 +423,7 @@ def runs_view(conn, source: str = "search") -> dict[str, Any]:
             "ran_here": machine == here,
             "requests": {k: v for k, v in (requests or {}).items() if v},
             "search_queries": by_status, "run_counts": counts or {},
+            "platforms": _run_platforms(requests, counts, detail),
             "notes": (detail or {}).get("notes") or [],
         })
     set_aside = [{"step": step, "reason": reason, "accounts": n, "final": final}
@@ -418,6 +446,37 @@ def runs_view(conn, source: str = "search") -> dict[str, Any]:
         "audit_read": {"keep": int(audit.get("audit_keep", 0)),
                        "agree": int(audit.get("audit_agree", 0))},
         "model_spend": _spend(conn),
+        "communities": communities_totals(conn),
+    }
+
+
+def communities_totals(conn) -> dict[str, Any] | None:
+    """Admin's Reddit communities now: by status, by grade (derived as the page derives
+    it, never stored), unread candidates by read tier, and the set-aside reasons at the
+    free check (S2) and after a read (S5-S6). None where the table is not."""
+    if conn.execute("SELECT to_regclass('public.iai_community') IS NULL").fetchone()[0]:
+        return None
+    grade = (
+        "CASE WHEN on_list = 'industry' THEN 'A' WHEN on_list = 'likely' THEN 'B' "
+        "WHEN counts ? 'listing' AND status = 'set_aside' AND 'plain_industry' = ANY(reasons) "
+        "THEN 'C' WHEN counts ? 'listing' AND status = 'set_aside' THEN 'D' END")
+
+    def pairs(sql: str) -> dict:
+        return {str(k): int(v) for k, v in conn.execute(sql).fetchall() if k is not None}
+
+    return {
+        "by_status": pairs("SELECT status, count(*) FROM iai_community WHERE platform = "
+                           "'reddit' GROUP BY 1"),
+        "by_grade": pairs(f"SELECT {grade}, count(*) FROM iai_community WHERE platform = "
+                          "'reddit' GROUP BY 1"),
+        "unread_by_tier": pairs("SELECT counts->>'tier', count(*) FROM iai_community WHERE "
+                                "platform = 'reddit' AND status = 'candidate' GROUP BY 1"),
+        "set_aside": [
+            {"step": step, "reason": reason, "communities": int(k)}
+            for step, reason, k in conn.execute(
+                "SELECT CASE WHEN counts->>'step' IN ('s2', 'r2') THEN 's2' ELSE 'read' END, "
+                "r, count(*) FROM iai_community, unnest(reasons) r WHERE platform = 'reddit' "
+                "AND status = 'set_aside' GROUP BY 1, 2 ORDER BY 1 DESC, 3 DESC, 2").fetchall()],
     }
 
 
@@ -463,6 +522,25 @@ def info() -> dict[str, Any]:
                   "provider": jd["provider"]},
         "audit": cfg["audit"],
         "retention": cfg["retention"],
+        "communities": communities_info(names),
+    }
+
+
+def communities_info(names: dict[str, str]) -> dict[str, Any]:
+    """The Reddit community branch's stages and every bar, from
+    contract/community_discovery.yaml as it stands."""
+    c = yaml.safe_load(COMMUNITY_CONTRACT.read_text(encoding="utf-8"))
+    return {
+        "pipeline_version": c["pipeline_version"],
+        "reddit_daily_requests": c["reddit_daily_requests"],
+        "search": c["community_search"],
+        "s2": {k: v for k, v in c["s2"].items() if k != "english_words"},
+        "reads": c["reads"],
+        "gates": c["gates"],
+        "grades": c["grades"],
+        "labels": c["labels"],
+        "keywords": [{"key": d, "name": names.get(d, d), **kw}
+                     for d, kw in c["keywords"].items()],
     }
 
 

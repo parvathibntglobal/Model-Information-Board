@@ -6,14 +6,15 @@ import { when } from '../scheduleWords'
 import { COMMUNITY_LABEL_WORDS, COMMUNITY_REASON_WORDS, GRADE_WORDS, TIER_WORDS, gradeOf, words } from '../industry-ai/discovery'
 
 /**
- * REDDIT COMMUNITIES (PROPOSED, feat/iai-account-discovery, comm-3; Parvathi,
- * 2026-12-21). The Discovered accounts page's third list. DISCOVERY ONLY: a community
- * here is added to no list, AI Watch's included.
+ * REDDIT COMMUNITIES (PROPOSED, feat/iai-account-discovery, comm-4; Parvathi,
+ * 2026-12-22). The Discovered accounts page's third list: communities that discuss AI
+ * applications in one industry. DISCOVERY ONLY: a community here is added to no list,
+ * AI Watch's included.
  *
- * Reddit's community search finds them by this pipeline's own keywords; code sets
- * aside the private, adult, non-English and jobs/promo names (R2), orders the rest in
- * four tiers (R3), and reads the newest posts of the first ones in that order (R4),
- * which puts a community on To review or sets it aside with its reasons.
+ * Reddit's community search finds them by AI + industry keywords (S1); code sets aside
+ * private, adult, non-English, small and junk-named ones and gives the rest a read tier
+ * (S2); tier 1 is read, with a share drawn from tier 2 (S3); its newest posts (S4) pass
+ * the gates (S5) and get a grade (S6): A and B go to To review, C and D are set aside.
  *
  * READ ONLY for now: verifying or rejecting a community is not built. Every figure is
  * a count; a community whose posts were not read shows its listing as "not read yet",
@@ -35,6 +36,7 @@ const TABS = [
 const PAGE = 100
 const SORTS = {
   order: 'Reading order (tier, then size)',
+  industry_posts: 'Most AI posts naming its industry',
   members: 'Most members',
   ai: 'Most AI posts (read ones)',
   name: 'Name',
@@ -60,6 +62,7 @@ const SORT_FN = {
   order: readingOrder,
   members: (a, b) => (b.subscribers ?? -1) - (a.subscribers ?? -1) || a.name.localeCompare(b.name),
   ai: (a, b) => (b.listing?.ai_posts ?? -1) - (a.listing?.ai_posts ?? -1) || a.name.localeCompare(b.name),
+  industry_posts: (a, b) => (b.evidence?.top_posts ?? -1) - (a.evidence?.top_posts ?? -1) || a.name.localeCompare(b.name),
   name: (a, b) => a.name.localeCompare(b.name),
   seen: (a, b) => (b.last_seen_at || '').localeCompare(a.last_seen_at || '') || a.name.localeCompare(b.name),
 }
@@ -104,10 +107,21 @@ function Detail({ c, names }) {
             <div className="disc-glance">
               <span className="disc-part">AI posts naming an industry<strong>{
                 Object.entries(ev.by_industry).map(([d, k]) => `${nm(d)} ${n(k)}`).join(' · ') || 'none'}</strong></span>
-              <span className="disc-part">Industry posts<strong>{ev.industry_posts == null ? 'unknown' : n(ev.industry_posts)}</strong></span>
+              {ev.top_posts != null && (
+                <span className="disc-part">Top industry&apos;s AI posts<strong>{n(ev.top_posts)} from {n(ev.top_authors)} people on {n(ev.top_days)} days</strong></span>
+              )}
               <span className="disc-part">AI post authors<strong>{ev.ai_authors == null ? 'unknown' : n(ev.ai_authors)}</strong></span>
+              {c.read_under === 'current' ? (
+                <span className="disc-part">Any post naming an industry<strong>{ev.named_industry ? `${nm(ev.named_industry)} ${n(ev.named_posts)} from ${n(ev.named_authors)} people` : 'none'}</strong></span>
+              ) : (
+                <span className="disc-part">Industry posts<strong>{ev.industry_posts == null ? 'unknown' : n(ev.industry_posts)}</strong></span>
+              )}
             </div>
           )}
+          <span className="dim" style={{ fontSize: 'var(--fs-xs)' }}>
+            {c.read_under === 'current' ? 'Graded under the current rules.' : 'Read under older rules: its grade is from then, until it is read again.'}
+            {c.picked && ` Picked ${c.picked === 'drawn' ? 'at random from a sampled tier' : 'in reading order'}.`}
+          </span>
         </>
       ) : (
         <span className="dim">Its posts are not read yet{c.status === 'set_aside' ? ': set aside on its search details alone' : ''}.</span>
@@ -135,19 +149,33 @@ export default function DiscoveredCommunities() {
   const [label, setLabel] = useState('any')
   const [reason, setReason] = useState('any')
   const [size, setSize] = useState('any')
+  const [readUnder, setReadUnder] = useState('any')
+  const [picked, setPicked] = useState('any')
   const [q, setQ] = useState('')
   const [sort, setSort] = useState('order')
   const [limit, setLimit] = useState(PAGE)
   const [open, setOpen] = useState(null)
+  const [more, setMore] = useState(false)
+  const [allIndustries, setAllIndustries] = useState(false)
 
   useEffect(() => { adminDiscoveredCommunities().then(setData).catch((e) => setErr(e.message)) }, [])
-  useEffect(() => { setLimit(PAGE); setOpen(null) }, [tab, industry, list, tier, grade, label, reason, size, q, sort])
+  useEffect(() => { setLimit(PAGE); setOpen(null) }, [tab, industry, list, tier, grade, label, reason, size, readUnder, picked, q, sort])
 
   const all = data?.communities || []
   const names = useMemo(() => Object.fromEntries((data?.industries || []).map((d) => [d.key, d.name])), [data])
   const inTab = useMemo(() => all.filter((c) => c.status === tab), [all, tab])
   const labelsHere = useMemo(() => [...new Set(inTab.flatMap((c) => c.labels))].sort(), [inTab])
   const reasonsHere = useMemo(() => [...new Set(inTab.flatMap((c) => c.reasons))].sort(), [inTab])
+  const hasList = ['to_review', 'verified', 'rejected'].includes(tab)
+  const anyRead = inTab.some((c) => c.listing)
+  const anyPicked = inTab.some((c) => c.picked)
+  // The filters under "More filters", and how many are on.
+  const moreOn = [tier, size, readUnder, picked, label].filter((v) => v !== 'any').length
+  const anyOn = moreOn + [list, grade, reason, industry === 'all' ? 'any' : industry].filter((v) => v !== 'any').length + (q.trim() ? 1 : 0)
+  const clearFilters = () => {
+    setList('any'); setGrade('any'); setReason('any'); setTier('any'); setSize('any')
+    setReadUnder('any'); setPicked('any'); setLabel('any'); setIndustry('all'); setQ('')
+  }
   // Every filter but the industry, so the industry chips count what the others leave.
   const filtered = useMemo(() => {
     const words_ = q.trim().toLowerCase()
@@ -158,8 +186,10 @@ export default function DiscoveredCommunities() {
       && (reason === 'any' || c.reasons.includes(reason))
       && (size === 'any' || (size === 'small' ? sizeGroup(c) === 1 : size === 'large' ? sizeGroup(c) === 2
         : size === 'mid' ? sizeGroup(c) === 0 && c.subscribers != null : c.subscribers == null))
+      && (readUnder === 'any' || (c.read_under ?? 'unread') === readUnder)
+      && (picked === 'any' || c.picked === picked)
       && (!words_ || [c.name, c.title, c.description, ...c.keywords].some((t) => (t || '').toLowerCase().includes(words_))))
-  }, [inTab, list, tier, grade, label, reason, size, q])
+  }, [inTab, list, tier, grade, label, reason, size, readUnder, picked, q])
   const shown = useMemo(() => filtered.filter((c) => industry === 'all' || industryOf(c) === industry)
     .sort(SORT_FN[sort]), [filtered, industry, sort])
   const chipCount = (key) => filtered.filter((c) => industryOf(c) === key).length
@@ -170,18 +200,24 @@ export default function DiscoveredCommunities() {
 
   return (
     <div className="stack stack-3">
-      <p className="dim iai-note">
-        Reddit communities found by this pipeline&apos;s own keywords (pipeline {data.pipeline_version}). Discovery only:
-        a community here is added to no list, AI Watch&apos;s included. Code sets aside private, adult, non-English and
-        jobs or promotion names from the search details, orders the rest in four tiers, and reads the newest posts of
-        the first ones in that order. Read only: verifying a community is not built yet.
-      </p>
+      <details className="iai-collapse">
+        <summary className="dim">
+          Reddit communities that discuss AI applications in one industry, found by this pipeline&apos;s own keywords
+          (pipeline {data.pipeline_version}). Discovery only. How this list is made
+        </summary>
+        <p className="dim iai-note iai-collapse-body">
+          A community here is added to no list, AI Watch&apos;s included. Code sets aside private, adult, non-English,
+          small and junk-named ones from the search details, reads tier 1 (AI and an industry named) and a share drawn
+          from tier 2, and grades each read: A and B go to To review, C (an industry community with little AI) and D
+          are set aside. Read only: verifying a community is not built yet. Every bar is on the Info tab.
+        </p>
+      </details>
 
       <div className="iai-tabbar" role="tablist" aria-label="Status">
         {TABS.map((t) => (
           <button type="button" role="tab" key={t.key} aria-selected={tab === t.key}
                   className={`iai-tabbtn${tab === t.key ? ' iai-tabbtn-on' : ''}`}
-                  onClick={() => { setTab(t.key); setLabel('any'); setReason('any') }}>
+                  onClick={() => { setTab(t.key); setLabel('any'); setReason('any'); setList('any'); setPicked('any'); setReadUnder('any') }}>
             {t.label} <span className="iai-tabn tnum">{n(all.filter((c) => c.status === t.key).length)}</span>
           </button>
         ))}
@@ -194,17 +230,22 @@ export default function DiscoveredCommunities() {
                   className={`chip${industry === 'all' ? ' chip-on' : ''}`} onClick={() => setIndustry('all')}>
             All <span className="x">{n(filtered.length)}</span>
           </button>
-          {data.industries.map((d) => (
+          {data.industries.filter((d) => allIndustries || industry === d.key || chipCount(d.key) > 0).map((d) => (
             <button type="button" role="tab" key={d.key} aria-selected={industry === d.key}
                     className={`chip${industry === d.key ? ' chip-on' : ''}`} onClick={() => setIndustry(d.key)}>
               {d.name} <span className="x">{n(chipCount(d.key))}</span>
             </button>
           ))}
+          {data.industries.some((d) => industry !== d.key && chipCount(d.key) === 0) && (
+            <button type="button" className="btn btn-ghost" onClick={() => setAllIndustries(!allIndustries)}>
+              {allIndustries ? 'Hide industries with none' : `+ ${data.industries.filter((d) => chipCount(d.key) === 0).length} with none`}
+            </button>
+          )}
         </div>
       </div>
 
       <div className="row disc-filters">
-        {['to_review', 'verified', 'rejected'].includes(tab) && (
+        {hasList && (
           <label className="disc-filter">List
             <select className="input" value={list} onChange={(e) => setList(e.target.value)}>
               <option value="any">Both</option>
@@ -217,27 +258,6 @@ export default function DiscoveredCommunities() {
           <select className="input" value={grade} onChange={(e) => setGrade(e.target.value)}>
             <option value="any">Any</option>
             {Object.keys(GRADE_WORDS).map((g) => <option key={g} value={g}>{g} · {GRADE_WORDS[g]}</option>)}
-          </select>
-        </label>
-        <label className="disc-filter">Tier
-          <select className="input" value={tier} onChange={(e) => setTier(e.target.value)}>
-            <option value="any">Any</option>
-            {[1, 2, 3, 4].map((t) => <option key={t} value={String(t)}>{t} · {TIER_WORDS[t]}</option>)}
-          </select>
-        </label>
-        <label className="disc-filter">Members
-          <select className="input" value={size} onChange={(e) => setSize(e.target.value)}>
-            <option value="any">Any</option>
-            <option value="small">Under {n(data.subscriber_floor)}</option>
-            <option value="mid">{n(data.subscriber_floor)} to {n(data.very_large_at)}</option>
-            <option value="large">{n(data.very_large_at)} or more</option>
-            <option value="unknown">Unknown</option>
-          </select>
-        </label>
-        <label className="disc-filter">Label
-          <select className="input" value={label} onChange={(e) => setLabel(e.target.value)}>
-            <option value="any">Any</option>
-            {labelsHere.map((l) => <option key={l} value={l}>{COMMUNITY_LABEL_WORDS[l] || words(l)}</option>)}
           </select>
         </label>
         {tab === 'set_aside' && (
@@ -257,8 +277,59 @@ export default function DiscoveredCommunities() {
           <input className="input" style={{ minWidth: 180 }} placeholder="name, title, keyword" value={q}
                  onChange={(e) => setQ(e.target.value)} />
         </label>
+        <button type="button" className="btn btn-ghost" aria-expanded={more || moreOn > 0} onClick={() => setMore(!more)}>
+          {more ? 'Fewer filters' : `More filters${moreOn ? ` (${moreOn} on)` : ''}`}
+        </button>
+        {anyOn > 0 && <button type="button" className="btn btn-ghost" onClick={clearFilters}>Clear filters</button>}
         <span className="dim disc-count">{n(shown.length)} communit{shown.length === 1 ? 'y' : 'ies'}</span>
       </div>
+
+      {(more || moreOn > 0) && (
+        <div className="row disc-filters">
+          <label className="disc-filter">Tier
+            <select className="input" value={tier} onChange={(e) => setTier(e.target.value)}>
+              <option value="any">Any</option>
+              {[1, 2, 3, 4].map((t) => <option key={t} value={String(t)}>{t} · {TIER_WORDS[t]}</option>)}
+            </select>
+          </label>
+          <label className="disc-filter">Members
+            <select className="input" value={size} onChange={(e) => setSize(e.target.value)}>
+              <option value="any">Any</option>
+              <option value="small">Under {n(data.subscriber_floor)}</option>
+              <option value="mid">{n(data.subscriber_floor)} to {n(data.very_large_at)}</option>
+              <option value="large">{n(data.very_large_at)} or more</option>
+              <option value="unknown">Unknown</option>
+            </select>
+          </label>
+          {anyRead && (
+            <label className="disc-filter" title="A grade is of the rules a community was last read under">Read under
+              <select className="input" value={readUnder} onChange={(e) => setReadUnder(e.target.value)}>
+                <option value="any">Any</option>
+                <option value="current">Current rules</option>
+                <option value="older">Older rules (read again to re-grade)</option>
+                <option value="unread">Not read</option>
+              </select>
+            </label>
+          )}
+          {anyPicked && (
+            <label className="disc-filter" title="How its last read was chosen: the draws measure a sampled tier">Picked
+              <select className="input" value={picked} onChange={(e) => setPicked(e.target.value)}>
+                <option value="any">Any</option>
+                <option value="order">In reading order</option>
+                <option value="drawn">Drawn at random</option>
+              </select>
+            </label>
+          )}
+          {labelsHere.length > 0 && (
+            <label className="disc-filter">Label
+              <select className="input" value={label} onChange={(e) => setLabel(e.target.value)}>
+                <option value="any">Any</option>
+                {labelsHere.map((l) => <option key={l} value={l}>{COMMUNITY_LABEL_WORDS[l] || words(l)}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
 
       {shown.length === 0 ? <p className="dim">None here.</p> : (
         <div className="tablewrap"><table className="disc-table">
