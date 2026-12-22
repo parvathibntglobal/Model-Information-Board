@@ -163,7 +163,10 @@ export function modelPage(id, name, modified = null) {
  * no readable name keep `/compare?ids=`, sorted the same way.
  */
 export function comparePage(ids, names) {
-  const list = (names && names.length ? names : ids).map(squash).filter(Boolean)
+  // THE MAKER PREFIX GOES (writing handover, 2026-12-22, 1C): catalogue display
+  // names read "Anthropic: Claude Opus 5.5", and the title said the maker twice
+  // over two names. The model's own name is enough in a title.
+  const list = (names && names.length ? names : ids).map((s) => squash(s).replace(/^[^:]{1,40}:\s+/, '')).filter(Boolean)
   if (list.length < 2) {
     return { title: fullTitle('AI Model Comparison'), description: 'Put two or three AI models side by side on what engineers report about each.', canonical: '/compare',
       app: { name: 'AI model comparison' }, breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'AI model comparison', path: '/compare' }] }
@@ -172,7 +175,8 @@ export function comparePage(ids, names) {
   // layout): "A vs B: Benchmarks, Price & Reviews" is what people search. The
   // longest form that fits TITLE_MAX whole is used - never a clipped one.
   const base = list.join(' vs ')
-  const title = [`${base}: Benchmarks, Price & Reviews`, `${base}: Benchmarks & Price`]
+  const title = [`${base}: price, benchmarks and engineer reports`, `${base}: price, benchmarks, reports`,
+    `${base}: price and benchmarks`]
     .find((t) => t.length <= TITLE_MAX) || fullTitle(base)
   return {
     title,

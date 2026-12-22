@@ -347,8 +347,7 @@ export default function PriceChanges() {
                 Counted over the registry&apos;s {data.population.models_with_history.toLocaleString('en-GB')} models with
                 price history (of {data.population.registry_models.toLocaleString('en-GB')} registry models). The rest of
                 the catalogue keeps only current prices, so its changes are not here.
-                {data.newest_poll_at && <> Newest poll: {fmtSeen(data.newest_poll_at)}.</>} A zero is printed in grey,
-                not hidden.
+                {data.newest_poll_at && <> Prices last read {fmtSeen(data.newest_poll_at)}.</>}
               </p>
             </section>
 

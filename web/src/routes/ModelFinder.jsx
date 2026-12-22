@@ -413,7 +413,7 @@ export default function ModelFinder() {
         plate={{ svg: workshopArt, caption: models ? `The workshop. ${plural(priced.length, 'price tag')} weighed against what each model lists.` : 'The workshop.' }}
         notes={[
           ['Read the axes', 'Fig. 1 uses logarithmic scales: each step is a multiple, so a model ten times the price sits one step higher, not ten.'],
-          ['No price listed', 'Printed as “no rate” in the table and said in words. Never $0.'],
+          ['No price listed', '“No rate” means the provider has not published a price.'],
         ]}
       />
 

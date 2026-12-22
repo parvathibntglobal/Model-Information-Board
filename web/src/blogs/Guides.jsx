@@ -155,7 +155,7 @@ export default function Guides() {
               </ol>
             </nav>
             <h1 className="tpl-mx__title" id="gh-title">
-              <span className="mib-underline mib-underline--ink">Guides</span>
+              Guides for switching and running <span className="mib-underline mib-underline--ink">AI models</span>
             </h1>
             <p className="tpl-mx__meta">
               {posts ? TABS.map((t) => `${n(t.key)} ${t.label.toLowerCase()}`).join(' · ') : 'Reading the guides…'}

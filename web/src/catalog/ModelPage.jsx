@@ -726,7 +726,7 @@ export default function ModelPage({ id }) {
             </Chapter>
             <Tear />
             <Chapter id="evidence" num={num('evidence')} label="Evidence" count={cnt('evidence')} title="The reports behind the counts"
-                     dek="Newest first. Each is the extractor's reading of one post, with the post one click away.">
+                     dek="Newest first. Each line is our summary of one post, with the post one click away.">
               <div className="mb-model__parts"><EvidencePreview fixed={m} limit={hubRules?.feed_items || 6} /></div>
             </Chapter>
             <Chapter id="benchmarks" num={num('benchmarks')} label="Benchmarks" count={cnt('benchmarks')} title="On published benchmarks"
