@@ -154,3 +154,52 @@ def test_a_copy_after_a_run_never_fails_the_run(monkeypatch, tmp_path, capsys):
     assert sla.main(["--write", "--after-run"]) == 0
     assert "FAILED" in capsys.readouterr().err
     assert sla.main(["--write"]) == 1   # by hand, a failure is a failure
+
+
+# The publish sync (scripts/sync_yt_video_articles.py) had the same gap: a run's
+# publish passed the guard and a hand run was refused (2026-12-22). It takes only
+# ENVIRONMENT from the repository's .env, never over the shell's.
+SHARED_BOARD = "postgresql://u:p@db.example.net:5432/board"
+
+
+def test_a_hand_publish_reads_environment_from_the_repos_env(monkeypatch, tmp_path):
+    from judge import writeguard
+
+    env = tmp_path / ".env"
+    env.write_text("ENVIRONMENT=staging\nSOME_OTHER_KEY=x\n", encoding="utf-8")
+    monkeypatch.setattr(syva, "BOARD_ENV", env)
+    _without_environment(monkeypatch)
+    monkeypatch.delenv("SOME_OTHER_KEY", raising=False)
+    syva._environment_from_repo_env()
+    assert syva.os.environ["ENVIRONMENT"] == "staging"
+    assert "SOME_OTHER_KEY" not in syva.os.environ      # only ENVIRONMENT is taken
+    writeguard.check(SHARED_BOARD, command="sync_yt_video_articles --write")   # passes
+
+
+def test_a_publish_still_refuses_development_from_the_shell_or_the_env(monkeypatch, tmp_path):
+    from judge import writeguard
+
+    env = tmp_path / ".env"
+    env.write_text("ENVIRONMENT=staging\n", encoding="utf-8")
+    monkeypatch.setattr(syva, "BOARD_ENV", env)
+    monkeypatch.setenv("ENVIRONMENT", "development")    # the shell wins over the file
+    syva._environment_from_repo_env()
+    with pytest.raises(writeguard.UnsafeWriteRefused):
+        writeguard.check(SHARED_BOARD, command="sync_yt_video_articles --write")
+
+    env.write_text("ENVIRONMENT=development\n", encoding="utf-8")
+    _without_environment(monkeypatch)
+    syva._environment_from_repo_env()                   # a .env saying development
+    with pytest.raises(writeguard.UnsafeWriteRefused):
+        writeguard.check(SHARED_BOARD, command="sync_yt_video_articles --write")
+
+
+def test_the_publish_reads_environment_before_anything_else(monkeypatch):
+    """main() takes ENVIRONMENT first, so --withdraw (which writes at once through
+    the same guard) sees it too."""
+    monkeypatch.setattr(syva, "_environment_from_repo_env",
+                        lambda: (_ for _ in ()).throw(AssertionError("environment first")))
+    monkeypatch.setattr(syva, "_board_dsn",
+                        lambda: (_ for _ in ()).throw(AssertionError("board read first")))
+    with pytest.raises(AssertionError, match="environment first"):
+        syva.main(["--withdraw", "1", "--reason", "test"])

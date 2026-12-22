@@ -110,6 +110,22 @@ def _board_dsn() -> str:
     return dsn
 
 
+def _environment_from_repo_env() -> None:
+    """ENVIRONMENT from this repository's .env when the shell sets none, as a run
+    has it: port/run_job.py starts this script from a process that has read the
+    lane's .env, so a run's publish passes the write guard, while the same sync
+    run by hand saw "development" on a machine whose .env says staging and was
+    refused (2026-12-22). The guard reads only ENVIRONMENT (judge/writeguard.py
+    `environment`), so only ENVIRONMENT is taken: no other key of that .env is put
+    into the environment. An ENVIRONMENT set in the shell still wins, and a .env
+    that says development is still refused."""
+    if os.environ.get("ENVIRONMENT"):
+        return
+    value = _env_value(BOARD_ENV, "ENVIRONMENT")
+    if value:
+        os.environ["ENVIRONMENT"] = value
+
+
 PUBLISH_MODES = ("rapidapi_only", "all_approved")
 
 
@@ -196,6 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--reason", metavar="WHY",
                     help="with --withdraw, required: a short reason, e.g. \"creator's request\"")
     args = ap.parse_args(argv)
+    _environment_from_repo_env()
 
     if args.withdraw:
         if args.write:
