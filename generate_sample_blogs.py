@@ -64,6 +64,7 @@ sys.path.insert(0, str(ROOT))
 from collect.rawstore import RawStore  # noqa: E402
 from collect.rawstore_reader import RawStoreReader  # noqa: E402
 from judge import kite_pulse_mix as kpm  # noqa: E402
+from judge import writer_habits as wh  # noqa: E402
 from judge.publication import (  # noqa: E402
     derived_posts_embed_only,
     derived_posts_may_draw_on_withheld,
@@ -674,7 +675,7 @@ FIRST PERSON
 - First-person EXPERIENCE - "we tried", "we ran", "we tested", "we measured", "we switched", "we saw" - is allowed ONLY to retell a WHAT WE TRIED note in the brief, and the sentence must carry a figure or the wording of that note. Retell a note in plain words, never inside «». Then set an engineer's words beside it: "An engineer running a document pipeline saw the same thing: «...»." If the brief has no WHAT WE TRIED notes, write no first-person experience at all. Never invent something we did.
 
 SEARCH - write to be found and to answer
-- The brief names a PRIMARY KEYWORD. Use it naturally in the description, and in the tldr or the first paragraph, and list it first in `keywords`. The TITLE must name the subject (the model or models, or the topic) but need not contain the keyword phrase.
+- The brief names a PRIMARY KEYWORD. Use it naturally in the description, and in the tldr or the first paragraph, and list it first in `keywords`. Answer it, never quote it: the first sentence says what the subject is or what was found, in a normal sentence ("X is ..."), never "For anyone asking ..." (refused). The TITLE must name the subject (the model or models, or the topic) but need not contain the keyword phrase.
 - TITLES: write a title only this post could have - its sharpest finding, a concrete number or condition from the discussions, or the question this post answers. Never "<Model> review: ...", never "Route/Choose by Workload", never an "X, Not Y" contrast. The brief lists TITLES ALREADY USED: yours must not echo their wording or their shape. Use the SECONDARY KEYWORDS where they genuinely fit. Never stuff keywords.
 - The tldr is a direct answer a searcher would want quoted.
 - The `faq` answers EXACTLY 3 questions people actually type into Google about this subject, phrased as they would type them; at least one names the subject (the model or the topic). The FAQ is one block at the end, written only in `faq` - never also as a section, and the rest of the post is not written as questions and answers. Each answer opens with a one-sentence direct answer, then 1 to 3 sentences of support: 40 to 90 words in all, held to the same grounding rules as the essay.
@@ -735,7 +736,7 @@ FIRST PERSON
 - Opinions in the first person are welcome: "we think", "in our view". First-person EXPERIENCE ("we tried", "we ran") is allowed ONLY to retell a WHAT WE TRIED note in the brief. Never invent something we did.
 
 SEARCH - write to be found and to answer
-- The brief names a PRIMARY KEYWORD - the question a searcher types. Use it naturally in the description, and in the tldr or the first paragraph, and list it first in `keywords`. The TITLE names the topic as the brief's SUBJECT gives it, but need not contain the keyword phrase.
+- The brief names a PRIMARY KEYWORD - the question a searcher types. Use it naturally in the description, and in the tldr or the first paragraph, and list it first in `keywords`. Answer the question, never quote it: the first sentence says what the topic is or what was found, in a normal sentence ("Context engineering is ..."), never "For anyone asking what is ..." (refused). The TITLE names the topic as the brief's SUBJECT gives it, but need not contain the keyword phrase.
 - TITLES: write a title only this post could have - its sharpest idea or the question it answers. Never an "X, Not Y" contrast. The brief lists TITLES ALREADY USED: yours must not echo their wording or shape.
 - The tldr is a direct answer a searcher would want quoted.
 - The `faq` answers EXACTLY 3 questions people type into Google about this topic, phrased as they would type them; at least one names the topic. Each answer opens with a one-sentence direct answer, then 1 to 3 sentences of support: 40 to 90 words in all, held to the same grounding rules.
@@ -789,7 +790,7 @@ FIGURES AND NUMBERS
 - Every number (versions, limits, prices, status codes, token counts) must appear in an official source, an engineer report or the FACT SHEET. Do not compute, estimate or round. Prices and limits of models come only from the FACT SHEET.
 
 SEARCH - write to be found and to answer
-- The brief names a PRIMARY KEYWORD. Use it naturally in the description, and in the tldr or the first paragraph, and list it first in `keywords`. The TITLE must name the API as the brief's SUBJECT gives it.
+- The brief names a PRIMARY KEYWORD. Use it naturally in the description, and in the tldr or the first paragraph, and list it first in `keywords`. Answer it, never quote it: never "For anyone asking ..." (refused). The TITLE must name the API as the brief's SUBJECT gives it.
 - The tldr is a direct answer a searcher would want quoted.
 - The `faq` answers EXACTLY 3 questions developers type into a search box about this task or error, phrased as they would type them; at least one names the API. Each answer opens with a one-sentence direct answer, then 1 to 3 sentences of support: 40 to 90 words in all, held to the same rules as the guide.
 
@@ -1566,6 +1567,11 @@ def check(essay: dict, context: str, rules: dict | None = None, experiences: str
             m = re.search(pat, text, re.I)
             if m:
                 v.append(f"{path}: {why}: {m.group(0)!r}")
+        # WRITER HABITS (contract/writer_habits.yaml; writing handover,
+        # 2026-12-22): one list for posts and news reports. Text inside «» is a
+        # source's and is not read.
+        for why in (wh.title_problems(text) if path == "title" else wh.prose_problems(text)):
+            v.append(f"{path}: {why}")
         for sent in re.split(r"(?<=[.!?])\s+", GUILLEMET.sub(_QMARK, text)):
             m = ATTRIBUTION.search(sent)
             if m and embedded_platforms and any(names_platform(sent, p) for p in embedded_platforms):

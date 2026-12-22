@@ -1,0 +1,72 @@
+# ============================================================================
+# WRITER HABITS - refused in what we write (PROPOSED 2026-12-22, anooj; for
+# Parvathi's review with fix/writer-habit-refusals).
+#
+# The writing handover of 2026-12-22 (section 6J) listed habits our writer
+# repeats: a
+# label in front of a title, a search phrase as an opening, stage directions
+# to the reader, sentences with no subject, long dashes. This file lists the
+# ones code can catch. Both writers' checks read it:
+#
+#   blog posts     generate_sample_blogs.py `check`, over `prose_fields` (the
+#                  title and the post's own prose; text inside «» is a
+#                  source's and exempt)
+#   news reports   judge/news_reports.py `check`, part "habits" (headline,
+#                  standfirst, subheads, paragraphs; a quote block is exempt)
+#
+# A match REFUSES the draft with the habit's `why`, and the writer rewrites it.
+# Nothing is corrected (rule 12). The writer is Claude Code, by hand, so a
+# refusal costs a rewrite and never drops evidence: these check our own words,
+# not a source's (rule 8 is about what the pipeline discards).
+#
+# MEASURED 2026-12-22 over the shared database's stored pieces that were not
+# rejected: 487 blog posts and 198 news reports. Each number below is how many
+# of those a pattern matched; three hits per pattern were read before it was
+# listed. Rule 7: the population is our own published and draft writing.
+#
+# NOT LISTED, AND WHY (same measurement):
+#   "not recorded"       2 of 487 posts, both a fair statement about a source
+#                        ("why the slow call was slow is not recorded"). The
+#                        handover meant the footer's "checked in code: not
+#                        recorded", which the page fix removed.
+#   "not yet published"  1 of 198 reports, about a paper "not yet published at
+#                        the time". The footer that said it is gone too.
+#   "Describes" / "Reports that" opening a sentence
+#                        0 of 487 and 0 of 198: these come from the evidence
+#                        feed's paraphrases, which judge/feed/checks.py owns.
+#                        A check there is a separate change.
+# ============================================================================
+
+# A label before a title's colon: a kind of piece ("Explainer:", "Feature:")
+# or the name of its spine ("Q&A:", "Timeline:", "Our call:", "Two sides:").
+# Every short prefix in the stored headlines was listed and read; these are
+# the labels among them. A prefix that names the SUBJECT ("Data centres:",
+# "RAG:", "Gemini 3.8 Flash:") is not a label and passes. A report written on
+# the Q&A spine keeps its question subheads; only the label in the title goes.
+# Measured later the same day, over 202 reports (the 198 above plus 4 that
+# were re-stored with new headlines): 144 of 202, and 0 of 487 posts.
+title_label:
+  pattern: '^\s*(feature|trend|news|explainer|explained|follow-?up|analysis|q\s*&\s*a|opinion|update|deep dive|interview|report|guide|breaking|recap|review|round-?up|briefing|launch watch|timeline|our call|verdict|two sides|both sides|for and against|by the numbers|mixed reviews|head to head|reality check|contrarian read|one number)\s*:'
+  why: "a label before the title ('Explainer:', 'Q&A:') says nothing; start with the finding"
+
+# Phrases refused anywhere in the writer's own prose.
+phrases:
+  - pattern: '\bfor anyone asking\b'
+    why: "a search phrase as the sentence ('For anyone asking what is X'); answer it instead: 'X is ...'"
+    measured: "9 of 487 posts, 0 of 198 reports"
+  - pattern: '\bhold that thought\b'
+    why: "a stage direction to the reader; make the point"
+    measured: "6 of 487 posts, 0 of 198 reports"
+  - pattern: '\btake the steelman\b'
+    why: "a stage direction to the reader; give the strongest case against, without announcing it"
+    measured: "1 of 487 posts, 0 of 198 reports"
+  - pattern: '(?:^|[.!?]\s+)notice (?:what|how|that)\b'
+    why: "a stage direction ('Notice what changed'); say what changed"
+    measured: "25 of 487 posts, 0 of 198 reports"
+
+# A long dash (U+2014) in the writer's own prose. 43 of 487 posts (counting
+# prose only: every post's stored "Draft - not reviewed" label carries one and
+# is not prose), 0 of 198 reports. A source's own words keep theirs.
+long_dash:
+  refused: true
+  why: "a long dash; use a full stop, a comma or a colon"
