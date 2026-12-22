@@ -437,6 +437,37 @@ def test_dailydev_refuses_without_its_budget_its_token_or_a_real_id(tmp_path):
         cd.Sources(client, _Gate()).dailydev_budget(0, tmp_path / "s.json")
 
 
+class _LeakyClient(_DDClient):
+    """A failed request whose error text and log line carry the token, as a
+    client library's might (#823 review: the token must not reach a log line or
+    an error message)."""
+
+    def get(self, url, headers=None, follow_redirects=False):
+        self.headers.append(headers or {})
+        import logging
+        logging.getLogger("httpx").debug("request headers %s", headers)
+        raise RuntimeError(f"connection failed while sending {headers}")
+
+
+def test_a_failed_dailydev_request_never_carries_the_token_into_a_reason_or_log(tmp_path, caplog):
+    import logging
+    caplog.set_level(logging.DEBUG)
+    client = _LeakyClient({})
+    src = cd.Sources(client, _Gate(refuse=["https://"]), dailydev_token="tok-secret-xyz",
+                     clock=lambda: NOW)
+    src.dailydev_budget(6, cd.dailydev_store(tmp_path))
+    got, why = src.dailydev(_dd_post())
+    assert got is None and why == "daily.dev's API could not be read: RuntimeError"
+    assert client.headers[0]["Authorization"] == "Bearer tok-secret-xyz"  # it was sent
+    # Only the error's TYPE is recorded, never its text; nothing this module
+    # logs names the token (the client's own debug line is the client's).
+    ours = [r for r in caplog.records if r.name.startswith("collect")]
+    assert all("tok-secret-xyz" not in r.getMessage() for r in ours)
+    assert "tok-secret-xyz" not in why
+    store = cd.dailydev_store(tmp_path)
+    assert not store.exists() or "tok-secret-xyz" not in store.read_text(encoding="utf-8")
+
+
 def test_dailydev_spends_at_most_the_daily_budget_and_keeps_only_final_answers(tmp_path):
     api = cd.DAILYDEV_API
     answers = {api + "aaaa1": _Resp(status=404), api + "bbbb2": _Resp(status=429),
