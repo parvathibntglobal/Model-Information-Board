@@ -18,7 +18,8 @@ from judge import video_articles as va
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MIGRATIONS = [ROOT / "contract" / "migrations" / name for name in (
-    "20261214T1500_yt_video_article.sql", "20261217T1500_yt_video_article_format.sql")]
+    "20261214T1500_yt_video_article.sql", "20261217T1500_yt_video_article_format.sql",
+    "20261222T1600_yt_video_article_scored_high.sql")]
 T0 = datetime(2026, 12, 14, 9, 0, tzinfo=UTC)
 T1 = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
 
@@ -31,6 +32,7 @@ def art(aid=1, vid="abcdefghijk", **over) -> dict:
         "topics": ["Industry Analysis"], "channel_name": "A channel",
         "yt_channel_id": "UCabcdefghijklmnopqrstuv", "thumbnail_url": None,
         "video_published_at": T0, "lane_updated_at": T0, "video_format": None,
+        "scored_high": None,
     }
     row.update(over)
     return row
@@ -322,19 +324,31 @@ def test_a_format_outside_the_four_is_refused_by_validate_and_the_table(conn):
     conn.rollback()
 
 
-def test_the_live_home_rule_lifts_podcasts_and_interviews():
-    """contract/video_articles.yaml `home_first` (anooj, 2026-12-17)."""
-    assert va.home_first() == {"formats": ["podcast", "interview"], "within_days": 30}
+def test_the_live_home_rule_lifts_podcasts_and_interviews_then_videos_scored_highly():
+    """contract/video_articles.yaml `home_first` (anooj, 2026-12-17; the second
+    group PROPOSED 2026-12-22). The threshold is not in what the API sends."""
+    assert va.home_first() == {"formats": ["podcast", "interview"], "within_days": 30,
+                               "scored_high": True}
+    assert va.scored_high_min() == 45.0
+
+
+_HIGH = ", scored_high: {min_importance: 45}"
 
 
 @pytest.mark.parametrize("text", [
     "publish: rapidapi_only\n",                                   # no rule
-    "home_first: {formats: [], within_days: 30}\n",
-    "home_first: {formats: [other], within_days: 30}\n",          # 'other' lifts nothing
-    "home_first: {formats: [lecture], within_days: 30}\n",
-    "home_first: {formats: [podcast]}\n",                         # no window
-    "home_first: {formats: [podcast], within_days: 0}\n",
-    "home_first: {formats: [podcast], within_days: true}\n",
+    "home_first: {formats: [], within_days: 30" + _HIGH + "}\n",
+    "home_first: {formats: [other], within_days: 30" + _HIGH + "}\n",   # 'other' lifts nothing
+    "home_first: {formats: [lecture], within_days: 30" + _HIGH + "}\n",
+    "home_first: {formats: [podcast]" + _HIGH + "}\n",                  # no window
+    "home_first: {formats: [podcast], within_days: 0" + _HIGH + "}\n",
+    "home_first: {formats: [podcast], within_days: true" + _HIGH + "}\n",
+    "home_first: {formats: [podcast], within_days: 30}\n",              # no threshold
+    "home_first: {formats: [podcast], within_days: 30, scored_high: {}}\n",
+    "home_first: {formats: [podcast], within_days: 30, scored_high: {min_importance: 0}}\n",
+    "home_first: {formats: [podcast], within_days: 30, scored_high: {min_importance: 101}}\n",
+    "home_first: {formats: [podcast], within_days: 30, scored_high: {min_importance: true}}\n",
+    "home_first: {formats: [podcast], within_days: 30, scored_high: {min_importance: '45'}}\n",
 ])
 def test_a_missing_or_wrong_home_rule_refuses(tmp_path, text):
     f = tmp_path / "video_articles.yaml"
@@ -346,6 +360,70 @@ def test_a_missing_or_wrong_home_rule_refuses(tmp_path, text):
 def test_the_lane_query_reads_the_selection_format():
     import scripts.sync_yt_video_articles as sync_script
     assert "importance_breakdown->>'format' AS video_format" in sync_script.LANE_APPROVED
+
+
+def test_a_threshold_refusal_also_stops_the_sync(tmp_path):
+    f = tmp_path / "video_articles.yaml"
+    f.write_text("home_first: {formats: [podcast], within_days: 30}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="min_importance"):
+        va.scored_high_min(f)
+
+
+# ------------------------------------------------- scored highly (2026-12-22)
+
+
+@pytest.mark.parametrize(("score", "want"), [
+    (None, None),        # no score: unknown, never low (rule 6)
+    (44.99, False), (45, True), (45.0, True), (80.5, True), (0, False),
+])
+def test_scored_high_is_the_answer_and_none_stays_none(score, want):
+    assert va.scored_high(score, 45.0) is want
+
+
+def test_the_answer_is_copied_onto_the_card_never_the_score(conn):
+    va.sync(conn, [art(1, scored_high=True), art(2, vid="bcdefghijkl", scored_high=False),
+                   art(3, vid="cdefghijklm")],
+            {1: "completed", 2: "completed", 3: "completed"})
+    by = {c["article_id"]: c for c in va.published(conn)}
+    assert (by[1]["scored_high"], by[2]["scored_high"], by[3]["scored_high"]) == (True, False, None)
+    assert va.find(conn, 1)["scored_high"] is True
+    for card in by.values():
+        assert not {k for k in card if "importance" in k or k == "score"}
+    columns = {r[0] for r in conn.execute(
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_name = 'yt_video_article'")}
+    assert "scored_high" in columns and not {c for c in columns if "importance" in c}
+
+
+def test_an_answer_that_changes_updates_the_row(conn):
+    va.sync(conn, [art(1, scored_high=False)], {1: "completed"})
+    got = va.sync(conn, [art(1, scored_high=True)], {1: "completed"})
+    assert got["updated"] == [1]
+    assert va.published(conn)[0]["scored_high"] is True
+
+
+def test_a_scored_high_that_is_not_a_yes_or_no_is_refused():
+    assert "scored_high is neither null nor true or false" in "; ".join(
+        va.validate(art(scored_high=47.5)))
+
+
+def test_the_lane_query_reads_the_score_and_the_sync_keeps_it_on_the_lane():
+    """The score is selected in the lane and turned into the answer there; the
+    row the sync copies carries scored_high, never the score."""
+    import scripts.sync_yt_video_articles as sync_script
+    assert "v.importance_score" in sync_script.LANE_APPROVED
+    assert "importance_score" not in va.FIELDS and "importance_score" not in va.CARD_KEYS
+
+    row = (1, "abcdefghijk", "T", "S", "B", [], [], None, "C", None, T0, T0, [], "UCx",
+           "podcast", 52.0)
+
+    class Lane:
+        def execute(self, sql, params=None):
+            return [row] if "DISTINCT ON" in sql else [(1, "completed")]
+
+    approved, _ = sync_script.read_lane(Lane(), "rapidapi_only", ["KEYWORD"])
+    assert approved[0]["scored_high"] is True
+    assert "importance_score" not in approved[0] and 52.0 not in approved[0].values()
 
 
 def test_find_unknown_is_none(conn):

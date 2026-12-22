@@ -3229,6 +3229,10 @@ CREATE TABLE IF NOT EXISTS yt_video_article (
     video_format        text CONSTRAINT yt_video_article_format_ck
                         CHECK (video_format IS NULL
                                OR video_format IN ('podcast', 'interview', 'educational', 'other')),
+    -- Whether the lane's importance score reaches home_first.scored_high in
+    -- contract/video_articles.yaml (migration 20261222T1600); NULL when the lane
+    -- has no score: unknown, never low. The score itself is never stored here.
+    scored_high         boolean,
     CHECK ((withdrawn_at IS NULL) = (withdrawn_reason IS NULL)),
     CHECK ((withdrawn_reason IS NOT DISTINCT FROM 'person') = (btrim(coalesce(withdrawn_note, '')) <> ''))
 );

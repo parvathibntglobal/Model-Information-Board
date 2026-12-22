@@ -55,11 +55,45 @@ publish: rapidapi_only
 # Blogs -> Videos is unchanged: newest first, every format.
 #
 # No default in code (rule 12): /video-articles refuses to answer without it.
+#
+# THEN THE VIDEOS THE LANE SCORED HIGHLY (PROPOSED 2026-12-22, anooj: "podcasts
+# and video with higher score will be showcased in the home page"; for
+# Parvathi's review, not in force until the PR adding it merges). A SECOND
+# group between the two above: videos whose lane importance score is at least
+# `scored_high.min_importance`, uploaded within the same `within_days`, newest
+# first. So the home section has three groups: podcasts and interviews, then
+# videos scored highly, then the rest, each newest first.
+#
+# THE SCORE NEVER LEAVES THE LANE. scripts/sync_yt_video_articles.py compares
+# it with this threshold on the lane's machine and copies only the answer,
+# `yt_video_article.scored_high`: true, false, or NULL when the lane has no
+# score for the video (a trusted channel's upload is selected without one).
+# NULL is never read as low (rule 6): an unscored video is in the last group
+# with the low ones, and the section's words say "scored highly", never "the
+# rest scored low". No payload, page or label carries the score or this
+# threshold (rule 3); the lifted card says "Scored highly".
+#
+# What the score is: the lane's importance score, 0 to 100, a weighted sum in
+# code (youtube_lane/src/scoring/importance.py) of signals of which some are a
+# model's readings of the video (its AI relevance, among others) and some are
+# counted (views, growth); podcasts, interviews and educational videos from
+# three feed types are raised x1.5 (lane rule 4). That a model's readings feed
+# it is why CLAUDE.md rule 2 records this group's conditions.
+#
+# The threshold, measured 2026-12-22 on the lane's local database: of 145
+# approved caption articles on publishable videos (HISTORY_COLLECTION or
+# KEYWORD), 76 had a score; their quartiles were 35.2, 38.2 and 42.6, the 90th
+# percentile 49.2, and 1 reached 60. At 45, 14 of the 76 are scored highly, and
+# all 14 were uploaded within the last 30 days (at 40 it would be 33, 32 within
+# 30 days). A threshold change takes effect at the
+# next sync, which updates every row whose answer changes.
 home_first:
   formats:
     - podcast
     - interview
   within_days: 30
+  scored_high:
+    min_importance: 45
 rapidapi_feed_types:
   - HISTORY_COLLECTION
   - KEYWORD

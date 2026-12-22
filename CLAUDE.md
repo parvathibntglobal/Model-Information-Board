@@ -714,6 +714,13 @@ These are the rules a helpful refactor will otherwise quietly violate.
        video was watched in full. The second is
        checked the same way on a sample of its own labels once it has lifted
        some, and until then the first check says nothing about it.
+       **A third population, 2026-12-22:** 123 approved videos had no label
+       (70 of them never scored, being trusted channels' uploads), and
+       Claude Code labelled them by hand from title, channel and the
+       approved write-up's summary, at anooj's request; each carries
+       `format_by` in the lane's `importance_breakdown`, so it can be told
+       apart from the selection's. 17 podcast, 11 interview, 53
+       educational, 42 other. Not yet hand-checked by a person.
      - **A wrong label cannot be cleared on its own.** Today the only way to
        take a wrongly lifted card off the home page is to withdraw the whole
        article (`--withdraw`). Setting just the label to unknown would need a
@@ -722,6 +729,40 @@ These are the rules a helpful refactor will otherwise quietly violate.
        withdrawing articles costs good write-ups.
      - It orders the home section only. Blogs -> Videos stays newest first,
        every format.
+     **PROPOSED 2026-12-22 (anooj: "podcasts and video with higher score will
+     be showcased in the home page"; for Parvathi's review with the
+     feat/home-high-score PR, not in force until it merges): a SECOND group,
+     videos the lane SCORED HIGHLY, comes after podcasts and interviews and
+     before the rest.** The lane's importance score is a weighted sum in code
+     of signals of which some are a model's readings of the video, so this is
+     a model taking part in grouping a public list again, under these
+     conditions:
+     - **The score never leaves the lane.** The sync compares it on the
+       lane's machine with `home_first.scored_high.min_importance` in
+       `contract/video_articles.yaml` and copies only the answer,
+       `yt_video_article.scored_high`: true, false, or NULL when the lane has
+       no score. No column, payload, page or label on the board carries the
+       score or the threshold (rule 3). The sentence above that the board
+       carries no `importance_score` stays true.
+     - **NULL is unknown, never low** (rule 6). A trusted channel's upload is
+       selected without a score; it sits in the last group with the rest,
+       and the section says "scored highly", never that the rest scored low.
+       Measured 2026-12-22 on the lane's local database: 76 of 145 approved
+       caption articles on publishable videos had a score.
+     - **Three groups by a stated rule, each newest first**: the formats
+       `home_first` names, uploaded within `within_days`; then videos scored
+       highly in the same window; then the rest. The section says this in
+       words and each card the second group lifts says "Scored highly", so a
+       reader can check which group a card is in, though not the score
+       behind it. That is this permission's cost, as with rule 3's first
+       exception, and why the threshold sits in the contract with its
+       measured effect (14 of the 76 at 45, on 2026-12-22).
+     - A person approved every article in the section before it was public;
+       the score is on the video, not the article, and is **not checked by
+       code or shown on the approval screens**. Withdrawing the article is
+       the only way to take a card out of the second group, as for a wrong
+       format label.
+     - It orders the home section only. Blogs -> Videos stays newest first.
    - **Where the data lives.** The lane's database is its own
      (`yt_lane_dev` on the local Postgres), not the board's. The published
      copies live in the board's database (`yt_video_article`).
