@@ -66,6 +66,8 @@ const SECTIONS = [
       { to: '/discussions', label: 'Discussions', note: 'Model talk from real work' },
       // COMMUNITY TRENDS (2026-12-01, PROPOSED): what the AI communities we watch are naming, by day.
       { to: '/ai-community', label: 'Trending in AI communities', note: 'Posts per term, by day' },
+      // WHAT'S BEING DISCUSSED (launched 2026-12-22, PROPOSED): picks from the platforms' feeds.
+      { to: '/ai-discussions', label: 'What’s being discussed', note: 'Posts a person picked' },
       // A SECTION of the landing page, so a plain anchor: the FAQPage data lives in its DOM.
       { to: '/#faq', label: 'FAQ', note: 'Common questions, answered', anchor: true },
       { to: '/methodology', label: 'How we count reports', note: 'The method behind every count' },

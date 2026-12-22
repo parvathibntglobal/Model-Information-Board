@@ -98,7 +98,7 @@ def test_the_hold_is_required_and_null_means_launched(tmp_path):
     """#817 review: launch waits for a contact address. An absent key is not
     'launched' (rule 6); only an explicit null is."""
     feed, pub = _real()
-    assert fd.load().held_until  # held today
+    assert fd.load().held_until is None  # launched (PROPOSED 2026-12-22)
     del pub["held_until"]
     with pytest.raises(fd.NotConfigured, match="held_until"):
         fd.load(*_write(tmp_path, feed, pub))
@@ -106,16 +106,21 @@ def test_the_hold_is_required_and_null_means_launched(tmp_path):
     assert fd.load(*_write(tmp_path, feed, {**pub, "held_until": None})).held_until is None
 
 
-def test_a_held_page_is_noindex_and_linked_from_no_menu():
-    """While `held_until` is set the page's head asks not to be listed, and no
-    menu or footer links it (#817 review). The launch removes both."""
-    assert fd.load().held_until
+def test_the_launched_page_is_in_the_community_menu_and_still_noindex():
+    """Launched (held_until null, PROPOSED 2026-12-22): both Community menus link
+    it, and its head still asks not to be listed - out of contract/indexing.yaml's
+    `always` list like /ai-community, decided separately (publication.yaml says so).
+    Were the key set again, the page must leave the menus: the held branch below."""
     pages = (ROOT / "web" / "src" / "seo" / "pages.js").read_text(encoding="utf-8")
     head = pages.split("export function feedDiscussionsHead()", 1)[1].split("\n}\n", 1)[0]
     assert "noindex: true" in head
-    for f in ("components/Nav.jsx", "components/Footer.jsx", "design/chrome/Masthead.jsx",
-              "design/chrome/Colophon.jsx"):
-        assert "/ai-discussions" not in (ROOT / "web" / "src" / f).read_text(encoding="utf-8"), f
+    menus = ("components/Nav.jsx", "design/chrome/Masthead.jsx")
+    linked = {f: "/ai-discussions" in (ROOT / "web" / "src" / f).read_text(encoding="utf-8")
+              for f in menus}
+    if fd.load().held_until:
+        assert not any(linked.values()), linked
+    else:
+        assert all(linked.values()), linked
 
 
 @pytest.mark.parametrize("change, match", [
