@@ -42,7 +42,8 @@ SECRET_EXCERPT = "EXCERPT-READ-BY-THE-BROWSER-91c2"
 #: Every key a public payload may carry, at any depth.
 PUBLIC_KEYS = {"items", "not_shown", "window_days", "counts", "feeds", "held_until",
                "platform", "time", "time_is", "last_pushed_at", "form", "embed", "status_id",
-               "post_id", "title", "author", "source_name", "url", "picked", "selected", "read",
+               "post_id", "title", "author", "source_name", "url", "source_url", "picked",
+               "selected", "read",
                "days", "last_read_at", "stale", "stale_after_hours"}
 
 
@@ -375,7 +376,7 @@ def _dd(tmp_path, answers, *, per_day=6, token="tok-test", clock=lambda: NOW):
     client = _DDClient(answers)
     # robots.txt is refused for everything: daily.dev's API is not asked of it
     src = cd.Sources(client, _Gate(refuse=["https://"]), dailydev_token=token, clock=clock)
-    src.dailydev_budget(per_day, cd.dailydev_store(tmp_path))
+    src.dailydev_budget(per_day, cd.dailydev_store(tmp_path), 14)
     return src, client
 
 
@@ -393,6 +394,7 @@ def test_a_dailydev_post_takes_its_fields_from_its_api_once(tmp_path):
     assert (got["official_title"], got["official_source_name"], got["official_author"]) == (
         "A llama.cpp flag made a model faster", "The Publisher", None)
     assert got["url"] == "https://daily.dev/posts/a-flag-rgfbvqepj"
+    assert got["official_source_url"] == "https://publisher.example/article"  # the original
     assert got["posted_at"] == datetime(2026, 12, 20, 15, 31, 53, 538000, tzinfo=UTC)
     assert got["posted_at_from"] == "dailydev_api"
     assert "never shown" not in json.dumps(got, default=str)
@@ -412,10 +414,13 @@ def test_a_dailydev_author_is_kept_only_when_the_api_names_one(tmp_path):
 
 
 @pytest.mark.parametrize("change, why", [
-    (lambda d: d.pop("title"), "lacks a title, source, time or daily.dev link"),
-    (lambda d: d.update(source=None), "lacks a title, source, time or daily.dev link"),
+    (lambda d: d.pop("title"), "lacks a title, source, time, daily.dev link or original link"),
+    (lambda d: d.update(source=None), "lacks a title, source, time, daily.dev link"),
     (lambda d: d.update(createdAt="2026-12-20T15:31:53"), "lacks a title"),  # no zone
     (lambda d: d.update(commentsPermalink="https://elsewhere.example/p"), "lacks a title"),
+    # daily.dev's terms: shown only with a link to the original source
+    (lambda d: d.pop("url"), "or original link"),
+    (lambda d: d.update(url="http://publisher.example/article"), "or original link"),
 ])
 def test_a_dailydev_answer_missing_a_field_is_no_official_source(tmp_path, change, why):
     data = json.loads(json.dumps(DD_POST))
@@ -434,7 +439,9 @@ def test_dailydev_refuses_without_its_budget_its_token_or_a_real_id(tmp_path):
     assert src.dailydev(_dd_post(pid="a/b"))[1] == "not a daily.dev post id"
     assert client.asked == []
     with pytest.raises(ValueError):
-        cd.Sources(client, _Gate()).dailydev_budget(0, tmp_path / "s.json")
+        cd.Sources(client, _Gate()).dailydev_budget(0, tmp_path / "s.json", 14)
+    with pytest.raises(ValueError, match="window_days"):
+        cd.Sources(client, _Gate()).dailydev_budget(6, tmp_path / "s.json", 0)
 
 
 class _LeakyClient(_DDClient):
@@ -455,7 +462,7 @@ def test_a_failed_dailydev_request_never_carries_the_token_into_a_reason_or_log(
     client = _LeakyClient({})
     src = cd.Sources(client, _Gate(refuse=["https://"]), dailydev_token="tok-secret-xyz",
                      clock=lambda: NOW)
-    src.dailydev_budget(6, cd.dailydev_store(tmp_path))
+    src.dailydev_budget(6, cd.dailydev_store(tmp_path), 14)
     got, why = src.dailydev(_dd_post())
     assert got is None and why == "daily.dev's API could not be read: RuntimeError"
     assert client.headers[0]["Authorization"] == "Bearer tok-secret-xyz"  # it was sent
@@ -519,14 +526,20 @@ def test_a_dailydev_row_shows_its_source_and_no_stand_in_author():
     row = {"platform": "dailydev", "post_id": "rGFBvQEpj",
            "url": "https://daily.dev/posts/a-flag-rgfbvqepj", "posted_at": NOW,
            "decided_at": NOW, "official_title": "T", "official_author": None,
-           "official_source_name": "The Publisher"}
+           "official_source_name": "The Publisher",
+           "official_source_url": "https://publisher.example/article"}
     item = fd.public_item(cfg, row)
     assert item["form"] == "official" and item["author"] is None
     assert (item["time_is"], item["source_name"]) == ("posted", "The Publisher")
-    for k in ("official_title", "official_source_name", "url"):
+    # daily.dev's terms: attribution and a link to the original source
+    assert item["source_url"] == "https://publisher.example/article"
+    for k in ("official_title", "official_source_name", "url", "official_source_url"):
         assert fd.public_item(cfg, {**row, k: None}) is None
-    # the author stays required for Substack
+    assert fd.public_item(cfg, {**row, "official_source_url": "http://publisher.example/a"}) is None
+    # the author stays required for Substack, which has no original link to send
     assert fd.public_item(cfg, {**row, "platform": "substack"}) is None
+    sub = fd.public_item(cfg, {**row, "platform": "substack", "official_author": "A"})
+    assert "source_url" not in sub
 
 
 # ----------------------------------------------------------------- database
@@ -694,17 +707,67 @@ def test_the_table_lets_a_picked_dailydev_post_have_no_author_and_nothing_else(c
     source and time may not, and Substack still needs its author."""
     cfg = fd.load()
     fd.write_candidates(conn, [_row("dailydev", "rGFBvQEpj", official_author=None,
-                                    url="https://daily.dev/posts/a-rgfbvqepj")])
+                                    url="https://daily.dev/posts/a-rgfbvqepj",
+                                    official_source_url="https://publisher.example/a")])
     fd.decide(conn, cfg, "dailydev", "rGFBvQEpj", "pick", by="A", now=NOW)
     (item,) = fd.public_view(conn, cfg, now=NOW)["items"]
     assert (item["platform"], item["author"]) == ("dailydev", None)
+    assert item["source_url"] == "https://publisher.example/a"
     conn.commit()
+    for col in ("official_source_name", "official_source_url"):
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute(f"UPDATE feed_discussion SET {col} = NULL WHERE post_id = 'rGFBvQEpj'")
+        conn.rollback()
     with pytest.raises(psycopg.errors.CheckViolation):
-        conn.execute("UPDATE feed_discussion SET official_source_name = NULL "
-                     "WHERE post_id = 'rGFBvQEpj'")
+        conn.execute("UPDATE feed_discussion SET official_source_url = "
+                     "'http://publisher.example/a' WHERE post_id = 'rGFBvQEpj'")
     conn.rollback()
     fd.write_sessions(conn, [{"session_id": "dd-1", "platform": "dailydev", "started_at": NOW,
                               "outcome": "ok", "posts_read": 3, "posts_selected": 1}])
+
+
+def test_dailydev_data_is_blanked_past_the_window_and_nothing_else_is(conn):
+    """daily.dev's terms forbid a standing copy of its API's data (18.3(iii),
+    #823 review): past the page's window, its title, author, source and
+    original link are blanked together; the fetch time stays, and other
+    platforms' rows are untouched."""
+    cfg = fd.load()
+    old = NOW - timedelta(days=cfg.window_days + 1)
+    fd.write_candidates(conn, [
+        _row("dailydev", "oldPost1", posted=NOW - timedelta(hours=2),
+             url="https://daily.dev/posts/o-oldpost1",
+             official_source_url="https://publisher.example/o"),
+        _row("dailydev", "newPost2", url="https://daily.dev/posts/n-newpost2",
+             official_source_url="https://publisher.example/n"),
+        _row("substack", "s1", url="https://a.substack.com/p/s1", posted=old)])
+    fd.decide(conn, cfg, "dailydev", "oldPost1", "pick", by="A", now=NOW)
+    # it was picked while young; now it is past the window by its own time
+    conn.execute("UPDATE feed_discussion SET posted_at = %s WHERE post_id = 'oldPost1'", (old,))
+    assert fd.clear_dailydev_copy(conn, days=cfg.window_days, now=NOW) == 1
+    got = {r[0]: r[1:] for r in conn.execute(
+        "SELECT post_id, official_title, official_author, official_source_name, "
+        "official_source_url, official_fetched_at FROM feed_discussion").fetchall()}
+    assert got["oldPost1"][:4] == (None, None, None, None) and got["oldPost1"][4] is not None
+    assert got["newPost2"][0] == "A title" and got["s1"][0] == "A title"
+    assert fd.clear_dailydev_copy(conn, days=cfg.window_days, now=NOW) == 0  # once
+    conn.commit()  # the blanked PICKED row satisfies the table's CHECK
+
+
+def test_kept_dailydev_answers_are_dropped_past_the_window(tmp_path):
+    """No standing copy in the feeds' folder either: an answer older than the
+    window leaves the kept file at the next save, and a fresh one stays."""
+    store = cd.dailydev_store(tmp_path)
+    store.parent.mkdir(parents=True, exist_ok=True)
+    stale = (NOW - timedelta(days=15)).isoformat()
+    store.write_text(json.dumps({
+        "answers": {"oldPost1": {"got": None, "why": "daily.dev has no such post",
+                                 "asked_at": stale}},
+        "asked": [stale]}), encoding="utf-8")
+    url = cd.DAILYDEV_API + "rGFBvQEpj"
+    src, _ = _dd(tmp_path, {url: _Resp(data=DD_POST)})
+    assert src.dailydev(_dd_post())[1] is None
+    kept = json.loads(store.read_text(encoding="utf-8"))
+    assert set(kept["answers"]) == {"rGFBvQEpj"} and len(kept["asked"]) == 1
 
 
 def test_old_reason_and_excerpt_are_blanked_on_read_and_cleared_nightly(conn):

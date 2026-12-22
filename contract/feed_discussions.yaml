@@ -48,8 +48,16 @@ proposed_by: anooj
 #   dailydev_api daily.dev's Public API, GET /public/v1/posts/{id}, with the
 #                account holder's personal access token: the post's title as
 #                daily.dev gives it, its source (the publisher), its author
-#                when daily.dev names one, its time on daily.dev and its
-#                daily.dev link. Only for daily.dev, and daily.dev has no other.
+#                when daily.dev names one, its time on daily.dev, its
+#                daily.dev link and the ORIGINAL article's link (the API's
+#                `url`). Only for daily.dev, and daily.dev has no other.
+#                Its terms (daily.dev/tos section 18, read 2026-12-22) permit
+#                showing that data "with attribution to daily.dev and a link to
+#                the original source" (18.3(vi)), so the page says "via
+#                daily.dev" and links the original; and they forbid a
+#                "standing copy" (18.3(iii)), so what the API returned is
+#                blanked once a row is past `window_days`, on the board and in
+#                the feeds' folder (#823 review).
 # daily.dev (PROPOSED 2026-12-21, anooj, feat/discussions-dailydev; for
 # Parvathi's review). It was left out of #811 because its posts link to
 # articles on other sites, whose title would have needed the News page's

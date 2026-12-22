@@ -16,6 +16,18 @@
 --                    from a publisher's feed (`author: null` on the post read
 --                    2026-12-21), and the page then shows the source alone.
 --                    Substack and GitHub still need all four.
+--   official_source_url   NEW, nullable: the ORIGINAL article's link, from the
+--                    API's `url`. daily.dev's terms (section 18.3(vi), read
+--                    2026-12-22) permit showing what the API returns "with
+--                    attribution to daily.dev and a link to the original
+--                    source", so a picked daily.dev row needs it, and the page
+--                    shows it beside "via daily.dev" (#823 review). https only.
+--   no standing copy  the same section forbids a "standing copy" of the API's
+--                    data, so once a daily.dev row is past the page's window
+--                    its title, author, source and original link are blanked
+--                    (judge/feed_discussions.py `clear_dailydev_copy`). A
+--                    picked row may then hold all four blank, with its fetch
+--                    time kept: blanked, never half-filled.
 --
 -- The other CHECKs of 20261221T1600 are unchanged. Each constraint keeps the
 -- name Postgres gave it there (read from the shared database 2026-12-21), so a
@@ -36,14 +48,21 @@ ALTER TABLE feed_discussion DROP CONSTRAINT IF EXISTS feed_discussion_posted_at_
 ALTER TABLE feed_discussion ADD CONSTRAINT feed_discussion_posted_at_from_check
     CHECK (posted_at_from IN ('x_post_id', 'feed_record', 'rss', 'github_api', 'dailydev_api'));
 
+ALTER TABLE feed_discussion ADD COLUMN IF NOT EXISTS official_source_url text;
+ALTER TABLE feed_discussion DROP CONSTRAINT IF EXISTS feed_discussion_official_source_url_check;
+ALTER TABLE feed_discussion ADD CONSTRAINT feed_discussion_official_source_url_check
+    CHECK (official_source_url IS NULL OR official_source_url LIKE 'https://%');
+
 ALTER TABLE feed_discussion DROP CONSTRAINT IF EXISTS feed_discussion_check2;
 ALTER TABLE feed_discussion ADD CONSTRAINT feed_discussion_check2
     CHECK (state <> 'picked' OR (
         posted_at IS NOT NULL
         AND (platform IN ('x', 'reddit')
-             OR (platform = 'dailydev'
-                 AND official_title IS NOT NULL AND official_source_name IS NOT NULL
-                 AND official_fetched_at IS NOT NULL)
+             OR (platform = 'dailydev' AND official_fetched_at IS NOT NULL
+                 AND ((official_title IS NOT NULL AND official_source_name IS NOT NULL
+                       AND official_source_url IS NOT NULL)
+                      OR (official_title IS NULL AND official_author IS NULL
+                          AND official_source_name IS NULL AND official_source_url IS NULL)))
              OR (official_title IS NOT NULL AND official_author IS NOT NULL
                  AND official_source_name IS NOT NULL AND official_fetched_at IS NOT NULL))));
 

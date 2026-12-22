@@ -479,6 +479,18 @@ def _clear_old_text() -> int:
             print("discussions: no feed_discussion table on this database; nothing to clear")
             return 0
     print(f"discussions: old reason and excerpt cleared from {m} candidate(s)")
+    # daily.dev's terms forbid a standing copy of its API's data: blank it once
+    # a row is past the page's window (#823 review).
+    cfg = feed_discussions.load()
+    with psycopg.connect(board, connect_timeout=15) as conn:
+        try:
+            d = feed_discussions.clear_dailydev_copy(conn, days=cfg.window_days)
+        except psycopg.errors.UndefinedColumn:
+            print("discussions: migration 20261221T1900 has not run on this database; "
+                  "no daily.dev row can exist yet, so nothing to blank")
+            return 0
+    print(f"discussions: daily.dev's title, source and links blanked on {d} row(s) "
+          f"(past the page's {cfg.window_days} days)")
     return 0
 
 
@@ -592,9 +604,10 @@ def discussions(conn, root: pathlib.Path, *, now: datetime, sources) -> dict:
     cfg = fd.load()
     if sources is not None:
         # daily.dev's free plan is 200 requests a month: the contract's daily
-        # budget, and the record of every answer, in the feeds' folder.
+        # budget, and the record of each answer, in the feeds' folder, kept no
+        # longer than the page's window (its terms: no standing copy).
         sources.dailydev_budget(cfg.dailydev_requests_per_day,
-                                feed_discussions.dailydev_store(root))
+                                feed_discussions.dailydev_store(root), cfg.window_days)
     sessions, rows = feed_discussions.build(root, cfg.platforms, max_age_days=cfg.max_age_days,
                                             now=now, sources=sources,
                                             records_of=review.records)

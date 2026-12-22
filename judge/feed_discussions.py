@@ -61,6 +61,10 @@ POSTED_AT_FROM = {"x": "x_post_id", "reddit": "feed_record", "substack": "rss",
 #: none for most posts it collects from a publisher's feed, and the page then
 #: shows the source alone. Every other official field is still required.
 AUTHOR_OPTIONAL = ("dailydev",)
+#: Shown only with a link to the ORIGINAL article beside the platform's own page:
+#: daily.dev's terms permit showing its API's data "with attribution to daily.dev
+#: and a link to the original source" (section 18.3(vi), read 2026-12-22).
+ORIGINAL_LINK_REQUIRED = ("dailydev",)
 #: A time only the browser read can give: it may decide WHICH posts are offered
 #: (the age limit), never be shown (contract `shown_time`, Parvathi #817).
 BROWSER_READ_TIME = "feed_record"
@@ -77,7 +81,7 @@ _INT_KEYS = ("max_age_days", "daily_cap", "window_days", "counts_days",
 #: `posted_at` is SELECTED for every row but reaches the payload only where it
 #: came from an official source (`public_item`): Reddit's is the browser read's.
 PUBLIC_COLUMNS = ("platform", "post_id", "url", "posted_at", "decided_at", "official_title",
-                  "official_author", "official_source_name")
+                  "official_author", "official_source_name", "official_source_url")
 #: Never in a public read: for the person picking, in Admin only.
 ADMIN_ONLY_COLUMNS = ("candidate_reason", "candidate_excerpt", "importance")
 
@@ -215,12 +219,12 @@ def write_sessions(conn, sessions: list[dict]) -> int:
 _CANDIDATE_SQL = """
 INSERT INTO feed_discussion (platform, post_id, url, posted_at, posted_at_from, session_id,
                              selected_at, importance, official_title, official_author,
-                             official_source_name, official_fetched_at, candidate_reason,
-                             candidate_excerpt, state, no_source_reason)
+                             official_source_name, official_fetched_at, official_source_url,
+                             candidate_reason, candidate_excerpt, state, no_source_reason)
 VALUES (%(platform)s, %(post_id)s, %(url)s, %(posted_at)s, %(posted_at_from)s, %(session_id)s,
         %(selected_at)s, %(importance)s, %(official_title)s, %(official_author)s,
-        %(official_source_name)s, %(official_fetched_at)s, %(candidate_reason)s,
-        %(candidate_excerpt)s, %(state)s, %(no_source_reason)s)
+        %(official_source_name)s, %(official_fetched_at)s, %(official_source_url)s,
+        %(candidate_reason)s, %(candidate_excerpt)s, %(state)s, %(no_source_reason)s)
 ON CONFLICT (platform, post_id) DO UPDATE
    SET url = EXCLUDED.url, posted_at = EXCLUDED.posted_at,
        posted_at_from = EXCLUDED.posted_at_from, session_id = EXCLUDED.session_id,
@@ -228,6 +232,7 @@ ON CONFLICT (platform, post_id) DO UPDATE
        official_title = EXCLUDED.official_title, official_author = EXCLUDED.official_author,
        official_source_name = EXCLUDED.official_source_name,
        official_fetched_at = EXCLUDED.official_fetched_at,
+       official_source_url = EXCLUDED.official_source_url,
        candidate_reason = EXCLUDED.candidate_reason,
        candidate_excerpt = EXCLUDED.candidate_excerpt, state = EXCLUDED.state,
        no_source_reason = EXCLUDED.no_source_reason, written_at = now()
@@ -243,8 +248,11 @@ def write_candidates(conn, rows: list[dict]) -> dict[str, int]:
         if r["state"] not in ("candidate", "no_official_source"):
             raise ValueError(f"the feeds' machine writes candidates only, not {r['state']!r}")
         excerpt = r.get("candidate_excerpt")
-        got = conn.execute(_CANDIDATE_SQL, {**r, "candidate_excerpt":
-                                            excerpt[:280] if excerpt else excerpt}).fetchone()
+        # Only daily.dev's API gives an original article's link; for the other
+        # platforms the key is absent and the column stays NULL.
+        got = conn.execute(_CANDIDATE_SQL, {
+            **r, "official_source_url": r.get("official_source_url"),
+            "candidate_excerpt": excerpt[:280] if excerpt else excerpt}).fetchone()
         if got is None:
             out["kept"] += 1
         elif got[0]:
@@ -263,6 +271,24 @@ def clear_old_text(conn, *, days: int, now: datetime | None = None) -> int:
         "UPDATE feed_discussion SET candidate_reason = NULL, candidate_excerpt = NULL "
         "WHERE selected_at < %s AND (candidate_reason IS NOT NULL "
         "OR candidate_excerpt IS NOT NULL)", (cutoff,)).rowcount
+
+
+def clear_dailydev_copy(conn, *, days: int, now: datetime | None = None) -> int:
+    """Blank what daily.dev's API returned (title, author, source, original
+    link) on rows past the page's window, `window_days` (nightly, beside
+    clear_old_text). daily.dev's terms forbid a "standing copy" of its data
+    (section 18.3(iii), read 2026-12-22; #823 review), and past the window no
+    page shows the row. The fetch time stays, so a blanked picked row is told
+    apart from one never fetched (the table's CHECK). A row's age is its
+    post's own time, or when the feed selected it if that is unknown."""
+    cutoff = (now or datetime.now(UTC)) - timedelta(days=days)
+    return conn.execute(
+        "UPDATE feed_discussion SET official_title = NULL, official_author = NULL, "
+        "official_source_name = NULL, official_source_url = NULL "
+        "WHERE platform = 'dailydev' AND coalesce(posted_at, selected_at) < %s "
+        "AND (official_title IS NOT NULL OR official_author IS NOT NULL "
+        "OR official_source_name IS NOT NULL OR official_source_url IS NOT NULL)",
+        (cutoff,)).rowcount
 
 
 # ── the public read ───────────────────────────────────────────────────────────
@@ -316,16 +342,24 @@ def public_item(cfg: Config, row: dict) -> dict | None:
         embed = _embed(p, row["post_id"])
         return {**base, "form": "embed", "embed": embed} if embed else None
     needed = ("official_title", "official_source_name", "url") + (
-        () if p in AUTHOR_OPTIONAL else ("official_author",))
+        () if p in AUTHOR_OPTIONAL else ("official_author",)) + (
+        ("official_source_url",) if p in ORIGINAL_LINK_REQUIRED else ())
     if not all(row.get(k) for k in needed):
         return None
-    if not str(row["url"]).startswith("https://"):
+    links = ("url",) + (("official_source_url",) if p in ORIGINAL_LINK_REQUIRED else ())
+    if not all(str(row[k]).startswith("https://") for k in links):
         return None
     # `author` is None only for a platform in AUTHOR_OPTIONAL whose source named
     # none: the page then shows the source alone, never a stand-in name.
-    return {**base, "form": "official", "title": row["official_title"],
+    item = {**base, "form": "official", "title": row["official_title"],
             "author": row.get("official_author") or None,
             "source_name": row["official_source_name"], "url": row["url"]}
+    if p in ORIGINAL_LINK_REQUIRED:
+        # daily.dev's terms (18.3(vi)): shown "with attribution to daily.dev and
+        # a link to the original source". The page says "via daily.dev" and
+        # links this beside daily.dev's own post page (`url`).
+        item["source_url"] = row["official_source_url"]
+    return item
 
 
 def feeds_state(conn, cfg: Config, now: datetime) -> dict:

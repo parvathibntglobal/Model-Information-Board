@@ -3396,6 +3396,9 @@ CREATE TABLE IF NOT EXISTS feed_discussion (
     official_author     text,
     official_source_name text,
     official_fetched_at timestamptz,
+    -- daily.dev only: the original article's link, shown beside "via daily.dev"
+    -- (its terms, 18.3(vi)); migration 20261221T1900
+    official_source_url text CHECK (official_source_url IS NULL OR official_source_url LIKE 'https://%'),
     candidate_reason    text,
     candidate_excerpt   text CHECK (char_length(candidate_excerpt) <= 280),
     state               text NOT NULL CHECK (state IN ('candidate', 'picked', 'struck',
@@ -3411,13 +3414,16 @@ CREATE TABLE IF NOT EXISTS feed_discussion (
     -- nothing reaches the page without its time and, for Substack and GitHub,
     -- all of its official fields; for daily.dev all but the author, which
     -- daily.dev often does not name (rule 12: no fallback that succeeds on the
-    -- wrong input)
+    -- wrong input), plus the original article's link; or, past the page's
+    -- window, all four blanked together (daily.dev's terms: no standing copy)
     CHECK (state <> 'picked' OR (
         posted_at IS NOT NULL
         AND (platform IN ('x', 'reddit')
-             OR (platform = 'dailydev'
-                 AND official_title IS NOT NULL AND official_source_name IS NOT NULL
-                 AND official_fetched_at IS NOT NULL)
+             OR (platform = 'dailydev' AND official_fetched_at IS NOT NULL
+                 AND ((official_title IS NOT NULL AND official_source_name IS NOT NULL
+                       AND official_source_url IS NOT NULL)
+                      OR (official_title IS NULL AND official_author IS NULL
+                          AND official_source_name IS NULL AND official_source_url IS NULL)))
              OR (official_title IS NOT NULL AND official_author IS NOT NULL
                  AND official_source_name IS NOT NULL AND official_fetched_at IS NOT NULL)))),
     CHECK (state IN ('candidate', 'no_official_source') OR decided_at IS NOT NULL),

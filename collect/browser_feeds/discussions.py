@@ -151,6 +151,7 @@ class Sources:
         # daily.dev's budget has no default (rules 5 and 12): set by
         # `dailydev_budget` from the contract, or every daily.dev post is refused.
         self._dd_per_day: int | None = None
+        self._dd_keep_days: int | None = None
         self._dd_store: Path | None = None
         self._dd: dict | None = None
 
@@ -245,12 +246,18 @@ class Sources:
                 "posted_at_from": "github_api", "official_fetched_at": self.clock()}, None
 
     # ── daily.dev ────────────────────────────────────────────────────────────
-    def dailydev_budget(self, per_day: int, store: Path) -> None:
-        """The contract's `dailydev_requests_per_day`, and the file in the feeds'
-        folder that keeps every answer and every request's time."""
-        if isinstance(per_day, bool) or not isinstance(per_day, int) or per_day <= 0:
-            raise ValueError("dailydev_requests_per_day must be a positive whole number")
+    def dailydev_budget(self, per_day: int, store: Path, keep_days: int) -> None:
+        """The contract's `dailydev_requests_per_day`, the file in the feeds'
+        folder that keeps each answer and each request's time, and how long it
+        keeps them: the page's `window_days`. daily.dev's terms forbid a
+        "standing copy" of its data (18.3(iii), #823 review), so an answer older
+        than that is dropped. Such a post is never asked again, because a post
+        older than `max_age_days` by its feed record is not asked at all."""
+        for name, v in (("dailydev_requests_per_day", per_day), ("window_days", keep_days)):
+            if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+                raise ValueError(f"{name} must be a positive whole number")
         self._dd_per_day, self._dd_store, self._dd = per_day, store, None
+        self._dd_keep_days = keep_days
 
     def _dd_state(self) -> dict:
         if self._dd is None:
@@ -265,6 +272,17 @@ class Sources:
         return self._dd
 
     def _dd_save(self) -> None:
+        # No standing copy: drop answers and request times past `keep_days`.
+        # An entry whose time cannot be read is kept, never guessed old.
+        cutoff = self.clock() - timedelta(days=self._dd_keep_days)
+
+        def old(t) -> bool:
+            when = _parse_time(t)
+            return when is not None and when < cutoff
+
+        self._dd["answers"] = {k: v for k, v in self._dd["answers"].items()
+                               if not (isinstance(v, dict) and old(v.get("asked_at")))}
+        self._dd["asked"] = [t for t in self._dd["asked"] if not old(t)]
         self._dd_store.parent.mkdir(parents=True, exist_ok=True)
         tmp = self._dd_store.with_suffix(".tmp")
         tmp.write_text(json.dumps(self._dd, indent=1, sort_keys=True), encoding="utf-8")
@@ -339,11 +357,18 @@ class Sources:
         author = d.get("author")
         author = str(author.get("name") or "").strip() if isinstance(author, dict) else ""
         link = str(d.get("commentsPermalink") or "")
+        # The ORIGINAL article: daily.dev's terms permit showing its data "with
+        # attribution to daily.dev and a link to the original source" (18.3(vi)),
+        # so a post without one cannot be shown (#823 review).
+        original = str(d.get("url") or "")
         created = _parse_time(d.get("createdAt"))
-        if not (title and source and created and link.startswith("https://daily.dev/posts/")):
-            return None, "daily.dev's API answer lacks a title, source, time or daily.dev link"
+        if not (title and source and created and link.startswith("https://daily.dev/posts/")
+                and original.startswith("https://")):
+            return None, ("daily.dev's API answer lacks a title, source, time, daily.dev link "
+                          "or original link")
         return {"url": link, "official_title": title, "official_author": author or None,
-                "official_source_name": source, "posted_at": created.astimezone(UTC),
+                "official_source_name": source, "official_source_url": original,
+                "posted_at": created.astimezone(UTC),
                 "posted_at_from": "dailydev_api", "official_fetched_at": now}, None
 
 

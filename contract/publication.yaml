@@ -304,8 +304,9 @@ discussions_page:
     - substack
     - github
     # PROPOSED 2026-12-21 (anooj, feat/discussions-dailydev; for Parvathi's
-    #   review): a daily.dev post is the title, source, date and daily.dev
-    #   link that daily.dev's own Public API gives for it, and its author ONLY
+    #   review): a daily.dev post is the title, source, date, daily.dev link
+    #   and original article's link that daily.dev's own Public API gives for
+    #   it, shown "via daily.dev" as its terms ask (18.3(vi)), and its author ONLY
     #   when the API names one (it names none for most posts daily.dev
     #   collects from a publisher's feed). With no author the row shows the
     #   source alone, never a stand-in name. Every other field is required, as

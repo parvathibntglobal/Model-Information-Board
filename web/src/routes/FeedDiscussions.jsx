@@ -94,6 +94,11 @@ export function PickedPost({ item }) {
         {item.platform === 'github'
           ? <>by {item.author}</>
           : item.author ? <>{item.author}, in {item.source_name}</> : <>in {item.source_name}</>}
+        {item.source_url && (
+          // daily.dev's terms: shown with attribution to daily.dev and a link to
+          // the original source (#823 review).
+          <> · via daily.dev · <a href={item.source_url} target="_blank" rel="noopener noreferrer">read the original ↗</a></>
+        )}
       </p>
     </li>
   )
