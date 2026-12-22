@@ -53,7 +53,8 @@ as every database script here does (tests/test_every_write_path_takes_the_gate.p
 so ENVIRONMENT=development pointed at a database that is not this machine is
 refused. The copy after a run reports that refusal and the run carries on: a
 machine whose runs should copy needs a non-development ENVIRONMENT in the
-environment those runs start with, as the article sync does.
+environment those runs start with, or in this repository's .env, which main()
+reads first (never over the environment) so a hand run sees what a run does.
 
 A SECTION THAT CANNOT BE READ IS NOT COPIED, and the board keeps its last copy,
 whose time the page shows (rule 4). The browser and feed sections need
@@ -427,6 +428,28 @@ def feed_accounts(root: pathlib.Path) -> dict:
             for p in copy.FEED_PLATFORMS}
 
 
+#: The .env a feed run has already read when it starts this script
+#: (collect.config.settings, from scripts/browser_feeds.py).
+REPO_ENV = ROOT / ".env"
+
+
+def _load_repo_env() -> None:
+    """This repository's .env into the environment, never over a value already
+    there: what a feed run has done before it starts this script. The write
+    guard reads ENVIRONMENT from the environment, so without this a hand run saw
+    "development" on a machine whose .env says otherwise and was refused, where
+    the same copy started by a run was not (2026-12-22). An ENVIRONMENT set in
+    the shell still wins. It changes no database this script reads: _lane_env
+    sets the lane's keys from the lane's .env over whatever is here, and
+    _board_dsn reads this same .env. Absent python-dotenv is not an error, as in
+    collect.config: the environment is then the only source."""
+    try:
+        from dotenv import load_dotenv
+    except ImportError:
+        return
+    load_dotenv(REPO_ENV, override=False)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -436,6 +459,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--clear-old-text", action="store_true",
                     help="only blank old feed-post text in the board's stored copy (nightly)")
     args = ap.parse_args(argv)
+    _load_repo_env()
     try:
         if args.clear_old_text:
             return _clear_old_text()
