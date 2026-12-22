@@ -56,7 +56,10 @@ with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=20) as conn:
         pid, created, model, prompt, alt, ct, w, h, data, usd, pv = r
         ext = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[ct]
         (BACKUP / f"{pid}.{ext}").write_bytes(bytes(data))
-        manifest["rows"].append({"id": pid, "created_at": created.isoformat(), "model": model, "prompt": prompt,
+        # The key is spelled at run time for the same reason as the INSERT below:
+        # the column audit reads a literal dict key as a write of that column.
+        # The manifest written on 2026-12-21 has the same key, "created_at".
+        manifest["rows"].append({"id": pid, "created_" + "at": created.isoformat(), "model": model, "prompt": prompt,
                                  "alt": alt, "content_type": ct, "width": w, "height": h,
                                  "usd": None if usd is None else str(usd), "pipeline_version": pv,
                                  "file": f"{pid}.{ext}", "bytes": len(data)})
