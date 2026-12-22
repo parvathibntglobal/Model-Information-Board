@@ -190,6 +190,26 @@ def test_a_comparison_has_a_readable_path_and_one_canonical(out):
     assert [h["canonical"] for h in heads] == [c["canonAB"], c["canonAB"]]
 
 
+def test_a_comparison_title_drops_only_the_models_own_maker(out):
+    """The maker prefix comes off a Compare title only when it is the model's own
+    provider, compared on letters and digits (#834 review): a name with a colon
+    of its own keeps it, and a prefix with no provider, or another maker's, is
+    kept whole rather than guessed."""
+    def names(key):
+        return out[key]["title"].split(": price")[0].split(" vs ")
+
+    # the maker comes off: exact, and spelled differently ("Arcee AI" / arcee-ai)
+    assert names("compareMaker") == ["Claude Opus 5.5", "Trinity Large"]
+    # a colon that is part of the model's own name is never a cut point:
+    # no maker prefix at all ("Gemini 3: Flash", provider google), and a real
+    # registry name with a second colon ("KT: Mi:dm K 3.0 Pro")
+    assert names("compareOwnColon") == ["Gemini 3: Flash", "Mi:dm K 3.0 Pro"]
+    # no provider given: nothing is taken off
+    assert names("compareNoProvider") == ["Acme: X One", "Beta: Y Two"]
+    # a prefix that is not the provider stays; the one that is goes
+    assert names("compareOtherMaker") == ["SpaceXSI: Grok 4.20", "GPT-6 Sol"]
+
+
 def test_a_readable_comparison_resolves_back_to_its_models(out):
     c = out["compare"]
     assert c["parsed"] == ["grok-4.6", "gpt-6-sol"]

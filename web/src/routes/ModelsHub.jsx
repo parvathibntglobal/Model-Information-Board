@@ -278,7 +278,9 @@ export default function ModelsHub() {
               <>
                 <p className="tpl-mx__meta">Prices read {time(catalog.polled_at)}</p>
                 <p className="tpl-mx__lead">
-                  <span className="mib-highlight">{catalog.voiced} have reports from engineers</span>, counted by person.
+                  {/* A noun before the figure (Parvathi, #834 review): "431 have
+                      reports" after the h1 left the number with nothing to count. */}
+                  Of these, <span className="mib-highlight">{catalog.voiced} {catalog.voiced === 1 ? 'has' : 'have'} reports from engineers</span>, counted by person.
                   Compare them by job, price and benchmark below; a model with no reports yet is listed with its price and specs.
                 </p>
                 <dl className="mib-databox mib-databox--compact tpl-hub__figs" style={{ '--_min': '150px' }}>

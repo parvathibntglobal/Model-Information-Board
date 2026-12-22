@@ -93,10 +93,12 @@ function Title({ id }) {
   return (
     <h1 className="tpl-mx__title hv2-words" id={id}>
       {/* BOARD FIRST (writing handover, 2026-12-22, 1C; anooj chose it over the
-          product-first line): what a reader can do on this page today. */}
+          product-first line): what a reader can do on this page today. "Work
+          and which fail", not "work" (Parvathi, #834 review): reports say a
+          job worked, failed or neither, so "work" alone promised one outcome. */}
       {words('See which')}{' '}
       <span className="hv2-w"><span style={{ '--_i': i++ }}><span className="mib-underline mib-underline--ink">AI models</span></span></span>{' '}
-      {words('and coding tools work,')}<br />
+      {words('and coding tools work and which fail,')}<br />
       {words('counted from what')}{' '}
       {/* kept together, so a phone never leaves "report" on a line alone */}
       <span style={{ whiteSpace: 'nowrap' }}>{words('engineers report')}</span>
