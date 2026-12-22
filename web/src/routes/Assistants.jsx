@@ -5,6 +5,7 @@ import { useHead } from '../seo/head'
 import { assistantsPage as assistantsHead } from '../seo/pages'
 import { fmtDayUtc } from '../dates'
 import NotFound from '../components/NotFound'
+import KitePulseRoute, { KP_MAKER } from '../components/KitePulseRoute'
 import { Posted, SourceLine } from '../evidence/parts'
 import '../styles/evidence.css'
 import { Art } from '../design/kit/Art'
@@ -64,7 +65,7 @@ function Card({ a }) {
   return (
     <article className="tpl-acard">
       <p className="tpl-acard__maker">
-        {a.provider || 'maker not recorded'}
+        {a.provider_name}
         {(a.tags || []).map((t) => <span key={t.key} className="tpl-sample-tag mb-as__tag">{t.label}</span>)}
       </p>
       <h3 className="tpl-acard__name"><Link to={idPath(a.canonical_id)}>{a.name}</Link></h3>
@@ -99,7 +100,7 @@ function Silent({ list, label, tone, note }) {
 function Cell({ c }) {
   if (!c || !c.reports) return <span className="tpl-pencil">no reports</span>
   return (
-    <span className="mib-tricount" role="group" aria-label={`${c.working} working, ${c.neutral} neutral, ${c.problems} problems`}>
+    <span className="mib-tricount" role="group" aria-label={`${c.working} working, ${c.neutral} neutral, ${c.problems} ${c.problems === 1 ? 'problem' : 'problems'}`}>
       <span className="mib-tricount__item mib-tribar__key--working"><span aria-hidden="true">▲</span>{c.working}</span>
       <span className="mib-tricount__item mib-tribar__key--neutral"><span aria-hidden="true">○</span>{c.neutral}</span>
       <span className="mib-tricount__item mib-tribar__key--problems"><span aria-hidden="true">▼</span>{c.problems}</span>
@@ -318,6 +319,9 @@ function List() {
                 <p>{data.unit_note}</p>
                 <p>Assistants are grouped by how they work: on your behalf in the background, inside a workspace, or building software for you.</p>
               </div>
+              {/* WHO MAKES THIS BOARD, said where the page describes itself
+                  (writing handover, 2026-12-22, 6I). */}
+              <KitePulseRoute>{KP_MAKER}</KitePulseRoute>
             </section>
 
             <section className="tpl-sec" aria-labelledby="h-a-2">
@@ -346,6 +350,11 @@ function List() {
                   {shown && <Group g={shown} n={1} />}
                 </div>
               </div>
+              {/* After the coding builders only: a team running several of
+                  them is who Kite Pulse is for (overview §5.1, one timeline). */}
+              {shown?.key === 'coding-builders' && (
+                <KitePulseRoute>Using more than one of these? Kite Pulse puts ten AI coding tools in one timeline.</KitePulseRoute>
+              )}
             </section>
 
             {data.unclassified.length > 0 && (
@@ -358,7 +367,7 @@ function List() {
                 </div>
                 <p className="mb-as__what">We track these, but haven&rsquo;t placed them in a group, so none is guessed.</p>
                 <ul className="mb-as__unsorted">
-                  {data.unclassified.map((u) => <li key={u.canonical_id}>{u.name}{u.provider && <small> {u.provider}</small>}</li>)}
+                  {data.unclassified.map((u) => <li key={u.canonical_id}>{u.name}{u.provider_name && <small> {u.provider_name}</small>}</li>)}
                 </ul>
               </section>
             )}
@@ -577,7 +586,7 @@ function Detail({ id }) {
             </nav>
             <h1 className="tpl-mx__title" id="h1-ad">{a.name}</h1>
             <p className="tpl-mx__meta">
-              {a.provider && <>{a.provider} · </>}{data.group.title}
+              {a.provider_name && <>{a.provider_name} · </>}{data.group.title}
               {data.freshness.updated_at && <> · updated {fmtDayUtc(data.freshness.updated_at)}</>}
               {data.freshness.newest_report_at && <> · newest report written {fmtDayUtc(data.freshness.newest_report_at)}</>}
             </p>
@@ -630,7 +639,7 @@ function Detail({ id }) {
               {data.best_for.length === 0
                 ? <p>No jobs reported yet. That&apos;s a gap in what we&apos;ve collected, not a judgement on the assistant.</p>
                 : <Tasks rows={data.best_for} label="tasks"
-                         count={(r) => <><b>{plural(r.people, 'person', 'people')}</b>, <b>{plural(r.reports, 'report')}</b>: {r.working} working, {r.neutral} neutral, {r.problems} problems</>} />}
+                         count={(r) => <><b>{plural(r.people, 'person', 'people')}</b>, <b>{plural(r.reports, 'report')}</b>: {r.working} working, {r.neutral} neutral, {r.problems} {r.problems === 1 ? 'problem' : 'problems'}</>} />}
             </section>
 
             <section className="tpl-asec" aria-labelledby="pr-a">

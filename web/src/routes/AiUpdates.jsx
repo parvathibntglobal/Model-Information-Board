@@ -212,11 +212,16 @@ function leadOf(stats, next) {
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]
   return (
     <>
-      {total ? `${plural(total, 'update')} in the last seven days or still ahead: ${list}.` : 'No updates in the last seven days.'}
+      {/* ONE COUNT AND ONE DATE (writing handover, 2026-12-22): "3 updates
+          ...: 3 launches" said one number twice, and the next change carried
+          both a countdown and its date. */}
+      {!total ? 'No updates in the last seven days.'
+        : parts.length > 1 ? `${plural(total, 'update')} in the last seven days or still ahead: ${list}.`
+          : `${list[0].toUpperCase()}${list.slice(1)} in the last seven days or still ahead.`}
       {next && (
         <>
-          {' '}<span className="mib-highlight">The next change lands {countdown(next.date).toLowerCase()}</span>:{' '}
-          {keep(next.headline)}, on <span className="mib-circle">{fmtShort(next.date)}</span>.
+          {' '}<span className="mib-highlight">The next change lands on <span className="mib-circle">{fmtShort(next.date)}</span></span>:{' '}
+          {keep(next.headline)}.
         </>
       )}
     </>

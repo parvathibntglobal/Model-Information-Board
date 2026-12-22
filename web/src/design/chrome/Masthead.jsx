@@ -4,6 +4,7 @@ import ThemeToggle from './EditionSwitch'
 import { Plate } from '../kit/Art'
 import blogsArt from '../art/menu-blogs.svg.html?raw'
 import modelsArt from '../art/menu-models.svg.html?raw'
+import { KP_HOME } from '../../components/KitePulseRoute'
 
 /**
  * THE SITE HEADER: THE DESIGN LIBRARY'S EDITION MASTHEAD (2026-12-11).
@@ -70,6 +71,10 @@ const SECTIONS = [
       { to: '/#faq', label: 'FAQ', note: 'Common questions, answered', anchor: true },
       { to: '/methodology', label: 'How we count reports', note: 'The method behind every count' },
     ] },
+  // KITE PULSE, LAST (writing handover, 2026-12-22, section 6I): the company
+  // behind this board makes it. A section of the home page, so a plain anchor;
+  // there is no public Kite Pulse site to link to.
+  { to: KP_HOME, label: 'Kite Pulse', anchor: true },
 ]
 
 // BEHIND SIGN-IN (2026-10-15): the team's pages. Nofollow: each ends at a
@@ -273,6 +278,7 @@ function PhoneSheet({ open, setOpen, loc, session, onSignOut, toggleRef }) {
           <ul className="mib-sheet__list">
             {link({ to: '/', label: 'Home', note: 'Where to start' })}
             {link({ to: '/ai-news', label: 'News', note: 'Headlines grouped by event' })}
+            {link({ to: KP_HOME, label: 'Kite Pulse', note: 'For teams using AI coding tools', anchor: true })}
           </ul>
         </div>
         {SECTIONS.filter((s) => s.items).map((s) => (
@@ -347,7 +353,9 @@ export default function Nav({ session, onSignOut }) {
               </MenuItem>
             ) : (
               <li key={s.to}>
-                <Link className="mib-nav__link" to={s.to} aria-current={isHere(s.to, loc, s.end) ? 'page' : undefined}>{s.label}</Link>
+                {s.anchor
+                  ? <a className="mib-nav__link" href={s.to}>{s.label}</a>
+                  : <Link className="mib-nav__link" to={s.to} aria-current={isHere(s.to, loc, s.end) ? 'page' : undefined}>{s.label}</Link>}
               </li>
             )))}
           </ul>

@@ -202,13 +202,14 @@ def test_a_readable_comparison_resolves_back_to_its_models(out):
 
 def test_a_job_in_the_picker_is_a_page_of_its_own(out):
     """/best-ai-model/<job> (2026-10-21): its own canonical and a title that
-    reads as the search does - "best AI model for coding agents" - with an
-    acronym kept as written ("RAG", not "rAG")."""
+    reads as the search does - "best AI models for coding agents", plural since
+    the page lists many (writing handover, 2026-12-22) - with an acronym kept as
+    written ("RAG", not "rAG")."""
     h = out["pickerJob"]
     assert h["canonical"] == "/best-ai-model/coding-agent"
-    assert h["title"].startswith("Best AI model for coding agents")
+    assert h["title"].startswith("Best AI models for coding agents")
     assert h["breadcrumbs"][-1] == {"name": "Coding agents", "path": "/best-ai-model/coding-agent"}
-    assert out["pickerJobAcronym"]["title"].startswith("Best AI model for RAG:")
+    assert out["pickerJobAcronym"]["title"].startswith("Best AI models for RAG:")
 
 
 def test_a_capability_in_the_picker_is_a_page_of_its_own(out):
@@ -217,7 +218,7 @@ def test_a_capability_in_the_picker_is_a_page_of_its_own(out):
     h = out["pickerCapability"]
     path = "/best-ai-model/capability/tool-use"
     assert h["canonical"] == path
-    assert h["title"].startswith("Best AI model for tool use")
+    assert h["title"].startswith("Best AI models for tool use")
     assert h["breadcrumbs"][-1] == {"name": "Tool use", "path": path}
 
 

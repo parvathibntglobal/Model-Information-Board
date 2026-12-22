@@ -17,12 +17,30 @@ read (CLAUDE.md, the fifth exception, condition 6, as amended):
     github    GitHub's REST API, GET /repos/{owner}/{repo}: the repository's
               full name, owner, last push and link. A link that is not a
               repository has no official source.
+    dailydev  daily.dev's Public API, GET /public/v1/posts/{id} (PROPOSED
+              2026-12-21, anooj, feat/discussions-dailydev): the post's title,
+              source, author when daily.dev names one, its time on daily.dev
+              and its daily.dev link. With a personal access token
+              (DAILYDEV_API_TOKEN), and a free account has 200 requests a
+              month, so each post is asked ONCE and its answer kept in the
+              feeds' folder, at most `dailydev_requests_per_day` requests a UTC
+              day, the most important candidates first, and a post already
+              older than `max_age_days` by the feed's own record is not asked.
 
 A post whose source does not answer, refuses, or does not hold it is written
 as `no_official_source`, with the reason, and is never offered (rule 12).
 Every request goes through `collect.http.build_client` (identifying
 User-Agent) and asks robots.txt first, for every redirect hop too
 (collect/adapters/blog/robots.py), as the News harvest does.
+
+ONE EXCEPTION, FOR THE REVIEWER TO DECIDE: daily.dev's API host answers
+robots.txt with `Disallow: /` for every agent except a few paths (checked
+2026-12-21), which covers /public/v1. Its Public API is an official,
+documented API used with the account holder's own token, not a crawl, so
+`Sources.dailydev` does not ask robots.txt; it follows no redirect, so the
+request never leaves that host. Whether robots.txt governs an authenticated
+official API is Parvathi's call on the PR adding this; until it merges, no
+code asks daily.dev anything.
 
 The selection's reason and the post's first 280 characters ride with the
 candidate for the person picking in Admin only (judge/feed_discussions.py never
@@ -31,6 +49,7 @@ its values as arguments, so collect/ never imports judge/ (the lane boundary).
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import xml.etree.ElementTree as ET
@@ -48,6 +67,12 @@ MAX_REDIRECTS = 5
 _DC = "{http://purl.org/dc/elements/1.1/}"
 _GITHUB_RESERVED = {"orgs", "topics", "trending", "collections", "sponsors", "settings",
                     "marketplace", "features", "explore", "about", "login", "search"}
+DAILYDEV_API = "https://api.daily.dev/public/v1/posts/"
+_DAILYDEV_ID = re.compile(r"[A-Za-z0-9_-]{4,40}")
+#: Answers that will not change on asking again, and so are kept: the post, or
+#: daily.dev saying it has none. Anything else (a refused token, a quota, a
+#: server error) is asked again on a later day.
+_DAILYDEV_FINAL = (200, 404, 410)
 
 
 def x_posted_at(post_id: Any) -> datetime | None:
@@ -117,10 +142,18 @@ class Sources:
     """The official fetches of one sync, each feed or repository asked once."""
 
     def __init__(self, client, gate, *, github_token: str | None = None,
+                 dailydev_token: str | None = None,
                  clock=lambda: datetime.now(UTC)) -> None:
         self.client, self.gate, self.clock = client, gate, clock
         self.github_token = github_token
+        self.dailydev_token = dailydev_token
         self._rss: dict[str, tuple[dict | None, str | None]] = {}
+        # daily.dev's budget has no default (rules 5 and 12): set by
+        # `dailydev_budget` from the contract, or every daily.dev post is refused.
+        self._dd_per_day: int | None = None
+        self._dd_keep_days: int | None = None
+        self._dd_store: Path | None = None
+        self._dd: dict | None = None
 
     # ── Substack ─────────────────────────────────────────────────────────────
     def _feed(self, host: str) -> tuple[dict | None, str | None]:
@@ -212,6 +245,132 @@ class Sources:
                 "official_source_name": "GitHub", "posted_at": pushed,
                 "posted_at_from": "github_api", "official_fetched_at": self.clock()}, None
 
+    # ── daily.dev ────────────────────────────────────────────────────────────
+    def dailydev_budget(self, per_day: int, store: Path, keep_days: int) -> None:
+        """The contract's `dailydev_requests_per_day`, the file in the feeds'
+        folder that keeps each answer and each request's time, and how long it
+        keeps them: the page's `window_days`. daily.dev's terms forbid a
+        "standing copy" of its data (18.3(iii), #823 review), so an answer older
+        than that is dropped. Such a post is never asked again, because a post
+        older than `max_age_days` by its feed record is not asked at all."""
+        for name, v in (("dailydev_requests_per_day", per_day), ("window_days", keep_days)):
+            if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+                raise ValueError(f"{name} must be a positive whole number")
+        self._dd_per_day, self._dd_store, self._dd = per_day, store, None
+        self._dd_keep_days = keep_days
+
+    def _dd_state(self) -> dict:
+        if self._dd is None:
+            try:
+                raw = json.loads(self._dd_store.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                raw = {"answers": {}, "asked": []}
+            if not isinstance(raw.get("answers"), dict) or not isinstance(raw.get("asked"), list):
+                # a damaged record would re-ask every post and spend the month: stop
+                raise ValueError(f"{self._dd_store} is not a daily.dev answer record")
+            self._dd = raw
+        return self._dd
+
+    def _dd_save(self) -> None:
+        # No standing copy: drop answers and request times past `keep_days`.
+        # An entry whose time cannot be read is kept, never guessed old.
+        cutoff = self.clock() - timedelta(days=self._dd_keep_days)
+
+        def old(t) -> bool:
+            when = _parse_time(t)
+            return when is not None and when < cutoff
+
+        self._dd["answers"] = {k: v for k, v in self._dd["answers"].items()
+                               if not (isinstance(v, dict) and old(v.get("asked_at")))}
+        self._dd["asked"] = [t for t in self._dd["asked"] if not old(t)]
+        self._dd_store.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self._dd_store.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self._dd, indent=1, sort_keys=True), encoding="utf-8")
+        tmp.replace(self._dd_store)
+
+    @staticmethod
+    def _dd_answer(got: dict | None, why: str | None) -> tuple[dict | None, str | None]:
+        if got is None:
+            return None, why
+        out = dict(got)
+        for k in ("posted_at", "official_fetched_at"):
+            out[k] = _parse_time(out[k])
+        return out, None
+
+    def dailydev(self, post: dict) -> tuple[dict | None, str | None]:
+        pid = str(post.get("post_id") or "")
+        if not _DAILYDEV_ID.fullmatch(pid):
+            return None, "not a daily.dev post id"
+        if self._dd_per_day is None:
+            return None, "the daily.dev request budget was not set (dailydev_requests_per_day)"
+        state = self._dd_state()
+        kept = state["answers"].get(pid)
+        if kept is not None:  # asked before: never spend a request twice
+            return self._dd_answer(kept.get("got"), kept.get("why"))
+        if not self.dailydev_token:
+            return None, "no daily.dev token on this machine (DAILYDEV_API_TOKEN)"
+        now = self.clock()
+        today = now.date().isoformat()
+        used = sum(1 for t in state["asked"] if str(t)[:10] == today)
+        if used >= self._dd_per_day:
+            return None, (f"today's {self._dd_per_day} daily.dev requests are used; "
+                          "asked again on the next sync after midnight UTC")
+        state["asked"].append(now.isoformat())
+        try:
+            # Not through `_get`: robots.txt is not asked here (the module's
+            # docstring says why), and no redirect is followed, so the token
+            # and the request never leave api.daily.dev.
+            r = self.client.get(DAILYDEV_API + pid, follow_redirects=False,
+                                headers={"Authorization": f"Bearer {self.dailydev_token}",
+                                         "Accept": "application/json"})
+        except Exception as exc:  # noqa: BLE001 - recorded as the reason
+            self._dd_save()
+            return None, f"daily.dev's API could not be read: {type(exc).__name__}"
+        got, why = None, None
+        if r.status_code in (404, 410):
+            why = "daily.dev has no such post"
+        elif r.status_code != 200:
+            why = f"daily.dev's API answered {r.status_code}"
+        else:
+            got, why = self._dd_fields(r, now)
+        if r.status_code in _DAILYDEV_FINAL:
+            keep = None if got is None else {
+                **got, "posted_at": got["posted_at"].isoformat(),
+                "official_fetched_at": got["official_fetched_at"].isoformat()}
+            # `asked_at` has no reader in code (rule 9, declared): it is for a
+            # person opening the file to see when daily.dev gave that answer.
+            state["answers"][pid] = {"got": keep, "why": why, "asked_at": now.isoformat()}
+        self._dd_save()
+        return got, why
+
+    @staticmethod
+    def _dd_fields(r, now: datetime) -> tuple[dict | None, str | None]:
+        try:
+            d = (r.json() or {}).get("data")
+        except ValueError:
+            return None, "daily.dev's API answer is not JSON"
+        if not isinstance(d, dict):
+            return None, "daily.dev's API answer has no post"
+        title = str(d.get("title") or "").strip()
+        source = (d.get("source") or {}).get("name") if isinstance(d.get("source"), dict) else None
+        source = str(source or "").strip()
+        author = d.get("author")
+        author = str(author.get("name") or "").strip() if isinstance(author, dict) else ""
+        link = str(d.get("commentsPermalink") or "")
+        # The ORIGINAL article: daily.dev's terms permit showing its data "with
+        # attribution to daily.dev and a link to the original source" (18.3(vi)),
+        # so a post without one cannot be shown (#823 review).
+        original = str(d.get("url") or "")
+        created = _parse_time(d.get("createdAt"))
+        if not (title and source and created and link.startswith("https://daily.dev/posts/")
+                and original.startswith("https://")):
+            return None, ("daily.dev's API answer lacks a title, source, time, daily.dev link "
+                          "or original link")
+        return {"url": link, "official_title": title, "official_author": author or None,
+                "official_source_name": source, "official_source_url": original,
+                "posted_at": created.astimezone(UTC),
+                "posted_at_from": "dailydev_api", "official_fetched_at": now}, None
+
 
 def candidates(records: list[dict], platform: str, source: str, *, max_age_days: int,
                now: datetime, sources: Sources | None) -> list[dict]:
@@ -231,8 +390,14 @@ def candidates(records: list[dict], platform: str, source: str, *, max_age_days:
             key = str(p["post_id"])
             if key not in newest or started >= _parse_time(newest[key][0]["started_at"]):
                 newest[key] = (r, p)
+    def importance(item) -> float:
+        v = (item[1][1].get("selection") or {}).get("importance")
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0.0
+
     rows = []
-    for key, (r, p) in newest.items():
+    # The most important first, so a capped source (daily.dev) spends its
+    # requests on them; for the rest the order changes nothing.
+    for key, (r, p) in sorted(newest.items(), key=importance, reverse=True):
         sel = p.get("selection") or {}
         row: dict[str, Any] = {
             "platform": platform, "post_id": key, "url": str(p["url"]),
@@ -254,8 +419,16 @@ def candidates(records: list[dict], platform: str, source: str, *, max_age_days:
                 row["posted_at_from"] = "x_post_id" if platform == "x" else "feed_record"
         elif sources is None:
             why = "the official source was not asked (no network in this run)"
+        elif source == "dailydev_api" and (
+                (seen := _parse_time(p.get("created_at"))) is None or seen < floor):
+            # The feed's record may decide WHICH posts are asked (the age limit),
+            # never what is shown. A post it already dates past the limit could
+            # never be picked, so no request is spent on it.
+            why = (f"older than {max_age_days} days by the feed's record, or undated there; "
+                   "daily.dev's API was not asked")
         else:
-            fetch = {"rss": sources.substack, "rest_api": sources.github}.get(source)
+            fetch = {"rss": sources.substack, "rest_api": sources.github,
+                     "dailydev_api": sources.dailydev}.get(source)
             got, why = fetch(p) if fetch else (None, f"no official source for {source!r}")
             if got:
                 row.update(got)
@@ -269,6 +442,18 @@ def github_token() -> str | None:
     """The token the GitHub adapters already use, if any: a higher rate limit,
     never a different answer."""
     return (os.getenv("GITHUB_TOKEN") or "").strip() or None
+
+
+def dailydev_token() -> str | None:
+    """The daily.dev Public API's personal access token on the feeds' machine.
+    None means daily.dev posts are written as having no official source."""
+    return (os.getenv("DAILYDEV_API_TOKEN") or "").strip() or None
+
+
+def dailydev_store(root: Path) -> Path:
+    """Where the daily.dev answers and request times are kept: the feeds'
+    folder, beside the sessions they come from, never the repository."""
+    return root / "state" / "dailydev-api.json"
 
 
 def build(root: Path, platforms: dict[str, str], *, max_age_days: int, now: datetime,

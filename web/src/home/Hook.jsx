@@ -32,7 +32,7 @@ const WORK = [
     steps: [
       { t: 'Choose the assistant', d: 'Coding builders, workspaces and personal assistants side by side, with how many people reported on each.', to: '/ai-assistants', cta: 'See AI assistants' },
       { t: 'Learn the habits that work', d: 'Long-form guides for working with AI coding tools, from setup to review.', to: '/blogs/guides', cta: 'Read the guides' },
-      { t: 'Pick the model behind it', d: 'Which models engineers reported working for agentic coding, and which failing.', to: '/best-ai-model/coding-agent', cta: 'Open the picker' },
+      { t: 'Pick the model behind it', d: 'Which models engineers said worked for agentic coding, and which failed.', to: '/best-ai-model/coding-agent', cta: 'Open the picker' },
     ],
   },
   {
