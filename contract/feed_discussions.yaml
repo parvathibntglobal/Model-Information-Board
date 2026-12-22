@@ -58,6 +58,16 @@ proposed_by: anooj
 #                "standing copy" (18.3(iii)), so what the API returned is
 #                blanked once a row is past `window_days`, on the board and in
 #                the feeds' folder (#823 review).
+#                ⚠ THE SAME DAY daily.dev withdraws the free tier, revokes the
+#                token or asks for its data to be deleted (18.4, 18.6, 18.7),
+#                the source is switched off and its data cleared (Parvathi,
+#                #823 review, 2026-12-22): `dailydev` is taken out of
+#                `platforms` and `shown_time` below (public_item then shows no
+#                daily.dev row); every daily.dev row is blanked
+#                (judge/feed_discussions.py clear_dailydev_copy with days=0);
+#                the feeds' answer file state/dailydev-api.json is deleted;
+#                and the token is removed from the feeds machine's .env. Not
+#                left for the 14-day blanking to catch up.
 # daily.dev (PROPOSED 2026-12-21, anooj, feat/discussions-dailydev; for
 # Parvathi's review). It was left out of #811 because its posts link to
 # articles on other sites, whose title would have needed the News page's
