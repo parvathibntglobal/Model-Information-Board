@@ -414,13 +414,14 @@ export function evidenceHead(label = null, id = null) {
  */
 export function feedDiscussionsHead() {
   return {
-    title: fullTitle('Latest AI Discussions, Picked by a Person'),
+    title: fullTitle('What\'s Being Discussed in AI, Picked by a Person'),
     description: 'Recent posts about AI from X, Reddit, Substack and GitHub that the platforms\' own feeds surfaced and a person picked, shown as each platform\'s own embed or its publisher\'s title and link.',
     canonical: '/ai-discussions',
-    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'Latest AI discussions', path: '/ai-discussions' }],
-    // HELD: not launched while contract/publication.yaml `discussions_page.held_until`
-    // is set (Parvathi, #817 review). The launch removes this line with that key;
-    // tests/test_feed_discussions.py fails if the key is set and this is not.
+    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'What\'s being discussed', path: '/ai-discussions' }],
+    // LAUNCHED (contract/publication.yaml `discussions_page.held_until: null`,
+    // PROPOSED 2026-12-22) and STILL noindex: out of contract/indexing.yaml's
+    // `always` list like /ai-community, since whether a page of third-party embeds
+    // belongs in search is decided separately. tests/test_feed_discussions.py pins it.
     noindex: true,
   }
 }

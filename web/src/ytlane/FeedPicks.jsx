@@ -81,7 +81,7 @@ export default function FeedPicks() {
   return (
     <section className="fp" aria-labelledby="fp-h">
       <header>
-        <h2 id="fp-h" className="fp-h">Feed picks for Latest AI discussions</h2>
+        <h2 id="fp-h" className="fp-h">Feed picks for What&apos;s being discussed</h2>
         <p className="fp-sub">
           <span className="tnum">{d.today.picked} of {d.today.cap}</span> picked today (UTC).{' '}
           {d.feeds.last_read_at

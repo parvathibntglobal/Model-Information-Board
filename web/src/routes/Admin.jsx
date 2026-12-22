@@ -498,7 +498,7 @@ const YT_SECTIONS = [
     id: 'bs-feed-picks',
     group: 'Waiting on you',
     title: 'Feed picks',
-    blurb: 'Pick up to the day\'s limit of the feeds\' selected posts for Latest AI discussions',
+    blurb: 'Pick up to the day\'s limit of the feeds\' selected posts for What\'s being discussed',
     render: () => <FeedPicks />,
   },
   {
