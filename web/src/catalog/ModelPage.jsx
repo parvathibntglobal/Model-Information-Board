@@ -489,9 +489,19 @@ function verdict(m, ctx) {
   }
   if (m.price_state === 'free') out.push('OpenRouter lists it free.')
   else if (m.price_out > 0 && ctx.pricedOf) {
-    out.push(`Its output price, ${fmtUsd(m.price_out)} per million tokens, is lower than ${ctx.cheaperThan} of the ${ctx.pricedOf} other priced ${ctx.typeName} models.`)
+    // A ZERO IS SAID AS A SENTENCE, NOT AS "lower than 0 of 431" (writing
+    // handover, 2026-12-22): the count still shows, in words a reader can say.
+    out.push(`Its output price is ${fmtUsd(m.price_out)} per million tokens. `
+      + (ctx.cheaperThan
+        ? `${ctx.cheaperThan} of the ${ctx.pricedOf} other priced ${ctx.typeName} models cost more.`
+        : `None of the ${ctx.pricedOf} other priced ${ctx.typeName} models costs more.`))
   } else if (m.price_state === 'not_published') out.push('OpenRouter publishes no per-token price for it.')
-  if (m.context && ctx.ctxOf) out.push(`It takes ${fmtCtx(m.context)} tokens per request, more than ${ctx.smallerThan} of ${ctx.ctxOf}.`)
+  if (m.context && ctx.ctxOf) {
+    out.push(`It takes ${fmtCtx(m.context)} tokens per request. `
+      + (ctx.smallerThan
+        ? `${ctx.smallerThan} of the ${ctx.ctxOf} other models listed take fewer.`
+        : `None of the ${ctx.ctxOf} other models listed takes fewer.`))
+  }
   if (ctx.benchCount) out.push(`${ctx.benchCount} benchmark${ctx.benchCount === 1 ? ' lists' : 's list'} a public value for it.`)
   return out.join(' ')
 }
