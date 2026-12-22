@@ -9,6 +9,8 @@ import importlib.util
 import json
 import pathlib
 
+import pytest
+
 from judge import spend_ledger
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -128,6 +130,7 @@ def test_the_board_address_is_never_database_url(monkeypatch, tmp_path):
     # run after a job, DATABASE_URL is the lane's own local database (rule 12)
     mod = _script()
     monkeypatch.setattr(mod, "ROOT", tmp_path)  # no .env there
+    monkeypatch.setattr(mod, "REPO_ENV", tmp_path / ".env")
     monkeypatch.delenv(mod.BOARD_DSN_KEY, raising=False)
     monkeypatch.setenv("DATABASE_URL", "postgresql://example_user@127.0.0.1/lane")
     assert mod.board_dsn() is None
@@ -136,6 +139,51 @@ def test_the_board_address_is_never_database_url(monkeypatch, tmp_path):
     src = (ROOT / "scripts" / "yt_lane_spend.py").read_text(encoding="utf-8")
     code = src.split('"""', 2)[2]
     assert 'os.environ.get("DATABASE_URL")' not in code and "load_dotenv" not in code
+
+
+def _without_environment(monkeypatch):
+    # set, then delete: monkeypatch restores the original state afterwards, even
+    # though the function under test writes the variable meanwhile
+    monkeypatch.setenv("ENVIRONMENT", "placeholder")
+    monkeypatch.delenv("ENVIRONMENT")
+
+
+def test_a_hand_apply_reads_environment_from_the_repos_env(monkeypatch, tmp_path):
+    """#833 review: the same gap as the publish sync. The board's address may
+    come from the repo's .env, so ENVIRONMENT does too when the shell sets none."""
+    from judge import writeguard
+
+    mod = _script()
+    env = tmp_path / ".env"
+    env.write_text("ENVIRONMENT=staging\nSOME_OTHER_KEY=x\n", encoding="utf-8")
+    monkeypatch.setattr(mod, "REPO_ENV", env)
+    _without_environment(monkeypatch)
+    monkeypatch.delenv("SOME_OTHER_KEY", raising=False)
+    mod.environment_from_repo_env()
+    assert mod.os.environ["ENVIRONMENT"] == "staging"
+    assert "SOME_OTHER_KEY" not in mod.os.environ        # only ENVIRONMENT is taken
+    writeguard.check("postgresql://u:p@db.example.net:5432/board",
+                     command="yt_lane_spend.py --apply")   # passes
+
+
+def test_a_hand_apply_still_refuses_development(monkeypatch, tmp_path):
+    from judge import writeguard
+
+    mod = _script()
+    env = tmp_path / ".env"
+    env.write_text("ENVIRONMENT=staging\n", encoding="utf-8")
+    monkeypatch.setattr(mod, "REPO_ENV", env)
+    monkeypatch.setenv("ENVIRONMENT", "development")     # the shell wins
+    mod.environment_from_repo_env()
+    with pytest.raises(writeguard.UnsafeWriteRefused):
+        writeguard.check("postgresql://u:p@db.example.net:5432/board",
+                         command="yt_lane_spend.py --apply")
+    env.write_text("ENVIRONMENT=development\n", encoding="utf-8")
+    _without_environment(monkeypatch)
+    mod.environment_from_repo_env()                      # a .env saying development
+    with pytest.raises(writeguard.UnsafeWriteRefused):
+        writeguard.check("postgresql://u:p@db.example.net:5432/board",
+                         command="yt_lane_spend.py --apply")
 
 
 def test_the_lane_runner_records_spend_after_every_run():
