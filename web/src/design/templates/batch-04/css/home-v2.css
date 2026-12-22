@@ -297,6 +297,12 @@ html.hv2-motion .hv2 .hv2-blog .tpl-essay.is-in .tpl-essay__art > * { clip-path:
   .hv2 .hv2-faq .tpl-sec__head { grid-column: 1; grid-row: 1; }
   .hv2 .hv2-faq .mib-annotated__margin { grid-column: 1; grid-row: 2; margin-top: 28px; }
   .hv2 .hv2-faq .mib-annotated__row > div:first-child { grid-column: 2; grid-row: 1 / span 2; }
+  /* The margin notes now sit in the LEFT column, under the heading, with the
+     questions to their right: a left arrow would point into the window edge and
+     be cut off there (Parvathi, #830 review; #831). Below 961px this layout does
+     not apply and the annotated layout's own rules decide (at 900px the notes
+     fold under the questions and its rule already hides the arrow). */
+  .hv2 .hv2-faq .mib-annotated__margin .mib-note::before { display: none; }
 }
 .hv2 .hv2-faq .tpl-h2 { font-size: clamp(2.2rem, 4vw, 3.6rem); line-height: .96; letter-spacing: -.045em; }
 .hv2 .hv2-faq__scene { margin: 0 0 18px; border-radius: 5px; overflow: hidden; box-shadow: var(--shadow-1); transform: rotate(-1deg); max-width: 340px; }

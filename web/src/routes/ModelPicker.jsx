@@ -1418,7 +1418,7 @@ export default function ModelPicker() {
                   6I): the one job whose readers run the tools Kite Pulse reads.
                   Kite Pulse estimates cost by model (overview §2). */}
               {jobOnly && ran.job.id === 'coding-agent' && (
-                <KitePulseRoute>Picked a model? Kite Pulse estimates what it costs your team in practice, by model and tool.</KitePulseRoute>
+                <KitePulseRoute pointsLeft>Picked a model? Kite Pulse estimates what it costs your team in practice, by model and tool.</KitePulseRoute>
               )}
               <ResultLinks />
               <details className="mb-picker__why">
