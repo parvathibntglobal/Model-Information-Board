@@ -78,6 +78,10 @@ NOT_ADMIN_PANELS = {
     # Admin mounts `<KitePulseTag>`, which is not the file's name, so the tag walk
     # cannot see the file; tests/test_kite_pulse_mix.py checks every use.
     "KitePulseNote",
+    # The route to the Kite Pulse section (2026-12-22): a one-line note mounted
+    # by the assistants, picker and token counter pages, beside KP_HOME and
+    # KP_MAKER, which the masthead and colophon read. Public pages, not a panel.
+    "KitePulseRoute",
     # Two Board & content sections in one module (2026-11-02): AiBenchmarksPanel
     # and AiUpdatesPanel, each mounted by name in routes/Admin.jsx. The file's
     # own name is no component, so the tag walk cannot see it.
