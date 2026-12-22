@@ -5,6 +5,7 @@ import { useHead } from '../seo/head'
 import { assistantsPage as assistantsHead } from '../seo/pages'
 import { fmtDayUtc } from '../dates'
 import NotFound from '../components/NotFound'
+import KitePulseRoute, { KP_MAKER } from '../components/KitePulseRoute'
 import { Posted, SourceLine } from '../evidence/parts'
 import '../styles/evidence.css'
 import { Art } from '../design/kit/Art'
@@ -314,6 +315,9 @@ function List() {
                 <p>{data.unit_note}</p>
                 <p>Assistants are grouped by how they work: on your behalf in the background, inside a workspace, or building software for you.</p>
               </div>
+              {/* WHO MAKES THIS BOARD, said where the page describes itself
+                  (writing handover, 2026-12-22, 6I). */}
+              <KitePulseRoute>{KP_MAKER}</KitePulseRoute>
             </section>
 
             <section className="tpl-sec" aria-labelledby="h-a-2">
@@ -342,6 +346,11 @@ function List() {
                   {shown && <Group g={shown} n={1} />}
                 </div>
               </div>
+              {/* After the coding builders only: a team running several of
+                  them is who Kite Pulse is for (overview §5.1, one timeline). */}
+              {shown?.key === 'coding-builders' && (
+                <KitePulseRoute>Using more than one of these? Kite Pulse puts ten AI coding tools in one timeline.</KitePulseRoute>
+              )}
             </section>
 
             {data.unclassified.length > 0 && (

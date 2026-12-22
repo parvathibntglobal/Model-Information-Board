@@ -13,6 +13,7 @@ import FeedLink from '../components/FeedLink'
 import SharedSplitBar from '../components/SplitBar'
 import useModelHome from '../catalog/useModelHome'
 import { Plate } from '../design/kit/Art'
+import KitePulseRoute from '../components/KitePulseRoute'
 import benchArt from '../design/art/picker-bench.svg.html?raw'
 import '../design/picker.css'
 
@@ -1405,6 +1406,12 @@ export default function ModelPicker() {
                   : (ran.job || ran.capability) ? <AxisResults F={ran} />
                     : <BudgetResults b={bandOf(ran)} />}
               </div>
+              {/* THE CODING-AGENT JOB ONLY (writing handover, 2026-12-22,
+                  6I): the one job whose readers run the tools Kite Pulse reads.
+                  Kite Pulse estimates cost by model (overview §2). */}
+              {jobOnly && ran.job.id === 'coding-agent' && (
+                <KitePulseRoute>Picked a model? Kite Pulse estimates what it costs your team in practice, by model and tool.</KitePulseRoute>
+              )}
               <ResultLinks />
               <details className="mb-picker__why">
                 <summary>Why these results?</summary>
