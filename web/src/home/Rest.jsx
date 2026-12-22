@@ -45,8 +45,9 @@ const thumb = (v) => v.thumbnail_url || `https://i.ytimg.com/vi/${encodeURICompo
 function VideoCard({ v }) {
   const out = { href: watchUrl(v.yt_video_id), target: '_blank', rel: 'noopener noreferrer' }
   const day = shortDay(v.published_at) && `Uploaded ${shortDay(v.published_at)}`
-  // The format that put this card in the first group (home/data.js), so the
-  // order can be checked against it; nothing on the others.
+  // The format, or "scored highly", that put this card in the first or second
+  // group (home/data.js), so the order can be checked against it; nothing on
+  // the others.
   const lifted = v.lifted && v.lifted[0].toUpperCase() + v.lifted.slice(1)
   const art = 'tpl-essay__art mb-essay__art mb-video__art'
   const img = (
@@ -102,7 +103,7 @@ export function Videos({ num, picks }) {
   // server only) does not, and its list is newest first.
   const rule = r.data?.rule
   const order = rule
-    ? `${rule.formats.map((f) => `${f}s`).join(' and ').replace(/^./, (c) => c.toUpperCase())} uploaded in the last ${rule.within_days} days come first, then the newest videos.`
+    ? `${rule.formats.map((f) => `${f}s`).join(' and ').replace(/^./, (c) => c.toUpperCase())} uploaded in the last ${rule.within_days} days come first, then other videos from those days that our selection scored highly, mostly for how closely they are about AI and how many people are watching them, then the newest videos.`
     : 'Newest first.'
   return (
     <section className="tpl-sec hv2-blog mb-band mb-band--night mib-tearband mib-tearband--both" data-theme="dark"

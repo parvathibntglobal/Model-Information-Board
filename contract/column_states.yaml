@@ -4898,6 +4898,10 @@ columns:
       reviewed: false
       state: read
       why: 'The lane selection''s format label (podcast, interview, educational, other; NULL = none given). Written by sync, read by published() and find() into the cards; the home section orders by it under contract/video_articles.yaml home_first. Migration 20261217T1500.'
+    scored_high:
+      reviewed: false
+      state: read
+      why: 'Whether the lane importance score reaches home_first.scored_high.min_importance (NULL = the lane has no score; the score is never copied). Written by sync, read by published() and find() into the cards; the home section shows these videos second. Migration 20261222T1600.'
     withdrawn_at:
       reviewed: false
       state: read

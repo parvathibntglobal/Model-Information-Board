@@ -44,20 +44,26 @@ async function boardVideos() {
   const rule = r?.home_first
   // No rule, no order: the board always sends one (contract/video_articles.yaml),
   // so its absence is a broken read, never "newest first" (rule 12).
-  if (!rule || !Array.isArray(rule.formats) || !(rule.within_days > 0)) {
+  if (!rule || !Array.isArray(rule.formats) || !(rule.within_days > 0)
+      || rule.scored_high !== true) {
     throw new Error('The board sent no rule for which videos come first.')
   }
   const newest = (a, b) => String(b.video_published_at || '').localeCompare(String(a.video_published_at || ''))
   const all = [...(r?.articles || [])].sort(newest)
-  // TWO GROUPS BY A STATED RULE, NO SCORE (rule 3): the formats the contract
-  // names, uploaded within its window, newest first; then the rest, newest
-  // first. A video with no format is in the second group: unknown is never
-  // read as a podcast (rule 6). Rest.jsx says the rule in words and labels the
-  // lifted cards, so a reader can check the order.
+  // THREE GROUPS BY A STATED RULE, NO SCORE ON THE PAGE (rule 3): the formats
+  // the contract names, uploaded within its window; then videos the lane scored
+  // highly (`scored_high`, the board's yes/no answer, never the score) in the
+  // same window; then the rest. Each newest first. A video with no format, or
+  // no score (`scored_high` null), is never read as a podcast or as scored
+  // highly (rule 6). Rest.jsx says the rule in words and labels the lifted
+  // cards, so a reader can check the order.
   const since = Date.now() - rule.within_days * 86400000
-  const first = (a) => rule.formats.includes(a.video_format)
-    && Date.parse(a.video_published_at || '') >= since
-  const ordered = [...all.filter(first), ...all.filter((a) => !first(a))]
+  const recent = (a) => Date.parse(a.video_published_at || '') >= since
+  const first = (a) => rule.formats.includes(a.video_format) && recent(a)
+  const second = (a) => !first(a) && a.scored_high === true && recent(a)
+  const lift = (a) => (first(a) ? a.video_format : second(a) ? 'scored highly' : null)
+  const ordered = [...all.filter(first), ...all.filter(second),
+    ...all.filter((a) => !first(a) && !second(a))]
   return {
     total: all.length,
     rule,
@@ -67,8 +73,9 @@ async function boardVideos() {
       ...a,
       published_at: a.video_published_at,
       'page': `/blogs/videos/${encodeURIComponent(a.article_id)}`,
-      // the label the card shows: only a format the rule lifts
-      lifted: first(a) ? a.video_format : null,
+      // the label the card shows: the format, or "scored highly", that put it
+      // in a first or second group; nothing on the rest
+      lifted: lift(a),
     })),
   }
 }

@@ -70,7 +70,12 @@ SELECT DISTINCT ON (va.yt_video_id)
           JOIN system_topics st ON st.id = m.system_topic_id AND st.active
          WHERE m.yt_video_id = va.yt_video_id) AS topics,
        v.yt_channel_id,
-       v.importance_breakdown->>'format' AS video_format
+       v.importance_breakdown->>'format' AS video_format,
+       -- A trusted channel's auto-selected upload gets a FIXED 90, not a
+       -- reading of the video (multi_signal_selection_agent, auto_selected),
+       -- so it counts as no score: it is never "scored highly" for its channel.
+       CASE WHEN v.importance_breakdown->>'auto_selected' = 'true' THEN NULL
+            ELSE v.importance_score END AS importance_score
   FROM video_articles va
   JOIN videos v ON v.yt_video_id = va.yt_video_id
   LEFT JOIN channels c ON c.yt_channel_id = v.yt_channel_id
@@ -166,6 +171,12 @@ def video_formats() -> tuple[str, ...]:
 def read_lane(conn, mode: str, feed_types: list[str]) -> tuple[list[dict], dict[int, str]]:
     if mode not in PUBLISH_MODES:
         raise ValueError(f"unknown publish mode {mode!r}")
+    from judge.video_articles import scored_high, scored_high_min
+
+    # THE SCORE STAYS HERE (contract/video_articles.yaml, home_first.scored_high):
+    # it is compared with the threshold on the lane's machine and only the
+    # answer is copied, true, false, or None when the lane has no score.
+    minimum = scored_high_min()
     approved = []
     for r in conn.execute(LANE_APPROVED, {"all_approved": mode == "all_approved",
                                           "feed_types": feed_types}):
@@ -181,6 +192,7 @@ def read_lane(conn, mode: str, feed_types: list[str]) -> tuple[list[dict], dict[
             # stored as unknown, as the lane itself treats it (format_unknown),
             # never refused: the article is fine, only the label is not.
             "video_format": r[14] if r[14] in video_formats() else None,
+            "scored_high": scored_high(r[15], minimum),
         })
     status = {aid: st for aid, st in conn.execute("SELECT article_id, status FROM video_articles")}
     return approved, status
