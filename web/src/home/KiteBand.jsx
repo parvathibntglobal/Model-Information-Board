@@ -15,7 +15,7 @@
 import { useState } from 'react'
 import officePic from '../design/art/home/kp-office.webp'
 import FlyKite from './FlyKite'
-import { KP_AUDIENCES, KP_NOT, KP_SITE, KP_TOOLS, KP_WEEK } from './kitepulse'
+import { KP_AUDIENCES, KP_NOT, KP_TOOLS, KP_WEEK } from './kitepulse'
 import { SecHead } from './marks'
 
 function Audiences() {
@@ -93,9 +93,6 @@ export default function KiteBand() {
             {KP_TOOLS.map((t, i) => <li key={t} style={{ '--_i': i }}>{t}</li>)}
           </ul>
           <p className="mib-note mib-note--left mb-kp__not"><span className="mib-note__label">What it is not</span>{KP_NOT}</p>
-          <p className="mb-kp__acts">
-            <a className="mib-btn mib-btn--primary" href={KP_SITE} target="_blank" rel="noopener">Visit Kite Pulse <span aria-hidden="true">↗</span></a>
-          </p>
         </div>
       </div>
     </section>

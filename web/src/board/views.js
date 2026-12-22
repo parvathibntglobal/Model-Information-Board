@@ -1139,9 +1139,19 @@ function publishedOn(p){
 // is still true (the read time) stays; the date and the review state are read
 // from `published_at` and the review, the same fields the footer uses.
 const META_DATE = /^\d{1,2} [A-Za-z]+ \d{4}$/;
+// WHAT CODE CHECKED, WHEN THE POST DID NOT RECORD ITS OWN LIST (writing
+// handover, 2026-12-22). Hand-written posts (Claude Code, since 2026-10-16)
+// carry no `provenance.checks`, and the footer printed "checked in code: not
+// recorded" - a claim taken back in the same sentence. Every stored post went
+// through the ingest checks this names (generate_sample_blogs.py refuses a
+// draft that fails them), the same claim the blog index makes for all posts.
+const CHECKED_AT_INGEST = 'every quote matched against its source text, and every figure against the source or the price registry';
 function byline(p){
   const meta = (p.meta || []).map(String);
-  const kept = meta.filter(m => !META_DATE.test(m.trim()) && !/^Draft\b/.test(m.trim()));
+  // The generator's "~N min read" is dropped too (writing handover, 2026-12-22):
+  // the post page shows the reading time counted from the words on the page,
+  // and two times a minute apart on one page read as a mistake.
+  const kept = meta.filter(m => !META_DATE.test(m.trim()) && !/^Draft\b/.test(m.trim()) && !/min read$/.test(m.trim()));
   const review = reviewOf(p);
   // A draft has no publication date: it keeps the date it was written, as before.
   const when = publishedOn(p) || meta.filter(m => META_DATE.test(m.trim())).map(m => `<span>${esc(m)}</span>`).join('');
@@ -1220,8 +1230,8 @@ function vBlogs(){
       <p class="es-dek">Long-form engineering essays on running frontier models in real systems — the failure
       modes, the architecture that contains them, and the economics that decide what is worth building.</p></header>
     ${posts.length ? `<div class="es-draft">${posts.every(x=>reviewOf(x)==='approved')
-      ? '<b>Approved by the team, not yet published outside it.</b>'
-      : '<b>Drafts for team review.</b>'} Written by a language model - since 16 October 2026 by Claude Code -
+      ? ''
+      : '<b>Drafts for team review.</b> '}Written by a language model - since 16 October 2026 by Claude Code -
       from engineers' public reports and published research, and checked in code: every quote is matched against
       its source text, and every figure against the source or the price registry. Pictures are labelled with how
       they were made.${posts.every(x=>reviewOf(x)==='approved')
@@ -2195,12 +2205,12 @@ function vPost(slug, frame){
           ${sourcesT}
           <footer class="mb-post__foot">
             <p>Written by <code>${esc(pv.model)}</code>${pv.generated_at ? ` on ${esc(String(pv.generated_at).slice(0, 10))}` : ''}
-            from ${isOfficialGuide(p) ? "the providers' official sources and engineers' public discussions" : "engineers' public discussions"}, then checked in code: ${esc(pv.checks || 'not recorded')}.
+            from ${isOfficialGuide(p) ? "the providers' official sources and engineers' public discussions" : "engineers' public discussions"}, then checked in code: ${esc(pv.checks || CHECKED_AT_INGEST)}.
             ${reviewOf(p) === 'approved'
               ? `Read and approved by a person on the team${p.published_at ? ` on ${esc(day(p.published_at))}` : ''}.`
               : reviewOf(p) === 'rejected' ? '<b>Rejected in review.</b>' : '<b>Not yet reviewed by a person.</b>'}
             ${isOfficialGuide(p) ? 'Code is copied from the official source named under it, at the version stamped at the top.' : 'Code samples are illustrative patterns.'} Prices are published list prices. No model is scored or ranked.</p>
-            <p>${reviewOf(p) === 'approved' ? 'Approved by the team; not yet published outside it.' : 'Draft — not for external publication.'}</p>
+            ${reviewOf(p) === 'approved' ? '' : '<p>Draft: not for publication outside the team.</p>'}
           </footer>
         </div>
         <aside class="tpl-blog__rail" aria-label="Side rail">
@@ -2227,13 +2237,12 @@ function vPost(slug, frame){
         ${sourcesBlock(p)}
         <footer class="es-foot">
           <p>Written by <code>${esc(pv.model)}</code>${pv.generated_at?` on ${esc(String(pv.generated_at).slice(0,10))}`:''}
-          from ${isOfficialGuide(p) ? "the providers' official sources and engineers' public discussions" : "engineers' public discussions"}, then checked in code: ${esc(pv.checks||'not recorded')}.
+          from ${isOfficialGuide(p) ? "the providers' official sources and engineers' public discussions" : "engineers' public discussions"}, then checked in code: ${esc(pv.checks || CHECKED_AT_INGEST)}.
           ${reviewOf(p)==='approved'
             ? `Read and approved by a person on the team${p.published_at?` on ${esc(day(p.published_at))}`:''}.`
             : reviewOf(p)==='rejected' ? '<b>Rejected in review.</b>' : '<b>Not yet reviewed by a person.</b>'}
           ${isOfficialGuide(p) ? 'Code is copied from the official source named under it, at the version stamped at the top.' : 'Code samples are illustrative patterns.'} Prices are published list prices. No model is scored or ranked.</p>
-          <p>${reviewOf(p)==='approved' ? 'Approved by the team; not yet published outside it.'
-            : 'Draft — not for external publication.'}</p>
+          ${reviewOf(p) === 'approved' ? '' : '<p>Draft: not for publication outside the team.</p>'}
         </footer>
       </article>
       <aside class="es-side">

@@ -26,7 +26,7 @@ import { useNear, useRead } from './data'
 import FlyKite from './FlyKite'
 import { SecHead, shortDay } from './marks'
 import { Shelf } from './Today'
-import { KP_SITE } from './kitepulse'
+import { KP_SECTION } from './kitepulse'
 
 const watchUrl = (id) => `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`
 // The lane keeps a thumbnail for some videos only; YouTube's standard one
@@ -193,7 +193,7 @@ export function Close() {
           <Link className="mib-btn mib-btn--primary" to="/best-ai-model">Find a model for a job <span aria-hidden="true">→</span></Link>
           <Link className="mib-btn mib-btn--secondary" to="/compare">Compare two models</Link>
           <Link className="mib-btn mib-btn--secondary" to="/ai-news">Read the news</Link>
-          <a className="mib-btn mib-btn--secondary" href={KP_SITE} target="_blank" rel="noopener">Kite Pulse for teams <span aria-hidden="true">↗</span></a>
+          <a className="mib-btn mib-btn--secondary" href={KP_SECTION}>Kite Pulse for teams</a>
         </div>
       </div>
     </section>

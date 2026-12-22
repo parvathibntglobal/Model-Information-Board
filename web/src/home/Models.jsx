@@ -19,7 +19,7 @@ import { popularPairs } from '../compare/facts'
 import { MODEL_KICKERS, UPDATE_GROUPS, newest, useNear, useRead } from './data'
 import { SecHead, shortDay, since } from './marks'
 import { HeadlineList, headlines } from './Today'
-import { KP_SITE } from './kitepulse'
+import { KP_SECTION } from './kitepulse'
 import { KitePulseTag } from '../components/KitePulseNote'
 
 const n = (v) => Number(v).toLocaleString('en-GB')
@@ -395,7 +395,7 @@ function Assistants() {
       <ul className="mb-agents">
         <li><Link to="/ai-assistants">AI assistants</Link><small>assistants, workspaces and coding builders</small></li>
         <li><Link to="/best-ai-model/coding-agent">Models for coding agents</Link><small>what engineers reported working</small></li>
-        <li><a href={KP_SITE} target="_blank" rel="noopener">Kite Pulse ↗</a><small>our product: see how your team uses its AI coding tools</small></li>
+        <li><a href={KP_SECTION}>Kite Pulse</a><small>our product: see how your team uses its AI coding tools</small></li>
       </ul>
     </div>
   )
