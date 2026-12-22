@@ -267,14 +267,16 @@ def say_community_plan(ccfg: dict, cfg, say) -> None:
     planned = cd.plan(ccfg)
     by = Counter(d for p in planned for d in p["industries"])
     s = ccfg["community_search"]
-    say(f"\nReddit communities ({ccfg['pipeline_version']}): {len(planned)} community "
-        f"search(es), one per keyword, {s['pages_per_keyword']} page(s) each; discovery "
-        "only, nothing added to any list")
+    r = ccfg["reads"]
+    say(f"\nReddit communities ({ccfg['pipeline_version']}): {len(planned)} keyword(s), "
+        f"{s['keywords_per_run']} asked a run (longest ago first), {s['pages_per_keyword']} "
+        "page(s) each; discovery only, nothing added to any list")
     for d, n in sorted(by.items()):
         say(f"  {cfg.domains[d].name:<34} {n}")
     say(f"  caps: searches {s['max_requests']} (retries included, {s['retries']} after "
-        f"{s['retry_wait_seconds']} s), listings {ccfg['listing']['max_per_run']} x "
-        f"{ccfg['listing']['pages']} page(s), {s['per_minute']} a minute, day "
+        f"{s['retry_wait_seconds']} s), listings {r['max_per_run']} x {r['pages']} page(s) "
+        f"(tiers {r['read_tiers']}, {r['sample_share']:.0%} drawn from tiers "
+        f"{r['sample_tiers']}), {s['per_minute']} a minute, day "
         f"{ccfg['reddit_daily_requests']} Reddit requests; no model call")
 
 
@@ -647,6 +649,37 @@ def found_by(conn, who) -> str:
     return "found by: " + ("; ".join(qs) if qs else "no keyword stored (kept posts or named)")
 
 
+def say_closing(say, *, status, run_id, platforms, requests, counts, quota, record) -> None:
+    """THE CLOSING BLOCK, as the model fetch log ends (Parvathi, 2026-12-22): status,
+    requests, quota, model, tokens in and out, cost, results, duration. The cost is the
+    tokens at OpenRouter's reported price, not an invoice."""
+    m = counts.get("model") or {}
+    t = m.get("tokens") or {}
+    say("\n" + "=" * 64)
+    say(f"RUN {status.upper()}  {run_id}  platforms {', '.join(platforms) or 'none'}")
+    say("  requests   " + (", ".join(f"{k} {v}" for k, v in requests.items() if v) or "none"))
+    for plat, q in (quota or {}).items():
+        if isinstance(q, dict):
+            say(f"  quota      {plat}: remaining {q.get('quota_remaining')}, "
+                f"limit {q.get('quota_limit')}")
+    if m:
+        say(f"  model      asked {m.get('asked', 0)}, not asked {m.get('not_asked', 0)}; "
+            f"to review {m.get('kept', 0)}, rated low {m.get('rated_low', 0)}")
+        say(f"  tokens     in {t.get('in', 0)} (cached {t.get('cached', 0)}) "
+            f"out {t.get('out', 0)}")
+        say(f"  cost       ${m.get('usd', 0)} OpenRouter's reported cost per call, "
+            "not an invoice")
+    else:
+        say("  model      none asked this run: tokens in 0 out 0, cost $0")
+    lk = counts.get("lookup") or {}
+    if lk:
+        say("  lookups    " + ", ".join(f"{k} {n}" for k, n in sorted(lk.items())
+                                      if isinstance(n, int)))
+    say(f"  duration   {counts.get('seconds', 0)} s")
+    say(f"  record     {record}")
+    say("=" * 64)
+
+
 def say_x_pace(say) -> None:
     """THE X PACING SO FAR (2026-12-18): how long the run waited between X requests and
     how many requests met a 429 (each attempt is charged)."""
@@ -710,6 +743,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--accounts", nargs="+", metavar="PLATFORM:HANDLE",
                     help="re-run only these already-found accounts through steps 4-7 "
                          "(no search); a handle or an account id")
+    ap.add_argument("--communities", nargs="+", metavar="NAME",
+                    help="with --platforms reddit: read only these already-found communities"
+                         " newest posts again (no community search), whatever their status; "
+                         "their status is not changed, only their listing counts and labels")
     ap.add_argument("--archive", action="store_true",
                     help="the kept keyword posts in place of the searches (one platform a run), "
                          f"written to the local schema {disc.ARCHIVE_SCHEMA}; with "
@@ -726,6 +763,10 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--accounts runs the lookups and the model; not with --plan or --dry-run")
     if args.archive and args.plan:
         ap.error("--archive reads the kept posts; --plan reads nothing")
+    if args.communities and (args.platforms != ["reddit"] or args.plan or args.dry_run
+                             or args.archive or args.accounts):
+        ap.error("--communities needs --platforms reddit alone, and not --plan, "
+                 "--dry-run, --archive or --accounts")
     if "reddit" in (args.platforms or ()) and (args.archive or args.accounts
                                                or args.dry_run):
         ap.error("reddit (the community branch) runs only as a search run: not with "
@@ -855,7 +896,8 @@ def main(argv: list[str] | None = None) -> int:
                 community_branch.run(conn, ccfg, cfg, run_id=run_id, rows=rows,
                                      contract=contract, store=store,
                                      client_factory=build_client, now=now, is_bot=is_bot,
-                                     say=say, log=log, share=counts["communities"])
+                                     say=say, log=log, share=counts["communities"],
+                                     named=args.communities)
             except Exception as e:  # noqa: BLE001 - the account branch still runs
                 conn.rollback()
                 counts["communities"]["error"] = f"{type(e).__name__}: {str(e)[:300]}"
@@ -1349,11 +1391,18 @@ def main(argv: list[str] | None = None) -> int:
         say("Requests made: " + (", ".join(f"{k} {v}" for k, v in requests.items() if v)
                                   or "none"))
         say(f"Done in {counts['seconds']} s. Review on the Discovered accounts page.")
+        say_closing(say, status="ok", run_id=run_id, platforms=platforms, requests=requests,
+                    counts=counts, quota=getattr(h, "quota", None),
+                    record=f"var/discovery/{run_id}.jsonl")
         return 0
     except BaseException as e:
         # A RUN THAT FAILED STILL RECORDS WHAT IT REQUESTED: its requests count
         # towards the day's X cap, and its searches move no window.
         say(f"\nFAILED: {type(e).__name__}: {str(e)[:300]}")
+        counts["seconds"] = round(time.monotonic() - t0)
+        say_closing(say, status="failed", run_id=run_id, platforms=platforms,
+                    requests=requests, counts=counts, quota=None,
+                    record=f"var/discovery/{run_id}.jsonl")
         if not isinstance(e, SystemExit):
             # The traceback goes to the log file: the terminal may be gone by then.
             for line in traceback.format_exc().splitlines():

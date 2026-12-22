@@ -2461,9 +2461,9 @@ columns:
         PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). DEFAULT now(): when a community was first found; no code writes it. Read by judge/industry_ai/discovery_view.py communities_view.
     first_seen_run:
       reviewed: true
-      state: write_only
+      state: read
       why: >-
-        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). DECLARED UNREAD: written by scripts/community_branch.py; the intended reader is the communities section of the Discovered accounts page (To review, verify or reject), not built yet.
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). Written by scripts/community_branch.py record_found. Read since comm-4 (2026-12-22) by scripts/community_branch.py pick: with reads.read_backlog off, a run reads only the communities it found first.
     found:
       reviewed: true
       state: read

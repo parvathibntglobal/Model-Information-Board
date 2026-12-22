@@ -63,29 +63,47 @@ export const reasonWords = (reason) => {
 }
 export const words = (k) => (k || '').replace(/_/g, ' ')
 
-/** REDDIT COMMUNITIES (comm-3, discovery only): why one is set aside, R2 on its own
- *  search fields or R4 on its newest posts. */
+/** REDDIT COMMUNITIES (comm-4, discovery only): why one is set aside, at S2 on its own
+ *  search fields or at S5-S6 on its newest posts. */
 export const COMMUNITY_REASON_WORDS = {
   type_private: 'private', quarantined: 'quarantined', adult: 'adult (over 18)',
-  not_english: 'not English', name_jobs: 'a jobs name', name_promo: 'a promotion name',
-  name_showcase: 'a showcase name', name_adult: 'an adult name', name_against_ai: 'against AI (its name)',
+  not_english: 'not English', under_subscriber_floor: 'under 1,000 members',
+  name_jobs: 'a jobs name', name_promo: 'a promotion name', name_showcase: 'a showcase name',
+  name_adult: 'an adult name', name_against_ai: 'against AI (its name)',
+  name_tool_roundup: 'an AI tool round-up (its name)', name_money_making: 'make money (its name)',
   junk_share: 'too many junk posts', removed_share: 'too many removed posts',
   one_voice: 'mostly one voice', product_showcase: 'mostly product showcases',
   too_quiet: 'too few posts', inactive: 'too few posts a week',
-  few_industry_posts: 'too few posts in one industry', few_industry_authors: 'too few authors in one industry',
-  few_industry_days: 'industry posts on too few days', low_top_share: 'no one industry leads',
-  low_fit_share: 'too few posts name the industry', no_ai_in_listing: 'no AI in its posts',
-  not_readable: 'its posts could not be read',
+  few_industry_posts: 'too few AI posts name one industry', few_industry_authors: 'too few authors of those posts',
+  few_industry_days: 'those posts on too few days', no_one_industry: 'no one industry leads',
+  weak_industry_fit: 'too few of its AI posts name the industry', ai_share_below_bar: 'too little AI in its posts',
+  no_ai_in_listing: 'no AI in its posts', not_readable: 'its posts could not be read',
+  plain_industry: 'an industry community with little AI (grade C)',
+  general_ai: 'a general AI community, no one industry',
 }
 /** A community's labels: for the reader, never a reason. */
 export const COMMUNITY_LABEL_WORDS = {
-  under_subscriber_floor: 'under 1,000 members', very_large: '1M+ members, read last',
-  already_in_keyword_config: 'already in the keyword config', money_making: 'make money (its name)',
-  tool_roundup: 'AI tool round-up (its name)', mostly_questions: 'mostly questions',
-  industry_from_description: 'industry from its name and description',
-  ai_in_description_only: 'AI in its description only',
+  very_large: '1M+ members, read last', already_in_keyword_config: 'already in the keyword config',
+  mostly_questions: 'mostly questions',
+  low_engagement: 'low engagement (median post over a day old: under 2 replies and 5 votes)',
+  link_dump: 'mostly links out',
+  posts_not_english: 'its posts mostly not English',
+  new_community: 'new community (under 90 days)',
 }
-/** The reading tiers (R3). */
+/** A community's GRADE, from where its read put it (a category, not a score, and stored
+ *  nowhere): A industry AI and B likely are To review; C plain industry and D are set
+ *  aside. Null until its posts are read. */
+export const GRADE_WORDS = {
+  A: 'posts AI about its industry', B: 'likely: names AI and an industry, check by hand',
+  C: 'an industry community with little AI', D: 'set aside: everything else',
+}
+export const gradeOf = (c) => {
+  if (c.on_list === 'industry') return 'A'
+  if (c.on_list === 'likely') return 'B'
+  if (c.status !== 'set_aside' || !c.listing) return null
+  return c.reasons.includes('plain_industry') ? 'C' : 'D'
+}
+/** The read tiers (S2). */
 export const TIER_WORDS = {
   1: 'AI + industry', 2: 'industry, no AI term', 3: 'AI, no industry', 4: 'neither',
 }

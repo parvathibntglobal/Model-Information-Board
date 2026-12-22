@@ -3,7 +3,7 @@ import { Badge, Notice } from './ui'
 import { IconAlert } from './Icons'
 import { adminDiscoveredCommunities } from '../api'
 import { when } from '../scheduleWords'
-import { COMMUNITY_LABEL_WORDS, COMMUNITY_REASON_WORDS, TIER_WORDS, words } from '../industry-ai/discovery'
+import { COMMUNITY_LABEL_WORDS, COMMUNITY_REASON_WORDS, GRADE_WORDS, TIER_WORDS, gradeOf, words } from '../industry-ai/discovery'
 
 /**
  * REDDIT COMMUNITIES (PROPOSED, feat/iai-account-discovery, comm-3; Parvathi,
@@ -46,7 +46,8 @@ const SORTS = {
 const industryOf = (c) => c.industry || c.tier_industry || null
 /** Members as a size group, as the reading order uses it: 0 above the floor, 1 under
  *  it, 2 very large. */
-const sizeGroup = (c) => (c.labels.includes('very_large') ? 2 : c.labels.includes('under_subscriber_floor') ? 1 : 0)
+const underFloor = (c) => c.reasons.includes('under_subscriber_floor') || c.labels.includes('under_subscriber_floor')
+const sizeGroup = (c) => (c.labels.includes('very_large') ? 2 : underFloor(c) ? 1 : 0)
 
 function readingOrder(a, b) {
   return (a.tier || 4) - (b.tier || 4)
@@ -78,6 +79,7 @@ function Detail({ c, names }) {
         </span>
       </div>
       <div className="disc-glance">
+        <span className="disc-part">Grade<strong>{gradeOf(c) ? `${gradeOf(c)} · ${GRADE_WORDS[gradeOf(c)]}` : 'not read yet'}</strong></span>
         <span className="disc-part">Tier<strong>{c.tier ? `${c.tier} · ${TIER_WORDS[c.tier]}` : 'unknown'}</strong></span>
         {c.previous_tier != null && c.previous_tier !== c.tier && (
           <span className="disc-part">Tier before the last re-check<strong>{c.previous_tier}</strong></span>
@@ -93,6 +95,10 @@ function Detail({ c, names }) {
             <span className="disc-part">Junk<strong>{pct(li.junk_share)}</strong></span>
             <span className="disc-part">Top author&apos;s share<strong>{pct(li.one_voice_share)}</strong></span>
             <span className="disc-part">Questions<strong>{pct(li.question_share)}</strong></span>
+            <span className="disc-part">Median post<strong>{li.median_score == null ? 'unknown' : `${n(li.median_score)} votes, ${n(li.median_comments)} replies`}</strong></span>
+            <span className="disc-part">Different posters<strong>{li.distinct_authors == null ? 'unknown' : n(li.distinct_authors)}</strong></span>
+            <span className="disc-part">Links out<strong>{li.link_share == null ? 'unknown' : `${pct(li.link_share)}${li.top_link_domain ? ` (mostly ${li.top_link_domain})` : ''}`}</strong></span>
+            <span className="disc-part">Own-use posts<strong>{li.first_person_posts == null ? 'unknown' : `${n(li.first_person_posts)} (${pct(li.first_person_share)})`}</strong></span>
           </div>
           {ev && (
             <div className="disc-glance">
@@ -106,10 +112,13 @@ function Detail({ c, names }) {
       ) : (
         <span className="dim">Its posts are not read yet{c.status === 'set_aside' ? ': set aside on its search details alone' : ''}.</span>
       )}
+      {c.siblings?.length > 0 && (
+        <span className="dim" style={{ fontSize: 'var(--fs-xs)' }}>Similar names: {c.siblings.map((s) => `r/${s}`).join(', ')}</span>
+      )}
       <span className="dim" style={{ fontSize: 'var(--fs-xs)' }}>
         First found {when(c.first_seen_at)} · last found {when(c.last_seen_at)}
         {c.checked_at && ` · posts read ${when(c.checked_at)}`}
-        {c.step && ` · last step: ${c.step === 'r2' ? 'the free checks' : c.step === 'listing' ? 'its posts' : 'the search'}`}
+        {c.step && ` · last step: ${c.step === 's2' || c.step === 'r2' ? 'the free checks' : c.step === 'listing' ? 'its posts' : 'the search'}`}
       </span>
     </div>
   )
@@ -122,6 +131,7 @@ export default function DiscoveredCommunities() {
   const [industry, setIndustry] = useState('all')
   const [list, setList] = useState('any')
   const [tier, setTier] = useState('any')
+  const [grade, setGrade] = useState('any')
   const [label, setLabel] = useState('any')
   const [reason, setReason] = useState('any')
   const [size, setSize] = useState('any')
@@ -131,7 +141,7 @@ export default function DiscoveredCommunities() {
   const [open, setOpen] = useState(null)
 
   useEffect(() => { adminDiscoveredCommunities().then(setData).catch((e) => setErr(e.message)) }, [])
-  useEffect(() => { setLimit(PAGE); setOpen(null) }, [tab, industry, list, tier, label, reason, size, q, sort])
+  useEffect(() => { setLimit(PAGE); setOpen(null) }, [tab, industry, list, tier, grade, label, reason, size, q, sort])
 
   const all = data?.communities || []
   const names = useMemo(() => Object.fromEntries((data?.industries || []).map((d) => [d.key, d.name])), [data])
@@ -143,12 +153,13 @@ export default function DiscoveredCommunities() {
     const words_ = q.trim().toLowerCase()
     return inTab.filter((c) => (list === 'any' || c.on_list === list)
       && (tier === 'any' || String(c.tier) === tier)
+      && (grade === 'any' || gradeOf(c) === grade)
       && (label === 'any' || c.labels.includes(label))
       && (reason === 'any' || c.reasons.includes(reason))
       && (size === 'any' || (size === 'small' ? sizeGroup(c) === 1 : size === 'large' ? sizeGroup(c) === 2
         : size === 'mid' ? sizeGroup(c) === 0 && c.subscribers != null : c.subscribers == null))
       && (!words_ || [c.name, c.title, c.description, ...c.keywords].some((t) => (t || '').toLowerCase().includes(words_))))
-  }, [inTab, list, tier, label, reason, size, q])
+  }, [inTab, list, tier, grade, label, reason, size, q])
   const shown = useMemo(() => filtered.filter((c) => industry === 'all' || industryOf(c) === industry)
     .sort(SORT_FN[sort]), [filtered, industry, sort])
   const chipCount = (key) => filtered.filter((c) => industryOf(c) === key).length
@@ -198,10 +209,16 @@ export default function DiscoveredCommunities() {
             <select className="input" value={list} onChange={(e) => setList(e.target.value)}>
               <option value="any">Both</option>
               <option value="industry">Industry list</option>
-              <option value="general_ai">General AI list</option>
+              <option value="likely">Likely, check by hand</option>
             </select>
           </label>
         )}
+        <label className="disc-filter">Grade
+          <select className="input" value={grade} onChange={(e) => setGrade(e.target.value)}>
+            <option value="any">Any</option>
+            {Object.keys(GRADE_WORDS).map((g) => <option key={g} value={g}>{g} · {GRADE_WORDS[g]}</option>)}
+          </select>
+        </label>
         <label className="disc-filter">Tier
           <select className="input" value={tier} onChange={(e) => setTier(e.target.value)}>
             <option value="any">Any</option>
@@ -246,7 +263,7 @@ export default function DiscoveredCommunities() {
       {shown.length === 0 ? <p className="dim">None here.</p> : (
         <div className="tablewrap"><table className="disc-table">
           <thead><tr>
-            <th>Community</th><th>Members</th><th>Tier</th><th>Industry</th>
+            <th>Community</th><th>Members</th><th>Tier</th><th title="Where its read put it: a category, not a score">Grade</th><th>Industry</th>
             <th>{tab === 'set_aside' ? 'Why set aside' : 'Labels'}</th><th>Newest posts</th><th aria-label="Open" />
           </tr></thead>
           <tbody>
@@ -262,8 +279,9 @@ export default function DiscoveredCommunities() {
                     </td>
                     <td className="tnum">{c.subscribers == null ? <span className="dim">unknown</span> : n(c.subscribers)}</td>
                     <td className="tnum" title={TIER_WORDS[c.tier]}>{c.tier ?? <span className="dim">?</span>}</td>
+                    <td title={GRADE_WORDS[gradeOf(c)]}>{gradeOf(c) ?? <span className="dim">not read</span>}</td>
                     <td>
-                      {c.on_list === 'general_ai' ? 'general AI' : ind ? names[ind] || words(ind) : <span className="dim">none</span>}
+                      {ind ? `${names[ind] || words(ind)}${c.on_list === 'likely' ? ' (likely)' : ''}` : <span className="dim">none</span>}
                       {c.on_list === 'industry' && <div className="dim" style={{ fontSize: 11 }}>industry list</div>}
                     </td>
                     <td>

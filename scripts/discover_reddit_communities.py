@@ -67,8 +67,7 @@ def community_counts(posts: list[dict], cfg: dict) -> dict:
     """One subreddit's counts from its keyword-found posts. An AI post is one the AI
     sieve passed (kept, or dropped by a later rule); an industry post is a kept post
     naming an industry (`domains`)."""
-    j = cfg["junk"]
-    junk_reasons = set(j["reasons"])
+    junk_reasons = set(cfg["gates"]["junk_reasons"])
     found = len(posts)
     ai = [
         p
@@ -126,7 +125,7 @@ def classify(name: str, c: dict, cfg: dict) -> tuple[str, list[str], list[str]]:
     """(list, reasons, labels): `industry`, `general_ai` or `set_aside`. Junk is read
     first; an industry community needs every industry bar; a general AI community is
     one with many AI posts from many people and no one industry."""
-    j, ind, gen = cfg["junk"], cfg["industry"], cfg["general_ai"]
+    j, g = cfg["gates"], cfg["grades"]
     why = name_reasons(name, cfg)
     if c["junk_posts"] >= j["min_flagged_posts"] and c["junk_share"] > j["max_junk_share"]:
         why.append("junk_share")
@@ -147,19 +146,19 @@ def classify(name: str, c: dict, cfg: dict) -> tuple[str, list[str], list[str]]:
     if why:
         return "set_aside", why, labels
     short = []
-    if c["top_posts"] < ind["min_posts"]:
+    if c["top_posts"] < g["a_min_posts"]:
         short.append("few_industry_posts")
-    if c["top_authors"] < ind["min_authors"]:
+    if c["top_authors"] < g["a_min_authors"]:
         short.append("few_industry_authors")
-    if c["top_days"] < ind["min_days"]:
+    if c["top_days"] < g["a_min_days"]:
         short.append("few_industry_days")
-    if c["top_posts"] and c["fit_share"] < ind["min_fit_share"]:
+    if c["top_posts"] and c["fit_share"] < g["a_min_fit_share"]:
         short.append("weak_industry_fit")
-    if c["industry_posts"] and c["top_share"] < ind["min_top_share"]:
+    if c["industry_posts"] and c["top_share"] < g["a_min_top_share"]:
         short.append("no_one_industry")
     if not short:
         return "industry", [], labels
-    if c["ai_posts"] >= gen["min_ai_posts"] and c["ai_authors"] >= gen["min_authors"]:
+    if c["ai_posts"] >= g["general_min_ai_posts"] and c["ai_authors"] >= g["general_min_authors"]:
         return "general_ai", [], labels
     return "set_aside", short, labels
 

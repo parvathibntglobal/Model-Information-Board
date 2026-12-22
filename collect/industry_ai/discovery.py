@@ -91,7 +91,8 @@ _TOP = {"pipeline_version", "search", "junk", "labels", "lookup", "enough", "jud
         "audit", "retention"}
 _SEARCH = {"window_days", "window_overlap_hours", "x_pages", "x_ai_words", "max_requests",
            "x_daily_requests", "x_min_seconds", "x_cooldown_after_429_seconds",
-           "stop_after_failures", "voice_templates", "post_engagement",
+           "stop_after_failures", "stop_probes", "stop_probe_wait_seconds",
+           "voice_templates", "post_engagement",
            "bluesky_voice_phrases", "bluesky_exclude", "bluesky_only", "domains"}
 _JUNK = {"min_posts", "min_flagged_posts", "selling_above", "hiring_above",
          "copying_above", "link_only_above",
@@ -175,8 +176,9 @@ def load(cfg: Config, path: Path | None = None) -> dict[str, Any]:
     for k in ("window_days", "x_pages", "x_daily_requests", "stop_after_failures"):
         _num(s[k], f"search.{k}", whole=True)
     _num(s["window_overlap_hours"], "search.window_overlap_hours", zero=True)
-    for k in ("x_min_seconds", "x_cooldown_after_429_seconds"):
+    for k in ("x_min_seconds", "x_cooldown_after_429_seconds", "stop_probe_wait_seconds"):
         _num(s[k], f"search.{k}", zero=True)
+    _num(s["stop_probes"], "search.stop_probes", whole=True, zero=True)
     if not isinstance(s["x_ai_words"], str) or not s["x_ai_words"].strip():
         raise DiscoveryConfigError("search.x_ai_words must be a non-empty string")
     _exact(s["max_requests"], set(ARMS), "search.max_requests")
@@ -902,9 +904,17 @@ def new_harvest():
                                               "bluesky_profiles"), 0))
 
 
+def stop_step(failures: int, limit: int, probes_left: int) -> str:
+    """After a provider failure: `go` on, `probe` (wait, then ask one more query) or
+    `stop` (`limit` failures in a row and no probe left)."""
+    if failures < limit:
+        return "go"
+    return "probe" if probes_left > 0 else "stop"
+
+
 def search(dcfg: dict, cfg: Config, *, platforms: tuple[str, ...], rows, contract, store,
            client_factory, now: datetime, last_ok: dict[str, datetime],
-           caps: dict[str, int], out=None, log=print) -> Found:
+           caps: dict[str, int], out=None, log=print, sleep=time.sleep) -> Found:
     """Every planned search, each arm under its own request cap (`caps`, the
     contract's caps less what the day's X cap leaves) and in turn by industry. A
     query's posts get its industry as a hint and `Planned.key`. A platform stops after
@@ -937,6 +947,7 @@ def search(dcfg: dict, cfg: Config, *, platforms: tuple[str, ...], rows, contrac
             continue
         try:
             failures = 0
+            probes_left = int(s["stop_probes"])
             for arm in [a for a in ARMS if a.split("_")[0] == platform]:
                 asked: dict[str, tuple[str, list]] = {}   # query -> (industry, items)
                 for p in in_turn([x for x in mine if x.arm == arm], last_ok):
@@ -959,9 +970,18 @@ def search(dcfg: dict, cfg: Config, *, platforms: tuple[str, ...], rows, contrac
                     runner.since = since
                     runner.until = now - timedelta(
                         hours=float(s["post_engagement"]["min_age_hours"]))
+                    t_q, req_q = time.monotonic(), out.requests.get(arm, 0)
                     items, provider = hv._run_query(
                         runner, p.query, stat, budget, out, arm,
                         cap_note=f"the request cap of {arm} was reached")
+                    # One line per query, as the model fetch log has (Parvathi,
+                    # 2026-12-22): status, posts, requests, seconds.
+                    log(f"  search {arm} [{p.domain}] {p.query[:60]!r}: {stat.status} | "
+                        f"posts {len(items or [])} | requests "
+                        f"{out.requests.get(arm, 0) - req_q} (total {out.requests.get(arm, 0)})"
+                        f" | {time.monotonic() - t_q:.1f} s"
+                        + (f" | {stat.detail[:80]}" if stat.status != "ok" and stat.detail
+                           else ""))
                     if stat.status != "capped":
                         found.since[platform] = min(found.since[platform], since)
                     for it in items or []:
@@ -969,7 +989,15 @@ def search(dcfg: dict, cfg: Config, *, platforms: tuple[str, ...], rows, contrac
                     if items is not None and stat.status == "ok":
                         asked[p.query.lower()] = (p.domain, items)
                     failures = failures + 1 if provider else 0
-                    if failures >= int(s["stop_after_failures"]):
+                    step = stop_step(failures, int(s["stop_after_failures"]), probes_left)
+                    if step == "probe":
+                        probes_left -= 1
+                        wait = float(s["stop_probe_wait_seconds"])
+                        log(f"  {platform}: {failures} provider failures in a row ({arm}); "
+                            f"waiting {wait:.0f} s, then one more query as a probe")
+                        sleep(wait)
+                        failures = int(s["stop_after_failures"]) - 1   # one more fails it
+                    elif step == "stop":
                         found.stopped[platform] = (f"{failures} provider failures in a row "
                                                    f"({arm})")
                         log(f"  {platform}: stopped, {found.stopped[platform]}")
@@ -1537,6 +1565,7 @@ def lookup(picked: dict[str, list[dict]], dcfg: dict, cfg: Config, *, rows, cont
                     stat.status, stat.detail = "skipped", "not run: the provider is failing"
                     res[who] = {"status": "not_run", "items": [], "detail": stat.detail}
                     continue
+                t_l, req_l = time.monotonic(), out.requests.get(arm, 0)
                 items, provider = hv._run_query(runner, stat.query, stat, budget, out, arm,
                                                 cap_note="the lookup request cap was reached")
                 failures = failures + 1 if provider else 0
@@ -1561,9 +1590,10 @@ def lookup(picked: dict[str, list[dict]], dcfg: dict, cfg: Config, *, rows, cont
                     "created_at": a.get("created_at"),
                     "handle": a.get("handle"),
                 }
-                if not ok:
-                    log(f"  lookup {platform} {r.get('handle') or r['account_id']}: "
-                        f"failed {stat.detail[:100]}")
+                log(f"  lookup {platform} {r.get('handle') or r['account_id']}: "
+                    f"{'ok' if ok else stat.status} | posts read {len(own)} | requests "
+                    f"{out.requests.get(arm, 0) - req_l} | {time.monotonic() - t_l:.1f} s"
+                    + ("" if ok else f" | {stat.detail[:100]}"))
                 # PROGRESS, so a long lookup never reads as stuck (Parvathi,
                 # 2026-12-17: "like the model fetch log").
                 done = [v for (p, _), v in res.items() if p == platform]

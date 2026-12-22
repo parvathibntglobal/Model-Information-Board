@@ -115,6 +115,14 @@ search:
   # A platform stops after this many provider failures in a row; none of its unasked
   # queries' windows move.
   stop_after_failures: 5
+  # A STOP IS ASKED ONCE MORE (2026-12-22): on 22 Dec X's /search-v2 answered HTTP 502
+  # 15 times, then the gateway's 401 five times, and the run stopped with 30 searches
+  # unasked, though the same key then served 100 timeline lookups. After a stop, the
+  # platform waits `stop_probe_wait_seconds` and asks ONE more query; if that fails
+  # too it stays stopped, if it answers the run goes on. At most `stop_probes` times a
+  # run, so a real credential fault costs one more request, not the day's cap.
+  stop_probes: 1
+  stop_probe_wait_seconds: 120
   # FIRST-PERSON SEARCHES, the main arm. On X: `{ai}` is `x_ai_words`, `{terms}` the
   # industry's shortest X query.
   voice_templates:

@@ -3571,7 +3571,7 @@ CREATE TABLE IF NOT EXISTS iai_community (
   CONSTRAINT iai_community_name_ck CHECK (name = lower(name) AND name !~ '^r/'),
   CONSTRAINT iai_community_status_ck CHECK (status IN
     ('candidate', 'to_review', 'set_aside', 'verified', 'rejected')),
-  CONSTRAINT iai_community_list_ck CHECK (on_list IS NULL OR on_list IN ('industry', 'general_ai')),
+  CONSTRAINT iai_community_list_ck CHECK (on_list IS NULL OR on_list IN ('industry', 'likely')),
   CONSTRAINT iai_community_review_ck CHECK (status <> 'to_review' OR on_list IS NOT NULL),
   CONSTRAINT iai_community_aside_ck CHECK (status <> 'set_aside' OR cardinality(reasons) > 0)
 );

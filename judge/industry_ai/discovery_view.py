@@ -262,7 +262,7 @@ def accounts_view(conn, source: str = "search") -> dict[str, Any]:
     }
 
 
-# ── Reddit communities (comm-3) ──────────────────────────────────────────────────────
+# ── Reddit communities (comm-4) ──────────────────────────────────────────────────────
 
 COMMUNITY_CONTRACT = ROOT / "contract" / "community_discovery.yaml"
 _NO_COMMUNITIES = ("The community table is not on this database: migration "
@@ -273,13 +273,31 @@ def _num(v):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
+_SIBLING_GENERIC = {"ai", "aitools", "tools", "the", "and", "for", "bot", "bots", "gpt", "app"}
+
+
+def sibling_groups(names: list[str]) -> dict[str, list[str]]:
+    """Each name's siblings among `names`: a name that holds another (3 letters or more,
+    not a generic word) or is held by it: seo, doseo, seo_llm, agent_seo. Computed over
+    whatever set is shown; nothing is stored."""
+    out: dict[str, list[str]] = {}
+    for a in names:
+        for b in names:
+            if a == b:
+                continue
+            short, long_ = (a, b) if len(a) <= len(b) else (b, a)
+            if len(short) >= 3 and short not in _SIBLING_GENERIC and short in long_:
+                out.setdefault(a, []).append(b)
+    return {k: sorted(v) for k, v in out.items()}
+
+
 def communities_view(conn) -> dict[str, Any]:
-    """The Discovered accounts page's Reddit communities list (comm-3, discovery only:
+    """The Discovered accounts page's Reddit communities list (comm-4, discovery only:
     a verified community is added to no list). Every stored community with what the
     pipeline recorded: its search fields, the keywords and industries that found it,
-    R2's reasons and labels, R3's tier, and for a read one its listing counts and
-    industry evidence. Counts only; an unread count is null, never 0 (rule 6). The
-    page filters them; nothing here decides."""
+    S2's reasons, labels and read tier, and for a read one its listing counts and
+    industry evidence (its grade is derived on the page). Counts only; an unread count
+    is null, never 0 (rule 6). The page filters them; nothing here decides."""
     if conn.execute("SELECT to_regclass('public.iai_community') IS NULL").fetchone()[0]:
         return {"reason": _NO_COMMUNITIES}
     ccfg = yaml.safe_load(COMMUNITY_CONTRACT.read_text(encoding="utf-8"))
@@ -312,7 +330,15 @@ def communities_view(conn) -> dict[str, Any]:
                 "ai_posts": _num(li.get("ai_posts")), "ai_share": _num(li.get("ai_share")),
                 "junk_share": _num(li.get("junk_share")),
                 "one_voice_share": _num(li.get("one_voice_share")),
-                "question_share": _num(li.get("question_share"))},
+                "question_share": _num(li.get("question_share")),
+                "median_score": _num(li.get("median_score")),
+                "median_comments": _num(li.get("median_comments")),
+                "distinct_authors": _num(li.get("distinct_authors")),
+                "first_person_posts": _num(li.get("first_person_posts")),
+                "first_person_share": _num(li.get("first_person_share")),
+                "link_share": _num(li.get("link_share")),
+                "top_link_domain": li.get("top_link_domain"),
+                "english_share": _num(li.get("english_share"))},
             "evidence": None if ev is None else {
                 "by_industry": ev.get("by_industry") or {},
                 "industry_posts": _num(ev.get("industry_posts")),
@@ -320,10 +346,14 @@ def communities_view(conn) -> dict[str, Any]:
             "first_seen_at": _iso(first_at), "last_seen_at": _iso(last_at),
             "checked_at": _iso(checked_at),
         })
+    shown = [r["name"] for r in out if r["status"] in ("to_review", "verified", "rejected")]
+    sibs = sibling_groups(shown)
+    for r in out:
+        r["siblings"] = sibs.get(r["name"], [])
     return {
         "pipeline_version": ccfg["pipeline_version"],
-        "subscriber_floor": ccfg["r2"]["subscriber_floor"],
-        "very_large_at": ccfg["r2"]["very_large_at"],
+        "subscriber_floor": ccfg["s2"]["subscriber_floor"],
+        "very_large_at": ccfg["s2"]["very_large_at"],
         "industries": [{"key": d, "name": names.get(d, d)} for d in ccfg["keywords"]],
         "communities": out,
     }

@@ -1,11 +1,12 @@
 """The Reddit community branch's code checks (collect/industry_ai/community_discovery.py,
-scripts/community_branch.py), comm-3: the contract's refusals, the keyword plan, the
-free checks on a community's own fields, the reading order, the retried search, and
-each bar of the listing check. No network, no DB."""
+scripts/community_branch.py), comm-4: the contract's refusals, the keyword plan and its
+rotation, the free checks on a community's own fields, the read tiers and queue, the
+retried search, the evidence of a listing, its gates and its grade. No network, no DB."""
 
 from __future__ import annotations
 
 import copy
+import random
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -35,34 +36,53 @@ def _raw():
     return yaml.safe_load(cd.CONTRACT.read_text(encoding="utf-8"))
 
 
+# ── the contract ──
+
+
 def test_the_shipped_contract_loads_against_the_industries():
     from collect.industry_ai import config as iai_config
 
     ccfg = cd.load(cfg=iai_config.load())
-    assert ccfg["pipeline_version"] and ccfg["keywords"]
+    assert ccfg["pipeline_version"] == "comm-4" and ccfg["keywords"]
+
+
+def _kw(r, ind):
+    return r["keywords"][ind]
 
 
 @pytest.mark.parametrize(
     "change",
     [
-        lambda r: r.pop("listing"),
+        lambda r: r.pop("reads"),
         lambda r: r.__setitem__("extra", 1),
-        lambda r: r["listing"].__setitem__("general_min_ai_share", 1.5),
-        lambda r: r["industry"].__setitem__("min_posts", -1),
+        lambda r: r["grades"].__setitem__("min_ai_share", 1.5),
+        lambda r: r["grades"].__setitem__("a_min_posts", -1),
+        lambda r: r["grades"].__setitem__("busy_min_ai_share", 0.9),
         lambda r: r["community_search"].__setitem__("max_requests", True),
         lambda r: r["community_search"].__setitem__("per_minute", 0),
+        lambda r: r["community_search"].__setitem__("keywords_per_run", 0),
+        lambda r: r["community_search"].__setitem__("search_industry_words", "no"),
         lambda r: r.__setitem__("leave_out_watched", "yes"),
-        lambda r: r["r2"].__setitem__("english_only", 1),
-        lambda r: r["junk"]["name_patterns"].__setitem__("jobs", "(unclosed"),
-        lambda r: r["junk"].__setitem__("name_patterns", ["job"]),
-        lambda r: r["keywords"].__setitem__("personal", {"industry": ["x"], "ai_pairs": []}),
-        lambda r: r["keywords"].__setitem__("legal", {"industry": [], "ai_pairs": []}),
-        lambda r: r["keywords"]["legal"]["industry"].append("legal   tech"),
-        lambda r: r["r2"].__setitem__("very_large_at", 10),
-        lambda r: r["r2"].__setitem__("english_words", []),
-        lambda r: r["labels"]["name_labels"].__setitem__("money_making", "(unclosed"),
-        lambda r: r["labels"]["name_labels"].__setitem__(cd.UNDER_FLOOR, "x"),
-        lambda r: r["labels"].__setitem__("name_labels", ["income"]),
+        lambda r: r["s2"].__setitem__("english_only", 1),
+        lambda r: r["s2"].__setitem__("very_large_at", 10),
+        lambda r: r["s2"].__setitem__("english_words", []),
+        lambda r: r["gates"]["name_patterns"].__setitem__("jobs", "(unclosed"),
+        lambda r: r["gates"].__setitem__("name_patterns", ["job"]),
+        lambda r: r["reads"].__setitem__("read_tiers", [5]),
+        lambda r: r["reads"].__setitem__("sample_tiers", [1]),
+        lambda r: r["keywords"].__setitem__(
+            "personal", {"industry": ["x"], "ai_pairs": [], "post_words": []}
+        ),
+        lambda r: r["keywords"].__setitem__(
+            "legal", {"industry": [], "ai_pairs": [], "post_words": []}
+        ),
+        lambda r: _kw(r, "legal").pop("post_words"),
+        lambda r: _kw(r, "legal")["industry"].append("legal   tech"),
+        # one word, one industry
+        lambda r: _kw(r, "finance")["industry"].append("compliance"),
+        lambda r: _kw(r, "legal")["post_words"].append("lawyer"),
+        lambda r: _kw(r, "finance")["post_words"].append("lawyers"),
+        lambda r: _kw(r, "finance")["ai_pairs"].append("legal AI"),
     ],
 )
 def test_the_contract_refuses_a_wrong_value(tmp_path, change):
@@ -72,32 +92,46 @@ def test_the_contract_refuses_a_wrong_value(tmp_path, change):
         cd.load(_write(tmp_path, raw))
 
 
-def test_a_keyword_under_two_industries_is_one_search_for_both():
-    ccfg = {
+# ── S1: the keyword plan and its rotation ──
+
+
+def _plan_cfg(industry_words=False):
+    return {
+        "community_search": {"search_industry_words": industry_words},
         "keywords": {
-            "legal": {"industry": ["legal tech", "Compliance"], "ai_pairs": ["legal ai"]},
-            "finance": {"industry": ["compliance"], "ai_pairs": []},
-        }
+            "legal": {"industry": ["legal tech"], "ai_pairs": ["legal AI"], "post_words": []},
+            "finance": {"industry": ["fintech"], "ai_pairs": ["AI finance"], "post_words": []},
+        },
     }
-    plan = {p["keyword"].lower(): p["industries"] for p in cd.plan(ccfg)}
-    assert plan["compliance"] == {"legal": "industry", "finance": "industry"}
-    assert plan["legal ai"] == {"legal": "ai_pair"}
-    assert len(plan) == 3
 
 
-# ── the free checks and the reading order ──
+def test_the_search_asks_ai_pairs_only_unless_industry_words_are_on():
+    assert [p["keyword"] for p in cd.plan(_plan_cfg())] == ["legal AI", "AI finance"]
+    on = {p["keyword"]: p["industries"] for p in cd.plan(_plan_cfg(industry_words=True))}
+    assert on["legal tech"] == {"legal": "industry"} and len(on) == 4
+
+
+def test_a_run_asks_the_keywords_asked_longest_ago_first():
+    planned = [{"keyword": k, "industries": {}} for k in ("a", "b", "c", "d")]
+    asked = {"a": NOW, "b": NOW - timedelta(days=3), "c": NOW - timedelta(days=1)}
+    # never asked first, then oldest
+    assert [p["keyword"] for p in cd.rotate(planned, asked, 3)] == ["d", "b", "c"]
+    assert [p["keyword"] for p in cd.rotate(planned, {}, 2)] == ["a", "b"]
+
+
+# ── S2: words, the free checks and the read tiers ──
 
 
 def _cfg():
-    legal = SimpleNamespace(
-        terms=SimpleNamespace(domain_terms=("law firm", "contract review"), queries={}),
-        groups={},
-    )
-    return SimpleNamespace(ai_terms=("ai", "llm", "machine learning"), domains={"legal": legal})
+    return SimpleNamespace(ai_terms=("ai", "llm", "machine learning"))
 
 
 def _m():
-    return cd.Matcher(_cfg(), {"keywords": {"legal": {"industry": ["legal tech"], "ai_pairs": []}}})
+    keywords = {
+        "legal": {"industry": ["legal tech", "lawyer"], "ai_pairs": [], "post_words": []},
+        "film": {"industry": ["filmmaking"], "ai_pairs": [], "post_words": []},
+    }
+    return cd.Matcher(_cfg(), {"keywords": keywords})
 
 
 def _c(name="somecommunity", title="", desc="", **kw):
@@ -119,18 +153,19 @@ def test_ai_terms_match_whole_words_only(c, ai):
     assert _m().has_ai(c) is ai
 
 
-def test_an_industry_word_matches_whole_words_only():
+def test_an_industry_word_matches_whole_singular_or_plural():
     m = _m()
     assert m.names_industry(_c(title="Legal tech news"), "legal")
-    assert m.names_industry(_c(desc="for any law firm"), "legal")
+    assert m.names_industry(_c(desc="for lawyers"), "legal")
     assert not m.names_industry(_c(desc="paralegal techniques"), "legal")
+    assert cd.words_pattern(("tax",)).search("taxes due") is not None
+    assert cd.words_pattern(("car",)).search("carpet") is None
 
 
-def test_an_own_keyword_run_together_in_the_name_names_the_industry():
+def test_an_industry_word_run_together_in_the_name_names_the_industry():
     m = _m()
     assert m.names_industry(_c(name="legaltechnews"), "legal")
-    # Only in the name, and only its own keywords: not a broad term, not the text.
-    assert not m.names_industry(_c(name="lawfirmlife"), "legal")
+    # Only in the name: run together in the text names nothing.
     assert not m.names_industry(_c(desc="legaltech"), "legal")
 
 
@@ -144,10 +179,13 @@ def test_an_own_keyword_run_together_in_the_name_names_the_industry():
         ({"name": "legaltechjobs"}, "name_jobs"),
         ({"name": "NoAIArt"}, "name_against_ai"),
         ({"name": "sideproject"}, "name_showcase"),
+        ({"name": "AIToolsCompare"}, "name_tool_roundup"),
+        ({"name": "aiincomelab"}, "name_money_making"),
+        ({"subscribers": 10}, cd.UNDER_FLOOR),
     ],
 )
 def test_each_free_check_sets_a_community_aside(ccfg, fields, reason):
-    why, _ = cd.r2_check({**_c(), **fields}, ccfg, in_keyword_config=False)
+    why, _ = cd.s2_check({**_c(), **fields}, ccfg, in_keyword_config=False)
     assert reason in why
 
 
@@ -163,59 +201,41 @@ def test_each_free_check_sets_a_community_aside(ccfg, fields, reason):
     ],
 )
 def test_not_english_needs_both_the_language_and_no_english_word(ccfg, lang, title, desc, english):
-    why, _ = cd.r2_check(_c(title=title, desc=desc, lang=lang), ccfg, in_keyword_config=False)
+    why, _ = cd.s2_check(_c(title=title, desc=desc, lang=lang), ccfg, in_keyword_config=False)
     assert ("not_english" not in why) is english
 
 
-def test_a_very_large_community_and_the_name_labels_are_labels_not_reasons(ccfg):
-    why, labels = cd.r2_check(
-        _c(name="AIToolsForMoney", subscribers=5 * 10**6), ccfg, in_keyword_config=False
-    )
-    assert why == []
-    assert {cd.VERY_LARGE, "money_making", "tool_roundup"} <= set(labels)
-    # Name only: the description is not read for them.
-    _, labels = cd.r2_check(_c(desc="AI tools to make money"), ccfg, in_keyword_config=False)
-    assert not {"money_making", "tool_roundup"} & set(labels)
+def test_size_and_the_keyword_config_are_labels_and_unknowns_pass(ccfg):
+    why, labels = cd.s2_check(_c(subscribers=5 * 10**6), ccfg, in_keyword_config=True)
+    assert why == [] and labels == [cd.IN_KEYWORD_CONFIG, cd.VERY_LARGE]
+    for f in ({"subreddit_type": "restricted"}, {"lang": None}, {"subscribers": None}):
+        assert cd.s2_check({**_c(), **f}, ccfg, in_keyword_config=False) == ([], [])
 
 
-def test_a_restricted_or_unknown_community_is_not_set_aside(ccfg):
-    for f in ({"subreddit_type": "restricted"}, {"lang": None}, {"over18": None}):
-        assert cd.r2_check({**_c(), **f}, ccfg, in_keyword_config=False)[0] == []
-
-
-def test_the_floor_and_the_keyword_config_are_labels_not_reasons(ccfg):
-    why, labels = cd.r2_check({**_c(), "subscribers": 10}, ccfg, in_keyword_config=True)
-    assert why == [] and set(labels) == {cd.UNDER_FLOOR, cd.IN_KEYWORD_CONFIG}
-    assert cd.r2_check({**_c(), "subscribers": None}, ccfg, in_keyword_config=False)[1] == []
+def test_a_new_s2_answer_replaces_s2_and_retired_labels_and_keeps_listing_labels():
+    old = [cd.VERY_LARGE, cd.UNDER_FLOOR, "tool_roundup", cd.LOW_ENGAGEMENT]
+    assert cd.with_s2_labels(old, [cd.IN_KEYWORD_CONFIG]) == [
+        cd.IN_KEYWORD_CONFIG,
+        cd.LOW_ENGAGEMENT,
+    ]
 
 
 @pytest.mark.parametrize(
     "c, found_for, tier",
     [
-        (_c(title="Legal tech and AI"), {"legal": "industry"}, (1, "legal")),
-        (_c(title="Legal tech chat"), {"legal": "industry"}, (2, "legal")),
-        (_c(title="AI tools"), {"legal": "industry"}, (3, None)),
-        # Found by an industry word but naming none of the industry: not tier 2.
-        (_c(name="pcmasterrace", title="Gaming rigs"), {"legal": "industry"}, (4, None)),
-        (_c(name="legaltechnews", title="News"), {"legal": "industry"}, (2, "legal")),
-        (_c(name="misc", title="anything"), {"legal": "ai_pair"}, (4, None)),
+        (_c(title="Legal tech and AI"), {}, (1, "legal")),
+        (_c(title="Lawyers chat"), {}, (2, "legal")),
+        (_c(title="AI tools"), {"legal": "ai_pair"}, (3, None)),
+        (_c(name="pcmasterrace", title="Gaming rigs"), {"legal": "ai_pair"}, (4, None)),
+        # Naming two industries: one whose keywords found it first.
+        (_c(title="AI for lawyers and filmmaking"), {"film": "ai_pair"}, (1, "film")),
     ],
 )
-def test_the_reading_tiers(c, found_for, tier):
+def test_the_read_tiers_come_from_the_pipelines_own_words(c, found_for, tier):
     assert cd.reading_tier(c, found_for, _m()) == tier
 
 
-def test_an_ai_pair_alone_needs_the_industrys_own_keyword_for_tier_one():
-    m = _m()
-    # "contract review" is a broad legal term, not one of its search keywords.
-    broad = _c(name="aitools", title="AI for contract review")
-    assert cd.reading_tier(broad, {"legal": "ai_pair"}, m) == (3, None)
-    assert cd.reading_tier(broad, {"legal": "industry"}, m) == (1, "legal")
-    own = _c(name="aitools", title="AI in legal tech")
-    assert cd.reading_tier(own, {"legal": "ai_pair"}, m) == (1, "legal")
-
-
-def test_the_reading_order():
+def test_the_order_inside_a_tier():
     def row(name, tier, subs, labels=(), inds=1):
         return {
             "name": name,
@@ -224,23 +244,14 @@ def test_the_reading_order():
         }
 
     rows = [
-        row("small", 1, 50, labels=[cd.UNDER_FLOOR]),
         row("big", 1, 9000),
         row("many_industries", 1, 10**5, inds=9),
         row("mid", 1, 2000),
         row("huge", 1, 4 * 10**7, labels=[cd.VERY_LARGE]),
         row("t2", 2, 10**6),
     ]
-    # Fewer finding industries first (many = a general community), then more members;
-    # under the floor after those, very large last in its tier.
     order = [r["name"] for r in sorted(rows, key=cd.order_key)]
-    assert order == ["big", "mid", "many_industries", "small", "huge", "t2"]
-
-
-def test_a_community_wrapped_in_data_is_read():
-    # Reddit wraps each community as {"kind": "t5", "data": {...}} (2026-12-21).
-    f = cd.community_fields({"kind": "t5", "data": {"display_name": "Accounting"}})
-    assert f["name"] == "Accounting"
+    assert order == ["big", "mid", "many_industries", "huge", "t2"]
 
 
 def test_community_fields_from_a_search_result():
@@ -254,10 +265,59 @@ def test_community_fields_from_a_search_result():
         "public_description": "d",
         "description": "long sidebar not kept",
     }
-    f = cd.community_fields(raw)
+    f = cd.community_fields({"kind": "t5", "data": raw})  # Reddit's wrapping, 2026-12-21
     assert f["name"] == "LegalTech" and f["subscribers"] == 12000
     assert len(f["title"]) == 200 and "description" not in f
     assert cd.community_fields({**raw, "subscribers": None})["subscribers"] is None
+
+
+# ── S3: the read queue ──
+
+
+class _Conn:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def execute(self, *_a):
+        return self
+
+    def fetchall(self):
+        return self.rows
+
+
+def _queue_rows(first="old"):
+    return [
+        (f"t{t}_{i}", "candidate", {"search": {}}, {"tier": t}, first)
+        for t in (1, 2, 3, 4)
+        for i in range(10)
+    ]
+
+
+def test_the_queue_reads_tier_one_and_draws_a_share_from_tier_two(ccfg):
+    backlog = {**ccfg, "reads": {**ccfg["reads"], "read_backlog": True}}
+    got = cb.pick(_Conn(_queue_rows()), backlog, NOW, 20, rng=random.Random(1))
+    drawn = [r for r in got if r["counts"]["picked"] == "drawn"]
+    assert len(drawn) == round(20 * ccfg["reads"]["sample_share"])
+    assert {r["counts"]["tier"] for r in drawn} == {2}
+    # tier 1 in order; tiers 3 and 4 are never read
+    assert {r["counts"]["tier"] for r in got if r["counts"]["picked"] == "order"} == {1}
+    assert len(got) == 10 + len(drawn)
+
+
+def test_the_backlog_is_not_read(ccfg):
+    assert ccfg["reads"]["read_backlog"] is False
+    rows = [*_queue_rows(), ("new_1", "candidate", {"search": {}}, {"tier": 1}, "run1")]
+    got = cb.pick(_Conn(rows), ccfg, NOW, 20, run_id="run1")
+    assert [r["name"] for r in got] == ["new_1"]
+
+
+def test_the_run_caps_stay_under_the_days_requests(ccfg):
+    assert cb.caps(ccfg, 0)["reddit_search"] == ccfg["community_search"]["max_requests"]
+    late = cb.caps(ccfg, int(ccfg["reddit_daily_requests"]) - 10)
+    assert late["reddit_search"] + late["reddit_listing"] <= 10
+    assert cb.caps(ccfg, 10**6) == {"reddit_search": 0, "reddit_listing": 0, "left": 0}
+    # A named read makes no search, so its listings keep the requests.
+    assert cb.caps(ccfg, 0, search=False)["reddit_search"] == 0
 
 
 # ── the search's retries and pacing ──
@@ -274,16 +334,7 @@ class _Runner:
 
 
 def _search_cfg(retries=2):
-    return {
-        "community_search": {
-            "pages_per_keyword": 1,
-            "max_requests": 10,
-            "per_minute": 6000,
-            "retries": retries,
-            "retry_wait_seconds": 120,
-            "stop_after_failed_in_a_row": 3,
-        }
-    }
+    return {"community_search": {"retries": retries, "retry_wait_seconds": 120}}
 
 
 def test_a_failed_search_is_asked_again_after_the_wait():
@@ -324,13 +375,23 @@ def test_the_pacer_spaces_requests():
     assert slept == [pytest.approx(2.0)] and p.waited == pytest.approx(2.0)
 
 
-# ── the listing check ──
+def test_a_provider_stop_is_asked_once_more_before_it_holds():
+    from collect.industry_ai.discovery import stop_step
+
+    assert stop_step(4, 5, 1) == "go"
+    assert stop_step(5, 5, 1) == "probe"
+    assert stop_step(5, 5, 0) == "stop"
 
 
-def _item(n, author="a1", day=1, **kw):
+# ── S4: the evidence and counts of a listing ──
+
+
+def _item(n, author="a1", day=1, text="", **kw):
     return SimpleNamespace(
         id=f"reddit:{n}",
-        text="",
+        text=text,
+        title=text,
+        body="",
         url=f"https://www.reddit.com/r/legaltech/comments/{n}/x/",
         author_id=author,
         created_at=NOW - timedelta(days=day),
@@ -339,61 +400,69 @@ def _item(n, author="a1", day=1, **kw):
     )
 
 
-def _res(verdict="kept", domains=("legal",), ai=True, reason=None, flags=(), ctype=None):
+def _res(verdict="kept", ai=True, reason=None, flags=(), ctype=None):
     return Result(
         verdict=verdict,
         reason=reason,
-        domains=list(domains),
+        domains=[],
         flags=list(flags),
         ai_terms=["ai"] if ai else [],
         content_type=ctype,
     )
 
 
-def test_evidence_counts_ai_posts_and_files_kept_ones_by_industry(ccfg, monkeypatch):
-    # Which industries a post names is the filing rule's (checked on stored posts);
-    # here a kept post names its `domains`.
-    monkeypatch.setattr(cd, "industries_named", lambda r, text, cfg, ccfg: list(r.domains))
-    items = [_item(1), _item(2, author="a2"), _item(3), _item(4)]
+def test_evidence_reads_the_pipelines_own_words_in_every_post(ccfg):
+    texts = [
+        "How AI Overviews change SERP rankings",  # AI, a marketing post word
+        "A law firm tried AI on its contracts",  # AI, a legal industry word
+        "AI and nothing else",  # AI, no industry
+        "Selling SEO audits",  # junk: not AI
+        "Our law firm hired a paralegal",  # not AI, names legal
+    ]
+    items = [_item(i, author=f"a{i}", text=t) for i, t in enumerate(texts)]
     res = {
+        "reddit:0": _res(),
         "reddit:1": _res(),
-        "reddit:2": _res(verdict="dropped", reason="no_industry"),
-        "reddit:3": _res(ai=False),
-        "reddit:4": _res(verdict="dropped", reason="selling"),
+        "reddit:2": _res(),
+        "reddit:3": _res(verdict="dropped", reason="selling"),
+        "reddit:4": _res(ai=False),
     }
     ccfg = copy.deepcopy(ccfg)
-    ccfg["junk"]["reasons"] = ["selling"]
-    ev = cd.evidence_of(items, res, ccfg, None)
-    assert [r[0] for r in ev["ai"]] == ["reddit:1", "reddit:2"]  # junk is not AI
+    ccfg["gates"]["junk_reasons"] = ["selling"]
+    ev = cd.evidence_of(items, res, ccfg)
+    assert [r[0] for r in ev["ai"]] == ["reddit:0", "reddit:1", "reddit:2"]
+    assert [r[0] for r in ev["industries"]["marketing"]] == ["reddit:0"]
     assert [r[0] for r in ev["industries"]["legal"]] == ["reddit:1"]
-    assert ev["ai"][0][1] != "a1"  # an author is a hash, never the id
+    # C reads any post naming an industry, AI or not
+    assert [r[0] for r in ev["named"]["legal"]] == ["reddit:1", "reddit:4"]
+    assert ev["ai"][0][1] != "a0"  # an author is a hash, never the id
+    ccfg["skip_industries"] = ["marketing"]
+    assert "marketing" not in cd.evidence_of(items, res, ccfg)["industries"]
 
 
-def test_evidence_adds_up_without_counting_a_post_twice():
-    a = {"ai": [["p1", "h1", "2026-12-10"]], "industries": {"legal": [["p1", "h1", "2026-12-10"]]}}
-    b = {
-        "ai": [["p1", "h1", "2026-12-10"], ["p2", "h2", "2026-12-12"]],
-        "industries": {"legal": [["p2", "h2", "2026-12-12"]]},
-    }
-    m = cd.merge_found(cd.merge_found(None, a, 10), b, 10)
-    assert [r[0] for r in m["ai"]] == ["p2", "p1"]  # newest first, p1 once
-    assert len(m["industries"]["legal"]) == 2
-    assert len(cd.merge_found(None, b, 1)["ai"]) == 1  # the cap keeps the newest
+def test_listing_counts_activity_and_shares(ccfg):
+    items = [_item(i, author=f"a{i % 5}", day=i % 7) for i in range(14)]
+    items[0].removed_by = "moderator"
+    res = {it.id: _res(ai=i < 7) for i, it in enumerate(items)}
+    lc = cd.listing_counts(items, res, ccfg)
+    assert lc["posts"] == 14 and lc["ai_posts"] == 7 and lc["removed_posts"] == 1
+    assert lc["span_days"] == 6.0 and lc["posts_per_week"] == pytest.approx(16.3)
 
 
-def _found(n_posts, authors, days, industry="legal", extra_ai=0):
-    rows = [[f"p{i}", f"h{i % authors}", f"2026-12-{10 + i % days:02d}"] for i in range(n_posts)]
-    ai = rows + [[f"x{i}", "hx", "2026-12-01"] for i in range(extra_ai)]
-    return {"ai": ai, "industries": {industry: rows} if rows else {}}
+# ── S5 and S6: gates, labels and grades ──
 
 
-def test_the_industry_bars(ccfg):
-    ok = cd.evidence_counts(_found(5, 3, 3))
-    assert cd.industry_short(ok, ccfg) == []
-    assert "few_industry_authors" in cd.industry_short(cd.evidence_counts(_found(5, 1, 3)), ccfg)
-    assert "few_industry_days" in cd.industry_short(cd.evidence_counts(_found(5, 3, 1)), ccfg)
-    weak = cd.evidence_counts(_found(3, 3, 3, extra_ai=200))
-    assert "weak_industry_fit" in cd.industry_short(weak, ccfg)
+def _ev(top=5, authors=3, days=3, industry="legal", extra_ai=0, named=0, ai_people=None):
+    rows = [[f"p{i}", f"h{i % authors}", f"2026-12-{10 + i % days:02d}"] for i in range(top)]
+    ai = rows + [[f"x{i}", f"hx{i % (ai_people or 1)}", "2026-12-01"] for i in range(extra_ai)]
+    plain = rows + [[f"n{i}", f"hn{i}", "2026-12-02"] for i in range(named)]
+    return cd.evidence_counts(
+        {
+            "ai": ai,
+            "industries": {industry: rows} if rows else {},
+            "named": {industry: plain} if plain else {},
+        }
+    )
 
 
 def _listing(**kw):
@@ -401,8 +470,8 @@ def _listing(**kw):
         "posts": 25,
         "span_days": 5.0,
         "posts_per_week": 35.0,
-        "ai_posts": 5,
-        "ai_share": 0.2,
+        "ai_posts": 13,
+        "ai_share": 0.52,
         "junk_posts": 0,
         "junk_share": 0.0,
         "removed_posts": 0,
@@ -415,85 +484,134 @@ def _listing(**kw):
     return {**base, **kw}
 
 
-def test_an_industry_community_goes_to_review_under_its_industry(ccfg):
-    ev = cd.evidence_counts(_found(5, 3, 3))
-    assert cd.classify("legaltech", ev, _listing(), ccfg)[:3] == ("to_review", "industry", "legal")
+def _grade(name, ev, lc, ccfg, **kw):
+    status, on_list, industry, why, _ = cd.classify(name, ev, lc, ccfg, **kw)
+    return cd.grade_of(status, on_list, why, read=True), industry, why
 
 
-def test_a_general_ai_community_needs_ai_in_its_own_listing(ccfg):
-    ev = cd.evidence_counts(
-        {"ai": [[f"p{i}", f"h{i}", "2026-12-10"] for i in range(20)], "industries": {}}
+def test_a_is_ai_posts_naming_one_industry(ccfg):
+    assert _grade("legaltech", _ev(), _listing(), ccfg) == ("A", "legal", [])
+    assert "few_industry_authors" in cd.a_short(_ev(authors=1), ccfg)
+    assert "few_industry_days" in cd.a_short(_ev(days=1), ccfg)
+    # A listing that spans less than the days bar is not held to it.
+    assert _grade("x", _ev(days=1), _listing(span_days=0.5), ccfg)[0] == "A"
+    # Short of A with AI under the bar, its industry posts make it C.
+    assert _grade("x", _ev(days=1), _listing(ai_posts=8, ai_share=0.32), ccfg)[0] == "C"
+    weak = _ev(top=3, extra_ai=200, ai_people=1)
+    assert "weak_industry_fit" in cd.a_short(weak, ccfg)
+
+
+def test_a_needs_half_its_posts_about_ai_or_forty_percent_when_busy_and_big(ccfg):
+    floor = int(ccfg["s2"]["subscriber_floor"])
+    lc = _listing(ai_posts=11, ai_share=0.44, median_score=9, median_comments=3)
+    assert _grade("legaltech", _ev(), lc, ccfg, subscribers=floor)[0] == "A"
+    quiet = {**lc, "median_score": 1, "median_comments": 0}
+    assert _grade("legaltech", _ev(), quiet, ccfg, subscribers=floor)[0] != "A"
+    assert _grade("legaltech", _ev(), lc, ccfg, subscribers=None)[0] != "A"
+    unknown = {**lc, "median_score": None, "median_comments": None}
+    assert _grade("legaltech", _ev(), unknown, ccfg, subscribers=floor)[0] != "A"
+
+
+def test_b_is_a_tier_one_community_posting_ai_whose_posts_rarely_name_the_industry(ccfg):
+    # r/film_ai on 2026-12-22: AI from many people, few posts name film.
+    ev = _ev(top=2, authors=1, days=1, industry="film", extra_ai=14, ai_people=8)
+    lc = _listing(ai_posts=16, ai_share=0.6, span_days=5.0)
+    assert _grade("film_ai", ev, lc, ccfg, tier_industry="film") == ("B", "film", [])
+    # Not tier 1: no B.
+    assert _grade("film_ai", ev, lc, ccfg)[0] == "D"
+    # A general AI community whose description mentions an industry once, with no AI post
+    # naming it, is not B (r/artificialintelligenc and "self-driving cars", 2026-12-22).
+    general = _ev(top=0, extra_ai=20, ai_people=10)
+    assert _grade("x", general, lc, ccfg, tier_industry="automotive")[2] == [cd.GENERAL_AI]
+
+
+def test_the_description_admits_nobody(ccfg):
+    # Naming AI and an industry is not a way in (r/voxelgamedev, 1 AI post of 25).
+    ev = _ev(top=0, extra_ai=1)
+    lc = _listing(ai_posts=1, ai_share=0.04)
+    assert _grade("legaltech", ev, lc, ccfg, tier_industry="legal")[0] == "D"
+
+
+def test_c_is_an_industry_community_with_some_ai(ccfg):
+    ev = _ev(top=1, authors=1, days=1, named=6)
+    lc = _listing(ai_posts=1, ai_share=0.04)
+    assert _grade("radiology", ev, lc, ccfg) == ("C", "legal", [cd.PLAIN_INDUSTRY])
+    # Mostly AI, naming no one industry well: general AI, not C (r/creatorsai).
+    mostly_ai = _ev(top=1, authors=1, days=1, named=6, extra_ai=20, ai_people=10)
+    assert _grade("creatorsai", mostly_ai, _listing(ai_posts=21, ai_share=0.84), ccfg)[2] == [
+        cd.GENERAL_AI
+    ]
+    no_ai = _ev(top=0, named=6)
+    assert _grade("radiology", no_ai, _listing(ai_posts=0, ai_share=0.0), ccfg)[0] == "D"
+
+
+def test_d_names_a_general_ai_community_or_what_fell_short(ccfg):
+    gen = _ev(top=0, extra_ai=20, ai_people=10)
+    assert _grade("localllm", gen, _listing(ai_posts=20, ai_share=0.8), ccfg) == (
+        "D",
+        None,
+        [cd.GENERAL_AI],
     )
-    assert cd.classify("aitools", ev, _listing(ai_share=0.6), ccfg)[:2] == (
-        "to_review",
-        "general_ai",
-    )
-    status, _, _, why, _ = cd.classify("askanything", ev, _listing(ai_share=0.05), ccfg)
-    assert status == "set_aside" and why
-
-
-def test_ai_in_the_description_alone_goes_to_review_with_a_label(ccfg):
-    ev = cd.evidence_counts({})
-    quiet = _listing(ai_posts=1, ai_share=0.04)
-    # Never the industry list on its description alone (r/moroccopreneur, 12% AI).
-    s, lst, ind, why, labels = cd.classify(
-        "legaltech", ev, quiet, ccfg, ai_in_description=True, tier_industry="legal"
-    )
-    assert (s, lst, ind, why) == ("to_review", "general_ai", None, [])
-    assert cd.AI_IN_DESCRIPTION_ONLY in labels
-    s, lst, *_ = cd.classify("aistuff", ev, quiet, ccfg, ai_in_description=True)
-    assert (s, lst) == ("to_review", "general_ai")
-    # ...never with no AI post in its listing (r/marketinghelp, 2026-12-21)...
-    none = _listing(ai_posts=0, ai_share=0.0)
-    assert cd.classify("aistuff", ev, none, ccfg, ai_in_description=True)[0] == "set_aside"
-    # ...and never past a junk or activity check.
-    s, *_ = cd.classify("aistuff", ev, _listing(posts=2), ccfg, ai_in_description=True)
-    assert s == "set_aside"
-
-
-def test_a_tier_one_community_mostly_about_ai_takes_its_industry_from_its_description(ccfg):
-    ev = cd.evidence_counts({})  # no post names the industry well enough
-    share = ccfg["listing"]["industry_from_description_min_ai_share"]
-    s, lst, ind, _, labels = cd.classify(
-        "aifilmmaking", ev, _listing(ai_posts=17, ai_share=share), ccfg, tier_industry="film"
-    )
-    assert (s, lst, ind) == ("to_review", "industry", "film")
-    assert cd.INDUSTRY_FROM_DESCRIPTION in labels
-    # Below the share, or not tier 1: not the industry list.
-    low = _listing(ai_posts=3, ai_share=share - 0.1)
-    assert cd.classify("x", ev, low, ccfg, tier_industry="film")[1] != "industry"
-    assert cd.classify("x", ev, _listing(ai_share=0.9), ccfg)[1] != "industry"
+    none = _ev(top=0)
+    assert _grade("x", none, _listing(ai_posts=0, ai_share=0.0), ccfg)[2] == ["no_ai_in_listing"]
 
 
 @pytest.mark.parametrize(
-    "name, listing, reason",
+    "lc, reason",
     [
-        ("legaltechjobs", {}, "name_jobs"),
-        ("legaltech", {"junk_posts": 10, "junk_share": 0.4}, "junk_share"),
-        ("legaltech", {"removed_posts": 10, "removed_share": 0.4}, "removed_share"),
-        ("legaltech", {"one_voice_share": 0.9}, "one_voice"),
-        ("legaltech", {"product_posts": 5, "product_share": 0.8}, "product_showcase"),
-        ("legaltech", {"posts": 2}, "too_quiet"),
-        ("legaltech", {"posts_per_week": 1.0}, "inactive"),
+        ({"junk_posts": 10, "junk_share": 0.4}, "junk_share"),
+        ({"removed_posts": 10, "removed_share": 0.4}, "removed_share"),
+        ({"one_voice_share": 0.9}, "one_voice"),
+        ({"product_posts": 10, "product_share": 0.8}, "product_showcase"),
+        ({"posts": 3}, "too_quiet"),
+        ({"posts_per_week": 1.0}, "inactive"),
     ],
 )
-def test_each_listing_check_sets_a_community_aside(ccfg, name, listing, reason):
-    ev = cd.evidence_counts(_found(5, 3, 3))
-    status, on_list, _, why, _ = cd.classify(name, ev, _listing(**listing), ccfg)
-    assert (status, on_list) == ("set_aside", None) and reason in why
+def test_each_gate_sets_a_read_community_aside(ccfg, lc, reason):
+    status, _, _, why, _ = cd.classify("legaltech", _ev(), _listing(**lc), ccfg)
+    assert status == "set_aside" and reason in why
 
 
-def test_listing_counts_activity_and_shares(ccfg):
-    items = [_item(i, author=f"a{i % 5}", day=i % 7) for i in range(14)]
-    items[0].removed_by = "moderator"
-    res = {it.id: _res(ai=i < 7) for i, it in enumerate(items)}
-    lc = cd.listing_counts(items, res, ccfg)
-    assert lc["posts"] == 14 and lc["ai_posts"] == 7 and lc["removed_posts"] == 1
-    assert lc["span_days"] == 6.0 and lc["posts_per_week"] == pytest.approx(16.3)
+def test_engagement_is_a_label_never_a_reason(ccfg):
+    items = [_item(i, author=f"a{i % 3}", day=i % 7 + 2) for i in range(10)]
+    for it in items:
+        it.engagement = {"score": 1, "comments": 0}
+    res = {it.id: _res() for it in items}
+    lc = cd.listing_counts(items, res, ccfg, NOW)
+    assert lc["median_score"] == 1 and lc["median_comments"] == 0 and lc["distinct_authors"] == 3
+    _, _, _, why, labels = cd.classify("legaltech", _ev(), lc, ccfg, now=NOW)
+    assert cd.LOW_ENGAGEMENT in labels and cd.LOW_ENGAGEMENT not in why
+    for it in items:  # no count carried: unknown, never low
+        del it.engagement
+    lc = cd.listing_counts(items, res, ccfg, NOW)
+    assert lc["median_score"] is None
+    assert cd.LOW_ENGAGEMENT not in cd.classify("legaltech", _ev(), lc, ccfg)[4]
 
 
-def test_the_run_caps_stay_under_the_days_requests(ccfg):
-    assert cb.caps(ccfg, 0)["reddit_search"] == ccfg["community_search"]["max_requests"]
-    late = cb.caps(ccfg, int(ccfg["reddit_daily_requests"]) - 10)
-    assert late["reddit_search"] + late["reddit_listing"] <= 10
-    assert cb.caps(ccfg, 10**6) == {"reddit_search": 0, "reddit_listing": 0, "left": 0}
+def test_link_dump_english_and_new_community_are_labels(ccfg):
+    items = [_item(i, author=f"a{i}", day=2, text="buy now") for i in range(10)]
+    for it in items:
+        it.link = "https://www.Tools.example.com/x"
+    res = {it.id: _res() for it in items}
+    lc = cd.listing_counts(items, res, ccfg, NOW)
+    assert lc["link_share"] == 1.0 and lc["top_link_domain"] == "tools.example.com"
+    assert lc["english_share"] == 0.0
+    born = (NOW - timedelta(days=10)).timestamp()
+    labels = cd.classify("legaltech", _ev(), lc, ccfg, created_utc=born, now=NOW)[4]
+    assert {cd.LINK_DUMP, cd.POSTS_NOT_ENGLISH, cd.NEW_COMMUNITY} <= set(labels)
+
+
+def test_the_grade_is_derived_from_where_a_read_put_a_community():
+    assert cd.grade_of("verified", "industry", [], read=True) == "A"
+    assert cd.grade_of("rejected", "likely", [], read=True) == "B"
+    assert cd.grade_of("set_aside", None, [cd.PLAIN_INDUSTRY], read=True) == "C"
+    assert cd.grade_of("set_aside", None, ["too_quiet"], read=True) == "D"
+    assert cd.grade_of("candidate", None, [], read=False) is None
+
+
+def test_similar_names_are_grouped_for_the_reviewer():
+    from judge.industry_ai.discovery_view import sibling_groups
+
+    g = sibling_groups(["seo", "doseo", "seo_llm", "aivideo", "aivideos", "ai", "film_ai"])
+    assert g["seo"] == ["doseo", "seo_llm"] and g["aivideo"] == ["aivideos"]
+    assert "film_ai" not in g and "ai" not in g
