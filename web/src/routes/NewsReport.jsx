@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { newsReport, newsReportPictureUrl } from '../api'
 import { modelPagePath } from '../catalog/format'
 import { fullDate } from '../news/articleParts'
-import { CitedPosts, Credit, Credits, Embed, reportPath } from '../news/reports'
+import { CitedPosts, Credit, Credits, Embed, isSitePath, reportPath } from '../news/reports'
 import { shortDate } from '../news/stories'
 import { useHead } from '../seo/head'
 import { newsReportHead } from '../seo/pages'
@@ -106,7 +106,8 @@ function Reference({ c, i }) {
       <span>
         <b>{name}</b>{title && ' · '}
         {/* A source with no title is named by its platform, never shown as a bare URL. */}
-        {c.kind === 'link' && <a href={c.url} target="_blank" rel="noopener noreferrer">{title || `Read it on ${c.platform || c.label} ↗`}</a>}
+        {c.kind === 'link' && isSitePath(c.url) && <Link to={c.url}>{title || c.label}</Link>}
+        {c.kind === 'link' && !isSitePath(c.url) && <a href={c.url} target="_blank" rel="noopener noreferrer">{title || `Read it on ${c.platform || c.label} ↗`}</a>}
         {c.kind === 'page' && <Link to={c.path}>{title || c.label}</Link>}
         {c.kind === 'board' && <Link to={modelPagePath(c.model)}>{title || 'The model file'}</Link>}
         {c.kind === 'embed' && <span>{title}</span>}
