@@ -18,7 +18,7 @@ import deskPic from '../design/art/home/hero-desk.webp'
 import teamPic from '../design/art/home/side-team.webp'
 import { useRead } from './data'
 import FlyKite from './FlyKite'
-import { KP_SITE, KP_TOOLS } from './kitepulse'
+import { KP_SECTION, KP_TOOLS, isInPage } from './kitepulse'
 import { since } from './marks'
 import { headlines } from './Today'
 
@@ -40,9 +40,9 @@ const WORK = [
     title: 'See how your team really uses AI coding tools',
     side: 'office',
     steps: [
-      { t: 'One view across ten coding tools', d: 'Kite Pulse, our product, reads the session history Claude Code, Cursor, Copilot and seven more already keep, and shows who is working on what.', href: KP_SITE, cta: 'Visit Kite Pulse' },
-      { t: 'Catch stuck work early', d: 'Repeated failures, stuck agents and Claude plan limits show up while there is still time to act.', href: KP_SITE, cta: 'How it flags problems' },
-      { t: 'Know what AI costs', d: 'Token use and estimated cost per tool, person and project, with a monthly budget per team and alerts.', href: KP_SITE, cta: 'AI spend and budgets' },
+      { t: 'One view across ten coding tools', d: 'Kite Pulse, our product, reads the session history Claude Code, Cursor, Copilot and seven more already keep, and shows who is working on what.', href: KP_SECTION, cta: 'Kite Pulse, further down this page' },
+      { t: 'Catch stuck work early', d: 'Repeated failures, stuck agents and Claude plan limits show up while there is still time to act.', href: KP_SECTION, cta: 'What each role sees' },
+      { t: 'Know what AI costs', d: 'Token use and estimated cost per tool, person and project, with a monthly budget per team and alerts.', href: KP_SECTION, cta: 'A week with Kite Pulse' },
     ],
   },
   {
@@ -101,7 +101,9 @@ function Title({ id }) {
 }
 
 function Go({ s }) {
-  const inner = <><span className="mib-link__text">{s.cta}</span><span className="mib-link__arrow" aria-hidden="true">{s.href ? '↗' : '→'}</span></>
+  const inPage = isInPage(s.href)
+  const inner = <><span className="mib-link__text">{s.cta}</span><span className="mib-link__arrow" aria-hidden="true">{inPage ? '↓' : s.href ? '↗' : '→'}</span></>
+  if (inPage) return <a className="mib-link" href={s.href}>{inner}</a>
   return s.href
     ? <a className="mib-link" href={s.href} target="_blank" rel="noopener">{inner}</a>
     : <Link className="mib-link" to={s.to}>{inner}</Link>
@@ -126,7 +128,7 @@ function SideTools() {
       </div>
       <figcaption>
         The ten AI coding tools Kite Pulse reads, so a developer who uses Claude Code in the morning and Cursor
-        in the afternoon shows up in one place. <a href={KP_SITE} target="_blank" rel="noopener">Kite Pulse ↗</a>
+        in the afternoon shows up in one place. <a href={KP_SECTION}>More on Kite Pulse below</a>
       </figcaption>
     </figure>
   )

@@ -473,7 +473,10 @@ function Workload({ m }) {
 function place(others, value, better) {
   if (value == null) return null
   const vals = others.filter((v) => v != null)
-  return { n: 1 + vals.filter((v) => (better === 'lower' ? v < value : v > value)).length, of: vals.length }
+  // `others` leaves this model out (peers), so the field it is ranked in is
+  // one larger: "#432 of 431" was printed for the dearest of 432 (writing
+  // handover, 2026-12-22).
+  return { n: 1 + vals.filter((v) => (better === 'lower' ? v < value : v > value)).length, of: vals.length + 1 }
 }
 
 /** The lead: one sentence per fact, each from a count or a measured value, and

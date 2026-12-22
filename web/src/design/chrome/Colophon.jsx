@@ -99,7 +99,7 @@ export default function Footer() {
           <ul className="mib-footer__method">
             <li><b>Counted by person</b>One engineer is one voice, however often they post.</li>
             <li><b>No paid placement</b>Free to use; no provider buys a position.</li>
-            <li><b>Sources one click away</b>Each report in the evidence feed links to where it was said.</li>
+            <li><b>Sources one click away</b>Each report shown in the evidence feed links to where it was said. A few platforms are counted but never shown.</li>
           </ul>
           {platforms && platforms.length > 0 && (
             <p className="mib-footer__about"><b>Reports from</b> {platforms.join(' · ')}</p>

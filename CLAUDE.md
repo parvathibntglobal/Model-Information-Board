@@ -1614,7 +1614,11 @@ These are the rules a helpful refactor will otherwise quietly violate.
      and the home page's rail, either as its platform's official embed (X,
      Reddit), or as a title, author, date and link that code took from that
      post's official source (a Substack publication's RSS feed, GitHub's REST
-     API). Its text, as the browser read it, never reaches a reader, and
+     API; and, PROPOSED 2026-12-21 with feat/discussions-dailydev, daily.dev's
+     Public API with the account holder's token - whose host's robots.txt
+     disallows `/public/v1` for every agent, so the reviewer decides whether
+     robots.txt governs an authenticated official API; the code does not ask
+     it there). Its text, as the browser read it, never reaches a reader, and
      neither does the selection's reason: the browser read chooses WHICH
      posts, never WHAT is shown. A post whose official source does not answer
      is not offered. The rules are `discussions_page` in

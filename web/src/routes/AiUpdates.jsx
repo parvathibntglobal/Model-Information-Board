@@ -7,6 +7,7 @@ import { Eyebrow } from '../design/kit/Eyebrow'
 import calendarArt from '../design/art/tools-calendar.svg.html?raw'
 import { useHead } from '../seo/head'
 import { aiUpdates } from '../seo/pages'
+import { labelNow } from '../models/updateLabel'
 import '../design/updates.css'
 
 /**
@@ -156,7 +157,7 @@ function Card({ u }) {
   return (
     <article className="tpl-ucard">
       <p className="tpl-ucard__meta">
-        <span className={cls}><span className="mib-stamp__glyph" aria-hidden="true">{glyph}</span>{u.label}</span>
+        <span className={cls}><span className="mib-stamp__glyph" aria-hidden="true">{glyph}</span>{labelNow(u)}</span>
         <time dateTime={u.date}>{friendly(u.date)}</time>
       </p>
       <Head u={u} as="h4" className="tpl-ucard__t" />
@@ -362,8 +363,9 @@ export default function AiUpdates() {
               </div>
               <Stats stats={stats} onPick={pickAndShow} />
               <p className="tpl-caption">
-                A zero is printed in grey, not hidden. Each count is of the updates dated in the last seven days, and of the
-                announced changes still ahead.
+                Each count is of the updates a person on the team approved, dated in the last seven days, and of the
+                announced changes still ahead. A model added without an approved update is not counted here;{' '}
+                <Link to="/ai-models">Models</Link> lists every release date in the catalogue.
               </p>
             </section>
 
