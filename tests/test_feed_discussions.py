@@ -413,21 +413,31 @@ def test_a_dailydev_author_is_kept_only_when_the_api_names_one(tmp_path):
     assert src.dailydev(_dd_post())[0]["official_author"] == "A Writer"
 
 
+LACKS = "daily.dev's API answer lacks: "
+
+
+# The reason names exactly the checks that failed, and whether the value was
+# missing or of the wrong form: the answer is not kept (no standing copy), so
+# this reason is all anyone can later read of why a post was not shown.
 @pytest.mark.parametrize("change, why", [
-    (lambda d: d.pop("title"), "lacks a title, source, time, daily.dev link or original link"),
-    (lambda d: d.update(source=None), "lacks a title, source, time, daily.dev link"),
-    (lambda d: d.update(createdAt="2026-12-20T15:31:53"), "lacks a title"),  # no zone
-    (lambda d: d.update(commentsPermalink="https://elsewhere.example/p"), "lacks a title"),
+    (lambda d: d.pop("title"), "title"),
+    (lambda d: d.update(source=None), "source name"),
+    (lambda d: d.update(createdAt="2026-12-20T15:31:53"),  # no zone
+     "time (createdAt missing or unreadable)"),
+    (lambda d: d.update(commentsPermalink="https://elsewhere.example/p"),
+     "daily.dev link (not a daily.dev post link)"),
+    (lambda d: d.pop("commentsPermalink"), "daily.dev link (missing)"),
     # daily.dev's terms: shown only with a link to the original source
-    (lambda d: d.pop("url"), "or original link"),
-    (lambda d: d.update(url="http://publisher.example/article"), "or original link"),
+    (lambda d: d.pop("url"), "original link (missing)"),
+    (lambda d: d.update(url="http://publisher.example/article"), "original link (not https)"),
+    (lambda d: (d.pop("title"), d.pop("url")), "title, original link (missing)"),
 ])
 def test_a_dailydev_answer_missing_a_field_is_no_official_source(tmp_path, change, why):
     data = json.loads(json.dumps(DD_POST))
     change(data["data"])
     src, _ = _dd(tmp_path, {cd.DAILYDEV_API + "rGFBvQEpj": _Resp(data=data)})
     got, reason = src.dailydev(_dd_post())
-    assert got is None and why in reason
+    assert got is None and reason == LACKS + why
 
 
 def test_dailydev_refuses_without_its_budget_its_token_or_a_real_id(tmp_path):
