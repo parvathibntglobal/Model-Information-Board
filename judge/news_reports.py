@@ -53,6 +53,7 @@ import yaml
 
 from judge import kite_pulse_mix as kpm
 from judge import news, news_stories
+from judge import writer_habits as wh
 from judge.feed import checks as fc
 from judge.industry_ai.view import WATCH_ARM
 
@@ -622,6 +623,17 @@ def check(report: dict[str, Any], pack: dict[str, Any]) -> dict[str, Any]:
     if not any("p" in b for b in body):
         counts.append("no paragraphs")
     part("length", counts)
+
+    # WRITER HABITS (contract/writer_habits.yaml; writing handover,
+    # 2026-12-22): a label before the headline, stage directions, long dashes.
+    # Our own words only: a quote block is a publisher's and is not read.
+    habits = [f"headline: {w}" for w in wh.title_problems(report.get("headline") or "")]
+    habits += [f"standfirst: {w}" for w in wh.prose_problems(report.get("standfirst") or "")]
+    for n, block in enumerate(body, 1):
+        own = block.get("h") if "h" in block else block.get("p") if "p" in block else None
+        if isinstance(own, str):
+            habits += [f"body:{n}: {w}" for w in wh.prose_problems(own)]
+    part("habits", habits)
 
     # A FOLLOW-UP names the earlier piece it continues; it must be one of the
     # report's sources, so what it says about the earlier piece is checked too.
