@@ -47,6 +47,8 @@
   transition: transform 200ms var(--hv2-ease), background 200ms; }
 .mb-home .mb-toolchips li:hover { transform: translateY(-2px) rotate(-1deg); background: var(--mib-highlight); }
 .mb-home .mb-toolchips--soft li { font-weight: 500; font-size: 13px; padding: 6px 10px; border-width: 1px; }
+/* a tool with its own page (home/kitepulse.js KP_TOOL_PAGES): the chip's text links there */
+.mb-home .mb-toolchips__link { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .mb-home .mb-minibars { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
 .mb-home .mb-minibars li { display: grid; grid-template-columns: minmax(90px, 150px) minmax(0, 1fr) 54px; gap: 10px; align-items: center; font-size: 13.5px; }
 .mb-home .mb-minibars span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }

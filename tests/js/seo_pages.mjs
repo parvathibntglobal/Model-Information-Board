@@ -54,6 +54,8 @@ const out = {
   postMissing: pages.blogPost(undefined),
   tokenCounter: pages.tokenCounter(),
   localVram: pages.localVram(),
+  claudeCodeForTeams: pages.claudeCodeForTeamsPage(),
+  codexForTeams: pages.codexForTeamsPage(),
   compareReadableAB: pages.comparePage(['x-ai/grok-4.6', 'openai/gpt-6-sol'], ['Grok 4.6', 'GPT-6 Sol']),
   compareReadableBA: pages.comparePage(['openai/gpt-6-sol', 'x-ai/grok-4.6'], ['GPT-6 Sol', 'Grok 4.6']),
   modelFinder: pages.modelFinder(),

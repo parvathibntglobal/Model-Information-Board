@@ -398,6 +398,33 @@ export function evidenceHead(label = null, id = null) {
 }
 
 /**
+ * `/claude-code-for-teams` and `/codex-for-teams` (writing handover item 23;
+ * anooj, 2026-12-22): one page per AI coding tool Kite Pulse reads. Out of
+ * contract/indexing.yaml's `always` list, so noindex until whether a page about
+ * the company's product belongs in search is decided (asked on the PR adding
+ * them; tests/test_seo_route_coverage.py HELD).
+ */
+export function claudeCodeForTeamsPage() {
+  return {
+    title: fullTitle('Claude Code Usage for Teams'),
+    description: 'What Kite Pulse shows a team about its Claude Code use: tokens by person and project, plan limits, and what it reads and never reads on each computer.',
+    canonical: '/claude-code-for-teams',
+    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'Claude Code for teams', path: '/claude-code-for-teams' }],
+    noindex: true,
+  }
+}
+
+export function codexForTeamsPage() {
+  return {
+    title: fullTitle('Codex Usage for Teams'),
+    description: 'What Kite Pulse shows a team about its Codex use: tokens by person, project and model, shared accounts, and what it reads and never reads on each computer.',
+    canonical: '/codex-for-teams',
+    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'Codex for teams', path: '/codex-for-teams' }],
+    noindex: true,
+  }
+}
+
+/**
  * `/ai-community` (2026-12-01, anooj, feat/community-trends; PROPOSED): how many
  * posts in the AI communities we watch named each AI tool, model or topic, day
  * by day. Counts only on the list; `/ai-community/<key>` opens one term. Not on

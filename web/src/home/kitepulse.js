@@ -27,6 +27,13 @@ export const KP_TOOLS = [
   'Cline', 'Roo Code', 'Kilo Code', 'OpenCode', 'Aider',
 ]
 
+// The tools with a page of their own (routes/ToolForTeams.jsx; writing handover
+// item 23, 2026-12-22): their chip links to it. Added to as each page is written.
+export const KP_TOOL_PAGES = {
+  'Claude Code': '/claude-code-for-teams',
+  Codex: '/codex-for-teams',
+}
+
 // §4: who it is for, the question each asks, and what Kite Pulse gives them.
 export const KP_AUDIENCES = [
   {
