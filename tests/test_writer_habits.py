@@ -36,6 +36,11 @@ def test_a_label_before_the_title_is_refused(title):
     # A prefix that names the subject is not a label.
     "Data centres: a trade group reads the vote as living costs",
     "RAG: what retrieval does to a long context",
+    # A subject that shares a word with the label list is not a label: the
+    # pattern needs the listed word alone before the colon (#829 review, q2).
+    "Reviews: AI code review turned down half of what passed",
+    "Review of a coding agent's changes: what the logs showed",
+    "Updates to Claude Code's settings: three that leak",
 ])
 def test_a_title_that_starts_with_its_finding_passes(title):
     assert wh.title_problems(title) == []
