@@ -17,6 +17,7 @@ import Releases from '../models/hub/Releases'
 import Scatter from '../models/hub/Scatter'
 import { useHead } from '../seo/head'
 import { modelsHub } from '../seo/pages'
+import { labelNow } from '../models/updateLabel'
 import '../design/hub.css'
 
 /**
@@ -87,7 +88,8 @@ const CHAPTERS = [
 ]
 
 function Changed({ changes, releases, catalog, releasesError }) {
-  const retiring = changes.find((u) => u.kind === 'retiring')
+  // The note leads with a retirement still to come, never one already done.
+  const retiring = changes.find((u) => u.kind === 'retiring' && u.upcoming)
   return (
     <section className="tpl-sec tpl-sec--tight" aria-labelledby="s2-h">
       <div className="tpl-sec__head">
@@ -111,7 +113,7 @@ function Changed({ changes, releases, catalog, releasesError }) {
                 <article className="mib-story mib-story--item">
                   <p className="mib-story__meta">
                     <span className={`mib-stamp ${cls} mib-stamp--sm mib-stamp--flat`}>
-                      <span className="mib-stamp__glyph" aria-hidden="true">{glyph}</span>{u.label}
+                      <span className="mib-stamp__glyph" aria-hidden="true">{glyph}</span>{labelNow(u)}
                     </span>
                     {u.date && <time dateTime={u.date}>{short(u.date)}</time>}
                   </p>
