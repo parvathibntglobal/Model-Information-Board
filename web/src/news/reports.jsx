@@ -23,6 +23,13 @@ export const reportPath = (slug) => `/ai-news/reports/${encodeURIComponent(slug)
 
 const PLATFORM = { reddit: 'Reddit', x: 'X' }
 
+/** A LINK TO A PAGE OF THIS SITE STAYS ON IT (Parvathi, #825 review): the
+ *  product source is `/#kite-pulse`, a site path, since there is no product
+ *  site. It opens here, like any other page of ours, not in a new tab. Every
+ *  place that renders a `link` source asks this: the paragraph credits below
+ *  and the report's Sources list (routes/NewsReport.jsx, `Reference`). */
+export const isSitePath = (url) => typeof url === 'string' && url.startsWith('/') && !url.startsWith('//')
+
 /** One credited source: a publisher's link, a post, this board, or one of our pages. */
 export function Credit({ c, n, cls = 'nx-cite' }) {
   if (!c) return null
@@ -32,10 +39,7 @@ export function Credit({ c, n, cls = 'nx-cite' }) {
   if (c.kind === 'board') return <Link className={cls} to={modelPagePath(c.model)}>This board{suffix}</Link>
   if (c.kind === 'page') return <Link className={cls} to={c.path}>{c.label}{suffix}</Link>
   if (c.kind === 'embed') return <span className={cls}>{PLATFORM[c.platform] || c.platform} post{suffix}</span>
-  // A LINK TO A PAGE OF THIS SITE STAYS ON IT (Parvathi, #825 review): the
-  // product source is `/#kite-pulse`, a site path, since there is no product
-  // site. It opens here, like any other page of ours, not in a new tab.
-  if (c.kind === 'link' && c.url && c.url.startsWith('/') && !c.url.startsWith('//')) {
+  if (c.kind === 'link' && isSitePath(c.url)) {
     return <Link className={cls} to={c.url} title={c.title || undefined}>{c.label || c.platform}{suffix}</Link>
   }
   if (c.kind === 'link' && c.url) {
