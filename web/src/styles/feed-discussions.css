@@ -30,6 +30,15 @@
 .fd-card b{font-size:var(--fs-sm);font-weight:600;color:var(--text);line-height:1.4}
 .fd-card span{font-size:var(--fs-xs);color:var(--text-3)}
 @media (max-width:760px){.fd-rail{grid-template-columns:minmax(0,1fr)}}
+/* Inside the home's night band (Watched and discussed, #824 review): the band
+   sets its own line, card and text values (design/home.css), and the rail's
+   cards must take those, or they stay light cards on a dark band and the rule
+   above them is invisible. */
+.mb-band--night .fd-home{border-top-color:var(--line-subtle)}
+.mb-band--night .fd-card{height:100%;background:var(--bg-card);border-color:var(--line-subtle)}
+.mb-band--night .fd-card:hover,.mb-band--night .fd-card:focus-visible{border-color:var(--line-strong)}
+.mb-band--night .fd-card b{color:var(--text-primary)}
+.mb-band--night .fd-card span{color:var(--text-tertiary)}
 
 /* Admin -> Browser sources -> Feed picks (ytlane/FeedPicks.jsx). fp- prefix. */
 .fp{display:flex;flex-direction:column;gap:var(--s4)}

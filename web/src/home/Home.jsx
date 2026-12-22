@@ -27,7 +27,8 @@ import Starts from './Starts'
 import Today from './Today'
 import KiteBand from './KiteBand'
 import Models from './Models'
-import { Close, Questions, Videos } from './Rest'
+import { Close, Questions, Videos, videosLabel } from './Rest'
+import { useDiscussionPicks } from './DiscussionsRail'
 import { useHomeMotion } from './motion'
 
 // §4 is on every home since 2026-12-16: it reads the board's copy of the
@@ -36,15 +37,19 @@ const SECTIONS = [
   ['read', 'Read today'],
   ['kite-pulse', 'For teams'],
   ['models', 'Models'],
-  ['videos', 'Watched and discussed'],
+  // "Watched" while the discussions are held or empty; "Watched and
+  // discussed" once picks show (#824 review): the menu never promises more
+  // than the section has. Filled in below from the picks.
+  ['videos', null],
   ['faq', 'Questions'],
 ]
-const RAIL = SECTIONS.map(([id, label], i) => [id, `§${i + 1}`, label])
 const numOf = (id) => SECTIONS.findIndex(([s]) => s === id) + 1
 
 export default function Home() {
   const [root, setRoot] = useState(null)
   useHomeMotion(root)
+  const picks = useDiscussionPicks()
+  const RAIL = SECTIONS.map(([id, label], i) => [id, `§${i + 1}`, label ?? videosLabel(picks)])
   return (
     <div className="hv2 mb-home" ref={setRoot}>
       <Hook />
@@ -61,7 +66,7 @@ export default function Home() {
         <Today />
         <KiteBand />
         <Models />
-        <Videos num={numOf('videos')} />
+        <Videos num={numOf('videos')} picks={picks} />
         <Questions num={numOf('faq')} />
       </div>
       <Close />
