@@ -268,13 +268,20 @@ export default function ModelsHub() {
                 <li><span aria-current="page">Models</span></li>
               </ol>
             </nav>
-            <h1 className="tpl-mx__title" id="h1-h"><span className="mib-underline mib-underline--ink">Models</span></h1>
+            {/* TITLED, NOT NAMED (writing handover, 2026-12-22, 1C), and each count
+                said once in words (1D): the total here, the reported ones in the
+                lead. The figures box below shows both as figures. */}
+            <h1 className="tpl-mx__title" id="h1-h">
+              Compare {catalog ? `${catalog.listed} ` : ''}<span className="mib-underline mib-underline--ink">AI models</span> by price, benchmarks and engineer reports
+            </h1>
             {catalog && (
               <>
-                <p className="tpl-mx__meta">{catalog.listed} models · {catalog.voiced} with engineer reports · prices read {time(catalog.polled_at)}</p>
+                <p className="tpl-mx__meta">Prices read {time(catalog.polled_at)}</p>
                 <p className="tpl-mx__lead">
-                  Of <span className="mib-circle">{catalog.listed}</span> models listed, <span className="mib-highlight">{catalog.voiced} have engineer reports</span>,
-                  counted by person. The rest are listed with their prices and specs, and marked as having no reports yet.
+                  {/* A noun before the figure (Parvathi, #834 review): "431 have
+                      reports" after the h1 left the number with nothing to count. */}
+                  Of these, <span className="mib-highlight">{catalog.voiced} {catalog.voiced === 1 ? 'has' : 'have'} reports from engineers</span>, counted by person.
+                  Compare them by job, price and benchmark below; a model with no reports yet is listed with its price and specs.
                 </p>
                 <dl className="mib-databox mib-databox--compact tpl-hub__figs" style={{ '--_min': '150px' }}>
                   <div className="mib-databox__item">
@@ -300,10 +307,11 @@ export default function ModelsHub() {
           </div>
           <aside className="tpl-mx__margin" aria-label="Notes">
             <Plate svg={shelfArt} num="Plate 1"
-                   caption={catalog ? `The shelf. ${catalog.listed} models catalogued; ${catalog.voiced} have engineer reports, counted by person.` : 'The shelf.'} />
+                   caption="The shelf." />
             <p className="mib-note mib-note--left">
               <span className="mib-note__label">Read this way</span>
-              Prices and specs are as each provider lists them. Engineer counts are people, not posts, and no reports is shown as no reports, never as a low count.
+              Prices and specs are as each provider lists them. Engineer counts are people, not posts.
+              No reports yet means nobody has written about it, not that it is bad.
             </p>
           </aside>
         </div>

@@ -80,10 +80,11 @@ const WORK = [
 const n = (v) => Number(v).toLocaleString('en-GB')
 
 /**
- * The headline, one span per word for home-v2's word-by-word entrance. It
- * carries the home's search phrase, "best AI model for the job" (the page's
- * <title>, seo/keyword_plan.yaml `page: home`), after a short turn that makes
- * it worth reading (anooj, 2026-12-14: "something more catchy, contains keywords").
+ * The headline, one span per word for home-v2's word-by-word entrance. Board
+ * first (writing handover, 2026-12-22, 1C): what a reader can do here, AI models
+ * and coding tools, counted from engineers' reports. seo/keyword_plan.yaml
+ * `page: home` records the same h1. Was "Skip the hype. Find the best AI model
+ * for the job", a stock phrase that left out news, assistants and Kite Pulse.
  */
 function Title({ id }) {
   let i = 0
@@ -91,11 +92,16 @@ function Title({ id }) {
   const words = (s) => s.split(' ').flatMap((x, k, all) => (k < all.length - 1 ? [w(x), ' '] : [w(x)]))
   return (
     <h1 className="tpl-mx__title hv2-words" id={id}>
-      {words('Skip the hype.')}<br />
-      {words('Find the best')}{' '}
-      <span className="hv2-w"><span style={{ '--_i': i++ }}><span className="mib-underline mib-underline--ink">AI model</span></span></span>{' '}
-      {/* kept together, so a phone never leaves "job" on a line alone */}
-      <span style={{ whiteSpace: 'nowrap' }}>{words('for the job')}</span>
+      {/* BOARD FIRST (writing handover, 2026-12-22, 1C; anooj chose it over the
+          product-first line): what a reader can do on this page today. "Work
+          and which fail", not "work" (Parvathi, #834 review): reports say a
+          job worked, failed or neither, so "work" alone promised one outcome. */}
+      {words('See which')}{' '}
+      <span className="hv2-w"><span style={{ '--_i': i++ }}><span className="mib-underline mib-underline--ink">AI models</span></span></span>{' '}
+      {words('and coding tools work and which fail,')}<br />
+      {words('counted from what')}{' '}
+      {/* kept together, so a phone never leaves "report" on a line alone */}
+      <span style={{ whiteSpace: 'nowrap' }}>{words('engineers report')}</span>
     </h1>
   )
 }
@@ -280,16 +286,33 @@ function Figures() {
   )
 }
 
+/**
+ * THE LEAD (writing handover, 2026-12-22, 1D): the next fact after the headline,
+ * then what the reader can do. Was four products in one sentence. The count is
+ * the catalogue's own `voiced` (judge/catalog.py), read where it is shown; until
+ * it arrives the sentence goes without a number, never with a stale one.
+ */
+function Lead() {
+  const cat = useRead('catalog').data
+  const v = typeof cat?.voiced === 'number' ? cat.voiced : null
+  return (
+    <p className="tpl-mx__lead">
+      {v === null
+        ? 'Models with reports from the engineers who used them. '
+        : `${n(v)} ${v === 1 ? 'model has reports' : 'models have reports'} from the engineers who used them. `}
+      Compare them by job, price and benchmark, then{' '}
+      <span className="mib-highlight">see an estimate of what your own team spends on AI coding tools</span>.
+    </p>
+  )
+}
+
 export default function Hook() {
   return (
     <section className="tpl-mx tpl-mx--home" aria-labelledby="h1-home">
       <div className="tpl-mx__inner" data-kite-zone="">
         <div className="tpl-mx__main">
           <Title id="h1-home" />
-          <p className="tpl-mx__lead">
-            Compare AI models and LLM prices, cost a prompt before you run it, follow the day’s AI news, and see{' '}
-            <span className="mib-highlight">how your team really uses AI coding tools like Claude Code and Cursor</span>.
-          </p>
+          <Lead />
           <Figures />
         </div>
         <aside className="tpl-mx__margin" aria-label="Notes">

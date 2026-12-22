@@ -132,7 +132,7 @@ function VideoFeed() {
               </ol>
             </nav>
             <h1 className="tpl-mx__title" id="vid-title">
-              <span className="mib-underline mib-underline--ink">Videos</span>
+              AI talks and podcasts, <span className="mib-underline mib-underline--ink">written up to read</span>
             </h1>
             <p className="tpl-mx__meta">
               {list.data ? `${all.length} ${all.length === 1 ? 'video' : 'videos'} · ${channels} ${channels === 1 ? 'channel' : 'channels'} · from YouTube` : 'Reading the videos…'}

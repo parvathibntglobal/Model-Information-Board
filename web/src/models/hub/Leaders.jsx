@@ -108,7 +108,7 @@ function Panel({ type, label, catalog, rules, providerName }) {
           <div className="tpl-rank">
             <h3 className="tpl-rank__title">Largest context</h3>
             <p className="tpl-rank__dek">
-              Tokens a request can hold, as listed{routers ? `; ${routers} routers with no rate of their own left out` : ''}.
+              Tokens a request can hold, as listed.{routers ? ' Routers are left out.' : ''}
             </p>
             <Standings label="Largest context" unit="tokens" rows={context} value={(m) => m.context}
                        tick={(v) => (v === 0 ? '0' : fmtTokens(v))} providerName={providerName} />

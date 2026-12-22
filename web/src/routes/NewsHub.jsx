@@ -159,7 +159,11 @@ export default function NewsHub() {
                 </ol>
               </nav>
               <h1 className="mib-masthead__title tpl-nhub__title" id="nh-title">
-                AI <span className="mib-underline mib-underline--ink">News</span>
+                {/* THE WINDOW, NEVER "TODAY'S" (Parvathi, #834 review): the page
+                    opens on 7 days and can show 24 hours or 30, so "Today's" was
+                    untrue on every first visit. The heading names the tab shown. */}
+                AI news from the past {WINDOWS.find(([d]) => d === days)?.[1] || `${days} days`}, with what{' '}
+                <span className="mib-underline mib-underline--ink">engineers report</span> about it
               </h1>
               <p className="tpl-nhub__date">
                 <time dateTime={new Date().toISOString().slice(0, 10)}>{today()}</time>
@@ -175,8 +179,10 @@ export default function NewsHub() {
                 </p>
               )}
               <p className="mib-masthead__lead tpl-nhub__lead">
-                AI news from the sources this board reads, grouped into stories by code, with{' '}
-                <span className="mib-highlight">what engineers report on this board beside it</span>.
+                {/* What the reader gets, not how it is made (writing handover,
+                    2026-12-22, 1D). The count is the page's own payload. */}
+                AI stories from {data ? `${pop.sources_listed} sources` : 'the sources we read'}, grouped by story, with{' '}
+                <span className="mib-highlight">what engineers say about the models in them</span>.
                 {data && <> In this window <span className="mib-circle">{discussed.length}</span> {discussed.length === 1 ? 'story was' : 'stories were'} carried by two or more sources.</>}
               </p>
               <WindowTabs days={days} onPick={pickDays} />

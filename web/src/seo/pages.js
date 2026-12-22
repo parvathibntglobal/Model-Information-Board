@@ -158,21 +158,51 @@ export function modelPage(id, name, modified = null) {
 }
 
 /**
+ * A model's name without its maker prefix, for a title: "Anthropic: Claude
+ * Opus 5.5" with provider `anthropic` -> "Claude Opus 5.5".
+ *
+ * ONLY THE MODEL'S OWN MAKER IS TAKEN OFF (Parvathi, #834 review): a bare
+ * "anything before a colon" rule would cut a name with a colon of its own,
+ * "Gemini 3: Flash" -> "Flash". The prefix goes only when it and the provider
+ * are the same characters, compared on letters and digits (rule 10), one
+ * starting the other ("Arcee AI" / `arcee-ai`, "IBM" / `ibm-granite`). With no
+ * provider, or one that does not match, the name is kept whole: a longer title,
+ * never a cut name (rule 12). Measured 2026-12-22 over the 404 registry names:
+ * 342 carry a prefix and 334 of them match their provider; the other 8 keep it
+ * ("SpaceXSI: Grok 4.20", provider `x-ai`); the 62 without one are unchanged.
+ */
+function ownName(name, provider) {
+  const m = /^([^:]{1,40}):\s+(.+)$/.exec(name || '')
+  if (!m || !provider) return name
+  const fold = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, '')
+  const a = fold(m[1])
+  const b = fold(provider)
+  return a && b && (a.startsWith(b) || b.startsWith(a)) ? m[2] : name
+}
+
+/**
  * A comparison. The canonical is the readable path, `/compare/<a>-vs-<b>`, with
  * the names sorted so A-vs-B and B-vs-A are one page (compare/path.js); ids with
  * no readable name keep `/compare?ids=`, sorted the same way.
  */
-export function comparePage(ids, names) {
-  const list = (names && names.length ? names : ids).map(squash).filter(Boolean)
+export function comparePage(ids, names, providers = []) {
+  // THE MAKER PREFIX GOES (writing handover, 2026-12-22, 1C): catalogue display
+  // names read "Anthropic: Claude Opus 5.5", and the title said the maker twice
+  // over two names. The model's own name is enough in a title.
+  const list = (names && names.length ? names : ids).map((s, i) => ownName(squash(s), providers[i])).filter(Boolean)
   if (list.length < 2) {
     return { title: fullTitle('AI Model Comparison'), description: 'Put two or three AI models side by side on what engineers report about each.', canonical: '/compare',
       app: { name: 'AI model comparison' }, breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'AI model comparison', path: '/compare' }] }
   }
   // THE TITLE SAYS WHAT THE PAGE COMPARES (2026-12-01, the llm-stats.com
-  // layout): "A vs B: Benchmarks, Price & Reviews" is what people search. The
-  // longest form that fits TITLE_MAX whole is used - never a clipped one.
+  // layout). "Reviews" became "engineer reports" on 2026-12-22 as a WORDING
+  // choice, not a measured search phrase: the page shows reports, not reviews,
+  // and no count of what people search stands behind either form (Parvathi,
+  // #834 review, rule 7). The longest form that fits TITLE_MAX whole is used -
+  // never a clipped one.
   const base = list.join(' vs ')
-  const title = [`${base}: Benchmarks, Price & Reviews`, `${base}: Benchmarks & Price`]
+  const title = [`${base}: price, benchmarks and engineer reports`, `${base}: price, benchmarks, reports`,
+    `${base}: price and benchmarks`]
     .find((t) => t.length <= TITLE_MAX) || fullTitle(base)
   return {
     title,
