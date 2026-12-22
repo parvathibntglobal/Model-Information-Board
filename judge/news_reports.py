@@ -103,6 +103,13 @@ def rules(contract: dict[str, Any] | None = None) -> dict[str, Any]:
     for k in ("prompt_max_chars", "max_bytes"):
         if not isinstance(pic.get(k), int) or pic[k] <= 0:
             raise ValueError(f"contract/news_reports.yaml: picture.{k} must be a positive integer")
+    if pic.get("store_format") not in ("webp", "as_returned"):
+        raise ValueError(
+            "contract/news_reports.yaml: picture.store_format must be webp or as_returned"
+        )
+    q = pic.get("store_quality")
+    if pic["store_format"] == "webp" and (not isinstance(q, int) or not 1 <= q <= 100):
+        raise ValueError("contract/news_reports.yaml: picture.store_quality must be 1-100 for webp")
     if not isinstance(pic.get("daily_budget_usd"), (int, float)) or pic["daily_budget_usd"] <= 0:
         raise ValueError("contract/news_reports.yaml: picture.daily_budget_usd must be positive")
     if not isinstance(pic.get("refuse_words"), list) or not pic["refuse_words"]:
