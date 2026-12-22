@@ -8,6 +8,7 @@ import pathlib
 import sys
 import types
 
+import pytest
 from fastapi import HTTPException
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -15,6 +16,14 @@ sys.path.insert(0, str(ROOT))
 
 from scripts import sync_lane_admin as sla  # noqa: E402
 from scripts import sync_yt_video_articles as syva  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def no_repo_env(monkeypatch, tmp_path):
+    """main() reads the repository's .env into the environment, and nothing can
+    undo that: so no test here reads the real one, which on a developer's
+    machine could carry a shared database's address into later tests."""
+    monkeypatch.setattr(sla, "REPO_ENV", tmp_path / "no-such.env")
 
 
 def fake_lane(feeds_dir: bool = True):
@@ -93,6 +102,40 @@ def test_a_write_takes_the_write_guard(monkeypatch, capsys):
     assert sla.main(["--write"]) == 1
     assert "refusing `sync_lane_admin --write`" in capsys.readouterr().err
     assert sla.main(["--write", "--after-run"]) == 0
+
+
+def _without_environment(monkeypatch):
+    # set, then delete: monkeypatch then restores the original state, present or
+    # absent, even though load_dotenv writes the variable back meanwhile
+    monkeypatch.setenv("ENVIRONMENT", "placeholder")
+    monkeypatch.delenv("ENVIRONMENT")
+
+
+def test_a_hand_run_reads_the_repos_env_as_a_feed_run_does(monkeypatch, tmp_path, capsys):
+    """2026-12-22: run by hand, the copy saw ENVIRONMENT=development on a machine
+    whose .env says staging, and was refused where the same copy started by a
+    feed run (which has read that .env) was not."""
+    env = tmp_path / ".env"
+    env.write_text("ENVIRONMENT=staging\n", encoding="utf-8")
+    monkeypatch.setattr(sla, "REPO_ENV", env)
+    monkeypatch.setenv(syva.BOARD_DSN_KEY, "postgresql://u:p@db.example.net:5432/board")
+    _without_environment(monkeypatch)
+    monkeypatch.setattr(sla, "_lane_env", lambda: (_ for _ in ()).throw(AssertionError("read")))
+    assert sla.main(["--write"]) == 1          # past the guard: it went on to read the lane
+    err = capsys.readouterr().err
+    assert "refusing" not in err and "AssertionError: read" in err
+
+
+def test_an_environment_set_in_the_shell_still_wins_over_the_env_file(monkeypatch, tmp_path,
+                                                                        capsys):
+    env = tmp_path / ".env"
+    env.write_text("ENVIRONMENT=staging\n", encoding="utf-8")
+    monkeypatch.setattr(sla, "REPO_ENV", env)
+    monkeypatch.setenv(syva.BOARD_DSN_KEY, "postgresql://u:p@db.example.net:5432/board")
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.setattr(sla, "_lane_env", lambda: (_ for _ in ()).throw(AssertionError("read")))
+    assert sla.main(["--write"]) == 1
+    assert "refusing `sync_lane_admin --write`" in capsys.readouterr().err
 
 
 def test_clearing_old_text_takes_the_write_guard_and_needs_no_lane(monkeypatch, capsys):

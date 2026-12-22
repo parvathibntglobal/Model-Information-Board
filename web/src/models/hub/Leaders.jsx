@@ -132,7 +132,7 @@ export default function Leaders({ catalog, rules, type, setType, providerName })
       .sort((a, b) => b.voices - a.voices || b.reports - a.reports)
     if (!rows.length) return null
     const level = rows.filter((m) => m.voices === rows[0].voices)
-    return { rows: level.slice(0, 3), people: rows[0].voices }
+    return { rows: level.slice(0, 3), tied: level.length, people: rows[0].voices }
   }, [catalog, current, rules])
   const onKey = (e) => {
     const i = shown.findIndex(([t]) => t === current[0])
@@ -156,8 +156,13 @@ export default function Leaders({ catalog, rules, type, setType, providerName })
             <p className="mib-note mib-note--left">
               <span className="mib-note__label">{lead.rows.length > 1 ? 'A tie at the top' : 'At the top'}</span>
               {lead.rows.length > 1
-                ? `${lead.rows.map(nameOf).join(' and ')} share first place on ${current[1].toLowerCase()}, at ${lead.people} people each.`
-                : `${nameOf(lead.rows[0])} leads ${current[1].toLowerCase()} at ${lead.people} people.`}
+                // Said as a reader would say it, with the count formatted
+                // ("leads text at 1280 people" read as a template; writing
+                // handover, 2026-12-22).
+                // More than three tied: say how many, never name three as if
+                // they were all (#828 review).
+                ? `${lead.tied > 3 ? `${lead.tied} models` : lead.rows.map(nameOf).join(' and ')} share first place among ${current[1].toLowerCase()} models, with ${lead.people.toLocaleString('en-GB')} people reporting on each.`
+                : `${nameOf(lead.rows[0])} has the most people reporting of any ${current[1].toLowerCase()} model: ${lead.people.toLocaleString('en-GB')}.`}
             </p>
           )}
         </div>

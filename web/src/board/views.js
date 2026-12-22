@@ -1626,9 +1626,18 @@ function vsNames(p){
   return m.length === 2 ? m : [];
 }
 
-function sectionHtml(s, label, n, after = ''){
+// NUMBERED ONLY WHERE THE ORDER IS REAL (writing handover, 2026-12-22): a
+// runbook's steps are done in order, so they keep "Step 3"; "Idea 3", "Rule 2"
+// and "Reality 4" numbered sections a reader need not take in order, so a
+// plain section number is dropped there. A Kite Pulse closing section is
+// never numbered: it is not one of the post's steps.
+const ORDERED = new Set(['Step']);
+function sectionHtml(s, label, n, after = '', ordered = false){
   const h = { ...s.head };
-  if(label && /^\d+$/.test(h.num || '')) h.num = `${label} ${n}`;
+  if(/^\d+$/.test(h.num || '')){
+    const kp = /kite pulse/i.test(typeof h.text === 'string' ? h.text : JSON.stringify(h.text || ''));
+    h.num = (ordered && label && ORDERED.has(label) && !kp) ? `${label} ${n}` : '';
+  }
   return essayBlock(['h2', h]) + after + s.blocks.map(essayBlock).join('');
 }
 
@@ -2022,7 +2031,7 @@ function vPost(slug, frame){
     });
   } else if(L === 'runbook'){
     secHtml = secs.map((s, i) => `<section class="es-step">${sectionHtml(s, conf.label, i + 1,
-      '<label class="es-tick"><input type="checkbox" class="es-done">Mark this step done</label>')}</section>`);
+      '<label class="es-tick"><input type="checkbox" class="es-done">Mark this step done</label>', true)}</section>`);
   } else {
     // Arrangement B sets each section as a spread: its heading in a left
     // column beside the text, on a wide screen.

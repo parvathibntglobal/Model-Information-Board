@@ -362,10 +362,20 @@ class Sources:
         # so a post without one cannot be shown (#823 review).
         original = str(d.get("url") or "")
         created = _parse_time(d.get("createdAt"))
-        if not (title and source and created and link.startswith("https://daily.dev/posts/")
-                and original.startswith("https://")):
-            return None, ("daily.dev's API answer lacks a title, source, time, daily.dev link "
-                          "or original link")
+        # Name every check that failed, and whether the value was missing or of
+        # the wrong form: the answer itself is not kept (no standing copy,
+        # 18.3(iii)), so this reason is all anyone can later read of why.
+        lacks = [what for ok, what in (
+            (title, "title"),
+            (source, "source name"),
+            (created, "time (createdAt missing or unreadable)"),
+            (link.startswith("https://daily.dev/posts/"),
+             "daily.dev link (" + ("missing" if not link else "not a daily.dev post link") + ")"),
+            (original.startswith("https://"),
+             "original link (" + ("missing" if not original else "not https") + ")"),
+        ) if not ok]
+        if lacks:
+            return None, "daily.dev's API answer lacks: " + ", ".join(lacks)
         return {"url": link, "official_title": title, "official_author": author or None,
                 "official_source_name": source, "official_source_url": original,
                 "posted_at": created.astimezone(UTC),

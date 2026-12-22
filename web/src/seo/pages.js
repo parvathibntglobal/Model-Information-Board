@@ -268,7 +268,9 @@ export const inSentence = (s) => (/^[A-Z0-9]{2,}\b/.test(s) ? s : s.charAt(0).to
 export function pickerJob(job, items = []) {
   const name = inSentence(job.label)
   return {
-    title: fullTitle(`Best AI model for ${name}: what engineers report working`),
+    // "models": the page lists many and names no single best (writing handover,
+    // 2026-12-22, rule 6A.2: the plural for a list).
+    title: fullTitle(`Best AI models for ${name}: what engineers report working`),
     description: `The AI models engineers reported working for ${name}, counted from their public posts, beside what each one costs.`,
     canonical: `/best-ai-model/${job.id}`,
     breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Best AI model picker', path: '/best-ai-model' },
@@ -286,7 +288,7 @@ export function pickerCapability(cap, items = []) {
   const name = inSentence(cap.label)
   const path = `/best-ai-model/capability/${cap.id}`
   return {
-    title: fullTitle(`Best AI model for ${name}: what engineers report`),
+    title: fullTitle(`Best AI models for ${name}: what engineers report`),
     description: `The AI models engineers reported on for ${name}, counted from their public posts: how many said each worked or failed, beside what each costs.`,
     canonical: path,
     breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Best AI model picker', path: '/best-ai-model' },
