@@ -34,7 +34,7 @@ PROBLEM = P(
 CLOSING = P(
     "How Kite Pulse shows the limit coming",
     "Kite Pulse shows how much of each plan limit is used, per person and across the team, "
-    "and an agent heads to the lounge after 15 idle minutes. See kitepulse.com.",
+    "and an agent heads to the lounge after 15 idle minutes.",
 )
 
 
@@ -51,7 +51,7 @@ def test_the_contract_holds_what_anooj_decided():
     # these is a decision, not a tuning.
     assert (R["size"], R["min"], R["max"]) == (5, 1, 2)
     assert set(R["sections"]) == {"blogs", "industry_blogs", "news_reports"}
-    assert R["domain"] == "kitepulse.com" and R["name"] == "Kite Pulse"
+    assert R["home"] == "/#kite-pulse" and R["name"] == "Kite Pulse"
 
 
 def test_the_product_overview_is_there_and_is_about_the_product():
@@ -66,7 +66,9 @@ def test_the_product_overview_is_there_and_is_about_the_product():
         (lambda c: c["product"].pop("overview"), "product.overview"),
         (lambda c: c["product"].pop("areas"), "product.areas"),
         (lambda c: c["product"].pop("areas_section"), "product.areas_section"),
-        (lambda c: c["product"].update(url="http://kitepulse.com"), "https"),
+        (lambda c: c["product"].pop("home"), "product.home"),
+        (lambda c: c["product"].update(home="https://kitepulse.com"), "path on this site"),
+        (lambda c: c["product"].update(home="//kitepulse.com"), "path on this site"),
         (lambda c: c["piece"].update(closing_max_share=1.5), "between 0 and 1"),
         (lambda c: c["window"].update(min=3, max=2), "min <= max"),
         (lambda c: c["window"].update(size=True), "whole numbers"),
@@ -119,9 +121,9 @@ def test_the_closing_heading_must_name_the_product():
     assert any("heading names" in p for p in _problems([OPENING, PROBLEM, unnamed])[1])
 
 
-def test_the_closing_section_gives_the_address():
-    bare = P(CLOSING.heading, CLOSING.text.replace(" See kitepulse.com.", ""))
-    assert any("kitepulse.com" in p for p in _problems([OPENING, PROBLEM, bare])[1])
+def test_a_closing_section_needs_no_address():
+    # It had to give kitepulse.com until 2026-12-22; there is no site there.
+    assert _problems([OPENING, PROBLEM, CLOSING]) == (True, [])
 
 
 def test_a_closing_section_that_is_most_of_the_piece_is_refused():
@@ -169,7 +171,8 @@ def test_the_slot_tells_the_writer_what_the_next_piece_is():
 def test_the_brief_asks_for_a_sourced_bridge_and_never_calls_it_a_coding_tool():
     must = kpm.brief("blogs", "must")
     assert "MUST be one" in must and "never call it a coding tool" in must
-    assert R["overview"] in must and "kitepulse.com" in must
+    assert R["overview"] in must and "gives no web address" in must
+    assert "kitepulse.com" not in must
     assert "MUST NOT name Kite Pulse" in kpm.brief("blogs", "must not")
     # Its areas are examples, and it names the full list (Parvathi, #788 review).
     assert "for example" in must
@@ -191,8 +194,8 @@ KP_PACK = copy.deepcopy(PACK)
 KP_PACK["refs"][nr.KP_REF] = nr._ref(
     "product",
     "Kite Pulse",
-    "Kite Pulse (kitepulse.com). " + kpm.overview_text(),
-    credit={"kind": "link", "label": "Kite Pulse", "url": "https://kitepulse.com"},
+    "Kite Pulse. " + kpm.overview_text(),
+    credit={"kind": "link", "label": "Kite Pulse", "url": "/#kite-pulse"},
     own_words=True,
 )
 KP_REPORT = copy.deepcopy(GOOD)
@@ -202,7 +205,7 @@ KP_REPORT["body"] += [
     {"h": "Where Kite Pulse comes in"},
     {
         "p": "Kite Pulse, from the company behind this board, shows each plan limit's use "
-        "per person, at kitepulse.com.",
+        "per person.",
         "cites": [nr.KP_REF],
     },
 ]
@@ -231,10 +234,14 @@ def test_a_report_naming_the_product_in_its_headline_is_refused():
     assert any(p["id"] == "kite_pulse" for p in _ok(v)[1])
 
 
-def test_the_kite_pulse_domain_needs_the_product_ref_cited():
+def test_a_report_giving_the_old_address_is_refused_even_citing_the_product():
+    # There is no site at kitepulse.com (contract, product.home, 2026-12-22). The
+    # product source no longer carries it, so no source a report can cite does.
     bad = copy.deepcopy(KP_REPORT)
-    bad["body"][-1]["cites"] = ["news:1"]
+    bad["body"][-1]["p"] += " Read more at kitepulse.com."
+    assert bad["body"][-1]["cites"] == [nr.KP_REF]
     assert not nr.check(bad, KP_PACK)["ok"]
+    assert nr.check(KP_REPORT, KP_PACK)["ok"]
 
 
 # Industry blogs: the closing section is the last <h2> before the sources.
@@ -245,7 +252,7 @@ def kp_story(slug="kp-story", position=1, **over):
     body = (
         '<h2 id="s1">One</h2><p>' + "Teams lose afternoons to plan limits nobody saw coming. " * 8
         + '</p><h2 id="s2">How Kite Pulse shows the limit coming</h2><p>Kite Pulse shows how '
-        "much of each plan limit is used, per person and across the team, at kitepulse.com.</p>"
+        "much of each plan limit is used, per person and across the team.</p>"
         + REFS
     )
     return story(slug, position, body_html=ib.clean_body(body), embeds=[], **over)
@@ -269,7 +276,7 @@ def test_a_blog_post_naming_the_product_in_its_title_is_caught():
         "title": "Kite Pulse and plan limits",
         "sections": [
             {"heading": "Why limits surprise teams", "paragraphs": ["Nobody sees them coming."]},
-            {"heading": "How Kite Pulse helps", "paragraphs": ["See kitepulse.com."]},
+            {"heading": "How Kite Pulse helps", "paragraphs": ["It shows each plan limit."]},
         ],
     }
     parts = blog_kp_parts(essay)
@@ -277,14 +284,14 @@ def test_a_blog_post_naming_the_product_in_its_title_is_caught():
     assert any("the opening" in p for p in kpm.piece_problems(parts)[1])
 
 
-# Glossary: a few terms on the product's ground, each ending with its address.
+# Glossary: a few terms on the product's ground, naming it and giving no address.
 def test_the_glossary_carries_kite_pulse_terms_that_end_with_the_address():
     from judge import glossary
 
     terms = {t["slug"]: t for t in glossary.load()}
     for slug in ("ai-plan-usage-limit", "shared-ai-seat", "ai-spend-attribution"):
         text = " ".join(str(v) for v in terms[slug].values() if isinstance(v, str))
-        assert "Kite Pulse" in text and text.rstrip().endswith("(kitepulse.com).")
+        assert "Kite Pulse" in text and "kitepulse.com" not in text
 
 
 # ── the window at store time ────────────────────────────────────────────────
@@ -434,7 +441,7 @@ def test_every_payload_says_whether_a_piece_ends_on_the_product():
         assert cards[slug]["kite_pulse"] is True, slug
         assert glossary.entry(slug)["kite_pulse"] is True, slug
     assert sum(c["kite_pulse"] for c in cards.values()) == 3
-    served = nr._served({"public": {"headline": "x", "body": [{"text": "See kitepulse.com"}]},
+    served = nr._served({"public": {"headline": "x", "body": [{"text": "See Kite Pulse"}]},
                          "id": 1, "report_date": None, "decided_at": None})
     assert served["kite_pulse"] is True
     # An industry card is never built without the flag (no default: rule 12).

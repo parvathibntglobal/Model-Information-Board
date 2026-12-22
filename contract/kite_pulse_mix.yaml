@@ -63,9 +63,14 @@ version: 1
 
 product:
   name: Kite Pulse
-  # The address every Kite Pulse piece links to. Not the signed-in /kite-pulse
-  # preview on this site (anooj, 2026-12-14, home page).
-  url: https://kitepulse.com
+  # WHERE A READER LEARNS MORE: the Kite Pulse section of this board's home page,
+  # a path on this site. Was `url: https://kitepulse.com`, which a piece's closing
+  # section had to give; there is no site at that address (anooj, 2026-12-22:
+  # "There is no site called kitepulse.com, so we have to remove that
+  # mentionings"). A piece now gives no web address for the product: its writer
+  # names Kite Pulse, and a link, where one is shown, is to this path. Not the
+  # signed-in /kite-pulse preview.
+  home: "/#kite-pulse"
   # The ONLY source of product claims. anooj calls it the "site overview" in Kite
   # Pulse's Admin. A figure in a piece's closing section must appear in this file.
   overview: "web/src/kitepulse/docs/Kite Pulse — Complete Product Overview.md"

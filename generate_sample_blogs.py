@@ -4977,7 +4977,7 @@ def ingest(key: str, dsn: str, check_only: bool = False) -> None:
             is_kp, kp_problems = kpm.piece_problems(blog_kp_parts(essay))
             if is_kp:
                 kp = kpm.rules()
-                context += f"\n{kp['name']} ({kp['domain']}).\n" + kpm.overview_text()
+                context += f"\n{kp['name']}.\n" + kpm.overview_text()
         attach_figures(essay, d)
         every = post.get("names") or rules.get("style") == "reported"
         violations = check(essay, context, rules, post.get("experience_text", ""), post.get("seo"),
