@@ -32,6 +32,12 @@ export function Credit({ c, n, cls = 'nx-cite' }) {
   if (c.kind === 'board') return <Link className={cls} to={modelPagePath(c.model)}>This board{suffix}</Link>
   if (c.kind === 'page') return <Link className={cls} to={c.path}>{c.label}{suffix}</Link>
   if (c.kind === 'embed') return <span className={cls}>{PLATFORM[c.platform] || c.platform} post{suffix}</span>
+  // A LINK TO A PAGE OF THIS SITE STAYS ON IT (Parvathi, #825 review): the
+  // product source is `/#kite-pulse`, a site path, since there is no product
+  // site. It opens here, like any other page of ours, not in a new tab.
+  if (c.kind === 'link' && c.url && c.url.startsWith('/') && !c.url.startsWith('//')) {
+    return <Link className={cls} to={c.url} title={c.title || undefined}>{c.label || c.platform}{suffix}</Link>
+  }
   if (c.kind === 'link' && c.url) {
     return <a className={cls} href={c.url} target="_blank" rel="noopener noreferrer" title={c.title || c.url}>{c.label || c.platform}{suffix}</a>
   }
