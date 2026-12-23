@@ -3173,3 +3173,54 @@ def test_reparse_keeps_the_category_answers(tmp_path):
     assert after["jev_category"]["category"] == "biopharma_health"
 
 
+# --- the exit code of `run` and `capture` (2026-12-23) ----------------------
+# Task Scheduler reads it through scripts/browser_feeds_scheduled.cmd. Until
+# 2026-12-23 both commands exited 0 whatever the session did, so four sessions
+# that ended `error` (no internet) and two the guard refused showed 0x0.
+
+
+@pytest.mark.parametrize(
+    ("record", "code"),
+    [
+        (None, 2),  # no session: refused, or no parser
+        ({"outcome": "ok"}, 0),
+        ({"outcome": "error"}, 1),
+        ({"outcome": "challenge"}, 1),
+        ({"outcome": "refused"}, 1),
+        ({"outcome": "refused_by_robots"}, 1),
+        ({"outcome": "no_posts"}, 1),
+        ({}, 1),  # no outcome is never a pass (rule 12)
+    ],
+)
+def test_a_session_s_outcome_is_its_exit_code(record, code):
+    assert _browser_feeds_script().session_exit_code(record) == code
+
+
+@pytest.mark.parametrize("cmd", ["run", "capture"])
+@pytest.mark.parametrize(
+    ("record", "code"),
+    [(None, 2), ({"outcome": "error"}, 1), ({"outcome": "ok"}, 0)],
+)
+def test_run_and_capture_exit_with_the_session_s_code(tmp_path, monkeypatch, cmd, record, code):
+    script = _browser_feeds_script()
+    calls: list[str] = []
+    monkeypatch.setattr(script.feeds_config, "load", lambda: object())
+    monkeypatch.setattr(script, "data_dir", lambda: tmp_path)
+    monkeypatch.setattr(script, "_platform", lambda cfg, key: key)
+    monkeypatch.setattr(script.session, cmd, lambda *a, **k: record)
+    monkeypatch.setattr(script, "search_after_run", lambda *a: calls.append("search"))
+    monkeypatch.setattr(script, "cmd_spend", lambda root: calls.append("spend"))
+    monkeypatch.setattr(script, "copy_lane_admin", lambda: calls.append("admin"))
+    assert script.main([cmd, "x"]) == code
+    # A failed or refused run still records its spend and copies the Admin view.
+    assert calls == (["search", "spend", "admin"] if cmd == "run" else [])
+
+
+def test_other_commands_still_exit_0(tmp_path, monkeypatch):
+    script = _browser_feeds_script()
+    monkeypatch.setattr(script.feeds_config, "load", lambda: object())
+    monkeypatch.setattr(script, "data_dir", lambda: tmp_path)
+    monkeypatch.setattr(script, "cmd_spend", lambda root: None)
+    assert script.main(["spend"]) == 0
+
+

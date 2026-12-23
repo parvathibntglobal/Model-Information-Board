@@ -328,6 +328,24 @@ def _nightly_checker():
     )
 
 
+#: Exit codes for `run` and `capture`, read by scripts/browser_feeds_scheduled.cmd
+#: and so by Task Scheduler's "Last Run Result" (2026-12-23). Until then both
+#: commands exited 0 whatever the session did: on 2026-12-23 four sessions that
+#: ended `error` (the machine had no internet) and two later slots the guard
+#: refused (the platforms were halted) all showed 0x0, the same as a good run.
+EXIT_OK = 0  # the session ran and ended `ok`
+EXIT_FAILED = 1  # the session ran and ended anything else (error, challenge, no posts, ...)
+EXIT_REFUSED = 2  # no session: the guard refused it, or the platform has no parser
+
+
+def session_exit_code(record: dict | None) -> int:
+    """The exit code for one `run` or `capture`. No record is a refusal, never a
+    pass; a record with no `outcome` is a failure, never a pass (rule 12)."""
+    if record is None:
+        return EXIT_REFUSED
+    return EXIT_OK if record.get("outcome") == "ok" else EXIT_FAILED
+
+
 def search_after_run(cfg, root: Path, key: str) -> None:
     """`account_search.after_each_run`: search after a run of a searched platform.
     A failure is reported and never fails the run."""
@@ -766,6 +784,7 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--draft", type=Path, required=True)
     args = ap.parse_args(argv)
 
+    code = 0  # `run` and `capture` set their own (session_exit_code)
     try:
         cfg = feeds_config.load()
         root = data_dir()
@@ -775,7 +794,9 @@ def main(argv: list[str] | None = None) -> int:
             session.login(cfg, _platform(cfg, args.platform), root)
         elif args.cmd == "run":
             try:
-                session.run(cfg, _platform(cfg, args.platform), root, feed_name=args.feed)
+                code = session_exit_code(
+                    session.run(cfg, _platform(cfg, args.platform), root, feed_name=args.feed)
+                )
                 search_after_run(cfg, root, args.platform)
             finally:  # a run that asked Jev and then failed still spent
                 cmd_spend(root)
@@ -783,7 +804,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "spend":
             cmd_spend(root)
         elif args.cmd == "capture":
-            session.capture(cfg, _platform(cfg, args.platform), root, feed_name=args.feed)
+            code = session_exit_code(
+                session.capture(cfg, _platform(cfg, args.platform), root, feed_name=args.feed)
+            )
         elif args.cmd == "resume":
             cmd_resume(cfg, root, args.platform, args.note, args.after_halt)
         elif args.cmd == "reparse":
@@ -877,7 +900,7 @@ def main(argv: list[str] | None = None) -> int:
     except (StateError, selection.LaneInputsMissing) as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2
-    return 0
+    return code
 
 
 if __name__ == "__main__":
