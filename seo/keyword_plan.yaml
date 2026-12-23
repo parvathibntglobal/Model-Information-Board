@@ -363,7 +363,7 @@ sections:
     page: home
     combo: E1×G13
     format: "The front door: what the board is and the three ways in (compare, pick, browse)."
-    place: {title: "Best AI model for the job, from what engineers report", h1: "See which AI models and coding tools work and which fail, counted from what engineers report", h2: [How it works, Compare models, Pick a model],
+    place: {title: "Best AI model for the job, from what engineers report", h1: "AI at work, as the people doing the work report it", h2: [How it works, Compare models, Pick a model],
             links: [compare, the model picker, all models], schema: WebSite}
     t: ["llm leaderboard alternative", "ai model comparison", "compare ai models", "llm comparison", "ai model rankings",
         "real world ai model reviews", "what engineers say about ai models", "chatbot arena alternative",

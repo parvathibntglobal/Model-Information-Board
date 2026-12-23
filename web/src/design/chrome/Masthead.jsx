@@ -335,7 +335,7 @@ export default function Nav({ session, onSignOut }) {
     <header className="mib-header" ref={navRef}>
       <div className="mib-header__line">
         <div className="mib-edition-line">
-          <span>Model Information Board · what engineers report about AI models</span>
+          <span>Model Information Board · reports, news and guides on AI at work</span>
           <span>Counted by person · updated daily</span>
         </div>
       </div>

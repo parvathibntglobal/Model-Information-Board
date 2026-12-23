@@ -80,25 +80,20 @@ const WORK = [
 const n = (v) => Number(v).toLocaleString('en-GB')
 
 /**
- * The headline. It was one span per word for home-v2's word-by-word entrance,
- * removed 2026-12-23 (slop audit, phase 3). Board
- * first (writing handover, 2026-12-22, 1C): what a reader can do here, AI models
- * and coding tools, counted from engineers' reports. seo/keyword_plan.yaml
- * `page: home` records the same h1. Was "Skip the hype. Find the best AI model
- * for the job", a stock phrase that left out news, assistants and Kite Pulse.
+ * The headline (anooj, 2026-12-23, slop audit phase 3): "AI at work, as the
+ * people doing the work report it". Shorter, so it fits beside the picture, and
+ * not built on models: the site is not model-centric and its name may change,
+ * so the line names neither. seo/keyword_plan.yaml `page: home` records the
+ * same h1. Was "See which AI models and coding tools work and which fail,
+ * counted from what engineers report" (writing handover 1C, 2026-12-22), and
+ * before that "Skip the hype. Find the best AI model for the job".
  */
 function Title({ id }) {
   return (
     <h1 className="tpl-mx__title" id={id}>
-      {/* BOARD FIRST (writing handover, 2026-12-22, 1C; anooj chose it over the
-          product-first line): what a reader can do on this page today. "Work
-          and which fail", not "work" (Parvathi, #834 review): reports say a
-          job worked, failed or neither, so "work" alone promised one outcome. */}
-      See which <span className="mib-underline">AI models</span>{' '}
-      and coding tools work and which fail,<br />
-      counted from what{' '}
-      {/* kept together, so a phone never leaves "report" on a line alone */}
-      <span style={{ whiteSpace: 'nowrap' }}>engineers report</span>
+      AI at work, as the people doing the work{' '}
+      {/* kept together, so a phone never leaves "it" on a line alone */}
+      <span style={{ whiteSpace: 'nowrap' }}>report it</span>
     </h1>
   )
 }
@@ -285,20 +280,15 @@ function Figures() {
 
 /**
  * THE LEAD (writing handover, 2026-12-22, 1D): the next fact after the headline,
- * then what the reader can do. Was four products in one sentence. The count is
- * the catalogue's own `voiced` (judge/catalog.py), read where it is shown; until
- * it arrives the sentence goes without a number, never with a stale one.
+ * then what the reader can do. Rewritten 2026-12-23 with the headline: it led
+ * with a count of models, and the home is not model-centric.
  */
 function Lead() {
-  const cat = useRead('catalog').data
-  const v = typeof cat?.voiced === 'number' ? cat.voiced : null
   return (
     <p className="tpl-mx__lead">
-      {v === null
-        ? 'Models with reports from the engineers who used them. '
-        : `${n(v)} ${v === 1 ? 'model has reports' : 'models have reports'} from the engineers who used them. `}
-      Compare them by job, price and benchmark, then{' '}
-      <span className="mib-highlight">see an estimate of what your own team spends on AI coding tools</span>.
+      Read what engineers found when they used AI on real jobs, with the day&apos;s
+      AI news beside it. Then see an estimate of what your own team spends on AI
+      coding tools.
     </p>
   )
 }
