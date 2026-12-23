@@ -341,7 +341,7 @@ export default function Catalogue({ catalog, providerName }) {
               <div className="mib-ledger__head">
                 <div className="mib-ledger__titles">
                   <p className="mib-ledger__title" id="hub-t">AI model pricing &amp; specs</p>
-                  <p className="mib-ledger__dek">As each provider lists them on OpenRouter. Engineer counts are people, not posts.</p>
+                  <p className="mib-ledger__dek">As each provider lists them on OpenRouter. Each engineer is counted once.</p>
                 </div>
               </div>
               <p className="mib-table-scroll__hint">The table scrolls sideways; the model column stays in place.</p>

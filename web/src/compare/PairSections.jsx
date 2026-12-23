@@ -86,7 +86,7 @@ export function Apart({ lede, apart }) {
   return (
     <section className="tpl-howdiffer" aria-labelledby="cp-differ">
       <div className="tpl-howdiffer__lead">
-        <h2 className="tpl-h2" id="cp-differ">What sets each one apart</h2>
+        <h2 className="tpl-h2" id="cp-differ">How the two models differ</h2>
         <p>{lede}</p>
         <p className="tpl-caption">
           Facts from each provider&apos;s listing, the leaderboards this board reads, and engineers&apos; reports.

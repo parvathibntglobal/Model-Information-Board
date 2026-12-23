@@ -178,7 +178,7 @@ export default function Guides() {
             </p>
             <p className="mib-note">
               <span className="mib-note__label">Migration guides</span>
-              Each carries a box of facts for both models, read from the model registry when the guide is
+              Each carries a box of facts for both models, read from our model list when the guide is
               opened.
             </p>
           </aside>

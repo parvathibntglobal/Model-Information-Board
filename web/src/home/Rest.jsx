@@ -201,7 +201,7 @@ export function Close() {
       <div className="tpl-colophon__inner">
         <div>
           <h2 className="tpl-colophon__title" id="h-home-close" data-hv2-rise="">
-            Start from <span className="mib-underline">your work</span>, not from a ranking.
+            What do you want to do?
           </h2>
           <p className="tpl-colophon__p">
             Tell the board the job, the budget or the model you use now. It answers with counts and prices, and says

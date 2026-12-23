@@ -68,8 +68,8 @@ const fmtDay = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 
 // said it worked and that it failed: "mixed". An unknown label says so rather
 // than borrowing a side (rule 12).
 const STAMP = {
-  positive: ['mib-stamp mib-stamp--working mib-stamp--sm', '▲', 'Positive'],
-  negative: ['mib-stamp mib-stamp--problems mib-stamp--sm', '▼', 'Negative'],
+  positive: ['mib-stamp mib-stamp--working mib-stamp--sm', '▲', 'Working'],
+  negative: ['mib-stamp mib-stamp--problems mib-stamp--sm', '▼', 'Problems'],
   both: ['mib-stamp mib-stamp--mixed mib-stamp--sm', '◆', 'Mixed'],
   neutral: ['mib-stamp mib-stamp--neutral mib-stamp--sm', '–', 'Neutral'],
 }
@@ -209,7 +209,7 @@ function Kpis({ o }) {
             <li>Every number written in digits must appear in the excerpts; no link and no @, u/ or r/ handle.</li>
             <li>Not checked: number words such as &ldquo;one&rdquo; or &ldquo;half&rdquo;, a community named without r/, and whether the
               paraphrase is faithful - which is why every report links its source.</li>
-            <li>Positive, negative and neutral are how the report was phrased, read by the extractor - not whether it was right.</li>
+            <li>Working, problems and neutral are how the report was phrased, read by the extractor. They do not say whether it was right.</li>
           </ul>
         </details>
       </div>
@@ -703,7 +703,7 @@ function Ledger({ id, section, slug, category, polarity, setParam, scope, areaRo
             <section className="tpl-drawer" aria-labelledby="ev-dr-2">
               <header className="tpl-drawer__head">
                 <p className="tpl-drawer__no">Drawer 02</p>
-                <h3 className="tpl-drawer__title" id="ev-dr-2">In pencil: not written up yet</h3>
+                <h3 className="tpl-drawer__title" id="ev-dr-2">Not written up yet</h3>
                 <p className="tpl-drawer__count"><span>{num(rest.items.length)}</span> of {plural(w.rest, 'report')} shown</p>
               </header>
               {rest.head ? (
@@ -817,7 +817,7 @@ function Endnotes() {
           <ol className="mib-footnotes tpl-endnotes__fn">
             <li>Each report is paraphrased by a language model from the excerpts we verified, and checked in code for
               copied wording and added numbers. Open the source to read it in full.</li>
-            <li>Positive, negative and neutral say how each report was phrased, not whether it was right.</li>
+            <li>Working, problems and neutral say how each report was phrased. They do not say whether it was right.</li>
             <li>People are counted once; reports are not. An entry is one statement filed from a report, and one report
               can hold several.</li>
           </ol>
@@ -839,7 +839,7 @@ function Mast({ id, model, base, o }) {
   const label = model ? model.label : null
   const cut = label ? label.indexOf(': ') : -1
   const prov = cut > 0 ? label.slice(0, cut) : null
-  const name = id ? (label ? (cut > 0 ? label.slice(cut + 2) : label) : base ? id : '…') : 'The reports behind every count'
+  const name = id ? (label ? (cut > 0 ? label.slice(cut + 2) : label) : base ? id : '…') : 'Engineer reports'
   const counted = id && o && !o.err
   return (
     <section className="tpl-mx tpl-mx--ledger" aria-labelledby="ev-h1">

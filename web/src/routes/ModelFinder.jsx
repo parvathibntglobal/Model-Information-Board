@@ -405,7 +405,7 @@ export default function ModelFinder() {
         lead={models && cheapest ? (
           <>
             Of {plural(models.length, 'listed model')}, {priced.length.toLocaleString('en-GB')} publish a per-token output price. The cheapest is {nameOf(cheapest)} at <span className="mib-circle">{fmtPrice(cheapest.price_out)}</span> per 1M tokens.{' '}
-            {noRate ? <span className="mib-highlight">{plural(noRate, 'model publishes', 'models publish')} no rate, which is not the same as free</span> : null}
+            {noRate ? <span className="mib-highlight">{plural(noRate, 'model does', 'models do')} not list a price</span> : null}
             {noRate ? '.' : ''}{freeN ? ` ${plural(freeN, 'model is', 'models are')} listed as free.` : ''}
           </>
         ) : 'Prices, context windows and features, as each provider lists them, beside how many engineers reported on each model.'}
@@ -567,7 +567,7 @@ export default function ModelFinder() {
                       <div className="mib-ledger__head">
                         <div className="mib-ledger__titles">
                           <p className="mib-ledger__title" id="lt-p-t">AI model pricing &amp; specs</p>
-                          <p className="mib-ledger__dek">As each provider lists them on OpenRouter. Engineer counts are people, not posts.</p>
+                          <p className="mib-ledger__dek">As each provider lists them on OpenRouter. Each engineer is counted once.</p>
                         </div>
                       </div>
                       <p className="mib-table-scroll__hint">The table scrolls sideways; the model column stays in place.</p>

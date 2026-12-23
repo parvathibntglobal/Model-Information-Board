@@ -97,7 +97,7 @@ export default function Footer() {
             working, failing or neither, filed by job, capability and metric.
           </p>
           <ul className="mib-footer__method">
-            <li><b>Counted by person</b>One engineer is one voice, however often they post.</li>
+            <li><b>Counted by person</b>Each engineer counts once, however often they post.</li>
             <li><b>No paid placement</b>Free to use; no provider buys a position.</li>
             <li><b>Sources one click away</b>Each report shown in the evidence feed links to where it was said. A few platforms are counted but never shown.</li>
           </ul>
@@ -108,7 +108,7 @@ export default function Footer() {
         <div className="mib-footer__plate">
           <PhotoPlate src={hillsPic} width={1493} height={640} tone="t2" small
                       alt="A paper-craft landscape of green hills with a small village and two kites in the sky"
-                      caption="The proving ground. Models are flown by engineers before they are counted here. AI-generated illustration." />
+                      caption="AI-generated illustration." />
         </div>
         <nav className="mib-footer__index mb-footer-index" aria-label="Footer">
           {cols.map((c) => <Col key={c.title} {...c} />)}

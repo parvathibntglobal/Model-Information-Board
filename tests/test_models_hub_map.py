@@ -120,7 +120,7 @@ def test_the_page_draws_each_absence_in_words():
     src = (Path(__file__).resolve().parents[1] / "web" / "src" / "models" / "hub"
            / "ModelsMap.jsx").read_text(encoding="utf-8")
     for words in ("too few to say",
-                  "not searched: no entry in our registry, so nothing collects reports on these",
+                  "not searched: not in our model list, so nothing collects reports on these",
                   "searched, nothing found: we search for these",
                   "search starting: the first search has not finished",
                   "no reports yet; the catalogue below lists each"):

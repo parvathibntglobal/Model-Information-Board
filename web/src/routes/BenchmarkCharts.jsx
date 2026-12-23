@@ -580,7 +580,7 @@ export default function BenchmarkCharts() {
           <div className="tpl-sec__head">
             <header className="tpl-chapter__head">
               <Eyebrow num={1} label="Standings" />
-              <h2 className="tpl-h2 mb-tool__anchor" id="h-b-1">Read a board, or read a model</h2>
+              <h2 className="tpl-h2 mb-tool__anchor" id="h-b-1">Scores by benchmark or by model</h2>
             </header>
           </div>
           <div className="mib-tabs">

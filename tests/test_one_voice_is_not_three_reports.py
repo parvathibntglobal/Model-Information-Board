@@ -198,7 +198,7 @@ class TestTheLabelsStopOverloadingVerified:
         st = st[: st.index("};")]
         assert "'verified'" not in st
         assert "'corroborated'" in st
-        assert "'one voice'" in st
+        assert "'one engineer'" in st  # "one voice" until the slop audit's one-word list
 
 
 class TestQuotesAreGroupedBySource:
