@@ -1,0 +1,20 @@
+/* ── One page per AI coding tool that Kite Pulse reads (routes/ToolForTeams.jsx;
+   writing handover item 23, 2026-12-22). The library's masthead and numbered
+   sections, as on How we count reports (methodology.css), without the rail:
+   five short sections need no table of contents. */
+
+.mb-tft, .mb-tft .tpl-mx--method { min-width: 0; }
+.mb-tft .tpl-mx--method .tpl-mx__title { margin-bottom: 18px; max-width: 24ch; }
+.mb-tft__body { margin-top: clamp(20px, 3vw, 36px); max-width: var(--container-wide); }
+
+.mb-tft__counts { font-size: 1.15em; color: var(--text-primary); }
+.mb-tft__muted { color: var(--text-secondary); }
+
+.mb-tft__list { margin: 0 0 18px; padding-left: 1.2em; max-width: 68ch; list-style: disc; }
+.mb-tft__list li { margin: 0 0 8px; color: var(--text-primary); }
+
+.mb-tft__action { margin-top: 14px; font-family: var(--font-sans); font-weight: 600; }
+.mb-tft__action a { color: var(--action); text-decoration: underline; text-underline-offset: 3px; }
+
+.mb-tft .tpl-msec .mib-note a,
+.mb-tft .tpl-msec p a { text-decoration: underline; text-underline-offset: 2px; }
