@@ -2099,11 +2099,16 @@ def picture_spend_today(ledger_dsn: str | None) -> tuple[float, int, str]:
     A ledger database that was given and cannot be read RAISES: the cap would
     otherwise shrink to this machine's share without saying so (rule 12).
     Without one, only this machine's file is read, and the returned `where`
-    says so for the printed line."""
+    says so for the printed line.
+
+    THE READ IS PATIENT (2026-12-23): since it refuses rather than reading a
+    floor, it waits spend_ledger.PATIENT_READ_CONNECT_TIMEOUT, not the per-call
+    2s, and is not skipped by a pause an earlier miss started. With the 2s
+    connect it failed twice in one ingest on a connection that took 1.5-1.7s."""
     from judge import spend_ledger
 
     if ledger_dsn:
-        calls, readable = spend_ledger.read_everywhere(dsn=ledger_dsn)
+        calls, readable = spend_ledger.read_everywhere(dsn=ledger_dsn, patient=True)
         if not readable:
             raise BuildError("the spend_ledger table cannot be read, so today's picture spend on other "
                              "machines is unknown; no pictures until it can be read")

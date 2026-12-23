@@ -278,7 +278,7 @@ class _Reply:
 @pytest.fixture
 def drawing(tmp_path, monkeypatch):
     monkeypatch.setenv(spend_ledger.LEDGER_PATH_ENV, str(tmp_path / "ledger.jsonl"))
-    monkeypatch.setattr(spend_ledger, "read_database", lambda dsn=None: None)
+    monkeypatch.setattr(spend_ledger, "read_database", lambda dsn=None, **kw:None)
     monkeypatch.setattr(g, "picture_settings", lambda: dict(SETTINGS))
     monkeypatch.setattr(
         g, "env", lambda: {"OPENROUTER_API_KEY": "k", "OPENROUTER_BASE_URL": "https://x/api/v1"}
@@ -392,7 +392,7 @@ def _other_machine(usd):
 def test_another_machines_picture_spend_in_the_table_counts_toward_todays_cap(drawing, monkeypatch):
     """Point 1: two people ingesting the same day share one cap."""
     pack, post, sent = drawing
-    monkeypatch.setattr(spend_ledger, "read_database", lambda dsn=None: [_other_machine(0.2)])
+    monkeypatch.setattr(spend_ledger, "read_database", lambda dsn=None, **kw:[_other_machine(0.2)])
     with pytest.raises(g.BuildError, match="the cap is"):
         g.draw_pictures({"key": "k"}, _essay(), "k", pack, "postgresql://fake", post_fn=post)
     assert sent == []
@@ -400,7 +400,7 @@ def test_another_machines_picture_spend_in_the_table_counts_toward_todays_cap(dr
 
 def test_without_a_ledger_database_only_this_machine_counts(drawing, monkeypatch, capsys):
     pack, post, sent = drawing
-    monkeypatch.setattr(spend_ledger, "read_database", lambda dsn=None: [_other_machine(0.2)])
+    monkeypatch.setattr(spend_ledger, "read_database", lambda dsn=None, **kw:[_other_machine(0.2)])
     g.draw_pictures({"key": "k"}, _essay(), "k", pack, None, post_fn=post)
     assert len(sent) == 2
     assert "THIS MACHINE'S FILE ONLY" in capsys.readouterr().out

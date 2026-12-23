@@ -548,9 +548,14 @@ def _telemetry_connection(dsn: str | None):
     return _telemetry_connect(dsn)[0]
 
 
-def _telemetry_connect(dsn: str | None, *, timeout: float = TELEMETRY_CONNECT_TIMEOUT):
+def _telemetry_connect(dsn: str | None, *, timeout: float = TELEMETRY_CONNECT_TIMEOUT,
+                       ignore_backoff: bool = False):
     """`(connection | None, MIRROR_* status, reason)` - the WHY that
-    `_telemetry_connection` drops and `append_to_database` must not (#393)."""
+    `_telemetry_connection` drops and `append_to_database` must not (#393).
+
+    `ignore_backoff` is for ONE deliberate attempt (`read_database(patient=True)`):
+    it skips the pause without clearing it, so other callers keep their short
+    path, and its own failure still starts a pause."""
     global _unreachable_until, _unreachable_reason
     import time
 
@@ -578,7 +583,7 @@ def _telemetry_connect(dsn: str | None, *, timeout: float = TELEMETRY_CONNECT_TI
         "MODELBOARD_ALLOW_TEST_TELEMETRY"
     ):
         return None, MIRROR_TEST_GUARD, None
-    if time.monotonic() < _unreachable_until:
+    if not ignore_backoff and time.monotonic() < _unreachable_until:
         return None, MIRROR_BACKING_OFF, (
             f"skipped while backing off after {_unreachable_reason or 'an earlier failure'}"
         )
@@ -604,15 +609,34 @@ def reset_telemetry_backoff() -> None:
     _unreachable_reason = None
 
 
-def read_database(dsn: str | None = None) -> list[Call] | None:
+#: How long a PATIENT read waits for the database: a caller that refuses to go
+#: on without the shared table (the blog picture cap, `generate_sample_blogs.py`
+#: `picture_spend_today`), as against `spent_today()`, which reads a floor and
+#: may run before every model call. Measured 2026-12-23 from a laptop: five
+#: connections to the shared database took 1.50-1.66s, close enough to the
+#: per-call 2s that the cap read failed twice in one blog ingest and stopped it
+#: with pictures still to draw. Same value as the end-of-run flush, for the same
+#: reason: it runs once per picture, where waiting is cheap and a miss is not.
+PATIENT_READ_CONNECT_TIMEOUT = FLUSH_CONNECT_TIMEOUT
+
+
+def read_database(dsn: str | None = None, *, patient: bool = False) -> list[Call] | None:
     """Every call every machine recorded, or None when the table cannot be read.
 
     NONE IS NOT AN EMPTY LEDGER. A database that is unreachable and a team that
     spent nothing produce the same list, and only one of them means the total on
     the page is complete. Callers must be able to tell, so the failure is a
     distinct value rather than `[]` (rule 6).
+
+    `patient=True`: one deliberate attempt, waiting PATIENT_READ_CONNECT_TIMEOUT
+    and not skipped by a pause an earlier miss started. For a caller that stops
+    when this returns None; the per-call readers keep the short default.
     """
-    conn = _telemetry_connection(dsn)
+    if patient:
+        conn = _telemetry_connect(dsn, timeout=PATIENT_READ_CONNECT_TIMEOUT,
+                                  ignore_backoff=True)[0]
+    else:
+        conn = _telemetry_connection(dsn)
     if conn is None:
         return None
     try:
@@ -640,7 +664,7 @@ def read_database(dsn: str | None = None) -> list[Call] | None:
 
 
 def read_everywhere(
-    path: Path | None = None, *, dsn: str | None = None
+    path: Path | None = None, *, dsn: str | None = None, patient: bool = False
 ) -> tuple[list[Call], bool]:
     """The team's calls, and whether the database was readable.
 
@@ -648,14 +672,14 @@ def read_everywhere(
     machine that recorded while the database was down has rows the table has
     not got yet. Preferring one source would either lose those or lose every
     other machine's, so both are read and merged on the content id - which is
-    exactly what that id was added for.
+    exactly what that id was added for. `patient`: as `read_database`.
     """
-    merged, readable, _local, _unmirrored = _read_and_reconcile(path, dsn)
+    merged, readable, _local, _unmirrored = _read_and_reconcile(path, dsn, patient=patient)
     return merged, readable
 
 
 def _read_and_reconcile(
-    path: Path | None, dsn: str | None
+    path: Path | None, dsn: str | None, *, patient: bool = False
 ) -> tuple[list[Call], bool, int, int | None]:
     """`read_everywhere`, plus this machine's file row count and how many of
     those the table lacks - None when the table could not be read, because
@@ -663,7 +687,7 @@ def _read_and_reconcile(
     table are the same rows, so when the table is short something says by how
     much."""
     local = read_all(path)
-    shared = read_database(dsn)
+    shared = read_database(dsn, patient=patient)
     if shared is None:
         return local, False, len(local), None
     merged = {c.id: c for c in shared}
