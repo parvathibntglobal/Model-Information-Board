@@ -30,7 +30,8 @@ import '../styles/industry-ai.css'
  * A count that could not be made shows as "unknown", never 0.
  *
  * Reddit communities (comm-3, 2026-12-21) are the third list, beside the industry
- * lists and AI experts: components/DiscoveredCommunities.jsx, read only.
+ * lists and AI experts: components/DiscoveredCommunities.jsx, where a person verifies
+ * or rejects each community on To review (2026-12-23).
  *
  * WIRED to GET /admin/discovered-accounts (judge/industry_ai/discovery_view.py
  * accounts_view) and POST /admin/account-discovery/decide; the Info view to

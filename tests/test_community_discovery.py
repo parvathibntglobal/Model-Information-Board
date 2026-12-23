@@ -633,3 +633,82 @@ def test_similar_names_are_grouped_for_the_reviewer():
     g = sibling_groups(["seo", "doseo", "seo_llm", "aivideo", "aivideos", "ai", "film_ai"])
     assert g["seo"] == ["doseo", "seo_llm"] and g["aivideo"] == ["aivideos"]
     assert "film_ai" not in g and "ai" not in g
+
+
+# ── a person's decision (judge/industry_ai/discovery_view.py decide_community) ──
+
+
+class _DecideConn:
+    """Answers decide_community's reads from one community row and records its writes."""
+
+    def __init__(self, status, industry="legal", tables=True):
+        self.row = None if status is None else (status, industry)
+        self.tables = tables
+        self.writes = []
+        self.committed = False
+        self._last = None
+
+    def execute(self, sql, params=()):
+        if "to_regclass('public.iai_community_decision')" in sql:
+            self._last = (self.tables,)
+        elif "to_regclass('public.iai_community')" in sql:
+            self._last = (False,)
+        elif sql.startswith("SELECT status"):
+            self._last = self.row
+        else:
+            self.writes.append((sql.split()[0], params))
+            self._last = None
+        return self
+
+    def fetchone(self):
+        return self._last
+
+    def commit(self):
+        self.committed = True
+
+
+def test_a_community_on_to_review_is_verified_or_rejected_with_who_decided():
+    from judge.industry_ai import discovery_view as dv
+
+    conn = _DecideConn("to_review")
+    got = dv.decide_community(conn, name="r/LegalTech", action="verify", by="a@example.org")
+    assert got == {"ok": True, "decision": "verified", "industry": "legal"}
+    assert [w[0] for w in conn.writes] == ["UPDATE", "INSERT"] and conn.committed
+    assert conn.writes[1][1] == ("reddit", "legaltech", "legal", None, "a@example.org")
+
+    conn = _DecideConn("verified")
+    dv.decide_community(conn, name="legaltech", action="verify", by="a", industry="healthcare")
+    assert conn.writes[0][1][0] == "healthcare"
+
+    conn = _DecideConn("to_review")
+    got = dv.decide_community(conn, name="legaltech", action="reject", by="a", reason="selling")
+    assert got["decision"] == "rejected" and conn.writes[1][1][3] == "selling"
+
+
+@pytest.mark.parametrize(
+    "status, kw, refused",
+    [
+        ("to_review", {"action": "reject"}, "needs its reason"),
+        ("to_review", {"action": "delete"}, "unknown action"),
+        ("candidate", {"action": "verify"}, "not one a person decides"),
+        ("set_aside", {"action": "verify"}, "not one a person decides"),
+        (None, {"action": "verify"}, "not one a person decides"),
+        ("to_review", {"action": "verify", "industry": "astrology"}, "not one of the"),
+    ],
+)
+def test_a_decision_the_page_may_not_make_is_refused_and_writes_nothing(status, kw, refused):
+    from judge.industry_ai import discovery_view as dv
+
+    conn = _DecideConn(status)
+    with pytest.raises(dv.DecisionRefused, match=refused):
+        dv.decide_community(conn, name="legaltech", by="a", **kw)
+    assert conn.writes == [] and not conn.committed
+
+
+def test_without_the_decision_table_nothing_is_decided():
+    from judge.industry_ai import discovery_view as dv
+
+    conn = _DecideConn("to_review", tables=False)
+    with pytest.raises(dv.DecisionRefused, match="20261223T1200"):
+        dv.decide_community(conn, name="legaltech", action="verify", by="a")
+    assert conn.writes == []

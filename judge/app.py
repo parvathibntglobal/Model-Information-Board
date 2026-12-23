@@ -5985,6 +5985,31 @@ def admin_account_discovery_decide(req: DiscoveryDecision,
         raise HTTPException(status_code=400, detail=str(e)) from None
 
 
+class CommunityDecision(BaseModel):
+    name: str
+    action: str
+    reason: str | None = None
+    industry: str | None = None
+
+
+@app.post("/admin/discovered-communities/decide")
+def admin_discovered_communities_decide(req: CommunityDecision,
+                                        authorization: str | None = Header(default=None)) -> dict:
+    """Verify or reject one Reddit community on To review (verify may file it under
+    another industry). Every decision is an `iai_community_decision` row naming who
+    made it. Discovery only: a verified community is added to no list."""
+    from judge.industry_ai.discovery_view import DecisionRefused, decide_community
+
+    by = _signed_in_email(authorization)
+    try:
+        with _conn() as conn:
+            return decide_community(conn, name=req.name, action=req.action, by=by,
+                                    reason=(req.reason or "").strip() or None,
+                                    industry=(req.industry or "").strip() or None)
+    except DecisionRefused as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+
+
 @app.get("/news/{item_id}")
 def news_story(item_id: str) -> dict:
     """One story's page: what its source gave (title, summary, picture), the

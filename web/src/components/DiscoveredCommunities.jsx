@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Badge, Notice } from './ui'
 import { IconAlert } from './Icons'
-import { adminDiscoveredCommunities } from '../api'
+import { adminDiscoveredCommunities, adminDiscoveredCommunityDecide } from '../api'
 import { when } from '../scheduleWords'
 import { COMMUNITY_LABEL_WORDS, COMMUNITY_REASON_WORDS, GRADE_WORDS, TIER_WORDS, gradeOf, words } from '../industry-ai/discovery'
 
@@ -16,12 +16,12 @@ import { COMMUNITY_LABEL_WORDS, COMMUNITY_REASON_WORDS, GRADE_WORDS, TIER_WORDS,
  * (S2); tier 1 is read, with a share drawn from tier 2 (S3); its newest posts (S4) pass
  * the gates (S5) and get a grade (S6): A and B go to To review, C and D are set aside.
  *
- * READ ONLY for now: verifying or rejecting a community is not built. Every figure is
- * a count; a community whose posts were not read shows its listing as "not read yet",
- * never as 0.
+ * A person verifies or rejects each community on To review (2026-12-23), and may file
+ * it under another industry; a rejection needs its reason. Every figure is a count; a
+ * community whose posts were not read shows its listing as "not read yet", never as 0.
  *
  * WIRED to GET /admin/discovered-communities (judge/industry_ai/discovery_view.py
- * communities_view).
+ * communities_view) and POST /admin/discovered-communities/decide (decide_community).
  */
 
 const n = (v) => (v ?? 0).toLocaleString('en-GB')
@@ -67,7 +67,41 @@ const SORT_FN = {
   seen: (a, b) => (b.last_seen_at || '').localeCompare(a.last_seen_at || '') || a.name.localeCompare(b.name),
 }
 
-function Detail({ c, names }) {
+const DECIDABLE = ['to_review', 'verified', 'rejected']
+
+function Decide({ c, industries, canDecide, busy, onDecide }) {
+  const [industry, setIndustry] = useState(industryOf(c) || '')
+  const [reason, setReason] = useState('')
+  if (!DECIDABLE.includes(c.status)) return null
+  if (!canDecide) {
+    return (
+      <span className="dim" style={{ fontSize: 'var(--fs-xs)' }}>
+        Verify and Reject need the community decision table on this database (migration 20261223T1200).
+      </span>
+    )
+  }
+  return (
+    <div className="row disc-decide" onClick={(e) => e.stopPropagation()}>
+      <label className="disc-filter">File under
+        <select className="input" value={industry} onChange={(e) => setIndustry(e.target.value)}>
+          {!industryOf(c) && <option value="">No industry</option>}
+          {industries.map((d) => <option key={d.key} value={d.key}>{d.name}</option>)}
+        </select>
+      </label>
+      <button type="button" className="btn btn-primary"
+              disabled={busy || (c.status === 'verified' && industry === (c.industry || ''))}
+              onClick={() => onDecide(c, 'verify', reason, industry)}>
+        {c.status === 'verified' ? 'Change industry' : 'Verify'}
+      </button>
+      <input className="input" style={{ minWidth: 220 }} placeholder="Reason (needed to reject)" value={reason}
+             onChange={(e) => setReason(e.target.value)} />
+      <button type="button" className="btn btn-ghost" disabled={busy || !reason.trim() || c.status === 'rejected'}
+              onClick={() => onDecide(c, 'reject', reason)}>Reject</button>
+    </div>
+  )
+}
+
+function Detail({ c, names, decide }) {
   const nm = (d) => names[d] || words(d)
   const li = c.listing
   const ev = c.evidence
@@ -134,6 +168,13 @@ function Detail({ c, names }) {
         {c.checked_at && ` · posts read ${when(c.checked_at)}`}
         {c.step && ` · last step: ${c.step === 's2' || c.step === 'r2' ? 'the free checks' : c.step === 'listing' ? 'its posts' : 'the search'}`}
       </span>
+      {c.decided && (
+        <span className="dim" style={{ fontSize: 'var(--fs-xs)' }}>
+          {c.decided.decision} by {c.decided.by} {when(c.decided.at)}
+          {c.decided.industry && ` under ${nm(c.decided.industry)}`}{c.decided.why && `: ${c.decided.why}`}
+        </span>
+      )}
+      <Decide c={c} {...decide} />
     </div>
   )
 }
@@ -158,7 +199,25 @@ export default function DiscoveredCommunities() {
   const [more, setMore] = useState(false)
   const [allIndustries, setAllIndustries] = useState(false)
 
-  useEffect(() => { adminDiscoveredCommunities().then(setData).catch((e) => setErr(e.message)) }, [])
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(null)
+
+  const load = () => adminDiscoveredCommunities().then(setData).catch((e) => setErr(e.message))
+  useEffect(() => { load() }, [])
+
+  const onDecide = async (c, action, why, toIndustry) => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      await adminDiscoveredCommunityDecide(c.name, action, why, toIndustry)
+      setMsg(`${action === 'reject' ? 'Rejected' : 'Verified'}: r/${c.name}`)
+      await load()
+    } catch (e) {
+      setMsg(`Not saved: ${e.message}`)
+    } finally {
+      setBusy(false)
+    }
+  }
   useEffect(() => { setLimit(PAGE); setOpen(null) }, [tab, industry, list, tier, grade, label, reason, size, readUnder, picked, q, sort])
 
   const all = data?.communities || []
@@ -331,6 +390,7 @@ export default function DiscoveredCommunities() {
         </div>
       )}
 
+      {msg && <p className="dim" role="status">{msg}</p>}
       {shown.length === 0 ? <p className="dim">None here.</p> : (
         <div className="tablewrap"><table className="disc-table">
           <thead><tr>
@@ -365,7 +425,9 @@ export default function DiscoveredCommunities() {
                     <td className="disc-open dim">{isOpen ? 'Close' : 'Open'}</td>
                   </tr>
                   {isOpen && (
-                    <tr className="disc-row-detail"><td colSpan={7}><Detail c={c} names={names} /></td></tr>
+                    <tr className="disc-row-detail"><td colSpan={8}>
+                      <Detail c={c} names={names} decide={{ industries: data.industries, canDecide: data.can_decide, busy, onDecide }} />
+                    </td></tr>
                   )}
                 </Fragment>
               )

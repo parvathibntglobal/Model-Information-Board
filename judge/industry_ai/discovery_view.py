@@ -12,7 +12,9 @@ rebuilt 2026-12-16 with the pipeline, disc-4).
   decide          a person's decision on one account, one `iai_decision` row each
   communities_view  the same page's Reddit communities list (comm-3): every stored
                   community with its search fields, tier, reasons, labels and, once
-                  read, its listing counts; read only, nothing decided here
+                  read, its listing counts, and a person's newest decision on it
+  decide_community  a person's decision on one community, one `iai_community_decision`
+                  row each (2026-12-23)
 
 THERE IS NO SCORE. Every figure shown is a count code made over the account's own
 posts, or the model's rating beside the reason and evidence it was given for (the
@@ -302,6 +304,7 @@ def communities_view(conn) -> dict[str, Any]:
         return {"reason": _NO_COMMUNITIES}
     ccfg = yaml.safe_load(COMMUNITY_CONTRACT.read_text(encoding="utf-8"))
     names = industry_names()
+    decided = _community_decisions(conn)
     rows = conn.execute(
         "SELECT name, status, on_list, industry, reasons, found, counts, first_seen_at, "
         "last_seen_at, checked_at FROM iai_community WHERE platform = 'reddit' "
@@ -357,6 +360,9 @@ def communities_view(conn) -> dict[str, Any]:
                 "named_authors": _num(ev.get("named_authors"))},
             "first_seen_at": _iso(first_at), "last_seen_at": _iso(last_at),
             "checked_at": _iso(checked_at),
+            # A person's newest verify or reject, None before any (or before the
+            # decision table's migration is applied).
+            "decided": decided.get(name),
         })
     shown = [r["name"] for r in out if r["status"] in ("to_review", "verified", "rejected")]
     sibs = sibling_groups(shown)
@@ -364,11 +370,88 @@ def communities_view(conn) -> dict[str, Any]:
         r["siblings"] = sibs.get(r["name"], [])
     return {
         "pipeline_version": ccfg["pipeline_version"],
+        # False until migration 20261223T1200 is applied here: the page then shows no
+        # Verify or Reject, and says why.
+        "can_decide": _has_community_decisions(conn),
         "subscriber_floor": ccfg["s2"]["subscriber_floor"],
         "very_large_at": ccfg["s2"]["very_large_at"],
         "industries": [{"key": d, "name": names.get(d, d)} for d in ccfg["keywords"]],
         "communities": out,
     }
+
+
+def _has_community_decisions(conn) -> bool:
+    return conn.execute(
+        "SELECT to_regclass('public.iai_community_decision') IS NOT NULL").fetchone()[0]
+
+
+def _community_decisions(conn) -> dict[str, dict]:
+    """Each Reddit community's newest verify or reject, by name."""
+    if not _has_community_decisions(conn):
+        return {}
+    rows = conn.execute(
+        "SELECT DISTINCT ON (name) name, decision, industry, reason, decided_by, decided_at "
+        "FROM iai_community_decision WHERE platform = 'reddit' "
+        "ORDER BY name, decided_at DESC, id DESC").fetchall()
+    return {name: {"decision": d, "industry": ind, "why": why, "by": by, "at": _iso(at)}
+            for name, d, ind, why, by, at in rows}
+
+
+#: What a person can decide of a community: verify (may file it under another
+#: industry) or reject (needs a reason).
+COMMUNITY_ACTIONS = ("verify", "reject")
+_NO_COMMUNITY_DECISIONS = ("The community decision table is not on this database: "
+                           "migration 20261223T1200_iai_community_decision.sql must be "
+                           "applied.")
+
+
+def decide_community(conn, *, name: str, action: str, by: str, reason: str | None = None,
+                     industry: str | None = None) -> dict[str, Any]:
+    """One decision on a Reddit community, recorded as an `iai_community_decision` row
+    naming who made it, and carried by `iai_community.status`. Only a community on To
+    review, or one already decided, can be decided; no run changes either status, as
+    the reads take only candidates and set-asides.
+
+    verify   becomes verified; `industry` files it under another of the community
+             contract's industries. Its list (A or B) stays, so its grade does too.
+    reject   needs a reason; it is never read or put on To review again.
+
+    Discovery only: a verified community is added to no list."""
+    if action not in COMMUNITY_ACTIONS:
+        raise DecisionRefused(f"unknown action {action!r}")
+    if conn.execute("SELECT to_regclass('public.iai_community') IS NULL").fetchone()[0]:
+        raise DecisionRefused(_NO_COMMUNITIES)
+    if not _has_community_decisions(conn):
+        raise DecisionRefused(_NO_COMMUNITY_DECISIONS)
+    who = ("reddit", (name or "").strip().lower().removeprefix("r/"))
+    row = conn.execute("SELECT status, industry FROM iai_community WHERE platform = %s "
+                       "AND name = %s FOR UPDATE", who).fetchone()
+    if row is None or row[0] not in ("to_review", "verified", "rejected"):
+        raise DecisionRefused("that community is not one a person decides: only one on "
+                              "To review, or one already decided")
+    if action == "reject":
+        if not reason:
+            raise DecisionRefused("a rejection needs its reason")
+        conn.execute("UPDATE iai_community SET status = 'rejected' WHERE platform = %s "
+                     "AND name = %s", who)
+        conn.execute("INSERT INTO iai_community_decision (platform, name, decision, "
+                     "industry, reason, decided_by) VALUES (%s,%s,'rejected',%s,%s,%s)",
+                     (*who, row[1], reason, by))
+        conn.commit()
+        return {"ok": True, "decision": "rejected"}
+    filed = row[1]
+    if industry and industry != row[1]:
+        ccfg = yaml.safe_load(COMMUNITY_CONTRACT.read_text(encoding="utf-8"))
+        if industry not in ccfg["keywords"]:
+            raise DecisionRefused(f"{industry!r} is not one of the community industries")
+        filed = industry
+    conn.execute("UPDATE iai_community SET status = 'verified', industry = %s "
+                 "WHERE platform = %s AND name = %s", (filed, *who))
+    conn.execute("INSERT INTO iai_community_decision (platform, name, decision, industry, "
+                 "reason, decided_by) VALUES (%s,%s,'verified',%s,%s,%s)",
+                 (*who, filed, reason, by))
+    conn.commit()
+    return {"ok": True, "decision": "verified", "industry": filed}
 
 
 # ── Admin -> Account discovery ───────────────────────────────────────────────────────

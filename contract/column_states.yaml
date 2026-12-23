@@ -2514,6 +2514,47 @@ columns:
       state: read
       why: >-
         PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick).
+  iai_community_decision:
+    id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-23, migration 20261223T1200). Orders decisions made in the same moment. Read by judge/industry_ai/discovery_view.py _community_decisions (the Reddit communities list).
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-23, migration 20261223T1200). Read by judge/industry_ai/discovery_view.py _community_decisions (the Reddit communities list).
+    name:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-23, migration 20261223T1200). Read by judge/industry_ai/discovery_view.py _community_decisions (the Reddit communities list).
+    decision:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-23, migration 20261223T1200). verified or rejected. Read by judge/industry_ai/discovery_view.py _community_decisions (the Reddit communities list).
+    industry:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-23, migration 20261223T1200). The industry the person filed the community under. Read by judge/industry_ai/discovery_view.py _community_decisions (the Reddit communities list).
+    reason:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-23, migration 20261223T1200). The person's reason (required to reject). Read by judge/industry_ai/discovery_view.py _community_decisions (the Reddit communities list).
+    decided_by:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-23, migration 20261223T1200). Who decided. Read by judge/industry_ai/discovery_view.py _community_decisions (the Reddit communities list).
+    decided_at:
+      reviewed: true
+      state: defaulted
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-23, migration 20261223T1200). Filled by its default, now(). Read by judge/industry_ai/discovery_view.py _community_decisions (the Reddit communities list).
   iai_decision:
     id:
       reviewed: true

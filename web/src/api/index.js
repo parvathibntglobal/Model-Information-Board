@@ -783,6 +783,11 @@ export const adminAccountDiscovery = (source = 'search') => request(`/admin/acco
 export const adminDiscoveredAccounts = (source = 'search') => request(`/admin/discovered-accounts?source=${encodeURIComponent(source)}`)
 // The same page's Reddit communities list (comm-3, discovery only): every stored community with its tier, reasons, labels and listing counts (communities_view). Signed in.
 export const adminDiscoveredCommunities = () => request('/admin/discovered-communities')
+// Verify or reject one community on To review (verify may file it under another industry); recorded with who decided. Signed in.
+export const adminDiscoveredCommunityDecide = (name, action, reason, industry) =>
+  request('/admin/discovered-communities/decide', {
+    method: 'POST', body: { name, action, reason: reason || null, industry: industry || null },
+  })
 // That page's Info view: the steps, settings and the model's instructions from the contract (discovery_view.info). Signed in.
 export const adminDiscoveredAccountsInfo = () => request('/admin/discovered-accounts/info')
 // One discovery run's transcript, from this machine's logs/discovery-<run_id>.log. Signed in.
