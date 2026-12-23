@@ -40,6 +40,9 @@ export function isDesignPage(pathname) {
   if (pathname === '/discussions' || pathname === '/discussions/') return true
   // How we count reports (routes/Methodology.jsx, T21; anooj, 2026-12-15).
   if (pathname === '/methodology' || pathname === '/methodology/') return true
+  // One page per AI coding tool Kite Pulse reads (routes/ToolForTeams.jsx, on
+  // T21's masthead and sections; writing handover item 23, 2026-12-22).
+  if (['/claude-code-for-teams', '/codex-for-teams'].some((t) => pathname === t || pathname === `${t}/`)) return true
   // The signed-in pages, each as it is ported (anooj, 2026-12-15): the price
   // changelog (routes/PriceChanges.jsx, P26) and Benchmarks (routes/Benchmarks.jsx).
   if (pathname === '/price-changes' || pathname === '/price-changes/') return true

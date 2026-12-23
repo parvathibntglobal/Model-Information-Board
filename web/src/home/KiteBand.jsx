@@ -15,7 +15,8 @@
 import { useState } from 'react'
 import officePic from '../design/art/home/kp-office.webp'
 import FlyKite from './FlyKite'
-import { KP_AUDIENCES, KP_NOT, KP_TOOLS, KP_WEEK } from './kitepulse'
+import { Link } from 'react-router-dom'
+import { KP_AUDIENCES, KP_NOT, KP_TOOL_PAGES, KP_TOOLS, KP_WEEK } from './kitepulse'
 import { SecHead } from './marks'
 
 function Audiences() {
@@ -90,7 +91,11 @@ export default function KiteBand() {
         <div className="mb-kp__facts">
           <p className="tpl-figlabel"><b>Reads</b> ten AI coding tools, out of the box</p>
           <ul className="mb-toolchips">
-            {KP_TOOLS.map((t, i) => <li key={t} style={{ '--_i': i }}>{t}</li>)}
+            {KP_TOOLS.map((t, i) => (
+              <li key={t} style={{ '--_i': i }}>
+                {KP_TOOL_PAGES[t] ? <Link to={KP_TOOL_PAGES[t]} className="mb-toolchips__link">{t}</Link> : t}
+              </li>
+            ))}
           </ul>
           <p className="mib-note mib-note--left mb-kp__not"><span className="mib-note__label">What it is not</span>{KP_NOT}</p>
         </div>
