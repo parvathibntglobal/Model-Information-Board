@@ -22,7 +22,7 @@
 # EVERY NUMBER BELOW IS UNMEASURED (rule 8): a set-aside community stays stored with its
 # reasons and counts, and each run reports how many each check set aside.
 
-pipeline_version: comm-4
+pipeline_version: comm-5
 
 # Subreddits AI Watch already watches (contract/industry_ai.yaml watch.reddit) are left
 # out: they are read already.
@@ -47,7 +47,10 @@ community_search:
   # would read about 10-20 new tier-1 communities a run).
   keywords_per_run: 60
   pages_per_keyword: 1      # 25 communities a page; the next run asks the next page
-  max_requests: 60          # searches a run, retries included
+  # Searches a run, retries included: `keywords_per_run` and room for retries
+  # (Parvathi, 2026-12-23: on 23 Dec one retry took the 60th request, so the 60th
+  # keyword, 'AI branding', was not asked).
+  max_requests: 64
   # At most this many requests a minute (Anooj's pass, 2026-12-21: a 429 at 20 a minute
   # while other runs used the same plan). Listings are paced the same.
   per_minute: 20
@@ -69,6 +72,11 @@ s2:
   # Under this many subscribers a community is SET ASIDE before it is read
   # (`under_subscriber_floor`; Parvathi 2026-12-22, was a label). An unknown count passes.
   subscriber_floor: 1000
+  # A TIER-1 COMMUNITY (an AI term and an industry's word in its name, title or
+  # description) is set aside under this many instead (Parvathi, 2026-12-23): on 23 Dec
+  # the 1,000 floor set aside 24 of the run's 26 new tier-1 communities (r/lawyerai 235,
+  # r/healthcareai 838). Under 500 a community is usually too quiet to grade.
+  tier1_subscriber_floor: 500
   # At or over this many subscribers: labelled `very_large`, read last in its tier.
   very_large_at: 1000000
   # `subreddit_type` values set aside: nobody outside can read a private one.
@@ -89,14 +97,22 @@ s2:
 # DRAFTED 2026-12-22, APPROVED by Parvathi the same day; for the team's review with the
 # account discovery PR. Every ai_pair and post_word is new or changed in this draft. No
 # AI model or tool name is a post word (that needs a team decision, as the AI terms do).
+# 2026-12-23 (Parvathi): industry words added for keywords that found communities
+# their industry's words could not name (23 Dec keyword fit: 'AI music' 0 of 22,
+# 'AI audit' 0/24, 'AI contract review' 0/24, 'AI mental health' 0/19, 'AI tutor' 1/23,
+# 'AI academic writing' 2/22, 'AI dubbing' 3/25): music, auditing, contract,
+# mental health, therapy, tutor, tutoring, academic, dubbing. Not added, as too broad
+# for one industry: games, food, listing. "audit" was added and taken out the same day:
+# in AI communities it means auditing a model (r/aigovernance went to B under Finance
+# on it); "auditing" still names r/auditing, the financial auditors.
 keywords:
   finance:  # Finance & Banking
     ai_pairs: ["AI accounting", "AI bookkeeping", "AI finance", "AI fintech", "AI trading", "AI insurance", "AI banking", "AI tax", "AI audit"]
-    industry: ["accounting", "bookkeeping", "CPA", "tax professional", "FP&A", "CFO", "fintech", "banking", "insurance", "actuary", "quant", "algorithmic trading"]
+    industry: ["accounting", "bookkeeping", "CPA", "tax professional", "FP&A", "CFO", "fintech", "banking", "insurance", "actuary", "quant", "algorithmic trading", "auditing"]
     post_words: ["invoice", "ledger", "tax return", "auditor", "portfolio", "hedge fund", "stock trading", "trading bot", "underwriting", "insurance claim", "loan", "credit risk", "financial model", "reconciliation", "accounts payable"]
   healthcare:  # Healthcare & Life Sciences
     ai_pairs: ["AI healthcare", "medical AI", "AI medicine", "AI radiology", "clinical AI", "AI nursing", "AI drug discovery", "AI biotech", "AI pharma", "AI mental health"]
-    industry: ["healthcare", "medicine", "nursing", "health IT", "clinical research", "biotech", "radiology", "medical coding", "pharmacy"]
+    industry: ["healthcare", "medicine", "nursing", "health IT", "clinical research", "biotech", "radiology", "medical coding", "pharmacy", "mental health", "therapy"]
     post_words: ["patient", "clinic", "hospital", "doctor", "nurse", "physician", "diagnosis", "EHR", "EMR", "medical record", "clinical trial", "drug discovery", "therapist", "pharmacist"]
   hospitality:  # Hospitality, Travel & Food
     ai_pairs: ["AI hospitality", "AI restaurant", "AI hotel", "AI travel", "AI travel agent", "AI chef", "AI food"]
@@ -104,11 +120,11 @@ keywords:
     post_words: ["hotel", "guest", "booking", "menu", "recipe", "itinerary", "Airbnb", "reservation", "kitchen"]
   legal:  # Legal & Compliance
     ai_pairs: ["legal AI", "AI law", "AI lawyer", "AI legal tech", "AI contract review", "AI compliance", "AI paralegal", "AI patent"]
-    industry: ["legal tech", "lawyer", "law firm", "paralegal", "patent law", "compliance"]
+    industry: ["legal tech", "lawyer", "law firm", "paralegal", "patent law", "compliance", "contract"]
     post_words: ["contract review", "litigation", "court", "attorney", "legal research", "case law", "GDPR", "regulation", "law school", "due diligence"]
   education:  # Education & Research
     ai_pairs: ["AI education", "AI teaching", "AI teacher", "AI tutor", "AI edtech", "AI language learning", "AI academic writing"]
-    industry: ["education", "teacher", "edtech", "professor", "PhD", "language learning", "Anki", "instructional design"]
+    industry: ["education", "teacher", "edtech", "professor", "PhD", "language learning", "Anki", "instructional design", "tutor", "tutoring", "academic"]
     post_words: ["student", "classroom", "lesson plan", "curriculum", "grading", "university", "school", "homework", "flashcard", "thesis", "research paper"]
   retail:  # Retail & E-commerce
     ai_pairs: ["AI ecommerce", "AI Shopify", "AI retail", "AI Amazon seller", "AI dropshipping", "AI Etsy", "AI product listing"]
@@ -120,11 +136,11 @@ keywords:
     post_words: ["supplier", "shipment", "freight", "inventory", "factory", "production line", "demand forecast", "ERP", "purchase order", "quality control"]
   media:  # Media, Entertainment & Creators
     ai_pairs: ["AI game dev", "AI gamedev", "AI games", "AI YouTube", "AI podcast", "AI journalism", "AI content creator", "AI worldbuilding", "AI music"]
-    industry: ["YouTuber", "podcasting", "journalism", "journalist", "game development", "indie game", "worldbuilding", "content creator"]
+    industry: ["YouTuber", "podcasting", "journalism", "journalist", "game development", "indie game", "worldbuilding", "content creator", "music"]
     post_words: ["YouTube", "podcast", "video game", "my game", "Steam", "Unity", "Unreal", "game dev", "gamedev", "indie dev", "NPC", "level design", "streamer", "Twitch", "music production", "song"]
   film:  # Film Industry
     ai_pairs: ["AI filmmaking", "AI film", "AI video", "AI VFX", "AI animation", "AI screenwriting", "AI voice acting", "AI dubbing", "AI video editing"]
-    industry: ["filmmaking", "filmmaker", "VFX", "screenwriting", "virtual production", "voice acting", "voice dubbing", "video editing"]
+    industry: ["filmmaking", "filmmaker", "VFX", "screenwriting", "virtual production", "voice acting", "voice dubbing", "video editing", "dubbing"]
     post_words: ["short film", "film", "movie", "animation", "animated", "storyboard", "cinematic", "trailer", "music video", "screenplay", "DaVinci", "Premiere Pro", "After Effects"]
   automotive:  # Automotive
     ai_pairs: ["AI automotive", "AI cars", "autonomous driving", "autonomous vehicles", "AI mechanic", "AI car dealer"]
@@ -172,13 +188,19 @@ reads:
   sample_tiers: [2]
   sample_share: 0.15
   # THE BACKLOG IS NOT READ: false = a run reads only the communities ITS OWN searches
-  # found first; earlier finds wait, unread, until this is turned on.
+  # found, new or found again (Parvathi, 2026-12-23; until then only the ones it found
+  # FIRST, and on 23 Dec 9 tier-1 communities its search found again went unread, among
+  # them r/aitubers at 35,743 members). Earlier finds its searches did not find again
+  # wait, unread, until this is turned on.
   read_backlog: false
 
 # S5, SET ASIDE before grading, with the reason (shares over the listing's posts):
 gates:
   min_posts: 5           # fewer posts in the listing: too quiet to judge
-  min_posts_per_week: 3  # the listing's posts over the days they span
+  # The listing's posts over the days they span. 1, was 3 (Parvathi, 2026-12-23): at 3,
+  # r/healthcareai (838 members, 20 AI posts about healthcare from 17 people, 1.9 a
+  # week) was set aside as inactive.
+  min_posts_per_week: 1
   # Spam, promotion, sign-up ads, hiring, copied, repeated or near-duplicate posts and
   # shared links.
   junk_reasons: [spam, promo, signup_ad, hiring, copied_post, repeat_post, near_duplicate,
@@ -212,7 +234,10 @@ grades:
   a_min_authors: 2        # different authors of those posts
   a_min_days: 2           # different days of those posts
   a_min_top_share: 0.5    # the top industry's share of its AI posts naming any industry
-  a_min_fit_share: 0.1    # the top industry's AI posts as a share of all its AI posts
+  # The top industry's AI posts as a share of all its AI posts. 0.3, was 0.1 (Parvathi,
+  # 2026-12-23): at 0.1, general AI communities graded A on a few posts naming an
+  # industry (r/freetoolsai 3 of 21, r/aiforops 4 of 25); every other A was at 0.32+.
+  a_min_fit_share: 0.3
   min_ai_share: 0.5
   # SURE OF ITS INDUSTRY, BUSY AND BIG ENOUGH (median post not `low_engagement`, known,
   # and members over `s2.subscriber_floor`): this lower AI share instead.

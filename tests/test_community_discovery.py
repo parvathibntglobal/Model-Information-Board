@@ -43,7 +43,7 @@ def test_the_shipped_contract_loads_against_the_industries():
     from collect.industry_ai import config as iai_config
 
     ccfg = cd.load(cfg=iai_config.load())
-    assert ccfg["pipeline_version"] == "comm-4" and ccfg["keywords"]
+    assert ccfg["pipeline_version"] == "comm-5" and ccfg["keywords"]
 
 
 def _kw(r, ind):
@@ -212,6 +212,19 @@ def test_size_and_the_keyword_config_are_labels_and_unknowns_pass(ccfg):
         assert cd.s2_check({**_c(), **f}, ccfg, in_keyword_config=False) == ([], [])
 
 
+def test_tier_one_has_its_own_lower_member_floor(ccfg):
+    s2 = ccfg["s2"]
+    low, floor = int(s2["tier1_subscriber_floor"]), int(s2["subscriber_floor"])
+    assert low < floor
+    between = _c(subscribers=low)
+    assert cd.UNDER_FLOOR not in cd.s2_check(between, ccfg, in_keyword_config=False, tier=1)[0]
+    for tier in (None, 2, 3, 4):
+        why, _ = cd.s2_check(between, ccfg, in_keyword_config=False, tier=tier)
+        assert cd.UNDER_FLOOR in why
+    under = _c(subscribers=low - 1)
+    assert cd.UNDER_FLOOR in cd.s2_check(under, ccfg, in_keyword_config=False, tier=1)[0]
+
+
 def test_a_new_s2_answer_replaces_s2_and_retired_labels_and_keeps_listing_labels():
     old = [cd.VERY_LARGE, cd.UNDER_FLOOR, "tool_roundup", cd.LOW_ENGAGEMENT]
     assert cd.with_s2_labels(old, [cd.IN_KEYWORD_CONFIG]) == [
@@ -285,9 +298,9 @@ class _Conn:
         return self.rows
 
 
-def _queue_rows(first="old"):
+def _queue_rows(first="old", last="old"):
     return [
-        (f"t{t}_{i}", "candidate", {"search": {}}, {"tier": t}, first)
+        (f"t{t}_{i}", "candidate", {"search": {}}, {"tier": t}, first, last)
         for t in (1, 2, 3, 4)
         for i in range(10)
     ]
@@ -306,9 +319,14 @@ def test_the_queue_reads_tier_one_and_draws_a_share_from_tier_two(ccfg):
 
 def test_the_backlog_is_not_read(ccfg):
     assert ccfg["reads"]["read_backlog"] is False
-    rows = [*_queue_rows(), ("new_1", "candidate", {"search": {}}, {"tier": 1}, "run1")]
+    rows = [
+        *_queue_rows(),
+        ("new_1", "candidate", {"search": {}}, {"tier": 1}, "run1", "run1"),
+        # Found first by an earlier run and found again by this one (comm-5).
+        ("again_1", "candidate", {"search": {}}, {"tier": 1}, "old", "run1"),
+    ]
     got = cb.pick(_Conn(rows), ccfg, NOW, 20, run_id="run1")
-    assert [r["name"] for r in got] == ["new_1"]
+    assert sorted(r["name"] for r in got) == ["again_1", "new_1"]
 
 
 def test_the_run_caps_stay_under_the_days_requests(ccfg):
@@ -564,7 +582,7 @@ def test_d_names_a_general_ai_community_or_what_fell_short(ccfg):
         ({"one_voice_share": 0.9}, "one_voice"),
         ({"product_posts": 10, "product_share": 0.8}, "product_showcase"),
         ({"posts": 3}, "too_quiet"),
-        ({"posts_per_week": 1.0}, "inactive"),
+        ({"posts_per_week": 0.5}, "inactive"),
     ],
 )
 def test_each_gate_sets_a_read_community_aside(ccfg, lc, reason):

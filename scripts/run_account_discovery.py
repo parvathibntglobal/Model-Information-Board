@@ -63,6 +63,7 @@ import dataclasses
 import json
 import os
 import random
+import re
 import sys
 import time
 import traceback
@@ -88,7 +89,8 @@ TABLES = ("iai_discovery_run", "iai_candidate", "iai_set_aside", "iai_discovery_
 WAITS_FOR = ("scheduled-fetches.yml", "agent-fetches.yml", "industry-ai-harvest.yml",
              "coding-lane.yml")
 #: This machine's discovery database, as `run-backend.py --local` fixes it (the
-#: portable cluster on 5433, trust auth, no password). Used when DATABASE_URL is unset.
+#: portable cluster on 5433, trust auth, no password). Used when DATABASE_URL is unset
+#: and .env names no LOCAL_DATABASE_URL (`local_dsn`).
 LOCAL_DSN = "postgresql://postgres@localhost:5433/modelboard_parvathi_01"
 #: The arms whose requests are X quota units.
 X_ARMS = ("x", "x_voice", "x_lookup")
@@ -243,7 +245,9 @@ def local_dsn() -> str:
 
     dsn = (os.environ.get("DATABASE_URL") or settings().database_url or "").strip()
     if not dsn:
-        dsn = LOCAL_DSN
+        # settings() has read .env by now. LOCAL_DATABASE_URL there is this machine's
+        # cluster where it is not on 5433 (as run-backend.py --local reads it).
+        dsn = os.environ.get("LOCAL_DATABASE_URL", "").strip() or LOCAL_DSN
     if not is_local(dsn):
         raise SystemExit("refusing: DATABASE_URL is not this machine. Account discovery "
                          "runs on the local database only for now. Nothing was requested.")
@@ -747,6 +751,11 @@ def main(argv: list[str] | None = None) -> int:
                     help="with --platforms reddit: read only these already-found communities"
                          " newest posts again (no community search), whatever their status; "
                          "their status is not changed, only their listing counts and labels")
+    ap.add_argument("--read-found-by", metavar="RUN_ID",
+                    help="with --platforms reddit: no community search; read, gate and grade "
+                         "what that earlier run's search found (new or found again, never "
+                         "read or due), under the current rules; statuses change as in any "
+                         "read")
     ap.add_argument("--archive", action="store_true",
                     help="the kept keyword posts in place of the searches (one platform a run), "
                          f"written to the local schema {disc.ARCHIVE_SCHEMA}; with "
@@ -767,6 +776,13 @@ def main(argv: list[str] | None = None) -> int:
                              or args.archive or args.accounts):
         ap.error("--communities needs --platforms reddit alone, and not --plan, "
                  "--dry-run, --archive or --accounts")
+    if args.read_found_by and (args.platforms != ["reddit"] or args.plan or args.dry_run
+                               or args.archive or args.accounts or args.communities):
+        ap.error("--read-found-by needs --platforms reddit alone, and not --plan, "
+                 "--dry-run, --archive, --accounts or --communities")
+    if args.read_found_by and not re.fullmatch(r"disc-\d{8}T\d{6}-[0-9a-f]{6}",
+                                               args.read_found_by):
+        ap.error("--read-found-by takes a discovery run id, disc-YYYYMMDDTHHMMSS-xxxxxx")
     if "reddit" in (args.platforms or ()) and (args.archive or args.accounts
                                                or args.dry_run):
         ap.error("reddit (the community branch) runs only as a search run: not with "
@@ -897,7 +913,8 @@ def main(argv: list[str] | None = None) -> int:
                                      contract=contract, store=store,
                                      client_factory=build_client, now=now, is_bot=is_bot,
                                      say=say, log=log, share=counts["communities"],
-                                     named=args.communities)
+                                     named=args.communities,
+                                     read_found_by=args.read_found_by)
             except Exception as e:  # noqa: BLE001 - the account branch still runs
                 conn.rollback()
                 counts["communities"]["error"] = f"{type(e).__name__}: {str(e)[:300]}"

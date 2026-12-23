@@ -134,8 +134,9 @@ def record_found(conn, found: dict[str, dict], run_id: str, m, ccfg, in_config) 
                 if found_for.get(ind) != "industry":
                     found_for[ind] = kind
         meta = f["meta"]
-        why, labels = cd.s2_check(meta, ccfg, in_keyword_config=name in in_config)
+        # The tier first: it picks S2's member floor.
         tier, tier_ind = cd.reading_tier(meta, found_for, m)
+        why, labels = cd.s2_check(meta, ccfg, in_keyword_config=name in in_config, tier=tier)
         counts = {
             **ocounts,
             "meta": meta,
@@ -200,14 +201,15 @@ def pick(
 ) -> list[dict]:
     """S3: the communities to read this run. Rows a community search found, still
     candidates or set aside after a listing, not read within `reads.recheck_days`, not
-    set aside at S2 and, with `reads.read_backlog` off, first found by this run. Of
-    those: `reads.read_tiers` in `cd.order_key`'s order, plus `reads.sample_share` of
-    the reads drawn at random from `reads.sample_tiers`, so a tier not read in order
-    still has its yield measured (rule 8). Other tiers are never read."""
+    set aside at S2 and, with `reads.read_backlog` off, found by `run_id`'s search: new
+    or found again (2026-12-23; until then only the ones it found first). Of those:
+    `reads.read_tiers` in `cd.order_key`'s order, plus `reads.sample_share` of the reads
+    drawn at random from `reads.sample_tiers`, so a tier not read in order still has its
+    yield measured (rule 8). Other tiers are never read."""
     r_cfg = ccfg["reads"]
     since = now - timedelta(days=int(r_cfg["recheck_days"]))
     rows = conn.execute(
-        "SELECT name, status, found, counts, first_seen_run FROM iai_community "
+        "SELECT name, status, found, counts, first_seen_run, last_seen_run FROM iai_community "
         "WHERE platform = %s AND status IN ('candidate', 'set_aside') AND found ? 'search' "
         "AND NOT COALESCE(counts->>'step', '') = ANY(%s) "
         "AND (checked_at IS NULL OR checked_at < %s)",
@@ -215,8 +217,8 @@ def pick(
     ).fetchall()
     due = [
         {"name": n, "status": s, "found": f or {}, "counts": c or {}}
-        for n, s, f, c, first in rows
-        if r_cfg["read_backlog"] or run_id is None or first == run_id
+        for n, s, f, c, first, last in rows
+        if r_cfg["read_backlog"] or run_id is None or run_id in (first, last)
     ]
 
     def tier(r):
@@ -298,11 +300,16 @@ def run(
     share: dict,
     sleep=None,
     named: list[str] | None = None,
+    read_found_by: str | None = None,
 ) -> None:
     """The whole branch. Fills `share`, the run row's part: its counts, "requests"
     and "query_rows", EVEN WHEN IT FAILS part-way, so every Reddit request a run made
     is on the run row and counts towards the day's cap. Commits after each keyword and
-    each listing, so a failure later keeps what was found."""
+    each listing, so a failure later keeps what was found.
+
+    `named`: read only these communities again; no search, statuses unchanged.
+    `read_found_by`: an earlier run's id; no search, and S3-S6 read what THAT run's
+    search found as if it were this run's (statuses change as in any read)."""
     from collect.industry_ai import harvest as hv
 
     t_start = time.monotonic()
@@ -313,7 +320,8 @@ def run(
         "nothing added to any list | no model call"
     )
     used = reddit_used_today(conn, now)
-    cap = caps(ccfg, used, search=named is None)
+    no_search = bool(named or read_found_by)
+    cap = caps(ccfg, used, search=not no_search)
     say(
         f"  Reddit requests: searches up to {cap['reddit_search']} (retries included), "
         f"listings up to {cap['reddit_listing']} ({cap['left']} left of today's "
@@ -341,12 +349,16 @@ def run(
     try:
         # ── S1 + S2: community search and the free checks ──
         every = cd.plan(ccfg)
-        planned = [] if named else cd.rotate(every, last_asked(conn), s_cfg["keywords_per_run"])
+        planned = (
+            [] if no_search else cd.rotate(every, last_asked(conn), s_cfg["keywords_per_run"])
+        )
         cursors = last_cursors(conn)
         resumed = sum(1 for p in planned if cursors.get(p["keyword"].lower()))
         say(
-            f"\nS1  Community search: {len(planned)} of {len(every)} keyword(s), those asked "
-            f"longest ago first, {s_cfg['pages_per_keyword']} page(s) each; {resumed} "
+            f"\nS1  Community search: not run (reading what run {read_found_by}'s search found)"
+            if read_found_by
+            else f"\nS1  Community search: {len(planned)} of {len(every)} keyword(s), those "
+            f"asked longest ago first, {s_cfg['pages_per_keyword']} page(s) each; {resumed} "
             "continue from last run's page, the rest start at page one"
         )
         c1, s2_why, s2_labels = Counter(), Counter(), Counter()
@@ -537,7 +549,7 @@ def run(
             if missing:
                 say(f"  named, not stored: {', '.join(missing)}")
         else:
-            picked = pick(conn, ccfg, now, limit, run_id=run_id)
+            picked = pick(conn, ccfg, now, limit, run_id=read_found_by or run_id)
         by_tier = Counter((p["counts"].get("tier") or 4) for p in picked)
         drawn = sum(1 for p in picked if p["counts"].get("picked") == "drawn")
         say(
@@ -552,7 +564,13 @@ def run(
                 f"read, or read within {r_cfg['recheck_days']} days)"
             )
             + f", newest {per} page(s) each"
-            + ("" if named or r_cfg["read_backlog"] else "; earlier runs' finds not read")
+            + (
+                ""
+                if named or r_cfg["read_backlog"]
+                else f"; only what run {read_found_by}'s search found (no search this run)"
+                if read_found_by
+                else "; only this run's finds, new or found again (earlier finds not read)"
+            )
         )
         say("\nS4-S6  Listings: posts, gates, grade")
         c4, reasons, labels_all = Counter(), Counter(), Counter()

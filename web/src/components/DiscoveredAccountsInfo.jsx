@@ -258,6 +258,7 @@ function Communities({ c }) {
       <Card n="S2" title="Free check" lead="From the search answer alone, before any read is paid for. A community set aside here keeps its reasons and is counted in Admin.">
         <Settings items={[
           ['Set aside under this many members (a known count only)', n(s2.subscriber_floor)],
+          ['…for tier 1 (AI and an industry named), under', n(s2.tier1_subscriber_floor)],
           ['Labelled very large from', n(s2.very_large_at)],
           ['Community types set aside', (s2.set_aside_types || []).join(', ')],
           ['English only', s2.english_only ? 'yes' : 'no'],

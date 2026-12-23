@@ -92,7 +92,14 @@ _SEARCH = _SEARCH_FLAGS | {
     "fit_report_min_found",
     "fit_report_weakest",
 }
-_S2 = {"subscriber_floor", "very_large_at", "set_aside_types", "english_only", "english_words"}
+_S2 = {
+    "subscriber_floor",
+    "tier1_subscriber_floor",
+    "very_large_at",
+    "set_aside_types",
+    "english_only",
+    "english_words",
+}
 _KW = {"ai_pairs", "industry", "post_words"}
 _READS = {
     "max_per_run",
@@ -244,6 +251,11 @@ def load(path: Path = CONTRACT, cfg: Config | None = None) -> dict:
     s2 = _block(raw, "s2", _S2, flags={"english_only"}, lists={"set_aside_types", "english_words"})
     if s2["very_large_at"] <= s2["subscriber_floor"]:
         raise CommunityConfigError("s2.very_large_at must be above s2.subscriber_floor")
+    if s2["tier1_subscriber_floor"] > s2["subscriber_floor"]:
+        raise CommunityConfigError(
+            "s2.tier1_subscriber_floor must be at most s2.subscriber_floor: it is the lower "
+            "floor for tier 1"
+        )
     _words(s2["set_aside_types"], "s2.set_aside_types")
     _words(s2["english_words"], "s2.english_words", allow_empty=False)
 
@@ -447,9 +459,19 @@ def name_reasons(name: str, ccfg: dict) -> list[str]:
     ]
 
 
-def s2_check(c: dict, ccfg: dict, *, in_keyword_config: bool) -> tuple[list[str], list[str]]:
+def subscriber_floor(ccfg: dict, tier: int | None) -> int:
+    """The member floor for a read tier: tier 1 (AI and an industry named) has its own,
+    lower one (`s2.tier1_subscriber_floor`, 2026-12-23)."""
+    s2 = ccfg["s2"]
+    return s2["tier1_subscriber_floor"] if tier == 1 else s2["subscriber_floor"]
+
+
+def s2_check(
+    c: dict, ccfg: dict, *, in_keyword_config: bool, tier: int | None = None
+) -> tuple[list[str], list[str]]:
     """S2: (reasons to set aside, labels) from a community's own fields, no request.
-    An unknown field sets nothing aside (rule 6)."""
+    `tier` is its read tier (`reading_tier`), which picks the member floor. An unknown
+    field sets nothing aside (rule 6)."""
     s2 = ccfg["s2"]
     why = []
     if c.get("subreddit_type") in s2["set_aside_types"]:
@@ -462,7 +484,7 @@ def s2_check(c: dict, ccfg: dict, *, in_keyword_config: bool) -> tuple[list[str]
         why.append("not_english")
     why += name_reasons(c.get("name"), ccfg)
     subs = c.get("subscribers")
-    if isinstance(subs, int) and subs < s2["subscriber_floor"]:
+    if isinstance(subs, int) and subs < subscriber_floor(ccfg, tier):
         why.append(UNDER_FLOOR)
     labels = [IN_KEYWORD_CONFIG] if in_keyword_config else []
     if isinstance(subs, int) and subs >= s2["very_large_at"]:
