@@ -22,4 +22,7 @@ echo ===== exit %RC% >> "%LOGDIR%\%1.log"
 rem Exit with the session's own code, so Task Scheduler shows a refusal (2) or
 rem an error as a failed run. Ending on the echo above reported 0x0 for two
 rem days of refused runs (2026-12-12 to 12-14, a stale browser lock).
+rem The session's own code was itself 0 for every run and capture until
+rem 2026-12-23 (scripts/browser_feeds.py, session_exit_code): since then 0 is a
+rem session that ended ok, 1 one that ended anything else, 2 no session.
 endlocal & exit /b %RC%
