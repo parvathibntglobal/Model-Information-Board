@@ -69,6 +69,9 @@
 /* ---------------------------------------------------------------- memory calculator */
 .tpl-memctl { display: grid; grid-template-columns: minmax(220px, 320px) repeat(4, auto); gap: 18px 28px; align-items: end; }
 .tpl-memf { margin: 0; padding: 0; border: 0; min-width: 0; }
+/* The options wrap onto a second line rather than scroll behind a hidden
+   scrollbar: the 8-bit choices were cut off (slop audit, 2026-12-23). */
+.tpl-memf .mib-segmented { flex-wrap: wrap; overflow: visible; }
 .tpl-memq { grid-column: 1 / -1; max-width: 360px; }
 .tpl-memres__sum { margin: 0 0 18px; font: 700 1.15rem/1.4 var(--font-display); }
 .tpl-memgrp + .tpl-memgrp { margin-top: 28px; }

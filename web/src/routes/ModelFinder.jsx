@@ -178,7 +178,9 @@ function Cheapest({ rows }) {
           <div className="mib-standings__axis" aria-hidden="true">
             <span>USD per 1M tokens</span>
             <span className="mib-standings__ticks">
-              {[0, 1, 2, 3, 4].map((i) => <span key={i} style={{ '--_at': `${i * 25}%` }}>{i ? fmtPrice(step * i) : '$0'}</span>)}
+              {/* Three ticks, not five: two of the five printed on top of each
+                  other (slop audit, 2026-12-23). */}
+              {[0, 2, 4].map((i) => <span key={i} style={{ '--_at': `${i * 25}%` }}>{i ? fmtPrice(step * i) : '$0'}</span>)}
             </span>
           </div>
           <ol className="mib-standings__list" aria-label="Cheapest output price">

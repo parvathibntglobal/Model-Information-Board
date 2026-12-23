@@ -111,11 +111,10 @@ function Go({ s }) {
 
 function SideTools() {
   return (
-    <figure className="mb-side">
-      <p className="mb-side__k">The coding tools in one view</p>
-      <ul className="mb-toolchips">
-        {KP_TOOLS.map((t, i) => <li key={t} style={{ '--_i': i }}>{t}</li>)}
-      </ul>
+    <figure className="mb-side mb-side--short">
+      {/* The tools are listed once, in the Kite Pulse section (KiteBand.jsx);
+          a second list here was the same ten names twice on one page (slop
+          audit, 2026-12-23). */}
       <div className="mb-day" aria-hidden="true">
         <p className="mb-day__k">One developer’s day, one timeline</p>
         <div className="mb-day__bar">
@@ -125,8 +124,8 @@ function SideTools() {
         <div className="mb-day__ticks"><span>morning</span><span>lunch</span><span>afternoon</span></div>
       </div>
       <figcaption>
-        The ten AI coding tools Kite Pulse reads, so a developer who uses Claude Code in the morning and Cursor
-        in the afternoon shows up in one place. <a href={KP_SECTION}>More on Kite Pulse below</a>
+        Kite Pulse reads {KP_TOOLS.length} AI coding tools, so a developer who uses Claude Code in the morning and
+        Cursor in the afternoon shows up in one place. <a href={KP_SECTION}>More on Kite Pulse below</a>
       </figcaption>
     </figure>
   )

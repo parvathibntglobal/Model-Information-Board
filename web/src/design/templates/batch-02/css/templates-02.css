@@ -71,7 +71,7 @@
 
 /* every report: index bar + ledger drawers */
 .tpl-everyreport { margin-top: clamp(48px, 6vw, 72px); }
-.tpl-index { position: sticky; top: var(--header-h); z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px; margin: 18px 0 8px; padding: 10px 0;
+.tpl-index { position: sticky; top: var(--header-h); z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px; margin: 18px 0 8px; padding: 10px 20px; /* 20px: the labels touched the panel's edge (slop audit, 2026-12-23) */
   background: color-mix(in srgb, var(--bg-sheet) 94%, transparent); backdrop-filter: blur(6px); }
 .tpl-index__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
 .tpl-index__k { font: 700 10px/1.2 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); white-space: nowrap; }

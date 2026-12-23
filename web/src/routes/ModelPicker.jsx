@@ -1334,9 +1334,10 @@ export default function ModelPicker() {
                   <legend className="mib-facet__legend"><span className="mib-facet__num">03</span><span className="mib-facet__name">Minimum voices</span></legend>
                   <ul className="mib-facet__list">
                     <li>
-                      {/* No `mib-range--min`: its "≥ " before "3+" said "at least" twice,
-                          and the label already says it (handover, 2026-12-22). */}
-                      <div className="mib-range">
+                      {/* `mib-range--bare`: no sign before the value. "≥ " before "3+" said
+                          "at least" twice (handover, 2026-12-22), and with no modifier the
+                          default "≤ " read "≤ 3 or more" (slop audit, 2026-12-23). */}
+                      <div className="mib-range mib-range--bare">
                         <div className="mib-range__top">
                           <label className="mib-field__label" htmlFor="r-voices-k">At least this many people</label>
                           <output className="mib-range__out" htmlFor="r-voices-k">{settings.minV ? `${settings.minV} or more` : 'Any'}</output>

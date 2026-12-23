@@ -45,6 +45,24 @@ function meta(selector, attr, name) {
   return el
 }
 
+/**
+ * A PRE-RENDERED PAGE HANDS IN THE SHELL'S HEAD AS THE DEFAULTS (main.jsx), and
+ * the document keeps the page's own head until the page applies it again. Until
+ * 2026-12-23 main.jsx wrote the shell's head into the document first, so the tab
+ * read "Best AI model for the job" until the page's data loaded (slop audit).
+ */
+export function setDefaults(d) {
+  defaults = {
+    title: d.title || '',
+    description: d.description ?? null,
+    robots: d.robots ?? null,
+    ogTitle: d.ogTitle ?? null,
+    ogDescription: d.ogDescription ?? null,
+    canonical: d.canonical ?? null,
+    ogUrl: d.ogUrl ?? null,
+  }
+}
+
 function readDefaults() {
   if (defaults) return defaults
   const get = (sel) => document.head.querySelector(sel)?.getAttribute('content') ?? null
@@ -149,6 +167,11 @@ export function useHead(head) {
     // ModelDetail). A child's effect runs before its parent's, so applying or
     // resetting here would overwrite what the child just set.
     if (head === false) return undefined
+    // `null`, still loading: leave the head as it is - on a first load that is
+    // the pre-rendered page's own title - rather than write the site default
+    // over it for the moment the data takes. Leaving another page already
+    // reset the head to the defaults.
+    if (!effective) return undefined
     applyHead(effective)
     return resetHead
     // `key` stands for `effective`: a fresh object with the same content must not re-apply.

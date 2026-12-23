@@ -443,6 +443,13 @@ html:has(> body.tpl-p-picker) { scroll-padding-bottom: calc(var(--mib-tray-h, 0p
 /* S5 · the chapter rail as a strip (T03-3, T04-5) */
 .tpl-strip { margin: 0 0 clamp(28px, 4vw, 44px); }
 .tpl-picker .tpl-strip { margin: 4px 0 24px; }
+/* Wider than a phone, the chapters wrap instead of running off the right edge
+   behind a hidden scrollbar (slop audit, 2026-12-23: /ai-models stopped at
+   "09 The cat"). The row gap leaves room for each chapter's marker dot. On a
+   phone the strip still scrolls sideways. */
+@media (min-width: 720px) {
+  .tpl-strip.mib-rail--strip ol { flex-wrap: wrap; row-gap: 22px; overflow-x: visible; }
+}
 
 /* T03-5 · the "Highest on" list sits in the figure's margin, set on the page, not on a lifted sheet */
 .tpl-top { padding: 14px 0 0; border-radius: 0; box-shadow: none; background: linear-gradient(90deg, var(--mib-graphite) 50%, transparent 50%) 0 0 / 6px 1px repeat-x; }
