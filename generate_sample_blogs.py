@@ -1545,6 +1545,9 @@ def check(essay: dict, context: str, rules: dict | None = None, experiences: str
                     break
         v.append(f"{path}: «{frag[:90]}» is not verbatim in any discussion — {hint}")
 
+    # WRITER HABITS OVER THE WHOLE POST (contract/writer_habits.yaml `capped`,
+    # slop audit 2026-12-23): 'in our view' is counted across every prose field.
+    v += [f"post: {w}" for w in wh.piece_problems([t for _p, t in prose_fields(essay)])]
     for path, text in prose_fields(essay):
         for frag in ([] if reported else GUILLEMET.findall(text)):
             verbatim(path, frag)

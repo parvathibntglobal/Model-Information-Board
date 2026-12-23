@@ -1,10 +1,11 @@
 """Writer habits refused in our own words: contract/writer_habits.yaml.
 
 Read by two checks, so a blog post and a news report are held to one list:
-generate_sample_blogs.py (`habit_violations`) and judge/news_reports.py
-(`check`, part "habits"). Each returns the reasons, never a corrected text
-(rule 12). The contract file records what each pattern matched on our stored
-writing, and why the handover's other candidates are not listed.
+generate_sample_blogs.py (`check`) and judge/news_reports.py (`check`, part
+"habits"). Each calls `prose_problems` per field and `piece_problems` once over
+all of them, and gets the reasons, never a corrected text (rule 12). The
+contract file records what each pattern matched on our stored writing, and why
+the handover's other candidates are not listed.
 """
 
 from __future__ import annotations
@@ -45,10 +46,23 @@ def load(raw: dict[str, Any] | None = None) -> dict[str, Any]:
         raise ValueError(
             "contract/writer_habits.yaml: long_dash needs refused (true/false) and why"
         )
+    capped = raw.get("capped")
+    if not isinstance(capped, list):
+        raise ValueError("contract/writer_habits.yaml: capped must be a list (empty for none)")
+    for c in capped:
+        ok = (isinstance(c, dict) and c.get("pattern") and c.get("why")
+              and isinstance(c.get("max"), int) and not isinstance(c.get("max"), bool)
+              and c["max"] >= 0)
+        if not ok:
+            raise ValueError(
+                "contract/writer_habits.yaml: a capped phrase needs pattern, why and "
+                f"max >= 0: {c!r}"
+            )
     return {
         "title": (re.compile(tl["pattern"], re.I), tl["why"]),
         "phrases": [(re.compile(p["pattern"], re.I), p["why"]) for p in phrases],
         "dash": dash["why"] if dash["refused"] else None,
+        "capped": [(re.compile(c["pattern"], re.I), c["max"], c["why"]) for c in capped],
     }
 
 
@@ -73,4 +87,18 @@ def prose_problems(text: str, rules: dict[str, Any] | None = None) -> list[str]:
     out = [f"{why} ({m.group(0).strip()!r})" for pat, why in r["phrases"] if (m := pat.search(own))]
     if r["dash"] and "\u2014" in own:
         out.append(r["dash"])
+    return out
+
+
+def piece_problems(texts: list[str], rules: dict[str, Any] | None = None) -> list[str]:
+    """Why a WHOLE piece is refused: a capped phrase used more often than its
+    `max`, counted over every text given (the same fields `prose_problems`
+    reads, one call per piece). Text inside «» is a source's and is not read."""
+    r = rules or _rules()
+    own = [_QUOTED.sub(" ", t or "") for t in texts]
+    out = []
+    for pat, cap, why in r["capped"]:
+        n = sum(len(pat.findall(t)) for t in own)
+        if n > cap:
+            out.append(f"{why} ({n} times; at most {cap})")
     return out

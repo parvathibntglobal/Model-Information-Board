@@ -631,10 +631,14 @@ def check(report: dict[str, Any], pack: dict[str, Any]) -> dict[str, Any]:
     # Our own words only: a quote block is a publisher's and is not read.
     habits = [f"headline: {w}" for w in wh.title_problems(report.get("headline") or "")]
     habits += [f"standfirst: {w}" for w in wh.prose_problems(report.get("standfirst") or "")]
+    read = [report.get("headline") or "", report.get("standfirst") or ""]
     for n, block in enumerate(body, 1):
         own = block.get("h") if "h" in block else block.get("p") if "p" in block else None
         if isinstance(own, str):
             habits += [f"body:{n}: {w}" for w in wh.prose_problems(own)]
+            read.append(own)
+    # A capped phrase ('in our view') is counted over the whole report.
+    habits += [f"report: {w}" for w in wh.piece_problems(read)]
     part("habits", habits)
 
     # A FOLLOW-UP names the earlier piece it continues; it must be one of the
