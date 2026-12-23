@@ -510,6 +510,46 @@ class RapidAPISearchClient:
 
 # --------- JOB HELPER: Run KEYWORDS via RapidAPI (used by jobs/run-now {"job":"keywords"}) ---------
 
+def searched_and_failed(per_term: object) -> list[dict[str, object]]:
+    """The per-term entries of a keyword run whose search failed (`ok` not True).
+
+    An entry that is not a dict, or has no `ok`, counts as failed: an unreadable
+    answer is never read as a search that worked (PORT FIX, 2026-12-23)."""
+    if not isinstance(per_term, list):
+        return []
+    return [
+        e if isinstance(e, dict) else {"error": f"unreadable entry: {e!r}"}
+        for e in per_term
+        if not (isinstance(e, dict) and e.get("ok") is True)
+    ]
+
+
+def keywords_job_result(result: object, started_at: str) -> dict[str, object]:
+    """The job dispatcher's answer for a keyword run, from its own result.
+
+    Both dispatchers (src/internal_api.py and src/api/utils.py `_run_job`)
+    called run_keywords_via_rapidapi and threw its result away, so a run whose
+    every search failed still answered SUCCESS (PORT FIX, 2026-12-23). No
+    result, or one that is not a dict, is a failure, never a success."""
+    if not isinstance(result, dict) or result.get("ok") is not True:
+        err = result.get("error") if isinstance(result, dict) else f"no result: {result!r}"
+        return {"ok": False, "source": "KEYWORDS", "status": "FAILED", "error": err,
+                "startedAt": started_at}
+    summary = result.get("summary") if isinstance(result.get("summary"), dict) else {}
+    failed = int(summary.get("failed_terms") or 0)
+    per_term = summary.get("keywords") if isinstance(summary.get("keywords"), list) else []
+    return {
+        "ok": True,
+        "source": "KEYWORDS",
+        "status": "PARTIAL" if failed else "SUCCESS",
+        "startedAt": started_at,
+        "searched": len(per_term),
+        "failed_terms": failed,
+        "inserted": summary.get("inserted"),
+        "selected": summary.get("selected"),
+    }
+
+
 def run_keywords_via_rapidapi(max_per_keyword: int | None = None) -> dict[str, object]:
     """
     Execute the KEYWORDS ingestion using RapidAPI /search instead of Playwright scraping.
@@ -874,6 +914,30 @@ def run_keywords_via_rapidapi(max_per_keyword: int | None = None) -> dict[str, o
             all_llm_items.extend(per_kw_llm)
             try:
                 STEPS_LOGGER.info("job.keywords.term.end term=%s count=%d inserted=%d", term, len(vids), inserted)
+            except Exception:
+                pass
+
+        # PORT FIX (ours, anooj 2026-12-23): a search that failed was logged and
+        # skipped, and the run still finished SUCCESS. On 2026-12-23 at 09:36 IST
+        # the machine had no internet, every search failed, 0 videos were
+        # collected, and the run said SUCCESS. Every search failed -> the run
+        # fails (raised here, so the handler below records FAILED and returns
+        # ok False); some failed -> PARTIAL. A search that answered with no new
+        # video is not a failure: nothing new can be the right answer.
+        failed_terms = searched_and_failed(summary.get("keywords"))
+        summary["failed_terms"] = len(failed_terms)
+        if failed_terms and len(failed_terms) == len(keywords):
+            raise RuntimeError(
+                f"every keyword search failed ({len(failed_terms)} of {len(keywords)}); "
+                f"first error: {failed_terms[0].get('error')}"
+            )
+        if failed_terms and status == IngestionStatus.SUCCESS:
+            status = IngestionStatus.PARTIAL
+            try:
+                tracker.set_error(
+                    f"{len(failed_terms)} of {len(keywords)} keyword searches failed; "
+                    f"first error: {failed_terms[0].get('error')}"
+                )
             except Exception:
                 pass
 
