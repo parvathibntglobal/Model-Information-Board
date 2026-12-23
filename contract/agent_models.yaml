@@ -68,8 +68,11 @@ models:
       surface: 'claude cowork'
       variants: ['claude-cowork', 'claudecowork']
 
+  # `x-ai`, the registry's own id for the maker (OpenRouter's), not `xai`: the
+  # page names a maker from that provider's model names, and no row carried
+  # `xai`, so Grok Bot showed no maker line (slop audit, 2026-12-23).
   - canonical_id: 'xai/grok-bot'
-    provider: 'xai'
+    provider: 'x-ai'
     display_name: 'Grok Bot'
     aliases:
       surface: 'grok bot'

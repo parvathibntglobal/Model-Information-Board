@@ -378,7 +378,11 @@ templates:
       detail: "The busiest makers were {providers}; {long_context} of the new models read 1M+ tokens at once."
     - id: names
       label: Names first
-      headline: "{count} AI models launched in the past seven days"
+      # "in the week of", not "in the past seven days" (slop audit, 2026-12-23):
+      # a round-up is one COMPLETED Monday-to-Sunday week, so a reader saw "11
+      # launched in the past seven days" dated 22 Nov in late December, beside
+      # a news page counting 0 for the real past seven days.
+      headline: "{count} AI models launched in the week of {week}"
       # Every model of the week since #661 (Parvathi, 2026-11-24): "Among them"
       # promised a selection, so the line now says what it is.
       detail: "Launched: {names}."
@@ -389,7 +393,7 @@ templates:
       detail: "{count} models changed price; most of the moves were for {providers}."
     - id: count
       label: Count first
-      headline: "{count} AI models changed price in the past seven days"
+      headline: "{count} AI models changed price in the week of {week}"
       detail: "{cheaper} and {pricier}; most of the moves were for {providers}."
     - id: openrouter
       label: On OpenRouter
