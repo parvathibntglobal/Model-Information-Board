@@ -170,7 +170,7 @@ function VideoFeed() {
             </h1>
             <p className="tpl-mx__meta">
               {list.data ? `${all.length} ${all.length === 1 ? 'video' : 'videos'} · ${channels} ${channels === 1 ? 'channel' : 'channels'} · from YouTube` : 'Reading the videos…'}
-              {picks && <> · <a href="#vid-disc">{picks.length} newest {picks.length === 1 ? 'pick' : 'picks'} from the feeds</a></>}
+              {picks && <> · <a href="#vid-disc">{picks.length === 1 ? 'the newest post' : `the ${picks.length} newest posts`} a person picked from the feeds</a></>}
             </p>
             <p className="tpl-mx__lead">
               Podcasts, interviews, conference talks and tutorials on building with AI, each written up as an
