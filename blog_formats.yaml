@@ -146,11 +146,25 @@ prose:
   # attempts, and the build stopped. The model can act on a named sentence or a
   # counted word; it cannot steer a spread it cannot measure. 0.45 was set from
   # the 12 drafts it would have judged, so it is unmeasured on any other
-  # population. Each attempt now records `rhythm_cv` beside this target, and the
-  # short-sentence share below - concrete, per paragraph - is the gate.
+  # population. Each attempt now records `rhythm_cv` beside this target.
   rhythm_cv_target: 0.45
-  short_sentence_words: 8
-  short_sentence_paragraph_share_min: 0.4
+  # THE SHORT-SENTENCE GATE IS GONE (anooj, 2026-12-23, slop audit). It asked
+  # for a sentence of 8 words or fewer in 40% of paragraphs of 3+ sentences,
+  # and the audit traced the paired punchlines to it ("The file travels. The
+  # address does not."). In its place, two caps, read by
+  # generate_sample_blogs._lively. Each count below is how many of the 498
+  # blog_post rows not rejected on 2026-12-23 the check would flag, run by
+  # that function over the stored body paragraphs:
+  #   contrast_max         "X, not Y" sentences in the body (a style line).
+  #                        219 of 498 have more than 2.
+  #   punchline_pairs_max  paragraphs (3+ sentences) ending on two sentences of
+  #                        punchline_words or fewer (a style line). 66 of 498
+  #                        have more than 1.
+  # "In our view" at most once is contract/writer_habits.yaml's `capped`, for
+  # posts and news reports alike.
+  contrast_max: 2
+  punchline_pairs_max: 1
+  punchline_words: 6
   word_caps: {rather: 2, while: 2, whether: 2, however: 1, ultimately: 0, notably: 0, crucially: 0, moreover: 0}
   avoid_phrases: ["does not establish", "not proof that", "is listed at", "it is worth noting", "when it comes to", "in practice,"]
   price_recital_max: 1
