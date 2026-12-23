@@ -15,6 +15,7 @@ import {
   videoArticles,
 } from '../api'
 import { laneConfigured, listArticles } from '../ytlane/api'
+import { checkedRule, inRuleOrder } from '../ytlane/videoOrder'
 
 /** How many saved videos §4 shows: the large first card and five beside it. */
 export const VIDEOS = 6
@@ -41,31 +42,14 @@ function once(key, load) {
 async function boardVideos() {
   const r = await videoArticles()
   if (r?.reason) throw new Error(r.reason)
-  const rule = r?.home_first
   // No rule, no order: the board always sends one (contract/video_articles.yaml),
-  // so its absence is a broken read, never "newest first" (rule 12).
-  if (!rule || !Array.isArray(rule.formats) || !(rule.within_days > 0)
-      || rule.scored_high !== true) {
-    throw new Error('The board sent no rule for which videos come first.')
-  }
-  const newest = (a, b) => String(b.video_published_at || '').localeCompare(String(a.video_published_at || ''))
-  const all = [...(r?.articles || [])].sort(newest)
-  // THREE GROUPS BY A STATED RULE, NO SCORE ON THE PAGE (rule 3): the formats
-  // the contract names, uploaded within its window; then videos the lane scored
-  // highly (`scored_high`, the board's yes/no answer, never the score) in the
-  // same window; then the rest. Each newest first. A video with no format, or
-  // no score (`scored_high` null), is never read as a podcast or as scored
-  // highly (rule 6). Rest.jsx says the rule in words and labels the lifted
-  // cards, so a reader can check the order.
-  const since = Date.now() - rule.within_days * 86400000
-  const recent = (a) => Date.parse(a.video_published_at || '') >= since
-  const first = (a) => rule.formats.includes(a.video_format) && recent(a)
-  const second = (a) => !first(a) && a.scored_high === true && recent(a)
-  const lift = (a) => (first(a) ? a.video_format : second(a) ? 'scored highly' : null)
-  const ordered = [...all.filter(first), ...all.filter(second),
-    ...all.filter((a) => !first(a) && !second(a))]
+  // so its absence is a broken read, never "newest first" (rule 12). The three
+  // groups and their labels are ytlane/videoOrder.js, shared with the
+  // Watched and discussed page so the two cannot drift apart.
+  const rule = checkedRule(r?.home_first)
+  const { ordered, lift } = inRuleOrder(r?.articles, rule)
   return {
-    total: all.length,
+    total: ordered.length,
     rule,
     // `page`: the write-up's own page on the board. Only these items carry it,
     // so a card opens the write-up when the board is the source (Rest.jsx).

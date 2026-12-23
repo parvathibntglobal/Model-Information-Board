@@ -112,7 +112,7 @@ function Masthead({ n, formats, guides, children }) {
               <span className="mib-link__arrow" aria-hidden="true">→</span>
             </Link>
             <Link className="mib-link mib-link--mono" to="/blogs/videos">
-              <span className="mib-link__text">Videos</span>
+              <span className="mib-link__text">Watched and discussed</span>
               <span className="mib-link__arrow" aria-hidden="true">→</span>
             </Link>
             <Link className="mib-link mib-link--mono" to="/glossary">

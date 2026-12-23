@@ -20,7 +20,8 @@ const LINKS = [
     // 2026-12-01 (PROPOSED): stories about AI in one industry each.
     { to: '/blogs/ai-in-industries', label: 'AI in industries' },
     // 2026-12-14 (PROPOSED): long-form YouTube talks, written up (ytlane/VideosHub.jsx).
-    { to: '/blogs/videos', label: 'Videos' },
+    // 2026-12-23 (PROPOSED): renamed "Watched and discussed", as the home section.
+    { to: '/blogs/videos', label: 'Watched and discussed' },
     { to: '/glossary', label: 'AI glossary' },
   ] },
   // NEWS, A HOVER MENU (2026-11-29, anooj, feat/data-representation): the
