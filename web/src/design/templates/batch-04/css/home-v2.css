@@ -31,10 +31,10 @@
 .hv2 .hv2-search__row {
   position: relative; display: flex; align-items: center; gap: 0; height: 64px; padding: 0 6px 0 0;
   background: var(--bg-sheet); border: 1.5px solid var(--text-primary); border-radius: 10px;
-  box-shadow: 4px 5px 0 -1px var(--line-strong), var(--shadow-1);
+  box-shadow: var(--shadow-1);   /* hard offset shadow removed 2026-12-23 (slop audit) */
   transition: transform 220ms var(--hv2-ease), box-shadow 220ms var(--hv2-ease);
 }
-.hv2 .hv2-search__row:focus-within { transform: translate(-1px, -2px); box-shadow: 6px 8px 0 -1px var(--action-tint), 0 0 0 3px var(--action-tint), var(--shadow-2); border-color: var(--action); }
+.hv2 .hv2-search__row:focus-within { box-shadow: 0 0 0 3px var(--action-tint), var(--shadow-2); border-color: var(--action); }
 .hv2 .hv2-search__icon { flex: none; width: 22px; height: 22px; margin: 0 12px 0 20px; fill: none; stroke: var(--text-secondary); stroke-width: 2; stroke-linecap: round; }
 .hv2 .hv2-search__input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; color: var(--text-primary); font: 500 clamp(1rem, .95rem + .3vw, 1.15rem)/1 var(--font-sans); }
 .hv2 .hv2-search__input::placeholder { color: var(--text-tertiary); }
@@ -66,7 +66,7 @@ html.hv2-motion .hv2 .tpl-home__figs.is-in .mib-databox__item:nth-child(2)::afte
 
 /* margin becomes a stage: a large scene, report slips pinned over its foot, the reading note below */
 .hv2 .tpl-mx--home .tpl-mx__margin { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); padding-top: 18px; }
-.hv2 .tpl-mx--home .tpl-mx__margin > .mib-plate { margin: 0; transform: rotate(-1.2deg); z-index: 1; }
+.hv2 .tpl-mx--home .tpl-mx__margin > .mib-plate { margin: 0; z-index: 1; }
 .hv2 .tpl-mx--home .tpl-mx__margin > .mib-plate .mib-plate__art { aspect-ratio: 460 / 336; }
 .hv2 .tpl-mx--home .tpl-mx__margin > .mib-plate .mib-plate__art svg { width: 100%; height: 100%; }
 .hv2 .tpl-mx--home .tpl-mx__margin > .mib-plate figcaption { max-width: 44ch; }
@@ -222,7 +222,7 @@ html.hv2-motion .hv2 .hv2-cat .tpl-cmpd__idx.is-in .hv2-cells i { transform: non
 .hv2 .hv2-cat .tpl-vs__m:last-child .tpl-vs__dot { order: 2; grid-row: 1; grid-column: 2; }
 .hv2 .hv2-cat .tpl-vs__m:last-child small { grid-column: 1; }
 .hv2 .hv2-cat .tpl-vs__x { display: grid; place-items: center; width: 34px; height: 34px; border: 1.4px solid var(--line-strong); border-radius: 50%; font-size: 13px; transition: transform 300ms var(--hv2-ease); }
-.hv2 .hv2-cat .tpl-vs__a:hover .tpl-vs__x { transform: rotate(-12deg) scale(1.08); }
+.hv2 .hv2-cat .tpl-vs__a:hover .tpl-vs__x { transform: scale(1.08); }
 .hv2 .hv2-tug { grid-column: 2; display: grid; grid-template-columns: 1fr 1fr; gap: 3px; height: 6px; }
 .hv2 .hv2-tug i { display: block; height: 100%; border-radius: 3px; transition: transform 1000ms var(--hv2-ease); }
 .hv2 .hv2-tug__a { justify-self: end; width: calc(var(--_a) / 200 * 100%); background: var(--compare-a); transform-origin: right center; }
@@ -246,7 +246,7 @@ html.hv2-motion .hv2 .hv2-cat .tpl-vs.is-in .tpl-vs__m { transform: none; }
 .hv2 .hv2-panel .tpl-h2 { color: var(--p-paper-100); font-size: var(--role-section); line-height: var(--role-section-lh); letter-spacing: -.02em; }
 .hv2 .hv2-panel .tpl-dek, .hv2 .hv2-panel .mib-eyebrow { color: rgba(250, 243, 231, .78); }
 .hv2 .hv2-panel .mib-eyebrow__num { color: var(--p-mustard-400); }
-.hv2 .hv2-panel__scene { border-radius: 6px; overflow: hidden; transform: rotate(1.4deg); box-shadow: 0 18px 40px -18px rgba(0, 0, 0, .55); }
+.hv2 .hv2-panel__scene { border-radius: 6px; overflow: hidden; box-shadow: 0 18px 40px -18px rgba(0, 0, 0, .55); }
 .hv2 .hv2-panel__scene svg { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; }
 .hv2 .hv2-panel .tpl-tooldesk { grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); }
 .hv2 .hv2-panel .mib-tabs__list { position: relative; gap: 6px; padding: 0; }
@@ -287,8 +287,6 @@ html.hv2-motion .hv2 .hv2-cat .tpl-vs.is-in .tpl-vs__m { transform: none; }
 .hv2 .hv2-blog .tpl-essay article:hover { transform: translateY(-4px); }
 .hv2 .hv2-blog .tpl-essay__art { overflow: hidden; transition: box-shadow 320ms var(--hv2-ease); }
 .hv2 .hv2-blog .tpl-essay article:hover .tpl-essay__art { box-shadow: var(--shadow-2); }
-html.hv2-motion .hv2 .hv2-blog .tpl-essay__art > * { clip-path: inset(0 100% 0 0); transition: clip-path 1100ms var(--hv2-ease); }
-html.hv2-motion .hv2 .hv2-blog .tpl-essay.is-in .tpl-essay__art > * { clip-path: inset(0 0 0 0); }
 
 /* ================================================================== §5 · QUESTIONS: two columns, a ledger vignette, unfolding answers */
 @media (min-width: 961px) {
@@ -305,7 +303,7 @@ html.hv2-motion .hv2 .hv2-blog .tpl-essay.is-in .tpl-essay__art > * { clip-path:
   .hv2 .hv2-faq .mib-annotated__margin .mib-note::before { display: none; }
 }
 .hv2 .hv2-faq .tpl-h2 { font-size: var(--role-section); line-height: var(--role-section-lh); letter-spacing: -.02em; }
-.hv2 .hv2-faq__scene { margin: 0 0 18px; border-radius: 5px; overflow: hidden; box-shadow: var(--shadow-1); transform: rotate(-1deg); max-width: 340px; }
+.hv2 .hv2-faq__scene { margin: 0 0 18px; border-radius: 5px; overflow: hidden; box-shadow: var(--shadow-1); max-width: 340px; }
 .hv2 .hv2-faq__scene svg { display: block; width: 100%; height: auto; }
 .hv2 .hv2-faq .tpl-faq { max-width: none; border-top: 1.5px solid var(--text-primary); }
 .hv2 .hv2-faq .mib-details { border-radius: 0; border-bottom: 1px solid var(--line-subtle); }
@@ -343,17 +341,9 @@ html.hv2-motion .hv2 .hv2-close.is-in .hv2-string { clip-path: inset(-10px); }
 .hv2 .hv2-kite--close .hv2-kite__sail { fill: var(--p-mustard-400); }
 .hv2 .hv2-kite--close .hv2-kite__bows path { fill: var(--band-rust); }
 
-/* ================================================================== section entrances (headings settle in by clip, never fade) */
-html.hv2-motion .hv2 [data-hv2-rise] { clip-path: inset(0 0 100% 0); transform: translateY(.3em); transition: clip-path 900ms var(--hv2-ease), transform 900ms var(--hv2-ease); }
-html.hv2-motion .hv2 [data-hv2-rise].is-in { clip-path: inset(-.2em -.2em -.3em -.2em); transform: none; }
-/* hero headline: word by word */
-.hv2 .hv2-w { display: inline-block; vertical-align: top; overflow: clip; overflow-clip-margin: .12em; padding-bottom: .06em; margin-bottom: -.06em; }
-.hv2 .hv2-w > span { display: inline-block; }
-html.hv2-motion .hv2 .hv2-w > span { transform: translateY(105%); transition: transform 900ms var(--hv2-ease); transition-delay: calc(80ms + var(--_i) * 55ms); }
-html.hv2-motion .hv2 .hv2-words.is-in .hv2-w > span { transform: none; }
-/* plates reveal by a slow clip from the bottom (no filter on top of the shared develop) */
-html.hv2-motion .hv2 [data-hv2-wipe] { clip-path: inset(100% 0 0 0); transition: clip-path 1200ms var(--hv2-ease) 150ms; }
-html.hv2-motion .hv2 [data-hv2-wipe].is-in { clip-path: inset(0); }
+/* ================================================================== section entrances: removed 2026-12-23
+   (slop audit, phase 3). Headings, the hero headline (word by word) and the plates no longer wipe in on
+   scroll; they show in their final state. The pictures' own motion (the bench, the kite) is kept. */
 
 /* ================================================================== responsive */
 @media (max-width: 1100px) {

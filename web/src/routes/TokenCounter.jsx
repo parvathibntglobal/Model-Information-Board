@@ -164,7 +164,7 @@ export default function TokenCounter() {
           </Notice>
         )}
 
-        <section className="tpl-sec v2-panel mib-tearband mib-tearband--both" aria-labelledby="h-t-1">
+        <section className="tpl-sec v2-panel mib-tearband" aria-labelledby="h-t-1">
           <div className="tpl-sec__head">
             <header className="tpl-chapter__head">
               <Eyebrow num={1} label="Count" />
@@ -299,7 +299,7 @@ export default function TokenCounter() {
 
               <figure className="tpl-fig tpl-tokfig">
                   <div className="tpl-tokfig__head">
-                    <p className="tpl-figlabel"><b>Table 1</b>{mode === 'text' ? 'What this text costs on each model' : 'What the workload costs on each model'}</p>
+                    <p className="tpl-figlabel">{mode === 'text' ? 'What this text costs on each model' : 'What the workload costs on each model'}</p>
                     <fieldset className="mib-orderby">
                       <legend className="mib-orderby__label">Ordered by</legend>
                       <Segmented name="tko-t" value={sort} onChange={setSort} legend="Ordered by"

@@ -101,14 +101,14 @@ function PerWeek({ t }) {
   for (let v = 0; v <= top; v += step) grid.push(v)
   return (
     <figure className="tpl-fig">
-      <p className="tpl-figlabel"><b>Fig. 1</b>New listings each week, by type</p>
+      <p className="tpl-figlabel">New listings each week, by type</p>
       <ul className="tpl-wk__keys" aria-label="Key">
         {t.kinds.map((k) => (
           <li key={k}><span className="tpl-wk__key" style={{ '--_c': DOT[k] }} aria-hidden="true" />{kindLabel(k)} <b>{t.byKind[k]}</b></li>
         ))}
       </ul>
       <svg className="tpl-sc" viewBox="0 0 640 220" role="img"
-           aria-label={`New listings per week by type, ${WEEKS} weeks from ${longDay(t.weeks[0])}; the newest are listed in Table 1.`}>
+           aria-label={`New listings per week by type, ${WEEKS} weeks from ${longDay(t.weeks[0])}; the newest are listed below under Newest listings.`}>
         {grid.map((v) => (
           <g key={v}>
             <line x1="30" x2={X1} y1={y(v)} y2={y(v)} className="tpl-sc__grid" />
@@ -147,7 +147,7 @@ function WhoListed({ t }) {
   const max = Math.max(1, ...rows.map(([, n]) => n))
   return (
     <figure className="tpl-fig">
-      <p className="tpl-figlabel"><b>Fig. 2</b>Who listed them, same {WEEKS} weeks</p>
+      <p className="tpl-figlabel">Who listed them, same {WEEKS} weeks</p>
       {rows.length === 0 ? <p className="tpl-caption">No model was listed in these {WEEKS} weeks.</p> : (
         <div className="tpl-std">
           <div className="mib-standings">
@@ -268,7 +268,7 @@ export default function LatestReleases({ view, byId, names }) {
             </p>
           </div>
           <figure className="tpl-fig">
-            <p className="tpl-figlabel"><b>Table 1</b>Newest listings, grouped by week</p>
+            <p className="tpl-figlabel">Newest listings, grouped by week</p>
             <div className="tpl-tablewrap">
               <table className="mib-table tpl-newest">
                 <thead>

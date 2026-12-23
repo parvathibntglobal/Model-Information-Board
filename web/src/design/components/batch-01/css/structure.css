@@ -11,7 +11,7 @@
 .mib-breadcrumb { min-width: 0; }
 .mib-breadcrumb ol { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; margin: 0; padding: 0; list-style: none; }
 .mib-breadcrumb li { display: inline-flex; align-items: center; min-width: 0; font: 600 11.5px/1.5 var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-secondary); }
-.mib-breadcrumb li:first-child::before { content: "§"; margin-right: 8px; font-weight: 700; color: var(--text-primary); letter-spacing: 0; }
+.mib-breadcrumb li:first-child::before { content: none; }   /* § mark removed 2026-12-23 (slop audit) */
 .mib-breadcrumb li + li::before { content: "/"; margin: 0 9px; color: var(--mib-graphite); font-weight: 400; }
 .mib-breadcrumb a { color: var(--text-secondary); text-decoration: none; border-radius: 2px; }
 .mib-breadcrumb a:hover { color: var(--text-primary); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
@@ -30,13 +30,16 @@
 /* sentence-case variant, for article bylines and places where mono capitals are too loud */
 .mib-breadcrumb--sans li { font: 500 13px/1.5 var(--font-sans); letter-spacing: 0; text-transform: none; }
 
-/* ---------- 11 · CHAPTER KICKER (eyebrow) ----------------------------- */
+/* ---------- 11 · GROUP LABEL (was the chapter kicker) ------------------
+   Since 2026-12-23 (slop audit, phase 3) this is a plain label in sentence case,
+   kept only where it names a group the reader needs (a menu's groups). The
+   kicker above a section heading and its "§n" number were removed from the
+   markup; .mib-eyebrow__num draws nothing in case one is left. */
 .mib-eyebrow {
   display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0;
-  font: var(--type-label-weight) var(--type-label-size)/var(--type-label-lh) var(--type-label-family);
-  letter-spacing: var(--type-label-tracking); text-transform: uppercase; color: var(--text-secondary);
+  font: 600 13px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--text-secondary);
 }
-.mib-eyebrow__num { font-weight: 800; color: var(--text-primary); letter-spacing: 0; }
+.mib-eyebrow__num { display: none; }
 .mib-eyebrow__sep { color: var(--mib-graphite); }
 .mib-eyebrow__count { color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .mib-eyebrow--strong { color: var(--text-primary); }

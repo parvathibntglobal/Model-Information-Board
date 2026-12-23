@@ -82,8 +82,8 @@
 .mib-link--marked { color: var(--text-action); }
 .mib-link--marked .mib-link__text { text-decoration: none; position: relative; }
 .mib-link--marked .mib-link__text::after {
-  content: ""; position: absolute; left: -.05em; right: -.05em; bottom: -.38em; height: .45em; background: var(--action);
-  -webkit-mask: var(--mib-mark-underline) center / 100% 100% no-repeat; mask: var(--mib-mark-underline) center / 100% 100% no-repeat;
+  content: ""; position: absolute; left: -.05em; right: -.05em; bottom: -.38em; height: 2px; background: var(--action);
+  /* straight, 2026-12-23 (slop audit) */
 }
 .mib-link--external .mib-link__arrow { font-size: .9em; }
 .mib-link--quiet { color: var(--text-secondary); font-weight: 500; }
@@ -145,8 +145,8 @@
 /* selected = the divider that is lifted and joined to the sheet, plus a hand-drawn ink underline under its label
    (non-colour cue, ≥ 3:1); green is not used for this state */
 .mib-tab[aria-selected="true"] .mib-tab__label { position: relative; }
-.mib-tab[aria-selected="true"] .mib-tab__label::after { content: ""; position: absolute; left: -2px; right: -2px; bottom: -7px; height: 5px; background: var(--text-primary);
-  -webkit-mask: var(--mib-mark-underline) center / 100% 100% no-repeat; mask: var(--mib-mark-underline) center / 100% 100% no-repeat; }
+.mib-tab[aria-selected="true"] .mib-tab__label::after { content: ""; position: absolute; left: -2px; right: -2px; bottom: -7px; height: 2px; background: var(--text-primary);
+  }
 .mib-tab[aria-selected="true"] .mib-tab__num { color: var(--text-primary); }
 .mib-tab[aria-selected="true"]:focus-visible { box-shadow: var(--focus-ring); }
 .mib-tab:disabled, .mib-tab[aria-disabled="true"] { color: var(--text-tertiary); cursor: not-allowed; background: transparent; box-shadow: none; text-decoration: line-through 1px; }

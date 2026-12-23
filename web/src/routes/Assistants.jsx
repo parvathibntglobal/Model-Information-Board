@@ -108,11 +108,11 @@ function Cell({ c }) {
   )
 }
 
-function Compare({ group, reported, n }) {
+function Compare({ group, reported }) {
   if (!reported.length || !group.compare.length) return null
   return (
     <figure className="tpl-fig mb-as__compare">
-      <p className="tpl-figlabel"><b>Table {n}</b>{group.title}: what reports say about each job</p>
+      <p className="tpl-figlabel">{group.title}: what reports say about each job</p>
       <div className="tpl-tablewrap">
         <table className="mib-table">
           <thead>
@@ -141,7 +141,7 @@ function Compare({ group, reported, n }) {
   )
 }
 
-function Group({ g, n }) {
+function Group({ g }) {
   const reported = g.assistants.filter((a) => a.state === 'reports')
   return (
     <>
@@ -157,7 +157,7 @@ function Group({ g, n }) {
           {plural(g.not_in_registry, 'more assistant', 'more assistants')} in this group {g.not_in_registry === 1 ? 'isn’t' : 'aren’t'} in our registry yet.
         </p>
       )}
-      <Compare group={g} reported={reported} n={n} />
+      <Compare group={g} reported={reported} />
     </>
   )
 }
@@ -466,7 +466,7 @@ function Capabilities({ rows }) {
   const list = all ? rows : rows.slice(0, FIRST_CAPS)
   return (
     <figure className="tpl-fig">
-      <p className="tpl-figlabel"><b>Table 1</b>Every capability reported, most people first</p>
+      <p className="tpl-figlabel">Every capability reported, most people first</p>
       <div className="tpl-tablewrap">
         <table className="mib-table">
           <thead>

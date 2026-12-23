@@ -166,8 +166,8 @@ a.tpl-srcchip:focus-visible, .tpl-entry__orig:focus-visible, .tpl-quote__src:foc
    ===================================================================== */
 .tpl-bloghead__inner { max-width: var(--container-wide); margin: 0 auto; padding: 26px var(--gutter) clamp(28px, 3vw, 40px); }
 .tpl-bloghead__all { margin: 0 0 18px; }
-.tpl-kickerfmt { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 14px; font: 700 11px/1.2 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; }
-.tpl-kickerfmt__no { padding: 3px 7px; border-radius: 3px; background: var(--bg-sunken); color: var(--text-secondary); letter-spacing: .06em; }
+.tpl-kickerfmt { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 14px; font: 600 13px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; }
+.tpl-kickerfmt__no { padding: 3px 7px; border-radius: 3px; background: var(--bg-sunken); color: var(--text-secondary); }
 .tpl-bloghead__title { margin: 0 0 16px; max-width: 28ch; font: 800 var(--role-title)/var(--role-title-lh) var(--font-display); letter-spacing: -.03em; text-wrap: balance; }
 .tpl-bloghead__title .mib-marker { font-size: .26em; width: 2.2em; height: 2.2em; vertical-align: .55em; margin-right: .12em; }
 .tpl-bloghead__dek { margin: 0 0 16px; max-width: 60ch; font: 400 var(--role-intro)/var(--role-intro-lh) var(--font-sans); color: var(--text-secondary); text-wrap: pretty; }

@@ -67,7 +67,7 @@ export default function Home() {
   useHomeMotion(root)
   useHashSection('kite-pulse')
   const picks = useDiscussionPicks()
-  const RAIL = SECTIONS.map(([id, label], i) => [id, `§${i + 1}`, label ?? videosLabel(picks)])
+  const RAIL = SECTIONS.map(([id, label]) => [id, label ?? videosLabel(picks)])
   return (
     <div className="hv2 mb-home" ref={setRoot}>
       <Hook />
@@ -76,8 +76,8 @@ export default function Home() {
         <nav className="mib-rail mib-rail--strip tpl-strip" aria-label="Home page sections">
           <p className="mib-rail__title">On the home page</p>
           <ol>
-            {RAIL.map(([id, num, label]) => (
-              <li key={id}><a href={`#${id}`}><span className="mib-rail__num">{num}</span>{label}</a></li>
+            {RAIL.map(([id, label]) => (
+              <li key={id}><a href={`#${id}`}>{label}</a></li>
             ))}
           </ol>
         </nav>

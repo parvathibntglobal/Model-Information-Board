@@ -124,7 +124,7 @@ function DayBars({ series: all, recentFrom, label }) {
   const hasOld = series.some((d) => d.day < recentFrom)
   return (
     <figure className="tpl-fig tpl-detail__fig">
-      <p className="tpl-figlabel"><b>Fig. 1</b>Posts a day, {fmtDay(series[0].day)} to {fmtDay(series[n - 1].day)}</p>
+      <p className="tpl-figlabel">Posts a day, {fmtDay(series[0].day)} to {fmtDay(series[n - 1].day)}</p>
       <svg className="tpl-sc" viewBox={`0 0 ${W} ${H}`} role="img" aria-describedby={tableId}
            aria-label={`Posts a day about ${label}, ${n} days; the table below has every day.`}>
         {tk.map((v) => (
@@ -351,7 +351,7 @@ export default function CommunityTrends() {
                 <li><span aria-current="page">Trending in AI communities</span></li>
               </ol>
             </nav>
-            <h1 className="tpl-mx__title" id="h1-ct"><span className="mib-underline mib-underline--ink">Trending</span> in AI communities</h1>
+            <h1 className="tpl-mx__title" id="h1-ct"><span className="mib-underline">Trending</span> in AI communities</h1>
             {ok && <p className="tpl-mx__meta">{num(data.rows.length)} terms · {num(data.posts_counted)} posts, {windowText(w)} · counted by posts, not people</p>}
             {ok && <Lead data={data} />}
             {ok && (
@@ -421,7 +421,7 @@ export default function CommunityTrends() {
                 </p>
                 <figure className="tpl-fig tpl-termfig" role="tabpanel" id="ct-terms" aria-labelledby={`ctk-${kind}`}>
                   <p className="tpl-figlabel">
-                    <b>Table 1</b>Terms, {sort === 'posts' ? 'by posts' : 'by name'}, {windowText(w)}
+                    Terms, {sort === 'posts' ? 'by posts' : 'by name'}, {windowText(w)}
                     <span className="tpl-termcount" role="status">{rows.length === data.rows.length ? `${num(rows.length)} terms` : `${num(rows.length)} of ${num(data.rows.length)} terms`}</span>
                   </p>
                   {rows.length > 0 && (

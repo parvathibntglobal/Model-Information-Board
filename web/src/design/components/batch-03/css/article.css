@@ -59,8 +59,7 @@
 /* chapter numbers run through the whole article (counter on .mib-article__body), so wide blocks between prose runs do not restart them */
 .mib-prose--solo { counter-reset: mib-h2; }
 .mib-prose h2:not([class]) { counter-increment: mib-h2; margin-top: 2.2em; display: grid; gap: 6px; font: 800 var(--role-section)/var(--role-section-lh) var(--font-display); letter-spacing: -.02em; scroll-margin-top: calc(var(--header-h) + 24px); text-wrap: balance; }
-.mib-prose h2:not([class])::before { content: "§" counter(mib-h2); font: 700 11px/1 var(--font-mono); letter-spacing: .08em; color: var(--text-secondary); }
-.mib-prose h2:not([class])[data-num]::before { content: attr(data-num); }
+.mib-prose h2:not([class])::before { content: none; }   /* § chapter numbers removed 2026-12-23 (slop audit) */
 .mib-prose h3:not([class]) { margin-top: 1.7em; font: 700 1.08rem/1.3 var(--font-sans); letter-spacing: -0.005em; }
 .mib-prose h3:not([class]) + p { margin-top: .35em; }
 .mib-prose .mib-h-anchor { margin-left: .35em; font: 600 .62em/1 var(--font-mono); color: var(--text-tertiary); text-decoration: none; opacity: 0; }
@@ -68,9 +67,8 @@
 .mib-prose .mib-h-anchor:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
 
 /* ---------- 9 pull quote ------------------------------------------------------------------------- */
-.mib-pullquote { position: relative; margin: 2em 0; padding: 0 0 0 clamp(36px, 5vw, 62px); }
-.mib-pullquote::before { content: ""; position: absolute; left: 0; top: .1em; width: clamp(28px, 4vw, 46px); height: clamp(24px, 3.4vw, 38px); background: var(--mib-graphite);
-  -webkit-mask: var(--mib-mark-quote) center / 100% 100% no-repeat; mask: var(--mib-mark-quote) center / 100% 100% no-repeat; }
+.mib-pullquote { position: relative; margin: 2em 0; padding: 0; }
+.mib-pullquote::before { content: none; }   /* drawn quote mark removed 2026-12-23 (slop audit) */
 .mib-pullquote__text { margin: 0; font: 800 clamp(1.45rem, 1.15rem + 1.1vw, 2.15rem)/1.16 var(--font-display); letter-spacing: -0.02em; color: var(--text-primary); text-wrap: balance; }
 .mib-pullquote__cite { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 14px; font: 600 10.5px/1.4 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); font-style: normal; }
 .mib-pullquote__cite b { color: var(--text-primary); }
@@ -102,7 +100,7 @@
 .mib-callout--term .mib-callout__title small { margin-left: 8px; font: italic 400 13px/1 var(--font-sans); color: var(--text-secondary); }
 /* disclosure: how something was made or counted; printed, with a § reference */
 .mib-callout--disclosure { padding-left: 0; padding-right: 0; }
-.mib-callout--disclosure .mib-callout__label::before { content: "§"; font-size: 12px; }
+.mib-callout--disclosure .mib-callout__label::before { content: none; }
 
 /* ---------- 11 source and attribution block --------------------------------------------------------- */
 .mib-attribution { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 24px clamp(24px, 4vw, 56px); padding: 22px 24px 24px; background: var(--bg-sunken); border-radius: 3px; }

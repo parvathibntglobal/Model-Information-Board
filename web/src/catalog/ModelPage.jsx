@@ -97,7 +97,7 @@ const shortName = (name) => String(name).split(': ').slice(-1)[0]
 function Title({ name }) {
   const w = name.match(/^(\S+)(\s.*)?$/)
   if (!w) return name
-  return <><span className="mib-underline mib-underline--ink">{w[1]}</span>{w[2] || ''}</>
+  return <><span className="mib-underline">{w[1]}</span>{w[2] || ''}</>
 }
 
 const NotStated =({ children = 'not stated' }) => <span className="tpl-ns">{children}</span>
@@ -148,7 +148,7 @@ function Split({ m, split }) {
   return (
     <div className="mb-model__split">
       <p className="tpl-figlabel">
-        <b>Fig. 1</b>All {total} reports on {m.name}, by what they found
+        All {total} reports on {m.name}, by what they found
         {both > 0 && `. ${both} found both working and problems, and count on each side`}
       </p>
       <SplitBar split={split} size="lg" showTotal />
@@ -196,7 +196,6 @@ function Voices({ m }) {
     <figure className="mib-ledger tpl-ledger">
       <div className="mib-ledger__head">
         <div className="mib-ledger__titles">
-          <span className="mib-ledger__num">Table 1</span>
           <p className="mib-ledger__title" id="mp-topics">What they reported it on</p>
           <p className="mib-ledger__dek">
             {all ? `All ${every.length}` : `The ${top.length} most reported of ${every.length}`} jobs, capabilities and metrics, by
@@ -629,7 +628,7 @@ export default function ModelPage({ id }) {
                     <li><span aria-current="page">{m.id}</span></li>
                   </ol>
                 </nav>
-                <p className="tpl-callno"><span>Model file</span><b>{m.id}</b></p>
+                <p className="tpl-callno"><span>Model ID</span><b>{m.id}</b></p>
                 <h1 className="mib-masthead__title" id="mp-h1"><Title name={shortName(m.name)} /></h1>
                 <p className="mib-masthead__by">
                   by <Link to={`/ai-models?provider=${encodeURIComponent(m.provider)}`}>{m.provider_name}</Link>{' '}
@@ -678,9 +677,9 @@ export default function ModelPage({ id }) {
                   </div>
                 </dl>
                 <ol className="mib-footnotes">
-                  <li id="mp-fn-1"><sup>1</sup>Engineer reports, counted by person. See <a href="#reports">§1</a>.</li>
-                  <li id="mp-fn-2"><sup>2</sup>OpenRouter&apos;s listing and list prices. See <a href="#price">§{num('price')}</a>.</li>
-                  <li id="mp-fn-3"><sup>3</sup>As each source publishes it; not re-run here. See <a href="#benchmarks">§{num('benchmarks')}</a>.</li>
+                  <li id="mp-fn-1"><sup>1</sup>Engineer reports, counted by person. See <a href="#reports">Reports</a>.</li>
+                  <li id="mp-fn-2"><sup>2</sup>OpenRouter&apos;s listing and list prices. See <a href="#price">Price &amp; specs</a>.</li>
+                  <li id="mp-fn-3"><sup>3</sup>As each source publishes it; not re-run here. See <a href="#benchmarks">Benchmarks</a>.</li>
                 </ol>
                 <Freshness modelIds={[m.id]} />
               </div>
@@ -706,8 +705,8 @@ export default function ModelPage({ id }) {
           <nav className="mib-rail mib-rail--sticky mib-rail--auto" aria-label="Chapters">
             <p className="mib-rail__title">In this file</p>
             <ol>
-              {chapters.map(([k, label, count], i) => (
-                <li key={k}><a href={`#${k}`}><span className="mib-rail__num">§{i + 1}</span>{label}<span className="mib-rail__count">{count ?? ''}</span></a></li>
+              {chapters.map(([k, label, count]) => (
+                <li key={k}><a href={`#${k}`}>{label}<span className="mib-rail__count">{count ?? ''}</span></a></li>
               ))}
             </ol>
           </nav>
@@ -736,7 +735,7 @@ export default function ModelPage({ id }) {
             <Tear />
             {/* The short answer's "<model> pricing" (2026-10-22) lives on as this heading. */}
             <Chapter id="price" num={num('price')} label="Price & specs" title={`${m.name} pricing and specs`}
-                     dek="Printed from OpenRouter's listing. What engineers report it costing per task is in §1.">
+                     dek="Printed from OpenRouter's listing. What engineers report it costing per task is under Reports.">
               <PriceSpecs m={m} />
             </Chapter>
             <Chapter id="lifecycle" num={num('lifecycle')} label="Lifecycle" title="The dates to know before building on it">

@@ -213,7 +213,6 @@ export default function Catalogue({ catalog, providerName }) {
       <div className="mib-results">
         <aside className={`mib-filters${drawer ? ' is-open' : ''}`} id="hub-filters" aria-label="Filters">
           <div className="mib-filters__head">
-            <p className="mib-eyebrow"><span className="mib-eyebrow__num">§</span>Index</p>
             <h2 className="mib-filters__title">Refine the catalogue</h2>
             <span className="mib-filters__count" role="status">{sorted.length} of {models.length} models</span>
           </div>
@@ -331,7 +330,6 @@ export default function Catalogue({ catalog, providerName }) {
 
           {sorted.length === 0 ? (
             <div className="mib-empty mib-empty--inline">
-              <p className="mib-empty__kicker">Empty drawer</p>
               <p className="mib-empty__title">No models are filed under every one of these filters.</p>
               <p className="mib-empty__text">Nothing is wrong with the data: the combination is simply empty. Remove one filter, or clear them all.</p>
               <div className="mib-empty__actions">
@@ -342,7 +340,6 @@ export default function Catalogue({ catalog, providerName }) {
             <figure className="mib-ledger">
               <div className="mib-ledger__head">
                 <div className="mib-ledger__titles">
-                  <span className="mib-ledger__num">Table 1</span>
                   <p className="mib-ledger__title" id="hub-t">AI model pricing &amp; specs</p>
                   <p className="mib-ledger__dek">As each provider lists them on OpenRouter. Engineer counts are people, not posts.</p>
                 </div>

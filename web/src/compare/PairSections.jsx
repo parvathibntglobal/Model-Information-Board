@@ -46,10 +46,10 @@ export function SectionNav({ sections, names }) {
       <nav className="mib-rail mib-rail--strip" aria-label="Sections of this comparison">
         <p className="mib-rail__title">On this page</p>
         <ol>
-          {sections.map((s, i) => (
+          {sections.map((s) => (
             <li key={s.id}>
               <a href={`#${s.id}`} aria-current={on === s.id ? 'location' : undefined}>
-                <span className="mib-rail__num">§{i + 1}</span>{s.label}
+                {s.label}
               </a>
             </li>
           ))}
@@ -62,16 +62,12 @@ export function SectionNav({ sections, names }) {
   )
 }
 
-/** One chapter: its number and short name, a heading, one line saying what it holds. */
-export function Section({ id, num, label, title, note, wide = false, children }) {
+/** One chapter: a heading and one line saying what it holds. (Its "§n LABEL"
+ *  eyebrow was removed 2026-12-23, slop audit phase 3; num and label are still accepted.) */
+export function Section({ id, title, note, wide = false, children }) {
   return (
     <section id={id} className={`tpl-chapter tpl-cmp__sec${wide ? ' tpl-cmp__sec--wide' : ''}`} aria-labelledby={`h-${id}`}>
       <header className="tpl-chapter__head">
-        {label && (
-          <p className="mib-eyebrow mib-eyebrow--section">
-            {num != null && <span className="mib-eyebrow__num">§{num}</span>}{label}
-          </p>
-        )}
         <h2 className="tpl-h2" id={`h-${id}`}>{title}</h2>
         {note && <p className="tpl-dek">{note}</p>}
       </header>
@@ -80,7 +76,7 @@ export function Section({ id, num, label, title, note, wide = false, children })
   )
 }
 
-/** A torn-paper break between groups of chapters. */
+/** A break between groups of chapters (draws nothing since 2026-12-23: the torn edge was removed). */
 export function Tear() {
   return <div className="mib-tear mib-tearband tpl-tear" aria-hidden="true" />
 }
@@ -90,7 +86,6 @@ export function Apart({ lede, apart }) {
   return (
     <section className="tpl-howdiffer" aria-labelledby="cp-differ">
       <div className="tpl-howdiffer__lead">
-        <p className="tpl-kicker">How they differ</p>
         <h2 className="tpl-h2" id="cp-differ">What sets each one apart</h2>
         <p>{lede}</p>
         <p className="tpl-caption">

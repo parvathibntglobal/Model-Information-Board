@@ -26,9 +26,9 @@
   position: relative; display: inline-flex; align-items: center; gap: 5px; height: 38px; padding: 0 12px; border: 0; border-radius: 4px;
   background: transparent; cursor: pointer; text-decoration: none; font: 500 var(--type-small-size)/1 var(--font-sans); color: var(--text-secondary);
 }
-.mib-nav__link::after {   /* hand-drawn underline: drawn on hover, kept for the current section */
-  content: ""; position: absolute; left: 10px; right: 10px; bottom: 3px; height: 7px; background: var(--text-primary);
-  -webkit-mask: var(--mib-mark-underline) center / 100% 100% no-repeat; mask: var(--mib-mark-underline) center / 100% 100% no-repeat;
+.mib-nav__link::after {   /* underline: drawn on hover, kept for the current section */
+  content: ""; position: absolute; left: 10px; right: 10px; bottom: 3px; height: 2px; background: var(--text-primary);
+  /* a straight line since 2026-12-23 (slop audit): the hand-drawn squiggle was decoration */
   transform: scaleX(0); transform-origin: left center; transition: transform var(--dur-base) var(--ease-standard);
 }
 .mib-nav__link:hover, .mib-nav__link.is-hover { color: var(--text-primary); }
@@ -59,7 +59,7 @@
    numbered entries, a small plate that shows what the section holds, and its tools as printed tags. */
 .mib-megamenu {
   position: absolute; top: calc(100% + 12px); left: 50%; z-index: 30; width: min(660px, calc(100vw - 2 * var(--gutter)));
-  padding: 22px 24px 20px; border-radius: 4px; opacity: 0; translate: -50% 8px; rotate: -.5deg;
+  padding: 22px 24px 20px; border-radius: 4px; opacity: 0; translate: -50% 8px;
   transition: opacity var(--dur-base) var(--ease-standard), translate var(--dur-base) var(--ease-standard), rotate var(--dur-base) var(--ease-standard), visibility 0s linear var(--dur-base);
 }
 .mib-megamenu.mib-layered { background: var(--bg-sheet); }
@@ -136,8 +136,7 @@ html.mib-scroll-lock, html.mib-scroll-lock body { overflow: hidden; }
 .mib-footer__method li + li { padding-left: 0; }
 .mib-footer__method b { display: block; margin-bottom: 4px; font: 700 10.5px/1.2 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-primary); }
 .mib-footer__index { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 28px; padding-top: 22px;  }
-.mib-footer__col h2 { margin: 0 0 10px; font: var(--type-label-weight) var(--type-label-size)/var(--type-label-lh) var(--type-label-family); letter-spacing: var(--type-label-tracking); text-transform: uppercase; color: var(--text-secondary); }
-.mib-footer__col h2 b { color: var(--text-primary); margin-right: 6px; }
+.mib-footer__col h2 { margin: 0 0 10px; font: 600 14px/1.4 var(--font-sans); color: var(--text-primary); }
 .mib-footer__col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
 .mib-footer__col a { font: 400 var(--type-small-size)/1.4 var(--font-sans); color: var(--text-primary); text-decoration: none; border-radius: 2px; }
 .mib-footer__col a:hover { text-decoration: underline; text-underline-offset: 4px; }

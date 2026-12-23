@@ -186,7 +186,7 @@
 .ib-head-watermark::before { content: attr(data-mark); position: absolute; inset: auto 0 34% 0; text-align: center; font: 800 clamp(80px, 14vw, 190px)/1 var(--ib-display); letter-spacing: -.06em; color: var(--ib-ink); opacity: .045; text-transform: uppercase; pointer-events: none; white-space: nowrap; }
 .ib-head-watermark .ib-title em { display: block; color: var(--ib-rust); }
 .ib-head-marker .ib-title em { color: var(--ib-ink); background: linear-gradient(transparent 58%, var(--ib-sky) 58%, var(--ib-sky) 92%, transparent 92%); padding: 0 .08em; }
-.ib-head-boxed .ib-title { display: inline-block; background: var(--ib-ink); color: var(--ib-paper); padding: 22px 30px; border-radius: 9px; transform: rotate(-1deg); box-shadow: 10px 10px 0 var(--ib-sky); margin: 26px 0 34px !important; }
+.ib-head-boxed .ib-title { display: inline-block; background: var(--ib-ink); color: var(--ib-paper); padding: 22px 30px; border-radius: 9px; margin: 26px 0 34px !important; }
 .ib-head-boxed .ib-title em { display: block; color: #EFD8D3; }
 :root:not([data-theme="light"]) .ib-head-boxed .ib-title em { color: #8E3820; }
 

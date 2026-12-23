@@ -31,7 +31,7 @@
 .tpl-ncol__h span { font: 700 11px var(--font-mono); letter-spacing: .06em; color: var(--text-tertiary); }
 .tpl-ancards { list-style: none; margin: 0; padding: 0; display: grid; gap: 26px; }
 .tpl-ancard .mib-plate { max-width: 100%; margin-bottom: 10px; }
-.tpl-ancard__k { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 6px; font: 600 10.5px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.tpl-ancard__k { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 6px; font: 600 13px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
 .tpl-ancard__t { margin: 0 0 6px; font: 800 1.2rem/1.2 var(--font-display); letter-spacing: -.01em; }
 .tpl-ancard__t a, .tpl-nlead__t a, .tpl-nlist a { color: var(--text-primary); text-decoration: none; }
 .tpl-ancard__t a:hover, .tpl-nlead__t a:hover, .tpl-nlist a:hover { color: var(--text-action); text-decoration: underline; }

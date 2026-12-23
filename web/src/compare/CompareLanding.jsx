@@ -198,7 +198,7 @@ export default function CompareLanding({ picked, onCompare }) {
               </ol>
             </nav>
             <h1 className="tpl-mx__title" id="cl-title">
-              AI model comparison: <span className="mib-underline mib-underline--ink">two models</span> side by side
+              AI model comparison: <span className="mib-underline">two models</span> side by side
             </h1>
             {tracked.length > 0 && (
               <p className="tpl-mx__meta">
@@ -297,7 +297,7 @@ export default function CompareLanding({ picked, onCompare }) {
                 <li key={p.ids.join('|')} className="tpl-pair">
                   <p className="tpl-vs__rule">
                     <span className="mib-stamp mib-stamp--neutral mib-stamp--sm mib-stamp--flat">
-                      <span className="mib-stamp__glyph" aria-hidden="true">§</span>{p.kind}
+                      {p.kind}
                     </span>
                   </p>
                   <Link className="tpl-pair__a" to={comparePath(p.ids)}>
@@ -321,7 +321,7 @@ export default function CompareLanding({ picked, onCompare }) {
                 <h2 className="tpl-h2" id="cl-glance">The most-reported {typeLabel} models</h2>
               </header>
             </div>
-            <p className="tpl-figlabel"><b>Table 1</b> Most engineers first · list prices from each provider</p>
+            <p className="tpl-figlabel">Most engineers first · list prices from each provider</p>
             <div className="mib-table-scroll">
               <table className="mib-table">
                 <thead>

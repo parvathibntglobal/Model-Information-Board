@@ -6,7 +6,7 @@
    P14a Section settle   [data-mib-settle]  a chapter head or a figure slides up 12px and settles as it enters the view
    P14b Drawn underline  .mib-underline     the pencil underline is drawn left to right once, when it enters the view
    P14c Developing plate figure.mib-plate   a paper plate develops from a pale print to full colour as it enters the view */
-html.mib-motion [data-mib-settle] { transform: translateY(12px) rotate(-.25deg); transition: transform 720ms var(--ease-expo, cubic-bezier(.16, 1, .3, 1)); }
+html.mib-motion [data-mib-settle] { transform: translateY(12px); transition: transform 720ms var(--ease-expo, cubic-bezier(.16, 1, .3, 1)); }
 html.mib-motion [data-mib-settle].is-in { transform: none; }
 html.mib-motion .mib-underline[data-mib-draw]::after { transform: scaleX(0); transition: transform 680ms var(--ease-standard) 120ms; }
 html.mib-motion .mib-underline[data-mib-draw].is-in::after { transform: scaleX(1); }

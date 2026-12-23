@@ -23,7 +23,7 @@
 
 /* ------------------------------------------------------------------ 2 · masthead: the paper scene as a stage */
 .tpl-mx__inner { grid-template-columns: minmax(0, 1fr) minmax(240px, 330px); }
-.tpl-mx__margin > .mib-plate, .mib-masthead__margin > .mib-plate { transform: rotate(-1.2deg); transform-origin: 50% 60%; }
+.tpl-mx__margin > .mib-plate, .mib-masthead__margin > .mib-plate { transform: none; }
 .tpl-mx__margin > .mib-plate .mib-plate__frame, .mib-masthead__margin > .mib-plate .mib-plate__frame { filter: drop-shadow(0 10px 16px rgba(34, 30, 23, .16)); }
 [data-theme="dark"] .tpl-mx__margin > .mib-plate .mib-plate__frame, [data-theme="dark"] .mib-masthead__margin > .mib-plate .mib-plate__frame { filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .4)); }
 
@@ -31,15 +31,15 @@
 main .mib-search:not(.mib-search--drawer) {
   height: 50px; padding: 0 6px 0 14px; gap: 10px;
   background: var(--bg-sheet); border: 1.5px solid var(--text-primary); border-radius: 9px;
-  box-shadow: 3px 4px 0 -1px var(--line-strong);
+  box-shadow: var(--shadow-1);   /* hard offset shadow removed 2026-12-23 (slop audit) */
   transition: transform 200ms var(--v2-ease), box-shadow 200ms var(--v2-ease), border-color 160ms;
 }
 main .mib-search:not(.mib-search--drawer):hover { background: var(--bg-sheet); border-color: var(--text-primary); }
 main .mib-search:not(.mib-search--drawer):focus-within, main .mib-search.is-focus:not(.mib-search--drawer) {
-  transform: translate(-1px, -1px); border-color: var(--action);
-  box-shadow: 5px 6px 0 -1px var(--action-tint), 0 0 0 3px var(--action-tint);
+  border-color: var(--action);
+  box-shadow: 0 0 0 3px var(--action-tint);
 }
-main .mib-search--sm:not(.mib-search--drawer) { height: 40px; border-radius: 8px; box-shadow: 2px 3px 0 -1px var(--line-strong); }
+main .mib-search--sm:not(.mib-search--drawer) { height: 40px; border-radius: 8px; box-shadow: var(--shadow-1); }
 main .mib-search--lg:not(.mib-search--drawer) { height: 62px; }
 main .mib-search__input::placeholder { font-style: normal; }
 
@@ -101,7 +101,7 @@ body:has(.v2-panel) { overflow-x: clip; }
 /* ------------------------------------------------------------------ responsive */
 @media (max-width: 860px) {
   .tpl-mx__inner { grid-template-columns: minmax(0, 1fr); }
-  .tpl-mx__margin > .mib-plate, .mib-masthead__margin > .mib-plate { transform: rotate(-.8deg); }
+  .tpl-mx__margin > .mib-plate, .mib-masthead__margin > .mib-plate { transform: none; }
 }
 @media (max-width: 640px) {
   .tpl-mx__title, .mib-masthead__title { overflow-wrap: break-word; }

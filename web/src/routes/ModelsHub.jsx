@@ -272,7 +272,7 @@ export default function ModelsHub() {
                 said once in words (1D): the total here, the reported ones in the
                 lead. The figures box below shows both as figures. */}
             <h1 className="tpl-mx__title" id="h1-h">
-              Compare {catalog ? `${catalog.listed} ` : ''}<span className="mib-underline mib-underline--ink">AI models</span> by price, benchmarks and engineer reports
+              Compare {catalog ? `${catalog.listed} ` : ''}<span className="mib-underline">AI models</span> by price, benchmarks and engineer reports
             </h1>
             {catalog && (
               <>
@@ -322,8 +322,8 @@ export default function ModelsHub() {
           <nav className="mib-rail mib-rail--strip tpl-strip" aria-label="Chapters of this page">
             <p className="mib-rail__title">On this page</p>
             <ol>
-              {CHAPTERS.map(([id, label], i) => (
-                <li key={id}><a href={`#${id}`}><span className="mib-rail__num">{String(i + 1).padStart(2, '0')}</span>{label}</a></li>
+              {CHAPTERS.map(([id, label]) => (
+                <li key={id}><a href={`#${id}`}>{label}</a></li>
               ))}
             </ol>
           </nav>
@@ -334,7 +334,7 @@ export default function ModelsHub() {
           <Changed changes={changes} releases={releases} catalog={catalog} releasesError={errors.releases} />
 
           {/* THE TOOLS, IN PLACE (2026-11-30): each a short form of a full tool. */}
-          <section id="tools" className="tpl-sec v2-panel mib-tearband mib-tearband--both mb-hub__anchor" aria-labelledby="s3-h">
+          <section id="tools" className="tpl-sec v2-panel mib-tearband mb-hub__anchor" aria-labelledby="s3-h">
             <div className="tpl-sec__head">
               <header className="tpl-chapter__head">
                 <Eyebrow num={3} label="Tools" />

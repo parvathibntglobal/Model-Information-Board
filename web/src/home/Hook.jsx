@@ -80,28 +80,25 @@ const WORK = [
 const n = (v) => Number(v).toLocaleString('en-GB')
 
 /**
- * The headline, one span per word for home-v2's word-by-word entrance. Board
+ * The headline. It was one span per word for home-v2's word-by-word entrance,
+ * removed 2026-12-23 (slop audit, phase 3). Board
  * first (writing handover, 2026-12-22, 1C): what a reader can do here, AI models
  * and coding tools, counted from engineers' reports. seo/keyword_plan.yaml
  * `page: home` records the same h1. Was "Skip the hype. Find the best AI model
  * for the job", a stock phrase that left out news, assistants and Kite Pulse.
  */
 function Title({ id }) {
-  let i = 0
-  const w = (word) => <span className="hv2-w" key={i}><span style={{ '--_i': i++ }}>{word}</span></span>
-  const words = (s) => s.split(' ').flatMap((x, k, all) => (k < all.length - 1 ? [w(x), ' '] : [w(x)]))
   return (
-    <h1 className="tpl-mx__title hv2-words" id={id}>
+    <h1 className="tpl-mx__title" id={id}>
       {/* BOARD FIRST (writing handover, 2026-12-22, 1C; anooj chose it over the
           product-first line): what a reader can do on this page today. "Work
           and which fail", not "work" (Parvathi, #834 review): reports say a
           job worked, failed or neither, so "work" alone promised one outcome. */}
-      {words('See which')}{' '}
-      <span className="hv2-w"><span style={{ '--_i': i++ }}><span className="mib-underline mib-underline--ink">AI models</span></span></span>{' '}
-      {words('and coding tools work and which fail,')}<br />
-      {words('counted from what')}{' '}
+      See which <span className="mib-underline">AI models</span>{' '}
+      and coding tools work and which fail,<br />
+      counted from what{' '}
       {/* kept together, so a phone never leaves "report" on a line alone */}
-      <span style={{ whiteSpace: 'nowrap' }}>{words('engineers report')}</span>
+      <span style={{ whiteSpace: 'nowrap' }}>engineers report</span>
     </h1>
   )
 }
