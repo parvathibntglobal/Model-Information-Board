@@ -70,6 +70,18 @@ def refusals(cfg: Config, plat: Platform, st: PlatformState, now: datetime) -> l
             f"(`login {plat.key}`), then `resume {plat.key} --note ...`"
             + (" --after-halt" if halted else "")
         )
+    out.extend(waits(plat, st, now))
+    return out
+
+
+def waits(plat: Platform, st: PlatformState, now: datetime) -> list[str]:
+    """The refusals that only mean NOT NOW: quiet hours, the day's sessions
+    already run, the minimum gap. Each lifts by itself with time and needs no
+    person, so a scheduled slot that meets only these is the guard working as
+    designed (#841 review: the exit code stays 0 for them, and a refusal that
+    waits on a person - halted, paused, switched off, a setting missing - is 2).
+    Part of `refusals`, in the same words and order."""
+    out: list[str] = []
     if plat.quiet_hours.contains(now.hour):
         q = plat.quiet_hours
         out.append(f"quiet hours ({q.start:02d}:00-{q.end:02d}:00 local); it is {now:%H:%M}")

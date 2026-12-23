@@ -3180,40 +3180,109 @@ def test_reparse_keeps_the_category_answers(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("record", "code"),
+    ("command", "record", "code"),
     [
-        (None, 2),  # no session: refused, or no parser
-        ({"outcome": "ok"}, 0),
-        ({"outcome": "error"}, 1),
-        ({"outcome": "challenge"}, 1),
-        ({"outcome": "refused"}, 1),
-        ({"outcome": "refused_by_robots"}, 1),
-        ({"outcome": "no_posts"}, 1),
-        ({}, 1),  # no outcome is never a pass (rule 12)
+        ("run", None, 2),  # no session: refused, or no parser
+        ("run", {"outcome": "ok"}, 0),
+        ("run", {"outcome": "error"}, 1),
+        ("run", {"outcome": "challenge"}, 1),
+        ("run", {"outcome": "refused"}, 1),
+        ("run", {"outcome": "refused_by_robots"}, 1),
+        ("run", {"outcome": "no_posts"}, 1),
+        ("run", {"outcome": "captured"}, 1),  # a capture's word, not a run's
+        ("run", {}, 1),  # no outcome is never a pass (rule 12)
+        # A capture's success is `captured` (session.capture), never `ok`:
+        # the first version of this exit code read `ok` for both and would
+        # have failed every good capture (#841 review round, 2026-12-23).
+        ("capture", {"outcome": "captured"}, 0),
+        ("capture", {"outcome": "ok"}, 1),
+        ("capture", {"outcome": "error"}, 1),
+        ("capture", {}, 1),
     ],
 )
-def test_a_session_s_outcome_is_its_exit_code(record, code):
-    assert _browser_feeds_script().session_exit_code(record) == code
+def test_a_session_s_outcome_is_its_exit_code(command, record, code):
+    assert _browser_feeds_script().session_exit_code(record, command=command) == code
+
+
+def test_an_unknown_command_has_no_exit_code():
+    with pytest.raises(ValueError, match="unknown command"):
+        _browser_feeds_script().session_exit_code({"outcome": "ok"}, command="spend")
 
 
 @pytest.mark.parametrize("cmd", ["run", "capture"])
 @pytest.mark.parametrize(
     ("record", "code"),
-    [(None, 2), ({"outcome": "error"}, 1), ({"outcome": "ok"}, 0)],
+    [(None, 2), ({"outcome": "error"}, 1), ("success", 0)],
 )
 def test_run_and_capture_exit_with_the_session_s_code(tmp_path, monkeypatch, cmd, record, code):
+    if record == "success":
+        record = {"outcome": "ok" if cmd == "run" else "captured"}
     script = _browser_feeds_script()
     calls: list[str] = []
     monkeypatch.setattr(script.feeds_config, "load", lambda: object())
     monkeypatch.setattr(script, "data_dir", lambda: tmp_path)
     monkeypatch.setattr(script, "_platform", lambda cfg, key: key)
     monkeypatch.setattr(script.session, cmd, lambda *a, **k: record)
+    # No record: the guard is asked why, at the session's own `now` (tested below).
+    monkeypatch.setattr(script, "refusal_exit_code",
+                        lambda *a, **k: calls.append(f"why:{k['command']}") or 2)
     monkeypatch.setattr(script, "search_after_run", lambda *a: calls.append("search"))
     monkeypatch.setattr(script, "cmd_spend", lambda root: calls.append("spend"))
     monkeypatch.setattr(script, "copy_lane_admin", lambda: calls.append("admin"))
     assert script.main([cmd, "x"]) == code
     # A failed or refused run still records its spend and copies the Admin view.
-    assert calls == (["search", "spend", "admin"] if cmd == "run" else [])
+    why = [f"why:{cmd}"] if record is None else []
+    assert calls == why + (["search", "spend", "admin"] if cmd == "run" else [])
+
+
+# A refusal's code (#841 review, point 1): 0 when every reason only waits for
+# time (quiet hours, the day's sessions run, the minimum gap), so a nightly
+# "not now" never teaches anyone to ignore 0x2; 2 when any reason waits on a
+# person, and when no reason can be read at all (rule 12).
+
+
+def _refusal_code(tmp_path, cfg, st, now, command="run"):
+    save_state("x", tmp_path, st)
+    return _browser_feeds_script().refusal_exit_code(
+        cfg, cfg.platforms["x"], tmp_path, now, command=command
+    )
+
+
+def test_a_refusal_that_only_waits_for_time_exits_0(tmp_path):
+    cfg = _cfg(sessions_per_day=2, min_gap_minutes=240, quiet_hours={"start": 0, "end": 7})
+    st = PlatformState()
+    st.add_session("x-1", _at(8), "ok")
+    assert _refusal_code(tmp_path, cfg, st, _at(10)) == 0  # the minimum gap
+    st.add_session("x-2", _at(12, 30), "ok")
+    assert _refusal_code(tmp_path, cfg, st, _at(18)) == 0  # 2 of 2 today
+    assert _refusal_code(tmp_path, cfg, PlatformState(), _at(3)) == 0  # quiet hours
+    assert _refusal_code(tmp_path, cfg, st, _at(18), command="capture") == 0
+
+
+def test_a_refusal_that_waits_on_a_person_exits_2_even_beside_a_wait(tmp_path):
+    cfg = _cfg(min_gap_minutes=240)
+    st = PlatformState()
+    st.add_session("x-1", _at(8), "challenge")
+    st.stop("page says 'unusual activity'", "x-1", _at(8, 5))
+    # Paused AND inside the minimum gap: the pause decides.
+    assert _refusal_code(tmp_path, cfg, st, _at(10)) == 2
+    assert _refusal_code(tmp_path, _cfg(account_label=""), PlatformState(), _at(10)) == 2
+
+
+def test_a_refusal_with_no_readable_reason_exits_2(tmp_path):
+    # The guard sees nothing wrong now, so why the session gave no record is
+    # unknown: never read as a pass.
+    assert _refusal_code(tmp_path, _cfg(), PlatformState(), _at(10)) == 2
+
+
+def test_run_without_a_parser_exits_2_and_capture_is_what_it_is_for(tmp_path):
+    cfg = _cfg(capture_only=True, min_gap_minutes=240)
+    st = PlatformState()
+    st.add_session("x-1", _at(8), "ok")
+    assert _refusal_code(tmp_path, cfg, st, _at(10), command="run") == 2
+    assert _refusal_code(tmp_path, cfg, st, _at(10), command="capture") == 0
+    with pytest.raises(ValueError, match="unknown command"):
+        _refusal_code(tmp_path, cfg, st, _at(10), command="spend")
 
 
 def test_other_commands_still_exit_0(tmp_path, monkeypatch):
