@@ -8,6 +8,7 @@ database (`test_dsn`) with only the report's own table.
 from __future__ import annotations
 
 import copy
+import hashlib
 import pathlib
 from datetime import UTC, datetime
 
@@ -439,7 +440,11 @@ def test_generate_records_the_spend_and_keeps_the_picture(conn, tmp_path, monkey
     assert got["width"] == 16 and got["height"] == 9
     assert sent["messages"][0]["content"].endswith(pic["style"].strip())  # style always appended
     assert pics.spent_today() == pytest.approx(0.003)
-    assert pics.served(conn, got["id"], approved_only=False)[0] == "image/png"
+    kind, stored = pics.served(conn, got["id"], approved_only=False)
+    # The model sent PNG; what is kept is WebP (contract picture.store_format,
+    # 2026-12-21), and the id is the hash of the STORED bytes.
+    assert kind == "image/webp" and stored[:4] == b"RIFF" and stored[8:12] == b"WEBP"
+    assert got["id"] == hashlib.sha256(stored).hexdigest()[:24]
     assert pics.served(conn, got["id"], approved_only=True) is None  # no approved report yet
     assert pics.for_admin(conn, [got["id"]])[got["id"]]["usd"] == pytest.approx(0.003)
 
@@ -451,6 +456,18 @@ def test_generate_records_the_spend_and_keeps_the_picture(conn, tmp_path, monkey
         conn, prompt=SCENE["prompt"], alt=SCENE["alt"], pic=pic, run_id="r3", post=no_call
     )
     assert again["id"] == got["id"] and pics.spent_today() == pytest.approx(0.003)
+
+    # A picture #821's conversion stored as WebP kept its OLD pipeline_version.
+    # Reuse matches the model asked and the prompt sent, never the version, so
+    # such a picture is still reused and never bought again (#822 review).
+    conn.execute(
+        "UPDATE news_report_picture SET pipeline_version = 'report-picture-1' WHERE id = %s",
+        (got["id"],),
+    )
+    old = pics.generate(
+        conn, prompt=SCENE["prompt"], alt=SCENE["alt"], pic=pic, run_id="r4", post=no_call
+    )
+    assert old["id"] == got["id"] and pics.spent_today() == pytest.approx(0.003)
 
 
 def test_an_image_only_model_is_called_on_the_images_endpoint(
@@ -583,6 +600,40 @@ def test_the_contract_names_an_endpoint_and_has_no_default():
     del raw["picture"]["endpoint"]
     with pytest.raises(ValueError, match="picture.endpoint"):
         nr.rules(raw)
+
+
+def test_the_contract_names_a_store_format_and_has_no_default():
+    import yaml
+
+    raw = yaml.safe_load((ROOT / "contract" / "news_reports.yaml").read_text(encoding="utf-8"))
+    assert raw["picture"]["store_format"] in ("webp", "as_returned")
+    bad_quality = {**raw, "picture": {**raw["picture"], "store_format": "webp", "store_quality": 0}}
+    with pytest.raises(ValueError, match="picture.store_quality"):
+        nr.rules(bad_quality)
+    del raw["picture"]["store_format"]
+    with pytest.raises(ValueError, match="picture.store_format"):
+        nr.rules(raw)
+
+
+def test_a_picture_is_kept_as_webp_at_its_own_size():
+    import io
+
+    from PIL import Image
+
+    from judge import news_report_pictures as pics
+
+    out = pics._for_storage(_png(), {"store_format": "webp", "store_quality": 90})
+    with Image.open(io.BytesIO(out)) as im:
+        assert im.format == "WEBP" and im.size == (16, 9)
+
+
+def test_as_returned_keeps_the_models_bytes():
+    from judge import news_report_pictures as pics
+
+    png = _png()
+    assert pics._for_storage(png, {"store_format": "as_returned"}) == png
+    with pytest.raises(pics.PictureError, match="store_format"):
+        pics._for_storage(png, {"store_format": "gif"})
 
 
 def test_no_call_is_made_past_the_daily_cap(conn, tmp_path, monkeypatch, pictures_on):

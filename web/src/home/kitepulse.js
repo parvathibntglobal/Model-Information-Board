@@ -13,13 +13,26 @@
  * there first.
  */
 
-export const KP_SITE = 'https://kitepulse.com/'
+// WHERE A KITE PULSE LINK GOES: the home page's own Kite Pulse section
+// (KiteBand.jsx, id "kite-pulse"). There is no public Kite Pulse site: the
+// web address these links used does not exist (anooj, 2026-12-22), and the
+// signed-in /kite-pulse preview is not for readers (anooj, 2026-12-14).
+// Every user of this is on the home page, so a plain in-page anchor.
+export const KP_SECTION = '#kite-pulse'
+export const isInPage = (href) => typeof href === 'string' && href.startsWith('#')
 
 // §5.1: the ten AI coding tools the desktop program captures.
 export const KP_TOOLS = [
   'Claude Code', 'Codex', 'Gemini CLI', 'Cursor', 'GitHub Copilot Chat',
   'Cline', 'Roo Code', 'Kilo Code', 'OpenCode', 'Aider',
 ]
+
+// The tools with a page of their own (routes/ToolForTeams.jsx; writing handover
+// item 23, 2026-12-22): their chip links to it. Added to as each page is written.
+export const KP_TOOL_PAGES = {
+  'Claude Code': '/claude-code-for-teams',
+  Codex: '/codex-for-teams',
+}
 
 // §4: who it is for, the question each asks, and what Kite Pulse gives them.
 export const KP_AUDIENCES = [

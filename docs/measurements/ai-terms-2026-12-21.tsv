@@ -189,11 +189,11 @@ Sol 5	version	data		2	2	3	{"reddit": 2}	added
 Sol 6	version	data		13	3	60	{"x": 4, "reddit": 9}	added	
 Mythos 5	version	data,tracker		1	1	57	{"reddit": 1}	added	
 Luna 6	version	coding_news		1	0	8	{"reddit": 1}	added	
-6.3 Astra	version	data		38	38	474	{"reddit": 18, "x": 19, "bluesky": 1}	added	
-6.2 Astra	version	data		4	2	287	{"reddit": 3, "x": 1}	added	
-6.2 Sol	version	data		9	6	148	{"reddit": 8, "x": 1}	added	
-6.1 Sol	version	data		3	0	88	{"reddit": 3}	added	
-6.1 Terra	version	coding_news		3	0	18	{"reddit": 3}	added	
+6.3 Astra	version	data		38	38	474	{"reddit": 18, "x": 19, "bluesky": 1}	derived	derived from the registry's model names by code (registry_names)
+6.2 Astra	version	data		4	2	287	{"reddit": 3, "x": 1}	derived	derived from the registry's model names by code (registry_names)
+6.2 Sol	version	data		9	6	148	{"reddit": 8, "x": 1}	derived	derived from the registry's model names by code (registry_names)
+6.1 Sol	version	data		3	0	88	{"reddit": 3}	derived	derived from the registry's model names by code (registry_names)
+6.1 Terra	version	coding_news		3	0	18	{"reddit": 3}	derived	derived from the registry's model names by code (registry_names)
 Databricks Genie	products_and_tools	data		6	2	4	{"reddit": 4, "devto": 2}	added	
 Genie Code	products_and_tools	data		4	1	10	{"reddit": 4}	added	
 Project Genie	products_and_tools	data		1	0	4	{"instagram": 1}	added	

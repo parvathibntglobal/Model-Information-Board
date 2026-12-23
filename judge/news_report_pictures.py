@@ -37,7 +37,7 @@ from typing import Any
 import httpx
 
 STAGE = "report_picture"
-PIPELINE_VERSION = "report-picture-1"
+PIPELINE_VERSION = "report-picture-2"  # 2: stored as contract picture.store_format (WebP)
 
 
 class PictureError(RuntimeError):
@@ -97,6 +97,36 @@ def _inspect(data: bytes, max_bytes: int) -> tuple[str, int, int]:
         if kind is None:
             raise PictureError(f"the model returned a {im.format} picture; PNG, JPEG or WebP only")
         return kind, im.width, im.height
+
+
+def _for_storage(data: bytes, pic: dict[str, Any]) -> bytes:
+    """The bytes to keep, per contract `picture.store_format` (2026-12-21).
+
+    `webp` re-encodes at `store_quality`: FLUX 3 Image returns PNG of about
+    1.5 MB, and 118 of them had become 177 MB of the shared database. The
+    picture keeps its size; a re-encode that cannot be read back, or changes
+    the size, raises (rule 12) rather than storing something else."""
+    from PIL import Image
+
+    fmt = pic["store_format"]
+    if fmt == "as_returned":
+        return data
+    if fmt != "webp":
+        raise PictureError(f"picture.store_format {fmt!r} is neither webp nor as_returned")
+    with Image.open(io.BytesIO(data)) as im:
+        im.load()
+        size = im.size
+        if im.mode not in ("RGB", "RGBA"):
+            im = im.convert("RGB")
+        buf = io.BytesIO()
+        im.save(buf, format="WEBP", quality=pic["store_quality"], method=6)
+    out = buf.getvalue()
+    with Image.open(io.BytesIO(out)) as back:
+        if back.format != "WEBP" or back.size != size:
+            raise PictureError(
+                f"the WebP re-encode came back {back.format} {back.size}, not {size}"
+            )
+    return out
 
 
 _INSERT = """
@@ -224,7 +254,10 @@ def generate(
         data = base64.b64decode(encoded, validate=True)
     except (ValueError, TypeError) as exc:
         raise PictureError("the reply's picture is not valid base64") from exc
+    _inspect(data, pic["max_bytes"])  # the model's bytes are checked as they came
+    data = _for_storage(data, pic)
     kind, width, height = _inspect(data, pic["max_bytes"])
+    # The id is the hash of the STORED bytes: the route serves them as immutable.
     pid = hashlib.sha256(data).hexdigest()[:24]
     conn.execute(
         _INSERT,

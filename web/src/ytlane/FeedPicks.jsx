@@ -23,7 +23,7 @@ import '../styles/feed-discussions.css'
  * posts (contract/discussions.yaml).
  */
 
-const PLATFORM = { x: 'X', reddit: 'Reddit', substack: 'Substack', github: 'GitHub' }
+const PLATFORM = { x: 'X', reddit: 'Reddit', substack: 'Substack', github: 'GitHub', dailydev: 'daily.dev' }
 const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', {
   day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
 }) : '—')
@@ -31,6 +31,7 @@ const STATE = { picked: 'on the page', struck: 'struck', withdrawn: 'withdrawn' 
 const TIME_FROM = {
   x_post_id: 'time from the post id', feed_record: 'time from the feed page',
   rss: 'time from RSS', github_api: 'last push, from GitHub',
+  dailydev_api: 'time on daily.dev, from its API',
 }
 
 export default function FeedPicks() {
@@ -80,7 +81,7 @@ export default function FeedPicks() {
   return (
     <section className="fp" aria-labelledby="fp-h">
       <header>
-        <h2 id="fp-h" className="fp-h">Feed picks for Latest AI discussions</h2>
+        <h2 id="fp-h" className="fp-h">Feed picks for What&apos;s being discussed</h2>
         <p className="fp-sub">
           <span className="tnum">{d.today.picked} of {d.today.cap}</span> picked today (UTC).{' '}
           {d.feeds.last_read_at
@@ -106,12 +107,15 @@ export default function FeedPicks() {
                   <div className="fp-main">
                     <p className="fp-meta">
                       {r.form === 'official'
-                        ? <><b>{r.official_title}</b> · {r.official_author}, {r.official_source_name} (asked {when(r.official_fetched_at)})</>
+                        ? <><b>{r.official_title}</b> · {r.official_author ? `${r.official_author}, ` : 'no author named, '}{r.official_source_name} (asked {when(r.official_fetched_at)})</>
                         : <span>Shown as {PLATFORM[p]}&apos;s embed</span>}
                       {' '}· posted {when(r.posted_at)} ({TIME_FROM[r.posted_at_from] || r.posted_at_from})
                       {r.importance != null && <> · importance {Math.round(r.importance)}</>}
                       {' '}· selected by {r.session_id}, {when(r.selected_at)}
                       {' '}· <a href={r.url} target="_blank" rel="noopener noreferrer">open ↗</a>
+                      {r.official_source_url && (
+                        <>{' '}· <a href={r.official_source_url} target="_blank" rel="noopener noreferrer">original ↗</a></>
+                      )}
                     </p>
                     {r.candidate_reason && <p className="fp-why">{r.candidate_reason}</p>}
                     {r.candidate_excerpt && <p className="fp-ex">{r.candidate_excerpt}</p>}

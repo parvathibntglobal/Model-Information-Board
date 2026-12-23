@@ -19,7 +19,7 @@
  * Loaded lazily from routes/Landing.jsx, so the home's styles and parts reach
  * a reader only on the home.
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import '../design/templates/batch-04/css/home-v2.css'
 import '../design/home.css'
 import Hook from './Hook'
@@ -27,8 +27,8 @@ import Starts from './Starts'
 import Today from './Today'
 import KiteBand from './KiteBand'
 import Models from './Models'
-import DiscussionsRail from './DiscussionsRail'
-import { Close, Questions, Videos } from './Rest'
+import { Close, Questions, Videos, videosLabel } from './Rest'
+import { useDiscussionPicks } from './DiscussionsRail'
 import { useHomeMotion } from './motion'
 
 // §4 is on every home since 2026-12-16: it reads the board's copy of the
@@ -37,15 +37,37 @@ const SECTIONS = [
   ['read', 'Read today'],
   ['kite-pulse', 'For teams'],
   ['models', 'Models'],
-  ['videos', 'Podcasts'],
+  // "Watched" while the discussions are held or empty; "Watched and
+  // discussed" once picks show (#824 review): the menu never promises more
+  // than the section has. Filled in below from the picks.
+  ['videos', null],
   ['faq', 'Questions'],
 ]
-const RAIL = SECTIONS.map(([id, label], i) => [id, `§${i + 1}`, label])
 const numOf = (id) => SECTIONS.findIndex(([s]) => s === id) + 1
+
+// ARRIVING AT /#kite-pulse (2026-12-22): the menu, the footer and the board
+// pages' Kite Pulse lines link here. The browser's own jump fires before the
+// app has laid the page out, and the app then scrolls to the top on a new
+// path, so the section is scrolled to after both; again as "Read today"
+// fills in above it, until the reader scrolls for themselves.
+function useHashSection(id) {
+  useEffect(() => {
+    if (window.location.hash !== `#${id}`) return undefined
+    const go = () => document.getElementById(id)?.scrollIntoView({ block: 'start' })
+    const timers = [0, 400, 1200].map((ms) => setTimeout(go, ms))
+    const stop = () => timers.forEach(clearTimeout)
+    const evs = ['wheel', 'touchstart', 'keydown']
+    evs.forEach((e) => window.addEventListener(e, stop, { once: true, passive: true }))
+    return () => { stop(); evs.forEach((e) => window.removeEventListener(e, stop)) }
+  }, [id])
+}
 
 export default function Home() {
   const [root, setRoot] = useState(null)
   useHomeMotion(root)
+  useHashSection('kite-pulse')
+  const picks = useDiscussionPicks()
+  const RAIL = SECTIONS.map(([id, label], i) => [id, `§${i + 1}`, label ?? videosLabel(picks)])
   return (
     <div className="hv2 mb-home" ref={setRoot}>
       <Hook />
@@ -62,8 +84,7 @@ export default function Home() {
         <Today />
         <KiteBand />
         <Models />
-        <Videos num={numOf('videos')} />
-        <DiscussionsRail />
+        <Videos num={numOf('videos')} picks={picks} />
         <Questions num={numOf('faq')} />
       </div>
       <Close />

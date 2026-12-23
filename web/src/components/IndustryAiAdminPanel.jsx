@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { adminIndustryAi, adminIndustryAiRunLog, adminSchedules } from '../api'
+import { adminIndustryAi, adminIndustryAiRunLog, adminJevHidden, adminSchedules } from '../api'
 import { Badge, Notice } from './ui'
 import { IconAlert, IconGrid } from './Icons'
 import { when } from '../scheduleWords'
@@ -20,10 +20,12 @@ import { PLATFORM_LABEL } from '../industry-ai/parts'
  *   switches    the contract's harvest and observer switches, and the scheduled
  *               run's on/off switch (read from GitHub, as Scheduler does)
  *   runs        the last runs, with requests against each platform's cap
+ *   jev hidden  the kept posts Jev's hide rule leaves out of AI Watch's list, each with
+ *               the confidence it was hidden at (Anooj's condition 3, #760, 2026-12-21)
  *   retention   text cleared so far, and due at the next run
  *
- * WIRED to GET /admin/industry-ai (judge/industry_ai/view.py industry_ai_admin)
- * and GET /admin/schedules. Read-only. Every number comes from them (rule 11).
+ * WIRED to GET /admin/industry-ai (judge/industry_ai/view.py industry_ai_admin),
+ * GET /admin/industry-ai/jev-hidden (`jev_hidden_posts`) and GET /admin/schedules. Read-only. Every number comes from them (rule 11).
  *
  * AI WATCH ONLY (2026-12-15, anooj on #760): the old "AI in industries" section went
  * with its pages. The panel shows AI Watch's switch, posts (`arms.watch`), labels by
@@ -80,6 +82,62 @@ function RunLog({ runId }) {
     <pre className="mono" style={{ fontSize: 11, maxHeight: 480, overflow: 'auto', whiteSpace: 'pre-wrap', margin: 0 }}>
       {got.log}
     </pre>
+  )
+}
+
+/** THE POSTS JEV HIDES (2026-12-21): AI Watch's list leaves these kept posts out and says
+ *  how many; this is where a person reads them. Each carries the confidence Jev gave it.
+ *  Paged, newest first. The count and its denominator come from the server (rule 7). */
+function JevHidden() {
+  const [st, setSt] = useState({ d: null, items: [], err: null, busy: true })
+  const load = (offset) => {
+    setSt((s) => ({ ...s, busy: true }))
+    adminJevHidden(offset, 25)
+      .then((d) => setSt((s) => ({ d, items: offset ? [...s.items, ...d.items] : d.items, err: null, busy: false })))
+      .catch((e) => setSt((s) => ({ ...s, err: e.message || 'could not be read', busy: false })))
+  }
+  useEffect(() => { load(0) }, [])
+  const { d, items, err, busy } = st
+  const kinds = (d?.kinds || []).join(', ')
+  return (
+    <div className="stack stack-1" id="jev-hidden">
+      <span className="label">Posts Jev hid from AI Watch&apos;s list</span>
+      {err && <Notice icon={<IconAlert />}>This could not be read: {err}</Notice>}
+      {d?.error && <Notice icon={<IconAlert />}>Jev&apos;s hide rule cannot be read, so AI Watch hides nothing: {d.error}</Notice>}
+      {d && !d.error && (
+        <span className="dim" style={{ fontSize: 11 }}>
+          <b className="tnum">{n(d.hidden)}</b> of <span className="tnum">{n(d.of)}</span> kept posts with an answer: Jev read
+          them as {kinds} and was at least <span className="tnum">{Math.round(d.min_confidence * 100)}%</span> sure.
+          {d.deciding
+            ? ' AI Watch’s list leaves them out and says how many; they stay stored and counted in every total.'
+            : ' Jev is in shadow: these are the posts it would hide, and AI Watch’s list still shows them.'}
+        </span>
+      )}
+      {items.length > 0 && (
+        <div className="tablewrap"><table>
+          <thead><tr><th>Posted</th><th>Platform</th><th>Sure</th><th>Found in run</th><th>Post</th></tr></thead>
+          <tbody>
+            {items.map((p) => (
+              <tr key={p.id}>
+                <td style={{ whiteSpace: 'nowrap' }}>{when(p.created_at)}</td>
+                <td>{PLATFORM[p.platform] || p.platform}</td>
+                <td className="tnum">{Math.round(p.confidence * 100)}%</td>
+                <td className="mono" style={{ fontSize: 11 }}>{p.run}</td>
+                <td style={{ fontSize: 12 }}>
+                  {p.excerpt}{' '}
+                  {p.url && <a href={p.url} target="_blank" rel="noopener noreferrer">open</a>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+      )}
+      {d && !d.error && items.length < d.hidden && (
+        <div><button type="button" className="btn btn-ghost" disabled={busy} onClick={() => load(items.length)}>
+          {busy ? 'Reading…' : `Show more (${n(d.hidden - items.length)} left)`}</button></div>
+      )}
+      {d && !d.error && d.hidden === 0 && <span className="dim" style={{ fontSize: 11 }}>No kept post is hidden yet.</span>}
+    </div>
   )
 }
 
@@ -211,6 +269,8 @@ export default function IndustryAiAdminPanel() {
             </div>
           </>
         )}
+
+        <JevHidden />
 
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <Link className="btn btn-ghost" to="/ai-watch">AI Watch →</Link>

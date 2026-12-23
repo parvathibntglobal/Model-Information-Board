@@ -7,6 +7,7 @@ import { Eyebrow } from '../design/kit/Eyebrow'
 import calendarArt from '../design/art/tools-calendar.svg.html?raw'
 import { useHead } from '../seo/head'
 import { aiUpdates } from '../seo/pages'
+import { labelNow } from '../models/updateLabel'
 import '../design/updates.css'
 
 /**
@@ -156,7 +157,7 @@ function Card({ u }) {
   return (
     <article className="tpl-ucard">
       <p className="tpl-ucard__meta">
-        <span className={cls}><span className="mib-stamp__glyph" aria-hidden="true">{glyph}</span>{u.label}</span>
+        <span className={cls}><span className="mib-stamp__glyph" aria-hidden="true">{glyph}</span>{labelNow(u)}</span>
         <time dateTime={u.date}>{friendly(u.date)}</time>
       </p>
       <Head u={u} as="h4" className="tpl-ucard__t" />
@@ -211,11 +212,16 @@ function leadOf(stats, next) {
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]
   return (
     <>
-      {total ? `${plural(total, 'update')} in the last seven days or still ahead: ${list}.` : 'No updates in the last seven days.'}
+      {/* ONE COUNT AND ONE DATE (writing handover, 2026-12-22): "3 updates
+          ...: 3 launches" said one number twice, and the next change carried
+          both a countdown and its date. */}
+      {!total ? 'No updates in the last seven days.'
+        : parts.length > 1 ? `${plural(total, 'update')} in the last seven days or still ahead: ${list}.`
+          : `${list[0].toUpperCase()}${list.slice(1)} in the last seven days or still ahead.`}
       {next && (
         <>
-          {' '}<span className="mib-highlight">The next change lands {countdown(next.date).toLowerCase()}</span>:{' '}
-          {keep(next.headline)}, on <span className="mib-circle">{fmtShort(next.date)}</span>.
+          {' '}<span className="mib-highlight">The next change lands on <span className="mib-circle">{fmtShort(next.date)}</span></span>:{' '}
+          {keep(next.headline)}.
         </>
       )}
     </>
@@ -310,7 +316,9 @@ export default function AiUpdates() {
                 <li><span aria-current="page">AI model updates</span></li>
               </ol>
             </nav>
-            <h1 className="tpl-mx__title" id="h1-u">AI model <span className="mib-underline mib-underline--ink">updates</span></h1>
+            {/* The page's browser title already said this better (writing
+                handover, 2026-12-22, 1C). */}
+            <h1 className="tpl-mx__title" id="h1-u">AI model launches, price changes and <span className="mib-underline mib-underline--ink">retirements</span></h1>
             {/* When the list was last checked, not the reader's date (2026-12-07):
                 a kept list under today's date read as "issued today". */}
             <p className="tpl-mx__meta">
@@ -357,8 +365,9 @@ export default function AiUpdates() {
               </div>
               <Stats stats={stats} onPick={pickAndShow} />
               <p className="tpl-caption">
-                A zero is printed in grey, not hidden. Each count is of the updates dated in the last seven days, and of the
-                announced changes still ahead.
+                Each count is of the updates a person on the team approved, dated in the last seven days, and of the
+                announced changes still ahead. A model added without an approved update is not counted here;{' '}
+                <Link to="/ai-models">Models</Link> lists every release date in the catalogue.
               </p>
             </section>
 

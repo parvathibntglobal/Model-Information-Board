@@ -5,6 +5,7 @@ import { useHead } from '../seo/head'
 import { assistantsPage as assistantsHead } from '../seo/pages'
 import { fmtDayUtc } from '../dates'
 import NotFound from '../components/NotFound'
+import KitePulseRoute, { KP_MAKER } from '../components/KitePulseRoute'
 import { Posted, SourceLine } from '../evidence/parts'
 import '../styles/evidence.css'
 import { Art } from '../design/kit/Art'
@@ -64,7 +65,7 @@ function Card({ a }) {
   return (
     <article className="tpl-acard">
       <p className="tpl-acard__maker">
-        {a.provider || 'maker not recorded'}
+        {a.provider_name}
         {(a.tags || []).map((t) => <span key={t.key} className="tpl-sample-tag mb-as__tag">{t.label}</span>)}
       </p>
       <h3 className="tpl-acard__name"><Link to={idPath(a.canonical_id)}>{a.name}</Link></h3>
@@ -99,7 +100,7 @@ function Silent({ list, label, tone, note }) {
 function Cell({ c }) {
   if (!c || !c.reports) return <span className="tpl-pencil">no reports</span>
   return (
-    <span className="mib-tricount" role="group" aria-label={`${c.working} working, ${c.neutral} neutral, ${c.problems} problems`}>
+    <span className="mib-tricount" role="group" aria-label={`${c.working} working, ${c.neutral} neutral, ${c.problems} ${c.problems === 1 ? 'problem' : 'problems'}`}>
       <span className="mib-tricount__item mib-tribar__key--working"><span aria-hidden="true">▲</span>{c.working}</span>
       <span className="mib-tricount__item mib-tribar__key--neutral"><span aria-hidden="true">○</span>{c.neutral}</span>
       <span className="mib-tricount__item mib-tribar__key--problems"><span aria-hidden="true">▼</span>{c.problems}</span>
@@ -194,11 +195,13 @@ function lastRunLine(f) {
   const newer = f.state !== 'ran' || utcDay(r.at) > utcDay(f.last_at)
   if (!newer && !r.not_ok) return null
   const when = `${fmtDayUtc(r.at)}${agoUtc(r.at)}`
-  if (!r.not_ok) return <> The newest run ended on {when}.</>
-  const what = r.failed.length ? ` (failed: ${r.failed.join(', ')})` : ''
+  if (!r.not_ok) return <> The newest check ended on {when}.</>
+  // In the reader's words (writing handover, 2026-12-22, 1E), the same facts:
+  // when, how many, from where, and that their date stays the earlier one.
+  const from = r.failed.length ? ` from ${r.failed.join(' and ')}` : ''
   return (
-    <> The newest run ended on {when}: for {r.not_ok} of {r.ended} assistants it ended with an
-      error{what}, so {r.not_ok === 1 ? 'that one keeps its' : 'those keep their'} earlier date. What the other sources returned was still read.</>
+    <> On {when}, {plural(r.not_ok, 'assistant')} of {r.ended} could not be refreshed{from}, so{' '}
+      {r.not_ok === 1 ? 'it keeps its' : 'they keep their'} earlier date. Their other sources were still read.</>
   )
 }
 
@@ -212,19 +215,23 @@ function lastRunLine(f) {
  */
 function agentFetchLine(f) {
   if (!f) return null
-  if (f.state === 'off') return 'The agent fetch is switched off, so no new reports are being collected for these assistants.'
-  if (f.state === 'never') return <>The agent fetch hasn&rsquo;t completed a search yet, so any reports here come from other fetches.{lastRunLine(f)}</>
+  // IN THE READER'S WORDS (writing handover, 2026-12-22, 1E): "agent fetch" and
+  // "completed a search" are build words. The facts stay - switched off and never
+  // checked are said, never shown as a date (rule 4), and the oldest date sits
+  // beside the newest when they differ (rule 7).
+  if (f.state === 'off') return 'New reports for these assistants are not being collected at the moment.'
+  if (f.state === 'never') return <>These assistants have not been checked for new reports yet, so any reports here came in with other searches.{lastRunLine(f)}</>
   const when = (iso) => `${fmtDayUtc(iso)}${agoUtc(iso)}`
-  const who = f.fetched === f.tracked ? `all ${f.tracked} tracked assistants` : `${f.fetched} of the ${f.tracked} tracked assistants`
   const sameDay = utcDay(f.oldest_at) === utcDay(f.last_at)
+  const unchecked = f.tracked - f.fetched
   return (
     <>
       {sameDay
-        ? <>The agent fetch last completed a search on {when(f.last_at)}, for {who}.</>
-        : <>The agent fetch has completed a search for {who}: most recently on {when(f.last_at)}, and longest ago on {when(f.oldest_at)}.</>}
-      {f.fetched < f.tracked && <> The others haven&rsquo;t been searched yet.</>}
+        ? <>Last checked {when(f.last_at)}.</>
+        : <>Last checked {when(f.last_at)}; some assistants were last checked on {when(f.oldest_at)}.</>}
+      {unchecked > 0 && <> {plural(unchecked, 'assistant')} of the {f.tracked} we follow {unchecked === 1 ? 'has' : 'have'} not been checked yet.</>}
       {lastRunLine(f)}
-      {' '}It runs each night after the model fetch, so a date more than a day old means the nights since did not complete a search.
+      {' '}Checks run each night, so a date more than a day old means a night was missed.
     </>
   )
 }
@@ -269,12 +276,12 @@ function List() {
 
   const lead = data && (
     <>
-      The board lists {everyone.length} assistants in {plural(groups.length, 'group')}; {withReports.length} have reports.
-      {leaders.length === 1 && <> {leaders[0].name} has the most, <span className="mib-circle">{plural(most, 'person', 'people')}</span></>}
-      {leaders.length > 1 && <> {leaders.length} share the most, <span className="mib-circle">{plural(most, 'person', 'people')}</span> each</>}
-      {untracked > 0
-        ? <>{leaders.length ? ', and ' : ' '}<span className="mib-highlight">{untracked} {untracked === 1 ? 'is' : 'are'} not tracked yet</span>, which says nothing about how good they are.</>
-        : leaders.length ? '.' : ''}
+      {/* The reader first, not the database (writing handover, 2026-12-22, 1D):
+          the totals are in the meta line above. */}
+      {leaders.length === 1 && <>{leaders[0].name} has the most reports, from <span className="mib-circle">{plural(most, 'person', 'people')}</span>. </>}
+      {leaders.length > 1 && <>{leaders.length} assistants share the most reports, from <span className="mib-circle">{plural(most, 'person', 'people')}</span> each. </>}
+      Pick a group to see what people say about each assistant.
+      {untracked > 0 && <> <span className="mib-highlight">{untracked} {untracked === 1 ? 'is' : 'are'} not tracked yet</span>, which says nothing about how good they are.</>}
     </>
   )
 
@@ -283,7 +290,8 @@ function List() {
       <ToolMast
         id="h1-a"
         current="/ai-assistants"
-        title={['AI assistants', '']}
+        title={['AI assistants', ' compared by what people report']}
+        crumb="AI assistants"
         meta={data ? `${plural(everyone.length, 'assistant')} · ${withReports.length} with reports · counted by person` : 'counted by person'}
         lead={lead || 'Assistants that work for you, with you, or code with you, and what people report about each.'}
         updated={data ? agentFetchLine(data.agent_fetch) : null}
@@ -314,6 +322,9 @@ function List() {
                 <p>{data.unit_note}</p>
                 <p>Assistants are grouped by how they work: on your behalf in the background, inside a workspace, or building software for you.</p>
               </div>
+              {/* WHO MAKES THIS BOARD, said where the page describes itself
+                  (writing handover, 2026-12-22, 6I). */}
+              <KitePulseRoute>{KP_MAKER}</KitePulseRoute>
             </section>
 
             <section className="tpl-sec" aria-labelledby="h-a-2">
@@ -323,7 +334,7 @@ function List() {
                   <h2 className="tpl-h2" id="h-a-2">By how they work</h2>
                 </header>
                 <p className="mib-note mib-note--left">
-                  <span className="mib-note__label">Group order</span>Within a group, assistants keep the order of our grouping file, never a ranking.
+                  <span className="mib-note__label">Group order</span>Listed in no particular order.
                 </p>
               </div>
               <div className="mib-tabs">
@@ -342,6 +353,11 @@ function List() {
                   {shown && <Group g={shown} n={1} />}
                 </div>
               </div>
+              {/* After the coding builders only: a team running several of
+                  them is who Kite Pulse is for (overview §5.1, one timeline). */}
+              {shown?.key === 'coding-builders' && (
+                <KitePulseRoute>Using more than one of these? Kite Pulse puts ten AI coding tools in one timeline.</KitePulseRoute>
+              )}
             </section>
 
             {data.unclassified.length > 0 && (
@@ -354,7 +370,7 @@ function List() {
                 </div>
                 <p className="mb-as__what">We track these, but haven&rsquo;t placed them in a group, so none is guessed.</p>
                 <ul className="mb-as__unsorted">
-                  {data.unclassified.map((u) => <li key={u.canonical_id}>{u.name}{u.provider && <small> {u.provider}</small>}</li>)}
+                  {data.unclassified.map((u) => <li key={u.canonical_id}>{u.name}{u.provider_name && <small> {u.provider_name}</small>}</li>)}
                 </ul>
               </section>
             )}
@@ -573,7 +589,7 @@ function Detail({ id }) {
             </nav>
             <h1 className="tpl-mx__title" id="h1-ad">{a.name}</h1>
             <p className="tpl-mx__meta">
-              {a.provider && <>{a.provider} · </>}{data.group.title}
+              {a.provider_name && <>{a.provider_name} · </>}{data.group.title}
               {data.freshness.updated_at && <> · updated {fmtDayUtc(data.freshness.updated_at)}</>}
               {data.freshness.newest_report_at && <> · newest report written {fmtDayUtc(data.freshness.newest_report_at)}</>}
             </p>
@@ -626,7 +642,7 @@ function Detail({ id }) {
               {data.best_for.length === 0
                 ? <p>No jobs reported yet. That&apos;s a gap in what we&apos;ve collected, not a judgement on the assistant.</p>
                 : <Tasks rows={data.best_for} label="tasks"
-                         count={(r) => <><b>{plural(r.people, 'person', 'people')}</b>, <b>{plural(r.reports, 'report')}</b>: {r.working} working, {r.neutral} neutral, {r.problems} problems</>} />}
+                         count={(r) => <><b>{plural(r.people, 'person', 'people')}</b>, <b>{plural(r.reports, 'report')}</b>: {r.working} working, {r.neutral} neutral, {r.problems} {r.problems === 1 ? 'problem' : 'problems'}</>} />}
             </section>
 
             <section className="tpl-asec" aria-labelledby="pr-a">

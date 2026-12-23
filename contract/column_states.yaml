@@ -1920,6 +1920,10 @@ columns:
       reviewed: false
       state: read
       why: 'When the official source was asked. Written by write_candidates, read by admin_view; required for a pick of a Substack or GitHub post by the table''s CHECK. Migration 20261221T1600.'
+    official_source_url:
+      reviewed: false
+      state: read
+      why: 'daily.dev only: the original article''s link from daily.dev''s API (`url`), shown beside "via daily.dev" because its terms (18.3(vi)) permit showing the data with attribution and a link to the original source. Written by write_candidates, read by public_view and public_item (the page''s "Read the original" link) and by admin_view (Feed picks shows the approver the same link), blanked past the page''s window by clear_dailydev_copy. Migration 20261221T1900.'
     official_source_name:
       reviewed: false
       state: read
@@ -3030,7 +3034,7 @@ columns:
       reviewed: true
       state: read
       why: >-
-        Code's content_type when the post was asked. Read by scripts/measure_iai_kind_read.py, which compares it with `kind` (iai-17 stage 7, shadow, 2026-12-09).
+        Code's content_type when the post was asked. Read by scripts/measure_iai_kind_read.py, which compares it with `kind` (iai-17 stage 7, 2026-12-09).
     confidence:
       reviewed: true
       state: read
@@ -3050,7 +3054,7 @@ columns:
       reviewed: true
       state: read
       why: >-
-        The model's answer, a key of contract/industry_ai.yaml kind_read.kinds. SHADOW: read by scripts/measure_iai_kind_read.py, by judge/industry_ai/view.py (the Info view's counts and AI Watch's "Jev says" filter) and by kind_read.py `would_hide_sql`. Those only list and count; no label, flag, show-bar point or list leaves a post out on it until it is measured (team review, 2026-12-09).
+        The model's answer, a key of contract/industry_ai.yaml kind_read.kinds. Read by scripts/measure_iai_kind_read.py, by judge/industry_ai/view.py (the Info view's counts, AI Watch's "Jev says" filter, Admin's hidden-posts list) and by kind_read.py `would_hide_sql`. SINCE 2026-12-21 IT DECIDES what AI Watch's list shows: the list leaves out a kept post read as a `kind_read.hide` kind at `hide.min_confidence` or more and says how many (judge/industry_ai/view.py ai_watch_posts, jev_hidden_posts). No label, flag, show-bar point or total depends on it, and the public readers do not read it.
     model:
       reviewed: true
       state: read
@@ -5353,6 +5357,10 @@ columns:
       reviewed: false
       state: read
       why: 'The lane selection''s format label (podcast, interview, educational, other; NULL = none given). Written by sync, read by published() and find() into the cards; the home section orders by it under contract/video_articles.yaml home_first. Migration 20261217T1500.'
+    scored_high:
+      reviewed: false
+      state: read
+      why: 'Whether the lane importance score reaches home_first.scored_high.min_importance (NULL = the lane has no score; the score is never copied). Written by sync, read by published() and find() into the cards; the home section shows these videos second. Migration 20261222T1600.'
     withdrawn_at:
       reviewed: false
       state: read

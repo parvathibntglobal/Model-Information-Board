@@ -53,6 +53,7 @@ import yaml
 
 from judge import kite_pulse_mix as kpm
 from judge import news, news_stories
+from judge import writer_habits as wh
 from judge.feed import checks as fc
 from judge.industry_ai.view import WATCH_ARM
 
@@ -103,6 +104,13 @@ def rules(contract: dict[str, Any] | None = None) -> dict[str, Any]:
     for k in ("prompt_max_chars", "max_bytes"):
         if not isinstance(pic.get(k), int) or pic[k] <= 0:
             raise ValueError(f"contract/news_reports.yaml: picture.{k} must be a positive integer")
+    if pic.get("store_format") not in ("webp", "as_returned"):
+        raise ValueError(
+            "contract/news_reports.yaml: picture.store_format must be webp or as_returned"
+        )
+    q = pic.get("store_quality")
+    if pic["store_format"] == "webp" and (not isinstance(q, int) or not 1 <= q <= 100):
+        raise ValueError("contract/news_reports.yaml: picture.store_quality must be 1-100 for webp")
     if not isinstance(pic.get("daily_budget_usd"), (int, float)) or pic["daily_budget_usd"] <= 0:
         raise ValueError("contract/news_reports.yaml: picture.daily_budget_usd must be positive")
     if not isinstance(pic.get("refuse_words"), list) or not pic["refuse_words"]:
@@ -397,7 +405,7 @@ def export_pack(
 
     # 7. KITE PULSE (2026-12-14, anooj; contract/kite_pulse_mix.yaml): the product
     # overview as a citable source - the only one a Kite Pulse section's product
-    # facts and its address may come from - and whether the next report must,
+    # facts may come from - and whether the next report must,
     # may or must not be a Kite Pulse piece, read from our own stored reports.
     kite_pulse = None
     if kpm.applies("news_reports"):
@@ -405,8 +413,10 @@ def export_pack(
         refs[KP_REF] = _ref(
             "product",
             kp["name"],
-            f"{kp['name']} ({kp['domain']}). " + kpm.overview_text(),
-            credit={"kind": "link", "label": kp["name"], "title": kp["name"], "url": kp["url"]},
+            f"{kp['name']}. " + kpm.overview_text(),
+            # Links to the home page's Kite Pulse section: there is no public site
+            # (contract/kite_pulse_mix.yaml, product.home).
+            credit={"kind": "link", "label": kp["name"], "title": kp["name"], "url": kp["home"]},
             own_words=True,
         )
         if reports_conn is None:
@@ -615,6 +625,17 @@ def check(report: dict[str, Any], pack: dict[str, Any]) -> dict[str, Any]:
     if not any("p" in b for b in body):
         counts.append("no paragraphs")
     part("length", counts)
+
+    # WRITER HABITS (contract/writer_habits.yaml; writing handover,
+    # 2026-12-22): a label before the headline, stage directions, long dashes.
+    # Our own words only: a quote block is a publisher's and is not read.
+    habits = [f"headline: {w}" for w in wh.title_problems(report.get("headline") or "")]
+    habits += [f"standfirst: {w}" for w in wh.prose_problems(report.get("standfirst") or "")]
+    for n, block in enumerate(body, 1):
+        own = block.get("h") if "h" in block else block.get("p") if "p" in block else None
+        if isinstance(own, str):
+            habits += [f"body:{n}: {w}" for w in wh.prose_problems(own)]
+    part("habits", habits)
 
     # A FOLLOW-UP names the earlier piece it continues; it must be one of the
     # report's sources, so what it says about the earlier piece is checked too.

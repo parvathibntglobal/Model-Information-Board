@@ -69,7 +69,11 @@ export default function EvidencePreview({ fixed, limit }) {
         ))}
         {feed && (
           <span className="nx-dim mh-count">
-            {feed.matching} reports on {short(chosen)}; the newest {Math.min(limit, whole.length)} with our paraphrase and a source shown here
+            {/* A ZERO IS ONE PLAIN SENTENCE (writing handover, 2026-12-22):
+                "0 reports on X; the newest 0 ... shown here" read as a template. */}
+            {feed.matching === 0
+              ? `No reports on ${short(chosen)} yet.`
+              : `${feed.matching} ${feed.matching === 1 ? 'report' : 'reports'} on ${short(chosen)}; the newest ${Math.min(limit, whole.length)} with our paraphrase and a source shown here`}
             {feed.paraphrased < feed.matching && ` · ${feed.matching - feed.paraphrased} not paraphrased yet, listed in the full feed`}
           </span>
         )}

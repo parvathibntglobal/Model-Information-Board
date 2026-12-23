@@ -20,7 +20,8 @@ const LINKS = [
     // 2026-12-01 (PROPOSED): stories about AI in one industry each.
     { to: '/blogs/ai-in-industries', label: 'AI in industries' },
     // 2026-12-14 (PROPOSED): long-form YouTube talks, written up (ytlane/VideosHub.jsx).
-    { to: '/blogs/videos', label: 'Videos' },
+    // 2026-12-23 (PROPOSED): renamed "Watched and discussed", as the home section.
+    { to: '/blogs/videos', label: 'Watched and discussed' },
     { to: '/glossary', label: 'AI glossary' },
   ] },
   // NEWS, A HOVER MENU (2026-11-29, anooj, feat/data-representation): the
@@ -66,8 +67,9 @@ const LINKS = [
     // COMMUNITY TRENDS (2026-12-01, PROPOSED): what the AI communities we
     // watch are naming, by day (routes/CommunityTrends.jsx).
     { to: '/ai-community', label: 'Trending in AI communities' },
-    // THE LATEST DISCUSSIONS (2026-12-21, PROPOSED): posts a person picked from
-    // what the platforms' feeds surfaced (routes/FeedDiscussions.jsx).
+    // WHAT'S BEING DISCUSSED (2026-12-21; launched 2026-12-22, PROPOSED): posts a
+    // person picked from what the platforms' feeds surfaced (routes/FeedDiscussions.jsx).
+    { to: '/ai-discussions', label: 'What\'s being discussed' },
     { to: '/#faq', label: 'FAQ', anchor: true },
     // In the menu as well as the footer, so it is one hover away on every page.
     { to: '/methodology', label: 'How we count reports' },

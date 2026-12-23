@@ -158,21 +158,51 @@ export function modelPage(id, name, modified = null) {
 }
 
 /**
+ * A model's name without its maker prefix, for a title: "Anthropic: Claude
+ * Opus 5.5" with provider `anthropic` -> "Claude Opus 5.5".
+ *
+ * ONLY THE MODEL'S OWN MAKER IS TAKEN OFF (Parvathi, #834 review): a bare
+ * "anything before a colon" rule would cut a name with a colon of its own,
+ * "Gemini 3: Flash" -> "Flash". The prefix goes only when it and the provider
+ * are the same characters, compared on letters and digits (rule 10), one
+ * starting the other ("Arcee AI" / `arcee-ai`, "IBM" / `ibm-granite`). With no
+ * provider, or one that does not match, the name is kept whole: a longer title,
+ * never a cut name (rule 12). Measured 2026-12-22 over the 404 registry names:
+ * 342 carry a prefix and 334 of them match their provider; the other 8 keep it
+ * ("SpaceXSI: Grok 4.20", provider `x-ai`); the 62 without one are unchanged.
+ */
+function ownName(name, provider) {
+  const m = /^([^:]{1,40}):\s+(.+)$/.exec(name || '')
+  if (!m || !provider) return name
+  const fold = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, '')
+  const a = fold(m[1])
+  const b = fold(provider)
+  return a && b && (a.startsWith(b) || b.startsWith(a)) ? m[2] : name
+}
+
+/**
  * A comparison. The canonical is the readable path, `/compare/<a>-vs-<b>`, with
  * the names sorted so A-vs-B and B-vs-A are one page (compare/path.js); ids with
  * no readable name keep `/compare?ids=`, sorted the same way.
  */
-export function comparePage(ids, names) {
-  const list = (names && names.length ? names : ids).map(squash).filter(Boolean)
+export function comparePage(ids, names, providers = []) {
+  // THE MAKER PREFIX GOES (writing handover, 2026-12-22, 1C): catalogue display
+  // names read "Anthropic: Claude Opus 5.5", and the title said the maker twice
+  // over two names. The model's own name is enough in a title.
+  const list = (names && names.length ? names : ids).map((s, i) => ownName(squash(s), providers[i])).filter(Boolean)
   if (list.length < 2) {
     return { title: fullTitle('AI Model Comparison'), description: 'Put two or three AI models side by side on what engineers report about each.', canonical: '/compare',
       app: { name: 'AI model comparison' }, breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'AI model comparison', path: '/compare' }] }
   }
   // THE TITLE SAYS WHAT THE PAGE COMPARES (2026-12-01, the llm-stats.com
-  // layout): "A vs B: Benchmarks, Price & Reviews" is what people search. The
-  // longest form that fits TITLE_MAX whole is used - never a clipped one.
+  // layout). "Reviews" became "engineer reports" on 2026-12-22 as a WORDING
+  // choice, not a measured search phrase: the page shows reports, not reviews,
+  // and no count of what people search stands behind either form (Parvathi,
+  // #834 review, rule 7). The longest form that fits TITLE_MAX whole is used -
+  // never a clipped one.
   const base = list.join(' vs ')
-  const title = [`${base}: Benchmarks, Price & Reviews`, `${base}: Benchmarks & Price`]
+  const title = [`${base}: price, benchmarks and engineer reports`, `${base}: price, benchmarks, reports`,
+    `${base}: price and benchmarks`]
     .find((t) => t.length <= TITLE_MAX) || fullTitle(base)
   return {
     title,
@@ -268,7 +298,9 @@ export const inSentence = (s) => (/^[A-Z0-9]{2,}\b/.test(s) ? s : s.charAt(0).to
 export function pickerJob(job, items = []) {
   const name = inSentence(job.label)
   return {
-    title: fullTitle(`Best AI model for ${name}: what engineers report working`),
+    // "models": the page lists many and names no single best (writing handover,
+    // 2026-12-22, rule 6A.2: the plural for a list).
+    title: fullTitle(`Best AI models for ${name}: what engineers report working`),
     description: `The AI models engineers reported working for ${name}, counted from their public posts, beside what each one costs.`,
     canonical: `/best-ai-model/${job.id}`,
     breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Best AI model picker', path: '/best-ai-model' },
@@ -286,7 +318,7 @@ export function pickerCapability(cap, items = []) {
   const name = inSentence(cap.label)
   const path = `/best-ai-model/capability/${cap.id}`
   return {
-    title: fullTitle(`Best AI model for ${name}: what engineers report`),
+    title: fullTitle(`Best AI models for ${name}: what engineers report`),
     description: `The AI models engineers reported on for ${name}, counted from their public posts: how many said each worked or failed, beside what each costs.`,
     canonical: path,
     breadcrumbs: [{ name: 'Models', path: '/ai-models' }, { name: 'Best AI model picker', path: '/best-ai-model' },
@@ -396,6 +428,33 @@ export function evidenceHead(label = null, id = null) {
 }
 
 /**
+ * `/claude-code-for-teams` and `/codex-for-teams` (writing handover item 23;
+ * anooj, 2026-12-22): one page per AI coding tool Kite Pulse reads. Out of
+ * contract/indexing.yaml's `always` list, so noindex until whether a page about
+ * the company's product belongs in search is decided (asked on the PR adding
+ * them; tests/test_seo_route_coverage.py HELD).
+ */
+export function claudeCodeForTeamsPage() {
+  return {
+    title: fullTitle('Claude Code Usage for Teams'),
+    description: 'What Kite Pulse shows a team about its Claude Code use: tokens by person and project, plan limits, and what it reads and never reads on each computer.',
+    canonical: '/claude-code-for-teams',
+    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'Claude Code for teams', path: '/claude-code-for-teams' }],
+    noindex: true,
+  }
+}
+
+export function codexForTeamsPage() {
+  return {
+    title: fullTitle('Codex Usage for Teams'),
+    description: 'What Kite Pulse shows a team about its Codex use: tokens by person, project and model, shared accounts, and what it reads and never reads on each computer.',
+    canonical: '/codex-for-teams',
+    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'Codex for teams', path: '/codex-for-teams' }],
+    noindex: true,
+  }
+}
+
+/**
  * `/ai-community` (2026-12-01, anooj, feat/community-trends; PROPOSED): how many
  * posts in the AI communities we watch named each AI tool, model or topic, day
  * by day. Counts only on the list; `/ai-community/<key>` opens one term. Not on
@@ -408,13 +467,14 @@ export function evidenceHead(label = null, id = null) {
  */
 export function feedDiscussionsHead() {
   return {
-    title: fullTitle('Latest AI Discussions, Picked by a Person'),
+    title: fullTitle('What\'s Being Discussed in AI, Picked by a Person'),
     description: 'Recent posts about AI from X, Reddit, Substack and GitHub that the platforms\' own feeds surfaced and a person picked, shown as each platform\'s own embed or its publisher\'s title and link.',
     canonical: '/ai-discussions',
-    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'Latest AI discussions', path: '/ai-discussions' }],
-    // HELD: not launched while contract/publication.yaml `discussions_page.held_until`
-    // is set (Parvathi, #817 review). The launch removes this line with that key;
-    // tests/test_feed_discussions.py fails if the key is set and this is not.
+    breadcrumbs: [{ name: 'Home', path: '/' }, { name: 'What\'s being discussed', path: '/ai-discussions' }],
+    // LAUNCHED (contract/publication.yaml `discussions_page.held_until: null`,
+    // PROPOSED 2026-12-22) and STILL noindex: out of contract/indexing.yaml's
+    // `always` list like /ai-community, since whether a page of third-party embeds
+    // belongs in search is decided separately. tests/test_feed_discussions.py pins it.
     noindex: true,
   }
 }

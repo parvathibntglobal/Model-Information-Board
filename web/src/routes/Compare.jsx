@@ -97,7 +97,8 @@ export default function Compare() {
   //: urgent than a list nobody has asked for yet.
   const [roster, setRoster] = useState(null)
   // PER-PAGE <head> (seo/pages.js): names once the comparison has loaded.
-  useHead(compareHead(ids, (state.data?.models || []).map((m) => m.display_name)))
+  useHead(compareHead(ids, (state.data?.models || []).map((m) => m.display_name),
+    (state.data?.models || []).map((m) => m.provider)))
   // Each model's catalogue entry and benchmark scores, and the catalogue, for
   // the sections beyond the reports (compare/PairSections.jsx). A part that
   // fails is null, and its section says it could not be read.

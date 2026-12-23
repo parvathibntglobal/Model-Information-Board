@@ -78,17 +78,21 @@ version: 1
 #        mode" are AI terms; "Show HN" no longer marks a maker's launch.
 # iai-22 (2026-12-21, anooj): the two-weekly AI-term refresh, 528 -> 679 terms
 #        (docs/measurements/ai-terms-2026-12-21.md).
-# iai-23: the author's-voice flag (voice_first_hand) reads more first-hand forms:
+# iai-23 (2026-12-21, anooj; #815 review, point 4): brand-less model names derived
+#        from the registry (`registry_names`), so the five hand-listed reversed
+#        forms leave the list, 679 -> 674 terms.
+# iai-24: the author's-voice flag (voice_first_hand) reads more first-hand forms:
 #        "I'm building", "we've been testing", "I asked ChatGPT", "in my classroom"
 #        (account discovery, built 2026-12-11 as iai-18 on its branch, renumbered to
-#        iai-22 on 2026-12-16 and to iai-23 on 2026-12-21, when main took iai-22 for
-#        the AI-term refresh). A flag, never a drop.
-pipeline_version: iai-23
+#        iai-22 on 2026-12-16, to iai-23 on 2026-12-21 and to iai-24 on 2026-12-23,
+#        each time main took the number). A flag, never a drop.
+pipeline_version: iai-24
 # WHAT EACH RULES VERSION CHANGED, one line each (#668, agreed by anooj 2026-11-25),
 # read by the AI in industries Info view so "Rules version iai-4" means something
 # on the page. Add a line whenever `pipeline_version` is bumped.
 versions:
-  iai-23: "account discovery (built 2026-12-11, renumbered from iai-18 on 2026-12-16 and from iai-22 on 2026-12-21, when main took iai-22 for the AI-term refresh): the author's-voice flag reads more first-hand forms - \"I'm building\", \"we've been testing\", \"I asked ChatGPT\", \"in my classroom\"; a flag, never a drop"
+  iai-24: "account discovery (built 2026-12-11, renumbered from iai-18 on 2026-12-16, from iai-22 on 2026-12-21 and from iai-23 on 2026-12-23, each time main took the number): the author's-voice flag reads more first-hand forms - \"I'm building\", \"we've been testing\", \"I asked ChatGPT\", \"in my classroom\"; a flag, never a drop"
+  iai-23: "2026-12-21: a registry model's name written without its brand counts as an AI term, derived by code for the families in registry_names (\"Claude Opus 5.5\" gives \"Opus 5.5\" and \"5.5 Opus\", \"GPT-6.3 Astra\" gives \"Astra 6.3\" and \"6.3 Astra\"), so a new release counts the day the registry lists it; the five reversed forms iai-22 listed by hand leave the list (679 to 674 terms)"
   iai-22: "2026-12-21: 151 more AI terms (528 to 679) from web research and the names most often in stored posts that named no AI term, each measured and read first: models, tools and labs named since late November (Muse, HappyWan, Kiro, Antigravity, Gemma 4...), model names written without their brand (\"Opus 5.5\", \"Astra 6.3\", \"6.3 Astra\"), the spelling \"A.I\", and practices in current discussion (subagents, AGENTS.md, context rot, tool calling, KV cache, slopaganda...); a term does not match its plural, so plurals are listed"
   iai-21: "2026-12-15: a post from a watched subreddit or Instagram account that names no AI term is kept and flagged no_ai_term instead of dropped (in run #40 about 50 of the 67 such Reddit drops were about AI; Hacker News, X and Bluesky keep the drop); Kimi, Kling, VRAM and \"agent mode\" count as AI terms; a post opening \"Show HN\" is no longer flagged a maker's launch for that alone; a Reddit flair is stored with its HTML entities read"
   iai-20: "2026-12-15: AI Watch is the only post pipeline, so a post a watch list found is labelled by AI Watch's rules even when an old keyword search also found it (the watch window, filing by its own terms, no show-bar flag) and is listed on AI Watch; until now such a post kept the keyword agent's labels, and 376 of them that named no industry reached AI Watch under those labels. A post dropped as spam, promo, hiring or a sign-up ad now records the pattern that dropped it"
@@ -1078,10 +1082,11 @@ ai_terms:
   - neocloud
   - neoclouds
   # MODEL NAMES WITHOUT THE BRAND. Posts write "Opus 5.5" or "6.3 Astra", and the
-  # registry adds only the full names ("Claude Opus 5.5", "GPT-6.3 Astra"). A family
-  # with its major version matches every point release ("Opus 5" matches "Opus 5.5",
-  # since "." is not a word character). The reversed forms name one release each and
-  # go stale: the next refresh prunes or extends them.
+  # registry's names are "Claude Opus 5.5" and "GPT-6.3 Astra". Each release's own
+  # forms, both ways round, are derived from the registry by code for the families in
+  # `registry_names` below. These entries are the family with its major version, which
+  # matches every point release ("Opus 5" matches "Opus 5.5", since "." is not a word
+  # character), including one the registry has not listed yet.
   - Opus 4
   - Opus 5
   - Opus 6
@@ -1095,11 +1100,6 @@ ai_terms:
   - Sol 5
   - Sol 6
   - Luna 6
-  - 6.3 Astra
-  - 6.2 Astra
-  - 6.2 Sol
-  - 6.1 Sol
-  - 6.1 Terra
   # a spelling: "A.I" matches "A.I" and "A.I." (".ai" removal does not touch it)
   - A.I
   # practices and ideas in current discussion:
@@ -1153,6 +1153,22 @@ ai_terms:
   - humanoid robot
   - humanoid robots
   # AI benchmarks and datasets:
+
+# BRAND-LESS MODEL NAMES (iai-23, 2026-12-21, anooj). The run adds the registry's model
+# names to the AI terms (scripts/run_industry_ai.py `_registry_names`; the browser
+# feeds read the same names from a file). For a name holding ONE of these families and
+# ONE version number, code also adds "<family> <version>", and "<version> <family>"
+# when the version has a dot: "Claude Opus 5.5" gives "Opus 5.5" and "5.5 Opus",
+# "GPT-6.3 Astra" gives "Astra 6.3" and "6.3 Astra" (collect/industry_ai/config.py
+# `brandless_names`). "5 Opus" is not added: a whole number before a word is usually
+# a count. So a new release counts the day the registry lists it, with no change here.
+# A FAMILY IS LISTED ONLY AFTER ITS POSTS ARE READ. Each of these was read on
+# 2026-12-21 (docs/measurements/ai-terms-2026-12-21.md): the bare word is NOT an AI
+# term (a codec, a car, a crypto ticker, a poem), but with a version number beside it
+# every post read named the model. Gemini 4's Neon, Hydrogen and the rest are not
+# listed: their posts were not read.
+registry_names:
+  brandless_families: [Opus, Sonnet, Haiku, Fable, Mythos, Astra, Sol, Luna, Terra]
 
 # THE BARE WORD "AI": since 2026-11-24 "ai" is in the list above, so it counts in
 # ANY case as a whole word: "AI fraud detection" and "an ai shopping assistant"
@@ -1834,7 +1850,7 @@ ocr:
   min_confidence: 60
   timeout_seconds: 30
 
-# ── WHAT KIND OF POST IS IT, ASKED OF A DECISION MODEL (iai-17, stage 7, SHADOW) ──
+# ── WHAT KIND OF POST IS IT, ASKED OF A DECISION MODEL (iai-17, stage 7, DECIDES ON AI WATCH'S LIST) ──
 # Parvathi 2026-12-09, the team's decision; the rule 2 entry (CLAUDE.md) goes with
 # the PR. Code drops plain junk well, but what it lets through needs reading: on the
 # 2026-12-04 blind pool's 149 kept posts, a reader wanted 0 of the 20 "not about AI",
@@ -1846,12 +1862,18 @@ ocr:
 # on kept posts a watch list found (AI Watch) that have no answer yet - a relabel
 # never pays again. Answers go to `iai_kind_read`, one row per post.
 #
-# SHADOW: NOTHING READS THE ANSWER BUT THE MEASUREMENT (team review, 2026-12-09).
-# No label, flag, show-bar point or page depends on it; `affects_labels: true` is
-# refused by the code. Before it may count: its answers measured against anooj's
-# hand types (the 2026-12-04 pool is the one drawn without the code's rules), and
-# the show bar's points refitted on model kinds and checked on a fresh pool - they
-# were fitted on code's types (collect/industry_ai/score.py).
+# IT WAS SHADOW from 2026-12-09 and DECIDES since 2026-12-21 (Parvathi: Jev is a
+# decision model, rule 2 binds only the model fetch; Anooj agreed on #760, 2026-12-15,
+# with four conditions, each met in the PR that switched it): (1) rule 2's scope is
+# reworded in CLAUDE.md; (2) a person read every post it would hide in the runs of 16 and
+# 18 Dec, in full: 35 of 35, all selling (the `hide` comment below says who read what); (3) hidden posts stay
+# countable - AI Watch says how many it hid and Admin -> AI in industries lists them;
+# (4) the 0.9 threshold is `hide.min_confidence`, with no default in code, and the
+# contract check requires it. What `affects_labels: true` means here: Jev's answer
+# decides which kept posts AI Watch's list shows. It changes no label or flag, no
+# show-bar point and no total, and it drops nothing. The show bar's points are not
+# refitted on it. Rule 8: its error rate is measured on what it hides, not on what it
+# misses; the audit below is what keeps a wrong hide visible.
 #
 # WHAT IT READS: the post's title and body and the text the platform sent with its
 # media (`media_text`). NEVER `ocr_text`, which is itself in shadow.
@@ -1888,11 +1910,12 @@ ocr:
 # From 2026-12-10 to 2026-12-14 a post found again was asked. Plus its retries
 # (`retry_days`).
 #
-# ON IN SHADOW since 2026-12-09 (Parvathi), once its migration is applied; a run
-# before that asks nothing and says so in its log. `enabled: false` stops every call.
+# ON since 2026-12-09 (shadow until 2026-12-21), once its migration is applied; a run
+# before that asks nothing and says so in its log. `enabled: false` stops every call
+# and, with it, the hiding: no answer is read while it is off.
 kind_read:
   enabled: true
-  affects_labels: false
+  affects_labels: true
   model: typesafe/jev-1.14
   endpoint: https://openrouter.ai/api/alpha/decisions
   daily_budget_usd: 0.25
@@ -1930,16 +1953,26 @@ kind_read:
     question: Question - mainly asks for help, advice or recommendations.
     selling: Selling - mainly promotes something for sale, a service, course, giveaway or sign-up.
     not_about_ai: Not about AI - AI is mentioned only in passing or in tags; the post is about something else.
-  # THE HIDE RULE, WRITTEN DOWN, NOT IN FORCE (Parvathi, 2026-12-09). On the 2026-12-04
+  # THE HIDE RULE, IN FORCE ON AI WATCH'S LIST (Parvathi, 2026-12-21). On the 2026-12-04
   # pool (200 posts, hand-typed by the team before any model read them), Jev's answers
   # at confidence 0.9 or more agreed with the hand type on 68 of 78, and it found 14
   # of the 24 posts typed selling. `not_about_ai` is left out: only 22 of its 30
-  # picks were right. TODAY IT ONLY LISTS: AI Watch's "Jev says" filter shows the
-  # posts it would hide and the Info view counts them, for the shadow week's hand
-  # check (judge/industry_ai/kind_read.py `would_hide_sql`). No page leaves a post out
-  # on it while `affects_labels` is refused; turning it on is its own change, with
-  # that check recorded and the public readers (Community trends, the News page's
-  # community posts) agreed.
+  # picks were right. HAND CHECK OF THE SHADOW WEEK (every post the rule would
+  # hide, read in full against the `selling` meaning above): 35 of 35 on the runs of
+  # 16 Dec (2 runs, 15 posts) and 18 Dec (1 run, 20 posts), 22 Instagram, 8 X, 5 Reddit.
+  # READ BY CLAUDE CODE first; PARVATHI THEN READ ALL 35 herself (the 5 it was unsure of,
+  # then the other 30) and found every one selling. The rule names 40 today: these 35 and 5 from 14 Dec that #760 recorded as checked.
+  # It measures what the rule hides, not what it misses, and it reads "a useful post
+  # that ends in a pitch" (a paid community, "comment X and I'll send you...") as
+  # selling, as the meaning says. A first read from opening lines alone had counted 30
+  # of 35; the full text corrected it.
+  # WHAT IT DECIDES: AI Watch's list leaves out a kept post it names, and AI Watch says how
+  # many it hid; the post stays stored and counted in every total, and the "Jev says:
+  # Hidden" filter and Admin -> AI in industries list them (judge/industry_ai/kind_read.py
+  # `would_hide_sql`). It never drops a post. NOT YET: the public readers (Community
+  # trends, the News page's community posts, the Analysis and industry-blog writers'
+  # material) do not read it and are unchanged; reading it there is its own change.
+  # `min_confidence` has no default in code: the contract check refuses a block without it.
   hide:
     kinds: [selling]
     min_confidence: 0.9
@@ -2138,7 +2171,10 @@ watch:
   # at `x_timeline_pages` 3. Three runs a week: about 2,500 a month at that estimate
   # (190 x 3 x 4.3), at most about 3,200 at this cap (250 x 3 x 4.3), of X's 100,000;
   # the provider read 95,993 left on 2026-12-15. Lookups have their own cap below.
-  max_requests: {reddit: 43, x: 250, bluesky: 20, hackernews: 15, instagram: 200}
+  # X 250 -> 320 (2026-12-21) with `x_timeline_pages` 3 -> 5: the run of 18 Dec used 239 of
+  # 250 with 21 accounts cut at 3 pages, so five pages for them could pass the old cap.
+  # At most 320 x 3 x 4.3 = about 4,100 a month, 4% of X's 100,000 (94,760 left on 2026-12-18).
+  max_requests: {reddit: 43, x: 320, bluesky: 20, hackernews: 15, instagram: 200}
   # HOW AI WATCH READS X (#768, 2026-12-15). `timeline`: each account's own posts,
   # newest first, by its numeric user id (the provider's /user-tweets), paged back to
   # the run's window. `search`: the clubbed `from:` searches below (/search-v2), as
@@ -2152,7 +2188,10 @@ watch:
   # Timeline pages per account per run, at most (20 posts a page). Paging stops
   # sooner at the window's start or when the account has no older page; an account
   # still posting inside the window at the cap is recorded as cut off (rule 4).
-  x_timeline_pages: 3
+  # 3 -> 5 on 2026-12-21: on 2026-12-18, 21 accounts were still posting inside the window at
+  # 3 pages and 88 thread parts had a first post not read (reposts, 1,632 not kept that
+  # run, fill the pages). The next run's note shows both figures again.
+  x_timeline_pages: 5
   # User-id lookups per run, at most: an account's numeric id is looked up once and
   # stored (iai_x_account), so after the first run this spends only on a newly
   # listed account. A ceiling of its own, so the first run's 160 lookups never

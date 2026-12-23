@@ -24,13 +24,14 @@ export function queryLabel(key) {
  *  collect/industry_ai/config.py FLAG_NAMES). Flags, never drops: the Info view says
  *  what each means. */
 /** Stage 7's kinds (contract `kind_read.kinds`), and AI Watch's `would_hide` filter
- *  value: the posts Jev's hide rule names. That rule only lists them (shadow). */
+ *  value: the posts Jev's hide rule names. Since 2026-12-21 AI Watch's list leaves them
+ *  out and this filter lists them. */
 export const JEV_KIND_LABEL = {
   news: 'News', research: 'Research', tool_or_product: 'Tool or product', how_to: 'How-to',
   use_case: 'Use case', opinion: 'Opinion', question: 'Question', selling: 'Selling',
   not_about_ai: 'Not about AI',
 }
-export const JEV_FILTER_LABEL = { would_hide: 'Would hide (not in force)', ...JEV_KIND_LABEL }
+export const JEV_FILTER_LABEL = { would_hide: 'Hidden by Jev', ...JEV_KIND_LABEL }
 
 export const FLAG_LABEL = {
   github_tracking: 'GitHub to-do list',

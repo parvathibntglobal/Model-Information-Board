@@ -150,7 +150,7 @@ class TestTheFileIsReconciledAgainstTheTable:
     def test_the_report_counts_file_rows_the_table_lacks(self, monkeypatch, tmp_path):
         a, b, c = _call(), _call(model="m2"), _call(model="m3")
         path = self._ledger(tmp_path, a, b, c)
-        monkeypatch.setattr(spend_ledger, "read_database", lambda dsn=None: [a])
+        monkeypatch.setattr(spend_ledger, "read_database", lambda dsn=None, **kw:[a])
         report = spend_ledger.report(daily_cap_usd=1.0, estimated_call_usd=0.001,
                                      path=path, now=datetime(2026, 10, 12, 12, tzinfo=UTC))
         assert (report.unmirrored_rows, report.local_rows) == (2, 3)
@@ -159,7 +159,7 @@ class TestTheFileIsReconciledAgainstTheTable:
 
     def test_an_unreadable_table_is_unknown_not_zero(self, monkeypatch, tmp_path):
         path = self._ledger(tmp_path, _call())
-        monkeypatch.setattr(spend_ledger, "read_database", lambda dsn=None: None)
+        monkeypatch.setattr(spend_ledger, "read_database", lambda dsn=None, **kw:None)
         report = spend_ledger.report(daily_cap_usd=1.0, estimated_call_usd=0.001, path=path)
         assert report.unmirrored_rows is None
         assert report.local_rows == 1
@@ -172,7 +172,7 @@ class TestTheFileIsReconciledAgainstTheTable:
         a, b = _call(), _call(model="m2")
         monkeypatch.setenv(spend_ledger.LEDGER_PATH_ENV,
                            str(self._ledger(tmp_path, a, b)))
-        monkeypatch.setattr(spend_ledger, "read_database", lambda dsn=None: [a])
+        monkeypatch.setattr(spend_ledger, "read_database", lambda dsn=None, **kw:[a])
         basis = TestClient(app).get("/admin/usage").json()["basis"]
         assert (basis["unmirrored_rows"], basis["local_rows"]) == (1, 2)
 

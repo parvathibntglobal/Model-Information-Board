@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { videoArticle, videoArticles } from '../api'
 import { Eyebrow } from '../design/kit/Eyebrow'
+import { DiscussionCards, useDiscussionPicks } from '../home/DiscussionsRail'
 import { ArticleBody } from './markdown'
+import { checkedRule, inRuleOrder, liftLabel, orderInWords } from './videoOrder'
 import '../design/blogs.css'
 import '../design/videos.css'
 
@@ -22,6 +24,19 @@ import '../design/videos.css'
  *
  * No speakers section: who speaks comes from the lane's audio step, which is not
  * built, and the captions carry no names.
+ *
+ * WATCHED AND DISCUSSED (2026-12-23, anooj: the page is to match the home
+ * section; PROPOSED, for Parvathi's review with the feat/videos-page-watched-
+ * and-discussed PR). The page takes the home section's name, its order and its
+ * discussion picks; the address stays /blogs/videos, so shared links and
+ * search results keep working.
+ * - ORDER: by default the home section's three groups (ytlane/videoOrder.js,
+ *   `home_first` from /video-articles), said in words under the list's title,
+ *   with the label that lifted each card on the card. The date and channel
+ *   orders stay a choice away. No rule from the board is said on the page and
+ *   the date order is used, never silently (rule 12).
+ * - DISCUSSED: the newest picks from /ai-discussions (home/DiscussionsRail.jsx),
+ *   below the videos, only once that page is launched and has picks.
  */
 
 const thumb = (a) => a.thumbnail_url || `https://i.ytimg.com/vi/${encodeURIComponent(a.yt_video_id)}/hqdefault.jpg`
@@ -81,10 +96,16 @@ function Chips({ id, label, items, value, onChange, total }) {
 
 /* SEARCH, ORDER AND PAGES (2026-12-17), after the team's article list
    (team src/api/routes/user_articles.py: search, sort, 20 a page). The API sends
-   every approved card, so this filters and pages in the browser. Orders are by a
-   date or by a name, never by a score (rule 3): the team's "relevance" order
-   blends engagement and trust into a hidden score and is not taken. */
+   every approved card, so this filters and pages in the browser. The team's
+   "relevance" order blends engagement and trust into a hidden score and is not
+   taken. Since 2026-12-23 the first order is the home section's rule
+   (`RULE_ORDER`, videoOrder.js): groups by the format label and the board's
+   yes/no `scored_high`, never a score, said in words on the page (rule 3). The
+   others are by a date or by a name. */
 const PAGE = 20
+const RULE_ORDER = 'rule'
+// Short, to fit the menu; the full rule is said in words under the list's title.
+const ruleOrderLabel = (rule) => `${rule.formats[0]}s first`.replace(/^./, (c) => c.toUpperCase())
 const ORDERS = {
   video: ['Newest video first', (x, y) => String(y.video_published_at || '').localeCompare(String(x.video_published_at || ''))],
   added: ['Newest here first', (x, y) => String(y.first_published_at || '').localeCompare(String(x.first_published_at || ''))],
@@ -99,15 +120,27 @@ function VideoFeed() {
   const [cat, setCat] = useState('')
   const [topic, setTopic] = useState('')
   const [q, setQ] = useState('')
-  const [order, setOrder] = useState('video')
+  const [chosen, setOrder] = useState(RULE_ORDER)
   const [page, setPage] = useState(0)
+  const picks = useDiscussionPicks()
   const all = useMemo(() => list.data?.articles || [], [list.data])
   const cats = useMemo(() => counted(all, 'categories'), [all])
   const topics = useMemo(() => counted(all, 'topics'), [all])
+  // The home section's rule, as the board sent it. Absent or malformed, the
+  // page says so and orders by date: never a silent "newest first" (rule 12).
+  const rule = useMemo(() => {
+    if (!list.data || list.data.reason) return null
+    try { return checkedRule(list.data.home_first) } catch { return null }
+  }, [list.data])
+  const ruleMissing = Boolean(list.data && !list.data.reason && all.length > 0 && !rule)
+  const order = chosen === RULE_ORDER && !rule ? 'video' : chosen
   const ql = q.trim().toLowerCase()
-  const shown = all
+  const filtered = all
     .filter((a) => (!cat || (a.categories || []).includes(cat)) && (!topic || (a.topics || []).includes(topic)) && matches(a, ql))
-    .sort((x, y) => ORDERS[order][1](x, y) || y.article_id - x.article_id)
+  const grouped = order === RULE_ORDER ? inRuleOrder(filtered, rule) : null
+  const shown = grouped
+    ? grouped.ordered
+    : filtered.sort((x, y) => ORDERS[order][1](x, y) || y.article_id - x.article_id)
   const pages = Math.max(1, Math.ceil(shown.length / PAGE))
   const at = Math.min(page, pages - 1)
   const onPage = shown.slice(at * PAGE, at * PAGE + PAGE)
@@ -128,18 +161,21 @@ function VideoFeed() {
               <ol>
                 <li><Link to="/">Home</Link></li>
                 <li><Link to="/blogs">Blogs</Link></li>
-                <li><span aria-current="page">Videos</span></li>
+                <li><span aria-current="page">Watched and discussed</span></li>
               </ol>
             </nav>
             <h1 className="tpl-mx__title" id="vid-title">
-              <span className="mib-underline mib-underline--ink">Videos</span>
+              {picks ? 'What people building with AI are watching ' : 'What people building with AI are watching, '}
+              <span className="mib-underline mib-underline--ink">{picks ? 'and discussing' : 'written up to read'}</span>
             </h1>
             <p className="tpl-mx__meta">
               {list.data ? `${all.length} ${all.length === 1 ? 'video' : 'videos'} · ${channels} ${channels === 1 ? 'channel' : 'channels'} · from YouTube` : 'Reading the videos…'}
+              {picks && <> · <a href="#vid-disc">{picks.length === 1 ? 'the newest post' : `the ${picks.length} newest posts`} a person picked from the feeds</a></>}
             </p>
             <p className="tpl-mx__lead">
-              Long-form talks from YouTube, each written up as an article <span className="mib-highlight">you can read
-              in a few minutes</span>, with the video one click away.
+              Podcasts, interviews, conference talks and tutorials on building with AI, each written up as an
+              article <span className="mib-highlight">you can read in a few minutes</span>, with the video one click
+              away.{picks ? ' Below them, posts from the feeds we read that a person picked.' : ''}
             </p>
             <aside className="mib-callout mib-callout--disclosure" role="note" aria-label="How an article is made">
               <p className="mib-callout__label">Approved by a person</p>
@@ -163,8 +199,14 @@ function VideoFeed() {
               <h2 className="tpl-h2" id="vid-list">
                 {cat || topic ? [cat, topic].filter(Boolean).join(' · ') : 'Every approved video'}
               </h2>
+              {grouped && <p className="tpl-dek">{orderInWords(rule)}</p>}
             </header>
           </div>
+          {ruleMissing && (
+            <p className="mb-blogs__err" role="alert">
+              <b>The rule for which videos come first could not be read,</b> so the videos are newest first.
+            </p>
+          )}
           {all.length > 0 && (
             <div className="tpl-guides__bar">
               <div className="mib-field tpl-guides__q">
@@ -183,6 +225,7 @@ function VideoFeed() {
                 <label className="mib-field__label" htmlFor="vid-order">Order</label>
                 <div className="mib-select mib-select--sm">
                   <select id="vid-order" value={order} onChange={(e) => setOrder(e.target.value)}>
+                    {rule && <option value={RULE_ORDER}>{ruleOrderLabel(rule)}</option>}
                     {Object.entries(ORDERS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}
                   </select>
                 </div>
@@ -210,7 +253,7 @@ function VideoFeed() {
           )}
           {onPage.length > 0 && (
             <ol className="tpl-guides__list tpl-posts">
-              {onPage.map((a) => <VideoCard key={a.article_id} a={a} />)}
+              {onPage.map((a) => <VideoCard key={a.article_id} a={a} lifted={grouped ? liftLabel(grouped.lift(a)) : null} />)}
             </ol>
           )}
           {pages > 1 && (
@@ -225,12 +268,26 @@ function VideoFeed() {
             </nav>
           )}
         </section>
+
+        {picks && (
+          <section className="tpl-sec" aria-labelledby="vid-disc">
+            <div className="tpl-sec__head">
+              <header className="tpl-chapter__head">
+                <Eyebrow num={2} label="Discussed" count={picks.length} />
+                <h2 className="tpl-h2" id="vid-disc">Posts a person picked from the feeds</h2>
+                <p className="tpl-dek">The newest picks from the feeds we read, each shown in full on the page of picks.</p>
+              </header>
+            </div>
+            <DiscussionCards items={picks} />
+          </section>
+        )}
       </div>
     </>
   )
 }
 
-function VideoCard({ a }) {
+/** `lifted`: the label that put the card in a first or second group, shown only in that order. */
+function VideoCard({ a, lifted }) {
   const href = `/blogs/videos/${encodeURIComponent(a.article_id)}`
   return (
     <li>
@@ -239,7 +296,7 @@ function VideoCard({ a }) {
           <img src={thumb(a)} alt="" loading="lazy" decoding="async" />
         </div>
         <div className="tpl-guide__body">
-          <p className="tpl-guide__kicker">{['YouTube', a.channel_name].filter(Boolean).join(' · ')}</p>
+          <p className="tpl-guide__kicker">{[lifted, 'YouTube', a.channel_name].filter(Boolean).join(' · ')}</p>
           <h3 className="tpl-guide__title">
             <Link to={href}><span className="mib-highlight--swipe">{a.title}</span></Link>
           </h3>

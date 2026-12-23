@@ -5872,6 +5872,22 @@ def admin_industry_ai() -> dict:
         return industry_ai_admin(conn)
 
 
+@app.get("/admin/industry-ai/jev-hidden")
+def admin_industry_ai_jev_hidden(offset: int = 0, limit: int = 25) -> dict:
+    """Admin -> AI Watch: the kept posts Jev's hide rule leaves out of AI Watch's list
+    (Anooj's condition 3, #760), newest first, each with the confidence it was hidden
+    at. Carries post text (an excerpt, as AI Watch's own list does), so signed-in only
+    (an /admin route). Not cached: a person reads it to check a hide. See
+    judge/industry_ai/view.py jev_hidden_posts."""
+    from judge.industry_ai.view import BadFilter, jev_hidden_posts
+
+    try:
+        with _conn() as conn:
+            return jev_hidden_posts(conn, offset=offset, limit=limit)
+    except BadFilter as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.get("/admin/industry-ai/runs/{run_id}/log")
 def admin_industry_ai_run_log(run_id: str) -> dict:
     """One AI Watch run's printed log (#769): Admin -> AI Watch, each run's "Log". Read

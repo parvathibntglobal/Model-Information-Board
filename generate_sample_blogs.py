@@ -64,6 +64,7 @@ sys.path.insert(0, str(ROOT))
 from collect.rawstore import RawStore  # noqa: E402
 from collect.rawstore_reader import RawStoreReader  # noqa: E402
 from judge import kite_pulse_mix as kpm  # noqa: E402
+from judge import writer_habits as wh  # noqa: E402
 from judge.publication import (  # noqa: E402
     derived_posts_embed_only,
     derived_posts_may_draw_on_withheld,
@@ -260,6 +261,10 @@ def credit_of(source: str, url: str) -> dict:
         who, what = f"{parts[0]}/{parts[1]}", f"{parts[2].rstrip('s')} #{parts[3]}"
     elif source == "hackernews":
         what = "discussion"
+    elif source == "official" and u.netloc.removeprefix("www.") != "github.com":
+        # A VENDOR'S OWN DOCS PAGE (2026-12-22): the site is who published it.
+        # The repo rule below read "docs/en" off code.claude.com/docs/en/costs.
+        who, what = u.netloc.removeprefix("www."), (parts[-1].replace("-", " ") if parts else u.netloc)
     elif source == "official" and len(parts) >= 2:
         who, what = f"{parts[0]}/{parts[1]}", parts[-1]
     elif source == "huggingface" and parts:
@@ -674,7 +679,7 @@ FIRST PERSON
 - First-person EXPERIENCE - "we tried", "we ran", "we tested", "we measured", "we switched", "we saw" - is allowed ONLY to retell a WHAT WE TRIED note in the brief, and the sentence must carry a figure or the wording of that note. Retell a note in plain words, never inside «». Then set an engineer's words beside it: "An engineer running a document pipeline saw the same thing: «...»." If the brief has no WHAT WE TRIED notes, write no first-person experience at all. Never invent something we did.
 
 SEARCH - write to be found and to answer
-- The brief names a PRIMARY KEYWORD. Use it naturally in the description, and in the tldr or the first paragraph, and list it first in `keywords`. The TITLE must name the subject (the model or models, or the topic) but need not contain the keyword phrase.
+- The brief names a PRIMARY KEYWORD. Use it naturally in the description, and in the tldr or the first paragraph, and list it first in `keywords`. A question keyword that starts "what is", "what are", "how does" or "how do" is asked in full in the description and as the first FAQ question; the tldr or the first paragraph names what it asks about ("Claude Code" for "what is Claude Code") and answers it. Answer it, never quote it: the first sentence says what the subject is or what was found, in a normal sentence ("X is ..."), never "For anyone asking ..." (refused). The TITLE must name the subject (the model or models, or the topic) but need not contain the keyword phrase.
 - TITLES: write a title only this post could have - its sharpest finding, a concrete number or condition from the discussions, or the question this post answers. Never "<Model> review: ...", never "Route/Choose by Workload", never an "X, Not Y" contrast. The brief lists TITLES ALREADY USED: yours must not echo their wording or their shape. Use the SECONDARY KEYWORDS where they genuinely fit. Never stuff keywords.
 - The tldr is a direct answer a searcher would want quoted.
 - The `faq` answers EXACTLY 3 questions people actually type into Google about this subject, phrased as they would type them; at least one names the subject (the model or the topic). The FAQ is one block at the end, written only in `faq` - never also as a section, and the rest of the post is not written as questions and answers. Each answer opens with a one-sentence direct answer, then 1 to 3 sentences of support: 40 to 90 words in all, held to the same grounding rules as the essay.
@@ -735,7 +740,7 @@ FIRST PERSON
 - Opinions in the first person are welcome: "we think", "in our view". First-person EXPERIENCE ("we tried", "we ran") is allowed ONLY to retell a WHAT WE TRIED note in the brief. Never invent something we did.
 
 SEARCH - write to be found and to answer
-- The brief names a PRIMARY KEYWORD - the question a searcher types. Use it naturally in the description, and in the tldr or the first paragraph, and list it first in `keywords`. The TITLE names the topic as the brief's SUBJECT gives it, but need not contain the keyword phrase.
+- The brief names a PRIMARY KEYWORD - the question a searcher types. Use it naturally in the description, and in the tldr or the first paragraph, and list it first in `keywords`. A question keyword that starts "what is", "what are", "how does" or "how do" is asked in full in the description and as the first FAQ question; the tldr or the first paragraph names what it asks about ("Claude Code" for "what is Claude Code") and answers it. Answer the question, never quote it: the first sentence says what the topic is or what was found, in a normal sentence ("Context engineering is ..."), never "For anyone asking what is ..." (refused). The TITLE names the topic as the brief's SUBJECT gives it, but need not contain the keyword phrase.
 - TITLES: write a title only this post could have - its sharpest idea or the question it answers. Never an "X, Not Y" contrast. The brief lists TITLES ALREADY USED: yours must not echo their wording or shape.
 - The tldr is a direct answer a searcher would want quoted.
 - The `faq` answers EXACTLY 3 questions people type into Google about this topic, phrased as they would type them; at least one names the topic. Each answer opens with a one-sentence direct answer, then 1 to 3 sentences of support: 40 to 90 words in all, held to the same grounding rules.
@@ -789,7 +794,7 @@ FIGURES AND NUMBERS
 - Every number (versions, limits, prices, status codes, token counts) must appear in an official source, an engineer report or the FACT SHEET. Do not compute, estimate or round. Prices and limits of models come only from the FACT SHEET.
 
 SEARCH - write to be found and to answer
-- The brief names a PRIMARY KEYWORD. Use it naturally in the description, and in the tldr or the first paragraph, and list it first in `keywords`. The TITLE must name the API as the brief's SUBJECT gives it.
+- The brief names a PRIMARY KEYWORD. Use it naturally in the description, and in the tldr or the first paragraph, and list it first in `keywords`. A question keyword that starts "what is", "what are", "how does" or "how do" is asked in full in the description and as the first FAQ question; the tldr or the first paragraph names what it asks about ("Claude Code" for "what is Claude Code") and answers it. Answer it, never quote it: never "For anyone asking ..." (refused). The TITLE must name the API as the brief's SUBJECT gives it.
 - The tldr is a direct answer a searcher would want quoted.
 - The `faq` answers EXACTLY 3 questions developers type into a search box about this task or error, phrased as they would type them; at least one names the API. Each answer opens with a one-sentence direct answer, then 1 to 3 sentences of support: 40 to 90 words in all, held to the same rules as the guide.
 
@@ -1566,6 +1571,11 @@ def check(essay: dict, context: str, rules: dict | None = None, experiences: str
             m = re.search(pat, text, re.I)
             if m:
                 v.append(f"{path}: {why}: {m.group(0)!r}")
+        # WRITER HABITS (contract/writer_habits.yaml; writing handover,
+        # 2026-12-22): one list for posts and news reports. Text inside «» is a
+        # source's and is not read.
+        for why in (wh.title_problems(text) if path == "title" else wh.prose_problems(text)):
+            v.append(f"{path}: {why}")
         for sent in re.split(r"(?<=[.!?])\s+", GUILLEMET.sub(_QMARK, text)):
             m = ATTRIBUTION.search(sent)
             if m and embedded_platforms and any(names_platform(sent, p) for p in embedded_platforms):
@@ -2089,11 +2099,16 @@ def picture_spend_today(ledger_dsn: str | None) -> tuple[float, int, str]:
     A ledger database that was given and cannot be read RAISES: the cap would
     otherwise shrink to this machine's share without saying so (rule 12).
     Without one, only this machine's file is read, and the returned `where`
-    says so for the printed line."""
+    says so for the printed line.
+
+    THE READ IS PATIENT (2026-12-23): since it refuses rather than reading a
+    floor, it waits spend_ledger.PATIENT_READ_CONNECT_TIMEOUT, not the per-call
+    2s, and is not skipped by a pause an earlier miss started. With the 2s
+    connect it failed twice in one ingest on a connection that took 1.5-1.7s."""
     from judge import spend_ledger
 
     if ledger_dsn:
-        calls, readable = spend_ledger.read_everywhere(dsn=ledger_dsn)
+        calls, readable = spend_ledger.read_everywhere(dsn=ledger_dsn, patient=True)
         if not readable:
             raise BuildError("the spend_ledger table cannot be read, so today's picture spend on other "
                              "machines is unknown; no pictures until it can be read")
@@ -2595,6 +2610,37 @@ def _kw_in(text: str, kw: str) -> bool:
     return bool(want) and all(w in it for w in want)
 
 
+# A QUESTION KEYWORD IS ANSWERED IN THE OPENING AND ASKED WHERE A READER SEES A
+# QUESTION (#829 review, Parvathi, 2026-12-22). The opening must answer ("Claude
+# Code is ..."), never quote the search ("For anyone asking what is ..."), and a
+# check wanting "what is Claude Code" word for word in the opening could only be
+# passed by quoting it. So for the three forms that name what they ask about,
+# the opening needs that SUBJECT, and the full question goes in the description
+# and the first FAQ question. Measured on the 487 stored posts not rejected
+# (2026-12-22, doc.keywords[0], shared database): what is 170, what are 36,
+# how does/do 22 are handled; not a question 192, how to 46, can 8, why 7,
+# other how 5 keep the full keyword in the opening, as before.
+_QUESTION_KEYWORD = re.compile(r"^\s*(what\s+(?:is|are)|how\s+(?:does|do))\s+(.+?)\s*\??\s*$", re.I)
+
+
+def keyword_subject(kw: str) -> str | None:
+    """What a question keyword asks about, or None when the keyword is not one
+    of the handled forms (then it is required in full, in order, as before).
+
+    'what is Claude Code' -> 'Claude Code'; 'what are AI coding agents' -> 'AI
+    coding agents'; 'how does memory work in AI agents' -> 'memory in AI
+    agents' (the verb 'work' is the question's, not the subject's);
+    'how does AI video generation work' -> 'AI video generation'."""
+    m = _QUESTION_KEYWORD.match(kw or "")
+    if not m:
+        return None
+    rest = m.group(2)
+    if m.group(1).lower().startswith("how"):
+        rest = re.sub(r"\bworks?\b", " ", rest, count=1, flags=re.I)
+    rest = " ".join(rest.split())
+    return rest or None
+
+
 def seo_violations(essay: dict, seo: dict) -> list[str]:
     """The primary keyword where search reads it, and a FAQ that answers."""
     v: list[str] = []
@@ -2617,7 +2663,15 @@ def seo_violations(essay: dict, seo: dict) -> list[str]:
             v.append(f"description: must contain the primary keyword {kw!r}")
         secs = essay.get("sections") or [{}]
         first_par = (secs[0].get("paragraphs") or [""])[0]
-        if not (_kw_in(essay.get("tldr", ""), kw) or _kw_in(first_par, kw)):
+        subject = keyword_subject(kw)
+        if subject:
+            if not (_kw_in(essay.get("tldr", ""), subject) or _kw_in(first_par, subject)):
+                v.append(f"tldr or first paragraph: must name {subject!r}, the subject of the keyword "
+                         f"{kw!r}; answer the question, never quote it")
+            first_q = ((essay.get("faq") or [{}])[0] or {}).get("question", "")
+            if not _kw_in(first_q, kw):
+                v.append(f"faq[0].question: must ask the primary keyword {kw!r} in full")
+        elif not (_kw_in(essay.get("tldr", ""), kw) or _kw_in(first_par, kw)):
             v.append(f"tldr or first paragraph: must contain the primary keyword {kw!r}")
         kws = essay.get("keywords") or []
         if not kws or not _kw_in(kws[0], kw):
@@ -4977,7 +5031,7 @@ def ingest(key: str, dsn: str, check_only: bool = False) -> None:
             is_kp, kp_problems = kpm.piece_problems(blog_kp_parts(essay))
             if is_kp:
                 kp = kpm.rules()
-                context += f"\n{kp['name']} ({kp['domain']}).\n" + kpm.overview_text()
+                context += f"\n{kp['name']}.\n" + kpm.overview_text()
         attach_figures(essay, d)
         every = post.get("names") or rules.get("style") == "reported"
         violations = check(essay, context, rules, post.get("experience_text", ""), post.get("seo"),

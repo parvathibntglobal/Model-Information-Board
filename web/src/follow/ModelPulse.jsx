@@ -62,7 +62,7 @@ function Trend({ id, m }) {
     <figure className="pl-trend">
       <p className="pl-key">
         Over these {m.trend.length} weeks: <span className="pl-key-pos">{sums.positive} working</span>
-        <span className="pl-key-neg">{sums.negative} problems</span>
+        <span className="pl-key-neg">{sums.negative} {sums.negative === 1 ? 'problem' : 'problems'}</span>
         <span className="pl-key-rest">{sums.neutral} neutral</span>
         {sums.both > 0 && <span className="pl-key-rest">{sums.both} said both</span>}
       </p>
@@ -137,7 +137,12 @@ export default function ModelPulse({ id }) {
       <p className="pl-since">
         {ns
           ? <>Since you last looked ({fmtShort(since)}): <b className="pl-neg">{ns.negative}</b> new problem {ns.negative === 1 ? 'report' : 'reports'}, <b className="pl-pos">{ns.positive}</b> working, <b>{ns.neutral}</b> neutral.</>
-          : <>In the last {windowDays} days: <b className="pl-neg">{m.reports.negative}</b> problem {m.reports.negative === 1 ? 'report' : 'reports'}, <b className="pl-pos">{m.reports.positive}</b> working, <b>{m.reports.neutral}</b> neutral{all ? '' : ' - nobody has reported on it in that time'}.{isFollowed(id) ? ' Next time you open this page, it shows what is new since now.' : ' Follow it, and next time this shows what is new since your last look.'}</>}
+          // NO REPORTS IS ONE PLAIN SENTENCE, not three zeros and a dash
+          // (writing handover, 2026-12-22). It still says so (rule 4).
+          : <>{all
+            ? <>In the last {windowDays} days: <b className="pl-neg">{m.reports.negative}</b> problem {m.reports.negative === 1 ? 'report' : 'reports'}, <b className="pl-pos">{m.reports.positive}</b> working, <b>{m.reports.neutral}</b> neutral.</>
+            : <>No reports in the last {windowDays} days.</>}
+            {isFollowed(id) ? ' Next time you open this page, it shows what is new since now.' : ' Follow it, and next time this shows what is new since your last look.'}</>}
       </p>
       <Trend id={id} m={m} />
     </section>

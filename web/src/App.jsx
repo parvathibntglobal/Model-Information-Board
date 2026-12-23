@@ -93,6 +93,8 @@ const ModelsHub = page(() => import('./routes/ModelsHub'))
 const CommunityTrends = page(() => import('./routes/CommunityTrends'))
 const FeedDiscussions = page(() => import('./routes/FeedDiscussions'))
 const KitePulse = page(() => import('./kitepulse/site-preview/KitePulseSite'))
+const ClaudeCodeForTeams = page(() => import('./routes/ClaudeCodeForTeams'))
+const CodexForTeams = page(() => import('./routes/CodexForTeams'))
 // THE DESIGN LIBRARY'S FRAME (2026-12-11): masthead, footer and the library's
 // CSS. Since 2026-12-14 (anooj) every page wears its masthead and footer; the
 // pages design/pages.js names wear the library inside as well (`design`).
@@ -246,6 +248,11 @@ export default function App() {
               same reason as /compare - `/models/*` is a model id. */}
           <Route path="/token-counter" element={<TokenCounter />} />
           <Route path="/local-llm-vram-calculator" element={<VramCalculator />} />
+          {/* ONE PAGE PER AI CODING TOOL KITE PULSE READS (writing handover item
+              23; anooj, 2026-12-22): public, on the board's own frame - not
+              under /kite-pulse/*, which is the signed-in product preview. */}
+          <Route path="/claude-code-for-teams" element={<ClaudeCodeForTeams />} />
+          <Route path="/codex-for-teams" element={<CodexForTeams />} />
           {/* Public: the Benchmarks table's values, one model at a time; the
               model's id is the rest of the address (2026-10-30). */}
           <Route path="/ai-benchmarks/*" element={<BenchmarkCharts />} />

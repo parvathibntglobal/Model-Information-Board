@@ -4,6 +4,7 @@ import { faqPage, modelCatalog } from '../../api'
 import { fmtDate, modelPagePath } from '../../catalog/format'
 import { PhotoPlate } from '../kit/Art'
 import hillsPic from '../art/home/footer-hills.webp'
+import { KP_HOME } from '../../components/KitePulseRoute'
 
 /**
  * THE SITE FOOTER: THE DESIGN LIBRARY'S COLOPHON (2026-12-11; component 4).
@@ -26,7 +27,7 @@ const COLUMNS = [
     { t: 'Blog posts', to: '/blogs' },
     { t: 'Guides', to: '/blogs/guides' },
     { t: 'AI in industries', to: '/blogs/ai-in-industries' },
-    { t: 'Videos', to: '/blogs/videos' },
+    { t: 'Watched and discussed', to: '/blogs/videos' },
     { t: 'AI glossary', to: '/glossary' },
   ] },
   { num: '§3', title: 'Models', links: [
@@ -93,13 +94,13 @@ export default function Footer() {
           <p className="mib-eyebrow"><span className="mib-eyebrow__num">§</span>Colophon</p>
           <p className="mib-nameplate" style={{ '--_size': '34px' }}>Model Information Board</p>
           <p className="mib-footer__about">
-            Find the best AI model for the job, counted from what engineers reported in real work —
+            Find the best AI model for the job, counted from what engineers reported in real work:
             working, failing or neither, filed by job, capability and metric.
           </p>
           <ul className="mib-footer__method">
             <li><b>Counted by person</b>One engineer is one voice, however often they post.</li>
             <li><b>No paid placement</b>Free to use; no provider buys a position.</li>
-            <li><b>Sources one click away</b>Each report in the evidence feed links to where it was said.</li>
+            <li><b>Sources one click away</b>Each report shown in the evidence feed links to where it was said. A few platforms are counted but never shown.</li>
           </ul>
           {platforms && platforms.length > 0 && (
             <p className="mib-footer__about"><b>Reports from</b> {platforms.join(' · ')}</p>
@@ -121,6 +122,9 @@ export default function Footer() {
           <nav aria-label="Method">
             <Link to="/methodology">How we count reports</Link>
             <a href="/#faq">FAQ</a>
+            {/* Last (writing handover, 2026-12-22, 6I): a section of the home
+                page; there is no public Kite Pulse site. */}
+            <a href={KP_HOME}>Kite Pulse</a>
           </nav>
         </div>
       </div>

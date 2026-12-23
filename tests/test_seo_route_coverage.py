@@ -56,9 +56,13 @@ HELD = {
     "/evidence": "head: always noindex while the evidence feed is proposed (#558)",
     "/evidence/*": "a model's feed, noindex for the same reason",
     # 2026-12-21 (#817 review): held until launch, and out of `always` after it
-    # too, like /ai-community.
-    "/ai-discussions": "head: noindex while contract/publication.yaml "
-                       "discussions_page.held_until is set (a contact address for posters)",
+    # too, like /ai-community. Launched 2026-12-22 (PROPOSED): still noindex.
+    "/ai-discussions": "head: noindex, out of `always` like /ai-community: whether a "
+                       "page of third-party embeds belongs in search is decided separately",
+    # Writing handover item 23 (anooj, 2026-12-22): asked on the PR adding them.
+    "/claude-code-for-teams": "head: noindex until whether a page about the company's "
+                              "product belongs in search is decided",
+    "/codex-for-teams": "head: noindex, held with /claude-code-for-teams",
 }
 
 _SKIP_ELEMENT = re.compile(r"<Require\b|<MovedTo\b|<Navigate\b|Moved\s*/>")

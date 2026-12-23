@@ -52,14 +52,65 @@ publish: rapidapi_only
 # the second group: unknown is never read as a podcast (rule 6).
 #
 # `within_days` keeps an old episode from holding the first card for good.
-# Blogs -> Videos is unchanged: newest first, every format.
+# Blogs -> Videos was newest first, every format, until 2026-12-23. PROPOSED
+# 2026-12-23 (anooj: the page is to match the home section; for Parvathi's
+# review, not in force until the PR adding it merges): the page, renamed
+# "Watched and discussed" at the same address, uses this rule as its default
+# order, said in words and with the lifting label on each card, through the
+# same code as the home section (web/src/ytlane/videoOrder.js). The other
+# orders stay a choice away.
 #
 # No default in code (rule 12): /video-articles refuses to answer without it.
+#
+# THEN THE VIDEOS THE LANE SCORED HIGHLY (PROPOSED 2026-12-22, anooj: "podcasts
+# and video with higher score will be showcased in the home page"; for
+# Parvathi's review, not in force until the PR adding it merges). A SECOND
+# group between the two above: videos whose lane importance score is at least
+# `scored_high.min_importance`, uploaded within the same `within_days`, newest
+# first. So the home section has three groups: podcasts and interviews, then
+# videos scored highly, then the rest, each newest first.
+#
+# THE SCORE NEVER LEAVES THE LANE. scripts/sync_yt_video_articles.py compares
+# it with this threshold on the lane's machine and copies only the answer,
+# `yt_video_article.scored_high`: true, false, or NULL when the lane has no
+# score for the video (a trusted channel's upload is selected without one).
+# NULL is never read as low (rule 6): an unscored video is in the last group
+# with the low ones, and the section's words say "scored highly", never "the
+# rest scored low". No payload, page or label carries the score or this
+# threshold (rule 3); the lifted card says "Scored highly".
+#
+# What the score is: the lane's importance score, 0 to 100, a weighted sum in
+# code (youtube_lane/src/scoring/importance.py; the same weights in
+# multi_signal_selection_agent) of seven signals: AI relevance 25%, virality
+# (views, likes and comments for the video's age) 25%, the lane's interests
+# 15%, newness 15%, channel quality 10%, sentiment 5%, content velocity 5%. In
+# the multi-signal selection a model proposes these readings and code combines
+# them; elsewhere code computes them from counts. Podcasts, interviews and educational videos
+# from three feed types are raised x1.5 (lane rule 4). The section says it
+# rewards "mostly how closely they are about AI and how many people are
+# watching them": the two largest weights, half of the sum. That a model's
+# readings feed it is why CLAUDE.md rule 2 records this group's conditions.
+#
+# A trusted channel's auto-selected upload is given a FIXED 90 that reads
+# nothing about the video (auto_selected in its breakdown). The sync treats it
+# as no score, NULL, so a channel's trust never makes a video "scored highly".
+# Measured 2026-12-22: 7 approved videos carry it, all from the signed-in
+# Subscriptions feed, which `rapidapi_only` does not publish anyway.
+#
+# The threshold, measured 2026-12-22 on the lane's local database: of 145
+# approved caption articles on publishable videos (HISTORY_COLLECTION or
+# KEYWORD), 76 had a score; their quartiles were 35.2, 38.2 and 42.6, the 90th
+# percentile 49.2, and 1 reached 60. At 45, 14 of the 76 are scored highly, and
+# all 14 were uploaded within the last 30 days (at 40 it would be 33, 32 within
+# 30 days). A threshold change takes effect at the
+# next sync, which updates every row whose answer changes.
 home_first:
   formats:
     - podcast
     - interview
   within_days: 30
+  scored_high:
+    min_importance: 45
 rapidapi_feed_types:
   - HISTORY_COLLECTION
   - KEYWORD

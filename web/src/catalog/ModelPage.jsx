@@ -473,7 +473,10 @@ function Workload({ m }) {
 function place(others, value, better) {
   if (value == null) return null
   const vals = others.filter((v) => v != null)
-  return { n: 1 + vals.filter((v) => (better === 'lower' ? v < value : v > value)).length, of: vals.length }
+  // `others` leaves this model out (peers), so the field it is ranked in is
+  // one larger: "#432 of 431" was printed for the dearest of 432 (writing
+  // handover, 2026-12-22).
+  return { n: 1 + vals.filter((v) => (better === 'lower' ? v < value : v > value)).length, of: vals.length + 1 }
 }
 
 /** The lead: one sentence per fact, each from a count or a measured value, and
@@ -489,9 +492,19 @@ function verdict(m, ctx) {
   }
   if (m.price_state === 'free') out.push('OpenRouter lists it free.')
   else if (m.price_out > 0 && ctx.pricedOf) {
-    out.push(`Its output price, ${fmtUsd(m.price_out)} per million tokens, is lower than ${ctx.cheaperThan} of the ${ctx.pricedOf} other priced ${ctx.typeName} models.`)
+    // A ZERO IS SAID AS A SENTENCE, NOT AS "lower than 0 of 431" (writing
+    // handover, 2026-12-22): the count still shows, in words a reader can say.
+    out.push(`Its output price is ${fmtUsd(m.price_out)} per million tokens. `
+      + (ctx.cheaperThan
+        ? `${ctx.cheaperThan} of the ${ctx.pricedOf} other priced ${ctx.typeName} models cost more.`
+        : `None of the ${ctx.pricedOf} other priced ${ctx.typeName} models costs more.`))
   } else if (m.price_state === 'not_published') out.push('OpenRouter publishes no per-token price for it.')
-  if (m.context && ctx.ctxOf) out.push(`It takes ${fmtCtx(m.context)} tokens per request, more than ${ctx.smallerThan} of ${ctx.ctxOf}.`)
+  if (m.context && ctx.ctxOf) {
+    out.push(`It takes ${fmtCtx(m.context)} tokens per request. `
+      + (ctx.smallerThan
+        ? `${ctx.smallerThan} of the ${ctx.ctxOf} other models listed take fewer.`
+        : `None of the ${ctx.ctxOf} other models listed takes fewer.`))
+  }
   if (ctx.benchCount) out.push(`${ctx.benchCount} benchmark${ctx.benchCount === 1 ? ' lists' : 's list'} a public value for it.`)
   return out.join(' ')
 }
@@ -713,7 +726,7 @@ export default function ModelPage({ id }) {
             </Chapter>
             <Tear />
             <Chapter id="evidence" num={num('evidence')} label="Evidence" count={cnt('evidence')} title="The reports behind the counts"
-                     dek="Newest first. Each is the extractor's reading of one post, with the post one click away.">
+                     dek="Newest first. Each line is our summary of one post, with the post one click away.">
               <div className="mb-model__parts"><EvidencePreview fixed={m} limit={hubRules?.feed_items || 6} /></div>
             </Chapter>
             <Chapter id="benchmarks" num={num('benchmarks')} label="Benchmarks" count={cnt('benchmarks')} title="On published benchmarks"

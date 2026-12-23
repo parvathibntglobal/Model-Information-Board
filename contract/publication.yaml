@@ -230,7 +230,8 @@ discussions_page:
   #   exact text, before any code that reads a candidate row is merged.
   #   Argument: docs/proposals/public-latest-discussions.md.
   #
-  # THE PAGE (/ai-discussions; linked from no menu while `held_until` is set):
+  # THE PAGE (/ai-discussions, "What's being discussed" in the Community menu
+  #   since the launch below; it was linked from no menu while `held_until` was set):
   #   posts the platforms' own feeds showed to the trial accounts the browser
   #   feeds read with, that
   #   the feeds' selection marked SELECTED and a PERSON PICKED in Admin. The
@@ -250,7 +251,8 @@ discussions_page:
   #   - a platform in `official_source_only`: the title, author, date and link
   #     code took from that post's official source
   #     (contract/feed_discussions.yaml `platforms`), all four or the post is
-  #     not offered. No body text from any source.
+  #     not offered - except a daily.dev post's author, which may be absent
+  #     (`official_source_only` below says why). No body text from any source.
   #   - a platform in `held`, or any platform not listed here: nothing.
   #
   # NEVER IN A PUBLIC PAYLOAD: the selection's reason and the post's first 280
@@ -302,6 +304,15 @@ discussions_page:
   official_source_only:
     - substack
     - github
+    # PROPOSED 2026-12-21 (anooj, feat/discussions-dailydev; for Parvathi's
+    #   review): a daily.dev post is the title, source, date, daily.dev link
+    #   and original article's link that daily.dev's own Public API gives for
+    #   it, shown "via daily.dev" as its terms ask (18.3(vi)), and its author ONLY
+    #   when the API names one (it names none for most posts daily.dev
+    #   collects from a publisher's feed). With no author the row shows the
+    #   source alone, never a stand-in name. Every other field is required, as
+    #   for Substack and GitHub, or the post is not offered.
+    - dailydev
   held:
     - bluesky
   # Embeds load when the reader asks, never on render (Parvathi, #811, Q2):
@@ -324,7 +335,27 @@ discussions_page:
   #   Launching is a change that sets this to null, in the same PR that adds
   #   the contact address and the page's sentence on how to ask. Required;
   #   null means launched, and an absent key refuses to load (rule 12).
-  held_until: "a contact address a poster can use to ask for a post to be removed, and the page saying how to ask"
+  #
+  # LAUNCHED WITHOUT THE CONTACT ADDRESS - PROPOSED 2026-12-22 (anooj; for
+  #   Parvathi's review, NOT IN FORCE until the PR setting this to null merges).
+  #   The condition above is the only one of its kind on the board: the
+  #   Community -> Discussions page (/discussions) and the evidence feed
+  #   (/evidence) show other people's posts too - quoted with attribution, or
+  #   paraphrased with the post one click away - and neither carries a
+  #   removal address or was held for one. This page is held to the same
+  #   standard as those two, not a stricter one:
+  #   - withdrawal stays exactly as above (`withdrawal`): a person withdraws a
+  #     post in Admin with the reason recorded, the row is never deleted, and
+  #     the page and home rail drop it at once;
+  #   - a request that reaches the team by any route is handled that way;
+  #   - when the board gets a public contact address for all of these pages,
+  #     this page names it with the others, in one change.
+  #   What launching changes: the Community menu links the page, the home
+  #   page's "Watched and discussed" section shows the picks, and the page no
+  #   longer says it is waiting. It stays `noindex`, out of
+  #   contract/indexing.yaml's `always` list, like /ai-community: whether a
+  #   page of third-party embeds belongs in search is decided separately.
+  held_until: null
 
 credits:
   # ARXIV'S ACKNOWLEDGEMENT, as its API terms ask (2026-10-19, review of #535).

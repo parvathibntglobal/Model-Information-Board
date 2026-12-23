@@ -4,6 +4,7 @@ import ThemeToggle from './EditionSwitch'
 import { Plate } from '../kit/Art'
 import blogsArt from '../art/menu-blogs.svg.html?raw'
 import modelsArt from '../art/menu-models.svg.html?raw'
+import { KP_HOME } from '../../components/KitePulseRoute'
 
 /**
  * THE SITE HEADER: THE DESIGN LIBRARY'S EDITION MASTHEAD (2026-12-11).
@@ -36,7 +37,8 @@ const SECTIONS = [
       // 2026-12-01 (PROPOSED): stories about AI in one industry each.
       { to: '/blogs/ai-in-industries', label: 'AI in industries', note: 'Stories of AI in one industry each' },
       // 2026-12-16: the approved write-ups of long-form YouTube videos.
-      { to: '/blogs/videos', label: 'Videos', note: 'Podcasts and talks, written up to read' },
+      // 2026-12-23 (PROPOSED): renamed "Watched and discussed", as the home section.
+      { to: '/blogs/videos', label: 'Watched and discussed', note: 'Podcasts and talks written up to read, and posts a person picked' },
       { to: '/glossary', label: 'AI glossary', note: 'The basics, a paragraph each' },
     ] },
   // NEWS (2026-11-29): headlines grouped by event, with who covered each one.
@@ -66,10 +68,16 @@ const SECTIONS = [
       { to: '/discussions', label: 'Discussions', note: 'Model talk from real work' },
       // COMMUNITY TRENDS (2026-12-01, PROPOSED): what the AI communities we watch are naming, by day.
       { to: '/ai-community', label: 'Trending in AI communities', note: 'Posts per term, by day' },
+      // WHAT'S BEING DISCUSSED (launched 2026-12-22, PROPOSED): picks from the platforms' feeds.
+      { to: '/ai-discussions', label: 'What’s being discussed', note: 'Posts a person picked' },
       // A SECTION of the landing page, so a plain anchor: the FAQPage data lives in its DOM.
       { to: '/#faq', label: 'FAQ', note: 'Common questions, answered', anchor: true },
       { to: '/methodology', label: 'How we count reports', note: 'The method behind every count' },
     ] },
+  // KITE PULSE, LAST (writing handover, 2026-12-22, section 6I): the company
+  // behind this board makes it. A section of the home page, so a plain anchor;
+  // there is no public Kite Pulse site to link to.
+  { to: KP_HOME, label: 'Kite Pulse', anchor: true },
 ]
 
 // BEHIND SIGN-IN (2026-10-15): the team's pages. Nofollow: each ends at a
@@ -275,6 +283,7 @@ function PhoneSheet({ open, setOpen, loc, session, onSignOut, toggleRef }) {
           <ul className="mib-sheet__list">
             {link({ to: '/', label: 'Home', note: 'Where to start' })}
             {link({ to: '/ai-news', label: 'News', note: 'Headlines grouped by event' })}
+            {link({ to: KP_HOME, label: 'Kite Pulse', note: 'For teams using AI coding tools', anchor: true })}
           </ul>
         </div>
         {SECTIONS.filter((s) => s.items).map((s) => (
@@ -349,7 +358,9 @@ export default function Nav({ session, onSignOut }) {
               </MenuItem>
             ) : (
               <li key={s.to}>
-                <Link className="mib-nav__link" to={s.to} aria-current={isHere(s.to, loc, s.end) ? 'page' : undefined}>{s.label}</Link>
+                {s.anchor
+                  ? <a className="mib-nav__link" href={s.to}>{s.label}</a>
+                  : <Link className="mib-nav__link" to={s.to} aria-current={isHere(s.to, loc, s.end) ? 'page' : undefined}>{s.label}</Link>}
               </li>
             )))}
           </ul>

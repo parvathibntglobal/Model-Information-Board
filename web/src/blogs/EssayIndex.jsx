@@ -86,7 +86,7 @@ function Masthead({ n, formats, guides, children }) {
             </ol>
           </nav>
           <h1 className="tpl-mx__title" id="bl-title">
-            <span className="mib-underline mib-underline--ink">Blogs</span>
+            What held up when engineers put <span className="mib-underline mib-underline--ink">AI to work</span>
           </h1>
           <p className="tpl-mx__meta">
             {known ? `${n} essays · ${formats} formats · newest first` : 'Reading the essays…'}
@@ -112,7 +112,7 @@ function Masthead({ n, formats, guides, children }) {
               <span className="mib-link__arrow" aria-hidden="true">→</span>
             </Link>
             <Link className="mib-link mib-link--mono" to="/blogs/videos">
-              <span className="mib-link__text">Videos</span>
+              <span className="mib-link__text">Watched and discussed</span>
               <span className="mib-link__arrow" aria-hidden="true">→</span>
             </Link>
             <Link className="mib-link mib-link--mono" to="/glossary">
@@ -131,9 +131,8 @@ function Masthead({ n, formats, guides, children }) {
             weighs two options, a cost teardown follows the bill, a paper walkthrough reads one study closely.
           </p>
           <p className="mib-note">
-            <span className="mib-note__label">Guides live apart</span>
-            Migration guides, developer guides and tutorials are listed under Guides, not here. Their
-            addresses are the same.
+            <span className="mib-note__label">How-tos</span>
+            Looking for a how-to? See <Link to="/blogs/guides">Guides</Link>.
           </p>
         </aside>
       </div>

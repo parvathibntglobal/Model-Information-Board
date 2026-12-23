@@ -16,7 +16,9 @@
 #
 # WHO READS THIS (from the code PR, feat/public-discussions, #817)
 #   collect/browser_feeds/discussions.py   the candidate writer, on the feeds'
-#                                          machine: platforms, max_age_days
+#                                          machine: platforms, max_age_days,
+#                                          dailydev_requests_per_day (passed
+#                                          by scripts/sync_lane_admin.py)
 #   judge/feed_discussions.py              the loader; the pick limit, the
 #                                          public read, the page's counts,
 #                                          its "feeds last read" line and the
@@ -43,14 +45,44 @@ proposed_by: anooj
 #                title, author, publication, date, link
 #   rest_api     GitHub's REST API, GET /repos/{owner}/{repo}: repository,
 #                its description, owner, date, link
-# daily.dev is NOT listed: its posts link to articles on other sites, whose
-# title would need the News page's link-preview exception extended to them.
-# That is a separate decision (the proposal's phase 2).
+#   dailydev_api daily.dev's Public API, GET /public/v1/posts/{id}, with the
+#                account holder's personal access token: the post's title as
+#                daily.dev gives it, its source (the publisher), its author
+#                when daily.dev names one, its time on daily.dev, its
+#                daily.dev link and the ORIGINAL article's link (the API's
+#                `url`). Only for daily.dev, and daily.dev has no other.
+#                Its terms (daily.dev/tos section 18, read 2026-12-22) permit
+#                showing that data "with attribution to daily.dev and a link to
+#                the original source" (18.3(vi)), so the page says "via
+#                daily.dev" and links the original; and they forbid a
+#                "standing copy" (18.3(iii)), so what the API returned is
+#                blanked once a row is past `window_days`, on the board and in
+#                the feeds' folder (#823 review).
+#                ⚠ THE SAME DAY daily.dev withdraws the free tier, revokes the
+#                token or asks for its data to be deleted (18.4, 18.6, 18.7),
+#                the source is switched off and its data cleared (Parvathi,
+#                #823 review, 2026-12-22): `dailydev` is taken out of
+#                `platforms` and `shown_time` below (public_item then shows no
+#                daily.dev row); every daily.dev row is blanked
+#                (judge/feed_discussions.py clear_dailydev_copy with days=0);
+#                the feeds' answer file state/dailydev-api.json is deleted;
+#                and the token is removed from the feeds machine's .env. Not
+#                left for the 14-day blanking to catch up.
+# daily.dev (PROPOSED 2026-12-21, anooj, feat/discussions-dailydev; for
+# Parvathi's review). It was left out of #811 because its posts link to
+# articles on other sites, whose title would have needed the News page's
+# link-preview exception extended to them. daily.dev's own API answers for
+# its own post instead, so no other site is asked. ⚠ ITS HOST'S robots.txt
+# (api.daily.dev, checked 2026-12-21) is `Disallow: /` for every agent except
+# /devcards/, /graphql, /boot and /sitemaps/, which covers /public/v1: the code
+# does not ask robots.txt for this one authenticated API (collect/
+# browser_feeds/discussions.py says why), and that is the reviewer's decision.
 platforms:
   x: embed
   reddit: embed
   substack: rss
   github: rest_api
+  dailydev: dailydev_api
 
 # A SELECTED post older than this many days, by the post's own time, is not
 # offered. Measured nothing yet: a starting value (Parvathi, #811), reviewed
@@ -68,7 +100,8 @@ daily_cap: 10
 # shown: a Reddit row shows the day a person picked it, labelled "picked",
 # until the reader opens the embed (which carries Reddit's own time).
 #   posted   the post's own time, from an official source: X's is decoded from
-#            the post id, Substack's is its RSS entry's date
+#            the post id, Substack's is its RSS entry's date, daily.dev's is
+#            the `createdAt` its API gives (when the post reached daily.dev)
 #   picked   the time a person picked it (`decided_at`)
 # A platform whose time comes only from the browser read (`posted_at_from:
 # feed_record`, i.e. Reddit) may not be `posted`: the loader refuses it.
@@ -82,6 +115,21 @@ shown_time:
   reddit: picked
   substack: posted
   github: picked
+  dailydev: posted
+
+# daily.dev's Public API allows a free account 200 requests a month, shared by
+# every token of the account (docs.daily.dev/public-api, read 2026-12-21; the
+# first answer said `x-ratelimit-limit: 200`, reset in 30 days). So the
+# feeds' machine asks each post ONCE and keeps the answer (in the feeds'
+# folder, state/dailydev-api.json), asks the most important candidates first,
+# does not ask about a post the feed's own record already dates past
+# `max_age_days`, and sends at most this many requests a UTC day. A post over
+# it waits for the next sync after midnight UTC, with that reason in Admin.
+# 6 a day is 186 in a 31-day month: under 200 with room for a retry. Measured
+# need, 2026-12-21: of 146 SELECTED daily.dev posts over the 8 sessions from
+# 2026-12-11 to 12-17, 26 were no older than 3 days when the session started
+# (1 to 8 a session), and only those are asked.
+dailydev_requests_per_day: 6
 
 # The public page lists the picks whose shown time (above) is no older than
 # this, newest first by that time. No score orders it (rule 3).

@@ -86,7 +86,7 @@ export default function PriceHistory({ m }) {
   if (steps.length === 1) {
     return (
       <p className="ph-note">
-        OpenRouter&apos;s list price has not moved since our registry poll first recorded it, on {fmtDay(first)}.
+        OpenRouter&apos;s list price has not moved since we first listed it, on {fmtDay(first)}.
       </p>
     )
   }
@@ -178,9 +178,8 @@ export default function PriceHistory({ m }) {
         )}
       </div>
       <p className="ph-note">
-        {moves} {moves === 1 ? 'move' : 'moves'} of OpenRouter&apos;s list price since our registry poll first
-        recorded it, on {fmtDay(first)}; there is no record before that. Each step is drawn where the poll saw
-        the price change. A list price can move and move back within days; the record shows when it moved, not
+        {moves} {moves === 1 ? 'move' : 'moves'} of OpenRouter&apos;s list price since we first listed it, on{' '}
+        {fmtDay(first)}; there is no record before that. Each step is drawn where we saw the price change. A list price can move and move back within days; the record shows when it moved, not
         why.{current ? '' : ' The line ends where the price was last seen.'} The last listed price, from{' '}
         {fmtDay(lastSeen)}: input {price(last.input)}, output {price(last.output)}.
       </p>

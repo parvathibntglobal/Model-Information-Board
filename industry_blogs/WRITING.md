@@ -252,7 +252,8 @@ Never call it a coding tool.
   carry no such problem, the story is not a Kite Pulse story.
 - **One closing section, and only there.** The last `<h2>` section, before the
   reference list, has a heading that names Kite Pulse and says how it handles the
-  problem, with the address `kitepulse.com`. Kite Pulse is named nowhere else: not
+  problem. It gives no web address: Kite Pulse has no public site. Kite Pulse is
+  named nowhere else: not
   in the hook, title, dek, cover description or any earlier section. That section
   is at most 30% of the story's words.
 - **Product facts from the overview only.** Every claim and figure about Kite Pulse

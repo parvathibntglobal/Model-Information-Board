@@ -46,6 +46,29 @@ These are the rules a helpful refactor will otherwise quietly violate.
    `judge/ask/` (task understanding only). No model participates in counting,
    weighting, gating, ranking, filtering or phrase assembly.
 
+   **SCOPE, reworded 2026-12-21 (Parvathi's ruling of 2026-12-15, "rule 2 is only
+   for the model fetch"; Anooj agreed on #760 with four conditions; PROPOSED with
+   the feat/jev-decides PR, not in force until it merges).** This rule, rule 1's
+   verbatim quote and the line "an LLM may propose, it may never decide" bind the
+   MODEL FETCH and the evidence pipeline: what the board counts, weights, ranks and
+   publishes as engineers' evidence about models. They do not bind a lane whose job
+   is to select or sort posts for the team, where the team chose a model to decide.
+   **Where a model decides by design, each under the conditions in its own entry
+   below, and nowhere else:**
+   - **Jev on AI Watch posts** (`typesafe/jev-1.14`): AI Watch's list leaves out a
+     kept post it read as selling at 0.9 or more. Conditions: a
+     person read every post it would hide in the shadow runs of 16 and 18 Dec (35
+     of 35, all selling); the hidden posts stay counted and listed in Admin; the threshold is the contract's, with no default in code.
+   - **The YouTube lane's selection** (SELECTED or SKIPPED per video; the sixth
+     exception's entry): a gate that removes nothing, with an equal-chance sample
+     of skips read by a person.
+   - **The browser feeds' selection** (the fifth exception's entry): a post's
+     status, which removes nothing and reaches no reader.
+   A new caller is not covered by this paragraph: it needs its own entry, its own
+   conditions and a review, as before. Everything above that bears on a reader's
+   page (the blog, the evidence feed, the news editor, Our reports) still PROPOSES
+   only, and a person approves it.
+
    **A third caller, recorded 2026-10-06 (#508, Parvathi; agreed by Anooj the
    same day):** the blog generator, `generate_sample_blogs.py`, writes DRAFTS a
    person must approve in Admin -> Blogs before any reader sees them. It
@@ -691,14 +714,80 @@ These are the rules a helpful refactor will otherwise quietly violate.
        video was watched in full. The second is
        checked the same way on a sample of its own labels once it has lifted
        some, and until then the first check says nothing about it.
+       **A third population, 2026-12-22:** 123 approved videos had no label
+       (70 of them never scored, being trusted channels' uploads), and
+       Claude Code labelled them by hand from title, channel and the
+       approved write-up's summary, at anooj's request; each carries
+       `format_by` in the lane's `importance_breakdown`, so it can be told
+       apart from the selection's. 17 podcast, 11 interview, 53
+       educational, 42 other. **Held; not on the board until a person checks
+       a sample** (Parvathi, #836 review): each was moved to `format_held`,
+       which the sync does not read, so none reaches the board, and a sample
+       of up to 10 per label is checked by a person other than the one who
+       labelled them. If more than 1 in 10 are wrong, all 123 go back to
+       unlabelled; otherwise they move back to `format`.
      - **A wrong label cannot be cleared on its own.** Today the only way to
        take a wrongly lifted card off the home page is to withdraw the whole
        article (`--withdraw`). Setting just the label to unknown would need a
        person's override that the next sync keeps, and none exists. It gets
        built if the hand-checks find wrong labels often enough that
        withdrawing articles costs good write-ups.
-     - It orders the home section only. Blogs -> Videos stays newest first,
-       every format.
+     - It orders the home section and, **PROPOSED 2026-12-23** (anooj: the
+       Videos page is to match the home section; for Parvathi's review with
+       the feat/videos-page-watched-and-discussed PR, not in force until it
+       merges), the Blogs -> Videos page, renamed "Watched and discussed" at
+       the same address, as its default order. The page says the rule in
+       words under the list's title and labels each card the rule lifts,
+       under the same conditions as the home section; the newest-first,
+       newest-here and channel orders stay a choice away. Both places take
+       the rule from one file (`web/src/ytlane/videoOrder.js`), so they
+       cannot drift apart. Nowhere else.
+     **PROPOSED 2026-12-22 (anooj: "podcasts and video with higher score will
+     be showcased in the home page"; for Parvathi's review with the
+     feat/home-high-score PR, not in force until it merges): a SECOND group,
+     videos the lane SCORED HIGHLY, comes after podcasts and interviews and
+     before the rest.** The lane's importance score is a weighted sum in code
+     of signals of which some are a model's readings of the video, so this is
+     a model taking part in grouping a public list again, under these
+     conditions:
+     - **The score never leaves the lane.** The sync compares it on the
+       lane's machine with `home_first.scored_high.min_importance` in
+       `contract/video_articles.yaml` and copies only the answer,
+       `yt_video_article.scored_high`: true, false, or NULL when the lane has
+       no score. No column, payload, page or label on the board carries the
+       score or the threshold (rule 3). The sentence above that the board
+       carries no `importance_score` stays true.
+     - **NULL is unknown, never low** (rule 6). A trusted channel's upload is
+       selected without a score, or with a FIXED 90 given for its channel
+       (`auto_selected` in its breakdown), which reads nothing about the
+       video, so the sync treats that 90 as no score. Either way it sits in
+       the last group with the rest, and the section says "scored highly",
+       never that the rest scored low. Measured 2026-12-22 on the lane's
+       local database: 76 of 145 approved caption articles on publishable
+       videos had a score; 7 approved videos carry the fixed 90, all from
+       the signed-in Subscriptions feed, which is not published.
+     - **The section says in words what the score rewards** (Parvathi, #836
+       review): "mostly how closely they are about AI and how many people
+       are watching them", its two largest weights (AI relevance and
+       virality, 25% each of seven signals, in the contract file), and names
+       no figure.
+     - **Three groups by a stated rule, each newest first**: the formats
+       `home_first` names, uploaded within `within_days`; then videos scored
+       highly in the same window; then the rest. The section says this in
+       words and each card the second group lifts says "Scored highly", so a
+       reader can check which group a card is in, though not the score
+       behind it. That is this permission's cost, as with rule 3's first
+       exception, and why the threshold sits in the contract with its
+       measured effect (14 of the 76 at 45, on 2026-12-22).
+     - A person approved every article in the section before it was public;
+       the score is on the video, not the article, and is **not checked by
+       code or shown on the approval screens**. Withdrawing the article is
+       the only way to take a card out of the second group, as for a wrong
+       format label.
+     - It orders the home section and, PROPOSED 2026-12-23 with the format
+       label above, the Watched and discussed page (`/blogs/videos`) as its
+       default order, said in words there too and with "Scored highly" on
+       each card it lifts. Nowhere else.
    - **Where the data lives.** The lane's database is its own
      (`yt_lane_dev` on the local Postgres), not the board's. The published
      copies live in the board's database (`yt_video_article`).
@@ -792,17 +881,53 @@ These are the rules a helpful refactor will otherwise quietly violate.
      first (the page shows its summary, takeaways and body from the copy), and
      only approved articles reach readers.
 
-   **Jev on AI Watch posts, PROPOSED 2026-12-13 (Parvathi; for Anooj's review
-   with the feat/iai-watch-quality-filters PR, not in force until it merges):**
+   **Jev on AI Watch posts, in force 2026-12-13 as a shadow reader (#747, #760);
+   DECIDES what AI Watch's list shows since 2026-12-21 (Parvathi; PROPOSED for
+   Anooj's review with the feat/jev-decides PR, not in force until it merges;
+   Anooj agreed to the four conditions below on #760, 2026-12-15):**
    `judge/industry_ai/kind_read.py` asks a decision model (`typesafe/jev-1.14`,
    OpenRouter's decisions endpoint) one frozen question about each kept AI Watch
    post a run stores for the first time (never an older post found again): what
    kind of post it is (`contract/industry_ai.yaml`
-   `kind_read.kinds`), with a confidence. **It is SHADOW, and decides nothing:** the
-   answer is stored apart in `iai_kind_read`; no label, flag or list leaves a post
-   out on it, and AI Watch's "Jev says" filter only lists by it (the hide rule,
-   selling at 0.9 or more, lists posts there for a hand check).
-   `kind_read.affects_labels: true` is refused by the contract check. Code
+   `kind_read.kinds`), with a confidence. The answer is stored apart in
+   `iai_kind_read`. **What it decides** (`kind_read.affects_labels: true`): **AI
+   Watch's list leaves out a kept post Jev read as `selling` at 0.9 confidence or
+   more** (`kind_read.hide`). Nothing else: no label, flag, show-bar point or total
+   changes, the post stays stored and counted in every figure, no post is dropped,
+   and the public readers (Community trends, the News page's community posts, the
+   Analysis and industry-blog writers' material) do not read it - reading it there
+   is its own change. **The four conditions, each met:**
+   1. **Rule 2's scope is reworded** (the paragraph under rule 2, 2026-12-21), and
+      this is one of the places a model decides by design.
+   2. **A person read every post the rule would hide, in full, for the runs of 16
+      and 18 Dec 2026, against the written meaning of `selling`:** 35 of 35, all
+      selling (15 on 16 Dec across its 2 runs, 20 on 18 Dec; 22 Instagram, 8 X,
+      5 Reddit). **WHO READ THEM: Claude Code read all 35 first, in full; Parvathi
+      then read all 35 herself (the 5 it was unsure of, then the other 30) and
+      found every one selling** - a pitch to comment for a guide, a course, a
+      paid community, a book, a giveaway or an offer. (Anooj, #820 review, asked
+      that the record say who read what.) The rule names 40 posts today: these 35, and 5 from the
+      14 Dec run (3 Instagram, 2 Reddit) that #760 recorded as checked, not read
+      again here. A first read from each post's opening lines had counted 30 of 35: the 5 it missed
+      were useful posts that end in a pitch (a paid community, "comment X and I'll
+      send you..."), which the meaning counts as selling, so the full text is the
+      figure. **It measures what the rule hides, not what it misses** - the hide
+      rule found 14 of the 24 hand-typed promotions on the 2026-12-04 pool - and
+      the posts it hides are the model's own output, so this is no measurement on a
+      population it did not choose (rule 8). Its stated cost: "selling" here
+      includes a useful explainer that ends in a pitch, and a wrong hide stays
+      visible through condition 3.
+   3. **A hidden post stays countable:** AI Watch's list says how many it hid
+      and offers the "Jev says: Hidden by Jev" filter; Admin -> AI Watch lists each
+      hidden post with the confidence it was hidden at
+      (`judge/industry_ai/view.py` `jev_hidden_posts`).
+   4. **The 0.9 threshold is in the contract** (`kind_read.hide.min_confidence`)
+      **with no default in code**, and the contract check
+      (`kind_read.load`) refuses a block without a complete hide rule, whether
+      `affects_labels` is on or off. `kind_read.enabled: false` stops the calls
+      and the hiding together.
+
+   Code
    checks every answer - one of the listed kinds, from the model asked for -
    and stores a failing one as `invalid`, never corrected; a failed call
    is `failed`, never read as an answer (rule 6). What it is shown is the post's own
@@ -817,12 +942,14 @@ These are the rules a helpful refactor will otherwise quietly violate.
    **Measured 2026-12-09** on 195 hand-labelled posts drawn from staging
    (`docs/measurements/iai-kind-read-2026-12-09.md`): its kind matched the hand
    label on 134, and at 0.9 confidence or more on 68 of 78. **Condition before its
-   answers order, filter or hide anything:** that it ships as a weight first (rule
-   8), promoted only on measured agreement on a fresh pool. **Not checked:** whether
-   an answer is right; the pool measures that.
+   answers hide anything (met 2026-12-21, condition 2 above):** that it ships as a
+   weight first (rule 8), promoted only on measured agreement. **Not checked:** whether
+   an answer is right, and what it misses; the hand check and the Admin list measure
+   the first, and nothing yet the second.
 
    The governing rule for anything added later:
-   **an LLM may propose, it may never decide.**
+   **an LLM may propose, it may never decide - except in the places this rule lists as
+   deciding by design (the scope paragraph above), each under its own conditions.**
 
    **Code-only extraction was proposed and refused, 2026-08-18.** Dropping the
    model at E5 and keeping it only in the Ask box would remove an injection
@@ -940,6 +1067,23 @@ These are the rules a helpful refactor will otherwise quietly violate.
    exception (order only within a stated group) does not carry over: the bar
    reads type as one of its signals and decides what is shown, which is why
    this is proposed for Parvathi's ruling rather than taken.
+
+   **A third unshown score, PROPOSED 2026-12-22 (anooj; approved in Parvathi's
+   #836 review, in force when that PR merges): the YouTube lane's importance
+   score, which puts a video in the home page's "scored highly" group** (and,
+   PROPOSED 2026-12-23, the same group on the Watched and discussed page,
+   `/blogs/videos`, by the same rule and code). It
+   does not order within a group; it decides which of two groups a video is
+   in, like the show bar. Its conditions are under rule 2 (the YouTube lane's
+   entry, "a SECOND group, videos the lane SCORED HIGHLY"): the score never
+   leaves the lane, only a yes/no/unknown answer is stored, the section says
+   in words what the score rewards, and its threshold is in
+   `contract/video_articles.yaml`, which also states the weights. **Unlike the
+   first exception's condition 3, the weights are not set from `contract/`**:
+   they are the lane's own code (`youtube_lane/src/scoring/importance.py`),
+   written by the team's project, and the contract only records them. Listed
+   here so the next reader of
+   `scored_high` does not report it as a violation.
 
    **The second exception: ONE visible score, the category score on Compare.**
    Asked for by anooj on 2026-10-19: a comparison that listed every job,
@@ -1690,7 +1834,11 @@ These are the rules a helpful refactor will otherwise quietly violate.
      and the home page's rail, either as its platform's official embed (X,
      Reddit), or as a title, author, date and link that code took from that
      post's official source (a Substack publication's RSS feed, GitHub's REST
-     API). Its text, as the browser read it, never reaches a reader, and
+     API; and, PROPOSED 2026-12-21 with feat/discussions-dailydev, daily.dev's
+     Public API with the account holder's token - whose host's robots.txt
+     disallows `/public/v1` for every agent, so the reviewer decides whether
+     robots.txt governs an authenticated official API; the code does not ask
+     it there). Its text, as the browser read it, never reaches a reader, and
      neither does the selection's reason: the browser read chooses WHICH
      posts, never WHAT is shown. A post whose official source does not answer
      is not offered. The rules are `discussions_page` in
