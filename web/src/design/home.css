@@ -25,14 +25,14 @@
   border: 1.5px solid var(--line-strong); border-radius: 4px; background: var(--bg-card); overflow: hidden;
   animation: mb-home-in 420ms var(--hv2-ease) both; }
 .mb-home .mb-work__path { padding: 22px 24px 8px; }
-.mb-home .mb-work__title { margin: 0 0 6px; font: 700 clamp(1.2rem, 1rem + .6vw, 1.5rem)/1.2 var(--font-display); letter-spacing: -.015em; }
+.mb-home .mb-work__title { margin: 0 0 6px; font: 700 var(--role-sub)/var(--role-sub-lh) var(--font-display); letter-spacing: -.015em; }
 .mb-home .mb-work__steps { margin: 6px 0 0; }
 .mb-home .mb-work__steps .mib-step { padding: 12px 0 14px; }
 .mb-home .mb-work__steps .mib-step__title { margin: 0; font-size: 16px; }
 .mb-home .mb-work__steps .mib-step__body p { margin: 4px 0 0; }
 
 /* the picture beside each kind of work */
-.mb-home .mb-side { margin: 0; padding: 22px 24px; background: var(--bg-sunken); border-left: 1.5px solid var(--line-strong); display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mb-home .mb-side { margin: 0; padding: var(--role-card-pad); background: var(--bg-sunken); border-left: 1.5px solid var(--line-strong); display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .mb-home .mb-side--art { padding: 0 0 18px; }
 .mb-home .mb-side--art figcaption { padding: 0 24px; }
 .mb-home .mb-side__k { margin: 0; font: 700 12px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
@@ -112,8 +112,8 @@ html.hv2-motion .mb-home .mb-tile__a:hover img, html.hv2-motion .mb-home .mb-til
 /* ------------------------------------------------------- section bands
    A section that is its own place gets a full-width band of its own colour
    with torn paper edges (the library's .mib-tearband), not only white space. */
-.mb-home .mb-band { margin: clamp(72px, 8vw, 110px) calc(50% - 50vw) 0;
-  padding: clamp(56px, 7vw, 96px) max(var(--gutter), calc((100vw - var(--container-wide)) / 2 + var(--gutter))) clamp(64px, 8vw, 104px); }
+.mb-home .mb-band { margin: var(--role-section-gap) calc(50% - 50vw) 0;
+  padding: clamp(56px, 7vw, 96px) calc(50vw - 50%) clamp(64px, 8vw, 104px); }
 .mb-home .mb-kp.mb-band { --_band: var(--bg-sunken); }
 /* The night band is dark in both editions. data-theme on a section does not
    re-resolve the tokens (the dark set is applied at the page root), so the
@@ -123,7 +123,7 @@ html.hv2-motion .mb-home .mb-tile__a:hover img, html.hv2-motion .mb-home .mb-til
   --text-action: var(--p-green-200); --line-subtle: rgba(233,231,244,.14); --line-strong: rgba(233,231,244,.26);
   --bg-sunken: var(--p-navy-800); --bg-card: var(--p-navy-800);
   color: var(--text-primary); }
-.mb-home .mb-band + .tpl-sec, .mb-home .mb-band + .mb-band { margin-top: clamp(80px, 9vw, 120px); }
+.mb-home .mb-band + .tpl-sec, .mb-home .mb-band + .mb-band { margin-top: var(--role-section-gap); }
 
 /* -------------------------------------------------------- §2 kite pulse */
 .mb-home .mb-kp { position: relative; }

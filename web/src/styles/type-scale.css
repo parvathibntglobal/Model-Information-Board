@@ -1,0 +1,47 @@
+/* ONE TYPE SCALE AND ONE LAYOUT FOR EVERY PAGE (slop audit, 2026-12-23).
+
+   The audit measured six page-title sizes (about 46px to 125px), section
+   headings from 17px to 60px, and big numbers from 21px to 62px, because each
+   template set its own. These are the only sizes a page title, a section
+   heading, an intro line, a big number, a card's padding or a section gap may
+   take: a rule that sets one of those roles points at a variable here and
+   never at a literal.
+
+   GLOBAL, NOT SCOPED: this file sits in styles/, so the design-scope PostCSS
+   step leaves it alone and `:root` reaches the library's pages (inside
+   `.mib-scope`) and the board's own pages (essays, `.essay`) alike.
+
+   Each clamp runs from the phone size at a 390px window to the desktop size at
+   1280px, in a straight line between: intercept + slope, with
+   slope = (desktop - phone) / 890px and intercept = phone - slope * 390px. */
+:root {
+  /* Page title: 60px desktop, 36px phone. Model names use it too. */
+  --role-title: clamp(36px, 25.48px + 2.697vw, 60px);
+  --role-title-lh: 1.02;
+  /* Section heading: 36px / 26px, on every page. */
+  --role-section: clamp(26px, 21.62px + 1.124vw, 36px);
+  --role-section-lh: 1.1;
+  /* Sub-heading and card title: 22px / 20px. Nothing between 22 and 36. */
+  --role-sub: clamp(20px, 19.12px + .225vw, 22px);
+  --role-sub-lh: 1.2;
+  /* Intro line: 20px / 18px, one per page. */
+  --role-intro: clamp(18px, 17.12px + .225vw, 20px);
+  --role-intro-lh: 1.5;
+  /* Body: 17px on a 28px line, at every width. */
+  --role-body: 17px;
+  --role-body-lh: 28px;
+  /* Notes, captions and dates. */
+  --role-note: 14px;
+  /* Small label: code, model ids and table headers only. */
+  --role-label: 12px;
+  /* Big number: 36px / 28px, the same on every page. */
+  --role-number: clamp(28px, 24.49px + .899vw, 36px);
+
+  /* Layout. */
+  --role-edge: 24px;            /* where content starts, bands included */
+  --role-measure: 640px;        /* one text column for articles and explanations */
+  --role-section-gap: clamp(56px, 38.47px + 4.494vw, 96px);
+  --role-head-gap: 16px;        /* heading to its text */
+  --role-card-pad: 20px;
+  --role-card-gap: 16px;
+}

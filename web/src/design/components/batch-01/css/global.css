@@ -69,7 +69,7 @@
 .mib-megamenu__head { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 18px; align-items: center; padding-bottom: 16px; margin-bottom: 8px;  }
 .mib-megamenu--narrow .mib-megamenu__head { grid-template-columns: minmax(0, 1fr); }
 .mib-megamenu__intro { display: grid; gap: 6px; }
-.mib-megamenu__title { margin: 0; font: 800 26px/1 var(--font-display); letter-spacing: -0.02em; }
+.mib-megamenu__title { margin: 0; font: 800 var(--role-sub)/var(--role-sub-lh) var(--font-display); letter-spacing: -0.02em; }
 .mib-megamenu__desc { margin: 0; font: 400 var(--type-caption-size)/1.45 var(--font-sans); color: var(--text-secondary); }
 .mib-megamenu__featured { justify-self: start; }
 .mib-megamenu__grid { counter-reset: mm; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }

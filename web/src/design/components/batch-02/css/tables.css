@@ -10,7 +10,7 @@
 .mib-ledger__head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 24px; padding-bottom: 10px; }
 .mib-ledger__titles { min-width: 0; max-width: 62ch; }
 .mib-ledger__num { display: block; font: 700 10.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
-.mib-ledger__title { margin: 6px 0 4px; font: 800 clamp(1.25rem, 1.05rem + .7vw, 1.6rem)/1.1 var(--font-display); letter-spacing: -0.02em; color: var(--text-primary); }
+.mib-ledger__title { margin: 6px 0 4px; font: 800 var(--role-sub)/var(--role-sub-lh) var(--font-display); letter-spacing: -0.02em; color: var(--text-primary); }
 .mib-ledger__dek { margin: 0; font: 400 13.5px/1.45 var(--font-sans); color: var(--text-secondary); }
 .mib-ledger__tools { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; }
 .mib-ledger__foot { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--text-primary); }

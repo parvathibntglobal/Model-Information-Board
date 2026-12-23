@@ -14,7 +14,7 @@
 .mib-kpis > .mib-kpi:first-child { box-shadow: none; padding-left: 0; }
 .mib-kpi__label { margin: 0; font: 700 10.5px/1.25 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
 .mib-kpi__label b { color: var(--text-primary); margin-right: 6px; }
-.mib-kpi__value { margin: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; font: 600 clamp(1.9rem, 1.5rem + 1.1vw, 2.6rem)/1 var(--font-sans); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.mib-kpi__value { margin: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; font: 600 var(--role-number)/1 var(--font-sans); letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--text-primary); }
 .mib-kpi__unit { font: 500 14px/1.2 var(--font-sans); letter-spacing: 0; color: var(--text-secondary); }
 .mib-kpi__value .mib-fn { align-self: flex-start; margin: .1em 0 0 -4px; font-size: 11px; letter-spacing: 0; }
 .mib-kpi__sub { margin: 0; font: 400 13px/1.4 var(--font-sans); color: var(--text-secondary); }
@@ -29,7 +29,7 @@
 /* lead figure: one number that opens a chapter, with its note in the margin */
 .mib-kpi--lead { grid-template-columns: minmax(0, 1fr) minmax(0, 15rem); column-gap: 28px; padding: 8px 0 18px; box-shadow: none; }
 .mib-kpi--lead > :not(.mib-kpi__margin) { grid-column: 1; }
-.mib-kpi--lead .mib-kpi__value { font-size: clamp(3rem, 2.2rem + 2.6vw, 4.6rem); letter-spacing: -0.045em; }
+.mib-kpi--lead .mib-kpi__value { font-size: var(--role-number); letter-spacing: -.02em; }
 .mib-kpi--lead .mib-kpi__unit { font-size: 16px; }
 .mib-kpi__margin { grid-column: 2; grid-row: 1 / span 4; align-self: center; }
 @container mib-results-main (max-width: 560px) { .mib-kpi--lead { grid-template-columns: minmax(0, 1fr); } .mib-kpi__margin { grid-column: 1; grid-row: auto; } .mib-kpi__margin .mib-note--left::before { display: none; } }
