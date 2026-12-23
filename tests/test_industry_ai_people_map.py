@@ -48,8 +48,16 @@ def cfg(raw):
     """The real contract, with a watch window wide enough that a post's age never
     decides these tests: they are about folding a person's posts, not about the
     window. With the contract's own 2 days (2026-11-25) a 100-hour copy would be
-    dropped for its age, and "not a cross-post" would pass without being tested."""
+    dropped for its age, and "not a cross-post" would pass without being tested.
+
+    BOTH WINDOWS (2026-12-23): since iai-17 a watch-only post is judged by
+    `watch.max_age_days` counted from `first_seen_at`, and a post stored through
+    `store.upsert_items` is first seen at the database's real clock, not at `NOW`.
+    With the contract's 31 days, posts dated `NOW - 48h` (2026-11-22) aged out on
+    the real date 2026-12-23 and the store test lost every post. Ten years keeps
+    the real clock out of it; `lookback_days` may not exceed it (config.parse)."""
     r = copy.deepcopy(raw)
+    r["watch"]["max_age_days"] = 3650
     r["watch"]["lookback_days"] = 30
     return iai_config.parse(r)
 
