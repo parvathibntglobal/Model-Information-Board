@@ -52,7 +52,13 @@ publish: rapidapi_only
 # the second group: unknown is never read as a podcast (rule 6).
 #
 # `within_days` keeps an old episode from holding the first card for good.
-# Blogs -> Videos is unchanged: newest first, every format.
+# Blogs -> Videos was newest first, every format, until 2026-12-23. PROPOSED
+# 2026-12-23 (anooj: the page is to match the home section; for Parvathi's
+# review, not in force until the PR adding it merges): the page, renamed
+# "Watched and discussed" at the same address, uses this rule as its default
+# order, said in words and with the lifting label on each card, through the
+# same code as the home section (web/src/ytlane/videoOrder.js). The other
+# orders stay a choice away.
 #
 # No default in code (rule 12): /video-articles refuses to answer without it.
 #

@@ -41,6 +41,20 @@ export default function DiscussionsRail({ items }) {
   return (
     <div className="fd-home" role="group" aria-labelledby="h-home-disc">
       <h3 className="tpl-h3" id="h-home-disc">Discussed: posts a person picked from the feeds</h3>
+      <DiscussionCards items={items} />
+    </div>
+  )
+}
+
+/**
+ * The cards and the "All the latest picks" link alone, without a heading:
+ * the home section above draws them under an h3, the Watched and discussed
+ * page (ytlane/VideosHub.jsx, 2026-12-23) under its own numbered section.
+ */
+export function DiscussionCards({ items }) {
+  if (!items?.length) return null
+  return (
+    <>
       <ul className="fd-rail">
         {items.map((it) => {
           const name = PLATFORM[it.platform] || it.platform
@@ -58,6 +72,6 @@ export default function DiscussionsRail({ items }) {
       <p className="tpl-essays__all">
         <Link className="mib-link mib-link--mono" to="/ai-discussions"><span className="mib-link__text">All the latest picks</span><span className="mib-link__arrow" aria-hidden="true">→</span></Link>
       </p>
-    </div>
+    </>
   )
 }

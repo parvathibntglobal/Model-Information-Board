@@ -37,7 +37,8 @@ const SECTIONS = [
       // 2026-12-01 (PROPOSED): stories about AI in one industry each.
       { to: '/blogs/ai-in-industries', label: 'AI in industries', note: 'Stories of AI in one industry each' },
       // 2026-12-16: the approved write-ups of long-form YouTube videos.
-      { to: '/blogs/videos', label: 'Videos', note: 'Podcasts and talks, written up to read' },
+      // 2026-12-23 (PROPOSED): renamed "Watched and discussed", as the home section.
+      { to: '/blogs/videos', label: 'Watched and discussed', note: 'Podcasts and talks written up to read, and posts a person picked' },
       { to: '/glossary', label: 'AI glossary', note: 'The basics, a paragraph each' },
     ] },
   // NEWS (2026-11-29): headlines grouped by event, with who covered each one.

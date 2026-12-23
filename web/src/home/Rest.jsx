@@ -30,6 +30,7 @@ import FlyKite from './FlyKite'
 import { SecHead, shortDay } from './marks'
 import { Shelf } from './Today'
 import { KP_SECTION } from './kitepulse'
+import { orderInWords } from '../ytlane/videoOrder'
 
 const watchUrl = (id) => `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`
 // The lane keeps a thumbnail for some videos only; YouTube's standard one
@@ -102,9 +103,7 @@ export function Videos({ num, picks }) {
   // The board's copy sends the rule it was ordered by; the lane's reader (a dev
   // server only) does not, and its list is newest first.
   const rule = r.data?.rule
-  const order = rule
-    ? `${rule.formats.map((f) => `${f}s`).join(' and ').replace(/^./, (c) => c.toUpperCase())} uploaded in the last ${rule.within_days} days come first, then other videos from those days that our selection scored highly, mostly for how closely they are about AI and how many people are watching them, then the newest videos.`
-    : 'Newest first.'
+  const order = rule ? orderInWords(rule) : 'Newest first.'
   return (
     <section className="tpl-sec hv2-blog mb-band mb-band--night mib-tearband mib-tearband--both" data-theme="dark"
              aria-labelledby="h-home-3" id="videos" ref={ref}>

@@ -732,8 +732,16 @@ These are the rules a helpful refactor will otherwise quietly violate.
        person's override that the next sync keeps, and none exists. It gets
        built if the hand-checks find wrong labels often enough that
        withdrawing articles costs good write-ups.
-     - It orders the home section only. Blogs -> Videos stays newest first,
-       every format.
+     - It orders the home section and, **PROPOSED 2026-12-23** (anooj: the
+       Videos page is to match the home section; for Parvathi's review with
+       the feat/videos-page-watched-and-discussed PR, not in force until it
+       merges), the Blogs -> Videos page, renamed "Watched and discussed" at
+       the same address, as its default order. The page says the rule in
+       words under the list's title and labels each card the rule lifts,
+       under the same conditions as the home section; the newest-first,
+       newest-here and channel orders stay a choice away. Both places take
+       the rule from one file (`web/src/ytlane/videoOrder.js`), so they
+       cannot drift apart. Nowhere else.
      **PROPOSED 2026-12-22 (anooj: "podcasts and video with higher score will
      be showcased in the home page"; for Parvathi's review with the
      feat/home-high-score PR, not in force until it merges): a SECOND group,
@@ -776,7 +784,10 @@ These are the rules a helpful refactor will otherwise quietly violate.
        code or shown on the approval screens**. Withdrawing the article is
        the only way to take a card out of the second group, as for a wrong
        format label.
-     - It orders the home section only. Blogs -> Videos stays newest first.
+     - It orders the home section and, PROPOSED 2026-12-23 with the format
+       label above, the Watched and discussed page (`/blogs/videos`) as its
+       default order, said in words there too and with "Scored highly" on
+       each card it lifts. Nowhere else.
    - **Where the data lives.** The lane's database is its own
      (`yt_lane_dev` on the local Postgres), not the board's. The published
      copies live in the board's database (`yt_video_article`).
@@ -1059,7 +1070,9 @@ These are the rules a helpful refactor will otherwise quietly violate.
 
    **A third unshown score, PROPOSED 2026-12-22 (anooj; approved in Parvathi's
    #836 review, in force when that PR merges): the YouTube lane's importance
-   score, which puts a video in the home page's "scored highly" group.** It
+   score, which puts a video in the home page's "scored highly" group** (and,
+   PROPOSED 2026-12-23, the same group on the Watched and discussed page,
+   `/blogs/videos`, by the same rule and code). It
    does not order within a group; it decides which of two groups a video is
    in, like the show bar. Its conditions are under rule 2 (the YouTube lane's
    entry, "a SECOND group, videos the lane SCORED HIGHLY"): the score never
