@@ -241,6 +241,7 @@ def say_plan(dcfg: dict, cfg, platforms: tuple[str, ...], say) -> None:
 
 
 def local_dsn() -> str:
+    from judge.writeguard import check as writeguard_check
     from judge.writeguard import is_local
 
     dsn = (os.environ.get("DATABASE_URL") or settings().database_url or "").strip()
@@ -251,6 +252,7 @@ def local_dsn() -> str:
     if not is_local(dsn):
         raise SystemExit("refusing: DATABASE_URL is not this machine. Account discovery "
                          "runs on the local database only for now. Nothing was requested.")
+    writeguard_check(dsn, command="run_account_discovery")
     # The spend ledger and the registry read DATABASE_URL themselves: they must see
     # the same local database, never another one.
     os.environ["DATABASE_URL"] = dsn

@@ -226,7 +226,7 @@ function Communities({ c }) {
   const { search: s, s2, reads: r, gates: g, grades: gr, labels: lb } = c
   return (
     <>
-      <h2 style={{ marginTop: 'var(--sp-4)' }}>Reddit communities (discovery only)</h2>
+      <h2 style={{ marginTop: 'var(--space-24)' }}>Reddit communities (discovery only)</h2>
       <p className="dim iai-note">
         Pipeline <span className="mono">{c.pipeline_version}</span>. Its own search: it finds Reddit communities
         that post about AI used in an industry, reads a page of each one&apos;s newest posts and grades it A to D. No
