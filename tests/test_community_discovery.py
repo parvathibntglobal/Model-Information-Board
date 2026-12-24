@@ -804,3 +804,10 @@ def test_the_matcher_reads_the_name_and_title_apart_from_the_description(ccfg):
         m.names_industry_in_title({"name": "aisales", "title": "AI Sales"}, "sales_support") is True
     )
     assert m.names_industry_in_title(desc_only, None) is None
+
+
+def test_a_game_campaign_names_no_marketing(ccfg):
+    # 2026-12-24: r/dndwithai's D&D campaigns were filed as Marketing.
+    assert "marketing" not in cd.industries_in("Using AI to run my D&D campaign", ccfg)
+    assert "marketing" in cd.industries_in("AI wrote our ad campaign", ccfg)
+    assert "marketing" in cd.industries_in("an email campaign drafted with AI", ccfg)

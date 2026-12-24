@@ -163,7 +163,9 @@ keywords:
   marketing:  # Marketing, Content & SEO
     ai_pairs: ["AI marketing", "AI SEO", "AI copywriting", "AI content marketing", "AI social media", "AI ads", "AI branding", "LLM SEO", "AI search optimization"]
     industry: ["marketing", "SEO", "content marketing", "copywriting", "branding", "social media marketing", "PPC"]
-    post_words: ["GEO", "AEO", "SERP", "backlink", "AI Overviews", "keyword research", "content strategy", "ad copy", "campaign", "social media", "Instagram", "TikTok", "LinkedIn", "email marketing", "landing page", "UGC", "influencer"]
+    # 2026-12-24 (Parvathi), run disc-20261224T112627-74c90f: a bare "campaign" filed
+    # r/dndwithai's D&D campaigns as Marketing (A, 7 posts); only a marketing campaign counts.
+    post_words: ["GEO", "AEO", "SERP", "backlink", "AI Overviews", "keyword research", "content strategy", "ad copy", "ad campaign", "marketing campaign", "email campaign", "social media", "Instagram", "TikTok", "LinkedIn", "email marketing", "landing page", "UGC", "influencer"]
   sales_support:  # Sales & Customer Support
     ai_pairs: ["AI sales", "AI SDR", "AI customer support", "AI customer service", "AI call center", "AI lead generation", "AI cold email"]
     industry: ["sales", "customer success", "customer service", "customer support", "sales development", "call center", "B2B sales"]
