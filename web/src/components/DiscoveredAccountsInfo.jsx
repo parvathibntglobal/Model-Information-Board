@@ -315,7 +315,7 @@ function Communities({ c }) {
         </Collapse>
       </Card>
 
-      <Card n="S7" title="Labels and a person" lead="Labels are shown beside a community and decide nothing. A person reads every community on To review.">
+      <Card n="S7" title="Labels and a person" lead="Labels are shown beside a community and decide nothing. A person verifies or rejects every community on To review, and reads the set-asides each run draws for the Audit tab.">
         <Settings items={[
           ['Mostly questions above', pct(lb.question_share_above)],
           ['Low engagement: median comments under', lb.min_median_comments],
@@ -324,6 +324,7 @@ function Communities({ c }) {
           ['Link dump: links above', pct(lb.link_dump_share)],
           ['Not English: English posts under', pct(lb.listing_english_below)],
           ['New community: younger than', `${lb.new_community_days} days`],
+          ['Audit list: set-asides drawn at random each run, per step', c.audit.per_step],
         ]} />
       </Card>
     </>

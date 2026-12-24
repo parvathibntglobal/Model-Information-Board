@@ -105,6 +105,16 @@ s2:
 # for one industry: games, food, listing. "audit" was added and taken out the same day:
 # in AI communities it means auditing a model (r/aigovernance went to B under Finance
 # on it); "auditing" still names r/auditing, the financial auditors.
+# 2026-12-24 (Parvathi): "academic" moved from `industry` to `post_words`: in a
+# description it named general AI communities (r/computervision, "the scientific
+# subfield of AI ... academic"), which then took a tier-1 read; in posts it still names
+# education.
+# 2026-12-24 (Parvathi): seven searches that found no community of their own industry
+# were replaced (keyword fit over the runs of 21, 22 and 24 Dec: 'AI travel' 0 of 70
+# found on To review for travel, 'AI hospitality' 0/69, 'autonomous vehicles' 0/69,
+# 'AI automotive' 0/67, 'AI journalism' 0/50, 'AI SOC' 0/22, 'AI DevSecOps' 0/21;
+# they returned general AI and marketing communities). Their replacements are
+# narrower phrases a community's own name or description would use; not yet measured.
 keywords:
   finance:  # Finance & Banking
     ai_pairs: ["AI accounting", "AI bookkeeping", "AI finance", "AI fintech", "AI trading", "AI insurance", "AI banking", "AI tax", "AI audit"]
@@ -115,7 +125,7 @@ keywords:
     industry: ["healthcare", "medicine", "nursing", "health IT", "clinical research", "biotech", "radiology", "medical coding", "pharmacy", "mental health", "therapy"]
     post_words: ["patient", "clinic", "hospital", "doctor", "nurse", "physician", "diagnosis", "EHR", "EMR", "medical record", "clinical trial", "drug discovery", "therapist", "pharmacist"]
   hospitality:  # Hospitality, Travel & Food
-    ai_pairs: ["AI hospitality", "AI restaurant", "AI hotel", "AI travel", "AI travel agent", "AI chef", "AI food"]
+    ai_pairs: ["AI recipe", "AI restaurant", "AI hotel", "AI trip planner", "AI travel agent", "AI chef", "AI food"]
     industry: ["hospitality", "hotel management", "restaurant", "revenue management", "front desk", "travel agent", "chef"]
     post_words: ["hotel", "guest", "booking", "menu", "recipe", "itinerary", "Airbnb", "reservation", "kitchen"]
   legal:  # Legal & Compliance
@@ -124,8 +134,8 @@ keywords:
     post_words: ["contract review", "litigation", "court", "attorney", "legal research", "case law", "GDPR", "regulation", "law school", "due diligence"]
   education:  # Education & Research
     ai_pairs: ["AI education", "AI teaching", "AI teacher", "AI tutor", "AI edtech", "AI language learning", "AI academic writing"]
-    industry: ["education", "teacher", "edtech", "professor", "PhD", "language learning", "Anki", "instructional design", "tutor", "tutoring", "academic"]
-    post_words: ["student", "classroom", "lesson plan", "curriculum", "grading", "university", "school", "homework", "flashcard", "thesis", "research paper"]
+    industry: ["education", "teacher", "edtech", "professor", "PhD", "language learning", "Anki", "instructional design", "tutor", "tutoring"]
+    post_words: ["student", "classroom", "lesson plan", "curriculum", "grading", "university", "school", "homework", "flashcard", "thesis", "research paper", "academic"]
   retail:  # Retail & E-commerce
     ai_pairs: ["AI ecommerce", "AI Shopify", "AI retail", "AI Amazon seller", "AI dropshipping", "AI Etsy", "AI product listing"]
     industry: ["ecommerce", "e-commerce", "Shopify", "Amazon seller", "dropshipping", "retail", "Etsy seller"]
@@ -135,7 +145,7 @@ keywords:
     industry: ["supply chain", "logistics", "manufacturing", "procurement", "warehouse", "quality engineering"]
     post_words: ["supplier", "shipment", "freight", "inventory", "factory", "production line", "demand forecast", "ERP", "purchase order", "quality control"]
   media:  # Media, Entertainment & Creators
-    ai_pairs: ["AI game dev", "AI gamedev", "AI games", "AI YouTube", "AI podcast", "AI journalism", "AI content creator", "AI worldbuilding", "AI music"]
+    ai_pairs: ["AI game dev", "AI gamedev", "AI games", "AI YouTube", "AI podcast", "AI newsroom", "AI content creator", "AI worldbuilding", "AI music"]
     industry: ["YouTuber", "podcasting", "journalism", "journalist", "game development", "indie game", "worldbuilding", "content creator", "music"]
     post_words: ["YouTube", "podcast", "video game", "my game", "Steam", "Unity", "Unreal", "game dev", "gamedev", "indie dev", "NPC", "level design", "streamer", "Twitch", "music production", "song"]
   film:  # Film Industry
@@ -143,7 +153,7 @@ keywords:
     industry: ["filmmaking", "filmmaker", "VFX", "screenwriting", "virtual production", "voice acting", "voice dubbing", "video editing", "dubbing"]
     post_words: ["short film", "film", "movie", "animation", "animated", "storyboard", "cinematic", "trailer", "music video", "screenplay", "DaVinci", "Premiere Pro", "After Effects"]
   automotive:  # Automotive
-    ai_pairs: ["AI automotive", "AI cars", "autonomous driving", "autonomous vehicles", "AI mechanic", "AI car dealer"]
+    ai_pairs: ["AI auto repair", "AI cars", "autonomous driving", "self driving cars", "AI mechanic", "AI car dealer"]
     industry: ["automotive", "mechanic", "auto repair", "self-driving", "electric vehicle", "fleet management", "car dealer"]
     post_words: ["car", "vehicle", "dealership", "repair shop", "OBD", "Tesla", "fleet", "autopilot"]
   data_analytics:  # Data & Analytics
@@ -167,7 +177,7 @@ keywords:
     industry: ["human resources", "recruiting", "business operations", "executive assistant", "project management"]
     post_words: ["HR", "recruiter", "candidate", "resume", "onboarding", "payroll", "employee", "SOP", "meeting notes", "scheduling", "task management", "Jira"]
   security_it:  # Security & IT
-    ai_pairs: ["AI security", "AI cybersecurity", "AI SOC", "AI pentesting", "AI sysadmin", "AI DevSecOps"]
+    ai_pairs: ["AI security", "AI cybersecurity", "AI threat detection", "AI pentesting", "AI sysadmin", "LLM security"]
     industry: ["cybersecurity", "infosec", "sysadmin", "netsec", "SOC analyst", "penetration testing"]
     post_words: ["SOC", "SIEM", "phishing", "malware", "vulnerability", "pentest", "CVE", "threat", "incident response", "firewall", "Active Directory", "IT support"]
   leaders_founders:  # Leaders & Founders
@@ -216,14 +226,18 @@ gates:
   # A NAME, each pattern its own reason `name_<key>`, case ignored, set aside at S2 and
   # again at S5. `tool_roundup` and `money_making` were labels until 2026-12-22: they
   # reached To review as general AI (r/aitoolcompare, r/aiincomelab).
+  # A name has no word breaks, so a pattern can match inside another word: the first
+  # audit draw (2026-12-24) found r/sunoai (Suno, an AI music tool) set aside as
+  # against AI, and `income` set aside three tax communities (r/incometax_india); both
+  # patterns now skip those.
   name_patterns:
     jobs: 'job|hiring|forhire|freelanc|resume'
     promo: 'promo|selfpromo|giveaway|referral|deals|coupon'
     showcase: 'showcase|showyourapp|sideproject|betausers|imadethis|buildinpublic|playmygame'
     adult: 'nsfw|onlyfans|gonewild|spicy'
-    against_ai: 'noai|antiai|anti_ai'
+    against_ai: '(?<!su)noai|antiai|anti_ai'
     tool_roundup: 'aitool'
-    money_making: 'income|money|hustle|passive'
+    money_making: 'income(?!_?tax)|money|hustle|passive'
 
 # S6, THE GRADE:
 grades:
@@ -260,6 +274,17 @@ grades:
   # (many AI posts from many people, no industry) is `general_ai`.
   general_min_ai_posts: 10
   general_min_authors: 5
+
+# THE AUDIT LIST (rule 8; Parvathi, 2026-12-24): each run draws up to `per_step` of its
+# set-asides at each step, at equal chance within the step, for a person to read on the
+# Discovered accounts page (Communities -> Audit) and mark "rightly set aside" or "a
+# genuine community". Their reading is recorded and counted; it moves no community.
+#   s2       set aside at S2 by this run's search: name patterns, the member floor,
+#            type, adult, not English
+#   listing  set aside after this run read its posts: the gates and grades C and D
+# No error rate of any check is measured yet: these readings are how it will be.
+audit:
+  per_step: 5
 
 # LABELS, never reasons:
 labels:

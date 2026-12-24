@@ -32,6 +32,7 @@ const TABS = [
   { key: 'set_aside', label: 'Set aside' },
   { key: 'verified', label: 'Verified' },
   { key: 'rejected', label: 'Rejected' },
+  { key: 'audit', label: 'Audit' },
 ]
 const PAGE = 100
 const SORTS = {
@@ -68,6 +69,34 @@ const SORT_FN = {
 }
 
 const DECIDABLE = ['to_review', 'verified', 'rejected']
+/** The Audit tab holds the set-asides each run drew for a person to read (rule 8);
+ *  every other tab is a status. */
+const inTabOf = (c, key) => (key === 'audit' ? Boolean(c.audit) : c.status === key)
+const AUDIT_SAID = { audit_keep: 'a genuine community', audit_agree: 'rightly set aside' }
+const AUDIT_STEP = { s2: 'set aside at the free checks', listing: 'set aside after its posts were read' }
+
+/** A person's reading of a set-aside on the audit list. It is recorded and counted;
+ *  it moves no community. */
+function AuditRead({ c, canDecide, busy, onDecide }) {
+  const [note, setNote] = useState('')
+  if (!c.audit) return null
+  return (
+    <div className="stack stack-1" onClick={(e) => e.stopPropagation()}>
+      <span className="dim" style={{ fontSize: 'var(--fs-xs)' }}>
+        On the audit list: drawn at random by run {c.audit.run}, {AUDIT_STEP[c.audit.step] || c.audit.step}.
+        {c.audit_said ? ` Read by ${c.audit_said.by} ${when(c.audit_said.at)}: ${AUDIT_SAID[c.audit_said.decision]}${c.audit_said.why ? ` (${c.audit_said.why})` : ''}.` : ' Not read yet.'}
+      </span>
+      {canDecide && (
+        <div className="row disc-decide">
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => onDecide(c, 'audit_agree', note)}>Rightly set aside</button>
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => onDecide(c, 'audit_keep', note)}>A genuine community</button>
+          <input className="input" style={{ minWidth: 220 }} placeholder="Note (optional)" value={note}
+                 onChange={(e) => setNote(e.target.value)} />
+        </div>
+      )}
+    </div>
+  )
+}
 
 function Decide({ c, industries, canDecide, busy, onDecide }) {
   const [industry, setIndustry] = useState(industryOf(c) || '')
@@ -175,6 +204,7 @@ function Detail({ c, names, decide }) {
         </span>
       )}
       <Decide c={c} {...decide} />
+      <AuditRead c={c} {...decide} />
     </div>
   )
 }
@@ -210,7 +240,7 @@ export default function DiscoveredCommunities() {
     setMsg(null)
     try {
       await adminDiscoveredCommunityDecide(c.name, action, why, toIndustry)
-      setMsg(`${action === 'reject' ? 'Rejected' : 'Verified'}: r/${c.name}`)
+      setMsg(`${action === 'reject' ? 'Rejected' : action === 'verify' ? 'Verified' : `Recorded, ${AUDIT_SAID[action]}`}: r/${c.name}`)
       await load()
     } catch (e) {
       setMsg(`Not saved: ${e.message}`)
@@ -222,7 +252,18 @@ export default function DiscoveredCommunities() {
 
   const all = data?.communities || []
   const names = useMemo(() => Object.fromEntries((data?.industries || []).map((d) => [d.key, d.name])), [data])
-  const inTab = useMemo(() => all.filter((c) => c.status === tab), [all, tab])
+  const inTab = useMemo(() => all.filter((c) => inTabOf(c, tab)), [all, tab])
+  // The audit list's measure, by step: drawn, read, and read as genuine.
+  const auditBy = useMemo(() => {
+    const out = {}
+    for (const c of all.filter((x) => x.audit)) {
+      const o = (out[c.audit.step] ||= { drawn: 0, read: 0, genuine: 0 })
+      o.drawn += 1
+      if (c.audit_said) o.read += 1
+      if (c.audit_said?.decision === 'audit_keep') o.genuine += 1
+    }
+    return out
+  }, [all])
   const labelsHere = useMemo(() => [...new Set(inTab.flatMap((c) => c.labels))].sort(), [inTab])
   const reasonsHere = useMemo(() => [...new Set(inTab.flatMap((c) => c.reasons))].sort(), [inTab])
   const hasList = ['to_review', 'verified', 'rejected'].includes(tab)
@@ -268,7 +309,9 @@ export default function DiscoveredCommunities() {
           A community here is added to no list, AI Watch&apos;s included. Code sets aside private, adult, non-English,
           small and junk-named ones from the search details, reads tier 1 (AI and an industry named) and a share drawn
           from tier 2, and grades each read: A and B go to To review, C (an industry community with little AI) and D
-          are set aside. Read only: verifying a community is not built yet. Every bar is on the Info tab.
+          are set aside. A person verifies or rejects each community on To review. The Audit tab holds set-asides each
+          run drew at random for a person to read: what they say measures the checks and moves no community. Every
+          bar is on the Info tab.
         </p>
       </details>
 
@@ -277,10 +320,17 @@ export default function DiscoveredCommunities() {
           <button type="button" role="tab" key={t.key} aria-selected={tab === t.key}
                   className={`iai-tabbtn${tab === t.key ? ' iai-tabbtn-on' : ''}`}
                   onClick={() => { setTab(t.key); setLabel('any'); setReason('any'); setList('any'); setPicked('any'); setReadUnder('any') }}>
-            {t.label} <span className="iai-tabn tnum">{n(all.filter((c) => c.status === t.key).length)}</span>
+            {t.label} <span className="iai-tabn tnum">{n(all.filter((c) => inTabOf(c, t.key)).length)}</span>
           </button>
         ))}
       </div>
+
+      {tab === 'audit' && (
+        <p className="dim" style={{ fontSize: 'var(--fs-xs)' }}>
+          {Object.keys(auditBy).length === 0 ? 'No set-aside has been drawn for the audit yet.'
+            : Object.entries(auditBy).map(([step, o]) => `${AUDIT_STEP[step] || step}: ${n(o.drawn)} drawn, ${n(o.read)} read, ${n(o.genuine)} of them a genuine community`).join(' · ')}
+        </p>
+      )}
 
       <div className="stack stack-1">
         <span className="label">Industry (filed under, or named by its tier)</span>

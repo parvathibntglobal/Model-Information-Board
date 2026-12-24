@@ -142,6 +142,8 @@ def record_found(conn, found: dict[str, dict], run_id: str, m, ccfg, in_config) 
             "meta": meta,
             "tier": tier,
             "tier_industry": tier_ind,
+            # Named in its name or title, not only its description: S3's order.
+            "tier_in_title": m.names_industry_in_title(meta, tier_ind),
             "labels": cd.with_s2_labels(ocounts.get("labels"), labels),
             "ai_named": m.has_ai(meta),
             "ai_in_description": m.ai_in_description(meta),
@@ -283,6 +285,39 @@ def _verdict(cfg, grade, industry, why) -> str:
     return out + (": " + ", ".join(why) if why and grade == "D" else "")
 
 
+def draw_audit(conn, ccfg: dict, run_id: str, search_run: str, say, rng=None) -> dict:
+    """The audit list (rule 8): up to `audit.per_step` of this run's set-asides at each
+    step, drawn at random, marked `counts.audit` = {run, step}. S2's are those the search
+    of `search_run` set aside; the listing's, those this run read and set aside. A row
+    drawn before is not drawn again. Moves no community."""
+    rows = conn.execute(
+        "SELECT name, CASE WHEN checked_run = %s THEN 'listing' ELSE 's2' END FROM iai_community "
+        "WHERE platform = %s AND status = 'set_aside' AND NOT counts ? 'audit' AND "
+        "(checked_run = %s OR (COALESCE(counts->>'step', '') = ANY(%s) AND last_seen_run = %s))",
+        (run_id, PLATFORM, run_id, list(S2_STEPS), search_run),
+    ).fetchall()
+    by_step: dict[str, list[str]] = {s: [] for s in cd.AUDIT_STEPS}
+    for name, step in rows:
+        by_step[step].append(name)
+    per = int(ccfg["audit"]["per_step"])
+    drawn = cd.audit_draw(by_step, per, rng or random.Random())
+    for step, names in drawn.items():
+        for name in names:
+            conn.execute(
+                "UPDATE iai_community SET counts = counts || %s WHERE platform = %s AND name = %s",
+                (json.dumps({"audit": {"run": run_id, "step": step}}), PLATFORM, name),
+            )
+    conn.commit()
+    out = {s: {"set_aside": len(by_step[s]), "drawn": len(drawn.get(s, []))} for s in by_step}
+    say(
+        "\nAudit list: "
+        + ", ".join(f"{s} {v['drawn']} of {v['set_aside']}" for s, v in out.items())
+        + " set-asides drawn at random for a person to read (Discovered accounts -> "
+        "Communities -> Audit); a reading moves no community"
+    )
+    return out
+
+
 def run(
     conn,
     ccfg: dict,
@@ -349,9 +384,7 @@ def run(
     try:
         # ── S1 + S2: community search and the free checks ──
         every = cd.plan(ccfg)
-        planned = (
-            [] if no_search else cd.rotate(every, last_asked(conn), s_cfg["keywords_per_run"])
-        )
+        planned = [] if no_search else cd.rotate(every, last_asked(conn), s_cfg["keywords_per_run"])
         cursors = last_cursors(conn)
         resumed = sum(1 for p in planned if cursors.get(p["keyword"].lower()))
         say(
@@ -725,6 +758,9 @@ def run(
         for k, v in sorted(labels_all.items()):
             say(f"    label     {k:<26} {v}")
         log.event("community_step", step="listings", **counts["listings"])
+        if not named:
+            counts["audit"] = draw_audit(conn, ccfg, run_id, read_found_by or run_id, say)
+            log.event("community_step", step="audit", **counts["audit"])
     finally:
         runner.close()
         q = getattr(runner, "quota", None) or {}

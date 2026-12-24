@@ -1350,6 +1350,52 @@ These are the rules a helpful refactor will otherwise quietly violate.
      the rating is right. The person, the audit list and the hand check
      measure that.
 
+   **Reddit community discovery, PROPOSED 2026-12-24 (Parvathi; for Anooj's review
+   with the account discovery PR): a second recorded departure.** It SETS ASIDE
+   communities on unmeasured checks too (`contract/community_discovery.yaml`,
+   `collect/industry_ai/community_discovery.py`, `scripts/community_branch.py`). No
+   model reads a community; code counts and grades, and a person decides.
+
+   1. **S2, from the search answer alone, before any read is paid for:** private,
+      quarantined, adult or not English; a name matching `gates.name_patterns` (jobs,
+      promo, showcase, adult, against AI, tool round-up, money-making); fewer members
+      than `s2.subscriber_floor`, or `s2.tier1_subscriber_floor` for a community whose
+      name, title or description names AI and an industry. Not final: a later search
+      that finds it again checks it again. A name has no word breaks, so a pattern can
+      fire inside another word; the first audit draw found two (r/sunoai as against
+      AI, tax communities as money-making), both narrowed the same day.
+   2. **S5, after reading its newest posts (`gates`):** junk, removed, one voice, a
+      product showcase, too quiet, inactive.
+   3. **S6, the grade (`grades`):** only A (AI posts naming one industry, from
+      several people on several days) and B (likely, checked by hand) reach To
+      review; C (an industry community with little AI) and D (general AI, or short of
+      every bar) are set aside with their reasons.
+
+   **Which communities are read is an order and a sample**, never a filter: tier 1
+   (AI and an industry named) in order, and `reads.sample_share` of each run's reads
+   drawn at random from tier 2, so a tier not read in order still has its yield
+   measured. Tiers 3 and 4 are not read; that is a choice recorded in the contract,
+   not a measured one. Only communities the current run's search found are read
+   (`reads.read_backlog: false`, Parvathi), new or found again.
+
+   What keeps a wrong set-aside visible:
+
+   - Every set-aside keeps its reasons and the counts they were read from, counted
+     by step and reason in the run log and on the Discovered accounts page.
+   - **The audit list** (`audit.per_step`): each run draws that many of its
+     set-asides at S2 and that many after its read, at equal chance within the step.
+     A person reads them on the Discovered accounts page (Communities -> Audit) and
+     marks each "rightly set aside" or "a genuine community"; the reading is an
+     `iai_community_decision` row, counted with its denominator by step, and moves no
+     community.
+   - **A person verifies or rejects every community on To review**, and may file it
+     under another industry. A verified community is added to no list, AI Watch's
+     included.
+
+   **No error rate is measured yet**, for any check: the audit readings are how it
+   will be. The S2 member floors and the grade bars were set on this pipeline's own
+   runs of 21 to 24 Dec 2026, so they are measured in sample only.
+
    Argument and both instances in `docs/weight-before-drop.md`.
 
 9. **A produced value has a named consumer, or a declared reason it has

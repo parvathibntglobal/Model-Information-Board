@@ -57,6 +57,8 @@ IN_KEYWORD_CONFIG = "already_in_keyword_config"
 VERY_LARGE = "very_large"
 LOW_ENGAGEMENT = "low_engagement"
 LINK_DUMP = "link_dump"
+#: Reddit's own hosts and every host under them: a post linking there stays on Reddit.
+REDDIT_HOSTS = ("reddit.com", "redd.it", "redditmedia.com")
 POSTS_NOT_ENGLISH = "posts_not_english"
 NEW_COMMUNITY = "new_community"
 MOSTLY_QUESTIONS = "mostly_questions"
@@ -79,6 +81,7 @@ _TOP = {
     "gates",
     "grades",
     "labels",
+    "audit",
 }
 _SEARCH_FLAGS = {"search_industry_words"}
 _SEARCH = _SEARCH_FLAGS | {
@@ -300,6 +303,9 @@ def load(path: Path = CONTRACT, cfg: Config | None = None) -> dict:
         raise CommunityConfigError("grades.busy_min_ai_share must not be above min_ai_share")
 
     _block(raw, "labels", _LABELS, shares=_LABEL_SHARES)
+    a = _block(raw, "audit", {"per_step"})
+    if int(a["per_step"]) != a["per_step"]:
+        raise CommunityConfigError("audit.per_step must be a whole number")
     return raw
 
 
@@ -411,6 +417,13 @@ class Matcher:
     def ai_in_description(self, c: dict) -> bool:
         t = str(c.get("public_description") or "")
         return any(p.search(t) for p in self.ai)
+
+    def names_industry_in_title(self, c: dict, industry: str | None) -> bool | None:
+        """Whether the community's NAME or TITLE names `industry`, not only its
+        description: S3 reads those first inside a tier. None for no industry."""
+        if not industry:
+            return None
+        return self.names_industry({"name": c.get("name"), "title": c.get("title")}, industry)
 
     def names_industry(self, c: dict, industry: str) -> bool:
         if industry not in self.industry:
@@ -528,19 +541,38 @@ def reading_tier(c: dict, found_for: dict[str, str], m: Matcher) -> tuple[int, s
 
 def order_key(row: dict) -> tuple:
     """S3's order inside a tier: `very_large` (r/worldnews, 48M) last, too broad for one
-    industry; found by FEWER industries first (one found by many industries' searches is
-    a general community: r/aisolobusinesses, found by 19 keywords of 9 industries, was
-    read first on 2026-12-21); then more members."""
+    industry; its industry named in its NAME OR TITLE before named only in its
+    description (2026-12-24: 6 of 27 reads went to general AI communities whose
+    description held one industry word, "sales" in r/autogpt's, "startup" in
+    r/indiaai's; unknown, a row not recorded since, between the two); found by FEWER
+    industries first (one found by many industries' searches is a general community:
+    r/aisolobusinesses, found by 19 keywords of 9 industries, was read first on
+    2026-12-21); then more members. An order, never a filter."""
     counts = row.get("counts") or {}
     subs = (counts.get("meta") or {}).get("subscribers")
     found_for = ((row.get("found") or {}).get("search") or {}).get("found_for") or {}
     return (
         counts.get("tier") or 4,
         VERY_LARGE in (counts.get("labels") or []),
+        {True: 0, None: 1, False: 2}[counts.get("tier_in_title")],
         len(found_for) or 99,
         -(subs if isinstance(subs, int) else -1),
         row["name"],
     )
+
+
+AUDIT_STEPS = ("s2", "listing")
+
+
+def audit_draw(rows: dict[str, list[str]], per_step: int, rng) -> dict[str, list[str]]:
+    """THE AUDIT LIST: up to `per_step` names of each step's set-asides, drawn at equal
+    chance within the step, so a person's reading measures every check of that step
+    (rule 8). `rows`: step -> the run's set-aside names at that step."""
+    return {
+        step: sorted(rng.sample(sorted(names), min(per_step, len(names))))
+        for step, names in rows.items()
+        if names
+    }
 
 
 # ── S4: the evidence of a listing ────────────────────────────────────────────────────
@@ -629,11 +661,14 @@ def evidence_counts(found: dict | None) -> dict:
 
 
 def link_domain(link: str | None) -> str | None:
-    """The site a link post points to, outside Reddit; None for no link or Reddit's own."""
+    """The site a link post points to, outside Reddit; None for no link or Reddit's own,
+    its picture and video hosts included (i.redd.it, v.redd.it). Until 2026-12-24 only
+    "redd.it" itself was Reddit's, so a community posting its own pictures and videos
+    read as a link dump: 19 of the 36 `link_dump` labels on 197 read communities."""
     if not link:
         return None
     host = (urlsplit(link).hostname or "").lower().removeprefix("www.")
-    if not host or host in ("reddit.com", "redd.it") or host.endswith(".reddit.com"):
+    if not host or any(host == d or host.endswith("." + d) for d in REDDIT_HOSTS):
         return None
     return host
 

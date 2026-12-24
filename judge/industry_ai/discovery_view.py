@@ -305,6 +305,7 @@ def communities_view(conn) -> dict[str, Any]:
     ccfg = yaml.safe_load(COMMUNITY_CONTRACT.read_text(encoding="utf-8"))
     names = industry_names()
     decided = _community_decisions(conn)
+    audited = _community_decisions(conn, audit=True)
     rows = conn.execute(
         "SELECT name, status, on_list, industry, reasons, found, counts, first_seen_at, "
         "last_seen_at, checked_at FROM iai_community WHERE platform = 'reddit' "
@@ -363,6 +364,11 @@ def communities_view(conn) -> dict[str, Any]:
             # A person's newest verify or reject, None before any (or before the
             # decision table's migration is applied).
             "decided": decided.get(name),
+            # On the audit list (rule 8): the run and step that drew it, and a person's
+            # newest reading of it (audit_keep: a genuine community; audit_agree:
+            # rightly set aside). None when not drawn, or not read yet.
+            "audit": c.get("audit"),
+            "audit_said": audited.get(name),
         })
     shown = [r["name"] for r in out if r["status"] in ("to_review", "verified", "rejected")]
     sibs = sibling_groups(shown)
@@ -385,21 +391,27 @@ def _has_community_decisions(conn) -> bool:
         "SELECT to_regclass('public.iai_community_decision') IS NOT NULL").fetchone()[0]
 
 
-def _community_decisions(conn) -> dict[str, dict]:
-    """Each Reddit community's newest verify or reject, by name."""
+def _community_decisions(conn, audit: bool = False) -> dict[str, dict]:
+    """Each Reddit community's newest verify or reject, by name; with `audit`, its
+    newest audit reading instead (audit_keep or audit_agree)."""
     if not _has_community_decisions(conn):
         return {}
+    kinds = list(COMMUNITY_AUDIT_ACTIONS if audit else ("verified", "rejected"))
     rows = conn.execute(
         "SELECT DISTINCT ON (name) name, decision, industry, reason, decided_by, decided_at "
-        "FROM iai_community_decision WHERE platform = 'reddit' "
-        "ORDER BY name, decided_at DESC, id DESC").fetchall()
+        "FROM iai_community_decision WHERE platform = 'reddit' AND decision = ANY(%s) "
+        "ORDER BY name, decided_at DESC, id DESC", (kinds,)).fetchall()
     return {name: {"decision": d, "industry": ind, "why": why, "by": by, "at": _iso(at)}
             for name, d, ind, why, by, at in rows}
 
 
 #: What a person can decide of a community: verify (may file it under another
-#: industry) or reject (needs a reason).
-COMMUNITY_ACTIONS = ("verify", "reject")
+#: industry) or reject (needs a reason) one on To review; or, of a set-aside on the
+#: audit list, record "a genuine community" (audit_keep) or "rightly set aside"
+#: (audit_agree). The audit readings only RECORD: they measure the checks, they move
+#: no community.
+COMMUNITY_AUDIT_ACTIONS = ("audit_keep", "audit_agree")
+COMMUNITY_ACTIONS = ("verify", "reject", *COMMUNITY_AUDIT_ACTIONS)
 _NO_COMMUNITY_DECISIONS = ("The community decision table is not on this database: "
                            "migration 20261223T1200_iai_community_decision.sql must be "
                            "applied.")
@@ -415,6 +427,8 @@ def decide_community(conn, *, name: str, action: str, by: str, reason: str | Non
     verify   becomes verified; `industry` files it under another of the community
              contract's industries. Its list (A or B) stays, so its grade does too.
     reject   needs a reason; it is never read or put on To review again.
+    audit_keep / audit_agree  of a set-aside on the audit list only: "a genuine
+             community" or "rightly set aside". Recorded; moves nothing.
 
     Discovery only: a verified community is added to no list."""
     if action not in COMMUNITY_ACTIONS:
@@ -424,6 +438,15 @@ def decide_community(conn, *, name: str, action: str, by: str, reason: str | Non
     if not _has_community_decisions(conn):
         raise DecisionRefused(_NO_COMMUNITY_DECISIONS)
     who = ("reddit", (name or "").strip().lower().removeprefix("r/"))
+    if action in COMMUNITY_AUDIT_ACTIONS:
+        row = conn.execute("SELECT counts ? 'audit' FROM iai_community WHERE platform = %s "
+                           "AND name = %s", who).fetchone()
+        if row is None or not row[0]:
+            raise DecisionRefused("that community is not on the audit list")
+        conn.execute("INSERT INTO iai_community_decision (platform, name, decision, reason, "
+                     "decided_by) VALUES (%s,%s,%s,%s,%s)", (*who, action, reason, by))
+        conn.commit()
+        return {"ok": True, "decision": action}
     row = conn.execute("SELECT status, industry FROM iai_community WHERE platform = %s "
                        "AND name = %s FOR UPDATE", who).fetchone()
     if row is None or row[0] not in ("to_review", "verified", "rejected"):
@@ -622,6 +645,7 @@ def communities_info(names: dict[str, str]) -> dict[str, Any]:
         "gates": c["gates"],
         "grades": c["grades"],
         "labels": c["labels"],
+        "audit": c["audit"],
         "keywords": [{"key": d, "name": names.get(d, d), **kw}
                      for d, kw in c["keywords"].items()],
     }

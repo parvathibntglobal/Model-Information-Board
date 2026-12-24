@@ -641,9 +641,10 @@ def test_similar_names_are_grouped_for_the_reviewer():
 class _DecideConn:
     """Answers decide_community's reads from one community row and records its writes."""
 
-    def __init__(self, status, industry="legal", tables=True):
+    def __init__(self, status, industry="legal", tables=True, audit=False):
         self.row = None if status is None else (status, industry)
         self.tables = tables
+        self.audit = audit
         self.writes = []
         self.committed = False
         self._last = None
@@ -655,6 +656,8 @@ class _DecideConn:
             self._last = (False,)
         elif sql.startswith("SELECT status"):
             self._last = self.row
+        elif sql.startswith("SELECT counts ? 'audit'"):
+            self._last = None if self.row is None else (self.audit,)
         else:
             self.writes.append((sql.split()[0], params))
             self._last = None
@@ -712,3 +715,92 @@ def test_without_the_decision_table_nothing_is_decided():
     with pytest.raises(dv.DecisionRefused, match="20261223T1200"):
         dv.decide_community(conn, name="legaltech", action="verify", by="a")
     assert conn.writes == []
+
+
+def test_an_audit_reading_is_recorded_on_a_drawn_set_aside_and_moves_nothing():
+    from judge.industry_ai import discovery_view as dv
+
+    conn = _DecideConn("set_aside", audit=True)
+    got = dv.decide_community(conn, name="aiui", action="audit_keep", by="a", reason="real")
+    assert got == {"ok": True, "decision": "audit_keep"}
+    # One INSERT, and no UPDATE: the community keeps its status.
+    assert [w[0] for w in conn.writes] == ["INSERT"]
+    assert conn.writes[0][1] == ("reddit", "aiui", "audit_keep", "real", "a")
+
+    conn = _DecideConn("set_aside", audit=False)
+    with pytest.raises(dv.DecisionRefused, match="not on the audit list"):
+        dv.decide_community(conn, name="aiui", action="audit_agree", by="a")
+    assert conn.writes == []
+
+
+def test_the_audit_draws_at_most_per_step_from_each_step_it_was_given():
+    rows = {"s2": [f"s{i}" for i in range(30)], "listing": ["a", "b"], "empty": []}
+    got = cd.audit_draw(rows, 5, random.Random(3))
+    assert set(got) == {"s2", "listing"}
+    assert len(got["s2"]) == 5 and set(got["s2"]) <= set(rows["s2"])
+    assert got["listing"] == ["a", "b"]
+
+
+def test_the_contract_carries_a_whole_audit_count(ccfg, tmp_path):
+    assert int(ccfg["audit"]["per_step"]) >= 1
+    raw = yaml.safe_load(cd.CONTRACT.read_text(encoding="utf-8"))
+    raw["audit"]["per_step"] = 2.5
+    with pytest.raises(cd.CommunityConfigError, match="whole number"):
+        cd.load(_write(tmp_path, raw))
+
+
+def test_reddit_s_own_picture_and_video_hosts_are_not_outside_links():
+    for link in (
+        "https://i.redd.it/x.jpg",
+        "https://v.redd.it/abc",
+        "https://www.reddit.com/r/x/",
+        "https://preview.redd.it/y.png",
+        "https://old.reddit.com/r/x",
+    ):
+        assert cd.link_domain(link) is None
+    assert cd.link_domain("https://www.youtube.com/watch?v=1") == "youtube.com"
+    assert cd.link_domain("https://notredd.it.example.com/") == "notredd.it.example.com"
+
+
+def test_inside_a_tier_an_industry_in_the_name_or_title_is_read_first():
+    def row(name, in_title):
+        return {
+            "name": name,
+            "counts": {"tier": 1, "tier_in_title": in_title, "labels": []},
+            "found": {"search": {"found_for": {"legal": "industry"}}},
+        }
+
+    rows = [row("desc_only", False), row("unknown", None), row("titled", True)]
+    assert [r["name"] for r in sorted(rows, key=cd.order_key)] == ["titled", "unknown", "desc_only"]
+
+
+def test_the_name_patterns_do_not_fire_inside_other_words(ccfg):
+    import re
+
+    pats = ccfg["gates"]["name_patterns"]
+
+    def hits(name):
+        return [k for k, v in pats.items() if re.search(v, name, re.I)]
+
+    # 2026-12-24, the first audit draw: Suno is an AI music tool, and a tax community
+    # is not a money-making one.
+    assert hits("sunoai") == [] and hits("incometax_india") == []
+    assert hits("noaiwriting") == ["against_ai"] and hits("motiondesignnoai") == ["against_ai"]
+    assert hits("passive_income") == ["money_making"]
+
+
+def test_the_matcher_reads_the_name_and_title_apart_from_the_description(ccfg):
+    from collect.industry_ai import config as iai_config
+
+    m = cd.Matcher(iai_config.load(), ccfg)
+    desc_only = {
+        "name": "autogptx",
+        "title": "AutoGPT",
+        "public_description": "agents for sales teams",
+    }
+    assert m.names_industry(desc_only, "sales_support")
+    assert m.names_industry_in_title(desc_only, "sales_support") is False
+    assert (
+        m.names_industry_in_title({"name": "aisales", "title": "AI Sales"}, "sales_support") is True
+    )
+    assert m.names_industry_in_title(desc_only, None) is None
