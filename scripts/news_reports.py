@@ -126,7 +126,11 @@ def main(argv: list[str] | None = None) -> int:
     writeguard.check(args.dsn, command="news_reports ingest")
     with psycopg.connect(args.dsn) as conn:
         for report in reports:
-            row = news_reports.store(conn, report, pack, writer=args.writer, batch=args.batch)
+            # The picture's spend row goes to the same database's spend_ledger,
+            # and the picture cap counts every machine's rows there.
+            row = news_reports.store(
+                conn, report, pack, writer=args.writer, batch=args.batch, ledger_dsn=args.dsn
+            )
             conn.commit()
             print(f"{row['id']} {row['slug']}: {row['status']}")
             for p in row["checks"]:

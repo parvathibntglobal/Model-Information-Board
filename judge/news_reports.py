@@ -814,6 +814,7 @@ def store(
     make_picture=None,
     resolve_photo=None,
     batch: bool = False,
+    ledger_dsn: str | None = None,
 ) -> dict[str, Any]:
     """Check and keep one report: `proposed` when every part passes, otherwise
     `refused` with its reasons. Refuses a day's report past `per_day_max` -
@@ -872,7 +873,13 @@ def store(
 
             def make_picture(prompt, alt, run_id):
                 return generate(
-                    conn, prompt=prompt, alt=alt, pic=r["picture"], run_id=run_id, now=now
+                    conn,
+                    prompt=prompt,
+                    alt=alt,
+                    pic=r["picture"],
+                    run_id=run_id,
+                    now=now,
+                    ledger_dsn=ledger_dsn,
                 )
 
         try:
