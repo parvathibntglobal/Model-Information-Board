@@ -6,6 +6,7 @@ retried search, the evidence of a listing, its gates and its grade. No network, 
 from __future__ import annotations
 
 import copy
+import json
 import random
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -657,7 +658,7 @@ class _DecideConn:
         elif sql.startswith("SELECT status"):
             self._last = self.row
         elif sql.startswith("SELECT counts ? 'audit'"):
-            self._last = None if self.row is None else (self.audit,)
+            self._last = None if self.row is None else (self.audit, self.row[0])
         else:
             self.writes.append((sql.split()[0], params))
             self._last = None
@@ -731,6 +732,50 @@ def test_an_audit_reading_is_recorded_on_a_drawn_set_aside_and_moves_nothing():
     with pytest.raises(dv.DecisionRefused, match="not on the audit list"):
         dv.decide_community(conn, name="aiui", action="audit_agree", by="a")
     assert conn.writes == []
+
+
+def test_an_audit_reading_is_refused_once_the_community_left_set_aside():
+    # #854 review, 8: a later run moved it to To review with its audit mark still on.
+    from judge.industry_ai import discovery_view as dv
+
+    conn = _DecideConn("to_review", audit=True)
+    with pytest.raises(dv.DecisionRefused, match="no longer set aside"):
+        dv.decide_community(conn, name="aiui", action="audit_agree", by="a")
+    assert conn.writes == []
+
+
+def test_the_audit_mark_goes_when_a_community_leaves_set_aside():
+    counts = {"tier": 1, "audit": {"run": "r1", "step": "s2"}}
+    assert cb.audit_kept(counts, "set_aside") == counts
+    assert "audit" not in cb.audit_kept(counts, "to_review")
+    assert "audit" not in cb.audit_kept(counts, "candidate")
+    assert cb.audit_kept(counts, "to_review")["tier"] == 1
+
+
+class _ListingConn:
+    """Records not_readable's write."""
+
+    def __init__(self):
+        self.sql, self.params, self.committed = None, None, False
+
+    def execute(self, sql, params=()):
+        self.sql, self.params = sql, params
+        return self
+
+    def commit(self):
+        self.committed = True
+
+
+def test_a_named_read_of_an_unreadable_community_changes_no_status():
+    # #854 review, 6: a verified community that now answers 404 stays verified.
+    conn = _ListingConn()
+    cb.not_readable(conn, "legaltech", {"tier": 1}, "HTTP 404", "run9", named=True)
+    assert "status" not in conn.sql and "industry" not in conn.sql and conn.committed
+    assert json.loads(conn.params[0])["listing_error"] == "HTTP 404"
+
+    conn = _ListingConn()
+    cb.not_readable(conn, "legaltech", {"tier": 1}, "HTTP 404", "run9", named=False)
+    assert "status = 'set_aside'" in conn.sql and conn.params[0] == ["not_readable"]
 
 
 def test_the_audit_draws_at_most_per_step_from_each_step_it_was_given():

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import PageLinks, { ADMIN } from '../components/PageLinks'
 import DiscoveredAccountsInfo from '../components/DiscoveredAccountsInfo'
@@ -16,15 +16,17 @@ import '../styles/industry-ai.css'
  * DISCOVERED ACCOUNTS (PROPOSED, feat/iai-account-discovery, Parvathi; rebuilt
  * 2026-12-16). Signed in. Accounts that share their OWN use of AI in an industry:
  * keyword searches find them, code removes junk and counts whether there is enough to
- * read, one model rates what is left, and A PERSON VERIFIES EACH ONE HERE.
+ * read, one model lists each account's substantive posts and code rates the account
+ * from that list, and A PERSON VERIFIES EACH ONE HERE.
  *
- *   To review   rated at or over the bar by the model, waiting for a person
+ *   To review   rated at or over the bar (code's rating), waiting for a person
  *   Verified    a person verified it (and may have filed it under another industry)
  *   Rejected    a person rejected it, with their reason; never looked up again
  *   Audit       a sample of each run's set-asides (rule 8): a person reads them so a
  *               wrong set-aside is seen. Marking one records a reading; it moves nothing.
  *
- * THERE IS NO SCORE. A row shows the model's rating beside its reason and the openings
+ * THERE IS NO SCORE. A row shows code's rating, from the posts the model listed, beside
+ * the model's reason and the openings
  * of the posts it listed (taken by code, each linked), its application posts counted
  * by industry, the industries its posts also mention, and counts over its own posts.
  * A count that could not be made shows as "unknown", never 0.
@@ -251,7 +253,7 @@ export default function DiscoveredAccounts() {
   const [params, setParams] = useSearchParams()
   const showInfo = params.get('view') === 'info'
   const industry = params.get('industry') || 'all'
-  // WHICH LIST (Parvathi, 2026-12-18): the industry lists, rated by the model, or the AI
+  // WHICH LIST (Parvathi, 2026-12-18): the industry lists, rated by code from the model's list, or the AI
   // experts list, picked by code with no model call - shown apart, never mixed.
   const list = ['ai_experts', 'communities'].includes(params.get('list')) ? params.get('list') : 'industry'
   const tab = params.get('status') || 'to_review'
@@ -268,7 +270,14 @@ export default function DiscoveredAccounts() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
 
-  const load = () => adminDiscoveredAccounts(source).then(setData).catch((e) => setErr(e.message))
+  // ONLY THE ANSWER FOR THE SOURCE ON SCREEN IS SHOWN (#854 review, 14): a slow answer
+  // for the source switched away from is dropped, so Verify never acts on the other
+  // source's rows. The ref holds the current source; the payload also says its own.
+  const current = useRef(source)
+  current.current = source
+  const load = () => adminDiscoveredAccounts(source).then((d) => {
+    if (current.current === source && (d?.source ?? source) === source) setData(d)
+  }).catch((e) => { if (current.current === source) setErr(e.message) })
   useEffect(() => { setData(null); setErr(null); load() }, [source])
 
   const update = (patch) => {
@@ -285,12 +294,16 @@ export default function DiscoveredAccounts() {
   const onDecide = async (a, action, reason, toIndustry) => {
     setBusy(true)
     setMsg(null)
+    let said = null
     try {
       await adminAccountDiscoveryDecide(a.platform, a.account_id, action, reason, toIndustry, source)
-      setMsg(`${SAID[action] || action}: @${a.handle || a.account_id}`)
-      await load()
+      said = `${SAID[action] || action}: @${a.handle || a.account_id}`
+      setMsg(said)
+      await adminDiscoveredAccounts(source).then((d) => { if (current.current === source) setData(d) })
     } catch (e) {
-      setMsg(`Not saved: ${e.message}`)
+      // SAVED BUT NOT RELOADED keeps the list on screen and says so (#854 review, 15).
+      setMsg(said ? `${said}. The list could not be refreshed (${e.message}); it shows the state `
+        + 'before this decision.' : `Not saved: ${e.message}`)
     } finally {
       setBusy(false)
     }
@@ -345,8 +358,9 @@ export default function DiscoveredAccounts() {
         </div>
         <p className="dim iai-lede">
           Accounts that share their own use of AI in an industry. Keyword searches find them, code removes junk and
-          counts whether there is enough to read, one model rates what is left, and a person verifies each one here.
-          No post is saved: only the openings of up to three posts the model listed.
+          counts whether there is enough to read, one model lists each account&apos;s substantive posts and code rates
+          it from that list, and a person verifies each one here. No post&apos;s full text is saved: only the openings
+          of up to three posts the model listed, and the account&apos;s profile bio.
         </p>
       </header>
 
@@ -379,7 +393,7 @@ export default function DiscoveredAccounts() {
                 <button type="button" role="tab" aria-selected={list === 'industry'}
                         className={`chip${list === 'industry' ? ' chip-on' : ''}`}
                         onClick={() => update({ list: 'industry', industry: 'all' })}>
-                  Industry lists (rated by the model) <span className="x">{n(industryCount)}</span>
+                  Industry lists (rated by code) <span className="x">{n(industryCount)}</span>
                 </button>
                 <button type="button" role="tab" aria-selected={list === 'ai_experts'}
                         title="Too few posts in one industry, picked by code from reach and AI posts; no model read them"
@@ -427,7 +441,8 @@ export default function DiscoveredAccounts() {
               {tab === 'audit' ? (
                 <>
                   <p className="dim iai-note">
-                    A sample of each run&apos;s set-asides, drawn at equal chance within a step. The checks that set
+                    A sample of each run&apos;s set-asides, drawn at random within a step, except that accounts set aside
+                    for too few posts in one industry (the newest check) are drawn first. The checks that set
                     accounts aside are not measured yet, so these are here to be read: your reading is recorded and
                     counted, and moves no account. This list is all industries.
                   </p>
@@ -471,7 +486,7 @@ export default function DiscoveredAccounts() {
                   </div>
                   {tab === 'rated' ? (
                     <p className="dim iai-note">
-                      Accounts the model rated {n(data.rated_min)} or more that are not on To review: most were rated
+                      Accounts rated {n(data.rated_min)} or more that are not on To review: most were rated
                       under the bar of {n(data.keep_min_rating)}; a higher rating here was set aside later by a newer
                       check, or is waiting to be read again. Shown so you can see what the bar leaves out. Each is listed
                       under the model&apos;s main industry. A rating made under an older pipeline used older rules, so the
@@ -479,8 +494,9 @@ export default function DiscoveredAccounts() {
                     </p>
                   ) : (
                     <p className="dim iai-note">
-                      Listed by the model&apos;s rating, highest first; {n(data.keep_min_rating)} or more of 5 reaches this
-                      page. The rating is the model&apos;s proposal: read its reason and the posts beside it.
+                      Listed by rating, highest first; {n(data.keep_min_rating)} or more of 5 reaches this page. The rating
+                      is code&apos;s, worked out from the posts the model listed, so read the model&apos;s reason and the
+                      posts beside it.
                       {' '}AI experts are the exception: accounts with too few posts in one industry that code put here from
                       their reach and AI posts, with no model call and no rating.
                     </p>

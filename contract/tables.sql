@@ -3543,7 +3543,7 @@ CREATE INDEX IF NOT EXISTS iai_decision_acct_idx
   ON iai_decision (platform, account_id, decided_at DESC);
 
 -- REDDIT COMMUNITY DISCOVERY (comm-2, Parvathi 2026-12-18): one row per subreddit the
--- run's Reddit searches found or the industries' config lists. Evidence only: post
+-- run's Reddit searches found. Evidence only: post
 -- ids, hashed author ids and days per industry, never post text or a username.
 CREATE TABLE IF NOT EXISTS iai_community (
   platform        text NOT NULL DEFAULT 'reddit',
@@ -3551,7 +3551,7 @@ CREATE TABLE IF NOT EXISTS iai_community (
   name            text NOT NULL,
   -- candidate (found, not read yet) | to_review | set_aside | verified | rejected
   status          text NOT NULL DEFAULT 'candidate',
-  -- On To review: industry | general_ai
+  -- On To review: industry (grade A) | likely (grade B)
   on_list         text,
   industry        text,
   reasons         text[] NOT NULL DEFAULT '{}',

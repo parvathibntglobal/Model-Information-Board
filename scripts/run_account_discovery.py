@@ -882,7 +882,8 @@ def main(argv: list[str] | None = None) -> int:
                              "Nothing was requested.")
         if "x" in platforms and args.archive and args.dry_run:
             say("  kept-posts dry run: no X request, so no wait for a nightly run")
-        elif "x" in platforms:
+        elif "x" in platforms or communities:
+            # The community branch spends the same RapidAPI key (#854 review, 12).
             nightly_wait(say)
         if platforms:
             caps = run_caps(dcfg, platforms, x_used_today(conn, now), archive=args.archive)
@@ -925,7 +926,8 @@ def main(argv: list[str] | None = None) -> int:
                     say(f"  {line}")
             if not platforms:
                 counts["seconds"] = round(time.monotonic() - t0)
-                status = "failed" if "error" in counts["communities"] else "finished"
+                status = ("failed" if {"error", "failed"} & set(counts["communities"])
+                          else "finished")
                 _finish(conn, run_id, status, requests, queries, counts, None)
                 log.event("run_end", status=status, counts=counts)
                 say(f"Done in {counts['seconds']} s. Communities are in the local "

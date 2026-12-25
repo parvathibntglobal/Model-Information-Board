@@ -694,6 +694,18 @@ def test_a_call_that_never_reached_the_provider_writes_nothing(jd, industries, l
     assert res["state"] == "failed" and not recorded and cost is None and ledger == []
 
 
+def test_a_call_that_timed_out_is_written_unpriced_and_counted(jd, industries, ledger):
+    # #854 review, 11: sent and maybe billed, so its cost is unknown, never 0, and the
+    # attempt counts so the account is not sent again on every run.
+    def post(*a, **k):
+        raise httpx.ReadTimeout("no answer")
+
+    res, cost, recorded = judge.ask(_account(), jd, industries, run_id="r", post=post)
+    assert res["state"] == "failed" and "billing unknown" in res["detail"]
+    assert recorded and cost is None
+    assert len(ledger) == 1 and ledger[0]["reported_usd"] is None
+
+
 def test_an_answer_from_another_model_is_invalid_and_still_paid_for(jd, industries, ledger):
     body = {"model": jd["model"] + "-other", "usage": {"cost": 0.0001}, "choices": []}
     res, cost, recorded = judge.ask(_account(), jd, industries, run_id="r",

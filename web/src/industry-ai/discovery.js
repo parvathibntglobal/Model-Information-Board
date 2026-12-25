@@ -67,7 +67,7 @@ export const words = (k) => (k || '').replace(/_/g, ' ')
  *  search fields or at S5-S6 on its newest posts. */
 export const COMMUNITY_REASON_WORDS = {
   type_private: 'private', quarantined: 'quarantined', adult: 'adult (over 18)',
-  not_english: 'not English', under_subscriber_floor: 'under 1,000 members',
+  not_english: 'not English', under_subscriber_floor: 'under the member floor',
   name_jobs: 'a jobs name', name_promo: 'a promotion name', name_showcase: 'a showcase name',
   name_adult: 'an adult name', name_against_ai: 'against AI (its name)',
   name_tool_roundup: 'an AI tool round-up (its name)', name_money_making: 'make money (its name)',

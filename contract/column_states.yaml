@@ -2369,7 +2369,7 @@ columns:
       reviewed: true
       state: read
       why: >-
-        PROPOSED (feat/iai-account-discovery, migration 20261216T1100, 2026-12-18). Which list: industry (rated by the model) or ai_experts (put on To review by code from reach and AI posts, no model call). Written by scripts/run_account_discovery.py to_ai_experts; read by judge/industry_ai/discovery_view.py _account_rows for the page.
+        PROPOSED (feat/iai-account-discovery, migration 20261216T1100, 2026-12-18). Which list: industry (rated by code from the model's list) or ai_experts (put on To review by code from reach and AI posts, no model call). Written by scripts/run_account_discovery.py to_ai_experts; read by judge/industry_ai/discovery_view.py _account_rows for the page.
     industries:
       reviewed: true
       state: read
@@ -2625,7 +2625,7 @@ columns:
       reviewed: true
       state: read
       why: >-
-        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). The model's rating 1-5, after code's cap. Read by judge/industry_ai/discovery_view.py accounts_view and scripts/run_account_discovery.py low_ratings_before.
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Code's rating 1-5, worked out by `rate()` from the posts the model listed, then capped (the model gives no rating since 2026-12-17). Read by judge/industry_ai/discovery_view.py accounts_view and scripts/run_account_discovery.py low_ratings_before.
     category:
       reviewed: true
       state: read

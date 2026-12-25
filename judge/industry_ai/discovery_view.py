@@ -17,10 +17,23 @@ rebuilt 2026-12-16 with the pipeline, disc-4).
                   row each (2026-12-23)
 
 THERE IS NO SCORE. Every figure shown is a count code made over the account's own
-posts, or the model's rating beside the reason and evidence it was given for (the
-openings of at most `judge.evidence_posts` posts it listed, taken by code). An
-unknown count is null, never 0 (rule 6). No machine's name is stored or sent: a run
-says only whether it ran on this machine or another host.
+posts, or code's rating, worked out from the posts the model listed, beside the model's
+reason and evidence (the openings of at most `judge.evidence_posts` posts it listed,
+taken by code). An unknown count is null, never 0 (rule 6). No machine's name is stored
+or sent: a run says only whether it ran on this machine or another host.
+
+DECLARED UNREAD (rule 9, #854 review, 2026-12-25). These routes are waived by
+`scripts/audit_api_fields.py` (they return a call, not a dict literal), so
+`contract/api_fields.yaml` cannot hold them; they are declared here instead. Each is
+sent and no page reads it yet:
+  accounts  `rated_at`               when the rating was made; for the rated detail
+            `trace.found_named`      the account's named keywords; for the trace view
+            `posts.cut_off`          a post list the platform cut short; for the counts
+  audit     `run_id`                 the run that drew it; for an audit row's run link
+  runs      `search_queries`, `pipeline_version`  per run; for the runs table
+  listing   `english_share`          share of English posts; for the listing detail
+Each is a stored fact the page may show; none is paid for. Delete one rather than
+declare it again if its reader is not built when the pages are next changed.
 
 Never imports collect/ (the lane boundary): it reads the tables and the contract.
 """
@@ -380,6 +393,7 @@ def communities_view(conn) -> dict[str, Any]:
         # Verify or Reject, and says why.
         "can_decide": _has_community_decisions(conn),
         "subscriber_floor": ccfg["s2"]["subscriber_floor"],
+        "tier1_subscriber_floor": ccfg["s2"]["tier1_subscriber_floor"],
         "very_large_at": ccfg["s2"]["very_large_at"],
         "industries": [{"key": d, "name": names.get(d, d)} for d in ccfg["keywords"]],
         "communities": out,
@@ -439,10 +453,15 @@ def decide_community(conn, *, name: str, action: str, by: str, reason: str | Non
         raise DecisionRefused(_NO_COMMUNITY_DECISIONS)
     who = ("reddit", (name or "").strip().lower().removeprefix("r/"))
     if action in COMMUNITY_AUDIT_ACTIONS:
-        row = conn.execute("SELECT counts ? 'audit' FROM iai_community WHERE platform = %s "
-                           "AND name = %s", who).fetchone()
+        # ONLY A SET-ASIDE STILL ON THE AUDIT LIST (#854 review, 8): a community a later
+        # run moved off Set aside is no longer a set-aside to read.
+        row = conn.execute("SELECT counts ? 'audit', status FROM iai_community WHERE "
+                           "platform = %s AND name = %s", who).fetchone()
         if row is None or not row[0]:
             raise DecisionRefused("that community is not on the audit list")
+        if row[1] != "set_aside":
+            raise DecisionRefused("that community is no longer set aside, so there is no "
+                                  "set-aside to read")
         conn.execute("INSERT INTO iai_community_decision (platform, name, decision, reason, "
                      "decided_by) VALUES (%s,%s,%s,%s,%s)", (*who, action, reason, by))
         conn.commit()
@@ -538,9 +557,12 @@ def runs_view(conn, source: str = "search") -> dict[str, Any]:
         "GROUP BY 1, 2, 3 ORDER BY 1, 4 DESC, 2").fetchall()]
     by_status = dict(conn.execute(
         "SELECT status, count(*) FROM iai_candidate GROUP BY 1").fetchall())
+    # One reading per account, its newest (#854 review, 21): two readings of one
+    # set-aside count once.
     audit = dict(conn.execute(
-        "SELECT decision, count(*) FROM iai_decision WHERE decision IN "
-        "('audit_keep', 'audit_agree') GROUP BY 1").fetchall())
+        "SELECT decision, count(*) FROM (SELECT DISTINCT ON (platform, account_id) "
+        "decision FROM iai_decision WHERE decision IN ('audit_keep', 'audit_agree') "
+        "ORDER BY platform, account_id, decided_at DESC, id DESC) d GROUP BY 1").fetchall())
     return {
         "source": source, "sources": sources_here(conn),
         "runs": runs, "set_aside": set_aside,

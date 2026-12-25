@@ -1213,6 +1213,8 @@ These are the rules a helpful refactor will otherwise quietly violate.
    filter's output.) The PR template carries it. Settled twice - speaking on
    ModelRef, and the 8★ behaviour check - which is what makes it a rule rather
    than a precedent.
+   Argument and both instances in `docs/weight-before-drop.md`.
+
    **A recorded departure, PROPOSED 2026-12-11, rewritten 2026-12-16 with the
    pipeline's rebuild (Parvathi; for Anooj's review with the account discovery
    PR):** account discovery SETS ASIDE accounts on unmeasured checks, and three
@@ -1243,7 +1245,7 @@ These are the rules a helpful refactor will otherwise quietly violate.
       `lookup.recheck_days` looks at it fresh. Bluesky's values were chosen on the
       first Bluesky run's 199 accounts, so they are measured in sample only; X's
       are unmeasured.
-   3. **The account model's rating** under `judge.keep_min_rating` (the entry
+   3. **Code's rating from the account model's list** under `judge.keep_min_rating` (the entry
       below): looked at again once after `lookup.low_rating_recheck_days`; a
       second low rating is final.
 
@@ -1294,7 +1296,8 @@ These are the rules a helpful refactor will otherwise quietly violate.
 
    **No error rate is measured yet.** There is no score, shown or unshown: the
    trust score proposed on 2026-12-11 is withdrawn, and the page shows only
-   counts and the model's rating beside its reason and evidence.
+   counts and code's rating, from the posts the model listed, beside the model's
+   reason and evidence.
 
    **Account discovery's account model, PROPOSED 2026-12-11, rewritten
    2026-12-16 (Parvathi; for Anooj's review with the account discovery PR): a
@@ -1395,8 +1398,6 @@ These are the rules a helpful refactor will otherwise quietly violate.
    **No error rate is measured yet**, for any check: the audit readings are how it
    will be. The S2 member floors and the grade bars were set on this pipeline's own
    runs of 21 to 24 Dec 2026, so they are measured in sample only.
-
-   Argument and both instances in `docs/weight-before-drop.md`.
 
 9. **A produced value has a named consumer, or a declared reason it has
    none.** Any value this pipeline computes, extracts, pays a model for, or

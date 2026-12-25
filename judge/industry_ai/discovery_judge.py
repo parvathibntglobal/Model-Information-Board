@@ -358,6 +358,17 @@ def ask(a: dict, jd: dict, industries: list[str], *, run_id: str,
         r = post(jd["endpoint"], headers={"Authorization": f"Bearer {key}"},
                  json=request_body(jd, text, industries),
                  timeout=httpx.Timeout(float(jd["timeout_seconds"]), connect=10.0))
+    except (httpx.ReadTimeout, httpx.RemoteProtocolError) as e:
+        # THE REQUEST WAS SENT AND MAY HAVE BEEN BILLED (#854 review, 11): the answer
+        # never arrived, so its cost is unknown, never 0. Written unpriced, which stops
+        # further calls today, and counted as an attempt so the account is not sent
+        # again on every run.
+        spend_ledger.record(
+            stage=spend_ledger.STAGE_IAI_DISCOVERY, model=str(jd["model"]),
+            input_tokens=0, output_tokens=0, cached_input_tokens=0,
+            reported=True, reported_usd=None, run_id=run_id)
+        return ({"state": "failed", "detail": f"no answer from OpenRouter: {type(e).__name__}"
+                 " (sent; billing unknown)"}, None, True)
     except httpx.HTTPError as e:
         return ({"state": "failed", "detail": f"OpenRouter not reached: {type(e).__name__}"},
                 None, False)

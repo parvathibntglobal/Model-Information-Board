@@ -276,25 +276,13 @@
 .disc-row{cursor:pointer}
 .disc-row:hover td{background:var(--surface-2)}
 .disc-row-open td{background:var(--surface-2)}
-.disc-rank{width:2.5em;text-align:right}
-.disc-score{display:inline-flex;align-items:baseline;gap:4px;white-space:nowrap}
-.disc-score strong{font-size:var(--fs-h3)}
-.disc-known{font-size:var(--fs-xs);color:var(--text-2);margin-left:6px}
-.disc-known-low{color:var(--text-3)}
 .disc-open{font-size:var(--fs-xs)}
-.disc-sep td{font-size:var(--fs-xs);color:var(--text-2);font-weight:600;background:var(--surface);
-  border-top:1px solid var(--border-strong)}
 .disc-row-detail > td{background:var(--surface-2);padding:var(--s3) var(--s4)}
 .disc-detail{display:flex;flex-direction:column;gap:var(--s1);font-size:var(--fs-sm)}
 .disc-glance{display:flex;flex-wrap:wrap;gap:6px}
 .disc-part{padding:2px 10px;border-radius:var(--r-pill);background:var(--surface);border:1px solid var(--border);
   font-size:var(--fs-xs);color:var(--text-2)}
 .disc-part strong{color:var(--text);margin-left:4px}
-.disc-parts{border-collapse:collapse;width:100%}
-.disc-parts th,.disc-parts td{padding:3px 8px 3px 0;border:0;text-align:left;vertical-align:top;
-  font-size:var(--fs-xs)}
-.disc-parts th{white-space:nowrap;font-weight:600;color:var(--text)}
-.disc-parts td.tnum{white-space:nowrap}
 .disc-decide{flex-wrap:wrap;align-items:center;gap:var(--s2)}
 .disc-evidence{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:2px}
 /* Discovered accounts -> Info (2026-12-11): the funnel at a glance, each stage's
@@ -302,29 +290,4 @@
 .disc-step-n{display:inline-flex;align-items:center;justify-content:center;flex:none;width:1.6rem;height:1.6rem;
   margin-right:var(--s2);border-radius:var(--r-pill);background:var(--surface-2);border:1px solid var(--border);
   font-size:var(--fs-xs);font-weight:600;vertical-align:middle}
-.disc-funnel{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--s2)}
-.disc-funnel li{display:flex;position:relative}
-.disc-funnel li:not(:last-child)::after{content:"→";position:absolute;left:100%;width:var(--s2);text-align:center;
-  top:50%;transform:translateY(-50%);color:var(--text-3);font-size:var(--fs-xs)}
-.disc-funnel-step{flex:1;display:flex;flex-direction:column;gap:var(--s1);padding:var(--s2);border:1px solid var(--border);
-  border-radius:var(--r-sm);background:var(--surface-2);color:inherit;text-decoration:none;font-size:var(--fs-xs);line-height:1.5;
-  transition:border-color .2s var(--ease)}
-.disc-funnel-step:hover{border-color:var(--border-strong)}
-.disc-funnel-step:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.disc-funnel-step strong{font-size:var(--fs-sm)}
-.disc-funnel-step .disc-step-n{margin:0}
-.disc-funnel-pass{color:var(--text-2)}
-.disc-funnel-out{color:var(--text-3);border-top:1px solid var(--border-soft);padding-top:var(--s1);margin-top:auto}
-.disc-routes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:var(--s3)}
-.disc-checks{display:flex;flex-direction:column;gap:var(--s1);padding:var(--s2);border:1px solid var(--border);
-  border-radius:var(--r-sm);background:var(--surface-2);border-top-width:2px}
-.disc-checks-pass{border-top-color:var(--pass)}
-.disc-checks-fail{border-top-color:var(--fail)}
-.disc-checks-info{border-top-color:var(--info)}
-.disc-checks-mute{border-top-color:var(--border-strong)}
-.disc-checks-title{font-size:var(--fs-label);font-family:var(--font-mono);text-transform:uppercase;color:var(--text-2)}
-.disc-checks ul{margin:0;padding-left:1.1rem;display:flex;flex-direction:column;gap:4px;font-size:var(--fs-sm);line-height:1.5}
-.disc-subhead{margin:0;font-size:var(--fs-sm);font-weight:600}
-.disc-notes{margin:0;padding-left:1.1rem;display:flex;flex-direction:column;gap:var(--s1);font-size:var(--fs-sm);line-height:1.55;max-width:90ch}
-/* Info -> Search keywords: one platform's searches inside an industry. */
-.disc-kw{display:flex;flex-direction:column;gap:2px;margin:var(--s1) 0}
+

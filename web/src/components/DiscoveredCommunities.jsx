@@ -50,6 +50,10 @@ const industryOf = (c) => c.industry || c.tier_industry || null
 /** Members as a size group, as the reading order uses it: 0 above the floor, 1 under
  *  it, 2 very large. */
 const underFloor = (c) => c.reasons.includes('under_subscriber_floor') || c.labels.includes('under_subscriber_floor')
+/** The member floor that set this community aside: tier 1 has its own (#854 review, 9). */
+const floorOf = (c, data) => (c.tier === 1 ? data.tier1_subscriber_floor : data.subscriber_floor)
+const reasonWords = (r, c, data) => (r === 'under_subscriber_floor' && floorOf(c, data) != null
+  ? `under ${n(floorOf(c, data))} members` : COMMUNITY_REASON_WORDS[r] || words(r))
 const sizeGroup = (c) => (c.labels.includes('very_large') ? 2 : underFloor(c) ? 1 : 0)
 
 function readingOrder(a, b) {
@@ -232,18 +236,22 @@ export default function DiscoveredCommunities() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
 
-  const load = () => adminDiscoveredCommunities().then(setData).catch((e) => setErr(e.message))
-  useEffect(() => { load() }, [])
+  const reload = () => adminDiscoveredCommunities().then(setData)
+  useEffect(() => { reload().catch((e) => setErr(e.message)) }, [])
 
   const onDecide = async (c, action, why, toIndustry) => {
     setBusy(true)
     setMsg(null)
+    let said = null
     try {
       await adminDiscoveredCommunityDecide(c.name, action, why, toIndustry)
-      setMsg(`${action === 'reject' ? 'Rejected' : action === 'verify' ? 'Verified' : `Recorded, ${AUDIT_SAID[action]}`}: r/${c.name}`)
-      await load()
+      said = `${action === 'reject' ? 'Rejected' : action === 'verify' ? 'Verified' : `Recorded, ${AUDIT_SAID[action]}`}: r/${c.name}`
+      setMsg(said)
+      await reload()
     } catch (e) {
-      setMsg(`Not saved: ${e.message}`)
+      // SAVED BUT NOT RELOADED keeps the list on screen and says so (#854 review, 15).
+      setMsg(said ? `${said}. The list could not be refreshed (${e.message}); it shows the state `
+        + 'before this decision.' : `Not saved: ${e.message}`)
     } finally {
       setBusy(false)
     }
@@ -404,7 +412,7 @@ export default function DiscoveredCommunities() {
           <label className="disc-filter">Members
             <select className="input" value={size} onChange={(e) => setSize(e.target.value)}>
               <option value="any">Any</option>
-              <option value="small">Under {n(data.subscriber_floor)}</option>
+              <option value="small">Under the member floor ({n(data.subscriber_floor)}; tier 1 {n(data.tier1_subscriber_floor)})</option>
               <option value="mid">{n(data.subscriber_floor)} to {n(data.very_large_at)}</option>
               <option value="large">{n(data.very_large_at)} or more</option>
               <option value="unknown">Unknown</option>
@@ -466,7 +474,7 @@ export default function DiscoveredCommunities() {
                       {c.on_list === 'industry' && <div className="dim" style={{ fontSize: 11 }}>industry list</div>}
                     </td>
                     <td>
-                      {c.reasons.map((r) => <Badge key={r}>{COMMUNITY_REASON_WORDS[r] || words(r)}</Badge>)}
+                      {c.reasons.map((r) => <Badge key={r}>{reasonWords(r, c, data)}</Badge>)}
                       {c.labels.map((l) => <Badge key={l}>{COMMUNITY_LABEL_WORDS[l] || words(l)}</Badge>)}
                     </td>
                     <td className="dim" style={{ fontSize: 12 }}>

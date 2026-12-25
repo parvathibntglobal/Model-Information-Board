@@ -187,8 +187,9 @@ def record_found(conn, found: dict[str, dict], run_id: str, m, ccfg, in_config) 
             (
                 "set_aside" if why else "candidate",
                 why,
-                json.dumps(new_found),
-                json.dumps({**counts, "step": step}),
+                json.dumps(
+                    audit_kept({**counts, "step": step}, "set_aside" if why else "candidate")
+                ),
                 run_id,
                 PLATFORM,
                 name,
@@ -283,6 +284,44 @@ def _verdict(cfg, grade, industry, why) -> str:
     if grade in ("A", "B"):
         return "TO REVIEW " + out
     return out + (": " + ", ".join(why) if why and grade == "D" else "")
+
+
+def not_readable(conn, name: str, cts: dict, detail: str, run_id: str, *, named: bool) -> None:
+    """REDDIT ANSWERED THAT A COMMUNITY CANNOT BE READ (banned, private, gone). A run's own
+    read sets it aside, read again after reads.recheck_days, not every run. A NAMED READ
+    CHANGES NO STATUS, this answer included (#854 review, 6): a verified community that
+    now answers 404 stays verified, and only the error is recorded."""
+    if named:
+        conn.execute(
+            "UPDATE iai_community SET counts = %s, checked_run = %s, checked_at = now() "
+            "WHERE platform = %s AND name = %s",
+            (
+                json.dumps({**cts, "listing_error": detail[:200], "rechecked": run_id}),
+                run_id,
+                PLATFORM,
+                name,
+            ),
+        )
+    else:
+        conn.execute(
+            "UPDATE iai_community SET status = 'set_aside', on_list = NULL, "
+            "industry = NULL, reasons = %s, counts = %s, checked_run = %s, "
+            "checked_at = now() WHERE platform = %s AND name = %s",
+            (
+                ["not_readable"],
+                json.dumps({**cts, "step": "listing", "listing_error": detail[:200]}),
+                run_id,
+                PLATFORM,
+                name,
+            ),
+        )
+    conn.commit()
+
+
+def audit_kept(counts: dict, status: str) -> dict:
+    """THE AUDIT MARK BELONGS TO A SET-ASIDE (#854 review, 8): a community that leaves
+    Set aside drops it, so the Audit tab never lists one that is no longer set aside."""
+    return counts if status == "set_aside" else {k: v for k, v in counts.items() if k != "audit"}
 
 
 def draw_audit(conn, ccfg: dict, run_id: str, search_run: str, say, rng=None) -> dict:
@@ -381,6 +420,7 @@ def run(
         listing_pages=int(r_cfg["pages"]),
     )
     graded = Counter()
+    broken: list[str] = []  # a run where every request of a step failed is not OK
     try:
         # ── S1 + S2: community search and the free checks ──
         every = cd.plan(ccfg)
@@ -534,6 +574,8 @@ def run(
                 for k, d, a, b in _weakest(fits, ccfg)
             ],
         }
+        if c1["failed"] and not c1["ok"]:
+            broken.append(f"every search failed ({c1['failed']})")
         say(
             f"  searches: {c1['ok']} ok, {c1['failed']} failed, {c1['capped']} capped | "
             f"communities {c1['communities']} ({len(seen_run)} distinct, {c1['new']} new "
@@ -593,6 +635,8 @@ def run(
                 + (f"; {drawn} drawn at random from tiers {r_cfg['sample_tiers']}" if drawn else "")
                 + ")"
                 if by_tier
+                else " (none: today's listing cap is used up)"
+                if limit <= 0
                 else " (none due: each found one is read, set aside at S2, in a tier not "
                 f"read, or read within {r_cfg['recheck_days']} days)"
             )
@@ -618,6 +662,7 @@ def run(
                 query=f"r/{name}",
             )
             pacer.wait()
+            before = out.requests["reddit_listing"]
             items, provider = hv._run_query(
                 runner,
                 f"r/{name}",
@@ -636,25 +681,21 @@ def run(
                 + (", drawn" if cts.get("picked") == "drawn" else "")
                 + "):"
             )
+            # THE ADAPTER'S RETRIES ARE REQUESTS TOO (#854 review, 7): each one past the
+            # first waits its turn, so the run stays under `per_minute` on average.
+            for _ in range(max(out.requests["reddit_listing"] - before - per, 0)):
+                pacer.wait()
             if stat.status == "error" and provider is False:
-                # REDDIT ANSWERED THAT IT CANNOT BE READ (banned, private, gone): set
-                # aside, read again after reads.recheck_days, not every run.
-                conn.execute(
-                    "UPDATE iai_community SET status = 'set_aside', on_list = NULL, "
-                    "industry = NULL, reasons = %s, counts = %s, checked_run = %s, "
-                    "checked_at = now() WHERE platform = %s AND name = %s",
-                    (
-                        ["not_readable"],
-                        json.dumps({**cts, "step": "listing", "listing_error": stat.detail[:200]}),
-                        run_id,
-                        PLATFORM,
-                        name,
-                    ),
-                )
-                conn.commit()
+                not_readable(conn, name, cts, stat.detail, run_id, named=bool(named))
                 c4["not_readable"] += 1
-                reasons["not_readable"] += 1
-                say(f"{head} set aside: not_readable ({stat.detail[:120]})")
+                if named:
+                    say(
+                        f"{head} not readable ({stat.detail[:120]}); status unchanged "
+                        f"({p['status']})"
+                    )
+                else:
+                    reasons["not_readable"] += 1
+                    say(f"{head} set aside: not_readable ({stat.detail[:120]})")
                 continue
             if items is None or stat.status == "error":
                 c4[f"listing_{stat.status}"] += 1
@@ -725,7 +766,7 @@ def run(
                     industry,
                     why,
                     json.dumps(found),
-                    json.dumps({**new_counts, "step": "listing"}),
+                    json.dumps(audit_kept({**new_counts, "step": "listing"}, status)),
                     run_id,
                     PLATFORM,
                     name,
@@ -758,6 +799,8 @@ def run(
         for k, v in sorted(labels_all.items()):
             say(f"    label     {k:<26} {v}")
         log.event("community_step", step="listings", **counts["listings"])
+        if picked and not sum(graded.values()) and c4["listing_error"]:
+            broken.append(f"every listing read failed ({c4['listing_error']})")
         if not named:
             counts["audit"] = draw_audit(conn, ccfg, run_id, read_found_by or run_id, say)
             log.event("community_step", step="audit", **counts["audit"])
@@ -769,7 +812,12 @@ def run(
         share.update(counts, requests=dict(out.requests), query_rows=query_rows)
         made = ", ".join(f"{k} {v}" for k, v in out.requests.items() if v) or "none"
         say("\n" + "=" * 64)
-        say(f"RUN {'FAILED' if sys.exc_info()[0] else 'OK'}  {run_id}  platform reddit")
+        if broken:
+            share["failed"] = "; ".join(broken)
+        say(
+            f"RUN {'FAILED' if sys.exc_info()[0] or broken else 'OK'}  {run_id}  platform reddit"
+            + (f"  ({'; '.join(broken)})" if broken else "")
+        )
         say(f"  requests   {made}")
         say(f"  quota      remaining {q.get('quota_remaining')}, limit {q.get('quota_limit')}")
         say("  model      none (no model reads Reddit communities): tokens in 0 out 0, cost $0")

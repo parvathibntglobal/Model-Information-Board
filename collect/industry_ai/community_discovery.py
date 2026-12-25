@@ -940,7 +940,9 @@ def open_runner(
                 self.quota = q
             return (
                 [hv._reddit_item(p) for p in run.posts],
-                max(run.pages_fetched, 1),
+                # EVERY REQUEST, the empty-data retries included (#854 review, 7):
+                # pages_fetched counted the pages, and a retried page cost up to three.
+                max(run.search_calls, run.pages_fetched, 1),
                 (f"truncated: {run.truncated_by}" if run.truncated_by else ""),
                 hv.failure_of(run),
                 hv.provider_failed(run),

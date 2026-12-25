@@ -113,7 +113,10 @@ function runCommunities(cm) {
   const s = cm.search || {}
   const l = cm.listings || {}
   const parts = []
-  if (s.ok != null) {
+  if (cm.failed) parts.push(`FAILED: ${cm.failed}`)
+  // A zero is left out of the stored counts, so a run whose every search failed has
+  // `failed` and no `ok` (#854 review, 10).
+  if (s.ok != null || s.failed != null) {
     parts.push(`${n(s.ok)} search(es)${s.failed ? `, ${n(s.failed)} failed` : ''}`,
       `${n(s.distinct_communities)} communities (${n(s.new)} new)`)
   }
@@ -361,7 +364,12 @@ export default function AccountDiscoveryPanel() {
     setData(null)
     setErr(null)
     setLogRun(null)
-    adminAccountDiscovery(source).then(setData).catch((e) => setErr(e.message))
+    // A slow answer for the source switched away from is dropped (#854 review, 14).
+    let live = true
+    adminAccountDiscovery(source)
+      .then((d) => { if (live && (d?.source ?? source) === source) setData(d) })
+      .catch((e) => { if (live) setErr(e.message) })
+    return () => { live = false }
   }, [source])
   // Reddit communities have one table, found by live searches only: not shown under kept posts.
   const cm = source === 'search' ? data?.communities : null
@@ -378,8 +386,9 @@ export default function AccountDiscoveryPanel() {
       <div className="card-intro row" style={{ justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <p className="dim" style={{ fontSize: 'var(--fs-xs)', maxWidth: '78ch', margin: 0, lineHeight: 1.6 }}>
           Keyword searches find X and Bluesky accounts, and Reddit communities, that share AI used in an industry.
-          Code removes junk; one model rates accounts (none reads communities); a person verifies each. No post is
-          saved. Accounts and communities are decided on <Link to="/discovered-accounts">Discovered accounts →</Link>
+          Code removes junk; one model lists each account&apos;s substantive posts and code rates the account from
+          that list (no model reads communities); a person verifies each. No post&apos;s full text is saved. Each box below opens its list on the Discovered accounts page,
+          where a person decides.
         </p>
         <label className="disc-filter">Found through
           <select className="input" value={source} onChange={(e) => setSource(e.target.value)}>
