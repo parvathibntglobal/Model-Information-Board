@@ -14,6 +14,16 @@
 
 export const KP_TAG = 'Ends on our product, Kite Pulse'
 
+/** Where every link to Kite Pulse goes: the home page's Kite Pulse section.
+ *  There is no Kite Pulse site (components/KitePulseRoute.jsx re-exports it). */
+export const KP_HOME = '/#kite-pulse'
+
+/** THE LINK UNDER A KITE PULSE CLOSING SECTION (slop audit, 2026-12-23: "the
+ *  Kite Pulse section in the Codex essay has no link, so an interested reader
+ *  has nowhere to click"). Rendered by board/views.js for posts and guides;
+ *  the words are the tool pages' (routes/ToolForTeams.jsx). */
+export const KP_LINK_TEXT = 'See Kite Pulse on our home page'
+
 /** The note under a piece's title. `kind` is the reader's word for it. */
 export const kpNote = (kind) =>
   `This ${kind} ends with a section on Kite Pulse, the product of the company that runs ` +
@@ -27,3 +37,5 @@ export const kpTagHtml = (piece) =>
   piece && piece.kite_pulse ? `<span class="kp-tag">${esc(KP_TAG)}</span>` : ''
 export const kpNoteHtml = (piece, kind) =>
   piece && piece.kite_pulse ? `<p class="kp-note">${esc(kpNote(kind))}</p>` : ''
+export const kpLinkHtml = () =>
+  `<p class="es-para"><a href="${KP_HOME}">${esc(KP_LINK_TEXT)}</a></p>`

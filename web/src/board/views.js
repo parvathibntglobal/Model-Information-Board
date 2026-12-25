@@ -13,7 +13,7 @@ import { sourceName } from '../sourceName.js'
 import { isGuide, isMigrationGuide, isOfficialGuide } from '../blogs/guideKinds.js'
 import { currentTheme } from '../theme.js'
 import { fmtDayUtc } from '../dates.js'
-import { kpNoteHtml, kpTagHtml } from '../kitePulseNote.js'
+import { kpLinkHtml, kpNoteHtml, kpTagHtml } from '../kitePulseNote.js'
 
 // ── ESCAPING, WHICH THIS FILE DID NOT HAVE ─────────────────────────────────
 // Every builder below returns an HTML STRING and BoardView renders it through
@@ -1635,13 +1635,20 @@ function vsNames(p){
 // plain section number is dropped there. A Kite Pulse closing section is
 // never numbered: it is not one of the post's steps.
 const ORDERED = new Set(['Step']);
+// A Kite Pulse closing section is the one whose heading names the product:
+// the checker refuses the name anywhere else in a post (kite_pulse_mix).
+const isKpSection = (s) => /kite pulse/i.test(
+  typeof s.head.text === 'string' ? s.head.text : JSON.stringify(s.head.text || ''));
 function sectionHtml(s, label, n, after = '', ordered = false){
   const h = { ...s.head };
+  const kp = isKpSection(s);
   if(/^\d+$/.test(h.num || '')){
-    const kp = /kite pulse/i.test(typeof h.text === 'string' ? h.text : JSON.stringify(h.text || ''));
     h.num = (ordered && label && ORDERED.has(label) && !kp) ? `${label} ${n}` : '';
   }
-  return essayBlock(['h2', h]) + after + s.blocks.map(essayBlock).join('');
+  // ITS LINK (slop audit, 2026-12-23): the section names Kite Pulse and gave
+  // a reader nowhere to click. Added here, not stored, so every post that
+  // ends on Kite Pulse gets it, old and new.
+  return essayBlock(['h2', h]) + after + s.blocks.map(essayBlock).join('') + (kp ? kpLinkHtml() : '');
 }
 
 // ── the tools: clickable versions of the matrix and the tree ──────────────
@@ -2023,7 +2030,7 @@ function vPost(slug, frame){
     secHtml = [`<div class="es-qgrid">${secs.map((s, i) =>
       `<details class="es-qtile"${s.head.id ? ` id="es-${esc(s.head.id)}"` : ''}${i === 0 ? ' open' : ''}>`
       + `<summary><span class="n">${pad2(i + 1)}</span><span>${essayText(s.head.text)}</span></summary>`
-      + `${s.blocks.map(essayBlock).join('')}</details>`).join('')}</div>`];
+      + `${s.blocks.map(essayBlock).join('')}${isKpSection(s) ? kpLinkHtml() : ''}</details>`).join('')}</div>`];
   } else if(L === 'versus'){
     // A question card: the answer paragraph shows, the reasoning folds.
     secHtml = secs.map((s, i) => {

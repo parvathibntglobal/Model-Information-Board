@@ -14,7 +14,9 @@
  * for teams, never a coding tool.
  */
 
-export const KP_HOME = '/#kite-pulse'
+import { KP_HOME } from '../kitePulseNote'
+
+export { KP_HOME }
 
 export const KP_MAKER = 'Model Information Board is made by the company behind Kite Pulse, which shows teams how they use AI coding tools.'
 
