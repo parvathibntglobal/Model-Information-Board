@@ -508,6 +508,24 @@ def today(now: datetime) -> tuple[float, int, bool]:
     return sum(c.usd for c in calls), sum(1 for c in calls if c.unpriced), readable
 
 
+def spend_read_from() -> str:
+    """Which rows the day's cap reads, in words for the run log (#854 review): every
+    machine's only where the shared address is set."""
+    if shared_dsn():
+        return "the shared spend table and this machine's file (every machine's rows)"
+    return (f"this machine's database and file only ({SHARED_SPEND_DSN_ENV} is not set: "
+            "other machines' calls are not counted)")
+
+
+def flush_spend():
+    """At the END of a run: send the calls a slow connection left unmirrored, once,
+    patiently, to the shared table where its address is set (#854 review; as
+    `fetch_model.py` does). Never raises; returns `spend_ledger.Mirrored`."""
+    from judge import spend_ledger
+
+    return spend_ledger.flush_unmirrored(dsn=shared_dsn())
+
+
 def not_ready(jd: dict, *, spend_today=today) -> str | None:
     """WHY THE MODEL CANNOT BE ASKED RIGHT NOW, or None when it can: asked BEFORE the
     metered lookups, because an account that passes the code steps and is then not

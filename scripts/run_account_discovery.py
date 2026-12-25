@@ -216,6 +216,9 @@ def say_budget(dcfg: dict, caps: dict, platforms: tuple[str, ...], say, *,
         say(f"  Account model            {j['model']} on OpenRouter, one call per account "
             f"that passed every code step, at most {j['max_calls']} call(s), stopped at "
             f"${j['daily_budget_usd']} a day")
+        from judge.industry_ai import discovery_judge
+
+        say(f"  {'':<24} the day's spend is read from {discovery_judge.spend_read_from()}")
     else:
         say("  Account model            off (judge.enabled is false): $0")
 
@@ -585,30 +588,13 @@ def draw_audit(conn, run_id: str, per_step: int, rng: random.Random) -> dict[str
     return drawn
 
 
-def retention(conn, dcfg: dict, now: datetime, text_days: int) -> dict[str, int]:
+def retention(conn, dcfg: dict, now: datetime) -> dict[str, int]:
     """A queued candidate no search has seen for `retention.candidate_days` is removed
     (with its ratings); a set-aside row older than `retention.set_aside_days` keeps
     only its id, step, reasons and date - which is what keeps a dropped account from
-    being looked up again.
-
-    THE TEXT DISCOVERY KEEPS IS CLEARED after `text_days`, the Industry AI lane's
-    `retention.clear_text_after_days` (#854 review, 5), whatever the account's status:
-    a rating's post openings (the links, industries and kinds stay, each marked
-    `text_cleared`) and the stored profile bio (`profile.bio_cleared`). A cleared
-    opening is never shown as an empty one (rule 6)."""
+    being looked up again. The stored text is cleared apart, by `clear_text`, at the
+    start of every run that is not a dry run."""
     r = dcfg["retention"]
-    text_cut = now - timedelta(days=int(text_days))
-    openings = conn.execute(
-        "UPDATE iai_discovery_rating SET evidence = (SELECT coalesce(jsonb_agg("
-        "(e - 'text'::text) || '{\"text_cleared\": true}'::jsonb), '[]'::jsonb) "
-        "FROM jsonb_array_elements(evidence) e) WHERE rated_at < %s AND EXISTS "
-        "(SELECT 1 FROM jsonb_array_elements(evidence) e WHERE e ? 'text')",
-        (text_cut,)).rowcount
-    bios = conn.execute(
-        "UPDATE iai_candidate SET counts = jsonb_set(counts, '{profile}', "
-        "((counts->'profile') - 'bio'::text) || '{\"bio_cleared\": true}'::jsonb) "
-        "WHERE looked_up_at < %s AND jsonb_typeof(counts->'profile') = 'object' "
-        "AND counts->'profile' ? 'bio'", (text_cut,)).rowcount
     gone = conn.execute(
         "DELETE FROM iai_candidate WHERE status = 'queued' AND last_seen_at < %s "
         "RETURNING platform, account_id",
@@ -620,8 +606,44 @@ def retention(conn, dcfg: dict, now: datetime, text_days: int) -> dict[str, int]
         "UPDATE iai_set_aside SET counts = '{}'::jsonb, handle = NULL, audit = false "
         "WHERE set_aside_at < %s AND counts <> '{}'::jsonb",
         (now - timedelta(days=int(r["set_aside_days"])),)).rowcount
-    return {"candidates_removed": len(gone), "set_asides_cut_down": cut,
-            "openings_cleared": openings, "bios_cleared": bios}
+    return {"candidates_removed": len(gone), "set_asides_cut_down": cut}
+
+
+def clear_text(conn, now: datetime, text_days: int) -> dict[str, int]:
+    """THE TEXT DISCOVERY KEEPS IS CLEARED after `text_days`, the Industry AI lane's
+    `retention.clear_text_after_days` (#854 review, 5), whatever the account's status:
+    a rating's post openings (the links, industries and kinds stay, each marked
+    `text_cleared`) and the stored profile bio (`profile.bio_cleared`). A cleared
+    opening is never shown as an empty one (rule 6).
+
+    RUN AT THE START OF EVERY RUN THAT IS NOT A DRY RUN, FOR BOTH SOURCES (#854
+    review, 30): a communities-only or a failed run still clears, and a search run
+    clears the kept-posts schema too. Commits."""
+    text_cut = now - timedelta(days=int(text_days))
+    openings = bios = 0
+    for schema in ("public", disc.ARCHIVE_SCHEMA):
+        if not conn.execute("SELECT to_regclass(%s) IS NOT NULL",
+                            (f"{schema}.iai_discovery_rating",)).fetchone()[0]:
+            continue
+        o, b = _clear_text_in(conn, schema, text_cut)
+        openings, bios = openings + o, bios + b
+    conn.commit()
+    return {"openings_cleared": openings, "bios_cleared": bios}
+
+
+def _clear_text_in(conn, schema: str, text_cut: datetime) -> tuple[int, int]:
+    openings = conn.execute(
+        f"UPDATE {schema}.iai_discovery_rating SET evidence = (SELECT coalesce(jsonb_agg("
+        "(e - 'text'::text) || '{\"text_cleared\": true}'::jsonb), '[]'::jsonb) "
+        "FROM jsonb_array_elements(evidence) e) WHERE rated_at < %s AND EXISTS "
+        "(SELECT 1 FROM jsonb_array_elements(evidence) e WHERE e ? 'text')",
+        (text_cut,)).rowcount
+    bios = conn.execute(
+        f"UPDATE {schema}.iai_candidate SET counts = jsonb_set(counts, '{{profile}}', "
+        "((counts->'profile') - 'bio'::text) || '{\"bio_cleared\": true}'::jsonb) "
+        "WHERE looked_up_at < %s AND jsonb_typeof(counts->'profile') = 'object' "
+        "AND counts->'profile' ? 'bio'", (text_cut,)).rowcount
+    return openings, bios
 
 
 def to_ai_experts(conn, who: tuple[str, str]) -> int:
@@ -918,6 +940,13 @@ def main(argv: list[str] | None = None) -> int:
                          "source": "kept_posts" if args.archive else "search"})))
         conn.commit()
         started = True
+        if not args.dry_run:
+            # Before the first request, for both sources (#854 review, 30).
+            counts["text_cleared"] = clear_text(conn, now,
+                                                cfg.retention["clear_text_after_days"])
+            say(f"  stored text past {cfg.retention['clear_text_after_days']} days cleared: "
+                f"{counts['text_cleared']['openings_cleared']} rating(s)' openings, "
+                f"{counts['text_cleared']['bios_cleared']} bio(s)")
         cfg = dataclasses.replace(cfg, extra_ai_terms=_registry_names(dsn))
         is_bot = _bot_check()
         contract = load_sources()
@@ -1379,8 +1408,12 @@ def main(argv: list[str] | None = None) -> int:
                     again = (named is not None
                              or low_ratings_before(conn, who, keep) <= 1)  # this one too
                     set_aside(conn, run_id, "model", who, handle=a["handle"],
-                              reasons=[f"rated_{res['rating']}"],
-                              counts={"rating": res["rating"], "category": res["category"],
+                              # ONE REASON, NO RATING (#854 review, 27): code's rating
+                              # orders lists and reaches no page, so neither the reason
+                              # nor the counts carry it. Older rows' `rated_N` read as
+                              # this reason (discovery_view).
+                              reasons=["under_keep_rating"],
+                              counts={"category": res["category"],
                                       "reason": res["reason"], "listed": len(res["listed"]),
                                       "capped": res.get("capped", False),
                                       "caps": res.get("caps") or [],
@@ -1419,8 +1452,8 @@ def main(argv: list[str] | None = None) -> int:
         log.event("step", step="model", **counts["model"])
 
         counts["audit"] = draw_audit(conn, run_id, int(dcfg["audit"]["per_step"]), rng)
-        counts["retention"] = retention(conn, dcfg, now,
-                                        cfg.retention["clear_text_after_days"])
+        counts["retention"] = {**counts.get("text_cleared", {}),
+                               **retention(conn, dcfg, now)}
         counts["seconds"] = round(time.monotonic() - t0)
         say(f"\nAudit list: {counts['audit']} | retention: {counts['retention']}")
         say("\nWhat each keyword query has brought (this version, every run so far)")
@@ -1459,6 +1492,17 @@ def main(argv: list[str] | None = None) -> int:
                 say(f"  the run row could not be written: {type(e2).__name__}")
         raise
     finally:
+        # SPEND ROWS A SLOW CONNECTION LEFT BEHIND go to the shared table once more
+        # (#854 review); what still cannot be sent stays in the file, and says so.
+        from judge import spend_ledger
+        from judge.industry_ai import discovery_judge
+
+        m = discovery_judge.flush_spend()
+        if m.status != spend_ledger.MIRROR_NOTHING_TO_SEND:
+            say(f"Spend rows sent at the end: {m.written} of {m.sent} ({m.status}"
+                + (f": {m.reason}" if m.reason else "") + ")"
+                + ("; the rest wait in this machine's file for "
+                   "scripts/backfill_telemetry.py --apply" if m.written < m.sent else ""))
         conn.close()
         log.close()
 

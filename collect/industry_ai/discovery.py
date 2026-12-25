@@ -347,6 +347,10 @@ def load(cfg: Config, path: Path | None = None) -> dict[str, Any]:
               "nothing_listed_rating", "rated_list_min"):
         if not isinstance(jd[k], int) or isinstance(jd[k], bool) or not 1 <= jd[k] <= 5:
             raise DiscoveryConfigError(f"judge.{k} must be a rating 1 to 5")
+    # A typo here would send accounts that met no standard to To review (#854 review).
+    for k in ("unmet_rating", "nothing_listed_rating"):
+        if jd[k] >= int(jd["keep_min_rating"]):
+            raise DiscoveryConfigError(f"judge.{k} must be under judge.keep_min_rating")
     _texts(jd["kinds"], "judge.kinds")
     if not all(re.fullmatch(r"[a-z_]+", k) for k in jd["kinds"]):
         raise DiscoveryConfigError("judge.kinds must be lower-case names")

@@ -42,6 +42,7 @@ Never imports collect/ (the lane boundary): it reads the tables and the contract
 from __future__ import annotations
 
 import hashlib
+import re
 from functools import lru_cache
 from typing import Any
 
@@ -181,7 +182,7 @@ def _account_rows(conn, where: str, params: tuple = ()) -> list[dict[str, Any]]:
         "ORDER BY d.decided_at DESC, d.id DESC LIMIT 1) d ON true "
         f"WHERE {where} "
         "ORDER BY r.rating DESC NULLS LAST, c.platform, c.account_id", params).fetchall()
-    accounts = []
+    accounts, keys = [], []
     for (platform, aid, handle, status, on_list, industry, industry_from, industries, guessed,
          labels, counts, found, looked_up_at, _rating, category, reason, evidence,
          rated_at, rating_note, model_main, reads_generated, rating_run, version,
@@ -232,7 +233,33 @@ def _account_rows(conn, where: str, params: tuple = ()) -> list[dict[str, Any]]:
             "decided": ({"decision": decision, "why": d_reason, "by": d_by,
                          "at": _iso(d_at)} if decision else None),
         })
-    return accounts
+        # THE ORDER (#854 review): code's rating, then, between accounts rated alike,
+        # the posts the model listed in the row's industry and in all - exactly the
+        # counts the page shows beside each row. The rating stops here.
+        per = industries or {}
+        keys.append((-(_rating if _rating is not None else -1),
+                     -int(per.get(industry or model_main) or 0),
+                     -sum(int(v or 0) for v in per.values())))
+    order = sorted(range(len(accounts)), key=lambda i: keys[i])   # stable
+    return [accounts[i] for i in order]
+
+
+#: The reason an account set aside on code's rating carries (#854 review, 27). Rows
+#: written before it carry `rated_N`, which names the rating: read as this.
+UNDER_KEEP = "under_keep_rating"
+_RATED_N = re.compile(r"^rated_\d+$")
+_REASON_SQL = "CASE WHEN r ~ '^rated_[0-9]+$' THEN 'under_keep_rating' ELSE r END"
+
+
+def _reason(r: str) -> str:
+    return UNDER_KEEP if _RATED_N.match(r or "") else r
+
+
+def _model_set_asides(conn) -> set[tuple[str, str]]:
+    """Accounts set aside on code's rating (step `model`): the only set-asides a person
+    may verify or reject (rule 2's entry for the account model; `decide`)."""
+    return {tuple(r) for r in conn.execute(
+        "SELECT platform, account_id FROM iai_set_aside WHERE step = 'model'").fetchall()}
 
 
 def accounts_view(conn, source: str = "search") -> dict[str, Any]:
@@ -253,10 +280,22 @@ def accounts_view(conn, source: str = "search") -> dict[str, Any]:
     accounts = _account_rows(conn, "c.status IN ('to_review', 'verified', 'rejected')")
     rated = _account_rows(conn, "c.status IN ('queued', 'set_aside') AND r.rating >= %s",
                           (rated_min,))
+    # WHETHER A PERSON MAY DECIDE IT, by the same check as `decide` (#854 review, 28):
+    # on the Rated list only an account set aside on code's rating; a queued one waits
+    # to be read again, and one set aside later by another check is not decided here.
+    by_model = _model_set_asides(conn)
+    for a in accounts:
+        a["can_decide"] = True
+    for a in rated:
+        a["can_decide"] = (a["status"] == "set_aside"
+                           and (a["platform"], a["account_id"]) in by_model)
     audit = [{
         "platform": platform, "account_id": aid, "handle": handle,
         "url": _profile_url(platform, handle, aid), "step": step,
-        "reasons": list(reasons or []), "step_counts": counts or {}, "run_id": run_id,
+        # No rating in either (#854 review, 27): older rows stored it.
+        "reasons": [_reason(r) for r in reasons or []],
+        "step_counts": {k: v for k, v in (counts or {}).items() if k != "rating"},
+        "run_id": run_id,
         "set_aside_at": _iso(at), "final": final, "recheck_after": _iso(recheck),
         "audited": ({"decision": a_dec, "by": a_by, "at": _iso(a_at)} if a_dec else None),
     } for (platform, aid, handle, step, reasons, counts, run_id, at, final, recheck,
@@ -578,7 +617,7 @@ def runs_view(conn, source: str = "search") -> dict[str, Any]:
         })
     set_aside = [{"step": step, "reason": reason, "accounts": n, "final": final}
                  for step, reason, final, n in conn.execute(
-        "SELECT step, r, final, count(*) FROM iai_set_aside, unnest(reasons) r "
+        f"SELECT step, {_REASON_SQL}, final, count(*) FROM iai_set_aside, unnest(reasons) r "
         "GROUP BY 1, 2, 3 ORDER BY 1, 4 DESC, 2").fetchall()]
     by_status = dict(conn.execute(
         "SELECT status, count(*) FROM iai_candidate GROUP BY 1").fetchall())
@@ -747,6 +786,19 @@ def decide(conn, *, platform: str, account_id: str, action: str, by: str,
                               "experts list by code), one set aside on code's rating, or "
                               "one already decided")
     if by_model:
+        # AN UNREAD AUDIT DRAW IS NOT LOST (#854 review, 29): the person has just said
+        # whether the set-aside was right, so that is recorded as the audit reading
+        # before the row goes, and the measured error is not too low (rule 8).
+        unread = conn.execute(
+            "SELECT 1 FROM iai_set_aside s WHERE s.platform = %s AND s.account_id = %s "
+            "AND s.audit AND NOT EXISTS (SELECT 1 FROM iai_decision d WHERE d.platform = "
+            "s.platform AND d.account_id = s.account_id AND d.decision IN ('audit_keep', "
+            "'audit_agree') AND d.decided_at >= s.set_aside_at)", who).fetchone()
+        if unread:
+            conn.execute("INSERT INTO iai_decision (platform, account_id, decision, "
+                         "reason, decided_by) VALUES (%s,%s,%s,%s,%s)",
+                         (*who, "audit_keep" if action == "verify" else "audit_agree",
+                          "recorded with the decision on the Rated list", by))
         conn.execute("DELETE FROM iai_set_aside WHERE platform = %s AND account_id = %s",
                      who)
     if action == "reject":

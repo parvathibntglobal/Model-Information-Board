@@ -212,7 +212,7 @@ export default function DiscoveredAccountsInfo() {
           ['Audit list, set-asides drawn a run at each of junk, enough and model', d.audit.per_step],
           ['A queued account no search has seen is removed after', `${d.retention.candidate_days} days`],
           ['A set-aside keeps its counts for', `${d.retention.set_aside_days} days`],
-          ['Post openings and profile bios are cleared after (the Industry AI lane\'s retention)', `${d.retention.text_days} days`],
+          ['Post openings and profile bios are cleared by the first run after (the Industry AI lane\'s retention; no schedule yet)', `${d.retention.text_days} days`],
         ]} />
       </Card>
 

@@ -54,13 +54,11 @@ export const REASON_WORDS = {
   few_followers: 'few followers', few_posts: 'few posts in all',
   low_engagement: 'its posts get little engagement',
   no_valid_answer: 'the model gave no valid answer',
+  under_keep_rating: 'code\'s rating of what the model listed was under the To review bar',
 }
-/** A set-aside reason in words, including the model's `rated_N`. */
-export const reasonWords = (reason) => {
-  const m = /^rated_(\d)$/.exec(reason || '')
-  if (m) return `rated ${m[1]} of 5`
-  return REASON_WORDS[reason] || (reason || '').replace(/_/g, ' ')
-}
+/** A set-aside reason in words. No rating is sent (#854 review, 27): the server reads
+ *  older rows' `rated_N` as `under_keep_rating`. */
+export const reasonWords = (reason) => REASON_WORDS[reason] || (reason || '').replace(/_/g, ' ')
 export const words = (k) => (k || '').replace(/_/g, ' ')
 
 /** REDDIT COMMUNITIES (comm-4, discovery only): why one is set aside, at S2 on its own

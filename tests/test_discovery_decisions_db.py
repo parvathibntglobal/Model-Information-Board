@@ -182,11 +182,11 @@ def test_a_community_found_again_is_written_again(conn):
     assert kw == (["AI legal", "legal AI"], "r2")
 
 
-def test_retention_clears_post_openings_and_bios_and_marks_them(conn):
+def test_clear_text_clears_post_openings_and_bios_and_marks_them(conn):
     # #854 review, round 2 (5): the Industry AI lane's clear_text_after_days.
     from datetime import UTC, datetime, timedelta
 
-    from scripts.run_account_discovery import retention
+    from scripts.run_account_discovery import clear_text
 
     now = datetime.now(UTC)
     old, new = now - timedelta(days=40), now - timedelta(days=5)
@@ -207,8 +207,7 @@ def test_retention_clears_post_openings_and_bios_and_marks_them(conn):
             ),
         )
     conn.commit()
-    dcfg = {"retention": {"candidate_days": 90, "set_aside_days": 180}}
-    got = retention(conn, dcfg, now, 30)
+    got = clear_text(conn, now, 30)
     assert got["openings_cleared"] == 1 and got["bios_cleared"] == 1
     ev = dict(conn.execute("SELECT account_id, evidence FROM iai_discovery_rating").fetchall())
     assert ev["old"] == [{"url": "u", "industry": "legal", "text_cleared": True}]
@@ -217,5 +216,88 @@ def test_retention_clears_post_openings_and_bios_and_marks_them(conn):
     assert prof["old"] == {"followers": 900, "bio_cleared": True}
     assert prof["new"]["bio"] == "AI for law firms"
     # A second pass clears nothing more.
-    again = retention(conn, dcfg, now, 30)
+    again = clear_text(conn, now, 30)
     assert again["openings_cleared"] == 0 and again["bios_cleared"] == 0
+
+
+def _rating(conn, account_id, rating):
+    conn.execute(
+        "INSERT INTO iai_discovery_rating (platform, account_id, run_id, state, rating, "
+        "listed, main_industry) VALUES ('x', %s, 'r1', 'answered', %s, %s, 'legal')",
+        (account_id, rating, json.dumps([{"n": 1, "kind": "own_use", "industry": "legal"}])),
+    )
+
+
+def test_no_rating_reaches_the_audit_list_or_the_set_aside_counts(conn):
+    # #854 review, 27: older rows carry `rated_N` and the rating in their counts.
+    _account(conn, "a1", "set_aside")
+    conn.execute(
+        "INSERT INTO iai_set_aside (platform, account_id, step, reasons, counts, run_id, "
+        "final, audit) VALUES ('x', 'a1', 'model', ARRAY['rated_2'], %s, 'r1', true, true)",
+        (json.dumps({"rating": 2, "category": "practitioner", "listed": 1}),),
+    )
+    conn.commit()
+    view = dv.accounts_view(conn)
+    (row,) = view["audit"]
+    assert row["reasons"] == ["under_keep_rating"]
+    assert "rating" not in row["step_counts"] and row["step_counts"]["listed"] == 1
+    reasons = {(s["step"], s["reason"]) for s in dv.runs_view(conn)["set_aside"]}
+    assert reasons == {("model", "under_keep_rating")}
+    assert "rated_2" not in json.dumps(view) and '"rating"' not in json.dumps(view)
+
+
+def test_the_rated_list_says_which_accounts_a_person_may_decide(conn):
+    # #854 review, 28: the same check as `decide`.
+    for aid, status in (("m", "set_aside"), ("e", "set_aside"), ("q", "queued")):
+        _account(conn, aid, status)
+        _rating(conn, aid, 3)
+    _set_aside(conn, "m", audit=False, step="model", reason="under_keep_rating")
+    _set_aside(conn, "e", audit=False)
+    conn.commit()
+    can = {a["account_id"]: a["can_decide"] for a in dv.accounts_view(conn)["rated"]}
+    assert can == {"m": True, "e": False, "q": False}
+    for aid in ("e", "q"):
+        with pytest.raises(dv.DecisionRefused):
+            dv.decide(conn, platform="x", account_id=aid, action="verify", by="p")
+        conn.rollback()
+
+
+@pytest.mark.parametrize(
+    ("action", "reading"), [("verify", "audit_keep"), ("reject", "audit_agree")]
+)
+def test_deciding_an_unread_audit_draw_records_the_reading(conn, action, reading):
+    # #854 review, 29: the measured error must not come out too low (rule 8).
+    _account(conn, "a1", "set_aside")
+    _set_aside(conn, "a1", audit=True, step="model", reason="under_keep_rating")
+    conn.commit()
+    dv.decide(conn, platform="x", account_id="a1", action=action, by="p", reason="read it")
+    got = conn.execute(
+        "SELECT decision FROM iai_decision WHERE account_id = 'a1' ORDER BY id"
+    ).fetchall()
+    assert [g[0] for g in got] == [reading, "verified" if action == "verify" else "rejected"]
+    read = dv.runs_view(conn)["audit_read"]
+    assert read == ({"keep": 1, "agree": 0} if action == "verify" else {"keep": 0, "agree": 1})
+
+
+def test_deciding_an_audit_draw_already_read_records_no_second_reading(conn):
+    _account(conn, "a1", "set_aside")
+    _set_aside(conn, "a1", audit=True, step="model", reason="under_keep_rating")
+    conn.commit()
+    dv.decide(conn, platform="x", account_id="a1", action="audit_agree", by="p")
+    dv.decide(conn, platform="x", account_id="a1", action="verify", by="p")
+    got = [g[0] for g in conn.execute("SELECT decision FROM iai_decision ORDER BY id")]
+    assert got == ["audit_agree", "verified"]
+
+
+def test_accounts_rated_alike_are_ordered_by_the_counts_the_page_shows(conn):
+    # #854 review: between equal ratings, posts listed in the row's industry, then in all.
+    for aid, per in (("a", {"legal": 1}), ("b", {"legal": 3}), ("c", {"legal": 1, "tax": 2})):
+        _account(conn, aid, "to_review")
+        conn.execute(
+            "UPDATE iai_candidate SET industries = %s WHERE account_id = %s",
+            (json.dumps(per), aid),
+        )
+        _rating(conn, aid, 4)
+    conn.commit()
+    got = [a["account_id"] for a in dv.accounts_view(conn)["accounts"]]
+    assert got == ["b", "c", "a"]

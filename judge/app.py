@@ -5923,10 +5923,11 @@ def admin_account_discovery(source: str = "search") -> dict:
 @app.get("/admin/discovered-accounts")
 def admin_discovered_accounts(source: str = "search") -> dict:
     """The Discovered accounts page: accounts to review, verified and rejected, each
-    with the model's rating, its reason, the evidence code took and the counts; the
-    accounts rated 2 or more under the keep rating; and the audit list of set-asides,
-    of one source (the live searches, or the kept keyword posts). No score. See
-    discovery_view.py accounts_view."""
+    with the posts the model listed (counted), its reason and the evidence code took;
+    the Rated list (accounts rated `judge.rated_list_min` or more and not on To
+    review); and the audit list of set-asides, of one source (the live searches, or
+    the kept keyword posts). No rating or score is sent: code's rating only orders the
+    lists. See discovery_view.py accounts_view."""
     from judge.industry_ai.discovery_view import DecisionRefused, accounts_view
 
     try:

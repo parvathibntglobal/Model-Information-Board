@@ -186,7 +186,9 @@ function Detail({ a, names, industries, onDecide, busy, readOnly, bar }) {
       )}
       {readOnly ? (
         <span className="dim" style={{ fontSize: 'var(--fs-xs)' }}>
-          Not rated yet, so there is nothing to decide here.
+          {a.status === 'queued'
+            ? 'Rated, and waiting to be read again: nothing to decide here until then.'
+            : 'Set aside later by another check, so there is nothing to decide here.'}
         </span>
       ) : (
       <div className="row disc-decide">
@@ -371,8 +373,8 @@ export default function DiscoveredAccounts() {
           Accounts that share their own use of AI in an industry. Keyword searches find them, code removes junk and
           counts whether there is enough to read, one model lists each account&apos;s substantive posts and code rates
           it from that list, and a person verifies each one here. No post&apos;s full text is saved: only the openings
-          of up to three posts the model listed, and the account&apos;s profile bio, each cleared after
-          {' '}{data?.text_days != null ? `${data.text_days} days` : 'the retention period'}.
+          of up to three posts the model listed, and the account&apos;s profile bio, each cleared by the
+          first run after {data?.text_days != null ? `${data.text_days} days` : 'the retention period'}.
         </p>
       </header>
 
@@ -499,11 +501,11 @@ export default function DiscoveredAccounts() {
                     </p>
                   ) : (
                     <p className="dim iai-note">
-                      Ordered by what the model listed: more substantive AI posts in the account&apos;s main industry,
-                      and a larger share of all it listed, come first; an account mostly about general AI, selling its
-                      own sites, news curation, its own product or posts that read as generated comes lower. The count
-                      beside each row is what that order is worked out from; read the model&apos;s reason and the posts
-                      too.
+                      Ordered over the whole list by code&apos;s rating of what the model listed: more substantive AI posts
+                      in the account&apos;s main industry come first; an account mostly about general AI, selling its own
+                      sites, news curation, its own product or posts that read as generated comes lower. Between accounts
+                      it rates alike, more posts listed in the main industry, then in all, come first. The count beside
+                      each row is what that order is worked out from; read the model&apos;s reason and the posts too.
                       {' '}AI experts are the exception: accounts with too few posts in one industry that code put here from
                       their reach and AI posts, with no model call.
                     </p>
@@ -540,7 +542,7 @@ export default function DiscoveredAccounts() {
                               </tr>
                               {isOpen && (
                                 <tr className="disc-row-detail"><td colSpan={6}>
-                                  <Detail a={a} names={names} industries={data.industries} onDecide={onDecide} busy={busy} readOnly={tab === 'rated' && a.status !== 'set_aside'}
+                                  <Detail a={a} names={names} industries={data.industries} onDecide={onDecide} busy={busy} readOnly={!a.can_decide}
                                           bar={data.ai_experts_bar?.[a.platform]} />
                                 </td></tr>
                               )}

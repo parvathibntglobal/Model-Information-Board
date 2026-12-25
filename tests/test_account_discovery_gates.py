@@ -323,6 +323,19 @@ def test_the_contract_refuses_an_ai_experts_bar_with_a_missing_value(cfg, tmp_pa
         disc.load(cfg, bad)
 
 
+@pytest.mark.parametrize("key", ["unmet_rating", "nothing_listed_rating"])
+def test_the_contract_refuses_a_sub_bar_rating_at_the_keep_bar(cfg, tmp_path, key):
+    # #854 review: a typo here would send accounts that met no standard to To review.
+    import yaml
+
+    raw = yaml.safe_load(disc.CONTRACT.read_text(encoding="utf-8"))
+    raw["judge"][key] = raw["judge"]["keep_min_rating"]
+    bad = tmp_path / "account_discovery.yaml"
+    bad.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    with pytest.raises(disc.DiscoveryConfigError, match=f"{key} must be under"):
+        disc.load(cfg, bad)
+
+
 def test_industry_posts_spread_over_several_industries_do_not_add_up(dcfg):
     need = int(dcfg["enough"]["min_industry_posts"])
     spread = {"finance": need - 1, "legal": need - 1, "healthcare": need - 1}
