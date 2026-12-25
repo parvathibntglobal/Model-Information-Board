@@ -41,6 +41,20 @@ GRADE_WORDS = {
 }
 
 
+def idle(conn) -> None:
+    """END ANY TRANSACTION BEFORE A NETWORK STEP (#861 review): the shared database ends
+    a session idle in a transaction after 15 minutes (`idle_in_transaction_session_timeout`,
+    read 2026-12-25), and a run's network steps can wait longer than that - X paced at
+    `x_min_seconds`, a Reddit 429 waiting 60 s, failed keywords retried. A read before
+    them opens a transaction; this closes it, and refuses if one is still open. Used by
+    scripts/run_account_discovery.py too."""
+    from psycopg.pq import TransactionStatus
+
+    conn.commit()
+    if conn.info.transaction_status != TransactionStatus.IDLE:
+        raise RuntimeError("a transaction is still open before a network step")
+
+
 def reddit_used_today(conn, now: datetime) -> int:
     """Reddit requests every discovery run recorded today (UTC day) has made."""
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -441,6 +455,8 @@ def run(
         seen_run: set[str] = set()
         in_a_row = 0
         for i, p in enumerate(planned, 1):
+            # A failed keyword `continue`s with no commit, and its retries wait minutes.
+            idle(conn)
             if in_a_row >= int(s_cfg["stop_after_failed_in_a_row"]) > 0:
                 c1["not_asked"] = len(planned) - i + 1
                 say(
@@ -655,6 +671,8 @@ def run(
         c4, reasons, labels_all = Counter(), Counter(), Counter()
         lsince = cd.listing_since(now)
         for i, p in enumerate(picked, 1):
+            # A failed listing `continue`s with no commit; a 429 then waits 60 s.
+            idle(conn)
             name = p["name"]
             cts = p["counts"]
             stat = hv.QueryStat(

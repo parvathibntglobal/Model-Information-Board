@@ -65,6 +65,7 @@ the counts). A dry run and a failed run are logged and recorded the same way.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import json
 import os
@@ -86,6 +87,7 @@ from collect.db import KEEPALIVE_PARAMS  # noqa: E402
 from collect.industry_ai import community_discovery as cd  # noqa: E402
 from collect.industry_ai import config as iai_config  # noqa: E402
 from collect.industry_ai import discovery as disc  # noqa: E402
+from scripts.community_branch import idle  # noqa: E402,F401 - used by main()
 
 #: Where each run's JSON lines go, beside the model fetch's var/fetch/.
 EVENTS_DIR = ROOT / "var" / "discovery"
@@ -168,6 +170,35 @@ class RunLog:
             self.events.write(disc.as_json({"at": datetime.now(UTC), "event": kind, **data})
                               + "\n")
             self.events.flush()
+
+    def capture_logging(self) -> None:
+        """EVERY LIBRARY WARNING TO THE LOG FILE, NONE TO THE PUBLIC LOG (#861 review):
+        Python's `logging` bypasses `say`, and with no handler it prints WARNING and
+        above to stderr - the Action's log. The spend mirror's warning carries the
+        database connection's error (host and address), and the Reddit adapter's
+        names the subreddit. In a scheduled run the root logger writes, scrubbed, to
+        this run's log file only."""
+        import logging
+
+        run_log = self
+
+        class _ToFile(logging.Handler):
+            def emit(self, record):
+                # A log line must never end a run.
+                with contextlib.suppress(Exception):
+                    run_log._file(run_log._clean(
+                        f"[{record.levelname} {record.name}] {record.getMessage()}"))
+
+        root = logging.getLogger()
+        for h in list(root.handlers):
+            root.removeHandler(h)
+        root.addHandler(_ToFile())
+        root.setLevel(logging.WARNING)
+        for name in list(logging.root.manager.loggerDict):
+            lg = logging.getLogger(name)
+            for h in list(lg.handlers):
+                lg.removeHandler(h)
+            lg.propagate = True
 
     def close(self) -> None:
         for f in (self.text, self.events):
@@ -273,19 +304,6 @@ def say_plan(dcfg: dict, cfg, platforms: tuple[str, ...], say) -> None:
 # ── the database: LOCAL ONLY ─────────────────────────────────────────────────────────
 
 
-def idle(conn) -> None:
-    """END ANY TRANSACTION BEFORE A LONG NETWORK STEP (#861 review, 1): the shared
-    database ends a session idle in a transaction after 15 minutes
-    (`idle_in_transaction_session_timeout`, read 2026-12-25), and X searches and
-    lookups are paced at `x_min_seconds` for half an hour and more. A read before
-    them opens a transaction; this closes it, and refuses if one is still open."""
-    from psycopg.pq import TransactionStatus
-
-    conn.commit()
-    if conn.info.transaction_status != TransactionStatus.IDLE:
-        raise RuntimeError("a transaction is still open before a network step")
-
-
 def _address_parts(dsn: str) -> tuple[str, ...]:
     """The pieces of a database address a log line must never show: the whole
     address, and its host and host:port (#861 review, 2)."""
@@ -303,12 +321,17 @@ def done_this_week(conn, platforms: tuple[str, ...], now: datetime) -> str | Non
     or None (#861 review, 5): the workflow has three Sunday slots, because GitHub starts
     scheduled runs late and a slot can meet another RapidAPI run and refuse; the first
     to finish does the week's run and the later slots stand down. A dry, failed or
-    refused run does not count, so the next slot tries again."""
+    refused run does not count, so the next slot tries again; nor does a finished run
+    whose searches STOPPED on a platform (`counts.search.stopped`: skipped, or provider
+    failures in a row), which found little or nothing there (#861 review). Its status
+    stays `finished`, which `last_answered` reads."""
     start = (now - timedelta(days=(now.weekday() + 1) % 7)).replace(
         hour=0, minute=0, second=0, microsecond=0)
     row = conn.execute(
         "SELECT id FROM iai_discovery_run WHERE status = 'finished' AND mode = 'run' "
         "AND started_at >= %s AND detail->'platforms' @> %s::jsonb "
+        "AND coalesce(counts->'search'->'stopped', '{}'::jsonb) IN ('{}'::jsonb, "
+        "'[]'::jsonb, 'null'::jsonb) "
         "ORDER BY started_at DESC LIMIT 1", (start, json.dumps(list(platforms)))).fetchone()
     conn.commit()
     return row[0] if row else None
@@ -977,6 +1000,8 @@ def main(argv: list[str] | None = None) -> int:
     log = RunLog(run_id, private=args.scheduled,
                  scrub=_address_parts(dsn) if args.scheduled else ())
     say, say_item = log.say, log.say_item
+    if args.scheduled:
+        log.capture_logging()
     now = datetime.now(UTC)
     t0 = time.monotonic()
     machine = discovery_view.machine_id()
@@ -1097,9 +1122,14 @@ def main(argv: list[str] | None = None) -> int:
             except Exception as e:  # noqa: BLE001 - the account branch still runs
                 conn.rollback()
                 counts["communities"]["error"] = f"{type(e).__name__}: {str(e)[:300]}"
-                say(f"\nReddit communities FAILED: {type(e).__name__}: {str(e)[:300]}")
+                # As the outer handler: a database error by its type only in a
+                # scheduled run, and the traceback to the log file only (#861 review).
+                public_err = (type(e).__name__
+                              if args.scheduled and isinstance(e, psycopg.Error)
+                              else f"{type(e).__name__}: {str(e)[:300]}")
+                say(f"\nReddit communities FAILED: {public_err}")
                 for line in traceback.format_exc().splitlines():
-                    say(f"  {line}")
+                    say_item(f"  {line}")
             if not platforms:
                 counts["seconds"] = round(time.monotonic() - t0)
                 status = ("failed" if {"error", "failed"} & set(counts["communities"])
@@ -1442,7 +1472,7 @@ def main(argv: list[str] | None = None) -> int:
                 to_ai_experts(conn, who)
                 say_item(f"  {who[0]} {handle or who[1]}: AI EXPERT (picked by code, no model "
                     f"call) | {_glance(c)}")
-                say(f"    {found_by(conn, who)}")
+                say_item(f"    {found_by(conn, who)}")
                 log.event("ai_expert", account=who, handle=handle, source="lookup")
                 steps["ai_experts"] += 1
                 continue
@@ -1639,8 +1669,10 @@ def main(argv: list[str] | None = None) -> int:
 
         m = discovery_judge.flush_spend()
         if m.status != spend_ledger.MIRROR_NOTHING_TO_SEND:
+            # The reason is the connection's error, which names the server and its
+            # address (#861 review): the status only in a scheduled run.
             say(f"Spend rows sent at the end: {m.written} of {m.sent} ({m.status}"
-                + (f": {m.reason}" if m.reason else "") + ")"
+                + (f": {m.reason}" if m.reason and not args.scheduled else "") + ")"
                 + ("; the rest wait in this machine's file for "
                    "scripts/backfill_telemetry.py --apply" if m.written < m.sent else ""))
         conn.close()

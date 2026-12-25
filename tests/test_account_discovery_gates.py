@@ -1340,3 +1340,51 @@ def test_the_weekly_workflow_has_three_slots_and_refuses_a_reddit_dry_run():
     assert "the community run has no dry run" in wf
     assert "!cancelled()" in wf and "always()" not in wf
     assert "upload-artifact" not in wf
+
+
+def test_a_scheduled_run_keeps_library_warnings_off_the_public_log(capsys, tmp_path):
+    # #861 review: `logging` bypasses `say`; the spend mirror's warning carries the
+    # connection's error, the Reddit adapter's names the subreddit.
+    import logging
+
+    from scripts.run_account_discovery import RunLog, _address_parts
+
+    root = logging.getLogger()
+    saved = (list(root.handlers), root.level)
+    log = RunLog(None, private=True, scrub=_address_parts("postgresql://u:p@db.example.net/b"))
+    written = []
+    log._file = written.append
+    try:
+        log.capture_logging()
+        logging.getLogger("judge.spend_ledger").warning(
+            "not mirrored: host: 'db.example.net', hostaddr: '203.0.113.9'"
+        )
+        logging.getLogger("collect.adapters.reddit").warning("reddit: 429 on r/somewhere")
+    finally:
+        for h in list(root.handlers):
+            root.removeHandler(h)
+        for h in saved[0]:
+            root.addHandler(h)
+        root.setLevel(saved[1])
+    err = capsys.readouterr()
+    assert "somewhere" not in err.out + err.err and "203.0.113.9" not in err.out + err.err
+    assert any("r/somewhere" in w for w in written)
+    assert not any("db.example.net" in w for w in written)
+
+
+def test_both_reddit_loops_end_any_transaction_before_their_requests():
+    # #861 review: a failed keyword or listing `continue`s with no commit.
+    import inspect
+
+    from scripts import community_branch as cb
+
+    lines = [ln.strip() for ln in inspect.getsource(cb.run).splitlines()]
+    heads = [
+        i
+        for i, ln in enumerate(lines)
+        if ln.startswith(("for i, p in enumerate(planned", "for i, p in enumerate(picked"))
+    ]
+    assert len(heads) == 2
+    for i in heads:
+        body = [ln for ln in lines[i + 1 :] if ln and not ln.startswith("#")]
+        assert body[0] == "idle(conn)", body[0]

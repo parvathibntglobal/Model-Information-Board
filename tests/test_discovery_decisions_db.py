@@ -336,3 +336,23 @@ def test_a_later_weekly_slot_stands_down_once_this_part_finished(conn):
     assert done_this_week(conn, ("x", "bluesky"), sunday) == "r-ok"
     # Reddit's last finished run was on Saturday, last week: not this week's.
     assert done_this_week(conn, ("reddit",), sunday) is None
+
+
+def test_a_run_whose_x_search_stopped_is_not_the_weeks_run(conn):
+    # #861 review: X skipped or stopped on provider failures still ends `finished`.
+    from datetime import UTC, datetime
+
+    from scripts.run_account_discovery import done_this_week
+
+    conn.execute(
+        "INSERT INTO iai_discovery_run (id, status, mode, pipeline_version, machine, "
+        "detail, counts, started_at) VALUES ('r-stop', 'finished', 'run', 'v', 'm', %s, "
+        "%s, '2026-12-27T05:00Z')",
+        (
+            json.dumps({"platforms": ["x", "bluesky"]}),
+            json.dumps({"search": {"stopped": {"x": "5 provider failures in a row"}}}),
+        ),
+    )
+    conn.commit()
+    sunday = datetime(2026, 12, 27, 10, 0, tzinfo=UTC)
+    assert done_this_week(conn, ("x", "bluesky"), sunday) is None
