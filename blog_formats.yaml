@@ -156,13 +156,17 @@ prose:
   # blog_post rows not rejected on 2026-12-23 the check would flag, run by
   # that function over the stored body paragraphs:
   #   contrast_max         "X, not Y" sentences in the body (a style line).
-  #                        219 of 498 have more than 2.
+  #                        Per post: 0 in 100, 1 in 92, 2 in 87, 3 in 75,
+  #                        4 in 49, 5 or more in 95 (most 16). At 2 it flagged
+  #                        219 of 498, and 124 of those had 3 or 4, so it fired
+  #                        on almost half of posts and would be ignored
+  #                        (Parvathi, #852 review). At 3 it flags 144 of 498.
   #   punchline_pairs_max  paragraphs (3+ sentences) ending on two sentences of
   #                        punchline_words or fewer (a style line). 66 of 498
   #                        have more than 1.
   # "In our view" at most once is contract/writer_habits.yaml's `capped`, for
   # posts and news reports alike.
-  contrast_max: 2
+  contrast_max: 3
   punchline_pairs_max: 1
   punchline_words: 6
   word_caps: {rather: 2, while: 2, whether: 2, however: 1, ultimately: 0, notably: 0, crucially: 0, moreover: 0}

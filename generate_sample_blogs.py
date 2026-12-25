@@ -2937,8 +2937,8 @@ def _lively(paras: list[str], lens: list[int], prose: dict) -> list[str]:
     It wanted a sentence of 8 words or fewer in 40% of longer paragraphs, and
     the audit traced the paired punchlines ("The file travels. The address
     does not.") to it. Of the 498 stored posts not rejected that day, this
-    check flags 66 for punchline pairs and 219 for contrasts (blog_formats.yaml
-    `prose`)."""
+    check flags 66 for punchline pairs and 144 for contrasts (blog_formats.yaml
+    `prose`, where the per-post distribution is)."""
     v: list[str] = []
     own = [GUILLEMET.sub(" ", p) for p in paras]
     # "X, NOT Y" (slop audit: "say what the thing is and stop"). A STYLE line:

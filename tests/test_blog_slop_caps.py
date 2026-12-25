@@ -36,13 +36,15 @@ def test_the_short_sentence_gate_is_gone():
 def test_contrasts_over_the_cap_are_named():
     over = ["It is a screening signal, not a production test.",
             "It runs per request, not per token.",
-            "The limit is on output, not on input."]
-    v = _lines(*over, start="contrasts: ")
+            "The limit is on output, not on input.",
+            "The price is per seat, not per call."]
+    cap = PROSE["contrast_max"]
+    v = _lines(*over[:cap + 1], start="contrasts: ")
     assert len(v) == 1
-    assert v[0].startswith('contrasts: 3 "X, not Y" sentences (at most 2)')
+    assert v[0].startswith(f'contrasts: {cap + 1} "X, not Y" sentences (at most {cap})')
     assert "screening signal" in v[0]
     assert g.is_style(v[0])
-    assert _lines(*over[:2], start="contrasts: ") == []
+    assert _lines(*over[:cap], start="contrasts: ") == []
 
 
 def test_a_contrast_inside_a_quote_is_the_sources():
