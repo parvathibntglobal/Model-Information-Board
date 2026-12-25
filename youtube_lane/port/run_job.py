@@ -11,11 +11,16 @@ the server's startup event).
 EXIT CODES (2026-12-16, for Windows Task Scheduler, port/youtube_scheduled.cmd;
 the feeds' scripts/browser_feeds_scheduled.cmd reports the same way):
 
-    0  every job ran, and every browser session it started ended clean
-    2  a browser job was REFUSED: paused, switched off, quiet hours, the daily
-       cap or the gap (src/shared_browser.py refusals), asked before the job
-       starts; or a job that reported success recorded no session (the lock
-       stayed held, or robots.txt). Jobs after a refusal do not run.
+    0  every job ran, and every browser session it started ended clean; or the
+       last job was refused ONLY by time (shared_browser.waits: quiet hours,
+       the daily cap, the gap), which lifts by itself (#858 review, the feeds'
+       split from #841: a routine 0x2 teaches people to ignore 0x2)
+    2  a browser job was REFUSED for a reason that waits on a person: paused or
+       switched off (src/shared_browser.py refusals), alone or beside a time
+       reason, asked before the job starts; or a refusal by time left later
+       jobs in the list unrun; or a job that reported success recorded no
+       session, so why is not known here (the lock stayed held, robots.txt).
+       Jobs after a refusal do not run.
     1  a job failed, including a browser job that failed before it opened the
        browser (no session; e.g. the database was down, 2026-12-24); or a
        browser session it started did not end "ok" (YouTube
@@ -60,13 +65,21 @@ def run(jobs, run_job=None):
         from src.internal_api import _run_job as run_job
 
     code, ran_any = 0, False
-    for job in jobs:
+    for i, job in enumerate(jobs):
         before = None
         if job in BROWSER_JOBS:
             sb, st = _browser_state()
-            refused = sb.refusals(sb.stops_config(), st)
+            # One `now` for both questions, so a minute passing between them
+            # cannot turn a wait into a refusal nobody can explain.
+            cfg, now = sb.stops_config(), sb._now()
+            refused = sb.refusals(cfg, st, now)
             if refused:
                 print(job, json.dumps({"ok": False, "status": "REFUSED", "reasons": refused}))
+                unrun = list(jobs[i + 1:])
+                if unrun:
+                    print("not run after the refusal:", " ".join(unrun))
+                if not unrun and set(refused) <= set(sb.waits(cfg, st, now)):
+                    return code, ran_any  # only "not now"; an earlier failure stays 1
                 return max(code, 2), ran_any
             before = len(st.get("sessions") or [])
         result = run_job(job)
