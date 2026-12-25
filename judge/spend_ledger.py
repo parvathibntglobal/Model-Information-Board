@@ -620,7 +620,57 @@ def reset_telemetry_backoff() -> None:
 PATIENT_READ_CONNECT_TIMEOUT = FLUSH_CONNECT_TIMEOUT
 
 
-def read_database(dsn: str | None = None, *, patient: bool = False) -> list[Call] | None:
+@dataclass(frozen=True)
+class LedgerRead:
+    """What one read of the `spend_ledger` table got.
+
+    `calls` is None when the table could not be read, never `[]` (rule 6), and
+    `reason` then says why, for a caller that stops and must tell a timeout
+    from a refusal or a missing address: a status (`not_configured`,
+    `test_guard`, `backing_off`, `failed`) and the error's type and text when
+    there was one, never the DSN."""
+
+    calls: list[Call] | None
+    reason: str | None = None
+
+
+def read_database_why(
+    dsn: str | None = None, *, patient: bool = False, since: datetime | None = None
+) -> LedgerRead:
+    """`read_database`, keeping the reason a failed read had.
+
+    `since`: only rows at or after it, asked in the query (`where at >= %s`,
+    on `spend_ledger_at_idx`), for a caller that needs one day. Measured
+    2026-12-23 on the shared database: the whole table was 45,171 rows in
+    3.03s and then 0.98s; that day's 35 rows took 0.25-0.27s. The whole-table
+    read grows with the ledger; a day's does not.
+    """
+    if patient:
+        conn, status, reason = _telemetry_connect(
+            dsn, timeout=PATIENT_READ_CONNECT_TIMEOUT, ignore_backoff=True)
+    else:
+        conn, status, reason = _telemetry_connect(dsn)
+    if conn is None:
+        return LedgerRead(None, f"{status}: {reason}" if reason else status)
+    sql = ("select at, stage, model, input_tokens, output_tokens, usd, "
+           "       unpriced, machine, run_id from spend_ledger")
+    params: tuple = ()
+    if since is not None:
+        sql += " where at >= %s"
+        params = (since,)
+    try:
+        with conn:
+            rows = conn.execute(sql, params).fetchall()
+    except Exception as exc:  # noqa: BLE001 - a failed read is None, said why
+        return LedgerRead(None, f"{MIRROR_FAILED}: {_describe(exc)}")
+    finally:
+        conn.close()
+    return LedgerRead(_calls_from_rows(rows))
+
+
+def read_database(
+    dsn: str | None = None, *, patient: bool = False, since: datetime | None = None
+) -> list[Call] | None:
     """Every call every machine recorded, or None when the table cannot be read.
 
     NONE IS NOT AN EMPTY LEDGER. A database that is unreachable and a team that
@@ -631,24 +681,13 @@ def read_database(dsn: str | None = None, *, patient: bool = False) -> list[Call
     `patient=True`: one deliberate attempt, waiting PATIENT_READ_CONNECT_TIMEOUT
     and not skipped by a pause an earlier miss started. For a caller that stops
     when this returns None; the per-call readers keep the short default.
+    `since`: as `read_database_why`. The reason is dropped here; a caller that
+    reports a failure uses `read_database_why` or `read_everywhere_why`.
     """
-    if patient:
-        conn = _telemetry_connect(dsn, timeout=PATIENT_READ_CONNECT_TIMEOUT,
-                                  ignore_backoff=True)[0]
-    else:
-        conn = _telemetry_connection(dsn)
-    if conn is None:
-        return None
-    try:
-        with conn:
-            rows = conn.execute(
-                "select at, stage, model, input_tokens, output_tokens, usd, "
-                "       unpriced, machine, run_id from spend_ledger"
-            ).fetchall()
-    except Exception:
-        return None
-    finally:
-        conn.close()
+    return read_database_why(dsn, patient=patient, since=since).calls
+
+
+def _calls_from_rows(rows) -> list[Call]:
     calls: list[Call] = []
     for at, stage, model, inp, out, usd, unpriced, mach, run in rows:
         moment = at if at.tzinfo else at.replace(tzinfo=UTC)
@@ -664,7 +703,8 @@ def read_database(dsn: str | None = None, *, patient: bool = False) -> list[Call
 
 
 def read_everywhere(
-    path: Path | None = None, *, dsn: str | None = None, patient: bool = False
+    path: Path | None = None, *, dsn: str | None = None, patient: bool = False,
+    since: datetime | None = None,
 ) -> tuple[list[Call], bool]:
     """The team's calls, and whether the database was readable.
 
@@ -672,31 +712,46 @@ def read_everywhere(
     machine that recorded while the database was down has rows the table has
     not got yet. Preferring one source would either lose those or lose every
     other machine's, so both are read and merged on the content id - which is
-    exactly what that id was added for. `patient`: as `read_database`.
+    exactly what that id was added for. `patient`, `since`: as `read_database`.
     """
-    merged, readable, _local, _unmirrored = _read_and_reconcile(path, dsn, patient=patient)
+    merged, readable, _why = read_everywhere_why(path, dsn=dsn, patient=patient, since=since)
     return merged, readable
 
 
+def read_everywhere_why(
+    path: Path | None = None, *, dsn: str | None = None, patient: bool = False,
+    since: datetime | None = None,
+) -> tuple[list[Call], bool, str | None]:
+    """`read_everywhere`, plus why the table could not be read (None when it was)."""
+    merged, readable, _local, _unmirrored, why = _read_and_reconcile(
+        path, dsn, patient=patient, since=since)
+    return merged, readable, why
+
+
 def _read_and_reconcile(
-    path: Path | None, dsn: str | None, *, patient: bool = False
-) -> tuple[list[Call], bool, int, int | None]:
+    path: Path | None, dsn: str | None, *, patient: bool = False,
+    since: datetime | None = None,
+) -> tuple[list[Call], bool, int, int | None, str | None]:
     """`read_everywhere`, plus this machine's file row count and how many of
     those the table lacks - None when the table could not be read, because
-    "unknown" is not 0 (rule 6). The reconciliation #393 asked for: file and
-    table are the same rows, so when the table is short something says by how
-    much."""
+    "unknown" is not 0 (rule 6) - and why it could not. The reconciliation #393
+    asked for: file and table are the same rows, so when the table is short
+    something says by how much. With `since`, both sides keep only rows at or
+    after it, so an older file row is not counted as missing from the table."""
     local = read_all(path)
-    shared = read_database(dsn, patient=patient)
+    if since is not None:
+        local = [c for c in local if c.at >= since]
+    read = read_database_why(dsn, patient=patient, since=since)
+    shared = read.calls
     if shared is None:
-        return local, False, len(local), None
+        return local, False, len(local), None, read.reason
     merged = {c.id: c for c in shared}
     unmirrored = 0
     for call in local:
         if call.id not in merged:
             unmirrored += 1
             merged[call.id] = call
-    return list(merged.values()), True, len(local), unmirrored
+    return list(merged.values()), True, len(local), unmirrored, None
 
 
 def read_all(path: Path | None = None) -> list[Call]:
@@ -934,7 +989,7 @@ def report(
 ) -> Report:
     """Aggregate the ledger into what one page needs, in a single read."""
     moment = (now or datetime.now(UTC)).astimezone(UTC)
-    everything, db_readable, local_rows, unmirrored = _read_and_reconcile(path, None)
+    everything, db_readable, local_rows, unmirrored, _why = _read_and_reconcile(path, None)
     # THE CAP'S POPULATION: every figure in this report is about the daily cap,
     # so a blog call (STAGE_BLOG, outside it) is not in any of them. `monthly`
     # is where blog spend is reported.

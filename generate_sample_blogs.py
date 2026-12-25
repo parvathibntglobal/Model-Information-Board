@@ -2104,19 +2104,27 @@ def picture_spend_today(ledger_dsn: str | None) -> tuple[float, int, str]:
     THE READ IS PATIENT (2026-12-23): since it refuses rather than reading a
     floor, it waits spend_ledger.PATIENT_READ_CONNECT_TIMEOUT, not the per-call
     2s, and is not skipped by a pause an earlier miss started. With the 2s
-    connect it failed twice in one ingest on a connection that took 1.5-1.7s."""
+    connect it failed twice in one ingest on a connection that took 1.5-1.7s.
+
+    IT ASKS FOR TODAY'S ROWS ONLY (#844 review): the cap needs one day, so the
+    query carries `where at >= <start of today>` rather than reading the whole
+    ledger and filtering here. And a refusal says WHY the read failed (a
+    timeout, a refused connection, no address), so it is never mistaken for
+    an empty table, which reads as readable with no rows."""
     from judge import spend_ledger
 
+    start = spend_ledger.day_start()
     if ledger_dsn:
-        calls, readable = spend_ledger.read_everywhere(dsn=ledger_dsn, patient=True)
+        calls, readable, why = spend_ledger.read_everywhere_why(
+            dsn=ledger_dsn, patient=True, since=start)
         if not readable:
-            raise BuildError("the spend_ledger table cannot be read, so today's picture spend on other "
-                             "machines is unknown; no pictures until it can be read")
+            raise BuildError(f"the spend_ledger table cannot be read ({why or 'no reason recorded'}), "
+                             "so today's picture spend on other machines is unknown; "
+                             "no pictures until it can be read")
         where = "every machine (the spend_ledger table and this machine's file)"
     else:
         calls = spend_ledger.read_all()
         where = "THIS MACHINE'S FILE ONLY - no ledger database was given, so other machines are not counted"
-    start = spend_ledger.day_start()
     calls = [c for c in calls if c.stage == "blog" and c.at >= start
              and str(c.run_id or "").startswith(PICTURE_RUN)]
     return sum(c.usd for c in calls), sum(1 for c in calls if c.unpriced), where
