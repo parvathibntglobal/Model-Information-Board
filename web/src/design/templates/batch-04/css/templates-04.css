@@ -10,9 +10,9 @@
 
 /* ================================================================ T01 · HOME */
 .tpl-mx--home .tpl-mx__inner { grid-template-columns: minmax(0, 1fr) minmax(240px, 300px); }
-.tpl-mx--home .tpl-mx__title { max-width: 15ch; margin: 18px 0 26px; font-size: clamp(2.6rem, 6.4vw, 5.6rem); line-height: .98; letter-spacing: -.045em; }
+.tpl-mx--home .tpl-mx__title { max-width: 24ch; margin: 18px 0 26px; font-size: var(--role-title); line-height: var(--role-title-lh); letter-spacing: -.03em; }
 .tpl-mx--home .tpl-mx__title .mib-underline::after { bottom: -.02em; height: .14em; }
-.tpl-mx--home .tpl-mx__lead { max-width: 58ch; font-size: clamp(1.08rem, 1rem + .4vw, 1.3rem); line-height: 1.6; color: var(--text-primary); }
+.tpl-mx--home .tpl-mx__lead { max-width: 58ch; font-size: var(--role-intro); line-height: var(--role-intro-lh); color: var(--text-primary); }
 .tpl-mx--home .tpl-mx__lead .mib-link { white-space: nowrap; }
 .tpl-home__figs { margin: 26px 0 6px; }
 .tpl-mx--home .mib-footnotes { margin-top: 10px; }
@@ -122,7 +122,7 @@
 /* where to start: the closing statement and four ways in, set on the page above the footer's torn band (no band of its own) */
 .tpl-colophon__inner { max-width: var(--container-wide); margin: 0 auto; padding: 0 var(--gutter) clamp(72px, 9vw, 112px); display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px clamp(36px, 5vw, 72px); align-items: center; }
 .tpl-colophon__k { margin: 0 0 10px; font: 600 11px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--text-secondary); }
-.tpl-colophon__title { margin: 0 0 14px; max-width: 20ch; font: 800 clamp(1.8rem, 3.4vw, 2.8rem)/1.08 var(--font-display); letter-spacing: -.03em; }
+.tpl-colophon__title { margin: 0 0 14px; max-width: 20ch; font: 800 var(--role-section)/var(--role-section-lh) var(--font-display); letter-spacing: -.02em; }
 .tpl-colophon__title .mib-underline::after { bottom: -.12em; height: .2em; }
 .tpl-colophon__p { margin: 0; max-width: 52ch; font: 400 16px/1.6 var(--font-sans); color: var(--text-secondary); }
 .tpl-colophon__acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
