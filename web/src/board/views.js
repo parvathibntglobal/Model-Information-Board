@@ -1516,17 +1516,20 @@ function visualBlock(v){
     const bars = (v.bars||[]).filter(b => Number.isFinite(Number(b.value)));
     if(!bars.length) return '';
     const max = Math.max(...bars.map(b => Number(b.value))) || 1;
-    const row = 30, labelW = 38, h = bars.length * row + 8;
+    // Each label on its own line above its bar (slop audit, 2026-12-23): beside
+    // the bar, a long label ran into it on a phone. One user unit is one pixel
+    // (no viewBox), so text keeps its shape at every width; bars use % widths.
+    const row = 44, h = bars.length * row + 4;
     const fmt = n => { const x = Number(n); return Number.isInteger(x) ? x.toLocaleString('en-US') : String(x); };
     const svg = bars.map((b, i) => {
-      const w = Math.max(0.5, (Number(b.value) / max) * (96 - labelW - 14));
-      const y = i * row + 6;
-      return `<text x="0" y="${y + 15}" class="lbl">${esc(String(b.label).replace(/[«»]/g,''))}</text>`
-        + `<rect x="${labelW}%" y="${y + 3}" width="${w}%" height="18" rx="4" class="bar"/>`
-        + `<text x="${labelW + w + 1}%" y="${y + 16}" class="val">${esc(fmt(b.value))}</text>`;
+      const w = Math.max(0.5, (Number(b.value) / max) * 80);
+      const y = i * row;
+      return `<text x="0" y="${y + 14}" class="lbl">${esc(String(b.label).replace(/[«»]/g,''))}</text>`
+        + `<rect x="0" y="${y + 21}" width="${w}%" height="16" rx="3" class="bar"/>`
+        + `<text x="${w + 1.5}%" y="${y + 34}" class="val">${esc(fmt(b.value))}</text>`;
     }).join('');
     return `<figure class="es-fig es-fig-chart"><div class="unit">${esc(v.unit || '')}</div>
-      <svg viewBox="0 0 100 ${h}" preserveAspectRatio="none" width="100%" height="${h}" role="img" aria-label="${esc(String(v.caption||'Chart').replace(/[«»]/g,''))}">${svg}</svg>${cap}</figure>`;
+      <svg width="100%" height="${h}" role="img" aria-label="${esc(String(v.caption||'Chart').replace(/[«»]/g,''))}">${svg}</svg>${cap}</figure>`;
   }
   if(v.kind === 'diagram'){
     const steps = (v.steps||[]).map((st, i) => `<li><span class="n">${i + 1}</span><span>${essayText(st)}</span></li>`).join('');
@@ -1908,9 +1911,14 @@ function interactivize(html, p, rows = []){
   // A pair first, then a single name, in ONE pass, so a link is never drawn
   // inside another one.
   const rx = pat ? new RegExp(`(${pat})${VS}(${pat})|(${pat})`, 'gi') : null;
+  // A NAME IS WRITTEN WITH A CAPITAL OR A DIGIT (slop audit, 2026-12-23): the
+  // match ignores case so "GPT-6" and "gpt-6" both link, but an all-lowercase
+  // word with no digit is ordinary English - "catch" in a sentence is not the
+  // assistant named Catch. A missed link costs a click; a wrong one misleads.
+  const plainWord = (s) => !/[A-Z0-9]/.test(s);
   const one = (m0) => {
     const k = nameKey(m0);
-    if(seen.has(k) || !(byKey.has(k) || extra.has(k))) return m0;
+    if(plainWord(m0) || seen.has(k) || !(byKey.has(k) || extra.has(k))) return m0;
     seen.add(k);
     return byKey.has(k) ? modelCard(byKey.get(k), m0) : sheetCard(extra.get(k), m0, asOf);
   };
@@ -1946,7 +1954,7 @@ function interactivize(html, p, rows = []){
       const ma = byKey.get(nameKey(a)), mb = byKey.get(nameKey(b));
       // Every pair is linked, even after its names were linked once in the
       // paragraph: the comparison is a different page from either model's.
-      if(ma && mb && ma !== mb && ma.canonical_id && mb.canonical_id){
+      if(ma && mb && ma !== mb && ma.canonical_id && mb.canonical_id && !plainWord(a) && !plainWord(b)){
         seen.add(nameKey(a)); seen.add(nameKey(b));
         return compareLink(ma, mb, m0);
       }
@@ -2121,7 +2129,12 @@ function vPost(slug, frame){
 
   // READING TIME, COUNTED: the words on the page at 230 a minute. One mode
   // only since 2026-10-13 - the skim/full toggle is gone with the skim lines.
-  const mins = Math.max(1, Math.round(wordsIn(main) / 230));
+  // ONE READING TIME (slop audit, 2026-12-23): the card shows the generator's
+  // stored `read` (the post's own words, ceiling at 230 a minute), so the page
+  // shows the same figure; a guide's card said 11 and its page 15, because the
+  // page also counted its boxes, source cards and labels. Counted here only
+  // for a post stored without one.
+  const mins = Number(p.read) > 0 ? Number(p.read) : Math.max(1, Math.ceil(wordsIn(main) / 230));
   // INTERACTIVE BY DEFAULT since 2026-10-06; a post can still opt out.
   if(p.interactive !== false) main = interactivize(main, p, rows);
   const mode = `<div class="es-mode"><span class="es-readtime">${mins} min read</span>
@@ -2172,11 +2185,14 @@ function vPost(slug, frame){
       .concat(parts.matrix ? [['es-matrix', parts.matrix.head.text]] : [], parts.tree ? [['es-decision', 'Decision tree']] : [])
       .map(([id, t], i) => `<li><a href="#${esc(id)}" data-toc="${esc(id)}"><span class="mib-rail__num">${pad2(i + 1)}</span>${essayText(t)}</a></li>`).join('');
     const relT = (DB.posts || []).filter(q => q.slug !== p.slug)
-      .map(q => ({ q, shared: (q.tags || []).filter(t => own.has(t)).length, same: q.tag === p.tag }))
+      .map(q => { const both = (q.tags || []).filter(t => own.has(t)); return { q, both, shared: both.length, same: q.tag === p.tag }; })
       .filter(x => x.shared > 0 || x.same)
       .sort((a, b) => (b.shared - a.shared) || (b.same - a.same) || a.q.title.localeCompare(b.q.title))
       .slice(0, 4)
-      .map(({ q, shared }) => `<li><a${goAttrs(`post:${q.slug}`)}><span>${shared ? 'Same model' : esc(q.kicker || q.tag)}</span>${esc(q.title)}${kpTagHtml(q)}</a></li>`).join('');
+      // The label names the tag the two posts share (slop audit, 2026-12-23):
+      // tags hold models AND topics ("Cost", "Routing"), so "Same model" was
+      // wrong on every post linked by a topic.
+      .map(({ q, both }) => `<li><a${goAttrs(`post:${q.slug}`)}><span>${esc(both.length ? both[0] : (q.kicker || q.tag))}</span>${esc(q.title)}${kpTagHtml(q)}</a></li>`).join('');
     const sheetT = rows.length ? `<section class="tpl-railcard" aria-labelledby="es-ps"><h2 class="tpl-railcard__title" id="es-ps">Price sheet${asOf ? ` · ${esc(asOf)}` : ''}</h2>
       <table class="mib-table tpl-pricesheet"><thead><tr><th scope="col"><span class="mib-sr-only">Model</span></th><th scope="col">In</th><th scope="col">Out</th></tr></thead><tbody>${rows.map(r =>
       `<tr><th scope="row">${esc(r.name)}</th><td>${esc(r.pin)}</td><td>${esc(r.pout)}</td></tr>`).join('')}</tbody></table>

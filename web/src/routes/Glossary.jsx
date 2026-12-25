@@ -104,14 +104,15 @@ function GlossaryIndex() {
               {data ? `${terms.length} terms · ${cats.length} subjects · A to Z` : 'Reading the glossary…'}
             </p>
             <p className="tpl-mx__lead">
-              {data && <><span className="mib-circle">{terms.length}</span>{' '}</>}
-              terms you meet when choosing, prompting and running AI, each defined in one plain paragraph:
+              {/* The term count is said once, in the meta line above (slop audit,
+                  2026-12-23: it appeared five times before the first term). */}
+              Terms you meet when choosing, prompting and running AI, each defined in one plain paragraph:
               <span className="mib-highlight"> enough to get the idea</span>, with the related terms beside it.
             </p>
           </div>
           <aside className="tpl-mx__margin" aria-label="Notes">
             <Plate svg={cardsArt} tone="t2" small num="Plate 1"
-                   caption={data ? `The card catalogue. ${terms.length} terms filed A to Z, in ${cats.length} drawers by subject.` : 'The card catalogue.'} />
+                   caption="The card catalogue, filed A to Z and by subject." />
             <p className="mib-note mib-note--left">
               <span className="mib-note__label">Plain words</span>
               A definition says what the term means, in one paragraph, without the maths. Where a term has
@@ -136,11 +137,13 @@ function GlossaryIndex() {
                     <circle cx="7.5" cy="7.5" r="5" /><path d="m11.3 11.3 4.2 4.2" />
                   </svg>
                   <input className="mib-search__input" id="gl-q" type="search" autoComplete="off"
-                         placeholder={`Search ${terms.length} terms`} value={q} onChange={(e) => setQ(e.target.value)} />
+                         placeholder="Search terms" value={q} onChange={(e) => setQ(e.target.value)} />
                   {q && <button type="button" className="mib-search__clear" aria-label="Clear search" onClick={() => setQ('')}>×</button>}
                 </div>
               </div>
-              <p className="tpl-gcount" role="status">{shown} of {terms.length} terms</p>
+              {/* Speaks only when a search or subject narrows the list; the live
+                  region stays in the page so a screen reader hears the change. */}
+              <p className="tpl-gcount" role="status">{shown !== terms.length ? `${shown} of ${terms.length} terms` : ''}</p>
               <div className="mib-chip-group tpl-gcats" role="group" aria-label="Subject">
                 {cats.map((c) => (
                   <button key={c.key} type="button" className="mib-chip mib-chip--sm"

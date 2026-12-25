@@ -261,7 +261,7 @@ html.hv2-motion .hv2 .hv2-cat .tpl-vs.is-in .tpl-vs__m { transform: none; }
   transition: transform 420ms var(--hv2-ease); }
 .hv2 .hv2-panel .mib-tabs__panel { border-radius: 0 8px 8px 8px; box-shadow: 0 30px 60px -30px rgba(0, 0, 0, .6); padding: clamp(22px, 2.4vw, 32px); }
 .hv2 .hv2-panel .tpl-tool__title { font-size: var(--role-sub); }
-.hv2 .hv2-panel .tpl-tool__out b { display: inline-block; font-family: var(--font-display); font-size: clamp(2rem, 3.2vw, 2.8rem); letter-spacing: -.04em; transition: transform 300ms var(--hv2-ease); }
+.hv2 .hv2-panel .tpl-tool__out b { display: inline-block; margin-right: 6px; /* "$540a month" read as one word (slop audit, 2026-12-23) */ font-family: var(--font-display); font-size: clamp(2rem, 3.2vw, 2.8rem); letter-spacing: -.04em; transition: transform 300ms var(--hv2-ease); }
 .hv2 .hv2-panel .tpl-tool__out b.hv2-bump { transform: translateY(-3px) scale(1.04); }
 .hv2 .hv2-panel .tpl-tooldesk__more { padding: 22px 0 0; }
 .hv2 .hv2-panel .tpl-tooldesk__k { color: rgba(250, 243, 231, .7); }

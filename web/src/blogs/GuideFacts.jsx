@@ -64,7 +64,7 @@ ${moved.length ? table(moved, a, b) : '<p class="gf-same">No published figure di
 <details class="gf-all"><summary>All ${d.rows.length} published facts</summary>${table(d.rows, a, b)}</details>
 <h4 class="gf-sub">Before you switch</h4>
 <ol class="gf-check">${d.checklist.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
-<p class="gf-meta">On the board: <b>${d.reports.from.toLocaleString('en-US')}</b> reports on ${esc(a)} and <b>${d.reports.to.toLocaleString('en-US')}</b> on ${esc(b)}.
+<p class="gf-meta">On the board: <b>${d.reports.from.toLocaleString('en-US')}</b> posts about ${esc(a)} and <b>${d.reports.to.toLocaleString('en-US')}</b> about ${esc(b)}.
  <a href="${esc(comparePath([d.from.id, d.to.id]))}">See them side by side, job by job</a></p>
 <p class="gf-note">Prices are per million tokens, as our registry lists them: confirm prices on the provider's own page before relying on them. "Not published" is unknown, not zero and not "no". Not covered here: ${esc(d.not_covered.join(', '))} - check ${esc(d.to.provider_name)}'s own documentation.</p>
 </section>`

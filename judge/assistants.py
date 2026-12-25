@@ -368,7 +368,12 @@ def _rows(items: list[dict], kind: str, cid: str, axes: dict, support=None) -> l
         a = axes.get((kind, it["slug"], cid)) or {}
         split = a.get("split") or {}
         row = {
-            "slug": it["slug"], "name": it.get("name") or it["slug"],
+            # ONE NAME PER SLUG ON THE PAGE (slop audit, 2026-12-23): the
+            # Reports page's axis name, the same for every assistant, before
+            # this assistant's own item name - which follows its own reports,
+            # so one card said "Agentic automation" and the next "Agentic
+            # Automation" for the same job (rule 10: one name, two spellings).
+            "slug": it["slug"], "name": a.get("name") or it.get("name") or it["slug"],
             "people": it["voices"], "reports": it["reports"],
             "working": int(split.get("positive", 0)),
             "neutral": int(split.get("neutral", 0)),

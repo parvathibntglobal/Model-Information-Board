@@ -2305,6 +2305,11 @@ a.q-src:hover{color:var(--info);text-decoration:underline;text-underline-offset:
    board and on the light News and industry pages alike. */
 .kp-tag {
   display: inline-block;
+  /* Hugs its text inside a grid or flex column too, as on /ai-news; it
+     stretched the whole column on home and /blogs (slop audit, 2026-12-23). */
+  width: fit-content;
+  justify-self: start;
+  align-self: flex-start;
   margin: 4px 0;
   padding: 1px 7px;
   border: 1px solid currentColor;

@@ -96,9 +96,11 @@ export function ReportPicture({ pic, label, lead = false, src }) {
     <figure className={`rp-pic${lead ? ' is-lead' : ''}`}>
       <img src={url} alt={generated || photo ? pic.alt : ''} loading={lead ? 'eager' : 'lazy'}
         referrerPolicy="no-referrer" onError={() => setBroken(true)} />
+      {/* A generated picture says so once, on the badge; its description is
+          the image's alt text, not a caption under it (slop audit, 2026-12-23:
+          the label printed twice, then the alt text in full). */}
       {generated && <span className="rp-ai-badge">{label}</span>}
-      <figcaption>
-        {generated && <>{label}: {pic.alt}</>}
+      {!generated && <figcaption>
         {/* UNSPLASH'S ATTRIBUTION, as its terms ask: the photographer and
             Unsplash, both linked (judge/news_report_photos.py). */}
         {photo && (
@@ -109,7 +111,7 @@ export function ReportPicture({ pic, label, lead = false, src }) {
           </>
         )}
         {!generated && !photo && <>Picture: <Credit c={pic.credit} /></>}
-      </figcaption>
+      </figcaption>}
     </figure>
   )
 }

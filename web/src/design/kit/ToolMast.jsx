@@ -15,7 +15,7 @@ export const TOOLS = [
   ['/ai-model-pricing', 'Pricing & specs'],
   ['/ai-benchmarks', 'Benchmarks'],
   ['/ai-models/latest', 'Latest releases'],
-  ['/token-counter', 'Token counter'],
+  ['/token-counter', 'Cost calculator'],   // the name the nav and the page use (slop audit, 2026-12-23)
   ['/local-llm-vram-calculator', 'VRAM calculator'],
   ['/compare', 'Compare'],
   ['/ai-assistants', 'AI assistants'],
