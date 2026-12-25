@@ -22,7 +22,7 @@
 # EVERY NUMBER BELOW IS UNMEASURED (rule 8): a set-aside community stays stored with its
 # reasons and counts, and each run reports how many each check set aside.
 
-pipeline_version: comm-5
+pipeline_version: comm-6
 
 # Subreddits AI Watch already watches (contract/industry_ai.yaml watch.reddit) are left
 # out: they are read already.
@@ -31,6 +31,13 @@ leave_out_watched: true
 # Every ACTIVE industry of contract/industry_ai.yaml but these is searched. `personal`
 # (Personal & Everyday Life) is not an industry.
 skip_industries: [personal]
+# INDUSTRIES A PERSON MAY FILE A COMMUNITY UNDER on To review that no keyword searches
+# (each must be in skip_industries). Parvathi, 2026-12-25 (#861, r/therapygpt), for ALL
+# of AI in industries, accounts and communities alike: an industry is for people
+# WORKING in it. People using AI on themselves - their own health, feelings, money or
+# study - come under Personal & everyday life only, never under the industry their
+# words name (healthcare, finance). Accounts could already be filed there.
+file_only_industries: [personal]
 
 # THE DAY'S REDDIT REQUESTS over every discovery run (searches and listings); the
 # RapidAPI plan is shared with AI Watch, the model fetch and the coding lane.
@@ -190,7 +197,13 @@ keywords:
 # S3, THE READ QUEUE (Parvathi, 2026-12-22):
 reads:
   max_per_run: 60
-  pages: 1              # newest posts, one request a page
+  # NEWEST POSTS, one request a page (25 posts). A second page is read only while the
+  # posts read so far span under `more_pages_while_span_under_days` (Anooj, #861,
+  # 2026-12-25): on the first shared-DB run 7 of the 57 communities read had 25 posts
+  # covering under a day (r/aivideos 0.2), too few hours to judge replies or the days
+  # bar. About 7 more requests a run on that run's mix; at most `pages` a community.
+  pages: 2
+  more_pages_while_span_under_days: 1
   recheck_days: 28      # a community read is read again after this many days
   # Tiers read in order (S2's tier: 1 = AI and an industry named, 2 = an industry, no
   # AI, 3 = AI only, 4 = neither). Tiers in neither list are stored and never read.
@@ -213,6 +226,13 @@ gates:
   # r/healthcareai (838 members, 20 AI posts about healthcare from 17 people, 1.9 a
   # week) was set aside as inactive.
   min_posts_per_week: 1
+  # ITS NEWEST POST older than this many days is `no_recent_post` (Anooj, #861,
+  # 2026-12-25): the pace above reads only oldest-to-newest, so r/healthcareai, newest
+  # post 187 days old, passed at 1.9 a week. The other 17 on that run's To review had
+  # all posted within about 2 days. 30 is a choice, not a measurement: the stored
+  # listings do not carry the newest post's date, so its effect on the other 39 read
+  # is unknown until the next run.
+  max_newest_post_days: 30
   # Spam, promotion, sign-up ads, hiring, copied, repeated or near-duplicate posts and
   # shared links.
   junk_reasons: [spam, promo, signup_ad, hiring, copied_post, repeat_post, near_duplicate,
@@ -253,7 +273,13 @@ grades:
   # The top industry's AI posts as a share of all its AI posts. 0.3, was 0.1 (Parvathi,
   # 2026-12-23): at 0.1, general AI communities graded A on a few posts naming an
   # industry (r/freetoolsai 3 of 21, r/aiforops 4 of 25); every other A was at 0.32+.
-  a_min_fit_share: 0.3
+  # 0.35, was 0.3 (Anooj, #861, 2026-12-25): re-graded from the stored counts of all 57
+  # communities the first shared-DB run read, it sets aside r/aicontentautomators (0.32)
+  # and moves r/aistartupautomation (0.30) and r/aivideos (0.33) from A to B; nothing
+  # else changes. All three were ones he would reject. Not 0.40: r/claudegamedev, a
+  # keep, is at 0.409. Measured in sample (one reader, 18 communities): check again
+  # on the next run.
+  a_min_fit_share: 0.35
   min_ai_share: 0.5
   # SURE OF ITS INDUSTRY, BUSY AND BIG ENOUGH (median post not `low_engagement`, known,
   # and members over `s2.subscriber_floor`): this lower AI share instead.
@@ -298,4 +324,17 @@ labels:
   min_age_hours: 24
   link_dump_share: 0.6
   listing_english_below: 0.5
+  # A POST IS JUDGED ENGLISH OR NOT only when it has `english_min_words` words or more;
+  # a shorter one is left out of the share (unknown, rule 6). It reads English when it
+  # holds two of s2.english_words plus `english_more_words`. Anooj, #861: the label was
+  # on r/aicontentautomators (English, 0.48) because a listing is mostly titles.
+  # Measured 2026-12-25 on the local DB's stored X, Bluesky and Reddit posts (AI Watch's
+  # own, so its non-English filter chose them): of 1,896 English titles the old rule
+  # read 48% English (that 0.48 again), the new one 83% of the 1,414 it judges; of the
+  # full texts, 94% -> 98%; of the 13 posts AI Watch dropped as not English, none reads
+  # English under either rule.
+  english_min_words: 8
+  english_more_words: [i, my, it, what, how, why, have, has, just, can, did, does, get,
+                       but, not, that, who, will, would, should, was, we, any, anyone,
+                       guys, made, than, they, when, which]
   new_community_days: 90

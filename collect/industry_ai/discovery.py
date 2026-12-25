@@ -1290,9 +1290,12 @@ def authors_found(items: dict, results: dict, authors: dict, dcfg: dict,
         tally_so_far["junk" if why else "no_post_kept" if not kept
                      else "engaged" if engaged else "other"] += 1
     if progress and by:
+        # BEFORE the watch lists and known accounts (#861, 2026-12-25: this said 788 with
+        # no post kept and the step's summary 787, one of them on a watch list).
         progress(f"    authors read: {len(by)} of {len(by)}; junk {tally_so_far['junk']}, "
                  f"no post kept {tally_so_far['no_post_kept']}, with an engaged post "
-                 f"{tally_so_far['engaged']} ({time.monotonic() - start:.0f} s)")
+                 f"{tally_so_far['engaged']} ({time.monotonic() - start:.0f} s); "
+                 "before the watch lists and known accounts")
     return out
 
 
@@ -1616,6 +1619,10 @@ def lookup(picked: dict[str, list[dict]], dcfg: dict, cfg: Config, *, rows, cont
                         if p == "bluesky" and v["status"] == "ok"]
                 profs, asked, failed = runner.profiles(dids) if dids else ({}, 0, 0)
                 out.requests["bluesky_profiles"] += asked
+                # SAID, so the run's request total adds up (#861: 64 bios before the
+                # lookup were printed, the 6 requests here were not, the total said 70).
+                log(f"  bluesky profiles of the accounts looked up: {len(profs)} of "
+                    f"{len(dids)} read in {asked} request(s), {failed} failed")
                 for did, prof in profs.items():
                     res[("bluesky", did)]["profile"] = prof
                     res[("bluesky", did)]["created_at"] = when_of(prof.get("created_at"))

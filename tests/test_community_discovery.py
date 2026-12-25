@@ -44,7 +44,7 @@ def test_the_shipped_contract_loads_against_the_industries():
     from collect.industry_ai import config as iai_config
 
     ccfg = cd.load(cfg=iai_config.load())
-    assert ccfg["pipeline_version"] == "comm-5" and ccfg["keywords"]
+    assert ccfg["pipeline_version"] == "comm-6" and ccfg["keywords"]
 
 
 def _kw(r, ind):
@@ -608,7 +608,8 @@ def test_engagement_is_a_label_never_a_reason(ccfg):
 
 
 def test_link_dump_english_and_new_community_are_labels(ccfg):
-    items = [_item(i, author=f"a{i}", day=2, text="buy now") for i in range(10)]
+    words = "kaufen sie jetzt diese werkzeuge heute billig online hier"
+    items = [_item(i, author=f"a{i}", day=2, text=words) for i in range(10)]
     for it in items:
         it.link = "https://www.Tools.example.com/x"
     res = {it.id: _res() for it in items}
@@ -856,3 +857,122 @@ def test_a_game_campaign_names_no_marketing(ccfg):
     assert "marketing" not in cd.industries_in("Using AI to run my D&D campaign", ccfg)
     assert "marketing" in cd.industries_in("AI wrote our ad campaign", ccfg)
     assert "marketing" in cd.industries_in("an email campaign drafted with AI", ccfg)
+
+
+# ── the first shared-DB run's fixes (#861, 2026-12-25) ──
+
+
+def test_an_old_newest_post_sets_a_community_aside(ccfg):
+    # r/healthcareai: newest post 187 days old, 1.9 a week, passed `inactive`.
+    limit = ccfg["gates"]["max_newest_post_days"]
+    why = cd.classify("healthcareai", _ev(), _listing(newest_post_days=187.0), ccfg)[3]
+    assert "no_recent_post" in why and "inactive" not in why
+    assert "no_recent_post" not in cd.gate_reasons("x", _listing(newest_post_days=limit), ccfg)
+    # A listing read before comm-6 carries no date: unknown, nothing set aside.
+    assert "no_recent_post" not in cd.gate_reasons("x", _listing(), ccfg)
+    items = [_item(i, author=f"a{i}", day=200 + i) for i in range(6)]
+    lc = cd.listing_counts(items, {it.id: _res() for it in items}, ccfg, NOW)
+    assert lc["newest_post_days"] == 200.0
+
+
+def test_english_is_judged_only_on_posts_long_enough(ccfg):
+    def share(texts):
+        items = [_item(i, author=f"a{i}", day=2, text=t) for i, t in enumerate(texts)]
+        return cd.listing_counts(items, {it.id: _res() for it in items}, ccfg, NOW)["english_share"]
+
+    # Short English titles (r/aicontentautomators' listing) are unknown, never non-English.
+    assert share(["Faceless video ideas?", "My first AI channel"]) is None
+    # Long ones read English with the wider list: none holds two of s2's own words.
+    assert share(["What did you guys get when it made my first video yesterday?"]) == 1.0
+    assert share(["Criei um robô em Python com o Claude que traz esta coisa nova"]) == 0.0
+
+
+def test_a_fit_share_under_the_bar_is_weak(ccfg):
+    assert ccfg["grades"]["a_min_fit_share"] == 0.35
+    # r/aicontentautomators: 8 of its 25 AI posts name media, 0.32.
+    assert "weak_industry_fit" in cd.a_short(_ev(top=8, extra_ai=17, ai_people=9), ccfg)
+    assert "weak_industry_fit" not in cd.a_short(_ev(top=9, extra_ai=13, ai_people=9), ccfg)
+
+
+def test_a_file_only_industry_must_be_one_no_keyword_searches(tmp_path):
+    raw = _raw()
+    assert raw["file_only_industries"] == ["personal"]
+    raw["file_only_industries"] = ["legal"]
+    with pytest.raises(cd.CommunityConfigError, match="file_only_industries"):
+        cd.load(_write(tmp_path, raw))
+
+
+def test_a_person_may_file_a_community_under_personal(ccfg):
+    # Parvathi, 2026-12-25: people using AI on themselves (r/therapygpt) come under
+    # Personal & everyday life only.
+    from judge.industry_ai import discovery_view as dv
+
+    conn = _DecideConn("to_review", industry="healthcare")
+    got = dv.decide_community(conn, name="therapygpt", action="verify", by="a", industry="personal")
+    assert got["industry"] == "personal" and conn.writes[0][1][0] == "personal"
+
+
+def test_a_busy_listing_reads_a_second_page_only_while_it_spans_under_a_day(tmp_path):
+    import httpx
+
+    from collect.adapters import reddit
+    from collect.limiter import HostLimiter
+    from collect.rawstore import RawStore
+
+    def page(start_hours, cursor):
+        posts = [
+            {
+                "data": {
+                    "name": f"t3_{start_hours}_{i}",
+                    "title": "t",
+                    "created_utc": NOW.timestamp() - (start_hours + i) * 3600,
+                }
+            }
+            for i in range(3)
+        ]
+        return {"success": True, "data": {"posts": posts, "cursor": cursor}}
+
+    def harvester(pages):
+        calls = []
+
+        def answer(request):
+            calls.append(request)
+            return httpx.Response(200, json=pages[len(calls) - 1])
+
+        h = reddit.RedditHarvester(
+            client=httpx.Client(transport=httpx.MockTransport(answer)),
+            store=RawStore(tmp_path / "raw_store"),
+            limiter=HostLimiter(min_interval=0.0, clock=lambda: 0.0, sleeper=lambda _s: None),
+            clock=lambda: NOW,
+            sleeper=lambda _s: None,
+        )
+        return h, calls
+
+    # The first page spans 2 hours: a second page is asked.
+    h, calls = harvester([page(0, "c1"), page(3, "c2")])
+    run = h.list_subreddit("busy", pages=2, more_while_span_under_days=1)
+    assert len(calls) == 2 and len(run.posts) == 6
+    assert "more_while_span_under:1d" in run.query
+    # The first page already spans 2 days: no second page.
+    h, calls = harvester(
+        [
+            {
+                "success": True,
+                "data": {
+                    "posts": [
+                        {"data": {"name": "t3_a", "title": "t", "created_utc": NOW.timestamp()}},
+                        {
+                            "data": {
+                                "name": "t3_b",
+                                "title": "t",
+                                "created_utc": NOW.timestamp() - 2 * 86400,
+                            }
+                        },
+                    ],
+                    "cursor": "c1",
+                },
+            }
+        ]
+    )
+    run = h.list_subreddit("calm", pages=2, more_while_span_under_days=1)
+    assert len(calls) == 1 and run.truncated_by == "result-ceiling"

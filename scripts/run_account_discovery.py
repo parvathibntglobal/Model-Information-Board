@@ -1185,21 +1185,28 @@ def main(argv: list[str] | None = None) -> int:
                                   or "none") + f" | posts returned {len(h.items)}")
             say_x_pace(say)
             results, rule_counts, dropped = {}, Counter(), Counter()
+            dropped_by: dict[str, dict] = {}
             for p in platforms:
                 got, n = disc.evaluate_per_account(
                     [it for it in h.items.values() if it.platform == p], cfg,
                     since=found.since.get(p, now), is_bot=is_bot, now=now, progress=say)
                 results.update(got)
+                # PER PLATFORM too (#861: 971 posts dropped for no AI term, and the
+                # summary could not say which platform's searches brought them).
+                dropped_by[p] = dict(sorted(n["dropped"].items()))
                 dropped.update(n.pop("dropped"))
                 rule_counts.update(n)
             counts["search"] = {
                 "posts": len(h.items), "kept": rule_counts.get("kept", 0),
-                "dropped": dict(sorted(dropped.items())), "stopped": found.stopped,
+                "dropped": dict(sorted(dropped.items())), "dropped_by_platform": dropped_by,
+                "stopped": found.stopped,
                 "queries": dict(Counter(q.status for q in h.queries
                                         if q.platform in disc.ARMS))}
             say(f"  post rules: kept {rule_counts.get('kept', 0)} of {len(h.items)}")
             for k, n in sorted(dropped.items()):
-                say(f"    dropped {k:<30} {n}")
+                say(f"    dropped {k:<30} {n}"
+                    + (" (" + ", ".join(f"{p} {dropped_by[p].get(k, 0)}" for p in dropped_by)
+                       + ")" if len(dropped_by) > 1 else ""))
             log.event("step", step="search", requests=dict(h.requests), **counts["search"])
 
             say("\n2  Known and junk accounts")

@@ -434,6 +434,7 @@ def run(
         client_factory=client_factory,
         since=cd.listing_since(now),
         listing_pages=int(r_cfg["pages"]),
+        more_pages_while_span_under_days=float(r_cfg["more_pages_while_span_under_days"]),
     )
     graded = Counter()
     broken: list[str] = []  # a run where every request of a step failed is not OK
@@ -658,7 +659,8 @@ def run(
                 else " (none due: each found one is read, set aside at S2, in a tier not "
                 f"read, or read within {r_cfg['recheck_days']} days)"
             )
-            + f", newest {per} page(s) each"
+            + f", newest page each, up to {per} while its posts span under "
+            + f"{r_cfg['more_pages_while_span_under_days']:g} day(s)"
             + (
                 ""
                 if named or r_cfg["read_backlog"]
@@ -701,9 +703,10 @@ def run(
                 + (", drawn" if cts.get("picked") == "drawn" else "")
                 + "):"
             )
-            # THE ADAPTER'S RETRIES ARE REQUESTS TOO (#854 review, 7): each one past the
-            # first waits its turn, so the run stays under `per_minute` on average.
-            for _ in range(max(out.requests["reddit_listing"] - before - per, 0)):
+            # THE ADAPTER'S RETRIES ARE REQUESTS TOO (#854 review, 7), and so is a second
+            # page of a busy community (#861): each request past the first waits its
+            # turn, so the run stays under `per_minute` on average.
+            for _ in range(max(out.requests["reddit_listing"] - before - 1, 0)):
                 pacer.wait()
             if stat.status == "error" and provider is False:
                 not_readable(conn, name, cts, stat.detail, run_id, named=bool(named))

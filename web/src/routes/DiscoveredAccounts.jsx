@@ -372,7 +372,9 @@ export default function DiscoveredAccounts() {
         <p className="dim iai-lede">
           Accounts that share their own use of AI in an industry. Keyword searches find them, code removes junk and
           counts whether there is enough to read, one model lists each account&apos;s substantive posts and code rates
-          it from that list, and a person verifies each one here. No post&apos;s full text is saved: only the openings
+          it from that list, and a person verifies each one here. An industry is for people working in it: an account
+          or community of people using AI on themselves (their own health, feelings, money or study) is filed under
+          Personal &amp; everyday life, never under the industry its words name. No post&apos;s full text is saved: only the openings
           of up to three posts the model listed, and the account&apos;s profile bio, each cleared by the
           first run after {data?.text_days != null ? `${data.text_days} days` : 'the retention period'}.
         </p>
