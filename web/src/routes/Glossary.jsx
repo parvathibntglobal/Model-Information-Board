@@ -99,7 +99,7 @@ function GlossaryIndex() {
                 <li><span aria-current="page">Glossary</span></li>
               </ol>
             </nav>
-            <h1 className="tpl-mx__title" id="gl-title">AI <span className="mib-underline mib-underline--ink">glossary</span></h1>
+            <h1 className="tpl-mx__title" id="gl-title">AI <span className="mib-underline">glossary</span></h1>
             <p className="tpl-mx__meta">
               {data ? `${terms.length} terms · ${cats.length} subjects · A to Z` : 'Reading the glossary…'}
             </p>
@@ -244,7 +244,7 @@ function GlossaryTerm() {
               </p>
             )}
             <h1 className="tpl-mx__title" id="gt-title">
-              What is <span className="mib-underline mib-underline--ink mib-underline--wrap">{name}</span>?
+              What is <span className="mib-underline mib-underline--wrap">{name}</span>?
             </h1>
             {place && <p className="tpl-mx__meta">Glossary term {place.n} of {place.of}</p>}
             {err && <p className="mb-blogs__err">This term could not be read: {err}</p>}

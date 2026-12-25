@@ -421,7 +421,7 @@ function TopPicks({ cands, priceOf, cmp, minV }) {
               {/* One stamp even when a model wins two rules: the card's ruled
                   head line has room for one. */}
               <p className="tpl-sa__rule">
-                <span className="mib-stamp mib-stamp--neutral mib-stamp--sm mib-stamp--flat"><span className="mib-stamp__glyph" aria-hidden="true">§</span>{labels.join(' · ')}</span>
+                <span className="mib-stamp mib-stamp--neutral mib-stamp--sm mib-stamp--flat">{labels.join(' · ')}</span>
               </p>
               <p className="mib-record__by tpl-pick__prov">{providerOf(c.m)}</p>
               <ModelName id={id} as="h3" className="tpl-sa__name">{name}</ModelName>
@@ -448,8 +448,8 @@ function GroupRail({ items }) {
     <nav className="mib-rail mib-rail--strip tpl-strip" aria-label="Result groups">
       <p className="mib-rail__title">Groups</p>
       <ol>
-        {items.map(({ a }, i) => (
-          <li key={a.kind + a.slug}><a href={`#${panelId(a)}`}><span className="mib-rail__num">§{i + 1}</span>{a.name}</a></li>
+        {items.map(({ a }) => (
+          <li key={a.kind + a.slug}><a href={`#${panelId(a)}`}>{a.name}</a></li>
         ))}
       </ol>
     </nav>
@@ -784,14 +784,14 @@ export default function ModelPicker() {
     )
   }
 
-  /** ONE JOB OR CAPABILITY AS A PANEL (T04's group): its icon, number, name
+  /** ONE JOB OR CAPABILITY AS A PANEL (T04's group): its icon, name
    *  and what counts as a report, with how many models show. */
-  const panel = ({ a, n, group, count, children, sub }) => (
+  const panel = ({ a, group, count, children, sub }) => (
     <section key={a.kind + a.slug} className="tpl-jg" aria-labelledby={panelId(a)}>
       <header className="tpl-jg__head">
         <span className="tpl-jg__icon">{ICON[a.kind]}</span>
         <div>
-          <h3 className="tpl-jg__title" id={panelId(a)}><span className="tpl-jg__num">§{n}</span>{a.name}</h3>
+          <h3 className="tpl-jg__title" id={panelId(a)}>{a.name}</h3>
           <p className="tpl-jg__desc">
             <span className="tpl-jg__kind">{KIND_LABEL[a.kind]}</span>
             {group ? ` · in ${group}` : ''}{sub ? ` · ${sub}` : a.definition ? ` · ${a.definition}` : ''}
@@ -1164,7 +1164,7 @@ export default function ModelPicker() {
             </nav>
             {/* ONE HEADING FOR EVERY VIEW (her call, 2026-10-21): a job's or a
                 model's page names itself in its title and its results' heading. */}
-            <h1 className="tpl-mx__title" id="h1-k"><span className="mib-underline mib-underline--ink">Best AI model picker</span></h1>
+            <h1 className="tpl-mx__title" id="h1-k"><span className="mib-underline">Best AI model picker</span></h1>
             <p className="tpl-mx__meta">
               {idx ? `${idx.list.length.toLocaleString('en-GB')} ${idx.list.length === 1 ? 'model or AI assistant' : 'models and AI assistants'} with a report on a job or capability · ` : ''}counted by person, never quoted · prices as providers advertise them
             </p>
@@ -1302,7 +1302,6 @@ export default function ModelPicker() {
           <div className="mib-results tpl-picker" ref={resultsRef}>
             <aside className={`mib-filters${sideOpen ? ' is-open' : ''}`} id="fp-k" aria-label="Filters">
               <div className="mib-filters__head">
-                <p className="mib-eyebrow"><span className="mib-eyebrow__num">§</span>Index</p>
                 <h2 className="mib-filters__title">View and filters</h2>
                 <button type="button" className="mib-btn mib-btn--quiet mib-btn--sm mib-filters__clear" hidden={!settingsChanged}
                         onClick={() => { setSettings({ ...DEFAULTS, cheaper: !!ran.model }); setAxesShown(6); setOpen(new Set()) }}>Reset</button>

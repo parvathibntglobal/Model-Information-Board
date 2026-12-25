@@ -318,7 +318,7 @@ export default function AiUpdates() {
             </nav>
             {/* The page's browser title already said this better (writing
                 handover, 2026-12-22, 1C). */}
-            <h1 className="tpl-mx__title" id="h1-u">AI model launches, price changes and <span className="mib-underline mib-underline--ink">retirements</span></h1>
+            <h1 className="tpl-mx__title" id="h1-u">AI model launches, price changes and <span className="mib-underline">retirements</span></h1>
             {/* When the list was last checked, not the reader's date (2026-12-07):
                 a kept list under today's date read as "issued today". */}
             <p className="tpl-mx__meta">

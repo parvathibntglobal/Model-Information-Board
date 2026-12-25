@@ -52,7 +52,7 @@ export function Tricount({ positive = 0, negative = 0, neutral = 0, label = 'Pos
 /** A publisher's picture, as the figure the templates put a plate in. It is
  *  the picture the publisher sets for link previews, loaded from the
  *  publisher; no picture, or one that fails to load, and no figure. */
-export function PictureFig({ url, num, source, className = '' }) {
+export function PictureFig({ url, source, className = '' }) {
   const [broken, setBroken] = useState(false)
   if (!url || broken) return null
   return (
@@ -61,7 +61,6 @@ export function PictureFig({ url, num, source, className = '' }) {
         <img src={url} alt="" loading="eager" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
       </div>
       <figcaption>
-        <span className="tpl-figure__num">{num}</span>
         <span>Picture: {source}, the one it sets for link previews.</span>
       </figcaption>
     </figure>
@@ -70,14 +69,14 @@ export function PictureFig({ url, num, source, className = '' }) {
 
 /** Fig.: the sources that carried a story, by kind, each counted once. The
  *  key carries every count, so a kind is never told by colour alone. */
-export function CoverageFig({ story, kinds, num }) {
+export function CoverageFig({ story, kinds }) {
   const shown = KIND_ORDER.filter((k) => story.coverage?.[k] > 0)
   if (!shown.length) return null
   const label = (k) => kinds?.[k] || 'Other'
   const say = (k) => `${label(k)}: ${story.coverage[k]} of ${story.sources}`
   return (
     <figure className="tpl-fig mb-art-cov">
-      <p className="tpl-figlabel"><b>{num}</b>Who carried it: the {story.sources} {story.sources === 1 ? 'source' : 'sources'}, by kind</p>
+      <p className="tpl-figlabel">Who carried it: the {story.sources} {story.sources === 1 ? 'source' : 'sources'}, by kind</p>
       <div className="tpl-whobar" role="img" aria-label={shown.map(say).join('; ')}>
         {shown.map((k) => (
           <span key={k} className="tpl-whobar__seg" title={say(k)} style={{ '--_c': KIND_COLOUR[k], flexGrow: story.coverage[k] }} />

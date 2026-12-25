@@ -33,7 +33,7 @@
 .tpl-h3 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: 0 0 12px; font: 800 1.15rem/1.2 var(--font-display); letter-spacing: -.01em; }
 .tpl-h3 small { font: 600 10.5px/1.2 var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-secondary); }
 .tpl-dek { margin: 12px 0 0; max-width: 64ch; font: 400 16px/1.6 var(--font-sans); color: var(--text-secondary); }
-.tpl-kicker { margin: 0 0 6px; font: 700 10.5px/1.2 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.tpl-kicker { margin: 0 0 6px; font: 600 13px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
 .tpl-figlabel { margin: 0 0 12px; font: 400 13px/1.5 var(--font-sans); color: var(--text-secondary); caption-side: top; text-align: left; }
 .tpl-figlabel b { margin-right: 8px; font: 700 10.5px/1 var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-primary); }
 .tpl-caption { margin: 10px 0 0; max-width: 70ch; font: 400 12.5px/1.5 var(--font-sans); color: var(--text-secondary); }
@@ -66,7 +66,7 @@
    ===================================================================== */
 .tpl-dossier__head .mib-masthead__main > .mib-databox { margin-top: 26px; }
 .tpl-callno { display: inline-flex; justify-self: start; width: fit-content; max-width: 100%; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 18px 0 6px; padding: 5px 12px 4px; border-radius: 4px 4px 0 0;
-  background: var(--bg-sunken); font: 600 10.5px/1.4 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); }
+  background: var(--bg-sunken); font: 600 13px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
 .tpl-callno b { font-weight: 700; color: var(--text-primary); letter-spacing: .04em; }
 .tpl-dossier__body { max-width: var(--container-wide); margin: 0 auto; padding: 10px var(--gutter) 72px; display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 0 56px; }
 .tpl-dossier__chapters { min-width: 0; }
@@ -75,7 +75,7 @@
 .tpl-spread { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(260px, 1fr); gap: 32px 56px; align-items: start; }
 .tpl-spread__side { display: grid; gap: 18px; padding-top: 8px; min-width: 0; }
 .tpl-summary { position: relative; padding: var(--role-card-pad); border-radius: 6px; background: var(--bg-sheet); }
-.tpl-summary__kicker { margin: 0 0 8px; font: 700 10.5px/1.2 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.tpl-summary__kicker { margin: 0 0 8px; font: 600 13px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
 .tpl-summary__title { margin: 0 0 12px; font: 800 var(--role-sub)/var(--role-sub-lh) var(--font-display); letter-spacing: -.015em; text-wrap: balance; }
 .tpl-summary p:not([class]) { margin: 0 0 .8em; font: 400 16px/1.62 var(--font-sans); }
 .tpl-summary__prov { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 16px 0 0; font: italic 400 12.5px/1.45 var(--font-sans); color: var(--mib-graphite-text); }
@@ -319,8 +319,8 @@
 /* lead visual pair: the ticket (illustration) beside the price history (data) */
 .tpl-story__lead { max-width: var(--container-wide); margin: 0 auto clamp(44px, 5vw, 64px); padding: 0 var(--gutter); display: grid; grid-template-columns: minmax(250px, 380px) minmax(0, 1fr); gap: 32px clamp(40px, 6vw, 96px); align-items: center; }
 .tpl-ticket { margin: 0; display: grid; gap: 16px; justify-items: center; padding-top: 40px; min-width: 0; }
-.tpl-ticket__lift { position: relative; filter: drop-shadow(0 1px 0 var(--mib-paper-edge)) drop-shadow(0 14px 18px color-mix(in srgb, var(--ill-shade) 60%, transparent)); transform: rotate(-3deg); width: min(100%, 320px); }
-.tpl-ticket__string { position: absolute; left: 50%; top: -42px; width: 2px; height: 58px; background: var(--mib-graphite); transform: rotate(9deg); transform-origin: bottom center; border-radius: 1px; }
+.tpl-ticket__lift { position: relative; filter: drop-shadow(0 1px 0 var(--mib-paper-edge)) drop-shadow(0 14px 18px color-mix(in srgb, var(--ill-shade) 60%, transparent)); width: min(100%, 320px); }
+.tpl-ticket__string { position: absolute; left: 50%; top: -42px; width: 2px; height: 58px; background: var(--mib-graphite); transform: none; transform-origin: bottom center; border-radius: 1px; }
 .tpl-ticket__tag { position: relative; padding: 38px 26px 22px; background: var(--bg-sheet); text-align: center;
   clip-path: polygon(16% 0, 84% 0, 100% 13%, 100% 100%, 0 100%, 0 13%); }
 .tpl-ticket__hole { position: absolute; left: 50%; top: 12px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--bg-page); box-shadow: inset 0 1px 2px var(--ill-shade); }
@@ -363,7 +363,7 @@
 .tpl-clips { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 24px; }
 .tpl-engineers { display: grid; gap: 10px; padding: 18px 18px 16px; border-radius: 6px; background: var(--bg-sunken); }
 .tpl-engineers p { margin: 0; }
-.tpl-engineers__kicker { font: 700 10px/1.2 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.tpl-engineers__kicker { font: 600 13px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
 .tpl-engineers__title { margin: 0; font: 800 1.1rem/1.2 var(--font-display); }
 .tpl-engineers__count { font: 400 13.5px/1.5 var(--font-sans); color: var(--text-secondary); }
 .tpl-engineers__count > b { font: 800 1.3rem/1 var(--font-display); color: var(--text-primary); margin-right: 3px; }

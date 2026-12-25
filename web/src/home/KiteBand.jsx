@@ -70,7 +70,7 @@ function Week() {
 
 export default function KiteBand() {
   return (
-    <section className="tpl-sec mb-kp mb-band mib-tearband mib-tearband--both" aria-labelledby="h-home-kp" id="kite-pulse">
+    <section className="tpl-sec mb-kp mb-band mib-tearband" aria-labelledby="h-home-kp" id="kite-pulse">
       <SecHead num={2} label="For teams · Kite Pulse" id="h-home-kp" title="See how your team really works with AI"
                dek="Kite Pulse, our product, reads the session history AI coding tools already keep, masks secrets, and shows on your own server who is working on what, what AI costs and where work gets stuck."
                note={{ label: 'No extra work', text: 'Nothing for developers to log or fill in, no timesheets and no surveys. Capture runs in the background, after consent.' }} />

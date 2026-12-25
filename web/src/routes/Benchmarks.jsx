@@ -1040,7 +1040,7 @@ function Masthead({ table }) {
               <li aria-current="page">Benchmarks</li>
             </ol>
           </nav>
-          <h1 className="tpl-mx__title" id="h1-bm">Benchmark <span className="mib-underline mib-underline--ink">results</span></h1>
+          <h1 className="tpl-mx__title" id="h1-bm">Benchmark <span className="mib-underline">results</span></h1>
           <p className="tpl-mx__meta">
             {n && <>{fmtN(n.models + n.registry_models)} models · {fmtN(n.columns)} columns · {fmtN(n.filled_cells)} values · </>}
             public leaderboards, as printed · signed-in page

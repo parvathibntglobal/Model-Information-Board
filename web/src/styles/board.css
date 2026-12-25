@@ -240,7 +240,7 @@
 .es-crumb{font:400 .78rem var(--es-mono);margin-bottom:1.4rem}
 .es-hero{max-width:880px;margin-bottom:2.4rem}
 .es-hub{max-width:840px;margin-bottom:2rem}
-.es-kicker{font-family:var(--es-mono);font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;color:var(--es-accent)}
+.es-kicker{font-size:13px;font-weight:600;color:var(--es-accent)}
 .essay h1{font-size:var(--role-title);line-height:var(--role-title-lh);letter-spacing:-.025em;margin:.55rem 0 .9rem;font-weight:700;color:var(--es-text)}
 .es-dek{font-size: var(--role-intro);line-height: var(--role-intro-lh);color:var(--es-muted);max-width:62ch;margin:0}
 .es-byline{margin-top:1.1rem;font-family:var(--es-mono);font-size:.78rem;color:var(--es-dim);display:flex;gap:1.1rem;flex-wrap:wrap}
@@ -853,7 +853,7 @@
 .es-claimw .cl{padding:1rem;border-radius:12px;background:var(--es-panel);border:1px solid var(--es-line)}
 .es-claimw .cl h3{margin:.6rem 0 .4rem;font-size:.95rem;color:var(--es-text)}
 .es-claimw .cl p{font-size:.85rem !important;margin:0 !important;line-height:1.5}
-.es-claimw .stamp{display:inline-block;font:700 .66rem var(--es-mono);letter-spacing:.12em;text-transform:uppercase;padding:.2rem .5rem;border:2px solid;border-radius:4px;transform:rotate(-2deg)}
+.es-claimw .stamp{display:inline-block;font:700 .66rem var(--es-mono);letter-spacing:.12em;text-transform:uppercase;padding:.2rem .5rem;border:2px solid;border-radius:4px}
 .es-claimw .c-ok .stamp{color:var(--es-good)}
 .es-claimw .c-part .stamp{color:var(--es-warn)}
 .es-claimw .c-none .stamp{color:var(--es-muted)}
@@ -969,7 +969,7 @@
 .es-myths .q{color:var(--es-text);font-weight:600;line-height:1.4}
 .es-myths .tap{font:600 .66rem var(--es-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--es-accent)}
 .es-myths .mc[open] .tap{display:none}
-.es-myths .stamp{display:inline-block;margin-top:.6rem;font:700 .66rem var(--es-mono);letter-spacing:.12em;text-transform:uppercase;padding:.2rem .5rem;border:2px solid;border-radius:4px;transform:rotate(-2deg)}
+.es-myths .stamp{display:inline-block;margin-top:.6rem;font:700 .66rem var(--es-mono);letter-spacing:.12em;text-transform:uppercase;padding:.2rem .5rem;border:2px solid;border-radius:4px}
 .es-myths .m-ok .stamp{color:var(--es-good)}
 .es-myths .m-part .stamp{color:var(--es-warn)}
 .es-myths .m-none .stamp{color:var(--es-muted)}

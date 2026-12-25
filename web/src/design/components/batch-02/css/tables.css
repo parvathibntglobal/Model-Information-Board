@@ -9,7 +9,7 @@
 .mib-ledger { margin: 0; min-width: 0; }
 .mib-ledger__head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 24px; padding-bottom: 10px; }
 .mib-ledger__titles { min-width: 0; max-width: 62ch; }
-.mib-ledger__num { display: block; font: 700 10.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mib-ledger__num { display: none; }   /* "Table N" removed 2026-12-23 (slop audit): decorative numbering */
 .mib-ledger__title { margin: 6px 0 4px; font: 800 var(--role-sub)/var(--role-sub-lh) var(--font-display); letter-spacing: -0.02em; color: var(--text-primary); }
 .mib-ledger__dek { margin: 0; font: 400 13.5px/1.45 var(--font-sans); color: var(--text-secondary); }
 .mib-ledger__tools { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; }
@@ -53,8 +53,8 @@
 .mib-table td.is-sorted { background: color-mix(in srgb, var(--bg-sunken) 55%, transparent); }
 .mib-table thead th[aria-sort="ascending"] .mib-sort__label, .mib-table thead th[aria-sort="descending"] .mib-sort__label { background: linear-gradient(var(--text-primary), var(--text-primary)) 0 100% / 100% 0 no-repeat; position: relative; }
 .mib-table thead th[aria-sort="ascending"] .mib-sort__label::after, .mib-table thead th[aria-sort="descending"] .mib-sort__label::after {
-  content: ""; position: absolute; left: -2px; right: -2px; bottom: -5px; height: 5px; background: var(--text-primary);
-  -webkit-mask: var(--mib-mark-underline) center / 100% 100% no-repeat; mask: var(--mib-mark-underline) center / 100% 100% no-repeat; }
+  content: ""; position: absolute; left: -2px; right: -2px; bottom: -5px; height: 2px; background: var(--text-primary);
+  }
 
 /* ---------- sorting: column-head buttons ----------------------------------------------------- */
 .mib-sort { display: inline-flex; align-items: center; gap: 5px; margin: -3px -4px; padding: 3px 4px; border: 0; border-radius: 2px; background: none; cursor: pointer; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; text-align: inherit; }

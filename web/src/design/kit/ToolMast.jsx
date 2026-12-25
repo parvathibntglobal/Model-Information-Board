@@ -36,7 +36,7 @@ export function ToolMast({ id, current, title, crumb, meta, lead, updated, plate
             </ol>
           </nav>
           <h1 className="tpl-mx__title" id={id}>
-            <span className="mib-underline mib-underline--ink">{title[0]}</span>{title[1] || ''}
+            <span className="mib-underline">{title[0]}</span>{title[1] || ''}
           </h1>
           {meta && <p className="tpl-mx__meta">{meta}</p>}
           {lead && <p className="tpl-mx__lead">{lead}</p>}

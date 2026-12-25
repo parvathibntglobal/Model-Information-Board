@@ -166,7 +166,7 @@ function VideoFeed() {
             </nav>
             <h1 className="tpl-mx__title" id="vid-title">
               {picks ? 'What people building with AI are watching ' : 'What people building with AI are watching, '}
-              <span className="mib-underline mib-underline--ink">{picks ? 'and discussing' : 'written up to read'}</span>
+              <span className="mib-underline">{picks ? 'and discussing' : 'written up to read'}</span>
             </h1>
             <p className="tpl-mx__meta">
               {list.data ? `${all.length} ${all.length === 1 ? 'video' : 'videos'} · ${channels} ${channels === 1 ? 'channel' : 'channels'} · from YouTube` : 'Reading the videos…'}

@@ -670,7 +670,6 @@ function Ledger({ id, section, slug, category, polarity, setParam, scope, areaRo
 
       {w.only + w.rest === 0 ? (
         <div className="mib-empty mib-empty--inline">
-          <p className="mib-empty__kicker">Empty drawer</p>
           <p className="mib-empty__title">{active.length ? 'No report is filed under all of these filters.' : 'No reports yet.'}</p>
           {active.length > 0 && (
             <>

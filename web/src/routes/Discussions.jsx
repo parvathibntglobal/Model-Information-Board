@@ -277,7 +277,7 @@ export default function Discussions() {
                 <li><span aria-current="page">Discussions</span></li>
               </ol>
             </nav>
-            <h1 className="tpl-mx__title" id="h1-dc">AI model discussions from <span className="mib-underline mib-underline--ink">real work</span></h1>
+            <h1 className="tpl-mx__title" id="h1-dc">AI model discussions from <span className="mib-underline">real work</span></h1>
             {data && (
               <p className="tpl-mx__meta">
                 {plural(topics.length, 'topic', 'topics')} · {plural(feed.length, 'post', 'posts')} · {plural(replyCount, 'reply', 'replies')} · every one read by a person first

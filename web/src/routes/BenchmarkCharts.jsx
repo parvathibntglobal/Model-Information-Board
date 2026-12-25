@@ -398,7 +398,7 @@ function Leaderboard({ series }) {
       </div>
 
       <figure className="tpl-fig">
-        <p className="tpl-figlabel"><b>Table 1</b>Every position and score this model&apos;s rows have, as each board prints them</p>
+        <p className="tpl-figlabel">Every position and score this model&apos;s rows have, as each board prints them</p>
         <div className="tpl-tablewrap">
           <table className="mib-table mb-bench__table">
             <thead>
@@ -638,7 +638,7 @@ export default function BenchmarkCharts() {
                   </div>
 
                   <figure className="tpl-fig mb-bench__chart">
-                    <p className="tpl-figlabel"><b>Fig. 1</b>{model.label}: benchmark scores out of 100</p>
+                    <p className="tpl-figlabel">{model.label}: benchmark scores out of 100</p>
                     {anyBar && series.length > 1 && <Legend series={series} onToggle={toggle} />}
                     {anyBar && (charted.length
                       ? <ColumnChart sections={sections} shown={shown} />

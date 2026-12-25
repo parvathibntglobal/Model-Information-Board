@@ -452,10 +452,10 @@ button.chip-on:hover{background:var(--text);color:var(--bg);border-color:var(--t
 .hq-pol{font-family:var(--font-mono);font-size:var(--fs-label);letter-spacing:.1em;text-transform:uppercase;color:var(--text-3)}
 .hq[data-polarity="positive"] .hq-pol{color:var(--pass)}
 .hq[data-polarity="negative"] .hq-pol{color:var(--fail)}
-.hq0{transform:rotate(-1.2deg)}
-.hq1{align-self:flex-end;transform:rotate(1deg)}
-.hq2{transform:rotate(-.5deg)}
-.hq3{align-self:flex-end;transform:rotate(.8deg)}
+.hq0{}
+.hq1{align-self:flex-end}
+.hq2{}
+.hq3{align-self:flex-end}
 @media (max-width:1080px){
   .hero-split{grid-template-columns:1fr;padding:var(--s6) var(--s4)}
   /* stacked: the two quotes share a row, so the open space is to the right of
@@ -733,7 +733,7 @@ button.chip-on:hover{background:var(--text);color:var(--bg);border-color:var(--t
 .vs:hover,.vs:focus-visible{border-color:color-mix(in srgb,var(--warn) 50%,var(--border));background:color-mix(in srgb,var(--warn) 6%,var(--bg))}
 .vs:hover .vs-a,.vs:focus-visible .vs-a{transform:translateX(5px)}
 .vs:hover .vs-b,.vs:focus-visible .vs-b{transform:translateX(-5px)}
-.vs:hover .vs-x,.vs:focus-visible .vs-x{transform:rotate(-8deg) scale(1.12);box-shadow:0 0 0 4px color-mix(in srgb,var(--warn) 22%,transparent)}
+.vs:hover .vs-x,.vs:focus-visible .vs-x{transform:scale(1.12);box-shadow:0 0 0 4px color-mix(in srgb,var(--warn) 22%,transparent)}
 /* The global rule shortens animations to .01ms, which would make an infinite
    one flicker rather than stop; the travelling edge light is switched off. */
 @media (prefers-reduced-motion:reduce){ .mc-box::before{animation:none} }

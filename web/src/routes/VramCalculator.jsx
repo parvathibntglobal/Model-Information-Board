@@ -153,7 +153,7 @@ export default function VramCalculator() {
 
         {data && device && (
           <>
-            <section className="tpl-sec v2-panel mib-tearband mib-tearband--both" aria-labelledby="h-v-1">
+            <section className="tpl-sec v2-panel mib-tearband" aria-labelledby="h-v-1">
               <div className="tpl-sec__head">
                 <header className="tpl-chapter__head">
                   <Eyebrow num={1} label="Your machine" />
