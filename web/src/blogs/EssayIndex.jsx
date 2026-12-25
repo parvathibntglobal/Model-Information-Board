@@ -86,7 +86,7 @@ function Masthead({ n, formats, guides, children }) {
             </ol>
           </nav>
           <h1 className="tpl-mx__title" id="bl-title">
-            What held up when engineers put <span className="mib-underline mib-underline--ink">AI to work</span>
+            What held up when engineers put <span className="mib-underline">AI to work</span>
           </h1>
           <p className="tpl-mx__meta">
             {known ? `${n} essays · ${formats} formats · newest first` : 'Reading the essays…'}

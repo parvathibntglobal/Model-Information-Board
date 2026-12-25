@@ -19,24 +19,29 @@
 @keyframes mb-home-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes mb-home-pop { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
 .mb-home .mb-work { margin: clamp(28px, 3vw, 44px) 0 8px; padding-top: 22px; border-top: 1.5px solid var(--line-strong); }
-.mb-home .mb-work__q { margin: 0 0 12px; font: 700 12px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mb-home .mb-work__q { margin: 0 0 12px; font: 600 13px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
 .mb-home .mb-work__chips .mib-chip { --_h: 38px; padding: 0 16px; font-size: 14.5px; }
 .mb-home .mb-work__board { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0; margin-top: 18px;
   border: 1.5px solid var(--line-strong); border-radius: 4px; background: var(--bg-card); overflow: hidden;
   animation: mb-home-in 420ms var(--hv2-ease) both; }
 .mb-home .mb-work__path { padding: 22px 24px 8px; }
-.mb-home .mb-work__title { margin: 0 0 6px; font: 700 clamp(1.2rem, 1rem + .6vw, 1.5rem)/1.2 var(--font-display); letter-spacing: -.015em; }
+.mb-home .mb-work__title { margin: 0 0 6px; font: 700 var(--role-sub)/var(--role-sub-lh) var(--font-display); letter-spacing: -.015em; }
 .mb-home .mb-work__steps { margin: 6px 0 0; }
 .mb-home .mb-work__steps .mib-step { padding: 12px 0 14px; }
 .mb-home .mb-work__steps .mib-step__title { margin: 0; font-size: 16px; }
 .mb-home .mb-work__steps .mib-step__body p { margin: 4px 0 0; }
 
 /* the picture beside each kind of work */
-.mb-home .mb-side { margin: 0; padding: 22px 24px; background: var(--bg-sunken); border-left: 1.5px solid var(--line-strong); display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mb-home .mb-side { margin: 0; padding: var(--role-card-pad); background: var(--bg-sunken); border-left: 1.5px solid var(--line-strong); display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .mb-home .mb-side--art { padding: 0 0 18px; }
 .mb-home .mb-side--art figcaption { padding: 0 24px; }
-.mb-home .mb-side__k { margin: 0; font: 700 12px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mb-home .mb-side__k { margin: 0; font: 600 13px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
 .mb-home .mb-side figcaption { margin-top: auto; font-size: 13px; line-height: 1.45; color: var(--text-secondary); }
+/* A short panel (the day's timeline and its caption, since the tool list moved
+   to the Kite Pulse section): its content sits together in the middle instead
+   of leaving a hole above a caption pinned to the bottom. */
+.mb-home .mb-side--short { justify-content: center; }
+.mb-home .mb-side--short figcaption { margin-top: 0; }
 .mb-home .mb-pic { border-radius: 10px; overflow: hidden; background: var(--p-paper-200); box-shadow: 0 18px 30px -22px rgba(34, 30, 23, .5); }
 .mb-home .mb-pic img { display: block; width: 100%; height: auto; }
 .mb-home .mb-side__art { border-radius: 0; box-shadow: none; aspect-ratio: 1100 / 619; }
@@ -45,7 +50,7 @@
 .mb-home .mb-toolchips li { padding: 9px 14px; border: 1.5px solid var(--line-strong); border-radius: 999px; background: var(--bg-card);
   font: 600 15px/1 var(--font-sans); animation: mb-home-pop 500ms var(--hv2-ease) both; animation-delay: calc(var(--_i) * 45ms);
   transition: transform 200ms var(--hv2-ease), background 200ms; }
-.mb-home .mb-toolchips li:hover { transform: translateY(-2px) rotate(-1deg); background: var(--mib-highlight); }
+.mb-home .mb-toolchips li:hover { transform: translateY(-2px); background: var(--mib-highlight); }
 .mb-home .mb-toolchips--soft li { font-weight: 500; font-size: 13px; padding: 6px 10px; border-width: 1px; }
 /* a tool with its own page (home/kitepulse.js KP_TOOL_PAGES): the chip's text links there */
 .mb-home .mb-toolchips__link { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
@@ -83,7 +88,7 @@
 .mb-home .mb-tile__a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .mb-home .mb-tile__art { grid-row: 1 / span 3; align-self: center; border-radius: 6px; overflow: hidden; aspect-ratio: 3 / 2; background: var(--p-paper-200); }
 .mb-home .mb-tile__art img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.mb-home .mb-tile__k { font: 700 10.5px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.mb-home .mb-tile__k { font: 600 13px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
 .mb-home .mb-tile__t { font: 700 1.15rem/1.2 var(--font-display); letter-spacing: -.01em; }
 .mb-home .mb-tile__line { font-size: 13px; line-height: 1.4; color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .mb-home .mb-tile__ar { position: absolute; right: 14px; top: 14px; font-size: 18px; transition: transform 260ms var(--hv2-ease); }
@@ -112,8 +117,8 @@ html.hv2-motion .mb-home .mb-tile__a:hover img, html.hv2-motion .mb-home .mb-til
 /* ------------------------------------------------------- section bands
    A section that is its own place gets a full-width band of its own colour
    with torn paper edges (the library's .mib-tearband), not only white space. */
-.mb-home .mb-band { margin: clamp(72px, 8vw, 110px) calc(50% - 50vw) 0;
-  padding: clamp(56px, 7vw, 96px) max(var(--gutter), calc((100vw - var(--container-wide)) / 2 + var(--gutter))) clamp(64px, 8vw, 104px); }
+.mb-home .mb-band { margin: var(--role-section-gap) calc(50% - 50vw) 0;
+  padding: clamp(56px, 7vw, 96px) calc(50vw - 50%) clamp(64px, 8vw, 104px); }
 .mb-home .mb-kp.mb-band { --_band: var(--bg-sunken); }
 /* The night band is dark in both editions. data-theme on a section does not
    re-resolve the tokens (the dark set is applied at the page root), so the
@@ -123,7 +128,7 @@ html.hv2-motion .mb-home .mb-tile__a:hover img, html.hv2-motion .mb-home .mb-til
   --text-action: var(--p-green-200); --line-subtle: rgba(233,231,244,.14); --line-strong: rgba(233,231,244,.26);
   --bg-sunken: var(--p-navy-800); --bg-card: var(--p-navy-800);
   color: var(--text-primary); }
-.mb-home .mb-band + .tpl-sec, .mb-home .mb-band + .mb-band { margin-top: clamp(80px, 9vw, 120px); }
+.mb-home .mb-band + .tpl-sec, .mb-home .mb-band + .mb-band { margin-top: var(--role-section-gap); }
 
 /* -------------------------------------------------------- §2 kite pulse */
 .mb-home .mb-kp { position: relative; }
@@ -195,7 +200,6 @@ html.hv2-motion .mb-home .mb-tile__a:hover img, html.hv2-motion .mb-home .mb-til
 .mb-home .mb-bars__track { grid-area: track; height: 14px; border-radius: 2px; background: var(--bg-sunken); overflow: hidden; }
 .mb-home .mb-bars__track i { display: block; height: 100%; width: var(--_w); background: var(--action); border-radius: 2px;
   transform-origin: left center; animation: mb-home-bar 900ms var(--hv2-ease) both; animation-delay: calc(var(--_i) * 60ms); }
-.mb-home .mb-bars li:first-child .mb-bars__track i { background: var(--band-rust); }
 @keyframes mb-home-bar { from { transform: scaleX(0); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .mb-home .mb-bars__track i { animation: none; } }
 .mb-home .mb-bars__v { grid-area: v; text-align: right; font: 700 16px var(--font-mono); font-variant-numeric: tabular-nums; }

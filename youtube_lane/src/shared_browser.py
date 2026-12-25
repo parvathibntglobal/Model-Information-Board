@@ -239,6 +239,16 @@ def refusals(cfg: dict[str, Any], st: dict[str, Any], now: datetime | None = Non
             f"YouTube is PAUSED since {p.get('at')} ({p.get('reason')}). A person checks "
             'the profile, then: port/browser_control.py resume youtube --note "what you checked"'
         )
+    out.extend(waits(cfg, st, now))
+    return out
+
+
+def waits(cfg: dict[str, Any], st: dict[str, Any], now: datetime) -> list[str]:
+    """The refusals that only mean NOT NOW: quiet hours, the day's sessions
+    already run, the minimum gap. Each lifts by itself with time and needs no
+    person (the feeds' guard.waits, #841; port/run_job.py exits 0 for these,
+    #858 review). Part of `refusals`, in the same words and order."""
+    out: list[str] = []
     if in_quiet_hours(cfg["quiet_hours"], now.hour):
         start, end = cfg["quiet_hours"]
         out.append(f"quiet hours ({start:02d}:00-{end:02d}:00 local); it is {now:%H:%M}")

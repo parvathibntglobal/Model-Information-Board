@@ -1,12 +1,14 @@
-"""A question keyword is answered in the opening and asked in full where a reader
-sees a question (#829 review, Parvathi, 2026-12-22).
+"""The primary keyword goes where search reads it, never in the opening.
 
-The opening rule says "answer it, never quote it" ("Claude Code is ..."), and the
-keyword check wanted "what is Claude Code" word for word in the tldr or the first
-paragraph, so the cheapest pass was quoting the search. For "what is", "what
-are" and "how does/do" keywords the opening now needs the SUBJECT, and the full
-question is required in the description and the first FAQ question. Every other
-keyword is still required in full, in order, in the opening.
+#829 review (Parvathi, 2026-12-22): a question keyword ("what is Claude Code")
+wanted word for word in the tldr or the first paragraph made the cheapest pass
+quoting the search, so the opening was asked for the SUBJECT instead.
+
+Slop audit decision 5 (anooj, 2026-12-23): the opening is the reader's. The
+keyword is required in the description, first in `keywords`, and in the FAQ: a
+question keyword ("what is", "what are", "how does/do") asked in full as the
+first FAQ question, any other keyword in at least one FAQ question. The tldr and
+the first paragraph are not checked for it at all.
 """
 from __future__ import annotations
 
@@ -19,7 +21,7 @@ ANSWER = ("Claude Code is a command-line coding agent that edits a repository an
           "quota by hand when several people share one plan, which is why the usage meter "
           "matters more to a lead than to one developer.")
 
-KEYWORD_FIELDS = ("tldr or first paragraph", "faq[0].question", "description")
+KEYWORD_FIELDS = ("tldr or first paragraph", "faq[0].question", "faq: one question", "description")
 
 
 def _essay(kw: str, tldr: str, first_par: str,
@@ -76,11 +78,11 @@ def test_an_opening_that_answers_the_question_passes():
     assert _keyword_problems(e, kw) == []
 
 
-def test_an_opening_without_the_subject_still_fails():
+def test_the_opening_is_not_checked_for_the_keyword():
     kw = "what is Claude Code"
     e = _essay(kw, "A command-line coding agent whose team work runs through notes.",
                "On a team, one early sign of the agent at work is a handoff note.")
-    assert _has(_keyword_problems(e, kw), "tldr or first paragraph: must name 'Claude Code'")
+    assert _keyword_problems(e, kw) == []
 
 
 def test_the_full_question_is_still_required_in_the_first_faq_question():
@@ -104,11 +106,12 @@ def test_a_how_does_keyword_passes_on_its_subject():
     assert _keyword_problems(e, kw) == []
 
 
-def test_a_keyword_that_is_not_a_question_still_needs_every_word_in_order():
+def test_a_keyword_that_is_not_a_question_needs_every_word_in_one_faq_question():
     kw = "Claude Opus 5 vs GPT-6 Sol"
     e = _essay(kw, "Claude Opus 5 is the safer pick for long refactors.",
                "Teams that moved saw fewer stalls.",
+               first_q="Is Claude Opus 5 better than GPT-6 Sol?",
                description="Claude Opus 5 vs GPT-6 Sol in production.")
-    assert _has(_keyword_problems(e, kw), "tldr or first paragraph: must contain the primary")
-    e["tldr"] = "Claude Opus 5 vs GPT-6 Sol: pick by workload, not by benchmark."
+    assert _has(_keyword_problems(e, kw), "faq: one question must contain the primary keyword")
+    e["faq"][2]["question"] = "Is Claude Opus 5 vs GPT-6 Sol worth the price?"
     assert _keyword_problems(e, kw) == []

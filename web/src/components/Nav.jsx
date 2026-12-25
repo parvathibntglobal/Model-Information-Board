@@ -48,7 +48,7 @@ const LINKS = [
       { to: '/ai-assistants', label: 'AI assistants', title: 'Assistants that work for you, with you, or code with you' },
       // THE EVIDENCE FEED (2026-10-21, PROPOSED): the reports behind a count, each
       // in our own words with its source. Every count on these pages links in too.
-      { to: '/evidence', label: 'Evidence feed', title: 'The reports behind every count' },
+      { to: '/evidence', label: 'Evidence feed', title: 'Engineer reports' },
       { to: '/ai-news-headlines', label: 'Model updates', title: 'Launches, price moves and retirements' },
     ],
     tools: [
@@ -91,6 +91,8 @@ const LINKS = [
 const SIGNED_IN_TEAM = [
   { to: '/admin', label: 'Admin', nofollow: true },
   { to: '/seo-keywords', label: 'SEO keywords', nofollow: true },
+  // Account discovery's approval list (PROPOSED, Parvathi 2026-12-11).
+  { to: '/discovered-accounts', label: 'Discovered accounts', nofollow: true },
 ]
 const SIGNED_IN_GROUPS = [
   { head: 'Data', items: [
@@ -102,7 +104,7 @@ const SIGNED_IN_GROUPS = [
   // A line under each, so a reader knows which to open (#585 review).
   { head: 'Feeds', items: [
     { to: '/news', label: 'News', desc: 'Each source’s last read and errors', nofollow: true },
-    { to: '/updates', label: 'Updates', desc: 'Our registry, prices and benchmarks', nofollow: true },
+    { to: '/updates', label: 'Updates', desc: 'Our model list, prices and benchmarks', nofollow: true },
     { to: '/ai-watch', label: 'AI Watch', desc: 'What the people we watch say', nofollow: true },
   ] },
 ]

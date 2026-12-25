@@ -15,7 +15,7 @@ export const TOOLS = [
   ['/ai-model-pricing', 'Pricing & specs'],
   ['/ai-benchmarks', 'Benchmarks'],
   ['/ai-models/latest', 'Latest releases'],
-  ['/token-counter', 'Token counter'],
+  ['/token-counter', 'Cost calculator'],   // the name the nav and the page use (slop audit, 2026-12-23)
   ['/local-llm-vram-calculator', 'VRAM calculator'],
   ['/compare', 'Compare'],
   ['/ai-assistants', 'AI assistants'],
@@ -36,7 +36,7 @@ export function ToolMast({ id, current, title, crumb, meta, lead, updated, plate
             </ol>
           </nav>
           <h1 className="tpl-mx__title" id={id}>
-            <span className="mib-underline mib-underline--ink">{title[0]}</span>{title[1] || ''}
+            <span className="mib-underline">{title[0]}</span>{title[1] || ''}
           </h1>
           {meta && <p className="tpl-mx__meta">{meta}</p>}
           {lead && <p className="tpl-mx__lead">{lead}</p>}

@@ -75,7 +75,32 @@ $zip     = Join-Path $root "pg.zip"
 $repo   = Split-Path $PSScriptRoot -Parent
 $envTest = Join-Path $repo ".env.test"
 
+# THE CLUSTER'S OWN PORT, NOT THE DEFAULT, once it has one. Another program can
+# hold 5433 on a machine (2026-12-23: a different project's Docker Postgres), and
+# the cluster then runs on another port pinned in its postgresql.conf. With the
+# fixed 5433, `Test-ServerRunning` (which asks by data folder) said "running" and
+# psql/createdb below went to 5433, the OTHER program's server.
+$conf = Join-Path $data "postgresql.conf"
+if (Test-Path $conf) {
+    $pinned = Select-String -Path $conf -Pattern '^\s*port\s*=\s*(\d+)' | Select-Object -First 1
+    if ($pinned) { $PORT = [int]$pinned.Matches[0].Groups[1].Value }
+}
+
 $DSN = "postgresql://$USER@localhost:$PORT/$DBNAME"
+
+# Refuses when $PORT is held by anything but this cluster's own postgres.exe, so
+# no psql, createdb or mark below ever reaches another program's server.
+function Assert-PortIsOurs {
+    $held = Get-NetTCPConnection -LocalPort $PORT -State Listen -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if (-not $held) { return }
+    $ours = Join-Path $bin "postgres.exe"
+    $path = (Get-CimInstance Win32_Process -Filter "ProcessId=$($held.OwningProcess)").ExecutablePath
+    if ($path -ne $ours) {
+        throw ("port $PORT is held by another program (pid $($held.OwningProcess)), not this " +
+            "cluster. Nothing was done. Pin a free port in $conf (port = NNNN) and run this again.")
+    }
+}
 
 New-Item -ItemType Directory -Force -Path $root | Out-Null
 
@@ -239,12 +264,15 @@ if (-not (Test-Path $data)) {
 }
 
 if (-not (Test-ServerRunning)) {
+    Assert-PortIsOurs
     Write-Host "starting on port $PORT ..."
     $rc = Invoke-PgCtl @("-D", $data, "-l", $log, "-o", "-p $PORT", "-w", "start")
     if (-not (Test-ServerRunning)) {
         throw "server did not start (pg_ctl exit $rc), see $log and $pgCtlLog"
     }
 }
+# Running by its data folder says nothing about the port: check who answers there.
+Assert-PortIsOurs
 
 
 # ── database and the disposable mark ──────────────────────────────────────

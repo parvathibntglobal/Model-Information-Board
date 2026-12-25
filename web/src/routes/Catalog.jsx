@@ -84,7 +84,7 @@ function ModelCard({ m, providerName, showProvider = true }) {
               <b>{m.voices}</b> {m.voices === 1 ? 'voice' : 'voices'} · {m.reports} {m.reports === 1 ? 'report' : 'reports'}
             </FeedLink>
           )
-          : <span className="cat-na">No engineer voices yet</span>}
+          : <span className="cat-na">No engineer reports yet</span>}
         <span className="cat-open">Open →</span>
       </div>
     </div>
@@ -146,7 +146,7 @@ function AllModels({ view, names, type }) {
         {MODEL_TYPES.map((t) => (
           <button key={t.key} type="button" className={`chip cat-chip t-${t.key}${type === t.key ? ' chip-on' : ''}`}
                   aria-pressed={type === t.key} disabled={!view.types_voiced[t.key]} onClick={() => set('type', t.key)}
-                  title={view.types_voiced[t.key] ? undefined : `No ${t.label.toLowerCase()} model has an engineer voice yet`}>
+                  title={view.types_voiced[t.key] ? undefined : `No ${t.label.toLowerCase()} model has engineer reports yet`}>
             <i aria-hidden="true" />{t.label} <span className="x">{view.types_voiced[t.key] || 0}</span>
           </button>
         ))}
@@ -168,17 +168,17 @@ function AllModels({ view, names, type }) {
       <section className="stack stack-2" ref={results} style={{ scrollMarginTop: 90 }}>
         <h2 className="cat-week">
           {chosen ? chosen.name : 'All providers'}{type ? ` · ${typeLabel(type)} models` : ''}
-          <span>{listed.length} {listed.length === 1 ? 'model' : 'models'}, most engineer voices first</span>
+          <span>{listed.length} {listed.length === 1 ? 'model' : 'models'}, most engineers first</span>
         </h2>
         {listed.length
           ? <div className="cat-grid">{listed.map((m) => <ModelCard key={m.id} m={m} providerName={names[m.provider]} showProvider={!chosen} />)}</div>
-          : <p className="cat-hint">No model here has an engineer voice yet.</p>}
+          : <p className="cat-hint">No model here has engineer reports yet.</p>}
       </section>
 
       <p className="cat-hint">
         These are the {voiced.length} models engineers have reported on. OpenRouter lists {unvoiced} more
-        with no engineer voice yet; they are in <Link to="/ai-models/latest">Latest AI model releases</Link> and each has its own page.
-        A voice is one person: someone who posted about a model several times counts once.
+        with no engineer reports yet; they are in <Link to="/ai-models/latest">Latest AI model releases</Link> and each has its own page.
+        Engineers are counted by person: someone who posted about a model several times counts once.
       </p>
     </div>
   )
@@ -284,8 +284,8 @@ export default function Catalog() {
         <p className="cat-source">
           Listed by <a href="https://openrouter.ai/models" target="_blank" rel="noreferrer">OpenRouter</a>,
           {view.polled_at ? <>read {fmtDate(view.polled_at.slice(0, 10))}</> : 'read date not recorded'}: {view.listed} models from {view.providers.length} providers.
-          A type is the output OpenRouter lists for a model; prices are its list prices. Voices and reports
-          count what engineers posted publicly, from every source this site reads.
+          A type is the output OpenRouter lists for a model; prices are its list prices. Engineer and report counts
+          cover what engineers posted publicly, from every source this site reads.
           {view.aliases_left_out ? ` ${view.aliases_left_out} "latest" aliases are left out, each a pointer to a model listed under its own name.` : ''}
         </p>
       )}

@@ -108,11 +108,11 @@ function Cell({ c }) {
   )
 }
 
-function Compare({ group, reported, n }) {
+function Compare({ group, reported }) {
   if (!reported.length || !group.compare.length) return null
   return (
     <figure className="tpl-fig mb-as__compare">
-      <p className="tpl-figlabel"><b>Table {n}</b>{group.title}: what reports say about each job</p>
+      <p className="tpl-figlabel">{group.title}: what reports say about each job</p>
       <div className="tpl-tablewrap">
         <table className="mib-table">
           <thead>
@@ -135,13 +135,13 @@ function Compare({ group, reported, n }) {
       </div>
       <figcaption className="tpl-caption">
         ▲ working, ○ neutral, ▼ problems: reports that say the job worked, was neutral, or had problems; one report can say more than one.
-        Counts, not a ranking. Assistants with no reports aren&rsquo;t listed.
+        Assistants with no reports aren&rsquo;t listed.
       </figcaption>
     </figure>
   )
 }
 
-function Group({ g, n }) {
+function Group({ g }) {
   const reported = g.assistants.filter((a) => a.state === 'reports')
   return (
     <>
@@ -157,7 +157,7 @@ function Group({ g, n }) {
           {plural(g.not_in_registry, 'more assistant', 'more assistants')} in this group {g.not_in_registry === 1 ? 'isn’t' : 'aren’t'} in our registry yet.
         </p>
       )}
-      <Compare group={g} reported={reported} n={n} />
+      <Compare group={g} reported={reported} />
     </>
   )
 }
@@ -311,7 +311,7 @@ function List() {
               <div className="tpl-sec__head">
                 <header className="tpl-chapter__head">
                   <Eyebrow num={1} label="What counts" />
-                  <h2 className="tpl-h2" id="h-a-1">Assistants, apart from their models</h2>
+                  <h2 className="tpl-h2" id="h-a-1">How we count assistants</h2>
                 </header>
               </div>
               <div className="mib-prose tpl-aexplain">
@@ -384,8 +384,8 @@ function List() {
 // A report's side, in the template's words and shapes. The extractor's label,
 // never ours; an unknown label says so rather than borrowing a side (rule 12).
 const SIDE = {
-  positive: ['is-working', '▲', 'Positive'],
-  negative: ['is-problems', '▼', 'Negative'],
+  positive: ['is-working', '▲', 'Working'],
+  negative: ['is-problems', '▼', 'Problems'],
   both: ['is-mixed', '◆', 'Mixed'],
   neutral: ['is-neutral', '–', 'Neutral'],
 }
@@ -466,7 +466,7 @@ function Capabilities({ rows }) {
   const list = all ? rows : rows.slice(0, FIRST_CAPS)
   return (
     <figure className="tpl-fig">
-      <p className="tpl-figlabel"><b>Table 1</b>Every capability reported, most people first</p>
+      <p className="tpl-figlabel">Every capability reported, most people first</p>
       <div className="tpl-tablewrap">
         <table className="mib-table">
           <thead>
@@ -498,7 +498,7 @@ function Capabilities({ rows }) {
           </button>
         </div>
       )}
-      <figcaption className="tpl-caption">Working, neutral and problems count reports; one report can say more than one. Counts, not a ranking.</figcaption>
+      <figcaption className="tpl-caption">Working, neutral and problems count reports; one report can say more than one.</figcaption>
     </figure>
   )
 }
@@ -600,7 +600,7 @@ function Detail({ id }) {
           </div>
           <aside className="tpl-mx__margin" aria-label="Notes">
             <p className="mib-note mib-note--left">
-              <span className="mib-note__label">Counted, not rated</span>
+              <span className="mib-note__label">Counts only</span>
               {reported
                 ? 'Every figure here is a count of what people reported. The page gives no verdict on the assistant.'
                 : 'Nothing about this assistant is counted yet, and the page gives no verdict on it.'}

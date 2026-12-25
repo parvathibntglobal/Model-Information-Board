@@ -23,14 +23,14 @@ import { KP_HOME } from '../../components/KitePulseRoute'
  */
 
 const COLUMNS = [
-  { num: '§1', title: 'Blogs', links: [
+  { title: 'Blogs', links: [
     { t: 'Blog posts', to: '/blogs' },
     { t: 'Guides', to: '/blogs/guides' },
     { t: 'AI in industries', to: '/blogs/ai-in-industries' },
     { t: 'Watched and discussed', to: '/blogs/videos' },
     { t: 'AI glossary', to: '/glossary' },
   ] },
-  { num: '§3', title: 'Models', links: [
+  { title: 'Models', links: [
     { t: 'Models hub', to: '/ai-models' },
     { t: 'Latest AI model releases', to: '/ai-models/latest' },
     { t: 'AI model pricing & specs', to: '/ai-model-pricing' },
@@ -38,14 +38,14 @@ const COLUMNS = [
     { t: 'AI assistants', to: '/ai-assistants' },
     { t: 'Evidence feed', to: '/evidence' },
   ] },
-  { num: '§5', title: 'Tools & insights', links: [
+  { title: 'Tools & insights', links: [
     { t: 'Best AI model picker', to: '/best-ai-model' },
     { t: 'LLM cost calculator', to: '/token-counter' },
     { t: 'Can I run it? VRAM calculator', to: '/local-llm-vram-calculator' },
     { t: 'AI benchmarks', to: '/ai-benchmarks' },
     { t: 'AI model updates', to: '/ai-news-headlines' },
   ] },
-  { num: '§2', title: 'News & community', links: [
+  { title: 'News & community', links: [
     { t: 'AI news', to: '/ai-news' },
     { t: 'Discussions', to: '/discussions' },
     { t: 'Trending in AI communities', to: '/ai-community' },
@@ -53,10 +53,10 @@ const COLUMNS = [
   ] },
 ]
 
-function Col({ num, title, links }) {
+function Col({ title, links }) {
   return (
     <div className="mib-footer__col">
-      <h2><b>{num}</b>{title}</h2>
+      <h2>{title}</h2>
       <ul>
         {links.map((l) => (
           <li key={l.t}>{l.href ? <a href={l.href}>{l.t}</a> : <Link to={l.to}>{l.t}</Link>}</li>
@@ -83,7 +83,7 @@ export default function Footer() {
   }, [])
 
   const cols = popular?.top?.length
-    ? [...COLUMNS.slice(0, 3), { num: '§6', title: 'Most discussed',
+    ? [...COLUMNS.slice(0, 3), { title: 'Most discussed',
         links: popular.top.map((m) => ({ t: m.name, to: modelPagePath(m.id) })) }, COLUMNS[3]]
     : COLUMNS
 
@@ -91,14 +91,13 @@ export default function Footer() {
     <footer className="mib-footer mib-tearband">
       <div className="mib-footer__inner">
         <div className="mib-footer__colophon">
-          <p className="mib-eyebrow"><span className="mib-eyebrow__num">§</span>Colophon</p>
           <p className="mib-nameplate" style={{ '--_size': '34px' }}>Model Information Board</p>
           <p className="mib-footer__about">
             Find the best AI model for the job, counted from what engineers reported in real work:
             working, failing or neither, filed by job, capability and metric.
           </p>
           <ul className="mib-footer__method">
-            <li><b>Counted by person</b>One engineer is one voice, however often they post.</li>
+            <li><b>Counted by person</b>Each engineer counts once, however often they post.</li>
             <li><b>No paid placement</b>Free to use; no provider buys a position.</li>
             <li><b>Sources one click away</b>Each report shown in the evidence feed links to where it was said. A few platforms are counted but never shown.</li>
           </ul>
@@ -107,9 +106,9 @@ export default function Footer() {
           )}
         </div>
         <div className="mib-footer__plate">
-          <PhotoPlate src={hillsPic} width={1493} height={640} tone="t2" small num="Plate"
+          <PhotoPlate src={hillsPic} width={1493} height={640} tone="t2" small
                       alt="A paper-craft landscape of green hills with a small village and two kites in the sky"
-                      caption="The proving ground. Models are flown by engineers before they are counted here. AI-generated illustration." />
+                      caption="AI-generated illustration." />
         </div>
         <nav className="mib-footer__index mb-footer-index" aria-label="Footer">
           {cols.map((c) => <Col key={c.title} {...c} />)}

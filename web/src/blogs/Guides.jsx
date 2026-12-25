@@ -155,7 +155,7 @@ export default function Guides() {
               </ol>
             </nav>
             <h1 className="tpl-mx__title" id="gh-title">
-              Guides for switching and running <span className="mib-underline mib-underline--ink">AI models</span>
+              Guides for switching and running <span className="mib-underline">AI models</span>
             </h1>
             <p className="tpl-mx__meta">
               {posts ? TABS.map((t) => `${n(t.key)} ${t.label.toLowerCase()}`).join(' · ') : 'Reading the guides…'}
@@ -178,7 +178,7 @@ export default function Guides() {
             </p>
             <p className="mib-note">
               <span className="mib-note__label">Migration guides</span>
-              Each carries a box of facts for both models, read from the model registry when the guide is
+              Each carries a box of facts for both models, read from our model list when the guide is
               opened.
             </p>
           </aside>

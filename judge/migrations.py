@@ -247,12 +247,22 @@ def _brief(m: dict) -> dict[str, Any]:
 
 
 def _reports(conn, ids: list[str]) -> dict[str, int]:
-    """Board entries per model, declined rulings left out: COUNTED, the same
-    rows the model's own pages count (totals include every source)."""
+    """POSTS per model - distinct documents with a board entry, declined rulings
+    left out, the public total's source filter applied - counted exactly as
+    Compare and the model page count them (judge/app.py, `/compare`).
+
+    Was count(*) over board_entry until 2026-12-23: one post files several
+    entries, so a guide said "4,613 reports" on Claude Opus 5.5 while Compare
+    said 1,741 for the same model (slop audit). Two counts of one thing on two
+    pages read as a wrong number, whichever was meant."""
+    from judge import publication
+
+    pub_sql, pub_args = publication.sql_counted_document("board_entry.document_id")
     rows = conn.execute(
-        "SELECT model_version_id, count(*) FROM board_entry "
-        "WHERE model_version_id = ANY(%s) AND ruling IS DISTINCT FROM 'declined' GROUP BY 1",
-        (ids,),
+        "SELECT model_version_id, count(DISTINCT document_id) FROM board_entry "
+        "WHERE model_version_id = ANY(%s) AND ruling IS DISTINCT FROM 'declined'"
+        + pub_sql + "GROUP BY 1",
+        (ids, *pub_args),
     ).fetchall()
     return {mid: n for mid, n in rows}
 

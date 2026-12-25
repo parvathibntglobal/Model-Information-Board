@@ -276,7 +276,7 @@ export default function PriceChanges() {
                 <li aria-current="page">Price changelog</li>
               </ol>
             </nav>
-            <h1 className="tpl-mx__title" id="h1-pc">Price <span className="mib-underline mib-underline--ink">changelog</span></h1>
+            <h1 className="tpl-mx__title" id="h1-pc">Price <span className="mib-underline">changelog</span></h1>
             <p className="tpl-mx__meta">
               {data && <>{plural(data.counts.changes, 'change', 'changes')} in {data.window_days} days · </>}
               OpenRouter list price, USD per 1M tokens · signed-in page
@@ -424,7 +424,7 @@ export default function PriceChanges() {
                 <p className="tpl-nores__p">No change matches these filters in the last {data.window_days} days.</p>
               ) : (
                 <figure className="tpl-fig">
-                  <p className="tpl-figlabel"><b>Table 1</b>{showing.label}, newest first</p>
+                  <p className="tpl-figlabel">{showing.label}, newest first</p>
                   <div className="tpl-tablewrap mib-table-scroll" role="region" aria-label="Price changes" tabIndex={0}>
                     <table className="mib-table tpl-pc">
                       <thead>

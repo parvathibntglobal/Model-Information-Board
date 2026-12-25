@@ -60,16 +60,20 @@ questions:
   - id: not-a-leaderboard
     basis: policy
     open: true
-    q: Is the Model Information Board an LLM leaderboard?
-    # KEYWORDS: llm leaderboard, ai leaderboard, ai model rankings, chatbot
-    # arena, llm arena, llm rankings (10K-100K each).
+    q: Is this site an LLM leaderboard?
+    # KEYWORDS: llm leaderboard, ai leaderboard (10K-100K each).
+    # REWRITTEN 2026-12-23 (slop audit, PROPOSED for review): the old answer
+    # opened on "No" and named six search phrases in two sentences (LLM
+    # leaderboard alternative, AI leaderboard, LLM arena, Chatbot Arena, AI
+    # model rankings). This one answers first and keeps the two phrases a
+    # reader would use. The question no longer names the board, whose name
+    # may change (anooj, 2026-12-23).
     a: >-
-      No — it is an LLM leaderboard alternative. An AI leaderboard, an LLM arena
-      such as Chatbot Arena, or a table of AI model rankings gives each model one
-      score, averaged across tasks you may never run. The Model Information Board
-      counts how many different engineers reported each AI model working or
-      failing at the job they were doing, and shows those counts rather than one
-      overall score. It is free to use, sells no model and takes no paid placement.
+      It counts what engineers reported about each AI model. For the job you
+      pick, you see how many different engineers reported a model working, how
+      many reported problems, and how many took no side. A leaderboard gives each
+      model one score, averaged across tasks you may never run. The site is free
+      to use, sells no model and takes no paid placement.
 
   - id: how-ranked
     basis: policy

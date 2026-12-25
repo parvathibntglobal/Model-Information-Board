@@ -594,13 +594,71 @@ def agreement_map(cur, post, docs) -> str:
     return "\n".join(lines)
 
 
+RETIRED_MODELS_FILE = ROOT / "contract" / "retired_models.yaml"
+RETIRED_KEYS = ("canonical_id", "retired_on", "now", "source", "checked_on")
+
+
+def retired_models() -> dict[str, dict]:
+    """canonical_id -> entry of contract/retired_models.yaml: models a vendor has
+    shut down that the catalogue feed still lists. A lacking field raises."""
+    raw = yaml.safe_load(RETIRED_MODELS_FILE.read_text(encoding="utf-8")) or {}
+    if not isinstance(raw.get("retired"), list):
+        raise BuildError("contract/retired_models.yaml: `retired:` must be a list")
+    out = {}
+    for e in raw["retired"]:
+        lacking = [k for k in RETIRED_KEYS if not (e or {}).get(k)]
+        if lacking:
+            raise BuildError(f"contract/retired_models.yaml: an entry lacks {lacking}: {e!r}")
+        if not all(isinstance(e[k], date) for k in ("retired_on", "checked_on")):
+            raise BuildError(f"contract/retired_models.yaml: {e['canonical_id']}: dates must be YYYY-MM-DD")
+        if e["canonical_id"] in out:
+            raise BuildError(f"contract/retired_models.yaml lists {e['canonical_id']} twice")
+        out[e["canonical_id"]] = e
+    return out
+
+
+def without_retired(rows, keep=(), today: date | None = None) -> list[dict]:
+    """Fact rows without the models a reader can no longer call, each one named
+    as it is dropped. A model in `keep` (what the post is about) stays, carrying
+    `retired`, which the fact sheet and the price table both print.
+
+    Two dates, and they say different things: the vendor's shutdown
+    (contract/retired_models.yaml), and `retirement_date`, the day OpenRouter's
+    listing ended - an open model can still be served elsewhere after that.
+    """
+    today = today or datetime.now(UTC).date()
+    vendor = retired_models()
+    out = []
+    for row in rows:
+        f = dict(row)
+        listed_until = f.pop("retirement_date", None)
+        v = vendor.get(f["canonical_id"])
+        if not f.get("retired"):
+            if v and v["retired_on"] <= today:
+                f["retired"] = {"label": f"shut down {v['retired_on'].isoformat()}", "now": v["now"]}
+            elif listed_until and listed_until <= today:
+                f["retired"] = {"label": f"off OpenRouter since {listed_until.isoformat()}", "now": ""}
+        if f.get("retired") and f["canonical_id"] not in keep:
+            print(f"  left out of the facts: {f['canonical_id']} ({f['retired']['label']})", flush=True)
+            continue
+        out.append(f)
+    return out
+
+
+def fact_name(f) -> str:
+    """A model's name as a price table prints it: a retired one says so."""
+    name = clean(f["display_name"])
+    return f"{name} ({f['retired']['label']})" if f.get("retired") else name
+
+
 def fact_sheet(cur, post, docs) -> list[dict]:
     cur.execute(FACT_MODELS, ([d["thread_context_id"] for d in docs],))
     ids = list(dict.fromkeys(post["facts"] + [r["canonical_id"] for r in cur.fetchall()]))
     cur.execute("""SELECT canonical_id, display_name, price_in, price_out, price_cached_read,
-                          advertised_context FROM model_version WHERE canonical_id = ANY(%s)""", (ids,))
+                          advertised_context, retirement_date
+                     FROM model_version WHERE canonical_id = ANY(%s)""", (ids,))
     rows = {r["canonical_id"]: r for r in cur.fetchall()}
-    return [rows[i] for i in ids if i in rows]
+    return without_retired([rows[i] for i in ids if i in rows], keep=post["facts"])
 
 
 def money(v) -> str | None:
@@ -641,6 +699,8 @@ def fact_lines(facts) -> str:
             feats = "; ".join(f"{k} {({True: 'yes', False: 'no'}).get(f.get(c), 'not published')}"
                               for k, c in flags.items())
             line = line[:-1] + f"; max output {mo} tokens; {feats}."
+        if f.get("retired"):
+            line += f" RETIRED: {f['retired']['label']}. {f['retired']['now']}".rstrip()
         out.append(line)
     return "\n".join(out)
 
@@ -654,7 +714,7 @@ You are given full engineering discussions — issue threads, forum threads, blo
 VOICE
 - Write like a good tech blogger, not a report generator: conversational, confident and specific, with a point of view. Short sentences: most under 15 words; STRUCTURE below gives the hard limit. One idea per sentence. Concrete nouns and verbs. Open sections with a hook - a concrete moment, the question the reader is asking, or a claim you are about to test. No throat-clearing ("It is worth noting", "In practice", "Ultimately", "When it comes to"), and never restate the heading. No bullet points inside paragraphs.
 - Take positions. Say where you agree with what engineers report and where you do not, and why: "We agree with the engineer who wrote «...», but only for ...", or "We are not convinced by «...»: the failures point the other way." Every disagreement gives its reason from the evidence. Disagree with claims, never mock people.
-- Make every paragraph lively. Open many of them on a concrete moment - what a team ran, what broke, what they changed - rather than on a general claim. Vary the rhythm: put a short, punchy sentence of eight words or fewer beside the longer ones. Use active verbs and named actors (the model, the team, the harness). Prefer a fresh, exact word over the stock one; do not lean on "rather", "while" or "whether".
+- Make every paragraph lively. Open many of them on a concrete moment - what a team ran, what broke, what they changed - rather than on a general claim. Let sentence length vary with what each sentence says; never end a paragraph on two short punchline sentences. Never announce a turn ("Here's the catch", "Then came the reversal", "The premise failed"): state the result. Never ask a question and then answer it: start with the answer. Never coin a name for a pattern ("we call this the X gap"): describe it. Use active verbs and named actors (the model, the team, the harness). Prefer a fresh, exact word over the stock one; do not lean on "rather", "while" or "whether".
 - Do not recite list prices in prose: the page shows them in a rate card. Mention a price only where the argument turns on it, once.
 - Never refer to your inputs as a set. Do not write "according to the sources", "the documents", "the threads", "the posts", "the material", or anything that reveals a reading list. Reading ONE engineer's work is different - see RETRACING. You may refer to practitioners generically ("teams migrating from earlier Claude models", "one engineer running a document pipeline").
 - Never count people, reports, posts, threads or quotes ("72 developers", "a dozen reports", "most users"). No scores or ratings out of 10 or 100. No sentiment percentages.
@@ -675,14 +735,14 @@ SOURCES AND PLATFORMS - a post names where its evidence was posted
 - Never write a username, handle, subreddit name or URL, and never mention these rules - just describe the post.
 
 FIRST PERSON
-- Opinions in the first person are welcome: "we think", "we would", "we disagree", "in our view".
+- Opinions in the first person are welcome: "we think", "we would", "we disagree". Write "in our view" at most once in a post.
 - First-person EXPERIENCE - "we tried", "we ran", "we tested", "we measured", "we switched", "we saw" - is allowed ONLY to retell a WHAT WE TRIED note in the brief, and the sentence must carry a figure or the wording of that note. Retell a note in plain words, never inside «». Then set an engineer's words beside it: "An engineer running a document pipeline saw the same thing: «...»." If the brief has no WHAT WE TRIED notes, write no first-person experience at all. Never invent something we did.
 
 SEARCH - write to be found and to answer
-- The brief names a PRIMARY KEYWORD. Use it naturally in the description, and in the tldr or the first paragraph, and list it first in `keywords`. A question keyword that starts "what is", "what are", "how does" or "how do" is asked in full in the description and as the first FAQ question; the tldr or the first paragraph names what it asks about ("Claude Code" for "what is Claude Code") and answers it. Answer it, never quote it: the first sentence says what the subject is or what was found, in a normal sentence ("X is ..."), never "For anyone asking ..." (refused). The TITLE must name the subject (the model or models, or the topic) but need not contain the keyword phrase.
+- The brief names a PRIMARY KEYWORD. Use it in the description, list it first in `keywords`, and ask it in one FAQ question; a question keyword that starts "what is", "what are", "how does" or "how do" is asked in full as the first FAQ question. Do not put the keyword phrase in the tldr or the opening: write those for the reader, never "For anyone asking ..." (refused). The TITLE must name the subject (the model or models, or the topic) but need not contain the keyword phrase.
 - TITLES: write a title only this post could have - its sharpest finding, a concrete number or condition from the discussions, or the question this post answers. Never "<Model> review: ...", never "Route/Choose by Workload", never an "X, Not Y" contrast. The brief lists TITLES ALREADY USED: yours must not echo their wording or their shape. Use the SECONDARY KEYWORDS where they genuinely fit. Never stuff keywords.
 - The tldr is a direct answer a searcher would want quoted.
-- The `faq` answers EXACTLY 3 questions people actually type into Google about this subject, phrased as they would type them; at least one names the subject (the model or the topic). The FAQ is one block at the end, written only in `faq` - never also as a section, and the rest of the post is not written as questions and answers. Each answer opens with a one-sentence direct answer, then 1 to 3 sentences of support: 40 to 90 words in all, held to the same grounding rules as the essay.
+- The `faq` answers 1 to 3 questions people actually type into Google about this subject, phrased as they would type them; at least one names the subject (the model or the topic). Leave out a question whose answer only repeats the post. The FAQ is one block at the end, written only in `faq` - never also as a section, and the rest of the post is not written as questions and answers. Each answer opens with a one-sentence direct answer, then 1 to 3 sentences of support: 40 to 90 words in all, held to the same grounding rules as the essay.
 - If the brief lists TRENDING IN RECENT REPORTS, mention the ones that genuinely belong in this post; skip the rest.
 
 GROUNDING — checked by code; a violation rejects the essay
@@ -699,7 +759,7 @@ STRUCTURE (call publish_essay exactly once)
 - At most one pull quote per section, verbatim as above.
 - 1 to 3 code or configuration examples, attached to the section they belong to.
 - One scenario matrix (5 to 8 rows) and one decision tree (3 to 5 branches), as the brief describes.
-- A `faq` of exactly 3 questions, as SEARCH describes."""
+- A `faq` of 1 to 3 questions, as SEARCH describes."""
 
 #: THE PROMPT FOR A TOPIC POST (2026-10-16): a concept in AI - RAG, agents,
 #: reasoning models - written from the posts the blog's own harvest found on it,
@@ -719,12 +779,12 @@ TECHNICAL DEPTH (team ask, 2026-10-16: the first topic posts read too general)
 - Never pad with history or hype. If a paragraph would fit any post on any topic, cut it.
 
 VOICE - live and human (team ask, 2026-10-16)
-- Write the way a sharp engineer talks to a colleague they respect: warm, direct, a little opinionated, never stiff. Contractions are fine. Ask the reader a real question now and then, and answer it. A short aside in parentheses is fine. Light humour is welcome when it lands; never force it.
-- Every post should sound like it was written by someone who finds this genuinely interesting. Show the surprise, the catch, the "wait, really?" moment in the source.
+- Write the way a sharp engineer talks to a colleague they respect: warm, direct, a little opinionated, never stiff. Contractions are fine. Do not ask a question and then answer it: start with the answer. A short aside in parentheses is fine. Light humour is welcome when it lands; never force it.
+- Every post should sound like it was written by someone who finds this genuinely interesting. Let the surprising result in the source carry the surprise: state it plainly, never announce it ("Here's the catch", "Then came the reversal"). Never coin a name for a pattern ("we call this the X gap"): describe it.
 - Short sentences: most under 15 words; STRUCTURE below gives the hard limit. One idea per sentence. Give a concrete example before an abstraction. No throat-clearing ("It is worth noting", "In practice", "Ultimately", "When it comes to"), no corporate filler ("leverage", "robust solution", "game-changer"), and never restate the heading. No bullet points inside paragraphs.
 - Do not open two posts the same way. Vary the opening move: a concrete failure, a surprising number from a source, a question, a tiny scene.
 - Take positions. Say where you agree with a writer and where you do not, and why: "We agree with the writer who put it as «...», but only for ...". Disagree with claims, never mock people.
-- Vary the rhythm: put a short, punchy sentence of eight words or fewer beside the longer ones. Prefer a fresh, exact word over the stock one; do not lean on "rather", "while" or "whether".
+- Let sentence length vary with what each sentence says; never end a paragraph on two short punchline sentences. Prefer a fresh, exact word over the stock one; do not lean on "rather", "while" or "whether".
 - Never refer to your inputs as a set. Do not write "according to the sources", "the documents", "the posts I was given", or anything that reveals a reading list. You may name a writer's site, as the page credits it ("a post on simonwillison.net", "one engineering blog").
 - Never count people, posts or quotes ("a dozen writers", "most researchers"). No scores or ratings out of 10 or 100.
 
@@ -737,13 +797,13 @@ RETRACING A WRITER'S WORK - our first-hand voice
 - Never write that we ran, tested or measured something ourselves unless a WHAT WE TRIED note says so.
 
 FIRST PERSON
-- Opinions in the first person are welcome: "we think", "in our view". First-person EXPERIENCE ("we tried", "we ran") is allowed ONLY to retell a WHAT WE TRIED note in the brief. Never invent something we did.
+- Opinions in the first person are welcome: "we think", "we would". Write "in our view" at most once in a post. First-person EXPERIENCE ("we tried", "we ran") is allowed ONLY to retell a WHAT WE TRIED note in the brief. Never invent something we did.
 
 SEARCH - write to be found and to answer
-- The brief names a PRIMARY KEYWORD - the question a searcher types. Use it naturally in the description, and in the tldr or the first paragraph, and list it first in `keywords`. A question keyword that starts "what is", "what are", "how does" or "how do" is asked in full in the description and as the first FAQ question; the tldr or the first paragraph names what it asks about ("Claude Code" for "what is Claude Code") and answers it. Answer the question, never quote it: the first sentence says what the topic is or what was found, in a normal sentence ("Context engineering is ..."), never "For anyone asking what is ..." (refused). The TITLE names the topic as the brief's SUBJECT gives it, but need not contain the keyword phrase.
+- The brief names a PRIMARY KEYWORD - the question a searcher types. Use it in the description, list it first in `keywords`, and ask it in one FAQ question; a question keyword that starts "what is", "what are", "how does" or "how do" is asked in full as the first FAQ question. Do not put the keyword phrase in the tldr or the opening: write those for the reader, never "For anyone asking what is ..." (refused). The TITLE names the topic as the brief's SUBJECT gives it, but need not contain the keyword phrase.
 - TITLES: write a title only this post could have - its sharpest idea or the question it answers. Never an "X, Not Y" contrast. The brief lists TITLES ALREADY USED: yours must not echo their wording or shape.
 - The tldr is a direct answer a searcher would want quoted.
-- The `faq` answers EXACTLY 3 questions people type into Google about this topic, phrased as they would type them; at least one names the topic. Each answer opens with a one-sentence direct answer, then 1 to 3 sentences of support: 40 to 90 words in all, held to the same grounding rules.
+- The `faq` answers 1 to 3 questions people type into Google about this topic, phrased as they would type them; at least one names the topic. Leave out a question whose answer only repeats the post. Each answer opens with a one-sentence direct answer, then 1 to 3 sentences of support: 40 to 90 words in all, held to the same grounding rules.
 
 GROUNDING — checked by code; a violation rejects the essay
 - Verbatim fragments: when you quote a writer, wrap their exact words in «guillemets». The text inside «» must be copied character for character from one source — a fragment of a sentence is fine, 4 to 30 words. Use no other quotation marks around any phrase of three or more words.
@@ -772,6 +832,7 @@ You are given OFFICIAL SOURCES - the provider's own cookbook notebooks and guide
 WHAT A GUIDE MAY SAY
 - Steps, parameters, method names, limits and error meanings come ONLY from an OFFICIAL SOURCE, cited by its number. If no official source says it, do not say it - say the official material does not cover it.
 - An ENGINEER REPORT is one developer's experience, never an instruction. Write it as a report ("one developer on GitHub reported that ...", "an engineer on Hacker News found ...") and cite it. Never turn a report into a step, a default or a rule, and never present it as the provider's documented behaviour.
+- An EMBED ONLY report that is not about this guide's task is left out: do not mention it, and leave `embeds` empty when none is.
 - When an official source and a report disagree, give the official source as the instruction and the report as what someone saw.
 - Do not attribute intent or strategy to any provider, and do not compare providers.
 
@@ -794,9 +855,9 @@ FIGURES AND NUMBERS
 - Every number (versions, limits, prices, status codes, token counts) must appear in an official source, an engineer report or the FACT SHEET. Do not compute, estimate or round. Prices and limits of models come only from the FACT SHEET.
 
 SEARCH - write to be found and to answer
-- The brief names a PRIMARY KEYWORD. Use it naturally in the description, and in the tldr or the first paragraph, and list it first in `keywords`. A question keyword that starts "what is", "what are", "how does" or "how do" is asked in full in the description and as the first FAQ question; the tldr or the first paragraph names what it asks about ("Claude Code" for "what is Claude Code") and answers it. Answer it, never quote it: never "For anyone asking ..." (refused). The TITLE must name the API as the brief's SUBJECT gives it.
+- The brief names a PRIMARY KEYWORD. Use it in the description, list it first in `keywords`, and ask it in one FAQ question; a question keyword that starts "what is", "what are", "how does" or "how do" is asked in full as the first FAQ question. Do not put the keyword phrase in the tldr or the opening: write those for the reader, never "For anyone asking ..." (refused). The TITLE must name the API as the brief's SUBJECT gives it.
 - The tldr is a direct answer a searcher would want quoted.
-- The `faq` answers EXACTLY 3 questions developers type into a search box about this task or error, phrased as they would type them; at least one names the API. Each answer opens with a one-sentence direct answer, then 1 to 3 sentences of support: 40 to 90 words in all, held to the same rules as the guide.
+- The `faq` answers 1 to 3 questions developers type into a search box about this task or error, phrased as they would type them; at least one names the API. Leave out a question whose answer only repeats the guide. Each answer opens with a one-sentence direct answer, then 1 to 3 sentences of support: 40 to 90 words in all, held to the same rules as the guide.
 
 STRUCTURE (call publish_essay exactly once)
 - Replaced per format by system_for()."""
@@ -840,7 +901,7 @@ TOOL = {
         "parameters": {
             "type": "object",
             "required": ["title", "dek", "description", "keywords", "tldr", "sections",
-                         "scenario_matrix", "decision_tree", "decisions", "faq", "embeds"],
+                         "scenario_matrix", "decision_tree", "faq", "embeds"],
             "properties": {
                 "title": {"type": "string", "description": "Headline, at most 80 characters."},
                 "dek": {"type": "string", "description": "One or two sentences under the headline."},
@@ -892,7 +953,8 @@ TOOL = {
                     },
                 },
                 "decisions": {"type": "array", "items": {"type": "string"},
-                              "description": "3 to 5 short sidebar lines: the decisions this essay supports."},
+                              "description": "Optional: up to 5 short sidebar lines, the decisions this essay "
+                                             "supports. Leave it out when the post supports no decision."},
                 "visuals": {
                     "type": "array",
                     "description": "2 to 5 tables, charts or diagrams for the WHOLE post - not one per section. Only the sections that cannot do without one.",
@@ -930,7 +992,7 @@ TOOL = {
                                "discussion": {"type": "integer", "description": "The DISCUSSION number from its header (1-based); must be marked EMBED ONLY."},
                                "section": {"type": "integer", "description": "Index (0-based) of the section that discusses this post."},
                                "caption": {"type": "string", "description": "One sentence in your own words: what this post reports and why it is here. No «quotes», no names."}}}},
-                "faq": {"type": "array", "description": "Exactly 3 questions people type into Google about this subject, each answered directly.",
+                "faq": {"type": "array", "description": "1 to 3 questions people type into Google about this subject, each answered directly.",
                         "items": {"type": "object", "required": ["question", "answer"],
                                   "properties": {"question": {"type": "string", "description": "As a searcher would type it, ending with '?'."},
                                                  "answer": {"type": "string", "description": "40 to 90 words: a one-sentence direct answer, then support."}}}},
@@ -1545,6 +1607,9 @@ def check(essay: dict, context: str, rules: dict | None = None, experiences: str
                     break
         v.append(f"{path}: «{frag[:90]}» is not verbatim in any discussion — {hint}")
 
+    # WRITER HABITS OVER THE WHOLE POST (contract/writer_habits.yaml `capped`,
+    # slop audit 2026-12-23): 'in our view' is counted across every prose field.
+    v += [f"post: {w}" for w in wh.piece_problems([t for _p, t in prose_fields(essay)])]
     for path, text in prose_fields(essay):
         for frag in ([] if reported else GUILLEMET.findall(text)):
             verbatim(path, frag)
@@ -1576,6 +1641,8 @@ def check(essay: dict, context: str, rules: dict | None = None, experiences: str
         # source's and is not read.
         for why in (wh.title_problems(text) if path == "title" else wh.prose_problems(text)):
             v.append(f"{path}: {why}")
+        if path != "title":
+            v += [f"{path}: advice: {why}" for why in wh.advisory_problems(text)]
         for sent in re.split(r"(?<=[.!?])\s+", GUILLEMET.sub(_QMARK, text)):
             m = ATTRIBUTION.search(sent)
             if m and embedded_platforms and any(names_platform(sent, p) for p in embedded_platforms):
@@ -1656,7 +1723,8 @@ def check(essay: dict, context: str, rules: dict | None = None, experiences: str
     if doc_texts:
         embedded = set()
         if doc_sources:
-            v += embed_violations(essay, doc_texts, doc_sources, embed_only)
+            v += embed_violations(essay, doc_texts, doc_sources, embed_only,
+                                  allowed=EMBEDS_PER_GUIDE if rules.get("guide") else EMBEDS_PER_POST)
             embedded = {e["discussion"] - 1 for e in embeds
                         if isinstance(e, dict) and isinstance(e.get("discussion"), int)}
         # HOW MANY VOICES, AND HOW MUCH RETRACING, IS THE FORMAT'S (2026-10-16):
@@ -1680,10 +1748,15 @@ def check(essay: dict, context: str, rules: dict | None = None, experiences: str
 #: How many posts one essay may embed. Configuration beside the prompt that
 #: names it, like ILLUSTRATIONS_PER_POST.
 EMBEDS_PER_POST = (1, 4)
+#: A GUIDE MAY EMBED NONE (2026-12-25). Its steps rest on the official sources,
+#: and its reports are matched loosely to one narrow task, so the only Reddit or
+#: X posts in a pack can be about something else. The floor of one made writers
+#: embed them anyway: they flagged 6 of the 30 guides written on 2026-12-25.
+EMBEDS_PER_GUIDE = (0, 4)
 
 
 def embed_violations(essay: dict, doc_texts: list[str], doc_sources: list[str],
-                     embed_only: tuple[str, ...]) -> list[str]:
+                     embed_only: tuple[str, ...], allowed: tuple[int, int] = EMBEDS_PER_POST) -> list[str]:
     """Embed-only platforms are never quoted, and only they are embedded.
 
     Re-reviewed 2026-10-13 (contract/publication.yaml `derived_posts.embed_only`).
@@ -1717,7 +1790,7 @@ def embed_violations(essay: dict, doc_texts: list[str], doc_sources: list[str],
         if s.get("pull_quote"):
             place(f"sections[{i}].pull_quote", s["pull_quote"])
     n_sec = len(essay.get("sections") or [])
-    lo, hi = EMBEDS_PER_POST
+    lo, hi = allowed
     eligible = [str(i + 1) for i, src in enumerate(doc_sources) if src in embed_only]
     if eligible and not lo <= len(embeds) <= hi:
         v.append(f"embeds: {len(embeds)}; embed {lo} to {hi} of the EMBED ONLY discussions ({', '.join(eligible)})")
@@ -2104,19 +2177,27 @@ def picture_spend_today(ledger_dsn: str | None) -> tuple[float, int, str]:
     THE READ IS PATIENT (2026-12-23): since it refuses rather than reading a
     floor, it waits spend_ledger.PATIENT_READ_CONNECT_TIMEOUT, not the per-call
     2s, and is not skipped by a pause an earlier miss started. With the 2s
-    connect it failed twice in one ingest on a connection that took 1.5-1.7s."""
+    connect it failed twice in one ingest on a connection that took 1.5-1.7s.
+
+    IT ASKS FOR TODAY'S ROWS ONLY (#844 review): the cap needs one day, so the
+    query carries `where at >= <start of today>` rather than reading the whole
+    ledger and filtering here. And a refusal says WHY the read failed (a
+    timeout, a refused connection, no address), so it is never mistaken for
+    an empty table, which reads as readable with no rows."""
     from judge import spend_ledger
 
+    start = spend_ledger.day_start()
     if ledger_dsn:
-        calls, readable = spend_ledger.read_everywhere(dsn=ledger_dsn, patient=True)
+        calls, readable, why = spend_ledger.read_everywhere_why(
+            dsn=ledger_dsn, patient=True, since=start)
         if not readable:
-            raise BuildError("the spend_ledger table cannot be read, so today's picture spend on other "
-                             "machines is unknown; no pictures until it can be read")
+            raise BuildError(f"the spend_ledger table cannot be read ({why or 'no reason recorded'}), "
+                             "so today's picture spend on other machines is unknown; "
+                             "no pictures until it can be read")
         where = "every machine (the spend_ledger table and this machine's file)"
     else:
         calls = spend_ledger.read_all()
         where = "THIS MACHINE'S FILE ONLY - no ledger database was given, so other machines are not counted"
-    start = spend_ledger.day_start()
     calls = [c for c in calls if c.stage == "blog" and c.at >= start
              and str(c.run_id or "").startswith(PICTURE_RUN)]
     return sum(c.usd for c in calls), sum(1 for c in calls if c.unpriced), where
@@ -2642,7 +2723,8 @@ def keyword_subject(kw: str) -> str | None:
 
 
 def seo_violations(essay: dict, seo: dict) -> list[str]:
-    """The primary keyword where search reads it, and a FAQ that answers."""
+    """The primary keyword where search reads it, a FAQ that answers, and at
+    least two sentences that take a position."""
     v: list[str] = []
     kw = seo.get("primary") or ""
     if kw:
@@ -2651,8 +2733,9 @@ def seo_violations(essay: dict, seo: dict) -> list[str]:
         # model posts the same opening - "Claude Opus 5.5 review: ...", "Claude
         # Opus 4.6 review: ...", "Claude Fable 5 review: ...", "MiniMax M3
         # review: ..." - which is the sameness the team asked to remove. The
-        # phrase is still required in the description, the opening and the
-        # keywords, where a searcher's query is matched as well.
+        # phrase is still required in the description, the keywords and the
+        # FAQ, where a searcher's query is matched as well (not the opening,
+        # since 2026-12-23; see below).
         # `title_names`, when a pack sets it, is what the title must name; a
         # topic post sets it empty (planned_topic_post). A pack written before
         # 2026-12-21 has no such key and is checked as it was written.
@@ -2661,24 +2744,27 @@ def seo_violations(essay: dict, seo: dict) -> list[str]:
                 v.append(f"title: must name {name!r}")
         if not _kw_in(essay.get("description", ""), kw):
             v.append(f"description: must contain the primary keyword {kw!r}")
-        secs = essay.get("sections") or [{}]
-        first_par = (secs[0].get("paragraphs") or [""])[0]
-        subject = keyword_subject(kw)
-        if subject:
-            if not (_kw_in(essay.get("tldr", ""), subject) or _kw_in(first_par, subject)):
-                v.append(f"tldr or first paragraph: must name {subject!r}, the subject of the keyword "
-                         f"{kw!r}; answer the question, never quote it")
-            first_q = ((essay.get("faq") or [{}])[0] or {}).get("question", "")
-            if not _kw_in(first_q, kw):
+        # THE OPENING IS THE READER'S (anooj, 2026-12-23, slop audit decision
+        # 5). The keyword phrase was required in the tldr or the first
+        # paragraph, which wrote openings such as "To answer what is the EU AI
+        # Act for your team:". It is now required where search reads it and a
+        # reader does not stumble on it: the description, the keywords and
+        # the FAQ. A question keyword is still asked in full as faq[0].
+        faq_qs = [(qa or {}).get("question", "") for qa in essay.get("faq") or []]
+        if keyword_subject(kw):
+            if not _kw_in((faq_qs or [""])[0], kw):
                 v.append(f"faq[0].question: must ask the primary keyword {kw!r} in full")
-        elif not (_kw_in(essay.get("tldr", ""), kw) or _kw_in(first_par, kw)):
-            v.append(f"tldr or first paragraph: must contain the primary keyword {kw!r}")
+        elif not any(_kw_in(q, kw) for q in faq_qs):
+            v.append(f"faq: one question must contain the primary keyword {kw!r}")
         kws = essay.get("keywords") or []
         if not kws or not _kw_in(kws[0], kw):
             v.append(f"keywords: list the primary keyword {kw!r} first")
     faq = essay.get("faq") or []
-    if len(faq) != 3:
-        v.append(f"faq: needs exactly 3 questions, has {len(faq)}")
+    # ONE TO THREE (slop audit, 2026-12-23): "Drop an FAQ that repeats the
+    # text." Exactly 3 made every post carry the same skeleton. At least one
+    # stays, because that is where the primary keyword is asked.
+    if not 1 <= len(faq) <= 3:
+        v.append(f"faq: needs 1 to 3 questions, has {len(faq)}")
     for i, qa in enumerate(faq):
         q, a = (qa or {}).get("question", ""), (qa or {}).get("answer", "")
         if not q.strip().endswith("?"):
@@ -2706,7 +2792,10 @@ def seo_violations(essay: dict, seo: dict) -> list[str]:
                   if STANCE.search(snt))
     if stances < 2:
         v.append(f"voice: {stances} sentence(s) take a position; write at least 2 where we agree, "
-                 "disagree or give our view (\"we agree with ...\", \"we are not convinced ...\", \"in our view ...\")")
+                 "disagree or give our view (\"we agree with ...\", \"we are not convinced ...\", \"we think ...\")")
+    # "In our view" at most once is not checked here: it is a `capped` phrase
+    # in contract/writer_habits.yaml (proposed 2026-12-23), so one rule serves
+    # blog posts and news reports alike.
     return v
 
 
@@ -2912,30 +3001,46 @@ def _pace(essay: dict, heads: list[str], paras: list[str], prose: dict | None) -
 
 
 _LEANS_BACK = re.compile(r"^\s*(this|that|it|these|those|such)\b", re.I)
+#: An "X, not Y" contrast in a sentence: a comma, then "not" and a word.
+CONTRAST = re.compile(r",\s+not\s+(?:a |an |the )?[a-z][a-z-]+", re.I)
 _CONTENT_WORD = re.compile(r"[A-Za-z][A-Za-z0-9\-.]{4,}")
 
 
 def _lively(paras: list[str], lens: list[int], prose: dict) -> list[str]:
     """LIVELIER AND LESS ALIKE (blog_formats.yaml `prose`, measured 2026-10-08):
-    a short sentence in most long paragraphs, stock words capped, set phrases
-    refused, and prices left to the rate card. Rhythm is NOT here: it is a
-    recorded reading (`rhythm_cv`), not a gate - see blog_formats.yaml."""
+    stock words capped, set phrases refused, prices left to the rate card, and
+    since the slop audit (2026-12-23) "X, not Y" contrasts and punchline pairs
+    capped. Rhythm is NOT here: it is a recorded reading (`rhythm_cv`), not a
+    gate - see blog_formats.yaml.
+
+    THE SHORT-SENTENCE RULE IS GONE (anooj, 2026-12-23, slop audit decision 3).
+    It wanted a sentence of 8 words or fewer in 40% of longer paragraphs, and
+    the audit traced the paired punchlines ("The file travels. The address
+    does not.") to it. Of the 498 stored posts not rejected that day, this
+    check flags 66 for punchline pairs and 144 for contrasts (blog_formats.yaml
+    `prose`, where the per-post distribution is)."""
     v: list[str] = []
-    multi = [p for p in paras if len(sentences(p)) >= 3]
-    if multi:
-        short_n = prose["short_sentence_words"]
-        with_short = sum(1 for p in multi
-                         if any(len(GUILLEMET.sub(r"\1", s).split()) <= short_n for s in sentences(p)))
-        share = with_short / len(multi)
-        if share < prose["short_sentence_paragraph_share_min"]:
-            # NAMES THE PARAGRAPHS (2026-10-13): the count alone held a draft for
-            # two repairs. Each is shown by its opening words.
-            lacking = [p for p in multi
-                       if not any(len(GUILLEMET.sub(r"\1", s).split()) <= short_n for s in sentences(p))]
-            shown = "; ".join(repr(" ".join(p.split()[:8]) + " ...") for p in lacking[:4])
-            v.append(f"rhythm: {with_short} of {len(multi)} longer paragraphs have a sentence of {short_n} "
-                     f"words or fewer; want at least {int(prose['short_sentence_paragraph_share_min'] * 100)}% - "
-                     f"add a short sentence to: {shown}")
+    own = [GUILLEMET.sub(" ", p) for p in paras]
+    # "X, NOT Y" (slop audit: "say what the thing is and stop"). A STYLE line:
+    # some contrasts carry a rule ("per 1M tokens, not per request"), so the
+    # cap leaves room for them.
+    contrasts = [snt for p in own for snt in sentences(p) if CONTRAST.search(snt)]
+    if len(contrasts) > prose["contrast_max"]:
+        shown = "; ".join(f"{snt[:100]!r}" for snt in contrasts[:5])
+        v.append(f"contrasts: {len(contrasts)} \"X, not Y\" sentences (at most {prose['contrast_max']}); "
+                 f"say what the thing is and stop in: {shown}")
+    pairs = []
+    # The quote's words COUNT here (r"\1", as the sentence lengths above): a
+    # sentence that is mostly a «quote» is not short. Blanking it made 'It
+    # might be. The authors report «...».' read as two short sentences.
+    for p in (GUILLEMET.sub(r"\1", p) for p in paras):
+        s = sentences(p)
+        if len(s) >= 3 and all(len(x.split()) <= prose["punchline_words"] for x in s[-2:]):
+            pairs.append(" ".join(s[-2:]))
+    if len(pairs) > prose["punchline_pairs_max"]:
+        shown = "; ".join(f"{x[:100]!r}" for x in pairs[:4])
+        v.append(f"punchlines: {len(pairs)} paragraphs end on two short sentences (at most "
+                 f"{prose['punchline_pairs_max']}); make each one ordinary sentence: {shown}")
     body = GUILLEMET.sub(" ", " ".join(paras)).lower()
     words = re.findall(r"[a-z]+", body)
     for w, cap in prose["word_caps"].items():
@@ -3013,7 +3118,8 @@ STYLE_RULES = (
     re.compile(r"^paragraphs: \d+ of \d+ open with"),        # repeated paragraph openings
     re.compile(r"^paragraphs: median length"),
     re.compile(r"^vocabulary: "),                             # word caps and stock phrases
-    re.compile(r"^rhythm: "),
+    re.compile(r"^contrasts: "),                              # "X, not Y" over the cap
+    re.compile(r"^punchlines: "),                             # paragraphs ending on two short sentences
     re.compile(r"^sentences: the median"),
     re.compile(r": a sentence of \d+ words"),
     re.compile(r"^the post reads as \d+ words"),              # length
@@ -3022,6 +3128,7 @@ STYLE_RULES = (
     re.compile(r"^headings: "),
     re.compile(r": refers to its inputs"),
     re.compile(r"^pictures\[\d+\]\.anchor: names nothing from anchor_terms"),   # a weight (rule 8)
+    re.compile(r"^[^:]+: advice: "),         # writer_habits.yaml `advisory` (#853 review)
 )
 
 
@@ -3407,7 +3514,7 @@ def route_badge(route: str) -> str:
 
 def price_table(facts) -> str:
     rows = "".join(
-        f"<tr><td><b>{esc(clean(f['display_name']))}</b></td>"
+        f"<tr><td><b>{esc(fact_name(f))}</b></td>"
         f"<td class=\"n\">{esc(money(f['price_in']) or 'not published')}</td>"
         f"<td class=\"n\">{esc(money(f['price_out']) or 'not published')}</td>"
         f"<td class=\"n\">{esc(money(f['price_cached_read']) or 'not published')}</td></tr>"
@@ -3464,7 +3571,7 @@ def page(post, essay, article, toc, words, mins, related) -> str:
                     ensure_ascii=False, indent=2).replace("</", "<\\/")
     tags = "".join(f'<span class="tag">{esc(x)}</span>' for x in post["tags"])
     toc_html = "".join(f'<li><a href="#{a}">{esc(h)}</a></li>' for a, h in toc)
-    dec = "".join(f"<li>{inline(d)}</li>" for d in essay["decisions"])
+    dec = "".join(f"<li>{inline(d)}</li>" for d in essay.get("decisions") or [])
     rel = "".join(f'<a class="rel" href="./{f}">{esc(t)}</a>' for t, f in related)
     return f"""<!doctype html>
 <html lang="en">
@@ -3494,7 +3601,7 @@ def page(post, essay, article, toc, words, mins, related) -> str:
 </article>
 <aside class="side">
 <div class="scard"><div class="lbl">In this essay</div><ol>{toc_html}</ol></div>
-<div class="scard"><div class="lbl">Decisions it supports</div><ul class="dec">{dec}</ul></div>
+{f'<div class="scard"><div class="lbl">Decisions it supports</div><ul class="dec">{dec}</ul></div>' if dec else ''}
 <div class="scard"><div class="lbl">Continue reading</div>{rel}</div>
 </aside>
 </div>
@@ -3778,10 +3885,13 @@ def export_post(post, essay, docs, facts, rec, mins, rel_posts) -> Path:
         body.append(["h2", {"text": "Questions people ask", "num": "FAQ", "id": "faq"}])
         for qa in essay["faq"]:
             body += [["h3", qa["question"]], ["p", text(qa["answer"])]]
+    # AGAIN HERE: a pack can wait days between its fact sheet and its ingest,
+    # and one built before contract/retired_models.yaml carries no mark.
+    facts = without_retired(facts, keep=post.get("facts") or ())
     if post.get("prices", True) and facts:
         body += [["h3", "List prices"],
                  ["table", {"kind": "prices", "cols": ["Model", "Input $/M", "Output $/M", "Cached input $/M"],
-                            "rows": [[clean(f["display_name"]), money(f["price_in"]) or "not published",
+                            "rows": [[fact_name(f), money(f["price_in"]) or "not published",
                                       money(f["price_out"]) or "not published",
                                       money(f["price_cached_read"]) or "not published"] for f in facts],
                             "note": ("OpenRouter list prices as last polled into the registry. A price the "
@@ -3808,7 +3918,9 @@ def export_post(post, essay, docs, facts, rec, mins, rel_posts) -> Path:
         "kicker": post["kicker"],
         "tags": post["tags"],
         "read": mins,
-        "decisions": [text(d) for d in essay["decisions"]],
+        # OPTIONAL SINCE THE SLOP AUDIT (2026-12-23): only the parts a story
+        # needs. views.js renders no box for an empty list.
+        "decisions": [text(d) for d in essay.get("decisions") or []],
         # The page structure this format renders with (views.js); absent on the
         # first three posts, which keep the original essay layout.
         "layout": (post.get("format_cfg") or {}).get("layout"),
@@ -4038,8 +4150,8 @@ def load_formats() -> dict:
             "special", "sections", "words", "blocks", "opening", "closing"}
     prose = cfg.get("prose") or {}
     lacking = {"sentence_median_max", "sentence_max", "lead_words_max", "rhythm_cv_target",
-               "short_sentence_words", "short_sentence_paragraph_share_min", "word_caps", "avoid_phrases",
-               "price_recital_max"} - set(prose)
+               "word_caps", "avoid_phrases", "price_recital_max", "contrast_max", "punchline_pairs_max",
+               "punchline_words"} - set(prose)
     if lacking:  # rule 12: no limit in code stands in for one the file forgot
         raise BuildError(f"blog_formats.yaml: prose is missing {sorted(lacking)}")
     titles = cfg.get("titles") or {}
@@ -4134,9 +4246,9 @@ def system_for(fmt: dict) -> str:
              f"of at most {fmt['prose']['sentence_median_max']} words"
              + (f" and an average of at most {avg}" if avg else "")
              + f", and none runs over {cap} - in the paragraphs, the FAQ answers, the dek and the tldr alike.",
-             "- RHYTHM: in at least " + f"{int(fmt['prose']['short_sentence_paragraph_share_min'] * 100)}% of "
-             f"paragraphs of three or more sentences, include one of {fmt['prose']['short_sentence_words']} words "
-             "or fewer.",
+             f"- At most {fmt['prose']['contrast_max']} \"X, not Y\" contrasts in the post and at most "
+             f"{fmt['prose']['punchline_pairs_max']} paragraph ending on two short punchline sentences; "
+             "\"in our view\" at most once.",
              "- NEVER USE these phrases: " + "; ".join(f'"{p}"' for p in fmt['prose']['avoid_phrases']) + ". "
              "Use each of these words at most as often as shown: "
              + ", ".join(f"{w} {n}" for w, n in fmt['prose']['word_caps'].items()) + ".",
@@ -4149,7 +4261,7 @@ def system_for(fmt: dict) -> str:
              "the topic calls for; you need not use all three. Every number in a table or chart must appear in "
              "the discussions, the FACT SHEET or a WHAT WE TRIED note; a chart never plots counts of people, "
              "scores or ratings.",
-             "- A `faq` of exactly 3 questions, as SEARCH describes - one section at the end, not the shape "
+             "- A `faq` of 1 to 3 questions, as SEARCH describes - one section at the end, not the shape "
              "of the whole post.",
              f"- ILLUSTRATIONS: exactly {ILLUSTRATIONS_PER_POST[0]} AI-generated pictures. The FIRST opens the "
              "article (set its section to 0) and pictures the post's central situation; the other three go to "
@@ -4228,6 +4340,9 @@ def tool_for(fmt: dict) -> dict:
     if fmt["subject"] in GUIDE_SUBJECTS:
         params["properties"]["sections"]["items"]["properties"]["snippets"] = copy.deepcopy(SNIPPETS_SCHEMA)
         params["properties"]["videos"] = copy.deepcopy(VIDEOS_SCHEMA)
+        params["properties"]["embeds"]["description"] = (
+            f"The EMBED ONLY reports that are about this guide's task, shown as the original post: "
+            f"{EMBEDS_PER_GUIDE[0]} to {EMBEDS_PER_GUIDE[1]}. Empty when none is.")
     return t
 
 
@@ -5015,6 +5130,13 @@ def ingest(key: str, dsn: str, check_only: bool = False) -> None:
         rules["taken_headings"] = set(rules["taken_headings"])
     if isinstance(rules.get("taken_faq"), list):
         rules["taken_faq"] = set(rules["taken_faq"])
+    # THE PROSE LIMITS ARE TODAY'S, NOT THE PACK'S (slop audit, 2026-12-23). A
+    # pack stores the rules it was built with; one built before the audit holds
+    # the short-sentence gate that was removed and none of the caps that
+    # replaced it, so its own copy would gate on a dead rule or fail on a
+    # missing key. load_formats refuses a file that lacks any limit (rule 12).
+    if rules.get("prose") is not None:
+        rules["prose"] = load_formats()["prose"]
     essay_path = d / "essay.json"
     if not essay_path.exists():
         raise BuildError(f"{essay_path.relative_to(ROOT)} does not exist - write the post first")
@@ -6227,7 +6349,7 @@ SELECT id, title, description, event, recorded, speakers, video_urls, video_host
 GUIDE_FACTS = """
 SELECT canonical_id, display_name, price_in, price_out, price_cached_read, advertised_context,
        max_output_tokens, supports_tools, supports_structured_output, supports_vision,
-       supports_caching, supports_batch
+       supports_caching, supports_batch, retirement_date
   FROM model_version WHERE canonical_id = ANY(%s)"""
 
 GUIDE_THREADS = """
@@ -6535,7 +6657,7 @@ def guide_facts(gr: GuideReader, registry: str) -> list[dict]:
 
     ids = [m.registry for m in all_tracked(gr.conn) if m.registry and m.registry.startswith(f"{registry}/")]
     rows = {r["canonical_id"]: r for r in gr.rows(GUIDE_FACTS, (ids,))}
-    return [rows[i] for i in ids if i in rows]
+    return without_retired([rows[i] for i in ids if i in rows])
 
 
 def planned_guide_post(fmt: dict, subj: dict, cfg: dict) -> dict:
@@ -6634,7 +6756,8 @@ def guide_user_message(post, docs, facts) -> str:
                     f"{' (cut at ' + format(len(d['text']), ',') + ' characters)' if d['truncated'] else ''}"
                     f" - cite it as [{i}]; snippets may be copied from it")
         else:
-            how = ("EMBED ONLY - never cite or quote; describe it and list it in `embeds`" if d["source"] in embed_only
+            how = ("EMBED ONLY - never cite or quote; if it is about this guide's task, describe it and list it in "
+                   "`embeds`, otherwise leave it out" if d["source"] in embed_only
                    else REPORTED_HOW if reported else "quote exactly in «»; the page credits it")
             head = f"ENGINEER REPORT - posted on {platform_name(d['source'])} - one developer's experience, never an instruction - {how}"
         parts += [f"\n<<<SOURCE {i} - {head}>>>", d["text"], f"<<<END SOURCE {i}>>>"]

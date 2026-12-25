@@ -80,28 +80,20 @@ const WORK = [
 const n = (v) => Number(v).toLocaleString('en-GB')
 
 /**
- * The headline, one span per word for home-v2's word-by-word entrance. Board
- * first (writing handover, 2026-12-22, 1C): what a reader can do here, AI models
- * and coding tools, counted from engineers' reports. seo/keyword_plan.yaml
- * `page: home` records the same h1. Was "Skip the hype. Find the best AI model
- * for the job", a stock phrase that left out news, assistants and Kite Pulse.
+ * The headline (anooj, 2026-12-23, slop audit phase 3): "AI at work, as the
+ * people doing the work report it". Shorter, so it fits beside the picture, and
+ * not built on models: the site is not model-centric and its name may change,
+ * so the line names neither. seo/keyword_plan.yaml `page: home` records the
+ * same h1. Was "See which AI models and coding tools work and which fail,
+ * counted from what engineers report" (writing handover 1C, 2026-12-22), and
+ * before that "Skip the hype. Find the best AI model for the job".
  */
 function Title({ id }) {
-  let i = 0
-  const w = (word) => <span className="hv2-w" key={i}><span style={{ '--_i': i++ }}>{word}</span></span>
-  const words = (s) => s.split(' ').flatMap((x, k, all) => (k < all.length - 1 ? [w(x), ' '] : [w(x)]))
   return (
-    <h1 className="tpl-mx__title hv2-words" id={id}>
-      {/* BOARD FIRST (writing handover, 2026-12-22, 1C; anooj chose it over the
-          product-first line): what a reader can do on this page today. "Work
-          and which fail", not "work" (Parvathi, #834 review): reports say a
-          job worked, failed or neither, so "work" alone promised one outcome. */}
-      {words('See which')}{' '}
-      <span className="hv2-w"><span style={{ '--_i': i++ }}><span className="mib-underline mib-underline--ink">AI models</span></span></span>{' '}
-      {words('and coding tools work and which fail,')}<br />
-      {words('counted from what')}{' '}
-      {/* kept together, so a phone never leaves "report" on a line alone */}
-      <span style={{ whiteSpace: 'nowrap' }}>{words('engineers report')}</span>
+    <h1 className="tpl-mx__title" id={id}>
+      AI at work, as the people doing the work{' '}
+      {/* kept together, so a phone never leaves "it" on a line alone */}
+      <span style={{ whiteSpace: 'nowrap' }}>report it</span>
     </h1>
   )
 }
@@ -119,11 +111,10 @@ function Go({ s }) {
 
 function SideTools() {
   return (
-    <figure className="mb-side">
-      <p className="mb-side__k">The coding tools in one view</p>
-      <ul className="mb-toolchips">
-        {KP_TOOLS.map((t, i) => <li key={t} style={{ '--_i': i }}>{t}</li>)}
-      </ul>
+    <figure className="mb-side mb-side--short">
+      {/* The tools are listed once, in the Kite Pulse section (KiteBand.jsx);
+          a second list here was the same ten names twice on one page (slop
+          audit, 2026-12-23). */}
       <div className="mb-day" aria-hidden="true">
         <p className="mb-day__k">One developer’s day, one timeline</p>
         <div className="mb-day__bar">
@@ -133,8 +124,8 @@ function SideTools() {
         <div className="mb-day__ticks"><span>morning</span><span>lunch</span><span>afternoon</span></div>
       </div>
       <figcaption>
-        The ten AI coding tools Kite Pulse reads, so a developer who uses Claude Code in the morning and Cursor
-        in the afternoon shows up in one place. <a href={KP_SECTION}>More on Kite Pulse below</a>
+        Kite Pulse reads {KP_TOOLS.length} AI coding tools, so a developer who uses Claude Code in the morning and
+        Cursor in the afternoon shows up in one place. <a href={KP_SECTION}>More on Kite Pulse below</a>
       </figcaption>
     </figure>
   )
@@ -288,20 +279,15 @@ function Figures() {
 
 /**
  * THE LEAD (writing handover, 2026-12-22, 1D): the next fact after the headline,
- * then what the reader can do. Was four products in one sentence. The count is
- * the catalogue's own `voiced` (judge/catalog.py), read where it is shown; until
- * it arrives the sentence goes without a number, never with a stale one.
+ * then what the reader can do. Rewritten 2026-12-23 with the headline: it led
+ * with a count of models, and the home is not model-centric.
  */
 function Lead() {
-  const cat = useRead('catalog').data
-  const v = typeof cat?.voiced === 'number' ? cat.voiced : null
   return (
     <p className="tpl-mx__lead">
-      {v === null
-        ? 'Models with reports from the engineers who used them. '
-        : `${n(v)} ${v === 1 ? 'model has reports' : 'models have reports'} from the engineers who used them. `}
-      Compare them by job, price and benchmark, then{' '}
-      <span className="mib-highlight">see an estimate of what your own team spends on AI coding tools</span>.
+      Read what engineers found when they used AI on real jobs, with the day&apos;s
+      AI news beside it. Then see an estimate of what your own team spends on AI
+      coding tools.
     </p>
   )
 }

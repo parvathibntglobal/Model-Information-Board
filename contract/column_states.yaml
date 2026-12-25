@@ -2334,6 +2334,409 @@ columns:
       state: read
       why: every retrieval rate must be quoted with its truncation share beside it; the column already
         holds result-ceiling on 126 of 1,019 runs
+  iai_candidate:
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). x or bluesky. Read by judge/industry_ai/discovery_view.py accounts_view and scripts/run_account_discovery.py queued.
+    account_id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). The platform's permanent id (X user id, Bluesky DID). Read by judge/industry_ai/discovery_view.py accounts_view and scripts/run_account_discovery.py queued.
+    handle:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Read by judge/industry_ai/discovery_view.py accounts_view for the profile link.
+    status:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). queued, to_review, verified, rejected or set_aside. Read by judge/industry_ai/discovery_view.py accounts_view and runs_view, and by scripts/run_account_discovery.py queued and known_accounts.
+    industry:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). The industry the account is filed under. Read by judge/industry_ai/discovery_view.py accounts_view and decide.
+    industry_from:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Whether the model or a person filed it. Read by judge/industry_ai/discovery_view.py accounts_view.
+    on_list:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, migration 20261216T1100, 2026-12-18). Which list: industry (rated by code from the model's list) or ai_experts (put on To review by code from reach and AI posts, no model call). Written by scripts/run_account_discovery.py to_ai_experts; read by judge/industry_ai/discovery_view.py _account_rows for the page.
+    industries:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). The model's listed application posts counted by industry, by code. Read by judge/industry_ai/discovery_view.py accounts_view.
+    guessed:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). The industries of the searches that found it: a guess, never evidence. Read by judge/industry_ai/discovery_view.py accounts_view and scripts/run_account_discovery.py queued.
+    labels:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Information labels, never a drop. Read by judge/industry_ai/discovery_view.py accounts_view.
+    found:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). How search found it (first-person, queries, kept posts). Read by scripts/run_account_discovery.py queued for the lookup order and by judge/industry_ai/discovery_view.py accounts_view.
+    counts:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Counts over the account's own posts at its lookup. Read by judge/industry_ai/discovery_view.py accounts_view.
+    lookup_failures:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Failed lookups in a row. Read by scripts/run_account_discovery.py queued; at lookup.max_failures the account is set aside.
+    asks:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Model calls that gave no valid answer. Read by scripts/run_account_discovery.py queued; at judge.max_asks the account is set aside.
+    first_seen_run:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). DECLARED UNREAD: the run that first found the account, kept for tracing a row to its run log; no page lists it.
+      known_gap: the column audit reads scripts/run_account_discovery.py queue_found's upsert (its subqueries) as a read; nothing reads this column
+    first_seen_at:
+      reviewed: true
+      state: defaulted
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Filled by its default, now(), when the row is first written. DECLARED UNREAD: when it was first found; the intended reader is a per-run yield report, not built.
+    last_seen_run:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). The last run whose search found it. Read by scripts/run_account_discovery.py query_yield (2026-12-17), which counts each keyword query's accounts by that run's pipeline version.
+    last_seen_at:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). When a search last found it. Read by scripts/run_account_discovery.py queued (the lookup order) and retention.
+    looked_up_at:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). When its own posts were last read. Read by judge/industry_ai/discovery_view.py accounts_view.
+    lookup_run:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). DECLARED UNREAD: the run that looked it up, for tracing a row to its run log.
+    machine:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). DECLARED UNREAD: a hash of the machine that first wrote the row, never its name; the intended reader is the later one-way copy to the shared database.
+      known_gap: the column audit reads scripts/run_account_discovery.py queue_found's upsert (its subqueries) as a read; nothing reads this column
+  iai_community:
+    checked_at:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick).
+    checked_run:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). Written by scripts/community_branch.py when a community is read; read since 2026-12-24 by scripts/community_branch.py draw_audit, which draws the audit list from the set-asides of this run's read (checked_run = run_id).
+    counts:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick); also by judge/industry_ai/discovery_view.py communities_view.
+    first_seen_at:
+      reviewed: true
+      state: defaulted
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). DEFAULT now(): when a community was first found; no code writes it. Read by judge/industry_ai/discovery_view.py communities_view.
+    first_seen_run:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). Written by scripts/community_branch.py record_found. Read since comm-4 (2026-12-22) by scripts/community_branch.py pick: with reads.read_backlog off, a run reads only the communities it found first.
+    found:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick) and judge/industry_ai/discovery_view.py communities_view.
+    industry:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). Written by scripts/community_branch.py; read by judge/industry_ai/discovery_view.py communities_view (the Reddit communities list of the Discovered accounts page).
+    last_seen_at:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). Written by scripts/community_branch.py; read by judge/industry_ai/discovery_view.py communities_view (the Reddit communities list of the Discovered accounts page).
+    last_seen_run:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). Written by scripts/community_branch.py record_found; read by its R1 summary, which counts the tiers of the communities this run found.
+    name:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick).
+    on_list:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). Written by scripts/community_branch.py; read by judge/industry_ai/discovery_view.py communities_view (the Reddit communities list of the Discovered accounts page).
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick).
+    reasons:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-3, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick); also by judge/industry_ai/discovery_view.py communities_view.
+    seeded:
+      reviewed: true
+      state: reserved
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). Not written or read since comm-3 (2026-12-21): communities come only from Reddit's community search, never from the industries' config lists, so every row keeps the default false. Kept for a seed list if the team asks for one; drop it before the migration reaches the shared database if not.
+    status:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, comm-2, migration 20261216T1100). Read by scripts/community_branch.py (stored, record_found, pick).
+  iai_community_decision:
+    id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-23, migration 20261223T1200). Orders decisions made in the same moment. Read by judge/industry_ai/discovery_view.py _community_decisions (the Reddit communities list).
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-23, migration 20261223T1200). Read by judge/industry_ai/discovery_view.py _community_decisions (the Reddit communities list).
+    name:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-23, migration 20261223T1200). Read by judge/industry_ai/discovery_view.py _community_decisions (the Reddit communities list).
+    decision:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-23, migration 20261223T1200). verified or rejected, or (2026-12-24) an audit reading: audit_keep or audit_agree. Read by judge/industry_ai/discovery_view.py _community_decisions (the Reddit communities list).
+    industry:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-23, migration 20261223T1200). The industry the person filed the community under. Read by judge/industry_ai/discovery_view.py _community_decisions (the Reddit communities list).
+    reason:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-23, migration 20261223T1200). The person's reason (required to reject), or an audit reading's note. Read by judge/industry_ai/discovery_view.py _community_decisions (the Reddit communities list).
+    decided_by:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-23, migration 20261223T1200). Who decided. Read by judge/industry_ai/discovery_view.py _community_decisions (the Reddit communities list).
+    decided_at:
+      reviewed: true
+      state: defaulted
+      why: >-
+        PROPOSED (feat/iai-account-discovery, 2026-12-23, migration 20261223T1200). Filled by its default, now(). Read by judge/industry_ai/discovery_view.py _community_decisions (the Reddit communities list).
+  iai_decision:
+    id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Orders decisions made in the same moment. Read by judge/industry_ai/discovery_view.py accounts_view.
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Read by judge/industry_ai/discovery_view.py accounts_view.
+    account_id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Read by judge/industry_ai/discovery_view.py accounts_view.
+    decision:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). verified, rejected, audit_keep or audit_agree. Read by judge/industry_ai/discovery_view.py accounts_view and runs_view (the audit counts).
+    industry:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). DECLARED UNREAD: the industry the account was filed under at this decision, a record; the page reads iai_candidate.industry. Intended reader: the blind hand check's report.
+    reason:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). The person's reason (required to reject). Read by judge/industry_ai/discovery_view.py accounts_view.
+    decided_by:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Who decided. Read by judge/industry_ai/discovery_view.py accounts_view.
+    decided_at:
+      reviewed: true
+      state: defaulted
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Filled by its default, now(). Read by judge/industry_ai/discovery_view.py accounts_view.
+  iai_discovery_rating:
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Read by judge/industry_ai/discovery_view.py accounts_view and scripts/run_account_discovery.py low_ratings_before.
+    account_id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Read by judge/industry_ai/discovery_view.py accounts_view and scripts/run_account_discovery.py low_ratings_before.
+    run_id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). With the account it is the key, so one run writes one rating; written by judge/industry_ai/discovery_judge.py _write. Read by judge/industry_ai/discovery_view.py _account_rows (2026-12-17), for the rated account's run and pipeline version.
+    state:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). answered, invalid, refused or failed. Read by judge/industry_ai/discovery_view.py accounts_view and scripts/run_account_discovery.py low_ratings_before: only an answered rating counts.
+    rating:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Code's rating 1-5, worked out by `rate()` from the posts the model listed, then capped (the model gives no rating since 2026-12-17). Read by judge/industry_ai/discovery_view.py accounts_view and scripts/run_account_discovery.py low_ratings_before.
+    category:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Read by judge/industry_ai/discovery_view.py accounts_view.
+    listed:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). DECLARED UNREAD: the post numbers and industries the model listed. Its count by industry is on iai_candidate.industries; the list itself is for the blind hand check (scripts/discovery_handcheck.py), which reads the account's place in the funnel only today.
+    evidence:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). The openings and links of at most judge.evidence_posts listed posts, taken by code: the only post text stored. Read by judge/industry_ai/discovery_view.py accounts_view.
+    posts_sent:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). DECLARED UNREAD: how many AI and sample posts were sent, and their ids. For checking an answer against what the model was shown; no reader built.
+    reason:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). The model's reason. Read by judge/industry_ai/discovery_view.py accounts_view.
+    model:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). DECLARED UNREAD: the model that answered. Code refuses any other than the one asked for, so it is a record; spend by model is read from spend_ledger.
+    usd:
+      reviewed: true
+      state: write_only
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). DECLARED UNREAD: OpenRouter's reported cost of this call. The spend shown is read from spend_ledger (stage iai_discovery); this is the per-account figure, no reader built.
+    detail:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Why an answer was invalid, or that code capped the rating. Read by judge/industry_ai/discovery_view.py accounts_view.
+    main_industry:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-6, migration 20261216T1100). The model's main industry, or general_ai. Read by judge/industry_ai/discovery_view.py accounts_view (the industry trace beside code's count).
+    reads_generated:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-6, migration 20261216T1100). The model's "reads as generated" label. Read by judge/industry_ai/discovery_view.py accounts_view.
+    rated_at:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Read by judge/industry_ai/discovery_view.py accounts_view (the newest answered rating).
+  iai_discovery_run:
+    id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Read by judge/industry_ai/discovery_view.py runs_view.
+    started_at:
+      reviewed: true
+      state: defaulted
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Filled by its default, now(). Read by judge/industry_ai/discovery_view.py runs_view, and by scripts/run_account_discovery.py x_used_today and last_answered.
+    finished_at:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Read by judge/industry_ai/discovery_view.py runs_view.
+    status:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). running, finished or failed. Read by judge/industry_ai/discovery_view.py runs_view and scripts/run_account_discovery.py last_answered: only a finished run moves a query window.
+    mode:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). run or dry_run. Read by judge/industry_ai/discovery_view.py runs_view and scripts/run_account_discovery.py last_answered.
+    pipeline_version:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Read by judge/industry_ai/discovery_view.py runs_view.
+    machine:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). A hash of the machine's name, never the name. Read by judge/industry_ai/discovery_view.py runs_view, which says only 'this machine' or 'another host'.
+    requests:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Requests made, by arm. Read by judge/industry_ai/discovery_view.py runs_view and scripts/run_account_discovery.py x_used_today (the day's X cap).
+    queries:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Each query's status and yield. Read by scripts/run_account_discovery.py last_answered (the per-query windows) and judge/industry_ai/discovery_view.py runs_view.
+    counts:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Counts by step. Read by judge/industry_ai/discovery_view.py runs_view.
+    detail:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). The run's notes and its log file's name. Read by judge/industry_ai/discovery_view.py runs_view.
   iai_dropped:
     arm:
       reviewed: true
@@ -2755,6 +3158,62 @@ columns:
       state: read
       why: >-
         running, ok or error; read by judge/industry_ai/view.py (the last run).
+  iai_set_aside:
+    platform:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Read by judge/industry_ai/discovery_view.py accounts_view and scripts/run_account_discovery.py known_accounts.
+    account_id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Read by judge/industry_ai/discovery_view.py accounts_view and scripts/run_account_discovery.py known_accounts.
+    handle:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Read by judge/industry_ai/discovery_view.py accounts_view (the audit list).
+    step:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). search, lookup, junk, enough or model. Read by judge/industry_ai/discovery_view.py accounts_view and runs_view, and scripts/run_account_discovery.py draw_audit.
+    reasons:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Read by judge/industry_ai/discovery_view.py accounts_view and runs_view, and scripts/run_account_discovery.py draw_audit.
+    counts:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). The counts the reasons were read from. Read by judge/industry_ai/discovery_view.py accounts_view; cleared by scripts/run_account_discovery.py retention.
+    run_id:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Read by scripts/run_account_discovery.py draw_audit and judge/industry_ai/discovery_view.py accounts_view.
+    set_aside_at:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Read by judge/industry_ai/discovery_view.py accounts_view and scripts/run_account_discovery.py retention.
+    final:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Dropped for good, never looked at again. Read by scripts/run_account_discovery.py known_accounts and judge/industry_ai/discovery_view.py accounts_view and runs_view.
+    recheck_after:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). When a set-aside that is not final may be queued again. Read by scripts/run_account_discovery.py known_accounts and judge/industry_ai/discovery_view.py accounts_view.
+    audit:
+      reviewed: true
+      state: read
+      why: >-
+        PROPOSED (feat/iai-account-discovery, disc-4, migration 20261216T1100). Drawn for the audit list (rule 8). Read by judge/industry_ai/discovery_view.py accounts_view and decide.
   iai_x_account:
     handle:
       reviewed: true

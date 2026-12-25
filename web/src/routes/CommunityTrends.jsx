@@ -124,7 +124,7 @@ function DayBars({ series: all, recentFrom, label }) {
   const hasOld = series.some((d) => d.day < recentFrom)
   return (
     <figure className="tpl-fig tpl-detail__fig">
-      <p className="tpl-figlabel"><b>Fig. 1</b>Posts a day, {fmtDay(series[0].day)} to {fmtDay(series[n - 1].day)}</p>
+      <p className="tpl-figlabel">Posts a day, {fmtDay(series[0].day)} to {fmtDay(series[n - 1].day)}</p>
       <svg className="tpl-sc" viewBox={`0 0 ${W} ${H}`} role="img" aria-describedby={tableId}
            aria-label={`Posts a day about ${label}, ${n} days; the table below has every day.`}>
         {tk.map((v) => (
@@ -351,8 +351,8 @@ export default function CommunityTrends() {
                 <li><span aria-current="page">Trending in AI communities</span></li>
               </ol>
             </nav>
-            <h1 className="tpl-mx__title" id="h1-ct"><span className="mib-underline mib-underline--ink">Trending</span> in AI communities</h1>
-            {ok && <p className="tpl-mx__meta">{num(data.rows.length)} terms · {num(data.posts_counted)} posts, {windowText(w)} · counted by posts, not people</p>}
+            <h1 className="tpl-mx__title" id="h1-ct"><span className="mib-underline">Trending</span> in AI communities</h1>
+            {ok && <p className="tpl-mx__meta">{num(data.rows.length)} terms · {num(data.posts_counted)} posts, {windowText(w)} · counted by posts</p>}
             {ok && <Lead data={data} />}
             {ok && (
               // THE DATA'S OWN DATES, not when the answer was counted (2026-12-07):
@@ -369,7 +369,7 @@ export default function CommunityTrends() {
           <aside className="tpl-mx__margin" aria-label="Notes">
             <Plate svg={boardArt} tone="t2" small num="Plate 1"
                    caption={ok ? `The notice board. ${num(data.posts_counted)} posts pinned under ${num(data.rows.length)} terms.` : 'The notice board.'} />
-            <p className="mib-note mib-note--left"><span className="mib-note__label">Posts, not people</span>A trend counts how much a term is discussed, not how many people discussed it.</p>
+            <p className="mib-note mib-note--left"><span className="mib-note__label">What a trend counts</span>Posts that mention the term. Someone who posts about it often counts more than once.</p>
             <p className="mib-note"><span className="mib-note__label">Model families</span>&quot;Any version&quot; gathers every version of a model under one name, like Claude or GPT-6.</p>
           </aside>
         </div>
@@ -421,7 +421,7 @@ export default function CommunityTrends() {
                 </p>
                 <figure className="tpl-fig tpl-termfig" role="tabpanel" id="ct-terms" aria-labelledby={`ctk-${kind}`}>
                   <p className="tpl-figlabel">
-                    <b>Table 1</b>Terms, {sort === 'posts' ? 'by posts' : 'by name'}, {windowText(w)}
+                    Terms, {sort === 'posts' ? 'by posts' : 'by name'}, {windowText(w)}
                     <span className="tpl-termcount" role="status">{rows.length === data.rows.length ? `${num(rows.length)} terms` : `${num(rows.length)} of ${num(data.rows.length)} terms`}</span>
                   </p>
                   {rows.length > 0 && (

@@ -29,7 +29,8 @@ def ledger(tmp_path, monkeypatch):
     path = tmp_path / "spend-ledger.jsonl"
     monkeypatch.setenv(spend_ledger.LEDGER_PATH_ENV, str(path))
     # THIS FILE ONLY: never read or write the shared table from a unit test.
-    monkeypatch.setattr(spend_ledger, "read_database", lambda dsn=None, **kw:None)
+    monkeypatch.setattr(spend_ledger, "read_database_why",
+                        lambda dsn=None, **kw: spend_ledger.LedgerRead(None, "test double"))
     return path
 
 

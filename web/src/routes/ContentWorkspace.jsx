@@ -73,7 +73,7 @@ const FIRST_COMMENT_LABEL = {
 }
 
 const pretty = (s) => String(s || '').replace(/_/g, ' ')
-const when = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '')
+const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '')
 
 export default function ContentWorkspace() {
   useHead(PRIVATE.contentWorkspace)

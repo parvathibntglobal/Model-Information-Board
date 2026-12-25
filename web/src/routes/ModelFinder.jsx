@@ -86,7 +86,7 @@ function PriceContext({ rows }) {
     .map(({ m }) => ({ m, x: m.advertised_context, y: m.price_out }))
   const free = rows.filter(({ m }) => m.price_out === 0).length
   const unknown = rows.length - pts.length - free
-  const figLabel = <p className="tpl-figlabel"><b>Fig. 1</b>Output price against context window, {plural(pts.length, 'priced model')}</p>
+  const figLabel = <p className="tpl-figlabel">Output price against context window, {plural(pts.length, 'priced model')}</p>
   if (pts.length < 2) {
     return <figure className="tpl-fig tpl-scfig">{figLabel}<p className="mb-tool__empty">Too few priced models with a published context to plot.</p></figure>
   }
@@ -166,7 +166,7 @@ function Cheapest({ rows }) {
     .sort((a, b) => a.m.price_out - b.m.price_out || (a.m.price_in ?? Infinity) - (b.m.price_in ?? Infinity))
     .slice(0, BARS)
   const free = rows.filter(({ m }) => m.price_out === 0).length
-  const label = <p className="tpl-figlabel"><b>Fig. 2</b>Cheapest output. USD per 1M tokens</p>
+  const label = <p className="tpl-figlabel">Cheapest output. USD per 1M tokens</p>
   if (!priced.length) return <figure className="tpl-fig">{label}<p className="mb-tool__empty">No model here has a per-token price.</p></figure>
   const max = Math.max(...priced.map(({ m }) => Math.max(m.price_out, m.price_in || 0)))
   const step = max / 4
@@ -178,7 +178,9 @@ function Cheapest({ rows }) {
           <div className="mib-standings__axis" aria-hidden="true">
             <span>USD per 1M tokens</span>
             <span className="mib-standings__ticks">
-              {[0, 1, 2, 3, 4].map((i) => <span key={i} style={{ '--_at': `${i * 25}%` }}>{i ? fmtPrice(step * i) : '$0'}</span>)}
+              {/* Three ticks, not five: two of the five printed on top of each
+                  other (slop audit, 2026-12-23). */}
+              {[0, 2, 4].map((i) => <span key={i} style={{ '--_at': `${i * 25}%` }}>{i ? fmtPrice(step * i) : '$0'}</span>)}
             </span>
           </div>
           <ol className="mib-standings__list" aria-label="Cheapest output price">
@@ -405,14 +407,14 @@ export default function ModelFinder() {
         lead={models && cheapest ? (
           <>
             Of {plural(models.length, 'listed model')}, {priced.length.toLocaleString('en-GB')} publish a per-token output price. The cheapest is {nameOf(cheapest)} at <span className="mib-circle">{fmtPrice(cheapest.price_out)}</span> per 1M tokens.{' '}
-            {noRate ? <span className="mib-highlight">{plural(noRate, 'model publishes', 'models publish')} no rate, which is not the same as free</span> : null}
+            {noRate ? <span className="mib-highlight">{plural(noRate, 'model does', 'models do')} not list a price</span> : null}
             {noRate ? '.' : ''}{freeN ? ` ${plural(freeN, 'model is', 'models are')} listed as free.` : ''}
           </>
         ) : 'Prices, context windows and features, as each provider lists them, beside how many engineers reported on each model.'}
         updated={read ? <>Prices and listings read from OpenRouter on {read}. As providers list them, not as engineers found them.</> : null}
         plate={{ svg: workshopArt, caption: models ? `The workshop. ${plural(priced.length, 'price tag')} weighed against what each model lists.` : 'The workshop.' }}
         notes={[
-          ['Read the axes', 'Fig. 1 uses logarithmic scales: each step is a multiple, so a model ten times the price sits one step higher, not ten.'],
+          ['Read the axes', 'The chart uses logarithmic scales: each step is a multiple, so a model ten times the price sits one step higher, not ten.'],
           ['No price listed', '“No rate” means the provider has not published a price.'],
         ]}
       />
@@ -427,8 +429,8 @@ export default function ModelFinder() {
             <nav className="mib-rail mib-rail--strip tpl-strip" aria-label="Sections">
               <p className="mib-rail__title">On this page</p>
               <ol>
-                <li><a href="#h-p-1"><span className="mib-rail__num">§1</span>Price against size</a></li>
-                <li><a href="#h-p-2"><span className="mib-rail__num">§2</span>The catalogue</a></li>
+                <li><a href="#h-p-1">Price against size</a></li>
+                <li><a href="#h-p-2">The catalogue</a></li>
               </ol>
             </nav>
 
@@ -454,13 +456,12 @@ export default function ModelFinder() {
                 <header className="tpl-chapter__head">
                   <Eyebrow num={2} label="The catalogue" count={models.length.toLocaleString('en-GB')} />
                   <h2 className="tpl-h2 mb-tool__anchor" id="h-p-2">Every model, sortable and filterable</h2>
-                  <p className="tpl-dek">Table 1 below. Filter in the index; the table, the figures above and the count follow.</p>
+                  <p className="tpl-dek">Filter under Refine the catalogue; the table, the figures above and the count follow.</p>
                 </header>
               </div>
               <div className="mib-results">
                 <aside className={`mib-filters${drawer ? ' is-open' : ''}`} id="fp-p" aria-label="Filters">
                   <div className="mib-filters__head">
-                    <p className="mib-eyebrow"><span className="mib-eyebrow__num">§</span>Index</p>
                     <h2 className="mib-filters__title">Refine the catalogue</h2>
                     <span className="mib-filters__count" role="status">{result.match.length.toLocaleString('en-GB')} of {models.length.toLocaleString('en-GB')} models</span>
                   </div>
@@ -557,7 +558,6 @@ export default function ModelFinder() {
 
                   {result.match.length === 0 ? (
                     <div className="mib-empty mib-empty--inline">
-                      <p className="mib-empty__kicker">Empty drawer</p>
                       <p className="mib-empty__title">No model matches every filter on a published value.</p>
                       <p className="mib-empty__text">{result.unknown.length ? 'Some might: see the group below, where something you filtered on is not published.' : 'Nothing is wrong with the data: the combination is simply empty. Remove one filter, or clear them all.'}</p>
                       <div className="mib-empty__actions">
@@ -568,9 +568,8 @@ export default function ModelFinder() {
                     <figure className="mib-ledger">
                       <div className="mib-ledger__head">
                         <div className="mib-ledger__titles">
-                          <span className="mib-ledger__num">Table 1</span>
                           <p className="mib-ledger__title" id="lt-p-t">AI model pricing &amp; specs</p>
-                          <p className="mib-ledger__dek">As each provider lists them on OpenRouter. Engineer counts are people, not posts.</p>
+                          <p className="mib-ledger__dek">As each provider lists them on OpenRouter. Each engineer is counted once.</p>
                         </div>
                       </div>
                       <p className="mib-table-scroll__hint">The table scrolls sideways; the model column stays in place.</p>

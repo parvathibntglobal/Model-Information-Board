@@ -105,7 +105,7 @@ export function Videos({ num, picks }) {
   const rule = r.data?.rule
   const order = rule ? orderInWords(rule) : 'Newest first.'
   return (
-    <section className="tpl-sec hv2-blog mb-band mb-band--night mib-tearband mib-tearband--both" data-theme="dark"
+    <section className="tpl-sec hv2-blog mb-band mb-band--night mib-tearband" data-theme="dark"
              aria-labelledby="h-home-3" id="videos" ref={ref}>
       <SecHead num={num} label={videosLabel(picks)} count={r.data?.total != null ? `${r.data.total} videos` : undefined} id="h-home-3"
                title={picks ? 'What people building with AI are watching and discussing' : 'What people building with AI are watching'}
@@ -200,9 +200,8 @@ export function Close() {
       <FlyKite className="mb-fly--close" tie={[0.985, 1]} home={[0.86, -0.06]} roam={{ x: [0.5, 0.96], y: [-0.16, 0.12] }} size={0.075} min={56} max={104} />
       <div className="tpl-colophon__inner">
         <div>
-          <p className="tpl-colophon__k">Where to start</p>
           <h2 className="tpl-colophon__title" id="h-home-close" data-hv2-rise="">
-            Start from <span className="mib-underline mib-underline--ink">your work</span>, not from a ranking.
+            What do you want to do?
           </h2>
           <p className="tpl-colophon__p">
             Tell the board the job, the budget or the model you use now. It answers with counts and prices, and says

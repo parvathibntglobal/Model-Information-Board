@@ -20,6 +20,7 @@ import SchedulerTabs from '../components/SchedulerTabs'
 import { AiBenchmarksPanel, AiUpdatesPanel } from '../components/PublicSectionPanels'
 import IndustryAiAdminPanel from '../components/IndustryAiAdminPanel'
 import IndustryBlogsAdmin from '../components/IndustryBlogsAdmin'
+import AccountDiscoveryPanel from '../components/AccountDiscoveryPanel'
 import BlogsPanel from '../components/BlogsPanel'
 import QuizPanel from '../components/QuizPanel'
 import FeedSummaryPanel from '../components/FeedSummaryPanel'
@@ -341,6 +342,14 @@ const SECTIONS = [
     title: 'AI Watch',
     blurb: 'The AI Watch pipeline’s data: its switch, runs and requests against its caps, posts waiting',
     render: () => <IndustryAiAdminPanel />,
+  },
+  // ACCOUNT DISCOVERY (PROPOSED, 2026-12-10, feat/iai-account-discovery): keyword
+  // searches find genuine accounts with real posts; a person verifies each (2026-12-11).
+  {
+    id: 'account-discovery',
+    title: 'Account discovery',
+    blurb: 'Discovery runs, their logs and what was set aside by step and reason; the accounts are verified on Discovered accounts (proposed)',
+    render: () => <AccountDiscoveryPanel />,
   },
   {
     id: 'blogs',

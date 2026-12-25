@@ -56,6 +56,8 @@ DOCUMENT_SOURCE = "bluesky"
 #: with 403 on 2026-10-26.
 BASE_URL = "https://api.bsky.app/xrpc"
 SEARCH_PATH = "/app.bsky.feed.searchPosts"
+#: One account's own posts (account discovery's lookups).
+AUTHOR_FEED_PATH = "/app.bsky.feed.getAuthorFeed"
 
 #: searchPosts' own maximum page size.
 PER_PAGE = 100
@@ -202,14 +204,31 @@ class BlueskyHarvester:
         self._clock = clock
         self._sleep = sleeper
 
-    def search(self, run: BlueskyRun) -> dict[str, Any] | None:
-        """One page, newest first. None on any failure - never an empty page."""
+    def search(self, run: BlueskyRun, cursor: str | None = None,
+               since: datetime | None = None, *, until: datetime | None = None,
+               sort: str = "latest") -> dict[str, Any] | None:
+        """One page, newest first (`sort`: searchPosts' `latest` or `top`; account
+        discovery asks for `top`, 2026-12-17). None on any failure - never an empty page.
+        `cursor`: the page after the one that returned it (account discovery's lookups
+        read more than one page, 2026-12-11). `since`: only posts from then on
+        (searchPosts' own parameter; checked 2026-12-11, a rare query answered 96 posts
+        back to May without it and 1 with seven days), so a search spends its page on
+        the run's window. `until`: only posts before then (account discovery reads
+        only posts old enough to have been read by others)."""
         url = f"{BASE_URL}{SEARCH_PATH}"
         self._limiter.wait(url)
         run.search_calls += 1
+        if sort not in ("latest", "top"):
+            raise ValueError(f"bluesky search sort must be latest or top, got {sort!r}")
+        params = {"q": run.query, "sort": sort, "limit": PER_PAGE}
+        if cursor:
+            params["cursor"] = cursor
+        if since is not None:
+            params["since"] = since.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        if until is not None:
+            params["until"] = until.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         try:
-            response = self._client.get(url, params={"q": run.query, "sort": "latest",
-                                                     "limit": PER_PAGE})
+            response = self._client.get(url, params=params)
         except httpx.HTTPError as error:
             run.http_errors += 1
             run.failures.append(type(error).__name__)
@@ -230,6 +249,56 @@ class BlueskyHarvester:
             return None
         run.discovery_ref = self._store.put(response.content, namespace=RAW).ref
         return payload
+
+    def author_feed(self, run: BlueskyRun, actor: str,
+                    cursor: str | None = None) -> dict[str, Any] | None:
+        """One page of ONE ACCOUNT'S OWN POSTS, newest first (`getAuthorFeed`, public,
+        no login), for account discovery's lookups (2026-12-11): searchPosts answered
+        403 to the cursor of 117 of 200 `from:` lookups, so an active account was read
+        one page deep. Its reposts are left out (not its own words); its replies stay.
+        Answers as `search` does - {"posts", "cursor"} - plus `count`, the items the
+        page held before reposts were left out, so a full page is still seen as full.
+        None on any failure - never an empty page."""
+        url = f"{BASE_URL}{AUTHOR_FEED_PATH}"
+        self._limiter.wait(url)
+        run.search_calls += 1
+        params = {"actor": actor, "limit": PER_PAGE}
+        if cursor:
+            params["cursor"] = cursor
+        try:
+            response = self._client.get(url, params=params)
+        except httpx.HTTPError as error:
+            run.http_errors += 1
+            run.failures.append(type(error).__name__)
+            log.error("bluesky: author feed failed for %r: %s", actor, error)
+            return None
+        if response.status_code != 200:
+            run.http_errors += 1
+            run.failures.append(f"HTTP {response.status_code}")
+            if response.status_code in ANSWERED_STATUSES:
+                run.answered_errors += 1
+            log.error("bluesky: HTTP %s for the feed of %r - NOT an empty result set",
+                      response.status_code, actor)
+            return None
+        try:
+            payload = response.json()
+        except ValueError:
+            run.http_errors += 1
+            return None
+        run.discovery_ref = self._store.put(response.content, namespace=RAW).ref
+        feed = payload.get("feed") if isinstance(payload, dict) else None
+        if not isinstance(feed, list):
+            # A 200 WITH NO FEED LIST IS NOT AN ACCOUNT WITH NO POSTS (#854 review, 18;
+            # rule 6): it is a failed read, never zero posts.
+            run.http_errors += 1
+            run.failures.append("HTTP 200 with no feed list")
+            log.error("bluesky: the feed of %r answered 200 with no feed list - NOT an "
+                      "empty result set", actor)
+            return None
+        return {"posts": [f["post"] for f in feed
+                          if isinstance(f, dict) and isinstance(f.get("post"), dict)
+                          and not f.get("reason")],
+                "cursor": payload.get("cursor"), "count": len(feed)}
 
     def harvest(self, surface: str, variants: list[str] | None = None) -> BlueskyRun:
         """One spelling, end to end. A post is kept only if it names ANY

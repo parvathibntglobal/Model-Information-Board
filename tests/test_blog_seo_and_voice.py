@@ -127,12 +127,26 @@ def test_a_well_placed_keyword_and_faq_pass():
     assert g.seo_violations(_seo_essay(), SEO) == []
 
 
-def test_the_keyword_must_be_in_title_description_and_lead():
+def test_the_keyword_must_be_in_title_description_and_a_faq_question():
+    faq = [{"question": "Which is better for coding agents?", "answer": ANSWER},
+           {"question": "Does GPT-6 Sol stall in tool loops?", "answer": ANSWER}]
     v = g.seo_violations(_seo_essay(title="Two models compared", description="A comparison.",
-                                    tldr="It depends."), SEO)
+                                    faq=faq), SEO)
     assert any(x.startswith("title:") for x in v)
     assert any(x.startswith("description:") for x in v)
-    assert any(x.startswith("tldr or first paragraph:") for x in v)
+    assert any(x.startswith("faq: one question must contain the primary keyword") for x in v)
+
+
+def test_the_opening_is_the_readers_and_need_not_carry_the_keyword():
+    """Slop audit decision 5 (anooj, 2026-12-23): the search phrase goes in the
+    description, the keywords and the FAQ only. Requiring it in the tldr or the
+    first paragraph wrote openings that quoted the search."""
+    v = g.seo_violations(_seo_essay(tldr="It depends on the length of the refactor."), SEO)
+    assert v == []
+    # Any FAQ question may carry it; it need not be the first.
+    faq = [{"question": "Which is better for coding agents?", "answer": ANSWER},
+           {"question": "Is Claude Opus 5 vs GPT-6 Sol worth the price?", "answer": ANSWER}]
+    assert g.seo_violations(_seo_essay(faq=faq), SEO) == []
 
 
 def test_the_keyword_is_listed_first():
@@ -144,9 +158,19 @@ def test_the_keyword_is_listed_first():
 def test_the_faq_answers_questions_people_type():
     short = _seo_essay(faq=[{"question": "A statement.", "answer": "Too short."}])
     v = g.seo_violations(short, SEO)
-    assert any("needs exactly 3 questions" in x for x in v)
     assert any("ending with '?'" in x for x in v)
     assert any("answer in 40 to 90" in x for x in v)
+
+
+def test_the_faq_holds_one_to_three_questions():
+    """Slop audit (2026-12-23): "Drop an FAQ that repeats the text." One is
+    enough, because the primary keyword is asked there."""
+    one = [{"question": "Is Claude Opus 5 vs GPT-6 Sol worth the price?", "answer": ANSWER}]
+    assert not [x for x in g.seo_violations(_seo_essay(faq=one), SEO) if x.startswith("faq: needs")]
+    none = g.seo_violations(_seo_essay(faq=[]), SEO)
+    assert any("faq: needs 1 to 3 questions, has 0" in x for x in none)
+    four = one + [{"question": "Which is better for coding agents?", "answer": ANSWER}] * 3
+    assert any("has 4" in x for x in g.seo_violations(_seo_essay(faq=four), SEO))
 
 
 def test_one_faq_question_names_the_subject():

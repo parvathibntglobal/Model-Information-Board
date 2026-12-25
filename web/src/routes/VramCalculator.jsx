@@ -142,7 +142,7 @@ export default function VramCalculator() {
         updated={measuredDay ? <>Sizes measured {measuredDay} from each model&apos;s files on Hugging Face; re-measured weekly.</> : null}
         plate={{ svg: workshopArt, caption: 'The workshop. A file weighed against the memory it has to fit in.' }}
         notes={[
-          ['Measured, not estimated', 'The one figure on each row is the file’s size. The context and the runtime are counted into the group, never printed as a number.'],
+          ['File sizes', 'Sizes come from each model’s files on Hugging Face. The memory for context and the runtime decides the group and is not shown as a number.'],
           ['Can’t tell', 'When a model’s context memory is unknown it gets its own group. It is never counted as needing nothing.'],
         ]}
       />
@@ -153,7 +153,7 @@ export default function VramCalculator() {
 
         {data && device && (
           <>
-            <section className="tpl-sec v2-panel mib-tearband mib-tearband--both" aria-labelledby="h-v-1">
+            <section className="tpl-sec v2-panel mib-tearband" aria-labelledby="h-v-1">
               <div className="tpl-sec__head">
                 <header className="tpl-chapter__head">
                   <Eyebrow num={1} label="Your machine" />

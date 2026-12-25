@@ -19,9 +19,11 @@ reported cost (an unreported cost is recorded as unpriced, never as free), and
 no call is made once today's recorded spend on this stage reaches
 `picture.daily_budget_usd`. A call OpenRouter did not price today stops
 further calls for the day, since the cap can no longer be checked. The local
-ledger file is written first; its rows reach the shared `spend_ledger` when
-they are mirrored or sent (stage migration 20261130T1600_report_pictures.sql,
-applied to the shared database 2026-11-30).
+ledger file is written first, then the row is mirrored to the `spend_ledger`
+table of the database the report is stored in (`ledger_dsn`, since
+2026-12-25), and the cap counts every machine's rows there. A row whose mirror
+fails stays in the file for `scripts/backfill_telemetry.py` (stage migration
+20261130T1600_report_pictures.sql, applied to the shared database 2026-11-30).
 """
 
 from __future__ import annotations
@@ -65,23 +67,49 @@ def prompt_problem(
     return None
 
 
-def spent_today(now: datetime | None = None) -> float:
-    """What this stage has recorded today in the local ledger file."""
+def _today_calls(now: datetime | None, ledger_dsn: str | None) -> list:
+    """Today's calls on this stage.
+
+    THE CAP IS THE BOARD'S, NOT ONE MACHINE'S (2026-12-25), as for blog
+    pictures (generate_sample_blogs.picture_spend_today). With `ledger_dsn`,
+    every machine's rows are read from the `spend_ledger` table and merged with
+    this machine's file on the call id, so a row not yet mirrored still counts.
+    A ledger database that was given and cannot be read RAISES: the cap would
+    otherwise shrink to this machine's share without saying so (rule 12).
+    Without one, only this machine's file is read.
+
+    Until 2026-12-25 this read the local file only, and the calls were mirrored
+    only to DATABASE_URL, which `scripts/news_reports.py ingest --dsn` does not
+    set: that day's 10 pictures ($0.48) reached `spend_ledger` only through a
+    hand-run `scripts/backfill_telemetry.py --apply`."""
     from judge import spend_ledger
 
     start = spend_ledger.day_start(now)
-    return sum(c.usd for c in spend_ledger.read_all() if c.stage == STAGE and c.at >= start)
+    if ledger_dsn:
+        calls, readable, why = spend_ledger.read_everywhere_why(
+            dsn=ledger_dsn, patient=True, since=start
+        )
+        if not readable:
+            raise PictureError(
+                f"the spend_ledger table cannot be read ({why or 'no reason recorded'}), so "
+                "today's picture spend on other machines is unknown; "
+                "no pictures until it can be read"
+            )
+    else:
+        calls = spend_ledger.read_all()
+    return [c for c in calls if c.stage == STAGE and c.at >= start]
 
 
-def unpriced_today(now: datetime | None = None) -> int:
+def spent_today(now: datetime | None = None, ledger_dsn: str | None = None) -> float:
+    """What this stage has recorded today: every machine's rows with
+    `ledger_dsn`, this machine's file without it."""
+    return sum(c.usd for c in _today_calls(now, ledger_dsn))
+
+
+def unpriced_today(now: datetime | None = None, ledger_dsn: str | None = None) -> int:
     """Calls this stage made today that OpenRouter did not price. Each is
     recorded at usd 0.0, so `spent_today` cannot count it (#715 review)."""
-    from judge import spend_ledger
-
-    start = spend_ledger.day_start(now)
-    return sum(
-        1 for c in spend_ledger.read_all() if c.stage == STAGE and c.at >= start and c.unpriced
-    )
+    return sum(1 for c in _today_calls(now, ledger_dsn) if c.unpriced)
 
 
 def _inspect(data: bytes, max_bytes: int) -> tuple[str, int, int]:
@@ -146,9 +174,15 @@ def generate(
     run_id: str,
     now: datetime | None = None,
     post=httpx.post,
+    ledger_dsn: str | None = None,
 ) -> dict[str, Any]:
     """Make one picture and keep it. Returns its public form. Raises
     `PictureError` with the reason when no picture was made.
+
+    `ledger_dsn`, the database the report is stored in, is where the call's
+    spend row is mirrored and where today's spend is read from (every
+    machine's). Without it the row is mirrored to DATABASE_URL, if set, and the
+    cap reads this machine's file only.
 
     A PAID PICTURE IS NEVER THROWN AWAY OR BOUGHT TWICE (2026-11-30: the first
     real call, $0.09, was rolled back with a report insert that failed after
@@ -175,13 +209,14 @@ def generate(
         }
     # An unpriced call counts $0 toward the cap, so the cap cannot be trusted
     # once one exists today: stop, loudly (rule 12), rather than spend blind.
-    blind = unpriced_today(now)
+    today = _today_calls(now, ledger_dsn)  # one read for both figures
+    blind = sum(1 for c in today if c.unpriced)
     if blind:
         raise PictureError(
             f"{blind} picture call(s) today had no reported cost, so the daily cap "
             "cannot be checked; no more pictures today"
         )
-    spent = spent_today(now)
+    spent = sum(c.usd for c in today)
     if spent >= pic["daily_budget_usd"]:
         raise PictureError(
             f"today's picture spend is ${spent:.4f}; the cap is ${pic['daily_budget_usd']}"
@@ -226,7 +261,7 @@ def generate(
     usage = body.get("usage") or {}
     # Recorded the moment a response exists: a reply without a picture was
     # still billed, and an unreported cost is unpriced, never free (rule 6).
-    spend_ledger.record(
+    call = spend_ledger.record(
         stage=STAGE,
         model=body.get("model") or pic["model"],
         input_tokens=usage.get("prompt_tokens") or 0,
@@ -234,7 +269,15 @@ def generate(
         reported=True,
         reported_usd=usage.get("cost"),
         run_id=run_id,
+        to_database=not ledger_dsn,
     )
+    if ledger_dsn:
+        # A failed mirror leaves the row in the file, where the cap above and
+        # backfill_telemetry.py still find it; it is printed, never raised,
+        # because the picture is already paid for.
+        mirrored = spend_ledger.append_to_database([call], dsn=ledger_dsn)
+        if mirrored.status != spend_ledger.MIRROR_WRITTEN:
+            print(f"  picture spend for {run_id} not in spend_ledger yet: {mirrored}", flush=True)
     try:
         if pic["endpoint"] == "images":
             encoded = body["data"][0]["b64_json"]

@@ -28,7 +28,7 @@ import { KP_HOME } from '../../components/KitePulseRoute'
 
 const SECTIONS = [
   { to: '/', label: 'Home', end: true },
-  { to: '/blogs', label: 'Blogs', num: '§1', art: blogsArt,
+  { to: '/blogs', label: 'Blogs', art: blogsArt,
     desc: 'Essays, guides and the glossary, written from engineers’ reports.',
     lead: { to: '/blogs', label: 'All blog posts' },
     items: [
@@ -43,7 +43,7 @@ const SECTIONS = [
     ] },
   // NEWS (2026-11-29): headlines grouped by event, with who covered each one.
   { to: '/ai-news', label: 'News' },
-  { to: '/ai-models', label: 'Models', num: '§3', art: modelsArt,
+  { to: '/ai-models', label: 'Models', art: modelsArt,
     desc: 'Every listed model with its price, benchmarks and engineer reports.',
     lead: { to: '/ai-models', label: 'Models hub' },
     items: [
@@ -54,7 +54,7 @@ const SECTIONS = [
       // 2026-11-12 (PROPOSED): the registry's assistants, grouped by contract/assistant_groups.yaml.
       { to: '/ai-assistants', label: 'AI assistants', note: 'Assistants that work for you, with you, or code with you' },
       // THE EVIDENCE FEED (2026-10-21, PROPOSED): the reports behind a count.
-      { to: '/evidence', label: 'Evidence feed', note: 'The reports behind every count' },
+      { to: '/evidence', label: 'Evidence feed', note: 'Engineer reports' },
       { to: '/ai-news-headlines', label: 'Model updates', note: 'Launches, price moves and retirements' },
     ],
     tools: [
@@ -62,7 +62,7 @@ const SECTIONS = [
       { to: '/token-counter', label: 'Cost calculator' },
       { to: '/local-llm-vram-calculator', label: 'VRAM calculator' },
     ] },
-  { to: '/discussions', label: 'Community', num: '§4', narrow: true,
+  { to: '/discussions', label: 'Community', narrow: true,
     desc: 'Where engineers talk about models in real work.',
     items: [
       { to: '/discussions', label: 'Discussions', note: 'Model talk from real work' },
@@ -85,6 +85,8 @@ const SECTIONS = [
 const TEAM = [
   { to: '/admin', label: 'Admin', note: 'The team’s console' },
   { to: '/seo-keywords', label: 'SEO keywords' },
+  // Account discovery's review page (PROPOSED, feat/iai-account-discovery, 2026-12-16).
+  { to: '/discovered-accounts', label: 'Discovered accounts' },
 ]
 const TEAM_GROUPS = [
   { head: 'Data', items: [
@@ -95,7 +97,7 @@ const TEAM_GROUPS = [
   ] },
   { head: 'Feeds', items: [
     { to: '/news', label: 'News', note: 'Each source’s last read and errors' },
-    { to: '/updates', label: 'Updates', note: 'Our registry, prices and benchmarks' },
+    { to: '/updates', label: 'Updates', note: 'Our model list, prices and benchmarks' },
     { to: '/ai-watch', label: 'AI Watch', note: 'What the people we watch say' },
   ] },
 ]
@@ -178,7 +180,6 @@ function SectionSheet({ s, loc }) {
       <div className="mib-megamenu__head">
         {s.art && <div aria-hidden="true"><Plate svg={s.art} tone="t3" small /></div>}
         <div className="mib-megamenu__intro">
-          <p className="mib-eyebrow"><span className="mib-eyebrow__num">{s.num}</span>Contents</p>
           <p className="mib-megamenu__title">{s.label}</p>
           <p className="mib-megamenu__desc">{s.desc}</p>
           {s.lead && (
@@ -208,7 +209,7 @@ function TeamSheet({ loc, email, onSignOut }) {
     <>
       <div className="mib-megamenu__head">
         <div className="mib-megamenu__intro">
-          <p className="mib-eyebrow"><span className="mib-eyebrow__num">§</span>{email ? 'Signed in' : 'The team'}</p>
+          <p className="mib-eyebrow">{email ? 'Signed in' : 'The team'}</p>
           {email
             ? <p className="mib-megamenu__desc mb-account-mail" title={email}>{email}</p>
             : <Link to="/login" rel="nofollow" className="mib-btn mib-btn--primary mib-btn--sm mib-megamenu__featured">Sign in</Link>}
@@ -274,10 +275,10 @@ function PhoneSheet({ open, setOpen, loc, session, onSignOut, toggleRef }) {
          aria-modal="true" aria-label="Contents" ref={ref}>
       <div className="mib-sheet__inner">
         <div className="mib-sheet__edition mib-edition-line">
-          <span>Research edition · contents</span>
+          <span>Contents</span>
         </div>
         <div className="mib-sheet__group">
-          <p className="mib-eyebrow"><span className="mib-eyebrow__num">§0</span>Front page</p>
+          <p className="mib-eyebrow">Main pages</p>
           <ul className="mib-sheet__list">
             {link({ to: '/', label: 'Home', note: 'Where to start' })}
             {link({ to: '/ai-news', label: 'News', note: 'Headlines grouped by event' })}
@@ -286,7 +287,7 @@ function PhoneSheet({ open, setOpen, loc, session, onSignOut, toggleRef }) {
         </div>
         {SECTIONS.filter((s) => s.items).map((s) => (
           <div key={s.to} className="mib-sheet__group">
-            <p className="mib-eyebrow"><span className="mib-eyebrow__num">{s.num}</span>{s.label}</p>
+            <p className="mib-eyebrow">{s.label}</p>
             <ul className="mib-sheet__list">
               {s.lead && s.lead.to !== s.items[0].to && link({ to: s.lead.to, label: s.lead.label })}
               {s.items.map((i) => link(i))}
@@ -295,7 +296,7 @@ function PhoneSheet({ open, setOpen, loc, session, onSignOut, toggleRef }) {
           </div>
         ))}
         <div className="mib-sheet__group">
-          <p className="mib-eyebrow"><span className="mib-eyebrow__num">§</span>The team</p>
+          <p className="mib-eyebrow">The team</p>
           <ul className="mib-sheet__list">
             {!session && link({ to: '/login', label: 'Sign in', note: 'For the team’s pages' }, true)}
             {session && TEAM_ALL.map((i) => link(i, true))}
@@ -336,7 +337,7 @@ export default function Nav({ session, onSignOut }) {
     <header className="mib-header" ref={navRef}>
       <div className="mib-header__line">
         <div className="mib-edition-line">
-          <span>Model Information Board · a research edition on AI models</span>
+          <span>Model Information Board · reports, news and guides on AI at work</span>
           <span>Counted by person · updated daily</span>
         </div>
       </div>

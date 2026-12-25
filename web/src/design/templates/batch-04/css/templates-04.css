@@ -10,25 +10,25 @@
 
 /* ================================================================ T01 · HOME */
 .tpl-mx--home .tpl-mx__inner { grid-template-columns: minmax(0, 1fr) minmax(240px, 300px); }
-.tpl-mx--home .tpl-mx__title { max-width: 15ch; margin: 18px 0 26px; font-size: clamp(2.6rem, 6.4vw, 5.6rem); line-height: .98; letter-spacing: -.045em; }
+.tpl-mx--home .tpl-mx__title { max-width: 24ch; margin: 18px 0 26px; font-size: var(--role-title); line-height: var(--role-title-lh); letter-spacing: -.03em; }
 .tpl-mx--home .tpl-mx__title .mib-underline::after { bottom: -.02em; height: .14em; }
-.tpl-mx--home .tpl-mx__lead { max-width: 58ch; font-size: clamp(1.08rem, 1rem + .4vw, 1.3rem); line-height: 1.6; color: var(--text-primary); }
+.tpl-mx--home .tpl-mx__lead { max-width: 58ch; font-size: var(--role-intro); line-height: var(--role-intro-lh); color: var(--text-primary); }
 .tpl-mx--home .tpl-mx__lead .mib-link { white-space: nowrap; }
 .tpl-home__figs { margin: 26px 0 6px; }
 .tpl-mx--home .mib-footnotes { margin-top: 10px; }
 
 /* the two filed reports in the masthead margin: paper slips, tucked at a slight angle (index cards, not panels) */
 .tpl-clips { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 14px; }
-.tpl-clip { position: relative; padding: 14px 16px 12px; background: var(--bg-sheet); box-shadow: var(--shadow-1); border-radius: 2px; transform: rotate(-.8deg); }
-.tpl-clip--b { transform: rotate(.7deg); margin-left: 14px; }
-.tpl-clip::before { content: ""; position: absolute; left: 50%; top: -7px; width: 54px; height: 14px; margin-left: -27px; background: color-mix(in srgb, var(--mib-highlight) 70%, transparent); opacity: .7; transform: rotate(-3deg); }
+.tpl-clip { position: relative; padding: 14px 16px 12px; background: var(--bg-sheet); box-shadow: var(--shadow-1); border-radius: 2px; }
+.tpl-clip--b { margin-left: 14px; }
+.tpl-clip::before { content: none; }   /* tape strip removed 2026-12-23 (slop audit) */
 .tpl-clip__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 8px; font: 500 11px/1.4 var(--font-mono); color: var(--text-secondary); }
 .tpl-clip__text { margin: 0 0 8px; font: italic 400 14.5px/1.5 var(--font-sans); color: var(--text-primary); }
 .tpl-clip__by { margin: 0; font: 400 12px/1.4 var(--font-sans); color: var(--text-tertiary); }
 
 /* popular searches: a printed index of six ways in, one row */
 .tpl-pop { margin: 0 0 clamp(26px, 3.5vw, 40px); }
-.tpl-pop__title { margin: 0 0 10px; font: 600 11px/1.4 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.tpl-pop__title { margin: 0 0 10px; font: 600 13px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
 .tpl-pop__title small { margin-left: 6px; font: italic 400 12px var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--text-tertiary); }
 .tpl-pop__list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 clamp(18px, 3vw, 40px); counter-reset: pop; }
 .tpl-pop__list li { counter-increment: pop; border-bottom: 1px solid var(--line-subtle); }
@@ -101,7 +101,7 @@
 .tpl-essay article { position: relative; }
 .tpl-essay__art { margin: 0 0 14px; padding: 12px; background: var(--bg-sunken); border-radius: 3px; }
 .tpl-essay__art .tpl-guide__svg { display: block; width: 100%; height: auto; }
-.tpl-essay__kicker { margin: 0 0 6px; font: 600 10.5px/1.4 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.tpl-essay__kicker { margin: 0 0 6px; font: 600 13px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
 .tpl-essay__title { margin: 0 0 8px; font: 800 1.22rem/1.22 var(--font-display); letter-spacing: -.01em; }
 .tpl-essay__title a { color: var(--text-primary); text-decoration: none; }
 .tpl-essay__title a::after { content: ""; position: absolute; inset: 0; }
@@ -122,7 +122,7 @@
 /* where to start: the closing statement and four ways in, set on the page above the footer's torn band (no band of its own) */
 .tpl-colophon__inner { max-width: var(--container-wide); margin: 0 auto; padding: 0 var(--gutter) clamp(72px, 9vw, 112px); display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px clamp(36px, 5vw, 72px); align-items: center; }
 .tpl-colophon__k { margin: 0 0 10px; font: 600 11px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--text-secondary); }
-.tpl-colophon__title { margin: 0 0 14px; max-width: 20ch; font: 800 clamp(1.8rem, 3.4vw, 2.8rem)/1.08 var(--font-display); letter-spacing: -.03em; }
+.tpl-colophon__title { margin: 0 0 14px; max-width: 20ch; font: 800 var(--role-section)/var(--role-section-lh) var(--font-display); letter-spacing: -.02em; }
 .tpl-colophon__title .mib-underline::after { bottom: -.12em; height: .2em; }
 .tpl-colophon__p { margin: 0; max-width: 52ch; font: 400 16px/1.6 var(--font-sans); color: var(--text-secondary); }
 .tpl-colophon__acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -136,7 +136,7 @@
 .tpl-sparse .mib-rail--strip { margin-bottom: clamp(28px, 4vw, 44px); }
 .tpl-absence { display: grid; grid-template-columns: minmax(180px, 300px) minmax(0, 1fr); gap: 16px 36px; align-items: center; padding: 8px 0 12px; }
 .tpl-absence__art { max-width: 300px; }
-.tpl-absence__k { margin: 0; font: 600 10.5px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.tpl-absence__k { margin: 0; font: 600 13px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
 .tpl-absence__t { margin: 6px 0 8px; font: 800 clamp(1.3rem, 1.1rem + .8vw, 1.7rem)/1.2 var(--font-display); letter-spacing: -.015em; }
 .tpl-absence__p { margin: 0 0 14px; max-width: 58ch; font: 400 15px/1.6 var(--font-sans); color: var(--text-secondary); }
 .tpl-absence__a { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }

@@ -163,7 +163,7 @@ export default function NewsHub() {
                     opens on 7 days and can show 24 hours or 30, so "Today's" was
                     untrue on every first visit. The heading names the tab shown. */}
                 AI news from the past {WINDOWS.find(([d]) => d === days)?.[1] || `${days} days`}, with what{' '}
-                <span className="mib-underline mib-underline--ink">engineers report</span> about it
+                <span className="mib-underline">engineers report</span> about it
               </h1>
               <p className="tpl-nhub__date">
                 <time dateTime={new Date().toISOString().slice(0, 10)}>{today()}</time>
@@ -213,7 +213,7 @@ export default function NewsHub() {
 
             <div className="tpl-ncols">
               <section className="tpl-ncol" aria-labelledby="nh-analysis">
-                <h2 className="tpl-ncol__h" id="nh-analysis"><span>§1</span>Analysis</h2>
+                <h2 className="tpl-ncol__h" id="nh-analysis">Analysis</h2>
                 <p className="mb-ncol-note">Written from this board&apos;s data, approved by a person.</p>
                 {reports === undefined && <p className="tpl-nores__p">Loading analysis…</p>}
                 {reports === null && <p className="tpl-nores__p">The analysis couldn&apos;t be loaded just now.</p>}
@@ -236,7 +236,7 @@ export default function NewsHub() {
               </section>
 
               <section className="tpl-ncol" aria-labelledby="nh-discussed">
-                <h2 className="tpl-ncol__h" id="nh-discussed"><span>§2</span>Most discussed</h2>
+                <h2 className="tpl-ncol__h" id="nh-discussed">Most discussed</h2>
                 <p className="mb-ncol-note">
                   {edited.ordered ? "In our editor's order, approved by a person." : 'By how many sources carried it.'}
                 </p>
@@ -255,7 +255,7 @@ export default function NewsHub() {
               </section>
 
               <section className="tpl-ncol" aria-labelledby="nh-latest">
-                <h2 className="tpl-ncol__h" id="nh-latest"><span>§3</span>Latest</h2>
+                <h2 className="tpl-ncol__h" id="nh-latest">Latest</h2>
                 <p className="mb-ncol-note">Newest first.</p>
                 <KindChips headlines={all} kinds={data.kinds} value={kind} onChange={setKind} />
                 {!top && <p className="tpl-nores__p">No headline from this kind of source in this window.</p>}

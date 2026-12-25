@@ -101,7 +101,8 @@ def test_the_stage_is_named_by_the_ledger_the_schema_and_the_migration():
     assert spend_ledger.STAGE_YT_LANE in spend_ledger.RECORDED_STAGES
     assert spend_ledger.STAGE_YT_LANE in spend_ledger.STAGE_LABELS
     tables = (ROOT / "contract" / "tables.sql").read_text(encoding="utf-8")
-    assert "'site_picture', 'yt_lane'))" in tables
+    # The last stage in the list; 'iai_discovery' (20261216T1100) sorts before it.
+    assert "'iai_discovery', 'yt_lane'))" in tables
     sql = MIGRATION.read_text(encoding="utf-8")
     assert "''yt_lane''::text])" in sql
     assert "WHO RUNS THIS MIGRATION, AND WHEN" in sql

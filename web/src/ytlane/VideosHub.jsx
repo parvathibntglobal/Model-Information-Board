@@ -40,7 +40,7 @@ import '../design/videos.css'
  */
 
 const thumb = (a) => a.thumbnail_url || `https://i.ytimg.com/vi/${encodeURIComponent(a.yt_video_id)}/hqdefault.jpg`
-const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null)
+const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : null)
 // Words counted in the body, at 230 a minute: the blog posts' own rate (board/views.js).
 const readMinutes = (body) => Math.max(1, Math.round((body || '').split(/\s+/).filter(Boolean).length / 230))
 const watchUrl = (a) => `https://www.youtube.com/watch?v=${encodeURIComponent(a.yt_video_id)}`
@@ -166,7 +166,7 @@ function VideoFeed() {
             </nav>
             <h1 className="tpl-mx__title" id="vid-title">
               {picks ? 'What people building with AI are watching ' : 'What people building with AI are watching, '}
-              <span className="mib-underline mib-underline--ink">{picks ? 'and discussing' : 'written up to read'}</span>
+              <span className="mib-underline">{picks ? 'and discussing' : 'written up to read'}</span>
             </h1>
             <p className="tpl-mx__meta">
               {list.data ? `${all.length} ${all.length === 1 ? 'video' : 'videos'} · ${channels} ${channels === 1 ? 'channel' : 'channels'} · from YouTube` : 'Reading the videos…'}
@@ -197,7 +197,7 @@ function VideoFeed() {
             <header className="tpl-chapter__head">
               <Eyebrow num={1} label="Videos" count={shown.length} />
               <h2 className="tpl-h2" id="vid-list">
-                {cat || topic ? [cat, topic].filter(Boolean).join(' · ') : 'Every approved video'}
+                {cat || topic ? [cat, topic].filter(Boolean).join(' · ') : `All ${shown.length.toLocaleString('en-GB')} videos`}
               </h2>
               {grouped && <p className="tpl-dek">{orderInWords(rule)}</p>}
             </header>

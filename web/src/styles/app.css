@@ -368,7 +368,7 @@ button.chip-on:hover{background:var(--text);color:var(--bg);border-color:var(--t
    same moving shape reads as a soft tint rather than a hole. */
 :root[data-theme="light"] .fluid{opacity:.14}
 .hero-copy{position:relative;z-index:1;text-align:center;max-width:62ch}
-.hero-copy h1{font-size:var(--fs-display-lg);line-height:1.04;letter-spacing:-.035em;font-weight:500}
+.hero-copy h1{font-size:var(--fs-display-lg);line-height:var(--role-title-lh);letter-spacing:-.035em;font-weight:500}
 .hero-sub{margin-top:var(--s3);color:var(--text-2);font-size:1.0625rem;line-height:1.6;
   max-width:52ch;margin-inline:auto}
 .hero-cta{margin-top:var(--s4);display:flex;flex-direction:row;gap:10px;
@@ -403,7 +403,7 @@ button.chip-on:hover{background:var(--text);color:var(--bg);border-color:var(--t
   padding:var(--s7) var(--s6)}
 .hero-split > *{min-width:0}
 .hero-split .hero-copy{text-align:left;max-width:none}
-.hero-split .hero-copy h1{font-size:clamp(2.1rem,4.4vw,3.3rem);line-height:1.06}
+.hero-split .hero-copy h1{font-size:var(--role-title);line-height:var(--role-title-lh)}
 .hero-split .hero-sub{margin-inline:0;max-width:56ch}
 .hero-split .hero-sub a{color:var(--text);text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:3px}
 .hero-split .hero-cta{justify-content:flex-start}
@@ -452,10 +452,10 @@ button.chip-on:hover{background:var(--text);color:var(--bg);border-color:var(--t
 .hq-pol{font-family:var(--font-mono);font-size:var(--fs-label);letter-spacing:.1em;text-transform:uppercase;color:var(--text-3)}
 .hq[data-polarity="positive"] .hq-pol{color:var(--pass)}
 .hq[data-polarity="negative"] .hq-pol{color:var(--fail)}
-.hq0{transform:rotate(-1.2deg)}
-.hq1{align-self:flex-end;transform:rotate(1deg)}
-.hq2{transform:rotate(-.5deg)}
-.hq3{align-self:flex-end;transform:rotate(.8deg)}
+.hq0{}
+.hq1{align-self:flex-end}
+.hq2{}
+.hq3{align-self:flex-end}
 @media (max-width:1080px){
   .hero-split{grid-template-columns:1fr;padding:var(--s6) var(--s4)}
   /* stacked: the two quotes share a row, so the open space is to the right of
@@ -733,7 +733,7 @@ button.chip-on:hover{background:var(--text);color:var(--bg);border-color:var(--t
 .vs:hover,.vs:focus-visible{border-color:color-mix(in srgb,var(--warn) 50%,var(--border));background:color-mix(in srgb,var(--warn) 6%,var(--bg))}
 .vs:hover .vs-a,.vs:focus-visible .vs-a{transform:translateX(5px)}
 .vs:hover .vs-b,.vs:focus-visible .vs-b{transform:translateX(-5px)}
-.vs:hover .vs-x,.vs:focus-visible .vs-x{transform:rotate(-8deg) scale(1.12);box-shadow:0 0 0 4px color-mix(in srgb,var(--warn) 22%,transparent)}
+.vs:hover .vs-x,.vs:focus-visible .vs-x{transform:scale(1.12);box-shadow:0 0 0 4px color-mix(in srgb,var(--warn) 22%,transparent)}
 /* The global rule shortens animations to .01ms, which would make an infinite
    one flicker rather than stop; the travelling edge light is switched off. */
 @media (prefers-reduced-motion:reduce){ .mc-box::before{animation:none} }
@@ -2305,6 +2305,11 @@ a.q-src:hover{color:var(--info);text-decoration:underline;text-underline-offset:
    board and on the light News and industry pages alike. */
 .kp-tag {
   display: inline-block;
+  /* Hugs its text inside a grid or flex column too, as on /ai-news; it
+     stretched the whole column on home and /blogs (slop audit, 2026-12-23). */
+  width: fit-content;
+  justify-self: start;
+  align-self: flex-start;
   margin: 4px 0;
   padding: 1px 7px;
   border: 1px solid currentColor;

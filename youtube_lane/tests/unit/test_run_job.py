@@ -85,18 +85,66 @@ def test_a_swallowed_error_still_exits_1_from_the_recorded_session():
     assert sb.load_state(sb.feeds_dir())["paused"] is not None
 
 
-def test_a_refusal_exits_2_runs_nothing_and_stops_the_list(tmp_path_factory, monkeypatch):
+# Refused only by time is "not now", exit 0; refused by anything that waits on a
+# person is exit 2 (#858 review: the split #841 made for the feeds).
+
+
+@pytest.mark.parametrize("rule", ["gap", "cap", "quiet hours"])
+def test_a_refusal_by_time_alone_exits_0_and_runs_nothing(
+    tmp_path_factory, monkeypatch, capsys, rule
+):
+    assert run_job.run(["home"], _collector()) == (0, True)
+    h = sb._now().hour
+    override = {
+        "gap": {"min_gap_minutes": 240},
+        "cap": {"sessions_per_day": 1},
+        "quiet hours": {"quiet_hours": {"start": h, "end": (h + 2) % 24}},
+    }[rule]
+    monkeypatch.setattr(sb, "STOPS_PATH", _rules(tmp_path_factory, **override))
+    fake = _collector()
+    assert run_job.run(["subscriptions"], fake) == (0, False)
+    assert fake.calls == []
+    assert '"status": "REFUSED"' in capsys.readouterr().out  # still said in the log
+
+
+def test_a_refusal_by_time_does_not_hide_an_earlier_failure(tmp_path_factory, monkeypatch):
+    monkeypatch.setattr(sb, "STOPS_PATH", _rules(tmp_path_factory, min_gap_minutes=240))
+    run_job.run(["home"], _collector())
+    fail = _collector()
+
+    def keywords_fails(job):
+        return {"ok": False, "error": "x"} if job == "keywords" else fail(job)
+
+    assert run_job.run(["keywords", "home"], keywords_fails) == (1, True)
+
+
+def test_a_refusal_by_time_that_leaves_jobs_unrun_exits_2_and_names_them(
+    tmp_path_factory, monkeypatch, capsys
+):
     monkeypatch.setattr(sb, "STOPS_PATH", _rules(tmp_path_factory, min_gap_minutes=240))
     fake = _collector()
-    assert run_job.run(["home", "subscriptions"], fake) == (2, True)
-    assert fake.calls == ["home"]  # subscriptions was refused by the gap, before it ran
+    assert run_job.run(["home", "subscriptions", "keywords"], fake) == (2, True)
+    assert fake.calls == ["home"]
+    assert "not run after the refusal: keywords" in capsys.readouterr().out
 
 
-def test_a_paused_youtube_is_refused_before_the_job_starts():
+def test_a_paused_youtube_exits_2_before_the_job_starts_even_beside_a_wait(
+    tmp_path_factory, monkeypatch, capsys
+):
     run_job.run(["home"], _collector(raise_inside=True))  # pauses YouTube
     fake = _collector()
     assert run_job.run(["home"], fake) == (2, False)
+    monkeypatch.setattr(sb, "STOPS_PATH", _rules(tmp_path_factory, min_gap_minutes=240))
+    assert run_job.run(["home"], fake) == (2, False)
+    assert "min gap" in capsys.readouterr().out  # both reasons, and the pause decides
     assert fake.calls == []
+
+
+def test_a_switched_off_youtube_exits_2():
+    st = sb.load_state(sb.feeds_dir())
+    st["switched_off"] = {"at": "2026-12-25", "reason": "objection", "session_id": "youtube-1"}
+    sb.save_state(sb.feeds_dir(), st)
+    assert run_job.run(["home"], _collector()) == (2, False)
 
 
 def test_a_job_that_records_no_session_exits_2():
@@ -104,6 +152,20 @@ def test_a_job_that_records_no_session_exits_2():
         return {"ok": True, "status": "SUCCESS"}
 
     assert run_job.run(["home"], no_session) == (2, True)
+
+
+def test_a_browser_job_that_fails_before_the_browser_exits_1_not_2(capsys):
+    # 2026-12-24: subscriptions could not reach the local database (it was
+    # still starting up), failed, and opened no browser. It printed "refused
+    # inside the collector" and exited 2, which reads as a rule stopping it.
+    def db_down(job):
+        return {"ok": False, "source": job, "status": "FAILED",
+                "error": "the database system is starting up"}
+
+    assert run_job.run(["subscriptions"], db_down) == (1, True)
+    out = capsys.readouterr().out
+    assert "the job failed before it" in out
+    assert "refused" not in out
 
 
 def test_a_job_that_does_not_open_the_browser_is_judged_by_its_answer():

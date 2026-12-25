@@ -68,7 +68,7 @@ function Catalogue({ near }) {
                 <li className="tpl-vs" key={p.ids.join('|')}>
                   <p className="tpl-vs__rule">
                     <span className="mib-stamp mib-stamp--neutral mib-stamp--sm mib-stamp--flat" title={p.note}>
-                      <span className="mib-stamp__glyph" aria-hidden="true">§</span>{p.kind}
+                      {p.kind}
                     </span>
                   </p>
                   <Link className="tpl-vs__a" to={comparePath(p.ids)}>
@@ -141,7 +141,7 @@ function Benchmarks({ near }) {
           </button>
         ))}
       </div>
-      <p className="tpl-figlabel"><b>Fig. 1</b> {axis.label}: the {rows.length} highest of {n(vals.length)} listed models with a figure</p>
+      <p className="tpl-figlabel">{axis.label}: the {rows.length} highest of {n(vals.length)} listed models with a figure</p>
       <ol className="mb-bars" key={axis.key}>
         {rows.map((v, i) => (
           <li key={v.id} style={{ '--_w': `${Math.max(0, Math.min(100, v.percent))}%`, '--_i': i }}>
@@ -263,11 +263,10 @@ function Tools({ near }) {
   const models = r.data?.models
   const TABS = [['cost', 'Price a workload'], ['need', 'Filter by need']]
   return (
-    <section className="tpl-sec hv2-panel mib-tearband mib-tearband--both" aria-labelledby="h-home-tools">
+    <section className="tpl-sec hv2-panel mib-tearband" aria-labelledby="h-home-tools">
       <div className="tpl-sec__head">
         <header className="tpl-chapter__head">
-          <p className="mib-eyebrow mib-eyebrow--section"><span className="mib-eyebrow__num">§3</span>Tools</p>
-          <h2 className="tpl-h2" id="h-home-tools" data-hv2-rise="">Pick, price and filter</h2>
+          <h2 className="tpl-h2" id="h-home-tools" data-hv2-rise="">Tools for choosing a model</h2>
           <p className="tpl-dek">Two quick answers here. Each opens into its full tool.</p>
         </header>
       </div>
@@ -406,9 +405,9 @@ export default function Models() {
   return (
     <>
       <section className="tpl-sec" aria-labelledby="h-home-2" id="models" ref={ref}>
-        <SecHead num={3} label="Models" id="h-home-2" title="Every AI model, compared on the evidence"
+        <SecHead num={3} label="Models" id="h-home-2" title="New models, pairs and leaderboards"
                  dek="The newest listings, pairs worth comparing, and how each model does on the public leaderboards."
-                 note={{ label: 'Rules, not taste', text: 'Each pair is chosen by the rule on its stamp, and each bar is a figure a leaderboard printed. The board does not pick a winner.' }} />
+                 note={{ label: 'How pairs are chosen', text: 'Each pair is chosen by the rule on its stamp, and each bar is a figure a leaderboard printed. The board does not pick a winner.' }} />
         <Catalogue near={near} />
         <h3 className="mb-subhead" id="leaderboards">Leaderboards, side by side</h3>
         <Benchmarks near={near} />

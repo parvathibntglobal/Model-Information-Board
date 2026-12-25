@@ -307,10 +307,10 @@ function ModelCard({ m, refPrice, price, cmp, why, axis }) {
 function GroupChart({ ms, refPrice, priceOf, cmp, axis }) {
   const scale = Math.max(1, ...ms.map((m) => Math.max(m.split.positive, m.split.negative)))
   return (
-    <div className="mb-picker__chart" role="table" aria-label="Positive and negative reports per model">
+    <div className="mb-picker__chart" role="table" aria-label="Working and problem reports per model">
       <div className="mb-picker__chart-h" role="row">
         <span role="columnheader">Model</span><span role="columnheader">Price /1M in</span>
-        <span role="columnheader" className="mb-picker__chart-axis"><em className="mib-tribar__key--problems">← negative</em><em className="mib-tribar__key--working">positive →</em></span>
+        <span role="columnheader" className="mb-picker__chart-axis"><em className="mib-tribar__key--problems">← problems</em><em className="mib-tribar__key--working">working →</em></span>
         <span role="columnheader">Neutral · people</span><span role="columnheader"><span className="mib-sr-only">Compare</span></span>
       </div>
       {ms.map((m) => {
@@ -397,7 +397,7 @@ function TopPicks({ cands, priceOf, cmp, minV }) {
     (c) => {
       // The job or capability name stays a name ("· Coding agent"): "on Coding
       // agent" bent a label into a phrase it does not fit (handover, 2026-12-22).
-      const text = `${plural(c.m.split.positive, 'positive report')}${c.on ? ` · ${c.on}` : ''}`
+      const text = `${plural(c.m.split.positive, 'working report')}${c.on ? ` · ${c.on}` : ''}`
       return c.axis
         ? <FeedLink to={feedFor(c.m, c.axis, 'positive')} className="mb-picker__count" title={`Open the ${text}`}>{text}</FeedLink>
         : text
@@ -410,7 +410,7 @@ function TopPicks({ cands, priceOf, cmp, minV }) {
     <section className="tpl-sa" aria-labelledby="sa-k">
       <div className="tpl-sa__head">
         <h3 className="tpl-sa__title" id="sa-k">The short answer</h3>
-        <p className="tpl-sa__dek">Each pick is one rule over the counts, not a score.</p>
+        <p className="tpl-sa__dek">Each pick follows one rule over the counts.</p>
       </div>
       <ol className="tpl-sa__list">
         {picks.map(({ c, labels, why }) => {
@@ -421,7 +421,7 @@ function TopPicks({ cands, priceOf, cmp, minV }) {
               {/* One stamp even when a model wins two rules: the card's ruled
                   head line has room for one. */}
               <p className="tpl-sa__rule">
-                <span className="mib-stamp mib-stamp--neutral mib-stamp--sm mib-stamp--flat"><span className="mib-stamp__glyph" aria-hidden="true">§</span>{labels.join(' · ')}</span>
+                <span className="mib-stamp mib-stamp--neutral mib-stamp--sm mib-stamp--flat">{labels.join(' · ')}</span>
               </p>
               <p className="mib-record__by tpl-pick__prov">{providerOf(c.m)}</p>
               <ModelName id={id} as="h3" className="tpl-sa__name">{name}</ModelName>
@@ -448,8 +448,8 @@ function GroupRail({ items }) {
     <nav className="mib-rail mib-rail--strip tpl-strip" aria-label="Result groups">
       <p className="mib-rail__title">Groups</p>
       <ol>
-        {items.map(({ a }, i) => (
-          <li key={a.kind + a.slug}><a href={`#${panelId(a)}`}><span className="mib-rail__num">§{i + 1}</span>{a.name}</a></li>
+        {items.map(({ a }) => (
+          <li key={a.kind + a.slug}><a href={`#${panelId(a)}`}>{a.name}</a></li>
         ))}
       </ol>
     </nav>
@@ -740,7 +740,7 @@ export default function ModelPicker() {
    *  result is not a verdict on any model, and the box says so. */
   function Relax({ children }) {
     const steps = []
-    if (settings.minV > 0) steps.push(['Show any number of voices', () => set({ minV: 0 })])
+    if (settings.minV > 0) steps.push(['Show any number of engineers', () => set({ minV: 0 })])
     if (ran?.model && settings.cheaper) steps.push(['Include pricier models', () => set({ cheaper: false })])
     if (!settings.problems) steps.push(['Show reported not working', () => set({ problems: true })])
     if (ran?.price) steps.push(['Remove the budget', () => dropFromResults('price')])
@@ -764,7 +764,7 @@ export default function ModelPicker() {
   function ActiveChips() {
     const chips = []
     for (const t of ORDER) if (ran[t]) chips.push({ key: t, label: `${TYPE[t].label}: ${ran[t].label}`, drop: () => dropFromResults(t) })
-    if (settings.minV > 0) chips.push({ key: 'minV', label: `${settings.minV}+ voices`, drop: () => set({ minV: 0 }) })
+    if (settings.minV > 0) chips.push({ key: 'minV', label: `${settings.minV}+ engineers`, drop: () => set({ minV: 0 }) })
     if (ran.model && settings.cheaper) chips.push({ key: 'cheaper', label: 'Cheaper only', drop: () => set({ cheaper: false }) })
     if (!settings.problems) chips.push({ key: 'problems', label: 'Hiding not working', drop: () => set({ problems: true }) })
     if (settings.kind !== 'all') chips.push({ key: 'kind', label: `${{ job: 'Jobs', capability: 'Capabilities' }[settings.kind]} only`, drop: () => set({ kind: 'all' }) })
@@ -784,14 +784,14 @@ export default function ModelPicker() {
     )
   }
 
-  /** ONE JOB OR CAPABILITY AS A PANEL (T04's group): its icon, number, name
+  /** ONE JOB OR CAPABILITY AS A PANEL (T04's group): its icon, name
    *  and what counts as a report, with how many models show. */
-  const panel = ({ a, n, group, count, children, sub }) => (
+  const panel = ({ a, group, count, children, sub }) => (
     <section key={a.kind + a.slug} className="tpl-jg" aria-labelledby={panelId(a)}>
       <header className="tpl-jg__head">
         <span className="tpl-jg__icon">{ICON[a.kind]}</span>
         <div>
-          <h3 className="tpl-jg__title" id={panelId(a)}><span className="tpl-jg__num">§{n}</span>{a.name}</h3>
+          <h3 className="tpl-jg__title" id={panelId(a)}>{a.name}</h3>
           <p className="tpl-jg__desc">
             <span className="tpl-jg__kind">{KIND_LABEL[a.kind]}</span>
             {group ? ` · in ${group}` : ''}{sub ? ` · ${sub}` : a.definition ? ` · ${a.definition}` : ''}
@@ -986,8 +986,8 @@ export default function ModelPicker() {
         <TopPicks cands={cands} priceOf={priceOf} cmp={cmp} minV={settings.minV} />
         {groups.length > 0 && (
           <p className="mib-note mib-note--inline">
-            <span className="mib-note__label">A group, not a merge</span>
-            {groups.join(', ')} {groups.length === 1 ? 'is a group' : 'are groups'}: a heading for reading, not a merge. Each member keeps its own counts, never added together, because one post can be filed under two names.
+            <span className="mib-note__label">Groups</span>
+            {groups.join(', ')} {groups.length === 1 ? 'is a group heading' : 'are group headings'}. Each member keeps its own counts, never added together, because one post can be filed under two names.
           </p>
         )}
         {all && (
@@ -1108,7 +1108,7 @@ export default function ModelPicker() {
         ) : <Relax>No model in this range has reports from {settings.minV}+ people yet.</Relax>}
         <p className="tpl-panelnote">
           Numbers on the chips are people reporting; hover one for its positive / negative / neutral counts, click it to see every model for it.
-          {hidden > 0 && ` ${plural(hidden, 'more model is', 'more models are')} in this range with fewer than ${settings.minV} voices on everything.`}
+          {hidden > 0 && ` ${plural(hidden, 'more model is', 'more models are')} in this range with fewer than ${settings.minV} engineers on everything.`}
         </p>
       </>
     )
@@ -1164,7 +1164,7 @@ export default function ModelPicker() {
             </nav>
             {/* ONE HEADING FOR EVERY VIEW (her call, 2026-10-21): a job's or a
                 model's page names itself in its title and its results' heading. */}
-            <h1 className="tpl-mx__title" id="h1-k"><span className="mib-underline mib-underline--ink">Best AI model picker</span></h1>
+            <h1 className="tpl-mx__title" id="h1-k"><span className="mib-underline">Best AI model picker</span></h1>
             <p className="tpl-mx__meta">
               {idx ? `${idx.list.length.toLocaleString('en-GB')} ${idx.list.length === 1 ? 'model or AI assistant' : 'models and AI assistants'} with a report on a job or capability · ` : ''}counted by person, never quoted · prices as providers advertise them
             </p>
@@ -1302,7 +1302,6 @@ export default function ModelPicker() {
           <div className="mib-results tpl-picker" ref={resultsRef}>
             <aside className={`mib-filters${sideOpen ? ' is-open' : ''}`} id="fp-k" aria-label="Filters">
               <div className="mib-filters__head">
-                <p className="mib-eyebrow"><span className="mib-eyebrow__num">§</span>Index</p>
                 <h2 className="mib-filters__title">View and filters</h2>
                 <button type="button" className="mib-btn mib-btn--quiet mib-btn--sm mib-filters__clear" hidden={!settingsChanged}
                         onClick={() => { setSettings({ ...DEFAULTS, cheaper: !!ran.model }); setAxesShown(6); setOpen(new Set()) }}>Reset</button>
@@ -1327,17 +1326,18 @@ export default function ModelPicker() {
                   <div className="mib-select mib-select--sm">
                     <select aria-label="Sort cards by" value={settings.sort} onChange={(e) => set({ sort: e.target.value })}>
                       <option value="price">Cheapest</option>
-                      <option value="voices">Most voices</option>
+                      <option value="voices">Most engineers</option>
                     </select>
                   </div>
                 </fieldset>
                 <fieldset className="mib-facet">
-                  <legend className="mib-facet__legend"><span className="mib-facet__num">03</span><span className="mib-facet__name">Minimum voices</span></legend>
+                  <legend className="mib-facet__legend"><span className="mib-facet__num">03</span><span className="mib-facet__name">Minimum engineers</span></legend>
                   <ul className="mib-facet__list">
                     <li>
-                      {/* No `mib-range--min`: its "≥ " before "3+" said "at least" twice,
-                          and the label already says it (handover, 2026-12-22). */}
-                      <div className="mib-range">
+                      {/* `mib-range--bare`: no sign before the value. "≥ " before "3+" said
+                          "at least" twice (handover, 2026-12-22), and with no modifier the
+                          default "≤ " read "≤ 3 or more" (slop audit, 2026-12-23). */}
+                      <div className="mib-range mib-range--bare">
                         <div className="mib-range__top">
                           <label className="mib-field__label" htmlFor="r-voices-k">At least this many people</label>
                           <output className="mib-range__out" htmlFor="r-voices-k">{settings.minV ? `${settings.minV} or more` : 'Any'}</output>
@@ -1436,7 +1436,7 @@ export default function ModelPicker() {
 
         {/* HOW THE PICKER COUNTS, as plain notes. */}
         <ol className="tpl-method" id="mp-points" aria-label="How the picker counts">
-          <li><b>Counts, not quotes.</b> We count different engineers (voices) and source posts (reports). No quotes, links or authors are shown, and research-only sources aren&apos;t counted.</li>
+          <li><b>How many engineers reported.</b> We count each engineer once, and each source post as one report. No quotes, links or authors are shown, and research-only sources aren&apos;t counted.</li>
           <li><b>You choose how much evidence.</b> Starts at 3+ people. Choose &ldquo;Any&rdquo; to see all: 1–2 people are marked <span className="tpl-thin">thin evidence</span>, and a single report gets no chart.</li>
           <li><b>Working and problems, both shown.</b> Grouped as working, mixed, not working or no side taken. A cheaper model with problems is never offered as an alternative.</li>
           <li><b>Prices are advertised.</b> Input prices per 1M tokens, as providers publish them. No published price shows &ldquo;—&rdquo;, never $0.</li>

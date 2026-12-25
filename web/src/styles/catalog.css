@@ -80,7 +80,7 @@ a.cat-card:hover .cat-open{color:var(--text)}
 .mp2 .crumb i{font-style:normal;color:var(--text-3)}
 .mp2-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:var(--s2)}
 .mp2-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:var(--s3)}
-.mp2-h{font-size:var(--fs-h3);margin:0}
+.mp2-h{font-size:var(--role-sub);line-height:var(--role-sub-lh);margin:0}
 .mp2-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
 .mp2-count{font-size:var(--fs-sm);color:var(--text-2)}
 .mp2-count b{color:var(--text)}

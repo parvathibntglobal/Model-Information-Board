@@ -143,7 +143,7 @@ export default function TypeListing({ view, names, type }) {
               </ol>
             </nav>
             <h1 className="tpl-mx__title" id="h1-xt">
-              <span className="mib-underline mib-underline--ink">{chosen ? `${chosen.name} ${label.toLowerCase()} models` : `${label} models`}</span>
+              <span className="mib-underline">{chosen ? `${chosen.name} ${label.toLowerCase()} models` : `${label} models`}</span>
             </h1>
             <p className="tpl-mx__meta">{all.length} {label.toLowerCase()} models listed · {voiced.length} with engineer reports · {provCount} providers · prices read {read}</p>
             <p className="tpl-mx__lead">
@@ -168,7 +168,7 @@ export default function TypeListing({ view, names, type }) {
                    caption={`The shelf. ${all.length} ${label.toLowerCase()} models on it, from ${provCount} providers; ${voiced.length} with engineer reports.`} />
             <p className="mib-note mib-note--left">
               <span className="mib-note__label">Order</span>
-              Most engineer voices first, counted by person: someone who posted about a model several times counts once.
+              Most engineers first, counted by person: someone who posted about a model several times counts once.
             </p>
             <p className="mib-note">
               <span className="mib-note__label">Prices</span>
@@ -223,8 +223,8 @@ export default function TypeListing({ view, names, type }) {
 
         <div className="tpl-listing__head">
           <Eyebrow num={1} label="The listing" count={listed.length} />
-          <h2 className="tpl-listing__h2"><span className="tpl-tabno">Table 1</span>{chosen ? `${chosen.name} ${label.toLowerCase()} models` : `${label} models`}, by people reporting</h2>
-          <p className="tpl-listing__count" role="status">{listed.length} of {voiced.length} models, most engineer voices first</p>
+          <h2 className="tpl-listing__h2">{chosen ? `${chosen.name} ${label.toLowerCase()} models` : `${label} models`}, by people reporting</h2>
+          <p className="tpl-listing__count" role="status">{listed.length} of {voiced.length} models, most engineers first</p>
         </div>
         <div className="mib-active" data-empty={chosen ? undefined : ''}>
           <span className="mib-active__label">Showing</span>
@@ -254,7 +254,6 @@ export default function TypeListing({ view, names, type }) {
           </ul>
         ) : (
           <div className="mib-empty mib-empty--inline">
-            <p className="mib-empty__kicker">Empty drawer</p>
             <p className="mib-empty__title">No {label.toLowerCase()} model {chosen ? `from ${chosen.name} ` : ''}has an engineer report yet.</p>
             <p className="mib-empty__text">Nobody reporting is not a verdict on these models: they are listed in the catalogue with their prices.</p>
             {chosen && (
@@ -266,7 +265,6 @@ export default function TypeListing({ view, names, type }) {
         )}
 
         <p className="tpl-tabcap">
-          <b>Table 1</b>
           {voiced.length
             ? `These are the ${voiced.length} ${label.toLowerCase()} models engineers have reported on. OpenRouter lists ${all.length - voiced.length} more with no engineer report yet; they are in `
             : `OpenRouter lists ${all.length} ${label.toLowerCase()} ${all.length === 1 ? 'model' : 'models'}, none with an engineer report yet; they are in `} <Link to="/ai-models#s6-h">the catalogue on the Models page</Link> and each has its own page.

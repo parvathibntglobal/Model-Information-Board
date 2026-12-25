@@ -56,7 +56,7 @@ export default function EvidencePreview({ fixed, limit }) {
         </p>
       )
     }
-    return <p className="nx-quiet">No engineer has reported on this model yet. That is an absence of reports, not a verdict.</p>
+    return <p className="nx-quiet">No engineer has reported on this model yet, so there is nothing to judge it by.</p>
   }
   const byPol = feed?.counts?.reports_by_polarity
   return (

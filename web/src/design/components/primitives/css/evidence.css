@@ -35,7 +35,7 @@ a.mib-fn:focus-visible { outline: none; box-shadow: var(--focus-ring); border-ra
   display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px 3px; white-space: nowrap;
   border: 1.6px solid currentColor; border-radius: 3px; color: var(--_c);
   font: 800 10.5px/1 var(--font-mono); letter-spacing: .09em; text-transform: uppercase;
-  transform: rotate(var(--_rot, -2.2deg));
+  /* no tilt since 2026-12-23 (slop audit) */
 }
 .mib-stamp__glyph { font-weight: 800; }
 .mib-stamp--working  { --_c: var(--sentiment-working-text); }
@@ -72,6 +72,6 @@ a.mib-fn:focus-visible { outline: none; box-shadow: var(--focus-ring); border-ra
 .mib-report__link:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
 .mib-report__clip { position: absolute; top: -11px; right: 18px; width: 14px; height: 34px; color: var(--text-tertiary); }
 /* a short preview stack may sit slightly askew, like dealt cards; full feeds stay straight */
-.mib-reports--dealt > :nth-child(odd) .mib-report, .mib-reports--dealt > .mib-report:nth-child(odd) { transform: rotate(-.5deg); }
-.mib-reports--dealt > :nth-child(even) .mib-report, .mib-reports--dealt > .mib-report:nth-child(even) { transform: rotate(.45deg); }
+.mib-reports--dealt > :nth-child(odd) .mib-report, .mib-reports--dealt > .mib-report:nth-child(odd) { transform: none; }
+.mib-reports--dealt > :nth-child(even) .mib-report, .mib-reports--dealt > .mib-report:nth-child(even) { transform: none; }
 @media (prefers-reduced-motion: reduce), (forced-colors: active) { .mib-reports--dealt .mib-report { transform: none !important; } }
