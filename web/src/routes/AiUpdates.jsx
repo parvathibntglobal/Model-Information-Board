@@ -88,9 +88,9 @@ function countdown(iso) {
 }
 // UTC, the same clock as the cards' "Today / Yesterday" (`todayIso` above):
 // in the reader's timezone the header and the cards could name different days.
-const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const checked = (iso) => `${new Date(iso).toLocaleString('en-GB', {
-  day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC',
+  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC',
 })} UTC`
 const inSection = (u, s) => !s.of || s.of.includes(u.kind)
 

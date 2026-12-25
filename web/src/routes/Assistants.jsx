@@ -135,7 +135,7 @@ function Compare({ group, reported }) {
       </div>
       <figcaption className="tpl-caption">
         ▲ working, ○ neutral, ▼ problems: reports that say the job worked, was neutral, or had problems; one report can say more than one.
-        Counts, not a ranking. Assistants with no reports aren&rsquo;t listed.
+        Assistants with no reports aren&rsquo;t listed.
       </figcaption>
     </figure>
   )
@@ -311,7 +311,7 @@ function List() {
               <div className="tpl-sec__head">
                 <header className="tpl-chapter__head">
                   <Eyebrow num={1} label="What counts" />
-                  <h2 className="tpl-h2" id="h-a-1">Assistants, apart from their models</h2>
+                  <h2 className="tpl-h2" id="h-a-1">How we count assistants</h2>
                 </header>
               </div>
               <div className="mib-prose tpl-aexplain">
@@ -384,8 +384,8 @@ function List() {
 // A report's side, in the template's words and shapes. The extractor's label,
 // never ours; an unknown label says so rather than borrowing a side (rule 12).
 const SIDE = {
-  positive: ['is-working', '▲', 'Positive'],
-  negative: ['is-problems', '▼', 'Negative'],
+  positive: ['is-working', '▲', 'Working'],
+  negative: ['is-problems', '▼', 'Problems'],
   both: ['is-mixed', '◆', 'Mixed'],
   neutral: ['is-neutral', '–', 'Neutral'],
 }
@@ -498,7 +498,7 @@ function Capabilities({ rows }) {
           </button>
         </div>
       )}
-      <figcaption className="tpl-caption">Working, neutral and problems count reports; one report can say more than one. Counts, not a ranking.</figcaption>
+      <figcaption className="tpl-caption">Working, neutral and problems count reports; one report can say more than one.</figcaption>
     </figure>
   )
 }
@@ -600,7 +600,7 @@ function Detail({ id }) {
           </div>
           <aside className="tpl-mx__margin" aria-label="Notes">
             <p className="mib-note mib-note--left">
-              <span className="mib-note__label">Counted, not rated</span>
+              <span className="mib-note__label">Counts only</span>
               {reported
                 ? 'Every figure here is a count of what people reported. The page gives no verdict on the assistant.'
                 : 'Nothing about this assistant is counted yet, and the page gives no verdict on it.'}

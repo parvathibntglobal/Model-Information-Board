@@ -50,8 +50,8 @@ export function Posted({ at }) {
 // red-green colour-blind readers lose; the shape (up, down, both, level)
 // carries the side again. `both` said it worked and that it failed: "mixed".
 const POL = {
-  positive: ['positive', '▲'],
-  negative: ['negative', '▼'],
+  positive: ['working', '▲'],
+  negative: ['problems', '▼'],
   both: ['mixed', '◆'],
   neutral: ['neutral', '●'],
 }

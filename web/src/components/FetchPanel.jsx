@@ -249,7 +249,7 @@ export default function FetchPanel({ modelVersionId, onDone }) {
               style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', textAlign: 'left', width: '100%' }}
             >
               <span className="mono" style={{ fontSize: 11, color: 'var(--text-3)' }}>
-                {new Date(r.started_at * 1000).toLocaleString()}
+                {new Date(r.started_at * 1000).toLocaleString('en-GB')}
               </span>
               <span className="row" style={{ gap: 8 }}>
                 <span className="dim" style={{ fontSize: 'var(--fs-xs)' }}>

@@ -30,7 +30,7 @@ function at(iso) {
   if (!iso) return null
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? iso
-    : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
 function Cell({ k, v, sub }) {

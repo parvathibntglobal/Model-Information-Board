@@ -310,8 +310,8 @@ export default function ModelsHub() {
                    caption="The shelf." />
             <p className="mib-note mib-note--left">
               <span className="mib-note__label">Read this way</span>
-              Prices and specs are as each provider lists them. Engineer counts are people, not posts.
-              No reports yet means nobody has written about it, not that it is bad.
+              Prices and specs are as each provider lists them. Each engineer is counted once.
+              No reports yet means nobody has written about it.
             </p>
           </aside>
         </div>

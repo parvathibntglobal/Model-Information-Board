@@ -13,7 +13,7 @@ import { IconAlert } from './Icons'
  * before the shapes were recorded say so instead of reading as clean. Read-only.
  */
 
-const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '')
+const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '')
 
 export default function LostClaimsPanel() {
   const [state, setState] = useState({ data: null, err: null })

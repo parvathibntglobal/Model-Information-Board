@@ -40,12 +40,17 @@ export function agoDays(iso, now = Date.now()) {
   return days <= 0 ? 'today' : days === 1 ? '1 day ago' : `${days} days ago`
 }
 
-/** "9 Nov 2026" in UTC, in the reader's locale; null when missing or unreadable. */
+/**
+ * "9 Nov 2026" in UTC; null when missing or unreadable. Always en-GB, so every
+ * reader sees one form: with the reader's locale (until 2026-12-23) a US
+ * browser printed "Nov 9, 2026" beside pages that print "9 Nov 2026".
+ * Takes an ISO string or epoch milliseconds.
+ */
 export function fmtDayUtc(iso, opts = { day: 'numeric', month: 'short', year: 'numeric' }) {
-  if (!iso) return null
-  const t = Date.parse(iso)
+  if (iso == null || iso === '') return null
+  const t = typeof iso === 'number' ? iso : Date.parse(iso)
   if (Number.isNaN(t)) return null
-  return new Date(t).toLocaleDateString(undefined, { ...opts, timeZone: 'UTC' })
+  return new Date(t).toLocaleDateString('en-GB', { ...opts, timeZone: 'UTC' })
 }
 
 /** "5 min ago", "23 h ago" - whole units, never rounded up to the next one. */

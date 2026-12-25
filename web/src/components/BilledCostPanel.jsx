@@ -17,7 +17,7 @@ import { IconAlert } from './Icons'
  */
 
 const usd = (n) => (n == null ? null : `$${n < 0.01 ? n.toFixed(4) : n.toFixed(3)}`)
-const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '')
+const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '')
 
 export default function BilledCostPanel() {
   const [state, setState] = useState({ data: null, err: null })

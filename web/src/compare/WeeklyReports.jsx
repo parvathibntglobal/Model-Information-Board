@@ -87,7 +87,7 @@ export default function WeeklyReports({ models }) {
           return (
             <section key={m.model_version_id} className="cw-cell" aria-label={`${m.display_name}, reports per week`}>
               <h4 className="cw-name"><Marker i={i} size="sm" /> {m.display_name}</h4>
-              {!d ? <p className="cw-none">Not in the registry, so its reports are not counted by week.</p>
+              {!d ? <p className="cw-none">Not in our model list, so its reports are not counted by week.</p>
                 : !any ? <p className="cw-none">No dated report in these {weeks} weeks.</p>
                   : (
                     <>

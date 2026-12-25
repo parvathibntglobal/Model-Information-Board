@@ -142,7 +142,7 @@ export default function VramCalculator() {
         updated={measuredDay ? <>Sizes measured {measuredDay} from each model&apos;s files on Hugging Face; re-measured weekly.</> : null}
         plate={{ svg: workshopArt, caption: 'The workshop. A file weighed against the memory it has to fit in.' }}
         notes={[
-          ['Measured, not estimated', 'The one figure on each row is the file’s size. The context and the runtime are counted into the group, never printed as a number.'],
+          ['File sizes', 'Sizes come from each model’s files on Hugging Face. The memory for context and the runtime decides the group and is not shown as a number.'],
           ['Can’t tell', 'When a model’s context memory is unknown it gets its own group. It is never counted as needing nothing.'],
         ]}
       />

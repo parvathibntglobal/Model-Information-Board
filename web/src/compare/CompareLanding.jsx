@@ -225,7 +225,7 @@ export default function CompareLanding({ picked, onCompare }) {
             <Plate svg={balanceArt} tone="t2" small num="Plate 1"
                    caption={`The balance. Two models on the scale at once${textN ? `; ${textN} text models to choose from` : ''}.`} />
             <p className="mib-note mib-note--left">
-              <span className="mib-note__label">Side by side, not ranked</span>A comparison prints both models in
+              A comparison prints both models in
               parallel and marks where they differ. It never names a winner.
             </p>
             <p className="mib-note">
@@ -289,7 +289,7 @@ export default function CompareLanding({ picked, onCompare }) {
                 <h2 className="tpl-h2" id="cl-pairs">Pairs to start with</h2>
               </header>
               <p className="mib-note mib-note--left">
-                <span className="mib-note__label">Rules, not taste</span>Each pair is chosen by the rule on its stamp.
+                Each pair is chosen by the rule on its stamp.
               </p>
             </div>
             <ol className="tpl-pairs">

@@ -31,7 +31,7 @@ const day = (iso) => (iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-
 const SILENT = {
   no_reports: 'searched, nothing found: we search for these and nobody has reported on them yet',
   search_starting: 'search starting: the first search has not finished, so nothing is counted yet',
-  not_tracked: 'not searched: no entry in our registry, so nothing collects reports on these',
+  not_tracked: 'not searched: not in our model list, so nothing collects reports on these',
 }
 
 function Row({ r, to, floor }) {
@@ -73,7 +73,7 @@ function Group({ g, linkOf, floor }) {
       )}
       {g.no_reports > 0 && (
         <tr className="mb-map__silent"><td colSpan={5}>
-          {fmt(g.no_reports)} more {g.no_reports === 1 ? 'model' : 'models'} in our registry {g.no_reports === 1 ? 'has' : 'have'} no reports yet; the catalogue below lists each.
+          {fmt(g.no_reports)} more {g.no_reports === 1 ? 'model' : 'models'} in our model list {g.no_reports === 1 ? 'has' : 'have'} no reports yet; the catalogue below lists each.
         </td></tr>
       )}
       {bySilent.map(([s, rs]) => (

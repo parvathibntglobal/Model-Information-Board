@@ -323,7 +323,7 @@ function OpenRouterTab({ everyone, today, byModel, byTokens, unpriced, basis, le
       {isFloor && (
         <Notice icon={<IconAlert />}>
           The ledger began recording at{' '}
-          <strong>{ledger?.counting_since ? new Date(ledger.counting_since).toLocaleString() : 'an unrecorded time'}</strong>,
+          <strong>{ledger?.counting_since ? new Date(ledger.counting_since).toLocaleString('en-GB') : 'an unrecorded time'}</strong>,
           after today started, so today&rsquo;s figure is a floor.
         </Notice>
       )}
@@ -499,7 +499,7 @@ function MonthlyLedger({ monthly }) {
       )}
       <span className="dim" style={{ fontSize: 'var(--fs-xs)' }}>
         Recording since {since.length
-          ? since.map(([st, at]) => `${STAGE_SHORT[st] || st} ${new Date(at).toLocaleDateString()}`).join(' · ')
+          ? since.map(([st, at]) => `${STAGE_SHORT[st] || st} ${new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`).join(' · ')
           : 'nothing recorded'}.
       </span>
     </>

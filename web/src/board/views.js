@@ -74,7 +74,7 @@ const byS = (arr,s) => arr.find(x=>x.slug===s);
 // single report". Worse, 'verified' is already this codebase's word for
 // `quote_verified`, a span that matched its source text; reusing it for "two
 // or more people said so" overloaded the one term that has to stay precise.
-const ST = {v:['ev-v','corroborated'], c:['ev-c','contested'], s:['ev-n','one voice'],
+const ST = {v:['ev-v','corroborated'], c:['ev-c','contested'], s:['ev-n','one engineer'],
             n:['ev-n','not discussed']};
 // A state we were not given renders as 'not discussed' rather than throwing:
 // an unknown state is an absence, and absence is a real value on this board.
@@ -178,7 +178,7 @@ function listIntro(item){
       + ` says both is counted under each and the row says so.`
     : '';
   const head = `${n} model${n===1?'':'s'}, named in ≥${rep} report${rep===1?'':'s'}`
-    + ` by ${voi} voice${voi===1?'':'s'}.`;
+    + ` by ${voi} engineer${voi===1?'':'s'}.`;
   // ⚠ THE ORDERING SENTENCE IS LOAD-BEARING. It said "ordered by report count,
   //   which is a count and not a score" until 2026-09-25, and that stopped
   //   being true when the first sort key became a threshold on a polarity
@@ -211,8 +211,8 @@ function listIntro(item){
     + ` for less than the same record on many, so two reports of it working, with none`
     + ` against, sit below six of six. The other two groups are ordered by report count.`
     + ` No score is shown: each row shows its counts. A model enters the first group on a`
-    + ` single positive report, however many problem reports it also has. Positive and`
-    + ` negative are the extractor’s reading of each quote, so one mislabelled report`
+    + ` single working report, however many problem reports it also has. Working and`
+    + ` problems are the extractor’s reading of each quote, so one mislabelled report`
     + ` can move a model.${split} Open one to read every report it holds.`;
 }
 
@@ -727,7 +727,7 @@ function statLine(j){
   const groups = [['working','reported working'],['neutral','only neutral'],['problems','reported problems']]
     .filter(([k]) => by[k]).map(([k, label]) => `${by[k]} ${label}`);
   return `<p class="statline"><span>${n} model${n===1?'':'s'} · ≥${rep} report${rep===1?'':'s'}`
-    + ` · ${voi} voice${voi===1?'':'s'}</span>${groups.length ? `<span>${groups.join(' · ')}</span>` : ''}</p>`;
+    + ` · ${voi} engineer${voi===1?'':'s'}</span>${groups.length ? `<span>${groups.join(' · ')}</span>` : ''}</p>`;
 }
 
 /** How every job's or capability's list is ordered, ONCE, beside the cards on
@@ -754,8 +754,8 @@ function orderPanel(noun){
       first, and a record built on few reports counts for less than the same record on many.
       The other two groups are ordered by report count.</p>
       <p>No score is shown: each row shows its counts. A model enters the first group on a
-      single positive report, however many problem reports it also has.</p>
-      <p class="fine">Positive and negative are the extractor’s reading of each quote, so one
+      single working report, however many problem reports it also has.</p>
+      <p class="fine">Working and problems are the extractor’s reading of each quote, so one
       mislabelled report can move a model. A report that says both is counted under each.
       Report counts are floors (≥).</p>
       <p class="fine">Open a ${noun}, then a model, to read every report it holds.</p>
@@ -1145,7 +1145,7 @@ const META_DATE = /^\d{1,2} [A-Za-z]+ \d{4}$/;
 // recorded" - a claim taken back in the same sentence. Every stored post went
 // through the ingest checks this names (generate_sample_blogs.py refuses a
 // draft that fails them), the same claim the blog index makes for all posts.
-const CHECKED_AT_INGEST = 'every quote matched against its source text, and every figure against the source or the price registry';
+const CHECKED_AT_INGEST = 'every quote matched against its source text, and every figure against the source or our model list';
 function byline(p){
   const meta = (p.meta || []).map(String);
   // The generator's "~N min read" is dropped too (writing handover, 2026-12-22):
@@ -1895,8 +1895,8 @@ function sheetCard(r, text, asOf){
   const price = String(r.pin).startsWith('$') && String(r.pout).startsWith('$')
     ? `${r.pin} in · ${r.pout} out per 1M tokens${asOf ? ` (list price, ${asOf})` : ''}` : 'No list price published';
   return `<span class="es-ent off" tabindex="0">${text}<span class="es-pop" role="tooltip"><b>${esc(r.name)}</b>`
-    + `<span>${esc(loaded ? 'Not in the model registry here: no reports are collected for it yet.'
-      : 'The board model list did not load, so whether it is in the registry is unknown.')}</span>`
+    + `<span>${esc(loaded ? 'Not in our model list: no reports are collected for it yet.'
+      : 'Our model list did not load, so whether it is listed is unknown.')}</span>`
     + `<span>${esc(price)}</span></span></span>`;
 }
 function interactivize(html, p, rows = []){
@@ -1922,7 +1922,7 @@ function interactivize(html, p, rows = []){
     seen.add(k);
     return byKey.has(k) ? modelCard(byKey.get(k), m0) : sheetCard(extra.get(k), m0, asOf);
   };
-  const priceTip = esc(`List price from the model registry when this post was generated`
+  const priceTip = esc(`List price from our model list when this post was generated`
     + `${asOf ? ` (${asOf})` : ''}. Hover the model name for today's price.`);
   // A <label> is skipped like a heading: a link inside a filter pill or a
   // checkbox would navigate instead of toggling.

@@ -54,7 +54,7 @@ const SECTIONS = [
       // 2026-11-12 (PROPOSED): the registry's assistants, grouped by contract/assistant_groups.yaml.
       { to: '/ai-assistants', label: 'AI assistants', note: 'Assistants that work for you, with you, or code with you' },
       // THE EVIDENCE FEED (2026-10-21, PROPOSED): the reports behind a count.
-      { to: '/evidence', label: 'Evidence feed', note: 'The reports behind every count' },
+      { to: '/evidence', label: 'Evidence feed', note: 'Engineer reports' },
       { to: '/ai-news-headlines', label: 'Model updates', note: 'Launches, price moves and retirements' },
     ],
     tools: [
@@ -95,7 +95,7 @@ const TEAM_GROUPS = [
   ] },
   { head: 'Feeds', items: [
     { to: '/news', label: 'News', note: 'Each source’s last read and errors' },
-    { to: '/updates', label: 'Updates', note: 'Our registry, prices and benchmarks' },
+    { to: '/updates', label: 'Updates', note: 'Our model list, prices and benchmarks' },
     { to: '/ai-watch', label: 'AI Watch', note: 'What the people we watch say' },
   ] },
 ]

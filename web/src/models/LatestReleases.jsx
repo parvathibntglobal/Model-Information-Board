@@ -50,7 +50,7 @@ function weekOf(iso) {
   return d.toISOString().slice(0, 10)
 }
 const dayMonth = (iso) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
-const longDay = (iso) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+const longDay = (iso) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 /** The first of a model's types this page knows, else "other": a model is counted once. */
@@ -238,7 +238,7 @@ export default function LatestReleases({ view, byId, names }) {
         updated={<>Listings read {read} from <a href="https://openrouter.ai/models" target="_blank" rel="noreferrer">OpenRouter</a>, of {view.listed} models from {view.providers.length} providers.</>}
         plate={{ svg: calendarArt, caption: `The calendar. ${plural(t.inWindow, 'listing', 'listings')} over ${WEEKS} weeks.` }}
         notes={[
-          ['Listed is not launched', 'The date OpenRouter first listed a model, which can follow its announcement by days.'],
+          ['Listing dates', 'Dates show when OpenRouter first listed the model, which can be days after its announcement.'],
           ['Reports lag listings', newest.length ? `${unreported} of the ${newest.length} newest have no engineer reports yet.` : 'No listing has had time to gather reports.'],
         ]}
       />
@@ -318,7 +318,7 @@ export default function LatestReleases({ view, byId, names }) {
               </table>
             </div>
             <figcaption className="tpl-caption">
-              Newest first. &ldquo;None yet&rdquo; means no engineer has reported, not a verdict. People are counted by person:
+              Newest first. &ldquo;None yet&rdquo; means no engineer has reported on it. People are counted by person:
               someone who posted about a model several times counts once. Prices are OpenRouter&rsquo;s list prices; input prices and
               context windows are on <Link to="/ai-model-pricing">Pricing &amp; specs</Link>.
               {view.aliases_left_out ? ` ${view.aliases_left_out} "latest" aliases are left out, each a pointer to a model listed under its own name.` : ''}

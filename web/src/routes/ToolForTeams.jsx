@@ -126,7 +126,7 @@ export default function ToolForTeams({ tool, head }) {
 
       <div className="tpl-wrap mb-tft__body">
         <Section id="tft-board" title={`What engineers report about ${tool.name}`}
-          note={['Counted, not rated', 'People and reports are counts. Neither is turned into a score.']}>
+          note={['Counts only', 'The figures count engineers and reports. None is turned into a score.']}>
           <BoardCounts tool={tool} />
         </Section>
 
