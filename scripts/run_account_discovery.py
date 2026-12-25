@@ -243,18 +243,41 @@ def say_plan(dcfg: dict, cfg, platforms: tuple[str, ...], say) -> None:
 # ── the database: LOCAL ONLY ─────────────────────────────────────────────────────────
 
 
-def local_dsn() -> str:
+def scheduled_refusal(env=os.environ) -> str | None:
+    """WHY `--scheduled` IS REFUSED HERE, or None (Parvathi, 2026-12-25): the weekly
+    run writes the SHARED database, and only the weekly workflow may do that - on
+    GitHub's runner (`GITHUB_ACTIONS=true`), under `ENVIRONMENT=staging`, which is
+    what lets `judge.writeguard` pass a remote database. A run from a laptop stays
+    on the local database, whatever its environment says."""
+    if env.get("GITHUB_ACTIONS") != "true":
+        return "--scheduled runs only in the weekly GitHub workflow"
+    if env.get("ENVIRONMENT") != "staging":
+        return "--scheduled needs ENVIRONMENT=staging"
+    if not (env.get("DATABASE_URL") or "").strip():
+        return "--scheduled needs DATABASE_URL (the shared database): not set"
+    return None
+
+
+def local_dsn(*, scheduled: bool = False) -> str:
     from judge.writeguard import check as writeguard_check
     from judge.writeguard import is_local
 
+    if scheduled:
+        why = scheduled_refusal()
+        if why:
+            raise SystemExit(f"refusing: {why}. Nothing was requested.")
+        dsn = os.environ["DATABASE_URL"].strip()
+        writeguard_check(dsn, command="run_account_discovery --scheduled")
+        return dsn
     dsn = (os.environ.get("DATABASE_URL") or settings().database_url or "").strip()
     if not dsn:
         # settings() has read .env by now. LOCAL_DATABASE_URL there is this machine's
         # cluster where it is not on 5433 (as run-backend.py --local reads it).
         dsn = os.environ.get("LOCAL_DATABASE_URL", "").strip() or LOCAL_DSN
     if not is_local(dsn):
-        raise SystemExit("refusing: DATABASE_URL is not this machine. Account discovery "
-                         "runs on the local database only for now. Nothing was requested.")
+        raise SystemExit("refusing: DATABASE_URL is not this machine. A run by hand "
+                         "writes the local database only; the shared one is written by "
+                         "the weekly workflow (--scheduled). Nothing was requested.")
     writeguard_check(dsn, command="run_account_discovery")
     # The spend ledger and the registry read DATABASE_URL themselves: they must see
     # the same local database, never another one.
@@ -784,6 +807,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--platforms", nargs="+", choices=(*disc.PLATFORMS, "reddit"),
                     help="default: x and bluesky. reddit runs the community branch "
                          "(subreddits, not accounts; no model call)")
+    ap.add_argument("--scheduled", action="store_true",
+                    help="the weekly GitHub workflow's run: writes the SHARED database "
+                         "(DATABASE_URL); refused anywhere else (scheduled_refusal)")
     ap.add_argument("--no-model", action="store_true",
                     help="skip the account model this run (no OpenRouter call); X's "
                          "metered lookups are then not made either")
@@ -813,6 +839,11 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--ai-experts-from-set-asides takes only --archive")
     if args.accounts and (args.plan or args.dry_run):
         ap.error("--accounts runs the lookups and the model; not with --plan or --dry-run")
+    if args.scheduled and (args.plan or args.archive or args.accounts or args.communities
+                           or args.read_found_by or args.ai_experts_from_set_asides):
+        ap.error("--scheduled is the weekly search run: not with --plan, --archive, "
+                 "--accounts, --communities, --read-found-by or "
+                 "--ai-experts-from-set-asides")
     if args.archive and args.plan:
         ap.error("--archive reads the kept posts; --plan reads nothing")
     if args.communities and (args.platforms != ["reddit"] or args.plan or args.dry_run
@@ -865,7 +896,7 @@ def main(argv: list[str] | None = None) -> int:
     from judge.writeguard import describe
     from scripts.run_industry_ai import _bot_check, _registry_names
 
-    dsn = local_dsn()
+    dsn = local_dsn(scheduled=args.scheduled)
     run_id = f"disc-{datetime.now(UTC):%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:6]}"
     log = RunLog(run_id)
     say = log.say
