@@ -1291,3 +1291,52 @@ def test_the_weekly_workflow_is_off_until_its_switch_and_writes_with_scheduled()
     assert "ENVIRONMENT: staging" in wf
     runs = [ln for ln in wf.splitlines() if "run_account_discovery.py" in ln and "python" in ln]
     assert runs and all("--scheduled" in ln for ln in runs)
+
+
+def test_no_transaction_is_open_when_the_searches_and_lookups_start():
+    # #861 review, 1: the shared DB ends a session idle in a transaction after 15
+    # minutes, and the X searches and lookups take longer. Every call of disc.search and
+    # disc.lookup in the run is the line after `idle(conn)`.
+    import inspect
+
+    from scripts import run_account_discovery as rad
+
+    lines = [ln.strip() for ln in inspect.getsource(rad.main).splitlines()]
+    calls = [i for i, ln in enumerate(lines) if "disc.search(" in ln or "disc.lookup(" in ln]
+    assert len(calls) == 2
+    for i in calls:
+        assert lines[i - 1] == "idle(conn)", lines[i - 1]
+
+
+def test_a_scheduled_runs_console_names_no_account_and_no_database(capsys):
+    # #861 review, 2: the Action's log is public.
+    from scripts.run_account_discovery import RunLog, _address_parts
+
+    dsn = "postgresql://u:pw@db.example.net:6543/board"
+    log = RunLog(None, private=True, scrub=_address_parts(dsn))
+    log.say_item("  x someone: TO THE MODEL | rated 4")
+    log.say("FAILED: could not reach db.example.net:6543 or db.example.net")
+    out = capsys.readouterr().out
+    assert "someone" not in out and "rated" not in out
+    assert "db.example.net" not in out and "pw@" not in out
+    assert "<the shared database>" in out
+
+
+def test_a_run_by_hand_still_prints_each_account(capsys):
+    from scripts.run_account_discovery import RunLog
+
+    RunLog(None).say_item("  x someone: TO THE MODEL")
+    assert "someone" in capsys.readouterr().out
+
+
+def test_the_weekly_workflow_has_three_slots_and_refuses_a_reddit_dry_run():
+    from pathlib import Path
+
+    wf = (Path(__file__).parents[1] / ".github/workflows/account-discovery.yml").read_text(
+        encoding="utf-8"
+    )
+    assert wf.count('- cron: "') == 3
+    assert "--skip-if-done-this-week" in wf
+    assert "the community run has no dry run" in wf
+    assert "!cancelled()" in wf and "always()" not in wf
+    assert "upload-artifact" not in wf

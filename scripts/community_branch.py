@@ -373,6 +373,7 @@ def run(
     say,
     log,
     share: dict,
+    say_item=None,
     sleep=None,
     named: list[str] | None = None,
     read_found_by: str | None = None,
@@ -623,7 +624,7 @@ def run(
             picked, missing = pick_named(conn, named)
             picked = picked[:limit]
             if missing:
-                say(f"  named, not stored: {', '.join(missing)}")
+                (say_item or say)(f"  named, not stored: {', '.join(missing)}")
         else:
             picked = pick(conn, ccfg, now, limit, run_id=read_found_by or run_id)
         by_tier = Counter((p["counts"].get("tier") or 4) for p in picked)
@@ -690,17 +691,17 @@ def run(
                 not_readable(conn, name, cts, stat.detail, run_id, named=bool(named))
                 c4["not_readable"] += 1
                 if named:
-                    say(
+                    (say_item or say)(
                         f"{head} not readable ({stat.detail[:120]}); status unchanged "
                         f"({p['status']})"
                     )
                 else:
                     reasons["not_readable"] += 1
-                    say(f"{head} set aside: not_readable ({stat.detail[:120]})")
+                    (say_item or say)(f"{head} set aside: not_readable ({stat.detail[:120]})")
                 continue
             if items is None or stat.status == "error":
                 c4[f"listing_{stat.status}"] += 1
-                say(f"{head} not read - {stat.status} {stat.detail}".rstrip())
+                (say_item or say)(f"{head} not read - {stat.status} {stat.detail}".rstrip())
                 continue
             res = cd.evaluate(items, cfg, since=lsince, is_bot=is_bot, now=now) if items else {}
             lc = cd.listing_counts(items, res, ccfg, now)
@@ -776,7 +777,7 @@ def run(
             conn.commit()
             graded[grade] += 1
             reasons.update(why)
-            say(f"{line} -> {_verdict(cfg, grade, industry, why)}{tail}")
+            (say_item or say)(f"{line} -> {_verdict(cfg, grade, industry, why)}{tail}")
         counts["listings"] = {
             "picked": len(picked),
             "drawn": drawn,

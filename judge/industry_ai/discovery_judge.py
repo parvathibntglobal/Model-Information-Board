@@ -573,7 +573,7 @@ def answer_line(a: dict, res: dict, summary: dict) -> str:
 
 
 def run_accounts(conn, accounts: list[dict], jd: dict, industries: list[str], *,
-                 run_id: str, log=print, post=None, spend_today=today,
+                 run_id: str, log=print, log_item=None, post=None, spend_today=today,
                  clock=time.monotonic) -> tuple[dict[str, Any], dict[tuple[str, str], dict]]:
     """Ask the model about each account (`accounts`: platform, account_id, guessed,
     posts, facts, bio, labels, also_mentions), under `judge`'s caps: calls a run, the
@@ -656,6 +656,6 @@ def run_accounts(conn, accounts: list[dict], jd: dict, industries: list[str], *,
         results[(a["platform"], a["account_id"])] = res
         _write(conn, a, res, run_id)
         conn.commit()
-        log(answer_line(a, res, summary))
+        (log_item or log)(answer_line(a, res, summary))
     summary["usd"] = round(summary["usd"], 6)
     return summary, results

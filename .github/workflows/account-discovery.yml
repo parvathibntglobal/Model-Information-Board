@@ -26,13 +26,15 @@
 # IT WAITS FOR NO ONE, IT REFUSES. X and Reddit share the RapidAPI key with the nightly
 # fetches, AI Watch and the coding lane, so the run refuses to start while one of them
 # is going (nightly_wait, asked through GitHub's API with this job's token) and says so.
-# Sunday 10:00 UTC is outside every other schedule's start time; a refused week is in
-# the log and the next manual run can be started by hand.
+# The wait is one-way: those workflows do not check for this one, so one of them can
+# start while this run is going. A week every slot refused is in the log and can be run
+# by hand.
 #
-# THE LOGS ARE PUBLIC (a public repository). The run prints counts, search queries and
-# the public handles of the accounts and communities it found. No key, database host or
-# machine name: the run row records a hash of the machine only. Whether public handles
-# may be printed in a public log is a question on this PR.
+# THE LOGS ARE PUBLIC (a public repository). With --scheduled the run prints counts and
+# search queries only: no account or community by name (each one's line goes to the
+# runner's log file, lost when the job ends), no database address, a database error by
+# its type only, no key and no machine name. Nothing is uploaded as an artifact
+# (Anooj, #861 review). The shared database keeps the run's row and every account.
 #
 # SET BEFORE THE SCHEDULE (repository settings - names only here):
 #   secrets    STAGING_DATABASE_URL, RAPIDAPI_KEY, X_RAPIDAPI_KEY, OPENROUTER_API_KEY
@@ -44,8 +46,14 @@ name: Account discovery
 
 on:
   schedule:
-    # 10:00 UTC Sunday = 15:30 IST. GitHub may start a scheduled run late.
+    # THREE SUNDAY SLOTS (#861 review, 5): 05:00, 10:00 and 20:00 UTC (10:30, 15:30 and
+    # 01:30 IST). GitHub starts scheduled runs late, and on 11-24 Dec a run sharing the
+    # RapidAPI key was going at 05:00-06:00 on 1 of 14 days, at 10:00 on 3, and 11:00
+    # to 16:00 on 7 or 8 (Anooj's count). A slot refuses while one is going; a later
+    # slot stands down once this week's part has finished (--skip-if-done-this-week).
+    - cron: "0 5 * * 0"
     - cron: "0 10 * * 0"
+    - cron: "0 20 * * 0"
   workflow_dispatch:
     inputs:
       part:
@@ -104,6 +112,15 @@ jobs:
           case "$part" in both|accounts|communities) ;; *)
             echo "::error::part must be both, accounts or communities, got: $part"; exit 1;;
           esac
+          # Reddit has no dry run: a dry run of the communities alone would be a real
+          # one, written to the shared database (#861 review, 3).
+          if [ "$part" = "communities" ] && [ "$DRY_RUN" = "true" ]; then
+            echo "::error::the community run has no dry run; untick dry_run or choose accounts"
+            exit 1
+          fi
+          weekly=""
+          [ "${{ github.event_name }}" = "schedule" ] && weekly="--skip-if-done-this-week"
+          echo "weekly=$weekly" >> "$GITHUB_OUTPUT"
           missing=""
           for v in DATABASE_URL USER_AGENT RAPIDAPI_KEY OPENROUTER_API_KEY; do
             [ -n "${!v}" ] || missing="$missing $v"
@@ -133,9 +150,10 @@ jobs:
         run: |
           extra=""
           [ "$DRY_RUN" = "true" ] && extra="--dry-run"
-          python scripts/run_account_discovery.py --scheduled --platforms x bluesky $extra
+          python scripts/run_account_discovery.py --scheduled --platforms x bluesky $extra ${{ steps.gate.outputs.weekly }}
 
       - name: Communities (Reddit)
-        # Runs even when the accounts run failed: the two write different tables.
-        if: always() && steps.gate.outputs.enabled == 'true' && steps.gate.outputs.part != 'accounts' && (steps.gate.outputs.part == 'communities' || inputs.dry_run != true)
-        run: python scripts/run_account_discovery.py --scheduled --platforms reddit
+        # Runs even when the accounts run failed (the two write different tables), but
+        # not after a cancel (#861 review, 4), and not in an accounts dry run.
+        if: ${{ !cancelled() && steps.gate.outputs.enabled == 'true' && steps.gate.outputs.part != 'accounts' && inputs.dry_run != true }}
+        run: python scripts/run_account_discovery.py --scheduled --platforms reddit ${{ steps.gate.outputs.weekly }}

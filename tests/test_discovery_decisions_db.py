@@ -301,3 +301,38 @@ def test_accounts_rated_alike_are_ordered_by_the_counts_the_page_shows(conn):
     conn.commit()
     got = [a["account_id"] for a in dv.accounts_view(conn)["accounts"]]
     assert got == ["b", "c", "a"]
+
+
+def test_idle_closes_the_transaction_a_read_opened(conn):
+    from psycopg.pq import TransactionStatus
+
+    from scripts.run_account_discovery import idle
+
+    conn.execute("SELECT 1").fetchone()
+    assert conn.info.transaction_status == TransactionStatus.INTRANS
+    idle(conn)
+    assert conn.info.transaction_status == TransactionStatus.IDLE
+
+
+def test_a_later_weekly_slot_stands_down_once_this_part_finished(conn):
+    # #861 review, 5: three Sunday slots, the first to finish does the week's run.
+    from datetime import UTC, datetime
+
+    from scripts.run_account_discovery import done_this_week
+
+    sunday = datetime(2026, 12, 27, 20, 0, tzinfo=UTC)
+    for rid, status, mode, plats, at in (
+        ("r-dry", "finished", "dry_run", ["x", "bluesky"], "2026-12-27T05:00Z"),
+        ("r-fail", "failed", "run", ["x", "bluesky"], "2026-12-27T06:00Z"),
+        ("r-old", "finished", "run", ["reddit"], "2026-12-26T10:00Z"),
+        ("r-ok", "finished", "run", ["x", "bluesky"], "2026-12-27T10:00Z"),
+    ):
+        conn.execute(
+            "INSERT INTO iai_discovery_run (id, status, mode, pipeline_version, machine, "
+            "detail, started_at) VALUES (%s, %s, %s, 'v', 'm', %s, %s)",
+            (rid, status, mode, json.dumps({"platforms": plats}), at),
+        )
+    conn.commit()
+    assert done_this_week(conn, ("x", "bluesky"), sunday) == "r-ok"
+    # Reddit's last finished run was on Saturday, last week: not this week's.
+    assert done_this_week(conn, ("reddit",), sunday) is None
