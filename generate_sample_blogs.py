@@ -594,13 +594,71 @@ def agreement_map(cur, post, docs) -> str:
     return "\n".join(lines)
 
 
+RETIRED_MODELS_FILE = ROOT / "contract" / "retired_models.yaml"
+RETIRED_KEYS = ("canonical_id", "retired_on", "now", "source", "checked_on")
+
+
+def retired_models() -> dict[str, dict]:
+    """canonical_id -> entry of contract/retired_models.yaml: models a vendor has
+    shut down that the catalogue feed still lists. A lacking field raises."""
+    raw = yaml.safe_load(RETIRED_MODELS_FILE.read_text(encoding="utf-8")) or {}
+    if not isinstance(raw.get("retired"), list):
+        raise BuildError("contract/retired_models.yaml: `retired:` must be a list")
+    out = {}
+    for e in raw["retired"]:
+        lacking = [k for k in RETIRED_KEYS if not (e or {}).get(k)]
+        if lacking:
+            raise BuildError(f"contract/retired_models.yaml: an entry lacks {lacking}: {e!r}")
+        if not all(isinstance(e[k], date) for k in ("retired_on", "checked_on")):
+            raise BuildError(f"contract/retired_models.yaml: {e['canonical_id']}: dates must be YYYY-MM-DD")
+        if e["canonical_id"] in out:
+            raise BuildError(f"contract/retired_models.yaml lists {e['canonical_id']} twice")
+        out[e["canonical_id"]] = e
+    return out
+
+
+def without_retired(rows, keep=(), today: date | None = None) -> list[dict]:
+    """Fact rows without the models a reader can no longer call, each one named
+    as it is dropped. A model in `keep` (what the post is about) stays, carrying
+    `retired`, which the fact sheet and the price table both print.
+
+    Two dates, and they say different things: the vendor's shutdown
+    (contract/retired_models.yaml), and `retirement_date`, the day OpenRouter's
+    listing ended - an open model can still be served elsewhere after that.
+    """
+    today = today or datetime.now(UTC).date()
+    vendor = retired_models()
+    out = []
+    for row in rows:
+        f = dict(row)
+        listed_until = f.pop("retirement_date", None)
+        v = vendor.get(f["canonical_id"])
+        if not f.get("retired"):
+            if v and v["retired_on"] <= today:
+                f["retired"] = {"label": f"shut down {v['retired_on'].isoformat()}", "now": v["now"]}
+            elif listed_until and listed_until <= today:
+                f["retired"] = {"label": f"off OpenRouter since {listed_until.isoformat()}", "now": ""}
+        if f.get("retired") and f["canonical_id"] not in keep:
+            print(f"  left out of the facts: {f['canonical_id']} ({f['retired']['label']})", flush=True)
+            continue
+        out.append(f)
+    return out
+
+
+def fact_name(f) -> str:
+    """A model's name as a price table prints it: a retired one says so."""
+    name = clean(f["display_name"])
+    return f"{name} ({f['retired']['label']})" if f.get("retired") else name
+
+
 def fact_sheet(cur, post, docs) -> list[dict]:
     cur.execute(FACT_MODELS, ([d["thread_context_id"] for d in docs],))
     ids = list(dict.fromkeys(post["facts"] + [r["canonical_id"] for r in cur.fetchall()]))
     cur.execute("""SELECT canonical_id, display_name, price_in, price_out, price_cached_read,
-                          advertised_context FROM model_version WHERE canonical_id = ANY(%s)""", (ids,))
+                          advertised_context, retirement_date
+                     FROM model_version WHERE canonical_id = ANY(%s)""", (ids,))
     rows = {r["canonical_id"]: r for r in cur.fetchall()}
-    return [rows[i] for i in ids if i in rows]
+    return without_retired([rows[i] for i in ids if i in rows], keep=post["facts"])
 
 
 def money(v) -> str | None:
@@ -641,6 +699,8 @@ def fact_lines(facts) -> str:
             feats = "; ".join(f"{k} {({True: 'yes', False: 'no'}).get(f.get(c), 'not published')}"
                               for k, c in flags.items())
             line = line[:-1] + f"; max output {mo} tokens; {feats}."
+        if f.get("retired"):
+            line += f" RETIRED: {f['retired']['label']}. {f['retired']['now']}".rstrip()
         out.append(line)
     return "\n".join(out)
 
@@ -3454,7 +3514,7 @@ def route_badge(route: str) -> str:
 
 def price_table(facts) -> str:
     rows = "".join(
-        f"<tr><td><b>{esc(clean(f['display_name']))}</b></td>"
+        f"<tr><td><b>{esc(fact_name(f))}</b></td>"
         f"<td class=\"n\">{esc(money(f['price_in']) or 'not published')}</td>"
         f"<td class=\"n\">{esc(money(f['price_out']) or 'not published')}</td>"
         f"<td class=\"n\">{esc(money(f['price_cached_read']) or 'not published')}</td></tr>"
@@ -3825,10 +3885,13 @@ def export_post(post, essay, docs, facts, rec, mins, rel_posts) -> Path:
         body.append(["h2", {"text": "Questions people ask", "num": "FAQ", "id": "faq"}])
         for qa in essay["faq"]:
             body += [["h3", qa["question"]], ["p", text(qa["answer"])]]
+    # AGAIN HERE: a pack can wait days between its fact sheet and its ingest,
+    # and one built before contract/retired_models.yaml carries no mark.
+    facts = without_retired(facts, keep=post.get("facts") or ())
     if post.get("prices", True) and facts:
         body += [["h3", "List prices"],
                  ["table", {"kind": "prices", "cols": ["Model", "Input $/M", "Output $/M", "Cached input $/M"],
-                            "rows": [[clean(f["display_name"]), money(f["price_in"]) or "not published",
+                            "rows": [[fact_name(f), money(f["price_in"]) or "not published",
                                       money(f["price_out"]) or "not published",
                                       money(f["price_cached_read"]) or "not published"] for f in facts],
                             "note": ("OpenRouter list prices as last polled into the registry. A price the "
@@ -6286,7 +6349,7 @@ SELECT id, title, description, event, recorded, speakers, video_urls, video_host
 GUIDE_FACTS = """
 SELECT canonical_id, display_name, price_in, price_out, price_cached_read, advertised_context,
        max_output_tokens, supports_tools, supports_structured_output, supports_vision,
-       supports_caching, supports_batch
+       supports_caching, supports_batch, retirement_date
   FROM model_version WHERE canonical_id = ANY(%s)"""
 
 GUIDE_THREADS = """
@@ -6594,7 +6657,7 @@ def guide_facts(gr: GuideReader, registry: str) -> list[dict]:
 
     ids = [m.registry for m in all_tracked(gr.conn) if m.registry and m.registry.startswith(f"{registry}/")]
     rows = {r["canonical_id"]: r for r in gr.rows(GUIDE_FACTS, (ids,))}
-    return [rows[i] for i in ids if i in rows]
+    return without_retired([rows[i] for i in ids if i in rows])
 
 
 def planned_guide_post(fmt: dict, subj: dict, cfg: dict) -> dict:
