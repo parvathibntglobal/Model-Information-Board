@@ -5901,6 +5901,130 @@ def admin_industry_ai_run_log(run_id: str) -> dict:
     if got is None:
         raise HTTPException(status_code=404, detail="no such AI Watch run")
     return got
+# ACCOUNT DISCOVERY (PROPOSED, feat/iai-account-discovery, Parvathi; rebuilt 2026-12-16):
+# keyword searches find accounts, code removes junk, one model rates what is left and a
+# person verifies each. Signed in (/admin routes). See judge/industry_ai/discovery_view.py.
+
+
+@app.get("/admin/account-discovery")
+def admin_account_discovery(source: str = "search") -> dict:
+    """Admin -> Account discovery: the runs (each with its log), what is set aside by
+    step and reason, and the account model's spend, of one source (the live searches,
+    or the kept keyword posts). The accounts are on /discovered-accounts."""
+    from judge.industry_ai.discovery_view import DecisionRefused, runs_view
+
+    try:
+        with _conn() as conn:
+            return runs_view(conn, source)
+    except DecisionRefused as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+
+
+@app.get("/admin/discovered-accounts")
+def admin_discovered_accounts(source: str = "search") -> dict:
+    """The Discovered accounts page: accounts to review, verified and rejected, each
+    with the posts the model listed (counted), its reason and the evidence code took;
+    the Rated list (accounts rated `judge.rated_list_min` or more and not on To
+    review); and the audit list of set-asides, of one source (the live searches, or
+    the kept keyword posts). No rating or score is sent: code's rating only orders the
+    lists. See discovery_view.py accounts_view."""
+    from judge.industry_ai.discovery_view import DecisionRefused, accounts_view
+
+    try:
+        with _conn() as conn:
+            return accounts_view(conn, source)
+    except DecisionRefused as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+
+
+@app.get("/admin/discovered-communities")
+def admin_discovered_communities() -> dict:
+    """The Discovered accounts page's Reddit communities list (comm-3, discovery
+    only): every stored community with its search fields, tier, reasons, labels and
+    listing counts. Read only. See discovery_view.py communities_view."""
+    from judge.industry_ai.discovery_view import communities_view
+
+    with _conn() as conn:
+        return communities_view(conn)
+
+
+@app.get("/admin/discovered-accounts/info")
+def admin_discovered_accounts_info() -> dict:
+    """The Discovered accounts page's Info view: the steps, their settings and the
+    model's instructions, read from the contract as it stands. No database."""
+    from judge.industry_ai.discovery_view import info
+
+    return info()
+
+
+@app.get("/admin/account-discovery/log")
+def admin_account_discovery_log(run_id: str) -> dict:
+    """One run's transcript, logs/discovery-<run_id>.log, from this machine's file, as
+    the model fetch's log is read. 404 when this machine has no such file."""
+    import re as _re
+
+    from logging_setup import logs_dir
+
+    if not _re.fullmatch(r"disc-\d{8}T\d{6}-[0-9a-f]{6}", run_id):
+        raise HTTPException(status_code=400, detail="not a discovery run id")
+    path = logs_dir() / f"discovery-{run_id}.log"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="no log file for this run on this machine")
+    return {"run_id": run_id, "lines": path.read_text(encoding="utf-8").splitlines()}
+
+
+class DiscoveryDecision(BaseModel):
+    platform: str
+    account_id: str
+    action: str
+    reason: str | None = None
+    industry: str | None = None
+    # search (the live searches' accounts) | kept_posts (the kept keyword posts').
+    source: str = "search"
+
+
+@app.post("/admin/account-discovery/decide")
+def admin_account_discovery_decide(req: DiscoveryDecision,
+                                   authorization: str | None = Header(default=None)) -> dict:
+    """Verify or reject one account (verify may file it under another industry), or
+    record an audit reading of a set-aside. Every decision is an `iai_decision` row
+    naming who made it."""
+    from judge.industry_ai.discovery_view import DecisionRefused, decide
+
+    by = _signed_in_email(authorization)
+    try:
+        with _conn() as conn:
+            return decide(conn, platform=req.platform, account_id=req.account_id,
+                          action=req.action, by=by, reason=(req.reason or "").strip() or None,
+                          industry=(req.industry or "").strip() or None,
+                          source=req.source)
+    except DecisionRefused as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+
+
+class CommunityDecision(BaseModel):
+    name: str
+    action: str
+    reason: str | None = None
+    industry: str | None = None
+
+
+@app.post("/admin/discovered-communities/decide")
+def admin_discovered_communities_decide(req: CommunityDecision,
+                                        authorization: str | None = Header(default=None)) -> dict:
+    """Verify or reject one Reddit community on To review (verify may file it under
+    another industry). Every decision is an `iai_community_decision` row naming who
+    made it. Discovery only: a verified community is added to no list."""
+    from judge.industry_ai.discovery_view import DecisionRefused, decide_community
+
+    by = _signed_in_email(authorization)
+    try:
+        with _conn() as conn:
+            return decide_community(conn, name=req.name, action=req.action, by=by,
+                                    reason=(req.reason or "").strip() or None,
+                                    industry=(req.industry or "").strip() or None)
+    except DecisionRefused as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
 
 
 @app.get("/news/{item_id}")

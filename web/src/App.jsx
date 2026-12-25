@@ -81,6 +81,7 @@ const ContentWorkspace = page(() => import('./routes/ContentWorkspace'))
 const Keywords = page(() => import('./routes/Keywords'))
 const PriceChanges = page(() => import('./routes/PriceChanges'))
 const AIWatch = page(() => import('./routes/AIWatch'))
+const DiscoveredAccounts = page(() => import('./routes/DiscoveredAccounts'))
 const News = page(() => import('./routes/News'))
 const NewsStory = page(() => import('./routes/NewsStory'))
 const Updates = page(() => import('./routes/Updates'))
@@ -266,6 +267,8 @@ export default function App() {
               AI Watch's Mentions tab, the industry picked where one was named. */}
           <Route path="/ai-in-industries" element={<Navigate to="/ai-watch?tab=mentions" replace />} />
           <Route path="/ai-in-industries/:key" element={<IndustryMoved />} />
+          {/* PROPOSED (feat/iai-account-discovery, 2026-12-11): accounts the keyword searches found for AI Watch, approved one by one. */}
+          <Route path="/discovered-accounts" element={<Require session={session}><DiscoveredAccounts /></Require>} />
           {/* 2026-11-24 (Parvathi): the news list is public as the "General AI news"
               tab of AI updates; /news stays signed in, the same list plus what is
               for the team - each source's last read and its error text. A story's

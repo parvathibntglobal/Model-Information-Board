@@ -107,7 +107,15 @@ chosen = [flag for flag in MODES if flag in sys.argv]
 # file on every branch. A local-only run must not depend on somebody having
 # edited it. The DSN carries no password: the portable cluster on 5433 uses
 # trust auth, as `.env.test`'s TEST_DATABASE_URL does.
-LOCAL_DSN = "postgresql://postgres@localhost:5433/modelboard_parvathi_01"
+#
+# LOCAL_DATABASE_URL in .env overrides it, for a machine where 5433 is another
+# program's (2026-12-23: a different project's Docker Postgres holds it on one
+# machine, and the cluster moved to 5434). It is a local database or nothing:
+# the is_local check below refuses any other.
+LOCAL_DSN = (
+    os.environ.get("LOCAL_DATABASE_URL", "").strip()
+    or "postgresql://postgres@localhost:5433/modelboard_parvathi_01"
+)
 # THE TWO LIMITS THIS BRANCH RUNS WITH, IN EVERY MODE (2026-10-06). They were
 # --local only; the branch now runs against the shared database (--write), where
 # the defaults applied instead - FETCH_MAX_THREADS 50 (scripts/fetch_model.py)

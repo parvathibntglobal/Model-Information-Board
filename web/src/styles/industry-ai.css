@@ -264,3 +264,30 @@
 .iai-glance li{display:flex;flex-direction:column;gap:2px;font-size:var(--fs-sm)}
 .iai-glance .dim{font-size:var(--fs-label);font-family:var(--font-mono);text-transform:uppercase}
 .iai-changelog{max-width:80ch;line-height:1.6}
+
+/* DISCOVERED ACCOUNTS (routes/DiscoveredAccounts.jsx, PROPOSED 2026-12-11): industry
+   chips, filters, and a compact ranked table whose rows open to their details. */
+.disc-chips{display:flex;flex-wrap:wrap;gap:6px}
+.disc-filters{flex-wrap:wrap;align-items:flex-end;gap:var(--s3)}
+.disc-filter{display:flex;flex-direction:column;gap:2px;font-size:var(--fs-xs);color:var(--text-2)}
+.disc-filter select{min-width:170px}
+.disc-count{font-size:var(--fs-xs);margin-left:auto}
+.disc-table td{vertical-align:middle}
+.disc-row{cursor:pointer}
+.disc-row:hover td{background:var(--surface-2)}
+.disc-row-open td{background:var(--surface-2)}
+.disc-open{font-size:var(--fs-xs)}
+.disc-row-detail > td{background:var(--surface-2);padding:var(--s3) var(--s4)}
+.disc-detail{display:flex;flex-direction:column;gap:var(--s1);font-size:var(--fs-sm)}
+.disc-glance{display:flex;flex-wrap:wrap;gap:6px}
+.disc-part{padding:2px 10px;border-radius:var(--r-pill);background:var(--surface);border:1px solid var(--border);
+  font-size:var(--fs-xs);color:var(--text-2)}
+.disc-part strong{color:var(--text);margin-left:4px}
+.disc-decide{flex-wrap:wrap;align-items:center;gap:var(--s2)}
+.disc-evidence{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:2px}
+/* Discovered accounts -> Info (2026-12-11): the funnel at a glance, each stage's
+   number, the route boxes and their checklists. */
+.disc-step-n{display:inline-flex;align-items:center;justify-content:center;flex:none;width:1.6rem;height:1.6rem;
+  margin-right:var(--s2);border-radius:var(--r-pill);background:var(--surface-2);border:1px solid var(--border);
+  font-size:var(--fs-xs);font-weight:600;vertical-align:middle}
+
